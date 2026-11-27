@@ -958,7 +958,7 @@ class ArchiveInput(FakeDetection):
         with mock.patch.object(sx, '_detect_runtime', side_effect=missing):
             with self.assertRaisesRegex(ConversionError, 'build tools are missing'):
                 SCUMMVM.identify_path(self.zipped('game.zip', {**GAME, 'MUSIC.DAT': 200000}), '.zip', None)
-            dump = self.zipped('dump.zip', {'game.bin': 100000, 'tool.exe': 100000})
+            dump = self.zipped('dump.zip', {'game.bin': 300000, 'tool.exe': 1000})
             self.assertIsNone(SCUMMVM.identify_path(dump, '.zip', None))
 
     def test_its_cover_does_not_come_from_the_folder_of_archives(self):
