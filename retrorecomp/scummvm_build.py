@@ -27,6 +27,14 @@ from .paths import ASSETS, ROOT
 
 PATCH_DIRECTORY = ASSETS / 'native' / 'scummvm' / 'patches'
 
+# The CRT looks of patch 0004 are the host kit's own code (MIT, and CRTS, public domain): one source for every machine, so the
+# patch does not carry a copy of it. These files of native/ are put beside the patched sources at build time (never into the
+# repository), where the patch's rr-crt.c includes them. The folders hold what the patches add: removed before the patches are
+# applied again, so that a patch that creates a file there can be applied to a tree that was patched before.
+KIT_FILES = ('native/scanlines.h', 'native/scanline_sdl.h', 'native/hostkit/shell/rrhk_crts.inc', 'native/hostkit/shell/rrhk_crt_shader.inc')
+KIT_FOLDER = 'backends/graphics/surfacesdl/rr-crt/kit'
+PATCH_ADDED_FOLDERS = ('backends/fs/packed', 'backends/graphics/surfacesdl/rr-crt')
+
 SCUMMVM_URL = 'https://github.com/scummvm/scummvm.git'
 SCUMMVM_TAG = 'v2026.4.0'
 SCUMMVM_REV = '7d2709da5136866589f7602f5f5a7b17de03420e'
@@ -176,9 +184,32 @@ def patch_digest() -> str:
     return digest.hexdigest()
 
 
+def kit_digest() -> str:
+    """SHA-256 of the host kit's files the CRT looks are built from (KIT_FILES): part of the identity of every runtime."""
+    digest = hashlib.sha256()
+    for name in KIT_FILES:
+        digest.update(name.encode('utf-8') + b'\0' + (ASSETS / name).read_bytes())
+    return digest.hexdigest()
+
+
+def copy_kit(tree: Path) -> None:
+    """The host kit's CRT sources into the patched tree (the bytes as they are in native/; a file already the same is left alone)."""
+    target = tree / KIT_FOLDER
+    target.mkdir(parents=True, exist_ok=True)
+    for name in KIT_FILES:
+        wanted = (ASSETS / name).read_bytes()
+        path = target / Path(name).name
+        try:
+            if path.read_bytes() == wanted:
+                continue
+        except OSError:
+            pass
+        path.write_bytes(wanted)
+
+
 def runtime_identity(family: str) -> dict:
     return {'scummvm_tag': SCUMMVM_TAG, 'scummvm_commit': SCUMMVM_REV, 'freetype_commit': FREETYPE_REV,
-            'patch_sha256': patch_digest(), 'family': family, 'engines': list(engines_for(family)),
+            'patch_sha256': patch_digest(), 'kit_sha256': kit_digest(), 'family': family, 'engines': list(engines_for(family)),
             'gui_languages': ['en', *(code.split('_')[0] for code in GUI_TRANSLATIONS)],
             'data': 'resources' if os.name == 'nt' else 'pack'}
 
@@ -322,12 +353,14 @@ def prepare_sources(log: Path, emit: Callable[[str], None] = print) -> Path:
     marker = tree / '.retrorecomp-patch'
     wanted = patch_digest()
     if marker.exists() and marker.read_text(encoding='utf-8').strip() == wanted:
+        copy_kit(tree)
         return tree
     emit('Application du correctif Retro-Recomp à ScummVM…')
     _run(['git', '-C', tree, 'checkout', '--', '.'], deps_directory(), log)
-    _run(['git', '-C', tree, 'clean', '-fdq', '--', 'backends/fs/packed'], deps_directory(), log)
+    _run(['git', '-C', tree, 'clean', '-fdq', '--', *PATCH_ADDED_FOLDERS], deps_directory(), log)
     for patch in sorted(PATCH_DIRECTORY.glob('*.patch')):
         _run(['git', '-C', tree, 'apply', '--whitespace=nowarn', patch], deps_directory(), log)
+    copy_kit(tree)
     _trim_resources(tree, log)
     marker.write_text(wanted + '\n', encoding='utf-8')
     return tree

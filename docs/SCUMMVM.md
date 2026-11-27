@@ -71,8 +71,8 @@ saves). Nothing is written anywhere else.
   ScummVM. A message "Help: Ctrl+F1 · Menu: Ctrl+F2" (menu language, Retro-Recomp's dark and gold colours) is shown over the game for
   three seconds as soon as the game is running. Alt+Enter switches to full screen, Ctrl+U mutes, Ctrl+Z or Alt+F4 quits on Windows (Ctrl+Q on Linux). **Ctrl+F4** switches
   full screen with integer (pixel-perfect) scaling on and off, and **Ctrl+F3** cycles the picture effect in the order of the host
-  kit's F3: sharp pixels, HQ2x, Scale2x and scanlines. The first three are ScummVM's own software scalers (no OpenGL); the scanlines are the host kit's mask
-  (`native/scanlines.h`: a darker band in the last third of every source row), drawn over the scaled picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
+  kit's F3: sharp pixels, HQ2x, Scale2x, scanlines, CRT flat and CRT curved. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
+  the two CRT looks are the host kit's (see "The CRT looks" below), drawn from the finished picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
   do not exist here (the Ctrl+ keys above stand in for them): F1 to F12, Esc and Tab belong to the games, and typing reaches text parsers.
 * **Languages**: the five game-menu languages (English, French, Italian, Spanish, German). The interface language of
   `datas/Retro-Recomp.ini` sets ScummVM's menu language at every start; another value gives English. The game's own language
@@ -91,7 +91,38 @@ saves). Nothing is written anywhere else.
   draw inside the game window (saving, loading, the game's own prompts) stay.
 * **Music**: without an MT-32 ROM, the default AdLib or General MIDI music, with no error.
 * **Pad**: the left stick moves the pointer, A clicks, B right-clicks, Start opens the menu (ScummVM's defaults, editable in its
-  options).
+  options). A pad plugged in after the start is taken as soon as it appears, one unplugged and plugged in again works again, and a
+  second pad takes over when the first one goes (patch 0004; checked with SDL's virtual controllers, see "Pause and pads").
+* **Pause**: when the window loses the focus or is minimized the game stops (it waits in its next poll of the events or its next
+  delay, the sounds already playing are paused) and goes on when the window is back.
+
+## The CRT looks, pause and pads (patch 0004)
+
+`0004-retrorecomp-crt-looks.patch` gives the adventure exes the host kit's CRT looks. The look is **off by default**; Ctrl+F3 reaches
+**CRT flat** and **CRT curved**, and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
+`native/scanlines.h`, kept as `rr_crt` and `rr_crt_style` in the `[Adventure]` section of `datas/Retro-Recomp.ini`). There are no LCD
+looks: no adventure game was made for a handheld LCD.
+
+* **One source.** The look code is the kit's own: `native/scanlines.h`, `native/scanline_sdl.h`, `native/hostkit/shell/rrhk_crts.inc` and
+  `rrhk_crt_shader.inc` are put beside the patched ScummVM at build time (`scummvm_build.copy_kit`, into
+  `backends/graphics/surfacesdl/rr-crt/kit/`, never into the repository) and a small C file of the patch (`rr-crt.c`) includes them. The
+  patch carries no copy of the look code. CRTS (Timothy Lottes, Unlicense) is in the exes' notices.
+* **Stages.** As in the kit: on Windows the graphics card draws the look by Direct3D 11 (the exes ask for Direct3D 11 first, as the
+  other machines' exes do; a `SDL_RENDER_DRIVER` of the player wins), on Linux by OpenGL; when that pass is not available or fails
+  (a CPU rasterizer, a refused shader, another renderer) the stage-1 look is drawn with SDL's renderer only, and when SDL's software
+  renderer is in use the look is flat. Nothing else changes: the menus and the options never get the look (it is drawn only while the
+  game's own picture is shown), the cursor is part of the picture and gets it, and a look on keeps ScummVM's "normal" software
+  scaler (HQ2x and Scale2x are not combined with a look).
+* **Beams are the game's real rows.** ScummVM stretches a 320x200 game to 240 rows by the CPU when the aspect ratio is kept. The look takes the
+  200 rows back from that picture and shows them in the 4:3 rectangle, so 320x200 games have 200 beams and a 640x480 game 480 lines
+  (above the kit's 300-line limit, the look has no dark gaps there, as on the other machines).
+* **Pause and pads.** The focus pause is in the SDL events and in the polls of the main thread (no timer thread). Pads were already
+  opened when plugged in at the index in `joystick_num`; now a pad is also taken when none is in use, and when the pad in use is
+  unplugged another one that is still plugged in is opened. Checked with SDL's virtual controllers (`SDL_JoystickAttachVirtual`).
+* **Checks that open no window.** `RR_TEST_SCRIPT` has the steps `rshot` (a readback of the renderer's frame, `render-NNN.bmp`: the
+  CPU screenshots of `shot` and Alt+S do not show a look, which lives in the renderer), `effect`, `crtstyle N`, `report`, `focus 0|1`,
+  `padplug`, `padunplug`, `padaxis`; `RR_TEST_HIDDEN_WINDOW` creates the window hidden (Direct3D 11 runs on it, nothing is shown);
+  `RR_TEST_CRT_PASS=0` skips the graphics card's pass and `=fail` makes it fail once, as a refused shader.
 
 ## Licences
 
@@ -136,7 +167,7 @@ recognise is refused or does not start). The known limits below stay in force.
   distribution that runs it.
 * No Ogg Vorbis, FLAC or MP3 decoder yet: games that need CD audio rips or compressed speech are not supported yet.
 * A folder ScummVM does not recognise (a renamed file, a missing file) is refused with the reason.
-* No splash, no CRT shaders (they need an OpenGL build).
+* No splash. No LCD looks (adventure games have no handheld LCD).
 
 ## Evidence so far
 

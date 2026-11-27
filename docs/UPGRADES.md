@@ -92,6 +92,22 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
+
+**What changes.** The ScummVM runtime of the adventure executables gets its fourth patch (`native/scummvm/patches/0004-retrorecomp-crt-looks.patch`):
+the host kit's CRT flat and CRT curved looks (off unless the player chooses one with Ctrl+F3 or has the style stored), a **CRT style** row (soft, sharp,
+arcade) on the Retro-Recomp page, the game's real rows as beams in the 4:3 rectangle, Direct3D 11 asked first on Windows, a pause while the window is
+not in use, and a pad plugged in later (or left alone by an unplugged one) taken at once. No LCD look is offered. `docs/SCUMMVM.md`, "The CRT looks,
+pause and pads", has the rules and the checks.
+
+**What moves.** `compilation_inputs.role_stamps` of the 26 machines on this tree against `assets/release-stamps.json` (1.10.0): **only the Adventure (ScummVM)
+game stamp** (`62cde252a328` to `d394f0be75f4`) **and build stamp** (`4f15d57bb31e` to `c73046102323`); its host stamp and every stamp of every other machine are
+unchanged. The patch, `rrhk_crts.inc` and `rrhk_crt_shader.inc` (the kit's files, which the build puts beside the patched ScummVM) are inputs of that machine only;
+`scanlines.h` and `scanline_sdl.h` already were of every machine and did not change.
+
+**Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
+old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

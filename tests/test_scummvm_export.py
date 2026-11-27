@@ -846,7 +846,7 @@ class OptionsPage(unittest.TestCase):
     def test_the_series_has_both_patches_in_order(self):
         names = sorted(path.name for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'))
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
-                                 '0003-retrorecomp-theme-colours.patch'])
+                                 '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
@@ -1076,6 +1076,70 @@ class Families(unittest.TestCase):
         self.assertEqual(identity['scummvm_commit'], scummvm_build.SCUMMVM_REV)
         self.assertEqual(identity['gui_languages'], ['en', 'fr', 'de', 'es', 'it'])
         self.assertRegex(identity['patch_sha256'], r'^[0-9a-f]{64}$')
+
+
+class CrtLooks(unittest.TestCase):
+    """Patch 0004: the host kit's CRT looks, the focus pause and the pads in the SDL graphics and events (checked with the real
+    runtime, offscreen: .build/crt in the branch that made it; here, the text of the patch and the build script's own rules)."""
+
+    def setUp(self):
+        self.patch = (scummvm_build.PATCH_DIRECTORY / '0004-retrorecomp-crt-looks.patch').read_text(encoding='utf-8')
+
+    def test_every_file_the_series_adds_is_in_a_folder_cleaned_before_it_is_applied_again(self):
+        # prepare_sources cleans PATCH_ADDED_FOLDERS: a file a patch creates anywhere else would make a second application fail
+        import re
+        for patch in sorted(scummvm_build.PATCH_DIRECTORY.glob('*.patch')):
+            text = patch.read_text(encoding='utf-8')
+            for added in re.findall(r'^new file mode [0-9]+\n.*\n--- /dev/null\n\+\+\+ b/(\S+)', text, re.M):
+                self.assertTrue(any(added.startswith(folder + '/') for folder in scummvm_build.PATCH_ADDED_FOLDERS), (patch.name, added))
+
+    def test_the_patch_does_not_carry_the_kits_code(self):
+        # one source: the build script puts native/ files beside rr-crt.c, so none of their text is in the patch
+        for marker in ('rr_crt_beam_alpha', 'rrhk_crts_hlsl', 'rr_look_draw(renderer, &look', 'static const RrCrtStyle', 'D3DCompile'):
+            self.assertNotIn(marker, self.patch)
+        self.assertIn('#include "kit/rrhk_crt_shader.inc"', self.patch)
+        self.assertIn('#include "kit/scanline_sdl.h"', self.patch)
+
+    def test_the_kit_is_copied_beside_the_patched_tree_and_is_part_of_the_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            scummvm_build.copy_kit(tree)
+            for name in scummvm_build.KIT_FILES:
+                self.assertEqual((tree / scummvm_build.KIT_FOLDER / Path(name).name).read_bytes(), (scummvm_build.ASSETS / name).read_bytes())
+            (tree / scummvm_build.KIT_FOLDER / 'scanlines.h').write_bytes(b'stale')
+            scummvm_build.copy_kit(tree)            # a changed file is written again
+            self.assertNotEqual((tree / scummvm_build.KIT_FOLDER / 'scanlines.h').read_bytes(), b'stale')
+        identity = scummvm_build.runtime_identity('scumm')
+        self.assertEqual(identity['kit_sha256'], scummvm_build.kit_digest())
+
+    def test_the_look_is_off_by_default_and_never_over_the_menus(self):
+        self.assertIn('if (_overlayVisible || !rrDrawCrt(screen, viewport))', self.patch)
+        self.assertIn('g_crtKind = 0;', self.patch)
+        self.assertIn('ConfMan.hasKey("rr_crt")', self.patch)
+
+    def test_the_new_keys_are_shared_through_the_ini(self):
+        self.assertIn('"rr_crt", "rr_crt_style"};', self.patch)
+
+    def test_the_game_stops_while_its_window_is_not_in_use_and_never_from_a_timer_thread(self):
+        self.assertIn('packedWindowFocus(false)', self.patch)
+        self.assertIn('while (g_focusLost && g_engine && !focusIsBack())', self.patch)
+        self.assertNotIn('installTimerProc(focus', self.patch)
+
+    def test_the_strings_are_the_kits_own_translations(self):
+        import json
+        from retrorecomp.paths import ASSETS
+        names = {'fr': 'fr', 'de': 'de', 'es': 'es', 'it': 'it'}
+        wanted = {'CRT flat': 'CRT flat', 'CRT curved': 'CRT curved', 'Soft': 'Soft', 'Sharp': 'Sharp'}
+        for language in names:
+            catalogue = json.loads((ASSETS / 'assets' / 'locales' / f'{language}.json').read_text(encoding='utf-8'))
+            flat = catalogue['runtime'].get('CRT flat')
+            self.assertTrue(flat, language)
+            for key in wanted:
+                text = catalogue['runtime'].get(key)
+                self.assertTrue(text, (language, key))
+                # the patch writes non-ASCII letters as UTF-8 escapes; compare the ASCII-only skeleton of each word
+                if text.isascii():
+                    self.assertIn('"' + text + '"', self.patch, (language, key))
 
 
 if __name__ == '__main__':
