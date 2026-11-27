@@ -638,6 +638,11 @@ def _md_menu_confirm_script(directory: Path, frames: int) -> Path:
     return path
 
 
+# Runs of one pass that do not depend on each other (each route's own process, no battery file in a headless run) go side
+# by side, this many at once; routes that continue from a saved state of the previous one run in order.
+PROBE_WORKERS = 2
+
+
 def probe16(executable: Path, directory: Path, frames: int, *, play=False, reference=False,
             gun_menu=None, scenario=None, input_script=None, save_state=None, load_state=None, trace=False) -> dict:
     executable, directory = executable.resolve(), directory.resolve()
@@ -885,6 +890,9 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
             options['load_state'] = directory / f'{chained[scenario]}.state'
         return options
 
+    from .delivery_evidence import replay_routes
+    workers = 1 if chained else PROBE_WORKERS
+
     if advanced:
         emit(f'{name} advanced scan: tests the original attract sequence for {demo_frames} frames' +
              (f', adds a {advanced_frames}-frame varied-input replay '
@@ -920,16 +928,19 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         if made.get('inputs') == inputs:
             emit(f'{name}: the reference runs of this conversion on the same routes and inputs are compared again.')
             references.update(made['references'])
+        def reference_run(native):
+            scenario = native['scenario']
+            options = dict(play=scenario != 'demo', reference=True, gun_menu=gun_menu, scenario=scenario)
+            if scenario in scripts:
+                options['input_script'] = scripts[scenario]
+                options.update(route_states(scenario, directory))
+            return scenario, probe16(executable, directory, native['frames'], **options)
+        with timings.phase('reference_runs'):
+            references.update(replay_routes([check for check in checks if check['scenario'] not in references],
+                                            reference_run, workers=workers))
         for native in checks:
             scenario = native['scenario']
-            reference = references.get(scenario)
-            if reference is None:
-                options = dict(play=scenario != 'demo', reference=True, gun_menu=gun_menu, scenario=scenario)
-                if scenario in scripts:
-                    options['input_script'] = scripts[scenario]
-                    options.update(route_states(scenario, directory))
-                reference = probe16(executable, directory, native['frames'], **options)
-                references[scenario] = reference
+            reference = references[scenario]
             comparisons.append({'scenario': native['scenario'], 'frames': native['frames'],
                                 'differences': reference_differences(system_id, native, reference)})
         made.update(inputs=inputs, references=dict(references))
@@ -970,8 +981,10 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
                 scenarios.append((route.frames, dict(play=True, gun_menu=gun_menu,
                     scenario=route.name, input_script=scripts[route.name],
                     **route_states(route.name, checks_dir))))
-        for budget, options in scenarios:
-            check = probe16(executable, checks_dir, budget, **options)
+        with timings.phase('native_runs'):
+            ran = replay_routes(scenarios, lambda route: probe16(executable, checks_dir, route[0], **route[1]),
+                                workers=workers)
+        for check in ran:
             check['native_counter_unit'] = 'main CPU opcodes'
             if check['scenario'] in route_metadata:
                 check['input_route'] = route_metadata[check['scenario']]
@@ -1094,7 +1107,7 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         with timings.phase('packed_replays'):
             delivered, delivered_runs = replay_delivered(
                 executable, packed, checks_dir / 'packed', checks, references, replay,
-                lambda result, reference: reference_differences(system_id, result, reference), emit)
+                lambda result, reference: reference_differences(system_id, result, reference), emit, workers=workers)
         for check in checks:
             check['liveness'] = delivered_runs[check['scenario']]['liveness']
         emit(f'{machine}: the compressed executable matches the fresh reference on every route.')

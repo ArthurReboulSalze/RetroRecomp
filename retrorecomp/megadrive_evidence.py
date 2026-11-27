@@ -113,7 +113,7 @@ def learning_limits(rom, checks: list) -> dict:
 
 def replay_delivered(executable: Path, packed: Path, directory: Path, checks: list, references: dict,
                      replay: Callable[[Path, Path, dict], dict], differences: Callable[[dict, dict], list],
-                     emit: Callable[[str], None]):
+                     emit: Callable[[str], None], *, workers: int = 1):
     """Compress a copy of the build as publication does, replay it on every route and compare each result with the fresh
     reference of the same route.
 
@@ -139,7 +139,7 @@ def replay_delivered(executable: Path, packed: Path, directory: Path, checks: li
         return ConversionError(f"Mega Drive {check['scenario']}: the delivered (compressed) executable differs from the "
                                f'fresh reference ({fields}). Previous export preserved; see {directory}.')
 
-    replay_packed(delivered, checks, run, same=same, mismatch=mismatch)
+    replay_packed(delivered, checks, run, same=same, mismatch=mismatch, workers=workers)
     for check in checks:
         require_main_route_moving(check['scenario'], results[check['scenario']]['liveness'], directory)
     return delivered, results

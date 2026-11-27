@@ -410,6 +410,7 @@ class Console16Tests(unittest.TestCase):
         emit = log.append if log is not None else (lambda text: None)
         with patch('retrorecomp.console16.prepare16', side_effect=prepare), \
                 patch('retrorecomp.console16.probe16', side_effect=probe), \
+                patch('retrorecomp.console16.PROBE_WORKERS', 1), \
                 patch('retrorecomp.delivery_evidence.pack_candidate', side_effect=pack), \
                 patch('retrorecomp.megadrive.learn_entries', side_effect=learn), \
                 patch('retrorecomp.megadrive_z80.learn_variants', return_value=0):
@@ -737,6 +738,7 @@ class Console16Tests(unittest.TestCase):
 
         with patch('retrorecomp.console16.prepare16', return_value=executable), \
                 patch('retrorecomp.console16.probe16', side_effect=probe), \
+                patch('retrorecomp.console16.PROBE_WORKERS', 1), \
                 patch('retrorecomp.supernintendo.learn_ram_variants', return_value=0), \
                 patch('retrorecomp.snes_spc.learn', return_value=0), \
                 patch('retrorecomp.delivery_evidence.pack_candidate', side_effect=lambda built, target, emit: Path(target).write_bytes(Path(built).read_bytes())), \
@@ -826,6 +828,7 @@ class Console16Tests(unittest.TestCase):
             events.clear(); passes[0] = 0
             with patch('retrorecomp.console16.prepare16', side_effect=prepare), \
                     patch('retrorecomp.console16.probe16', side_effect=probe), \
+                    patch('retrorecomp.console16.PROBE_WORKERS', 1), \
                     patch('retrorecomp.supernintendo.learn_ram_variants', return_value=0), \
                     patch('retrorecomp.snes_spc.learn', side_effect=learn), \
                     patch('retrorecomp.delivery_evidence.pack_candidate', side_effect=lambda built, target, emit: Path(target).write_bytes(Path(built).read_bytes())), \
@@ -873,6 +876,7 @@ class Console16Tests(unittest.TestCase):
 
         with patch('retrorecomp.console16.prepare16', return_value=executable), \
                 patch('retrorecomp.console16.probe16', side_effect=probe), \
+                patch('retrorecomp.console16.PROBE_WORKERS', 1), \
                 patch('retrorecomp.supernintendo.learn_ram_variants', return_value=0), \
                 patch('retrorecomp.snes_spc.learn', return_value=0), \
                 patch('retrorecomp.delivery_evidence.pack_candidate', side_effect=lambda built, target, emit: Path(target).write_bytes(Path(built).read_bytes())), \
