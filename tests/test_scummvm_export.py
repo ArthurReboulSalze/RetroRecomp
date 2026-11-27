@@ -972,6 +972,20 @@ class ArchiveInput(FakeDetection):
         self.assertNotEqual(Path(cover.call_args.args[1]), archive.parent)
 
 
+class ReconvertSource(FakeDetection):
+    def test_a_game_folder_and_a_zip_are_found_again(self):
+        from retrorecomp.rom_sources import RomSources
+        folder = self.folder('Game A', GAME)
+        archive = self.zipped('game.zip', GAME)
+        identity = sx.read_folder(folder).sha256
+        sources = RomSources(self.root)
+        self.assertEqual(sources.identify(folder, 'scummvm'), identity)
+        self.assertEqual(sources.identify(archive, 'scummvm'), identity)
+        (folder / 'VOICE.DAT').write_bytes(b'x' * 101)      # the files changed: no longer the same game
+        self.assertNotEqual(sources.identify(folder, 'scummvm'), identity)
+        self.assertEqual(sources.identify(folder, 'nes'), '')
+
+
 class WindowNotes(FakeDetection):
     def expand(self, path):
         from types import SimpleNamespace
