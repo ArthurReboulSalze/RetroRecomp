@@ -372,12 +372,16 @@ class ConversionMixin:
 
     def progress_pulse(self, maximum=1):
         """The converter's bar moves (Tk timer, no loop) while a conversion runs, whichever view started it."""
+        if getattr(self, 'progress', None) is None:
+            return
         self.progress.stop()
         self.progress.configure(mode='indeterminate', value=0, maximum=max(1, maximum))
         self.progress.start(15)
 
     def progress_count(self, done):
         """The first finished game turns the moving bar into the counted one."""
+        if getattr(self, 'progress', None) is None:
+            return
         if str(self.progress.cget('mode')) != 'determinate':
             self.progress.stop()
             self.progress.configure(mode='determinate')
@@ -385,6 +389,8 @@ class ConversionMixin:
 
     def progress_rest(self):
         """A conversion ended or was stopped: the bar stops moving and is a plain one again."""
+        if getattr(self, 'progress', None) is None:
+            return
         if str(self.progress.cget('mode')) == 'determinate':
             return                  # a counted bar keeps what it reached
         self.progress.stop()
