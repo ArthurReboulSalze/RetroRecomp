@@ -1171,7 +1171,14 @@
     "queue_pill": "{count} in der Liste",
     "queue_pill_covers": "Cover: {count}",
     "queue_joined": "Zur laufenden Konvertierung hinzugefügt: {count}.",
-    "queue_closed": "Die Konvertierung ging gerade zu Ende: bitte gleich noch einmal."
+    "queue_closed": "Die Konvertierung ging gerade zu Ende: bitte gleich noch einmal.",
+    "custom_settings": "Eigene Einstellungen",
+    "custom_settings_reset": "Eigene Einstellungen zurücksetzen",
+    "custom_settings_reset_question": "Die eigenen Einstellungen dieses Spiels durch die der Konsole ersetzen?",
+    "custom_settings_old_hint": "Schnelles Upgrade nötig",
+    "custom_settings_not_offered": "Für diese Konsole noch nicht verfügbar",
+    "custom_settings_running": "Das Spiel läuft: schließe es zuerst.",
+    "custom_settings_failed": "Die eigenen Einstellungen konnten nicht gespeichert werden."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

@@ -24,8 +24,10 @@ from . import session_pipe as pipe
 # the Mega Drive and the Super Nintendo, the Game Boy Advance's fixed clock and self-healing recompiler): one left in a player's
 # environment would make that seat differ from the others, so a match never passes them on (the GBA sets its clock from the
 # session's itself).
+# RETRO_RECOMP_SETTINGS (custom settings per game, game_profiles.py) is one of them: every seat keeps the machine's settings.
 NEVER_IN_A_SESSION = ('RETRORECOMP_HOST_TEST_FRAMES', 'SMSRECOMP_REFERENCE', 'GENESIS_FORCE_INTERP', 'SNESRECOMP_LLE_BOUNCE',
-                      'RR_SNES_FORCE_INTERP', 'GBARECOMP_RTC_GUEST_EPOCH', 'GBARECOMP_SELFHEAL_RECOMPILE')
+                      'RR_SNES_FORCE_INTERP', 'GBARECOMP_RTC_GUEST_EPOCH', 'GBARECOMP_SELFHEAL_RECOMPILE',
+                      'RETRO_RECOMP_SETTINGS')
 
 
 def _allow_foreground() -> None:

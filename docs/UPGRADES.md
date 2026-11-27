@@ -120,6 +120,22 @@ line stays greyed).
   unavailable », and the base file is not written instead.
 - An export of 1.10.0 not yet upgraded ignores the variable (its host predates D36): the converter greys the menu line for
   it until it is upgraded.
+- **The converter's half** (`retrorecomp/game_profiles.py`, an interface module: no stamp moves). Right-click a game, in the
+  front-end or in Compiled games: a tick line « Custom settings ». Ticking it the first time copies the console folder's
+  settings (`datas/Retro-Recomp.ini`, or on the Master System and Game Gear the former `SMSRecomp.ini` while no base file
+  exists) into `datas/profiles/<executable name>.ini` without the base-only keys, under a `[Retro-Recomp.Profile]` header the
+  game ignores (schema, system, identity, converter version); the player then sets things in the running game. Unticking keeps
+  the file and ticking again uses it as it was. « Reset custom settings », there once the game has a profile, makes the copy
+  again after a question, and is refused while the game the converter started still runs. No mark on the cover, no option in
+  Options.
+- Every start by Retro-Recomp (front-end and Compiled games' Play, the queue's Play) passes `RETRO_RECOMP_SETTINGS=<name>`
+  when the line is ticked and the profile exists, and removes any value the converter itself inherited; a multiplayer session
+  never passes it (`NEVER_IN_A_SESSION`); a double-click is untouched. The name is the executable's, with the same test as the
+  game's (`profile_name_ok`, run against the vectors of `tools/hostkit_profiles/checks.c` in `tests/test_game_profiles.py`);
+  a name that test would refuse (an executable called `CON`) gets a safe name made from it, the same every time.
+- The tick is kept per executable in the library (`compiled-games.json`, `custom_settings`, written only for a ticked game).
+  The line is greyed, with a short hint, for an export made by 1.10.0 or before (until its upgrade) and for Adventure
+  (ScummVM). Deleting a game leaves its profile where it is.
 - One change without the variable: on a machine with a former preferences file (`legacy_ini`, the Master System and Game
   Gear's `SMSRecomp.ini`) and no `datas/Retro-Recomp.ini` yet, the first change of a sound option or combination now copies
   the former file first, as every other write of the kit already did (before, that write made a base file of one key and the

@@ -428,6 +428,17 @@ class CompiledGamesView(ttk.Frame):
                                  command=lambda games=deeper,level=level:self.owner.go_deeper(games,level),
                                  state='normal' if idle else 'disabled')
         menu.add_command(label=self.tr('open_folder'),command=lambda:open_local(Path(self.chosen()[0].executable).parent))
+        # Custom settings (game_profiles.py, D36): a tick for one game; greyed, with the reason, for an export that predates
+        # profiles. The reset is there once the game has a profile.
+        hint = self.owner.custom_settings_hint(single) if single is not None else None
+        label = self.tr('custom_settings')
+        if hint:label = f"{label} ({self.tr(hint)})"
+        ticked = tk.BooleanVar(master=menu,value=single is not None and self.owner.custom_settings_on(single))
+        menu._ticked = ticked                         # the menu keeps the variable its tick shows
+        menu.add_checkbutton(label=label,variable=ticked,command=lambda game=single:self.owner.toggle_custom_settings(game),
+                             state='normal' if single is not None and not hint else 'disabled')
+        if single is not None and self.owner.custom_settings_profile(single):
+            menu.add_command(label=self.tr('custom_settings_reset'),command=lambda game=single:self.reset_custom_settings(game))
         menu.add_separator()
         # A game that was created but is wrong: the report carries its conversion report.
         menu.add_command(label=self.tr('report_problem'),command=lambda:self.owner.report_game_problem(self.chosen()[0]),
@@ -437,6 +448,16 @@ class CompiledGamesView(ttk.Frame):
         menu.add_command(label=self.tr('delete_game'),command=self.delete_games,
                          state='disabled' if self.running or self.owner.busy or self.owner.updating else 'normal')
         popup_menu(menu,event.x_root,event.y_root)
+
+    def reset_custom_settings(self, game):
+        """« Reset custom settings »: after a question that names the game; not while the converter's own start of it runs
+        (the owner says so)."""
+        if self.owner.game_running(game):
+            self.owner.reset_custom_settings(game)
+            return
+        if messagebox.askyesno(APP_NAME,f"{game.title}\n\n{self.tr('custom_settings_reset_question')}",icon='warning',
+                               default='no',parent=self.owner.app):
+            self.owner.reset_custom_settings(game)
 
     def delete_games(self, event=None):
         """« Delete game… » (the menu, or Delete on the list): the selected games' executables and reports, after a dialog
@@ -530,6 +551,11 @@ class CompiledGamesView(ttk.Frame):
         owner.app.wait_window(window)
         return answer[0]
 
+    def is_running(self, game):
+        """This game is the one this view started and it still runs."""
+        return (self.game_process is not None and self.game_process.poll() is None
+                and getattr(self.played,'executable',None) == game.executable)
+
     def play(self):
         games = self.chosen()
         if len(games)==1:self.owner.launch_compiled_game(games[0])
@@ -547,7 +573,8 @@ class CompiledGamesView(ttk.Frame):
             log = new_game_log(path)        # what the game says (datas/logs/games), kept small; None: nowhere, as before
             output = open(log,'wb') if log is not None else subprocess.DEVNULL
             try:
-                self.game_process = subprocess.Popen([str(path)],cwd=path.parent,stdout=output,stderr=subprocess.STDOUT)
+                self.game_process = subprocess.Popen([str(path)],cwd=path.parent,stdout=output,stderr=subprocess.STDOUT,
+                                                     env=self.owner.game_environment(game))
             finally:
                 if log is not None:output.close()
             self.played = game

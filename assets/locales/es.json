@@ -1171,7 +1171,14 @@
     "queue_pill": "{count} en cola",
     "queue_pill_covers": "Carátulas: {count}",
     "queue_joined": "Añadidos a la conversión en curso: {count}.",
-    "queue_closed": "La conversión estaba terminando: vuelve a pedirlo en un momento."
+    "queue_closed": "La conversión estaba terminando: vuelve a pedirlo en un momento.",
+    "custom_settings": "Ajustes personalizados",
+    "custom_settings_reset": "Restablecer los ajustes personalizados",
+    "custom_settings_reset_question": "¿Sustituir los ajustes personalizados de este juego por los de la consola?",
+    "custom_settings_old_hint": "Requiere una actualización rápida",
+    "custom_settings_not_offered": "Aún no disponible para esta consola",
+    "custom_settings_running": "El juego se está ejecutando: ciérralo primero.",
+    "custom_settings_failed": "No se pudieron guardar los ajustes personalizados."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

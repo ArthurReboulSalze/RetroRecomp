@@ -1171,7 +1171,14 @@
     "queue_pill": "В очереди: {count}",
     "queue_pill_covers": "Обложки: {count}",
     "queue_joined": "Добавлено в текущую конвертацию: {count}.",
-    "queue_closed": "Конвертация как раз завершалась: повтори чуть позже."
+    "queue_closed": "Конвертация как раз завершалась: повтори чуть позже.",
+    "custom_settings": "Свои настройки",
+    "custom_settings_reset": "Сбросить свои настройки",
+    "custom_settings_reset_question": "Заменить свои настройки этой игры настройками консоли?",
+    "custom_settings_old_hint": "Нужно быстрое обновление",
+    "custom_settings_not_offered": "Для этой консоли пока недоступно",
+    "custom_settings_running": "Игра запущена: сначала закрой её.",
+    "custom_settings_failed": "Не удалось сохранить свои настройки."
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",

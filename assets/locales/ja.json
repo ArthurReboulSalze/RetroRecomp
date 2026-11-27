@@ -1171,7 +1171,14 @@
     "queue_pill": "キュー：{count}",
     "queue_pill_covers": "パッケージ：{count}",
     "queue_joined": "実行中の変換に追加：{count}",
-    "queue_closed": "変換はすでに終了しました。もう一度お試しください。"
+    "queue_closed": "変換はすでに終了しました。もう一度お試しください。",
+    "custom_settings": "ゲーム別設定",
+    "custom_settings_reset": "ゲーム別設定をリセット",
+    "custom_settings_reset_question": "このゲームのゲーム別設定を本体の設定に置き換えますか？",
+    "custom_settings_old_hint": "クイックアップグレードが必要",
+    "custom_settings_not_offered": "この機種ではまだ利用できません",
+    "custom_settings_running": "ゲームが実行中です。先に閉じてください。",
+    "custom_settings_failed": "ゲーム別設定を保存できませんでした。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",
