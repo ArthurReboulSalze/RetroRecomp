@@ -1,0 +1,359 @@
+"""The window's queue takes new games while it converts (gui_queue.py, gui_conversion.py, gui_collection.py, live_queue.py).
+
+The real window is built withdrawn, its data in a temporary folder (keep_window_data_in); `convert_batch` and the
+reconversion's `_convert_in_budget` are authored stand-ins that wait on events, and the ROMs are authored rows (no ROM
+is read, nothing is converted, nothing is downloaded)."""
+import hashlib
+import json
+import tempfile
+import threading
+import time
+import tkinter as tk
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from retrorecomp.batch import BatchItem
+from retrorecomp.compiled_games import Game
+from retrorecomp.gui import Application
+from retrorecomp.queue_state import GroupCancel, recover
+from tools.gui_patching import keep_window_data_in, patch_gui
+
+WAIT = 10
+
+
+def all_widgets(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from all_widgets(child)
+
+
+def sha(name):
+    return hashlib.sha256(name.encode()).hexdigest()
+
+
+class Converter:
+    """`convert_batch` stand-in: at most `jobs` rows at once, none after Stop; each row waits for its gate."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.lock = threading.Condition()
+        self.gates, self.started, self.running, self.peak, self.calls = {}, [], set(), 0, []
+
+    def gate(self, title):
+        with self.lock:
+            return self.gates.setdefault(title, threading.Event())
+
+    def release(self, *titles):
+        for title in titles:
+            self.gate(title).set()
+
+    def __call__(self, items, output, *, cancel=None, on_event=None, emit=print, jobs=1, **options):
+        self.calls.append(([item.title for item in items], cancel, jobs))
+        room, results, threads = threading.Semaphore(jobs), [None] * len(items), []
+
+        def one(index, item):
+            with room:
+                if cancel is not None and cancel.is_set():
+                    return
+                with self.lock:
+                    self.started.append(item.title)
+                    self.running.add(item.title)
+                    self.peak = max(self.peak, len(self.running))
+                    self.lock.notify_all()
+                on_event('start', index, item.title)
+                self.gate(item.title).wait(WAIT)
+                with self.lock:
+                    self.running.discard(item.title)
+                    self.lock.notify_all()
+                executable = self.folder / 'games' / (item.title + '.exe')
+                results[index] = {'status': 'success', 'title': item.title, 'system': item.system,
+                                  'sha256': item.sha256, 'rom': str(item.path), 'executable': str(executable)}
+                on_event('result', index, results[index])
+        for index, item in enumerate(items):
+            thread = threading.Thread(target=one, args=(index, item), daemon=True)
+            thread.start()
+            threads.append(thread)
+        for thread in threads:
+            thread.join(WAIT)
+        games = [result for result in results if result is not None]
+        record = {'requested': len(items), 'succeeded': len(games), 'failed': 0, 'unrecognized': 0, 'skipped': 0,
+                  'duplicates': 0, 'existing': 0, 'current': 0, 'stopped': 0, 'pending_installations': 0,
+                  'pending': len(items) - len(games), 'cancelled': len(games) < len(items), 'games': games,
+                  'elapsed_seconds': 0}
+        (Path(output) / 'datas').mkdir(parents=True, exist_ok=True)
+        (Path(output) / 'datas' / 'Retro-Recomp-batch.json').write_text(json.dumps(record), encoding='utf-8')
+        return record
+
+
+class LiveQueueWindow(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.folder = Path(self.temp.name).resolve()
+        keep_window_data_in(self, self.folder / 'datas')
+        # Nothing reaches the site or the player's tools: the account corner, the welcome message, the sends.
+        for name in ('fetch_announcement', 'refresh_player', 'quiet_refresh_collection', 'refresh_first_use',
+                     'send_discoveries_soon', 'send_new_discoveries', 'enable_drops'):
+            patcher = patch.object(Application, name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        try:
+            self.root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        self.root.withdraw()
+        with patch_gui('load_preferences', return_value={'language': 'en', 'jobs': 2, 'use_shared_base': False,
+                                                         'ask_missing_cover': False}), \
+                patch_gui('preferred_games_root', return_value=(self.folder / 'exports', False)):
+            self.app = Application(self.root)
+        self.root.update_idletasks()
+        self.addCleanup(self.close_window)
+        self.converter = Converter(self.folder)
+        for name, value in (('convert_batch', self.converter),):
+            patcher = patch_gui(name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        app = self.app
+        app.ensure_build_tools = Mock(return_value=True)
+        app.prepare_shared_paths = Mock(return_value={})
+        app.start_shared_source = Mock()
+        app.offer_compiled = Mock()
+        app.app.bell = Mock()
+        # The ROMs: authored rows, read from their names (no file is opened).
+        app._expand_paths = lambda paths, *args, **kwargs: ([Path(path) for path in paths], [])
+        app._prepare_path = lambda path, mode, output: {
+            'item': BatchItem(Path(path).resolve(), Path(path).stem, system='sms', sha256=sha(Path(path).stem),
+                              size=1024), 'status': 'waiting', 'result': None}
+
+    def close_window(self):
+        self.converter.release(*'ABCDEFGH')
+        line = getattr(self.app, 'line', None)
+        if line is not None:
+            self.app.cancel.set()
+            line.wake()
+            self.pump(lambda: getattr(self.app, 'line', None) is None)
+        owners = {name: widget for widget in all_widgets(self.root) for name in (widget._tclCommands or [])}
+        for job in self.root.tk.call('after', 'info'):
+            command = self.root.tk.call('after', 'info', job)[0]
+            owners.get(command, self.root).after_cancel(job)
+        self.root.destroy()
+
+    def pump(self, until, seconds=WAIT):
+        deadline = time.monotonic() + seconds
+        while not until() and time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(0.01)
+        self.root.update()
+        self.assertTrue(until(), 'the window never reached the awaited state')
+
+    def rom(self, title):
+        return self.folder / 'ROMS' / f'{title}.sms'
+
+    def add(self, *titles):
+        self.app.add_paths([self.rom(title) for title in titles])
+
+    def row(self, title):
+        return next(row for row, item in self.app.items.items() if item.title == title)
+
+    def status(self, title):
+        return self.app.row_status.get(self.row(title))
+
+    def pill(self):
+        return self.app.queue_pill_text
+
+    def started(self, *titles):
+        return lambda: all(title in self.converter.started for title in titles)
+
+    def finished(self):
+        return not self.app.busy and getattr(self.app, 'line', None) is None
+
+    def test_a_game_added_while_three_convert_joins_the_run_and_waits_for_a_free_place(self):
+        app = self.app
+        self.add('A', 'B', 'C')
+        self.assertEqual(self.pill(), '')                       # idle: nothing to count
+        app.start()
+        self.pump(self.started('A', 'B'))
+        self.assertTrue(app.may_add())
+        self.assertEqual(str(app.add_roms_button.cget('state')), 'normal')
+        self.assertEqual(str(app.add_folder_button.cget('state')), 'normal')
+        self.add('D')
+        self.assertEqual(self.status('D'), 'waiting')
+        self.assertEqual(len(app.active_rows), 4)
+        self.assertEqual(app.status_values['total'], 4)
+        self.assertEqual(int(app.progress.cget('maximum')), 4)
+        self.assertEqual(self.pill(), '4 in queue')
+        # The recovery file holds the added row too.
+        journals = [path for path in (self.folder / 'datas' / 'pending-batches').glob('*.json')
+                    if not path.name.endswith('.progress.json')]
+        self.assertEqual(len(journals), 1)
+        definition = json.loads(journals[0].read_text(encoding='utf-8'))
+        self.assertEqual([Path(row['path']).stem for row in definition['items']], ['A', 'B', 'C', 'D'])
+        self.converter.release('A')
+        self.pump(self.started('C'))
+        self.pump(lambda: self.pill() == '3 in queue')
+        self.assertNotIn('D', self.converter.started)           # two run: D waits for a free place
+        self.converter.release('B')
+        self.pump(self.started('D'))
+        self.converter.release('C', 'D')
+        self.pump(self.finished)
+        self.assertLessEqual(self.converter.peak, 2)
+        self.assertEqual([call[0] for call in self.converter.calls], [['A', 'B', 'C'], ['D']])
+        # The first batch is the call of 1.10.0 (the window's own cancel); the joined unit re-raises « Stop now ».
+        self.assertIs(self.converter.calls[0][1], app.cancel)
+        self.assertIsInstance(self.converter.calls[1][1], GroupCancel)
+        self.assertEqual({self.status(title) for title in 'ABCD'}, {'created'})
+        self.assertEqual(app.status_key, 'summary')
+        self.assertEqual((app.status_values['requested'], app.status_values['succeeded']), (4, 4))
+        record = json.loads((self.folder / 'exports' / 'datas' / 'Retro-Recomp-batch.json').read_text(encoding='utf-8'))
+        self.assertEqual(record['requested'], 4)
+        self.assertEqual(self.pill(), '')
+        self.assertEqual(str(app.start_button.cget('state')), 'normal')
+        self.assertIsNone(recover(self.folder / 'datas' / 'pending-batches'))     # all done: nothing to recover
+
+    def test_a_batch_with_nothing_added_is_the_former_single_call(self):
+        self.add('A', 'B')
+        self.app.start()
+        self.converter.release('A', 'B')
+        self.pump(self.finished)
+        self.assertEqual([call[0] for call in self.converter.calls], [['A', 'B']])
+        self.assertIs(self.converter.calls[0][1], self.app.cancel)
+        self.assertEqual(self.app.status_values['requested'], 2)
+
+    def test_a_game_already_waiting_or_converting_is_not_added_twice(self):
+        app = self.app
+        self.add('A', 'B', 'C')
+        app.start()
+        self.pump(self.started('A', 'B'))
+        lines = []
+        app.write_log = lambda found: (lines.extend(found), found.clear())
+        before = len(app.items)
+        self.add('A', 'C')
+        self.root.update()
+        app.drain()
+        self.assertEqual(len(app.items), before)
+        self.assertEqual(len(app.active_rows), 3)
+        self.assertIn('A : Identical ROM skipped', lines)
+        self.assertIn('C : Identical ROM skipped', lines)
+
+    def test_stop_covers_the_added_rows_and_the_recovery_keeps_them(self):
+        app = self.app
+        app.jobs.set(1)
+        self.add('A')
+        app.start()
+        self.pump(self.started('A'))
+        self.add('B')
+        self.assertEqual(self.pill(), '2 in queue')
+        with patch.object(Application, 'stop_dialog', return_value='wait'):
+            self.assertTrue(app.stop())
+        # After Stop nothing joins: the buttons close, a drop is refused, a new ROM stays a plain waiting row.
+        self.assertFalse(app.may_add())
+        self.assertEqual(str(app.add_roms_button.cget('state')), 'disabled')
+        app.queue_drop([self.rom('C')])
+        posted = []
+        while not app.messages.empty():
+            posted.append(app.messages.get_nowait())
+        self.assertIn(('drop_blocked', [self.rom('C')]), posted)
+        for event in posted:
+            app.messages.put(event)
+        self.assertEqual(self.pill(), '1 in queue')
+        self.converter.release('A')
+        self.pump(self.finished)
+        self.assertEqual(self.converter.started, ['A'])
+        self.assertEqual(self.status('B'), 'waiting')
+        self.assertTrue(app.status_values['cancelled'])
+        journal = recover(self.folder / 'datas' / 'pending-batches')
+        self.assertIsNotNone(journal)
+        try:
+            self.assertEqual([item.title for item in journal.pending_items()], ['B'])
+        finally:
+            journal.close()
+
+    def test_what_must_stay_blocked_stays_blocked_during_a_run(self):
+        app = self.app
+        self.add('A', 'B')
+        app.start()
+        self.pump(self.started('A', 'B'))
+        self.assertTrue(app.joinable())
+        for button in (app.start_button, app.selected_button, app.retry_button, app.options_button,
+                       app.update_button):
+            self.assertEqual(str(button.cget('state')), 'disabled', button.cget('text'))
+        self.assertEqual(str(app.stop_button.cget('state')), 'normal')
+        # Removing a row or emptying the list, the console menu, the output, a new run: nothing happens.
+        app.table.selection_set(self.row('A'))
+        app.remove_selected()
+        app.clear()
+        self.assertEqual(len(app.items), 2)
+        with patch.object(app, 'reload_queue') as reload:
+            app.change_system()
+            app.change_output_mode()
+            reload.assert_not_called()
+        app.start()
+        self.assertEqual(len(self.converter.calls), 1)
+        # An import or an update in progress closes the additions again.
+        app.importing = True
+        self.assertFalse(app.may_add())
+        app.importing = False
+        app.updating = True
+        self.assertFalse(app.may_add())
+        self.assertFalse(app.can_reconvert())
+        app.updating = False
+        # A busy step that is not a conversion line (a disk-space clean, a ROM search) refuses as before.
+        line, app.line = app.line, None
+        self.assertFalse(app.may_add())
+        self.assertFalse(app.can_reconvert())
+        app.line = line
+        # A finished import does not unlock the window while the run goes on.
+        app.set_controls(True)
+        self.assertEqual(str(app.start_button.cget('state')), 'disabled')
+        self.assertEqual(str(app.add_roms_button.cget('state')), 'normal')
+        self.converter.release('A', 'B')
+        self.pump(self.finished)
+
+    def test_a_reconversion_asked_during_a_run_joins_the_same_line(self):
+        app = self.app
+        self.add('A')
+        app.start()
+        self.pump(self.started('A'))
+        self.assertTrue(app.can_reconvert())
+        source = self.folder / 'ROMS' / 'Sonic.sms'
+        game = Game(str(self.folder / 'games' / 'Sonic.exe'), 'sms', sha('Sonic'), 'Sonic')
+        item = BatchItem(source, 'Sonic', system='sms', sha256=sha('Sonic'))
+        gate, began = threading.Event(), threading.Event()
+        def reconvert(*args):
+            began.set()
+            gate.wait(WAIT)
+            return {'status': 'error', 'message': 'authored failure'}
+        with patch_gui('identify', return_value=item), \
+                patch('retrorecomp.batch._convert_in_budget', side_effect=reconvert) as compiler, \
+                patch.object(app.compiled_inventory, 'save'), patch.object(app.compiled_inventory, 'remember'):
+            app.begin_reconvert([(game, source)])
+            self.assertTrue(began.wait(WAIT))       # beside A: the second place of the same line
+            self.assertIn('A', self.converter.running)
+            self.pump(lambda: self.pill() == '2 in queue')
+            gate.set()
+            self.converter.release('A')
+            self.pump(self.finished)
+        compiler.assert_called_once()
+        self.assertEqual(app.status_key, 'summary')
+        self.assertEqual(self.status('A'), 'created')
+        self.assertEqual(self.pill(), '')
+
+    def test_the_counter_shows_the_box_art_searches_of_the_front_end(self):
+        app = self.app
+        app.front_end_view = Mock(searching=(2, 5, 1), search_queue=[(('a',), [1, 2, 3])])
+        app.update_queue_pill()
+        self.assertEqual(self.pill(), 'Box art: 6')
+        self.add('A')
+        app.start()
+        self.pump(self.started('A'))
+        self.assertEqual(self.pill(), '1 in queue · Box art: 6')
+        app.front_end_view = None
+        self.converter.release('A')
+        self.pump(self.finished)
+        self.assertEqual(self.pill(), '')
+        self.assertFalse(app.queue_pill.winfo_manager())
+
+
+if __name__ == '__main__':
+    unittest.main()

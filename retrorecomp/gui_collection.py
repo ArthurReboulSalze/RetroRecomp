@@ -236,9 +236,11 @@ class CollectionMixin:
     def reconvert_games(self, games, level=None, skip_missing=False):
         """Find the games' ROMs off Tk, then reconvert them (begin_reconvert).
         `level`: "Go further"'s scan level; `skip_missing`: games whose ROM is
-        not found wait for later instead of asking for it (new paths)."""
-        if self.busy or self.updating or not games:return
-        if not self.ensure_build_tools(lambda: self.reconvert_games(games, level, skip_missing)):return
+        not found wait for later instead of asking for it (new paths). While a
+        conversion line runs, they join it (live_queue.py) instead of being refused."""
+        if not games or not self.can_reconvert():return
+        joining = self.busy
+        if not joining and not self.ensure_build_tools(lambda: self.reconvert_games(games, level, skip_missing)):return
         from .platforms import target_id
         for game in games:
             if game.target and game.target != target_id():
@@ -248,9 +250,7 @@ class CollectionMixin:
         from .compiled_games import Game
         known=[*self.compiled_inventory.snapshot(),*(Game('',i.system,i.sha256,i.title,source=str(i.path))
                for i in self.items.values() if i.system and i.sha256)]
-        self.busy=True
-        self.cancel.clear()
-        self.set_controls(False)
+        self.lookup_begin(fresh=not joining)
         self.compiled_view.progress.start(15)
         self.compiled_view.status.set(self.tr('rom_searching'))
         def worker():
@@ -260,19 +260,37 @@ class CollectionMixin:
             self.messages.put(('sources_ready',pairs,level,skip_missing))
         threading.Thread(target=worker,daemon=True).start()
 
-    def finish_source_lookup(self, pairs, level=None, skip_missing=False):
-        self.busy=False
+    def lookup_begin(self, fresh=True):
+        """A ROM lookup of a reconversion starts. Idle, it holds the window as before (`busy`, a fresh cancel); while a
+        line runs, it only marks itself (`looking_up`, one at a time): the line's Stop stays as it is."""
+        if getattr(self, 'line', None) is not None:
+            self.looking_up = True
+            return
+        self.busy = True
+        if fresh:
+            self.cancel.clear()
+        self.set_controls(False)
+
+    def lookup_end(self):
+        """The ROM lookup ended: the window unlocks unless a line still runs (it unlocks at its own end)."""
+        self.looking_up = False
         self.compiled_view.progress.stop()
-        self.set_controls(True)
-        if self.close_when_idle and (not self.closing_after_recompile or self.cancel.is_set()):
-            self.close()
+        if getattr(self, 'line', None) is None:
+            self.busy = False
+            self.set_controls(True)
+
+    def finish_source_lookup(self, pairs, level=None, skip_missing=False):
+        self.lookup_end()
+        if self.close_when_idle and (getattr(self, 'line', None) is not None
+                                     or not self.closing_after_recompile or self.cancel.is_set()):
+            if getattr(self, 'line', None) is None:
+                self.close()
             return
         if self.cancel.is_set():return
         # While closing, or for new paths, a missing ROM waits for later.
         if any(source is None for _,source in pairs) and (self.closing_after_recompile or skip_missing):
             pairs=[(game,source) for game,source in pairs if source is not None]
         self.locate_missing({'pairs':list(pairs),'level':level,'asked':{}})
-
     def locate_missing(self, state):
         """ROMs still missing: ask for the folder holding each console's ROMs, search
         it for all of that console's missing games at once, and ask again (another
@@ -315,8 +333,7 @@ class CollectionMixin:
     def search_rom_folder(self, state, system, games, folder):
         """Search a folder, off Tk, for every missing ROM of one console (the
         exact identity, subfolders and ZIPs included; nothing is written)."""
-        self.busy=True
-        self.set_controls(False)
+        self.lookup_begin(fresh=False)
         self.compiled_view.progress.start(15)
         self.compiled_view.status.set(self.tr('rom_searching'))
         def worker():
@@ -327,11 +344,11 @@ class CollectionMixin:
         threading.Thread(target=worker,daemon=True).start()
 
     def finish_folder_search(self, state, system, folder, found):
-        self.busy=False
-        self.compiled_view.progress.stop()
-        self.set_controls(True)
-        if self.close_when_idle and (not self.closing_after_recompile or self.cancel.is_set()):
-            self.close()
+        self.lookup_end()
+        if self.close_when_idle and (getattr(self, 'line', None) is not None
+                                     or not self.closing_after_recompile or self.cancel.is_set()):
+            if getattr(self, 'line', None) is None:
+                self.close()
             return
         if self.cancel.is_set():return
         sources={id(game):source for game,source in found if source is not None}
@@ -350,10 +367,12 @@ class CollectionMixin:
         self.locate_missing(state)
 
     def begin_reconvert(self, chosen, level=None):
+        """Reconvert `chosen` (game, source) pairs: one task per game on the conversion line (live_queue.py). Idle, a
+        new line starts; while one runs (a batch of the queue or other reconversions), the games join it."""
         options = self.preferences()
         set_compression(options.get('compress_games', True))   # the option, for the games published by this reconversion
         use_shared = options.pop('use_shared_base', False)
-        # Games converted at once per console (run_limited below), as in the queue.
+        # Games converted at once per console (the line's limit), as in the queue.
         per_console=options.get('console_jobs') or {}
         for key in (*INTERFACE_PREFERENCES,'output','jobs','overwrite'):
             options.pop(key,None)
@@ -365,8 +384,27 @@ class CollectionMixin:
             options['scan_level'] = level
             options['rediscover'] = True
         jobs = self.jobs.get()
+        line = getattr(self, 'line', None)
+        if line is not None and self.joinable():
+            side = line.reconvert_side
+            if side is None:
+                side = line.reconvert_side = ReconvertSide(self)
+            if not line.add_tasks(side.tasks(chosen, options, jobs, per_console, use_shared)):
+                self.messages.put(('log', self.tr('queue_closed')))
+                return
+            if self.compiled_view is not None:
+                self.compiled_view.progress.start(15)
+                self.compiled_view.status.set(self.tr('reconverting_games'))
+            self.messages.put(('log', self.tr('queue_joined', count=len(chosen))))
+            self.update_queue_pill()
+            return
         self.busy = self.converting = True
         self.cancel.clear()
+        if getattr(self, 'stop_now', None) is not None:
+            self.stop_now.clear()       # a queue unit joining this line reads it (a « Stop now » of an earlier run)
+        line = self.open_line(jobs, per_console)
+        side = line.reconvert_side = ReconvertSide(self)
+        line.add_tasks(side.tasks(chosen, options, jobs, per_console, use_shared))
         self.set_controls(False)
         self.progress_pulse()    # the converter's own bar too: the player may switch to converter mode
         # Also started from the « Box art not found » window, before Compiled Games was ever opened.
@@ -374,79 +412,106 @@ class CollectionMixin:
             self.compiled_view.progress.start(15)
             self.compiled_view.clear_log()
             self.compiled_view.status.set(self.tr('reconverting_games'))
-        def worker():
-            from .queue_state import console_jobs, run_limited
+        self.update_queue_pill()
+        threading.Thread(target=self.run_line, args=(line,), daemon=True).start()
+
+
+class ReconvertSide:
+    """The reconversions of a running line: one task per game (the conversion of 1.10.0's begin_reconvert, unchanged),
+    their counts, results and shared paths. The shared base is asked once per reconversion asked, by its first task."""
+
+    def __init__(self, window):
+        self.window = window
+        self.counts = {'success': 0, 'failed': 0}
+        self.errors, self.results, self.shared = [], [], {}
+        self.lock = threading.Lock()
+
+    def tasks(self, chosen, options, jobs, per_console, use_shared):
+        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key)."""
+        window = self.window
+        prepared, once = {}, threading.Lock()
+
+        def shared_paths():
+            # Like a batch from the queue: the shared base's paths first.
+            with once:
+                if 'paths' not in prepared:
+                    keys = window.shared_rom_keys([(game.system, game.identity, source) for game, source in chosen],
+                                                  options)
+                    prepared['paths'] = window.prepare_shared_paths(keys, use_shared)
+                    window.start_shared_source(use_shared, keys, {game.system for game, _ in chosen})
+                    with self.lock:
+                        self.shared.update(prepared['paths'])
+                return prepared['paths']
+
+        def convert(pair):
+            from .queue_state import console_jobs
             from .batch import _convert_in_budget, _embedded_export_identity, reported_owner
             from .freshness import digest
             from .compiled_games import game_from_report, refresh, read_json
-            counts = {'success':0,'failed':0}
-            errors, results = [], []
-            cartridge_locks={(game.system,game.identity):threading.Lock() for game,_ in chosen}
-            # Like a batch from the queue: the shared base's paths first.
-            keys = self.shared_rom_keys([(game.system, game.identity, source) for game, source in chosen], options)
-            shared = self.prepare_shared_paths(keys, use_shared)
-            self.start_shared_source(use_shared, keys, {game.system for game, _ in chosen})
-            def convert(pair):
-                game,source = pair
-                if self.cancel.is_set():return None
-                item = identify(source,game.system)
-                if item.error or item.sha256 != game.identity:
-                    raise ValueError(self.tr('source_mismatch',title=game.title))
-                game.source=str(source.resolve())
-                self.compiled_inventory.remember(game)
-                self.compiled_inventory.save()
-                from .game_details import Cards
-                item.cover=Cards().override(game)
-                target = Path(game.executable)
-                report = read_json(game.report) if game.report else {}
-                # Old exports carry neither a receipt nor a marker: accept the
-                # reports beside them, as a conversion from the queue does.
-                if target.is_file() and not (report.get('export_receipt',{}).get('sha256') == digest(target)
-                    or _embedded_export_identity(target)==game.identity
-                    or reported_owner(target,game.identity)):
-                    raise ValueError(self.tr('game_unverified'))
-                item.title = game.title
-                standard = report.get('video_model',{}).get('standard')
-                if standard in get_profile(item.system).video_modes:item.standard_override = standard
-                folder = target.parent/'datas/reports'/item.key
-                folder.mkdir(parents=True,exist_ok=True)
-                games_at_once=console_jobs(jobs,per_console,game.system)
-                result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
-                    folder,target,[],lambda text:self.messages.put(('log',text)),
-                    {**options,'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
-                results.append({**result,'system':item.system,'sha256':item.sha256})
-                self.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
-                if result['status'] in ('success','current'):
-                    game = game_from_report(Path(result['report']),target.parent,source=str(source))
-                    self.compiled_inventory.remember(refresh(game,{}))
-                    self.note_conversion(result, game)
-                return result
-            def guarded(pair):
-                game,_=pair
-                # Copies in different folders still share compiler work files.
-                # Serialize an exact cartridge while unrelated games use the pool.
-                with cartridge_locks[(game.system,game.identity)]:return convert(pair)
-            def finished(pair,future):
-                try:
-                    result = future.result()
-                    if result is None:return
-                    counts['success' if result['status'] in ('success','current') else 'failed'] += 1
-                    if result['status']=='error':errors.append(result.get('message',''))
-                except Exception as exc:
-                    counts['failed'] += 1
-                    errors.append(str(exc))
-                    self.messages.put(('log',str(exc)))
-                    self.messages.put(('reconverted',pair[0].system,pair[0].identity,'error',str(exc)))
+            game,source = pair
+            if window.cancel.is_set():return None
+            shared = shared_paths()
+            item = identify(source,game.system)
+            if item.error or item.sha256 != game.identity:
+                raise ValueError(window.tr('source_mismatch',title=game.title))
+            game.source=str(source.resolve())
+            window.compiled_inventory.remember(game)
+            window.compiled_inventory.save()
+            from .game_details import Cards
+            item.cover=Cards().override(game)
+            target = Path(game.executable)
+            report = read_json(game.report) if game.report else {}
+            # Old exports carry neither a receipt nor a marker: accept the
+            # reports beside them, as a conversion from the queue does.
+            if target.is_file() and not (report.get('export_receipt',{}).get('sha256') == digest(target)
+                or _embedded_export_identity(target)==game.identity
+                or reported_owner(target,game.identity)):
+                raise ValueError(window.tr('game_unverified'))
+            item.title = game.title
+            standard = report.get('video_model',{}).get('standard')
+            if standard in get_profile(item.system).video_modes:item.standard_override = standard
+            folder = target.parent/'datas/reports'/item.key
+            folder.mkdir(parents=True,exist_ok=True)
+            games_at_once=console_jobs(jobs,per_console,game.system)
+            result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
+                folder,target,[],lambda text:window.messages.put(('log',text)),
+                {**options,'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
+            with self.lock:
+                self.results.append({**result,'system':item.system,'sha256':item.sha256})
+            window.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
+            if result['status'] in ('success','current'):
+                game = game_from_report(Path(result['report']),target.parent,source=str(source))
+                window.compiled_inventory.remember(refresh(game,{}))
+                window.note_conversion(result, game)
+            return result
+
+        def work(pair):
             try:
-                run_limited(chosen,lambda pair:pair[0].system,jobs,per_console,guarded,finished)
-                self.compiled_inventory.save()
+                result = convert(pair)
+                if result is None:return
+                with self.lock:
+                    self.counts['success' if result['status'] in ('success','current') else 'failed'] += 1
+                    if result['status']=='error':self.errors.append(result.get('message',''))
             except Exception as exc:
-                counts['failed'] += 1
-                errors.append(str(exc))
-                self.messages.put(('log',str(exc)))
-            finally:
-                self.stop_shared_source()
-            self.forget_rejected_shared(shared, results)
-            if errors:counts['detail']=' · '.join(errors[:2])
-            self.messages.put(('collection_done',counts))
-        threading.Thread(target=worker,daemon=True).start()
+                with self.lock:
+                    self.counts['failed'] += 1
+                    self.errors.append(str(exc))
+                window.messages.put(('log',str(exc)))
+                window.messages.put(('reconverted',pair[0].system,pair[0].identity,'error',str(exc)))
+
+        return [(game.system, (('id', game.system, game.identity),), lambda pair=(game, source): work(pair))
+                for game, source in chosen]
+
+    def finish(self):
+        """At the line's end: the inventory saved, the shared paths that broke a game set aside, the counts."""
+        window = self.window
+        try:
+            window.compiled_inventory.save()
+        except Exception as exc:
+            self.counts['failed'] += 1
+            self.errors.append(str(exc))
+            window.messages.put(('log',str(exc)))
+        window.forget_rejected_shared(self.shared, self.results)
+        counts = dict(self.counts)
+        if self.errors:counts['detail']=' · '.join(self.errors[:2])
+        return counts

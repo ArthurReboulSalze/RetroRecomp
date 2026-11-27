@@ -409,13 +409,14 @@ class CompiledGamesView(ttk.Frame):
         # The box-art window (gui_covers): one row per selected game, applied to the exports.
         menu.add_command(label=self.tr('card_choose_cover'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
         menu.add_separator()
+        # Reconvert and Go further: idle, or joining a conversion that runs (the converter's line, live_queue.py).
         menu.add_command(label=self.tr('reconvert'),command=lambda:self.owner.reconvert_games(self.chosen()),
-                         state='disabled' if self.running or self.owner.busy or self.owner.updating else 'normal')
+                         state='disabled' if self.running or not self.owner.can_reconvert() else 'normal')
         menu.add_command(label=self.tr('rescan'),command=self.rescan,
                          state='disabled' if self.running else 'normal')
         # Go further: a discovery at the Extended or Thorough level, with the coins it may bring.
         chosen = self.chosen()
-        idle = not (self.running or self.owner.busy or self.owner.updating)
+        idle = not self.running and self.owner.can_reconvert()
         depth = ((self.explored or {}).get('depth') or {})
         for level in ('extended','thorough'):
             deeper = [g for g in chosen if LEVEL_STARS.get(g.level,1) < LEVEL_STARS[level]]
