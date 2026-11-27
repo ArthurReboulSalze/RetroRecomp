@@ -38,6 +38,15 @@ when the exe is in `Export/`), and kept. The window says so as soon as that buil
 log. The paths of the build come from `retrorecomp/paths.py`, never from a module's own file: a packaged exe runs its modules
 from a temporary folder removed when it closes (`PackagedExe` in `tests/test_scummvm_export.py`).
 
+**Archives.** A game folder may be given in a `.zip` (the only archive the converter opens): the game at its root or in a
+sub-folder. ScummVM reads folders, so the ZIP is unpacked into a temporary folder under `.build` to ask what it holds, then
+again into the game's build folder to pack it, and both are removed; nothing is written beside the ZIP. The identity is
+that of the game folder, so the ZIP and the folder give the same export and the same saves. A ZIP is never unpacked when its
+directory shows it cannot be a game (cartridge files, only ROMs, fewer than two files besides notes and pictures, unsafe
+names, encryption, more than 8 GB), and every machine that reads a ZIP itself (romsets, disks) is asked first. Several games in one
+ZIP, or a compression Python cannot read (Deflate64), is an error on the row that says to unpack it. 7z and RAR archives and
+CD images of PC games are not opened.
+
 **The pack.** Options, Consoles, Adventure (ScummVM) has a button (an `OptionKey` of kind `action`, `run_option_action`
 of this profile) that makes ahead of time what a first use would: the build tools if they are missing, the pinned sources of
 ScummVM, FreeType and SDL, FreeType and SDL built, and the detection runtime. It runs off the window's thread, and it says so

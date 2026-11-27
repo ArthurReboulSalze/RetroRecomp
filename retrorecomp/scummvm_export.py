@@ -19,9 +19,12 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
+import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -424,7 +427,7 @@ def _detect_runtime(started=None, emit=print) -> Path:
 # neither one of these nor a ROM or archive of a machine (registry.rom_candidate_extensions); no title is ever listed.
 NOT_GAME_DATA = frozenset(('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svg', '.ico', '.xml', '.txt', '.nfo', '.pdf',
                            '.htm', '.html', '.md', '.json', '.mp4', '.mkv', '.avi', '.webm', '.m3u', '.srm', '.sav',
-                           '.state', '.cfg', '.ini', '.log', '.db', '.lnk', '.url', '.scummvm'))
+                           '.state', '.cfg', '.ini', '.log', '.db', '.lnk', '.url', '.scummvm', '.diz'))
 
 
 # Numbered emulator states and temporary or backup copies (.state1, .st0, .tmp, .bak) are not game data either.
@@ -465,6 +468,155 @@ def candidates_of(folder: Path, started=None, emit=print) -> list[Candidate]:
     return _DETECTED[key]
 
 
+# --- a game folder in a ZIP (the only archive the converter opens) ----------------------------------------------------
+# The ZIP stays the player's input. ScummVM reads folders, so the ZIP is unpacked into a temporary folder to ask what it holds,
+# and again into the game's build folder to pack it; both are removed. Nothing is written beside the ZIP.
+
+ARCHIVE_BYTES = 8 * 1024 ** 3       # unpacked
+ARCHIVE_FILES = 20000
+# Extensions only a cartridge uses: a ZIP holding one is that machine's, never an adventure. The extensions adventure data
+# also carries (.bin, .rom, .dsk, .img, .md, .col, .st, .iso, .cue...) are deliberately not here.
+CARTRIDGE_ONLY = frozenset(('.nes', '.fds', '.sfc', '.smc', '.gb', '.gbc', '.gba', '.sms', '.gg', '.gen', '.smd', '.n64', '.z64',
+                            '.v64', '.pce', '.neo', '.a26', '.a78'))
+_ARCHIVES: dict[tuple, list] = {}   # (path, size, mtime) -> [(folder prefix in the ZIP, candidates)]
+
+
+def is_archive(path) -> bool:
+    path = Path(path)
+    return path.suffix.casefold() == '.zip' and path.is_file()
+
+
+def _skipped(name: str) -> bool:
+    return name.lower().endswith(SKIPPED_SUFFIXES) or name.startswith('__MACOSX/')
+
+
+def archive_members(path) -> list | None:
+    """[(relative path with '/', ZipInfo)] of a ZIP that may hold a game folder, from its directory alone (nothing is
+    unpacked); None when it cannot be one: unreadable, encrypted, unsafe names, too big, fewer than two files that are not
+    notes or pictures, only ROMs, or holding a cartridge. (A single large file with a game's other file is a game: Beneath a
+    Steel Sky is sky.dnr and sky.dsk.)"""
+    from .systems.registry import rom_candidate_extensions
+    try:
+        with zipfile.ZipFile(path) as package:
+            infos = package.infolist()
+    except (OSError, zipfile.BadZipFile, ValueError, NotImplementedError):
+        return None
+    members, total = [], 0
+    for info in infos:
+        name = info.filename.replace('\\', '/')
+        if info.is_dir() or name.endswith('/') or _skipped(name):
+            continue
+        parts = name.split('/')
+        if info.flag_bits & 1 or any(part in ('', '.', '..') or ':' in part for part in parts):
+            return None
+        total += info.file_size
+        members.append((name, info))
+    if not members or total > ARCHIVE_BYTES or len(members) > ARCHIVE_FILES:
+        return None
+    names = [name.rsplit('/', 1)[-1] for name, _ in members]
+    data = [name for name in names if os.path.splitext(name)[1].casefold() not in NOT_GAME_DATA]
+    if len(data) < 2 or not _may_hold_a_game(names, rom_candidate_extensions()):
+        return None
+    if any(os.path.splitext(name)[1].casefold() in CARTRIDGE_ONLY for name in names):
+        return None
+    return members
+
+
+def mostly_one_dump(path) -> bool:
+    """Whether one file with a cartridge or disk extension is most of the ZIP: without the detection runtime, such a ZIP is
+    left to the machines rather than refused for the missing tools."""
+    from .systems import archived_rom_limits
+    members = archive_members(path) or []
+    limits = archived_rom_limits()
+    dumps = [info.file_size for name, info in members if os.path.splitext(name)[1].casefold() in limits]
+    return len(dumps) == 1 and dumps[0] * 2 > sum(info.file_size for _, info in members)
+
+
+def _unpack(path, members: list, target: Path, prefix: str = '') -> None:
+    """The members below `prefix`, written under `target` (their names were checked by archive_members)."""
+    wanted = [(name[len(prefix):], info) for name, info in members if name.startswith(prefix)]
+    target.mkdir(parents=True, exist_ok=True)
+    if sum(info.file_size for _, info in wanted) > shutil.disk_usage(target).free:
+        raise ScummvmExportError(f'Not enough free disk space to unpack {Path(path).name}')
+    try:
+        with zipfile.ZipFile(path) as package:
+            for relative, info in wanted:
+                out = target / relative
+                out.parent.mkdir(parents=True, exist_ok=True)
+                left = info.file_size
+                with package.open(info) as source, open(out, 'wb') as written:
+                    while True:
+                        block = source.read(1 << 20)
+                        if not block:
+                            break
+                        left -= len(block)
+                        if left < 0:
+                            raise ScummvmExportError(f'{Path(path).name} is damaged: {relative} is longer than it says')
+                        written.write(block)
+    except NotImplementedError as exc:
+        raise ScummvmExportError(f'{Path(path).name} uses a compression the converter cannot read: unpack it and add the '
+                                 'folder') from exc
+    except (OSError, zipfile.BadZipFile, zlib.error, RuntimeError) as exc:
+        if isinstance(exc, ScummvmExportError):
+            raise
+        raise ScummvmExportError(f'{Path(path).name} could not be unpacked: {exc}') from exc
+
+
+def archive_games(path, started=None) -> list:
+    """[(folder prefix inside the ZIP, '' for its root, candidates)] of the games ScummVM recognises in a ZIP."""
+    path = Path(path).resolve()
+    members = archive_members(path)
+    if members is None:
+        return []
+    info = path.stat()
+    key = (os.path.normcase(str(path)), info.st_size, info.st_mtime_ns)
+    if key not in _ARCHIVES:
+        from .paths import ROOT
+        _detect_runtime(started)                   # a missing tool is said before anything is unpacked
+        scratch = ROOT / '.build' / 'scummvm-input'
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch, ignore_cleanup_errors=True) as unpacked:
+            unpacked = Path(unpacked).resolve()
+            _unpack(path, members, unpacked)
+            found = []
+            for folder in find_game_folders(unpacked):
+                relative = folder.relative_to(unpacked).as_posix()
+                found.append(('' if relative == '.' else relative + '/', candidates_of(folder)))
+        _ARCHIVES[key] = found
+    return _ARCHIVES[key]
+
+
+def _one_game(path) -> tuple:
+    found = archive_games(path)
+    if not found:
+        raise ScummvmExportError(f'ScummVM recognises no game in {Path(path).name}')
+    if len(found) > 1:
+        names = ', '.join(candidates[0].title for _, candidates in found)
+        raise ScummvmExportError(f'{Path(path).name} holds {len(found)} games ({names}): unpack it and add the folder')
+    return found[0]
+
+
+def unpack_game(path, target: Path) -> Path:
+    """The game folder of a ZIP, unpacked into `target` (emptied first)."""
+    prefix, _candidates = _one_game(path)
+    shutil.rmtree(target, ignore_errors=True)
+    _unpack(path, archive_members(path) or [], target, prefix)
+    return target
+
+
+def cartridges_inside(folder: Path) -> list[str]:
+    """The files of a game folder that only a cartridge would be: they are taken as the game's data, and the window says so."""
+    return sorted(path.name for path in Path(folder).rglob('*')
+                  if path.suffix.casefold() in CARTRIDGE_ONLY and path.is_file())
+
+
+def looks_like_game_data(folder: Path) -> bool:
+    """Whether ScummVM's detection had something to look at below `folder` (not only ROMs, pictures and notes)."""
+    from .systems.registry import rom_candidate_extensions
+    extensions = rom_candidate_extensions()
+    return any(_may_hold_a_game(names, extensions) for _folder, _subfolders, names in os.walk(folder))
+
+
 @dataclass
 class FolderGame:
     """What the batch reads of one game folder (`SystemProfile.read_rom`)."""
@@ -481,10 +633,16 @@ class FolderGame:
 
 
 def read_folder(folder: Path, emit=print) -> FolderGame:
-    candidates = candidates_of(folder, emit=emit)
-    if not candidates:
-        raise ScummvmExportError(f'ScummVM recognises no game in {folder}')
-    lines = sorted(f'{rel}\t{path.stat().st_size}' for rel, path in game_files(Path(folder)))
+    """A game folder, or the ZIP that holds one: the same identity (names and sizes of the game's files) for both."""
+    if is_archive(folder):
+        prefix, candidates = _one_game(folder)
+        lines = sorted(f'{name[len(prefix):]}\t{info.file_size}' for name, info in archive_members(folder) or []
+                       if name.startswith(prefix))
+    else:
+        candidates = candidates_of(folder, emit=emit)
+        if not candidates:
+            raise ScummvmExportError(f'ScummVM recognises no game in {folder}')
+        lines = sorted(f'{rel}\t{path.stat().st_size}' for rel, path in game_files(Path(folder)))
     digest = hashlib.sha256('\n'.join(lines).encode('utf-8')).hexdigest()
     size = sum(int(line.rsplit('\t', 1)[1]) for line in lines)
     return FolderGame(Path(folder), exe_title(candidates[0].title), digest, size, candidates)
@@ -517,6 +675,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .paths import ROOT
     work = ROOT / '.build' / 'scummvm' / game.sha256[:12]
     work.mkdir(parents=True, exist_ok=True)
+    if is_archive(folder):
+        emit(f'ScummVM: unpacking {folder.name}')
+        folder = unpack_game(folder, work / 'game')     # inside the build folder, removed with it once published
     artwork, icon = {}, None
     picked = candidates[(choice or 1) - 1]
     if use_cover:
