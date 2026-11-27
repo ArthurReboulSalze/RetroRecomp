@@ -1205,7 +1205,8 @@ class FrontEndView(tk.Frame):
     def actions(self):
         """The actions of the chosen game, in the order of the menu: (key, action, enabled)."""
         game = self.focused()
-        idle = not (self.owner.busy or self.owner.updating)
+        # Reconvert: idle, or joining a conversion that runs (the converter's line, live_queue.py).
+        idle = self.owner.can_reconvert()
         order = ORDERS[(ORDERS.index(self.memory.order) + 1) % len(ORDERS)]
         games = self.chosen()
         # The shelf's games still without a cover once their saved image was looked for: searched online on demand,
@@ -1355,6 +1356,7 @@ class FrontEndView(tk.Frame):
         if self.searching:
             self.search_queue.append((identity, list(games)))
             self.draw_details()
+            self.owner.update_queue_pill()      # the converter's counter shows the box art still to search
             return
         self.start_search(identity, list(games))
 
@@ -1376,6 +1378,7 @@ class FrontEndView(tk.Frame):
                 events.put(('found', (done, len(games), found), game_key(game), payload, None))
         threading.Thread(target=worker, daemon=True).start()
         self.draw_details()
+        self.owner.update_queue_pill()
 
     def next_search(self):
         """The running search ended: the next one waiting starts."""
@@ -1538,6 +1541,7 @@ class FrontEndView(tk.Frame):
                     if done >= total:
                         self.next_search()
                     self.draw_details()
+                    self.owner.update_queue_pill()
                     continue
                 if key in self.refreshing:
                     self.refreshing.discard(key)

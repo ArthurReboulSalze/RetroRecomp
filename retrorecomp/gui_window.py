@@ -438,6 +438,48 @@ class WindowMixin:
         self.hint(button, tip, name)
         return button
 
+    # --- the queue's counter (a pill on the detail row) ----------------------------------------------------------
+
+    def queue_pill_create(self, parent):
+        """The counter: a small rounded pill with a stack picture and « 4 in queue » (gui_conversion.update_queue_pill
+        writes it from the running line and the front-end's box-art searches). Hidden while it has nothing to say."""
+        self.queue_pill_text = ''
+        self.queue_pill_icon = make_icon(self.app, 'queue_stack', COLORS['gold'], size=14)  # kept: Tk drops an unheld picture
+        self.queue_pill_font = tkfont.Font(family=self.ui_font, size=9)
+        self.queue_pill = tk.Canvas(parent, height=1, width=1, bg=COLORS['background'], highlightthickness=0,
+                                    borderwidth=0)
+
+    def place_queue_pill(self):
+        """Where the counter stands, in one place so that it can move: right-aligned on the detail row (row 3 of the
+        body), between Game memory (row 2) and Open folder (row 4), both on the right."""
+        self.queue_pill.pack(in_=self.detail_row, side='right', anchor='n', padx=(12, 0))
+
+    def show_queue_pill(self, text):
+        """Draw the counter with `text`, or hide it for an empty text; nothing is redrawn when the text is the same."""
+        pill = getattr(self, 'queue_pill', None)
+        if pill is None or text == self.queue_pill_text:
+            return
+        self.queue_pill_text = text
+        if not text:
+            pill.pack_forget()
+            return
+        icon = self.queue_pill_icon.width()
+        height = max(icon, self.queue_pill_font.metrics('linespace')) + 6
+        width = 8 + icon + 5 + self.queue_pill_font.measure(text) + 10
+        pill.configure(width=width, height=height)
+        pill.delete('all')
+        # A rounded pill: the usual smoothed polygon with doubled points (no picture file, the theme's colours).
+        x1, y1, x2, y2, r = 0, 0, width - 1, height - 1, height / 2
+        points = (x1 + r, y1, x1 + r, y1, x2 - r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y1 + r, x2, y2 - r,
+                  x2, y2 - r, x2, y2, x2 - r, y2, x2 - r, y2, x1 + r, y2, x1 + r, y2, x1, y2, x1, y2 - r,
+                  x1, y2 - r, x1, y1 + r, x1, y1 + r, x1, y1)
+        pill.create_polygon(points, smooth=True, fill=COLORS['button'], outline=COLORS['subtle_border'])
+        pill.create_image(8, height // 2, image=self.queue_pill_icon, anchor='w')
+        pill.create_text(8 + icon + 5, height // 2, text=text, anchor='w', font=self.queue_pill_font,
+                         fill=COLORS['text'])
+        if not pill.winfo_manager():
+            self.place_queue_pill()
+
     def name_picture(self, widget, name):
         """Remember that `widget` shows only a picture and that its text is the string `name`, which refresh_language
         keeps in the interface language."""

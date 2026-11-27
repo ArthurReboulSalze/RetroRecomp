@@ -1167,7 +1167,11 @@
     "zxs_rom48_label": "ZX Spectrum: dein eigenes 48K-ROM (16 KiB, optional)",
     "coleco_bios_label": "ColecoVision: dein eigenes BIOS (8 KiB, erforderlich)",
     "zxs_rom128_label": "ZX Spectrum: dein eigenes 128K-ROM (32 KiB oder seine beiden 16-KiB-Hälften nebeneinander, optional)",
-    "amiga_several_slaves": "enthält mehrere WHDLoad-Slaves ({log}): pro Archiv wird eine Installation erwartet."
+    "amiga_several_slaves": "enthält mehrere WHDLoad-Slaves ({log}): pro Archiv wird eine Installation erwartet.",
+    "queue_pill": "{count} in der Liste",
+    "queue_pill_covers": "Cover: {count}",
+    "queue_joined": "Zur laufenden Konvertierung hinzugefügt: {count}.",
+    "queue_closed": "Die Konvertierung ging gerade zu Ende: bitte gleich noch einmal."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
