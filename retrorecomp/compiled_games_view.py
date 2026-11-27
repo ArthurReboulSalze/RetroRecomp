@@ -17,6 +17,7 @@ from .compiled_games import LEVEL_STARS, Game, default_roots, scan, refresh
 from .path_profiles import STABLE_SHARED
 from .paths import APP_NAME
 from .platforms import open_local, target_id
+from .updater import version_sort_key
 from .systems import available_profiles, get_profile
 from .netplay.lobby_check import session_capable
 from . import tk_later
@@ -284,7 +285,7 @@ class CompiledGamesView(ttk.Frame):
                 (g.title+' '+get_profile(g.system).name+' '+g.identity).casefold())]
         key = lambda g:((not g.favorite,g.title.casefold()) if self.sort_key=='favorite' else get_profile(g.system).name if self.sort_key=='system' else
                        self.tr('game_'+g.status) if self.sort_key=='status' else LEVEL_STARS.get(g.level,0) if self.sort_key=='level'
-                       else (g.compatible or g.version) if self.sort_key=='version' else getattr(g,self.sort_key))
+                       else version_sort_key(g.compatible or g.version) if self.sort_key=='version' else getattr(g,self.sort_key))
         games.sort(key=key,reverse=self.reverse)
         def insert(start=0):
             if token != self.render_token or not self.winfo_exists():return

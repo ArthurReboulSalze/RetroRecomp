@@ -7,7 +7,7 @@ them is kept in memory. Mouse, keyboard and gamepad (front_end.GridPad) all work
 """
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from io import BytesIO
 from pathlib import Path
 import queue
@@ -148,6 +148,10 @@ class FrontEndView(tk.Frame):
         # Games chosen with Ctrl / Shift + click (or Ctrl+A) on the console shown: the menu then acts on all of them.
         self.selected, self.anchor = set(), 0
         self.searching = None      # (done, total, found) while covers are searched online
+        self.search_queue = deque()    # (identity, games) of the searches asked while one runs: one worker at a time
+        self.search_identity = None    # what the running search is for (a console, or the games asked)
+        self.search_games = {}         # key -> game of the running search: its covers refresh whatever shelf is shown
+        self.search_stop = threading.Event()   # set when the view is destroyed: the worker leaves between two games
         self.refreshing = set()    # keys of the covers asked again (« Refresh »): searched online if still missing
         self.search_result = None  # (total, total, found) once the last search of covers ended
         self.controller, self.pad = None, GridPad()
@@ -917,7 +921,10 @@ class FrontEndView(tk.Frame):
             facts.append(self.tr('front_end_fallback'))
         facts.append(self.tr('front_end_sorted', order=order))
         if self.searching:
-            facts.insert(0, self.tr('front_end_searching', done=self.searching[0], total=self.searching[1]))
+            text = self.tr('front_end_searching', done=self.searching[0], total=self.searching[1])
+            if self.search_queue:
+                text += ' · ' + self.tr('front_end_search_waiting', count=len(self.search_queue))
+            facts.insert(0, text)
         elif getattr(self, 'search_result', None):
             facts.insert(0, self.tr('front_end_search_done', found=self.search_result[2], total=self.search_result[1]))
         if self.selected:
@@ -1204,11 +1211,11 @@ class FrontEndView(tk.Frame):
         # The shelf's games still without a cover once their saved image was looked for: searched online on demand,
         # for the front-end only (the executables keep their icon).
         missing = [g for g in self.games if game_key(g) in self.no_cover]
-        find_missing = ('front_end_find_missing', lambda: self.find_covers(missing), bool(missing) and not self.searching)
+        find_missing = ('front_end_find_missing', lambda: self.find_covers(missing, self.shelf_id()), bool(missing))
         if len(games) > 1:
             favorite = all(g.favorite for g in games)
             return [('front_end_refresh_cover', lambda: self.refresh_covers(games), True),
-                    ('front_end_find_covers', lambda: self.find_covers(games), not self.searching), find_missing,
+                    ('front_end_find_covers', lambda: self.find_covers(games), True), find_missing,
                     ('front_end_choose_covers', lambda: self.owner.choose_compiled_covers(games), True),
                     ('favorite_remove' if favorite else 'favorite_add', lambda: self.favorites(games, not favorite),
                      True),
@@ -1220,7 +1227,7 @@ class FrontEndView(tk.Frame):
         items = [('play', self.play, True),
                  ('card_choose_cover', lambda: self.owner.choose_compiled_covers([game]), True),
                  ('front_end_refresh_cover', lambda: self.refresh_covers([game]), True),
-                 ('front_end_find_cover', lambda: self.find_covers([game]), not self.searching), find_missing,
+                 ('front_end_find_cover', lambda: self.find_covers([game]), True), find_missing,
                  ('favorite_remove' if game.favorite else 'favorite_add', lambda: self.favorite(game), True),
                  # Network play will join here once it exists: host and join from the chosen game.
                  ('front_end_network_later', lambda: None, False),
@@ -1229,10 +1236,16 @@ class FrontEndView(tk.Frame):
                  ('front_end_more_covers', lambda: self.change_columns(1), True),
                  ('front_end_fewer_covers', lambda: self.change_columns(-1), True),
                  ('front_end_tv_leave' if self.owner.front_end_fullscreen else 'front_end_tv', self.toggle_tv, True),
-                 ('open_folder', lambda: open_local(Path(game.executable).parent), True),
+                 ('open_folder', lambda: self.open_folder(game), True),
                  ('reconvert', lambda: self.owner.reconvert_games([game]), idle),
                  ('front_end_leave', self.confirm_leave, True)]
         return items
+
+    def open_folder(self, game):
+        """« Open folder »: the file manager would open behind a full-screen wall, so the window is restored first."""
+        if getattr(self.owner, 'front_end_fullscreen', False):
+            self.owner.set_front_end_fullscreen(False)
+        open_local(Path(game.executable).parent)
 
     def open_menu(self):
         if not self.games or self.editing:
@@ -1328,23 +1341,47 @@ class FrontEndView(tk.Frame):
         self.draw_tabs()
         self.draw_wall()
 
-    def find_covers(self, games):
-        """Search each game's box art online, one after the other off Tk (game_details.Cards.online_cover: the
-        image becomes the game card's cover); the details line follows the count, the wall shows each new cover."""
-        if self.searching or not games:
+    def find_covers(self, games, identity=None):
+        """Search each game's box art online (game_details.Cards.online_cover: the image becomes the game card's cover).
+        One worker at a time: a request made while another runs waits in a queue and starts when it ends. `identity`
+        (the console, for « Search the missing box art ») makes a request already running or waiting be ignored; without
+        it the games asked are the identity. The details line follows the count and the number still waiting."""
+        if not games:
             return
+        if identity is None:
+            identity = tuple(sorted(game_key(game) for game in games))
+        if identity == self.search_identity or any(identity == waiting for waiting, _ in self.search_queue):
+            return
+        if self.searching:
+            self.search_queue.append((identity, list(games)))
+            self.draw_details()
+            return
+        self.start_search(identity, list(games))
+
+    def start_search(self, identity, games):
         self.searching = (0, len(games), 0)
+        self.search_identity = identity
+        self.search_games = {game_key(game): game for game in games}
+        events, stop = self.events, self.search_stop
         def worker():
             found = 0
             for done, game in enumerate(games, 1):
+                if stop.is_set():
+                    return
                 try:
                     payload = self.cards.online_cover(game)
                 except Exception:
                     payload = None
                 found += bool(payload)
-                self.events.put(('found', (done, len(games), found), game_key(game), payload, None))
+                events.put(('found', (done, len(games), found), game_key(game), payload, None))
         threading.Thread(target=worker, daemon=True).start()
         self.draw_details()
+
+    def next_search(self):
+        """The running search ended: the next one waiting starts."""
+        self.search_identity = None
+        if self.search_queue and not self.search_stop.is_set():
+            self.start_search(*self.search_queue.popleft())
 
     def cover_changed(self, game, request=True):
         """A new cover was given (the box-art window or a search): read it again. `request` False: the caller asks for the
@@ -1486,20 +1523,20 @@ class FrontEndView(tk.Frame):
     def drain(self):
         if not self.winfo_exists():
             return
-        changed, lost, by_key, covers = False, [], None, False
+        changed, lost, covers = False, [], False
         try:
             while True:
                 kind, generation, key, image, ratio = self.events.get_nowait()
                 if kind == 'found':
-                    if by_key is None:
-                        by_key = {game_key(g): g for g in self.games}
-                    game = by_key.get(key)
+                    game = self.search_games.get(key)
                     if game is not None and image:
                         self.cover_changed(game, request=False)
                         covers = True
                     done, total, found = generation
                     self.searching = None if done >= total else generation
                     self.search_result = generation if done >= total else None
+                    if done >= total:
+                        self.next_search()
                     self.draw_details()
                     continue
                 if key in self.refreshing:
@@ -1549,6 +1586,8 @@ class FrontEndView(tk.Frame):
         return job
 
     def destroy(self):
+        self.search_stop.set()
+        self.search_queue.clear()
         self.loader.close()
         self.close_controller()
         for job in getattr(self, 'jobs', {}).values():

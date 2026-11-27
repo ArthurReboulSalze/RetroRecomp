@@ -14,8 +14,21 @@ import sys
 from retrorecomp.gui import update_error_text
 from retrorecomp.updater import (Update, UpdateConnectionError, UpdateServiceError,
                                _install_files, apply_update, check_for_update,
-                               discard_update, finish_update, prepare_update, select_update)
+                               discard_update, finish_update, parse_version, prepare_update, select_update,
+                               version_sort_key)
 from retrorecomp.updater import _wait_for_process
+
+
+class VersionOrderTests(unittest.TestCase):
+    def test_versions_compare_as_numbers_and_unknown_ones_come_last(self):
+        shuffled = ["1.10.0", "1.6.4", "", "1.9.1", "dev build", "1.8.0", None, "v1.10.0"]
+        ordered = sorted(shuffled, key=version_sort_key)
+        self.assertEqual([v for v in ordered if parse_version(v)], ["1.6.4", "1.8.0", "1.9.1", "1.10.0", "v1.10.0"])
+        self.assertEqual(sorted(("1.6.4", "1.10.0", "1.8.0"), key=version_sort_key), ["1.6.4", "1.8.0", "1.10.0"])
+        self.assertEqual([parse_version(v) for v in ordered[-3:]], [None, None, None])
+        self.assertEqual(version_sort_key("x"), version_sort_key("x"))
+        for text in ("1.7", "1.7.9.1", "1.7.70000", "x.y.z", 7, b"1.2.3"):
+            self.assertIsNone(parse_version(text), text)
 
 
 class UpdaterTests(unittest.TestCase):

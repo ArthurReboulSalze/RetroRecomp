@@ -184,7 +184,7 @@ class ConversionMixin:
         for row in self.active_rows:
             self.table.set(row, 'status', self.tr('waiting'))
             self.row_status[row] = 'waiting'
-        self.progress.configure(value=0, maximum=len(items))
+        self.progress_pulse(maximum=len(items))   # moving until the first game ends: a long single job is not frozen
         self.end_welcome()      # the log panel's welcome leaves with the first batch
         self.log.configure(state='normal')
         self.log.delete('1.0', 'end')
@@ -370,6 +370,32 @@ class ConversionMixin:
             self.compiled_view.show_log('\n'.join(lines[-LOG_SHOWN:]))
         lines.clear()
 
+    def progress_pulse(self, maximum=1):
+        """The converter's bar moves (Tk timer, no loop) while a conversion runs, whichever view started it."""
+        if getattr(self, 'progress', None) is None:
+            return
+        self.progress.stop()
+        self.progress.configure(mode='indeterminate', value=0, maximum=max(1, maximum))
+        self.progress.start(15)
+
+    def progress_count(self, done):
+        """The first finished game turns the moving bar into the counted one."""
+        if getattr(self, 'progress', None) is None:
+            return
+        if str(self.progress.cget('mode')) != 'determinate':
+            self.progress.stop()
+            self.progress.configure(mode='determinate')
+        self.progress.configure(value=done)
+
+    def progress_rest(self):
+        """A conversion ended or was stopped: the bar stops moving and is a plain one again."""
+        if getattr(self, 'progress', None) is None:
+            return
+        if str(self.progress.cget('mode')) == 'determinate':
+            return                  # a counted bar keeps what it reached
+        self.progress.stop()
+        self.progress.configure(mode='determinate', value=0)
+
     def drain(self):
         lines = []
         started = time.perf_counter()
@@ -436,7 +462,7 @@ class ConversionMixin:
                         text = self.tr('pending_install')
                     self.table.set(row, 'status', text)
                     self.table.item(row, tags=('error',) if result['status'] in ('error', 'unrecognized', 'skipped') else (result['status'],))
-                    self.progress.configure(value=self.completed_jobs)
+                    self.progress_count(self.completed_jobs)
                     # A long batch (slow computer, big collection) also sends what it
                     # found so far, every SEND_EVERY seconds, so points do not wait for its end.
                     if result['status'] == 'success' and time.monotonic() - getattr(self, 'last_auto_send', 0) > SEND_EVERY:
@@ -447,6 +473,7 @@ class ConversionMixin:
                     self.selection_changed()
                 elif kind in ('done', 'fatal'):
                     self.busy = self.converting = False
+                    self.progress_rest()
                     self.batch_started = None       # the clock stops with the batch
                     self.refresh_first_use()        # tools and engines built by this batch are ready now
                     from .core import reset_stop
@@ -541,6 +568,7 @@ class ConversionMixin:
                     self.update_new_paths()
                 elif kind == 'collection_done':
                     self.busy = self.converting = False
+                    self.progress_rest()
                     self.set_controls(True)
                     if self.compiled_view is not None:
                         self.compiled_view.progress.stop()

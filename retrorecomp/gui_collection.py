@@ -368,6 +368,7 @@ class CollectionMixin:
         self.busy = self.converting = True
         self.cancel.clear()
         self.set_controls(False)
+        self.progress_pulse()    # the converter's own bar too: the player may switch to converter mode
         # Also started from the « Box art not found » window, before Compiled Games was ever opened.
         if self.compiled_view is not None:
             self.compiled_view.progress.start(15)

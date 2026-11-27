@@ -29,7 +29,6 @@ tls_roots.ensure()      # Linux: find the distribution's CA bundle before the fi
 REPOSITORY = "ArthurReboulSalze/RetroRecomp"
 API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"
 RELEASE_BASE = f"https://github.com/{REPOSITORY}/releases"
-VERSION_PATTERN = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 MAX_ARCHIVE_BYTES = 200 * 1024 * 1024
 # The base copy of the same release (the installer's Retro-Recomp-base.zip):
 # the release tooling attaches it under exactly this name, and the update
@@ -152,9 +151,27 @@ def _target_platform(executable: Path) -> str:
     raise ValueError('Update is only available in the packaged converter')
 
 
+_NUMBERS = re.compile(r"v?(\d{1,5})\.(\d{1,5})\.(\d{1,5})")
+
+
+def parse_version(text) -> tuple[int, int, int] | None:
+    """The one parser of a converter version: '1.10.0' or 'v1.10.0' as (1, 10, 0).
+    Anything else (a development build, '', None, four numbers, a part above 65535) is None: unknown."""
+    found = _NUMBERS.fullmatch(text.strip()) if isinstance(text, str) else None
+    numbers = tuple(int(part) for part in found.groups()) if found else None
+    return numbers if numbers and max(numbers) <= 0xffff else None
+
+
+def version_sort_key(text) -> tuple:
+    """A key that orders versions as numbers (1.6.4 < 1.8.0 < 1.9.1 < 1.10.0); what does not parse comes after every
+    real version, among themselves by text, and never raises."""
+    numbers = parse_version(text)
+    return (0, numbers, '') if numbers else (1, (), str(text or ''))
+
+
 def _version(value: str) -> tuple[int, int, int] | None:
-    match = VERSION_PATTERN.fullmatch(value)
-    return tuple(map(int, match.groups())) if match else None
+    """A release tag: the 'v' is required."""
+    return parse_version(value) if isinstance(value, str) and value.startswith('v') else None
 
 
 def select_update(releases: list[dict], current: str = __version__, *, target: str | None = None) -> Update | None:
