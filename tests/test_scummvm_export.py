@@ -1153,7 +1153,13 @@ class CrtLooks(unittest.TestCase):
 
     def test_the_game_stops_while_its_window_is_not_in_use_and_never_from_a_timer_thread(self):
         self.assertIn('packedWindowFocus(false)', self.patch)
-        self.assertIn('while (g_focusLost && g_engine && !focusIsBack())', self.patch)
+        self.assertIn('SDL_ThreadID() == g_mainThread', self.patch)           # the wait is on the main thread only
+        self.assertIn('while (!focusIsBack())', self.patch)
+        # only window events are peeked (a pile of mouse motion must not hide them), motion is thrown away, a quit ends the wait
+        self.assertIn('SDL_PeepEvents(events, 64, SDL_PEEKEVENT, SDL_WINDOWEVENT, SDL_WINDOWEVENT)', self.patch)
+        self.assertIn('SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEWHEEL)', self.patch)
+        self.assertIn('SDL_HasEvent(SDL_QUIT)', self.patch)
+        self.assertNotIn('SDL_PeepEvents(events, 256', self.patch)
         self.assertNotIn('installTimerProc(focus', self.patch)
 
     def test_the_strings_are_the_kits_own_translations(self):
