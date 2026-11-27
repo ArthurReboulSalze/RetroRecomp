@@ -112,10 +112,11 @@ the PC that made the checks). Same pictures and menus; an old graphics driver ma
 **The pause.** The game stops while its window has no focus (main thread only; mouse, wheel and pad axes are dropped meanwhile; focus back, a close and a quit end the
 wait). The engine is not paused: its clocks and timer thread run, and the game finds the elapsed time when it returns (`docs/SCUMMVM.md`).
 
-**What moves.** `compilation_inputs.role_stamps` of the 26 machines on this tree against `assets/release-stamps.json` (1.10.0): **only the Adventure (ScummVM) stamps**: game
-`62cde252a328` to `ccd2c1be3380` (patch 0004, the profile, the build script's runtime identity), host `b98860e1cbbf` to `794cfb4be3d7` (the two new notices, CRTS and the audio
-decoders: a notice is a host input of the machine that embeds it) and build `4f15d57bb31e` to `1a1a04e1651b` (`scummvm_build.py`). No other machine's game, host or build stamp moves.
-The kit's four CRT files (`scanlines.h`, `scanline_sdl.h`, `rrhk_crts.inc`, `rrhk_crt_shader.inc`) are inputs of every machine already and did not change.
+**What moves.** `compilation_inputs.role_stamps` of the 26 machines, this branch merged with main `0fe376d8` against main alone: **only the Adventure (ScummVM) stamps**, and
+no other machine's game, host or build stamp differs: game `62cde252a328` to `4e62d991c469` (patch 0004, the profile, the build script), host `78d5e3abcc08` to `a0e027d44c65` (the two
+new notices, CRTS and the audio decoders: a notice is a host input of the machine that embeds it) and build `4f15d57bb31e` to `da1e496eceb2` (`scummvm_build.py`). The kit's four CRT
+files (`scanlines.h`, `scanline_sdl.h`, `rrhk_crts.inc`, `rrhk_crt_shader.inc`) are inputs of every machine already and are unchanged. (Against `assets/release-stamps.json` of 1.10.0 every
+host stamp already differs on main; the numbers above are to be recomputed when this and other ScummVM work are merged together.)
 
 **Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
 old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
