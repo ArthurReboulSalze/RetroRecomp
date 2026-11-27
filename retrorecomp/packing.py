@@ -86,8 +86,12 @@ _REPLAY_REFUSED: dict[str, str] = {}
 # for the replay of the delivered file and publication needs the same build packed again, so publication writes the very
 # bytes that were replayed instead of running UPX (and its test) a second time. Only a packing that succeeded is kept;
 # `_REPLAY_REFUSED` and the "Compress games" option are looked at first. Bounded by size; the oldest go first.
+# A build UPX could not pack (the antivirus removed its temporary file) is remembered too, in `_UNPACKABLE`: its replay
+# ran on the unpacked file, so publication leaves it unpacked rather than packing bytes nobody replayed (seen once,
+# 21 November 2026: the second attempt succeeded and the published file had never been replayed).
 _PACKED: dict[tuple[str, str], tuple[bytes, dict | None]] = {}
 _PACKED_LIMIT = 256 * 1024 * 1024
+_UNPACKABLE: dict[tuple[str, str], dict] = {}
 _PACKED_LOCK = threading.Lock()
 
 
@@ -216,6 +220,9 @@ def _compact_executable(path: Path, emit=None) -> dict | None:
     key = (sha256, packing_method())
     with _PACKED_LOCK:
         again = _PACKED.get(key)
+        failed = _UNPACKABLE.get(key)
+    if failed:
+        return _announce(dict(failed), emit)
     if again:
         # The same build as one this process already packed and tested: the same bytes, without packing it again.
         data, call_filter = again
@@ -231,6 +238,9 @@ def _compact_executable(path: Path, emit=None) -> dict | None:
             data = Path(path).read_bytes()
             if b'UPX!' in data:
                 _remember_packed(key, data, _CALL_FILTER_USED.get(sha256))
+        else:
+            with _PACKED_LOCK:
+                _UNPACKABLE[key] = dict(outcome)
     kept = _CALL_FILTER_USED.get(sha256)
     if outcome is None and kept and emit is not None:
         emit(f"UPX call filter kept over {round(100 * kept['filtered_bytes'] / kept['code_bytes'])} % of the code "
