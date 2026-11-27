@@ -252,7 +252,7 @@
     "credits_native_core": "Núcleo nativo Z80 compartido",
     "credits_reference_cpu": "CPU de referencia y de respaldo",
     "credits_own_title": "APORTADO POR RETRO-RECOMP",
-    "credits_own_ai": "Diseñado y dirigido por Arthur Reboul Salze, con la ayuda de modelos de IA: Astra 6 y Sol 6.1 (OpenAI), Claude Opus 5.5, Claude Sonnet 5.5 y Claude Fable 5.1 (Anthropic), GLM 5.3 Flash (Zhipu AI).",
+    "credits_own_ai": "Diseñado y dirigido por Arthur Reboul Salze, con la ayuda de numerosas IA y de distintos agentes.",
     "credits_own_all": "Para todas las consolas: el conversor y su interfaz, el ciclo de aprendizaje que encuentra rutas nativas, las rutas por procesador (esquema 3) en una base compartida, un formato de informe común (v2), el intérprete de respaldo medido y las comparaciones con CPU de referencia, el control de versión y la campaña de verificación comunes, el kit de host común de los juegos exportados (todas las consolas, con sticks analógicos, vibración y la página gráfica 3D), los instaladores y las actualizaciones.",
     "credits_own_multiplayer": "Multijugador en todas las máquinas: salas en red local o por Internet con una clave de invitación cifrada, hasta cuatro jugadores, rollback o retardo, el cable link de las portátiles (Game Boy, Game Boy Color, Game Gear, todos los juegos de Game Boy Advance), el reinicio, las partidas guardadas y los ajustes del anfitrión para todos, un chat en el juego y una comprobación del estado cada segundo.",
     "credits_own_every_machine": "Todas las máquinas: sonido sin chasquidos, el menú F2 con sus mosaicos Controles y Pantalla, los aspectos CRT y LCD de F3, un front-end y una clasificación pulidos, y una pasada de optimización.",
