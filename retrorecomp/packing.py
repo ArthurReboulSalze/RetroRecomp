@@ -17,6 +17,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 from . import timings
@@ -75,11 +76,27 @@ _UNPACKED_REASONS: dict[str, str] = {}
 # replays the build as built; only when the build passes every route and the compressed copy fails again on the route it
 # failed on (a failure that is not reproduced is no fault of the compression) does
 # delivery_evidence.DeliveredFile.confirm_unpacked register the build here, by the SHA-256 of the unpacked bytes, with
-# the notice. A refusal is never registered before that confirmation. The publication packs the same build again (UPX is deterministic), so
+# the notice. A refusal is never registered before that confirmation. The publication compacts the same build again, so
 # `_compact_executable` looks here first: a build registered here is published unpacked, exactly as it passed every
 # route, never as a compressed file nobody replayed successfully. It lives as long as the process, which a conversion
 # and its publication share.
 _REPLAY_REFUSED: dict[str, str] = {}
+
+# The packed bytes of the builds packed by this process, by (SHA-256 of the build, method): a conversion packs its build
+# for the replay of the delivered file and publication needs the same build packed again, so publication writes the very
+# bytes that were replayed instead of running UPX (and its test) a second time. Only a packing that succeeded is kept;
+# `_REPLAY_REFUSED` and the "Compress games" option are looked at first. Bounded by size; the oldest go first.
+_PACKED: dict[tuple[str, str], tuple[bytes, dict | None]] = {}
+_PACKED_LIMIT = 256 * 1024 * 1024
+_PACKED_LOCK = threading.Lock()
+
+
+def _remember_packed(key: tuple[str, str], data: bytes, call_filter: dict | None) -> None:
+    with _PACKED_LOCK:
+        _PACKED.pop(key, None)
+        _PACKED[key] = (data, call_filter)
+        while len(_PACKED) > 1 and sum(len(kept) for kept, _ in _PACKED.values()) > _PACKED_LIMIT:
+            del _PACKED[next(iter(_PACKED))]
 
 # The player's global option "Compress games" (preference `compress_games`, command line `--no-compress`). It exists
 # because of Windows Defender: its machine-learning detection (`Program:Win32/Contebrew.A!ml`, a false positive)
@@ -196,7 +213,24 @@ def _compact_executable(path: Path, emit=None) -> dict | None:
     if refused:
         return _announce({'notice': refused}, emit)
     sha256 = file_identity(path)['sha256']
-    outcome = compact_windows(path) if os.name == 'nt' else compact_linux(path)
+    key = (sha256, packing_method())
+    with _PACKED_LOCK:
+        again = _PACKED.get(key)
+    if again:
+        # The same build as one this process already packed and tested: the same bytes, without packing it again.
+        data, call_filter = again
+        Path(path).write_bytes(data)
+        if call_filter:
+            _CALL_FILTER_USED[sha256] = dict(call_filter)
+        else:
+            _CALL_FILTER_USED.pop(sha256, None)
+        outcome = None
+    else:
+        outcome = compact_windows(path) if os.name == 'nt' else compact_linux(path)
+        if outcome is None:
+            data = Path(path).read_bytes()
+            if b'UPX!' in data:
+                _remember_packed(key, data, _CALL_FILTER_USED.get(sha256))
     kept = _CALL_FILTER_USED.get(sha256)
     if outcome is None and kept and emit is not None:
         emit(f"UPX call filter kept over {round(100 * kept['filtered_bytes'] / kept['code_bytes'])} % of the code "

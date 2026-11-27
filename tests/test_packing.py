@@ -291,6 +291,8 @@ class LinuxPackingTests(unittest.TestCase):
         machine.start()
         self.addCleanup(machine.stop)
         self.addCleanup(packing._UNPACKED_REASONS.clear)
+        packing._PACKED.clear()
+        self.addCleanup(packing._PACKED.clear)
 
     def run_packer(self, returncode=0, executable=True):
         calls = []
@@ -355,6 +357,31 @@ class LinuxPackingTests(unittest.TestCase):
             outcome = packing.compact_linux(self.game) if emit is None else packing.compact_executable(self.game, emit)
         self.printed = printed.getvalue()
         return outcome, calls
+
+    def test_the_same_build_packed_again_gets_the_same_bytes_without_running_upx(self):
+        """The replay of the delivered file packs the build, and publication packs the same build: publication writes the
+        bytes that were replayed. Another build, or a packing that failed, runs UPX."""
+        built = self.game.read_bytes()
+        with patch('retrorecomp.packing.compact_windows', side_effect=AssertionError),                 patch('retrorecomp.packing.compact_linux') as linux:
+            def pack(path):
+                Path(path).write_bytes(b'UPX! packed ' + str(linux.call_count).encode())
+            linux.side_effect = pack
+            with patch('retrorecomp.packing.os', POSIX_OS):
+                self.assertIsNone(packing.compact_executable(self.game))
+                first = self.game.read_bytes()
+                self.game.write_bytes(built)
+                self.assertIsNone(packing.compact_executable(self.game))
+                self.assertEqual((self.game.read_bytes(), linux.call_count), (first, 1))
+                self.game.write_bytes(built + b'other')
+                self.assertIsNone(packing.compact_executable(self.game))
+                self.assertEqual(linux.call_count, 2)
+
+    def test_a_packing_that_failed_is_tried_again(self):
+        built = self.game.read_bytes()
+        _, calls = self.scripted({'pack': (1, 'upx: Game: IOException: x')}, emit=lambda text: None)
+        self.game.write_bytes(built)
+        _, again = self.scripted({}, emit=lambda text: None)
+        self.assertTrue(again)
 
     def test_a_game_packed_and_tested_reports_nothing_and_leaves_no_copy(self):
         outcome, calls = self.scripted({})
@@ -478,6 +505,8 @@ class LinuxPackingTests(unittest.TestCase):
 class WindowsPackingTests(unittest.TestCase):
     def setUp(self):
         self.addCleanup(packing._CALL_FILTER_USED.clear)
+        packing._PACKED.clear()
+        self.addCleanup(packing._PACKED.clear)
 
     def test_windows_games_are_packed_with_nrv_and_the_same_other_flags(self):
         with tempfile.TemporaryDirectory() as folder:
