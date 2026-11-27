@@ -602,18 +602,36 @@ class WhatThePlayerReads(unittest.TestCase):
 class Pack(unittest.TestCase):
     def test_a_pack_already_there_builds_nothing(self):
         from unittest import mock
+        # hermetic: the checks of what is built and the builds are fakes, nothing is read from .deps, downloaded or compiled
         with mock.patch.object(scummvm_build, 'runtime_current', return_value=True), \
+                mock.patch.object(scummvm_build, 'codecs_current', return_value=True), \
+                mock.patch.object(scummvm_build, 'build_codecs') as codecs, \
                 mock.patch.object(scummvm_build, 'build_runtime') as build:
             self.assertFalse(scummvm_build.prepare_pack(lambda text: None))
         build.assert_not_called()
+        codecs.assert_not_called()
 
     def test_a_pack_absent_is_the_detection_runtime_built(self):
         from unittest import mock
         emit = lambda text: None
         with mock.patch.object(scummvm_build, 'runtime_current', return_value=False), \
+                mock.patch.object(scummvm_build, 'codecs_current', return_value=False), \
+                mock.patch.object(scummvm_build, 'build_codecs') as codecs, \
                 mock.patch.object(scummvm_build, 'build_runtime') as build:
             self.assertTrue(scummvm_build.prepare_pack(emit))
         build.assert_called_once_with(scummvm_build.DETECT_FAMILY, emit)
+        codecs.assert_called_once_with(emit)
+
+    def test_a_missing_decoder_alone_makes_the_pack_build_the_decoders_only(self):
+        from unittest import mock
+        emit = lambda text: None
+        with mock.patch.object(scummvm_build, 'runtime_current', return_value=True), \
+                mock.patch.object(scummvm_build, 'codecs_current', return_value=False), \
+                mock.patch.object(scummvm_build, 'build_codecs') as codecs, \
+                mock.patch.object(scummvm_build, 'build_runtime') as build:
+            self.assertTrue(scummvm_build.prepare_pack(emit))
+        codecs.assert_called_once_with(emit)
+        build.assert_not_called()
 
     def test_its_steps_and_results_are_interface_strings(self):
         from unittest import mock
@@ -624,7 +642,8 @@ class Pack(unittest.TestCase):
         def prepare(emit):
             for text in ('Téléchargement de scummvm v2026.4.0…', 'Téléchargement de SDL…', 'Application du correctif Retro-Recomp à ScummVM…',
                          'Compilation de FreeType…', 'Mise à jour de SDL vers la version épinglée…',
-                         'Compilation de SDL2 statique (première utilisation)…', 'Préparation de ScummVM (detect)…'):
+                         'Compilation de SDL2 statique (première utilisation)…', 'Préparation de ScummVM (detect)…',
+                         'Téléchargement de libmad-0.15.1b…', 'Compilation des décodeurs audio…'):
                 emit(text)
             return True
 
@@ -633,11 +652,23 @@ class Pack(unittest.TestCase):
         self.assertEqual(result, 'scummvm_pack_done')
         self.assertEqual(steps, [('tools_step_download', {'name': 'scummvm'}), ('tools_step_download', {'name': 'SDL'}),
                                  ('scummvm_pack_compile', {}), ('scummvm_pack_compile', {}), ('deps_step_sdl_update', {}),
-                                 ('deps_step_sdl', {}), ('scummvm_pack_compile', {})])
+                                 ('deps_step_sdl', {}), ('scummvm_pack_compile', {}), ('tools_step_download', {'name': 'libmad-0.15.1b'}),
+                                 ('scummvm_pack_compile', {})])
         for key, _values in steps:
             self.assertIn(key, STRINGS)
         with mock.patch.object(scummvm_build, 'prepare_pack', return_value=False):
             self.assertEqual(SCUMMVM.run_option_action('scummvm_pack', lambda key, **values: None), 'scummvm_pack_ready')
+
+    def test_the_build_steps_of_the_decoders_have_an_english_line(self):
+        from retrorecomp.i18n import log_text
+        self.assertEqual(log_text('Compilation des décodeurs audio…', 'en'), 'Compiling the audio decoders…')
+        self.assertEqual(log_text('Téléchargement de libmad-0.15.1b…', 'en'), 'Downloading libmad-0.15.1b…')
+        self.assertEqual(log_text('Compilation des décodeurs audio…', 'fr'), 'Compilation des décodeurs audio…')
+
+    def test_the_scope_note_says_what_is_decoded(self):
+        from retrorecomp.systems.scummvm import SCUMMVM
+        self.assertNotIn('not supported yet', SCUMMVM.scope_note)
+        self.assertIn('Ogg Vorbis, FLAC and MP3 are decoded', SCUMMVM.scope_note)
 
     def test_the_shared_pieces_with_no_network_are_a_sentence(self):
         from retrorecomp.gui_updates import shared_pieces_unreachable

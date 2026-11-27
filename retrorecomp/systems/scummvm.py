@@ -25,8 +25,8 @@ class ScummvmProfile(SystemProfile):
     export_folder = 'ScummVM'
     video_modes = ('scummvm',)
     status = 'supported'     # the owner's decision of 7 November 2026; what that means here is written in docs/SCUMMVM.md
-    scope_note = ('Emulated, 0 % native code, by design: ScummVM interprets the game. Games that need Ogg Vorbis, FLAC or '
-                  'MP3 decoders (CD audio rips, compressed speech) are not supported yet.')
+    scope_note = ('Emulated, 0 % native code, by design: ScummVM interprets the game. Ogg Vorbis, FLAC and MP3 are decoded '
+                  '(CD audio rips, compressed speech); MPEG-2 video, Theora and AAC are not, and a game that needs one says so in its window.')
     emulated = 'ScummVM interprets the game; no CPU is recompiled and none will be: the native share is 0 by design.'
     accepts_folders = True
     media_kinds = ('folder',)

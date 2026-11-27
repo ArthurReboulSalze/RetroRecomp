@@ -64,7 +64,7 @@ index 6cddd03..ff01aa9 100644
  	event.type = Common::EVENT_INPUT_CHANGED;
  	return true;
 diff --git a/backends/fs/packed/packed-fs.cpp b/backends/fs/packed/packed-fs.cpp
-index 99cfd31..b12a108 100644
+index 99cfd31..a91041e 100644
 --- a/backends/fs/packed/packed-fs.cpp
 +++ b/backends/fs/packed/packed-fs.cpp
 @@ -35,6 +35,10 @@
@@ -107,7 +107,7 @@ index 99cfd31..b12a108 100644
  void scriptDriver(void *) {
  	if (g_scriptPos >= g_script.size())
  		return;
-@@ -773,7 +790,44 @@ void scriptDriver(void *) {
+@@ -773,7 +790,67 @@ void scriptDriver(void *) {
  		g_system->getEventManager()->pushEvent(menu);
  	} else if (line == "shot")
  		g_system->saveScreenshot();
@@ -116,7 +116,30 @@ index 99cfd31..b12a108 100644
 +		g_renderShot = true;                    // a readback of the renderer's frame (the CRT looks are not in the CPU surface of "shot")
 +	else if (line.hasPrefix("crtstyle "))
 +		packedSetCrt(packedCrtKind(), atoi(line.c_str() + 9));      // the options page's CRT style row
-+	else if (line == "effect")
++	else if (line.hasPrefix("motion ")) {
++		const int count = atoi(line.c_str() + 7);      // mouse motion over the window, as a player's mouse would make
++		for (int i = 0; i < count; i++) {
++			SDL_Event motion;
++			SDL_memset(&motion, 0, sizeof motion);
++			motion.type = SDL_MOUSEMOTION;
++			motion.motion.x = i % 300;
++			motion.motion.y = i % 200;
++			SDL_PushEvent(&motion);
++		}
++	} else if (line == "closewin" || line == "sdlquit") {
++		SDL_Event end;
++		SDL_memset(&end, 0, sizeof end);
++		if (line == "sdlquit") {
++			end.type = SDL_QUIT;
++		} else {
++			end.type = SDL_WINDOWEVENT;
++			for (uint32 id = 1; id < 8 && !SDL_GetWindowFromID(g_scriptWindow); id++)
++				g_scriptWindow = id;
++			end.window.windowID = g_scriptWindow;
++			end.window.event = SDL_WINDOWEVENT_CLOSE;
++		}
++		SDL_PushEvent(&end);
++	} else if (line == "effect")
 +		g_scriptEffects++;                      // Ctrl+F3, on the main thread (the graphics are changed there only)
 +	else if (line == "report")
 +		scriptReport();
@@ -153,7 +176,7 @@ index 99cfd31..b12a108 100644
  		Common::Event quit;
  		quit.type = Common::EVENT_QUIT;
  		g_system->getEventManager()->pushEvent(quit);
-@@ -801,9 +855,69 @@ void optionsDriver(void *) {
+@@ -801,9 +878,82 @@ void optionsDriver(void *) {
  
  } // namespace
  
@@ -165,14 +188,22 @@ index 99cfd31..b12a108 100644
 +bool g_focusLost = false;
 +bool g_focusMuted = false;
 +
++SDL_threadID g_mainThread = 0;      // the thread that polls the events: the only one that may wait here
++
++// While the window is not in use: has the focus come back, or is the program asked to end? Only window events are looked at
++// (a peek takes none out), plus a quit: what the player does over the window meanwhile (mouse motion, buttons, wheel, a pad's
++// axes) is thrown away at once, so that it can neither pile up in the queue nor hide the events that end the wait.
 +bool focusIsBack() {
 +	SDL_PumpEvents();
-+	SDL_Event events[256];
-+	const int count = SDL_PeepEvents(events, 256, SDL_PEEKEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
++	SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEWHEEL);
++	SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBUTTONUP);
++	SDL_FlushEvents(SDL_CONTROLLERAXISMOTION, SDL_CONTROLLERBUTTONUP);
++	if (SDL_HasEvent(SDL_QUIT))
++		return true;
++	SDL_Event events[64];
++	const int count = SDL_PeepEvents(events, 64, SDL_PEEKEVENT, SDL_WINDOWEVENT, SDL_WINDOWEVENT);
 +	for (int i = 0; i < count; i++) {
-+		if (events[i].type == SDL_QUIT)
-+			return true;
-+		if (events[i].type == SDL_WINDOWEVENT && (events[i].window.event == SDL_WINDOWEVENT_FOCUS_GAINED || events[i].window.event == SDL_WINDOWEVENT_CLOSE))
++		if (events[i].window.event == SDL_WINDOWEVENT_FOCUS_GAINED || events[i].window.event == SDL_WINDOWEVENT_CLOSE)
 +			return true;
 +	}
 +	return false;
@@ -212,10 +243,15 @@ index 99cfd31..b12a108 100644
  	if (!g_pack.present)
  		return;
 +	g_tickCalls++;
-+	while (g_focusLost && g_engine && !focusIsBack())
-+		SDL_Delay(25);
-+	if (g_focusLost && g_engine)
++	if (fromEventPoll && !g_mainThread)
++		g_mainThread = SDL_ThreadID();      // the thread of the first poll of the events is the main thread
++	// The wait is on the main thread only: another thread that delays (an engine's worker) carries on, and the timer thread
++	// is never asked to wait.
++	if (g_focusLost && g_engine && g_mainThread && SDL_ThreadID() == g_mainThread) {
++		while (!focusIsBack())
++			SDL_Delay(25);
 +		packedWindowFocus(true);       // back (or the player is leaving): go on; the event itself comes next
++	}
 +	while (g_scriptEffects > 0) {
 +		g_scriptEffects--;
 +		retroRecompNextEffect();
@@ -223,7 +259,7 @@ index 99cfd31..b12a108 100644
  	// Armed by the first poll of the events: the graphics exist from then on (a delay before that must not touch them).
  	static bool armed = false;
  	if (fromEventPoll)
-@@ -942,6 +1056,54 @@ void packedSetScanlines(bool on) {
+@@ -942,6 +1092,54 @@ void packedSetScanlines(bool on) {
  	g_scanlines = on ? 1 : 0;
  }
  

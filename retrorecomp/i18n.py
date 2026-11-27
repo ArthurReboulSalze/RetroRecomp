@@ -1337,6 +1337,7 @@ LOG_PATTERNS = [
     (r'^Téléchargement de (.*)…$', r'Downloading \1…'),
     (r'^Application du correctif Retro-Recomp à ScummVM…$', r"Applying Retro-Recomp's patches to ScummVM…"),
     (r'^Compilation de FreeType…$', r'Compiling FreeType…'),
+    (r'^Compilation des décodeurs audio…$', r'Compiling the audio decoders…'),
     (r'^Préparation de ScummVM \((.*)\)…$', r'Preparing ScummVM (\1)…'),
     (r'^Compilation de ScummVM \((.*)\)…$', r'Compiling ScummVM (\1)…'),
     (r'^Données de ScummVM \((.*)\) : (\d+) fichiers\.$', r'ScummVM data (\1): \2 files.'),

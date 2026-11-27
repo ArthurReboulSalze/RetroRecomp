@@ -105,6 +105,13 @@ arcade) on the Retro-Recomp page, the game's real rows as beams in the 4:3 recta
 not in use, and a pad plugged in later (or left alone by an unplugged one) taken at once. No LCD look is offered. `docs/SCUMMVM.md`, "The CRT looks,
 pause and pads", has the rules and the checks.
 
+**Direct3D 11 for every adventure exe.** On Windows each adventure exe now asks SDL for Direct3D 11 first, looks off included, as the other machines' exes do (the CRT looks'
+graphics-card pass draws on it). A `SDL_RENDER_DRIVER` set by the player wins and SDL falls back to its other renderers; before, SDL's default order was used (Direct3D 9 on
+the PC that made the checks). Same pictures and menus; an old graphics driver may behave differently.
+
+**The pause.** The game stops while its window has no focus (main thread only; mouse, wheel and pad axes are dropped meanwhile; focus back, a close and a quit end the
+wait). The engine is not paused: its clocks and timer thread run, and the game finds the elapsed time when it returns (`docs/SCUMMVM.md`).
+
 **What moves.** `compilation_inputs.role_stamps` of the 26 machines on this tree against `assets/release-stamps.json` (1.10.0): **only the Adventure (ScummVM) stamps**: game
 `62cde252a328` to `ccd2c1be3380` (patch 0004, the profile, the build script's runtime identity), host `b98860e1cbbf` to `794cfb4be3d7` (the two new notices, CRTS and the audio
 decoders: a notice is a host input of the machine that embeds it) and build `4f15d57bb31e` to `1a1a04e1651b` (`scummvm_build.py`). No other machine's game, host or build stamp moves.

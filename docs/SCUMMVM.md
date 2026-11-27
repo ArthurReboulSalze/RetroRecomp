@@ -93,8 +93,17 @@ saves). Nothing is written anywhere else.
 * **Pad**: the left stick moves the pointer, A clicks, B right-clicks, Start opens the menu (ScummVM's defaults, editable in its
   options). A pad plugged in after the start is taken as soon as it appears, one unplugged and plugged in again works again, and a
   second pad takes over when the first one goes (patch 0004; checked with SDL's virtual controllers, see "Pause and pads").
-* **Pause**: when the window loses the focus or is minimized the game stops (it waits in its next poll of the events or its next
-  delay, the sounds already playing are paused) and goes on when the window is back.
+* **Pause**: when the window loses the focus or is minimized the game stops and goes on when the window is back. The wait is in the poll
+  of the events and in the delays of the **main thread only** (the thread of the first poll; another thread that delays, an engine's
+  worker, carries on, and the timer thread never waits), so every engine that polls or delays stops. The sounds already playing are paused
+  (not if the engine's own menu had paused them). The engine itself is **not** paused (pausing it at start crashed Lure): its clocks keep
+  running, `getMillis` and the timer thread go on, and the game finds the time that passed when it comes back, as after a long dialog;
+  how each engine takes that was not examined engine by engine. While waiting, mouse, wheel and pad-axis events are thrown away at once
+  and only window events and a quit are looked at, so a mouse moving over the window can not hide the return of the focus, a close or a
+  quit (checked: 600 motion events pushed during the pause, then focus back, window close and quit each end the wait).
+* **Direct3D 11**: every adventure exe on Windows now asks SDL for Direct3D 11 first, looks off included (as the other machines' exes do);
+  a `SDL_RENDER_DRIVER` set by the player wins, and SDL goes on to its other renderers if Direct3D 11 can not be made. Before, SDL's own
+  order chose (Direct3D 9 on the PC that made the checks).
 
 ## The CRT looks, pause and pads (patch 0004)
 
@@ -135,6 +144,15 @@ libmad (GPL-2.0-or-later: fine inside the GPL-3 runtime, never in MIT code); the
 ([licenses/audio-decoders.md](../licenses/audio-decoders.md)) and the source archive holds their sources. The ScummVM pack button builds them
 with the rest. Their include and library folders are given to ScummVM's generated CMake as flags (no pkg-config), and the libraries are
 named once more at the end of the link line in the order a static link needs.
+
+**libmad's known reports.** libmad 0.15.1b, the last release, has three reports of 2017 that Debian lists as resolved by its own patches
+(DLA-1380-1, DSA-4192-1; the tracker names the functions and not the bug kinds): CVE-2017-8374 (`mad_bit_skip`, `bit.c`), CVE-2017-8373 and
+CVE-2017-8372 (`mad_layer_III`, `layer3.c`), found with crafted MP3 files (memory over-reads and writes, assertion failures). Here libmad
+decodes the player's own game files, never a file from elsewhere, so the exposure is low, but the library is not clean. A fix would be
+Debian's patch set for those three functions (a few bound checks, tens of lines in `bit.c`, `layer3.c` and perhaps `layer12.c`) applied by
+`scummvm_build` after the checked tarball; or Debian's newer package (0.16.5-2 in its testing and unstable suites), which is another upstream
+line with other pins. **Neither is done and nothing was downloaded**: fetching a patch or a new tarball needs Arthur's word. Otherwise we
+could write our own bound checks for those functions; that is original work to test against crafted files.
 
 Not decoded: MPEG-2 video (Broken Sword's cutscenes), Theora, AAC, Musepack, A52, speech synthesis: a game that needs them says so
 inside its window, as before. Checks that need no window and make no sound: `SDL_AUDIODRIVER=dummy` and `RR_TEST_AUDIO_DUMP=<file>` (patch 0004 writes what the mixer

@@ -676,10 +676,13 @@ def prepare_pack(emit: Callable[[str], None] = print) -> bool:
     """The ScummVM pack: what adventure games need before their first conversion, made ahead of time. The pinned sources of
     ScummVM, FreeType and SDL, FreeType and SDL built, and the detection runtime, which is what a folder scan waits for. False
     when it is already there. The runtime of an engine family is still built by the first conversion that needs it."""
-    if runtime_current(DETECT_FAMILY) and codecs_current():
+    detection, decoders = runtime_current(DETECT_FAMILY), codecs_current()
+    if detection and decoders:
         return False
-    build_runtime(DETECT_FAMILY, emit)
-    build_codecs(emit)
+    if not detection:
+        build_runtime(DETECT_FAMILY, emit)
+    if not decoders:
+        build_codecs(emit)
     return True
 
 
