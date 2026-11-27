@@ -23,7 +23,8 @@ The vocabulary, in the order a conversion meets it:
 * ``reference_runs``: the same routes on the reference interpreter and the comparison with it. A converter
   whose single run does both (a differential run, Game Boy's instruction-by-instruction comparison, CPS-1's
   parallel reference and native replays) says so in docs/COMPILATION_LIBRARY.md.
-* ``packed_replays``: the delivered, compressed executable replayed against the reference (Neo Geo, CPS-1).
+* ``packed_replays``: the delivered, compressed executable replayed against the reference, whatever the runner that
+  starts it calls its run.
 * ``state_checks``: F8/F9 in fresh processes. ``save_checks``: ordinary saves (Neo Geo).
 * ``packing``: UPX, wherever the packer runs (during the conversion or at publication).
 * ``publication``: placing the executable in the export folder, without its packing.
@@ -48,6 +49,12 @@ DISCOVERY = 'discovery'
 OTHER = 'other'
 TOTAL = 'total'
 FAILED_QUICK = 'failed_quick_attempt'
+# A replay of the delivered file runs the game like any other run, and the runner names the run native or reference
+# (`conversion_common.spawn`'s `phase`). Inside `packed_replays` those two names stay `packed_replays`: otherwise a
+# converter that reuses its runner there (Master System, Game Gear, Super Nintendo, Mega Drive) books its packed replay
+# as native or reference runs and writes 0 for it.
+PACKED = 'packed_replays'
+RUNS = ('native_runs', 'reference_runs')
 PRECISION = 1   # decimals: 0.1 s
 # The order the figures are written and told in, the same for every console; a phase not listed follows them.
 ORDER = (FAILED_QUICK, 'code_generation', 'compile', 'profile_training', 'native_runs', 'reference_runs',
@@ -73,7 +80,12 @@ class Recorder:
         self._forced = False
 
     def _label(self) -> str:
-        return DISCOVERY if self._forced else self._stack[-1] if self._stack else OTHER
+        if self._forced:
+            return DISCOVERY
+        if not self._stack:
+            return OTHER
+        top = self._stack[-1]
+        return PACKED if top in RUNS and PACKED in self._stack else top
 
     def _flush(self) -> None:
         now = self._clock()

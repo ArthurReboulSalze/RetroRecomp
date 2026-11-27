@@ -57,6 +57,26 @@ class RecorderTests(unittest.TestCase):
         figures = self.recorder.snapshot()
         self.assertEqual((figures['publication'], figures['packing'], figures['total']), (3.0, 30.0, 33.0))
 
+    def test_the_runs_of_the_delivered_file_stay_packed_replays(self):
+        """Master System, Game Gear, Super Nintendo and Mega Drive replay the compressed file with the runner of their
+        other runs, which names each run native or reference: inside `packed_replays` the time stays there. Other
+        phases opened inside it (the packing) still take their time, and outside it the run names are kept."""
+        clock = FakeClock()
+        recorder = timings.Recorder(clock.perf_counter)
+        with recorder.phase('packed_replays'):
+            clock.advance(1)
+            with recorder.phase('native_runs'):
+                clock.advance(2)
+            with recorder.phase('reference_runs'):
+                clock.advance(3)
+            with recorder.phase('packing'):
+                clock.advance(4)
+        with recorder.phase('native_runs'):
+            clock.advance(5)
+        figures = recorder.snapshot()
+        self.assertEqual((figures['packed_replays'], figures['packing'], figures['native_runs']), (6, 4, 5))
+        self.assertNotIn('reference_runs', figures)
+
     def test_the_same_phase_adds_up(self):
         for _ in range(3):
             with self.recorder.phase('native_runs'):
