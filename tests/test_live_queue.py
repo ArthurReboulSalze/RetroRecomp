@@ -196,6 +196,22 @@ class LineTests(unittest.TestCase):
         self.assertIsInstance(units[0].error, OSError)
         self.assertIsNone(line.add_rows([('sms', ())]))
 
+    def test_what_the_caller_writes_follows_the_line_taking_the_entries(self):
+        line = self.line(2)
+        seen = []
+        def taken(start, count):
+            seen.append((start, count, list(self.calls)))       # no unit was formed with them yet
+        self.assertEqual(line.add_rows([('sms', ()), ('sms', ())], first=True, on_taken=taken), 0)
+        self.assertEqual(seen, [(0, 2, [])])
+        tasks_taken = []
+        self.assertTrue(line.add_tasks([('md', (), lambda: None)], lambda: tasks_taken.append(True)))
+        self.board.release(0, 1)
+        self.run_line()
+        self.finished()
+        self.assertIsNone(line.add_rows([('sms', ())], on_taken=lambda *_: self.fail('a refused row was taken')))
+        self.assertFalse(line.add_tasks([('md', (), lambda: None)], lambda: self.fail('a refused task was taken')))
+        self.assertEqual(tasks_taken, [True])
+
     def test_the_limit_is_checked(self):
         for jobs in (0, 9, '2'):
             with self.assertRaises(ValueError):

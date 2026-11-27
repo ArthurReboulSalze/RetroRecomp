@@ -77,14 +77,17 @@ class LiveLine:
 
     # --- additions (any thread) --------------------------------------------------------------------------------
 
-    def add_rows(self, rows, *, first=False):
+    def add_rows(self, rows, *, first=False, on_taken=None):
         """Queue rows, each (console, keys). Returns the global number of the first one, or None when the line has
         closed or was stopped (the rows were not taken). `first`: the batch chosen with Convert, one unit whatever
-        the room."""
+        the room. `on_taken(start, count)` runs under the line's lock once the rows are taken and before any unit can
+        use them: what the caller writes for them (the recovery journal's count) follows the line's acceptance."""
         with self.condition:
             if self.closed or self.cancel.is_set() or self.failure is not None:
                 return None
             start = len(self.rows)
+            if on_taken is not None:
+                on_taken(start, len(rows))
             entries = [Entry('row', console, keys, start + offset) for offset, (console, keys) in enumerate(rows)]
             self.rows.extend(entries)
             if first and entries:
@@ -95,12 +98,15 @@ class LiveLine:
             self.on_change()
             return start
 
-    def add_tasks(self, tasks):
+    def add_tasks(self, tasks, on_taken=None):
         """Tasks, each (console, keys, work): work() runs in a thread of its own when there is room. False when the
-        line has closed or was stopped (nothing was taken)."""
+        line has closed or was stopped (nothing was taken). `on_taken()` runs under the line's lock once they are
+        taken, before any of them can start."""
         with self.condition:
             if self.closed or self.cancel.is_set() or self.failure is not None:
                 return False
+            if on_taken is not None:
+                on_taken()
             entries = [Entry('task', console, keys, work=work) for console, keys, work in tasks]
             self.tasks.extend(entries)
             self.waiting.extend(entries)

@@ -221,9 +221,27 @@ class ConversionMixin:
         self.line = LiveLine(int(jobs), per_console, self.cancel,
                              on_change=lambda: self.messages.put(('queue_changed',)))
         self.line.batch_side = self.line.reconvert_side = None
+        self.line.shared_source = {'keys': set(), 'systems': set(), 'lock': threading.Lock()}
         return self.line
 
+    def share_source(self, line, enabled, keys, systems):
+        """The Neo Geo source of the shared base (shared_batch.start_source) is one for the whole process: a line keeps
+        one over the union of every key and console its units and reconversions asked, so that a later unit or task
+        never replaces it with less while earlier games still run. Started as soon as the union holds a Neo Geo game
+        (with only a first unit, the call of 1.10.0)."""
+        state = getattr(line, 'shared_source', None)
+        if state is None:
+            return self.start_shared_source(enabled, list(keys), set(systems))
+        with state['lock']:
+            known = (len(state['keys']), 'ng' in state['systems'])
+            state['keys'].update(keys)
+            state['systems'].update(systems)
+            if 'ng' not in state['systems'] or known == (len(state['keys']), True):
+                return              # no Neo Geo, or nothing new for the source that already runs
+            self.start_shared_source(enabled, sorted(state['keys']), set(state['systems']))
+
     def attach_batch(self, line, side):
+        side.line = line
         line.batch_side = side
         line.on_row_event = side.event
         line.convert_unit = side.convert_unit      # last: from here the line may form units
@@ -261,7 +279,8 @@ class ConversionMixin:
         batch side use the same numbers). None when the line had already closed: the rows stay plain waiting rows."""
         side = line.batch_side
         side.add(rows)
-        start = line.add_rows([(self.items[row].system, self.row_keys(self.items[row])) for row in rows], first=first)
+        start = line.add_rows([(self.items[row].system, self.row_keys(self.items[row])) for row in rows], first=first,
+                              on_taken=side.taken_up_to)
         if start is None:
             side.take_back(len(rows))
             return None
@@ -380,7 +399,18 @@ class ConversionMixin:
         self.send_discoveries_soon()
         self.apply_dropped_covers()     # the images given during the run reach their games now
         self.update_queue_pill()
+        self.start_deferred_reconversions()
         return False
+
+    def start_deferred_reconversions(self):
+        """Reconversions whose ROMs were found while the line was closing (gui_collection.begin_reconvert): they start
+        now, as one new line, never beside the old one."""
+        waiting, self.deferred_reconversions = getattr(self, 'deferred_reconversions', None) or [], []
+        if waiting and self.busy:
+            self.deferred_reconversions = waiting       # a ROM lookup still runs: its end joins or starts the line
+            return
+        for chosen, level in waiting:
+            self.begin_reconvert(chosen, level)
 
     def batch_line(self, text):
         """A line of a running batch (batch.py and core.py write French): the log shows it in the player's language."""
@@ -820,7 +850,8 @@ class BatchSide:
         self.items, self.rows, self.results = [], [], {}
         self.lock = threading.Lock()
         self.journal, self.journal_failed, self.checkpoint_failed = None, False, False
-        self.shared, self.asked, self.systems = {}, set(), set()
+        self.shared, self.asked = {}, set()
+        self.line, self.taken = None, 0       # the line, and how many of `items` it took (the journal holds those only)
         self.started = time.perf_counter()
         # A selected-only conversion must leave the other recovered rows
         # recoverable, including after a later window close or crash.
@@ -835,6 +866,11 @@ class BatchSide:
             self.rows.extend(rows)
             self.items.extend(self.window.items[row] for row in rows)
 
+    def taken_up_to(self, start, count):
+        """Called by the line, under its lock, once it took rows start..start+count: only those reach the journal."""
+        with self.lock:
+            self.taken = start + count
+
     def take_back(self, count):
         with self.lock:
             del self.rows[len(self.rows) - count:]
@@ -844,14 +880,15 @@ class BatchSide:
         """The recovery journal holds every row of the run: written with the first ones, extended with those that join."""
         from .queue_state import BatchJournal
         with self.lock:
-            if self.journal_failed or not self.items:
+            taken = self.items[:self.taken]
+            if self.journal_failed or not taken:
                 return
             try:
                 if self.journal is None:
-                    self.journal = BatchJournal.create(data_directory() / 'pending-batches', list(self.items),
+                    self.journal = BatchJournal.create(data_directory() / 'pending-batches', taken,
                                                        self.settings['output'])
-                elif len(self.journal.definition['items']) < len(self.items):
-                    self.journal.extend(self.items[len(self.journal.definition['items']):])
+                elif len(self.journal.definition['items']) < len(taken):
+                    self.journal.extend(taken[len(self.journal.definition['items']):])
             except (OSError, ValueError):
                 self.journal_failed = True
                 self.window.messages.put(('log', self.window.tr('queue_save_failed')))
@@ -877,7 +914,30 @@ class BatchSide:
         window.messages.put((kind, index, value))
 
     def convert_unit(self, indices, forward, first):
-        """One unit of the line: the batch chosen with Convert (`first`, the call of 1.10.0), or rows that joined it."""
+        """One unit of the line: the batch chosen with Convert (`first`, the call of 1.10.0: a failure there ends the
+        run as before), or rows that joined it: a failure there is the failure of those rows only (error results with
+        its message); the run, its first rows and its summary go on."""
+        if first:
+            return self._convert_unit(indices, forward, first)
+        ended = set()
+
+        def tracked(kind, local, value):
+            if kind == 'result':
+                ended.add(local)
+            forward(kind, local, value)
+        try:
+            return self._convert_unit(indices, tracked, first)
+        except Exception as exc:
+            message = str(exc) or type(exc).__name__
+            self.window.messages.put(('log', message))
+            for local, index in enumerate(indices):
+                if local not in ended:
+                    item = self.items[index]
+                    tracked('result', local, {'rom': str(item.path), 'title': item.title, 'system': item.system,
+                                              'sha256': item.sha256, 'status': 'error', 'message': message})
+            return unit_record([self.results.get(index) for index in indices])
+
+    def _convert_unit(self, indices, forward, first):
         from .queue_state import GroupCancel, convert_in_groups
         window, settings = self.window, self.settings
         options, use_shared = settings['options'], settings['use_shared']
@@ -890,16 +950,12 @@ class BatchSide:
         with self.lock:
             fresh = [key for key in keys if key not in self.asked]
             self.asked.update(keys)
-            self.systems |= systems
-            asked, every = sorted(self.asked), set(self.systems)
         if first:
             self.shared.update(window.prepare_shared_paths(keys, use_shared))
-            window.start_shared_source(use_shared, keys, systems)
-        else:
-            if fresh:
-                self.shared.update(window.prepare_shared_paths(fresh, use_shared, quiet=True))
-            if 'ng' in systems:
-                window.start_shared_source(use_shared, asked, every)
+        elif fresh:
+            self.shared.update(window.prepare_shared_paths(fresh, use_shared, quiet=True))
+        # One Neo Geo source for the whole line, over everything it asked (share_source).
+        window.share_source(self.line, use_shared, keys, systems)
         # convert_batch clears the process-wide Stop flag when it starts: a unit after the first one raises it again
         # when « Stop now » was chosen (as a group of convert_in_groups does).
         cancel = window.cancel if first else GroupCancel(window.cancel, window.stop_now)
@@ -950,3 +1006,16 @@ class BatchSide:
         finally:
             if self.journal is not None:
                 self.journal.close()
+
+
+def unit_record(results):
+    """The record of a joined unit that failed: its rows' results counted as convert_batch counts them (merge_records
+    adds it to the others)."""
+    games = [result for result in results if result is not None]
+    count = lambda status: sum(result['status'] == status for result in games)
+    return {'requested': len(results), 'games': games, 'cancelled': False,
+            'pending': len(results) - len(games) + count('stopped'), 'stopped': count('stopped'),
+            'succeeded': count('success'), 'failed': count('error'), 'unrecognized': count('unrecognized'),
+            'skipped': count('skipped'), 'duplicates': count('duplicate'), 'existing': count('existing'),
+            'current': count('current'),
+            'pending_installations': sum(bool(result.get('pending_install')) for result in games)}

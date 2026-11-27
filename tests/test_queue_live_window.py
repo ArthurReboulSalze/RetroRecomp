@@ -316,6 +316,7 @@ class LiveQueueWindow(unittest.TestCase):
         app.start()
         self.pump(self.started('A'))
         self.assertTrue(app.can_reconvert())
+        app.jobs.set(5)         # the run's limit (2) governs the joined reconversion, not the field read now
         source = self.folder / 'ROMS' / 'Sonic.sms'
         game = Game(str(self.folder / 'games' / 'Sonic.exe'), 'sms', sha('Sonic'), 'Sonic')
         item = BatchItem(source, 'Sonic', system='sms', sha256=sha('Sonic'))
@@ -335,9 +336,78 @@ class LiveQueueWindow(unittest.TestCase):
             self.converter.release('A')
             self.pump(self.finished)
         compiler.assert_called_once()
+        self.assertEqual(compiler.call_args.args[0], 2)                         # games at once: the line's
+        self.assertEqual(compiler.call_args.args[-1]['gb_parallel_games'], 2)
         self.assertEqual(app.status_key, 'summary')
         self.assertEqual(self.status('A'), 'created')
         self.assertEqual(self.pill(), '')
+
+    def reconversion(self, title='Sonic'):
+        source = self.folder / 'ROMS' / f'{title}.sms'
+        game = Game(str(self.folder / 'games' / f'{title}.exe'), 'sms', sha(title), title)
+        return game, source, BatchItem(source, title, system='sms', sha256=sha(title))
+
+    def test_a_reconversion_found_while_the_line_closes_waits_for_its_end_and_never_opens_a_second_line(self):
+        app = self.app
+        self.add('A')
+        app.start()
+        self.pump(self.started('A'))
+        old = app.line
+        self.converter.release('A')
+        # The line has ended in its thread, its « done » not drained yet (no Tk turn here).
+        deadline = time.monotonic() + WAIT
+        while not old.closed and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(old.closed)
+        game, source, item = self.reconversion()
+        with patch_gui('identify', return_value=item), \
+                patch('retrorecomp.batch._convert_in_budget', return_value={'status': 'error', 'message': 'x'}) \
+                as compiler, \
+                patch.object(app.compiled_inventory, 'save'), patch.object(app.compiled_inventory, 'remember'):
+            app.begin_reconvert([(game, source)])
+            self.assertIs(app.line, old)                    # no second line over the closing one
+            self.assertIsNone(old.reconvert_side)           # and no side that would say « 0 reconverted »
+            self.assertEqual(len(app.active_rows), 1)
+            compiler.assert_not_called()
+            # The old line's end is drained: the window shows its summary, then the reconversion starts on its own.
+            self.pump(lambda: compiler.called)
+            self.assertIsNot(app.line, old)
+            self.pump(self.finished)
+        self.assertEqual(self.status('A'), 'created')
+        compiler.assert_called_once()
+
+    def test_a_failure_in_a_joined_unit_fails_its_rows_only(self):
+        app = self.app
+        self.add('A')
+        app.start()
+        self.pump(self.started('A'))
+        app.prepare_shared_paths.side_effect = OSError('authored shared-base failure')
+        self.add('B')
+        self.pump(lambda: self.status('B') == 'error')
+        self.assertTrue(app.busy)                           # the run goes on
+        self.assertNotIn('B', self.converter.started)
+        self.add('C')                                       # and still takes games
+        self.pump(lambda: self.status('C') == 'error')
+        app.prepare_shared_paths.side_effect = None
+        self.add('D')
+        self.pump(self.started('D'))
+        self.converter.release('A', 'D')
+        self.pump(self.finished)
+        self.assertEqual(app.status_key, 'summary')
+        values = app.status_values
+        self.assertEqual((values['requested'], values['succeeded'], values['failed']), (4, 2, 2))
+        self.assertEqual(app.results[self.row('B')]['message'], 'authored shared-base failure')
+        self.assertEqual(app.failed_rows(), [self.row('B'), self.row('C')])     # Retry offers them after the run
+        self.assertIsNone(recover(self.folder / 'datas' / 'pending-batches'))  # the journal was finished
+
+    def test_a_failure_of_the_first_batch_still_ends_the_run_as_before(self):
+        app = self.app
+        app.prepare_shared_paths.side_effect = OSError('authored first failure')
+        self.add('A')
+        app.start()
+        self.pump(self.finished)
+        self.assertEqual(app.status_key, 'fatal')
+        self.assertEqual(self.converter.calls, [])
 
     def test_the_counter_shows_the_box_art_searches_of_the_front_end(self):
         app = self.app
@@ -353,6 +423,58 @@ class LiveQueueWindow(unittest.TestCase):
         self.pump(self.finished)
         self.assertEqual(self.pill(), '')
         self.assertFalse(app.queue_pill.winfo_manager())
+
+
+class TakenRowsOnly(unittest.TestCase):
+    """The recovery journal holds only the rows the line took; the Neo Geo source covers the whole line."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name).resolve()
+
+    def test_rows_the_line_refused_never_reach_the_journal(self):
+        from retrorecomp.gui_conversion import BatchSide
+        from retrorecomp.live_queue import LiveLine
+        window = Mock()
+        window.items = {name: BatchItem(self.folder / f'{name}.sms', name, system='sms', sha256=sha(name))
+                        for name in 'ABC'}
+        side = BatchSide(window, {'output': self.folder / 'out'}, None, False, {})
+        line = LiveLine(2)
+        with patch('retrorecomp.gui_conversion.data_directory', return_value=self.folder / 'datas'):
+            side.add(['A'])
+            self.assertEqual(line.add_rows([('sms', ())], on_taken=side.taken_up_to), 0)
+            side.save_rows()
+            # B is given to the side, then refused by a line that closed; a unit saving meanwhile writes A only.
+            side.add(['B'])
+            line.closed = True
+            side.save_rows()
+            self.assertIsNone(line.add_rows([('sms', ())], on_taken=side.taken_up_to))
+            side.take_back(1)
+            line.closed = False
+            side.add(['C'])
+            self.assertEqual(line.add_rows([('sms', ())], on_taken=side.taken_up_to), 1)
+            side.save_rows()
+        try:
+            self.assertEqual([Path(row['path']).stem for row in side.journal.definition['items']], ['A', 'C'])
+            saved = json.loads(side.journal.path.read_text(encoding='utf-8'))
+            self.assertEqual([Path(row['path']).stem for row in saved['items']], ['A', 'C'])
+        finally:
+            side.journal.close()
+
+    def test_the_neo_geo_source_grows_over_the_line_and_is_never_replaced_with_less(self):
+        from retrorecomp.gui_conversion import ConversionMixin
+        window = Mock()
+        line = Mock(shared_source={'keys': set(), 'systems': set(), 'lock': threading.Lock()})
+        share = lambda keys, systems: ConversionMixin.share_source(window, line, True, keys, systems)
+        share(['sms:a'], {'sms'})
+        window.start_shared_source.assert_not_called()          # no Neo Geo: no source (as start_source does)
+        share(['ng:b'], {'ng'})
+        window.start_shared_source.assert_called_with(True, ['ng:b', 'sms:a'], {'sms', 'ng'})
+        share(['ng:b'], {'ng'})                                  # nothing new: the running source stays
+        self.assertEqual(window.start_shared_source.call_count, 1)
+        share(['md:c'], {'md'})                                  # a later unit: the union, never its keys alone
+        window.start_shared_source.assert_called_with(True, ['md:c', 'ng:b', 'sms:a'], {'sms', 'ng', 'md'})
 
 
 if __name__ == '__main__':

@@ -278,6 +278,7 @@ class CollectionMixin:
         if getattr(self, 'line', None) is None:
             self.busy = False
             self.set_controls(True)
+            self.start_deferred_reconversions()     # asked while a line was closing, kept for this lookup's end
 
     def finish_source_lookup(self, pairs, level=None, skip_missing=False):
         self.lookup_end()
@@ -385,12 +386,21 @@ class CollectionMixin:
             options['rediscover'] = True
         jobs = self.jobs.get()
         line = getattr(self, 'line', None)
-        if line is not None and self.joinable():
-            side = line.reconvert_side
-            if side is None:
-                side = line.reconvert_side = ReconvertSide(self)
-            if not line.add_tasks(side.tasks(chosen, options, jobs, per_console, use_shared)):
+        if line is not None and not self.joinable():
+            # The line is closing (its end is not drained yet) or was stopped: never a second line beside it. A
+            # closing line's reconversions start once it has ended (start_deferred_reconversions); after Stop, none.
+            if self.cancel.is_set() or getattr(self, 'updating', False):
                 self.messages.put(('log', self.tr('queue_closed')))
+            else:
+                self.deferred_reconversions = [*(getattr(self, 'deferred_reconversions', None) or []), (chosen, level)]
+            return
+        if line is not None:
+            # The line's limit governs a reconversion that joins it: its numbers, not the preferences read now.
+            side = line.reconvert_side or ReconvertSide(self, line)
+            def taken():
+                line.reconvert_side = side      # only once the line took the games: a refusal leaves no « 0 » summary
+            if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared), taken):
+                self.deferred_reconversions = [*(getattr(self, 'deferred_reconversions', None) or []), (chosen, level)]
                 return
             if self.compiled_view is not None:
                 self.compiled_view.progress.start(15)
@@ -403,8 +413,8 @@ class CollectionMixin:
         if getattr(self, 'stop_now', None) is not None:
             self.stop_now.clear()       # a queue unit joining this line reads it (a « Stop now » of an earlier run)
         line = self.open_line(jobs, per_console)
-        side = line.reconvert_side = ReconvertSide(self)
-        line.add_tasks(side.tasks(chosen, options, jobs, per_console, use_shared))
+        side = line.reconvert_side = ReconvertSide(self, line)
+        line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared))
         self.set_controls(False)
         self.progress_pulse()    # the converter's own bar too: the player may switch to converter mode
         # Also started from the « Box art not found » window, before Compiled Games was ever opened.
@@ -420,8 +430,8 @@ class ReconvertSide:
     """The reconversions of a running line: one task per game (the conversion of 1.10.0's begin_reconvert, unchanged),
     their counts, results and shared paths. The shared base is asked once per reconversion asked, by its first task."""
 
-    def __init__(self, window):
-        self.window = window
+    def __init__(self, window, line):
+        self.window, self.line = window, line
         self.counts = {'success': 0, 'failed': 0}
         self.errors, self.results, self.shared = [], [], {}
         self.lock = threading.Lock()
@@ -438,7 +448,7 @@ class ReconvertSide:
                     keys = window.shared_rom_keys([(game.system, game.identity, source) for game, source in chosen],
                                                   options)
                     prepared['paths'] = window.prepare_shared_paths(keys, use_shared)
-                    window.start_shared_source(use_shared, keys, {game.system for game, _ in chosen})
+                    window.share_source(self.line, use_shared, keys, {game.system for game, _ in chosen})
                     with self.lock:
                         self.shared.update(prepared['paths'])
                 return prepared['paths']
