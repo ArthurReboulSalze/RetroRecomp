@@ -23,6 +23,8 @@ import os
 from pathlib import Path
 import time
 
+from . import timings as stages
+
 BIOS_SIZE = 0x8000
 SUBROM_SIZE = 0x4000
 MAPPER_KIB = (128, 256, 512)
@@ -274,38 +276,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
 
         # The start (route_start, as the PC Engine): each variant played on the reference against the route without input.
         phase = time.perf_counter()
-        play_frames = max(frames, msx_routes.PLAY_FRAMES)
-        seed = msx_routes.route_seed(cart.sha256, 'play')
-        variants = msx_routes.candidates(play_frames)
-        emit(f'MSX: choosing how the play route starts ({len(variants)} variants on the reference).')
-        try:
-            played = replay_routes([('baseline', None), *((f'start-{msx_routes.variant_name(v)}', v) for v in variants)],
-                                   lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
-                                                              msx_routes.script(msx_routes.events(play_frames, seed, row[1]))),
-                                   workers=4)
-        except msx_build.MsxBuildError as error:
-            raise ConversionError(f'MSX: {error}') from None
-
-        def pictures(rows: Path) -> dict:
-            return {row.frame: row.picture for row in msx_build.frame_rows(rows)}
-        baseline = pictures(played[0][1])
-        results = {}
-        for variant, (_result, rows) in zip(variants, played[1:]):
-            mine = pictures(rows)
-            results[variant] = {'liveness': report_fields(liveness_summary(msx_build.frame_rows(rows)), LIVENESS_FIELDS),
-                                'divergence': route_start.divergence(mine, baseline),
-                                'reach': route_start.reach(mine, baseline, msx_routes.walk_start(msx_routes.presses_of(variant)),
-                                                           msx_routes.QUIET_WALK)}
-        bank_high = 0
-        for result, _rows in played:
-            bank_high |= cartridge_bank_high(result)
-        found = msx_rom.sram_bit(guess.mapper, cart.size, bank_high) if guess.sram is None else None
-        if found is not None:
-            # The game selected a bank past its image: the cartridge's battery SRAM. The start is chosen again with it.
-            from dataclasses import replace
-            guess = replace(guess, sram=found)
-            machine_args = [*bios_args, *guess.arguments(), *standard_args]
-            emit(f'MSX: battery SRAM found (bank bit {found}); choosing the start again with it.')
+        with stages.phase('reference_runs'):
+            play_frames = max(frames, msx_routes.PLAY_FRAMES)
+            seed = msx_routes.route_seed(cart.sha256, 'play')
+            variants = msx_routes.candidates(play_frames)
+            emit(f'MSX: choosing how the play route starts ({len(variants)} variants on the reference).')
             try:
                 played = replay_routes([('baseline', None), *((f'start-{msx_routes.variant_name(v)}', v) for v in variants)],
                                        lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
@@ -313,24 +288,52 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                        workers=4)
             except msx_build.MsxBuildError as error:
                 raise ConversionError(f'MSX: {error}') from None
+
+            def pictures(rows: Path) -> dict:
+                return {row.frame: row.picture for row in msx_build.frame_rows(rows)}
             baseline = pictures(played[0][1])
             results = {}
             for variant, (_result, rows) in zip(variants, played[1:]):
                 mine = pictures(rows)
                 results[variant] = {'liveness': report_fields(liveness_summary(msx_build.frame_rows(rows)), LIVENESS_FIELDS),
                                     'divergence': route_start.divergence(mine, baseline),
-                                    'reach': route_start.reach(mine, baseline,
-                                                               msx_routes.walk_start(msx_routes.presses_of(variant)),
+                                    'reach': route_start.reach(mine, baseline, msx_routes.walk_start(msx_routes.presses_of(variant)),
                                                                msx_routes.QUIET_WALK)}
-        chosen = route_start.choose_start(results, play_frames, msx_routes.variant_order)
-        start_record = {'presses': msx_routes.presses_of(chosen), 'confirm': chosen[1] if isinstance(chosen, tuple) else None,
-                        'rule': 'alive until the last 120 frames, then most pictures the walk reached that no input showed, '
-                                'then most frames the input changed, then the fewest presses',
-                        'variants': {msx_routes.variant_name(v): r for v, r in results.items()}}
-        emit(f'MSX: the play route starts with {msx_routes.variant_name(chosen)} press(es) of fire'
-             f'{" and RETURN" if isinstance(chosen, tuple) else ""}.')
-        routes = msx_routes.routes(cart.sha256, frames=frames, level=level, variant=chosen,
-                                   disks=len(disks.disks) if disks is not None else 1)
+            bank_high = 0
+            for result, _rows in played:
+                bank_high |= cartridge_bank_high(result)
+            found = msx_rom.sram_bit(guess.mapper, cart.size, bank_high) if guess.sram is None else None
+            if found is not None:
+                # The game selected a bank past its image: the cartridge's battery SRAM. The start is chosen again with it.
+                from dataclasses import replace
+                guess = replace(guess, sram=found)
+                machine_args = [*bios_args, *guess.arguments(), *standard_args]
+                emit(f'MSX: battery SRAM found (bank bit {found}); choosing the start again with it.')
+                try:
+                    played = replay_routes([('baseline', None), *((f'start-{msx_routes.variant_name(v)}', v) for v in variants)],
+                                           lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
+                                                                      msx_routes.script(msx_routes.events(play_frames, seed, row[1]))),
+                                           workers=4)
+                except msx_build.MsxBuildError as error:
+                    raise ConversionError(f'MSX: {error}') from None
+                baseline = pictures(played[0][1])
+                results = {}
+                for variant, (_result, rows) in zip(variants, played[1:]):
+                    mine = pictures(rows)
+                    results[variant] = {'liveness': report_fields(liveness_summary(msx_build.frame_rows(rows)), LIVENESS_FIELDS),
+                                        'divergence': route_start.divergence(mine, baseline),
+                                        'reach': route_start.reach(mine, baseline,
+                                                                   msx_routes.walk_start(msx_routes.presses_of(variant)),
+                                                                   msx_routes.QUIET_WALK)}
+            chosen = route_start.choose_start(results, play_frames, msx_routes.variant_order)
+            start_record = {'presses': msx_routes.presses_of(chosen), 'confirm': chosen[1] if isinstance(chosen, tuple) else None,
+                            'rule': 'alive until the last 120 frames, then most pictures the walk reached that no input showed, '
+                                    'then most frames the input changed, then the fewest presses',
+                            'variants': {msx_routes.variant_name(v): r for v, r in results.items()}}
+            emit(f'MSX: the play route starts with {msx_routes.variant_name(chosen)} press(es) of fire'
+                 f'{" and RETURN" if isinstance(chosen, tuple) else ""}.')
+            routes = msx_routes.routes(cart.sha256, frames=frames, level=level, variant=chosen,
+                                       disks=len(disks.disks) if disks is not None else 1)
         timings['start_choice'] = round(time.perf_counter() - phase, 3)
 
         emit(f'{machine_name}: {title}: {cart.size // 1024} KiB, {guess.mapper} mapper, '
@@ -352,21 +355,22 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             raise ConversionError(f'MSX: {error}') from None
         timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        emit('MSX: comparing the native runs with the reference interpreter, field by field and frame by frame.')
+        with stages.phase('reference_runs'):
+            emit('MSX: comparing the native runs with the reference interpreter, field by field and frame by frame.')
 
-        def compare(route):
-            name = route[0]
-            rows_native = folder / f'{name}-native.csv'
-            native = msx_build.run(check, [*machine_args, *options(*route), '--rows', str(rows_native)], cartridge)
-            reference, rows_reference = reference_rows(*route)
-            differing = msx_build.differences(native, reference)
-            if rows_native.read_bytes() != rows_reference.read_bytes():
-                differing['frame_rows'] = ('native', 'reference')
-            return native, reference, rows_reference, differing
-        try:
-            compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
-        except msx_build.MsxBuildError as error:
-            raise ConversionError(f'MSX: {error}') from None
+            def compare(route):
+                name = route[0]
+                rows_native = folder / f'{name}-native.csv'
+                native = msx_build.run(check, [*machine_args, *options(*route), '--rows', str(rows_native)], cartridge)
+                reference, rows_reference = reference_rows(*route)
+                differing = msx_build.differences(native, reference)
+                if rows_native.read_bytes() != rows_reference.read_bytes():
+                    differing['frame_rows'] = ('native', 'reference')
+                return native, reference, rows_reference, differing
+            try:
+                compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+            except msx_build.MsxBuildError as error:
+                raise ConversionError(f'MSX: {error}') from None
         timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
         for name, (_native, _reference, _rows, differing) in compared.items():
             if differing:
@@ -391,44 +395,46 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         # The delivered file (G5): the compressed copy the player receives, replayed headless on every route and compared
         # with the fresh reference (report and every frame's row); delivery_evidence falls back to the build if UPX fails.
         phase = time.perf_counter()
-        delivered = deliver_packed(executable, work / ('packed-' + executable.name), machine_name, emit)
+        with stages.phase('packed_replays'):
+            delivered = deliver_packed(executable, work / ('packed-' + executable.name), machine_name, emit)
 
-        def replay(route):
-            name = route[0]
-            return msx_build.run_game(delivered.path, [*options(*route), '--rows', str(folder / f'{name}-packed.csv')],
-                                      folder / f'{name}-packed.json')
+            def replay(route):
+                name = route[0]
+                return msx_build.run_game(delivered.path, [*options(*route), '--rows', str(folder / f'{name}-packed.csv')],
+                                          folder / f'{name}-packed.json')
 
-        def same(route, result):
-            name = route[0]
-            return (not msx_build.differences(result, compared[name][1])
-                    and same_trace(folder / f'{name}-packed.csv', compared[name][2]))
+            def same(route, result):
+                name = route[0]
+                return (not msx_build.differences(result, compared[name][1])
+                        and same_trace(folder / f'{name}-packed.csv', compared[name][2]))
 
-        try:
-            replay_packed(delivered, routes, replay, same=same, workers=3, mismatch=lambda route: ConversionError(
-                f'MSX: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was published.'))
-        except msx_build.MsxBuildError as error:
-            raise ConversionError(f'MSX: {error}') from None
+            try:
+                replay_packed(delivered, routes, replay, same=same, workers=3, mismatch=lambda route: ConversionError(
+                    f'MSX: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was published.'))
+            except msx_build.MsxBuildError as error:
+                raise ConversionError(f'MSX: {error}') from None
         timings['packed_replay'] = round(time.perf_counter() - phase, 3)
         # Quick states (G6) on the delivered file: saved near the play route's end, continued by a fresh process.
         phase = time.perf_counter()
-        emit('MSX: checking quick states in a fresh process.')
-        play = next(route for route in routes if route[0] == 'play')
-        try:
-            states = check_states(delivered.path, work / 'states', 'play', play[1], options(*play)[2:],
-                                  folder / 'play-packed.csv')
-            sram = None
-            if guess.sram is not None:
-                emit('MSX: checking the battery SRAM file in fresh processes.')
-                sram = check_sram(delivered.path, work / 'sram', play[1], options(*play)[2:],
-                                  0x2000 if guess.mapper == 'ascii8' else 0x800, cart.sha256)
-            disk_writes = None
-            if disks is not None:
-                emit('MSX2+: checking what the game writes to its disks, in fresh processes.')
-                longest = max(routes, key=lambda route: route[1])
-                disk_writes = check_disks(delivered.path, work / 'disk-copies', longest[0], longest[1],
-                                          options(*longest)[2:])
-        except msx_build.MsxBuildError as error:
-            raise ConversionError(f'MSX: {error}') from None
+        with stages.phase('state_checks'):
+            emit('MSX: checking quick states in a fresh process.')
+            play = next(route for route in routes if route[0] == 'play')
+            try:
+                states = check_states(delivered.path, work / 'states', 'play', play[1], options(*play)[2:],
+                                      folder / 'play-packed.csv')
+                sram = None
+                if guess.sram is not None:
+                    emit('MSX: checking the battery SRAM file in fresh processes.')
+                    sram = check_sram(delivered.path, work / 'sram', play[1], options(*play)[2:],
+                                      0x2000 if guess.mapper == 'ascii8' else 0x800, cart.sha256)
+                disk_writes = None
+                if disks is not None:
+                    emit('MSX2+: checking what the game writes to its disks, in fresh processes.')
+                    longest = max(routes, key=lambda route: route[1])
+                    disk_writes = check_disks(delivered.path, work / 'disk-copies', longest[0], longest[1],
+                                              options(*longest)[2:])
+            except msx_build.MsxBuildError as error:
+                raise ConversionError(f'MSX: {error}') from None
         timings['quick_states'] = round(time.perf_counter() - phase, 3)
     final_checks = []
     for name, count, text in routes:

@@ -79,6 +79,7 @@ def generate_bodies(work: Path, machine, cartridge: bytes, sources: Sequence[tup
     cartridge, each a file name and its bytes; they are written in `work` and named in `banked.sources`. The reference interpreter's copy
     (`runtime_reference.c`, corrected for the machine: its M1 count, its NMI) exports its acceptance as `accept`, and the step loop
     rendered for the machine is written as `loop_name`."""
+    from . import timings
     from .cpu import prepare_cpu_headers, prepare_reference
     from .paths import ASSETS
     from .z80_chain import banked_runtime
@@ -94,7 +95,7 @@ def generate_bodies(work: Path, machine, cartridge: bytes, sources: Sequence[tup
     (work / 'game.toml').write_text(game_toml, encoding='utf-8', newline='\n')
     log = work / 'generate.log'
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-    with log.open('w', encoding='utf-8') as out:
+    with timings.phase('code_generation'), log.open('w', encoding='utf-8') as out:
         result = subprocess.run([str(tool), '--game', str(work / 'game.toml'), '--banked-step'], stdout=out,
                                 stderr=subprocess.STDOUT, timeout=BUILD_TIMEOUT, creationflags=flags)
     if not keep_rom:
@@ -122,17 +123,18 @@ def build_project(work: Path, targets: Sequence[str], cmake_text: str, *, sdl: b
                   emit: Callable[[str], None] = print) -> dict[str, Path]:
     """Configure and build `targets` of the machine's project in `work` (`cmake_text` is its CMakeLists.txt; `sdl` gives it the SDL2 of
     the converter, for the game). Returns each target's executable."""
-    from . import core
+    from . import core, timings
     from .platforms import build_executable, sdl_install
     write_if_changed(work / 'CMakeLists.txt', cmake_text.encode('utf-8'))
     cmake, generator_kind = core.toolchain()
     log = work / 'build.log'
     extra = [f'-DCMAKE_PREFIX_PATH={Path(sdl_install()).as_posix()}'] if sdl else []
-    core.run([cmake, '-S', work, '-B', work / 'build', '-G', generator_kind, *core.cmake_target_args(),
-              '-DCMAKE_BUILD_TYPE=Release', *extra], log=log, emit=emit, timeout=BUILD_TIMEOUT)
-    for target in targets:
-        core.run([cmake, '--build', work / 'build', '--config', 'Release', '--target', target, '--parallel', core.build_jobs()],
-                 log=log, emit=emit, timeout=BUILD_TIMEOUT)
+    with timings.phase('compile'):
+        core.run([cmake, '-S', work, '-B', work / 'build', '-G', generator_kind, *core.cmake_target_args(),
+                  '-DCMAKE_BUILD_TYPE=Release', *extra], log=log, emit=emit, timeout=BUILD_TIMEOUT)
+        for target in targets:
+            core.run([cmake, '--build', work / 'build', '--config', 'Release', '--target', target, '--parallel', core.build_jobs()],
+                     log=log, emit=emit, timeout=BUILD_TIMEOUT)
     return {target: build_executable(work / 'build', target) for target in targets}
 
 
@@ -202,10 +204,12 @@ def learn_passes(work: Path, runs: list[list[str]], *, generate: Callable[[], No
     nothing new was seen. `run_check(check, args, learned_file)` runs one route and returns its fallback steps; what the routes learned
     (the code the interpreter ran from RAM) is united in `native.patterns`, which the next generation translates with byte guards.
     Returns the check program and the fallback steps of each pass (summed over the routes)."""
+    from . import timings
     from .delivery_evidence import replay_routes
     patterns = work / 'native.patterns'
     counts: list[int] = []
-    for _ in range(passes):
+    for number in range(1, passes + 1):
+        timings.begin_pass(number)
         generate()
         check = build_check()
 
@@ -214,7 +218,8 @@ def learn_passes(work: Path, runs: list[list[str]], *, generate: Callable[[], No
             learned.unlink(missing_ok=True)
             steps = run_check(check, [*runs[index], '--learn', str(learned)], learned)
             return steps, set(learned.read_text(encoding='utf-8').split()) if learned.is_file() else set()
-        trials = replay_routes(range(len(runs)), trial, workers=workers)
+        with timings.phase('native_runs'):
+            trials = replay_routes(range(len(runs)), trial, workers=workers)
         counts.append(sum(steps for steps, _ in trials))
         seen = set().union(*(found for _, found in trials))
         if not counts[-1] or not seen:
@@ -228,6 +233,7 @@ def learn_passes(work: Path, runs: list[list[str]], *, generate: Callable[[], No
         # it) hold every pattern the report counts.
         generate()
         check = build_check()
+    timings.end_passes()
     return check, counts
 
 

@@ -23,6 +23,7 @@ from .platforms import target_id
 from .report_schema import write_report
 from .systems import get_profile
 from .zxs_snapshot import read_snapshot
+from . import timings as stages
 
 
 def skeleton_report(source, scenarios, level='standard') -> dict:
@@ -148,40 +149,41 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         # The start (route_start, as the MSX): each variant played on the reference against the route without input; a snapshot
         # with reviewed start data (zxs_starts) plays its own presses instead, measured the same way.
         phase = time.perf_counter()
-        play_frames = max(frames, zxs_routes.PLAY_FRAMES)
-        seed = zxs_routes.route_seed(snapshot.sha256, 'play')
-        reviewed = zxs_starts.start_for(snapshot.sha256)
-        variants = [reviewed[0]] if reviewed else zxs_routes.candidates(play_frames)
-        emit('ZX Spectrum: the play route starts with the reviewed presses of this snapshot (zxs_starts).' if reviewed else
-             f'ZX Spectrum: choosing how the play route starts ({len(variants)} variants on the reference).')
-        try:
-            played = replay_routes(
-                [('baseline', None), *((f'start-{zxs_routes.variant_name(v)}', v) for v in variants)],
-                lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
-                                           zxs_routes.script(zxs_routes.events(play_frames, seed, row[1], snapshot.joystick))),
-                workers=4)
-        except zxs_build.ZxsBuildError as error:
-            raise ConversionError(f'ZX Spectrum: {error}') from None
+        with stages.phase('reference_runs'):
+            play_frames = max(frames, zxs_routes.PLAY_FRAMES)
+            seed = zxs_routes.route_seed(snapshot.sha256, 'play')
+            reviewed = zxs_starts.start_for(snapshot.sha256)
+            variants = [reviewed[0]] if reviewed else zxs_routes.candidates(play_frames)
+            emit('ZX Spectrum: the play route starts with the reviewed presses of this snapshot (zxs_starts).' if reviewed else
+                 f'ZX Spectrum: choosing how the play route starts ({len(variants)} variants on the reference).')
+            try:
+                played = replay_routes(
+                    [('baseline', None), *((f'start-{zxs_routes.variant_name(v)}', v) for v in variants)],
+                    lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
+                                               zxs_routes.script(zxs_routes.events(play_frames, seed, row[1], snapshot.joystick))),
+                    workers=4)
+            except zxs_build.ZxsBuildError as error:
+                raise ConversionError(f'ZX Spectrum: {error}') from None
 
-        def pictures(rows: Path) -> dict:
-            return {row.frame: row.picture for row in zxs_build.frame_rows(rows)}
-        baseline = pictures(played[0][1])
-        results = {}
-        for variant, (_result, rows) in zip(variants, played[1:]):
-            mine = pictures(rows)
-            results[variant] = {'liveness': report_fields(liveness_summary(zxs_build.frame_rows(rows)), LIVENESS_FIELDS),
-                                'divergence': route_start.divergence(mine, baseline),
-                                'reach': route_start.reach(mine, baseline, zxs_routes.walk_start(variant),
-                                                           zxs_routes.QUIET_WALK)}
-        chosen = variants[0] if reviewed else route_start.choose_start(results, play_frames, zxs_routes.variant_order)
-        start_record = {'presses': [list(press) for press in chosen], 'name': zxs_routes.variant_name(chosen),
-                        'source': 'reviewed' if reviewed else 'chosen',
-                        'rule': f'reviewed start data of this snapshot (retrorecomp/zxs_starts.py): {reviewed[1]}' if reviewed else
-                                'alive until the last 120 frames, then most pictures the walk reached that no input showed, '
-                                'then most frames the input changed, then the fewest presses',
-                        'variants': {zxs_routes.variant_name(v): r for v, r in results.items()}}
-        emit(f'ZX Spectrum: the play route starts with {zxs_routes.variant_name(chosen)}.')
-        routes = zxs_routes.routes(snapshot.sha256, frames=frames, level=level, variant=chosen, joystick=snapshot.joystick)
+            def pictures(rows: Path) -> dict:
+                return {row.frame: row.picture for row in zxs_build.frame_rows(rows)}
+            baseline = pictures(played[0][1])
+            results = {}
+            for variant, (_result, rows) in zip(variants, played[1:]):
+                mine = pictures(rows)
+                results[variant] = {'liveness': report_fields(liveness_summary(zxs_build.frame_rows(rows)), LIVENESS_FIELDS),
+                                    'divergence': route_start.divergence(mine, baseline),
+                                    'reach': route_start.reach(mine, baseline, zxs_routes.walk_start(variant),
+                                                               zxs_routes.QUIET_WALK)}
+            chosen = variants[0] if reviewed else route_start.choose_start(results, play_frames, zxs_routes.variant_order)
+            start_record = {'presses': [list(press) for press in chosen], 'name': zxs_routes.variant_name(chosen),
+                            'source': 'reviewed' if reviewed else 'chosen',
+                            'rule': f'reviewed start data of this snapshot (retrorecomp/zxs_starts.py): {reviewed[1]}' if reviewed else
+                                    'alive until the last 120 frames, then most pictures the walk reached that no input showed, '
+                                    'then most frames the input changed, then the fewest presses',
+                            'variants': {zxs_routes.variant_name(v): r for v, r in results.items()}}
+            emit(f'ZX Spectrum: the play route starts with {zxs_routes.variant_name(chosen)}.')
+            routes = zxs_routes.routes(snapshot.sha256, frames=frames, level=level, variant=chosen, joystick=snapshot.joystick)
         timings['start_choice'] = round(time.perf_counter() - phase, 3)
 
         emit(f'ZX Spectrum: {title}: {snapshot.hardware} snapshot, ROM {rom.origin}; translating the ROM, learning the RAM code on '
@@ -194,21 +196,22 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             raise ConversionError(f'ZX Spectrum: {error}') from None
         timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        emit('ZX Spectrum: comparing the native runs with the reference interpreter, field by field and frame by frame.')
+        with stages.phase('reference_runs'):
+            emit('ZX Spectrum: comparing the native runs with the reference interpreter, field by field and frame by frame.')
 
-        def compare(route):
-            name = route[0]
-            rows_native = folder / f'{name}-native.csv'
-            native = zxs_build.run(check, rom_path, image, [*options(*route), '--rows', str(rows_native)])
-            reference, rows_reference = reference_rows(*route)
-            differing = zxs_build.differences(native, reference)
-            if rows_native.read_bytes() != rows_reference.read_bytes():
-                differing['frame_rows'] = ('native', 'reference')
-            return native, reference, rows_reference, differing
-        try:
-            compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
-        except zxs_build.ZxsBuildError as error:
-            raise ConversionError(f'ZX Spectrum: {error}') from None
+            def compare(route):
+                name = route[0]
+                rows_native = folder / f'{name}-native.csv'
+                native = zxs_build.run(check, rom_path, image, [*options(*route), '--rows', str(rows_native)])
+                reference, rows_reference = reference_rows(*route)
+                differing = zxs_build.differences(native, reference)
+                if rows_native.read_bytes() != rows_reference.read_bytes():
+                    differing['frame_rows'] = ('native', 'reference')
+                return native, reference, rows_reference, differing
+            try:
+                compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+            except zxs_build.ZxsBuildError as error:
+                raise ConversionError(f'ZX Spectrum: {error}') from None
         timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
         for name, (_native, _reference, _rows, differing) in compared.items():
             if differing:
@@ -323,32 +326,34 @@ def deliver_game(work, snapshot, rom, image, title, routes, options, compared, e
     # The delivered file (G5): the compressed copy the player receives, replayed headless on every route and compared with the
     # fresh reference (report and every frame's row); delivery_evidence falls back to the build if the compression fails.
     phase = time.perf_counter()
-    folder = work / 'routes'
-    delivered = deliver_packed(executable, work / ('packed-' + executable.name), 'ZX Spectrum', emit)
+    with stages.phase('packed_replays'):
+        folder = work / 'routes'
+        delivered = deliver_packed(executable, work / ('packed-' + executable.name), 'ZX Spectrum', emit)
 
-    def replay(route):
-        name = route[0]
-        return zxs_build.run_game(delivered.path, [*options(*route), '--rows', str(folder / f'{name}-packed.csv')],
-                                  folder / f'{name}-packed.json')
+        def replay(route):
+            name = route[0]
+            return zxs_build.run_game(delivered.path, [*options(*route), '--rows', str(folder / f'{name}-packed.csv')],
+                                      folder / f'{name}-packed.json')
 
-    def same(route, result):
-        name = route[0]
-        return not zxs_build.differences(result, compared[name][1]) and same_trace(folder / f'{name}-packed.csv', compared[name][2])
-    try:
-        replay_packed(delivered, routes, replay, same=same, workers=2, mismatch=lambda route: ConversionError(
-            f'ZX Spectrum: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
-            'published.'))
-    except zxs_build.ZxsBuildError as error:
-        raise ConversionError(f'ZX Spectrum: {error}') from None
+        def same(route, result):
+            name = route[0]
+            return not zxs_build.differences(result, compared[name][1]) and same_trace(folder / f'{name}-packed.csv', compared[name][2])
+        try:
+            replay_packed(delivered, routes, replay, same=same, workers=2, mismatch=lambda route: ConversionError(
+                f'ZX Spectrum: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
+                'published.'))
+        except zxs_build.ZxsBuildError as error:
+            raise ConversionError(f'ZX Spectrum: {error}') from None
     timings['packed_replay'] = round(time.perf_counter() - phase, 3)
     # Quick states (G6) on the delivered file: saved near the play route's end, continued by a fresh process.
     phase = time.perf_counter()
-    emit('ZX Spectrum: checking quick states in a fresh process.')
-    play = next(route for route in routes if route[0] == 'play')
-    try:
-        states = check_states(delivered.path, work / 'states', 'play', play[1], options(*play)[2:], folder / 'play-packed.csv')
-    except zxs_build.ZxsBuildError as error:
-        raise ConversionError(f'ZX Spectrum: {error}') from None
+    with stages.phase('state_checks'):
+        emit('ZX Spectrum: checking quick states in a fresh process.')
+        play = next(route for route in routes if route[0] == 'play')
+        try:
+            states = check_states(delivered.path, work / 'states', 'play', play[1], options(*play)[2:], folder / 'play-packed.csv')
+        except zxs_build.ZxsBuildError as error:
+            raise ConversionError(f'ZX Spectrum: {error}') from None
     timings['quick_states'] = round(time.perf_counter() - phase, 3)
     return {'executable': executable, 'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'],
             'validation_fields': delivered.validation_fields(),

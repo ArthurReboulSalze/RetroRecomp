@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from .core import ConversionError
+from . import timings as stages
 
 FRAMES = 3600                    # the batch's default route length (the profile's default_frames)
 LIVENESS_FIELDS = {key: key for key in ('frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame', 'audible_frames',
@@ -185,34 +186,35 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
 
             # The start (route_start, as the MSX): each variant played on the reference against the route without input.
             phase = time.perf_counter()
-            emit('SG-1000: building the reference interpreter.')
-            reference_exe = sg1000_build.build_reference(work, emit)
-            play_frames = max(frames, sg1000_routes.PLAY_FRAMES)
-            seed = sg1000_routes.route_seed(cart.sha256, 'play')
-            variants = sg1000_routes.candidates(play_frames)
-            emit(f'SG-1000: choosing how the play route starts ({len(variants)} variants on the reference).')
-            played = replay_routes([('baseline', None), *((f'start-{sg1000_routes.variant_name(v)}', v) for v in variants)],
-                                   lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
-                                                              sg1000_routes.script(sg1000_routes.events(play_frames, seed, row[1]))),
-                                   workers=4)
+            with stages.phase('reference_runs'):
+                emit('SG-1000: building the reference interpreter.')
+                reference_exe = sg1000_build.build_reference(work, emit)
+                play_frames = max(frames, sg1000_routes.PLAY_FRAMES)
+                seed = sg1000_routes.route_seed(cart.sha256, 'play')
+                variants = sg1000_routes.candidates(play_frames)
+                emit(f'SG-1000: choosing how the play route starts ({len(variants)} variants on the reference).')
+                played = replay_routes([('baseline', None), *((f'start-{sg1000_routes.variant_name(v)}', v) for v in variants)],
+                                       lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
+                                                                  sg1000_routes.script(sg1000_routes.events(play_frames, seed, row[1]))),
+                                       workers=4)
 
-            def pictures(rows: Path) -> dict:
-                return {row.frame: row.picture for row in sg1000_build.frame_rows(rows)}
-            baseline = pictures(played[0][1])
-            results = {}
-            for variant, (_result, rows) in zip(variants, played[1:]):
-                mine = pictures(rows)
-                results[variant] = {'liveness': report_fields(liveness_summary(sg1000_build.frame_rows(rows)), LIVENESS_FIELDS),
-                                    'divergence': route_start.divergence(mine, baseline),
-                                    'reach': route_start.reach(mine, baseline, sg1000_routes.walk_start(variant[1]),
-                                                               sg1000_routes.QUIET_WALK)}
-            chosen = route_start.choose_start(results, play_frames, sg1000_routes.variant_order)
-            start_record = {'buttons': sg1000_routes.variant_name(chosen), 'presses': chosen[1],
-                            'rule': 'alive until the last 120 frames, then most pictures the walk reached that no input showed, '
-                                    'then most frames the input changed, then the fewest presses',
-                            'variants': {sg1000_routes.variant_name(v): r for v, r in results.items()}}
-            emit(f'SG-1000: the play route starts with button(s) {start_record["buttons"].split("x")[0]}, {chosen[1]} press(es).')
-            routes = sg1000_routes.routes(cart.sha256, frames=frames, level=level, variant=chosen)
+                def pictures(rows: Path) -> dict:
+                    return {row.frame: row.picture for row in sg1000_build.frame_rows(rows)}
+                baseline = pictures(played[0][1])
+                results = {}
+                for variant, (_result, rows) in zip(variants, played[1:]):
+                    mine = pictures(rows)
+                    results[variant] = {'liveness': report_fields(liveness_summary(sg1000_build.frame_rows(rows)), LIVENESS_FIELDS),
+                                        'divergence': route_start.divergence(mine, baseline),
+                                        'reach': route_start.reach(mine, baseline, sg1000_routes.walk_start(variant[1]),
+                                                                   sg1000_routes.QUIET_WALK)}
+                chosen = route_start.choose_start(results, play_frames, sg1000_routes.variant_order)
+                start_record = {'buttons': sg1000_routes.variant_name(chosen), 'presses': chosen[1],
+                                'rule': 'alive until the last 120 frames, then most pictures the walk reached that no input showed, '
+                                        'then most frames the input changed, then the fewest presses',
+                                'variants': {sg1000_routes.variant_name(v): r for v, r in results.items()}}
+                emit(f'SG-1000: the play route starts with button(s) {start_record["buttons"].split("x")[0]}, {chosen[1]} press(es).')
+                routes = sg1000_routes.routes(cart.sha256, frames=frames, level=level, variant=chosen)
             timings['start_choice'] = round(time.perf_counter() - phase, 3)
 
             emit(f'SG-1000: {title}: {cart.size // 1024} KiB, {standard.upper()}; translating the cartridge, learning on '
@@ -222,18 +224,19 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                                     passes=passes, workers=2)
             timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
             phase = time.perf_counter()
-            emit('SG-1000: comparing the native runs with the reference interpreter, field by field and frame by frame.')
+            with stages.phase('reference_runs'):
+                emit('SG-1000: comparing the native runs with the reference interpreter, field by field and frame by frame.')
 
-            def compare(route):
-                name = route[0]
-                rows_native = folder / f'{name}-native.csv'
-                native = sg1000_build.run(check, [*machine_args, *options(*route), '--rows', str(rows_native)], cartridge)
-                reference, rows_reference = reference_rows(*route)
-                differing = sg1000_build.differences(native, reference)
-                if rows_native.read_bytes() != rows_reference.read_bytes():
-                    differing['frame_rows'] = ('native', 'reference')
-                return native, reference, rows_reference, differing
-            compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+                def compare(route):
+                    name = route[0]
+                    rows_native = folder / f'{name}-native.csv'
+                    native = sg1000_build.run(check, [*machine_args, *options(*route), '--rows', str(rows_native)], cartridge)
+                    reference, rows_reference = reference_rows(*route)
+                    differing = sg1000_build.differences(native, reference)
+                    if rows_native.read_bytes() != rows_reference.read_bytes():
+                        differing['frame_rows'] = ('native', 'reference')
+                    return native, reference, rows_reference, differing
+                compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
             timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
             for name, (_native, _reference, _rows, differing) in compared.items():
                 if differing:
@@ -261,27 +264,29 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             # fails), replayed headless on every route and compared with the fresh reference (every compared field and every frame row) and
             # with the native check (its counts of native and interpreted steps).
             phase = time.perf_counter()
-            delivered = deliver_packed(executable, work / ('packed-' + executable.name), 'SG-1000', emit)
+            with stages.phase('packed_replays'):
+                delivered = deliver_packed(executable, work / ('packed-' + executable.name), 'SG-1000', emit)
 
-            def replay(route):
-                name = route[0]
-                return sg1000_build.run_game(delivered.path, [*options(*route), '--rows', str(folder / f'{name}-packed.csv')],
-                                             folder / f'{name}-packed.json')
+                def replay(route):
+                    name = route[0]
+                    return sg1000_build.run_game(delivered.path, [*options(*route), '--rows', str(folder / f'{name}-packed.csv')],
+                                                 folder / f'{name}-packed.json')
 
-            def same(route, result):
-                name = route[0]
-                native, reference, rows_reference, _differing = compared[name]
-                return (not sg1000_build.differences(result, reference)
-                        and all(result.get(key) == native.get(key) for key in NATIVE_COUNTS)
-                        and same_trace(folder / f'{name}-packed.csv', rows_reference))
-            replay_packed(delivered, routes, replay, same=same, workers=3, mismatch=lambda route: ConversionError(
-                f'SG-1000: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was published.'))
+                def same(route, result):
+                    name = route[0]
+                    native, reference, rows_reference, _differing = compared[name]
+                    return (not sg1000_build.differences(result, reference)
+                            and all(result.get(key) == native.get(key) for key in NATIVE_COUNTS)
+                            and same_trace(folder / f'{name}-packed.csv', rows_reference))
+                replay_packed(delivered, routes, replay, same=same, workers=3, mismatch=lambda route: ConversionError(
+                    f'SG-1000: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was published.'))
             timings['packed_replay'] = round(time.perf_counter() - phase, 3)
             # Quick states on the delivered file: saved near the play route's end, continued by a fresh process.
             phase = time.perf_counter()
-            emit('SG-1000: checking quick states in a fresh process.')
-            play = next(route for route in routes if route[0] == 'play')
-            states = check_states(delivered.path, work / 'states', 'play', play[1], options(*play)[2:], folder / 'play-packed.csv')
+            with stages.phase('state_checks'):
+                emit('SG-1000: checking quick states in a fresh process.')
+                play = next(route for route in routes if route[0] == 'play')
+                states = check_states(delivered.path, work / 'states', 'play', play[1], options(*play)[2:], folder / 'play-packed.csv')
             timings['quick_states'] = round(time.perf_counter() - phase, 3)
     except sg1000_build.Sg1000BuildError as error:
         raise ConversionError(f'SG-1000: {error}') from None
