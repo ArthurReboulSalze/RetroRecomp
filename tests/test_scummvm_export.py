@@ -932,6 +932,18 @@ class ArchiveInput(FakeDetection):
         archive = self.zipped('sky.zip', {'sky.dnr': 100, 'sky.dsk': 300000})
         self.assertIsNotNone(sx.archive_members(archive))
 
+    def test_a_set_of_chip_dumps_is_never_unpacked(self):
+        chips = self.zipped('arcade.zip', {'ae100.al1': 4096, 'ae101.bl1': 4096, 'ae102.cl1': 2048, '6129.d5': 512, 'a.pal': 260})
+        self.assertIsNone(sx.archive_members(chips))
+        self.assertEqual(self.launches, [])
+
+    def test_a_story_known_by_its_extension_alone_is_not_taken_from_a_zip(self):
+        from unittest import mock
+        story = sx.Candidate('glk', 'zcode', 'Unknown Z-code game', 'Unknown Z-code game')
+        with mock.patch.object(sx, 'detect', return_value=[story]):
+            item = self.identify(self.zipped('story.zip', {'story.z5': 1000, 'story.dat': 500}))
+        self.assertNotEqual(item.system, 'scummvm')
+
     def test_unsafe_or_unreadable_zips_are_left_alone(self):
         for name, files in {'up.zip': {'../GAME.DAT': 1, 'b.dat': 1}, 'absolute.zip': {'/GAME.DAT': 1, 'b.dat': 1},
                             'drive.zip': {'C:/GAME.DAT': 1, 'b.dat': 1}}.items():
@@ -948,6 +960,7 @@ class ArchiveInput(FakeDetection):
         archive = self.zipped('set.zip', {'GAME.DAT': 10, '201-p1.p1': 10})
         with mock.patch.object(type(NEOGEO), 'identify_path', return_value=NEOGEO):
             self.assertIsNone(SCUMMVM.identify_path(archive, '.zip', None))
+            SCUMMVM.look_ahead(archive, None)
         self.assertEqual(self.launches, [])
 
     def test_without_the_tools_an_adventure_zip_says_so_and_a_dump_stays_a_dump(self):

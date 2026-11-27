@@ -65,7 +65,7 @@ class ScummvmProfile(SystemProfile):
             return self
         return None
 
-    def claims_archive(self, path: Path) -> bool:
+    def claims_archive(self, path: Path, started=None) -> bool:
         """A ZIP of a game folder. Every other machine that reads a ZIP itself (romsets, disks) is asked first, and a ZIP
         that cannot hold a game is never unpacked (scummvm_export.archive_members)."""
         from ..core import ConversionError
@@ -83,7 +83,7 @@ class ScummvmProfile(SystemProfile):
             except Exception:       # that machine's own refusal: it is said again below if no game is found here
                 pass
         try:
-            return bool(archive_games(path))
+            return bool(archive_games(path, started))
         except ScummvmExportError as exc:               # a ZIP that cannot be unpacked: an error on that item
             raise ConversionError(str(exc)) from exc
         except ScummvmBuildError as exc:                # no tools for the detection: say it, unless the ZIP is one dump
@@ -99,10 +99,9 @@ class ScummvmProfile(SystemProfile):
     def look_ahead(self, path: Path, notice) -> None:
         """The long part of identifying such a ZIP, done by the scan so that it can say when the detection has to be built.
         Any failure is left for identification, which puts it on the item's row."""
-        from ..scummvm_export import archive_games
         if self.slow_to_identify(path):
-            try:
-                archive_games(path, (lambda: notice('scummvm_preparing')) if notice else None)
+            try:        # the same order as identification: a romset of another machine is not unpacked here either
+                self.claims_archive(path, (lambda: notice('scummvm_preparing')) if notice else None)
             except Exception:
                 pass
 

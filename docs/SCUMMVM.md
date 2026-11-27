@@ -43,7 +43,9 @@ sub-folder. ScummVM reads folders, so the ZIP is unpacked into a temporary folde
 again into the game's build folder to pack it, and both are removed; nothing is written beside the ZIP. The identity is
 that of the game folder, so the ZIP and the folder give the same export and the same saves. A ZIP is never unpacked when its
 directory shows it cannot be a game (cartridge files, only ROMs, fewer than two files besides notes and pictures, unsafe
-names, encryption, more than 8 GB), and every machine that reads a ZIP itself (romsets, disks) is asked first. Several games in one
+names, encryption, more than 8 GB, half its files or more sized in powers of two as chip dumps are), and every machine that
+reads a ZIP itself (romsets, disks) is asked first. ScummVM's interactive-fiction engine (Glk) names a story by its extension
+alone, so it is never taken from a ZIP. Several games in one
 ZIP, or a compression Python cannot read (Deflate64), is an error on the row that says to unpack it. 7z and RAR archives and
 CD images of PC games are not opened.
 

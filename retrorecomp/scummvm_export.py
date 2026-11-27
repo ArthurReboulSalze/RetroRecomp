@@ -519,6 +519,11 @@ def archive_members(path) -> list | None:
         return None
     if any(os.path.splitext(name)[1].casefold() in CARTRIDGE_ONLY for name in names):
         return None
+    # Chip dumps (an arcade or computer romset) are sized in powers of two, game files are not: on 8 November 2026's library
+    # no adventure folder had more than 8 % of such files, and 99 % of the arcade sets had 75 % or more.
+    chips = sum(1 for _, info in members if info.file_size >= 32 and not info.file_size & (info.file_size - 1))
+    if len(members) >= 4 and chips * 2 >= len(members):
+        return None
     return members
 
 
@@ -581,7 +586,11 @@ def archive_games(path, started=None) -> list:
             found = []
             for folder in find_game_folders(unpacked):
                 relative = folder.relative_to(unpacked).as_posix()
-                found.append(('' if relative == '.' else relative + '/', candidates_of(folder)))
+                # ScummVM's interactive-fiction engine names a story by its extension alone, so it claims any archive
+                # holding, say, a .z5 or .d5 file: never taken from a ZIP (a story's folder can still be added).
+                candidates = [c for c in candidates_of(folder) if c.engine != 'glk']
+                if candidates:
+                    found.append(('' if relative == '.' else relative + '/', candidates))
         _ARCHIVES[key] = found
     return _ARCHIVES[key]
 
