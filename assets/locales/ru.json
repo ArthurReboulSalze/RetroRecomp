@@ -1170,7 +1170,11 @@
     "zxs_rom48_label": "ZX Spectrum: твоё собственное ПЗУ 48K (16 КиБ, необязательно)",
     "coleco_bios_label": "ColecoVision: твоя собственная BIOS (8 КиБ, обязательна)",
     "zxs_rom128_label": "ZX Spectrum: твоё собственное ПЗУ 128K (32 КиБ или две его половины по 16 КиБ рядом, необязательно)",
-    "amiga_several_slaves": "содержит несколько слейвов WHDLoad ({log}): в одном архиве ожидается одна установка."
+    "amiga_several_slaves": "содержит несколько слейвов WHDLoad ({log}): в одном архиве ожидается одна установка.",
+    "queue_pill": "В очереди: {count}",
+    "queue_pill_covers": "Обложки: {count}",
+    "queue_joined": "Добавлено в текущую конвертацию: {count}.",
+    "queue_closed": "Конвертация как раз завершалась: повтори чуть позже."
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",
@@ -1217,6 +1221,8 @@
     "Color": "Цвет",
     "Color: %s": "Цвет: %s",
     "Config unavailable": "Настройки недоступны",
+    "Custom settings": "Свои настройки",
+    "Custom settings not found: default settings": "Свои настройки не найдены: настройки по умолчанию",
     "Cross": "Крест",
     "D-pad down": "Крестовина вниз",
     "D-pad left": "Крестовина влево",

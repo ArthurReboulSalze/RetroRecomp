@@ -1,6 +1,7 @@
 """Small local batch checkpoints, recovered explicitly through Convert.
 
-ROMs and executables are never copied here. The definition is written once;
+ROMs and executables are never copied here. The definition is written when
+the batch starts and again, whole, when rows join it while it runs (extend);
 completed row numbers are checkpointed separately. An OS lock distinguishes
 an interrupted run from another converter instance still doing useful work.
 """
@@ -45,16 +46,21 @@ class BatchJournal:
         self.path,self.stream,self.definition=path,stream,definition
         self.done=dict(done or {})
 
-    @classmethod
-    def create(cls, directory, items, output):
-        if not 1 <= len(items) <= MAX_ITEMS:
-            raise ValueError('Batch recovery supports 1–8192 rows.')
-        directory.mkdir(parents=True,exist_ok=True)
+    @staticmethod
+    def rows(items):
         rows=[]
         for item in items:
             row=asdict(item)
             row.update(path=str(item.path),cover=str(item.cover) if item.cover else None)
             rows.append(row)
+        return rows
+
+    @classmethod
+    def create(cls, directory, items, output):
+        if not 1 <= len(items) <= MAX_ITEMS:
+            raise ValueError('Batch recovery supports 1–8192 rows.')
+        directory.mkdir(parents=True,exist_ok=True)
+        rows=cls.rows(items)
         definition={'schema':1,'target':target_id(),'output':str(output.resolve()),'items':rows}
         if len(json.dumps(definition).encode('utf-8')) > MAX_BYTES:
             raise ValueError('Batch recovery file exceeds its size limit.')
@@ -64,6 +70,19 @@ class BatchJournal:
             journal=cls(path,stream,definition);journal.save(False);return journal
         except BaseException:
             stream.close();raise
+
+    def extend(self, items):
+        """Rows that joined the running batch (live_queue): the definition is written again with them at its end, so
+        their numbers follow the first rows' and a crash recovers them too. Same schema: an older reader sees a batch."""
+        if not items:return
+        rows=self.definition['items']+self.rows(items)
+        if len(rows) > MAX_ITEMS:
+            raise ValueError('Batch recovery supports 1–8192 rows.')
+        definition={**self.definition,'items':rows}
+        if len(json.dumps(definition).encode('utf-8')) > MAX_BYTES:
+            raise ValueError('Batch recovery file exceeds its size limit.')
+        atomic_json(self.path,definition)
+        self.definition=definition
 
     @property
     def progress(self):

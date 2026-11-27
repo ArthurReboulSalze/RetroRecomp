@@ -1170,7 +1170,11 @@
     "zxs_rom48_label": "ZX Spectrum：你自己的 48K ROM（16 KiB，可选）",
     "coleco_bios_label": "ColecoVision：你自己的 BIOS（8 KiB，必需）",
     "zxs_rom128_label": "ZX Spectrum：你自己的 128K ROM（32 KiB，或同一文件夹中两个 16 KiB 的文件，可选）",
-    "amiga_several_slaves": "包含多个 WHDLoad slave ({log})：每个压缩包应只含一个安装。"
+    "amiga_several_slaves": "包含多个 WHDLoad slave ({log})：每个压缩包应只含一个安装。",
+    "queue_pill": "队列中：{count}",
+    "queue_pill_covers": "封面：{count}",
+    "queue_joined": "已加入正在进行的转换：{count}",
+    "queue_closed": "转换已经结束：请稍后再试。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",
@@ -1217,6 +1221,8 @@
     "Color": "颜色",
     "Color: %s": "颜色：%s",
     "Config unavailable": "配置不可用",
+    "Custom settings": "自定义设置",
+    "Custom settings not found: default settings": "未找到自定义设置：使用默认设置",
     "Cross": "十字",
     "D-pad down": "方向键下",
     "D-pad left": "方向键左",

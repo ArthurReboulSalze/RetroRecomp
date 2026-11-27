@@ -88,6 +88,8 @@ ICONS = {
                      (11, 9, 14, 8, 15, 11), (8, 5.5, 8, 9), (8, 11, 8, 11)),
     # The video timing: a screen.
     'screen': (_rectangle(1, 2, 15, 11), (8, 11, 8, 14), (5, 14, 11, 14)),
+    # The queue's counter: a stack of three cartridges (the front one whole, the two behind it showing their edges).
+    'queue_stack': (_rectangle(1, 6, 11, 15), (3, 6, 3, 4, 13, 4, 13, 13, 11, 13), (5, 4, 5, 2, 15, 2, 15, 11, 13, 11)),
     # Full screen: arrows out to the corners of a frame, and in from them to restore the window.
     'fullscreen_enter': (_rectangle(1, 1, 15, 15),) + _expand_arrows(False),
     'fullscreen_exit': (_rectangle(1, 1, 15, 15),) + _expand_arrows(True),

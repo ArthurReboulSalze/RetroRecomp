@@ -1170,7 +1170,11 @@
     "zxs_rom48_label": "ZX Spectrum: la tua ROM 48K (16 KiB, facoltativa)",
     "coleco_bios_label": "ColecoVision: la tua BIOS (8 KiB, obbligatoria)",
     "zxs_rom128_label": "ZX Spectrum: la tua ROM 128K (32 KiB, o le sue due metà da 16 KiB affiancate, facoltativa)",
-    "amiga_several_slaves": "contiene più slave WHDLoad ({log}): è prevista una sola installazione per archivio."
+    "amiga_several_slaves": "contiene più slave WHDLoad ({log}): è prevista una sola installazione per archivio.",
+    "queue_pill": "{count} in coda",
+    "queue_pill_covers": "Copertine: {count}",
+    "queue_joined": "Aggiunti alla conversione in corso: {count}.",
+    "queue_closed": "La conversione stava finendo: riprova tra un momento."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",
@@ -1217,6 +1221,8 @@
     "Color": "Colore",
     "Color: %s": "Colore: %s",
     "Config unavailable": "Configurazione inaccessibile",
+    "Custom settings": "Impostazioni personalizzate",
+    "Custom settings not found: default settings": "Impostazioni personalizzate assenti: impostazioni predefinite",
     "Cross": "Croce",
     "D-pad down": "Croce giù",
     "D-pad left": "Croce sinistra",

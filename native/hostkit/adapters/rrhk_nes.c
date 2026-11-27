@@ -107,7 +107,7 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
         extra_sprites = !extra_sprites; rr_nes_extra_sprites(extra_sprites != 0);
         rrhk_notice(extra_sprites ? rrhk_tr("Sprite flicker reduction ON", "Reduction du scintillement ON") :
                                     rrhk_tr("Original console sprite limit", "Limite de sprites de la console"), 1800);
-        if (!rr_display_save(ui->ini_file, ui->data_dir, L"NES.Video", L"reduce_sprite_flicker", extra_sprites))
+        if (!rrhk_write_ready() || !rr_display_save(ui->ini_file, ui->data_dir, L"NES.Video", L"reduce_sprite_flicker", extra_sprites))
             snprintf(ui->status, sizeof ui->status, "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
         return true;
     }

@@ -573,6 +573,11 @@ STRINGS = {
                          'Déjà compilés ({count}) : {examples}\n\nLes reconvertir ?\n\nOui : ils restent dans la liste et seront reconvertis.\nNon : ils sont retirés de la liste ; leurs exécutables actuels ne changent pas.'),
     'already_compiled_left_out': ('{count} already compiled games left out of the list.', '{count} jeux déjà compilés laissés hors de la liste.'),
     'drop_blocked': ('Finish the current conversion or update before dropping ROMs.', 'Attends la fin de la conversion ou de la mise à jour avant de déposer des ROMs.'),
+    # A conversion that takes new games while it runs (live_queue.py): its counter and its log lines.
+    'queue_pill': ('{count} in queue', '{count} dans la file'),
+    'queue_pill_covers': ('Box art: {count}', 'Jaquettes : {count}'),
+    'queue_joined': ('Added to the running conversion: {count}.', 'Ajoutés à la conversion en cours : {count}.'),
+    'queue_closed': ('The conversion was just ending: ask again in a moment.', 'La conversion se terminait : redemande dans un instant.'),
     'console_choice_set_aside': ('{title}: recognised as {detected}, so it is converted for {detected}. The console menu ({chosen}) only decides for files without a header; set it to Automatic to stop seeing this line.',
                                  '{title} : reconnu comme {detected}, il est donc converti pour {detected}. Le menu des consoles ({chosen}) ne décide que pour les fichiers sans en-tête ; mets-le sur Automatique pour ne plus voir cette ligne.'),
     'drop_unreadable': ('Some dropped files or folders could not be read.', 'Certains fichiers ou dossiers déposés sont illisibles.'),

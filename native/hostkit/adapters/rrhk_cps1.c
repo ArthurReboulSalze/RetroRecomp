@@ -68,8 +68,7 @@ static void settings_loaded(RrhkUi *ui) {
     if (stored_any) rr_cps1_set_dip_values(values);
 }
 static void save_dips(const RrhkUi *ui) {
-    if (!ui->ini_file[0]) return;
-    rr_mkdir(ui->data_dir);
+    if (!ui->ini_file[0] || !rrhk_write_ready()) return;      /* the kit's one write-ready step (D36: a profile still there) */
     wchar_t sec[64], value[16]; dip_section(sec, 64);
     uint16_t values[3]; rr_cps1_dip_values(values);
     for (int port = 0; port < 3; ++port) { swprintf(value, 16, L"%d", values[port]); rr_ini_set(sec, dip_keys[port], value, ui->ini_file); }
