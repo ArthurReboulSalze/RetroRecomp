@@ -1213,6 +1213,8 @@
     "Color": "Цвет",
     "Color: %s": "Цвет: %s",
     "Config unavailable": "Настройки недоступны",
+    "Custom settings": "Свои настройки",
+    "Custom settings not found: default settings": "Свои настройки не найдены: настройки по умолчанию",
     "Cross": "Крест",
     "D-pad down": "Крестовина вниз",
     "D-pad left": "Крестовина влево",

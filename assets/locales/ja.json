@@ -1213,6 +1213,8 @@
     "Color": "色",
     "Color: %s": "色：%s",
     "Config unavailable": "設定にアクセスできません",
+    "Custom settings": "カスタム設定",
+    "Custom settings not found: default settings": "カスタム設定が見つかりません: 既定の設定",
     "Cross": "十字",
     "D-pad down": "十字キー下",
     "D-pad left": "十字キー左",

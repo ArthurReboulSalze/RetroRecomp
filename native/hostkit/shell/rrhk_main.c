@@ -286,6 +286,13 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     rrhk_load_bindings();
     rrhk_widescreen_load(title);      /* 1.7.6: this game's screen format (RrhkMachine.widescreen) */
     rrhk_options_init(m->ini_section);
+    {   /* D36: a game started on its custom settings says so at start; a named profile that is missing, or a name that is
+         * refused, says the default settings are used */
+        const int profile = rrhk_settings_profile();
+        if (profile == RRHK_PROFILE_ACTIVE) rrhk_notice(rr_tr("Custom settings"), 3000);
+        else if (profile == RRHK_PROFILE_MISSING || profile == RRHK_PROFILE_REFUSED)
+            rrhk_notice(rr_tr("Custom settings not found: default settings"), 4500);
+    }
     r->speed = 100;
     r->device_serial = rrhk_audio_device_serial();
     rrhk_sound_hold(false);

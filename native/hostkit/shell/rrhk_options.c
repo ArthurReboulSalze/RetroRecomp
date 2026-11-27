@@ -60,7 +60,8 @@ void rrhk_option_row_run(RrhkOptionRows *rows, int key, int icon, const char *fo
 }
 
 void rrhk_options_init(const wchar_t *console) {
-    rr_options_init(console);
+    /* D36: the game's profile when the shell resolved one (rrhk.ini_file is then that file), else the base file */
+    rr_options_init_in(console, rrhk.ini_file, rrhk_base_file(), rrhk_write_ready, rrhk_base_write_ready);
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
 }
 void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard(machine, count); }
