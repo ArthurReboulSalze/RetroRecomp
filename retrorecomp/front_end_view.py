@@ -1236,10 +1236,16 @@ class FrontEndView(tk.Frame):
                  ('front_end_more_covers', lambda: self.change_columns(1), True),
                  ('front_end_fewer_covers', lambda: self.change_columns(-1), True),
                  ('front_end_tv_leave' if self.owner.front_end_fullscreen else 'front_end_tv', self.toggle_tv, True),
-                 ('open_folder', lambda: open_local(Path(game.executable).parent), True),
+                 ('open_folder', lambda: self.open_folder(game), True),
                  ('reconvert', lambda: self.owner.reconvert_games([game]), idle),
                  ('front_end_leave', self.confirm_leave, True)]
         return items
+
+    def open_folder(self, game):
+        """« Open folder »: the file manager would open behind a full-screen wall, so the window is restored first."""
+        if getattr(self.owner, 'front_end_fullscreen', False):
+            self.owner.set_front_end_fullscreen(False)
+        open_local(Path(game.executable).parent)
 
     def open_menu(self):
         if not self.games or self.editing:

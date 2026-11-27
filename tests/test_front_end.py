@@ -478,6 +478,17 @@ class HiddenView(unittest.TestCase):
         self.assertFalse(self.view.search_queue)
         self.assertTrue(self.view.search_stop.is_set())
 
+    def test_open_folder_leaves_full_screen_first_and_is_only_in_the_single_game_menu(self):
+        from unittest.mock import patch
+        game = self.view.games[0]
+        self.assertIn('open_folder', [key for key, _, _ in self.view.actions()])
+        self.view.owner.front_end_fullscreen = True
+        self.view.owner.set_front_end_fullscreen = unittest.mock.Mock()
+        with patch('retrorecomp.front_end_view.open_local') as opened:
+            self.view.open_folder(game)
+        self.view.owner.set_front_end_fullscreen.assert_called_once_with(False)
+        opened.assert_called_once()
+
     def wait(self, condition, seconds=5):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline and not condition():
