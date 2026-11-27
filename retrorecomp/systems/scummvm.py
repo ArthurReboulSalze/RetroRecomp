@@ -65,7 +65,7 @@ class ScummvmProfile(SystemProfile):
             return self
         return None
 
-    def claims_archive(self, path: Path, started=None) -> bool:
+    def claims_archive(self, path: Path, started=None, notice=None) -> bool:
         """A ZIP of a game folder. Every other machine that reads a ZIP itself (romsets, disks) is asked first, and a ZIP
         that cannot hold a game is never unpacked (scummvm_export.archive_members)."""
         from ..core import ConversionError
@@ -85,11 +85,15 @@ class ScummvmProfile(SystemProfile):
         try:
             return bool(archive_games(path, started))
         except ScummvmExportError as exc:               # a ZIP that cannot be unpacked: an error on that item
-            raise ConversionError(str(exc)) from exc
-        except ScummvmBuildError as exc:                # no tools for the detection: say it, unless the ZIP is one dump
             if mostly_one_dump(path):
                 return False
             raise ConversionError(str(exc)) from exc
+        except ScummvmBuildError as exc:
+            # No detection (tools missing, or its build failed): the ZIP keeps the answer the machines give it, since
+            # nothing says it holds an adventure; the window's scan says once why it was not looked into.
+            if notice and not mostly_one_dump(path):
+                notice(exc.key)
+            return False
 
     def slow_to_identify(self, path: Path) -> bool:
         """A file the window must not read on its own thread: a ZIP that may have to be unpacked."""
@@ -101,7 +105,7 @@ class ScummvmProfile(SystemProfile):
         Any failure is left for identification, which puts it on the item's row."""
         if self.slow_to_identify(path):
             try:        # the same order as identification: a romset of another machine is not unpacked here either
-                self.claims_archive(path, (lambda: notice('scummvm_preparing')) if notice else None)
+                self.claims_archive(path, (lambda: notice('scummvm_preparing')) if notice else None, notice)
             except Exception:
                 pass
 

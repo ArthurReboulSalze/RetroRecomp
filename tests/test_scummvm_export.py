@@ -935,6 +935,8 @@ class ArchiveInput(FakeDetection):
     def test_a_set_of_chip_dumps_is_never_unpacked(self):
         chips = self.zipped('arcade.zip', {'ae100.al1': 4096, 'ae101.bl1': 4096, 'ae102.cl1': 2048, '6129.d5': 512, 'a.pal': 260})
         self.assertIsNone(sx.archive_members(chips))
+        bios = self.zipped('bios.zip', {'sp-s2.sp1': 131072, 'sm1.sm1': 131072})
+        self.assertIsNone(sx.archive_members(bios))
         self.assertEqual(self.launches, [])
 
     def test_a_story_known_by_its_extension_alone_is_not_taken_from_a_zip(self):
@@ -963,16 +965,18 @@ class ArchiveInput(FakeDetection):
             SCUMMVM.look_ahead(archive, None)
         self.assertEqual(self.launches, [])
 
-    def test_without_the_tools_an_adventure_zip_says_so_and_a_dump_stays_a_dump(self):
+    def test_without_the_tools_a_zip_keeps_its_answer_and_the_scan_says_why(self):
         from unittest import mock
-        from retrorecomp.core import ConversionError
         from retrorecomp.systems.scummvm import SCUMMVM
         missing = scummvm_build.ScummvmToolsMissing('the build tools are missing')
+        game = self.zipped('game.zip', {**GAME, 'MUSIC.DAT': 200000})
+        dump = self.zipped('dump.zip', {'game.bin': 300000, 'tool.exe': 1000})
         with mock.patch.object(sx, '_detect_runtime', side_effect=missing):
-            with self.assertRaisesRegex(ConversionError, 'build tools are missing'):
-                SCUMMVM.identify_path(self.zipped('game.zip', {**GAME, 'MUSIC.DAT': 200000}), '.zip', None)
-            dump = self.zipped('dump.zip', {'game.bin': 300000, 'tool.exe': 1000})
-            self.assertIsNone(SCUMMVM.identify_path(dump, '.zip', None))
+            said = []
+            for archive in (game, dump):
+                self.assertIsNone(SCUMMVM.identify_path(archive, '.zip', None))
+                SCUMMVM.look_ahead(archive, said.append)
+        self.assertEqual(said, ['scummvm_tools_missing'])       # once, for the zip that may hold a game
 
     def test_its_cover_does_not_come_from_the_folder_of_archives(self):
         from unittest import mock

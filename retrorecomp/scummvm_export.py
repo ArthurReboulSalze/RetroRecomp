@@ -522,7 +522,7 @@ def archive_members(path) -> list | None:
     # Chip dumps (an arcade or computer romset) are sized in powers of two, game files are not: on 8 November 2026's library
     # no adventure folder had more than 8 % of such files, and 99 % of the arcade sets had 75 % or more.
     chips = sum(1 for _, info in members if info.file_size >= 32 and not info.file_size & (info.file_size - 1))
-    if len(members) >= 4 and chips * 2 >= len(members):
+    if chips * 2 >= len(members) and (len(members) >= 4 or chips == len(members)):
         return None
     return members
 
