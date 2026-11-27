@@ -96,11 +96,16 @@ saves). Nothing is written anywhere else.
 * **Pause**: when the window loses the focus or is minimized the game stops and goes on when the window is back. The wait is in the poll
   of the events and in the delays of the **main thread only** (the thread of the first poll; another thread that delays, an engine's
   worker, carries on, and the timer thread never waits), so every engine that polls or delays stops. The sounds already playing are paused
-  (not if the engine's own menu had paused them). The engine itself is **not** paused (pausing it at start crashed Lure): its clocks keep
-  running, `getMillis` and the timer thread go on, and the game finds the time that passed when it comes back, as after a long dialog;
-  how each engine takes that was not examined engine by engine. While waiting, mouse, wheel and pad-axis events are thrown away at once
-  and only window events and a quit are looked at, so a mouse moving over the window can not hide the return of the focus, a close or a
-  quit (checked: 600 motion events pushed during the pause, then focus back, window close and quit each end the wait).
+  (not if the engine's own menu had paused them). The engine itself is **not** paused (pausing it at start crashed Lure, which is not understood yet): `getMillis` and the timer thread go on.
+  The play time the engine reports is put back as it was when the wait began (`getTotalPlayTime` / `setTotalPlayTime`), so what reads it does
+  not see the absence: SCI's `GetTime` and the saves' play time (checked on Leisure Suit Larry 7: after about 10 seconds away the play
+  time had advanced only by the seconds played, 8616 to 13090 ms instead of about 26,000). SCUMM advances per loop and has no jump. **Known
+  limit:** an engine that counts time by the clock itself, Kyra's timers for one, still sees the whole absence on its return; that needs a
+  local engine pause, which first needs the Lure crash understood. The other engines were not examined one by one.
+  While waiting, one pass over the whole event queue (`SDL_FilterEvents`) notes a focus gained, a window close and a quit and drops mouse,
+  wheel, pad buttons and axes and the pointer's ENTER and LEAVE (SDL posts a pair at every visit and never merges them), so nothing the
+  player does over the window can hide the events that end the wait (checked: 600 motion events, then 100 ENTER/LEAVE pairs twice while
+  away, then focus back; a window close while away ended the run, a quit too).
 * **Direct3D 11**: every adventure exe on Windows now asks SDL for Direct3D 11 first, looks off included (as the other machines' exes do);
   a `SDL_RENDER_DRIVER` set by the player wins, and SDL goes on to its other renderers if Direct3D 11 can not be made. Before, SDL's own
   order chose (Direct3D 9 on the PC that made the checks).

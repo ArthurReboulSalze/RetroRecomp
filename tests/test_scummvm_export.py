@@ -1155,11 +1155,15 @@ class CrtLooks(unittest.TestCase):
         self.assertIn('packedWindowFocus(false)', self.patch)
         self.assertIn('SDL_ThreadID() == g_mainThread', self.patch)           # the wait is on the main thread only
         self.assertIn('while (!focusIsBack())', self.patch)
-        # only window events are peeked (a pile of mouse motion must not hide them), motion is thrown away, a quit ends the wait
-        self.assertIn('SDL_PeepEvents(events, 64, SDL_PEEKEVENT, SDL_WINDOWEVENT, SDL_WINDOWEVENT)', self.patch)
-        self.assertIn('SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEWHEEL)', self.patch)
-        self.assertIn('SDL_HasEvent(SDL_QUIT)', self.patch)
-        self.assertNotIn('SDL_PeepEvents(events, 256', self.patch)
+        # one pass over the whole queue notes the events that end the wait and drops motion, buttons and the pointer's ENTER and LEAVE:
+        # no peek of a fixed size, which a pile of them could push the events out of
+        self.assertIn('SDL_FilterEvents(focusFilter, &back)', self.patch)
+        self.assertIn('SDL_WINDOWEVENT_ENTER || event->window.event == SDL_WINDOWEVENT_LEAVE ? 0 : 1', self.patch)
+        self.assertIn('case SDL_MOUSEMOTION:', self.patch)
+        self.assertNotIn('SDL_PeepEvents(events', self.patch)
+        # the absence is not time played (SCI's GetTime and the saves read the engine's play time)
+        self.assertIn('const uint32 played = g_engine->getTotalPlayTime();', self.patch)
+        self.assertIn('g_engine->setTotalPlayTime(played);', self.patch)
         self.assertNotIn('installTimerProc(focus', self.patch)
 
     def test_the_strings_are_the_kits_own_translations(self):

@@ -64,7 +64,7 @@ index 6cddd03..ff01aa9 100644
  	event.type = Common::EVENT_INPUT_CHANGED;
  	return true;
 diff --git a/backends/fs/packed/packed-fs.cpp b/backends/fs/packed/packed-fs.cpp
-index 99cfd31..a91041e 100644
+index 99cfd31..ea82221 100644
 --- a/backends/fs/packed/packed-fs.cpp
 +++ b/backends/fs/packed/packed-fs.cpp
 @@ -35,6 +35,10 @@
@@ -100,14 +100,14 @@ index 99cfd31..a91041e 100644
 +
 +void scriptReport() {
 +	Common::Point mouse = g_system->getEventManager()->getMousePos();
-+	g_system->logMessage(LogMessageType::kInfo, Common::String::format("RRTEST report ticks=%u paused=%d mouse=%d,%d joysticks=%d crt=%d style=%d backend=%s\n",
-+		g_tickCalls, g_engine && g_engine->isPaused() ? 1 : 0, mouse.x, mouse.y, SDL_NumJoysticks(), packedCrtKind(), packedCrtStyle(), rrCrtBackend()).c_str());
++	g_system->logMessage(LogMessageType::kInfo, Common::String::format("RRTEST report ticks=%u paused=%d mouse=%d,%d joysticks=%d crt=%d style=%d backend=%s play=%u\n",
++		g_tickCalls, g_engine && g_engine->isPaused() ? 1 : 0, mouse.x, mouse.y, SDL_NumJoysticks(), packedCrtKind(), packedCrtStyle(), rrCrtBackend(), g_engine ? g_engine->getTotalPlayTime() : 0).c_str());
 +}
 +
  void scriptDriver(void *) {
  	if (g_scriptPos >= g_script.size())
  		return;
-@@ -773,7 +790,67 @@ void scriptDriver(void *) {
+@@ -773,7 +790,81 @@ void scriptDriver(void *) {
  		g_system->getEventManager()->pushEvent(menu);
  	} else if (line == "shot")
  		g_system->saveScreenshot();
@@ -116,7 +116,21 @@ index 99cfd31..a91041e 100644
 +		g_renderShot = true;                    // a readback of the renderer's frame (the CRT looks are not in the CPU surface of "shot")
 +	else if (line.hasPrefix("crtstyle "))
 +		packedSetCrt(packedCrtKind(), atoi(line.c_str() + 9));      // the options page's CRT style row
-+	else if (line.hasPrefix("motion ")) {
++	else if (line.hasPrefix("enterleave ")) {
++		const int count = atoi(line.c_str() + 11);      // the pointer visiting the window, as a player's mouse would
++		for (int i = 0; i < count; i++) {
++			for (int leave = 0; leave < 2; leave++) {
++				SDL_Event visit;
++				SDL_memset(&visit, 0, sizeof visit);
++				visit.type = SDL_WINDOWEVENT;
++				for (uint32 id = 1; id < 8 && !SDL_GetWindowFromID(g_scriptWindow); id++)
++					g_scriptWindow = id;
++				visit.window.windowID = g_scriptWindow;
++				visit.window.event = leave ? SDL_WINDOWEVENT_LEAVE : SDL_WINDOWEVENT_ENTER;
++				SDL_PushEvent(&visit);
++			}
++		}
++	} else if (line.hasPrefix("motion ")) {
 +		const int count = atoi(line.c_str() + 7);      // mouse motion over the window, as a player's mouse would make
 +		for (int i = 0; i < count; i++) {
 +			SDL_Event motion;
@@ -176,7 +190,7 @@ index 99cfd31..a91041e 100644
  		Common::Event quit;
  		quit.type = Common::EVENT_QUIT;
  		g_system->getEventManager()->pushEvent(quit);
-@@ -801,9 +878,82 @@ void optionsDriver(void *) {
+@@ -801,9 +892,107 @@ void optionsDriver(void *) {
  
  } // namespace
  
@@ -190,23 +204,43 @@ index 99cfd31..a91041e 100644
 +
 +SDL_threadID g_mainThread = 0;      // the thread that polls the events: the only one that may wait here
 +
-+// While the window is not in use: has the focus come back, or is the program asked to end? Only window events are looked at
-+// (a peek takes none out), plus a quit: what the player does over the window meanwhile (mouse motion, buttons, wheel, a pad's
-+// axes) is thrown away at once, so that it can neither pile up in the queue nor hide the events that end the wait.
++// While the window is not in use: has the focus come back, or is the program asked to end? One pass over the WHOLE queue
++// (SDL_FilterEvents) notes a focus gained, a window close and a quit, and drops what the player does over the window: mouse motion,
++// buttons and wheel, a pad's axes and buttons, and the pointer's ENTER and LEAVE (SDL posts a pair at every visit, never merged, so
++// they would pile up and push the events that end the wait out of reach of any peek of a fixed size). Everything else is kept.
++int SDLCALL focusFilter(void *userdata, SDL_Event *event) {
++	bool *back = static_cast<bool *>(userdata);
++	switch (event->type) {
++	case SDL_QUIT:
++		*back = true;
++		return 1;
++	case SDL_WINDOWEVENT:
++		if (event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event->window.event == SDL_WINDOWEVENT_CLOSE) {
++			*back = true;
++			return 1;
++		}
++		return event->window.event == SDL_WINDOWEVENT_ENTER || event->window.event == SDL_WINDOWEVENT_LEAVE ? 0 : 1;
++	case SDL_MOUSEMOTION:
++	case SDL_MOUSEBUTTONDOWN:
++	case SDL_MOUSEBUTTONUP:
++	case SDL_MOUSEWHEEL:
++	case SDL_JOYAXISMOTION:
++	case SDL_JOYBUTTONDOWN:
++	case SDL_JOYBUTTONUP:
++	case SDL_CONTROLLERAXISMOTION:
++	case SDL_CONTROLLERBUTTONDOWN:
++	case SDL_CONTROLLERBUTTONUP:
++		return 0;
++	default:
++		return 1;
++	}
++}
++
 +bool focusIsBack() {
 +	SDL_PumpEvents();
-+	SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEWHEEL);
-+	SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBUTTONUP);
-+	SDL_FlushEvents(SDL_CONTROLLERAXISMOTION, SDL_CONTROLLERBUTTONUP);
-+	if (SDL_HasEvent(SDL_QUIT))
-+		return true;
-+	SDL_Event events[64];
-+	const int count = SDL_PeepEvents(events, 64, SDL_PEEKEVENT, SDL_WINDOWEVENT, SDL_WINDOWEVENT);
-+	for (int i = 0; i < count; i++) {
-+		if (events[i].window.event == SDL_WINDOWEVENT_FOCUS_GAINED || events[i].window.event == SDL_WINDOWEVENT_CLOSE)
-+			return true;
-+	}
-+	return false;
++	bool back = false;
++	SDL_FilterEvents(focusFilter, &back);
++	return back;
 +}
 +
 +} // namespace
@@ -248,8 +282,13 @@ index 99cfd31..a91041e 100644
 +	// The wait is on the main thread only: another thread that delays (an engine's worker) carries on, and the timer thread
 +	// is never asked to wait.
 +	if (g_focusLost && g_engine && g_mainThread && SDL_ThreadID() == g_mainThread) {
++		// The play time the engine reports (what SCI's GetTime and the saves read) excludes only an engine pause: it is put back as it
++		// was when the wait began, so the absence is not seen as time played. (An engine that counts its own time by the clock, such
++		// as Kyra's timers, still sees it: a known limit, docs/SCUMMVM.md.)
++		const uint32 played = g_engine->getTotalPlayTime();
 +		while (!focusIsBack())
 +			SDL_Delay(25);
++		g_engine->setTotalPlayTime(played);
 +		packedWindowFocus(true);       // back (or the player is leaving): go on; the event itself comes next
 +	}
 +	while (g_scriptEffects > 0) {
@@ -259,7 +298,7 @@ index 99cfd31..a91041e 100644
  	// Armed by the first poll of the events: the graphics exist from then on (a delay before that must not touch them).
  	static bool armed = false;
  	if (fromEventPoll)
-@@ -942,6 +1092,54 @@ void packedSetScanlines(bool on) {
+@@ -942,6 +1131,54 @@ void packedSetScanlines(bool on) {
  	g_scanlines = on ? 1 : 0;
  }
  

@@ -110,7 +110,8 @@ graphics-card pass draws on it). A `SDL_RENDER_DRIVER` set by the player wins an
 the PC that made the checks). Same pictures and menus; an old graphics driver may behave differently.
 
 **The pause.** The game stops while its window has no focus (main thread only; mouse, wheel and pad axes are dropped meanwhile; focus back, a close and a quit end the
-wait). The engine is not paused: its clocks and timer thread run, and the game finds the elapsed time when it returns (`docs/SCUMMVM.md`).
+wait). The engine is not paused, but its play time is put back as it was (SCI's `GetTime` and the saves do not see the absence); an engine that counts time by the clock, Kyra's
+timers, still does (`docs/SCUMMVM.md`).
 
 **What moves.** `compilation_inputs.role_stamps` of the 26 machines, this branch merged with main `0fe376d8` against main alone: **only the Adventure (ScummVM) stamps**, and
 no other machine's game, host or build stamp differs: game `62cde252a328` to `4e62d991c469` (patch 0004, the profile, the build script), host `78d5e3abcc08` to `a0e027d44c65` (the two
