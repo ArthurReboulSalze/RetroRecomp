@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import hashlib
 import os
+import platform
 import re
 import shutil
 import subprocess
+import tarfile
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Callable
@@ -42,13 +45,33 @@ FREETYPE_URL = 'https://github.com/freetype/freetype.git'
 FREETYPE_TAG = 'VER-2-13-3'
 FREETYPE_REV = '42608f77f20749dd6ddc9e0536788eaad70ea4b5'
 
+# The audio decoders (Arthur's yes of 27 November 2026): Ogg Vorbis and FLAC (the Xiph libraries, BSD-3-Clause) and MP3 (libmad,
+# GPL-2.0-or-later: fine inside the GPL-3 runtime, never in the MIT code). Static, built here before the runtime, in one prefix.
+# The three Xiph libraries are git tags like FreeType; libmad is a tarball (no git, no CMake), pinned by its size and SHA-256.
+OGG_URL = 'https://github.com/xiph/ogg.git'
+OGG_TAG = 'v1.3.5'
+OGG_REV = 'e1774cd77f471443541596e09078e78fdc342e4f'
+VORBIS_URL = 'https://github.com/xiph/vorbis.git'
+VORBIS_TAG = 'v1.3.7'
+VORBIS_REV = '0657aee69dec8508a0011f47f3b69d7538e9d262'
+FLAC_URL = 'https://github.com/xiph/flac.git'
+FLAC_TAG = '1.4.3'
+FLAC_REV = '28e4f0528c76b296c561e922ba67d43751990599'
+LIBMAD_VERSION = '0.15.1b'
+LIBMAD_URL = f'https://downloads.sourceforge.net/project/mad/libmad/{LIBMAD_VERSION}/libmad-{LIBMAD_VERSION}.tar.gz'
+LIBMAD_SIZE = 502379
+LIBMAD_SHA256 = 'bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690'
+LIBMAD_FOLDER = f'libmad-{LIBMAD_VERSION}'
+
 # The GUI translations kept in the runtime: with English (the source language), the five game-menu languages.
 GUI_TRANSLATIONS = ('fr_FR', 'de_DE', 'es_ES', 'it_IT')
 # The fonts of dists/engine-data/fonts.dat kept for the menus of those languages (prefixes of the member names).
 KEPT_FONTS = ('Liberation', 'GoMono', 'SourceCodeVariable', 'ms_sans_serif', 'system', 'README', 'version')
 
-DISABLED_LIBRARIES = ('zlib', 'mad', 'fribidi', 'ogg', 'vorbis', 'flac', 'png', 'mpeg2', 'theoradec', 'jpeg', 'fluidsynth',
-                      'libcurl', 'sdlnet')
+DISABLED_LIBRARIES = ('zlib', 'fribidi', 'png', 'mpeg2', 'theoradec', 'jpeg', 'fluidsynth', 'libcurl', 'sdlnet')
+# The decoders of the game families (not of the detection runtime, which never plays a sound).
+DECODER_LIBRARIES = ('ogg', 'vorbis', 'flac', 'mad')
+DECODER_LINK = ('vorbisfile', 'vorbis', 'ogg', 'FLAC', 'mad')      # in this order after everything (a static link needs it)
 DISABLED_FEATURES = ('opengl', 'opengl_game_classic', 'opengl_game_shaders', 'tinygl', '3d', 'http', 'basic-net', 'cloud',
                      'enet', 'taskbar', 'printing', 'dialogs', 'tts', 'nasm', 'updates')
 
@@ -125,6 +148,15 @@ def scummvm_checkout() -> Path:
 
 def freetype_checkout() -> Path:
     return deps_directory() / 'freetype'
+
+
+def codecs_install() -> Path:
+    """The prefix the audio decoders are installed in (include/, lib/)."""
+    return build_root() / 'codecs-install'
+
+
+def codec_identity() -> dict:
+    return {'ogg': OGG_REV, 'vorbis': VORBIS_REV, 'flac': FLAC_REV, 'libmad': LIBMAD_VERSION, 'libmad_sha256': LIBMAD_SHA256}
 
 
 def build_root() -> Path:
@@ -207,11 +239,17 @@ def copy_kit(tree: Path) -> None:
         path.write_bytes(wanted)
 
 
+def decoders_for(family: str) -> bool:
+    """Whether the runtime of a family has the audio decoders (the detection runtime has none: it plays nothing)."""
+    return family != DETECT_FAMILY
+
+
 def runtime_identity(family: str) -> dict:
     return {'scummvm_tag': SCUMMVM_TAG, 'scummvm_commit': SCUMMVM_REV, 'freetype_commit': FREETYPE_REV,
             'patch_sha256': patch_digest(), 'kit_sha256': kit_digest(), 'family': family, 'engines': list(engines_for(family)),
             'gui_languages': ['en', *(code.split('_')[0] for code in GUI_TRANSLATIONS)],
-            'data': 'resources' if os.name == 'nt' else 'pack'}
+            'data': 'resources' if os.name == 'nt' else 'pack',
+            'decoders': codec_identity() if decoders_for(family) else {}}
 
 
 # --- running ---------------------------------------------------------------------------------------------------------
@@ -428,6 +466,150 @@ def _build_freetype(log: Path, emit: Callable[[str], None] = print) -> Path:
     return prefix
 
 
+def _remove(path: Path) -> None:
+    if path.exists():
+        shutil.rmtree(path, onexc=_make_writable)
+
+
+def _build_xiph(name: str, source: Path, prefix: Path, extra: list, log: Path) -> None:
+    """One Xiph library, static, into the decoders' prefix (libogg first: libvorbis finds it there)."""
+    from .core import toolchain
+    cmake, generator = toolchain()
+    build = build_root() / f'{name}-build'
+    _configure(cmake, source, build, generator,
+               ['-DCMAKE_BUILD_TYPE=Release', *(['-DCMAKE_C_COMPILER=clang'] if os.name == 'nt' else []),
+                f'-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}', f'-DCMAKE_PREFIX_PATH={prefix.as_posix()}', '-DCMAKE_INSTALL_LIBDIR=lib',
+                '-DBUILD_SHARED_LIBS=OFF', '-DCMAKE_POLICY_VERSION_MINIMUM=3.5', *extra], build_root(), log)
+    _run([cmake, '--build', build, '--config', 'Release'], build_root(), log)
+    _run([cmake, '--install', build, '--config', 'Release'], build_root(), log)
+
+
+def _fetch_libmad(log: Path, emit: Callable[[str], None]) -> Path:
+    """libmad's tarball at its pinned size and SHA-256, unpacked once (a file that is not that one is refused, whatever served it)."""
+    folder = deps_directory() / LIBMAD_FOLDER
+    marker = folder / '.retrorecomp-sha256'
+    try:
+        if marker.read_text(encoding='utf-8').strip() == LIBMAD_SHA256:
+            return folder
+    except OSError:
+        pass
+    emit(f'Téléchargement de {LIBMAD_FOLDER}…')
+    deps_directory().mkdir(parents=True, exist_ok=True)
+    archive = deps_directory() / (LIBMAD_FOLDER + '.tar.gz.partial')
+    try:
+        request = urllib.request.Request(LIBMAD_URL, headers={'User-Agent': 'retro-recomp-build'})
+        with urllib.request.urlopen(request, timeout=120) as response, open(archive, 'wb') as out:
+            shutil.copyfileobj(response, out)
+    except OSError as exc:
+        archive.unlink(missing_ok=True)
+        with open(log, 'a', encoding='utf-8', errors='replace') as out:
+            out.write(f'{LIBMAD_URL}: {exc}\n')
+        raise ScummvmDownloadFailed(DOWNLOAD_FAILED.format(log=log)) from exc
+    data = archive.read_bytes()
+    if len(data) != LIBMAD_SIZE or hashlib.sha256(data).hexdigest() != LIBMAD_SHA256:
+        archive.unlink(missing_ok=True)
+        raise ScummvmBuildError(f'The libmad archive is not the pinned one ({len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()[:12]}).')
+    _remove(folder)
+    with tarfile.open(archive) as source:
+        source.extractall(deps_directory(), filter='data')
+    archive.unlink(missing_ok=True)
+    if not (folder / 'decoder.c').is_file():
+        raise ScummvmBuildError(f'{LIBMAD_FOLDER} was not unpacked as expected.')
+    marker.write_text(LIBMAD_SHA256 + '\n', encoding='utf-8')
+    return folder
+
+
+# libmad is built by this script (its autotools and its configure-made header are not run): the shipped mad.h names the 32-bit
+# Intel multiplication, which is replaced by the compiler's own word sizes and the 64-bit one on a 64-bit CPU.
+_MAD_SOURCES = ('version', 'fixed', 'bit', 'timer', 'stream', 'frame', 'synth', 'decoder', 'layer12', 'layer3', 'huffman')
+_MAD_CONFIG = """/* Retro-Recomp: the configuration of libmad, written by scummvm_build.py in place of configure's. */
+#define HAVE_ASSERT_H 1
+#define HAVE_LIMITS_H 1
+#define HAVE_FCNTL_H 1
+#define STDC_HEADERS 1
+#define ASO_ZEROCHECK 1
+#define VERSION "0.15.1b"
+#define PACKAGE "libmad"
+#define SIZEOF_INT __SIZEOF_INT__
+#define SIZEOF_LONG __SIZEOF_LONG__
+#define SIZEOF_LONG_LONG __SIZEOF_LONG_LONG__
+"""
+_MAD_FPM = """# if defined(__x86_64__) || defined(__aarch64__)
+#  define FPM_64BIT
+# else
+#  define FPM_DEFAULT
+# endif
+"""
+
+
+def _rewrite_mad_header(text: str) -> str:
+    """libmad's shipped mad.h with its two fixed choices replaced: the 32-bit Intel multiplication by the 64-bit one on a 64-bit CPU
+    (the portable one elsewhere), and the sizes of int, long and long long by the compiler's own."""
+    text = text.replace('# define FPM_INTEL\n', _MAD_FPM, 1)
+    text = re.sub(r'# define SIZEOF_INT 4\n# define SIZEOF_LONG \d\n# define SIZEOF_LONG_LONG 8\n',
+                  '# define SIZEOF_INT __SIZEOF_INT__\n# define SIZEOF_LONG __SIZEOF_LONG__\n# define SIZEOF_LONG_LONG __SIZEOF_LONG_LONG__\n', text)
+    if '# define FPM_INTEL' in text or '__SIZEOF_LONG__' not in text:
+        raise ScummvmBuildError('libmad: the shipped mad.h is not the one this build script rewrites.')
+    return text
+
+
+def _build_libmad(prefix: Path, log: Path, emit: Callable[[str], None]) -> None:
+    source = _fetch_libmad(log, emit)
+    work = build_root() / 'libmad-build'
+    _remove(work)
+    work.mkdir(parents=True)
+    header = _rewrite_mad_header((source / 'mad.h').read_text(encoding='utf-8'))
+    (work / 'mad.h').write_text(header, encoding='utf-8', newline='\n')
+    (work / 'config.h').write_text(_MAD_CONFIG, encoding='utf-8', newline='\n')
+    compiler = 'clang' if os.name == 'nt' else 'cc'
+    archiver = 'llvm-ar' if os.name == 'nt' else 'ar'
+    # the same choice as mad.h's: the 64-bit multiplication on a 64-bit Intel or ARM CPU, the portable one elsewhere
+    fpm = '-DFPM_64BIT' if platform.machine().lower() in ('amd64', 'x86_64', 'arm64', 'aarch64') else '-DFPM_DEFAULT'
+    objects = []
+    for name in _MAD_SOURCES:
+        obj = work / (name + '.o')
+        _run([compiler, '-O2', '-DHAVE_CONFIG_H', '-DNDEBUG', fpm, '-w', '-I', work, '-I', source, '-c', source / (name + '.c'), '-o', obj], work, log)
+        objects.append(obj)
+    library = work / 'libmad.a'
+    _run([archiver, 'rcs', library, *objects], work, log)
+    (prefix / 'lib').mkdir(parents=True, exist_ok=True)
+    (prefix / 'include').mkdir(parents=True, exist_ok=True)
+    shutil.copy2(library, prefix / 'lib' / 'libmad.a')
+    shutil.copy2(work / 'mad.h', prefix / 'include' / 'mad.h')
+
+
+def codecs_current() -> bool:
+    prefix = codecs_install()
+    try:
+        return all((prefix / 'lib' / name).is_file() for name in ('libogg.a', 'libvorbis.a', 'libvorbisfile.a', 'libFLAC.a', 'libmad.a')) \
+            and (prefix / '.retrorecomp-codecs').read_text(encoding='utf-8') == _json(codec_identity())
+    except OSError:
+        return False
+
+
+def _build_codecs(log: Path, emit: Callable[[str], None] = print) -> Path:
+    """Ogg Vorbis, FLAC and MP3 decoders, static, in one prefix (docs/SCUMMVM.md): the Xiph libraries from their pinned tags, libmad
+    from its pinned tarball. Made once; the marker records the pins they were made from."""
+    prefix = codecs_install()
+    if codecs_current():
+        return prefix
+    for url, tag, rev, name in ((OGG_URL, OGG_TAG, OGG_REV, 'ogg'), (VORBIS_URL, VORBIS_TAG, VORBIS_REV, 'vorbis'), (FLAC_URL, FLAC_TAG, FLAC_REV, 'flac')):
+        _checkout(deps_directory() / name, url, tag, rev, log, emit)
+    emit('Compilation des décodeurs audio…')
+    _remove(prefix)
+    prefix.mkdir(parents=True)
+    _build_xiph('ogg', deps_directory() / 'ogg', prefix, ['-DINSTALL_DOCS=OFF', '-DBUILD_TESTING=OFF'], log)
+    _build_xiph('vorbis', deps_directory() / 'vorbis', prefix, ['-DBUILD_TESTING=OFF'], log)
+    # libFLAC only: no programs, no C++ library, no examples, no Ogg container, no manual pages
+    _build_xiph('flac', deps_directory() / 'flac', prefix,
+                ['-DBUILD_PROGRAMS=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_CXXLIBS=OFF', '-DBUILD_TESTING=OFF', '-DBUILD_DOCS=OFF',
+                 '-DWITH_OGG=OFF', '-DINSTALL_MANPAGES=OFF', '-DINSTALL_PKGCONFIG_MODULES=OFF', '-DINSTALL_CMAKE_CONFIG_MODULE=OFF',
+                 '-DWITH_STACK_PROTECTOR=OFF', '-DWITH_FORTIFY_SOURCE=OFF'], log)
+    _build_libmad(prefix, log, emit)
+    (prefix / '.retrorecomp-codecs').write_text(_json(codec_identity()), encoding='utf-8')
+    return prefix
+
+
 def static_system_libraries(prefix: Path) -> list:
     """The system libraries a static SDL2 needs on Linux: the `Libs.private` of its own pkg-config file (m, dl, pthread, rt...),
     so the link line follows the SDL the converter built; m, dl and pthread when the file is absent."""
@@ -494,9 +676,10 @@ def prepare_pack(emit: Callable[[str], None] = print) -> bool:
     """The ScummVM pack: what adventure games need before their first conversion, made ahead of time. The pinned sources of
     ScummVM, FreeType and SDL, FreeType and SDL built, and the detection runtime, which is what a folder scan waits for. False
     when it is already there. The runtime of an engine family is still built by the first conversion that needs it."""
-    if runtime_current(DETECT_FAMILY):
+    if runtime_current(DETECT_FAMILY) and codecs_current():
         return False
     build_runtime(DETECT_FAMILY, emit)
+    build_codecs(emit)
     return True
 
 
@@ -505,6 +688,20 @@ def build_runtime(family: str, emit: Callable[[str], None] = print, started: Cal
     rewrites shared files of the ScummVM tree). `started` is called only when a build really begins."""
     from .core import serialized_setup
     return serialized_setup(_build_runtime)(family, emit, started)
+
+
+def build_codecs(emit: Callable[[str], None] = print) -> Path:
+    """The audio decoders alone (the pack button): the same, one build at a time."""
+    from .core import serialized_setup
+
+    def build(emit_: Callable[[str], None]) -> Path:
+        _require_portable_tools()
+        root = build_root()
+        root.mkdir(parents=True, exist_ok=True)
+        log = root / 'codecs.log'
+        log.write_text('', encoding='utf-8')
+        return _build_codecs(log, emit_)
+    return serialized_setup(build)(emit)
 
 
 def _build_runtime(family: str, emit: Callable[[str], None], started: Callable[[], None] | None = None) -> Path:
@@ -521,6 +718,7 @@ def _build_runtime(family: str, emit: Callable[[str], None], started: Callable[[
     log.write_text('', encoding='utf-8')
     tree = prepare_sources(log, emit)
     freetype = _build_freetype(log, emit)
+    codecs = _build_codecs(log, emit) if decoders_for(family) else None
     _ensure_sdl(log, emit)
     create_project = _host_tool('create_project', sorted((tree / 'devtools/create_project').glob('*.cpp')), log)
     family_dir = root / family
@@ -531,7 +729,8 @@ def _build_runtime(family: str, emit: Callable[[str], None], started: Callable[[
     _run([create_project, tree, '--cmake', '--sdl2', '--file-prefix', os.path.relpath(tree, config).replace('\\', '/'),
           '--output-dir', config, '--disable-all-engines', '--enable-engine=' + ','.join(engines_for(family)),
           *(['--enable-detection-full'] if family == DETECT_FAMILY else []),
-          *(f'--disable-{name}' for name in (*DISABLED_LIBRARIES, *DISABLED_FEATURES))], root, log)
+          *(f'--disable-{name}' for name in (*DISABLED_LIBRARIES, *DISABLED_FEATURES,
+                                           *(() if decoders_for(family) else DECODER_LIBRARIES)))], root, log)
     (tree / 'dists/scummvm_rc_engine_data_big.rh').write_text('// Retro-Recomp: no CJK fonts in the exes\n',
                                                                 encoding='utf-8')
     (tree / 'dists/scummvm.rc').touch()
@@ -541,13 +740,21 @@ def _build_runtime(family: str, emit: Callable[[str], None], started: Callable[[
     cmake, generator = toolchain()
     build = family_dir / 'build'
     emit(f'Compilation de ScummVM ({family})…')
+    # The decoders are plain names in the generated link line (no pkg-config here): their headers and folder are given as flags,
+    # and the libraries once more after everything, in the order a static link needs (vorbisfile, vorbis, ogg).
+    decoder_flags = ([f'-DCMAKE_C_FLAGS=-I{codecs.as_posix()}/include', f'-DCMAKE_CXX_FLAGS=-I{codecs.as_posix()}/include -DFLAC__NO_DLL',
+                      # (Windows: lld takes archives in any order, and this variable replaces the system libraries MinGW names there)
+                      *(['-DCMAKE_CXX_STANDARD_LIBRARIES=' + ' '.join(f'-l{name}' for name in DECODER_LINK)] if os.name != 'nt' else [])]
+                     if codecs else [])
+    linker = f'-L{codecs.as_posix()}/lib' if codecs else ''
     _configure(cmake, config, build, generator,
                ['-DCMAKE_BUILD_TYPE=Release',
-                *(['-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_EXE_LINKER_FLAGS=-static']
+                *([f'-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++', f'-DCMAKE_EXE_LINKER_FLAGS=-static {linker}'.rstrip()]
                   if os.name == 'nt'
                   # Linux: the generated CMake asks pkg-config for SDL (a hard REQUIRED) before find_package; the converter's own
                   # SDL and FreeType are reached through the shim and the prefix, as on Windows (which has no pkg-config).
-                  else ['-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=TRUE']),
+                  else ['-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=TRUE', *([f'-DCMAKE_EXE_LINKER_FLAGS={linker}'] if linker else [])]),
+                *decoder_flags,
                 f'-DCMAKE_PREFIX_PATH={freetype.as_posix()}', f'-DSDL2_DIR={_sdl_shim(family_dir / "sdl2").as_posix()}'],
                root, log)
     _run([cmake, '--build', build, '--config', 'Release'], root, log, timeout=7200)

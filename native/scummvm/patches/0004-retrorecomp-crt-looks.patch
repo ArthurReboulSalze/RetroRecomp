@@ -461,7 +461,7 @@ index 3a64ec6..814a1ab 100644
  	rememberKey("rr_scanlines", kPictureEffects[index].scanlines ? "true" : "false");
 diff --git a/backends/graphics/surfacesdl/rr-crt/rr-crt.c b/backends/graphics/surfacesdl/rr-crt/rr-crt.c
 new file mode 100644
-index 0000000..da927ea
+index 0000000..fd9bdc3
 --- /dev/null
 +++ b/backends/graphics/surfacesdl/rr-crt/rr-crt.c
 @@ -0,0 +1,120 @@
@@ -858,6 +858,47 @@ index c1f66d1..48a8c99 100644
  	void deinitializeRenderer();
  	void recreateScreenTexture();
  
+diff --git a/backends/mixer/sdl/sdl-mixer.cpp b/backends/mixer/sdl/sdl-mixer.cpp
+index 3107e1b..23a7b11 100644
+--- a/backends/mixer/sdl/sdl-mixer.cpp
++++ b/backends/mixer/sdl/sdl-mixer.cpp
+@@ -19,6 +19,9 @@
+  *
+  */
+ 
++// Retro-Recomp: the authored audio checks (RR_TEST_AUDIO_DUMP) write what the mixer produced to a file.
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++
+ #include "common/scummsys.h"
+ 
+ #if defined(SDL_BACKEND)
+@@ -233,9 +236,26 @@ void SdlMixerManager::startAudio() {
+ #endif
+ }
+ 
++// RR_TEST_AUDIO_DUMP=<file>: every buffer the mixer produced, raw (16-bit stereo at the mixer's rate, said once in the log). With
++// SDL_AUDIODRIVER=dummy nothing is heard: a run can be judged by what it played (docs/SCUMMVM.md, the audio decoders).
++static FILE *g_rrAudioDump = nullptr;
++static bool g_rrAudioDumpTried = false;
++
+ void SdlMixerManager::callbackHandler(byte *samples, int len) {
+ 	assert(_mixer);
+ 	_mixer->mixCallback(samples, len);
++	if (!g_rrAudioDumpTried) {
++		g_rrAudioDumpTried = true;
++		if (const char *path = getenv("RR_TEST_AUDIO_DUMP")) {
++			g_rrAudioDump = fopen(path, "wb");
++			if (g_rrAudioDump && g_system)
++				g_system->logMessage(LogMessageType::kInfo, Common::String::format("RRTEST audio dump rate=%u\n", _mixer->getOutputRate()).c_str());
++		}
++	}
++	if (g_rrAudioDump) {
++		fwrite(samples, 1, len, g_rrAudioDump);
++		fflush(g_rrAudioDump);
++	}
+ }
+ 
+ #if SDL_VERSION_ATLEAST(3, 0, 0)
 diff --git a/backends/module.mk b/backends/module.mk
 index 2edd831..fbd03f6 100644
 --- a/backends/module.mk

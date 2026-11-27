@@ -124,6 +124,26 @@ looks: no adventure game was made for a handheld LCD.
   `padplug`, `padunplug`, `padaxis`; `RR_TEST_HIDDEN_WINDOW` creates the window hidden (Direct3D 11 runs on it, nothing is shown);
   `RR_TEST_CRT_PASS=0` skips the graphics card's pass and `=fail` makes it fail once, as a refused shader.
 
+## The audio decoders
+
+The runtime of every engine family (not the detection runtime, which plays nothing) decodes **Ogg Vorbis, FLAC and MP3**: CD tracks that
+a collection keeps as `.ogg` or `.flac` files, speech and music that a game stores compressed (Sam & Max's `MONSTER.SOG`), MP3 rips.
+`scummvm_build` builds the libraries once, static, into `.deps/scummvm-build/codecs-install`: libogg 1.3.5, libvorbis 1.3.7 and libFLAC 1.4.3
+(CMake, the library only: no flac programs, no Ogg container in libFLAC) from their pinned tags, libmad 0.15.1b from its pinned tarball
+(size and SHA-256 checked, compiled file by file with its own configuration; its autotools are not run). They are BSD-3-Clause, except
+libmad (GPL-2.0-or-later: fine inside the GPL-3 runtime, never in MIT code); the notices travel with every executable
+([licenses/audio-decoders.md](../licenses/audio-decoders.md)) and the source archive holds their sources. The ScummVM pack button builds them
+with the rest. Their include and library folders are given to ScummVM's generated CMake as flags (no pkg-config), and the libraries are
+named once more at the end of the link line in the order a static link needs.
+
+Not decoded: MPEG-2 video (Broken Sword's cutscenes), Theora, AAC, Musepack, A52, speech synthesis: a game that needs them says so
+inside its window, as before. Checks that need no window and make no sound: `SDL_AUDIODRIVER=dummy` and `RR_TEST_AUDIO_DUMP=<file>` (patch 0004 writes what the mixer
+produced, raw 16-bit stereo, the rate said in the log). Measured on 27 November 2026 with a control runtime built exactly as the SCUMM family
+but without the decoders (what 1.10.0 had), 41 seconds of the start of each game: **Sam & Max Hit the Road** (`MONSTER.SOG`, speech and
+music in Ogg Vorbis): 21 seconds with sound, loudest second RMS 4833 of 32767, against 0 seconds; **The Secret of Monkey Island** (CD edition,
+its CD tracks as `track*.ogg`): 35 seconds with sound, RMS 5363, against 0. FLAC and MP3 have no game in the panel: their decoders are linked
+(the log's feature line says `Vorbis FLAC MP3`) and nothing more is claimed of them.
+
 ## Licences
 
 ScummVM is under the GNU General Public License version 3 or later. Retro-Recomp's patch of it lives in
@@ -165,7 +185,7 @@ recognise is refused or does not start). The known limits below stay in force.
 * Linux is witnessed on one small game only (see the evidence below): no big game and no other engine family has been built or run there.
   The runtime is built with the system's GCC; it links the C and C++ runtime libraries dynamically, so an exe needs the libstdc++ of the
   distribution that runs it.
-* No Ogg Vorbis, FLAC or MP3 decoder yet: games that need CD audio rips or compressed speech are not supported yet.
+* Ogg Vorbis, FLAC and MP3 are decoded (libogg, libvorbis, libFLAC and libmad, built static by `scummvm_build` at the pins of `docs/UPSTREAMS.md`; see "The audio decoders"). No MPEG-2 video (libmpeg2), no Theora, no AAC, no speech synthesis: a game that needs one of these shows ScummVM's own message inside its window (Broken Sword's cutscenes are MPEG-2).
 * A folder ScummVM does not recognise (a renamed file, a missing file) is refused with the reason.
 * No splash. No LCD looks (adventure games have no handheld LCD).
 

@@ -37,6 +37,8 @@ UPSTREAM_NOTICES = {
     'mupen64plus-next': ('licenses/mupen64plus-next.md',),
     'ScummVM': ('licenses/scummvm.md',),
     'FreeType': ('licenses/freetype.md',),
+    'libogg': ('licenses/audio-decoders.md',), 'libvorbis': ('licenses/audio-decoders.md',), 'flac': ('licenses/audio-decoders.md',),
+    'libmad': ('licenses/audio-decoders.md',),
     'C-BIOS': ('licenses/cbios.md',),                          # the MSX and MSX2: optional, in a game that boots it
     'emu2413': ('licenses/emu2413.md',),                       # the MSX2+'s MSX-MUSIC (the NES's VRC7 names it in nesrecomp's notice)
     'zx-spectrum-roms': ('licenses/zx-spectrum-roms.md',),     # the ZX Spectrum: every game holds the Amstrad ROM of its model

@@ -1142,5 +1142,71 @@ class CrtLooks(unittest.TestCase):
                     self.assertIn('"' + text + '"', self.patch, (language, key))
 
 
+class AudioDecoders(unittest.TestCase):
+    """The Ogg Vorbis, FLAC and MP3 decoders of the runtime: pins, what each family gets, the libmad download's checks (no network)."""
+
+    def test_the_families_have_the_decoders_and_the_detection_runtime_does_not(self):
+        self.assertTrue(scummvm_build.decoders_for('scumm'))
+        self.assertFalse(scummvm_build.decoders_for(scummvm_build.DETECT_FAMILY))
+        for name in ('ogg', 'vorbis', 'flac', 'mad'):
+            self.assertNotIn(name, scummvm_build.DISABLED_LIBRARIES)
+            self.assertIn(name, scummvm_build.DECODER_LIBRARIES)
+        self.assertEqual(scummvm_build.runtime_identity(scummvm_build.DETECT_FAMILY)['decoders'], {})
+        self.assertEqual(scummvm_build.runtime_identity('scumm')['decoders'], scummvm_build.codec_identity())
+
+    def test_every_pin_is_a_full_revision_or_a_digest(self):
+        for revision in (scummvm_build.OGG_REV, scummvm_build.VORBIS_REV, scummvm_build.FLAC_REV):
+            self.assertRegex(revision, r'^[0-9a-f]{40}$')
+        self.assertRegex(scummvm_build.LIBMAD_SHA256, r'^[0-9a-f]{64}$')
+        self.assertEqual(scummvm_build.LIBMAD_FOLDER, 'libmad-' + scummvm_build.LIBMAD_VERSION)
+
+    def test_a_libmad_file_that_is_not_the_pinned_one_is_refused(self):
+        import io
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            deps = Path(tmp)
+            response = io.BytesIO(b'not the archive')
+            response.__enter__ = lambda self: self
+            response.__exit__ = lambda self, *args: False
+            with mock.patch.object(scummvm_build, 'deps_directory', return_value=deps), \
+                 mock.patch('urllib.request.urlopen', return_value=response):
+                with self.assertRaises(scummvm_build.ScummvmBuildError) as caught:
+                    scummvm_build._fetch_libmad(deps / 'log.txt', lambda text: None)
+            self.assertIn('not the pinned one', str(caught.exception))
+            self.assertFalse((deps / (scummvm_build.LIBMAD_FOLDER + '.tar.gz.partial')).exists())
+
+    def test_a_network_failure_is_the_download_sentence(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            deps = Path(tmp)
+            with mock.patch.object(scummvm_build, 'deps_directory', return_value=deps), \
+                 mock.patch('urllib.request.urlopen', side_effect=OSError('offline')):
+                with self.assertRaises(scummvm_build.ScummvmDownloadFailed):
+                    scummvm_build._fetch_libmad(deps / 'log.txt', lambda text: None)
+
+    def test_libmads_header_is_rewritten_for_the_compiler_and_the_cpu(self):
+        shipped = ('# ifdef __cplusplus\nextern "C" {\n# endif\n\n# define FPM_INTEL\n\n\n\n# define SIZEOF_INT 4\n# define SIZEOF_LONG 4\n'
+                   '# define SIZEOF_LONG_LONG 8\n\n')
+        rewritten = scummvm_build._rewrite_mad_header(shipped)
+        self.assertNotIn('FPM_INTEL', rewritten)
+        self.assertIn('FPM_64BIT', rewritten)
+        self.assertIn('# define SIZEOF_LONG __SIZEOF_LONG__', rewritten)
+        with self.assertRaises(scummvm_build.ScummvmBuildError):
+            scummvm_build._rewrite_mad_header('# define SOMETHING_ELSE\n')
+
+    def test_the_decoders_are_in_the_notices_the_upstreams_and_the_source_archive(self):
+        from retrorecomp import upstreams
+        from retrorecomp.systems import get_profile
+        self.assertIn('licenses/audio-decoders.md', get_profile('scummvm').notice_files)
+        keys = {item.key for item in upstreams.MACHINE_UPSTREAMS['scummvm']}
+        self.assertTrue({'libogg', 'libvorbis', 'flac', 'libmad'} <= keys)
+        archive = (Path(__file__).resolve().parents[1] / 'tools' / 'build_scummvm_source_archive.py').read_text(encoding='utf-8')
+        for name in ('OGG_REV', 'VORBIS_REV', 'FLAC_REV', 'LIBMAD_SHA256', 'KIT_FILES', '_pack_theme'):
+            self.assertIn(name, archive)
+        text = (Path(__file__).resolve().parents[1] / 'licenses' / 'audio-decoders.md').read_text(encoding='utf-8')
+        for revision in (scummvm_build.OGG_REV, scummvm_build.VORBIS_REV, scummvm_build.FLAC_REV, scummvm_build.LIBMAD_SHA256):
+            self.assertIn(revision, text)
+
+
 if __name__ == '__main__':
     unittest.main()

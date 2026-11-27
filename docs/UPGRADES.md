@@ -94,16 +94,21 @@ pseudo-random routes, and it is not a fidelity or latency measurement.
 
 ## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
 
+**Audio decoders.** Ogg Vorbis, FLAC and MP3 are decoded now (libogg 1.3.5, libvorbis 1.3.7, libFLAC 1.4.3 from their pinned tags, libmad 0.15.1b from its pinned
+tarball: `scummvm_build._build_codecs`, notices in `licenses/audio-decoders.md`, pins in `docs/UPSTREAMS.md`). Before, a game with CD tracks ripped to `.ogg` or
+compressed speech (`MONSTER.SOG`) had no sound; checked with a control runtime without the decoders: Sam & Max 0 seconds of 41 with sound against 21, Monkey Island
+(CD) 0 against 35 (`docs/SCUMMVM.md`, "The audio decoders"). The detection runtime has none (it plays nothing).
+
 **What changes.** The ScummVM runtime of the adventure executables gets its fourth patch (`native/scummvm/patches/0004-retrorecomp-crt-looks.patch`):
 the host kit's CRT flat and CRT curved looks (off unless the player chooses one with Ctrl+F3 or has the style stored), a **CRT style** row (soft, sharp,
 arcade) on the Retro-Recomp page, the game's real rows as beams in the 4:3 rectangle, Direct3D 11 asked first on Windows, a pause while the window is
 not in use, and a pad plugged in later (or left alone by an unplugged one) taken at once. No LCD look is offered. `docs/SCUMMVM.md`, "The CRT looks,
 pause and pads", has the rules and the checks.
 
-**What moves.** `compilation_inputs.role_stamps` of the 26 machines on this tree against `assets/release-stamps.json` (1.10.0): **only the Adventure (ScummVM)
-game stamp** (`62cde252a328` to `d394f0be75f4`) **and build stamp** (`4f15d57bb31e` to `c73046102323`); its host stamp and every stamp of every other machine are
-unchanged. The patch, `rrhk_crts.inc` and `rrhk_crt_shader.inc` (the kit's files, which the build puts beside the patched ScummVM) are inputs of that machine only;
-`scanlines.h` and `scanline_sdl.h` already were of every machine and did not change.
+**What moves.** `compilation_inputs.role_stamps` of the 26 machines on this tree against `assets/release-stamps.json` (1.10.0): **only the Adventure (ScummVM) stamps**: game
+`62cde252a328` to `ccd2c1be3380` (patch 0004, the profile, the build script's runtime identity), host `b98860e1cbbf` to `794cfb4be3d7` (the two new notices, CRTS and the audio
+decoders: a notice is a host input of the machine that embeds it) and build `4f15d57bb31e` to `1a1a04e1651b` (`scummvm_build.py`). No other machine's game, host or build stamp moves.
+The kit's four CRT files (`scanlines.h`, `scanline_sdl.h`, `rrhk_crts.inc`, `rrhk_crt_shader.inc`) are inputs of every machine already and did not change.
 
 **Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
 old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
