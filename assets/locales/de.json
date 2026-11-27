@@ -1214,6 +1214,8 @@
     "Color": "Farbe",
     "Color: %s": "Farbe: %s",
     "Config unavailable": "Einstellungen nicht verfügbar",
+    "Custom settings": "Eigene Einstellungen",
+    "Custom settings not found: default settings": "Eigene Einstellungen fehlen: Standardeinstellungen",
     "Cross": "Kreuz",
     "D-pad down": "Steuerkreuz unten",
     "D-pad left": "Steuerkreuz links",

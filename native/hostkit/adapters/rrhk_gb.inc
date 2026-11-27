@@ -109,7 +109,8 @@ static void rr_gb_read_old(RrhkUi *ui, int *palette) {
 
 static void rr_gb_settings_loaded(RrhkUi *ui) {
     int palette = 1;                    /* DMG monochrome is the RetroRecomp default */
-    rr_gb_read_old(ui, &palette);
+    /* D36: a game on its custom settings reads its profile only, never a former file */
+    if (rrhk_settings_profile() != RRHK_PROFILE_ACTIVE) rr_gb_read_old(ui, &palette);
     /* The kit read its own display keys before this call: the former file only replaces what the kit's file lacks. */
     int filter = rr_ini_int(ui->video_section, L"filter", ui->filter, ui->read_file);
     int mode = rr_ini_int(ui->video_section, L"display_mode", ui->fullscreen, ui->read_file);

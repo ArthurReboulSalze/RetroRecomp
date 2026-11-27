@@ -72,7 +72,12 @@ static const struct {
     {{NULL, NULL, NULL}, L"options_pad", RR_OPTIONS_MENU_PAD, SDL_SCANCODE_F2, 0, "Options", "Press: open the menu",
      "F2: fixed key"}};
 static struct {
-    wchar_t file[32768], dir[32768], section[64];
+    /* file: where the options are read and written, the machine's datas/Retro-Recomp.ini or the game's profile (docs/HOST_KIT.md
+     * D36); base: always datas/Retro-Recomp.ini, which keeps the base-only audio_device. Without a profile they are the same. */
+    wchar_t file[32768], dir[32768], section[64], base[32768];
+    /* The host kit's write-ready steps (rrhk_write_ready, rrhk_base_write_ready): every write asks first, so that a profile
+     * deleted during play is not created again with one key. NULL (the self-tests): the folder is created, as before. */
+    bool (*ready)(void), (*base_ready)(void);
     SDL_atomic_t audio_mode;
     SDL_atomic_t audio_epoch;
     /* Sound controls of every console (docs/HOST_KIT.md, decision D12): the volume in percent (0..200), the mute, the
@@ -123,7 +128,10 @@ static int rr_options_load_pad(const wchar_t *entry, unsigned fallback) {
     return (int)(mask & RR_PAD_MASK);
 }
 
-static void rr_options_init(const wchar_t *console) {
+/* file and base: the paths the host kit resolved (D36: the game's profile and datas/Retro-Recomp.ini, or the base file twice);
+ * NULL builds the base file from the executable's folder, as before 1.11. ready and base_ready: the kit's write-ready steps. */
+static void rr_options_init_in(const wchar_t *console, const wchar_t *file, const wchar_t *base,
+                               bool (*ready)(void), bool (*base_ready)(void)) {
     memset(&rr_options, 0, sizeof rr_options);
     memset(&rr_options_dsp, 0, sizeof rr_options_dsp);
     rr_options_audio_epoch = 0;
@@ -135,6 +143,10 @@ static void rr_options_init(const wchar_t *console) {
     rr_wide_append(rr_options.dir, 32768, RR_SLASH_W L"datas");
     rr_wide_copy(rr_options.file, 32768, rr_options.dir);
     rr_wide_append(rr_options.file, 32768, RR_SLASH_W L"Retro-Recomp.ini");
+    if (file && rr_wide_copy(rr_options.file, 32768, file)) rr_options.file[0] = 0;
+    if (base ? rr_wide_copy(rr_options.base, 32768, base) != 0 : rr_wide_copy(rr_options.base, 32768, rr_options.file) != 0)
+        rr_options.base[0] = 0;
+    rr_options.ready = ready; rr_options.base_ready = base_ready;
     swprintf(rr_options.section, 64, L"%ls.Options", console);
     int mode = rr_ini_int(rr_options.section, L"audio_filter", 0, rr_options.file);
     SDL_AtomicSet(&rr_options.audio_mode, mode >= 0 && mode <= 2 ? mode : 0);
@@ -143,6 +155,7 @@ static void rr_options_init(const wchar_t *console) {
         rr_options.combo[c].pad = rr_options_load_pad(rr_combo_info[c].pad, rr_combo_info[c].pad_default);
     }
 }
+static void rr_options_init(const wchar_t *console) { rr_options_init_in(console, NULL, NULL, NULL, NULL); }
 
 /* Computers with their own function keys F1..F`count` can hand them to the
  * guest (off by default); Ctrl+F1-F12 then reach Retro-Recomp. */
@@ -164,7 +177,7 @@ static bool rr_options_host_fkey(int key, SDL_Keymod mod, bool menu) {
 static bool rr_options_store(const wchar_t *entry, int value) {
     wchar_t text[24];
     swprintf(text, 24, L"%d", value);
-    bool ok = rr_options.file[0] && rr_mkdir(rr_options.dir) &&
+    bool ok = rr_options.file[0] && (rr_options.ready ? rr_options.ready() : rr_mkdir(rr_options.dir) != 0) &&
         rr_ini_set(rr_options.section, entry, text, rr_options.file);
     snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr(ok ? "Settings saved" : "Config unavailable"));
     return ok;
@@ -176,10 +189,12 @@ static bool rr_options_store(const wchar_t *entry, int value) {
 #define RR_VOLUME_MAX 200
 #define RR_VOLUME_STEP 10
 #define RR_DEVICE_MAX 32     /* the devices of the cycle; SDL's list is cut there */
-static bool rr_options_store_text(const wchar_t *entry, const char *utf8) {
+/* The output device belongs to this PC: always the base file, even in a game's profile (D36). */
+static bool rr_options_store_base_text(const wchar_t *entry, const char *utf8) {
     wchar_t text[300];
-    bool ok = rr_from_utf8(utf8, text, 300) && rr_options.file[0] && rr_mkdir(rr_options.dir) &&
-        rr_ini_set(rr_options.section, entry, text, rr_options.file);
+    bool ok = rr_from_utf8(utf8, text, 300) && rr_options.base[0] &&
+        (rr_options.base_ready ? rr_options.base_ready() : rr_mkdir(rr_options.dir) != 0) &&
+        rr_ini_set(rr_options.section, entry, text, rr_options.base);
     snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr(ok ? "Settings saved" : "Config unavailable"));
     return ok;
 }
@@ -217,7 +232,7 @@ static unsigned rr_sound_device_serial(void) {return (unsigned)SDL_AtomicGet(&rr
 static void rr_sound_set_device(const char *name) {
     snprintf(rr_options.device, sizeof rr_options.device, "%s", name);
     SDL_AtomicAdd(&rr_options.device_serial, 1);
-    rr_options_store_text(L"audio_device", name);   /* says "Config unavailable" when it cannot be kept */
+    rr_options_store_base_text(L"audio_device", name);   /* says "Config unavailable" when it cannot be kept */
 }
 /* The next (or previous) choice of the cycle: the system default, then each device SDL lists. */
 static void rr_sound_cycle_device(int step) {

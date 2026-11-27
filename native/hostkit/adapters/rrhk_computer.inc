@@ -351,6 +351,6 @@ static bool x_help_page(RrhkUi *ui, const RrhkMenuCtx *ctx) {
 /* Preferences written when the game closes, as the former host did (the keyboard's owner is the game's own, in player.cfg). */
 static void player_store_exit(void) {
    const RrhkUi *ui = rrhk_ui();
-   if (!ca.windowed || !ui->ini_file[0]) return;
+   if (!ca.windowed || !ui->ini_file[0] || !rrhk_write_ready()) return;     /* D36: the profile, if it is still there */
    rr_display_save(ui->ini_file, ui->data_dir, RRC_INI_SECTION, L"autofire", ui->autofire != 0);
 }

@@ -439,6 +439,17 @@ const char *rrhk_tr(const char *english, const char *french);
 SDL_Window *rrhk_window(void);
 void rrhk_cycle_display(void);                     /* F4 */
 bool rrhk_write_ready(void);                       /* before a write to the preferences: the folder exists, and the machine's former file is copied if it was the only one */
+/* Custom settings per game (docs/HOST_KIT.md D36): RETRO_RECOMP_SETTINGS=<bare file name> in datas/profiles/, set only by
+ * Retro-Recomp at launch. ini_file and read_file are then the profile; the base-only keys (interface language, which pad is
+ * which player, the audio output device, the Neo Geo AES/MVS key) are read from rrhk_base_read_file and written to
+ * rrhk_base_file, after rrhk_base_write_ready. Without a profile all of these are the machine's datas/Retro-Recomp.ini. */
+#define RRHK_PROFILE_ENV "RETRO_RECOMP_SETTINGS"
+#define RRHK_PROFILE_ENV_W L"RETRO_RECOMP_SETTINGS"
+enum { RRHK_PROFILE_NONE, RRHK_PROFILE_ACTIVE, RRHK_PROFILE_MISSING, RRHK_PROFILE_REFUSED, RRHK_PROFILE_SESSION };
+int rrhk_settings_profile(void);                   /* RRHK_PROFILE_*: what the variable gave at the start of this run */
+const wchar_t *rrhk_base_file(void);               /* datas/Retro-Recomp.ini, written by the base-only keys */
+const wchar_t *rrhk_base_read_file(void);          /* where the base-only keys are read: the base file, or the machine's former file */
+bool rrhk_base_write_ready(void);                  /* rrhk_write_ready for the base file */
 void rrhk_toggle_autofire(void);                   /* F6: flip, forget held buttons, shared notice, keep in the preferences */
 void rrhk_options_observe(const SDL_Event *event); /* keys and buttons held, for the quit/restart combinations */
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu);

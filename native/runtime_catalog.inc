@@ -78,6 +78,8 @@ static const char *const rr_translations[][5] = {
     {"Controls","Commandes","Comandi","Controles","Steuerung"},
     {"Cross","Croix","Croce","Cruz","Kreuz"},
     {"Ctrl+F1-F12: Retro-Recomp shortcuts","Ctrl+F1-F12 : raccourcis Retro-Recomp","Ctrl+F1-F12: scorciatoie Retro-Recomp","Ctrl+F1-F12: atajos de Retro-Recomp","Strg+F1-F12: Retro-Recomp-Kuerzel"},
+    {"Custom settings","Reglages personnalises","Impostazioni personalizzate","Ajustes personalizados","Eigene Einstellungen"},
+    {"Custom settings not found: default settings","Reglages personnalises introuvables : reglages par defaut","Impostazioni personalizzate assenti: impostazioni predefinite","Ajustes personalizados no encontrados: ajustes por defecto","Eigene Einstellungen fehlen: Standardeinstellungen"},
     {"D-pad down","Croix bas","Croce giu","Cruceta abajo","Steuerkreuz unten"},
     {"D-pad left","Croix gauche","Croce sinistra","Cruceta izquierda","Steuerkreuz links"},
     {"D-pad right","Croix droite","Croce destra","Cruceta derecha","Steuerkreuz rechts"},

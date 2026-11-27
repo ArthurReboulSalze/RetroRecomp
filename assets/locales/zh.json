@@ -1214,6 +1214,8 @@
     "Color": "颜色",
     "Color: %s": "颜色：%s",
     "Config unavailable": "配置不可用",
+    "Custom settings": "自定义设置",
+    "Custom settings not found: default settings": "未找到自定义设置：使用默认设置",
     "Cross": "十字",
     "D-pad down": "方向键下",
     "D-pad left": "方向键左",

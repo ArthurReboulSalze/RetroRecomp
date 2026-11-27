@@ -346,7 +346,7 @@ static void sound_controls(void) {
     wchar_t stored[300];rr_ini_get(rr_options.section,L"audio_device",L"?",stored,300,rr_options.file);assert(!wcscmp(stored,L"Kept"));
     rr_remove(rr_options.file);
     /* A preferences file that cannot be written (a read-only install) never blocks a choice: it applies, and the page says so. */
-    rr_options.file[0]=0;
+    rr_options.file[0]=rr_options.base[0]=0;
     serial=rr_sound_device_serial();
     rr_sound_set_device("Elsewhere");
     assert(!strcmp(rr_sound_device(),"Elsewhere") && rr_sound_device_serial()==serial+1 && !strcmp(rr_options.status,rr_tr("Config unavailable")));
@@ -425,11 +425,63 @@ static void pads(void) {
     assert(rr_player_pads_poll(p,values)==baseline);assert(!values[slot*3] && !values[slot*3+2]);
     rr_player_pads_close(p);
 }
+/* D36 (docs/HOST_KIT.md): a game's custom settings. The host hands its profile and the base file; every option is read from
+ * and written to the profile, except the output device (this PC's), which goes to the base file; the base file's bytes do
+ * not move otherwise. A profile deleted during play (the kit's write-ready step says no) is refused, never recreated. */
+static size_t file_bytes(const wchar_t *path, char *out, size_t cap) {
+    FILE *f=rr_fopen(path,L"rb");if(!f)return 0;size_t n=fread(out,1,cap,f);fclose(f);return n;
+}
+static bool profile_gone(void) {return false;}
+static void profiles(void) {
+    rr_options_init(L"Fixture");rr_mkdir(rr_options.dir);
+    wchar_t base[32768],dir[32768],profile[32768];
+    rr_wide_copy(base,32768,rr_options.file);rr_wide_copy(dir,32768,rr_options.dir);
+    rr_wide_copy(profile,32768,dir);rr_wide_append(profile,32768,RR_SLASH_W L"profiles");rr_mkdir(profile);
+    rr_wide_append(profile,32768,RR_SLASH_W L"Fixture game.ini");
+    rr_remove(base);rr_remove(profile);
+    rr_ini_set(L"Fixture.Options",L"quit_pad",L"1",base);rr_ini_set(L"Fixture.Options",L"audio_filter",L"0",base);
+    rr_ini_set(L"Fixture.Options",L"audio_device",L"Base speakers",base);
+    rr_ini_set(L"Fixture.Options",L"quit_pad",L"2",profile);rr_ini_set(L"Fixture.Options",L"audio_filter",L"2",profile);
+    rr_ini_set(L"Fixture.Options",L"unknown_later",L"7",profile);
+    static char before[65536],after[65536];
+    const size_t size=file_bytes(base,before,sizeof before);assert(size>0);
+    rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
+    assert(!wcscmp(rr_options.file,profile) && !wcscmp(rr_options.base,base));
+    assert(rr_options.combo[RR_COMBO_QUIT].pad==2 && SDL_AtomicGet(&rr_options.audio_mode)==2);
+    /* an older profile: a key it lacks takes the default, not the base file's value */
+    assert(rr_options.combo[RR_COMBO_RESTART].pad==(int)RR_OPTIONS_RESTART_PAD);
+    rr_sound_set_volume(70);rr_sound_toggle_mute();
+    assert(rr_ini_int(L"Fixture.Options",L"audio_volume",-1,profile)==70 && rr_ini_int(L"Fixture.Options",L"audio_muted",-1,profile)==1);
+    rr_combo_clear(RR_COMBO_QUIT,true);
+    assert(rr_ini_int(L"Fixture.Options",L"quit_pad",-1,profile)==0);
+    assert(rr_ini_int(L"Fixture.Options",L"unknown_later",-1,profile)==7);    /* unknown keys are kept */
+    assert(file_bytes(base,after,sizeof after)==size && !memcmp(before,after,size));
+    /* the output device: the base file only */
+    rr_sound_set_device("Profile speakers");
+    wchar_t stored[300];
+    rr_ini_get(L"Fixture.Options",L"audio_device",L"?",stored,300,base);assert(!wcscmp(stored,L"Profile speakers"));
+    rr_ini_get(L"Fixture.Options",L"audio_device",L"?",stored,300,profile);assert(!wcscmp(stored,L"?"));
+    /* the profile went away during play: refused, "Config unavailable", nothing recreated, the base file untouched */
+    const size_t base_now=file_bytes(base,before,sizeof before);
+    rr_remove(profile);
+    rr_options_init_in(L"Fixture",profile,base,profile_gone,NULL);
+    rr_options.status[0]=0;rr_sound_set_volume(30);
+    assert(rr_sound_volume()==30 && !strcmp(rr_options.status,rr_tr("Config unavailable")) && !rr_exists(profile));
+    assert(file_bytes(base,after,sizeof after)==base_now && !memcmp(before,after,base_now));
+    /* no profile: the base file twice, as before */
+    rr_options_init_in(L"Fixture",base,base,NULL,NULL);
+    assert(!wcscmp(rr_options.file,base) && rr_options.combo[RR_COMBO_QUIT].pad==1);
+    rr_remove(base);
+    wchar_t folder[32768];rr_wide_copy(folder,32768,dir);rr_wide_append(folder,32768,RR_SLASH_W L"profiles");
+#ifdef _WIN32
+    RemoveDirectoryW(folder);
+#endif
+}
 int main(void) {
     SDL_SetMainReady();assert(SDL_Init(0)==0);
     pads(); /* Tk has no SDL video window: exercise exactly that lifetime. */
     assert(SDL_InitSubSystem(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0);
-    sound();sound_controls();chords();pages();rows_survive_copy();computer_keys();
+    sound();sound_controls();chords();pages();rows_survive_copy();computer_keys();profiles();
     SDL_Window *win=SDL_CreateWindow("Options fixture",0,0,768,576,SDL_WINDOW_HIDDEN);assert(win);
     SDL_Renderer *ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);assert(ren);assert(rr_menu_init(ren));
     SDL_Surface *image=SDL_CreateRGBSurfaceWithFormat(0,768,576,32,SDL_PIXELFORMAT_ARGB8888);assert(image);

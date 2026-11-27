@@ -92,6 +92,40 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Every machine on the host kit: custom settings per game (next release after 1.10.0)
+
+A game can run on its own settings file, `datas/profiles/<name>`, when Retro-Recomp starts it with
+`RETRO_RECOMP_SETTINGS=<name>` (decision [D36](HOST_KIT.md#d36)). Host files only:
+- the kit's shell (`rrhk_input.c`, `rrhk_events.c`, `rrhk_main.c`, `rrhk_options.c`), `hostkit.h` and `hostkit_internal.h`;
+- `native/game_options.h` (and its self-test `native/game_options_checks.c`);
+- `native/runtime_catalog.inc` (two notices: « Custom settings », « Custom settings not found: default settings »);
+- the CPS-1 / CPS-2, NES, Neo Geo, Game Boy / Game Boy Color and computer adapters (`rrhk_cps1.c`, `rrhk_nes.c`,
+  `rrhk_ng.c`, `rrhk_gb.inc`, `rrhk_computer.inc`: their writes ask the kit's write-ready step; the Neo Geo's `aes` key goes
+  to the base file).
+
+So the **host stamp of all 27 profiles moves and no game stamp moves** (measured with `compilation_inputs.role_stamps`
+against the 1.10.0 entry of `assets/release-stamps.json`: every game and build stamp equal): exports of 1.10.0 are upgraded
+(rebuilt from their learned paths), never rediscovered, and the 26 host-kit machines get the feature with that upgrade.
+ScummVM's host stamp moves only because it owns the shared host files; its runtime does not read the variable yet (its menu
+line stays greyed).
+
+- Nothing on disk is migrated. The base `datas/Retro-Recomp.ini` is unchanged and still used by every stand-alone start
+  (double-click, the Linux launcher) and by every multiplayer session, which ignores the variable.
+- A profile is created by the converter only. With it every setting is read from and written to the profile, including
+  the Quit and Restart combinations, except the **base-only keys**, which stay in the base file: the interface language,
+  which gamepad is which player, the audio output device, F12 recording and the Neo Geo AES/MVS key.
+- A key added by a later release is missing from an older profile: it takes the kit's default there, not the base file's
+  value. Unknown keys are kept.
+- A named profile that is missing: the base file and a short notice. A profile that cannot be written: « Config
+  unavailable », and the base file is not written instead.
+- An export of 1.10.0 not yet upgraded ignores the variable (its host predates D36): the converter greys the menu line for
+  it until it is upgraded.
+- One change without the variable: on a machine with a former preferences file (`legacy_ini`, the Master System and Game
+  Gear's `SMSRecomp.ini`) and no `datas/Retro-Recomp.ini` yet, the first change of a sound option or combination now copies
+  the former file first, as every other write of the kit already did (before, that write made a base file of one key and the
+  former file's other settings were no longer read).
+- Start-up only: no frame cost, physical latency not affected and not measured.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

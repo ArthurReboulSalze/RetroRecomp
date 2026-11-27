@@ -138,6 +138,8 @@ void rrhk_timing_write(const RrhkMachine *machine, const char *path, const RrhkT
 
 /* input.c */
 void rrhk_settings_path(void);
+bool rrhk_profile_name_ok(const wchar_t *name);  /* D36: a bare file name (no separator, "..", drive, device name) */
+int rrhk_profile_resolve(const wchar_t *datas, const wchar_t *name, bool session, wchar_t *out, size_t cap);   /* RRHK_PROFILE_* */
 void rrhk_store_binding(void);
 void rrhk_assign(int player, int action, bool pad, int value);   /* F2: bind, swapping with an action that had it; kept */
 void rrhk_clear_binding(void);

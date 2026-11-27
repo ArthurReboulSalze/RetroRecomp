@@ -1214,6 +1214,8 @@
     "Color": "Color",
     "Color: %s": "Color: %s",
     "Config unavailable": "Configuración no disponible",
+    "Custom settings": "Ajustes personalizados",
+    "Custom settings not found: default settings": "Ajustes personalizados no encontrados: ajustes por defecto",
     "Cross": "Cruz",
     "D-pad down": "Cruceta abajo",
     "D-pad left": "Cruceta izquierda",
