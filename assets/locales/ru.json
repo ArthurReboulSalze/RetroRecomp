@@ -1146,6 +1146,7 @@
     "front_end_find_covers": "Найти обложки в сети ({count})",
     "front_end_choose_covers": "Выбрать обложки… (игр: {count})",
     "front_end_searching": "Поиск обложек: {done}/{total}",
+    "front_end_search_waiting": "В очереди: {count}",
     "front_end_search_done": "Обложки найдены для {found} из {total} игр",
     "front_end_leave": "Выйти из фронтенда",
     "start_front_end": "Запускать Retro-Recomp в режиме фронтенда",

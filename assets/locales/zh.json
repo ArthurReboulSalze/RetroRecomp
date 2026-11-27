@@ -1146,6 +1146,7 @@
     "front_end_find_covers": "在线搜索封面（{count}）",
     "front_end_choose_covers": "选择封面…（{count} 个游戏）",
     "front_end_searching": "正在搜索封面：{done}/{total}",
+    "front_end_search_waiting": "等待中：{count}",
     "front_end_search_done": "{total} 个游戏中找到 {found} 个封面",
     "front_end_leave": "退出前端",
     "start_front_end": "以前端模式启动 Retro-Recomp",

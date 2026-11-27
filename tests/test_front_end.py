@@ -448,6 +448,36 @@ class HiddenView(unittest.TestCase):
         self.assertEqual(self.view.cards.online_cover.call_count, 2)
         self.assertEqual(self.view.search_result, (2, 2, 0))
 
+    def test_cover_searches_asked_in_a_row_queue_one_worker_no_duplicate_none_lost(self):
+        import threading
+        self.view.select_shelf(self.view.index_of('gb'), slide=False)
+        games = list(self.view.games)
+        first, second = games[:1], games[1:2]
+        gate, order = threading.Event(), []
+        def online_cover(game):
+            order.append(fe.game_key(game))
+            gate.wait(5)
+            return None
+        self.view.cards.online_cover.side_effect = online_cover
+        self.view.find_covers(first, 'gb')
+        self.view.find_covers(second, 'other')
+        self.view.find_covers(second, 'other')       # already waiting: ignored
+        self.view.find_covers(first, 'gb')           # already running: ignored
+        self.assertEqual([name for name, _ in self.view.search_queue], ['other'])
+        self.assertEqual(self.view.searching[:2], (0, 1))
+        gate.set()
+        self.wait(lambda: self.view.searching is None and not self.view.search_queue and len(order) == 2)
+        self.assertEqual(order, [fe.game_key(first[0]), fe.game_key(second[0])])
+        self.assertIsNone(self.view.search_identity)
+        self.view.find_covers(first, 'gb')           # finished: it may be asked again
+        self.wait(lambda: self.view.searching is None and len(order) == 3)
+        self.assertEqual(len(order), 3)
+        self.view.find_covers(first, 'gb')
+        self.view.find_covers(second, 'other')
+        self.view.destroy()                          # closing drops the queue and never waits for it
+        self.assertFalse(self.view.search_queue)
+        self.assertTrue(self.view.search_stop.is_set())
+
     def wait(self, condition, seconds=5):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline and not condition():

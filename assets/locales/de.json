@@ -1146,6 +1146,7 @@
     "front_end_find_covers": "Cover online suchen ({count})",
     "front_end_choose_covers": "Cover wählen… ({count} Spiele)",
     "front_end_searching": "Cover-Suche: {done}/{total}",
+    "front_end_search_waiting": "Warten: {count}",
     "front_end_search_done": "Cover für {found} von {total} Spielen gefunden",
     "front_end_leave": "Front-end verlassen",
     "start_front_end": "Retro-Recomp im Front-end-Modus starten",

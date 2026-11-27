@@ -1146,6 +1146,7 @@
     "front_end_find_covers": "Buscar las carátulas en línea ({count})",
     "front_end_choose_covers": "Elegir las carátulas… ({count} juegos)",
     "front_end_searching": "Buscando carátulas: {done}/{total}",
+    "front_end_search_waiting": "En espera: {count}",
     "front_end_search_done": "Carátulas encontradas para {found} de {total} juegos",
     "front_end_leave": "Salir del front-end",
     "start_front_end": "Iniciar Retro-Recomp en modo Front-end",

@@ -1146,6 +1146,7 @@
     "front_end_find_covers": "Cerca le copertine online ({count})",
     "front_end_choose_covers": "Scegli le copertine… ({count} giochi)",
     "front_end_searching": "Ricerca copertine: {done}/{total}",
+    "front_end_search_waiting": "In attesa: {count}",
     "front_end_search_done": "Copertine trovate per {found} giochi su {total}",
     "front_end_leave": "Esci dal front-end",
     "start_front_end": "Avvia Retro-Recomp in modalità Front-end",

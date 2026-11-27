@@ -1229,6 +1229,7 @@ STRINGS = {
     'front_end_find_covers': ('Search the box art online ({count})', 'Chercher les jaquettes en ligne ({count})'),
     'front_end_choose_covers': ('Choose the covers… ({count} games)', 'Choisir les jaquettes… ({count} jeux)'),
     'front_end_searching': ('Searching box art: {done}/{total}', 'Recherche des jaquettes : {done}/{total}'),
+    'front_end_search_waiting': ('Waiting: {count}', 'En attente : {count}'),
     'front_end_search_done': ('Box art found for {found} of {total} games', 'Jaquettes trouvées pour {found} jeux sur {total}'),
     'front_end_leave': ('Leave the front-end', 'Quitter le front-end'),
     'start_front_end': ('Start Retro-Recomp in Front-end mode', 'Démarrer Retro-Recomp en mode Front-end'),
