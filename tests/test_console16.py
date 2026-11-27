@@ -510,8 +510,8 @@ class Console16Tests(unittest.TestCase):
     def test_chained_routes_continue_from_the_previous_route_state_when_enabled(self):
         with patch('retrorecomp.console16.CHAIN_LONG_ROUTES', True):
             events, report = self.scan_conversion(advanced=True)
-        # The second route continues from the first route's saved end state,
-        # on both passes, in the report and on the check itself.
+        # The second route continues from the first route's saved end state, on both native passes (the reference runs of
+        # the first pass are compared again on the second), in the report and on the check itself.
         self.assertEqual(events[6:8], ['native:long-1', 'native:long-2<long-1'])
         self.assertEqual(events[13:15], ['reference:long-1', 'reference:long-2<long-1'])
         routes = report['advanced_scan']['long_routes']
@@ -519,7 +519,7 @@ class Console16Tests(unittest.TestCase):
         self.assertEqual([check.get('input_route', {}).get('continues_from') for check in report['final_checks']],
                          [None, None, None, None, None, None, 'long-1'])
         self.assertEqual(events.count('native:long-2<long-1'), 2)
-        self.assertEqual(events.count('reference:long-2<long-1'), 2)
+        self.assertEqual(events.count('reference:long-2<long-1'), 1)
         self.assertTrue((self.checks_dir() / 'long-1.state').is_file())
         self.assertTrue((self.checks_dir() / 'reference/long-1.state').is_file())
         self.assertFalse((self.checks_dir() / 'long-2.state').exists(), 'the last route saves nothing')
@@ -533,6 +533,9 @@ class Console16Tests(unittest.TestCase):
         self.assertFalse(report['advanced_scan']['enabled'])
         self.assertEqual([check['frames'] for check in report['final_checks']], [30, 30])
         self.assertEqual(events[:5], ['build', 'native:demo', 'native:play', 'reference:demo', 'reference:play'])
+        # Reference runs once per conversion for unchanged routes and inputs, native runs every pass.
+        self.assertEqual((events.count('reference:demo'), events.count('reference:play')), (1, 1))
+        self.assertEqual(events.count('native:play'), events.count('build'))
         self.assertTrue(report['native_validation']['reference_before_learning'])
         self.assertEqual(report['status'], 'supported')
         self.assertEqual(report['cartridge_profile']['source'], 'cartridge')

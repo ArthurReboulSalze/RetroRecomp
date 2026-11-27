@@ -1,6 +1,7 @@
 """ROM-specific 16-bit integration proofs, with pinned offline build inputs."""
 from __future__ import annotations
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -901,21 +902,37 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
     reference_before_learning = True
 
     references = {}
+    # The reference of a route is the build with every instruction interpreted: it does not depend on the code a pass
+    # generated (measured 27 November 2026, byte-identical reports on SNES and Mega Drive). A later pass with the same
+    # routes, frames and inputs compares its native runs with the reference runs already made.
+    made = {}
+
+    def inputs_of(checks, scripts):
+        return tuple((check['scenario'], check['frames'],
+                      hashlib.sha256(Path(scripts[check['scenario']]).read_bytes()).hexdigest()
+                      if check['scenario'] in scripts else None) for check in checks)
 
     def compare(checks, directory, scripts):
         directory.mkdir(exist_ok=True)
         comparisons = []
         references.clear()
+        inputs = inputs_of(checks, scripts)
+        if made.get('inputs') == inputs:
+            emit(f'{name}: the reference runs of this conversion on the same routes and inputs are compared again.')
+            references.update(made['references'])
         for native in checks:
             scenario = native['scenario']
-            options = dict(play=scenario != 'demo', reference=True, gun_menu=gun_menu, scenario=scenario)
-            if scenario in scripts:
-                options['input_script'] = scripts[scenario]
-                options.update(route_states(scenario, directory))
-            reference = probe16(executable, directory, native['frames'], **options)
-            references[scenario] = reference
+            reference = references.get(scenario)
+            if reference is None:
+                options = dict(play=scenario != 'demo', reference=True, gun_menu=gun_menu, scenario=scenario)
+                if scenario in scripts:
+                    options['input_script'] = scripts[scenario]
+                    options.update(route_states(scenario, directory))
+                reference = probe16(executable, directory, native['frames'], **options)
+                references[scenario] = reference
             comparisons.append({'scenario': native['scenario'], 'frames': native['frames'],
                                 'differences': reference_differences(system_id, native, reference)})
+        made.update(inputs=inputs, references=dict(references))
         if any(result['differences'] for result in comparisons):
             atomic_json(checks_dir / 'native-validation.json', {'comparisons': comparisons})
             raise ConversionError(f'{name} native CPU/video/audio reference comparison failed. '
