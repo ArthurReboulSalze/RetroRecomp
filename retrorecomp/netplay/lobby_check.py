@@ -84,7 +84,6 @@ REASONS = {R_CONVERTER: 'converter version', R_ENGINE: 'engine', R_OPTIONS: 'opt
 FIRMWARE_KEYS = ('bios', 'firmware', 'bios_source', 'kickstart', 'tos')
 ZERO = bytes(32)
 _HEX = re.compile(r'[0-9a-f]{64}')
-_VERSION = re.compile(r'(\d{1,5})\.(\d{1,5})\.(\d{1,5})')
 
 
 _PLAYERS_OF_BOARD = re.compile(r'players 1 to ([1-4])(?!\d)')
@@ -113,8 +112,8 @@ def reason_names(bits: int) -> list[str]:
 
 def parse_version(text) -> tuple | None:
     """'1.7.9' as (1, 7, 9); a text that is not three numbers (a development build) is None: it is compared as unknown."""
-    found = _VERSION.fullmatch(text.strip()) if isinstance(text, str) else None
-    return tuple(int(part) for part in found.groups()) if found and all(int(part) <= 0xffff for part in found.groups()) else None
+    from ..updater import parse_version as shared      # the one parser (a leading 'v' is not a version here)
+    return shared(text) if isinstance(text, str) and not text.strip().startswith('v') else None
 
 
 def mode_for(machine: str) -> int:

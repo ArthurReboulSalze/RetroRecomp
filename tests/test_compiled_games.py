@@ -256,7 +256,7 @@ class CompiledGamesTests(TestCase):
         owner.cancel=Event();owner.messages=Queue()
         owner.set_controls=Mock();owner.preferences=Mock(return_value={'console_jobs':{'sms':1},'discoveries_waiting':True,'rom_paths':{}})
         owner.compiled_inventory=self.inventory
-        owner.compiled_view=Mock()
+        owner.compiled_view=Mock();owner.progress=Mock()
         from retrorecomp.platforms import target_id
         game.target=target_id()
         second.target=target_id()
