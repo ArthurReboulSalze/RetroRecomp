@@ -176,3 +176,9 @@ The interface uses renamed subsets of Noto Sans CJK; generated games contain
 no Noto-derived glyphs. Copyright Adobe and Google;
 SIL Open Font License 1.1. The complete notice is retained in
 [licenses/Noto.md](licenses/Noto.md). Full source fonts are not bundled.
+
+## Log font
+
+The log and the welcome logo use RetroRecomp Mono, a subset of Go Mono Regular (Copyright 2016 Bigelow & Holmes Inc., BSD-3-Clause),
+so that they look the same on Windows and on a Linux with no monospace font. Generated games do not contain it. The licence is
+retained in [licenses/GoMono.md](licenses/GoMono.md).

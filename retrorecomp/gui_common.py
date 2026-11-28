@@ -168,7 +168,7 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'rounded_corners')
 
 
-MONO_FAMILIES = ('Consolas', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Cascadia Mono', 'Menlo',
+MONO_FAMILIES = ('RetroRecomp Mono', 'Consolas', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Cascadia Mono', 'Menlo',
                  'Monaco', 'Courier New', 'Courier')
 _mono_cache: dict = {}
 
@@ -181,6 +181,11 @@ def mono_family(root) -> str:
     if key in _mono_cache:
         return _mono_cache[key]
     import tkinter.font as tkfont
+    try:
+        from .ui_fonts import load_fonts
+        load_fonts()      # the bundled Go Mono subset first (no-op once the window has loaded it): the same log face everywhere
+    except Exception:
+        pass
     found = None
     try:
         installed = {name.lower(): name for name in tkfont.families(root)}
