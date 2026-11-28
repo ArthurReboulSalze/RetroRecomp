@@ -728,6 +728,14 @@ class RoomHost:
         self._flush()
         return refusal
 
+    def lobby_gun_mode(self, mode: int) -> Refusal | None:
+        """The host's choice of how the picked light-gun game is played (`gun_modes`): the pick goes out again with it."""
+        with self._lock:
+            actions, refusal = self.lobby.set_gun_mode(mode, self._clock())
+            self._act(actions)
+        self._flush()
+        return refusal
+
     def lobby_move(self, guest: int, seat: int) -> Refusal | None:
         with self._lock:
             refusal = self.lobby.move(guest, seat)

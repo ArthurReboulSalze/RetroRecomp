@@ -15,16 +15,17 @@ class PipeTests(unittest.TestCase):
     def test_the_header_says_the_same(self):
         header = (ROOT / 'native/hostkit/hostkit_session.h').read_text(encoding='utf-8')
         self.assertIn(f'RRHK_SESSION_ABI {pipe.ABI}', header)
-        self.assertEqual(pipe.ABI, 9)
+        self.assertGreaterEqual(pipe.ABI, 9)       # 10: the guns came after the keys (session ABI 10)
         self.assertIn(f'#define RRHK_KEY_BYTES {pipe.KEY_BYTES}', header)
         hostkit = (ROOT / 'native/hostkit/hostkit.h').read_text(encoding='utf-8')
         self.assertIn(f'#define RRHK_SESSION_KEY_BYTES {pipe.KEY_BYTES}', hostkit)
 
     def test_a_local_carries_the_keys_after_the_sticks(self):
-        self.assertEqual(pipe.parse_local(struct.pack('<IHH', 3, 1, pipe.SYS_KEYBOARD) + KEYS), (3, 1, pipe.SYS_KEYBOARD, None, KEYS))
+        self.assertEqual(pipe.parse_local(struct.pack('<IHH', 3, 1, pipe.SYS_KEYBOARD) + KEYS),
+                         (3, 1, pipe.SYS_KEYBOARD, None, KEYS, None))
         both = pipe.parse_local(struct.pack('<IHH4b', 3, 1, 0, 1, 2, 3, 4) + KEYS)
-        self.assertEqual(both, (3, 1, 0, (1, 2, 3, 4), KEYS))
-        for size in (9, 8 + pipe.KEY_BYTES - 1, 8 + pipe.AXES + pipe.KEY_BYTES + 1):
+        self.assertEqual(both, (3, 1, 0, (1, 2, 3, 4), KEYS, None))
+        for size in (9, 8 + pipe.KEY_BYTES - 1, 8 + pipe.AXES + pipe.KEY_BYTES + pipe.POINTER_BYTES + 1):
             with self.assertRaises(pipe.Broken):
                 pipe.parse_local(bytes(size))
 

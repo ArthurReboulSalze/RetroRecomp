@@ -33,7 +33,7 @@ import json
 from pathlib import Path
 import re
 
-from . import control, seat_map
+from . import control, gun_modes, seat_map
 from .control import CHECK_FAILED, CHECK_MISSING, CHECK_OTHER, CHECK_SAME, MODE_FULL, MODE_PORTABLE
 
 # The per-machine facts live in the machine profiles (`SystemProfile.netplay_*`, moved there on 17 Nov 2026; the multiplayer
@@ -191,7 +191,8 @@ def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game
         return Candidate(None, record.get('reason') or 'the export has no identity of its generated sources', version)
     seats = min(control.MAX_SEATS, (players_in_report(raw) or machine_seats(machine)) if seats_max is None else seats_max)
     return Candidate(control.Game(mode, simulation_identity.SCHEMA, seats, machine, version, rom, engine, options, sources or ZERO,
-                                  firmware_digest(raw), clean_title(title or raw.get('title'), machine), game_options), '', version)
+                                  firmware_digest(raw), clean_title(title or raw.get('title'), machine), game_options,
+                                  gun_modes.of_report(raw)), '', version)
 
 
 def compare(host: control.Game, mine: control.Game) -> int:
