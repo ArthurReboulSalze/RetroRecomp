@@ -598,6 +598,20 @@ def skin_of(widget):
     return getattr(root, '_rounded_skin', None)
 
 
+def rounded_default(environ=None, platform=None):
+    """The « Rounded corners » choice of a player who never made one. Off under XWayland (Linux, XDG_SESSION_TYPE=wayland with
+    DISPLAY set): the cards' pictures are composited by Tk into server pixmaps there, and a late-exposed area of such a window
+    was seen filled with dark blocks (Bazzite, NVIDIA, 28 Nov 2026); flat fills do not depend on those pixmaps. Everywhere else on.
+    A choice already saved is never overridden (the caller reads the preference first)."""
+    import os
+    import sys
+    environ = os.environ if environ is None else environ
+    platform = sys.platform if platform is None else platform
+    if str(platform).startswith('linux') and str(environ.get('XDG_SESSION_TYPE', '')).lower() == 'wayland'             and environ.get('DISPLAY'):
+        return False
+    return True
+
+
 def apply_rounded_theme(app, font_family='Segoe UI', rounded=None):
     """The converter window's theme: branding.apply_theme, then this skin over it (it reads the styles apply_theme set, so it
     goes last; calling this again rebuilds it). The skin stays out of branding.py, a host module of every profile, so it
