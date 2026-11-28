@@ -33,12 +33,14 @@ from .delivery_evidence import (FrameRow, deliver_packed, liveness_summary, repl
                                 require_moving_picture, same_trace)
 from .library import atomic_json, entry_lock, file_sha256, library_root
 from .paths import ASSETS, ROOT, boxart_cache_directory
-from .platforms import build_executable, build_jobs, cmake_target_args, game_cpu_share, sdl_install, target_id
+from .platforms import build_executable, cmake_target_args, sdl_install, target_id
 from .report_schema import write_report
 from .systems import get_profile
 from .toolchain import describe as toolchain_description, suffix as toolchain_suffix
 
 PLAYER = 'RetroRecomp-Amiga'
+# Peak working set of one route run (interpreted reference or packed game, 3,600 frames of Lotus 2, 28 November 2026: 120 and 145 MiB), rounded up.
+ROUTE_PEAK_MB = 200
 # The notices every exported Amiga game carries (resource 203, as on the other machines): the vAmiga Core (MPL-2.0 per file) and
 # Moira (MIT), SDL and the host kit's parts.
 NOTICE_RESOURCE = 203
@@ -271,9 +273,11 @@ def core_targets(base: Path) -> Path:
 
 
 def route_workers(count: int) -> int:
-    """How many of a phase's independent routes run side by side: the phase's core budget (one run is one thread), never more than the
-    routes. The routes of a phase share nothing but the read-only install; their results are kept and judged in route order."""
-    return max(1, min(count, game_cpu_share()))
+    """How many of a phase's independent routes run side by side: the phase's core budget, read as the phase starts (one run is one
+    thread), never more than the routes nor than the free memory holds. The routes of a phase share nothing but the read-only install;
+    their results are kept and judged in route order."""
+    from . import core_budget
+    return core_budget.workers(count, per_worker_mb=ROUTE_PEAK_MB)
 
 
 def cmake_build(build: Path, core: Path, *, emit, generated: Path | None = None, payload: Path | None = None, tools: bool = False,
@@ -288,8 +292,9 @@ def cmake_build(build: Path, core: Path, *, emit, generated: Path | None = None,
          f'-DRR_VAMIGA_PREBUILT={prebuilt.as_posix() if prebuilt else ""}'], log=build / 'build.log')
     # The vAmiga Core is about 280 files: an hour, as for the CPS-1, so a slower PC (a 2-core Linux laptop took over ten
     # minutes) finishes it instead of timing out.
-    run([cmake, '--build', build, '--config', 'Release', '--parallel', build_jobs(), '--target', *targets], log=build / 'build.log',
-        timeout=3600)
+    from . import core_budget
+    run([cmake, '--build', build, '--config', 'Release', '--parallel', str(core_budget.compile_jobs()), '--target', *targets],
+        log=build / 'build.log', timeout=3600)
     return build_executable(build, PLAYER)
 
 
