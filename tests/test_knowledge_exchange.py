@@ -406,6 +406,155 @@ class RawObservationTests(unittest.TestCase):
         self.assertEqual(knowledge_exchange.pending_since_shared('file', first), [key])
 
 
+
+class DiscoveryCountCacheTests(unittest.TestCase):
+    """A count after a batch costs what the batch changed, with the same result as a count from scratch."""
+
+    COUNT = 6
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.bank = self.root / 'datas/knowledge/imported.json.gz'
+        self.roms, self.reads, self.located, self.steps = {}, [], [], []
+        self.games, self.qualified = [], {}
+        for number in range(self.COUNT):
+            data = hashlib.sha256(bytes([number])).digest() * 64
+            rom = SimpleNamespace(sha256=hashlib.sha256(data).hexdigest(), data=data, number=number)
+            source = self.root / f'ROMS/Game {number}.md'
+            source.parent.mkdir(exist_ok=True)
+            source.write_bytes(data)
+            self.roms[str(source)] = rom
+            self.qualified[('md', rom.sha256)] = {}
+            self.games.append(self.game(rom, source, f'v1-{number}'))
+        self.patches = [patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
+                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
+                        patch('retrorecomp.knowledge_exchange.engines', return_value={'md': ENGINE}),
+                        patch('retrorecomp.knowledge_exchange._bundled', return_value={}),
+                        patch('retrorecomp.knowledge_exchange.profile_for_path', side_effect=self.profile),
+                        patch('retrorecomp.knowledge_exchange.qualified_reports', side_effect=lambda reports: self.qualified),
+                        patch('retrorecomp.knowledge_exchange.build_record', side_effect=self.record)]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self):
+        for item in self.patches:
+            item.stop()
+        knowledge._imported_bank.cache_clear()
+        self.temp.cleanup()
+
+    def game(self, rom, source, watch, status='no_hints'):
+        return SimpleNamespace(system='md', identity=rom.sha256, title=f'Game {rom.number}', source=str(source) if source else '',
+                               report='report', status=status, watch=watch)
+
+    def profile(self, path, system):
+        def read(path):
+            self.reads.append(Path(path).name)
+            return self.roms[str(path)]
+        return SimpleNamespace(read_rom=read)
+
+    def record(self, rom, system, report, engine, omitted):
+        # The learned paths of the game: report['paths'] (numbers) or its own number.
+        return md(report.get("paths", [0x200 + 2 * rom.number]))
+
+    def locate(self, pending):
+        self.located.append(sorted(game.title for game in pending))
+        return {}
+
+    def count(self, games=None, context='folders-1'):
+        self.reads.clear(), self.located.clear(), self.steps.clear()
+        return knowledge_exchange.collect_knowledge(self.games if games is None else games, self.locate, context,
+                                                    progress=lambda *step: self.steps.append(step))
+
+    def scratch(self, games=None, context='folders-1'):
+        """The count the old way: nothing cached, every game examined again."""
+        knowledge_exchange.clear_discoveries_cache()
+        return self.count(games, context)
+
+    def assertSameCount(self, cached, scratch):
+        for key in ('games', 'consoles', 'discoveries', 'omitted', 'observations', 'payload', 'titles', 'levels',
+                    'converted', 'schema3_only_found'):
+            self.assertEqual(cached[key], scratch[key], key)
+
+    def test_a_second_count_examines_no_game_and_leaves_the_cache_file_alone(self):
+        first = self.count()
+        self.assertEqual((len(self.reads), len(self.steps)), (self.COUNT, self.COUNT + 1), 'the ROMs, then each game')
+        self.assertEqual(first['games'], self.COUNT)
+        stamp = knowledge_exchange._cache_path().stat().st_mtime_ns
+        again = self.count()
+        self.assertEqual((self.reads, self.located, self.steps), ([], [], []))
+        self.assertSameCount(again, first)
+        self.assertEqual(knowledge_exchange._cache_path().stat().st_mtime_ns, stamp, 'nothing changed: no rewrite')
+
+    def test_a_batch_of_one_examines_that_game_alone(self):
+        self.count()
+        old = self.games[2]
+        self.games[2] = self.game(self.roms[old.source], old.source, 'v2-2', status='new_hints')
+        self.qualified[('md', old.identity)] = {'paths': [0x200, 0x2222]}   # its learned paths changed
+        cached = self.count()
+        self.assertEqual((self.reads, self.located, self.steps),
+                         (['Game 2.md'], [['Game 2']], [('roms', 0, 1), ('games', 0, 1)]))
+        self.assertEqual(cached['payload']['consoles']['md'][old.identity]['rom_entries'], [[0x200], [0x2222]])
+        self.assertSameCount(cached, self.scratch())
+
+    def test_a_game_whose_rom_moved_is_found_again_only_when_its_files_changed(self):
+        self.count()
+        moved = self.games[1]
+        new_place = self.root / 'ROMS/elsewhere.md'
+        new_place.write_bytes(Path(moved.source).read_bytes())
+        self.roms[str(new_place)] = self.roms[moved.source]
+        Path(moved.source).unlink()
+        rom = self.roms[str(new_place)]
+        self.games[1] = self.game(rom, '', 'v1-1')      # its source is unknown now, its files are the same
+        found = lambda pending: {('md', moved.identity): new_place}
+        with patch.object(self, 'locate', side_effect=found) as locate:
+            cached = self.count()
+            self.assertEqual((self.reads, locate.call_count), ([], 0), 'cached: no ROM is located or read')
+            self.games[1] = self.game(rom, '', 'v2-1')  # a conversion rewrote its files
+            self.count()
+            self.assertEqual((self.reads, locate.call_count), (['elsewhere.md'], 1))
+            self.assertSameCount(cached, self.scratch())
+
+    def test_a_removed_game_leaves_the_count_and_the_cache(self):
+        self.count()
+        gone = self.games.pop(3)
+        cached = self.count()
+        self.assertEqual((self.reads, self.steps), ([], []))
+        self.assertNotIn(gone.identity, cached['payload']['consoles']['md'])
+        self.assertNotIn(f'md:{gone.identity}', knowledge_exchange._load_cache())
+        self.assertSameCount(cached, self.scratch())
+
+    def test_another_rom_folder_setting_counts_every_game_again(self):
+        self.count()
+        cached = self.count(context='folders-2')
+        self.assertEqual(len(self.reads), self.COUNT)
+        self.assertSameCount(cached, self.scratch(context='folders-2'))
+
+    def test_a_count_that_stops_on_an_error_keeps_what_it_counted(self):
+        def failing(path, system):
+            reader = self.profile(path, system)
+            if Path(path).name == 'Game 4.md':
+                return SimpleNamespace(read_rom=lambda path: (_ for _ in ()).throw(KeyError('a broken record')))
+            return reader
+        with patch('retrorecomp.knowledge_exchange.profile_for_path', side_effect=failing):
+            with self.assertRaises(KeyError):
+                self.count()
+        self.assertEqual(len(knowledge_exchange._load_cache()), 4, 'the four games counted before it are kept')
+        cached = self.count()
+        self.assertEqual(sorted(self.reads), ['Game 4.md', 'Game 5.md'])
+        self.assertSameCount(cached, self.scratch())
+
+    def test_the_payload_is_still_checked_for_what_was_counted_and_bounded_as_a_whole(self):
+        self.qualified[('md', self.games[0].identity)] = {'paths': [0x200, -1]}        # not a valid row
+        with self.assertRaises(ValueError):
+            self.count()
+        self.qualified[('md', self.games[0].identity)] = {}
+        self.count()
+        with patch('retrorecomp.path_profiles.GAMES_PER_SYSTEM', self.COUNT - 1):
+            with self.assertRaises(ValueError):
+                self.count()
+
+
 class DiscoveryPathTests(unittest.TestCase):
     """Keys of the online leaderboard: only what the bundled snapshot lacks."""
     def document(self, record, rows=()):
