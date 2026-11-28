@@ -159,6 +159,20 @@ def emit_roots_module(roots: Path, image: Path, history: Path, module: Path) -> 
     return json.loads((module / 'module.json').read_text(encoding='utf-8'))
 
 
+# The engine's static discovery (its docs/STATIC_DISCOVERY.md): from entry points, direct jumps and branches, and calls with their balanced returns, in the
+# card's own bytes. The engine refuses a report past its size bound (Boxyboy at 8 levels of calls): the settings are tried from the widest to the most sober.
+# Its wider policies (register and stack facts, jump tables) were refused on the first card measured and are not tried.
+DISCOVERY_LADDER = (('calls, 8 levels', ('--call-depth', 8)), ('calls, 2 levels', ('--call-depth', 2)), ('direct jumps and branches', ()))
+DISCOVERY_BOUNDS = ('--limit', 1048576, '--context-limit', 4096)
+
+
+def discover_roots(seeds: Path, image: Path, rom_bytes: int, out: Path, options: tuple = DISCOVERY_LADDER[0][1]) -> Path:
+    """The engine's static candidates from the entry points `seeds` (pce-declared-roots-1) over the whole card `image` (`rom_bytes` once decoded): the new
+    folder `out`; returns its roots, which hold the entry points too. A candidate is not an observation: nothing ran it."""
+    engine_cli(['discover-roots', seeds, '--image', image, '--rom-range', f'0:{rom_bytes}', *options, *DISCOVERY_BOUNDS, '--out', out])
+    return out / 'roots.json'
+
+
 def compose(captures: list[Path], out: Path) -> Path:
     """Several captures of one game as one observation profile (`compose-observations`), for one module."""
     engine_cli(['compose-observations', *captures, '--out', out])
