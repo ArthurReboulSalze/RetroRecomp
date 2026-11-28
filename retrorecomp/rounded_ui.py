@@ -313,3 +313,48 @@ def face_image(d, margin, look, icon, bg, focus):
         for start in range(0, 360, 20):
             draw.arc((cx - f, cy - f, cx + f, cy + f), start, start + 11, fill=rgb('#efc64f'), width=round(1.6 * S))
     return image.resize((size, size), Image.LANCZOS)
+
+
+def _descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _descendants(child)
+
+
+def _paint(window, background):
+    try:
+        if not window.winfo_exists():
+            return False
+        window.update_idletasks()
+        fallback = background or window.cget('bg')
+        for widget in _descendants(window):
+            if isinstance(widget, tk.Canvas):
+                option = widget.configure('background')      # (name, db name, db class, default, current)
+                if str(option[4]) == str(option[3]):         # still the toolkit's own grey: an undrawn area would show it
+                    widget.configure(bg=fallback)
+                if hasattr(widget, 'draw'):
+                    widget.draw()
+            elif isinstance(widget, ttk.Frame):
+                widget.event_generate('<<ThemeChanged>>')      # a ttk card lays its picture out again at its new size
+    except tk.TclError:
+        return False
+    window._repaints = getattr(window, '_repaints', 0) + 1
+    return True
+
+
+def repaint(window, background=None):
+    """Make `window` compute its geometry and paint every card again, now and once more when Tk is idle. A window that grows
+    or shrinks when a card is packed or removed can show stale server memory in the area it moved into (XWayland, seen on
+    Bazzite); this gives the area its geometry before anything is drawn and redraws the pictures at the new size. Every canvas
+    keeps an explicit background (`background`, else the window's own), so an area it has not drawn is the panel colour."""
+    if not _paint(window, background) or getattr(window, '_repaint_pending', False):
+        return
+    window._repaint_pending = True
+
+    def again():
+        window._repaint_pending = False
+        _paint(window, background)
+    try:
+        window.after_idle(again)
+    except tk.TclError:
+        window._repaint_pending = False
