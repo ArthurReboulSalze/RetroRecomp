@@ -179,6 +179,22 @@ Not checked: the HALT change through a converted game (only the predicate the ru
 What moves: the Amstrad CPC **game** stamp only; host and build equal. A CPC export made before is converted again by the
 next batch; its saves and quick states follow the usual rules (a quick state belongs to its exact build).
 
+## PC Engine and PC Engine CD: a newer engine, shorter builds, code found ahead of play (next release after 1.10.0)
+
+The engine pin moves from `6bb848e` to `14098c9` ([UPSTREAMS.md](UPSTREAMS.md); runtime ABI 29 unchanged), with our patches of six engine files, its
+`shared` module layout and, on standard HuCards, its static discovery ([PC_ENGINE.md](PC_ENGINE.md#static-discovery)). Game files: `retrorecomp/pce_build.py`,
+`pce_conversion.py`, `native/pce_engine/` (two new files), `native/pce_machine.cpp` (a comment).
+
+So **the game stamps of `pce` and `pcecd` move, and no other game stamp does** (`compilation_inputs.role_stamps` against the 1.10.0 entry of
+`assets/release-stamps.json`; no build stamp moves). **PC Engine and PC Engine CD exports are converted again once.**
+
+- Cartridge backup memory and disc saves in `datas/saves` are kept. Quick states of older exports are refused cleanly (the engine revision is part of their key).
+- **Shared base:** the PC Engine's qualification key is the engine revision (`pce_knowledge.engine()`), so the paths qualified on `6bb848e` become paths to check
+  again until a conversion on `14098c9` reaches them. Paths of the maintainer's own campaigns are qualified at once: a campaign on the new revision after the
+  release brings the base back. The PC Engine CD shares no path.
+- **Site side, on the maintainer's word:** nothing in the record's format changed. After the release, purge the paths released for the old revision as for every
+  release; the site learns the new revision from the published converter.
+
 ## Every machine on the host kit: custom settings per game (next release after 1.10.0)
 
 A game can run on its own settings file, `datas/profiles/<name>`, when Retro-Recomp starts it with
