@@ -1330,6 +1330,158 @@ class CustomSettings(unittest.TestCase):
             self.assertIn(f'"{word}"', added)
 
 
+class LibmadSecurityPatches(unittest.TestCase):
+    """Debian's two libmad security fixes (CVE-2017-8372, -8373, -8374), carried in native/scummvm/libmad and pinned by hash: they
+    apply to the pinned tarball, leave it untouched, and the patched decoder gives authored MP3 frames the same samples as before."""
+
+    def test_the_carried_patches_are_the_pinned_ones(self):
+        import hashlib
+        self.assertEqual(sorted(p.name for p in scummvm_build.LIBMAD_PATCH_DIRECTORY.iterdir()),
+                         sorted(name for name, _, _ in scummvm_build.LIBMAD_PATCHES))
+        for name, size, digest in scummvm_build.LIBMAD_PATCHES:
+            data = (scummvm_build.LIBMAD_PATCH_DIRECTORY / name).read_bytes()
+            self.assertEqual((len(data), hashlib.sha256(data).hexdigest()), (size, digest), name)
+        self.assertEqual(scummvm_build.codec_identity()['libmad_patches'], [d for _, _, d in scummvm_build.LIBMAD_PATCHES])
+
+    def test_the_applier_is_exact_and_refuses_what_does_not_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / 'a.c').write_bytes(b'one\ntwo\nthree\nfour\n')
+            diff = b'--- x.orig/a.c\n+++ x/a.c\n@@ -2,2 +2,3 @@\n two\n-three\n+3\n+3b\n four\n'
+            self.assertEqual(scummvm_build.apply_unified_diff(folder, diff), ['a.c'])
+            self.assertEqual((folder / 'a.c').read_bytes(), b'one\ntwo\n3\n3b\nfour\n')
+            with self.assertRaises(scummvm_build.ScummvmBuildError):
+                scummvm_build.apply_unified_diff(folder, diff)          # 'three' is gone: no fuzz
+
+    @staticmethod
+    def _frames() -> bytes:
+        """MPEG-1 frames written here, mono, 48 kHz: first a Layer III frame asking for 100 bytes of a reservoir the stream does not
+        have yet (an error both builds must report the same way), then four Layer I frames with sound (8 sub-bands at 4 bits, varied
+        samples and scale factors), one Layer II and two Layer III frames of silence."""
+        def bits(fields):
+            value, count = 0, 0
+            for width, field in fields:
+                value, count = (value << width) | field, count + width
+            return value.to_bytes((count + 7) // 8, 'big') if count % 8 == 0 else (value << (8 - count % 8)).to_bytes((count + 7) // 8, 'big')
+
+        layer3 = bits([(12, 0xFFF), (1, 1), (2, 1), (1, 1), (4, 9), (2, 1), (1, 0), (1, 0), (2, 3), (2, 0), (1, 0), (1, 0), (2, 0)])
+        out = (layer3 + bits([(9, 100), (7, 0)])).ljust(384, b'\0')                     # 144 * 128000 / 48000 bytes
+        seed = 12345
+        for frame in range(4):
+            fields = [(12, 0xFFF), (1, 1), (2, 3), (1, 1), (4, 4), (2, 1), (1, 0), (1, 0), (2, 3), (2, 0), (1, 0), (1, 0), (2, 0)]
+            fields += [(4, 3 if sb < 8 else 0) for sb in range(32)]
+            fields += [(6, 8 + 3 * sb + frame) for sb in range(8)]
+            for _ in range(12):
+                for _ in range(8):
+                    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+                    fields.append((4, (seed >> 16) % 15))
+            out += bits(fields).ljust(128, b'\0')                                       # 12 * 128000 / 48000 * 4 bytes
+        layer2 = bits([(12, 0xFFF), (1, 1), (2, 2), (1, 1), (4, 8), (2, 1), (1, 0), (1, 0), (2, 3), (2, 0), (1, 0), (1, 0), (2, 0)])
+        out += layer2.ljust(384, b'\0')
+        out += layer3.ljust(384, b'\0') * 2
+        return out + b'\0' * 8                                                           # MAD_BUFFER_GUARD
+
+    PROGRAM = r"""#include <stdio.h>
+#include "mad.h"
+int main(int argc, char **argv) {
+  static unsigned char data[65536];
+  FILE *in = fopen(argv[1], "rb");
+  size_t size = fread(data, 1, sizeof data, in);
+  fclose(in);
+  struct mad_stream stream; struct mad_frame frame; struct mad_synth synth;
+  mad_stream_init(&stream); mad_frame_init(&frame); mad_synth_init(&synth);
+  mad_stream_buffer(&stream, data, size);
+  unsigned long long hash = 1469598103934665603ULL;
+  int frames = 0, nonzero = 0;
+  for (int k = 0; k < 64; k++) {
+    if (mad_frame_decode(&frame, &stream)) {
+      printf("E%04x ", stream.error);
+      if (!MAD_RECOVERABLE(stream.error)) break;
+      continue;
+    }
+    frames++;
+    mad_synth_frame(&synth, &frame);
+    for (int c = 0; c < synth.pcm.channels; c++)
+      for (int i = 0; i < synth.pcm.length; i++) {
+        long v = synth.pcm.samples[c][i];
+        nonzero += v != 0;
+        hash = (hash ^ (unsigned long long)v) * 1099511628211ULL;
+      }
+  }
+  printf("| %d %d %016llx\n", frames, nonzero, hash);
+  return 0;
+}
+"""
+
+    def _decode(self, compiler, source: Path, work: Path, stream: Path) -> str:
+        import platform
+        import subprocess
+        work.mkdir()
+        (work / 'mad.h').write_text(scummvm_build._rewrite_mad_header((source / 'mad.h').read_text(encoding='utf-8')), encoding='utf-8')
+        (work / 'config.h').write_text(scummvm_build._MAD_CONFIG, encoding='utf-8')
+        (work / 'main.c').write_text(self.PROGRAM, encoding='utf-8')
+        fpm = '-DFPM_64BIT' if platform.machine().lower() in ('amd64', 'x86_64', 'arm64', 'aarch64') else '-DFPM_DEFAULT'
+        binary = work / ('decode.exe' if os.name == 'nt' else 'decode')
+        built = subprocess.run([str(compiler), '-O2', '-DHAVE_CONFIG_H', '-DNDEBUG', fpm, '-w', *(['-static'] if os.name == 'nt' else []),
+                                '-I', str(work), '-I', str(source), '-o', str(binary), str(work / 'main.c'),
+                                *(str(source / (name + '.c')) for name in scummvm_build._MAD_SOURCES)], capture_output=True, text=True)
+        self.assertEqual(built.returncode, 0, built.stderr[-2000:])
+        return subprocess.run([str(binary), str(stream)], capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_the_patched_decoder_gives_the_same_samples(self):
+        import shutil
+        from retrorecomp.toolchain import tools_directory
+        compiler = tools_directory() / 'llvm-mingw' / 'bin' / 'clang.exe' if os.name == 'nt' else shutil.which('cc')
+        if not compiler or not Path(compiler).is_file():
+            self.skipTest('no C compiler of the converter here')
+        source = scummvm_build.deps_directory() / scummvm_build.LIBMAD_FOLDER
+        try:
+            pinned = (source / '.retrorecomp-sha256').read_text(encoding='utf-8').strip() == scummvm_build.LIBMAD_SHA256
+        except OSError:
+            pinned = False
+        if not pinned:
+            self.skipTest('the pinned libmad tarball is not unpacked in .deps')
+        before = {name: (source / name).read_bytes() for name in ('bit.c', 'frame.c', 'layer12.c', 'layer3.c')}
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            stream = tmp / 'frames.mp3'
+            stream.write_bytes(self._frames())
+            patched = scummvm_build.patched_libmad(source, tmp / 'patched')
+            self.assertNotEqual((patched / 'layer3.c').read_bytes(), before['layer3.c'])
+            original = self._decode(compiler, source, tmp / 'plain', stream)
+            fixed = self._decode(compiler, patched, tmp / 'fixed', stream)
+        self.assertEqual({name: (source / name).read_bytes() for name in before}, before)       # the tarball's files are untouched
+        self.assertEqual(fixed, original)
+        frames, nonzero = map(int, original.split('|')[1].split()[:2])
+        self.assertEqual(frames, 7)                                    # 4 Layer I, 1 Layer II, 2 Layer III; the last one is refused
+        self.assertGreater(nonzero, 1000)
+        self.assertIn('E0235', original)                               # MAD_ERROR_BADDATAPTR for the missing reservoir
+
+
+class ScreenEffectRow(unittest.TestCase):
+    """Patch 0006: the screen effect row of the Retro-Recomp page, the same list and the same code as Ctrl+F3 (checked headless with
+    a real runtime, 28 November 2026; here, the text of the patch)."""
+
+    def setUp(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0006-retrorecomp-screen-effect-row.patch').read_text(encoding='utf-8')
+        self.added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+
+    def test_the_row_and_ctrl_f3_use_one_list_and_one_way_to_apply(self):
+        self.assertIn('_lookPopUp->appendEntry(pick(kPictureEffects[i].name), i);', self.added)
+        self.assertEqual(self.added.count('applyEffect(look);'), 1)                      # the row, on OK
+        self.assertEqual(self.added.count('applyEffect(index);'), 1)                     # Ctrl+F3
+        self.assertIn('g_openPage->showEffect(index);', self.added)                      # an open page follows the key
+
+    def test_the_crt_style_is_greyed_without_a_crt_effect(self):
+        self.assertIn('kPictureEffects[look].crt != 0', self.added)
+        self.assertIn('_crtStylePopUp->setEnabled(crt);', self.added)
+
+    def test_the_new_label_exists_in_the_five_languages_and_the_stretch_modes_are_translated(self):
+        for label in ('Screen effect:', "Effet d'écran :", 'Bildeffekt:', 'Efecto visual:', 'Effetto video:'):
+            self.assertIn(f'"{label}"', self.added)
+        self.assertIn('_(modes->description)', self.added)
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""
@@ -1341,7 +1493,7 @@ class OptionsPage(unittest.TestCase):
         names = sorted(path.name for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'))
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
                                  '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
-                                 '0005-retrorecomp-game-profiles.patch'])
+                                 '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)

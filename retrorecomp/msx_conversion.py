@@ -22,7 +22,6 @@ import json
 import os
 from pathlib import Path
 import time
-
 from . import timings as stages
 
 BIOS_SIZE = 0x8000
@@ -82,7 +81,7 @@ def own_bios2(main, sub, generation: int = 1) -> tuple[bytes, str] | None:
 
 def _bios_files(work: Path, bios_image: bytes, msx2: bool, mapper_kib: int, plus: bool = False, disk: bool = False) -> list[str]:
     """The BIOS source written beside the work (main ROM, logo page when there is one, MSX2 sub-ROM; on the MSX2+ the disk ROM
-    of a disk game at 10000h and the MSX-MUSIC BIOS at 14000h) and the runners' options for it."""
+    of a disk game at 10000h; the MSX-MUSIC BIOS at 14000h on any board that has it) and the runners' options for it."""
     (work / 'bios_main.rom').write_bytes(bios_image[:0x8000])
     args = ['--main', str(work / 'bios_main.rom')]
     if len(bios_image) > 0x8000:
@@ -96,9 +95,9 @@ def _bios_files(work: Path, bios_image: bytes, msx2: bool, mapper_kib: int, plus
         args += ['--diskrom', str(work / 'bios_diskrom.rom')]
     if plus:
         args += ['--msx2plus']
-        if len(bios_image) >= 0x18000:              # MSX-MUSIC: its BIOS ends the BIOS source
-            (work / 'bios_fm.rom').write_bytes(bios_image[0x14000:0x18000])
-            args += ['--fmbios', str(work / 'bios_fm.rom')]
+    if len(bios_image) >= 0x18000:                  # MSX-MUSIC: its BIOS ends the BIOS source
+        (work / 'bios_fm.rom').write_bytes(bios_image[0x14000:0x18000])
+        args += ['--fmbios', str(work / 'bios_fm.rom')]
     return args
 
 
@@ -131,7 +130,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             msx_bios=None, frames=FRAMES, passes=3, scan_level=None,
             standard_override=None, profile=None, emit=print, model='msx1', msx2_bios=None, msx2_subrom=None,
             msx2_ram=256, msx2_diskrom=None, msx2_fmbios=None, msx2_kanji=None, **unused) -> Path:
-    from . import __version__, z80_chain_build, msx_build, msx_cbios, msx_knowledge
+    from . import __version__, z80_chain_build, msx_build, msx_cbios, msx_knowledge, msx_rom
     from .core import ROOT, executable_name
     from .library import entry_lock
     from .msx_rom import read_cartridge
@@ -199,9 +198,22 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     else:
         bios_image = msx_cbios.image(standard, emit, model=model if msx2 else 'msx1')
         bios_source = {'kind': 'c-bios', 'version': msx_cbios.VERSION, 'sha256': hashlib.sha256(bios_image).hexdigest()}
-    if plus:
-        # MSX-MUSIC, built into every MSX2+: its BIOS at 14000h of the BIOS source (8 KB banks 10 and 11), after the disk ROM's
-        # place (FFh for a cartridge game): the player's own FM BIOS when chosen, else C-BIOS's music ROM.
+    # MSX-MUSIC: built into every MSX2+; on the MSX and MSX2 for a cartridge that names it (msx_rom.names_fm), unless the reviewed
+    # table keeps it on the PSG without the player's own ROM.
+    music = plus
+    if not plus and msx_rom.names_fm(cart.data):
+        kept = msx_rom.FM_KEPT_ON_PSG.get(cart.sha256)
+        if kept and not msx2_fmbios:
+            emit(f'{machine_name}: this cartridge looks for MSX-MUSIC, but {kept}: it plays on the PSG. Your own MSX-MUSIC ROM '
+                 '(Options) gives it FM.')
+            bios_source['fm_kept_on_psg'] = kept
+        else:
+            music = True
+            which = 'your own MSX-MUSIC ROM' if msx2_fmbios else "C-BIOS's music ROM"
+            emit(f'{machine_name}: this cartridge looks for MSX-MUSIC: the game gets the YM2413, with {which}.')
+    if music:
+        # Its BIOS at 14000h of the BIOS source (8 KB banks 10 and 11), after the disk ROM's place (FFh where there is none): the
+        # player's own FM BIOS when chosen, else C-BIOS's music ROM.
         try:
             fm_bios = own_fmbios(msx2_fmbios) if msx2_fmbios else msx_cbios.music(emit)
         except (OSError, ValueError) as error:
@@ -225,7 +237,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     with entry_lock(work, timeout=1800):
         work.mkdir(parents=True, exist_ok=True)
         bios_args = _bios_files(work, bios_image, msx2, mapper_kib, plus, disk=disks is not None)
-        msx_build.set_music(work, plus)
+        msx_build.set_music(work, music)
         if kanji is not None:
             if not (work / 'kanji.rom').is_file() or (work / 'kanji.rom').read_bytes() != kanji:
                 (work / 'kanji.rom').write_bytes(kanji)
@@ -242,6 +254,14 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             except msx_build.MsxBuildError as error:
                 raise ConversionError(f'MSX: {error}') from None
             probe = {'chosen': found, 'static_guess': guess.mapper, 'runs': details, 'frames': msx_build.PROBE_FRAMES}
+            if found or guess.mapper:
+                # The choice played longer (msx_build.confirm_mapper): the probe's frames are little more than the BIOS's start-up.
+                kept, confirmed = msx_build.confirm_mapper(reference_probe, work / 'probe', cart.data, [*bios_args, *standard_args],
+                                                           found or guess.mapper, details, guess.mapper)
+                probe['confirmation'] = {'frames': msx_build.CONFIRM_FRAMES, 'runs': confirmed, 'kept': kept}
+                if kept != (found or guess.mapper):
+                    emit(f'{machine_name}: under {found or guess.mapper} the game does not run; under {kept} it does.')
+                    found = probe['chosen'] = kept
             if found is not None and found != guess.mapper:
                 emit(f'MSX: the probe runs say {found}, not {guess.mapper or "unknown"} (the static guess).')
                 from dataclasses import replace
@@ -249,8 +269,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 msx_knowledge.forget(work)                              # learned under the other mapper
             if guess.mapper is None:
                 raise ConversionError(f'{Path(path).name}: its mapper could not be recognised ({guess.reason}; no probe run '
-                                      'under a mapper was credible). The MSX profile reads plain, Konami, Konami SCC, ASCII 8 '
-                                      'and ASCII 16 cartridges.')
+                                      'under a mapper was credible). The MSX profile reads plain, Konami, Konami SCC, ASCII 8, '
+                                      'ASCII 16 and R-Type cartridges.')
         cartridge = msx_build.padded(cart.data, guess.mapper)
         level = resolve_scan_level(scan_level)
         frames, passes = int(frames or FRAMES), int(passes or 3)
@@ -285,7 +305,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 played = replay_routes([('baseline', None), *((f'start-{msx_routes.variant_name(v)}', v) for v in variants)],
                                        lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
                                                                   msx_routes.script(msx_routes.events(play_frames, seed, row[1]))),
-                                       workers=4)
+                                       workers=z80_chain_build.run_workers(len(variants) + 1))
             except msx_build.MsxBuildError as error:
                 raise ConversionError(f'MSX: {error}') from None
 
@@ -313,7 +333,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     played = replay_routes([('baseline', None), *((f'start-{msx_routes.variant_name(v)}', v) for v in variants)],
                                            lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
                                                                       msx_routes.script(msx_routes.events(play_frames, seed, row[1]))),
-                                           workers=4)
+                                           workers=z80_chain_build.run_workers(len(variants) + 1))
                 except msx_build.MsxBuildError as error:
                     raise ConversionError(f'MSX: {error}') from None
                 baseline = pictures(played[0][1])
@@ -350,7 +370,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         try:
             check, pass_counts = msx_build.learn(work, cartridge, bios_image,
                                                  [[*machine_args, *options(*route)] for route in routes], emit,
-                                                 passes=passes, workers=2)
+                                                 passes=passes, workers=z80_chain_build.run_workers(len(routes)))
         except msx_build.MsxBuildError as error:
             raise ConversionError(f'MSX: {error}') from None
         timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
@@ -368,7 +388,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     differing['frame_rows'] = ('native', 'reference')
                 return native, reference, rows_reference, differing
             try:
-                compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+                compared = dict(zip((route[0] for route in routes),
+                                    replay_routes(routes, compare, workers=z80_chain_build.run_workers(len(routes)))))
             except msx_build.MsxBuildError as error:
                 raise ConversionError(f'MSX: {error}') from None
         timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
@@ -377,6 +398,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 raise ConversionError(f'MSX: on the {name} route the native run differs from the reference '
                                       f'({", ".join(sorted(differing))}); nothing was built.')
         liveness = {name: liveness_summary(msx_build.frame_rows(rows)) for name, (_, _, rows, _) in compared.items()}
+        if guess.mapper != 'plain' and disks is None:
+            # A wrong mapper gives the same broken run to the native bodies and to the reference: their equality says nothing of it.
+            check_game_runs({name: (reference, list(msx_build.frame_rows(rows))) for name, (_, reference, rows, _) in compared.items()},
+                            f'{machine_name}: {title}', guess.mapper, cbios=own is None)
         for name, record in liveness.items():
             if name != 'attract':
                 require_moving_picture(record, lambda name=name: ConversionError(
@@ -386,7 +411,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover,
                         'online_cover': online_cover, 'boxart_dir': boxart_dir}
         prepared = prepare_game(work, cart, cartridge, title, guess, standard, bios_image, emit, model=model, disks=disks,
-                                mapper_kib=mapper_kib, presentation=presentation, cbios=own is None, kanji=kanji)
+                                mapper_kib=mapper_kib, presentation=presentation,
+                                cbios=own is None or (music and not msx2_fmbios), music=music, kanji=kanji)
         try:
             executable = msx_build.build(work, ('game',), emit)['game']
         except Exception as error:  # noqa: BLE001 - the build's own log names the cause
@@ -409,7 +435,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                         and same_trace(folder / f'{name}-packed.csv', compared[name][2]))
 
             try:
-                replay_packed(delivered, routes, replay, same=same, workers=3, mismatch=lambda route: ConversionError(
+                replay_packed(delivered, routes, replay, same=same, workers=z80_chain_build.run_workers(len(routes)),
+                              mismatch=lambda route: ConversionError(
                     f'MSX: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was published.'))
             except msx_build.MsxBuildError as error:
                 raise ConversionError(f'MSX: {error}') from None
@@ -478,7 +505,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                            'lines_per_frame': (native.get('v9938') or {}).get('lines_per_frame'),
                            'lines': (native.get('v9938') or {}).get('lines')} if msx2 else {})},
         'final_checks': final_checks, 'scan_level': level, 'route_start': start_record,
-        'hardware_devices': hardware_devices(guess, msx2, plus, len(disks.disks) if disks is not None else 0),
+        'hardware_devices': hardware_devices(guess, msx2, plus, len(disks.disks) if disks is not None else 0, music=music),
         'route_warnings': route_warnings(final_checks),
         **({'disk_writes': disk_writes} if disks is not None else {}),
         'ordinary_saves': ({'supported': True, 'reason': None,
@@ -504,7 +531,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                         'display_aspect': '4:3'},
         'audio_cpu': None,
         'audio_model': {'kind': 'AY-3-8910, key click and Konami SCC (our own C)'
-                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.5.9' if plus else '')
+                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.6.4' if music else '')
                                 + '; mixing levels stated, not validated',
                         'rate': 44100, 'channels': 1},
         'counter_unit': 'cycles', 'physical_latency_measured': False, 'latency_ms': None,
@@ -568,7 +595,26 @@ def _disk_game(disks):
                      guess=Guess('plain', base=0x4000, mirrored=False, reason='no cartridge: a disk game'))
 
 
-def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0) -> list:
+# The end of that refusal under C-BIOS (interface string `msx_own_bios_hint`, translated at display time).
+OWN_BIOS_HINT = 'C-BIOS starts cartridges only: your own MSX BIOS may start it. Choose it in Options, or use “Find firmware in a folder…”.'
+
+
+def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> None:
+    """Refuse a mapper cartridge whose routes show no working game: {route: (reference report, frame rows)}, the rows being the native
+    run's too (compared). Either a route read empty memory far more than a program does, or no route got past the BIOS's start-up
+    (msx_build.started)."""
+    from . import msx_build
+    for name, (report, _rows) in runs.items():
+        if report['unmapped_reads'] > msx_build.LOST_UNMAPPED:
+            raise ConversionError(f'{what}: on the {name} route the program runs into empty memory ({report["unmapped_reads"]} reads) '
+                                  f'under the {mapper} mapper: it would not play. Nothing was built.')
+    if not any(msx_build.started(rows) for _report, rows in runs.values()):
+        raise ConversionError(f'{what}: no route gets past the BIOS\'s start-up (silent, on a picture of the start-up) under the {mapper} '
+                              'mapper: it would not play. Nothing was built.'
+                              + (f' {OWN_BIOS_HINT}' if cbios else ''))
+
+
+def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, music: bool | None = None) -> list:
     """The `hardware_devices` of the common report (gate G2): the cartridge mapper, the video chip and the sound units. None of them
     is a CPU with a program, so none has an interpreter counter; each is a C model of the runtime whose fidelity is not validated.
     A disk game (`disks` images) has no cartridge: its slot device is the disk interface, the player's disk ROM with the
@@ -585,7 +631,7 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0) -> l
                               'interpreter': 'none: the controller is C code in the runtime; the disk ROM is Z80 code of the '
                                              'program, translated like the rest',
                               **common}}
-        return [mapper, *hardware_devices(guess, msx2, plus)[1:]]
+        return [mapper, *hardware_devices(guess, msx2, plus, music=music)[1:]]
     mapper = {'id': guess.mapper, 'kind': 'cartridge_mapper', 'mode': 'c_model',
               'details': {'cartridge_base': f'{guess.base:04X}', 'mirrored': guess.mirrored, 'reason': guess.reason,
                           'sram_modelled': getattr(guess, 'sram', None) is not None,
@@ -600,10 +646,13 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0) -> l
            'details': {'with': 'the key click', 'mixing_levels': 'stated, not validated',
                        'interpreter': 'none: the sound chip is C code in the runtime', **common}}
     units = [mapper, video, psg]
-    if plus:
+    if plus if music is None else music:
+        slot = '3-1' if msx2 else '2'
+        what = ('MSX-MUSIC, built into the MSX2+ (I/O ports 7Ch-7Dh, its BIOS in slot 3-1)' if plus else
+                f'MSX-MUSIC, for a cartridge that looks for it (I/O ports 7Ch-7Dh, its BIOS in slot {slot})')
         units.append({'id': 'ym2413', 'kind': 'audio_unit', 'mode': 'c_model',
-                      'details': {'what': 'MSX-MUSIC, built into the MSX2+ (I/O ports 7Ch-7Dh, its BIOS in slot 3-1)',
-                                  'core': 'emu2413 v1.5.9 (MIT), one sample every 72 cycles (49,716 Hz)',
+                      'details': {'what': what,
+                                  'core': 'emu2413 v1.6.4 (MIT), one sample every 72 cycles (49,716 Hz)',
                                   'mixing_levels': 'the FM against the PSG set to openMSX 22.0\'s balance on an authored cartridge (one voice, one '
                                                     'tone); not validated on games',
                                   'interpreter': 'none: the sound chip is C code in the runtime', **common}})
@@ -620,7 +669,7 @@ def route_warnings(final_checks: list) -> list:
     return words(final_checks)
 
 
-STATE_LAYOUT = 'msx-state-6'     # raised whenever msx_state.c or msx_state_file.inc writes another body (2: R#18 per line; 3: SRAM; 4: port F4h; 5: the disk interface; 6: MSX-MUSIC)
+STATE_LAYOUT = 'msx-state-7'     # raised whenever msx_state.c or msx_state_file.inc writes another body (2: R#18 per line; 3: SRAM; 4: port F4h; 5: the disk interface; 6: MSX-MUSIC; 7: emu2413 1.6.4's chip image)
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
 
 
@@ -768,7 +817,7 @@ def state_binding(bios: bytes, guess, standard: str, model: str, mapper_kib: int
 
 def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard: str, bios: bytes, emit=print, *,
                  model: str = 'msx1', mapper_kib: int = 0, presentation: dict | None = None, cbios: bool = True,
-                 disks=None, kanji: bytes | None = None) -> dict:
+                 disks=None, kanji: bytes | None = None, music: bool = False) -> dict:
     """The game's resources beside the project: the cartridge as the checked runs saw it (103, padded to whole banks), the BIOS
     (104), the notices (203), the identity (205), the Windows metadata and icon, and msx_game.h. `presentation` (the
     player's cover options: rom_path, cover, use_cover, online_cover, boxart_dir) gives the icon its cover, found as on the
@@ -780,9 +829,10 @@ def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard
     _write_bytes(work / 'cartridge.rom', cartridge)
     _write_bytes(work / 'slot0.rom', bios)
     from .notices import notice_text
-    # The notices of the components compiled into this game (the profile's list); C-BIOS's only when the game boots it.
-    _write_bytes(work / 'notices.txt', notice_text(_system(model)['id'], optional=('licenses/cbios.md',) if cbios else ())
-                 .encode('utf-8'))
+    # The notices of the components compiled into this game (the profile's list); C-BIOS's only when the game boots it or carries
+    # its music ROM; emu2413's on an MSX or MSX2 game that has MSX-MUSIC (the MSX2+ lists it for every game).
+    optional = (*(('licenses/cbios.md',) if cbios else ()), *(('licenses/emu2413.md',) if music and model != 'msx2plus' else ()))
+    _write_bytes(work / 'notices.txt', notice_text(_system(model)['id'], optional=optional).encode('utf-8'))
     _write_bytes(work / 'runtime_feedback_config.h',
                  f'#define RR_FEEDBACK_SYSTEM "{_system(model)['id']}"\n#define RR_FEEDBACK_IDENTITY "{cart.sha256}"\n'.encode('ascii'))
     _write_bytes(work / 'export-identity.bin', b'[Retro-Recomp]\0' + cart.sha256.encode('ascii') + b'\0')
@@ -813,7 +863,7 @@ def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard
         resources[107] = work / 'kanji.rom'
     embed_resources(work, resources)
     mappers = {'plain': 'MSX_MAPPER_PLAIN', 'konami': 'MSX_MAPPER_KONAMI', 'konami-scc': 'MSX_MAPPER_KONAMI_SCC',
-               'ascii8': 'MSX_MAPPER_ASCII8', 'ascii16': 'MSX_MAPPER_ASCII16'}
+               'ascii8': 'MSX_MAPPER_ASCII8', 'ascii16': 'MSX_MAPPER_ASCII16', 'rtype': 'MSX_MAPPER_RTYPE'}
     (work / 'msx_game.h').write_text('#pragma once\n'
         f'#define RR_MSX_TITLE {_c_string(title)}\n#define RR_MSX_IDENTITY "{cart.sha256}"\n'
         f'#define RR_MSX_MAPPER {mappers[guess.mapper]}\n'

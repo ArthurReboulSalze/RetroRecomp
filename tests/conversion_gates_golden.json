@@ -1448,11 +1448,9 @@
     {
      "args": [
       "git",
-      "fetch",
-      "--depth",
-      "1",
-      "origin",
-      "00c60bc855a7998f92e5614585d52bca8fffcaf2"
+      "cat-file",
+      "-e",
+      "00c60bc855a7998f92e5614585d52bca8fffcaf2^{commit}"
      ],
      "cwd": "<T>/md-moved/.deps/segagenesisrecomp",
      "other": [],
@@ -1464,6 +1462,16 @@
       "checkout",
       "--detach",
       "00c60bc855a7998f92e5614585d52bca8fffcaf2"
+     ],
+     "cwd": "<T>/md-moved/.deps/segagenesisrecomp",
+     "other": [],
+     "timeout": 600
+    },
+    {
+     "args": [
+      "git",
+      "rev-parse",
+      "HEAD"
      ],
      "cwd": "<T>/md-moved/.deps/segagenesisrecomp",
      "other": [],
@@ -1574,11 +1582,9 @@
     {
      "args": [
       "git",
-      "fetch",
-      "--depth",
-      "1",
-      "origin",
-      "00c60bc855a7998f92e5614585d52bca8fffcaf2"
+      "cat-file",
+      "-e",
+      "00c60bc855a7998f92e5614585d52bca8fffcaf2^{commit}"
      ],
      "cwd": "<T>/md-moved_and_stuck/.deps/segagenesisrecomp",
      "other": [],
@@ -1593,66 +1599,22 @@
      ],
      "cwd": "<T>/md-moved_and_stuck/.deps/segagenesisrecomp",
      "other": [],
-     "timeout": "default"
-    },
-    {
-     "args": [
-      "git",
-      "submodule",
-      "update",
-      "--init",
-      "--depth",
-      "1",
-      "external/m68k-recomp-core",
-      "external/rbengine",
-      "external/z80-recomp-core"
-     ],
-     "cwd": "<T>/md-moved_and_stuck/.deps/segagenesisrecomp",
-     "other": [],
      "timeout": 600
     },
     {
      "args": [
-      "cmake",
-      "-S",
-      "<T>/md-moved_and_stuck/.deps/segagenesisrecomp/recompiler",
-      "-B",
-      "<T>/md-moved_and_stuck/.build/megadrive-compiler",
-      "-G",
-      "Ninja",
-      "-DTARGET=1"
+      "git",
+      "rev-parse",
+      "HEAD"
      ],
-     "cwd": null,
-     "other": [
-      "log"
-     ],
-     "timeout": "default"
-    },
-    {
-     "args": [
-      "cmake",
-      "--build",
-      "<T>/md-moved_and_stuck/.build/megadrive-compiler",
-      "--config",
-      "Release",
-      "--parallel",
-      "4"
-     ],
-     "cwd": null,
-     "other": [
-      "log"
-     ],
+     "cwd": "<T>/md-moved_and_stuck/.deps/segagenesisrecomp",
+     "other": [],
      "timeout": "default"
     }
    ],
    "outcome": {
-    "returned": [
-     "<T>/md-moved_and_stuck/.deps/segagenesisrecomp",
-     "<T>/md-moved_and_stuck/.build/megadrive-compiler/GenesisRecomp.exe",
-     "<T>/md-moved_and_stuck/sdl",
-     "cmake",
-     "Ninja"
-    ]
+    "message": "mstan/segagenesisrecomp: unexpected revision bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, expected 00c60bc855a7998f92e5614585d52bca8fffcaf2.",
+    "raised": "ConversionError"
    }
   },
   "snes-at_revision": {
@@ -1905,11 +1867,9 @@
     {
      "args": [
       "git",
-      "fetch",
-      "--depth",
-      "1",
-      "origin",
-      "fb8cf15d9296c59e7653e495ef38c9136546e9c1"
+      "cat-file",
+      "-e",
+      "fb8cf15d9296c59e7653e495ef38c9136546e9c1^{commit}"
      ],
      "cwd": "<T>/snes-moved/.deps/snesrecomp",
      "other": [],
@@ -1921,6 +1881,16 @@
       "checkout",
       "--detach",
       "fb8cf15d9296c59e7653e495ef38c9136546e9c1"
+     ],
+     "cwd": "<T>/snes-moved/.deps/snesrecomp",
+     "other": [],
+     "timeout": 600
+    },
+    {
+     "args": [
+      "git",
+      "rev-parse",
+      "HEAD"
      ],
      "cwd": "<T>/snes-moved/.deps/snesrecomp",
      "other": [],
@@ -1982,11 +1952,9 @@
     {
      "args": [
       "git",
-      "fetch",
-      "--depth",
-      "1",
-      "origin",
-      "fb8cf15d9296c59e7653e495ef38c9136546e9c1"
+      "cat-file",
+      "-e",
+      "fb8cf15d9296c59e7653e495ef38c9136546e9c1^{commit}"
      ],
      "cwd": "<T>/snes-moved_and_stuck/.deps/snesrecomp",
      "other": [],
@@ -2001,17 +1969,22 @@
      ],
      "cwd": "<T>/snes-moved_and_stuck/.deps/snesrecomp",
      "other": [],
+     "timeout": 600
+    },
+    {
+     "args": [
+      "git",
+      "rev-parse",
+      "HEAD"
+     ],
+     "cwd": "<T>/snes-moved_and_stuck/.deps/snesrecomp",
+     "other": [],
      "timeout": "default"
     }
    ],
    "outcome": {
-    "returned": [
-     "<T>/snes-moved_and_stuck/.deps/snesrecomp",
-     "None",
-     "<T>/snes-moved_and_stuck/sdl",
-     "cmake",
-     "Ninja"
-    ]
+    "message": "RetroPortingToolKit/snesrecomp: unexpected revision bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, expected fb8cf15d9296c59e7653e495ef38c9136546e9c1.",
+    "raised": "ConversionError"
    }
   }
  },
@@ -8432,8 +8405,9 @@
       "git",
       "-C",
       "<T>/at_revision/.deps/geolith",
-      "rev-parse",
-      "HEAD"
+      "status",
+      "--porcelain",
+      "--untracked-files=no"
      ],
      "cwd": null,
      "other": [],
@@ -8444,9 +8418,8 @@
       "git",
       "-C",
       "<T>/at_revision/.deps/geolith",
-      "status",
-      "--porcelain",
-      "--untracked-files=no"
+      "rev-parse",
+      "HEAD"
      ],
      "cwd": null,
      "other": [],
@@ -8489,6 +8462,57 @@
       "git",
       "-C",
       "<T>/checkout_does_not_land/.deps/geolith",
+      "status",
+      "--porcelain",
+      "--untracked-files=no"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/checkout_does_not_land/.deps/geolith",
+      "rev-parse",
+      "HEAD"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/checkout_does_not_land/.deps/geolith",
+      "cat-file",
+      "-e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^{commit}"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/checkout_does_not_land/.deps/geolith",
+      "checkout",
+      "--detach",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/checkout_does_not_land/.deps/geolith",
       "rev-parse",
       "HEAD"
      ],
@@ -8498,24 +8522,12 @@
     }
    ],
    "outcome": {
-    "message": "geolith revision differs from the qualified integration pin.",
-    "raised": "ValueError"
+    "message": "geolith: unexpected revision cloned, expected aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+    "raised": "ConversionError"
    }
   },
   "dirty": {
    "commands": [
-    {
-     "args": [
-      "git",
-      "-C",
-      "<T>/dirty/.deps/geolith",
-      "rev-parse",
-      "HEAD"
-     ],
-     "cwd": null,
-     "other": [],
-     "timeout": "default"
-    },
     {
      "args": [
       "git",
@@ -8567,8 +8579,9 @@
       "git",
       "-C",
       "<T>/fresh/.deps/geolith",
-      "rev-parse",
-      "HEAD"
+      "status",
+      "--porcelain",
+      "--untracked-files=no"
      ],
      "cwd": null,
      "other": [],
@@ -8579,9 +8592,8 @@
       "git",
       "-C",
       "<T>/fresh/.deps/geolith",
-      "status",
-      "--porcelain",
-      "--untracked-files=no"
+      "rev-parse",
+      "HEAD"
      ],
      "cwd": null,
      "other": [],
@@ -8624,8 +8636,9 @@
       "git",
       "-C",
       "<T>/fresh_from_research/.deps/geolith",
-      "rev-parse",
-      "HEAD"
+      "status",
+      "--porcelain",
+      "--untracked-files=no"
      ],
      "cwd": null,
      "other": [],
@@ -8636,9 +8649,8 @@
       "git",
       "-C",
       "<T>/fresh_from_research/.deps/geolith",
-      "status",
-      "--porcelain",
-      "--untracked-files=no"
+      "rev-parse",
+      "HEAD"
      ],
      "cwd": null,
      "other": [],
@@ -8656,6 +8668,57 @@
       "git",
       "-C",
       "<T>/moved/.deps/geolith",
+      "status",
+      "--porcelain",
+      "--untracked-files=no"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved/.deps/geolith",
+      "rev-parse",
+      "HEAD"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved/.deps/geolith",
+      "cat-file",
+      "-e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^{commit}"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved/.deps/geolith",
+      "checkout",
+      "--detach",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved/.deps/geolith",
       "rev-parse",
       "HEAD"
      ],
@@ -8665,8 +8728,7 @@
     }
    ],
    "outcome": {
-    "message": "geolith revision differs from the qualified integration pin.",
-    "raised": "ValueError"
+    "returned": "<T>/moved/.deps/geolith"
    }
   },
   "moved_and_dirty": {
@@ -8676,8 +8738,9 @@
       "git",
       "-C",
       "<T>/moved_and_dirty/.deps/geolith",
-      "rev-parse",
-      "HEAD"
+      "status",
+      "--porcelain",
+      "--untracked-files=no"
      ],
      "cwd": null,
      "other": [],
@@ -8685,12 +8748,63 @@
     }
    ],
    "outcome": {
-    "message": "geolith revision differs from the qualified integration pin.",
+    "message": "geolith sources changed; use an isolated adapter copy.",
     "raised": "ValueError"
    }
   },
   "moved_and_stuck": {
    "commands": [
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved_and_stuck/.deps/geolith",
+      "status",
+      "--porcelain",
+      "--untracked-files=no"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved_and_stuck/.deps/geolith",
+      "rev-parse",
+      "HEAD"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved_and_stuck/.deps/geolith",
+      "cat-file",
+      "-e",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa^{commit}"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
+    {
+     "args": [
+      "git",
+      "-C",
+      "<T>/moved_and_stuck/.deps/geolith",
+      "checkout",
+      "--detach",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "cwd": null,
+     "other": [],
+     "timeout": "default"
+    },
     {
      "args": [
       "git",
@@ -8705,8 +8819,8 @@
     }
    ],
    "outcome": {
-    "message": "geolith revision differs from the qualified integration pin.",
-    "raised": "ValueError"
+    "message": "geolith: unexpected revision bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, expected aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+    "raised": "ConversionError"
    }
   }
  },

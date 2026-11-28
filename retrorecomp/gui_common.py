@@ -164,5 +164,55 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.
                          'multiplayer_auto_ready',
-                         # Rounded corners of the window (Options), read by the window at start only.
+                         # Rounded corners of the window (Options), applied live by the window, never read by a converter.
                          'rounded_corners')
+
+
+MONO_FAMILIES = ('RetroRecomp Mono', 'Consolas', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Cascadia Mono', 'Menlo',
+                 'Monaco', 'Courier New', 'Courier')
+_mono_cache: dict = {}
+
+
+def mono_family(root) -> str:
+    """A true fixed-width family for the log, on Windows and Linux. Tk draws a missing family (Consolas on Linux) with
+    a proportional face, so the candidates are checked for being installed and for -fixed metrics, then Tk's own
+    TkFixedFont, then the first family Tk reports as fixed. The answer is kept per window."""
+    key = str(root)
+    if key in _mono_cache:
+        return _mono_cache[key]
+    import tkinter.font as tkfont
+    try:
+        from .ui_fonts import load_fonts
+        load_fonts()      # the bundled Go Mono subset first (no-op once the window has loaded it): the same log face everywhere
+    except Exception:
+        pass
+    found = None
+    try:
+        installed = {name.lower(): name for name in tkfont.families(root)}
+
+        def fixed(family):
+            font = tkfont.Font(root=root, family=family, size=9)
+            try:
+                return bool(font.metrics('fixed')) and font.measure('i') == font.measure('W') > 0
+            finally:
+                del font
+        for family in MONO_FAMILIES:
+            if family.lower() in installed and fixed(installed[family.lower()]):
+                found = installed[family.lower()]
+                break
+        if found is None:
+            actual = tkfont.nametofont('TkFixedFont', root=root).actual('family')
+            if actual and fixed(actual):
+                found = actual
+        if found is None:
+            found = next((name for name in sorted(installed.values()) if not name.startswith('@') and fixed(name)),
+                         None)
+    except Exception:
+        found = None
+    if found is None:
+        try:
+            found = tkfont.nametofont('TkFixedFont', root=root).actual('family')
+        except Exception:
+            found = None
+    _mono_cache[key] = found or 'Courier'
+    return _mono_cache[key]

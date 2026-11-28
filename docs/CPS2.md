@@ -14,7 +14,7 @@ and decryption, BSD-3-Clause; the keys are files of your own romset, never suppl
 | | |
 |---|---|
 | Status | Supported (supported since 1.7.0, once the owner's decision is recorded in [QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)): the panel of 17 sets converts at the extended level on Windows and on Debian with the same hashes; the evidence is below, and what is not measured is named in the limits |
-| Scope of the first release | The standard A-board with the player's own key: 258 sets of MAME's CPS-2 driver (Capcom and licensed games); 236 of them are complete in the owner's FBNeo romsets by file names. Out: bootlegs (47), dead boards (2), network adapter (7), spinner and paddle games (10, later), `gigaman2` |
+| Scope of the first release | The standard A-board with the player's own key: 258 sets of MAME's CPS-2 driver (Capcom and licensed games); 236 of them are complete in the owner's FBNeo romsets by file names. Out: bootlegs (47), dead boards (2), network adapter (7), `gigaman2`. The [spinner and paddle games and the single board](#spinner-and-paddle-games) (10 sets) joined after 1.10.0: 268 sets |
 | Keys | A set's 20-byte decryption key is a file of the player's own romset (`ssf2.key`). The converter reads it from the archive; it never supplies, embeds or downloads one, and refuses a romset that has none |
 | Sound | The QSound chip, with the player's own `dl-1425.bin` (the same option as the CPS-1.5); the DSP16 is not executed: a high-level model, as MAME's by default |
 | Size | Graphics ROMs of 12 to 32 MiB and QSound samples of 4 to 8 MiB: an export is expected at 20 to 45 MiB |
@@ -87,6 +87,37 @@ was never started), by playing four credited players from the title screen:
 | `batcir` | 2 | the test menu, not read further |
 | `avsp` | not read (the set converts since 1.7.0: FBNeo's four 2 MiB graphics files are read as the catalogue's 1 MiB ROMs) | `Chute type` of the test menu to read |
 
+## Spinner and paddle games
+
+Ten sets joined after 1.10.0: Eco Fighters (`ecofghtr`, `ecofghtru`, `ecofghtru1`, `uecology`, `ecofghtra`, `ecofghtrh`, spinners), Puzz
+Loop 2 (`pzloop2`, `pzloop2j`, `pzloop2jr1`, paddles) and the single-board Marvel Vs. Capcom `mvscjsing` (no volume slider). The model
+is MAME's (`cps2.cpp`, `joy_or_paddle_r` and `joy_or_paddle_ecofghtr_r`): the game chooses through the output port whether the first input
+word holds the joysticks or the two counters (12 bits for a spinner, 8 for a paddle).
+
+* **Mouse** (player 1): captured while the game plays, it turns the spinner or the paddle, and its left button is button 1; a middle click
+  releases it, a click takes it back.
+* **Pad or keyboard** (players 1 and 2): buttons 2 and 3 turn Eco Fighters' spinner, Left and Right Puzz Loop 2's paddle, 20 and 15
+  counts a frame (MAME's key speeds).
+* **Eco Fighters' F2 DIP page** has a setting **Spinners**: *Fitted (mouse or pad)* by default as in MAME, or *None (joystick)*, the cabinet
+  without them.
+* **Puzz Loop 2** chooses the paddle in its own test menu (the service switch, below).
+* **Multiplayer** (one controller per player): the pad's turn travels with the pad words, and each PC's mouse movement travels with
+  that player's input (session ABI 10), so every PC turns both controls alike. Measured on 28 November 2026 on `ecofghtr`: two seats,
+  3,000 frames, 40 ms each way, rollback of up to 8 frames, scripted pads and pointer movements: both seats stay identical, with and
+  without the movements, and the state digests of the two runs differ. The movements were scripted in the netplay worker: a real
+  mouse was not tried, alone or in a match.
+
+**Measured on 28 November 2026** (Windows, Standard level, an empty library; no MAME comparison):
+
+* `ecofghtr` and `pzloop2` convert: 0 interpreted 68000 and Z80 instructions on both routes, each equal to the fresh reference, the
+  compressed copy replayed, a quick state continued in a fresh process. `ecofghtr`'s rollback check (`--snapshot-check`) passes 61 of 61.
+* Eco Fighters, input test: with the spinners fitted the game shows *Shot* and *Rolling*, and the rolling bit follows the way the counter
+  turned; without them, *Shot 1* to *Shot 3*. In play, the arm turns both ways while button 3 or 2 is held and stops when it is released.
+* Puzz Loop 2: *Configuration*, *System*, *Operation* holds *8 way lever*, *2 way lever* and *Paddle*; with *Paddle* saved, three equal
+  presses of Right turn the launcher by three equal steps that stay, and a Left press as long as the three brings it back.
+* The turns of these checks came from the pad. The mouse path (capture, motion, button) was compiled, not tried with a mouse. The other
+  eight sets were not converted.
+
 ## Known limits
 
 * The first eight sets' pictures and sound were compared with MAME on a development build driven with MAME's own route; the delivered files of the final pass were compared for the nine others only.
@@ -100,7 +131,8 @@ was never started), by playing four credited players from the title screen:
 * Hardware fidelity: the speed (0.7375), MAME's one-frame lag of the sprites and its defects (for example the 32x32 tiles of
   Marvel vs. Capcom at super-move flashes) are in the reference; a picture equal to MAME's can still differ from the board's.
 * The DSP16 of the QSound chip is not run; the sound is MAME's high-level model.
-* Spinner and paddle games (`ecofghtr`, `pzloop2`, ten sets) are not in the first scope; nor the network adapter or the dead boards.
+* The network adapter and the dead boards stay out of scope. The spinner and paddle games have not been compared with MAME with their
+  control turning, nor played by the owner; one mouse turns one player's control.
 * The decryption watchdog (the battery that keeps the key) is not modelled, as in MAME.
 * Physical latency is not measured.
 

@@ -1,0 +1,48 @@
+"""The light gun of each PlayStation port, for the games that read one (Retro-Recomp's own data, MIT).
+
+Beetle PSX has the GunCon (Namco's G-Con 45) and the Justifier (Konami's), but no list of the games that read them, and a gun
+cannot be detected from a disc: a game asks the port what is plugged in. So the guns are a reviewed table, keyed by the disc's serial
+(SYSTEM.CNF's boot file, the same for every dump of one edition), never by a condition in code. A row says what each port holds; a
+game not in it gets the DualShock on both ports, as before.
+
+`evidence` says where a row comes from: `tested` (a conversion of that disc, scripted shots aimed at two targets reached the
+game as two different choices: docs/PLAYSTATION.md), or `listed` (the device the game's packaging names, not tested here). Only the
+US editions are listed so far: a European or Japanese edition has its own serial and is added when it is known. A wrong row only means the port holds the wrong
+device; the player then sees the game ask for its controller.
+"""
+from __future__ import annotations
+
+PAD, GUNCON, JUSTIFIER = 0, 1, 2          # psx_session.h: RR_PSX_PAD, RR_PSX_GUNCON, RR_PSX_JUSTIFIER
+NAMES = {PAD: 'DualShock', GUNCON: 'GunCon', JUSTIFIER: 'Justifier'}
+
+# serial: (port 1, port 2, evidence, title)
+GUNS: dict[str, tuple[int, int, str, str]] = {
+    # Tested on 28 November 2026 (the player's own disc): a shot aimed at the menu's Mission 1 panel starts Mission 1, one aimed at
+    # its Mission 2 panel starts Mission 2. With the GunCon the same aim never selected Mission 2: the game reads the Justifier.
+    'SLUS-00503': (JUSTIFIER, PAD, 'tested', 'Maximum Force (USA)'),
+    # Listed: serials from Beetle's Redump table (database/psx_games.inc), devices from the games' own packaging. Two guns where the
+    # game takes a second GunCon on port 2; a second Justifier plugs into the first one (not modelled), so those stay one gun.
+    'SLUS-00405': (GUNCON, PAD, 'listed', 'Time Crisis (USA)'),
+    'SLUS-01336': (GUNCON, PAD, 'listed', 'Time Crisis - Project Titan (USA)'),
+    'SLUS-00481': (GUNCON, GUNCON, 'listed', 'Point Blank (USA)'),
+    'SLUS-00796': (GUNCON, GUNCON, 'listed', 'Point Blank 2 (USA)'),
+    'SLUS-01354': (GUNCON, GUNCON, 'listed', 'Point Blank 3 (USA)'),
+    'SLUS-00654': (GUNCON, PAD, 'listed', 'Elemental Gearbolt (USA)'),
+    'SLUS-00293': (JUSTIFIER, PAD, 'listed', 'Lethal Enforcers I & II (USA)'),
+    'SLUS-00335': (JUSTIFIER, PAD, 'listed', 'Crypt Killer (USA)'),
+    'SLUS-00119': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (USA)'),
+}
+
+
+def devices(serial: str | None) -> tuple[int, int]:
+    """The device of each port for a disc of this serial (the DualShock when the disc is not in the table)."""
+    row = GUNS.get((serial or '').upper())
+    return (row[0], row[1]) if row else (PAD, PAD)
+
+
+def describe(serial: str | None) -> dict | None:
+    """The report's line for a gun game, None for the others."""
+    row = GUNS.get((serial or '').upper())
+    if not row:
+        return None
+    return {'port1': NAMES[row[0]], 'port2': NAMES[row[1]], 'evidence': row[2], 'source': 'retrorecomp/psx_guns.py'}

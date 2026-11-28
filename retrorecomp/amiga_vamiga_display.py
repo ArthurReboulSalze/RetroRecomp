@@ -30,14 +30,6 @@ DISPLAY_FUNCTIONS = {
 }
 
 REPLACEMENTS = [
-    # Upstream gap (vAmiga f51a6bf, Denise.cpp): in dual-playfield mode a playfield whose priority in BPLCON2 is above 4 is drawn
-    # transparent. That is what OCS and ECS Denise do; AGA's Lisa draws it (upstream already limits the single-playfield form of
-    # this to OCS and ECS). An AGA game that writes 7 to both priorities showed colour 0 everywhere: a black screen with sound.
-    ('Components/Denise/Denise.cpp',
-     '    u8 mask1 = state.zpf1 ? 0xFF : 0x00;\n    u8 mask2 = state.zpf2 ? 0xFF : 0x00;\n',
-     '    // Retro-Recomp modification (MPL-2.0, like this file): OCS and ECS only. On AGA a priority above 4 leaves the playfield\'s\n'
-     '    // pixels as they are; its place among the sprites (zpf1, zpf2: behind all of them) is unchanged.\n'
-     '    u8 mask1 = state.zpf1 || isAGA() ? 0xFF : 0x00;\n    u8 mask2 = state.zpf2 || isAGA() ? 0xFF : 0x00;\n'),
     # The four AGA speed shortcuts (1.7.7, owner's decision of 16 November 2026, « c'est quelque chose qui est important »): the display
     # shortcuts of the Amiga 500 (stages 1 to 7), switched off under AGA until they were checked there, open to it. One pass for both
     # parities of a line (on AGA both are prepared first), the bitplane slots of a line in a batch (on AGA the range is taken for the

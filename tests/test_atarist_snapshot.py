@@ -67,6 +67,18 @@ class ProgramsTests(unittest.TestCase):
                 self.assertTrue(image)
                 self.assertEqual(disk is not None, name == 'floppy')
 
+    def test_the_mouse_programs_move_at_every_frame_they_save_and_run(self):
+        """What a rollback must not lose: each of the two names what its saves must hold, and the vertical movement is odd (a remainder in medium resolution)."""
+        catalog = check.programs()
+        self.assertEqual(sorted(check.EXERCISES), ['mouse60', 'mousemed'])
+        moves = {int(line.split()[0]): int(line.split()[3]) for line in check.MOUSE_EVENTS}
+        self.assertTrue(all(dy % 2 for dy in moves.values()))
+        for name in check.EXERCISES:
+            image, frames, disk, events, saves, span = catalog[name]
+            with self.subTest(name):
+                self.assertIs(events, check.MOUSE_EVENTS)
+                self.assertTrue(set(range(saves[0] - 1, saves[-1] + span)) <= set(moves))
+
     def test_the_input_program_gets_joystick_events_across_its_save_frames(self):
         image, frames, disk, events, saves, span = check.programs()['ikbd']
         self.assertTrue(events)

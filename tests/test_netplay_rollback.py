@@ -46,8 +46,9 @@ class SteppedGame:
     """The game's end of the pipe, stepped by the test: `local(frame)` is the game asking for a frame; the commands the
     driver sends are executed as the kit would and kept in `commands` (name, frame, ...)."""
 
-    def __init__(self, caps=pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT, bound=16, cost_us=0):
+    def __init__(self, caps=pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT, bound=16, cost_us=0, guns=None):
         self.cost_us = cost_us        # with it, every live frame answers DONE with that cost (the kit measures run_frame)
+        self.guns = guns              # a light-gun game (session ABI 10): its HELLO says how many, its LOCALs carry a pointer
         self.broken = None
         self.caps, self.bound = caps, bound
         self.state, self.live, self.asked = 1, 0, False
@@ -63,13 +64,18 @@ class SteppedGame:
     def attach(self, sink):
         self._sink = sink
         name = b'STEPPED'
-        sink((pipe.MSG_HELLO, struct.pack('<HBBIIB', pipe.ABI, 4, self.caps, self.bound, 60000, len(name)) + name))
+        hello = struct.pack('<HBBIIB', pipe.ABI, 4, self.caps, self.bound, 60000, len(name)) + name
+        if self.guns is not None:
+            hello += struct.pack('<HIB', 0, 0, self.guns)
+        sink((pipe.MSG_HELLO, hello))
 
-    def local(self, frame, word=0, system=0, axes=None):
+    def local(self, frame, word=0, system=0, axes=None, pointer=None):
         self.asked = True
         payload = struct.pack('<IHH', frame, word, system)
         if axes is not None:
             payload += struct.pack('<4b', *axes)
+        if self.caps & pipe.CAP_POINTER:
+            payload += pipe.pack_pointer(pointer if pointer is not None else pipe.NO_POINTER)
         self._sink((pipe.MSG_LOCAL, payload))
 
     def close_pipe(self):
@@ -110,10 +116,13 @@ class SteppedGame:
         elif kind == pipe.MSG_RUN:
             frame, flags, count = struct.unpack_from('<IBB', payload)
             words = struct.unpack_from(f'<{count}H', payload, 6)
-            sticks = None
+            sticks = aimed = None
             if flags & pipe.RUN_AXES:
                 values = struct.unpack_from(f'<{4 * count}b', payload, 6 + 2 * count)
                 sticks = tuple(tuple(values[4 * port:4 * port + 4]) for port in range(count))
+            if flags & pipe.RUN_POINTER:    # the ports' pointers come last (session ABI 10)
+                at = len(payload) - pipe.POINTER_BYTES * count
+                aimed = tuple(pipe.unpack_pointer(payload, at + pipe.POINTER_BYTES * port) for port in range(count))
             silent = bool(flags & pipe.RUN_SILENT)
             if frame != self.live:
                 return self._fail(f'RUN {frame} when the game is at {self.live}')
@@ -121,9 +130,10 @@ class SteppedGame:
                 return self._fail('a silent frame without snapshots')
             if not silent and not self.asked and self.depth:     # (the delay tier may answer before the game asks: the pipe keeps it)
                 return self._fail(f'a live RUN {frame} the game did not ask for')
-            if flags & ~(pipe.RUN_SILENT | pipe.RUN_RESET | pipe.RUN_STATE_SAVE | pipe.RUN_STATE_LOAD | pipe.RUN_AXES):
+            if flags & ~(pipe.RUN_SILENT | pipe.RUN_RESET | pipe.RUN_STATE_SAVE | pipe.RUN_STATE_LOAD | pipe.RUN_AXES |
+                         pipe.RUN_POINTER):
                 return self._fail(f'RUN {frame} with unknown flags {flags}')
-            if bin(flags & ~(pipe.RUN_SILENT | pipe.RUN_AXES)).count('1') > 1:
+            if bin(flags & ~(pipe.RUN_SILENT | pipe.RUN_AXES | pipe.RUN_POINTER)).count('1') > 1:
                 return self._fail(f'RUN {frame} with two actions {flags}')
             if flags & pipe.RUN_RESET:
                 self.state = fold(self.state ^ RESTART, frame, ())      # the machine restarts before the frame
@@ -139,6 +149,8 @@ class SteppedGame:
             self.state = fold(self.state, frame, words)
             if sticks is not None:      # the sticks fold in after the words, as a machine with sticks reads them
                 self.state = fold(self.state, frame, tuple((value & 0xff) for port in sticks for value in port))
+            if aimed is not None:       # and the guns' pointers, as a gun game's machine gets them before the frame
+                self.state = fold(self.state, frame, tuple((value & 0xffff) for port in aimed for value in port))
             self.live = frame + 1
             if silent:
                 self.silent_runs += 1
@@ -147,7 +159,8 @@ class SteppedGame:
                 self.asked = False
                 if self.cost_us:
                     self._sink((pipe.MSG_DONE, struct.pack('<II', frame, self.cost_us)))
-            self.commands.append(('SILENT' if silent else 'RUN', frame, words) + ((sticks,) if sticks is not None else ()))
+            self.commands.append(('SILENT' if silent else 'RUN', frame, words) + ((sticks,) if sticks is not None else ()) +
+                                 ((aimed,) if aimed is not None else ()))
         elif kind == pipe.MSG_PAUSE:
             self.commands.append(('PAUSE', payload[0]))
         elif kind == pipe.MSG_NOTICE:
@@ -593,8 +606,9 @@ class SticksTests(unittest.TestCase):
         header = (ROOT / 'native/hostkit/hostkit_session.h').read_text(encoding='utf-8')
         self.assertIn('RRHK_RUN_AXES = 16', header)
         self.assertIn(f'RRHK_SESSION_ABI {pipe.ABI}', header)
-        self.assertEqual(pipe.parse_local(struct.pack('<IHH4b', 5, 1, 0, -128, 127, 0, -3)), (5, 1, 0, (-127, 127, 0, -3), None))
-        self.assertEqual(pipe.parse_local(struct.pack('<IHH', 5, 1, 0)), (5, 1, 0, None, None))
+        self.assertEqual(pipe.parse_local(struct.pack('<IHH4b', 5, 1, 0, -128, 127, 0, -3)),
+                         (5, 1, 0, (-127, 127, 0, -3), None, None))
+        self.assertEqual(pipe.parse_local(struct.pack('<IHH', 5, 1, 0)), (5, 1, 0, None, None, None))
         with self.assertRaises(pipe.Broken):
             pipe.parse_local(b'\0' * 10)
         payload = pipe.run(7, (1, 2), axes=((1, -2, 3, -4), (0, 0, 127, -127)))[4:]

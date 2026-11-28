@@ -51,7 +51,7 @@ from .zx_spectrum import ZX_SPECTRUM
 # window can say "unknown console" instead of skipping them silently. Each machine's own extensions are added
 # from its profile.
 FOREIGN_EXTENSIONS = frozenset({
-    '.zip', '.bin', '.rom', '.fds', '.smd',
+    '.zip', '.bin', '.rom', '.fds', '.sc',
     '.a26', '.a78', '.7z',
 })
 

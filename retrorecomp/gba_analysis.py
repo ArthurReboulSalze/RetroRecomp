@@ -362,12 +362,16 @@ def _versions(spans) -> tuple[list[tuple[int, int, int]], dict]:
     return rows, counts
 
 
-def config_text(name: str, sha1: str, size: int, observations: Observations, ram_entries=(), data_ranges=(), stats: dict | None = None) -> str:
+def config_text(name: str, sha1: str, size: int, observations: Observations, ram_entries=(), data_ranges=(), stats: dict | None = None,
+                scan: tuple[int, int] | None = None) -> str:
     """The engine's per-binary TOML: the identity of the image the generator reads (the cartridge, followed by the RAM code bytes
     when there are some), our roots, our code copies and our RAM entries. The finder keeps discovering what it can; nothing here
     removes code."""
     lines = ['[program]', f'name = "{name}"', 'id = "game"', f'load_address = 0x{ROM_BASE:08X}', f'size = 0x{size:08X}',
              f'entry_pc = 0x{ROM_BASE:08X}', '', '[identity]', f'sha1 = "{sha1}"', '']
+    if scan:                                  # the engine's static pointer-table scan over the cartridge: candidates, compiled but never counted as run or qualified
+        at = lines.index('', lines.index('[program]'))
+        lines[at:at] = [f'aot_scan_start = 0x{scan[0]:08X}', f'aot_scan_end = 0x{scan[1]:08X}']
     placed, versions = _versions(observations.spans)
     for address, offset, size_ in _copies(placed):
         lines += ['[[code_copy]]', f'runtime_start = 0x{address:08X}', f'source_start = 0x{ROM_BASE + offset:08X}',

@@ -54,6 +54,9 @@ SETTLING_PASSES = 4
 CYCLE_TOLERANCE = 2
 
 
+# The memory counted for one probe or player process running a scenario (about 30 MB working set measured on 28 November 2026; counted generously).
+PROBE_MEMORY_MB = 256
+
 def _row(name, frames, native, interpreted, **extra) -> dict:
     percent = None if native is None or interpreted is None else 100 * interpreted / max(1, native + interpreted)
     return {'scenario': name, 'frames': frames, 'native_entries': native, 'interpreted_opcodes': interpreted,
@@ -142,6 +145,8 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     """Convert one cartridge with the pinned engine. With `output` the player is built and returned (the report goes
     to `output`, the batch publishes the executable: compaction, the games folder); `player=False`, or no `output`, returns the headless probe host (the report goes to the project)."""
     from . import gba_analysis as analysis, gba_build as build, gba_engine as engine, gba_knowledge, gba_link, gba_patches, knowledge, path_profiles, timings
+    from . import core_budget
+    from .delivery_evidence import replay_routes
     from .conversion_common import check_run_budget, resolve_scan_level, write_if_changed
     from .core import slug, toolchain
     from .delivery_evidence import report_fields
@@ -225,7 +230,8 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
             generator_rom = project / 'rom+ram.bin'
             write_if_changed(generator_rom, image)
         write_if_changed(project / 'game.toml', analysis.config_text(
-            title, hashlib.sha1(image).hexdigest(), len(image), in_build, ram_entries, ram_ranges, config_stats).encode('utf-8'))
+            title, hashlib.sha1(image).hexdigest(), len(image), in_build, ram_entries, ram_ranges, config_stats,
+            scan=(analysis.ROM_BASE, analysis.ROM_BASE + len(data)) if build.static_scan() else None).encode('utf-8'))
         with timings.phase('code_generation'):
             generated = build.generate_game(recompile, generator_rom, project / 'game.toml', project / 'generated', emit,
                                             timeout=build.RECEIVED_GENERATION_TIMEOUT if received.size() else build.GENERATION_TIMEOUT)
@@ -235,8 +241,11 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
         runs, rows, learned, unresolved = {}, [], analysis.Observations(), []
         reasons = collections.Counter()
         fresh = 0
-        for name, count, _ in scenarios:
-            outcome = build.run_scenario(host, rom_file, sha1, bios, project / 'runs', name, count, paths[name])
+        # The scenarios run side by side (each in its own folder, the ROM and the probe read-only); what they returned is folded in scenario order, as the sequential
+        # loop did it: the numbering of the RAM code versions, the paths learned and the report do not depend on which run ended first.
+        outcomes = replay_routes(scenarios, lambda s: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', s[0], s[1], paths[s[0]]),
+                                 workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
+        for (name, count, _), outcome in zip(scenarios, outcomes):
             runs[name] = outcome
             capped.update(address for address, _kept in outcome.capped)
             found, left = analysis.observations_from_misses(analysis.parse_misses(outcome.misses), data, outcome.iwram, outcome.ewram, outcome.samples)
@@ -279,11 +288,10 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     store.parent.mkdir(parents=True, exist_ok=True)
     atomic_json(store, path_profiles.validate_game(analysis.record(rom.sha256, len(data), ARM_CORE_REV, observations)))
     emit("Game Boy Advance: replaying the scenarios with the engine's own interpreter alone…")
-    for row, (name, count, _) in zip(rows, scenarios):
-        if runs[name].returncode:
-            continue
-        reference = build.run_scenario(host, rom_file, sha1, bios, project / 'runs', name, count, paths[name],
-                                       timeout=3600, reference=True)
+    judged = [(row, name, count) for row, (name, count, _) in zip(rows, scenarios) if not runs[name].returncode]
+    references = replay_routes(judged, lambda j: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', j[1], j[2], paths[j[1]], timeout=3600, reference=True),
+                               workers=core_budget.workers(len(judged), per_worker_mb=PROBE_MEMORY_MB))
+    for (row, name, _), reference in zip(judged, references):
         row['reference_match'] = _matches(runs[name], reference)
     failures = validation_failures(rows, runs)
     if failures:
@@ -315,6 +323,9 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
                              'image_bytes_added': len(image) - len(data),
                              'note': 'bytes the game had in work RAM that the cartridge does not hold; derived from it, kept in memory for the '
                                      'conversion and in the generated code (a guard compares the live bytes before every entry), never in the paths library'},
+                'static_scan': {'enabled': build.static_scan(), **({'range': [analysis.ROM_BASE, analysis.ROM_BASE + len(data)], 'max_functions': build.STATIC_MAX_FUNCTIONS,
+                                'note': 'static candidates of the pointer-table scan are compiled with the rest and counted in generated functions; none is counted as run or qualified '
+                                        'until a route runs it, and a code the scan did not name stays interpreted and counted'} if build.static_scan() else {})},
                 'tested_scenarios': [name for name, *_ in scenarios],
                 'unit': 'interpreted ARM and Thumb instructions, counted by the engine'}
     compiler = {'url': ENGINE_URL, 'revision': ENGINE_REV, 'license': LICENSE, 'arm_core_revision': ARM_CORE_REV,
@@ -381,8 +392,11 @@ def _delivery_evidence(executable: Path, project: Path, scenarios: list, paths: 
     work = project / 'delivery'
     emit('Game Boy Advance: running the player on the scenarios (the reference of the delivered file).')
     reference = {}
-    for name, count, _ in scenarios:
-        run = build.run_player(executable, work / name / 'build', count, paths[name])
+    from . import core_budget
+    from .delivery_evidence import replay_routes
+    built = replay_routes(scenarios, lambda s: build.run_player(executable, work / s[0] / 'build', s[1], paths[s[0]]),
+                          workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
+    for (name, count, _), run in zip(scenarios, built):
         if run.returncode or run.frames != count or not run.rows:
             raise ConversionError(f'Game Boy Advance: the player did not run the {name} scenario to its end (code {run.returncode}, '
                                   f'frames {run.frames} of {count}); nothing was published.')
@@ -401,7 +415,7 @@ def _delivery_evidence(executable: Path, project: Path, scenarios: list, paths: 
         return (result.returncode == 0 and result.frames == expected.frames and result.picture_sha256 == expected.picture_sha256
                 and result.rows == expected.rows)
 
-    replay_packed(delivered, routes, replay, same=same, workers=1, mismatch=lambda route: ConversionError(
+    replay_packed(delivered, routes, replay, same=same, workers=core_budget.workers(len(routes), per_worker_mb=PROBE_MEMORY_MB), mismatch=lambda route: ConversionError(
         f'Game Boy Advance: the delivered (compressed) player differs from the player as built on the {route[0]} scenario; nothing was published.'))
     return delivered, liveness
 

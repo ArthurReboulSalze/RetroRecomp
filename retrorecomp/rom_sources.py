@@ -301,7 +301,7 @@ class RomSources:
             source = next((Path(p) for p in dict.fromkeys(direct) if p and self.matches(p, game)), None)
             if source is None and game.system in roots:
                 if game.system not in candidates:
-                    extensions = {*get_profile(game.system).extensions, '.zip', '.bin', '.rom'}
+                    extensions = {*get_profile(game.system).extensions, '.zip', '.bin', '.rom', '.sc'}
                     files = []
                     root = roots[game.system]
                     for base, dirs, names in os.walk(root, followlinks=False):

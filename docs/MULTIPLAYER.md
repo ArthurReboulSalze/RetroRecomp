@@ -33,12 +33,15 @@ which is not the same measure.
 | **Restart** | Shift+F1, the pad's Restart combination or F2's **Restart the game** tile restarts the game for everyone, from the host only. |
 | **Quick save and load** | F8 and F9 (or the pad's combinations) save and load the match for everyone, from the host only. That save lives in memory for the current match: your own quick states are never read or written. |
 | **The game's own saves** | Battery saves, memory cards, EEPROMs and save files are the host's for the match: the guests play on a copy in memory and never write their own. |
-| **The host's settings** | Settings that change how the game runs (PGXP and the CPU resolution on the PlayStation, the CPU speed of the Amiga, the Neo Geo's clock and system, the sprite limit of the NES and Master System, the DIP switches of the CPS boards…) are the host's for everyone: the guests see them greyed. The host can change one during the match: a question asks first, then the game starts again for everyone with the new setting. Settings that only change the picture stay your own. |
+| **The host's settings** | Settings that change how the game runs (PGXP and the CPU resolution on the PlayStation, the CPU speed of the Amiga, the Neo Geo's clock and system, the sprite limit of the NES and Master System, the DIP switches of the CPS boards, the controller paks of the Nintendo 64…) are the host's for everyone: the guests see them greyed. The host can change one during the match: a question asks first, then the game starts again for everyone with the new setting. Settings that only change the picture stay your own. |
 | **The computer's keyboard** | On the Amiga, Atari ST, X68000 and MSX, the host types for everyone: Ctrl+Alt+K hands the host's keyboard to the computer, and every PC's computer gets the same keys at the same frame. The guests stay on their controllers. The function keys stay the converter's in a match. |
 | **Chat** | Y on the keyboard, or R3 + Select on the gamepad, opens the in-game chat, with ready-made phrases or free text. |
 | **Clock** | Machines with a real-time clock start on the same date on every PC. |
+| **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad. A two-gun game (Lethal Enforcers, Point Blank) gives each of the first two players a gun. The lobby says which, from a reviewed list of games; the host can choose another mode. |
+| **The computer's mouse** | On the Amiga, the Atari ST and the X68000, the host's mouse moves the computer's mouse for everyone (click in the game window to capture it, as alone). |
+| **Spinner and paddle** | On the CPS-2 dial boards (Eco Fighters, Puzz Loop 2), each of the first two players turns the dial with their own mouse, the same on every PC (checked with scripted inputs; not yet tried on two PCs). |
 
-Not carried yet: the mouse and light guns, and a guest's keyboard. On the Nintendo 64, restarting is not available during a
+Not carried yet: a guest's keyboard and a guest's mouse on a computer. On the Nintendo 64, restarting is not available during a
 match. On the PlayStation, a disc cannot be changed during a match.
 
 ## Machines

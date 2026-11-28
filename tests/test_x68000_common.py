@@ -19,6 +19,10 @@ the state slot path), and the report and library records only gain `packed_refer
 A second deliberate step (29 October 2026, X68000 only): a route with no sound is accepted and reported instead of refused. The
 golden was recorded again: only `silent_player` changes (it now returns the player, with the message that says so), and the reports
 gain `native_validation.sound_heard`.
+A third (28 November 2026): the main native run of each pass joins the exploration routes in one pool (`run_routes`), judged
+afterwards in the same order, main first. The golden was recorded again: in every scenario the log loses only the timing phase
+that closed between the main run and the routes ("exit native_runs", "enter native_runs"), and the fake's observation addresses,
+which count the log's lines, move with it. The replays, their order, the gates, messages and reports are unchanged.
 """
 import contextlib
 import hashlib

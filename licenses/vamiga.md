@@ -2,7 +2,7 @@
 
 The Commodore Amiga profile (experimental, developer installations only: [AMIGA.md](../docs/AMIGA.md)) runs its games on the Amiga
 machine of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) by Dirk W. Hoffmann, pinned at
-[`f51a6bf9e4e19387a27a31b149ef298f6f6807f8`](https://github.com/dirkwhoffmann/vAmiga/tree/f51a6bf9e4e19387a27a31b149ef298f6f6807f8)
+[`6b213ea37db742cba9c1837c350e928b500df34a`](https://github.com/dirkwhoffmann/vAmiga/tree/6b213ea37db742cba9c1837c350e928b500df34a)
 (`retrorecomp/amiga_vamiga.py`, `VAMIGA_REV`). The converter fetches that revision into the workspace on the first conversion;
 nothing of vAmiga is stored in this repository.
 

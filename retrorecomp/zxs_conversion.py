@@ -1,6 +1,7 @@
 """ZX Spectrum conversion (docs/ZX_SPECTRUM.md).
 
-`convert` reads the snapshot and the ROM (retrorecomp/zxs_roms.py: the player's own, or the pinned Amstrad images), chooses how the
+A `.tap` tape is first loaded on the reference machine and snapshotted (retrorecomp/zxs_tape.py); from there it is converted as a
+snapshot. `convert` reads the snapshot and the ROM (retrorecomp/zxs_roms.py: the player's own, or the pinned Amstrad images), chooses how the
 play route starts on the reference interpreter (route_start, zxs_routes), translates the ROM and learns the code the snapshot runs
 from RAM (zxs_build.learn), then compares every native route with the reference, field by field and frame by frame, and refuses the
 conversion on any difference. Then the game is built, its delivered (compressed) file replayed on every route against the
@@ -55,6 +56,10 @@ FRAMES = 3600                    # the batch's default route length (the profile
 LIVENESS_FIELDS = {key: key for key in ('frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame',
                                         'audible_frames', 'last_audible_frame', 'distinct_sound_blocks', 'distinct_ram_states',
                                         'distinct_program_counters')}
+# The memory counted for one headless run of the Spectrum (the reference, the native check or the game replayed) when the pools
+# of the start choice, the comparison and the packed replay are sized by the common CPU budget (retrorecomp/core_budget.py): the
+# machine is small (eight RAM banks, a 320 x 240 byte picture); a reference run measured about 13 MB at its peak (28 Nov 2026).
+RUN_MB = 64
 CONTENTION = ('modelled: the ULA holds each bus cycle on 4000h-7FFFh (and the 128K\'s odd banks at C000h, and the I/O cases) '
               'by the documented pattern, through the chain\'s evaluator (docs/ZX_SPECTRUM.md, section 5)')
 
@@ -87,10 +92,12 @@ def hardware_devices(snapshot) -> list:
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None,
             zxs_rom48=None, zxs_rom128=None, frames=FRAMES, passes=3, scan_level=None, profile=None, emit=print,
             **unused) -> Path:
+    import contextvars
     import hashlib
     import json
     import time
-    from . import __version__, z80_chain_build, route_start, zxs_build, zxs_roms, zxs_routes, zxs_starts
+    from concurrent.futures import ThreadPoolExecutor
+    from . import __version__, core_budget, z80_chain_build, route_start, zxs_build, zxs_roms, zxs_routes, zxs_starts, zxs_tape
     from .conversion_common import check_run_budget, resolve_scan_level
     from .core import ROOT, executable_name
     from .delivery_evidence import liveness_summary, replay_routes, report_fields, require_moving_picture
@@ -99,14 +106,15 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     started = time.perf_counter()
     if profile is not None:
         raise ConversionError('ZX Spectrum snapshots are read from their content; TOML cartridge profiles do not apply.')
+    # A tape is loaded on the reference machine once the work folder is held (zxs_tape.load); a snapshot is read at once.
+    tape, snapshot = None, None
     try:
-        snapshot = read_snapshot(path)
-        reviewed_joystick = zxs_starts.joystick_for(snapshot.sha256)
-        if reviewed_joystick:
-            # The interface the game's own menu uses (reviewed data): the image's joystick byte, the pads and the routes follow it.
-            snapshot = dataclasses.replace(snapshot, joystick=reviewed_joystick[0])
-            emit(f'ZX Spectrum: the joystick is the {reviewed_joystick[0]} interface (reviewed data of this snapshot, zxs_starts).')
-        rom =zxs_roms.rom_for(snapshot.model, {'zxs_rom48': zxs_rom48, 'zxs_rom128': zxs_rom128}, emit)
+        if zxs_tape.is_tape(path) or (Path(path).suffix.casefold() == '.zip' and zxs_tape.zip_holds_tape(Path(path))):
+            tape = zxs_tape.read_tape(path)
+        else:
+            snapshot = read_snapshot(path)
+        media = tape or snapshot
+        rom = zxs_roms.rom_for(media.model, {'zxs_rom48': zxs_rom48, 'zxs_rom128': zxs_rom128}, emit)
     except (OSError, ValueError) as error:
         raise ConversionError(str(error)) from None
     title = title or Path(path).stem
@@ -114,17 +122,23 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         raise ConversionError('Invalid ZX Spectrum game title.')
     if output is None:
         from .paths import games_directory
-        output = games_directory(system_id='zxs') / 'datas/reports' / snapshot.sha256
+        output = games_directory(system_id='zxs') / 'datas/reports' / media.sha256
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    fuller = zxs_starts.fuller_idle(snapshot.sha256)
-    image = zxs_build.zxs_image(snapshot, fuller_idle=bool(fuller))
-    work = ROOT / '.build' / 'zxs' / f'{snapshot.sha256[:12]}-{rom.sha256[:8]}'
+    fuller = zxs_starts.fuller_idle(media.sha256)
+    reviewed_joystick = zxs_starts.joystick_for(media.sha256)
+    if reviewed_joystick:
+        # The interface the game's own menu uses (reviewed data): the image's joystick byte, the pads and the routes follow it.
+        emit(f'ZX Spectrum: the joystick is the {reviewed_joystick[0]} interface (reviewed data of this snapshot, zxs_starts).')
+    work = ROOT / '.build' / 'zxs' / f'{media.sha256[:12]}-{rom.sha256[:8]}'
     level = resolve_scan_level(scan_level)
     frames, passes = int(frames or FRAMES), int(passes or 3)
     check_run_budget(passes, frames, 'ZX Spectrum: a conversion runs 1 to 10 learning passes on routes of 1 to 10,000 frames.')
     timings = {}
-    with entry_lock(work, timeout=1800):
+    # `ahead` runs, beside the step in progress, the one step that does not need its result (it changes only the order, never what
+    # is built or checked): the first generation and check build while the start is chosen, the game's build while the native
+    # runs are compared. It is left (and waited for) before the work folder's lock.
+    with entry_lock(work, timeout=1800), ThreadPoolExecutor(max_workers=1, thread_name_prefix='zxs-ahead') as ahead:
         work.mkdir(parents=True, exist_ok=True)
         rom_path = work / 'rom.bin'
         zxs_build.write_rom(rom_path, rom.data)
@@ -134,6 +148,20 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             reference_exe = zxs_build.build_reference(work, emit)
         except zxs_build.ZxsBuildError as error:
             raise ConversionError(f'ZX Spectrum: {error}') from None
+        tape_record = None
+        if tape is not None:
+            phase = time.perf_counter()
+            try:
+                loaded, tape_record = zxs_tape.load(tape, reference_exe, rom_path, work / 'tape', emit)
+                snapshot = zxs_tape.snapshot_of(tape, loaded)
+            except (zxs_build.ZxsBuildError, OSError, ValueError) as error:
+                raise ConversionError(f'ZX Spectrum: {error}') from None
+            timings['tape_load'] = round(time.perf_counter() - phase, 3)
+        if reviewed_joystick:
+            snapshot = dataclasses.replace(snapshot, joystick=reviewed_joystick[0])
+        image = zxs_build.zxs_image(snapshot, fuller_idle=bool(fuller))
+        # The first learning pass's generation and check build need no route: they run while the start is chosen.
+        first_generation = ahead.submit(contextvars.copy_context().run, zxs_build.first_generation, work, rom.data, emit)
 
         def options(name: str, count: int, text: str) -> list[str]:
             """A route's options for every program (the check, the reference, the game): its length, its script."""
@@ -161,7 +189,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     [('baseline', None), *((f'start-{zxs_routes.variant_name(v)}', v) for v in variants)],
                     lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
                                                zxs_routes.script(zxs_routes.events(play_frames, seed, row[1], snapshot.joystick))),
-                    workers=4)
+                    workers=core_budget.workers(1 + len(variants), per_worker_mb=RUN_MB))
             except zxs_build.ZxsBuildError as error:
                 raise ConversionError(f'ZX Spectrum: {error}') from None
 
@@ -186,15 +214,21 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             routes = zxs_routes.routes(snapshot.sha256, frames=frames, level=level, variant=chosen, joystick=snapshot.joystick)
         timings['start_choice'] = round(time.perf_counter() - phase, 3)
 
-        emit(f'ZX Spectrum: {title}: {snapshot.hardware} snapshot, ROM {rom.origin}; translating the ROM, learning the RAM code on '
+        emit(f'ZX Spectrum: {title}: {snapshot.hardware} {'tape' if tape else 'snapshot'}, ROM {rom.origin}; translating the ROM, learning the RAM code on '
              f'{len(routes)} route(s) ({", ".join(name for name, _, _ in routes)}).')
         phase = time.perf_counter()
         try:
             check, pass_counts = zxs_build.learn(work, rom.data, image, [options(*route) for route in routes], emit,
-                                                 passes=passes)
+                                                 passes=passes, generated=first_generation)
         except zxs_build.ZxsBuildError as error:
             raise ConversionError(f'ZX Spectrum: {error}') from None
         timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
+        # The game needs only the last pass's bodies: it is built while the native runs are compared, and delivered only if they
+        # all agree with the reference.
+        presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover,
+                        'online_cover': online_cover, 'boxart_dir': boxart_dir}
+        built = ahead.submit(contextvars.copy_context().run, build_game, work, snapshot, rom, image, title, emit, timings,
+                             presentation)
         phase = time.perf_counter()
         with stages.phase('reference_runs'):
             emit('ZX Spectrum: comparing the native runs with the reference interpreter, field by field and frame by frame.')
@@ -209,22 +243,21 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     differing['frame_rows'] = ('native', 'reference')
                 return native, reference, rows_reference, differing
             try:
-                compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+                compared = dict(zip((route[0] for route in routes), replay_routes(
+                    routes, compare, workers=core_budget.workers(len(routes), per_worker_mb=RUN_MB))))
             except zxs_build.ZxsBuildError as error:
                 raise ConversionError(f'ZX Spectrum: {error}') from None
         timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
         for name, (_native, _reference, _rows, differing) in compared.items():
             if differing:
                 raise ConversionError(f'ZX Spectrum: on the {name} route the native run differs from the reference '
-                                      f'({", ".join(sorted(differing))}); nothing was built.')
+                                      f'({", ".join(sorted(differing))}); nothing was delivered.')
         liveness = {name: liveness_summary(zxs_build.frame_rows(rows)) for name, (_, _, rows, _) in compared.items()}
         for name, record in liveness.items():
             if name != 'attract':
                 require_moving_picture(record, lambda name=name: ConversionError(
-                    f'ZX Spectrum: {title}: the picture never changes on the {name} route; nothing was built.'))
-        game = deliver_game(work, snapshot, rom, image, title, routes, options, compared, emit, timings,
-                            presentation={'rom_path': Path(path), 'cover': Path(cover) if cover else None,
-                                          'use_cover': use_cover, 'online_cover': online_cover, 'boxart_dir': boxart_dir})
+                    f'ZX Spectrum: {title}: the picture never changes on the {name} route; nothing was delivered.'))
+        game = deliver_game(work, routes, options, compared, emit, timings, built.result())
     final_checks = []
     for name, count, text in routes:
         native = compared[name][0]
@@ -252,13 +285,15 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'firmware': firmware_identity(rom),
               'zxs_checks': {'machine': snapshot.hardware, 'model': snapshot.model, 'joystick': snapshot.joystick,
                              'joystick_rule': f'reviewed data of this snapshot (retrorecomp/zxs_starts.py): {reviewed_joystick[1]}'
-                             if reviewed_joystick else 'the snapshot\'s header',
+                             if reviewed_joystick else
+                             'a tape does not say: the cursor keys' if tape else 'the snapshot\'s header',
                              'fuller_idle': f'reviewed data of this snapshot (retrorecomp/zxs_starts.py): {fuller}' if fuller else None,
                              'rom': {'origin': rom.origin, 'sha256': rom.sha256,
                                      'source': None if rom.origin == 'player' else
                                      f'{zxs_roms.SOURCE_REPOSITORY} at {zxs_roms.SOURCE_COMMIT} (Amstrad\'s permission for emulators)'},
                              'learning_passes_fallback_steps': pass_counts,
                              **z80_chain_build.learning_record(work),
+                             'tape': tape_record,
                              'contention': CONTENTION},
               'final_checks': final_checks, 'scan_level': level, 'route_start': start_record,
               'hardware_devices': hardware_devices(snapshot),
@@ -306,14 +341,12 @@ def route_warnings(final_checks: list) -> list:
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
 
 
-def deliver_game(work, snapshot, rom, image, title, routes, options, compared, emit, timings, presentation) -> dict:
-    """The game, its delivered (compressed) file replayed against the reference, its quick states: the player's part of the
-    conversion (native/zxs_machine/zxs_player.c, native/hostkit/adapters/rrhk_zxs.inc), on the MSX's pattern. `compared` maps
-    each route to (native report, reference report, reference rows, differences); `options(name, frames, script)` gives a route's
-    options. Returns the build, the report's delivery fields and the quick states' record."""
+def build_game(work, snapshot, rom, image, title, emit, timings, presentation) -> tuple:
+    """The game (native/zxs_machine/zxs_player.c, native/hostkit/adapters/rrhk_zxs.inc) built from the last learning pass's
+    bodies: its resources, the staged sources, the `game` target. Returns (prepare_game's record, the executable). It builds
+    only the game's own target, so the check and the reference may run meanwhile."""
     import time
     from . import zxs_build
-    from .delivery_evidence import deliver_packed, replay_packed, same_trace
     phase = time.perf_counter()
     emit('ZX Spectrum: building the game.')
     try:
@@ -323,6 +356,18 @@ def deliver_game(work, snapshot, rom, image, title, routes, options, compared, e
     except Exception as error:  # noqa: BLE001 - the build's own log names the cause
         raise ConversionError(f'ZX Spectrum: the game could not be built ({error}).') from None
     timings['game_build'] = round(time.perf_counter() - phase, 3)
+    return prepared, executable
+
+
+def deliver_game(work, routes, options, compared, emit, timings, built) -> dict:
+    """The game's delivered (compressed) file replayed against the reference, its quick states: the player's part of the
+    conversion, on the MSX's pattern. `built` is build_game's result; `compared` maps each route to (native report, reference
+    report, reference rows, differences); `options(name, frames, script)` gives a route's options. Returns the build, the
+    report's delivery fields and the quick states' record."""
+    import time
+    from . import core_budget, zxs_build
+    from .delivery_evidence import deliver_packed, replay_packed, same_trace
+    prepared, executable = built
     # The delivered file (G5): the compressed copy the player receives, replayed headless on every route and compared with the
     # fresh reference (report and every frame's row); delivery_evidence falls back to the build if the compression fails.
     phase = time.perf_counter()
@@ -339,7 +384,8 @@ def deliver_game(work, snapshot, rom, image, title, routes, options, compared, e
             name = route[0]
             return not zxs_build.differences(result, compared[name][1]) and same_trace(folder / f'{name}-packed.csv', compared[name][2])
         try:
-            replay_packed(delivered, routes, replay, same=same, workers=2, mismatch=lambda route: ConversionError(
+            replay_packed(delivered, routes, replay, same=same, workers=core_budget.workers(len(routes), per_worker_mb=RUN_MB),
+                          mismatch=lambda route: ConversionError(
                 f'ZX Spectrum: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
                 'published.'))
         except zxs_build.ZxsBuildError as error:

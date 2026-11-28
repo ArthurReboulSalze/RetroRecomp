@@ -128,7 +128,7 @@ def dependencies16(system_id: str, emit):
     # A --no-checkout clone has an empty index/worktree, which Git reports as staged deletions. Populate our new
     # cache before the tracked-edit guard; never reset an existing source checkout.
     pinned_checkout(checkout, revision, git, present=(checkout / '.git').exists(), clone=clone, fill=pin,
-                    moved=lambda head: pin(),
+                    upstream=repo, emit=emit, options=dict(timeout=600), submodules=False,
                     dirty=lambda: ConversionError(f'Dependency checkout has tracked edits: {checkout}'), dirty_first=True)
     engine = checkout
     if system_id == 'md':
@@ -861,7 +861,7 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
     rom = conversion_rom(rom_path, system_id, standard_override)
     cartridge_profile = (megadrive if system_id == 'md' else supernintendo).profile_for(rom)
     standard = (megadrive if system_id == 'md' else supernintendo).video_standard(rom, standard_override)
-    gun = guns16.gun_game(system_id, rom.crc32, rom.path.name)
+    gun = guns16.gun_game(system_id, rom.crc32, rom.path.name, rom.sha256)
     # The scan level decides how long discovery runs on both 16-bit consoles:
     # extended and thorough add a long attract sequence plus reproducible
     # pseudo-random play routes seeded from the exact ROM. The authored Mega

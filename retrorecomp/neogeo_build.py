@@ -74,9 +74,7 @@ def pinned_dependency(name: str, url: str, revision: str) -> Path:
         run(['git', 'clone', '--no-hardlinks', source, target])
         git('checkout', '--detach', revision)
 
-    def refuse(head):
-        raise ValueError(f'{name} revision differs from the qualified integration pin.')
-    pinned_checkout(target, revision, git, present=target.exists(), clone=clone, moved=refuse,
+    pinned_checkout(target, revision, git, present=target.exists(), clone=clone, upstream=name, name='Neo Geo',
                     dirty=lambda: ValueError(f'{name} sources changed; use an isolated adapter copy.'))
     return target
 

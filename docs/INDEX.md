@@ -146,6 +146,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - [RELEASE_NOTES.md](RELEASE_NOTES.md) — what changed, release by release.
 - [ROADMAP.md](ROADMAP.md) — current scope and the next machines.
 - [QUALITY_REVIEW.md](QUALITY_REVIEW.md) — final local review before a release.
+- [COMMAND_LINE.md](COMMAND_LINE.md) — the command line: `games`, `play`, `covers`, `sync`, `profile`, `doctor`, the exit codes, the `--json` schema, the packaged program, and driving Retro-Recomp with an AI agent.
 - [AGENTS_GUIDE.md](AGENTS_GUIDE.md) — entry page for coding agents and assistants: repository map, checks without ROM, the pitfalls (roles and stamps, public file list, no ROM, the five measures).
 - The [README](../README.md) is the front page of the repository.
 

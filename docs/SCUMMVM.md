@@ -122,7 +122,10 @@ saves). Nothing is written anywhere else.
   comes from its data and is never changed.
 * **Retro-Recomp page**: the in-game options (Ctrl+F5, then Options) have a "Retro-Recomp" tab in place of ScummVM's empty
   "Backend" tab: the menu language (the five languages, from the next start), full screen, scaling, keep the aspect ratio,
-  the music, effects and speech volumes, "mute all", and a "Keys and pad..." button that opens ScummVM's keymaps tab. A "Help" tab
+  the screen effect and the CRT style, the music, effects and speech volumes, "mute all", and a "Keys and pad..." button that opens
+  ScummVM's keymaps tab. The **screen effect** row (patch 0006) offers what Ctrl+F3 cycles, with the same names and order, applied
+  when the page is confirmed and kept the same way (custom settings included); Ctrl+F3 pressed while the page is open moves the row.
+  The CRT style is greyed unless a CRT effect is chosen. The scaling list is in the menus' language (ScummVM's own translations). A "Help" tab
   ("Aide", "Hilfe", "Ayuda", "Aiuto") lists the shortcuts. The values are ScummVM's own keys (`fullscreen`, `stretch_mode`,
   `aspect_ratio`, `scaler`, `scale_factor`, the volumes and `mute`). When a run ends they are copied to `datas/Retro-Recomp.ini` (section `[Adventure]`, and `[Interface]` for the
   language) and applied again at the start of every adventure executable of the folder, so a choice made in one game holds for all
@@ -156,7 +159,7 @@ saves). Nothing is written anywhere else.
 ## The CRT looks, pause and pads (patch 0004)
 
 `0004-retrorecomp-crt-looks.patch` gives the adventure exes the host kit's CRT looks. The look is **off by default**; Ctrl+F3 reaches
-**CRT flat** and **CRT curved**, and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
+**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
 `native/scanlines.h`, kept as `rr_crt` and `rr_crt_style` in the `[Adventure]` section of `datas/Retro-Recomp.ini`). There are no LCD
 looks: no adventure game was made for a handheld LCD.
 
@@ -193,14 +196,15 @@ libmad (GPL-2.0-or-later: fine inside the GPL-3 runtime, never in MIT code); the
 with the rest. Their include and library folders are given to ScummVM's generated CMake as flags (no pkg-config), and the libraries are
 named once more at the end of the link line in the order a static link needs.
 
-**libmad's known reports.** libmad 0.15.1b, the last release, has three reports of 2017 that Debian lists as resolved by its own patches
-(DLA-1380-1, DSA-4192-1; the tracker names the functions and not the bug kinds): CVE-2017-8374 (`mad_bit_skip`, `bit.c`), CVE-2017-8373 and
-CVE-2017-8372 (`mad_layer_III`, `layer3.c`), found with crafted MP3 files (memory over-reads and writes, assertion failures). Here libmad
-decodes the player's own game files, never a file from elsewhere, so the exposure is low, but the library is not clean. A fix would be
-Debian's patch set for those three functions (a few bound checks, tens of lines in `bit.c`, `layer3.c` and perhaps `layer12.c`) applied by
-`scummvm_build` after the checked tarball; or Debian's newer package (0.16.5-2 in its testing and unstable suites), which is another upstream
-line with other pins. **Neither is done and nothing was downloaded**: fetching a patch or a new tarball needs Arthur's word. Otherwise we
-could write our own bound checks for those functions; that is original work to test against crafted files.
+**libmad's known reports, fixed.** libmad 0.15.1b, the last release, has three reports of 2017, found with crafted MP3 files (memory
+over-reads and writes, assertion failures): CVE-2017-8374 (`mad_bit_skip`, `bit.c`), CVE-2017-8373 and CVE-2017-8372 (`mad_layer_III`,
+`layer3.c`). Since 28 November 2026 (Arthur's yes) the decoder carries Debian's two fixes of DSA-4192-1 / DLA-1380-1 (libmad
+0.15.1b-8+deb9u1): `md_size.diff` checks that the main data of a Layer III frame fits the buffer, and `length-check.patch` checks the
+size before every read in `bit.c`, `frame.c`, `layer12.c` and `layer3.c`. They are kept byte for byte in `native/scummvm/libmad/`, pinned
+by size and SHA-256 (`scummvm_build.LIBMAD_PATCHES`, listed in [licenses/audio-decoders.md](../licenses/audio-decoders.md)), and applied
+exactly (no fuzz) to a copy of the checked tarball's sources; the unpacked tarball itself is never changed. A test without any ROM
+(`tests/test_scummvm_export.py`, `LibmadSecurityPatches`) compiles libmad with and without them and decodes authored MP3 frames (Layer I
+with sound, Layer II and III, and a frame asking for a reservoir the stream does not have): the samples and the errors are the same.
 
 Not decoded: MPEG-2 video (Broken Sword's cutscenes), Theora, AAC, Musepack, A52, speech synthesis: a game that needs them says so
 inside its window, as before. Checks that need no window and make no sound: `SDL_AUDIODRIVER=dummy` and `RR_TEST_AUDIO_DUMP=<file>` (patch 0004 writes what the mixer

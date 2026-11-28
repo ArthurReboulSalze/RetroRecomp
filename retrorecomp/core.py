@@ -17,13 +17,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
-from .library import (GameMemory, PATTERN_LIMIT, entry_lock, library_root, read_observations, write_manifest,
+from .library import (GameMemory, entry_lock, library_root, read_observations, write_manifest,
                       write_code_patterns)
 from .report_schema import write_report
 from .conversion_common import (check_run_budget, convert_single, pinned_checkout, prepare_game_icon, probe_environment,
                                 replace_counted, resolve_scan_level, spawn)
 from .paths import ROOT, ASSETS, games_directory, games_root, data_directory
-from . import __version__, hostkit, timings
+from . import __version__, hostkit, sega_dumps, timings
 from .i18n import log_text
 from .languages import GAME_LANGUAGES
 from .publishing import publish_executable
@@ -31,7 +31,7 @@ from .cpu import prepare_cpu_headers, prepare_reference
 from .peripherals import light_phaser_game, game_tags
 from .validation import compare_execution, vdp_states
 from .systems import MASTER_SYSTEM, archive_rom, find_profile, profile_for_path
-from .z80_chain import banked_emitter, banked_runtime, generator_main
+from .z80_chain import CODEMASTERS_MAPPER, banked_emitter, banked_runtime, generator_main
 from .platforms import (build_executable, cmake_target_args, build_jobs, target_id, claim_cache, sdl_install, sdl_library,
                         sdl_install_current, sdl_install_key, sdl_compiler_flags, SDL_INSTALL_MARKER)
 from .toolchain import active as active_toolchain, suffix, describe as toolchain_description
@@ -263,16 +263,18 @@ class Rom:
 def _read_rom(path: Path, system_id: str) -> Rom:
     path = path.resolve()
     suffix = ".gg" if system_id == "gg" else ".sms"
-    if path.suffix.lower() not in ('.sms', '.gg', '.zip', '.bin', '.rom'):
+    if path.suffix.lower() not in ('.sms', '.sc', '.gg', '.zip', '.bin', '.rom'):
         raise ConversionError(f"Choisis une ROM au format {suffix}.")
     if path.suffix.lower() == '.zip':
         archived_suffix, data = archive_rom(path)
-        if archived_suffix not in ('.sms', '.gg', '.bin', '.rom'):
+        if archived_suffix not in ('.sms', '.sc', '.gg', '.bin', '.rom'):
             raise ConversionError(f"Ce ZIP ne contient pas de ROM {suffix}.")
         source_suffix = archived_suffix
     else:
         data = path.read_bytes()
         source_suffix = path.suffix.lower()
+    if source_suffix == '.sc':
+        source_suffix = '.sms'                      # a Sega Card dump: a Master System name
     copier = len(data) % 16384 == 512
     if copier:
         data = data[512:]
@@ -281,6 +283,14 @@ def _read_rom(path: Path, system_id: str) -> Rom:
     header = next((offset for offset in (0x7FF0, 0x3FF0, 0x1FF0)
                    if data[offset:offset + 8] == b"TMR SEGA"), None)
     region = data[header + 15] >> 4 if header is not None else None
+    sha256 = hashlib.sha256(data).hexdigest()
+    # A reviewed dump whose header names the other console (sega_dumps): the review wins over the nibble; the report keeps the nibble.
+    reviewed = sega_dumps.console_of(sha256)
+    if reviewed is not None:
+        if reviewed != system_id:
+            raise ConversionError("Cette ROM est identifiée comme Game Gear ; cette version cible la Master System." if reviewed == "gg"
+                                  else "Ce dump est un jeu Master System (entrée révisée), pas Game Gear.")
+        return Rom(path, data, zlib.crc32(data), sha256, copier, header, region, system_id)
     if system_id == "sms" and region in (5, 6, 7):
         raise ConversionError("Cette ROM est identifiée comme Game Gear ; cette version cible la Master System.")
     if system_id == "gg" and region in (3, 4):
@@ -288,7 +298,7 @@ def _read_rom(path: Path, system_id: str) -> Rom:
     if (source_suffix in ('.sms', '.gg') and source_suffix != suffix
             and region not in ((5, 6, 7) if system_id == 'gg' else (3, 4))):
         raise ConversionError(f"Choisis une ROM au format {suffix} : aucun en-tête ne confirme la console.")
-    return Rom(path, data, zlib.crc32(data), hashlib.sha256(data).hexdigest(), copier, header, region, system_id)
+    return Rom(path, data, zlib.crc32(data), sha256, copier, header, region, system_id)
 
 
 def read_rom(path: Path) -> Rom:
@@ -457,38 +467,11 @@ def follow_pin(checkout: Path, url: str, revision: str, log: Path, emit: Callabl
         run(["git", "clone", url, checkout], log=log)
         git("checkout", "--detach", revision, log=log)
 
-    def known() -> bool:
-        try:
-            git("cat-file", "-e", revision + "^{commit}")
-        except StopRequested:
-            raise
-        except ConversionError:
-            return False
-        return True
-
-    def move(head: str) -> None:
-        emit(f"Mise à jour de {name} vers la version épinglée…")
-        if not known():
-            try:
-                git("fetch", url, revision, log=log)
-            except StopRequested:
-                raise
-            except ConversionError as error:
-                raise ConversionError(f"Impossible de récupérer la version épinglée de {name} ({revision[:7]}) depuis "
-                                      f"{url} : vérifie la connexion, puis relance la conversion "
-                                      f"(détails dans {log}).") from error
-        git("checkout", "--detach", revision, log=log)
-        if (checkout / ".gitmodules").is_file():
-            git("submodule", "update", "--init", "--recursive", log=log)
-        current = git("rev-parse", "HEAD").strip()
-        if current != revision:
-            raise ConversionError(f"Version inattendue de {name} : {current}. Attendu : {revision}.")
-
     present = (checkout / ".git").exists()
     if not present and checkout.exists() and not (checkout.is_dir() and not any(checkout.iterdir())):
         raise ConversionError(f"Le dossier {checkout} n’est pas un dépôt git : il n’est ni utilisé ni remplacé. "
                               "Supprime-le pour qu’il soit téléchargé à nouveau.")
-    pinned_checkout(checkout, revision, git, present=present, clone=clone, moved=move, dirty_first=True,
+    pinned_checkout(checkout, revision, git, present=present, clone=clone, upstream=name, remote=url, options=dict(log=log), emit=emit,
                     dirty=lambda: ConversionError(f"Le dossier {checkout} contient des modifications locales : il n’est "
                                                   "ni utilisé ni remplacé. Annule-les, ou supprime le dossier pour "
                                                   "qu’il soit téléchargé à nouveau."))
@@ -922,6 +905,54 @@ static int hyb_cf_class(uint16_t pc){''')
     return replace_once(glue, '    g_enter_pos = 0; g_dbg_pc = 0;', '    g_enter_pos = 0; g_dbg_pc = 0; g_irq_armed = false;')
 
 
+def codemasters(rom: Rom) -> bool:
+    """The cartridge has the Codemasters mapper, by its header."""
+    from .sega_evidence import codemasters_header
+    return codemasters_header(rom.data)
+
+
+def sega_machine(rom: Rom):
+    """The banked chain's machine for this cartridge: its console's, or the Codemasters mapper's."""
+    return CODEMASTERS_MAPPER if codemasters(rom) else find_profile(rom.system_id).z80_machine
+
+
+def codemasters_bus(glue: str) -> str:
+    """The pinned runner's bus with the Codemasters mapper (the glue of a Codemasters cartridge only; the native bodies, the
+    counted fallback and the reference all go through it): three 16 KiB slots paged by writes at $0000, $4000 and $8000, the first
+    KiB paged with its slot, banks 0, 1, 0 at power on, and no Sega registers at $FFFC-$FFFF (RAM there)."""
+    glue = replace_once(glue, 'static bool      g_mapper_cm;        /* Codemasters mapper */',
+                        'static const bool g_mapper_cm = true; /* Codemasters mapper (core.codemasters_bus) */')
+    glue = replace_once(glue, '    if (a < 0x0400) return rom_byte(0, a);              /* fixed first 1 KB */',
+                        '    if (a < 0x0400 && !g_mapper_cm) return rom_byte(0, a);  /* fixed first 1 KB */')
+    glue = replace_once(glue, '        if (a >= 0xFFFC){                                /* Sega frame regs */',
+                        '        if (a >= 0xFFFC && !g_mapper_cm){                /* Sega frame regs */')
+    return replace_once(glue, 'g_bank[0]=0; g_bank[1]=1; g_bank[2]=2;',
+                        'g_bank[0]=0; g_bank[1]=1; g_bank[2]=g_mapper_cm ? 0 : 2;')
+
+
+def cartridge_ram_bus(glue: str, model: str) -> str:
+    """The pinned runner's bus with the Sega mapper's cartridge RAM (`model` is native/sms_cart_ram.inc): $FFFC switches it into
+    $8000-$BFFF, where it is then read and written instead of the third ROM slot; a reset switches it out and keeps its bytes."""
+    glue = replace_once(glue, '/* ============================ bus ============================ */',
+                        model + '\n/* ============================ bus ============================ */')
+    glue = replace_once(glue, '    if (a < 0xC000) return rom_byte(g_bank[2], (uint32_t)a - 0x8000);',
+                        '    if (a < 0xC000) return rr_cart_mapped ? rr_cart_ram[rr_cart_at(a)] : rom_byte(g_bank[2], (uint32_t)a - 0x8000);')
+    glue = replace_once(glue, '                case 0xFFFC: break;                      /* RAM/mapper control */',
+                        '                case 0xFFFC: rr_cart_set_control(v); break;   /* cartridge RAM control */')
+    glue = replace_once(glue, '    if (g_mapper_cm){                                    /* Codemasters frame regs */',
+                        '    if (rr_cart_mapped && a >= 0x8000){ rr_cart_ram[rr_cart_at(a)] = v; return; }\n'
+                        '    if (g_mapper_cm){                                    /* Codemasters frame regs */')
+    return replace_once(glue, 'g_bank[0]=0; g_bank[1]=1; g_bank[2]=2;', 'g_bank[0]=0; g_bank[1]=1; g_bank[2]=2; rr_cart_set_control(0);')
+
+
+def cartridge_ram_dispatch(runtime: str) -> str:
+    """The banked step with the cartridge RAM switched in: an instruction that starts in $8000-$BFFF, or runs into it, is not the
+    ROM's, so it goes to the counted fallback (banked_runtime.inc is shared with other families and stays as it is)."""
+    return replace_once(runtime, "int step = game_banked_step((uint8_t)g_bank[0], (uint8_t)g_bank[1], (uint8_t)g_bank[2]);",
+                        "int step = rr_cart_mapped && g_z80.pc >= 0x7FFD && g_z80.pc < 0xC000 ? 0 :\n"
+                        "                       game_banked_step((uint8_t)g_bank[0], (uint8_t)g_bank[1], (uint8_t)g_bank[2]);")
+
+
 def prepare_runtime(game: Path, rom: Rom, title: str, engine: Path, standard: str = "ntsc",
                     functions: bool = False) -> None:
     if standard not in ("ntsc", "pal"):
@@ -976,10 +1007,16 @@ uint64_t smsrecomp_interpreter_cycles(void);\n'''
         out.write(f'const int sms_light_phaser_hcounter_offset = {phaser.hcounter_offset if phaser else 20};\n')
         out.write(f'const int sms_light_phaser_trigger_p2 = {int(bool(phaser and phaser.trigger_on_p2))};\n')
     prepare_cpu_headers(game, engine)
-    prepare_reference(game, engine, m1_counter=find_profile(rom.system_id).z80_machine.counts_m1)
+    prepare_reference(game, engine, m1_counter=sega_machine(rom).counts_m1)
     glue = (engine / "runner/glue.c").read_text(encoding="utf-8")
     glue = '#include "video_frame.h"\n#include "lightphaser.h"\n#include "embedded_rom.h"\n' + glue
     glue = replace_once(glue, '#include "include/sms_clocks.h"', '#include "sms_clocks.h"')
+    glue = cartridge_ram_bus(glue, (ASSETS / "native/sms_cart_ram.inc").read_text(encoding="utf-8"))
+    if codemasters(rom):
+        glue = codemasters_bus(glue)
+    # cart_save.c's names: the save file is datas/saves/<game>-<cartridge>.rrsram, checked against the exact cartridge.
+    (game / "retro16_state_config.h").write_text(f'#pragma once\n#define RR16_STATE_ROM "{rom.sha256}"\n'
+                                                 f'#define RR16_STATE_NAME "{slug(title)}"\n', encoding="utf-8", newline="\n")
     glue = replace_once(glue, 'uint8_t sms_io_in(uint8_t p){', '''static void advance_vdp(uint64_t cyc);
 static bool smsrecomp_in_io, smsrecomp_stop_pending;
 static void sync_vdp_for_io(uint64_t cyc) {
@@ -1204,7 +1241,7 @@ static void smsrecomp_state_service(void);
         state_text = replace_once(state_text, "    if (operation == RR_FRAME_EDGE) {",
             "    if (operation == RR_LINK_BEGIN) { rrl_pending = 0; if (!rrl_on) rrl_enter_linked(); return; }\n    if (operation == RR_FRAME_EDGE) {")
     glue += "\n" + state_text
-    banked = banked_runtime(find_profile(rom.system_id).z80_machine, ASSETS)
+    banked = cartridge_ram_dispatch(banked_runtime(sega_machine(rom), ASSETS))
     if rom.system_id == 'gg':
         # The Gear-to-Gear cable: two consoles in one process, swapped by slices (native/gg_link.inc). The loop of a game that does not link
         # is the Master System's own, with one call at its start; the loop that links is a copy with the hooks of the pair, entered once
@@ -1547,7 +1584,8 @@ def convert(rom_path: Path, *, title: str | None = None, output: Path | None = N
         explicit=cover, online=online_cover, enabled=use_cover, cache_directory=boxart_cache_directory(system.id),
         tags=game_tags(rom.crc32, rom.path.name) if icon_tags and system.id == "sms" else (),
         system_id=system.id, emit=emit)
-    engine, sdl, cmake, generator = dependencies(emit)
+    machine = sega_machine(rom) if banked else None       # the functions engine keeps the one translator
+    engine, sdl, cmake, generator = dependencies(emit, machine)
     from .feedback import ingest
     gameplay_feedback = ingest(system.id, rom.sha256, destination, emit=emit)
     memory = GameMemory(rom, library_root(system.id) if system.id != "sms" else None)
@@ -1653,7 +1691,8 @@ def convert(rom_path: Path, *, title: str | None = None, output: Path | None = N
             for stale in (game / "generated").glob("game_banked_ops_*.c"):
                 stale.unlink()
         with timings.phase('code_generation'):
-            result = run([build_executable(ROOT / ('.deps/recompiler-build' + suffix()), 'SmsRecomp'), "--game", game / "game.toml",
+            result = run([build_executable(ROOT / '.deps' / ((machine.generator_build if machine else 'recompiler-build') + suffix()), 'SmsRecomp'),
+                          "--game", game / "game.toml",
                           *(["--banked-step"] if banked else [])], log=log)
         if "FATAL" in result:
             raise ConversionError(result[-4000:])
@@ -1817,7 +1856,7 @@ def convert(rom_path: Path, *, title: str | None = None, output: Path | None = N
     # retained. They will seed the next generation if they arrived too late.
     latest_memory = memory.summary()
     latest_memory["generations"] += 1
-    signature = compiler_signature(game)
+    signature = compiler_signature(game, machine)
     report = {"tool": "Retro-Recomp", "version": __version__, "created_utc": datetime.now(timezone.utc).isoformat(),
         "runtime_data": {"directory": "datas", "shared_config": "datas/Retro-Recomp.ini",
             "game_directory": f"datas/games/{name}-{rom.sha256[:12]}",
@@ -1883,8 +1922,9 @@ def convert(rom_path: Path, *, title: str | None = None, output: Path | None = N
                          "reused_windows": memory_before["native_pattern_windows"],
                          "compiled_windows": len(compiled_patterns),
                          "pending_windows": len(memory.code_patterns() - compiled_patterns),
-                         # The limit on compiled RAM windows and how many were left out by it (library.PATTERN_LIMIT); 0 means none.
-                         "window_limit": PATTERN_LIMIT, "windows_over_limit": memory.pattern_overflow(),
+                         # No bound on compiled RAM windows after 1.10.0 (null), so none is left out (the keys stay for the readers of
+                         # older reports: 4,096 and the count beyond it until 1.10.0).
+                         "window_limit": None, "windows_over_limit": 0,
                          "zero_fallback_on_tested_scenarios": all(c.get("interpreter_cycles") == 0 for c in final_checks)} if banked else None,
                      "recipe_reused": not profile and bool(memory.recipe(ENGINE_REV)),
                      "scope": "Byte-verified ROM entries; banked RAM encodings are precompiled with exact live-byte guards"}}

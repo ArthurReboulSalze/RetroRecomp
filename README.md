@@ -123,7 +123,7 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | supported · rollback | [Win 0.97 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | supported · delay | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | supported · rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 82 % | supported · rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
+| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | supported · rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
@@ -179,6 +179,7 @@ How it works, what each machine does and how the project is run: start from the
 
 - [docs/BUILDING.md](docs/BUILDING.md): build and run from source, and the dependencies.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to propose a change.
+- [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md): every command, exit code and JSON answer of the command line, and how to drive Retro-Recomp with an AI assistant.
 - [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md): the repository map, the checks that need no ROM and the pitfalls, for coding agents and people alike.
 - [docs/STANDARDS.md](docs/STANDARDS.md): the rules every change follows.
 

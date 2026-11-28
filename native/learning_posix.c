@@ -46,33 +46,30 @@ int smsrecomp_observe(uint16_t address, uint8_t b0, uint8_t b1, uint8_t b2, uint
     return append_record(journal, line);
 }
 
+/* The windows already in the journal or written by this run, once each, with no bound (native/z80_learned_set.h, the chain's set):
+ * a window left out here would run on the interpreter again after the next generation. A window is kept as soon as it is seen, so a
+ * journal that cannot be written is tried once per window, not at every step that runs it. */
+#include "z80_learned_set.h"
+
 int smsrecomp_observe_code(const uint8_t bytes[4]) {
     /* Small data-only windows, independent of unrelated neighbouring RAM. */
-    static uint32_t seen[4096];
-    static unsigned count;
-    static int loaded, full_warning;
+    static RrLearnedSet seen;
+    static int loaded;
     if (!initialize()) return 0;
     if (!loaded) {
         loaded = 1;
         FILE *file = rr_fopen(code_journal, L"rb");
         if (file) {
             char line[80], extra; unsigned raw;
-            while (count < 4096 && fgets(line, sizeof line, file)) {
+            while (fgets(line, sizeof line, file)) {
                 if (strlen(line) != 9 || sscanf(line, "%8x %c", &raw, &extra) != 1) continue;
-                unsigned i; for (i = 0; i < count && seen[i] != raw; ++i) {}
-                if (i == count) seen[count++] = raw;
+                rr_learned_add(&seen, (uint32_t)raw);
             }
             fclose(file);
         }
     }
     uint32_t raw = ((uint32_t)bytes[0]<<24) | ((uint32_t)bytes[1]<<16) | ((uint32_t)bytes[2]<<8) | bytes[3];
-    for (unsigned i = 0; i < count; ++i) if (seen[i] == raw) return 1;
-    if (count == 4096) {
-        if (!full_warning) { fprintf(stderr, "[learning] native pattern limit reached (4096)\n"); full_warning = 1; }
-        return 0;
-    }
+    if (!rr_learned_add(&seen, raw)) return 1;
     char line[16]; snprintf(line, sizeof line, "%08X\n", raw);
-    int ok = append_record(code_journal, line);
-    if (ok) seen[count++] = raw;
-    return ok;
+    return append_record(code_journal, line);
 }

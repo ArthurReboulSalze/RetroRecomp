@@ -140,7 +140,8 @@ static void x_pause(bool paused) { (void)paused; }
  * Only the exported game (the linked machine) plays in a session. Every seat plays the export's original disks from
  * memory with a fresh SRAM and nothing reaches the host's files (base74/fileio.c); the snapshot is the machine's session
  * snapshot (state/snapshot.c: RAM, video, devices, disk journals) plus the host's part below. Joystick games only: the
- * keyboard and the mouse are not carried yet (reference_host.c, input_state). */
+ * host's keys travel (session ABI 9) and the mouse of the frame (session ABI 10: x_session_mouse for the LOCAL, player_mouse in
+ * reference_host.c's input_state). */
 static bool x_session_started;
 #ifdef RR_X68000_LINKED
 size_t rr_x68k_snap_bound(void);
@@ -460,7 +461,7 @@ const RrhkMachine *rrhk_adapter(void) {
          .help_page = x_help_page, .action_held = x_action_held,
 #ifdef RR_X68000_LINKED
          .snap_bound = x_snap_bound, .snap_save = x_snap_save, .snap_load = x_snap_load,
-         .digest = x_digest, .session_begin = x_session_begin, .session_keys = x_session_keys,
+         .digest = x_digest, .session_begin = x_session_begin, .session_keys = x_session_keys, .session_mouse = x_session_mouse,
          .session_save = x_session_save, .session_save_put = x_session_save_put, .session_save_commit = x_session_save_commit,
 #endif
       };

@@ -6,7 +6,8 @@ import unittest
 import zipfile
 import zlib
 
-from retrorecomp import cps1, cps1_catalogue, cps2, cps2_catalogue
+from retrorecomp import cps1, cps1_board, cps1_catalogue, cps2, cps2_catalogue
+from retrorecomp.cps1_build import dip_table
 from tools import build_cps2_catalogue as builder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,12 +30,12 @@ class BundledCatalogueTests(unittest.TestCase):
         self.assertEqual(data['source']['revision'], builder.MAME_REVISION)
         self.assertEqual(len(games), 324)
         phase1 = [game for game in games if cps2_catalogue.supported(game)]
-        self.assertEqual(len(phase1), 258)
+        self.assertEqual(len(phase1), 268)
         reasons = {}
         for game in games:
             if not cps2_catalogue.supported(game):
                 reasons[game['reason']] = reasons.get(game['reason'], 0) + 1
-        self.assertEqual(reasons, {'bootleg_or_hack': 47, 'special_init': 10, 'network_adapter': 7, 'dead_board': 2})
+        self.assertEqual(reasons, {'bootleg_or_hack': 47, 'network_adapter': 7, 'dead_board': 2})
         # the board and the graphics mapper are the CPS-1 catalogue's own
         boards, mappers = cps1_catalogue.catalogue()['boards'], cps1_catalogue.catalogue()['mappers']
         for game in games:
@@ -44,9 +45,22 @@ class BundledCatalogueTests(unittest.TestCase):
         sets = cps2_catalogue.by_set()
         self.assertEqual((sets['ssf2']['board'], sets['ssf2']['mapper'], sets['ssf2']['machine']), ('CPS_B_21_DEF', 'cps2', 'cps2'))
         self.assertEqual(sets['19xx']['rotation'], 270)
-        self.assertEqual(sets['ecofghtr']['reason'], 'special_init')
+        self.assertTrue(cps2_catalogue.supported(sets['ecofghtr']))
         self.assertEqual(sets['ssf2tb']['reason'], 'network_adapter')
         self.assertEqual(sets['ssf2us2']['reason'], 'bootleg_or_hack')
+
+    def test_spinner_paddle_and_single_board_sets_name_their_hardware(self):
+        sets = cps2_catalogue.by_set()
+        expected = {'ecofghtr': 'dial spinner', 'uecology': 'dial spinner', 'pzloop2': 'dial paddle', 'pzloop2jr1': 'dial paddle',
+                    'mvscjsing': 'digital_volume 0'}
+        for name, line in expected.items():
+            self.assertIn(line, cps1_board.descriptor(sets[name]).splitlines(), name)
+        plain = cps1_board.descriptor(sets['ssf2'])
+        self.assertNotIn('dial', plain)
+        self.assertNotIn('digital_volume', plain)
+        # Eco Fighters alone has the cabinet setting for its spinners, beside the service switch every CPS-2 set has
+        self.assertIn('"Spinners",2,{64,0}', dip_table(sets['ecofghtr'])[1])
+        self.assertNotIn('Spinners', dip_table(sets['pzloop2'])[1])
 
     def test_every_set_names_its_key_and_the_catalogue_holds_no_key(self):
         for game in cps2_catalogue.games():

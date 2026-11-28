@@ -21,7 +21,7 @@ class FrontEndMixin:
         self.hint(button, 'tip_front_end', 'front_end')
         self.front_end_button = button
         # Full screen: shown while the front-end is open (Arthur, 17 Nov 2026: the Front-end button opens it in the
-        # window, this button goes full screen), left of Knowledge (19 Nov). Its picture is arrows out to the corners,
+        # window, this button goes full screen), left of Discord (28 Nov; it was left of Knowledge since 19 Nov). Its picture is arrows out to the corners,
         # and arrows in while the front-end already fills the screen.
         screen = ttk.Button(toolbar if toolbar is not None else centre, text=self.tr('front_end_fullscreen'),
                             style='Feature.Toolbar.TButton',
@@ -118,14 +118,13 @@ class FrontEndMixin:
         if not game_profiles.supported(game):
             return False
         if game_profiles.active(game):
-            self.compiled_inventory.set_custom_settings(game, False)
+            game_profiles.untick(game, self.compiled_inventory)
             return False
         try:
-            game_profiles.create_profile(game)
+            game_profiles.tick(game, self.compiled_inventory)
         except OSError:
             messagebox.showerror(APP_NAME, self.tr('custom_settings_failed'), parent=self.app)
             return False
-        self.compiled_inventory.set_custom_settings(game, True)
         return True
 
     def reset_custom_settings(self, game):
@@ -191,7 +190,7 @@ class FrontEndMixin:
         self.front_end_view.grid(row=1, column=0, rowspan=7, sticky='nsew')
         self.front_end_visible = True
         self.front_end_button.state(['pressed'])
-        self.front_end_screen_button.pack(side='right', padx=(0, 8), after=self.knowledge_button)
+        self.front_end_screen_button.pack(side='right', padx=(0, 8), after=self.discord_button)
         self.front_end_view.show()
         self.app.after(60, self.front_end_view.take_focus)
         # The Front-end button opens it in the window; the Full screen button, X or F11 go full screen, and the start-up

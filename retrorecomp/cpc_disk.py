@@ -25,6 +25,28 @@ MAX_SECTORS_PER_TRACK = 29
 FORMATS = {0xC1: ('data', 0), 0x41: ('system', 2), 0x01: ('ibm', 1)}
 
 
+# The start command of disks whose catalogue does not decide it, keyed by the image's SHA-256 (reviewed data, never a condition on
+# a game in code: docs/STANDARDS.md). Each was reviewed on 28 November 2026 by the start check: every candidate typed on the
+# reference runner with the pinned CPC 6128 firmware, the picture 3,000 frames later looked at (numbers and a note, no byte of
+# a disk). (command, what the command reaches, why the catalogue did not decide).
+REVIEWED_START = {
+    'df5e7d5108c6fd3471abd7398fd085ddba0fcc7225f499f774ffe5b4187c36ab':
+        ('RUN"MASTERER', '2112 AD: its title picture', 'two binaries; RUN"SCREEN returns to BASIC, |CPM finds no boot sector'),
+    '83bb22bb957d2a73d4073e80d6abdecf269899ad69793dec63f653314c17514c':
+        ('RUN"AVM', 'Animal Vegetable Mineral: its main menu', 'twelve programs; AVM is the loader of ANIVEMIN (the same menu); '
+                                                                  'INSIDE starts another game on the disk'),
+    '53784f62b86bf1c3527477e36b3557cefa5b349b74f54362ce7b2c2f4960045b':
+        ('RUN"FREDDY', 'Freddy Hardest: the menu of its two parts', 'three BASIC programs; POKES1 and POKES2 are cheats'),
+    'dc17721a9c857c8f65a330c642cd404b4f965c4781acca36c37907293ba2a1ea':
+        ('RUN"FOOTBALL', 'GFL Championship Football: its players menu', 'two BASIC programs; FOOTBALL loads FOOTBALL.BIN '
+                                                                        '(SELECT reaches the same menu)'),
+    '5181b9dc5a73eaa89a797fe3802ddf1e103549b52d13986ec64b3e52fab667dd':
+        ('RUN"SKATIN\'', "Skatin' USA: its title and credits", "three binaries; SKATIN' is the 1 KiB loader of B1 and C1"),
+    '88f81caa135a391961d0c728a9fb2011c5b5bccfaf7d446d2b845ad5ba46efb8':
+        ('RUN"TAI-PAN', "Tai-Pan: its loader's « press fire »", 'five binaries; TAI-PAN.BIN is the loader of TAI-PAN.BI1-BI4'),
+}
+
+
 @dataclass(frozen=True)
 class Sector:
     c: int
@@ -224,8 +246,10 @@ def run_command(kind: str, files: tuple) -> tuple[str | None, tuple]:
     """The command that starts the disk from BASIC, or (None, candidates). AMSDOS's RUN"name loads NAME, NAME. or NAME.BAS
     first, then NAME.BIN, so the command names a program without its extension. In order: a DISC program (the convention of
     the disk releases); the one command the programs give; the one BASIC program among those CAT shows (the loader of the
-    others); the one name every other program's name starts with (GAME before GAME1, GAME2); a disk with no file in the
-    system format boots CP/M (|CPM). Anything else stays undecided: the conversion never picks one of two programs."""
+    others); the one name every other program's name starts with (GAME before GAME1, GAME2); the start of a numbered series
+    of parts (_part_series); the one BASIC program when no file has a program's extension (RUN"GARFIELD.II); a disk with no
+    file in the system format boots CP/M (|CPM). Anything else stays undecided: the conversion never picks one of two programs.
+    A disk in REVIEWED_START is given its reviewed command first, whatever the catalogue says (disk_from_bytes)."""
     programs = [f for f in files if f.user == 0 and f.name.partition('.')[2] in ('', 'BAS', 'BIN')]
     shown = [f for f in programs if not f.hidden]
 
@@ -248,16 +272,54 @@ def run_command(kind: str, files: tuple) -> tuple[str | None, tuple]:
     prefixes = [c for c, stem in zip(commands, stems) if stem and all(other.startswith(stem) for other in stems)]
     if len(prefixes) == 1:
         return prefixes[0], ()
+    series = _part_series(stems)
+    if series is not None:
+        return 'RUN"' + series, ()
+    if not commands:
+        basic = list(dict.fromkeys(f.name for f in (shown or files) if f.user == 0 and f.type in ('basic', 'protected')))
+        if len(basic) == 1:
+            return 'RUN"' + basic[0], ()
     if not files and kind == 'system':
         return '|CPM', ()
     return None, tuple(commands)
 
 
+def _numbered(stem: str) -> tuple[str, int] | None:
+    """(base, number) of a name ending in digits after at least one other character, else None."""
+    base = stem.rstrip('0123456789')
+    return (base, int(stem[len(base):])) if base and base != stem else None
+
+
+def _shortened(short: str, full: str) -> bool:
+    """`short` is `full`, or `full` with one character left out (an 8-character name cut to make room for a part's digit)."""
+    return short == full or (len(short) == len(full) - 1 and any(full[:i] + full[i + 1:] == short for i in range(len(full))))
+
+
+def _part_series(stems: list) -> str | None:
+    """The program a numbered series of parts starts from, or None. Two rules, for programs no earlier rule decided:
+    the one name without a number when every other name is that name, or that name cut by one character, followed by a number
+    (FIRELORD with FIRELOR2, FIRELOR3; OLYMPIAD with OLYMPID2); or, when every name is one base followed by a different number,
+    the lowest (SUPSTAR1 before SUPSTAR2). A part numbered like the series but named otherwise leaves the disk undecided."""
+    if len(stems) < 2:
+        return None
+    numbered = [_numbered(stem) for stem in stems]
+    plain = [stem for stem, number in zip(stems, numbered) if number is None]
+    if len(plain) == 1:
+        others = [number for number in numbered if number is not None]
+        if all(_shortened(base, plain[0]) for base, _ in others):
+            return plain[0]
+        return None
+    if not plain and len({base for base, _ in numbered}) == 1 and len({n for _, n in numbered}) == len(numbered):
+        return min(zip(numbered, stems))[1]
+    return None
+
+
 def disk_from_bytes(path: Path, member: str, data: bytes) -> CpcDisk:
     extended, cylinders, sides, tracks = parse_image(data)
     kind, files = read_catalogue(data, tracks, sides)
-    command, candidates = run_command(kind, files)
-    return CpcDisk(path, member, data, hashlib.sha256(data).hexdigest(), extended, cylinders, sides, tracks, kind,
+    sha256 = hashlib.sha256(data).hexdigest()
+    command, candidates = (REVIEWED_START[sha256][0], ()) if sha256 in REVIEWED_START else run_command(kind, files)
+    return CpcDisk(path, member, data, sha256, extended, cylinders, sides, tracks, kind,
                    files, command, candidates)
 
 

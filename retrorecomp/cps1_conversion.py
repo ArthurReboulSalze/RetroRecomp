@@ -230,7 +230,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     else:
         from .cps1 import read_set
         from . import cps1_catalogue
-    from .cps1_build import prepare_game, build_game, player_count, YMFM_REVISION
+    from .cps1_build import prepare_game, build_game, player_count, test_menu_switch, YMFM_REVISION
     from .neogeo_build import GEOLITH_REV as GEOLITH_REVISION
     MAME_REVISION = cps1_catalogue.catalogue()['source']['revision']
     level = resolve_scan_level(scan_level)
@@ -437,8 +437,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         'knowledge': knowledge_block(record, promotion, hints_used, board_tier, family),
         'qualification_scope': {
             'controls': f'players 1 to {player_count(game)}: joystick, up to six buttons, Start, coin; '
-                        'validation routes drive players 1 and 2',
-            'dip_switches': ("the board has none: its settings are in the game's test menu, opened by the service switch of the F2 switch page" if cps2
+                        'validation routes drive players 1 and 2' + {
+                            'init_ecofghtr': '; spinner: mouse (player 1) or buttons 2 and 3',
+                            'init_pzloop2': '; paddle: mouse (player 1) or Left and Right'}.get(game.get('init'), ''),
+            'dip_switches': ("the game's settings are in its test menu, opened by the service switch of the F2 switch page" if test_menu_switch(game)
                              else 'catalogue defaults during validation; adjustable in play (F2)'),
             'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)

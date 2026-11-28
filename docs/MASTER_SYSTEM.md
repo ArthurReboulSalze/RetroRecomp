@@ -44,7 +44,7 @@ and are compared with the reference CPU before anything is learned.
 | Part | Handled by | How Retro-Recomp handles it |
 |---|---|---|
 | **Z80**, about 3.58 MHz NTSC / 3.55 MHz PAL (main and only CPU) | [CPU_Z80.md](CPU_Z80.md) | **Native code**: every ROM position of every bank is translated to C at conversion (banked engine). **Reference machine**: a separate Z80 interpreter (`superzazu/z80`, MIT, corrected locally) that runs the same game in lockstep during conversion and is compared register by register. **Counted interpreter**: that same interpreter executes the instructions native code cannot know (unseen RAM code), counted in cycles |
-| **ROM and mapper** | Sega mapper, three 16 KiB bank slots (`g_bank[0..2]`, banks seen are tracked) | Bank numbers are part of every translated entry; calls and jumps check the bank in place. Other mappers (Codemasters) and cartridge RAM saves are **not validated** |
+| **ROM and mapper** | Sega mapper, three 16 KiB bank slots (`g_bank[0..2]`, banks seen are tracked) | Bank numbers are part of every translated entry; calls and jumps check the bank in place. The Codemasters mapper (after 1.10.0) is chosen by the cartridge's header, tried on one game only; cartridge RAM saves are **not modelled** |
 | **RAM** 8 KiB | runtime | Code run from RAM is matched by a table of exact byte encodings, re-read at each visit (byte guards); an unseen variant goes to the counted fallback, its four bytes are observed and the next conversion generates a native body for it |
 | **VDP** (Mode 4, 192 lines) | `native/video_mode4.inc`, original code | Scanline renderer: palette, scroll and display controls are taken at each line; eight sprites per line with zoom, wrap, priority, collision and overflow flags; left-column blanking; H-INT and V-INT (V-INT from line 193) at their counters. Pixel-clock effects are not modelled. Both CPU paths share this model |
 | **PSG** (SN76489, stereo ports are Game Gear only) | `native/psg_runs.inc`, `psg_state.inc` | Synthesised from guest CPU cycles; the host output (`native/audio_output.inc`) is a separate stage with a 256-tap sinc converter to the device rate |
@@ -166,7 +166,9 @@ Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY a
   of the state. See [GAME_STATES.md](GAME_STATES.md).
 - **Across releases**: the Master System has no state key of the kind the 16-bit consoles have. A state of an export of 1.6.2
   loads in an export of 1.6.3 and the reverse, and the 1.6.4 changes add no field to a state. Not run across every release.
-- **Cartridge saves** (battery RAM): not validated on this profile (gate G7 is not applicable in the status matrix).
+- **Cartridge saves** (after 1.10.0): the Sega mapper's cartridge RAM is kept in `datas/saves/<game>-<cartridge>.rrsram`, written
+  when the game changed it and has left it alone for two seconds, and when the game closes. A run without a window never reads or
+  writes it. A file that cannot be used is renamed `.unusable-N`, never overwritten.
 
 ## Qualification
 
@@ -243,34 +245,69 @@ shares the engine, the runtime and the adapter, so the evidence below is for bot
 
 | Gate | Evidence | What it leaves out |
 |---|---|---|
-| G1 Status | `supported` in the profile, in this page, in [GAME_GEAR.md](GAME_GEAR.md), in the README table and in [COMPATIBILITY.md](COMPATIBILITY.md); the perimeter (what `supported` does not cover) is the same list in this page, in the Game Gear's and in COMPATIBILITY.md: Codemasters registers, cartridge RAM, the FM unit and the Pause/NMI are not modelled; `tools/status_lint.py` shows no contradiction for the two consoles | the lint reads statuses, not every sentence |
+| G1 Status | `supported` in the profile, in this page, in [GAME_GEAR.md](GAME_GEAR.md), in the README table and in [COMPATIBILITY.md](COMPATIBILITY.md); the perimeter (what `supported` does not cover) is the same list in this page, in the Game Gear's and in COMPATIBILITY.md: cartridge RAM, the FM unit and the Pause/NMI are not modelled (the Codemasters registers are modelled after 1.10.0); `tools/status_lint.py` shows no contradiction for the two consoles | the lint reads statuses, not every sentence |
 | G2 Report | Schema 2: the Z80 as the main CPU (per route: interpreter cycles and share, dispatch misses, and for the banked engine the native instruction count and the halted steps), the mapper, the video chip and the sound chip as three devices that run no program (`mode: c_model` or `not_modelled`, `hardware_fidelity_validated: false`, no counter: not zero), the mapper of a Codemasters header named, `route_warnings`; read back on the reports of the twelve banked and the eight functions conversions of the panel (`retrorecomp/sega_evidence.py`, `tests/test_sega_evidence.py`, `tests/test_report_schema.py`) | the interpreter is counted in Z80 cycles, never in instructions; the functions engine counts no native instructions; there is no audio CPU to count |
 | G3 Native code | no interpreter cycle on any of the 36 final routes of the panel (banked); the fallback is counted per route in the report | tested routes only; the functions engine interprets part of the pseudo-random route of Factory Panic (7.1 percent of its cycles) |
 | G4 CPU fidelity | the conversion compares the native run with the interpreter (CPU, RAM, picture, sound, per-frame traces) on every route and refuses a difference; 720 interrupt-acceptance states and 51,328 independent vectors (1.6.7) | agreement of two executions of one machine model; the vectors are not console captures |
 | G5 Delivered file | the compressed copy is replayed on every route and matches the fresh reference: 12 of 12 games on the banked engine (`packed_reference_match`); the "functions" engine replays it against the final pass of its own build (`packed_replay`): 8 of 8 exported games | the functions engine has no per-route reference of its own; four panel games are not exported by it (below) |
 | G6 States | `tools/sega_states_selftest.py` on the harness build of each of the twelve games: F8 writes one state, a fresh process loads it with F9 and presents the same pictures as the first process after its save, three damaged states (one byte, truncated, another cartridge) are refused and left as they were, F9 with nothing saved creates nothing: 12 of 12 | judged on the presented pictures: on the two games whose picture never moves the comparison cannot show a restore; the "functions" engine has no quick states and is not claimed |
-| G7 Saves | not applicable: cartridge RAM is not modelled | |
+| G7 Saves | after 1.10.0: the save file written and left alone by a headless run, a damaged one set aside (Shining Force II, 28 November 2026, hidden window, Windows) | a save made by playing, then read back by a person, was not done |
 | G8 Liveness | `final_checks[].liveness` on every route; a conversion is refused when its play route never changes the picture, and a route whose picture stops early is named in `route_warnings`; the panel above | counts of changes, not proof of good play; two of twelve games never start |
 | G9 Route depth | the pseudo-random route of the extended level replayed on the delivered file, with captures that a person looks at: ten of twelve games reach a screen of the game | no authored route; not full games; the pictures were looked at by the specialist agent, not by the owner |
 | G10 Independent CPU | 51,328 SingleStepTests/z80 vectors and the 720 interrupt states ([CPU_Z80.md](CPU_Z80.md)) | the vectors are an emulator's, not hardware captures |
 | G11 Independent hardware | authored chip fixtures only | no external emulator or hardware comparison of the video chip or the PSG |
-| G12 Panel | 258 cartridges of the 9 October 2026 campaign, and the twelve above | the Codemasters and cartridge-RAM cartridges are converted but may not start |
+| G12 Panel | 258 cartridges of the 9 October 2026 campaign, and the twelve above | the cartridge-RAM cartridges are converted but may not start (the Codemasters ones of the panel did too, until their mapper was modelled after 1.10.0) |
 | G13 Cross-OS | Windows and a Debian 13 PC convert the twelve panel games from the same tree (`e84167e`, extended level, empty library) and give equal per-frame traces (picture, sound, RAM, VDP hashes), equal final RAM and final CPU on 36 of 36 routes, 302,400 frames per system (`tools/sega_cross_os.py`); `tools/linux_sms_selftest.py` is the bounded native check | twelve of 258 cartridges; the banked engine only; pad routes; no interactive play on Linux; the generated sources were not compared |
 | G14 Owner | the owner's play test of 5 November 2026 (Sonic The Hedgehog and Wonder Boy III, banked engine), recorded in [QUALIFICATION.md](QUALIFICATION.md#owner-acceptance) | two cartridges of the Master System, not the panel |
 | G15 Honesty | `hardware_accuracy`, `full_game` and `physical_latency_measured` are false in the report; the audit of 5 November 2026 of the two pages, [COMPATIBILITY.md](COMPATIBILITY.md), the README and the strings of the report and of the games found no claim of exactness, zero latency or hardware fidelity, and corrected three sentences | a search of the words of exactness, accuracy and completeness with the matches read, not a reading of every page |
 | G16 Shared knowledge | hints are numbers about a ROM, rechecked on the exact ROM, and the conversion retries without them on failure | a hint qualifies a path only after another player's conversion reaches it |
 
+## Sega Card dumps (`.sc`)
+
+Some sets name the dumps of Sega Cards (the Master System's card slot) `.sc`. They are read by their header, as a `.bin` file:
+a `TMR SEGA` header says the console; one without a header is converted only when the Master System is chosen (the name is also
+that of SC-3000 programs, the home computer, which is not a machine of the converter). Six were tried on 28 November 2026
+(Windows, headless, 0 instructions interpreted on the two routes of each):
+
+| Dump | Seen on the play route |
+|---|---|
+| Ghost House, Kung Fu Kid, Teddy Boy | play |
+| Great Baseball (Japan), Spy vs. Spy | the game's menu (the route does not leave it) |
+| F-16 Fighting Falcon (USA), no header: Master System chosen | **a garbled picture**: the game draws in a legacy TMS9918 mode (register 0 = `02`), which this profile does not draw. It converts and is not playable |
+
+## Dumps whose header names the Game Gear
+
+The two consoles share a cartridge format; the region nibble of the `TMR SEGA` header says which one a file is for (3-4 Master
+System, 5-7 Game Gear). A few dumps carry the wrong one. They are listed by their SHA-256 in `retrorecomp/sega_dumps.py`, after
+a conversion for the right console was seen in play; for those the review wins over the nibble, and the report still records the
+nibble as read.
+
+| Dump | Console | Seen |
+|---|---|---|
+| Prince of Persia (Europe), CRC32 `BA6344FC`, nibble 7 | Master System | 28 November 2026, Windows, headless: title, options, first level; 0 instructions interpreted on the two routes |
+
+Another dump with the same defect is still taken as Game Gear.
+
 ## Known limits
 
-- Codemasters mapper, cartridge saves, FM sound and a hardware Pause/NMI are not modelled, so neither validated nor supported. A cartridge that needs
-  one converts and is compared with the reference like any other, and may not start: Micro Machines (Codemasters registers) and Shining Force II
-  (cartridge RAM) show a plain screen on every route of the 1.6.9 panel. The report names a Codemasters header (`mapper: codemasters`,
-  `mode: not_modelled`) and, from 1.6.9, lists in `route_warnings` the routes whose picture stopped changing in the first tenth of their frames.
+- The **Codemasters mapper** is modelled after 1.10.0, chosen by the cartridge's header (registers at `$0000`, `$4000`, `$8000`,
+  banks 0, 1, 0 at power on; banked engine). Tried on one game: Micro Machines (Europe, PAL), 28 November 2026, Windows, headless:
+  0 instructions interpreted on the two routes, the logo, the game choice and the driver choice answer. A race was not reached,
+  no outside emulator was compared, and the on-cartridge RAM of a few Codemasters games is not modelled.
+- **Cartridge RAM** is modelled after 1.10.0 (`$FFFC`, two 16 KiB banks at `$8000`). Tried on 28 November 2026 (Windows,
+  headless): Phantasy Star, 0 instructions interpreted on the two routes; Shining Force II, which showed a plain screen before,
+  plays its opening, with about 5 % of its cycles interpreted because it runs a routine from the cartridge RAM. A two-process
+  session with a quick state saved and loaded and rollback gave equal digests (Phantasy Star).
+- FM sound and a hardware Pause/NMI are not modelled, so neither validated nor supported. A cartridge that needs
+  one converts and is compared with the reference like any other, and may not start. The report lists, from 1.6.9, in `route_warnings` the routes whose picture stopped changing in the first tenth of their frames.
+- The legacy TMS9918 display modes (register 0 bit 2 clear), which a few early games use, are not drawn: the game converts and
+  its picture is garbled (F-16 Fighting Falcon).
 - The video model works on scanlines, not VDP pixel clocks: mid-line palette changes are quantised to a line; CRAM dots,
   VRAM-access contention while drawing, SMS1 zoom quirks, other display modes and full PAL hardware fidelity are not
   validated. A region label is a default timing choice, not proof of the console a cartridge was played on.
-- RAM code beyond what the converter has seen still runs in the counted interpreter; up to 4,096 RAM windows are learned per
-  ROM. Zero fallback is a result on tested routes, never a general promise. A strict conversion refuses any fallback.
+- RAM code beyond what the converter has seen still runs in the counted interpreter. The RAM windows learned per ROM have no
+  bound (4,096 until 1.10.0); a shared record and a multiplayer recipe carry at most 4,096, the rest stay in your library (a
+  recipe is then refused, and says why). Zero fallback is a result on tested routes, never a general promise. A strict conversion refuses any fallback.
 - The functions engine meets the reference check on the 15 games of the 1.6.4 batch since 1.6.7 and on eight of the twelve games of the 1.6.9 panel.
   It refuses four of them: Micro Machines, Streets of Rage and Gunstar Heroes differ from the interpreter from frame 1,493, 7 and 569, and Shining Force II from frame 15
   (the scroll registers). Since 1.6.9 the last one builds (the generator wrote `sms_write8(ea, ...)` for a `DD 76` or `FD 76` it decoded in data, with no `ea`) and

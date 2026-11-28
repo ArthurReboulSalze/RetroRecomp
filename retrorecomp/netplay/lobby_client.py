@@ -427,6 +427,10 @@ class LobbyController:
         chosen; the roster says the mode in force)."""
         self.worker.call('lobby_sharing', mode=mode)
 
+    def set_gun_mode(self, mode: str) -> None:
+        """The host's choice for the picked light-gun game: 'turns', 'gun_and_pad' or 'two_guns' (gun_modes.py)."""
+        self.worker.call('lobby_gun_mode', mode=mode)
+
     def pass_token(self, to: int | None = None) -> None:
         """In a match shared in "turns": pass the turn to the next seat (the holder), or to seat `to` (the host)."""
         self.worker.pass_token(to)

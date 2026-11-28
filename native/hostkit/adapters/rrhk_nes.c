@@ -77,8 +77,9 @@ static bool state_ready(void) { return true; }
 
 /* The Zapper: the picture position and the trigger. The right button also pulls the trigger,
  * pointed off the picture. Nothing is aimed while a menu is open. */
-static void pointer_input(RrhkPointer p) {
-    if (!RR_NES_ZAPPER || rrhk_ui()->menu) return;
+static void pointer_input(int player, RrhkPointer p) {
+    /* In a session the pointer is the frame's, the same on every PC (session ABI 10): this PC's menu changes nothing. */
+    if (player || !RR_NES_ZAPPER || (rrhk_ui()->menu && !rrhk_session_active())) return;
     rr_nes_zapper_aim(p.x, p.y, p.fire || p.aux, p.offscreen || p.aux);
 }
 

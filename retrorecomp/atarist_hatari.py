@@ -24,7 +24,7 @@ from .atarist_hatari_rollback import ROLLBACK_REPLACEMENTS
 from .paths import ROOT
 
 HATARI_REPOSITORY = 'https://github.com/hatari/hatari.git'
-HATARI_REV = 'c453b85f811fc11bed10e19e5e48fe95377e5a23'
+HATARI_REV = '36a8acf02bb3f08749d1a4db165f85328e60793b'
 FORMAT = 1
 
 # The parts of the checkout the build needs (the top-level CMakeLists, its modules and the sources); the rest (documentation,
@@ -383,7 +383,7 @@ def adaptation_digest() -> str:
 
 
 def source(emit=print) -> Path:
-    """The pinned Hatari checkout under `.deps` (cloned when missing, refused when moved or edited)."""
+    """The pinned Hatari checkout under `.deps` (cloned when missing, brought to the pin when clean at another, refused when edited)."""
     from .conversion_common import pinned_checkout
     from .core import run
     target = ROOT / '.deps' / 'hatari'
@@ -396,9 +396,7 @@ def source(emit=print) -> Path:
         run(['git', 'clone', '--no-hardlinks', HATARI_REPOSITORY, target])
         git('checkout', '--detach', HATARI_REV)
 
-    def refuse(head):
-        raise ValueError('Hatari revision differs from the pinned one.')
-    pinned_checkout(target, HATARI_REV, git, present=target.exists(), clone=clone, moved=refuse,
+    pinned_checkout(target, HATARI_REV, git, present=target.exists(), clone=clone, upstream='Hatari', name='Atari ST', emit=emit,
                     dirty=lambda: ValueError('Hatari sources changed; the converter adapts a copy.'))
     return target
 

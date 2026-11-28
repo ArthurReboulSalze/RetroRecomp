@@ -31,8 +31,9 @@ static struct {
  * keeps its keys, the pad keys bound on the keyboard stop, and only a real gamepad plays the joystick). */
 #define RRC_ROW_KEYBOARD RRHK_ROW_KEYBOARD      /* the shell's key for this row, which chooses its icon */
 
-/* A multiplayer session (rrhk_session_active) carries the two pad words and, since session ABI 9, the host's keys, the
- * network's, the same on every seat: no key, mouse or local gamepad of this PC reaches the guest, a local menu or focus
+/* A multiplayer session (rrhk_session_active) carries the two pad words, since session ABI 9 the host's keys and since session
+ * ABI 10 the mouse (port 0's: the host's in one controller per player, x_session_mouse and player_mouse), the network's, the
+ * same on every seat: no key, mouse or local gamepad of this PC reaches the guest, a local menu or focus
  * changes nothing the guest reads, and the seat's own disk and fast-loading keys do nothing (they would change one seat
  * only). The host types with Ctrl+Alt+K (Arthur, 19 Nov 2026: the host has the keyboard, guests stay on their pads): its
  * keys travel (x_session_keys) and every seat's guest types what the frame's RUN says (player_poll), guest_keyboard
@@ -79,10 +80,57 @@ static int player_face_alias(unsigned scan) {
    return -1;
 }
 
+/* In a session (ABI 10) the guest's mouse is the frame's, port 0's pointer of the RUN (its movement and two buttons), the same on
+ * every seat and in a frame run again; nothing when no seat moves it (at rest: off the picture). */
+static int session_mouse_value(unsigned id) {
+   RrhkPointer p;
+   if (!rrhk_session_pointer(0, &p) || p.offscreen) return 0;
+   if (id == RETRO_DEVICE_ID_MOUSE_LEFT) return p.fire;
+   if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return p.aux;
+   if (id == RETRO_DEVICE_ID_MOUSE_X) return p.x;
+   if (id == RETRO_DEVICE_ID_MOUSE_Y) return p.y;
+   return 0;
+}
+
+/* This PC's mouse for its LOCAL (RrhkMachine.session_mouse, session ABI 10): the captured mouse's movement since the last LOCAL
+ * and its two buttons and, in a mouse game, the pad standing for it as alone (its directions and stick move it, Button A and
+ * Button B are its buttons: a host with a pad alone plays a mouse game in a match); false while neither moves it (not
+ * captured and no mouse game, no focus, a menu): the seat sends a mouse at rest. The click that captured it stays the host's.
+ * Read here only, so what the RUN carries is all the guest gets. */
+static bool x_session_mouse(RrhkPointer *mouse) {
+   int dx = 0, dy = 0, axis;
+   Uint32 buttons = SDL_GetRelativeMouseState(&dx, &dy);
+   const bool grabbed = mouse_grab && input_focus && !player_blocked();
+   const bool pad = mouse_game && input_focus && !player_blocked();
+   bool left, right;
+   SDL_GameController *controller;
+   if (!grabbed && !pad) return false;
+   if (!grabbed) { dx = dy = 0; buttons = 0; }
+   if (ca.capture_click) {
+      if (buttons & SDL_BUTTON_LMASK) buttons &= ~SDL_BUTTON_LMASK;
+      else ca.capture_click = false;
+   }
+   left = (buttons & SDL_BUTTON_LMASK) != 0;
+   right = (buttons & SDL_BUTTON_RMASK) != 0;
+   if (pad) {
+      controller = rrhk_ui()->pads[0];
+      left = left || rrhk_action_held(0, RRC_BUTTON_A);
+      right = right || rrhk_action_held(0, RRC_BUTTON_B);
+      axis = controller ? SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX) : 0;
+      dx += axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD ? axis / 5500 :
+            6 * (rrhk_action_held(0, RRC_RIGHT) - rrhk_action_held(0, RRC_LEFT));
+      axis = controller ? SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY) : 0;
+      dy += axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD ? axis / 5500 :
+            6 * (rrhk_action_held(0, RRC_DOWN) - rrhk_action_held(0, RRC_UP));
+   }
+   *mouse = (RrhkPointer){.x = dx, .y = dy, .fire = left, .aux = right};
+   return true;
+}
+
 /* The mouse of a mouse game: the buttons are Button A and Button B (with their autofire), the directions of the first
  * player and the stick move the pointer. */
 static int player_mouse(unsigned id, int value) {
-   if (rrc_session()) return 0;                     /* the mouse is not carried in a session yet */
+   if (rrc_session()) return session_mouse_value(id);      /* the frame's mouse (session ABI 10), whatever this PC's */
    if (!mouse_game || !ca.windowed || !input_focus || player_blocked()) return value;
    if (id == RETRO_DEVICE_ID_MOUSE_LEFT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_A)) != 0;
    if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_B)) != 0;
@@ -93,7 +141,7 @@ static int player_mouse(unsigned id, int value) {
       int axis = pad ? SDL_GameControllerGetAxis(pad, horizontal ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY) : 0;
       int delta = step * 6;
       /* The stick of the kit's pad word has one dead zone for every console (decision D1, 28 October 2026). */
-      if (axis > 16000 || axis < -16000) delta = axis / 5500;
+      if (axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD) delta = axis / 5500;
       return (horizontal ? mouse_dx : mouse_dy) + delta;
    }
    return value;
@@ -103,14 +151,16 @@ static int player_mouse(unsigned id, int value) {
 static void player_poll(void) {
    static const Uint8 no_keys[SDL_NUM_SCANCODES];
    keys = SDL_GetKeyboardState(NULL);
-   mouse_buttons = SDL_GetRelativeMouseState(&mouse_dx, &mouse_dy);
+   /* In a session the movement is read once, for the LOCAL (x_session_mouse): a second read here would take some of it. */
+   if (rrc_session()) { mouse_dx = mouse_dy = 0; mouse_buttons = 0; }
+   else mouse_buttons = SDL_GetRelativeMouseState(&mouse_dx, &mouse_dy);
    if (!mouse_grab || !input_focus || rrc_session()) { mouse_dx = mouse_dy = 0; mouse_buttons = 0; }
    /* In a session the keys are the host's of this frame, the same on every seat (none while it does not type). */
    if (rrc_session()) {
       guest_keyboard = rrhk_session_keys(session_key_state);
       keys = guest_keyboard ? session_key_state : no_keys;
    }
-   if (ca.capture_click) {
+   if (ca.capture_click && !rrc_session()) {
       if (mouse_buttons & SDL_BUTTON_LMASK) mouse_buttons &= ~SDL_BUTTON_LMASK;
       else ca.capture_click = false;
    }

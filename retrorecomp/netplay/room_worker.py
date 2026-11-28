@@ -19,6 +19,7 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
             {"call": "lobby_select", "game": {lobby.game_dict fields} | null}                 host: the pick
             {"call": "lobby_move", "guest": n, "seat": n}                                     host
             {"call": "lobby_sharing", "mode": "per_player" | "everyone" | "turns"}            host: the input mode (room CONFIG may say it too)
+            {"call": "lobby_gun_mode", "mode": "turns" | "gun_and_pad" | "two_guns"}         host: how the picked gun game plays
             {"call": "pass_token", "to": n | absent}     {"call": "share_mode", "mode": 1 | 2}      a match: the turn, the mode
             {"call": "lobby_launch", "game": {exe, cwd, ...}, "settings": {...}, "need_ready": bool}   host
             {"call": "lobby_ready", "ready": bool}                                            guest
@@ -48,7 +49,7 @@ from pathlib import Path
 import queue
 import threading
 
-from . import control, internet_key, invitation, scripted_inputs, seat_map
+from . import control, gun_modes, internet_key, invitation, scripted_inputs, seat_map
 from . import session_pipe as pipe
 from . import worker_channel as channel
 from .lan_transport import RoomError, RoomGuest, RoomHost
@@ -497,6 +498,10 @@ class RoomWorker:
                     self.emit({'event': 'lobby_error', 'call': name, 'detail': refusal.reason})
             elif self.role == 'host' and name == 'lobby_sharing':
                 refusal = self.room.lobby_sharing(seat_map.BY_NAME.get(message.get('mode'), -1))
+                if refusal is not None:
+                    self.emit({'event': 'lobby_error', 'call': name, 'detail': refusal.reason})
+            elif self.role == 'host' and name == 'lobby_gun_mode':
+                refusal = self.room.lobby_gun_mode(gun_modes.BY_NAME.get(message.get('mode'), -1))
                 if refusal is not None:
                     self.emit({'event': 'lobby_error', 'call': name, 'detail': refusal.reason})
             elif self.role == 'host' and name == 'lobby_move':

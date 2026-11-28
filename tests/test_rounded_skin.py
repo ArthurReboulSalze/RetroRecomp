@@ -529,6 +529,26 @@ class NoAbortWhenAWorkerCollects(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout.strip()), (0, 'alive'), result.stderr[-2000:])
 
 
+class RoundedDefault(unittest.TestCase):
+    """The « Rounded corners » choice of a player who never made one: off under XWayland, on elsewhere."""
+
+    def test_off_under_xwayland_only(self):
+        from retrorecomp.rounded_skin import rounded_default
+        wayland = {'XDG_SESSION_TYPE': 'wayland', 'DISPLAY': ':0', 'WAYLAND_DISPLAY': 'wayland-0'}
+        self.assertFalse(rounded_default(wayland, 'linux'))
+        self.assertTrue(rounded_default({'XDG_SESSION_TYPE': 'wayland'}, 'linux'))        # no DISPLAY: not XWayland
+        self.assertTrue(rounded_default({'XDG_SESSION_TYPE': 'x11', 'DISPLAY': ':0'}, 'linux'))
+        self.assertTrue(rounded_default({}, 'linux'))
+        self.assertTrue(rounded_default(wayland, 'win32'))
+
+    def test_a_saved_choice_wins(self):
+        from retrorecomp.rounded_skin import rounded_default
+        wayland = {'XDG_SESSION_TYPE': 'wayland', 'DISPLAY': ':0'}
+        saved = {'rounded_corners': True}
+        self.assertIs(saved.get('rounded_corners', rounded_default(wayland, 'linux')) is not False, True)
+        self.assertIs({}.get('rounded_corners', rounded_default(wayland, 'linux')) is not False, False)
+
+
 class RoundedCornersOff(unittest.TestCase):
     """Options, « Rounded corners » off (preference `rounded_corners`, read at start): the plain skin makes no picture and no
     element, every style keeps its name and the theme's own shape, and the cards and toggles of rounded_ui.Look are flat."""
@@ -598,3 +618,75 @@ class SurfaceAskedOncePerParent(SkinCase):
                 ttk.Button(panel, text='Abc')
                 ttk.Entry(panel)
         self.assertLessEqual(walk.call_count, 2)
+
+
+class RoundedCornersLive(unittest.TestCase):
+    """Options, « Rounded corners » applies to the windows that are open, both ways: styles, cards and toggles of every Look."""
+
+    def setUp(self):
+        release_tk(self)
+        self.root = tk_root(self)
+        self.addCleanup(self.root.destroy)
+        apply_rounded_theme(self.root, 'Segoe UI', rounded=True)
+        self.style = ttk.Style(self.root)
+        self.skin = skin_of(self.root)
+        self.window = tk.Toplevel(self.root)
+        self.window.withdraw()
+        self.look = Look(self.window, COLORS, 'Segoe UI')
+        self.card = self.look.card('LiveCard', '#303030', '#232323')
+        self.toggle = self.look.segment('LiveToggle', '#191919', '#d4a737', '#444444')
+        self.pill = self.look.pill_button('LivePill', '#d4a737', '#efc64f', '#191919', '#303030', 12)
+        self.frame = ttk.Frame(self.window, style=self.card)
+        self.button = ttk.Button(self.frame, text='Ok')
+        self.pilled = ttk.Button(self.frame, style=self.pill, text='Go')
+        self.field = ttk.Entry(self.frame)
+        for widget in (self.frame, self.button, self.pilled, self.field):
+            widget.pack()
+        self.root.update_idletasks()
+
+    def layout(self, name):
+        return str(self.style.layout(name))
+
+    def test_off_then_on_redraws_the_cards_and_the_widgets(self):
+        from retrorecomp.rounded_skin import set_rounded
+        self.assertIn(self.look.tag, self.layout(self.card))
+        before_tag, pictures = self.look.tag, len(self.look.images)
+        self.assertGreater(pictures, 0)
+        self.assertTrue(set_rounded(self.root, False))
+        self.root.update_idletasks()
+        self.assertTrue(self.skin.plain)
+        self.assertEqual(self.skin.images, [])
+        self.assertEqual(self.look.images, [])                               # the cards' pictures are released
+        self.assertNotIn(before_tag, self.layout(self.card))
+        self.assertNotIn(self.skin.tag, self.layout(str(self.button.cget('style')) or 'TButton'))
+        self.assertNotIn(self.skin.tag, self.layout(str(self.field.cget('style')) or 'TEntry'))
+        self.assertEqual(self.style.lookup(self.card, 'background'), '#303030')
+        self.assertFalse(set_rounded(self.root, False))                      # already off: nothing to do
+        self.assertTrue(set_rounded(self.root, True))
+        self.root.update_idletasks()
+        self.assertFalse(self.skin.plain)
+        self.assertIn(self.look.tag, self.layout(self.card))
+        self.assertNotEqual(self.look.tag, before_tag)
+        self.assertEqual(len(self.look.images), pictures)                    # the same pictures again, no pile-up
+        self.assertIn(self.skin.tag, self.layout(str(self.pilled.cget('style'))))
+        self.assertIn(self.skin.tag, self.layout(str(self.field.cget('style'))))
+
+    def test_many_toggles_do_not_pile_up_pictures(self):
+        from retrorecomp.rounded_skin import set_rounded
+        set_rounded(self.root, False)
+        set_rounded(self.root, True)
+        cards, pictures = len(self.look.images), len(self.skin.images)
+        for _ in range(4):
+            set_rounded(self.root, False)
+            set_rounded(self.root, True)
+        self.assertEqual(len(self.look.images), cards)
+        self.assertEqual(len(self.skin.images), pictures)
+
+    def test_a_widget_made_while_off_is_rounded_when_it_goes_on(self):
+        from retrorecomp.rounded_skin import set_rounded
+        set_rounded(self.root, False)
+        late = ttk.Entry(self.frame)
+        late.pack()
+        set_rounded(self.root, True)
+        self.root.update_idletasks()
+        self.assertIn(self.skin.tag, self.layout(str(late.cget('style'))))

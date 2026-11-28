@@ -139,6 +139,8 @@ class Skin:
         self.records: dict = {}          # (style name, kind) -> (surface, radius, ring): what rebuild() redoes
         self.originals: dict = {}        # style name -> its layout before this skin (own or inherited)
         self.skinned: dict = {}          # style name -> the layout this skin wrote for it
+        self.restore: dict = {}          # style name -> the theme's own layout, put back when rounded corners go off
+        self.watchers = weakref.WeakSet()  # the rounded_ui.Look objects of this root: they draw their cards again when the shape changes
         self.surfaces: dict = {}         # style name -> the surface it was skinned for
         self.explicit: set = set()       # style names whose surface was given by their maker (Look.pill_button): never derived
         self.styled_surfaces: dict = {}  # a frame style's own fill (cards), for the corners of what stands on it
@@ -320,7 +322,9 @@ class Skin:
         self.surfaces[name] = surface
         if self.plain:
             return                                 # rounded corners off: the theme's own shapes, no picture
-        self.originals[name] = self.base_layout(name) if kind != 'combobox' else []
+        theme_layout = self.base_layout(name)
+        self.restore.setdefault(name, theme_layout)
+        self.originals[name] = theme_layout if kind != 'combobox' else []
         getattr(self, 'skin_' + kind)(name, surface if kind in self.OPAQUE else None, radius, ring)
         self.skinned[name] = self.style.layout(name)
 
@@ -536,6 +540,31 @@ class Skin:
         self.style.layout(name, self.rewrite(self.base_layout(name), {'Checkbutton.indicator': element}))
 
     # ---- the whole skin ----
+    def set_plain(self, plain):
+        """Switch rounded corners off (`plain` True) or on while the windows are open (Options). Off: every skinned style gets the theme's
+        own layout back and the pictures are released (the elements stay in the interpreter, ttk cannot delete one, but no style uses
+        them and their images are freed). On: the skin is made again from what the styles said (`rebuild`) and the widgets are given the
+        names of their surface (`scan`). The cards and toggles of rounded_ui.Look draw themselves again. True when something changed."""
+        plain = bool(plain)
+        if plain == self.plain or self.root is None:
+            return False
+        if plain:
+            for name, layout in self.restore.items():
+                if layout:
+                    self.style.layout(name, layout)
+            self.plain = True
+            for name in ('images', 'cache', 'fonts', 'done', 'skinned', 'originals', 'entries', 'sizes', 'looks'):
+                getattr(self, name).clear()
+            self.surface_cache.clear()
+            self.pictures = 0
+        else:
+            self.plain = False
+            self.rebuild()
+        for look in list(self.watchers):
+            look.refresh()
+        self.scan()
+        return True
+
     def rebuild(self):
         """Do everything again (fonts or Tk scaling changed, apply_theme ran again): new element names, same styles."""
         records = dict(self.records)
@@ -581,6 +610,7 @@ class Skin:
         if not kind:
             return
         name = str(widget.cget('style')) or default
+        name = self.derived_from.get(name, name)        # a derived name was made for another surface: start again from its origin
         wanted = self.style_for(name, kind, widget.master)
         if wanted != str(widget.cget('style')):
             widget.configure(style=wanted)
@@ -596,6 +626,20 @@ def skin_of(widget):
     except (AttributeError, tk.TclError):
         return None
     return getattr(root, '_rounded_skin', None)
+
+
+def rounded_default(environ=None, platform=None):
+    """The « Rounded corners » choice of a player who never made one. Off under XWayland (Linux, XDG_SESSION_TYPE=wayland with
+    DISPLAY set): the cards' pictures are composited by Tk into server pixmaps there, and a late-exposed area of such a window
+    was seen filled with dark blocks (Bazzite, NVIDIA, 28 Nov 2026); flat fills do not depend on those pixmaps. Everywhere else on.
+    A choice already saved is never overridden (the caller reads the preference first)."""
+    import os
+    import sys
+    environ = os.environ if environ is None else environ
+    platform = sys.platform if platform is None else platform
+    if str(platform).startswith('linux') and str(environ.get('XDG_SESSION_TYPE', '')).lower() == 'wayland'             and environ.get('DISPLAY'):
+        return False
+    return True
 
 
 def apply_rounded_theme(app, font_family='Segoe UI', rounded=None):
@@ -620,6 +664,30 @@ def install(root, radius=RADIUS, plain=None):
         skin.rebuild()
     _hook_constructors()
     return skin
+
+
+def set_rounded(root, rounded):
+    """Rounded corners on or off for the interpreter of `root`, live: the ttk styles and the Look cards change now and every window
+    of the root is laid out and painted again (the canvases that draw themselves, through `draw`). True when the shape changed."""
+    skin = getattr(root, '_rounded_skin', None)
+    if skin is None or not skin.set_plain(not rounded):
+        return False
+    from .rounded_ui import repaint
+    windows = [root] + [w for w in _toplevels(root)]
+    for window in windows:
+        try:
+            if window.winfo_exists():
+                repaint(window)
+        except tk.TclError:
+            pass
+    return True
+
+
+def _toplevels(widget):
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Toplevel):
+            yield child
+        yield from _toplevels(child)
 
 
 def _release(root, event):

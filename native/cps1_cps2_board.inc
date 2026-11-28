@@ -139,7 +139,34 @@ static void io_trace(char kind, uint32_t address, uint16_t value)
 }
 #endif
 
-#define CPS2_SERVICE_BIT 0x80u       /* bit 7 of the third switch bank: the service switch, clear = pressed */
+/* Eco Fighters' IN1 bit 4 is clear when the spinners are fitted (MAME's "Use Spinners" setting, the switch page's). */
+static uint16_t cps2_in1(void)
+{
+    uint16_t value = M.ports[CPS1_IN1];
+    if (M.board.dial == CPS1_DIAL_SPINNER)
+        value = (uint16_t)((value & ~0x10u) | ((M.ports[CPS1_DSWC] & SPINNER_SWITCH_BIT) ? 0 : 0x10u));
+    return value;
+}
+
+/* The first input word of the spinner and paddle games (MAME's joy_or_paddle_r and joy_or_paddle_ecofghtr_r): the game chooses,
+ * through the output port, whether it reads the joysticks or the two counters. */
+static uint16_t cps2_dial_read(void)
+{
+    const uint16_t counters = (uint16_t)((M.dial[0] & 0xff) | (M.dial[1] & 0xff) << 8);
+    if (M.board.dial == CPS1_DIAL_PADDLE) return M.read_paddle ? M.ports[CPS1_IN0] : counters;
+    const int fitted = !(cps2_in1() & 0x10);
+    if (!M.read_paddle || !fitted) {
+        uint16_t value = M.ports[CPS1_IN0];
+        if (fitted) value = (uint16_t)((value & 0xdfdf) | M.dial_direction[1] << 13 | M.dial_direction[0] << 5);
+        return value;
+    }
+    for (int i = 0; i < 2; i++) {      /* the way each spinner turned since the last such read, a wrap of the 12 bits included */
+        const unsigned now = M.dial[i], last = M.dial_last[i];
+        M.dial_direction[i] = (uint8_t)((now & 0x800) == (last & 0x800) ? now > last : (now & 0x800) < (last & 0x800));
+        M.dial_last[i] = (uint16_t)now;
+    }
+    return counters;
+}
 
 static uint16_t cps2_read_bus(uint32_t address);
 static uint16_t cps2_read(uint32_t address)
@@ -161,17 +188,18 @@ static uint16_t cps2_read_bus(uint32_t address)
     if (address >= 0x660000 && address < 0x664002) return (uint16_t)(M.extra_ram[address - 0x660000] << 8 | M.extra_ram[address - 0x660000 + 1]);
     if (address >= 0x708000 && address < 0x710000) return M.objram[M.objram_bank ^ 1][(address & 0x1fff) / 2];
     if ((address >= 0x800140 && address < 0x800180) || (address >= 0x804140 && address < 0x804180)) return cps_b_read((int)(address & 0x3f) / 2);
-    if (address == 0x804000) return M.ports[CPS1_IN0];
-    if (address == 0x804010) return M.ports[CPS1_IN1];
+    if (address == 0x804000) return M.board.dial ? cps2_dial_read() : M.ports[CPS1_IN0];
+    if (address == 0x804010) return cps2_in1();
     /* The board's service switch (IN2 bit 1, active low, MAME's PORT_SERVICE_NO_TOGGLE) is the switch page's "test menu" setting: bit 7 of the
      * third bank, which the game never sees there (a production board has no switch banks, the game reads them as released). */
     if (address == 0x804020) return (uint16_t)(((M.ports[CPS1_IN2] & ~1u) | (cps1_eeprom_read_port(&M.eeprom, m68k_now()) & 1u)) &
-                                              ((M.ports[CPS1_DSWC] & CPS2_SERVICE_BIT) ? 0xffffu : ~2u));
-    if (address == 0x804030) return 0xe021;                 /* the digital volume at its maximum, no extra memory, no network adapter */
+                                              ((M.ports[CPS1_DSWC] & SERVICE_SWITCH_BIT) ? 0xffffu : ~2u));
+    /* the digital volume at its maximum, no extra memory, no network adapter; a single board has no volume slider */
+    if (address == 0x804030) return M.board.no_digital_volume ? 0xd000 : 0xe021;
     /* The three switch banks of the development hardware (MAME's lr8 handlers at 0x8040b0 to 0x8040b2): a production board reads them
      * released, and some games do read them (mmatrix at boot). One byte each, on the high lane for the even addresses. */
     if (address == 0x8040b0) return (uint16_t)((M.ports[CPS1_DSWA] & 0xff) << 8 | (M.ports[CPS1_DSWB] & 0xff));
-    if (address == 0x8040b2) return (uint16_t)(((M.ports[CPS1_DSWC] | CPS2_SERVICE_BIT) & 0xff) << 8);
+    if (address == 0x8040b2) return (uint16_t)(((M.ports[CPS1_DSWC] | SERVICE_SWITCH_BIT | SPINNER_SWITCH_BIT) & 0xff) << 8);
     return 0;
 }
 
@@ -235,11 +263,15 @@ static void cps2_write_bus(uint32_t address, uint16_t data, uint16_t mask)
     }
     if (address == 0x8040e0) { if (mask & 0x00ff) M.objram_bank = data & 1; return; }
     if (address == 0x804040) {
-        if (mask & 0xff00) cps1_eeprom_write_port16(&M.eeprom, data & 0x7000u, m68k_now());
+        if (mask & 0xff00) {
+            cps1_eeprom_write_port16(&M.eeprom, data & 0x7000u, m68k_now());
+            if (M.board.dial == CPS1_DIAL_SPINNER) M.read_paddle = data >> 8 & 1;
+        }
         if (mask & 0x00ff) {                      /* bit 3 lets the Z80 run (held in reset while it is low); the coin lines have no visible state */
             const int run = data >> 3 & 1;
             if (!run && M.z80_run) z80_reset(&M.cpu);
             M.z80_run = (uint8_t)run;
+            if (M.board.dial == CPS1_DIAL_PADDLE) M.read_paddle = data >> 1 & 1;    /* Puzz Loop 2: coin counter 2 */
         }
         return;
     }
@@ -277,6 +309,10 @@ static void cps2_state_put(writer_t *w)
     put(w, M.extra_ram, sizeof M.extra_ram); put(w, M.raster_counter, sizeof M.raster_counter);
     put(w, M.raster_reload, sizeof M.raster_reload); put(w, &M.raster_pending, 1); put(w, &M.irq4, 1);
     put_le(w, (uint32_t)M.rendered_rows, 4); put_le(w, M.line_start, 8);
+    if (M.board.dial) {
+        put(w, M.dial, sizeof M.dial); put(w, M.dial_last, sizeof M.dial_last);
+        put(w, &M.read_paddle, 1); put(w, M.dial_direction, sizeof M.dial_direction);
+    }
 }
 
 static int cps2_state_get(cps2_tail *tail, const uint8_t *data)
@@ -288,6 +324,14 @@ static int cps2_state_get(cps2_tail *tail, const uint8_t *data)
     get(&more, tail->extra_ram, sizeof tail->extra_ram); get(&more, tail->raster_counter, sizeof tail->raster_counter);
     get(&more, tail->raster_reload, sizeof tail->raster_reload); get(&more, &tail->raster_pending, 1); get(&more, &tail->irq4, 1);
     tail->rendered_rows = (int)get_le(&more, 4); tail->line_start = get_le(&more, 8);
+    memset(tail->dial, 0, sizeof tail->dial); memset(tail->dial_last, 0, sizeof tail->dial_last);
+    tail->read_paddle = 0; memset(tail->dial_direction, 0, sizeof tail->dial_direction);
+    if (M.board.dial) {
+        get(&more, tail->dial, sizeof tail->dial); get(&more, tail->dial_last, sizeof tail->dial_last);
+        get(&more, &tail->read_paddle, 1); get(&more, tail->dial_direction, sizeof tail->dial_direction);
+        if (tail->read_paddle > 1 || tail->dial_direction[0] > 1 || tail->dial_direction[1] > 1 || tail->dial[0] > 0xfff ||
+            tail->dial[1] > 0xfff || tail->dial_last[0] > 0xfff || tail->dial_last[1] > 0xfff) return 0;
+    }
     return !(more.bad || tail->objram_bank > 1 || tail->z80_run > 1 || tail->raster_pending > 1 || tail->irq4 > 1 ||
              tail->rendered_rows < 0 || tail->rendered_rows > CPS1_SCREEN_H);
 }
@@ -299,6 +343,8 @@ static void cps2_state_commit(const cps2_tail *tail)
     memcpy(M.extra_ram, tail->extra_ram, sizeof M.extra_ram);
     memcpy(M.raster_counter, tail->raster_counter, sizeof M.raster_counter); memcpy(M.raster_reload, tail->raster_reload, sizeof M.raster_reload);
     M.raster_pending = tail->raster_pending; M.irq4 = tail->irq4; M.rendered_rows = tail->rendered_rows; M.line_start = tail->line_start;
+    memcpy(M.dial, tail->dial, sizeof M.dial); memcpy(M.dial_last, tail->dial_last, sizeof M.dial_last);
+    M.read_paddle = tail->read_paddle; memcpy(M.dial_direction, tail->dial_direction, sizeof M.dial_direction);
 }
 
 /* The line a raster interrupt falls in: the 68000 runs to the interrupt's position, takes it, and the picture is drawn up to there. */
@@ -331,4 +377,6 @@ static void cps2_reset_board(void)
     memset(M.raster_counter, 0, sizeof M.raster_counter); memset(M.raster_reload, 0, sizeof M.raster_reload);
     M.raster_reload[0] = M.raster_reload[1] = 0x1ff;
     M.raster_pending = 0; M.irq4 = 0; M.rendered_rows = 0; M.line_start = 0;
+    memset(M.dial, 0, sizeof M.dial); memset(M.dial_last, 0, sizeof M.dial_last);
+    M.read_paddle = 0; memset(M.dial_direction, 0, sizeof M.dial_direction);
 }

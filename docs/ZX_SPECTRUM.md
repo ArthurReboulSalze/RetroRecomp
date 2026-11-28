@@ -8,7 +8,7 @@ the machine converts, what it leaves out, and how the five measures stay apart.
 
 | Converted | Later | Left out for now |
 |---|---|---|
-| Snapshots of the 16K, 48K and 128K (and the +2, a 128K with another menu ROM): `.z80` versions 1, 2 and 3 and `.sna` (48K and 128K), from a file or a ZIP holding exactly one | `.szx` snapshots; the +2A and +3 (another contention pattern, port 1FFDh, the +3 disk) | Tapes (`.tap`, `.tzx`): their loaders need exact EAR timing, and a snapshot skips every loader; the Interface 1 and Microdrive, the Timex, Pentagon, Scorpion and other clones, the ZX80 and ZX81 |
+| Snapshots of the 16K, 48K and 128K (and the +2, a 128K with another menu ROM): `.z80` versions 1, 2 and 3 and `.sna` (48K and 128K), from a file or a ZIP holding exactly one; `.tap` tapes, loaded at the conversion and then snapshotted (section 8) | `.tzx` tapes; `.szx` snapshots; the +2A and +3 (another contention pattern, port 1FFDh, the +3 disk) | A tape inside the game: the converted game never loads from tape; the Interface 1 and Microdrive, the Timex, Pentagon, Scorpion and other clones, the ZX80 and ZX81 |
 | The ULA picture (256 x 192, attributes, flash, the border per line), the beeper, the AY-3-8910 on the 128K, the keyboard, the Kempston and Sinclair Interface 2 joysticks, quick states, the ULA's contention and the floating bus | Border and paper changes within a line (each line is drawn at its end) | Games that load their next level from tape during play: a snapshot cannot; they stop at that load, and the report says so |
 
 A snapshot is the machine's RAM and registers at one moment, saved after the game had loaded. The reader
@@ -43,7 +43,7 @@ Amstrad's permission for emulators of 31 August 1999 (no charge for the ROM code
 
 `retrorecomp/zxs_conversion.py`, on the MSX's pattern:
 
-1. The snapshot is read and turned into the machine image (`retrorecomp/zxs_build.py`: the model, the ports, the registers, the
+1. A `.tap` is first loaded on the reference machine and snapshotted (section 8). The snapshot is read and turned into the machine image (`retrorecomp/zxs_build.py`: the model, the ports, the registers, the
    T-state, the RAM banks); the ROM of its model comes from `zxs_roms`.
 2. How the play route starts is chosen on the reference (`route_start`, `retrorecomp/zxs_routes.py`): ENTER, SPACE, 0, 1, 5 or
    pad 1's fire pressed one to four times, or one of these keys then fire (each press held half a second: some titles read their
@@ -142,12 +142,10 @@ entries there):
 
 | Gates | Reading |
 |---|---|
-| G2 to G6, G10, G12, G13, G14 | `Y` |
-| G1 (status) | `P`: the profile, this page, the Options tab and the README's status table say supported; COMPATIBILITY's paragraph is written with the release's pages |
+| G1 to G6, G10, G12, G13, G14, G15 | `Y` |
 | G8 (liveness) | `P`: seven of the eight panel games animate to the end of their play route; Elite's snapshot halts (section 5) |
 | G9 (route depth) | `P`: random routes, and an 18,000-frame route on four games; no game was played to its end |
 | G11 (hardware evidence) | `P`: agreement with MAME 0.289 (below); no real Spectrum |
-| G15 (honesty) | `P`: this page, the Options notes and the reports were read again after the exit; the release's README and COMPATIBILITY text is still to be read |
 | G7 (saves) | `-`: a snapshot has no cartridge or battery save |
 | G16 (shared paths) | `-`: declined on its measure (below) |
 
@@ -332,3 +330,30 @@ Known limits (22 November 2026):
   keys (6, 7, 8, 9, 0 would put them on player 2's pad).
 - Not yet: per-game data for the games whose two players share the keyboard in halves (keyed by the dump's SHA-256, sent and locked
   as a session option).
+
+## 8. Tapes (`.tap`)
+
+A converted game never loads from tape: the converter loads the tape once, then converts the loaded machine as it converts a
+snapshot (`retrorecomp/zxs_tape.py`, `native/zxs_machine/zxs_tape.inc`, our own code; the tape code runs only in the
+reference runner, never in a game).
+
+1. The reference machine starts from switch-on with the model's ROM, and the keys type `LOAD ""` (the 128K: ENTER on « Tape
+   Loader »). A `.tap` does not name its model: it is a 48K unless the file's name says 128K.
+2. When the ROM's loading routine is entered (its bytes checked at 0556h), the next block is copied at once, as the routine
+   would have read it. A loader of the program's own, outside the ROM, hears the same blocks as signals on port FEh at the
+   standard timing.
+3. Fifty frames after the last block was read, at an interrupt the program accepts, the machine is saved as the game's start.
+4. The load is refused, with a sentence, when a block is never read, or when the program asks for more than the tape holds.
+
+The game's identity is the tape file's SHA-256. The report says `format: tap` and records the blocks read and how
+(`zxs_checks.tape`). A tape says nothing of a joystick: the pad presses the cursor keys unless reviewed data names another
+interface.
+
+**Evidence** (28 November 2026): `tools/zxs_tape_selftest.py` builds the reference runner and loads tapes it writes itself,
+on the 48K and the 128K ROM loader, with a loader copied outside the ROM, and with a block missing (11 checks). One authored
+tape was converted end to end: native equals the reference on both routes, with 0 interpreted instructions.
+
+**Not proved or not covered:** no commercial tape has been loaded yet; `.tzx` (turbo and custom timings) is not read; a game
+that loads further levels from tape is refused or stops at that load; the tape's timing is the documented standard, not
+measured on a real Spectrum.
+

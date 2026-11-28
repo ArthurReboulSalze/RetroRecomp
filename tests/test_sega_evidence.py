@@ -200,10 +200,40 @@ class ReportDeviceTests(unittest.TestCase):
         self.assertIs(game_gear[2]['details']['stereo_ports'], True)
         self.assertIs(devices[2]['details']['stereo_ports'], False)
 
-    def test_a_codemasters_cartridge_is_reported_as_a_mapper_the_runtime_does_not_model(self):
+    def test_a_codemasters_cartridge_is_reported_with_its_mapper(self):
         mapper = sega_evidence.hardware_devices('sms', self.codemasters_rom())[0]
-        self.assertEqual((mapper['id'], mapper['mode']), ('codemasters', 'not_modelled'))
-        self.assertIs(mapper['details']['codemasters_registers_modelled'], False)
+        self.assertEqual((mapper['id'], mapper['mode']), ('codemasters', 'c_model'))
+        self.assertIs(mapper['details']['codemasters_registers_modelled'], True)
+        self.assertIs(mapper['details']['hardware_fidelity_validated'], False)
+
+    def test_the_cartridge_ram_answers_through_the_bus_and_its_code_is_not_the_roms(self):
+        from retrorecomp import core
+        self.assertIs(sega_evidence.hardware_devices('gg', bytes(0x20000))[0]['details']['cartridge_ram_modelled'], True)
+        glue = core.ROOT / '.deps/smsggrecomp/runner/glue.c'
+        if not glue.is_file():
+            self.skipTest('the pinned engine is not downloaded')
+        model = (core.ASSETS / 'native/sms_cart_ram.inc').read_text(encoding='utf-8')
+        patched = core.cartridge_ram_bus(glue.read_text(encoding='utf-8'), model)
+        self.assertIn('rr_cart_mapped ? rr_cart_ram[rr_cart_at(a)]', patched)
+        self.assertIn('case 0xFFFC: rr_cart_set_control(v); break;', patched)
+        self.assertIn('rr_cart_set_control(0);', core.codemasters_bus(patched))
+        runtime = (core.ASSETS / 'native/banked_runtime.inc').read_text(encoding='utf-8')
+        self.assertIn('rr_cart_mapped && g_z80.pc >= 0x7FFD && g_z80.pc < 0xC000 ? 0 :', core.cartridge_ram_dispatch(runtime))
+
+    def test_a_codemasters_cartridge_takes_its_own_machine_and_bus(self):
+        from types import SimpleNamespace
+        from retrorecomp import core, z80_chain
+        rom = SimpleNamespace(data=self.codemasters_rom(), system_id='sms')
+        self.assertIs(core.sega_machine(rom), z80_chain.CODEMASTERS_MAPPER)
+        self.assertIs(core.sega_machine(SimpleNamespace(data=bytes(0x20000), system_id='gg')), z80_chain.SEGA_MAPPER)
+        self.assertEqual(z80_chain.CODEMASTERS_MAPPER.regions.fixed_bytes, 0)
+        self.assertNotEqual(z80_chain.CODEMASTERS_MAPPER.generator_build, z80_chain.SEGA_MAPPER.generator_build)
+        glue = core.ROOT / '.deps/smsggrecomp/runner/glue.c'
+        if not glue.is_file():
+            self.skipTest('the pinned engine is not downloaded')
+        patched = core.codemasters_bus(glue.read_text(encoding='utf-8'))
+        self.assertIn('g_mapper_cm = true', patched)
+        self.assertIn('g_bank[2]=g_mapper_cm ? 0 : 2;', patched)
 
     def test_step_counters_are_read_from_the_banked_log_and_never_invented(self):
         log = '[banked] native_steps=27098091 halt_steps=12 fallback_steps=3 banks_seen=1/1/1\n[banked-guards] native_steps=400\n'

@@ -90,10 +90,38 @@ def ui_fonts(data,cjk):
     return font_hashes
 
 
+def mono_font(gomono):
+    """The log's fixed-width face: Go Mono (BSD-3-Clause, Bigelow & Holmes; the file of ScummVM's engine-data fonts, already pinned in
+    .deps/scummvm) cut to ASCII, Latin-1 and the converter's other glyphs the font has; renamed RetroRecomp Mono, licence text kept."""
+    from fontTools import subset
+    from fontTools.ttLib import TTFont
+    coverage = json.loads((ROOT/'assets/font-coverage.json').read_text(encoding='ascii'))
+    font = TTFont(gomono)
+    have = set(font.getBestCmap())
+    points = ({c for c in coverage['codepoints']} | set(range(32,127)) | set(range(0xa0,0x100))) & have
+    sub = subset.Subsetter(options=subset.Options())
+    sub.populate(unicodes=points)
+    sub.subset(font)
+    family = 'RetroRecomp Mono'
+    names = {1:family,2:'Regular',3:family+' Regular',4:family+' Regular',6:'RetroRecompMono-Regular',16:family,17:'Regular'}
+    font['name'].names = [n for n in font['name'].names if n.nameID not in names]
+    for nameid,name in names.items():
+        font['name'].setName(name,nameid,3,1,0x409)
+    path = ROOT/'assets/RetroRecomp-Mono.ttf'
+    font.save(path)
+    coverage['font_sha256']['MONO'] = hashlib.sha256(path.read_bytes()).hexdigest()
+    (ROOT/'assets/font-coverage.json').write_text(json.dumps(coverage,indent=2)+'\n',encoding='ascii')
+    return coverage['font_sha256']['MONO']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cjk',type=Path,help='Noto Sans CJK collection: also regenerate converter font subsets')
+    parser.add_argument('--gomono',type=Path,help='GoMono-Regular.ttf (.deps/scummvm/dists/engine-data/fonts/fonts): regenerate the log font')
     args = parser.parse_args()
+    if args.gomono:
+        print(mono_font(args.gomono))
+        return
     data = catalogue()
     print(f"{len(data['fr']['runtime'])} ASCII game strings in {len(GAME_LANGUAGES)} languages")
     if args.cjk:

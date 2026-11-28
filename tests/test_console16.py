@@ -1164,6 +1164,48 @@ class Console16Tests(unittest.TestCase):
         path = self.source('Game.smd', bytes(32768))
         with self.assertRaises(ConversionError):
             read_megadrive_rom(path)
+        # The SMD header's AA BB without a SEGA header once de-interleaved is not a Mega Drive cartridge either.
+        header = bytearray(512)
+        header[8:10] = bytes((0xaa, 0xbb))
+        with self.assertRaises(ConversionError):
+            read_megadrive_rom(self.source('Other.smd', bytes(header) + bytes(0x8000)))
+
+    @staticmethod
+    def smd_file(linear):
+        """The Super Magic Drive copier's interleaved file of a plain image, written one byte at a time."""
+        header = bytearray(512)
+        header[0], header[1], header[8], header[9], header[10] = len(linear) // 0x4000, 3, 0xaa, 0xbb, 6
+        body = bytearray()
+        for block in range(0, len(linear), 0x4000):
+            chunk = linear[block:block + 0x4000]
+            body += bytes(chunk[i] for i in range(1, 0x4000, 2)) + bytes(chunk[i] for i in range(0, 0x4000, 2))
+        return bytes(header) + bytes(body)
+
+    def test_interleaved_smd_reads_as_the_plain_dump(self):
+        linear = bytearray(md()) + bytes(0x8000)
+        for offset in range(0x400, len(linear)):
+            linear[offset] = (offset * 7 + (offset >> 8)) & 0xff
+        linear = bytes(linear)
+        plain = read_megadrive_rom(self.source('Plain.md', linear))
+        smd = self.smd_file(linear)
+        archive = self.root / 'Packed.zip'
+        with ZipFile(archive, 'w') as packed:
+            packed.writestr('Game (Japan).smd', smd)
+        for path in (self.source('Game (Japan).smd', smd), self.source('Copier.bin', smd), archive):
+            with self.subTest(path.name):
+                self.assertEqual(profile_for_path(path).id, 'md')
+                rom = read_megadrive_rom(path)
+                self.assertEqual(rom.data, linear)
+                self.assertTrue(rom.copier_header)
+                # Same identity as the plain dump: SHA, CRC, title and region.
+                self.assertEqual((rom.sha256, rom.crc32, rom.title, rom.standard),
+                                 (plain.sha256, plain.crc32, plain.title, plain.standard))
+        self.assertFalse(plain.copier_header)
+        # A plain dump named .smd stays as it is.
+        self.assertEqual(read_megadrive_rom(self.source('Linear.smd', linear)).data, linear)
+        # An SMD file cut inside a block is refused, not read short.
+        with self.assertRaises(ConversionError):
+            read_megadrive_rom(self.source('Cut.smd', smd[:-0x100]))
 
     def test_mixed_folder_scans_roms_and_ignores_markdown(self):
         self.source('README.md', b'Documentation')

@@ -40,7 +40,7 @@ from collections import deque
 from dataclasses import dataclass, replace
 import unicodedata
 
-from . import control
+from . import control, gun_modes
 from . import seat_map
 from .control import (CHECK_ASKING, CHECK_FAILED, CHECK_NONE, CHECK_SAME, MODE_FULL, PHASE_LAUNCHING, PHASE_LOBBY, PHASE_PLAYING,
                       MAX_CHAT_CHARS)
@@ -149,7 +149,7 @@ def game_dict(game: control.Game | None) -> dict | None:
             'seats_max': game.seats_max, 'converter': list(game.converter), 'rom': game.rom.hex(), 'engine': game.engine.hex(),
             'options': game.options.hex(), 'sources': '' if game.sources == zero else game.sources.hex(),
             'firmware': '' if game.firmware == zero else game.firmware.hex(), 'title': game.title,
-            'game_options': game.game_options, 'digest': game.digest().hex()}
+            'game_options': game.game_options, 'gun_mode': gun_modes.NAMES[game.gun_mode], 'digest': game.digest().hex()}
 
 
 def game_from_dict(data) -> control.Game:
@@ -174,8 +174,11 @@ def game_from_dict(data) -> control.Game:
     machine, title, options = data.get('machine'), data.get('title'), data.get('game_options', '')
     if not all(isinstance(text, str) for text in (machine, title, options)):
         raise ValueError('a text is not text')
+    gun_mode = gun_modes.BY_NAME.get(data.get('gun_mode', 'none'))      # a window before lobby 5 sends none: no gun mode
+    if gun_mode is None:
+        raise ValueError('a gun mode that does not exist')
     game = control.Game(mode, data['schema'], data['seats_max'], machine, tuple(converter), digest('rom'), digest('engine'),
-                        digest('options'), digest('sources', True), digest('firmware', True), title, options)
+                        digest('options'), digest('sources', True), digest('firmware', True), title, options, gun_mode)
     control.encode(control.Select(1, game))         # the wire's own rules, so that nothing the wire would refuse is accepted here
     return game
 
@@ -244,8 +247,21 @@ class HostLobby:
 
     @property
     def sharing(self) -> int:
-        """The input mode in force: the host's choice, or input sharing when the picked game is a handheld's."""
-        return seat_map.effective(self.game.machine if self.game is not None else None, self.chosen)
+        """The input mode in force: the host's choice, or input sharing when the picked game is a handheld's; a light-gun game
+        plays in its gun mode's (one gun turn by turn, a gun and a pad or two guns one controller per player: gun_modes.py)."""
+        chosen = seat_map.effective(self.game.machine if self.game is not None else None, self.chosen)
+        return gun_modes.sharing(self.game.gun_mode, chosen) if self.game is not None else chosen
+
+    def set_gun_mode(self, mode: int, now: float) -> tuple[list, Refusal | None]:
+        """The host's manual choice of how the picked gun game is played (a game the reviewed table does not know): the pick is
+        sent again with it, and everyone is asked again."""
+        if self.game is None or not self.game.gun_mode:
+            return [], Refusal('the game has no light gun')
+        if mode not in gun_modes.overrides(self.game.gun_mode):
+            return [], Refusal('a gun mode that does not exist')
+        if mode == self.game.gun_mode:
+            return [], None
+        return self.select(replace(self.game, gun_mode=mode), now)
 
     def seat_limit(self) -> int:
         """The seats the picked game takes in the mode in force (0 when nothing is picked)."""
@@ -265,6 +281,8 @@ class HostLobby:
         # what the choice is played as: « one controller per player » on a handheld is its link cable (seat_map.effective)
         if not seat_map.allowed(machine, seat_map.effective(machine, sharing)):
             return Refusal('this game plays in input sharing only')
+        if self.game is not None and self.game.gun_mode:
+            return Refusal('a light-gun game is played in its gun mode')
         if sharing != self.chosen:
             self.chosen = sharing
             self._touch()

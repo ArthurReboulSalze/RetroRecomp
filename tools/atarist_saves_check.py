@@ -13,7 +13,9 @@ It runs on the conversion's own reference player, in separate processes, the way
   4. a damaged file is kept aside as <name>.unusable-1 and the program starts from the disk again (0x41), the game is not blocked;
   5. no file, no --disk-writes: the session keeps the write for itself and leaves nothing behind;
   6. a state saved after the write brings the written sector back in a fresh process (a state holds the disks as they were);
-  7. a missing state stops the run with a message and creates nothing; a damaged state and a state of another build are refused.
+  7. a missing state stops the run with a message and creates nothing; a damaged state and a state of another build are refused;
+  8. the blank save disk every game has (inserted by a script, the program waiting first): its write is kept in the same file, found
+     by a new process, stays off the game's disk and comes back with a state saved while it was in the drive.
 
 It shows the persistence of the session and of the controller's write path, not any game's own use of it.
 """
@@ -37,6 +39,8 @@ ORIGINAL = 0x40
 RESULT = 0x20000       # the program's results in RAM: first byte read back, then the three status registers, then 'D'
 FRAMES = 1500
 STATE_FRAME = 1400
+SAVE_DISK = 8          # RR_ST_SAVE_DISK
+SWAP_FRAME = 10
 
 
 # ------------------------------------------------------------------------------------------------- the authored program
@@ -83,12 +87,19 @@ def write_sector(buffer: int) -> bytes:
             move_w(0x184, DMA_MODE) + move_w(SECTOR_NUMBER, DMA_DATA) + move_w(0x180, DMA_MODE) + move_w(0xa0, DMA_DATA) + wait_irq())
 
 
-def program() -> bytes:
+def wait_a_while(rounds: int) -> bytes:
+    """About four frames a round: the disk change is over before the program touches the drive."""
+    return _word(0x3c3c, rounds - 1) + _word(0x3e3c, 0xffff) + _word(0x51cf, 0xfffe) + _word(0x51ce, 0xfff6)    # DBRA D7 inside DBRA D6
+
+
+def program(wait: int = 0) -> bytes:
     buffer, verify = 0x10000, 0x11000
     code = move_b(0x05, 0xff8001)                                           # memory configuration (two banks of 512 KiB), as a TOS does first
     code += _word(0x46fc, 0x2700)                                           # no interrupts: the program polls
     code += _word(0x2e7c) + _long(0x8000)                                   # a stack
     code += move_b(14, 0xff8800) + move_b(5, 0xff8802)                      # drive A, side 0
+    if wait:
+        code += wait_a_while(wait)
     code += move_w(0x080, DMA_MODE) + move_w(0x00, DMA_DATA) + wait_irq()   # RESTORE
     code += read_sector(buffer) + status_to(RESULT + 2)
     code += _word(0x0639, 1) + _long(buffer)                                # ADD.B #1,buffer
@@ -100,12 +111,12 @@ def program() -> bytes:
     return code
 
 
-def authored_tos() -> bytes:
+def authored_tos(wait: int = 0) -> bytes:
     tos = bytearray(TOS_BYTES)
     tos[0:4] = bytes((0x60, 0x1e, 0x01, 0x04))              # a branch, TOS version 1.04
     tos[4:8] = _long(0x00fc0020)                            # reset program counter
     tos[8:12] = _long(0x00fc0000)                           # the ROM's base
-    code = program()
+    code = program(wait)
     tos[0x20:0x20 + len(code)] = code
     return bytes(tos)
 
@@ -295,6 +306,41 @@ def check_format(player: Path, tos: Path, name: str, image: bytes) -> list[str]:
     return lines
 
 
+def check_save_disk(player: Path, tos: Path, image: bytes) -> list[str]:
+    folder = WORK / 'save-disk'
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    disk = folder / 'disk.st'
+    disk.write_bytes(image)
+    writes = folder / 'disk-writes.bin'
+    swap = folder / 'swap.txt'
+    swap.write_text(f'{SWAP_FRAME} {SWAP_FRAME + 1} disk {SAVE_DISK} 0\n', encoding='ascii')
+    lines = []
+
+    def require(ok: bool, what: str) -> None:
+        lines.append(f'save disk: {"ok  " if ok else "FAIL"} {what}')
+        if not ok:
+            raise AssertionError(f'save disk: {what}')
+
+    inserted = ('--input-events', swap, '--disk-writes', writes)
+    first = run_once(player, tos, disk, folder / 'first', *inserted)
+    require(first['done'] and first['report']['disk'] == SAVE_DISK, f"the program ran with the save disk in the drive (status {first['status']})")
+    require(first['value'] == 1, f'a blank sector reads 0 and keeps 1: {first["value"]:02x}')
+    second = run_once(player, tos, disk, folder / 'second', *inserted)
+    require(second['value'] == 2, f'a new process finds what was written to the save disk: {second["value"]:02x}')
+    own = run_once(player, tos, disk, folder / 'own', '--disk-writes', writes)
+    require(own['value'] == ORIGINAL + 1 and own['report']['disk'] == 0, f"the game's own disk is untouched by it: {own['value']:02x}")
+    third = run_once(player, tos, disk, folder / 'third', *inserted)
+    require(third['value'] == 3, f'both disks keep their own writes in one file: {third["value"]:02x}')
+    slot = folder / 'state.rrstate'
+    saved = run_once(player, tos, disk, folder / 'save', '--input-events', swap, '--state-slot', slot, '--state-save-at', STATE_FRAME)
+    require(saved['done'] and slot.is_file(), 'a state is saved with the save disk in the drive')
+    loaded = run_once(player, tos, disk, folder / 'load', '--state-slot', slot, '--state-load-start', frames=40, dump_at=STATE_FRAME + 20)
+    require(loaded['value'] == 1 and loaded['report']['disk'] == SAVE_DISK, 'the state brings the save disk and its write back in a fresh process')
+    require(disk.read_bytes() == image, 'the image itself is unchanged')
+    return lines
+
+
 def main() -> int:
     os.environ.setdefault('RETRO_RECOMP_TOOLCHAIN', 'llvm')
     player = reference_player()
@@ -309,6 +355,14 @@ def main() -> int:
         except AssertionError as error:
             print('FAIL', error)
             failed = True
+    waiting = WORK / 'tos-wait.img'
+    waiting.write_bytes(authored_tos(wait=50))
+    try:
+        for line in check_save_disk(player, waiting, st_image()):
+            print(line)
+    except AssertionError as error:
+        print('FAIL', error)
+        failed = True
     print('FAILED' if failed else 'OK')
     return 1 if failed else 0
 

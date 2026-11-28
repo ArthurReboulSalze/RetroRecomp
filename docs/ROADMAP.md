@@ -106,14 +106,14 @@ revisions, boards and peripherals keep their own scope.
 
 Supported since 1.7.0 (experimental in 1.6.9), once the owner's decision is recorded: its own profile built on the CPS-1 and CPS-1.5 modules, with the
 68000's encrypted program decrypted by the key file of the player's own romset (keys are never shipped), the CPS-2 object chip and raster effects, and
-QSound sound. First scope: the 236 standard boards; the ten spinner and paddle games and the three games with inputs of their own later. Next: more of the
+QSound sound. First scope: the 236 standard boards; the ten spinner, paddle and single-board sets joined after 1.10.0, the three games with inputs of their own later. Next: more of the
 236 sets converted and played, the cause of the three one-picture differences with MAME, and a low-level model of the QSound chip's DSP16, done once for the
 CPS-1.5 and the CPS-2.
 
 ### Capcom CPS-1 and CPS-1.5
 
-Next: the Linux witness of the QSound games. Then the rotary-dial boards (Forgotten Worlds, Lost Worlds), done together with the
-CPS-2's spinner so the two share one input. Later: a low-level model of the QSound sound chip, done once for the CPS-1.5
+Next: the Linux witness of the QSound games. Then the rotary-dial boards (Forgotten Worlds, Lost Worlds), on the input
+the CPS-2's spinner now uses (mouse, or buttons). Later: a low-level model of the QSound sound chip, done once for the CPS-1.5
 and the CPS-2. Pang! 3, the CPS Changer cartridges and bootlegs stay out of scope.
 
 ### Sharp X68000

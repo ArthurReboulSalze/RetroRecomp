@@ -2,6 +2,6 @@
  "revision": 1,
  "sources": {
   "retrorecomp/atarist_codegen.py": "c184a52d980402eb77aa947ac72547207dd1607fcaaabca9dc9dab8d6a3fb29d",
-  "retrorecomp/atarist_hatari.py": "daaef0003c702b869c8356c4e95d65eaea509373fc9e164b6a163f4562cb1ca1"
+  "retrorecomp/atarist_hatari.py": "0c32e00b7c71f05b3be9666cf3071a25162e7ae2f2e27a71b57047c9498582ca"
  }
 }

@@ -88,8 +88,8 @@ class PipeCodecTests(unittest.TestCase):
         pipe.check_hello(hello(caps=pipe.CAP_DIGEST | pipe.CAP_KEYBOARD), 2)      # and the host's keys since ABI 9
         self.assertEqual(hello().name, 'NES')
         self.assertAlmostEqual(hello().frame_seconds, 1 / 60)
-        for wrong, word in ((dict(abi=pipe.ABI + 1), 'ABI'), (dict(caps=0), 'digest'),
-                            (dict(caps=pipe.CAP_DIGEST | pipe.CAP_POINTER), 'pointer'), (dict(rate=0), 'frame rate')):
+        pipe.check_hello(hello(caps=pipe.CAP_DIGEST | pipe.CAP_POINTER), 2)    # a computer's mouse travels since ABI 10
+        for wrong, word in ((dict(abi=pipe.ABI + 1), 'ABI'), (dict(caps=0), 'digest'), (dict(rate=0), 'frame rate')):
             with self.assertRaisesRegex(pipe.Refused, word):
                 pipe.check_hello(hello(**wrong), 2)
         with self.assertRaisesRegex(pipe.Refused, '3 seats'):

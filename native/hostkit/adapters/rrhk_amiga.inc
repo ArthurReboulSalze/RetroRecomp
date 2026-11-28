@@ -254,7 +254,7 @@ static unsigned a_joy_bits(uint16_t pad) {
 
 /* The guest's inputs of this frame from the kit's pad words, the keyboard and the mouse. In a multiplayer session, from the frame's
  * words and the host's keys alone, whatever this window's focus or menus (they are the same on every seat): the two joysticks, the
- * keys the host types (session ABI 9), else Start as the guest's Return; the mouse is not carried yet. */
+ * keys the host types (session ABI 9), else Start as the guest's Return; the mouse of the frame (session ABI 10, player_mouse). */
 static void a_inputs(void) {
    uint8_t held[128];
    unsigned bits = 0, bits2 = 0;
@@ -272,7 +272,8 @@ static void a_inputs(void) {
       } else held[0x44] = (pad & A_BIT(A_START)) != 0;
       rr_amiga_joystick(session, a_joy_bits(pad));
       rr_amiga_joystick2(session, a_joy_bits(pad2));
-      rr_amiga_mouse(session, 0, 0, 0, 0);
+      rr_amiga_mouse(session, player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0), player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0),
+                     player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, 0), player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, 0));
       rr_amiga_keys(session, held);
       return;
    }
@@ -488,6 +489,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_save_commit = a_session_save_commit;
       machine.session_option = a_session_option; machine.session_options = a_session_options; machine.session_begin = a_session_begin;
       machine.session_keys = x_session_keys;
+      machine.session_mouse = x_session_mouse;
    }
    return &machine;
 }

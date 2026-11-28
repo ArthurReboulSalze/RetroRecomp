@@ -22,6 +22,19 @@ BUILD_TIMEOUT = 2 * 3600
 DDFD_R_BACK = '    // R should not be incremented twice:\n    z->r = (z->r & 0x80) | ((z->r - 1) & 0x7f);'
 
 
+# The memory counted for one headless run of a chain machine (the native check, the reference or the game), for the memory bound of
+# the CPU budget: an estimate with a margin (64 KiB to a few MB of machine memory beside the code), not a measure.
+RUN_PEAK_MB = 128
+
+
+def run_workers(units: int) -> int:
+    """How many of `units` runs of one conversion go side by side (the start variants, the routes of a learning pass, of the comparison,
+    of the packed replay): the share of the CPU budget when the phase starts (core_budget), bounded by memory. The runs are independent
+    and their results are taken in route order, so the count changes how long a phase takes, never what it finds."""
+    from . import core_budget
+    return core_budget.workers(units, per_worker_mb=RUN_PEAK_MB)
+
+
 def write_if_changed(path: Path, data: bytes) -> None:
     """Write `data` unless the file already holds it (a rebuild must not touch what did not change)."""
     if not path.is_file() or path.read_bytes() != data:

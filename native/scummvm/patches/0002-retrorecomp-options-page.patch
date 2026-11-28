@@ -479,7 +479,7 @@ index 00000000..3a64ec62
 +
 +const Text kTexts[kTextCount] = {
 +	/* kTitle */        {"Retro-Recomp", "Retro-Recomp", "Retro-Recomp", "Retro-Recomp", "Retro-Recomp"},
-+	/* kLanguage */     {"Menu language:", "Langue des menus :", "Menüsprache:", "Idioma de los menús:", "Lingua dei menu:"},
++	/* kLanguage */     {"Menu language:", "Langue des menus :", "Menüsprache:", "Idioma del menú:", "Lingua dei menu:"},
 +	/* kLanguageNote */ {"(next start)", "(au prochain démarrage)", "(beim nächsten Start)", "(en el próximo inicio)", "(al prossimo avvio)"},
 +	/* kFullscreen */   {"Full screen", "Plein écran", "Vollbild", "Pantalla completa", "Schermo intero"},
 +	/* kScale */        {"Scaling:", "Mise à l'échelle :", "Skalierung:", "Escalado:", "Scalatura:"},

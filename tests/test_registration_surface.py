@@ -31,6 +31,8 @@ TODAYS_EXTENSIONS = frozenset({
     '.fds', '.sfc', '.smc', '.n64', '.z64', '.v64', '.md', '.gen', '.smd', '.pce',
     '.a26', '.a78', '.7z', '.chd', '.cue', '.iso', '.neo',
     '.dim', '.xdf', '.m3u',
+    # Sega Card dumps (read by their header, as a .bin; after 1.10.0).
+    '.sc',
 })
 
 
@@ -203,10 +205,13 @@ class ExtensionSetTests(unittest.TestCase):
         for profile in ALL_PROFILES:
             if profile.id in before:
                 self.assertEqual(tuple(profile.extensions)[:len(before[profile.id])], before[profile.id], profile.id)
-                # 1.6.6: the X68000 gained D88 and the other names of raw 2HD disks (after the three it had).
-                if profile.id not in ('snes', 'x68'):
+                # 1.6.6: the X68000 gained D88 and the other names of raw 2HD disks (after the three it had); after 1.10.0:
+                # the Mega Drive reads the Super Magic Drive copier's interleaved .smd (after its two).
+                if profile.id not in ('snes', 'x68', 'md'):
                     self.assertEqual(tuple(profile.extensions), before[profile.id], profile.id)
         self.assertEqual([profile.id for profile in ALL_PROFILES if '.d88' in profile.extensions], ['x68'])
+        self.assertEqual([profile.id for profile in ALL_PROFILES if '.smd' in profile.extensions], ['md'])
+        self.assertEqual(systems.MAX_ARCHIVED_ROM_BYTES['.smd'], 8 * 1024 * 1024 + 512)
 
     def test_the_archive_limits_come_from_the_profiles_and_keep_the_values_of_the_table_they_replace(self):
         # Until 1.6.8 a literal table in systems/__init__.py; each machine now declares its own (archived_rom_limits),

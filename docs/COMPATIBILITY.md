@@ -104,9 +104,10 @@ extended native coverage and quick states. Selectable PAL/NTSC timing, two playe
 catalogue-selected Light Phaser input apply to Master System. Game Gear uses
 one controller, Start input, NTSC timing and the 160 × 144 LCD view.
 The native LCD window is always used; games are not patched.
-See [Game Gear](GAME_GEAR.md). For the Sega profiles, the Codemasters mapper, cartridge RAM saves,
-the FM unit and the hardware Pause/NMI are not modelled, so neither validated nor supported (a cartridge that needs one converts and may
-not start), and complete pixel-clock raster effects are not validated. PAL and NTSC timing support is not a claim of exact
+See [Game Gear](GAME_GEAR.md). For the Sega profiles, the Codemasters mapper and the cartridge RAM with its saves
+are modelled after 1.10.0 (each tried on very few games, [MASTER_SYSTEM.md](MASTER_SYSTEM.md)); the FM unit and the hardware Pause/NMI
+are not modelled, so neither validated nor supported (a cartridge that needs one converts and may not start), and complete pixel-clock
+raster effects are not validated. PAL and NTSC timing support is not a claim of exact
 hardware fidelity; see [video evidence](VIDEO.md).
 
 The Game Boy profile uses a separate pinned SM83 compiler and runtime. It
@@ -254,14 +255,14 @@ pad) and its checks are on [its page](PLAYSTATION.md). Its picture is drawn in s
 internal resolution is heavy in 3D scenes.
 
 The **MSX** profile is supported since 1.7.5, on the owner's decision of 14 November 2026 (it opened in 1.7.3; [G14](QUALIFICATION.md#owner-acceptance), [status](MSX.md)): it converts MSX1 cartridges (`.rom`, `.mx1`, or a ZIP
-holding one: plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers), booted by C-BIOS 0.29a or by your own MSX BIOS, within
+holding one: plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, R-Type's board), booted by C-BIOS 0.29a or by your own MSX BIOS, within
 [its documented scope](MSX.md). It has no list of compatible games. The cartridge and the BIOS are translated ahead of time by the shared banked Z80 chain,
 code run from RAM is learned and translated, and what is left runs on a reference Z80 interpreter and is counted. Native code, CPU fidelity, hardware
 fidelity, gameplay validation and physical latency are separate measures ([MSX.md](MSX.md#3-the-five-measures)): on the panel of 14 November 2026
 (extended level, on Windows and on a Debian 13 PC), eight MSX1 cartridges (Knightmare, Road Fighter, Space Invaders, Nemesis, Salamander, Spy vs Spy II, Dragon Slayer II - Xanadu, Deep Dungeon) end at 0 interpreted instructions on
 every route and equal the reference interpreter frame by frame; no game is validated as played, and hardware fidelity and latency are not claimed
 ([qualification](QUALIFICATION.md)). Salamander (Japan), once seen with a black playfield under C-BIOS in development, is drawn under C-BIOS on the panel's routes ([known failures](MSX.md#5-known-c-bios-failures)). The battery SRAM of ASCII
-cartridges is kept (checked on Xanadu and Deep Dungeon). Cassettes, the FM-PAC and the rarer mappers are not converted, and disk games are the MSX2+'s.
+cartridges is kept (checked on Xanadu and Deep Dungeon). A cartridge that looks for MSX-MUSIC gets its FM sound ([MSX.md](MSX.md#2-how-the-conversion-works)). Cassettes, the FM-PAC cartridge's SRAM and the rarer mappers are not converted, and disk games are the MSX2+'s.
 
 The **MSX2** profile (`msx2`) is supported since 1.7.5 too, on the same decision ([status](MSX.md#8-the-msx2-msx2)): it converts MSX2 cartridges
 (a `.mx2`, `.rom` or ZIP chosen as MSX2 or kept in a folder named `msx2`; the same mappers as the MSX), on C-BIOS 0.29a's MSX2 images or your own MSX2 BIOS pair,
@@ -269,7 +270,7 @@ with the V9938 drawn by line and a memory mapper. The V9938 command engine runs 
 cases native code equals the reference interpreter and ends at 0 interpreted instructions after learning; the eight panel games of 14 November 2026 (Metal Gear, Space Manbow, Aleste, Hydlide 3, Super Daisenryaku, Vampire Killer, Fantasy Zone II, Heroes of the Lance) reach 0 interpreted instructions on every route, on Windows and on a
 Debian 13 PC; three long routes stop in a menu (Hydlide 3's set-up at this level, Super Daisenryaku's map setup, a question of Heroes of the Lance, whose Japanese
 text C-BIOS draws with the wrong characters) and Metal Gear's play route stops at its first transceiver call, so their play is covered only in part; no game has been played through (gameplay validation: none), and hardware fidelity and
-latency are not claimed. Cassettes, the FM-PAC and the clock's battery memory are not converted; disk games are the MSX2+'s.
+latency are not claimed. Cassettes, the FM-PAC cartridge's SRAM and the clock's battery memory are not converted; disk games are the MSX2+'s.
 
 The **MSX2+** profile (`msx2plus`) is supported since 1.7.6, on the owner's decision of 14 November 2026 after his play test of six games
 (open in 1.7.4; [status](MSX.md#9-the-msx2-msx2plus)): MSX2+
@@ -282,8 +283,9 @@ play on their long route, Xak III answers its disk request and loads its third d
 its birth-date entry; no game has been played through (gameplay validation: none), and hardware fidelity and latency are not claimed.
 
 The **ZX Spectrum** profile (`zxs`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](ZX_SPECTRUM.md)): it
-converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, or a ZIP holding one) with the ULA's memory contention and the floating bus
-modelled from published timings. Tapes, the +2A, the +3 and disks are not converted. Panel of eight: seven reach play with no
+converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, or a ZIP holding one), and from the next release `.tap` tapes ([loaded, then
+snapshotted](ZX_SPECTRUM.md#8-tapes-tap)), with the ULA's memory contention and the floating bus
+modelled from published timings. `.tzx` tapes, the +2A, the +3 and disks are not converted. Panel of eight: seven reach play with no
 interpreted instruction on their routes; Elite's snapshot halts in its own decryption, in MAME 0.289 too, and its report says so.
 Hardware was compared with MAME 0.289 only, gameplay validation is the owner's play test of the games delivered for him, and physical latency is not measured.
 
