@@ -207,17 +207,30 @@ static void state_completed(int operation, int result) {
 }
 
 /* ---- the Light Phaser: mouse to picture, trigger on either button ---- */
-static void pointer_input(RrhkPointer p) {
-    if (rrhk_ui()->menu) {
+static void pointer_input(int player, RrhkPointer p) {
+    if (player) return;                               /* one Light Phaser */
+    /* In a session the pointer is the frame's, the same on every PC (session ABI 10): nothing of this PC (its menu, a trigger
+     * held while it closed) may change what the machine gets, or the seats would part. The sender's kit already sends a
+     * pointer at rest while its own menu is open. */
+    const bool session = rrhk_session_active();
+    if (!session && rrhk_ui()->menu) {
         lightphaser_pointer(-1, -1, false);
         phaser_blocked = true; phaser_alias = false;
         return;
     }
     const bool held = p.fire || p.aux;
-    if (!held) phaser_blocked = false;
+    if (!held || session) phaser_blocked = false;
     const bool pressed = !phaser_blocked && held;
     const bool offscreen = p.offscreen || p.aux;      /* the right button is a shot off the screen */
-    lightphaser_pointer(offscreen ? -1 : crop.x + p.x, offscreen ? -1 : crop.y + p.y, pressed);
+    /* The picture's origin in the frame: alone the crop shown; in a session the machine's own left border of the frame being
+     * run (in its snapshot), never the crop of the last frame this PC presented, which a correction would not have restored
+     * (smsgg review, 28 Nov 2026). */
+    int x0 = crop.x, y0 = crop.y;
+    if (session) {
+        x0 = full_crop.x + (full_crop.x == 0 && full_crop.w == SMS_SCREEN_W && smsrecomp_frame_left_border() == 8 ? 8 : 0);
+        y0 = full_crop.y;
+    }
+    lightphaser_pointer(offscreen ? -1 : x0 + p.x, offscreen ? -1 : y0 + p.y, pressed);
     /* Laser Ghost selects its original gun mode through a P2 trigger: supply that alias, no cartridge code is patched. */
     phaser_alias = pressed && sms_light_phaser_trigger_p2;
 }

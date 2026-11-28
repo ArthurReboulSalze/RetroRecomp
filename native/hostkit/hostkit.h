@@ -68,13 +68,15 @@ extern "C" {
 #define RRHK_AXIS_RX 2
 #define RRHK_AXIS_RY 3
 #define RRHK_AXES 4
+/* The stick threshold of every console (D1): the pad word's directions, a computer's stick pointer, a gun's stick. */
+#define RRHK_STICK_THRESHOLD 16000
 #define RRHK_DEADZONE_MAX 30       /* percent: the largest dead zone the F2 row offers */
 #define RRHK_MAX_GFX_OPTIONS 12    /* rows of the graphics page before its Filter and Restore rows */
 
 /* Kinds of pointing device; the numbers are those of the guns in gun16.h
  * (the adapters check it). */
 enum { RRHK_POINTER_NONE, RRHK_POINTER_MENACER, RRHK_POINTER_JUSTIFIER, RRHK_POINTER_SCOPE, RRHK_POINTER_ZAPPER,
-       RRHK_POINTER_PHASER };
+       RRHK_POINTER_PHASER, RRHK_POINTER_GUNCON };   /* GUNCON: the PlayStation's Namco GunCon (28 November 2026), no gun16 number */
 
 /* How the machine's sound reaches the device: pushed into a device queue as 48 kHz stereo (the
  * 16-bit consoles), or kept in a ring that the device callback drains, the machine's own mono rate
@@ -116,7 +118,12 @@ typedef struct {
     int count, def;           /* number of values, index of the default: the reference setting, the one every gate uses */
 } RrhkGfxOption;
 
-/* Mouse converted to picture coordinates, for light guns and scopes. */
+/* A gun's aim in picture coordinates, for light guns and scopes: from the mouse, or from a pad's left stick and d-pad (28 November
+ * 2026). One per gun: a two-gun game (two Justifiers) reads player 2's too (RrhkMachine.pointer_players). */
+#define RRHK_GUNS 2
+/* The pad's gun buttons (RrhkUi.pointer_pad): as the mouse's left, right and middle buttons, and the precision button held. */
+enum { RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_PRECISE, RRHK_GUN_PAD_ROLES };
+#define RRHK_GUN_SPEED_MAX 10
 typedef struct {
     int x, y;
     bool fire, aux, secondary, start, turbo, pause, offscreen;
@@ -144,7 +151,10 @@ typedef struct RrhkUi {
     char status[80];
     Uint64 status_until;
     int pointer_shape, pointer_size, pointer_color, pointer_turbo;
-    RrhkPointer mouse;
+    /* The pad aims the gun (28 November 2026): speed 0 off (the pad stays the game's pad), 1..RRHK_GUN_SPEED_MAX; the buttons are
+     * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise). */
+    int pointer_speed, pointer_pad[RRHK_GUN_PAD_ROLES];
+    RrhkPointer gun[RRHK_GUNS];      /* each gun's aim given to the machine this frame (the reticles) */
     SDL_Scancode keys[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
     SDL_GameControllerButton buttons[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
     SDL_GameController *pads[RRHK_MAX_PLAYERS];
@@ -217,6 +227,7 @@ typedef struct RrhkMachine {
     bool pointer_keeps_player2;    /* a pointer game still reads the second pad (Zapper) */
     const wchar_t *pointer_section;   /* preferences section of the pointer page, NULL: <ini_section>.Gun */
     int pointer_max;               /* largest reticle size of the page, 0: 12 */
+    int pointer_players;           /* guns the game reads: 0 or 1 one (player 1's), 2 two (player 2's from pad 2's stick) */
     const char *save_failed_en, *save_failed_fr;   /* F8 failure notice, NULL: the kit's */
     /* Where the machine keeps settings its own way (X68000, phase 3: preferences layout is divergence 14/15, still the
      * legacy one there). NULL / false: the kit's layout. */
@@ -254,7 +265,7 @@ typedef struct RrhkMachine {
     bool (*state_path)(wchar_t *path, size_t capacity);
     bool (*state_ready)(void);
     bool (*state_file)(const wchar_t *path, bool load);
-    void (*pointer_input)(RrhkPointer pointer);
+    void (*pointer_input)(int player, RrhkPointer pointer);   /* player 0 or 1 (1 only when pointer_players is 2) */
     uint64_t (*input_frame)(void);          /* guest frame counter; NULL: the kit counts */
 
     /* optional capabilities (NULL when the machine has none) */
@@ -391,6 +402,10 @@ typedef struct RrhkMachine {
      * (rrhk_session_link()) the adapter runs rrhk_session_ports() consoles, console i reading port i's pad, all of them in its
      * snapshots and digest in seat order, and shows and hears console rrhk_session_seat(). */
     int link_consoles;
+    /* Session ABI 10, a computer's mouse: this PC's mouse of the frame for its LOCAL (x, y: the movement since the last
+     * call, the buttons in fire / aux), false when the game holds no mouse now. Every seat's computer then moves the mouse
+     * the RUN gives (rrhk_session_pointer, port 0's pointer in a computer's match). NULL: no mouse in a session. */
+    bool (*session_mouse)(RrhkPointer *mouse);
 } RrhkMachine;
 
 /* The loop of every windowed game: returns the process exit status. */
@@ -405,6 +420,13 @@ void rrhk_stop(void);          /* the next rrhk_frame_done returns false (a rese
 void rrhk_close(void);
 /* The pad words are sampled again in the middle of a guest frame (a guest that polls its ports): the pointer too. */
 void rrhk_pointer_poll(uint16_t pad1);
+/* One gun of this PC for this frame, whatever aims it (player 1: the mouse or pad 1, whichever was used last; player 2: pad 2), in
+ * picture coordinates: what a multiplayer session carries from the seat that holds a gun. It moves the pad's crosshair (once per
+ * guest frame) but does not give the aim to the machine: rrhk_pointer_apply does, here or on every seat of a session. */
+RrhkPointer rrhk_pointer_local(int player, uint16_t pad, uint64_t frame);
+void rrhk_pointer_apply(int player, RrhkPointer pointer);
+/* After the guns of this PC were read (rrhk_pointer_local): two mice on the platform, the system cursor shown or hidden. */
+void rrhk_pointer_cursor(SDL_Window *window);
 /* The outcome of a deferred quick-state request: 0 done, 1 nothing saved, 2 incompatible, 3 invalid, 4 input/output error. */
 void rrhk_state_done(bool load, int result);
 
@@ -480,6 +502,10 @@ bool rrhk_session_guest(void);
 /* Session ABI 9, a computer's keyboard: the host's keys of the frame being run, unpacked into `state` (SDL_NUM_SCANCODES bytes,
  * 1 for a key held); false (and `state` all zero) when the host does not type this frame. */
 bool rrhk_session_keys(uint8_t *state);
+/* Session ABI 10: the pointer of `port` in the frame being run (a gun's picture position, a computer's mouse movement), the
+ * same on every seat; false (and an offscreen pointer at rest) outside a session or when the RUN carries none. */
+bool rrhk_session_pointer(int port, RrhkPointer *pointer);
+
 /* A link session (SETUP said RRHK_SETUP_LINK, known before session_begin): one console per seat, rrhk_session_ports() of them. */
 bool rrhk_session_link(void);
 /* The shared controls of a session (session ABI 9), for the F2 tiles, a pad combination and the badge: the mode in force

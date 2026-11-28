@@ -354,7 +354,7 @@ class ReportTests(unittest.TestCase):
     def test_the_writer_names_its_counts_as_the_reader_reads_them(self):
         text = (ROOT / 'retrorecomp' / 'msx_conversion.py').read_text(encoding='utf-8')
         self.assertIn("'native_entries': native['native_steps'], 'interpreted_opcodes': native['fallback_steps']", text)
-        self.assertIn("'hardware_devices': hardware_devices(guess, msx2, plus, len(disks.disks) if disks is not None else 0)", text)
+        self.assertIn("'hardware_devices': hardware_devices(guess, msx2, plus, len(disks.disks) if disks is not None else 0, music=music)", text)
 
     def test_the_devices_are_c_models_with_no_counter(self):
         from types import SimpleNamespace

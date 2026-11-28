@@ -764,7 +764,8 @@ class OptionsFromProfiles(unittest.TestCase):
                           if key.name in firmware + ('x68_ram',)], ['ng_bios', 'x68_ipl', 'x68_cgrom', 'x68_ram'])
         # Two machines declare the advanced scan; it is one option.
         self.assertEqual(sorted(key.name for _, key in console_options('flag')),
-                         ['gb_deep_validation', 'gbc_deep_validation', 'md_advanced_scan', 'nes_advanced_scan'])
+                         ['gb_deep_validation', 'gbc_deep_validation', 'md_advanced_scan', 'nes_advanced_scan',
+                          'psx_static_discovery'])
 
     def test_a_new_machines_options_reach_the_command_line_and_the_preferences(self):
         import argparse

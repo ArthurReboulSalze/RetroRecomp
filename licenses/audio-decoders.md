@@ -9,7 +9,7 @@ FLAC or MP3 audio (CD tracks ripped to files, compressed speech) play. Each libr
 | libogg 1.3.5 | https://github.com/xiph/ogg, tag `v1.3.5`, commit `e1774cd77f471443541596e09078e78fdc342e4f` | BSD-3-Clause (Xiph.Org), text below |
 | libvorbis 1.3.7 | https://github.com/xiph/vorbis, tag `v1.3.7`, commit `0657aee69dec8508a0011f47f3b69d7538e9d262` | BSD-3-Clause (Xiph.Org), text below |
 | libFLAC 1.4.3 (the library only: no flac programs) | https://github.com/xiph/flac, tag `1.4.3`, commit `28e4f0528c76b296c561e922ba67d43751990599` | BSD-3-Clause (Xiph.Org), text below |
-| libmad 0.15.1b | https://sourceforge.net/projects/mad/, `libmad-0.15.1b.tar.gz`, 502,379 bytes, SHA-256 `bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690` | GPL-2.0-or-later (Underbit Technologies), see below |
+| libmad 0.15.1b | https://sourceforge.net/projects/mad/, `libmad-0.15.1b.tar.gz`, 502,379 bytes, SHA-256 `bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690` | GPL-2.0-or-later (Underbit Technologies), see below; with Debian's two security patches (below) |
 
 The three Xiph libraries are under the BSD-3-Clause licence, compatible with the GPL-3.0-or-later of the ScummVM runtime that links
 them; their notices below travel with every executable (a binary must reproduce them). libmad is under the GNU General Public License
@@ -119,6 +119,15 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ## libmad 0.15.1b
+
+libmad is built with Debian's two security fixes for CVE-2017-8372, CVE-2017-8373 and CVE-2017-8374, from the libmad source package
+0.15.1b-8+deb9u1 (DSA-4192-1, DLA-1380-1), written by Kurt Roeckx and distributed under libmad's own licence (GPL-2.0-or-later). They
+are kept byte for byte in `native/scummvm/libmad/` and pinned by size and SHA-256:
+
+| Patch | Fetched from | Size | SHA-256 |
+| --- | --- | --- | --- |
+| `md_size.diff` (the size of the main data: CVE-2017-8372, CVE-2017-8373) | https://sources.debian.org/data/main/libm/libmad/0.15.1b-8%2Bdeb9u1/debian/patches/md_size.diff | 2,295 bytes | `6bb89c1b244912e6a863b451743e4c19145f0b75b8ac502eedc5f8b9bf998fdd` |
+| `length-check.patch` (the size checked before every read: CVE-2017-8374) | https://sources.debian.org/data/main/libm/libmad/0.15.1b-8%2Bdeb9u1/debian/patches/length-check.patch | 24,629 bytes | `388f2fde37cb6bce2f58324880095efc41e490f41ef06bbac8ca850f7ac58728` |
 
 ```
  libmad - MPEG audio decoder library

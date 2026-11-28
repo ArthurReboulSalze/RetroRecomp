@@ -15,6 +15,7 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
+from . import tk_later
 from .rounded_skin import CENTER, install
 
 S = 4                    # supersampling
@@ -45,6 +46,7 @@ class Look:
         Look.count += 1
         self.tag = f'rr{Look.count}'
         self.made = set()
+        self.recipes = {}                # name -> (method, args, kwargs): what refresh() makes again when the shape changes
 
     def photo(self, image):
         picture = ImageTk.PhotoImage(image, master=self.master)
@@ -62,7 +64,9 @@ class Look:
 
     def card(self, name, fill, bg, radius=14, outline=None):
         """A rounded frame style 'name.TFrame' (9-slice: any size); with rounded corners off, a flat fill."""
+        self.remember('card', name, fill, bg, radius, outline=outline)
         if self.skin.plain:
+            self.style.layout(f'{name}.TFrame', self.style.layout('TFrame'))
             self.style.configure(f'{name}.TFrame', background=fill)
             self.skin.styled_surfaces[f'{name}.TFrame'] = fill
             self.made.add(name)
@@ -72,6 +76,20 @@ class Look:
         self.style.layout(f'{name}.TFrame', [(element, {'sticky': 'nsew'})])
         self.skin.styled_surfaces[f'{name}.TFrame'] = fill      # what stands on the card paints its corners with the card's colour
         return f'{name}.TFrame'
+
+    def remember(self, method, name, *args, **kwargs):
+        self.recipes[name] = (method, (name,) + args, kwargs)
+        self.skin.watchers.add(self)
+
+    def refresh(self):
+        """The skin changed shape (Options, Rounded corners): make the cards and toggles again, with new element names (ttk cannot
+        redefine one) and new pictures; the old pictures are released once no style points at them."""
+        Look.count += 1
+        self.tag = f'rr{Look.count}'
+        old, self.images = self.images, []
+        for method, args, kwargs in list(self.recipes.values()):
+            getattr(self, method)(*args, **kwargs)
+        del old[:]
 
     @property
     def skin(self):
@@ -100,6 +118,7 @@ class Look:
     def segment(self, name, track, chosen, hover, radius=13, size=10):
         """A segmented toggle: Radiobuttons whose chosen one is a gold pill on a dark track (put them in a `track` card); with
         rounded corners off, a gold rectangle (the label's own background, no picture)."""
+        self.remember('segment', name, track, chosen, hover, radius=radius, size=size)
         inner = [('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Radiobutton.focus', {'sticky': 'nsew', 'children': [
             ('Radiobutton.label', {'sticky': 'nsew'})]})]})]
         if self.skin.plain:
@@ -354,7 +373,5 @@ def repaint(window, background=None):
     def again():
         window._repaint_pending = False
         _paint(window, background)
-    try:
-        window.after_idle(again)
-    except tk.TclError:
+    if tk_later.later(window, 'idle', again) is None:
         window._repaint_pending = False

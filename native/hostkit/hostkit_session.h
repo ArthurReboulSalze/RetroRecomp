@@ -19,7 +19,7 @@
 #include <stdint.h>
 
 /* Raised whenever a message, a field or the meaning of one changes. The lobby also compares the host stamp. */
-#define RRHK_SESSION_ABI 9           /* 2: restart for everyone (RRHK_SYS_RESTART, RRHK_RUN_RESET); 3: the chat (CHAT_OUT, CHAT_SHOW,
+#define RRHK_SESSION_ABI 10          /* 2: restart for everyone (RRHK_SYS_RESTART, RRHK_RUN_RESET); 3: the chat (CHAT_OUT, CHAT_SHOW,
                                      * the turn notices, NOTICE_CHAT_SLOW); 4: the host's quick save and load for everyone
                                      * (RRHK_SYS_STATE_*, RRHK_RUN_STATE_*); 5: a driven machine with snapshots takes silent
                                      * RUNs (its guest runs the frame; rollback for every machine); 6: HELLO carries the game's
@@ -31,7 +31,8 @@
                                      * RUN carry its keys, RRHK_CAP_KEYBOARD, RRHK_SYS_KEYBOARD, RRHK_RUN_KEYS); the shared
                                      * controls from the game (RRHK_SYS_PASS, RRHK_SYS_SHARE_*) and who holds them (TURNS); the
                                      * link cable of the handhelds (RRHK_CAP_LINK, RRHK_SETUP_LINK: every PC runs every linked
-                                     * console, the pads alone travel) */
+                                     * console, the pads alone travel); 10: the light guns and the mice travel (HELLO's pointer
+                                     * port, LOCAL's and RUN's pointers: RRHK_CAP_POINTER, RRHK_RUN_POINTER) */
 #define RRHK_SESSION_MAX_PAYLOAD 4096
 #define RRHK_SESSION_MAX_RING 64
 #define RRHK_SESSION_MAX_OPTIONS 1024
@@ -47,11 +48,15 @@ enum {
     RRHK_MSG_HELLO = 1,      /* u16 abi, u8 players, u8 caps (RRHK_CAP_*), u32 snap_bound, u32 frame_rate_millihertz,
                               * u8 name length, the machine's name (console_name, else ini_section; ASCII), u16 options
                               * length, this PC's run-changing options ("key=value" lines, ASCII, at most
-                              * RRHK_SESSION_MAX_OPTIONS bytes), u32 the size of this game's save image (0: none) */
+                              * RRHK_SESSION_MAX_OPTIONS bytes), u32 the size of this game's save image (0: none), u8 the
+                              * guns the game reads (0: none, or a computer's mouse with RRHK_CAP_POINTER; 1; 2: a two-gun
+                              * game, RrhkMachine.pointer_players; session ABI 10) */
     RRHK_MSG_LOCAL = 2,      /* u32 frame about to run, u16 word (player 1's controls of this PC), u16 system bits, then for a
                               * machine with sticks (RRHK_CAP_AXES) RRHK_AXES x i8 (LX, LY, RX, RY: -127..127, the original
                               * pads' precision), then for a computer (RRHK_CAP_KEYBOARD) RRHK_KEY_BYTES: the keys this PC
-                              * types (rrhk_keys_pack), all zero unless RRHK_SYS_KEYBOARD; only the host's are ever used */
+                              * types (rrhk_keys_pack), all zero unless RRHK_SYS_KEYBOARD; only the host's are ever used;
+                              * then for a game with a gun or a mouse (RRHK_CAP_POINTER) RRHK_POINTER_BYTES: this PC's
+                              * pointer (a gun's aim from rrhk_pointer_local, a computer's mouse movement) */
     RRHK_MSG_DONE = 3,       /* u32 frame just run live, u32 cost in microseconds */
     RRHK_MSG_DIGEST_OF = 4,  /* u32 last frame run, u64 digest */
     RRHK_MSG_REFUSED = 5,    /* u16 code (RRHK_REFUSED_*), u8 length, text (an option key) */
@@ -68,7 +73,8 @@ enum {
                               * "key=value" lines separated by '\n' (ASCII) */
     RRHK_MSG_RUN = 33,       /* u32 frame, u8 flags (RRHK_RUN_*), u8 count, count x u16 port words, then with RRHK_RUN_AXES
                               * count x RRHK_AXES x i8 sticks, then with RRHK_RUN_KEYS RRHK_KEY_BYTES: the host's keys, which
-                              * every seat's computer types this frame */
+                              * every seat's computer types this frame, then with RRHK_RUN_POINTER count x
+                              * RRHK_POINTER_BYTES: every port's pointer (session ABI 10) */
     RRHK_MSG_SAVE = 34,      /* u32 frame: snapshot of the state before that frame runs, into the ring */
     RRHK_MSG_LOAD = 35,      /* u32 frame: back to the snapshot taken before that frame */
     RRHK_MSG_DIGEST = 36,    /* (empty): answer DIGEST_OF for the state now */
@@ -102,7 +108,14 @@ enum { RRHK_RUN_SILENT = 1,            /* re-simulation: no picture, no sound, n
                                       * the player's own quick states are not touched. At most one of RESET, STATE_SAVE,
                                       * STATE_LOAD in a RUN. */
        RRHK_RUN_AXES = 16,             /* the RUN carries every port's sticks after the words */
-       RRHK_RUN_KEYS = 32 };           /* the host types: its keys follow (the computer's keyboard mode, for every seat) */
+       RRHK_RUN_KEYS = 32,             /* the host types: its keys follow (the computer's keyboard mode, for every seat) */
+       RRHK_RUN_POINTER = 64 };        /* the RUN carries every port's pointer after the keys (session ABI 10) */
+/* A pointer in a session (session ABI 10): i16 x, i16 y, u8 bits. A gun's x and y are the picture position the kit gives the
+ * machine (RrhkPointer), -1 off the picture; a computer's mouse is the movement of the frame. A peer's values are clamped to
+ * -RRHK_POINTER_LIMIT..RRHK_POINTER_LIMIT and its unknown bits dropped. */
+enum { RRHK_POINTER_BYTES = 5, RRHK_POINTER_LIMIT = 1023 };
+enum { RRHK_PTR_FIRE = 1, RRHK_PTR_AUX = 2, RRHK_PTR_SECONDARY = 4, RRHK_PTR_START = 8, RRHK_PTR_PAUSE = 16,
+       RRHK_PTR_TURBO = 32, RRHK_PTR_OFFSCREEN = 64, RRHK_PTR_BITS = 127 };
 enum { RRHK_SYS_PAUSE = 1,             /* the player asked for a pause (the Pause key, a menu) */
        RRHK_SYS_RESTART = 2,           /* the host asked to restart (Shift+F1, the pad combination): in one frame's LOCALs */
        RRHK_SYS_STATE_SAVE = 4,        /* the host asked to save the match's state (F8, the pad's Quick save) */

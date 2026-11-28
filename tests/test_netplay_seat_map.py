@@ -270,9 +270,17 @@ class HandheldsAndSeats(unittest.TestCase):
             pipe.check_hello(hello(1), seats, shared=True)
         with self.assertRaisesRegex(pipe.Refused, 'seats'):
             pipe.check_hello(hello(1), 5, shared=True)
-        with self.assertRaisesRegex(pipe.Refused, 'pointer'):       # a pointer is not shared by OR-merging: still refused
-            pipe.check_hello(pipe.parse_hello(struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_POINTER, 0, 60000, 0)),
-                             2, shared=True)
+        # A light gun (session ABI 10, Arthur 28 Nov 2026): one gun turn by turn, two guns one controller per player.
+        def gun_hello(guns):
+            return pipe.parse_hello(struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_POINTER, 0, 60000, 0) +
+                                    struct.pack('<HIB', 0, 0, guns))
+        pipe.check_hello(gun_hello(1), 2, shared=True, turns=True)
+        pipe.check_hello(gun_hello(1), 2)                           # a gun and a pad (Duck Hunt): one controller per player
+        pipe.check_hello(gun_hello(2), 2)
+        pipe.check_hello(gun_hello(0), 2, shared=True)              # a computer's mouse: any mode
+        for guns, mode in ((1, dict(shared=True)), (2, dict(shared=True)), (2, dict(shared=True, turns=True))):
+            with self.assertRaisesRegex(pipe.Refused, 'light gun'):
+                pipe.check_hello(gun_hello(guns), 2, **mode)
 
 
 class LaunchSettings(unittest.TestCase):

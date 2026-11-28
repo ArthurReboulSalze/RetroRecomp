@@ -42,6 +42,18 @@ static unsigned effects_on_in_session = 0;     /* frames run with side effects o
 static bool driven, reopen;
 /* SESSION_FAKE_STICKS=1: a machine with sticks (RrhkMachine.analog_sticks): every port's sticks fold into the state too. */
 static bool sticks;
+/* SESSION_FAKE_GUNS=1 or 2: a light-gun game (RrhkMachine.pointer), two guns at 2 (pointer_players): every gun's pointer of
+ * the frame folds into the state (session ABI 10). */
+static int gun_count;
+static RrhkPointer guns[2] = {{.x = -1, .y = -1, .offscreen = true}, {.x = -1, .y = -1, .offscreen = true}};
+/* As the Light Phaser's and the Zapper's adapters: nothing is aimed while this PC's menu is open, alone only; in a session the
+ * frame's pointer always counts (the menu is this PC's, the frame every seat's). SESSION_FAKE_GUN_MENU=1 is the positive control:
+ * the adapters' rule before session ABI 10 (the menu always wins), which a menu opened during a correction must catch. */
+static bool gun_menu_always;
+static void gun_input(int player, RrhkPointer p) {
+    if (rrhk_ui()->menu && (gun_menu_always || !rrhk_session_active())) return;
+    if (player >= 0 && player < 2) guns[player] = p;
+}
 /* SESSION_FAKE_SAVE=n: a 64-byte battery whose bytes come from n (each copy its own save); it folds into the state at
 * power-on, and the host's bytes replace it in a session (session ABI 8). */
 static uint8_t battery[64];
@@ -144,6 +156,13 @@ static bool step(uint16_t p1, uint16_t p2) {
         rrhk_pad_axes(p, state.frames, axes);
         state.acc = mix(state.acc ^ ((uint64_t)(uint16_t)axes[0] | (uint64_t)(uint16_t)axes[1] << 16 |
                                      (uint64_t)(uint16_t)axes[2] << 32 | (uint64_t)(uint16_t)axes[3] << 48));
+    }
+    for (int g = 0; g < gun_count; ++g) {
+        const RrhkPointer p = guns[g];
+        const uint64_t bits = (uint64_t)((p.fire ? 1 : 0) | (p.aux ? 2 : 0) | (p.secondary ? 4 : 0) | (p.start ? 8 : 0) |
+                                         (p.pause ? 16 : 0) | (p.turbo ? 32 : 0) | (p.offscreen ? 64 : 0));
+        state.acc = mix(state.acc ^ ((uint64_t)(uint16_t)p.x | (uint64_t)(uint16_t)p.y << 16 | bits << 32 |
+                                     (uint64_t)(g + 1) << 40));
     }
     if (typing_keys) {
         uint8_t typed[SDL_NUM_SCANCODES], bits[RRHK_SESSION_KEY_BYTES];
@@ -316,6 +335,11 @@ int main(int argc, char **argv) {
     const char *stick = getenv("SESSION_FAKE_STICKS");
     sticks = stick && *stick == '1';
     if (sticks) machine.analog_sticks = 2;
+    const char *gun = getenv("SESSION_FAKE_GUNS");
+    gun_count = gun && (*gun == '1' || *gun == '2') ? *gun - '0' : 0;
+    if (gun_count) { machine.pointer = RRHK_POINTER_MENACER; machine.pointer_input = gun_input; machine.pointer_players = gun_count; }
+    const char *gun_menu = getenv("SESSION_FAKE_GUN_MENU");
+    gun_menu_always = gun_menu && *gun_menu == '1';
     const char *look = getenv("SESSION_FAKE_FILTER");
     if (look && atoi(look) > 0 && atoi(look) < RR_FILTERS) { look_filter = atoi(look); machine.settings_loaded = look_settings; }
     const char *style = getenv("SESSION_FAKE_CRT_STYLE");

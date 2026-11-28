@@ -66,6 +66,8 @@ PATH_CAPS = {'x68_span': SPAN_LIMIT, 'x68_ipl': IPL_LIMIT}
 # `m68000_state_rules` (shared with the Mega Drive, Neo Geo and CPS-1) and Musashi's twenty decimal handlers take the same arithmetic
 # (`musashi_fixes`), so the two paths agree and the 22 decimal vectors of m68k-groups pass. The generated code changes only for those three
 # instructions; V follows Moira too (the five flags). Valid decimal operands give the same result as before.
+# 28 November 2026, revision unchanged: tools/x68000_base74.py changed a sound device of the machine only (adapt_adpcm, the ADPCM
+# chip's ready line). The translated CPU code is unchanged, so no RAM path can notice: the pin follows.
 GENERATOR_REVISION = 2
 NATIVE_INPUTS = ('native/x68000_native/CMakeLists.txt', 'native/x68000_native/decode.c', 'native/x68000_native/guard_checks.c',
                  'native/x68000_native/observe.c', 'native/x68000_native/observe.h')

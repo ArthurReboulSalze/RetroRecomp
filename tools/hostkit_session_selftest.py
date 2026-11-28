@@ -123,7 +123,7 @@ def battery_start(data: bytes) -> int:
     return acc
 
 
-def digest_of(history: list[tuple[int, int, int, int]], restarts=(), states=None, sticks=None, start=None) -> int:
+def digest_of(history: list[tuple[int, int, int, int]], restarts=(), states=None, sticks=None, start=None, guns=None) -> int:
     """The fake's digest after `history`; `restarts`: the frames the machine restarted before (the frame count goes on);
     `states`: {frame: 'save' | 'load'}, the match's state saved or loaded before that frame (its whole state: the fake's own
     frame count comes back with a load); `sticks`: per frame, every port's four int8 sticks (a machine with sticks: each
@@ -144,6 +144,9 @@ def digest_of(history: list[tuple[int, int, int, int]], restarts=(), states=None
             for port in sticks[index]:
                 values = [(value * 258) & 0xffff for value in port]
                 acc = mix(acc ^ (values[0] | values[1] << 16 | values[2] << 32 | values[3] << 48))
+        if guns is not None:     # per frame, every gun's (x, y, bits) as the machine got it (session ABI 10)
+            for gun, (x, y, bits) in enumerate(guns[index]):
+                acc = mix(acc ^ ((x & 0xffff) | (y & 0xffff) << 16 | bits << 32 | (gun + 1) << 40))
         frames += 1
     return acc ^ frames
 
@@ -156,7 +159,7 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
@@ -171,6 +174,12 @@ class Game:
         env.pop('SESSION_FAKE_LOAD_AT', None)
         env.pop('SESSION_FAKE_DRIVEN', None)
         env.pop('SESSION_FAKE_STICKS', None)
+        env.pop('SESSION_FAKE_GUNS', None)
+        env.pop('SESSION_FAKE_GUN_MENU', None)
+        if guns:
+            env['SESSION_FAKE_GUNS'] = str(guns)
+        if gun_menu:
+            env['SESSION_FAKE_GUN_MENU'] = '1'
         env.pop('SESSION_FAKE_SAVE', None)
         env.pop('SESSION_FAKE_OPTION_AT', None)
         env.pop('SESSION_FAKE_KEYS', None)
@@ -309,13 +318,18 @@ def setup(game: Game, *, seat: int = 0, ports: int = 4, depth: int = 0, guest: b
                                             len(text)) + text)
 
 
-def run_payload(frame: int, words, silent: bool = False, reset: bool = False, flags: int = 0, sticks=None) -> bytes:
+def run_payload(frame: int, words, silent: bool = False, reset: bool = False, flags: int = 0, sticks=None,
+                pointers=None) -> bytes:
     flags |= (CONSTANTS['RRHK_RUN_SILENT'] if silent else 0) | (CONSTANTS['RRHK_RUN_RESET'] if reset else 0)
     if sticks is not None:
         flags |= CONSTANTS['RRHK_RUN_AXES']
+    if pointers is not None:
+        flags |= CONSTANTS['RRHK_RUN_POINTER']
     payload = struct.pack('<IBB', frame, flags, len(words)) + struct.pack(f'<{len(words)}H', *words)
     if sticks is not None:
         payload += struct.pack(f'<{4 * len(words)}b', *(value for port in sticks for value in port))
+    if pointers is not None:     # raw: a test may send what a forged peer would (the kit cleans it)
+        payload += b''.join(struct.pack('<hhB', x, y, bits) for x, y, bits in pointers)
     return payload
 
 
@@ -519,6 +533,7 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     passed.extend(state_scenarios(executable, out))
     passed.extend(driven_scenarios(executable, out))
     passed.extend(stick_scenarios(executable, out))
+    passed.extend(gun_scenarios(executable, out))
     passed.extend(save_scenarios(executable, out))
     passed.extend(abi9_scenarios(executable, out))
     return passed
@@ -962,6 +977,120 @@ def stick_scenarios(executable: Path, out: Path) -> list[str]:
     assert code == 0 and int(result['digest'], 16) == digest_of(history, sticks=sticks), (code, result, text)
     passed.append('sticks: CAP_AXES, LOCALs of 12 bytes, every port\'s sticks in the RUN read by the machine, again after a '
                   'correction, digests equal')
+    return passed
+
+
+def gun_scenarios(executable: Path, out: Path) -> list[str]:
+    """The light guns travel (session ABI 10): a gun game says CAP_POINTER and how many guns in HELLO, its LOCAL carries this
+    PC's pointer, and a RUN with RRHK_RUN_POINTER gives gun 1 port 0's pointer and
+    gun 2 port 1's, cleaned (a forged value clamped, unknown bits dropped), live and again after a correction; never this PC's
+    mouse. A one-gun game run in turns gets one port; a two-gun game every port."""
+    passed = []
+    limit = CONSTANTS['RRHK_POINTER_LIMIT']
+
+    def pointers_of(frame: int, ports: int, salt: int = 0) -> tuple:
+        return tuple(((frame * (port + 2) + salt) % 16, (frame * 3 + port * 5 + salt) % 16, (frame + port + salt) % 4)
+                     for port in range(ports))
+
+    def given(sent: tuple, guns: int) -> tuple:
+        cleaned = [(max(-limit, min(limit, x)), max(-limit, min(limit, y)), bits & CONSTANTS['RRHK_PTR_BITS'])
+                   for x, y, bits in sent]
+        rest = (-1, -1, CONSTANTS['RRHK_PTR_OFFSCREEN'])
+        return tuple(cleaned[gun] if gun < len(cleaned) else rest for gun in range(guns))
+
+    for guns, ports in ((1, 1), (2, 2)):
+        game = Game(executable, out, guns=guns)
+        hello = game.expect('RRHK_MSG_HELLO')
+        caps = struct.unpack_from('<HBB', hello)[2]
+        assert caps & CONSTANTS['RRHK_CAP_POINTER'], 'no CAP_POINTER in the HELLO'
+        assert hello[-1] == guns, ('the HELLO does not say the guns', hello[-1], guns)
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        setup(game, depth=16, ports=ports)
+        history, aimed = [], []
+        for frame in range(40):
+            local = game.expect('RRHK_MSG_LOCAL')
+            assert len(local) == 13, len(local)
+            # This PC's pointer: whatever the dummy video's mouse says (it may hold the focus at 0, 0); never what the machine got.
+            got, _word, _system, x, y, bits = struct.unpack('<IHHhhB', local)
+            assert got == frame and -limit <= x <= limit and -limit <= y <= limit and not bits & ~CONSTANTS['RRHK_PTR_BITS'],                 (got, x, y, bits)
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', frame))
+            words = (frame & 0xff, 0) if ports == 2 else (frame & 0xff,)
+            sent = pointers_of(frame, ports)
+            if frame == 7:           # a forged peer: out of range, every bit set; the kit gives the machine a clean pointer
+                sent = ((30000, -30000, 0xff),) + sent[1:]
+            game.send('RRHK_MSG_RUN', run_payload(frame, words, pointers=sent))
+            assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == frame
+            history.append(tuple(words) + (0,) * (4 - len(words)))
+            aimed.append(given(sent, guns))
+        game.send('RRHK_MSG_DIGEST')
+        last, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
+        assert last == 39 and (low | high << 32) == digest_of(history, guns=aimed), f'digest differs from the fold ({guns} guns)'
+        assert struct.unpack('<IHHhhB', game.expect('RRHK_MSG_LOCAL'))[0] == 40
+        game.send('RRHK_MSG_LOAD', struct.pack('<I', 30))
+        del history[30:], aimed[30:]
+        for again in range(30, 40):
+            words = (again & 0xff, 0) if ports == 2 else (again & 0xff,)
+            sent = pointers_of(again, ports, salt=5)
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', again))
+            game.send('RRHK_MSG_RUN', run_payload(again, words, silent=True, pointers=sent))
+            history.append(tuple(words) + (0,) * (4 - len(words)))
+            aimed.append(given(sent, guns))
+        words = (40, 0) if ports == 2 else (40,)
+        game.send('RRHK_MSG_RUN', run_payload(40, words, pointers=pointers_of(40, ports)))
+        assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 40
+        history.append(tuple(words) + (0,) * (4 - len(words)))
+        aimed.append(given(pointers_of(40, ports), guns))
+        game.send('RRHK_MSG_DIGEST')
+        last, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
+        assert last == 40 and (low | high << 32) == digest_of(history, guns=aimed), \
+            f'digest differs after the correction ({guns} guns)'
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and int(result['digest'], 16) == digest_of(history, guns=aimed), (code, result, text)
+    passed.append('guns: CAP_POINTER and the guns in HELLO, LOCALs of 13 bytes, gun 1 from port 0 (one gun in turns) and gun 2 '
+                  'from port 1 (two guns), a forged pointer cleaned, again after a correction, digests equal')
+
+    # This PC's menu is local state: open, the seat sends its gun at rest (what it sends is blanked, not what it applies), and a
+    # correction run while it is open still gives the machine every frame's pointer. The positive control (the adapters' rule
+    # before ABI 10: the menu always wins) keeps the old pointer through the correction and its digest differs.
+    def menu_match(always: bool) -> tuple[bool, int, int]:
+        game = Game(executable, out, guns=1, menu_at=31, gun_menu=always)
+        setup(game, depth=16, ports=1)
+        history, aimed = [], []
+        for frame in range(31):
+            local = game.expect('RRHK_MSG_LOCAL')
+            assert struct.unpack_from('<I', local)[0] == frame, local
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', frame))
+            sent = pointers_of(frame, 1)
+            game.send('RRHK_MSG_RUN', run_payload(frame, (frame & 0xff,), pointers=sent))
+            assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == frame
+            history.append((frame & 0xff, 0, 0, 0))
+            aimed.append(given(sent, 1))
+        got, _word, system, x, y, bits = struct.unpack('<IHHhhB', game.expect('RRHK_MSG_LOCAL'))
+        assert got == 31 and system & CONSTANTS['RRHK_SYS_PAUSE'], (got, system)
+        at_rest = (x, y, bits) == (-1, -1, CONSTANTS['RRHK_PTR_OFFSCREEN'])
+        game.send('RRHK_MSG_LOAD', struct.pack('<I', 25))      # a correction comes while the menu is open
+        del history[25:], aimed[25:]
+        for again in range(25, 31):
+            sent = pointers_of(again, 1, salt=11)
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', again))
+            game.send('RRHK_MSG_RUN', run_payload(again, (again & 0xff,), silent=True, pointers=sent))
+            history.append((again & 0xff, 0, 0, 0))
+            aimed.append(given(sent, 1))
+        game.send('RRHK_MSG_DIGEST')
+        last, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
+        assert last == 30, last
+        stop(game)
+        game.finish()
+        return at_rest, low | high << 32, digest_of(history, guns=aimed)
+
+    at_rest, digest, fold = menu_match(always=False)
+    assert at_rest, 'the gun was sent while this PC\'s menu was open'
+    assert digest == fold, 'a menu open during a correction changed what the machine got'
+    _at_rest, control_digest, control_fold = menu_match(always=True)
+    assert control_digest != control_fold, 'the positive control (the menu always wins) was not caught'
+    passed.append('guns and the menu: the gun sent at rest while this PC\'s menu is open, a correction during it gives the machine '
+                  'every frame\'s pointer (digests equal); the old rule (menu always wins) is caught (digests differ)')
     return passed
 
 

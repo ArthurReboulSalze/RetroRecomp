@@ -59,6 +59,34 @@ def is_megadrive(data: bytes) -> bool:
     return len(data) >= 0x400 and data[0x100:0x104] == b'SEGA'
 
 
+def smd_interleaved(data: bytes) -> bool:
+    """The Super Magic Drive copier's file: a 512-byte header whose bytes 8 and 9 are AA BB, then whole 16 KiB
+    blocks, each holding the odd bytes of its 16 KiB of cartridge in its first half and the even bytes in its second."""
+    return len(data) > 512 and (len(data) - 512) % 0x4000 == 0 and data[8:10] == b'\xaa\xbb'
+
+
+def smd_linear(data: bytes) -> bytes:
+    """The cartridge image an interleaved SMD file holds, in the order of a plain dump."""
+    body = memoryview(data)[512:]
+    out = bytearray(len(body))
+    for block in range(0, len(body), 0x4000):
+        out[block + 1:block + 0x4000:2] = body[block:block + 0x2000]
+        out[block:block + 0x4000:2] = body[block + 0x2000:block + 0x4000]
+    return bytes(out)
+
+
+def megadrive_image(data: bytes) -> tuple[bytes, bool] | None:
+    """A Mega Drive cartridge in a plain dump or in an interleaved SMD file: the plain image and whether it came from
+    an SMD file, or None when the bytes are neither. A plain dump wins, so a linear file named .smd stays as it is."""
+    if is_megadrive(data):
+        return data, False
+    if smd_interleaved(data):
+        linear = smd_linear(data)
+        if is_megadrive(linear):
+            return linear, True
+    return None
+
+
 def megadrive_firmware(data: bytes) -> str | None:
     """What a Mega Drive image is when it is firmware, not a cartridge: the Mega-CD's 128 KiB boot ROM carries a Mega Drive header
     whose titles say "BOOT ROM" ("CD2 BOOT ROM", "MEGA-CD BOOT ROM"). None for a game. The reason is the sentence the player reads."""
@@ -97,15 +125,17 @@ def megadrive_standard(data: bytes) -> str:
 def read_megadrive_rom(path: Path) -> Cartridge16:
     from .core import ConversionError
     path = path.resolve()
-    data = cartridge_bytes(path, ('.md', '.gen', '.bin', '.rom'))
-    if len(data) < 0x8000 or len(data) > 8 * 1024 * 1024 or len(data) % 2 or not is_megadrive(data):
-        raise ConversionError('Expected a linear Mega Drive cartridge with a SEGA header; interleaved SMD is not supported.')
+    image = megadrive_image(cartridge_bytes(path, ('.md', '.gen', '.smd', '.bin', '.rom')))
+    data, interleaved = image if image else (b'', False)
+    if len(data) < 0x8000 or len(data) > 8 * 1024 * 1024 or len(data) % 2:
+        raise ConversionError('Expected a Mega Drive cartridge with a SEGA header (a plain dump, or an interleaved SMD '
+                              'file of whole 16 KiB blocks after its 512-byte header).')
     firmware = megadrive_firmware(data)
     if firmware:
         raise ConversionError(f'{path.name} is {firmware}')
     standard = megadrive_standard(data)
     title = data[0x150:0x180].decode('ascii', errors='replace').strip('\0 ') or path.stem
-    return Cartridge16(path, data, 'md', ' '.join(title.split()), standard, 'linear')
+    return Cartridge16(path, data, 'md', ' '.join(title.split()), standard, 'linear', interleaved)
 
 
 def snes_title(data: bytes) -> str | None:

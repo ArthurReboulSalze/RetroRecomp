@@ -92,6 +92,19 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Mega Drive: interleaved `.smd` files are read (next release after 1.10.0)
+
+The Super Magic Drive copier's interleaved file, alone or in a ZIP, is put back in order in memory and converts like the
+plain dump (same SHA, CRC, covers, library entries and shared paths). Before, it was refused. Nothing changes for a
+plain dump, and an existing export needs nothing; `cartridge16.py` moves the game stamps that hash it.
+
+## Mega Drive: two Konami Justifiers (next release after 1.10.0)
+
+A game with the Justifier now reads two guns: player 1's, and player 2's from the second pad's stick or a second mouse
+(HOST_KIT D37). Until it is aimed the second gun answers exactly as an unplugged one, so a one-gun game behaves as
+before. `gun16.c` is shared with the Super Nintendo (whose behaviour does not change): the Mega Drive and Super Nintendo
+game stamps and quick-state keys move.
+
 ## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
 
 As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):
@@ -116,7 +129,7 @@ Not checked: the HALT change through a converted game (only the predicate the ru
   program with another extension and a reviewed table keyed by the disk's SHA-256 now decide them (`docs/AMSTRAD_CPC.md`,
   « The start command »): 13 more of the owner's 212 disks, and the 199 decided before keep their command.
 - **Side by side:** the learning routes, the four comparison runs and the delivered file's replays run together within the
-  core budget (`core_budget`). They write separate files and are read in the same order as before.
+  core budget (`z80_chain_build.run_workers`). They write separate files and are read in the same order as before.
 
 What moves: the Amstrad CPC **game** stamp only; host and build equal. A CPC export made before is converted again by the
 next batch; its saves and quick states follow the usual rules (a quick state belongs to its exact build).
@@ -172,6 +185,60 @@ line stays greyed).
   former file's other settings were no longer read).
 - Start-up only: no frame cost, physical latency not affected and not measured.
 
+## Sony PlayStation: Beetle PSX updated to b76bfc5 (next release)
+
+The upstream tour of 27 November 2026 (item 4). The PlayStation machine moves from `71ee81e` to `b76bfc5` (43 commits): our two GTE
+quick-state fixes are upstream now (our `beetle-psx-libretro#1035`), so their five replacements go; one `cpu.c` anchor re-fitted;
+`psx_native` reads the new opcode macro; two MIT files of `libretro-common` join the compiled list. Upstream's changes a game sees:
+GPU drawing time no longer depends on the renderer or the internal resolution (it matters for multiplayer), a CD-ROM FIFO cleared
+when allocated, faster software drawing (not measured here).
+
+**Panel** (28 November 2026, the 8 discs of the 1.7.6 exit, standard level, one at a time, Windows): Ape Escape, WipEout 2097
+(PAL), Final Fantasy VII (3 discs), Metal Gear Solid (2), Soul Reaver, Castlevania SotN, R4 (NTSC-J), Gran Turismo 2 (Simulation
+Mode): 8 of 8 converted, **0 interpreted instructions on all 16 routes**, the F8/F9 check passed on each, route warnings only the
+two known stops of 14 November. Not done: a Linux run, a multiplayer run, a frame-cost measure.
+
+**Consequences.** The emulated GPU timing changed upstream, so a game's frames differ from 1.10.0's: routes run a slightly different
+number of instructions for the same frames, F12 hints and PlayStation shared paths of the earlier pin lapse
+([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)), and **a PlayStation quick state of 1.10.0 is refused** (the state key hashes the
+adaptation, and upstream added GPU timing to the state). Memory cards are not touched. An installation that holds Beetle at the 1.10.0 pin is brought to `b76bfc5` by its next PlayStation
+conversion (the shared move of `pinned_checkout`; proved 28 November 2026 on a clean partial clone left at `71ee81e`: the
+line « PlayStation: bringing Beetle PSX to its pinned revision. », then Ape Escape converted with 0 interpreted).
+
+**Stamps:** the PlayStation game stamp (`psx_beetle.py`, `psx_native.py`) and host stamp (its notice `licenses/beetle-psx.md`
+names the pin). The Nintendo 64's do not move.
+## Sony PlayStation: light guns on the mouse (next release)
+
+Arthur's wish of 28 November 2026 (every light-gun game playable with the mouse). Beetle's GunCon and Justifier are now given the
+player's pointer ([PLAYSTATION.md](PLAYSTATION.md#1-what-is-converted)): `psx_session.c` answers libretro's light-gun queries and
+plugs the device of each port, `psx_main.c` reads a gun from the window's pointer or a script's row (`frame p1 p2 x y buttons`),
+`rrhk_psx.c` declares the pointer (the kit's reticle and page) and checks a gun port as a gun, and the converter writes each port's
+device from a reviewed table by serial (`retrorecomp/psx_guns.py`). A game not in the table is converted as before.
+
+**Measured** (Maximum Force USA, 28 November 2026): conversion 0 interpreted, every check passed; aimed shots pick the menu's
+Mission 1 or Mission 2 panel. Beetle's own cursor put at the aimed points lands on them to a pixel (five points of a 256 x 240
+picture), so the position reaches the core unchanged; the game itself reads the Justifier, not the GunCon.
+
+**Stamps:** the PlayStation game stamp (`psx_session.c`, `psx_session.h`, `psx_main.c`, `psx_beetle.py`'s input accessor,
+`psx_build.py`, `psx_conversion.py`, `psx_guns.py`) and host stamp (`rrhk_psx.c`). The quick-state key moves (session sources and
+the adaptation): a 1.10.0 PlayStation quick state is refused, as already said for the Beetle update.
+
+## Sony PlayStation: static discovery, an option off by default (next release)
+
+Arthur's go of 28 November 2026 after the Gran Turismo 2 trial. `--psx-static-discovery` and a check box of the PlayStation's
+Options page (eight languages, its cost said) add native steps for the disc's code no route ran (`retrorecomp/psx_static.py`,
+[PLAYSTATION.md](PLAYSTATION.md#static-discovery-an-option-off-by-default)). Off by default: a conversion without it generates the
+same native steps as before (11 generated files byte-identical on Gran Turismo 2). Candidates are guarded like any step, never
+recorded or shared, and reported apart.
+
+**Measured** with the updated engine, on walks the conversions did not use: Gran Turismo 2's B-1 licence drive (9,500 frames)
+614.4 M interpreted without, 0.54 M with; Ape Escape's long route (18,000 frames) 924.1 M without, 36.2 M with. Frames identical to
+the interpreter on both walks and on the routes; the F8/F9 check passed with the option on (both games). Program without the disc
+38.6 to 117.1 MB and 40.5 to 96.9 MB; conversion 238 to 393 s and 237 to 329 s. The frame cost on against off is the performance
+specialist's to time; no figure here.
+
+**Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
+update of this version. No host or build stamp, no quick-state key from this change.
 **The same host upgrade also carries the cover search** (`artwork.py`, `cover_sources.py`: host files of every profile,
 measured with `tools/release_stamps.py` `tree_stamps()` against main `504e3748`: the host stamp of the 27 profiles, as above,
 and no game or build stamp but the PC Engine CD's, below). The image an export embeds changes only where a search now finds one.
@@ -189,6 +256,16 @@ and no game or build stamp but the PC Engine CD's, below). The image an export e
 - PC Engine CD: its IGDB platform is `turbografx-16-slash-pc-engine-cd` (IGDB's own page, read through its archive of
   6 November 2026); the profile said « none ». Its game stamp moves with the profile, as it already does with the PC Engine
   engine in this release.
+
+## ZX Spectrum: `.tap` tapes, and a conversion that uses the PC's cores (next release)
+
+- **`.tap` tapes** (and a ZIP of one) are converted: loaded on the reference machine, then snapshotted
+  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap)).
+- **The order of a conversion:** the start choice, the comparison and the packed replay take their processes from the common
+  CPU budget; the first generation runs beside the start choice, and the game is built beside the comparison. What is built
+  does not change: Manic Miner's report checks and its executables, compressed or not, were byte-identical before and after.
+
+**Stamps**: the ZX Spectrum's game stamp; nothing else.
 
 ## Linux: Fedora and containers (next release)
 
@@ -215,6 +292,59 @@ now does three things:
 
 **The host stamp of every profile moves; no game or build stamp moves** (`compilation_inputs.role_stamps` on 9936665e and on
 the branch). Exports of 1.10.0 are upgraded, never rediscovered. `tools/hostkit_renderer_selftest.py` checks it.
+
+## Every machine on the host kit: light guns aim with the pad, one gun per player, two mice (next release after 1.10.0)
+
+A light-gun game (the Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier) can now be aimed with a pad as
+well as the mouse ([HOST_KIT.md D37](HOST_KIT.md#d37)):
+- The left stick or the d-pad moves the crosshair. A fires, B shoots off the screen, and L1 held moves more slowly. The gun
+  follows whichever of the mouse and the pad was used last.
+- While the pad aims, its directions and gun buttons go to the gun, not to the game's pad. Speed Off on the F2 gun page gives
+  the pad back.
+- A two-gun game reads player 2's gun from pad 2. With two mice on Windows or X11, each mouse aims its own gun.
+- The mouse alone plays as before.
+
+Host files only (`native/hostkit/`, the shared catalogue `native/runtime_catalog.inc`), and the converter's list of base-only
+keys gains `[Mice]`. **The host stamp of every profile moves; no game or build stamp moves.** Exports are upgraded, never
+rediscovered. `tools/hostkit_guns_selftest.py` checks it with virtual pads and injected mice.
+
+## Every machine on the host kit: light guns in a multiplayer match (next release after 1.10.0)
+
+A light-gun game can now be played in a match (Arthur, 28 Nov 2026). Before, it was refused. The lobby picks how its guns
+are played:
+- **One gun, turn by turn.** This is the default for every gun game. Only the player whose turn it is aims, and the gun goes
+  with the turn.
+- **A gun and a pad at the same time.** Seat 1 aims, and seat 2 plays its pad (Duck Hunt).
+- **Two guns at the same time.** Seat 1 aims gun 1, and seat 2 aims gun 2 (Lethal Enforcers I and II).
+
+The modes other than turn by turn come from a reviewed table keyed by the dump's SHA-256 (`retrorecomp/netplay/gun_modes.py`).
+The host can choose another mode in the lobby for a game the table does not know. Each seat's aim, from the mouse or the pad,
+travels with its inputs and is the same on every PC, on frames run again after a correction too. A player's own menu never
+changes it.
+
+The pipe goes to **session ABI 10**: HELLO says how many guns, and LOCAL and RUN carry the pointers. The datagrams go to
+**PROTO 4** (FLAG_POINTER), and the lobby to **version 5** (the pick's gun mode). A peer on an older release is refused at
+the version check, as for every change of these versions. Files:
+- the host kit: `hostkit.h`, `hostkit_session.h`, `shell/rrhk_session.inc` and `shell/rrhk_main.c`;
+- two adapters: `adapters/rrhk_sms.c`, where in a session the Light Phaser ignores this PC's menu and takes the left border
+  from the frame being run, and `adapters/rrhk_nes.c`, where in a session the Zapper ignores this PC's menu.
+
+**The host stamp of every profile moves; those of the Master System, the Game Gear and the NES also move through their
+adapters. No game or build stamp moves.** No conversion reads the netplay package. Exports are upgraded, never rediscovered. The checks are:
+- `tools/hostkit_session_selftest.py`: one gun and two guns, a forged pointer, a correction, and a menu opened during a
+  correction, with its positive control;
+- `tests/test_netplay_guns.py`: the pipe, the wire, the mapper, the rollback driver and the lobby.
+
+## Adventure (ScummVM): libmad's security fixes (next release)
+
+The MP3 decoder of the adventure runtime is built with Debian's two security fixes of libmad 0.15.1b (DSA-4192-1 / DLA-1380-1:
+CVE-2017-8372, CVE-2017-8373, CVE-2017-8374), carried in `native/scummvm/libmad/` and pinned by SHA-256
+([SCUMMVM.md](SCUMMVM.md#the-audio-decoders)). The decoders are built again once, then each family's runtime; authored MP3 frames decode
+to the same samples as before. An existing adventure export gets them when it is converted again.
+
+**What moves.** Against main `3351a19a`, only the Adventure (ScummVM) stamps: game (`947f653d933d` to `e297bc541bce`), build
+(`b06dae7b8e0d` to `2af2d2dc6753`) and host (`80f4d75665dd` to `13f626339570`; the notices are host inputs). Every other machine's
+stamps do not move.
 
 ## Adventure (ScummVM): the screen effect on the Retro-Recomp page (next release)
 
@@ -306,6 +436,70 @@ date). A route run peaks at about 120 to 165 MiB; 200 MiB is counted. Conversion
 pin). No other machine. Existing Amiga exports are converted again once; a quick state of an earlier build is refused cleanly (its key
 follows the game stamp), and cartridge saves and files are kept.
 
+## Atari ST: a blank save disk; routes side by side (next release)
+
+**A blank save disk.** Every exported ST game has a formatted, empty 720 KiB floppy beside its own disks, in drive A after
+Ctrl+Alt+Page Up or Page Down, for the games that save to a separate disk. Its writes go to the game's `disk-writes.bin` under an
+index of their own, so the file of an earlier export is read as before. Nothing of it reaches the machine until the player inserts it:
+the routes of a conversion never do.
+
+**Routes side by side.** The reference runs, the native runs and the replays of the packed copy run as many at a time as the
+conversion's core budget and the free memory allow (200 MiB a route counted), their results kept and judged in route order. The rule
+of the TOS autostart is unchanged: it is dropped on the first route whose boot never reaches the desktop, and that route and the ones
+after it run again.
+
+**Exports.** The Atari ST game and host stamps and the engine identity move (`atarist_session.c` is hashed): exports are converted
+again once, every Atari ST qualified path waits for a new proof, and a quick state of an earlier build is refused cleanly. Disk saves
+are kept.
+
+## Nintendo 64: a Controller pak row; the routes side by side (next release)
+
+**The pak of each pad.** Each player's gamepad page of an exported game starts with a row **Controller pak** (memory pak, the
+default; Rumble Pak; none), kept per game in `pak.cfg` and applied at once; a multiplayer match plays the host's four
+([NINTENDO_64.md](NINTENDO_64.md#4-in-the-game)). Before, a player could not get a Rumble Pak at all. Headless runs never read
+`pak.cfg`, so a conversion's checks run with the memory pak, as before.
+
+**Side by side.** A conversion's reference runs, native runs and compressed-copy replays of its routes run side by side within
+the core budget, the free memory (1.2 GB a run, measured on two games) and at most four game processes on the graphics card, and
+the compression runs beside the native runs. Results are kept and judged in route order.
+
+**Checked** (28 November 2026, Windows, llvm-mingw, an RTX 3090, a PC busy with other conversions). Super Mario 64 converted at the
+Standard level with both routes side by side in each phase (their start and end times overlap): the conversion passes its own
+comparisons (native runs, compressed copy and restart against the reference), and each reference route replayed alone afterwards on
+the same reference player gives the same trace and observations byte for byte. The time gained is not measured yet; a timed
+comparison on a quiet PC is to follow.
+
+**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `2c0d9fcf`): the **Nintendo 64 game stamp**
+(`rrhk_n64.inc`, `n64_player.c`, `n64_conversion.py`), and **the host stamp of every machine** (the game catalogue and the locales
+gain four strings). No build stamp; the Nintendo 64 quick-state key does not move. Existing Nintendo 64 exports are converted again
+once; their saves are kept.
+
+## Super Nintendo: the Konami Justifier, one or two guns (next release)
+
+Lethal Enforcers (USA) takes the Justifier ([GUNS_16BIT.md](GUNS_16BIT.md)); before, its conversion stopped on "Unsupported
+console gun". The gun code is shared by the 16-bit machines (`native/gun16.*`, `retrorecomp/guns16.py`), so the game stamps of the
+machines that hash the 16-bit converter (Mega Drive, Super Nintendo, Neo Geo, CPS-1, CPS-2, PC Engine and its CD,
+PlayStation) and, through `metadata.py`, every host stamp move: reconvert (one reconversion with this release's other
+changes). Quick states of an earlier build are refused as usual;
+cartridge saves are unchanged.
+
+## Atari ST: Hatari 36a8acf, the MFP's input lines (next release)
+
+The pin moves from `c453b85` to `36a8acf`, mainly for the upstream rework of the MFP's GPIP inputs (input bits follow the lines only
+where the direction register says input; the FDC and HDC interrupt lines share bit 5; the blitter's line is cleared on reset). Our
+replacements apply unchanged. The rollback snapshot now saves the hard disk controller's interrupt line, as Hatari's own snapshot does.
+
+**Checked.** The saves, hardware (49 measurements agree, the same 2 recorded differences), snapshot, sweep-guard, CPU-vector and
+prefetch checks pass. Eight games (Turrican II on TOS 1.04; Captain Blood, Lethal Xcess, Operation Stealth, Kick Off 2, The Lurking
+Horror, Battle Probe and Bomb Jack on EmuTOS) converted with both pins: every one validates; picture and sound are identical on every
+frame of every route, and so is the generated code. Turrican II's traces are byte for byte the same. On the seven EmuTOS games one bit
+differs: GPIP bit 3 (the blitter's line, no blitter in this machine) now reads 1, EmuTOS reads it while booting and keeps it, so one
+data register on some frames and four bytes of RAM differ. A two-seat rollback match on Bomb Jack (restart, state save and load)
+keeps equal digests.
+
+**Exports.** The Atari ST game stamp and engine identity move (converted again once, qualified paths pending again, quick states of an
+earlier build refused). An installation's Hatari checkout in `.deps` is brought to the new pin on the next conversion (network, once).
+
 ## Super Nintendo: the half-carry of the sound CPU's 16-bit addition (next release)
 
 The SPC700's `ADDW YA,dp` set its half-carry flag one case too often: the pinned core adds 1 to the low 12 bits, so H was also
@@ -320,6 +514,68 @@ no difference of semantics. That a game was affected was not observed; gameplay 
 so each Super Nintendo export is converted again once. No host or build stamp, and the quick-state key does not move. The compiled
 sound operations are part of the simulation identity, so a multiplayer session needs both players' games converted by the same
 release. Cartridge saves are unchanged. Qualified paths of the base keep (the pinned revision is their key).
+
+## Nintendo NES: cartridge work RAM on six more boards, MMC1 save RAM, checks side by side (next release)
+
+**Guarded cartridge RAM.** Code run from the work RAM at `$6000-$7FFF` of MMC4 (10), Namco 163 and 175 (19, 210),
+Sunsoft-4 (68), VRC3 (73) and VRC7 (85) stayed on the counted interpreter: these boards were missing from the list of plain
+RAM windows (`rr_nes_ram_peek`, `native/nes_ram.inc`). They are in it now, with their enable registers respected
+(`tools/nes_windows_selftest.py`, 14 authored cases, NTSC and PAL; it fails without the change). No game was seen running
+code there.
+
+**MMC1 work RAM bank.** A cartridge with CHR ROM drives that ROM's address lines from the CHR registers. The pinned engine
+also took bit 4 of them as the work RAM bank on any MMC1 whose header allows 16 KiB or more, and an old iNES 1.0 header
+allows 32 KiB: with more than 64 KiB of CHR ROM the game's work RAM then split in two as the graphics banks changed. Seen on
+Zelda II (USA): in a scripted run the engine wrote the same pages to two banks, where the cartridge has one 8 KiB chip. Only
+CHR ROM up to 64 KiB (SZROM) takes bit 4 now (`nes_machine._mmc1_ram_bank`, our patch; `tools/nes_mmc1_selftest.py` has
+seven authored cartridges for the geometry, and one fails without the patch). **Cartridge saves:** the `.sav` keeps its size
+and its first 8 KiB, which is what these games now read; a save the old engine wrote into the second bank would not be seen
+any more (none was observed: in the run, the pages from `$7000` up stayed in the first bank).
+
+**Checks side by side.** A conversion's reference runs and the replays of the delivered file run together, within the
+conversion's share of the PC (`core_budget`). The runs that learn stay one after the other. At the extended and thorough
+levels the reference now runs once, on the final build, instead of in every pass. What is compared is unchanged.
+
+**What moves:** the Nintendo NES game stamp (`nes.py`, `nes_machine.py`, `native/nes_ram.inc`), so each NES export is
+converted again once, and **the NES quick-state key** (it hashes `nes_ram.inc` and the staged `hw_mapper.c`); an older quick
+state is refused cleanly. No host or build stamp, no other machine.
+
+## MSX family and the Z80 chain: R-Type's mapper, emu2413 1.6.4, run pools on the CPU budget (next release after 1.10.0)
+
+- **R-Type (MSX).** Irem's own board is a sixth mapper (`rtype`): 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, a write in 7000h-7FFFh
+  selects the bank of 8000h-BFFFh (bit 4 set: bits 0-2 of the upper half; clear: bits 0-3). An image is taken as that board only when it
+  is larger than 256 KiB with an "AB" header at 3C000h and an INIT in 4000h-7FFFh (`msx_rom.rtype_header`), and the mapper probe tries
+  `rtype` only then, so no other cartridge's choice can move. Written from the documented behaviour (MSX Resource Center wiki); ten
+  fixtures in `msx_hardware_checks.c`. Audit of a player's library (every image over 256 KiB in ten console folders and the firmware
+  folder): the layout matches R-Type and two Nowind DOS ROMs, which also have a header at 0 or 4000h, so their verdict does not change.
+- **MSX-MUSIC (FM) on the MSX and MSX2**: a cartridge that names the YM2413's signature ("OPLL") gets the internal MSX-MUSIC, with
+  C-BIOS's music ROM or the player's own 16 KiB MSX-MUSIC ROM (one setting for the three machines, found by the firmware search);
+  Penguin-kun Wars 2 stays on the PSG without the player's own ROM ([MSX.md](MSX.md#2-how-the-conversion-works)). Every other cartridge
+  converts as before: the same BIOS source and programs without the chip. A game with FM embeds emu2413's notice.
+- **emu2413 1.6.4** (commit `a1d5120`, was v1.5.9; the upstream branch is `develop`), vendored unmodified for the MSX2+'s MSX-MUSIC;
+  `msx_opll_state.inc` is generated again (two new rate-converter fields). Its `OPLL_save_state` is a raw copy of the structure with its
+  pointers, so the field-by-field copy stays. The quiet step passes `msx_music_checks` against the new `OPLL_calc`. The NES keeps its own
+  v1.5.9 copy.
+- **Run pools on the CPU budget** (MSX, MSX2, MSX2+, SG-1000, ColecoVision, CPC; the ZX Spectrum sizes its own, see its section): the fixed 2 to 4 runs side by side are now
+  `z80_chain_build.run_workers`, the share of `core_budget` bounded by memory (128 MB counted per run, an estimate). The count changes how
+  long a phase takes, not what it finds. No time was measured.
+
+**FM checked** (28 November 2026): Aleste and Tetris convert with MSX-MUSIC (0 interpreted once learned, native, reference and packed
+equal). Counted on the reference: 27,820 and 3,147 writes reach the chip in their attract, with key-ons, and the sound differs from the
+same run without the FM ROM (the positive control). Penguin-kun Wars 2 converts with a real MSX-MUSIC ROM, but **its picture and sound
+are broken in that conversion for an older reason**: the mapper probe chooses `konami` where the static guess (`ascii16`) runs the game;
+FM is not the cause (the same without it). The eight cartridges are listed in [MSX.md](MSX.md#2-how-the-conversion-works).
+
+**Checked** (standard level, empty library, 28 November 2026): R-Type converts (the probe picks `rtype`; attract and play 0 interpreted,
+equal to the reference and in the packed file, quick states pass; its play route shows level 1 being played). Family Stadium Professional
+Baseball (MSX2+, MSX-MUSIC) converts, and the reference built with emu2413 1.5.9 gives the same sound and picture hashes as with 1.6.4
+over 3,600 frames of attract and play; without the FM ROM the sound hash differs on both (a positive control). Flicky (SG-1000) converts.
+No time was measured; gameplay and hardware fidelity are not claimed.
+
+**What moves** (against main `4eaa8d39`): the **game** stamp of the seven chain machines, so their exports are converted again once; the
+**host** stamp of the MSX and the MSX2 (their notice list gains emu2413's, for a game with MSX-MUSIC). No build stamp. **Quick states:** the MSX family's layout is `msx-state-7` (the MSX2+'s chip image changed; the layout is shared), so
+an MSX, MSX2 or MSX2+ quick state of 1.10.0 is refused cleanly, with a message. The SG-1000's, ColecoVision's, ZX Spectrum's and CPC's
+state keys follow their own rules, unchanged by this. Cartridge saves and copies of written disks are kept.
 
 ## Exports of 1.9.1 in 1.10.0
 
@@ -6869,3 +7125,24 @@ pins on a synthetic input.
   `gameboy_host.py` / `gameboy_runtime.py` do.
 - `tests/test_compilation_inputs.py` checks the classification of every
   machine's shell and entry.
+
+## Sharp X68000: replays side by side within the shared CPU budget (next release after 1.10.0)
+
+The converter asks `core_budget` at each phase: for its compiler jobs, and for the replays it runs side by side (counted at 160 MiB
+each; 32 MiB for the interpreted reference and 76 MiB for the compressed game were measured on one small disk set). Each main
+native run now runs beside the exploration routes, and the compressed copy's replays get one worker per run (they were one short).
+The runs, the comparisons and their order of judgement are unchanged. No conversion-time gain is claimed: nothing was timed.
+
+## Sharp X68000: a blank disk for your saves (next release after 1.10.0)
+
+Every export of up to nine disks carries `user.xdf` after the game's own disks: a blank Human68k 2HD floppy written by the
+converter from the format's parameters, inserted only by the player (Ctrl+Alt+Page Up / Down), never at start and never by the
+automatic disk changes. The game's identity, its recorded paths and its saves on its own disks are unchanged. The
+X68000 game stamp moves, so exports are rebuilt; a quick state written by an earlier export of the same game is refused
+(the disk set it records has one disk less).
+
+## Sharp X68000: the first byte of an ADPCM voice (next release after 1.10.0)
+
+A game that arms its ADPCM DMA channel before it starts the chip no longer loses the first byte of the voice (two samples, and
+the decoder's starting step: some voices came out weak). Reference and native player share the machine, so the fix applies to
+both; it changes the sound of such games, and the X68000 game stamp moves.

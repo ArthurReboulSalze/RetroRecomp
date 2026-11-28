@@ -32,6 +32,19 @@ compared with the figures of a machine whose game code is translated, and it say
   disc: a multi-disc set of CHDs waits for playlists, like CUE sheets. Sub-channel data a CHD may hold is not read (LibCrypt stays
   out of scope).
 - **NTSC-U, NTSC-J and PAL discs**, two players, the first memory card (kept beside the game; the second port is off).
+- **Light guns** (next release): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
+  mouse. The left button is the trigger, the right one the gun's A (the Justifier's Aux), the middle one its B (the Justifier's
+  Start); a shot off the picture is an off-screen shot, the reload of most games. The host kit draws the reticle (F2's pointer
+  page: shape, size, colour); the core's own cursor is off. Which device each port holds is a reviewed table keyed by the disc's
+  serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
+  (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
+  menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
+  selected: the game reads the Justifier). The other rows (Time Crisis, Point Blank 1 to 3, Elemental Gearbolt, Lethal Enforcers
+  I & II, Crypt Killer, Die Hard Trilogy; US editions) are **listed** from the games' packaging, not tested. The gun's state is in
+  the core's own quick state. The conversion's input check tests a gun port as a gun (each button, the middle of the picture, a
+  shot off it). A two-gun game (Point Blank 1 to 3: a GunCon on each port) gives player 2 a gun aimed with pad 2's stick or a second
+  mouse (the kit's per-player pointer). Not yet: the second Justifier (it plugs into the first), and a gun in a multiplayer match
+  (its pointer is not carried yet: the multiplayer specialist's).
 - **The DualShock pad** of each player: the d-pad, the four face buttons, L1, R1, L2 and R2 (the gamepad's triggers), L3, R3,
   Start, Select, both sticks and vibration. It powers on in digital mode, as the console's pad does (a game reads its d-pad);
   the **Analog** action (F, or the gamepad's extra button) switches it to analog mode, and a game that wants analog mode
@@ -143,6 +156,30 @@ compared with the figures of a machine whose game code is translated, and it say
   pending, the interpreter runs that instruction, counted. A step is entered at any address of its run and leaves at a taken
   branch or a timing event. Code the routes never ran stays interpreted, counted.
 
+### Static discovery (an option, off by default)
+
+By default a PlayStation game's native code is made of what its conversion saw run (and of F12 hints and shared paths); the rest
+is interpreted and counted. The option « Static discovery » (the PlayStation's Options page, `--psx-static-discovery`; next
+release) also makes native steps for code found on the disc before any route runs it (`retrorecomp/psx_static.py`):
+
+- the boot executable, every file of at most 8 MB and each gzip member inside one (Gran Turismo 2 keeps its overlays gzipped in
+  `GT2.OVL`) are code images; each is placed at the address the conversion's own observed words agree on (an image no route
+  touched is left out); no per-game table;
+- in each placed image a walk follows the R3000A's control flow from the observed addresses and from pointers to a function
+  prologue, and takes the function after each `jr $ra`;
+- every candidate is guarded by the word the CPU fetches, like any step, so a candidate that is not code there never runs; the
+  candidates are added after the conversion's own observations were copied, so they are **never recorded or shared**, and the
+  report keeps them apart (`static_discovery`, `native_steps.static_candidates_added`). The native and interpreted counts stay
+  counts of instructions run;
+- the cost: the game is 55 to 80 MB bigger and the conversion a few minutes longer (without the disc: Gran Turismo 2 38.6 to
+  117.1 MB, Ape Escape 40.5 to 96.9 MB; conversion 238 to 393 s and 237 to 329 s, one at a time on a PC in use). A disc the pass
+  cannot read is said, and the conversion goes on without.
+
+Measured on 28 November 2026 on walks their conversions did not use, every frame identical to the interpreter, the F8/F9 check
+passed: Gran Turismo 2's B-1 licence drive (9,500 frames) 614.4 M interpreted (25 %) without, 0.54 M with; Ape Escape's long
+route (18,000 frames) 924.1 M without, 36.2 M with. What the walk cannot find stays interpreted:
+code a game decompresses with its own method or builds in RAM, and computed jumps it does not follow.
+
 ## 3. What a conversion checks, and what it does not claim
 
 A conversion plays its routes headless twice: on the observing build (the interpreter alone: the reference) and on the
@@ -246,7 +283,7 @@ never their bytes. A run of R3000A code a conversion observed whose words are fo
 span `[address, offset, length]`; the offset counts the user data of the disc's ISO 9660 volume, so a CUE/BIN and an EBOOT of the
 same dump read the same words. Code run from the BIOS ROM, or from the kernel the BIOS copies into low RAM, becomes a row of the
 player's BIOS, used only by a player whose BIOS has the same SHA-256. The record is keyed by the discs' digests. Words found in
-neither stay private, counted: code a game decompresses (Ape Escape's main code is packed in its data file) never travels.
+neither stay private, counted: code a game decompresses or builds in RAM never travels.
 A record is made only from a conversion's own observations once every check passed; what a player received is not shared again
 until his own conversion observes it. Received words become native steps behind the same guard as observed ones (the word the
 CPU fetches), ranked after every observed word of their address, so a received word that does not fit runs on the interpreter,
@@ -261,7 +298,9 @@ level; player C converts at the standard level with nothing imported; then A's 1
 | Ape Escape | 60,269 words in the disc, 6,988 in the BIOS, 17,576 private (of 84,833) | 67,257 words, 31,890 new | all pass, 0 interpreted on their routes, B's own record equal to C's | 924,083,036 → 220,036,709 (−76 %) | the same |
 | Metal Gear Solid (2 discs) | 43,313 in the discs, 7,857 in the BIOS, 13,543 private (of 64,713) | 51,170 words, 3 new | all pass, 0 interpreted, B's record equal to C's | 594 → 0 | the same |
 
-Ape Escape's remaining 220 million are the code it decompresses: its words are in none of the disc's files. Metal Gear Solid's
+Ape Escape's remaining 220 million were then taken to be code it decompresses. **Corrected on 28 November 2026:** of the same
+route's 924 million interpreted instructions, 99.99 % are words of the boot executable `SCUS_944.23`, as they are on the disc
+(the static pass of section 2 covers them); why the record had left part of them out is not yet found. Metal Gear Solid's
 routes stay at its title screen (section 4), so its long route runs almost nothing its standard routes did not. A record whose
 spans were moved to random places of the disc (player D, Ape Escape) changes nothing a conversion checks: every check passes, 0
 interpreted on the routes, the same picture at the end of the long route (886,115,939 interpreted there: random places that hold
@@ -269,7 +308,7 @@ zeros give the R3000A's NOP, which real code holds too).
 
 ## 7. Not in this first scope
 
-Mouse, multitap, light guns, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
+Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
 images were here until the next release: section 1.)
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)

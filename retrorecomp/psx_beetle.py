@@ -32,7 +32,7 @@ from .paths import ASSETS, ROOT
 OWN = ASSETS / 'native' / 'psx_machine'    # our own files compiled with the machine (OWN_SOURCES)
 
 BEETLE_REPOSITORY = 'https://github.com/libretro/beetle-psx-libretro.git'
-BEETLE_REV = '71ee81e77acd49296ecf4a683f5a61568ba80bf9'
+BEETLE_REV = 'b76bfc5f3ea1e4894aa4dda5682cb3326d977921'
 # The Vulkan headers the renderer compiles against: Khronos's own repository, tag v1.4.368, whose headers say "Apache-2.0 OR
 # MIT" (taken under MIT: the game is GPL-2.0-only). Beetle's bundled copy (parallel-psx/khronos, 1.1.95) is Apache-2.0 only.
 VULKAN_HEADERS_REPOSITORY = 'https://github.com/KhronosGroup/Vulkan-Headers.git'
@@ -68,7 +68,7 @@ SOURCES = (
     'libretro-common/compat/fopen_utf8.c', 'libretro-common/compat/compat_strcasestr.c',
     'libretro-common/compat/compat_posix_string.c', 'libretro-common/encodings/encoding_utf.c',
     'libretro-common/encodings/encoding_crc32.c', 'libretro-common/memmap/memalign.c', 'libretro-common/time/rtime.c',
-    'libretro-common/hash/lrc_hash.c', 'libretro-common/formats/data_transfer.c', 'libretro-common/memmap/memmap.c',
+    'libretro-common/hash/lrc_hash.c', 'libretro-common/formats/data_transfer.c', 'libretro-common/streams/data_transfer_file.c', 'libretro-common/memmap/memmap.c',
     'pgxp/pgxp_cpu.c', 'pgxp/pgxp_gpu.c', 'pgxp/pgxp_gte.c', 'pgxp/pgxp_main.c', 'pgxp/pgxp_mem.c', 'pgxp/pgxp_value.c',
     # The frontend's virtual file system (the disc is served from the game's pack) and the MIT inflater of its EBOOT blocks.
     'libretro-common/vfs/vfs_hybrid.c', 'libretro-common/encodings/encoding_deflate.c',
@@ -80,7 +80,7 @@ SOURCES = (
     # The Vulkan renderer (1.7.7) and what it calls: the texture tracker and its image decoders (the HD texture replacement is
     # never asked for: no file is given), the streams they read through.
     'rhi/rhi_lib_vulkan.c', 'rhi/rhi_upscaler.c', 'rhi/rhi_tt.c', 'rhi/tt_io_channel.c',
-    'libretro-common/formats/image_texture.c', 'libretro-common/formats/image_transfer.c', 'libretro-common/formats/png/rpng.c',
+    'libretro-common/formats/image_texture.c', 'libretro-common/streams/image_texture_file.c', 'libretro-common/formats/image_transfer.c', 'libretro-common/formats/png/rpng.c',
     'libretro-common/formats/png/rpng_encode.c', 'libretro-common/file/rpng_file.c', 'libretro-common/formats/png/rpng_apng.c',
     'libretro-common/formats/jpeg/rjpeg.c', 'libretro-common/formats/bmp/rbmp.c', 'libretro-common/formats/tga/rtga.c',
     'libretro-common/formats/webp/rwebp.c', 'libretro-common/formats/vp8/rvp8.c', 'libretro-common/formats/dds/rdds.c',
@@ -213,8 +213,8 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      '\tinstr = ReadInstruction(&timestamp, PC); \\\n'
      '\tRR_PSX_STEP_HOOK \\\n'),
     ('mednafen/psx/cpu.c',
-     '    BEGIN_OPF(INTERRUPT);\n\tif(Halted)\n',
-     '    BEGIN_OPF(INTERRUPT);\n'
+     '    BEGIN_OPF(INTERRUPT)\n\tif(Halted)\n',
+     '    BEGIN_OPF(INTERRUPT)\n'
      '\t/* Retro-Recomp modification (GPL-2.0, like this file): this fetch runs no instruction. */\n'
      '\t++rr_psx_unrun_count;\n'
      '\tif(Halted)\n'),
@@ -307,6 +307,12 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      'uint32_t rr_psx_input_buttons(unsigned player)\n{\n'
      '   if (player >= MAX_CONTROLLERS)\n      return 0;\n'
      '   return input_data[player].buttons | ((uint32_t)(input_data[player].u8[2] & 1) << 16);\n}\n\n'
+     '/* A light gun as the console reads it (the input check): its buttons byte and its position in GPU units. */\n'
+     'unsigned rr_psx_input_gun(unsigned player, int *x, int *y)\n{\n'
+     '   if (player >= MAX_CONTROLLERS)\n      return 0;\n'
+     '   if (x)\n      *x = (int16_t)input_data[player].gun_pos[0];\n'
+     '   if (y)\n      *y = (int16_t)input_data[player].gun_pos[1];\n'
+     '   return input_data[player].u8[4];\n}\n\n'
      'void input_update(bool libretro_supports_bitmasks, retro_input_state_t input_state_cb )\n'),
     ('input.c',
      '            break;\n\n         case RETRO_DEVICE_PS_GUNCON:\n',
@@ -428,38 +434,6 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      '      if (pix)\n'
      '         GPU_BlankUndrawnRows((uint32_t *)pix, pitch, width, height, Deinterlacer_GetType(&deint) == DEINT_BOB);\n\n'
      '      if (     pix\n            && (GPU_get_display_possibly_dirty()\n'),
-    # A quick state's load gave back OTZ, the Z FIFO, register 23 and LZCS/LZCR from the GTE as it was before the load (the
-    # macros OTZ, Z_FIFO(i), Reg23, LZCS and LZCR read the live registers), not from the state: the values read from the file
-    # are the locals of the same names. Seen by the CPU-state column of the per-frame trace (14 November 2026: Ape Escape's
-    # F9 continuation differed in the GTE on 37 of 600 frames, RAM, picture and sound equal).
-    # And the state kept LZCR computed from LZCS, not the register itself, which GTE_Power sets to 0 (the computed value of
-    # LZCS 0 is 32): a game that has not written LZCS yet had LZCR 0 before the save and 32 after the load (Soul Reaver's F9
-    # continuation, 14 November 2026: the CPU state differed on all 600 frames, only there). The register is kept as it is.
-    ('mednafen/psx/gte.c',
-     '      _LZCR = MDFN_lzcount32(DR[30] ^ ((int32_t)DR[30] >> 31));\n',
-     '      /* Retro-Recomp modification (GPL-2.0, like this file): the register as it is (see GTE_Power). */\n'
-     '      _LZCR = DR[31];\n'),
-    ('mednafen/psx/gte.c',
-     '      DR[7] = (uint16_t)OTZ;\n',
-     '      /* Retro-Recomp modification (GPL-2.0, like this file): the values of the state, not the live registers. */\n'
-     '      DR[7] = (uint16_t)_OTZ;\n'),
-    ('mednafen/psx/gte.c',
-     '      DR[16] = (uint16_t)Z_FIFO(0);\n'
-     '      DR[17] = (uint16_t)Z_FIFO(1);\n'
-     '      DR[18] = (uint16_t)Z_FIFO(2);\n'
-     '      DR[19] = (uint16_t)Z_FIFO(3);\n',
-     '      DR[16] = (uint16_t)Z_FIFO[0];\n'
-     '      DR[17] = (uint16_t)Z_FIFO[1];\n'
-     '      DR[18] = (uint16_t)Z_FIFO[2];\n'
-     '      DR[19] = (uint16_t)Z_FIFO[3];\n'),
-    ('mednafen/psx/gte.c',
-     '      DR[23] = Reg23;\n',
-     '      DR[23] = _Reg23;\n'),
-    ('mednafen/psx/gte.c',
-     '      DR[30] = LZCS;\n'
-     '      DR[31] = LZCR;\n',
-     '      DR[30] = _LZCS;\n'
-     '      DR[31] = _LZCR;\n'),
     # The sound RAM, read by the multiplayer digest (psx_session.c, rr_psx_digest): Beetle keeps it static in this file.
     ('mednafen/psx/spu.c',
      'static uint16_t SPURAM[524288 / sizeof(uint16_t)];\n',

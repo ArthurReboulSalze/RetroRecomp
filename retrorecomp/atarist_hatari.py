@@ -24,7 +24,7 @@ from .atarist_hatari_rollback import ROLLBACK_REPLACEMENTS
 from .paths import ROOT
 
 HATARI_REPOSITORY = 'https://github.com/hatari/hatari.git'
-HATARI_REV = 'c453b85f811fc11bed10e19e5e48fe95377e5a23'
+HATARI_REV = '36a8acf02bb3f08749d1a4db165f85328e60793b'
 FORMAT = 1
 
 # The parts of the checkout the build needs (the top-level CMakeLists, its modules and the sources); the rest (documentation,

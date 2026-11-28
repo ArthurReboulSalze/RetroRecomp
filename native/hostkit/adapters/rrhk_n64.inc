@@ -123,6 +123,90 @@ static void n64_rumble(void) {
     }
 }
 
+/* ---- the controller pak of each port ----
+ * A row at the top of each player's gamepad page (the shell's RrhkPadRow, as the Amiga's "Mouse port"): the memory pak (the default,
+ * and the one every check of the conversion uses: games keep their notes and ghosts on it), the rumble pak, or no pak. Before this
+ * row the memory pak was the only one a player could have, so rumble never reached a pad. The choice is kept per game in pak.cfg
+ * (four lines "padN=memory|rumble|none", like the Amiga's port1.cfg: a file of the game, not a setting of a profile) and applied at
+ * once, as a pak swapped on the console: the game sees it the next time it looks at the port (most look at their start or on their
+ * options screen). The memory pak's contents stay in saves.bin while another pak is in. `--pak` sets the four for one run, not
+ * saved; headless runs never read pak.cfg. In a multiplayer session the pak changes the run: the host's four go to every seat
+ * (session_options), a guest's row only says so, and a change by the host starts the match again for everyone (session ABI 9). */
+static const char *const n64_pak_names[3] = {"memory", "rumble", "none"};
+static const char *const n64_pak_values[3] = {"Memory pak", "Rumble pak", "No pak"};
+static int n64_pak[4];
+
+static int n64_pak_index(const char *name) {
+    for (int i = 0; i < 3; ++i) if (name && !strcmp(name, n64_pak_names[i])) return i;
+    return -1;
+}
+static void n64_pak_apply(int port, int value) {
+    char key[8];
+    n64_pak[port] = value;
+    snprintf(key, sizeof key, "pak%d", port + 1);
+    rr_n64_option(session, key, n64_pak_names[value]);
+}
+static void n64_pak_save(void) {
+    wchar_t wide[PATH_CAP];
+    FILE *f;
+    if (!pak_config[0] || !rr_from_utf8(pak_config, wide, PATH_CAP) || !(f = rr_fopen(wide, L"wb"))) return;
+    for (int p = 0; p < 4; ++p) fprintf(f, "pad%d=%s\n", p + 1, n64_pak_names[n64_pak[p]]);
+    fclose(f);
+}
+/* Before the first frame: --pak, else pak.cfg, else the memory pak. A line that is not "padN=<name>" is ignored (its port keeps the
+ * memory pak). */
+static void n64_pak_load(void) {
+    wchar_t wide[PATH_CAP];
+    char line[64], name[16];
+    int port, value[4] = {0, 0, 0, 0};
+    FILE *f;
+    if (pak_option) {
+        const int v = n64_pak_index(pak_option);
+        for (port = 0; port < 4; ++port) value[port] = v < 0 ? 0 : v;
+    } else if (pak_config[0] && rr_from_utf8(pak_config, wide, PATH_CAP) && (f = rr_fopen(wide, L"rb"))) {
+        while (fgets(line, sizeof line, f)) {
+            int v;
+            if (sscanf(line, "pad%d=%15[a-z]", &port, name) == 2 && port >= 1 && port <= 4 && (v = n64_pak_index(name)) >= 0)
+                value[port - 1] = v;
+        }
+        fclose(f);
+    }
+    for (port = 0; port < 4; ++port) n64_pak_apply(port, value[port]);
+}
+static void n64_pak_choose(int port, int value) {
+    if (value < 0 || value >= 3) return;
+    if (rrhk_session_guest()) { rrhk_notice(rr_tr("Set by the host in multiplayer"), 2500); return; }
+    n64_pak_apply(port, value);
+    n64_pak_save();
+}
+static int n64_pak_icon_of(int port) {
+    return n64_pak[port] == 1 ? RR_ICON_ROW_RUMBLE : n64_pak[port] == 0 ? RR_ICON_ROW_SAVE : RR_ICON_ROW_GENERIC;
+}
+#define N64_PAK_ROW(n) \
+    static int n64_pak_get##n(void) { return n64_pak[n - 1]; } \
+    static void n64_pak_set##n(int value) { n64_pak_choose(n - 1, value); } \
+    static int n64_pak_icon##n(void) { return n64_pak_icon_of(n - 1); }
+N64_PAK_ROW(1) N64_PAK_ROW(2) N64_PAK_ROW(3) N64_PAK_ROW(4)
+#undef N64_PAK_ROW
+static const RrhkPadRow n64_pad_rows[4] = {
+    {1, "Controller pak", 3, n64_pak_values, n64_pak_get1, n64_pak_set1, n64_pak_icon1},
+    {2, "Controller pak", 3, n64_pak_values, n64_pak_get2, n64_pak_set2, n64_pak_icon2},
+    {3, "Controller pak", 3, n64_pak_values, n64_pak_get3, n64_pak_set3, n64_pak_icon3},
+    {4, "Controller pak", 3, n64_pak_values, n64_pak_get4, n64_pak_set4, n64_pak_icon4}};
+
+/* A session: the host's paks, port by port ("pak1=rumble"), before frame 0 on every seat; never written to a guest's pak.cfg. */
+static bool n64_session_option(const char *key, const char *value) {
+    const int v = n64_pak_index(value);
+    if (strncmp(key, "pak", 3) || key[3] < '1' || key[3] > '4' || key[4] || v < 0) return false;
+    n64_pak_apply(key[3] - '1', v);
+    return true;
+}
+static size_t n64_session_options(char *out, size_t capacity) {
+    const int n = snprintf(out, capacity, "pak1=%s\npak2=%s\npak3=%s\npak4=%s", n64_pak_names[n64_pak[0]], n64_pak_names[n64_pak[1]],
+                           n64_pak_names[n64_pak[2]], n64_pak_names[n64_pak[3]]);
+    return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
+}
+
 static bool n64_run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t frame = frame_number;
     gfx_changes_due(rr_n64_frame_index(session));
@@ -251,6 +335,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = n64_digest, .side_effects = n64_side_effects, .session_begin = n64_session_begin,
             .stick_actions = n64_stick_actions,
             .session_save = n64_session_save, .session_save_put = n64_session_save_put, .session_save_commit = saves_commit,
+            .session_option = n64_session_option, .session_options = n64_session_options,
+            .pad_rows = n64_pad_rows, .pad_row_count = 4,   /* "Controller pak" on each player's gamepad page */
             .session_no_restart = true,   /* the restart starts the program again: the kit refuses it in a session, every path */
         };
     }
@@ -262,5 +348,6 @@ static int player_run_windowed(const char *title) {
     RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
     machine->frame_seconds = 1.0 / rr_n64_fps(session);
     machine->audio_rate = rr_n64_audio_rate(session);
+    n64_pak_load();
     return rrhk_main(machine, title, 2);
 }

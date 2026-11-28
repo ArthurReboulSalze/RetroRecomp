@@ -72,6 +72,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
+                               # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
+                               # JSON, the diagnostic bundle, and the sync the window's Knowledge menu shares with it.
+                               'cli_support', 'cli_commands', 'cli_doctor', 'base_sync',
                                # Custom settings per game (HOST_KIT.md D36): the profile file and the launch variable, converter side.
                                'game_profiles',
                                # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
@@ -107,6 +110,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'netplay', 'session_pipe', 'session_game', 'input_records', 'session_transport',
                                'link_simulator', 'lockstep', 'time_sync', 'worker_channel', 'worker', 'worker_client',
                                'scripted_inputs', 'launch',
+                               # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
+                               'gun_modes',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
@@ -264,7 +269,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_audio.c', 'hostkit/shell/rrhk_events.c', 'hostkit/shell/rrhk_input.c',
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
-    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc',
+    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -293,7 +298,9 @@ RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.js
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
                        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/LICENSE'))
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/LICENSE',
+                       # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
+                       'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
 
 # Tracked files below native/, assets/, profiles/ and licenses/ that are deliberately not
 # inputs of any stamp (exact paths, or prefixes ending in '/' or '-'): interface pictures
@@ -499,6 +506,7 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_chat.inc',
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
+        'native/hostkit/shell/rrhk_mice.inc',
         'native/hostkit/shell/rrhk_timing.c',
         'native/hostkit/shell/rrhk_video.c',
         'native/audio_checks.c',
@@ -897,6 +905,14 @@ INPUTS = _resolve({
     # stamp_groups.
     # The MSX2 (stage 6) is the same machine with the V9938, the memory mapper and the clock: both profiles own every file.
     ('msx', 'msx2', 'msx2plus'): (
+        # MSX-MUSIC, the YM2413 on emu2413 (vendored unmodified, MIT; its provenance in revision.json): staged and compiled into an
+        # MSX2+ program and into an MSX or MSX2 one whose cartridge plays it (msx_build.MUSIC_FILES).
+        'native/msx_machine/emu2413/emu2413.c',
+        'native/msx_machine/emu2413/emu2413.h',
+        'native/msx_machine/emu2413/revision.json',
+        'native/msx_machine/msx_music.c',
+        'native/msx_machine/msx_music.h',
+        'native/msx_machine/msx_opll_state.inc',
         'native/hostkit/adapters/rrhk_msx.inc',
         'native/msx_machine/msx_cart.c',
         'native/msx_machine/msx_glue.inc',
@@ -944,12 +960,14 @@ INPUTS = _resolve({
         'native/zxs_machine/zxs_native_main.c',
         'native/zxs_machine/zxs_player.c',
         'native/zxs_machine/zxs_reference_main.c',
+        'native/zxs_machine/zxs_tape.inc',
         'retrorecomp.zxs_build',
         'retrorecomp.zxs_conversion',
         'retrorecomp.zxs_roms',
         'retrorecomp.zxs_routes',
         'retrorecomp.zxs_snapshot',
         'retrorecomp.zxs_starts',
+        'retrorecomp.zxs_tape',
     ),
     # The SG-1000 (experimental, developer only): its converter modules, the cartridge reader and the conversion, the machine (our own
     # C), the glue of the banked Z80 chain, the player (stage 3: the game's main and its quick states) and the native and reference
@@ -1217,6 +1235,7 @@ INPUTS = _resolve({
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
         'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
                        'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch',
+        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch',
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
         'retrorecomp.scummvm_build',
@@ -1273,16 +1292,6 @@ INPUTS = _resolve({
     ('pce', 'pcecd', 'msx', 'msx2', 'msx2plus'): (
         'retrorecomp.route_start',
     ),
-    # The MSX2+ alone (1.7.6): MSX-MUSIC, the YM2413 on emu2413 (vendored unmodified, MIT; its provenance in revision.json),
-    # staged and compiled only into an MSX2+ program (msx_build.MUSIC_FILES).
-    ('msx2plus',): (
-        'native/msx_machine/emu2413/emu2413.c',
-        'native/msx_machine/emu2413/emu2413.h',
-        'native/msx_machine/emu2413/revision.json',
-        'native/msx_machine/msx_music.c',
-        'native/msx_machine/msx_music.h',
-        'native/msx_machine/msx_opll_state.inc',
-    ),
     # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
     # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
     ('psx',): (
@@ -1308,6 +1317,10 @@ INPUTS = _resolve({
         'retrorecomp.psx_native',
         'retrorecomp.psx_knowledge',
         'retrorecomp.psx_pack',
+        # the light gun of each port for the games that read one (a reviewed table by serial)
+        'retrorecomp.psx_guns',
+        # static candidates of the disc's code (trial of 28 November 2026; no conversion calls it yet)
+        'retrorecomp.psx_static',
         # the converter's CHD reader (libchdr, the PC Engine CD's pin): a CHD's sectors for the game key and the disc pack
         'retrorecomp.chd_native',
     ),

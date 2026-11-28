@@ -17,6 +17,9 @@ register addresses:
   is an ASCII one; a Konami program also writes 8000h / A000h, a Konami SCC one 9000h / B000h. 8000h-BFFFh can also be
   plain RAM writes, so the Konami SCC counts only when the program addresses the SCC (`refers_to_scc`). No vote at all: no guess (`mapper` None): the conversion must be told,
   or try each. `candidates` lists every mapper with a vote, best first, for the conversion to try in that order.
+- **R-Type's own board** (Irem; the MSX Resource Center wiki's "MegaROM Mappers"): 16 KB banks, 4000h-7FFFh fixed to bank 0Fh,
+  so its "AB" header sits at 3C000h of the image, not at 0 or 4000h; 8000h-BFFFh switched by writes to 7000h-7FFFh. An image
+  larger than 256 KB whose only header is at the start of bank 0Fh, with its INIT in 4000h-7FFFh, is that board (`rtype_header`).
 
 Measured on the player's library (12 Nov 2026, private cross-check against openMSX's database for the titles matched
 exactly by name): see the MSX study notes. The guess is a first layer only.
@@ -29,7 +32,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 
-MAPPERS = ('plain', 'konami', 'konami-scc', 'ascii8', 'ascii16')
+MAPPERS = ('plain', 'konami', 'konami-scc', 'ascii8', 'ascii16', 'rtype')
 REGISTERS = {
     'konami-scc': (0x5000, 0x7000, 0x9000, 0xB000),
     'konami': (0x6000, 0x8000, 0xA000),
@@ -147,6 +150,9 @@ def refers_to_scc(image: bytes) -> bool:
 
 def guess(image: bytes) -> Guess:
     size = len(image)
+    if rtype_header(image) and not _bios_header(image):
+        return Guess('rtype', votes=(), candidates=('rtype',),
+                     reason=f'{size // 1024} KB, its only "AB" header at 3C000h (bank 0Fh, which the R-Type board fixes at 4000h)')
     if size == 0 or size % 0x2000:
         rounded = (size + 0x1FFF) & ~0x1FFF
     else:
@@ -193,6 +199,24 @@ KNOWN_SYSTEM_ROMS = {
 _KNOWN_SYSTEM_SIZES = frozenset({0x2000, 0x8000, 0x200000})
 
 
+# MSX-MUSIC (the YM2413) on the MSX and MSX2. A program that plays it first looks for its signature, "OPLL" at 401Ch of a slot
+# ("APRLOPLL" an internal MSX-MUSIC, "PAC2OPLL" an FM-PAC cartridge): a cartridge that names it gets the internal one, with C-BIOS's
+# music ROM (the signature; its seven FM-BIOS routines do nothing) or the player's own 16 KiB MSX-MUSIC ROM; every other cartridge
+# converts as before. On the owner's library (28 November 2026): 8 of 83 MSX2 cartridges name it, none of 439 MSX1.
+# Kept on the PSG without the player's own ROM, by SHA-256 (numbers about a file, no ROM byte): a game that plays through the FM-BIOS
+# routines could be silent in FM mode with C-BIOS's. A reviewed table (owner's decision of 28 November 2026). Its one entry comes from
+# the calls found in the program's bytes: on 3,600-frame routes the game wrote nothing to the chip, with or without an FM ROM.
+FM_KEPT_ON_PSG = {
+    'a5c11e7c6b7ca9de92ab967dfd6a5dfdd2456c2791db8d164bea3be9db3bb26a':
+        'Penguin-kun Wars 2 calls the FM-BIOS routines (WRTOPL, INIOPL, OPLDRV)',
+}
+
+
+def names_fm(image: bytes) -> bool:
+    """The program names the YM2413's signature: it looks for MSX-MUSIC."""
+    return b'OPLL' in image
+
+
 def system_rom(image: bytes) -> str | None:
     """What kind of MSX system ROM an "AB"-headed image is, or None for a cartridge to play. A player's BIOS folder holds
     them beside the main ROMs, and their header is a cartridge's:
@@ -235,13 +259,30 @@ def looks_like_cartridge(image: bytes) -> bool:
     return has_header(image) and system_rom(image) is None
 
 
+RTYPE_FIXED_BANK = 0x0F       # the 16 KB bank R-Type's board fixes at 4000h-7FFFh
+
+
+def rtype_header(image: bytes) -> bool:
+    """The R-Type board's layout: more than 256 KB, whole 16 KB banks, and an "AB" header at the start of bank 0Fh (3C000h) whose
+    INIT points into the page that bank is fixed at (4000h-7FFFh)."""
+    offset = RTYPE_FIXED_BANK * 0x4000
+    if not 0x40000 < len(image) <= MAX_CARTRIDGE or len(image) % 0x4000 or image[offset:offset + 2] != b'AB':
+        return False
+    return 0x4000 <= int.from_bytes(image[offset + 2:offset + 4], 'little') < 0x8000
+
+
 def has_header(image: bytes) -> bool:
     """What the BIOS itself reads of a cartridge already known to be the MSX's (a .mx1/.mx2, a file chosen as MSX or found in
     an MSX folder): 8 KiB to 2 MiB, whole kilobytes, "AB" at the start (or at 4000h) and an INIT pointer below C000h (with no INIT,
     a TEXT one). Nothing else is read: some games put text in the other header fields (Hydlide 3 spells its name over them), and
     some ports (Beam Rider, H.E.R.O., River Raid...) carry a small INIT of 10h or 160h. A header with a STATEMENT pointer only is a
     BASIC extension, which starts nothing. A header found at 4000h of a larger image must point into 4000h-BFFFh, which keeps ASCII
-    that begins with "AB" out (the Commander X16's ROM has "ABC/X16" at 4000h)."""
+    that begins with "AB" out (the Commander X16's ROM has "ABC/X16" at 4000h). R-Type's board puts it at 3C000h (rtype_header)."""
+    return _bios_header(image) or rtype_header(image)
+
+
+def _bios_header(image: bytes) -> bool:
+    """The header where the BIOS looks for it: at the start of the image or at 4000h (has_header)."""
     size = len(image)
     if not 0x2000 <= size <= MAX_CARTRIDGE or size % 0x400:
         return False

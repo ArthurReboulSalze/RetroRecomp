@@ -1,7 +1,7 @@
 """MSX, MSX2 and MSX2+ profiles (the MSX and the MSX2 supported since 1.7.5, open as experimental in 1.7.3; the MSX2+ supported since
 1.7.6, open as experimental in 1.7.4: see docs/MSX.md).
 
-What it converts: an MSX1 cartridge (plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB or ASCII 16 KiB mapper, read from a
+What it converts: an MSX1 cartridge (plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB or ASCII 16 KiB mapper, or R-Type's board, read from a
 .rom, a .mx1 or a ZIP holding one), booted by C-BIOS 0.29a or by the player's own MSX BIOS. The cartridge and the BIOS are
 translated ahead of time by the shared banked Z80 chain (retrorecomp/z80_chain.py) on the MSX's own machine description: a
 region map of eight 8 KiB regions, the cartridge then the BIOS as sources, one wait state per M1 cycle, /INT read at the end of
@@ -33,7 +33,7 @@ MSX_MACHINE = Z80Machine('msx', Z80RegionMap(region_bits=13, sources=('cartridge
 
 # 8 KiB to 2 MiB cartridges; the BIOS of slot 0: a 32 KiB main ROM, with C-BIOS's 16 KiB logo ROM.
 CARTRIDGE_BOUNDS = (0x2000, 0x200000)
-BIOS_BOUNDS = (0x8000, 0xC000)
+BIOS_BOUNDS = (0x8000, 0x18000)         # with MSX-MUSIC the BIOS source runs on to its ROM at 14000h
 
 
 class MsxProfile(SystemProfile):
@@ -51,7 +51,7 @@ class MsxProfile(SystemProfile):
     export_folder = 'MSX'
     video_modes = ('ntsc', 'pal')
     status = 'supported'
-    scope_note = ('MSX1 cartridges (plain, Konami, Konami SCC, ASCII 8 and ASCII 16 mappers) with C-BIOS or your own MSX BIOS; '
+    scope_note = ('MSX1 cartridges (plain, Konami, Konami SCC, ASCII 8, ASCII 16 and R-Type mappers) with C-BIOS or your own MSX BIOS; '
                   'MSX2 cartridges are the MSX2 profile; no disks or cassettes yet')
     # The machine has one processor; the PSG and the SCC are chips of our own C, not CPUs.
     cpus = (Cpu('z80', 'main', 'cycles'),)
@@ -59,7 +59,9 @@ class MsxProfile(SystemProfile):
     # The player's own MSX BIOS (a 32 KiB main ROM). Optional: without one the machine boots C-BIOS. The option is not part of
     # the request signature; the identity of the BIOS used is (request_identity).
     firmware = ('bios',)
-    option_keys = (OptionKey('msx_bios', signature=False, kind='path', label='msx_bios_label'),)
+    option_keys = (OptionKey('msx_bios', signature=False, kind='path', label='msx_bios_label'),
+                   # The player's own MSX-MUSIC ROM: one setting for the MSX, MSX2 and MSX2+ (the MSX2+'s key).
+                   OptionKey('msx2plus_fmbios', signature=False, kind='path', label='msx2plus_fmbios_label'))
     capabilities = Capabilities(keyboard=True)
     quick_state_family = 'msx'
     # Multiplayer (rollback tier): the adapter gives a digest and in-process snapshots (msx_snapshot.inc), the MSX2 and the
@@ -73,7 +75,7 @@ class MsxProfile(SystemProfile):
     # Z80 chain's generator and core, the corrected reference interpreter of the counted fallback; C-BIOS only in a game that
     # boots it (no MSX BIOS of the player's own).
     notice_files = ('licenses/smsggrecomp.md', 'licenses/z80-recomp-core.md', 'licenses/superzazu-z80.md')
-    optional_notice_files = ('licenses/cbios.md',)
+    optional_notice_files = ('licenses/cbios.md', 'licenses/emu2413.md')     # emu2413: a game with MSX-MUSIC
     stamp_groups = ('z80_main', 'z80_chain_glue', 'tms9918', 'ay38910', 'hostkit_computer', 'hostkit_text', 'hostkit_sprite_option',
                     'conversion_gates')  # the chain's glue; the TMS9918A; the AY-3-8910; the F2 sprite option's row and text; the gates: packed replay, liveness, quick states
     z80_machine = MSX_MACHINE
@@ -106,6 +108,19 @@ class MsxProfile(SystemProfile):
         except (OSError, ValueError):
             bios = None
         settings['msx_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
+        self.fm_identity(item, options, settings)
+
+    def fm_identity(self, item, options: dict, settings: dict) -> None:
+        """The player's own MSX-MUSIC ROM is part of the request of a cartridge that looks for MSX-MUSIC (its SHA-256)."""
+        if not options.get('msx2plus_fmbios'):
+            return
+        import hashlib
+        from ..msx_rom import names_fm
+        try:
+            if names_fm(self.read_rom(Path(item.path)).data):
+                settings['msx2plus_fmbios'] = hashlib.sha256(Path(options['msx2plus_fmbios']).read_bytes()).hexdigest()
+        except (OSError, ValueError):
+            pass
 
     def read_rom(self, path: Path):
         from ..msx_rom import read_cartridge
@@ -116,6 +131,7 @@ class MsxProfile(SystemProfile):
 
     def convert(self, path: Path, **options) -> Path:
         from ..msx_conversion import convert
+        options['msx2_fmbios'] = options.pop('msx2plus_fmbios', None)
         return convert(path, **options)
 
 
@@ -131,7 +147,7 @@ class Msx2Profile(MsxProfile):
     extensions = ('.mx2',)
     archived_rom_limits = (('.mx2', 0x200000),)
     export_folder = 'MSX2'
-    scope_note = ('MSX2 cartridges (plain, Konami, Konami SCC, ASCII 8 and ASCII 16 mappers) with C-BIOS or your own MSX2 '
+    scope_note = ('MSX2 cartridges (plain, Konami, Konami SCC, ASCII 8, ASCII 16 and R-Type mappers) with C-BIOS or your own MSX2 '
                   'BIOS; the V9938 with all twelve commands, timing approximated; no disks or cassettes; the battery memory of the clock '
                   'is not kept between runs')
     # The player's own MSX2 BIOS is two files (the main ROM and its sub-ROM), optional together; the mapper RAM's size is
@@ -139,11 +155,12 @@ class Msx2Profile(MsxProfile):
     firmware = ('bios', 'subrom')
     option_keys = (OptionKey('msx2_bios', signature=False, kind='path', label='msx2_bios_label'),
                    OptionKey('msx2_subrom', signature=False, kind='path', label='msx2_subrom_label'),
-                   OptionKey('msx2_ram', kind='choice', label='msx2_ram_label', choices=(128, 256, 512), default=256, changes_run=True))
+                   OptionKey('msx2_ram', kind='choice', label='msx2_ram_label', choices=(128, 256, 512), default=256, changes_run=True),
+                   OptionKey('msx2plus_fmbios', signature=False, kind='path', label='msx2plus_fmbios_label'))
     quick_state_family = 'msx2'
     feedback_kinds = frozenset({27})                     # RR_FB_MSX2, reserved as the MSX's
     path_spec = PathSpec(order=17, sections=(('z80', 'msx2'),),
-                         source_bounds=(('rom', CARTRIDGE_BOUNDS), ('bios', (0x10000, 0x10000))),
+                         source_bounds=(('rom', CARTRIDGE_BOUNDS), ('bios', (0x10000, 0x18000))),
                          required_sources=('rom',), hashed_sources=('rom', 'bios'),
                          shapes=(('z80', 'msx2', dict(roles=('rom', 'bios'), caps={'window4': 4096})),))
     catalogues = Catalogues(libretro='libretro-thumbnails/Microsoft_-_MSX2', screenscraper=116, thegamesdb=4929, igdb='msx2')
@@ -189,9 +206,11 @@ class Msx2Profile(MsxProfile):
             bios = None
         settings['msx2_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
         settings['msx2_ram'] = int(options.get('msx2_ram') or 256)
+        self.fm_identity(item, options, settings)
 
     def convert(self, path: Path, **options) -> Path:
         from ..msx_conversion import convert
+        options['msx2_fmbios'] = options.pop('msx2plus_fmbios', None)
         return convert(path, model='msx2', **options)
 
 
@@ -232,7 +251,7 @@ class Msx2PlusProfile(Msx2Profile):
                             igdb='msx2', cover_references=True)
     media_kinds = ('cartridge', 'disk')
     export_folder = 'MSX2+'
-    scope_note = ('MSX2+ cartridges (plain, Konami, Konami SCC, ASCII 8 and ASCII 16 mappers) with C-BIOS or your own MSX2+ '
+    scope_note = ('MSX2+ cartridges (plain, Konami, Konami SCC, ASCII 8, ASCII 16 and R-Type mappers) with C-BIOS or your own MSX2+ '
                   'BIOS; the V9958 with YJK and the horizontal scroll; MSX-MUSIC; your own kanji font; disk games with your own BIOS '
                   'and disk ROM')
     option_keys = (OptionKey('msx2plus_bios', signature=False, kind='path', label='msx2plus_bios_label'),

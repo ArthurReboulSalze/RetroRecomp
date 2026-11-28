@@ -168,7 +168,7 @@ class PsxAdapterTest(unittest.TestCase):
         self.assertIn('if (!rr_psx_host_reopen()) return;', ADAPTER)
         main = (ROOT / 'native/psx_machine/psx_main.c').read_text(encoding='utf-8')
         self.assertIn('int rr_psx_host_reopen(void) { return session ? reopen_session() : 0; }', main)
-        self.assertIn('(const char (*)[2][64])carried, carried_count};', main)
+        self.assertIn('(const char (*)[2][64])carried, carried_count, {RR_PSX_GUN1, RR_PSX_GUN2}};', main)
         session = (ROOT / 'native/psx_machine/psx_session.c').read_text(encoding='utf-8')
         self.assertIn('for (int i = 0; game->options && i < game->option_count; ++i)', session)
 

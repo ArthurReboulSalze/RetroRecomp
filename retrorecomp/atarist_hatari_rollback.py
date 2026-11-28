@@ -150,6 +150,7 @@ static int rr_snap_sequence(bool bSave)
 	Video_MemorySnapShot_Capture(bSave);
 	Blitter_MemorySnapShot_Capture(bSave);
 	IoMem_MemorySnapShot_Capture(bSave);
+	HDC_MemorySnapShot_Capture(bSave);					/* the HDC's IRQ line, shared with the FDC's on the MFP (always high: no hard disk) */
 	Hatari_rand_MemorySnapShot_Capture(bSave);
 	return rr_snap_error;
 }

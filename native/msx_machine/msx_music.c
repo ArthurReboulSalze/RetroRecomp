@@ -1,4 +1,4 @@
-/* MSX-MUSIC: the YM2413 (OPLL) of every MSX2+, at I/O ports 7Ch (register) and 7Dh (data), on emu2413 v1.5.9 (MIT,
+/* MSX-MUSIC: the YM2413 (OPLL) of every MSX2+, at I/O ports 7Ch (register) and 7Dh (data), on emu2413 v1.6.4 (MIT,
  * Mitsutaka Okazaki; vendored unmodified in emu2413/, licences/emu2413.md). Its source is included here so that this file
  * can name the chip's wave tables for the quick state. MIT, Retro-Recomp.
  *

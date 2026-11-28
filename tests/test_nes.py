@@ -1,12 +1,13 @@
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
 from retrorecomp.batch import identify
 from retrorecomp.core import ConversionError, run, toolchain
-from retrorecomp.nes import _probe, _write_probe_scripts, read_nes_rom
+from retrorecomp.nes import _compare_references, _probe, _write_probe_scripts, read_nes_rom
 from retrorecomp.nes_codegen import prepare_compiler
 from retrorecomp.nes_catalog import zapper_game
 from retrorecomp.metadata import game_metadata
@@ -187,6 +188,44 @@ class NesProfileTests(unittest.TestCase):
         self.assertEqual(existing_save.read_bytes(), b'existing player progress')
         self.assertEqual(len(set(launches)), 9)
         self.assertTrue(all(not folder.exists() for folder in launches))
+
+    def test_references_run_side_by_side_without_learning_and_log_in_route_order(self):
+        executable = self.root / 'game.exe'
+        executable.write_bytes(b'fixture executable')
+        routes = ('boot', 'play_right', 'play_left')
+        commands, delayed = [], []
+
+        def simulate_game(command, **kwargs):
+            command = [str(item) for item in command]
+            commands.append(command)
+            trace = Path(command[command.index('--hash-out') + 1])
+            trace.write_bytes(b'same state\n')
+            import wave
+            with wave.open(command[command.index('--wav-out') + 1], 'wb') as wav:
+                wav.setparams((1, 2, 48000, 0, 'NONE', 'not compressed'))
+                wav.writeframes(b'\x00\x00')
+            if '--interp-only' in command:
+                scenario = trace.name.removesuffix('-reference.hash')
+                if scenario == 'boot':
+                    time.sleep(0.2)             # the first route ends last
+                delayed.append(scenario)
+                Path(kwargs['log']).write_text(scenario + '\n', encoding='utf-8')
+            return 'mode=native frames=1 cycles=100 native_cycles=100 (100.0%)'
+
+        with patch('retrorecomp.nes.run', side_effect=simulate_game), \
+                patch('retrorecomp.core_budget.workers', return_value=3):
+            rows = [_probe(executable, self.root, name, 1, self.root / 'seeds.trace', differential=True,
+                           defer_reference=True) for name in routes]
+            self.assertFalse(any(row['internal_differential'] for row in rows))
+            self.assertFalse(any('--interp-only' in command for command in commands))
+            _compare_references(executable, self.root, rows, dict.fromkeys(routes))
+        self.assertTrue(all(row['internal_differential'] and row['audio_pcm_match'] for row in rows))
+        references = [command for command in commands if '--interp-only' in command]
+        self.assertEqual(len(references), 3)
+        self.assertFalse(any('--miss-log' in command for command in references))
+        self.assertEqual(delayed[-1], 'boot')
+        self.assertEqual((self.root / 'validation.log').read_text(encoding='utf-8').split(), list(routes))
+        self.assertEqual(list(self.root.glob('*-reference.log')), [])
 
     def test_all_banks_have_native_entries_with_live_boundary_operands(self):
         engine = ROOT / '.deps/nesrecomp'

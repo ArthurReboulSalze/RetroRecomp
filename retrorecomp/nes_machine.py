@@ -477,6 +477,20 @@ def _mmc1_a12(source: str) -> str:
         '        }')
 
 
+def _mmc1_ram_bank(source: str) -> str:
+    """MMC1: with CHR ROM, the CHR register bits are that ROM's address lines, not the work RAM bank.
+
+    The engine took bit 4 as the RAM bank whenever more than 8 KiB of CHR and 16 KiB of RAM were declared, and an old
+    iNES 1.0 header declares 32 KiB for every MMC1 board: with more than 64 KiB of CHR ROM (SKROM and the like, one 8 KiB
+    chip) the work RAM split in two as the game switched graphics (seen on Zelda II). Only CHR ROM up to 64 KiB leaves bit 4
+    free for a second chip (SZROM). CHR RAM boards (SOROM, SXROM) keep their own bits."""
+    return replace_once(source,
+        '    unsigned bank=hw_cart.chr_pages>8 && hw_cart.wram_len>=16384 ? (chr>>4)&1 :\n'
+        '        hw_cart.wram_len==32768 ? (chr>>2)&3 : hw_cart.wram_len==16384 ? (chr>>3)&1 : 0;\n',
+        '    unsigned bank=hw_cart.chr_pages>8 ? (hw_cart.chr_pages<=64 && hw_cart.wram_len>=16384 ? (chr>>4)&1 : 0) :\n'
+        '        hw_cart.wram_len==32768 ? (chr>>2)&3 : hw_cart.wram_len==16384 ? (chr>>3)&1 : 0;\n')
+
+
 _MACHINE_STRUCTS = {'Cpu6502', 'HwMachine', 'HwCart', 'HwPpu', 'HwVrc6Audio', 'HwNamco', 'HwRambo', 'HwJaleco',
                     'HwFme7', 'Hw5B', 'NesCartInfo', 'NesEeprom', 'NesBarcode', 'Mmc5State', 'Mmc5Pulse',
                     'RrZapper', 'RrStateHeader', 'RrMachineState'}
@@ -562,9 +576,10 @@ static inline void rr_ppu_sync(void) { if (rr_ppu_due) rr_ppu_flush(); }
                     '        if (hue > 13) level = 1;')
                 data = text.encode('utf-8')
             elif name == 'runner/cyc/hw_mapper.c':
+                data = _mmc1_ram_bank(data.decode('utf-8')).encode('utf-8')
                 if fast_mmc1:
                     data = _mmc1_a12(data.decode('utf-8')).encode('utf-8')
-                data += b'\n#include "nes_mapper_state.inc"\n' + (ASSETS / 'native/nes_ram.inc').read_bytes().replace(b'\r\n', b'\n')
+                data +=b'\n#include "nes_mapper_state.inc"\n' + (ASSETS / 'native/nes_ram.inc').read_bytes().replace(b'\r\n', b'\n')
             elif name == 'runner/cyc/hw.h':
                 text = data.decode('utf-8')
                 text = replace_once(text, 'bool hw_prg_is_rom(uint16_t addr);', '''bool hw_prg_is_rom(uint16_t addr);

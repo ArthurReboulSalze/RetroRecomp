@@ -1,0 +1,397 @@
+"""The command line for people and agents (docs/COMMAND_LINE.md): `games`, `play`, `covers`, `sync`, `profile` and `doctor`, the
+versioned `--json` envelope, the exit codes and the redaction of the diagnostic bundle. No ROM, no conversion, no network, no
+window: a fake collection in a scratch folder, `Popen`, the box-art search, the cover apply and the base sync replaced."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest.mock import Mock, patch
+
+from retrorecomp import base_sync, cli_commands, cli_doctor, cli_support as cli, game_profiles
+from retrorecomp.compiled_games import Game, Inventory
+from retrorecomp.platforms import target_id
+
+BASE = '[Interface]\nlanguage=fr\n\n[MasterSystem.Video]\nfilter=2\n'
+
+
+def run(*argv, inventory=None):
+    """RetroRecomp.main() with this command line; (exit code, stdout text, stderr text)."""
+    import RetroRecomp
+    out, err = io.StringIO(), io.StringIO()
+    patches = [patch('sys.argv', ['RetroRecomp.py', *map(str, argv)]), contextlib.redirect_stdout(out),
+               contextlib.redirect_stderr(err)]
+    if inventory is not None:
+        patches.append(patch('retrorecomp.cli_commands.load_inventory', return_value=(inventory, {})))
+    with contextlib.ExitStack() as stack:
+        for item in patches:
+            stack.enter_context(item)
+        try:
+            code = RetroRecomp.main()
+        except SystemExit as stop:
+            code = stop.code
+    return code, out.getvalue(), err.getvalue()
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.inventory = Inventory(self.root / 'datas' / 'compiled-games.json')
+        self.games = {}
+        for system, folder, title, name in (('sms', 'Master System', 'Alex Kidd', 'a'), ('gb', 'Game Boy', 'Tetris', 'b'),
+                                            ('sms', 'Master System', 'Alex Kidd in Shinobi World', 'c')):
+            exe = self.root / 'Games' / folder / f'{title}.exe'
+            (exe.parent / 'datas').mkdir(parents=True, exist_ok=True)
+            exe.write_bytes(b'MZ')
+            (exe.parent / 'datas' / 'Retro-Recomp.ini').write_text(BASE, encoding='utf-8', newline='')
+            game = Game(str(exe), system, name * 64, title, version='1.10.1', target=target_id(), status='covered',
+                        level='standard', report=str(exe.parent / 'datas' / 'reports' / title / 'conversion-report.json'))
+            self.inventory.remember(game)
+            self.games[title] = game
+        self.inventory.save()
+
+
+class Envelope(unittest.TestCase):
+    def test_the_envelope_keys_and_the_exit_codes_are_stable(self):
+        self.assertEqual(list(cli.envelope('games', 0, {'a': 1})),
+                         ['schema', 'command', 'ok', 'exit_code', 'status', 'result', 'error'])
+        refused = cli.envelope('play', cli.REFUSED, None, 'no such game')
+        self.assertEqual((refused['schema'], refused['ok'], refused['exit_code'], refused['status']), (1, False, 5, 'refused'))
+        self.assertEqual(refused['error'], {'message': 'no such game'})
+        self.assertEqual({0: 'ok', 1: 'failed', 2: 'usage', 3: 'missing_dependency', 4: 'conversion_failed', 5: 'refused',
+                          6: 'network_unavailable'}, cli.EXIT_CODES)
+
+    def test_an_error_gets_its_code(self):
+        from retrorecomp.core import ConversionError
+        import urllib.error
+        self.assertEqual(cli.exit_code_for(ConversionError('Missing Linux build tools: cmake')), cli.MISSING_DEPENDENCY)
+        self.assertEqual(cli.exit_code_for(ConversionError('the compiler stopped')), cli.CONVERSION_FAILED)
+        self.assertEqual(cli.exit_code_for(ValueError('not a ROM')), cli.REFUSED)
+        self.assertEqual(cli.exit_code_for(FileNotFoundError('x')), cli.REFUSED)
+        self.assertEqual(cli.exit_code_for(urllib.error.URLError('down')), cli.NETWORK_UNAVAILABLE)
+        self.assertEqual(cli.exit_code_for(PermissionError('x')), cli.FAILED)
+
+    def test_a_wrong_option_is_a_usage_error_and_json_goes_before_or_after_the_command(self):
+        self.assertEqual(run('games', '--status', 'bogus')[0], cli.USAGE)
+        self.assertEqual(run('nothing')[0], cli.USAGE)
+        fixture = Fixture('setUp')
+        fixture.setUp()
+        self.addCleanup(fixture.temp.cleanup)
+        for argv in (('--json', 'games'), ('games', '--json')):
+            code, out, _ = run(*argv, inventory=fixture.inventory)
+            self.assertEqual((code, json.loads(out)['command']), (0, 'games'))
+
+    def test_a_refused_input_prints_the_envelope_under_json_and_one_line_otherwise(self):
+        code, out, err = run('inspect', Path(tempfile.gettempdir()) / 'no-such-rom.sms', '--json')
+        self.assertEqual(code, cli.REFUSED)
+        answer = json.loads(out)
+        self.assertEqual((answer['ok'], answer['status']), (False, 'refused'))
+        self.assertEqual(err, '')
+        code, out, err = run('inspect', Path(tempfile.gettempdir()) / 'no-such-rom.sms')
+        self.assertEqual((code, out), (cli.REFUSED, ''))
+        self.assertTrue(err.startswith('Retro-Recomp: '))
+
+    def test_a_console_is_attached_only_by_a_packaged_windows_program(self):
+        self.assertEqual(cli.attach_console(['games']), '')
+        with patch.object(sys, 'frozen', True, create=True), patch('os.name', 'posix'):
+            self.assertEqual(cli.attach_console(['games']), '')
+
+
+class Games(Fixture):
+    def test_the_list_has_stable_keys_and_filters(self):
+        code, out, _ = run('games', '--json', inventory=self.inventory)
+        answer = json.loads(out)
+        self.assertEqual((code, answer['schema'], answer['result']['count']), (0, 1, 3))
+        row = answer['result']['games'][0]
+        for key in ('title', 'system', 'machine', 'version', 'status', 'level', 'executable', 'report', 'custom_settings',
+                    'custom_settings_ticked', 'custom_settings_profile', 'custom_settings_supported', 'exists', 'favorite'):
+            self.assertIn(key, row)
+        code, out, _ = run('games', '--json', '--system', 'gb', inventory=self.inventory)
+        self.assertEqual([g['title'] for g in json.loads(out)['result']['games']], ['Tetris'])
+        code, out, _ = run('games', '--json', '--status', 'missing', inventory=self.inventory)
+        self.assertEqual(json.loads(out)['result']['count'], 0)
+
+    def test_the_text_list_names_each_game(self):
+        code, out, _ = run('games', inventory=self.inventory)
+        self.assertEqual(code, 0)
+        self.assertIn('Tetris', out)
+        self.assertIn('TITLE', out)
+
+    def test_scan_runs_the_lists_own_scan(self):
+        with patch('retrorecomp.compiled_games.scan') as scan, patch('retrorecomp.compiled_games.Inventory',
+                                                                      return_value=self.inventory):
+            cli_commands.load_inventory(scan=True)
+        scan.assert_called_once()
+
+
+class Play(Fixture):
+    def started(self, *argv, wait=0, inventory=None):
+        process = Mock()
+        process.wait.return_value = wait
+        popen = Mock(return_value=process)
+        args = Mock(json=True, command='play', game=argv[0], system_one=None, profile=None, headless=False, timeout=None)
+        for index, flag in enumerate(argv[1:]):
+            setattr(args, flag[0], flag[1])
+        with patch('retrorecomp.cli_commands.load_inventory', return_value=(inventory or self.inventory, {})), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = cli_commands.cmd_play(args, popen=popen)
+        return code, popen, out.getvalue()
+
+    def test_a_game_is_started_by_title_and_returns_its_exit_code_and_log(self):
+        code, popen, out = self.started('Tetris', wait=7)
+        self.assertEqual(code, 7)
+        answer = json.loads(out)
+        self.assertEqual((answer['command'], answer['exit_code'], answer['status']), ('play', 7, 'game_exit'))
+        self.assertTrue(answer['result']['log'].endswith('.log'))
+        self.assertEqual(popen.call_args.args[0], [self.games['Tetris'].executable])
+        self.assertEqual(popen.call_args.kwargs['cwd'], Path(self.games['Tetris'].executable).parent)
+
+    def test_the_profile_follows_the_tick_and_can_be_forced_either_way(self):
+        game = self.games['Alex Kidd']
+        game_profiles.create_profile(game)
+        self.inventory.set_custom_settings(game, True)
+        _, popen, _ = self.started('Alex Kidd')
+        self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')
+        _, popen, _ = self.started('Alex Kidd', ('profile', False))
+        self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
+        self.inventory.set_custom_settings(game, False)
+        _, popen, _ = self.started('Alex Kidd', ('profile', True))
+        self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')
+
+    def test_asking_for_a_profile_a_game_does_not_have_is_refused(self):
+        code, popen, out = self.started('Tetris', ('profile', True))
+        self.assertEqual(code, cli.REFUSED)
+        popen.assert_not_called()
+
+    def test_headless_sets_the_sdl_drivers(self):
+        _, popen, _ = self.started('Tetris', ('headless', True))
+        env = popen.call_args.kwargs['env']
+        self.assertEqual((env['SDL_VIDEODRIVER'], env['SDL_AUDIODRIVER']), ('offscreen', 'dummy'))
+
+    def test_a_timeout_stops_the_game_and_says_so(self):
+        process = Mock()
+        process.wait.side_effect = [subprocess.TimeoutExpired('game', 1), 0]
+        args = Mock(json=True, command='play', game='Tetris', system_one=None, profile=None, headless=True, timeout=1)
+        with patch('retrorecomp.cli_commands.load_inventory', return_value=(self.inventory, {})), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = cli_commands.cmd_play(args, popen=Mock(return_value=process))
+        self.assertEqual(code, cli_commands.PLAY_TIMEOUT_CODE)
+        process.terminate.assert_called_once()
+        self.assertTrue(json.loads(out.getvalue())['result']['timed_out'])
+
+    def test_unknown_ambiguous_and_foreign_games_are_refused_without_starting_anything(self):
+        for name in ('Nothing', 'Alex Kidd in', 'Alex'):
+            code, popen, _ = self.started(name) if name != 'Alex' else self.started(name)
+            popen.assert_not_called() if code == cli.REFUSED else None
+        code, popen, _ = self.started('Alex')
+        self.assertEqual(code, cli.REFUSED)                      # two games have « Alex » in their title
+        code, popen, _ = self.started('Nothing')
+        self.assertEqual(code, cli.REFUSED)
+        self.games['Tetris'].target = 'other-platform'
+        code, popen, _ = self.started('Tetris')
+        self.assertEqual(code, cli.REFUSED)
+        popen.assert_not_called()
+
+
+class Profile(Fixture):
+    def call(self, game, action):
+        code, out, _ = run('profile', game, action, '--json', inventory=self.inventory)
+        return code, json.loads(out)
+
+    def test_enable_disable_reset_and_show(self):
+        game = self.games['Tetris']
+        code, answer = self.call('Tetris', 'show')
+        self.assertEqual((code, answer['result']['active'], answer['result']['profile_exists']), (0, False, False))
+        code, answer = self.call('Tetris', 'enable')
+        self.assertEqual((code, answer['result']['active'], answer['result']['profile_exists']), (0, True, True))
+        self.assertTrue(game_profiles.has_profile(game.executable))
+        self.assertTrue(self.inventory.games[game.key].custom_settings)
+        profile = game_profiles.profile_path(game.executable)
+        profile.write_text(profile.read_text(encoding='utf-8') + '[Mine]\nx=1\n', encoding='utf-8')
+        code, answer = self.call('Tetris', 'disable')
+        self.assertEqual((code, answer['result']['active'], answer['result']['profile_exists']), (0, False, True))
+        self.assertIn('[Mine]', profile.read_text(encoding='utf-8'))                  # untick keeps the profile
+        self.call('Tetris', 'reset')
+        self.assertNotIn('[Mine]', profile.read_text(encoding='utf-8'))               # reset copies the settings again
+
+    def test_reset_without_a_profile_and_an_old_export_are_refused(self):
+        self.assertEqual(self.call('Tetris', 'reset')[0], cli.REFUSED)
+        self.games['Tetris'].version = '1.10.0'
+        self.inventory.remember(self.games['Tetris'])
+        self.assertEqual(self.call('Tetris', 'enable')[0], cli.REFUSED)
+
+
+class Covers(Fixture):
+    def test_search_runs_the_front_ends_search_for_games_without_a_saved_cover(self):
+        found = []
+        def online(cards, game):
+            found.append(game.title)
+            if game.title == 'Tetris':
+                raise ValueError('No front cover found')
+            return b'png'
+        with patch('retrorecomp.game_details.Cards.online_cover', online), \
+                patch('retrorecomp.cover_sources.quota_returns', return_value=None):
+            code, out, _ = run('covers', '--json', inventory=self.inventory)
+        result = json.loads(out)['result']
+        self.assertEqual((code, result['candidates'], result['found'], result['not_found']), (0, 3, 2, 1))
+        self.assertEqual(sorted(found), sorted(self.games))
+        self.assertEqual({row['result'] for row in result['games']}, {'found', 'not_found'})
+
+    def test_dry_run_searches_nothing_and_the_github_limit_defers_the_rest(self):
+        with patch('retrorecomp.game_details.Cards.online_cover') as online:
+            code, out, _ = run('covers', '--dry-run', '--json', inventory=self.inventory)
+            self.assertEqual(json.loads(out)['result']['games'][0]['result'], 'would_search')
+            with patch('retrorecomp.cover_sources.quota_returns', return_value=4102444800.0):
+                code, out, _ = run('covers', '--json', inventory=self.inventory)
+        online.assert_not_called()
+        result = json.loads(out)['result']
+        self.assertEqual((result['deferred'], result['found']), (3, 0))
+        self.assertTrue(result['github_limit_returns_at'])
+
+    def test_when_every_host_is_unreachable_the_code_says_so(self):
+        from retrorecomp.cover_sources import CoverServiceError
+        with patch('retrorecomp.game_details.Cards.online_cover', side_effect=CoverServiceError('down', down=True)), \
+                patch('retrorecomp.cover_sources.quota_returns', return_value=None):
+            code, out, _ = run('covers', '--json', inventory=self.inventory)
+        self.assertEqual(code, cli.NETWORK_UNAVAILABLE)
+        self.assertEqual(json.loads(out)['result']['unavailable'], 3)
+
+    def test_one_named_game_only(self):
+        with patch('retrorecomp.game_details.Cards.online_cover', return_value=b'png') as online, \
+                patch('retrorecomp.cover_sources.quota_returns', return_value=None):
+            run('covers', 'Tetris', '--json', inventory=self.inventory)
+        self.assertEqual(online.call_count, 1)
+
+    def test_apply_dry_run_lists_and_writes_nothing_and_apply_uses_the_windows_function(self):
+        ready = (self.games['Tetris'], b'png')
+        plan = {'ready': [ready], 'without': [self.games['Alex Kidd']], 'busy': [], 'same': []}
+        with patch('retrorecomp.cover_apply.plan', return_value=plan), \
+                patch('retrorecomp.cover_apply.apply_cover') as apply:
+            code, out, _ = run('covers', 'apply', '--dry-run', '--json', inventory=self.inventory)
+            result = json.loads(out)['result']
+            self.assertEqual([g['title'] for g in result['would_change']], ['Tetris'])
+            self.assertEqual(len(result['without_cover']), 1)
+            apply.assert_not_called()
+            apply.return_value = Mock(applied=True)
+            code, out, _ = run('covers', 'apply', '--json', inventory=self.inventory)
+        self.assertEqual(code, 0)
+        apply.assert_called_once()
+        self.assertEqual(apply.call_args.args[:2], ready)
+        self.assertEqual(len(json.loads(out)['result']['applied']), 1)
+
+    def test_apply_leaving_a_game_as_it_was_is_a_refusal(self):
+        plan = {'ready': [(self.games['Tetris'], b'png')], 'without': [], 'busy': [], 'same': []}
+        with patch('retrorecomp.cover_apply.plan', return_value=plan), \
+                patch('retrorecomp.cover_apply.apply_cover', return_value=Mock(applied=False, reason='cover_apply_busy', detail='')):
+            code, out, _ = run('covers', 'apply', '--json', inventory=self.inventory)
+        self.assertEqual(code, cli.REFUSED)
+        self.assertEqual(json.loads(out)['result']['refused'][0]['reason'], 'cover_apply_busy')
+
+
+class Sync(Fixture):
+    def record(self, **fields):
+        return {'base': {'version': 12, 'previous': 11, 'downloaded_bytes': 99, 'error': None}, 'signed_in': True,
+                'sign_in_needed': False, 'sent': None, 'pending_games': 0, 'error': None, **fields}
+
+    def test_the_command_calls_the_menus_sync_and_reports_without_prompting(self):
+        with patch('retrorecomp.base_sync.sync', return_value=self.record(sent={'games': 2}, pending_games=2)) as sync:
+            code, out, _ = run('sync', '--json', inventory=self.inventory)
+        self.assertEqual(code, 0)
+        self.assertEqual(sync.call_args.kwargs['send'], True)
+        result = json.loads(out)['result']
+        self.assertEqual((result['base_version'], result['sent']), (12, {'games': 2}))
+        with patch('retrorecomp.base_sync.sync', return_value=self.record()) as sync:
+            run('sync', '--no-send', inventory=self.inventory)
+        self.assertEqual(sync.call_args.kwargs['send'], False)
+
+    def test_a_player_who_is_not_signed_in_is_told_and_offline_has_its_own_code(self):
+        signed_out = self.record(signed_in=False, sign_in_needed=True, pending_games=None)
+        with patch('retrorecomp.base_sync.sync', return_value=signed_out):
+            code, out, _ = run('sync', inventory=self.inventory)
+        self.assertEqual(code, 0)
+        self.assertIn('sign-in', out)
+        offline = self.record(base={'version': None, 'error': 'offline'}, error='offline', signed_in=False)
+        with patch('retrorecomp.base_sync.sync', return_value=offline):
+            self.assertEqual(run('sync', inventory=self.inventory)[0], cli.NETWORK_UNAVAILABLE)
+
+    def test_the_sync_steps(self):
+        from retrorecomp import online
+        steps = []
+        with patch.object(online, 'update_base', return_value={'version': 3, 'error': None}), \
+                patch.object(online, 'account', return_value=None):
+            record = base_sync.sync(self.inventory, {}, None, say=steps.append)
+        self.assertEqual((record['sign_in_needed'], record['sent'], steps), (True, None, ['base']))
+        with patch.object(online, 'update_base', return_value={'version': 3, 'error': 'offline'}):
+            self.assertEqual(base_sync.sync(self.inventory, {}, None)['error'], 'offline')
+        collected = {'games': 1}
+        with patch.object(online, 'update_base', return_value={'version': 3, 'error': None}), \
+                patch.object(online, 'account', return_value={'token': 'rr1_x'}), \
+                patch('retrorecomp.base_sync.discoveries_collector', return_value=lambda: collected), \
+                patch.object(online, 'pending', return_value={'games': 1}), \
+                patch.object(online, 'send', return_value={'games': 1}) as send:
+            record = base_sync.sync(self.inventory, {}, None)
+        send.assert_called_once()
+        self.assertEqual(record['sent'], {'games': 1})
+        with patch.object(online, 'update_base', return_value={'version': 3, 'error': None}), \
+                patch.object(online, 'account', return_value={'token': 'rr1_x'}), \
+                patch('retrorecomp.base_sync.discoveries_collector', return_value=lambda: collected), \
+                patch.object(online, 'pending', return_value={'games': 1}), \
+                patch.object(online, 'send', side_effect=online.ServiceConnectionError()):
+            self.assertEqual(base_sync.sync(self.inventory, {}, None)['error'], 'offline')
+
+
+class Doctor(unittest.TestCase):
+    def test_the_bundle_holds_no_personal_data_and_says_what_it_redacted(self):
+        import getpass
+        user = getpass.getuser()
+        if len(user) < 3:
+            self.skipTest('a user name too short to be redacted')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            games = root / 'datas' / 'logs' / 'games'
+            games.mkdir(parents=True)
+            (games / 'Tetris-20261128-100000.log').write_text(
+                f'[host] opened C:\\Users\\{user}\\Documents\\roms\\Tetris.gb\n[host] mail {user}@example.org\n'
+                '[session] token rr1_AbCdEf123456789 peer 203.0.113.7 and 2001:db8:85a3:0:0:8a2e:370:7334 local 192.168.1.5\n'
+                '[host] ok 12:34:56 version 1.10.0\n', encoding='utf-8')
+            output = root / 'bundle.zip'
+            with patch('retrorecomp.game_logs.logs_folder', return_value=root / 'datas' / 'logs'), \
+                    patch('retrorecomp.cli_doctor.dependencies', return_value={
+                        'ready': True, 'unready': [], 'toolchain': {'cmake': 'cmake', 'generator': 'Ninja', 'active': 'llvm'},
+                        'toolchain_error': None, 'pins': []}), \
+                    patch('retrorecomp.cli_doctor.last_batch', return_value=None), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                code, _, _ = run('doctor', '--output', output, '--json')
+            self.assertEqual(code, 0)
+            names = zipfile.ZipFile(output).namelist()
+            self.assertIn('doctor.json', names)
+            self.assertIn('logs/games/Tetris-20261128-100000.log', names)
+            everything = ''.join(zipfile.ZipFile(output).read(name).decode('utf-8') for name in names)
+            for secret in (user, 'rr1_AbCdEf123456789', '203.0.113.7', '192.168.1.5', '2001:db8', '@example.org'):
+                self.assertNotIn(secret, everything, secret)
+            self.assertIn('<token>', everything)
+            self.assertIn('<ip>', everything)
+            self.assertIn('12:34:56', everything)                         # a time is not an address
+            report = json.loads(zipfile.ZipFile(output).read('doctor.json'))
+            self.assertTrue(any('e-mail' in line for line in report['redacted']))
+            self.assertEqual(report['schema'], 1)
+
+    def test_a_folder_bundle_and_the_not_ready_code(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch('retrorecomp.cli_doctor.last_batch', return_value=None):
+                code, out, _ = run('doctor', '--output', Path(temp) / 'bundle', '--json')
+            answer = json.loads(out)
+            self.assertEqual(code, answer['exit_code'])
+            self.assertIn(code, (cli.OK, cli.MISSING_DEPENDENCY))
+            self.assertTrue((Path(temp) / 'bundle' / 'doctor.json').is_file())
+            self.assertTrue((Path(temp) / 'bundle' / 'doctor.txt').is_file())
+
+
+if __name__ == '__main__':
+    unittest.main()

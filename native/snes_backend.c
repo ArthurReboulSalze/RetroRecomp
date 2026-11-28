@@ -341,6 +341,10 @@ uint64_t rr16_snes_digest(void) {
       size_t blob_size = 0;
       const void *blob = joypad_state_blob(&blob_size);
       if (blob && blob_size) s.hash = digest_bytes(s.hash, blob, blob_size);
+      if (RR16_GUN) {   /* a gun cartridge: the gun's shift register and aim, so a fork there shows at the next digest */
+          uint64_t gun[RR16_GUN_DIGEST_FIELDS];
+          s.hash = digest_bytes(s.hash, gun, rr16_gun_digest_fields(gun, RR16_GUN_DIGEST_FIELDS) * sizeof *gun);
+      }
       parts[1] = s.hash; }
     { DigestStream s = DIGEST_STREAM();
       s.skip_begin = DIGEST_APU_REGS + DIGEST_DSP_SIM; s.skip_end = DIGEST_APU_REGS + DIGEST_DSP_REGION;

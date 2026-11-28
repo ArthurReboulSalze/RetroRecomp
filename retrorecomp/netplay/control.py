@@ -35,10 +35,12 @@ READ_BUFFER = 2048
 WELCOME, REJECT, HELLO, LAUNCH, LAUNCHED, END, PING, PONG, BYE = range(1, 10)
 ROSTER, CHAT, SELECT, NOTICE, BACK, SAY, READY, ANSWER = range(10, 18)
 SAVE_HEAD, SAVE_DATA = 18, 19
-LOBBY_VERSION = 4                           # 2: the LAUNCH carries the tier byte (the rollback cap); 3: a chat line may be a phrase;
-                                            # 4: the host's save precedes every LAUNCH (SAVE_HEAD, SAVE_DATA)
+LOBBY_VERSION = 5                           # 2: the LAUNCH carries the tier byte (the rollback cap); 3: a chat line may be a phrase;
+                                            # 4: the host's save precedes every LAUNCH (SAVE_HEAD, SAVE_DATA); 5: the pick says how
+                                            # its light guns are played (Game.gun_mode, gun_modes.py)
 MAX_SAVE = 2 * 1024 * 1024                  # the largest save image a host sends (session_pipe.MAX_SAVE)
 SAVE_CHUNK = 1000                          # the bytes of one SAVE_DATA
+MAX_GUN_MODE = 3                            # gun_modes.TWO_GUNS
 MAX_PHRASE = 6                              # the in-game chat's ready-made phrases (session_pipe.PHRASES), sent by number
 PHASE_LOBBY, PHASE_LAUNCHING, PHASE_PLAYING = 0, 1, 2
 LOBBY_PHASES = range(3)
@@ -194,6 +196,7 @@ class Game:
     firmware: bytes
     title: str
     game_options: str = ''
+    gun_mode: int = 0                # gun_modes.NONE / TURNS / GUN_AND_PAD / TWO_GUNS: how its light guns are played (lobby 5)
 
     def digest(self) -> bytes:
         """The identity the LAUNCH carries as its stamp: what is compared in this mode, never the title or the options the
@@ -291,14 +294,16 @@ def _encode_lobby(message) -> tuple[int, bytes]:
         if (not _MACHINE.fullmatch(game.machine) or game.mode not in (MODE_PORTABLE, MODE_FULL) or not 0 <= game.seats_max <= MAX_SEATS
                 or not 0 <= game.schema <= 255 or len(game.converter) != 3 or not all(0 <= number <= 0xffff for number in game.converter)
                 or any(len(digest) != 32 for digest in (game.rom, game.engine, game.options, game.sources, game.firmware))
-                or len(game.game_options) > MAX_OPTIONS or not game.game_options.isascii()):
+                or len(game.game_options) > MAX_OPTIONS or not game.game_options.isascii()
+                or not (isinstance(game.gun_mode, int) and 0 <= game.gun_mode <= MAX_GUN_MODE)):
             raise ValueError('a game outside the rules')
         title, machine = _text_field(game.title, MAX_TITLE_BYTES, 'a title'), game.machine.encode('ascii')
         options = game.game_options.encode('ascii')
         return SELECT, b''.join((struct.pack('<HBBBB', message.ident, 1, game.mode, game.schema, game.seats_max),
                                  struct.pack('<B', len(machine)), machine, struct.pack('<3H', *game.converter),
                                  game.rom, game.engine, game.options, game.sources, game.firmware,
-                                 struct.pack('<B', len(title)), title, struct.pack('<H', len(options)), options))
+                                 struct.pack('<B', len(title)), title, struct.pack('<H', len(options)), options,
+                                 struct.pack('<B', game.gun_mode)))
     if isinstance(message, Notice):
         return NOTICE, struct.pack('<B', message.code)
     if isinstance(message, Back):
@@ -511,8 +516,11 @@ def _decode_lobby(kind: int, payload: bytes):
             options = cursor.take(options_size).decode('ascii')
         except UnicodeDecodeError:
             raise FrameError('options that are not ASCII') from None
+        gun_mode = cursor.unpack('<B')
+        if gun_mode > MAX_GUN_MODE:
+            raise FrameError('a gun mode the rules do not know')
         cursor.done()
-        return Select(ident, Game(mode, schema, seats_max, machine, converter, *digests, title, options))
+        return Select(ident, Game(mode, schema, seats_max, machine, converter, *digests, title, options, gun_mode))
     if kind == NOTICE:
         code = cursor.unpack('<B')
         cursor.done()

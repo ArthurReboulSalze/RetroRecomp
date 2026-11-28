@@ -45,7 +45,7 @@ firmware-dump commands.
 | S-DD1 | Decompression chip on the DMA path (map `$32`, types `$43` and `$45`; Street Fighter Alpha 2 is the reference board) | The decompression engine of the pinned engine (public domain, [licence notice](../licenses/snesrecomp.md)); it is not a processor: the report counts the DMA sessions it ran and the bytes it was asked for (`sdd1_dma_sessions`, `sdd1_dma_bytes`) |
 | CX4 | HG51B-based coprocessor (Mega Man X2 is the reference board) | Existing instruction core with synthesised constants. Its instructions stay interpreted and are counted on their own device line |
 | Super FX (GSU) | MARIO chip, GSU-1 and GSU-2 boards, map `$20`, types `$13`-`$15` and `$1A` | Instruction-level core of the pinned engine, a counted interpreted device. Static recompilation of GSU code is not done: see [SNES_SUPERFX.md](SNES_SUPERFX.md) |
-| Controllers | Two pads (auto-read and manual `$4016` strobe), Super Scope on port 2 | Host kit adapter. Super Scope: [GUNS_16BIT.md](GUNS_16BIT.md). The Justifier uses another serial protocol and is catalogued only |
+| Controllers | Two pads (auto-read and manual `$4016` strobe), Super Scope on port 2 | Host kit adapter. Super Scope, and the Konami Justifier (one or two guns) for the dumps listed for it: [GUNS_16BIT.md](GUNS_16BIT.md) |
 
 ### What is native, what is counted
 
@@ -171,7 +171,8 @@ Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY a
 Super Scope games add the gun page of F2: mouse aim, left button fires, right button is Cursor, middle button or Enter is the
 Scope Pause; cross or dot, size 1-12, red/white/green, and a **Scope Turbo** row (on by default, the gun's physical turbo
 switch). The settings live in the `SNES.Gun` section of the shared preferences, controls in `SNES`. Details and limits:
-[GUNS_16BIT.md](GUNS_16BIT.md).
+[GUNS_16BIT.md](GUNS_16BIT.md). A Konami Justifier game (Lethal Enforcers) has the same page without the turbo row: mouse aim,
+left button fires (off the picture too), Enter is the gun's Start.
 
 Display: ordinary output is 256 pixels wide, hires modes 5/6 and pseudo-hires 512; active height is 224 or 239 lines,
 448 or 478 texture rows in interlace. Pixel density is accounted for at presentation, so hires does not double the aspect;
@@ -390,7 +391,8 @@ header) stays refused: its map is not an ExHiROM one, and no reliable mapping is
 - **DSP-1 and CX4 timing** is command modelling and a guarded instruction core, not electrical timing; no claim of complete
   HG51B instruction fidelity follows from the arithmetic cases.
 - **Super Scope** is tested NTSC only, one cartridge; brightness sensitivity, infrared interference and CRT sensor delays are
-  not simulated. The SNES Justifier is catalogued only.
+  not simulated.
+- **Konami Justifier** is wired for one dump (Lethal Enforcers, USA); no one has played it by hand yet, with one gun or two.
 - **Deferred performance work** (idle detector with hash buckets, APU advance by blocks) and the planned revision bump of
   the engine are in [UPSTREAMS.md](UPSTREAMS.md); they need a timing pass on a quiet machine.
 - **Games and routes:** more cartridges and longer routes; scripted input leaves some modes unreached.

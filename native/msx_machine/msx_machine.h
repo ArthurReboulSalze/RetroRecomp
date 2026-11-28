@@ -35,6 +35,7 @@ typedef enum {
     MSX_MAPPER_KONAMI_SCC,     /* 8 KB banks; writes at 5000h, 7000h, 9000h, B000h (+ 7FFh); the SCC at 9800h */
     MSX_MAPPER_ASCII8,         /* 8 KB banks; writes at 6000h, 6800h, 7000h, 7800h (+ 7FFh) for 4000h-BFFFh */
     MSX_MAPPER_ASCII16,        /* 16 KB banks; writes at 6000h-67FFh (page 1) and 7000h-77FFh (page 2) */
+    MSX_MAPPER_RTYPE,          /* 16 KB banks; page 1 fixed to bank 0Fh; writes at 7000h-7FFFh select page 2 (R-Type) */
     MSX_MAPPER_COUNT,
     /* Not a cartridge mapper: the disk interface of the Panasonic MSX2+ (msx_fdc.h), its 16 KB disk ROM at 4000h-7FFFh and
      * the controller's registers at 7FF8h-7FFBh and BFF8h-BFFBh. Outside the mappers the runners name. */
@@ -291,9 +292,10 @@ void msx_setup_msx2(MsxMachine *m, const uint8_t *bios, uint8_t *mapper_ram, uin
 /* The disk interface in primary slot `primary`: the 16 KB disk ROM (translated as part of the BIOS source from 8 KB bank
  * `bank_base`) and the controller `fdc`. */
 void msx_set_disk_interface(MsxMachine *m, int primary, const uint8_t *rom, MsxFdc *fdc, uint8_t bank_base);
-/* MSX-MUSIC: its 16 KB BIOS (the "APRLOPLL" signature the programs look for) at 4000h-7FFFh of slot 3-1, translated as part
- * of the BIOS source from its 8 KB bank `bank_base`, and the chip `fm`. */
-void msx_set_music(MsxMachine *m, const uint8_t *rom, uint8_t bank_base, MsxFm *fm);
+/* MSX-MUSIC: its 16 KB BIOS (the "APRLOPLL" signature the programs look for) at 4000h-7FFFh of slot `primary`-`secondary` (3-1 on
+ * the MSX2 and MSX2+ boards, 2 on the MSX1's, whose slot 3 is not expanded), translated as part of the BIOS source from its 8 KB
+ * bank `bank_base`, and the chip `fm`. */
+void msx_set_music(MsxMachine *m, int primary, int secondary, const uint8_t *rom, uint8_t bank_base, MsxFm *fm);
 /* The kanji font ROM on I/O ports D8h-DBh: `size` 128 KiB (JIS level 1 only) or 256 KiB (level 2 on DAh-DBh); never shipped, the
  * player's own. Ports D8h/DAh set address bits 5-10 and D9h/DBh bits 11-16, a read of D9h/DBh returns the byte and steps the
  * low five bits (the 32 bytes of a 16 x 16 glyph), as openMSX's kanji device does. */

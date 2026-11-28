@@ -43,6 +43,7 @@ CHAT_MAX = 80                    # the lobby's own limit (LOBBY.md section 2); t
 # The first page's explanation, by mode.
 INTROS = {'local': 'mp_intro', 'internet': 'mp_intro_internet'}
 SHARINGS = ('per_player', 'everyone', 'turns')
+GUN_MODES = ('turns', 'gun_and_pad', 'two_guns')         # gun_modes.NAMES but none: how a light-gun game is played
 LINK = 'link'                    # a handheld's link cable: one console per player (the room's value, LINK_CONTRACT)
 MODES = SHARINGS + (LINK,)
 CHECKS = ('none', 'asking', 'same', 'other', 'missing', 'failed')
@@ -1019,6 +1020,16 @@ class MultiplayerWindow:
         self.lobby_sharing_buttons, self.lobby_sharing_note = self.sharing_choice(
             choices, self.lobby_sharing, command=lambda: self.set_sharing(self.lobby_sharing.get()))
         self.mode_line = line
+        # a light-gun game: how its guns are played (gun_modes.py), and the host's own choice for a game the table does not know
+        self.gun_frame = tk.Frame(card, bg=CARD)
+        self.gun_text = self.label(self.gun_frame, text='', size=10, bold=True, bg=CARD, colour=COLORS['gold_hover'])
+        self.gun_text.pack(anchor='w')
+        self.gun_choice = tk.Frame(self.gun_frame, bg=CARD)
+        self.gun_mode = tk.StringVar(value='turns')
+        for mode in GUN_MODES:
+            ttk.Radiobutton(self.gun_choice, text=self.tr('mp_gun_mode_' + mode), value=mode, variable=self.gun_mode,
+                            style='MpCard.TRadiobutton', command=lambda: self.set_gun_mode(self.gun_mode.get())).pack(
+                side='left', padx=(0, 10))
         # during a match with shared controls: who holds them (turns), the host's « Give to » and its Everyone / Turns switch
         self.turn_slot = tk.Frame(card, bg=CARD)
         self.turn_slot.pack(side='bottom', fill='x')
@@ -1319,6 +1330,7 @@ class MultiplayerWindow:
         host_name = next((p.get('name', '') for p in players if p.get('seat', -1) == 0), '')
         self.room_line.configure(text=self.tr('mp_your_room') if host else self.tr('mp_room_joined', host=host_name))
         self.draw_game(game, sharing, phase, seats_max, host)
+        self.draw_gun(game, players, host, phase)
         self.draw_seats(players, me, seats_max, checks, host, phase)
         if host:
             self.auto_ready_box.pack_forget()
@@ -1432,8 +1444,9 @@ class MultiplayerWindow:
             # the console chosen in the box, while the host looks for one of its games (the PlayStation chosen after a GBA game
             # no longer shows the GBA's cable note: Arthur, 20 Nov 2026)
             chosen = (self.system_of(self.lobby_console) if phase == 'lobby' else None) or machine
+            # a light-gun game plays in its gun mode's input mode (gun_modes.py): the three modes are greyed for it
             moved = self.draw_sharing_choice(self.lobby_sharing_buttons, self.lobby_sharing_note, self.lobby_sharing, chosen,
-                                             usable=phase == 'lobby')
+                                             usable=phase == 'lobby' and (game or {}).get('gun_mode', 'none') == 'none')
             if moved and phase == 'lobby' and self.sharing_moved != (game or {}).get('title'):
                 self.sharing_moved = (game or {}).get('title')      # once per game: the room plays it shared anyway
                 self.set_sharing('everyone')
@@ -1456,6 +1469,32 @@ class MultiplayerWindow:
                 text += ' · ' + self.tr('mp_sharing_link')        # « link cable »: how a handheld plays it
             self.lobby_mode_text.configure(text=text)
         self.game_machine.pack(side='left', padx=(10, 0), pady=(3, 0))
+
+    def draw_gun(self, game, players, host, phase):
+        """A light-gun game: who aims, as the room plays it (one gun turn by turn, a gun and a pad, two guns at once), and the
+        host's choice of mode in the lobby; nothing for any other game."""
+        mode = (game or {}).get('gun_mode', 'none')
+        if mode not in GUN_MODES:
+            self.gun_frame.pack_forget()
+            return
+        names = {p.get('seat'): p.get('name', '') for p in players}
+
+        def seat(number):
+            return names.get(number) or f'P{number + 1}'
+        text = (self.tr('mp_gun_turns', name=seat(0)) if mode == 'turns' else
+                self.tr('mp_gun_and_pad', gun=seat(0), pad=seat(1)) if mode == 'gun_and_pad' else self.tr('mp_gun_two'))
+        self.gun_text.configure(text=text)
+        if host and phase == 'lobby':
+            self.gun_mode.set(mode)
+            self.gun_choice.pack(anchor='w', pady=(4, 0))
+        else:
+            self.gun_choice.pack_forget()
+        if not self.gun_frame.winfo_manager():
+            self.gun_frame.pack(fill='x', pady=(8, 0), before=self.turn_slot)
+
+    def set_gun_mode(self, mode):
+        if self.controller is not None and self.role == 'host':
+            self.controller.set_gun_mode(mode)
 
     def draw_seats(self, players, me, seats_max, checks, host, phase):
         """One rounded row per player: a coloured disc, P1.., the name, the check, the state; the host's moves in the fold.
