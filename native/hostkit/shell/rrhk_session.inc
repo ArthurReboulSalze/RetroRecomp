@@ -83,6 +83,10 @@ static struct {
     uint16_t word_sent, system_sent;   /* what that LOCAL said: a change of the system bits before the RUN is reported again */
     int8_t axes_sent[RRHK_AXES];    /* and this PC's sticks (a machine with sticks) */
     int8_t axes[RRHK_MAX_PLAYERS][RRHK_AXES];   /* every port's sticks of the frame being run (RRHK_RUN_AXES) */
+    uint8_t pointer_sent[RRHK_POINTER_BYTES];   /* and this PC's pointer (a gun or a computer's mouse, session ABI 10) */
+    bool pointers_on;               /* the RUN being run carries the ports' pointers (RRHK_RUN_POINTER) */
+    unsigned pointer_count;         /* how many: one per port of that RUN */
+    RrhkPointer pointers[RRHK_MAX_PLAYERS];
     Uint64 ending_until;            /* the session ended: the message stays on screen until then, then the game closes */
     uint16_t exit_reason;           /* what EXIT says then (RRHK_EXIT_*): stopped by Retro-Recomp, lost, refused */
     int32_t ppm;                    /* time sync: added to the frame period */
@@ -331,10 +335,11 @@ bool rrhk_session_open(RrhkRun *run) {
 #endif
     s.broken = false; s.rx_len = 0;
     /* HELLO: what this game can do in a session; the worker decides the tier (delay, rollback) or refuses the machine. */
-    uint8_t hello[16 + 64 + 2 + RRHK_SESSION_MAX_OPTIONS + 4];
+    uint8_t hello[16 + 64 + 2 + RRHK_SESSION_MAX_OPTIONS + 4 + 1];
     const size_t bound = m->snap_bound && m->snap_save && m->snap_load ? m->snap_bound() : 0;
     const uint8_t caps = (uint8_t)((bound ? RRHK_CAP_SNAPSHOT : 0) | (m->digest ? RRHK_CAP_DIGEST : 0) |
-                                   (m->pointer ? RRHK_CAP_POINTER : 0) | (m->analog_sticks ? RRHK_CAP_AXES : 0) |
+                                   (m->pointer || m->session_mouse ? RRHK_CAP_POINTER : 0) |
+                                   (m->analog_sticks ? RRHK_CAP_AXES : 0) |
                                    (m->driven ? RRHK_CAP_DRIVEN : 0) | (m->session_keys ? RRHK_CAP_KEYBOARD : 0) |
                                    (m->link_consoles >= 2 ? RRHK_CAP_LINK : 0));
     char name[64];
@@ -367,7 +372,10 @@ bool rrhk_session_open(RrhkRun *run) {
     uint8_t *save = save_size && save_size <= RRHK_SESSION_MAX_SAVE ? (uint8_t *)malloc(save_size) : NULL;
     if (!save || m->session_save(save, save_size) != save_size) { free(save); save = NULL; save_size = 0; }
     put32(hello + 15 + name_length + options, (uint32_t)save_size);
-    if (!send_message(RRHK_MSG_HELLO, hello, 19 + name_length + options)) { free(save); fprintf(stderr, "[session] the pipe is closed\n"); return false; }
+    /* The port whose player aims (session ABI 10): a computer's mouse is port 0's; 0xff without a pointer. */
+    hello[19 + name_length + options] = (uint8_t)(m->pointer ? (m->pointer_port >= 0 && m->pointer_port < RRHK_MAX_PLAYERS ?
+                                                                 m->pointer_port : 0) : m->session_mouse ? 0 : 0xff);
+    if (!send_message(RRHK_MSG_HELLO, hello, 20 + name_length + options)) { free(save); fprintf(stderr, "[session] the pipe is closed\n"); return false; }
     for (size_t at = 0; at < save_size; at += RRHK_SESSION_SAVE_CHUNK) {
         uint8_t chunk[4 + RRHK_SESSION_SAVE_CHUNK];
         const size_t n = save_size - at < RRHK_SESSION_SAVE_CHUNK ? save_size - at : RRHK_SESSION_SAVE_CHUNK;
@@ -377,17 +385,15 @@ bool rrhk_session_open(RrhkRun *run) {
     }
     free(s.hello_save);
     s.hello_save = save; s.hello_size = save_size;          /* kept: on the host it is the match's save (SETUP) */
-    /* A gun or pointer (the local mouse) lives outside the pad words: such a game is not offered until LOCAL carries it. The
-     * sticks travel since session ABI 7. A computer's keyboard bindings (keyboard_pad) feed the pad words like any other: in a
-     * session the computer adapter gives its guest no key of this PC (rrhk_computer.inc): only the host's keys, which every
-     * seat receives in the RUN (RRHK_CAP_KEYBOARD, session ABI 9). */
-    if (m->pointer) {
-        refuse(RRHK_REFUSED_COMMAND, "pointer");
-        fprintf(stderr, "[session] this game's controls cannot be shared yet\n");
-        return false;
-    }
+    /* The sticks travel since session ABI 7. A computer's keyboard bindings (keyboard_pad) feed the pad words like any other: in
+     * a session the computer adapter gives its guest no key of this PC (rrhk_computer.inc): only the host's keys, which every
+     * seat receives in the RUN (RRHK_CAP_KEYBOARD, session ABI 9). A gun or a computer's mouse travels since session ABI 10:
+     * this PC's in its LOCAL, every port's in the RUN (RRHK_CAP_POINTER, RRHK_RUN_POINTER). */
     memset(s.ports, 0, sizeof s.ports);
     memset(s.axes, 0, sizeof s.axes);
+    s.pointers_on = false; s.pointer_count = 0;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) s.pointers[p] = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
+    rrhk_pointer_pack((RrhkPointer){.x = -1, .y = -1, .offscreen = true}, s.pointer_sent);
     memset(s.slot_used, 0, sizeof s.slot_used);
     s.live = s.last_run = 0; s.local_sent = false; s.paused = false; s.restart_pending = false; s.ppm = 0; s.ending_until = 0; s.system_sent = 0; s.exit_reason = 0;
     s.state_pending = 0; s.state_used = false; s.state_len = 0;
@@ -511,8 +517,17 @@ static uint16_t clean_word(const RrhkMachine *m, uint16_t word) {
 static bool set_ports(const RrhkMachine *m, const uint8_t *payload, uint16_t length) {
     const unsigned count = payload[5];
     const bool sticks = (payload[4] & RRHK_RUN_AXES) != 0, typed = (payload[4] & RRHK_RUN_KEYS) != 0;
+    const bool aimed = (payload[4] & RRHK_RUN_POINTER) != 0;
     const unsigned keys_at = 6u + 2u * count + (sticks ? RRHK_AXES * count : 0u);
-    if (count > RRHK_MAX_PLAYERS || length != keys_at + (typed ? RRHK_KEY_BYTES : 0u)) return false;
+    const unsigned pointers_at = keys_at + (typed ? RRHK_KEY_BYTES : 0u);
+    if (count > RRHK_MAX_PLAYERS || length != pointers_at + (aimed ? RRHK_POINTER_BYTES * count : 0u)) return false;
+    /* Every port's pointer (session ABI 10), cleaned as this PC's own (rrhk_pointer_unpack); a machine without a gun or a
+     * mouse ignores them. A RUN without them leaves every pointer off the picture, at rest. */
+    s.pointers_on = aimed && (m->pointer || m->session_mouse);
+    s.pointer_count = s.pointers_on ? count : 0;
+    for (unsigned p = 0; p < RRHK_MAX_PLAYERS; ++p)
+        s.pointers[p] = s.pointers_on && p < count ? rrhk_pointer_unpack(payload + pointers_at + RRHK_POINTER_BYTES * p) :
+                                                     (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
     /* The host's keys (a computer whose keyboard mode the host turned on): typed on every seat this frame. A machine without a
      * keyboard never gets them (its adapter has no session_keys). */
     s.keys_on = typed && m->session_keys;
@@ -528,6 +543,23 @@ static bool set_ports(const RrhkMachine *m, const uint8_t *payload, uint16_t len
                 s.axes[p][a] = value < -127 ? -127 : value;     /* symmetric, as the kit's own sticks */
             }
     return true;
+}
+
+bool rrhk_session_pointer(int port, RrhkPointer *pointer) {
+    const bool known = rrhk_session_on && s.pointers_on && port >= 0 && (unsigned)port < s.pointer_count;
+    *pointer = known ? s.pointers[port] : (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
+    return known;
+}
+
+/* The gun of the frame about to run (session ABI 10): the pointer of the port whose player aims, or of the shared controls'
+ * one port; given to the machine before every frame, silent ones included, and kept for the reticle. Never this PC's mouse. */
+static void aim(const RrhkMachine *m) {
+    if (!m->pointer || !m->pointer_input) return;
+    const int port = m->pointer_port >= 0 && (unsigned)m->pointer_port < s.pointer_count ? m->pointer_port : 0;
+    RrhkPointer gun;
+    rrhk_session_pointer(port, &gun);
+    rrhk.mouse = gun;
+    m->pointer_input(gun);
 }
 
 /* A port's sticks as the machine reads them (-32766..32766: 258 per step of the int8 the session carries). */
@@ -678,14 +710,27 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
             memset(s.axes_sent, 0, sizeof s.axes_sent);
             if (m->analog_sticks && !neutral) local_axes(m, input_frame, s.axes_sent);
             if (typing) memcpy(s.keys_sent, typed, sizeof s.keys_sent); else memset(s.keys_sent, 0, sizeof s.keys_sent);
+            /* This PC's gun (its mouse on the picture) or computer mouse (its movement); at rest while neutral. */
+            RrhkPointer mine = {.x = -1, .y = -1, .offscreen = true};
+            if (m->pointer && run->win && run->ren) {
+                const RrhkPointer read = rrhk_pointer_read(run->win, run->ren, s.word_sent);
+                if (!neutral) mine = read;
+            } else if (m->session_mouse) {
+                RrhkPointer moved = {0};
+                if (m->session_mouse(&moved) && !neutral) { mine = moved; mine.offscreen = false; }
+            }
+            rrhk_pointer_pack(mine, s.pointer_sent);
         }
-        uint8_t local[8 + RRHK_AXES + RRHK_KEY_BYTES];
+        uint8_t local[8 + RRHK_AXES + RRHK_KEY_BYTES + RRHK_POINTER_BYTES];
         size_t local_length = 8;
         put32(local, s.live);
         put16(local + 4, s.word_sent);
         put16(local + 6, system);
         if (m->analog_sticks) { memcpy(local + local_length, s.axes_sent, RRHK_AXES); local_length += RRHK_AXES; }
         if (m->session_keys) { memcpy(local + local_length, s.keys_sent, RRHK_KEY_BYTES); local_length += RRHK_KEY_BYTES; }
+        if (m->pointer || m->session_mouse) {
+            memcpy(local + local_length, s.pointer_sent, RRHK_POINTER_BYTES); local_length += RRHK_POINTER_BYTES;
+        }
         if (!send_message(RRHK_MSG_LOCAL, local, local_length)) return lost(run, "the pipe is closed");
         s.local_sent = true; s.system_sent = system;
     }
@@ -719,7 +764,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
              * EXIT, no save written back: the msx specialist's finding). */
             s.restarting = false;
             if (payload[4] & ~(RRHK_RUN_SILENT | RRHK_RUN_RESET | RRHK_RUN_STATE_SAVE | RRHK_RUN_STATE_LOAD | RRHK_RUN_AXES |
-                               RRHK_RUN_KEYS))
+                               RRHK_RUN_KEYS | RRHK_RUN_POINTER))
                 return lost(run, "a RUN with unknown flags");
             if (payload[4] & RRHK_RUN_SILENT) {
                 /* Re-simulation after a LOAD: frames in order, up to the one before the live frame. */
@@ -735,6 +780,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                     refuse(RRHK_REFUSED_SNAPSHOT, "state");
                     return lost(run, "the match's state could not be saved or loaded");
                 }
+                aim(m);                                             /* this frame's gun, after the state it starts from */
                 if (m->driven) {
                     /* A driven machine: its guest runs the frame when rrhk_frame_done returns, and calls it again at the
                      * frame's end, where rrhk_session_silent_done ends it (no picture, no pacing, its sound dropped:
@@ -765,6 +811,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                 return lost(run, "the match's state could not be saved or loaded");
             }
             if (payload[4] & RRHK_RUN_STATE_LOAD) rrhk_audio_pause_output(run);
+            aim(m);
             s.last_run = frame;
             return 1;
         }

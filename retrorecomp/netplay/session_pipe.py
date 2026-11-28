@@ -10,14 +10,16 @@ from dataclasses import dataclass
 import struct
 import unicodedata
 
-ABI = 9                      # 2: restart for everyone (SYS_RESTART in LOCAL, RUN_RESET in RUN); 3: the chat and the turn notices;
+ABI = 10                     # 2: restart for everyone (SYS_RESTART in LOCAL, RUN_RESET in RUN); 3: the chat and the turn notices;
                              # 4: the host's quick save and load for everyone (SYS_STATE_*, RUN_STATE_*); 5: a driven machine with
                              # snapshots takes silent RUNs (rollback for every machine); 6: HELLO carries the game's run-changing
                              # options (the host's go to every seat); 7: the sticks travel (LOCAL and RUN carry AXES int8 values);
                              # 8: the host's save travels (HELLO says its size, SAVE_OUT gives it, SAVE_IN hands it to a guest);
                              # 9: the host changes an option in a match (RELAUNCH, STOP_RELAUNCH) and types on a computer (LOCAL
                              # and RUN carry its keys: CAP_KEYBOARD, SYS_KEYBOARD, RUN_KEYS); the shared controls from the game
-                             # (SYS_PASS, SYS_SHARE_*: pass them, give them, switch the mode) and who holds them (TURNS)
+                             # (SYS_PASS, SYS_SHARE_*: pass them, give them, switch the mode) and who holds them (TURNS);
+                             # 10: the light guns and the mice travel (HELLO's pointer port, LOCAL's and RUN's pointers:
+                             # CAP_POINTER, RUN_POINTER)
 MAX_PAYLOAD = 4096
 MAX_RING = 64
 MAX_OPTIONS = 1024           # RRHK_SESSION_MAX_OPTIONS: the run-changing options a HELLO may carry
@@ -39,6 +41,15 @@ SAVE_CHUNK = 4000            # the data of one SAVE_OUT / SAVE_IN
 CAP_SNAPSHOT, CAP_DIGEST, CAP_POINTER, CAP_AXES, CAP_KEYBOARD, CAP_DRIVEN, CAP_LINK = 1, 2, 4, 8, 16, 32, 64
 SETUP_GUEST, SETUP_LINK = 1, 2
 RUN_SILENT, RUN_RESET, RUN_STATE_SAVE, RUN_STATE_LOAD, RUN_AXES, RUN_KEYS = 1, 2, 4, 8, 16, 32
+RUN_POINTER = 64             # the RUN carries every port's pointer after the keys (session ABI 10)
+# A pointer (session ABI 10): i16 x, i16 y, u8 bits. A gun's x and y are its picture position (-1 off the picture), a computer's
+# mouse the movement of the frame. A peer's values are clamped to +-POINTER_LIMIT and its unknown bits dropped, here as in the kit.
+POINTER_BYTES = 5
+POINTER_LIMIT = 1023
+PTR_FIRE, PTR_AUX, PTR_SECONDARY, PTR_START, PTR_PAUSE, PTR_TURBO, PTR_OFFSCREEN = 1, 2, 4, 8, 16, 32, 64
+PTR_BITS = 127
+NO_POINTER = (-1, -1, PTR_OFFSCREEN)        # off the picture, no button: a seat that does not aim
+NO_POINTER_PORT = 0xff       # HELLO: the game has no pointer
 KEY_BYTES = 16               # RRHK_KEY_BYTES: the keys the host types on a computer, one bit per key (session ABI 9)
 NO_KEYS = bytes(KEY_BYTES)
 AXES = 4                     # RRHK_AXES: LX, LY, RX, RY per player, int8 (-127..127) in LOCAL and RUN
@@ -77,7 +88,10 @@ HEADER_NAMES = {
     'RRHK_CAP_AXES': CAP_AXES, 'RRHK_CAP_KEYBOARD': CAP_KEYBOARD, 'RRHK_CAP_DRIVEN': CAP_DRIVEN,
     'RRHK_SETUP_GUEST': SETUP_GUEST, 'RRHK_RUN_SILENT': RUN_SILENT, 'RRHK_RUN_RESET': RUN_RESET,
     'RRHK_RUN_STATE_SAVE': RUN_STATE_SAVE, 'RRHK_RUN_STATE_LOAD': RUN_STATE_LOAD, 'RRHK_RUN_AXES': RUN_AXES,
-    'RRHK_RUN_KEYS': RUN_KEYS, 'RRHK_SYS_KEYBOARD': SYS_KEYBOARD,
+    'RRHK_RUN_KEYS': RUN_KEYS, 'RRHK_SYS_KEYBOARD': SYS_KEYBOARD, 'RRHK_RUN_POINTER': RUN_POINTER,
+    'RRHK_POINTER_BYTES': POINTER_BYTES, 'RRHK_POINTER_LIMIT': POINTER_LIMIT, 'RRHK_PTR_FIRE': PTR_FIRE,
+    'RRHK_PTR_AUX': PTR_AUX, 'RRHK_PTR_SECONDARY': PTR_SECONDARY, 'RRHK_PTR_START': PTR_START, 'RRHK_PTR_PAUSE': PTR_PAUSE,
+    'RRHK_PTR_TURBO': PTR_TURBO, 'RRHK_PTR_OFFSCREEN': PTR_OFFSCREEN, 'RRHK_PTR_BITS': PTR_BITS,
     'RRHK_SYS_PAUSE': SYS_PAUSE, 'RRHK_SYS_RESTART': SYS_RESTART,
     'RRHK_SYS_STATE_SAVE': SYS_STATE_SAVE, 'RRHK_SYS_STATE_LOAD': SYS_STATE_LOAD,
     'RRHK_REFUSED_OPTION': REFUSED_OPTION, 'RRHK_REFUSED_SNAPSHOT': REFUSED_SNAPSHOT,
@@ -112,6 +126,7 @@ class Hello:
     name: str
     options: str = ''           # this PC's run-changing options, "key=value" lines (the host's go to every seat)
     save_size: int = 0          # the size of the game's save image it gives next (SAVE_OUT), 0: none (session ABI 8)
+    pointer_port: int = NO_POINTER_PORT     # the port whose player aims the gun (a computer's mouse: 0), session ABI 10
 
     @property
     def frame_seconds(self) -> float:
@@ -159,23 +174,31 @@ def parse_hello(payload: bytes) -> Hello:
     if len(payload) < 13 + length:
         raise Broken('a HELLO of the wrong length')
     name, rest = printable(payload[13:13 + length]), payload[13 + length:]
-    options, save_size = '', 0
-    if rest:                     # session ABI 6: u16 length, the options; ABI 8: then u32 the save's size (absent: none)
-        if len(rest) < 2:
+    options, save_size, pointer_port = '', 0, NO_POINTER_PORT
+    if rest:                     # session ABI 6: u16 length, the options; ABI 8: then u32 the save's size (absent: none);
+        if len(rest) < 2:        # ABI 10: then u8 the pointer's port
             raise Broken('a HELLO of the wrong length')
         length = struct.unpack_from('<H', rest)[0]
         tail = rest[2 + length:]
-        if length > MAX_OPTIONS or len(rest) < 2 + length or len(tail) not in (0, 4):
+        if length > MAX_OPTIONS or len(rest) < 2 + length or len(tail) not in (0, 4, 5):
             raise Broken('a HELLO of the wrong length')
         raw = rest[2:2 + length]
         if tail:
-            save_size = struct.unpack('<I', tail)[0]
+            save_size = struct.unpack_from('<I', tail)[0]
             if save_size > MAX_SAVE:
                 raise Broken('a save larger than a session carries')
+        if len(tail) == 5:
+            pointer_port = tail[4]
+            if pointer_port >= MAX_PLAYERS and pointer_port != NO_POINTER_PORT:
+                raise Broken('a HELLO whose pointer is on no port')
         if any(not (32 <= byte < 127 or byte == 10) for byte in raw):
             raise Broken('HELLO options that are not plain text')
         options = raw.decode('ascii')
-    return Hello(abi, players, caps, bound, rate, name, options, save_size)
+        if len(tail) == 5 and bool(caps & CAP_POINTER) != (pointer_port != NO_POINTER_PORT):
+            raise Broken('a HELLO whose pointer and pointer port disagree')
+    if caps & CAP_POINTER and pointer_port == NO_POINTER_PORT:
+        pointer_port = 0         # a shorter HELLO (a test's): the first port aims
+    return Hello(abi, players, caps, bound, rate, name, options, save_size, pointer_port)
 
 
 def parse_save_out(payload: bytes) -> tuple[int, bytes]:
@@ -203,8 +226,6 @@ def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = Fal
         raise Refused(f'the game speaks session ABI {hello.abi}, this Retro-Recomp speaks {ABI}')
     if not hello.caps & CAP_DIGEST:
         raise Refused('the game gives no digest: two copies could not be compared')
-    if hello.caps & CAP_POINTER:         # a computer's keyboard travels since session ABI 9 (the host's keys)
-        raise Refused('the game reads a pointer or light gun, which the pad words do not carry yet')
     if link:                     # the link cable: one console per seat, the game says it runs linked consoles
         if not hello.caps & CAP_LINK:
             raise Refused('this export cannot play over the link cable (convert it again)')
@@ -219,19 +240,47 @@ def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = Fal
         raise Refused('the game gives no frame rate')
 
 
-def parse_local(payload: bytes) -> tuple[int, int, int, tuple | None, bytes | None]:
-    """(frame about to run, word, system bits, sticks, keys): the sticks are this PC's AXES int8 values for a game with sticks
-    (CAP_AXES), None otherwise; the keys its KEY_BYTES for a computer (CAP_KEYBOARD, session ABI 9), None otherwise."""
+def clean_pointer(pointer) -> tuple:
+    """A pointer as the kit cleans one (rrhk_pointer_unpack): x and y within +-POINTER_LIMIT, the known bits only."""
+    x, y, bits = pointer
+    return (max(-POINTER_LIMIT, min(POINTER_LIMIT, int(x))), max(-POINTER_LIMIT, min(POINTER_LIMIT, int(y))),
+            int(bits) & PTR_BITS)
+
+
+def pack_pointer(pointer) -> bytes:
+    return struct.pack('<hhB', *clean_pointer(pointer))
+
+
+def unpack_pointer(data: bytes, offset: int = 0) -> tuple:
+    return clean_pointer(struct.unpack_from('<hhB', data, offset))
+
+
+def parse_local(payload: bytes, caps: int | None = None) -> tuple:
+    """(frame about to run, word, system bits, sticks, keys, pointer): the sticks are this PC's AXES int8 values for a game with
+    sticks (CAP_AXES), None otherwise; the keys its KEY_BYTES for a computer (CAP_KEYBOARD, session ABI 9), None otherwise; the
+    pointer its (x, y, bits) for a game with a gun or a mouse (CAP_POINTER, session ABI 10), None otherwise. Given the HELLO's
+    `caps`, the LOCAL must have exactly their parts; without them its length says (no two shapes have the same length)."""
     size = len(payload)
-    if size not in (8, 8 + AXES, 8 + KEY_BYTES, 8 + AXES + KEY_BYTES):
+    shapes = {8 + (AXES if a else 0) + (KEY_BYTES if k else 0) + (POINTER_BYTES if p else 0): (a, k, p)
+              for a in (False, True) for k in (False, True) for p in (False, True)}
+    if size not in shapes:
         raise Broken('a LOCAL of the wrong length')
+    sticks, typed, aimed = shapes[size]
+    if caps is not None and (sticks, typed, aimed) != (bool(caps & CAP_AXES), bool(caps & CAP_KEYBOARD),
+                                                       bool(caps & CAP_POINTER)):
+        raise Broken('a LOCAL whose parts are not the game\'s')
     frame_number, word, system = struct.unpack_from('<IHH', payload)
-    axes = keys = None
-    if size in (8 + AXES, 8 + AXES + KEY_BYTES):
-        axes = tuple(max(-127, value) for value in struct.unpack_from(f'<{AXES}b', payload, 8))
-    if size >= 8 + KEY_BYTES:
-        keys = bytes(payload[size - KEY_BYTES:])
-    return frame_number, word, system, axes, keys
+    axes = keys = pointer = None
+    offset = 8
+    if sticks:
+        axes = tuple(max(-127, value) for value in struct.unpack_from(f'<{AXES}b', payload, offset))
+        offset += AXES
+    if typed:
+        keys = bytes(payload[offset:offset + KEY_BYTES])
+        offset += KEY_BYTES
+    if aimed:
+        pointer = unpack_pointer(payload, offset)
+    return frame_number, word, system, axes, keys, pointer
 
 
 def parse_relaunch(payload: bytes) -> str:
@@ -299,7 +348,7 @@ def setup(seat: int, ports: int, ring_depth: int = 0, guest: bool = False, optio
 
 
 def run(frame_number: int, words, silent: bool = False, reset: bool = False, action: int = 0, axes=None,
-        keys: bytes | None = None) -> bytes:
+        keys: bytes | None = None, pointers=None) -> bytes:
     """`reset`: the machine restarts before this frame runs (the host's restart, on every seat at this frame). `action`: one of
     `RUN_ACTIONS`, done before the frame runs (the host's restart, or its save or load of the match's state)."""
     if action not in RUN_ACTIONS or (reset and action not in (0, RUN_RESET)):
@@ -315,6 +364,10 @@ def run(frame_number: int, words, silent: bool = False, reset: bool = False, act
         if len(keys) != KEY_BYTES:
             raise ValueError('the keys are KEY_BYTES bytes')
         payload = payload[:4] + bytes([payload[4] | RUN_KEYS]) + payload[5:] + bytes(keys)
+    if pointers is not None:     # `pointers`: one (x, y, bits) per port, after the keys (session ABI 10)
+        if len(pointers) != len(words) or any(len(port) != 3 for port in pointers):
+            raise ValueError('one pointer per port')
+        payload = payload[:4] + bytes([payload[4] | RUN_POINTER]) + payload[5:] + b''.join(map(pack_pointer, pointers))
     return frame(MSG_RUN, payload)
 
 

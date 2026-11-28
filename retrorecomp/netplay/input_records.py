@@ -15,7 +15,8 @@ Every packet, little-endian, at most MAX_PACKET bytes:
              digest_frame u32, digest u64      the sender's latest digest (digest_frame NONE: none yet)
              sections u8 (<= 4), each: seat u8, first_frame u32, count u8 (<= 32), count x (word u16, system u16), and
              with the header's FLAG_AXES each record also carries 4 x i8 sticks (LX, LY, RX, RY) after its system bits,
-             with FLAG_KEYS 16 bytes of keys after them (a computer: only the host's are ever typed, PROTO 3)
+             with FLAG_KEYS 16 bytes of keys after them (a computer: only the host's are ever typed, PROTO 3), with
+             FLAG_POINTER the seat's pointer last (i16 x, i16 y, u8 bits: a light gun or a computer's mouse, PROTO 4)
     PING     time u32           the sender's clock, microseconds, wrapped
     PONG     time u32           the PING's value, sent back
     MEASURE  one_way_ms u16, jitter_ms u16     a guest's worst link, for the host's choice of the delay
@@ -35,7 +36,7 @@ import math
 import struct
 
 MAGIC = b'RRNG'
-PROTO = 3                    # 3: FLAG_KEYS and BYE_RELAUNCH (session ABI 9)
+PROTO = 4                    # 3: FLAG_KEYS and BYE_RELAUNCH (session ABI 9); 4: FLAG_POINTER (session ABI 10)
 MAX_PACKET = 508             # no IP fragmentation later, on IPv4 or IPv6
 # What a driver's packet may weigh so that the sealed datagram carrying it stays within MAX_PACKET: the datagram adds its head
 # (20) and its tag (16) and drops the packet's own head (8) (`datagram.MAX_BODY`).
@@ -50,8 +51,13 @@ NO_SEAT = 0xff
 INPUT, PING, PONG, MEASURE, BYE, BOOT = 1, 2, 3, 4, 5, 6
 FLAG_AXES = 1                # an INPUT whose records carry the sticks (a game with sticks: session ABI 7)
 FLAG_KEYS = 2                # an INPUT whose records carry the keys typed (a computer: session ABI 9)
+FLAG_POINTER = 4             # an INPUT whose records carry the seat's pointer (a light gun or a mouse: session ABI 10)
+FLAGS = FLAG_AXES | FLAG_KEYS | FLAG_POINTER
 AXES = 4
 KEY_BYTES = 16
+POINTER_BYTES = 5            # i16 x, i16 y, u8 bits (session_pipe.POINTER_BYTES)
+POINTER_LIMIT, POINTER_BITS = 1023, 127
+NO_POINTER = (-1, -1, 64)    # session_pipe.NO_POINTER: off the picture, no button
 BYE_HOST_CLOSED, BYE_DESYNC, BYE_ENDED, BYE_LEFT, BYE_SEAT_GONE, BYE_BOOT, BYE_RELAUNCH = 1, 2, 3, 4, 5, 6, 7
 
 _HEAD = struct.Struct('<4sBBBB')
@@ -65,7 +71,7 @@ class Section:
     seat: int
     first_frame: int
     records: tuple          # of (word, system), (word, system, sticks) with FLAG_AXES, (word, system, sticks or None, keys)
-                            # with FLAG_KEYS
+                            # with FLAG_KEYS, (word, system, sticks or None, keys or None, pointer) with FLAG_POINTER
 
 
 @dataclass(frozen=True)
@@ -92,12 +98,23 @@ def _head(kind: int, seat: int, flags: int = 0) -> bytes:
     return _HEAD.pack(MAGIC, PROTO, kind, seat, flags)
 
 
-def records_that_fit(sections: int, sticks: bool, keys: bool = False) -> int:
+def record_size(sticks: bool, keys: bool = False, pointer: bool = False) -> int:
+    return 4 + (AXES if sticks else 0) + (KEY_BYTES if keys else 0) + (POINTER_BYTES if pointer else 0)
+
+
+def records_that_fit(sections: int, sticks: bool, keys: bool = False, pointer: bool = False) -> int:
     """How many records each of `sections` sections may carry so that the packet stays within MAX_PACKET."""
     if sections <= 0:
         return MAX_RECORDS
     room = MAX_SENT - _HEAD.size - _INPUT.size - sections * _SECTION.size
-    return max(1, min(MAX_RECORDS, room // (sections * (4 + (AXES if sticks else 0) + (KEY_BYTES if keys else 0)))))
+    return max(1, min(MAX_RECORDS, room // (sections * record_size(sticks, keys, pointer))))
+
+
+def clean_pointer(pointer) -> tuple:
+    """A pointer as every end cleans one: x and y within +-POINTER_LIMIT, the known bits only."""
+    x, y, bits = pointer
+    return (max(-POINTER_LIMIT, min(POINTER_LIMIT, int(x))), max(-POINTER_LIMIT, min(POINTER_LIMIT, int(y))),
+            int(bits) & POINTER_BITS)
 
 
 def encode_input(seat: int, sender_frame: int, acks, sections, *, delay: int = 0, hold_ms: int = 0,
@@ -107,8 +124,9 @@ def encode_input(seat: int, sender_frame: int, acks, sections, *, delay: int = 0
     (every record then has them). Too many records is the caller's error (`records_that_fit`)."""
     held = (list(acks) + [NONE] * MAX_SEATS)[:MAX_SEATS]
     sticks = any(len(record) > 2 and record[2] is not None for _owner, _first, records in sections for record in records)
-    keys = any(len(record) > 3 for _owner, _first, records in sections for record in records)
-    parts = [_head(INPUT, seat, (FLAG_AXES if sticks else 0) | (FLAG_KEYS if keys else 0)),
+    keys = any(len(record) > 3 and record[3] is not None for _owner, _first, records in sections for record in records)
+    aimed = any(len(record) > 4 for _owner, _first, records in sections for record in records)
+    parts = [_head(INPUT, seat, (FLAG_AXES if sticks else 0) | (FLAG_KEYS if keys else 0) | (FLAG_POINTER if aimed else 0)),
              _INPUT.pack(sender_frame, *held, delay, min(hold_ms, MAX_HOLD_MS), resume_frame, digest_frame, digest,
                          len(sections))]
     for owner, first, records in sections:
@@ -125,6 +143,9 @@ def encode_input(seat: int, sender_frame: int, acks, sections, *, delay: int = 0
                 if len(typed) != KEY_BYTES:
                     raise ValueError('the keys of a record are KEY_BYTES bytes')
                 parts.append(typed)
+            if aimed:
+                pointer = record[4] if len(record) > 4 and record[4] is not None else NO_POINTER
+                parts.append(struct.pack('<hhB', *clean_pointer(pointer)))
     data = b''.join(parts)
     if len(data) > MAX_PACKET or len(sections) > MAX_SECTIONS:
         raise ValueError('an input packet above the limits')
@@ -156,9 +177,9 @@ def decode(data: bytes, seats: int = MAX_SEATS) -> Packet | None:
     if not _HEAD.size <= len(data) <= MAX_PACKET:
         return None
     magic, proto, kind, seat, flags = _HEAD.unpack_from(data)
-    if magic != MAGIC or proto != PROTO or seat >= seats or flags & ~(FLAG_AXES | FLAG_KEYS) or (flags and kind != INPUT):
+    if magic != MAGIC or proto != PROTO or seat >= seats or flags & ~FLAGS or (flags and kind != INPUT):
         return None                     # an unknown flag: a later meaning cannot be pre-sent
-    size = 4 + (AXES if flags & FLAG_AXES else 0) + (KEY_BYTES if flags & FLAG_KEYS else 0)
+    size = record_size(bool(flags & FLAG_AXES), bool(flags & FLAG_KEYS), bool(flags & FLAG_POINTER))
     body = data[_HEAD.size:]
     if kind in (PING, PONG):
         return Packet(kind, seat, time=struct.unpack('<I', body)[0]) if len(body) == 4 else None
@@ -196,8 +217,13 @@ def decode(data: bytes, seats: int = MAX_SEATS) -> Packet | None:
             word, system = struct.unpack_from('<HH', body, offset)
             axes = tuple(max(-127, value) for value in struct.unpack_from(f'<{AXES}b', body, offset + 4)) \
                 if flags & FLAG_AXES else None
-            if flags & FLAG_KEYS:
-                items.append((word, system, axes, bytes(body[offset + size - KEY_BYTES:offset + size])))
+            keys_at = offset + 4 + (AXES if flags & FLAG_AXES else 0)
+            typed = bytes(body[keys_at:keys_at + KEY_BYTES]) if flags & FLAG_KEYS else None
+            if flags & FLAG_POINTER:
+                pointer = clean_pointer(struct.unpack_from('<hhB', body, offset + size - POINTER_BYTES))
+                items.append((word, system, axes, typed, pointer))
+            elif flags & FLAG_KEYS:
+                items.append((word, system, axes, typed))
             elif axes is not None:
                 items.append((word, system, axes))
             else:
