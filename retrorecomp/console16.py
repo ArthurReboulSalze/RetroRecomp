@@ -10,14 +10,13 @@ import threading
 import time
 
 from .paths import ROOT, ASSETS
-from .platforms import (build_executable, cmake_target_args, build_jobs, sdl_install, sdl_library, available_cpus,
-                        game_cpu_share)
+from .platforms import build_executable, cmake_target_args, build_jobs, sdl_install, sdl_library
 from .toolchain import active as active_toolchain, describe as toolchain_description
 from .conversion_common import (check_exit, check_run_budget, convert_single, pinned_checkout, probe_environment,
                                 resolve_scan_level, spawn)
 from .core import SDL_REV, ConversionError, run, serialized_setup, toolchain
 from .cartridge16 import read_megadrive_rom, read_snes_rom
-from . import __version__, timings
+from . import __version__, core_budget, timings
 from .library import atomic_json, file_sha256
 from .report_schema import write_report
 from .console16_state import MD_PORTABLE_STATE_ABI
@@ -643,20 +642,14 @@ def _md_menu_confirm_script(directory: Path, frames: int) -> Path:
 # Runs of one pass that do not depend on each other (each route's own process, no battery file in a headless run) go side
 # by side, this many at once; routes that continue from a saved state of the previous one run in order.
 PROBE_WORKERS = 2
-# The most game processes the conversions of one batch run at once: what a batch ran before the runs went side by side
-# (one per conversion, up to the eight conversions a batch allows).
-PROBE_LIMIT = 8
+# The peak committed memory of one probe (a SNES or Mega Drive game process: 227 to 233 MB measured on 28 November 2026).
+PROBE_MB = 256
 
 
 def probe_workers(chained: bool) -> int:
-    """PROBE_WORKERS when they come out of this conversion's share of the batch (platforms.compilation_budget): its CPU share
-    has room for them and the conversions the batch runs at once, times the workers, stay within PROBE_LIMIT; else 1. So a
-    batch never has more game processes at once than PROBE_LIMIT, or than before, and each probe keeps its own timeout."""
-    if chained:
-        return 1
-    share = game_cpu_share()
-    conversions = max(1, available_cpus() // share)
-    return PROBE_WORKERS if share >= PROBE_WORKERS and conversions * PROBE_WORKERS <= PROBE_LIMIT else 1
+    """How many runs of one pass go side by side: PROBE_WORKERS within this conversion's share of the PC and the free
+    memory (core_budget), 1 for chained routes."""
+    return 1 if chained else core_budget.workers(PROBE_WORKERS, per_worker_mb=PROBE_MB)
 
 
 class _Cancelled(Exception):

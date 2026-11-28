@@ -421,8 +421,8 @@ class Console16Tests(unittest.TestCase):
         with patch('retrorecomp.console16.prepare16', side_effect=prepare), \
                 patch('retrorecomp.console16.probe16', side_effect=probe), \
                 patch('retrorecomp.console16.PROBE_WORKERS', workers), \
-                patch('retrorecomp.console16.available_cpus', return_value=8), \
-                patch('retrorecomp.console16.game_cpu_share', return_value=8), \
+                patch('retrorecomp.platforms.available_cpus', return_value=8), \
+                patch('retrorecomp.core_budget.free_memory_mb', return_value=None), \
                 patch('retrorecomp.delivery_evidence.pack_candidate', side_effect=pack), \
                 patch('retrorecomp.megadrive.learn_entries', side_effect=learn), \
                 patch('retrorecomp.megadrive_z80.learn_variants', return_value=0):
@@ -607,15 +607,18 @@ class Console16Tests(unittest.TestCase):
         self.assertIn('in_reference = rr_md_z80_force_reference();\n    if (!in_reference) {', z80)
         self.assertEqual(z80.count('rr_md_z80_bodies('), 1)
 
-    def test_two_probes_at_once_come_out_of_the_share_of_the_batch(self):
-        for cpus, expected in ((24, ((1, 2), (3, 2), (4, 2), (5, 1), (8, 1))), (4, ((1, 2), (2, 2), (3, 1), (4, 1)))):
+    def test_two_probes_at_once_come_out_of_the_share_of_the_batch_and_the_free_memory(self):
+        for cpus, expected in ((24, ((1, 2), (8, 2))), (4, ((1, 2), (2, 2), (3, 1), (8, 1)))):
             with patch('retrorecomp.platforms.available_cpus', return_value=cpus), \
-                    patch('retrorecomp.console16.available_cpus', return_value=cpus):
-                self.assertEqual(probe_workers(False), 2)       # converted alone, without a batch
+                    patch('retrorecomp.core_budget.free_memory_mb', return_value=None):
+                self.assertEqual(probe_workers(False), 2)       # converted alone
                 self.assertEqual(probe_workers(True), 1)        # chained routes run in order
                 for jobs, workers in expected:
                     with compilation_budget(jobs):
                         self.assertEqual(probe_workers(False), workers, (cpus, jobs))
+        with patch('retrorecomp.platforms.available_cpus', return_value=24), \
+                patch('retrorecomp.core_budget.free_memory_mb', return_value=400):
+            self.assertEqual(probe_workers(False), 1)           # 400 MB free: one 256 MB probe
 
     def test_a_failure_or_a_stop_in_one_of_two_routes_leaves_the_queued_ones_unstarted(self):
         for error in (ConversionError('route b failed'), StopRequested('stopped')):

@@ -47,6 +47,11 @@ def leave() -> None:
         _RUNNING = max(0, _RUNNING - 1)
 
 
+def counted() -> bool:
+    """Whether a conversion is counted now (a batch or the queue is converting)."""
+    return _RUNNING > 0
+
+
 def running() -> int:
     """The conversions running now, at least 1."""
     return max(1, _RUNNING)
