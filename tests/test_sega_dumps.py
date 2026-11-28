@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 
 from retrorecomp import core, sega_dumps
-from retrorecomp.systems import ConsoleMismatchError, profile_for_path
+from retrorecomp.systems import ConsoleMismatchError, UnsupportedConsoleError, discover_roms, profile_for_path
 
 
 def authored(region: int) -> bytes:
@@ -52,6 +52,27 @@ class SegaDumpTests(unittest.TestCase):
         with self.reviewed('sms'):
             self.assertEqual(profile_for_path(archive).id, 'sms')
             self.assertEqual(core._read_rom(archive, 'sms').system_id, 'sms')
+
+    def test_a_sega_card_dump_is_read_by_its_header(self):
+        for region, console in ((4, 'sms'), (7, 'gg')):
+            with self.subTest(region=region):
+                card = self.root / f'card{region}.sc'
+                card.write_bytes(authored(region))
+                self.assertEqual(profile_for_path(card).id, console)
+        # Without a header the name says nothing (an SC-3000 program has it too): only the player's choice settles it.
+        headerless = self.root / 'cardNone.sc'
+        headerless.write_bytes(bytes(32768))
+        with self.assertRaises(UnsupportedConsoleError):
+            profile_for_path(headerless)
+        self.assertEqual(profile_for_path(headerless, 'sms').id, 'sms')
+        self.assertEqual(core._read_rom(headerless, 'sms').region, None)
+        with self.assertRaises(core.ConversionError):
+            core._read_rom(self.root / 'card4.sc', 'gg')
+        archive = self.root / 'card.zip'
+        with zipfile.ZipFile(archive, 'w') as out:
+            out.writestr('card.sc', authored(4))
+        self.assertEqual((profile_for_path(archive).id, core._read_rom(archive, 'sms').system_id), ('sms', 'sms'))
+        self.assertIn(headerless, discover_roms(self.root))
 
     def test_every_entry_names_one_of_the_two_consoles(self):
         for sha256, entry in sega_dumps.CONSOLE.items():

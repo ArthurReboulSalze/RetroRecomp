@@ -263,16 +263,18 @@ class Rom:
 def _read_rom(path: Path, system_id: str) -> Rom:
     path = path.resolve()
     suffix = ".gg" if system_id == "gg" else ".sms"
-    if path.suffix.lower() not in ('.sms', '.gg', '.zip', '.bin', '.rom'):
+    if path.suffix.lower() not in ('.sms', '.sc', '.gg', '.zip', '.bin', '.rom'):
         raise ConversionError(f"Choisis une ROM au format {suffix}.")
     if path.suffix.lower() == '.zip':
         archived_suffix, data = archive_rom(path)
-        if archived_suffix not in ('.sms', '.gg', '.bin', '.rom'):
+        if archived_suffix not in ('.sms', '.sc', '.gg', '.bin', '.rom'):
             raise ConversionError(f"Ce ZIP ne contient pas de ROM {suffix}.")
         source_suffix = archived_suffix
     else:
         data = path.read_bytes()
         source_suffix = path.suffix.lower()
+    if source_suffix == '.sc':
+        source_suffix = '.sms'                      # a Sega Card dump: a Master System name
     copier = len(data) % 16384 == 512
     if copier:
         data = data[512:]

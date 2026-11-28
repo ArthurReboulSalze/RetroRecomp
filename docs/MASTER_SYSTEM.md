@@ -260,6 +260,19 @@ shares the engine, the runtime and the adapter, so the evidence below is for bot
 | G15 Honesty | `hardware_accuracy`, `full_game` and `physical_latency_measured` are false in the report; the audit of 5 November 2026 of the two pages, [COMPATIBILITY.md](COMPATIBILITY.md), the README and the strings of the report and of the games found no claim of exactness, zero latency or hardware fidelity, and corrected three sentences | a search of the words of exactness, accuracy and completeness with the matches read, not a reading of every page |
 | G16 Shared knowledge | hints are numbers about a ROM, rechecked on the exact ROM, and the conversion retries without them on failure | a hint qualifies a path only after another player's conversion reaches it |
 
+## Sega Card dumps (`.sc`)
+
+Some sets name the dumps of Sega Cards (the Master System's card slot) `.sc`. They are read by their header, as a `.bin` file:
+a `TMR SEGA` header says the console; one without a header is converted only when the Master System is chosen (the name is also
+that of SC-3000 programs, the home computer, which is not a machine of the converter). Six were tried on 28 November 2026
+(Windows, headless, 0 instructions interpreted on the two routes of each):
+
+| Dump | Seen on the play route |
+|---|---|
+| Ghost House, Kung Fu Kid, Teddy Boy | play |
+| Great Baseball (Japan), Spy vs. Spy | the game's menu (the route does not leave it) |
+| F-16 Fighting Falcon (USA), no header: Master System chosen | **a garbled picture**: the game draws in a legacy TMS9918 mode (register 0 = `02`), which this profile does not draw. It converts and is not playable |
+
 ## Dumps whose header names the Game Gear
 
 The two consoles share a cartridge format; the region nibble of the `TMR SEGA` header says which one a file is for (3-4 Master
@@ -279,6 +292,8 @@ Another dump with the same defect is still taken as Game Gear.
   one converts and is compared with the reference like any other, and may not start: Micro Machines (Codemasters registers) and Shining Force II
   (cartridge RAM) show a plain screen on every route of the 1.6.9 panel. The report names a Codemasters header (`mapper: codemasters`,
   `mode: not_modelled`) and, from 1.6.9, lists in `route_warnings` the routes whose picture stopped changing in the first tenth of their frames.
+- The legacy TMS9918 display modes (register 0 bit 2 clear), which a few early games use, are not drawn: the game converts and
+  its picture is garbled (F-16 Fighting Falcon).
 - The video model works on scanlines, not VDP pixel clocks: mid-line palette changes are quantised to a line; CRAM dots,
   VRAM-access contention while drawing, SMS1 zoom quirks, other display modes and full PAL hardware fidelity are not
   validated. A region label is a default timing choice, not proof of the console a cartridge was played on.

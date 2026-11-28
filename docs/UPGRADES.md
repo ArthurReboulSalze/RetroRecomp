@@ -115,6 +115,7 @@ game stamps and quick-state keys move.
 - **Prince of Persia (Europe)** (CRC32 `BA6344FC`): its header names the Game Gear, so it was converted as one. It is now taken
   as a Master System game (`retrorecomp/sega_dumps.py`, keyed by the dump's SHA-256). An export of it made before as a Game Gear
   game is not upgraded: convert it again.
+- **Sega Card dumps** (`.sc`) are read by their header, as `.bin` files (they were an unknown console).
 
 `core.py` and the learning sources move every game stamp.
 
