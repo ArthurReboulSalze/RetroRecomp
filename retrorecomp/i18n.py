@@ -747,6 +747,7 @@ STRINGS = {
     'cover_apply_unpack_failed': ('UPX could not unpack it', 'UPX n’a pas pu le décompresser'),
     'cover_apply_pack_failed': ('UPX could not pack it again', 'UPX n’a pas pu le recompresser'),
     'cover_apply_pack_changed': ('its game data would not stay the same', 'ses données de jeu ne resteraient pas identiques'),
+    'cover_apply_overlay': ('it carries its game data after the program (a disc), which a rewrite could lose', 'il porte ses données de jeu après le programme (un disque), qu’une réécriture pourrait perdre'),
     'cover_apply_image_unusable': ('the image cannot be used', 'l’image n’est pas utilisable'),
     'cover_apply_missing': ('its executable is missing', 'son exécutable est introuvable'),
     'cover_apply_busy': ('it is converting or running', 'il est en conversion ou lancé'),

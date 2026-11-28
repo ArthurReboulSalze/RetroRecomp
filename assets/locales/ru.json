@@ -203,6 +203,7 @@
     "cover_apply_unpack_failed": "UPX не смог его распаковать",
     "cover_apply_pack_failed": "UPX не смог снова его упаковать",
     "cover_apply_pack_changed": "его игровые данные не остались бы прежними",
+    "cover_apply_overlay": "его игровые данные идут после программы (диск), и перезапись могла бы их потерять",
     "cover_apply_image_unusable": "изображение нельзя использовать",
     "cover_apply_missing": "нет его исполняемого файла",
     "cover_apply_busy": "он конвертируется или запущен",
