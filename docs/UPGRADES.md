@@ -6858,3 +6858,10 @@ pins on a synthetic input.
   `gameboy_host.py` / `gameboy_runtime.py` do.
 - `tests/test_compilation_inputs.py` checks the classification of every
   machine's shell and entry.
+
+## Sharp X68000: replays side by side within the shared CPU budget (next release after 1.10.0)
+
+The converter asks `core_budget` at each phase: for its compiler jobs, and for the replays it runs side by side (counted at 160 MiB
+each; 32 MiB for the interpreted reference and 76 MiB for the compressed game were measured on one small disk set). Each main
+native run now runs beside the exploration routes, and the compressed copy's replays get one worker per run (they were one short).
+The runs, the comparisons and their order of judgement are unchanged. No conversion-time gain is claimed: nothing was timed.
