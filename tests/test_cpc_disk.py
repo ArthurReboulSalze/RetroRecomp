@@ -153,6 +153,46 @@ class StartCommandTests(unittest.TestCase):
         command, _ = self.start((('ONE', 'BAS', 0, False), ('TWO', 'BAS', 0, False), ('THREE', '', None, False)))
         self.assertIsNone(command)
 
+    def test_a_numbered_series_starts_from_its_first_part(self):
+        # the one name without a number, the others that name cut by a character and numbered (8-character names)
+        self.assertEqual(self.start((('FIRELORD', 'BIN', 2, False), ('FIRELOR2', 'BIN', 2, False),
+                                     ('FIRELOR3', 'BIN', 2, False)))[0], 'RUN"FIRELORD')
+        self.assertEqual(self.start((('OLYMPIAD', '', 0, False), ('OLYMPID2', 'BIN', 2, False),
+                                     ('OLYMPID3', 'BIN', 0, False)))[0], 'RUN"OLYMPIAD')
+        # every name one base and a different number: the lowest
+        self.assertEqual(self.start((('SUPSTAR2', 'BAS', 0, False), ('SUPSTAR1', 'BAS', 0, False)))[0], 'RUN"SUPSTAR1')
+        # a part named otherwise, two unnumbered names, or the same number twice: still undecided
+        self.assertIsNone(self.start((('FIRELORD', 'BIN', 2, False), ('FIRELOR2', 'BIN', 2, False),
+                                      ('LOADER2', 'BIN', 2, False)))[0])
+        self.assertIsNone(self.start((('MASTERER', 'BIN', 2, False), ('SCREEN', 'BIN', 2, False)))[0])
+        self.assertIsNone(self.start((('PART1', 'BIN', 2, False), ('PART01', 'BIN', 2, False)))[0])
+        self.assertIsNone(self.start((('B1', 'BIN', 2, False), ('C1', 'BIN', 2, False), ("SKATIN'", 'BIN', 2, False)))[0])
+
+    def test_the_one_basic_program_with_another_extension(self):
+        # no file has a program's extension: the one BASIC program, named with its extension (RUN"NAME loads NAME.BAS only)
+        self.assertEqual(self.start((('GARFIELD', '1', 2, False), ('GARFIELD', 'II', 1, False),
+                                     ('GARFIELD', 'SCR', 2, False)))[0], 'RUN"GARFIELD.II')
+        self.assertIsNone(self.start((('GAME', 'A', 0, False), ('GAME', 'B', 0, False)))[0])
+
+    def test_a_reviewed_disk_takes_its_reviewed_command(self):
+        import hashlib
+        from unittest import mock
+        data = image((('ALPHA', 'BIN', 2, False), ('BETA', 'BIN', 2, False)))
+        self.assertIsNone(cpc_disk.disk_from_bytes(Path('g.dsk'), '', data).run_command)
+        reviewed = {hashlib.sha256(data).hexdigest(): ('RUN"BETA', 'authored', 'two binaries')}
+        with mock.patch.dict(cpc_disk.REVIEWED_START, reviewed):
+            disk = cpc_disk.disk_from_bytes(Path('g.dsk'), '', data)
+        self.assertEqual((disk.run_command, disk.candidates), ('RUN"BETA', ()))
+
+    def test_the_reviewed_table_is_well_formed(self):
+        from retrorecomp import cpc_keys
+        for sha256, row in cpc_disk.REVIEWED_START.items():
+            self.assertRegex(sha256, '^[0-9a-f]{64}$')
+            command, reached, why = row
+            self.assertTrue(command.startswith('RUN"') or command == '|CPM', command)
+            self.assertTrue(reached and why)
+            cpc_keys.boot_sequence(cpc_keys.start_text(command))      # every character on the CPC's keyboard
+
     def test_a_header_needs_its_checksum(self):
         record = bytearray(header(0))
         self.assertEqual(cpc_disk._header_type(bytes(record)), 'basic')

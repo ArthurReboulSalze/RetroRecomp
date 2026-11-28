@@ -47,9 +47,19 @@ frames that follow, no joystick).
 
 A CPC disk game is started from BASIC by typing a command. The converter reads the disk's AMSDOS catalogue and proposes one, in
 this order: a program named DISC (`RUN"DISC`); the one command the programs give; the one BASIC program among those the catalogue
-shows (the loader of the others); the one name every other program's name starts with; `|CPM` for a disk in the system format with
-no file. A disk whose catalogue does not decide stays undecided with its candidates: the conversion never picks one of two
-programs.
+shows (the loader of the others); the one name every other program's name starts with; the start of a numbered series of parts
+(the one name without a number when the others are that name, or that name cut by one character, followed by a number:
+`FIRELORD` with `FIRELOR2` to `FIRELOR4`, `OLYMPIAD` with `OLYMPID2`; or the lowest of one base numbered: `SUPSTAR1` before
+`SUPSTAR2`); the one BASIC program when no file has a program's extension, named with its extension (`RUN"GARFIELD.II`); `|CPM`
+for a disk in the system format with no file. A disk whose catalogue does not decide stays undecided with its candidates: the
+conversion never picks one of two programs.
+
+Some disks need a person to decide. `REVIEWED_START` in `retrorecomp/cpc_disk.py` gives their command, keyed by the image's
+SHA-256, and wins over the catalogue's rules. Each row was reviewed by the start check: every candidate typed on the reference
+runner with the pinned firmware, and the picture 3,000 frames later looked at. On 28 November 2026 the owner's library of 212
+disks had 13 undecided; the series rules and the BASIC rule decide 7 of them, and the table holds the other 6 (2112 AD, Animal
+Vegetable Mineral, Freddy Hardest, GFL Championship Football, Skatin' USA, Tai-Pan). All 212 now have a command, and the 199
+decided before kept theirs.
 
 ### The uPD765
 
