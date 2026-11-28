@@ -828,8 +828,6 @@ def plain_smoke():
         for index in range(len(application.options_console_pages)):
             application.build_console_page(index)
         root.update_idletasks()
-        application.rounded_corners_control.invoke()                 # on again: saved, shown at the next start
-        assert application.preferences()['rounded_corners'] is True and skin.plain
         application.close_options()
         application.toggle_compiled_games()
         root.update_idletasks()
@@ -840,6 +838,14 @@ def plain_smoke():
             view.close()
         root.update_idletasks()
         assert skin.pictures == 0 and not skin.images, skin.pictures
+        application.show_options()
+        application.rounded_corners_control.invoke()                 # on again: saved and applied to the open window at once
+        root.update_idletasks()
+        assert application.preferences()['rounded_corners'] is True and not skin.plain and skin.images
+        application.rounded_corners_control.invoke()                 # and off again, live
+        root.update_idletasks()
+        assert skin.plain and not skin.images
+        application.close_options()
         print('PASS: rounded corners off: the window, Options, the collection and Multiplayer, no shape picture')
     finally:
         root.destroy()

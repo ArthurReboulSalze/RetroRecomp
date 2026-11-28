@@ -91,7 +91,11 @@ class Tooltip:
         self.window.overrideredirect(True)
         self.window.transient(self.widget.winfo_toplevel())
         self.window.attributes('-topmost', True)
-        self.window.configure(bg=COLORS['gold'], padx=1, pady=1)
+        # The hint's own colour behind the label, the gold edge as the window's highlight ring: a window mapped before its label is
+        # painted (XWayland, where a child is exposed a moment after its parent) used to show a gold block with the text arriving
+        # on it; now the box is already the hint's dark colour and only the text comes in.
+        self.window.configure(bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['gold'],
+                              highlightcolor=COLORS['gold'])
         label = tk.Label(self.window, text=self.text(), bg=COLORS['field'], fg=COLORS['text'],
                          font=ttk.Style(self.widget).lookup('TLabel', 'font'),
                          padx=14, pady=10, justify='left', wraplength=420)
@@ -123,8 +127,11 @@ class Tooltip:
         if y + tall > area_bottom - 8:
             y = top - tall - 6
         y = max(area_top, y)
-        self.window.geometry(f'+{x}+{y}')         # '+-1280': a monitor on the left of the primary one
+        # Size and place given together (the window is still withdrawn, its label laid out above): one map, final geometry.
+        # '+-1280': a monitor on the left of the primary one.
+        self.window.geometry(f'{width}x{tall}+{x}+{y}')
         self.window.deiconify()
+        self.window.update_idletasks()
 
     def hide(self, event=None):
         self.pinned = False
