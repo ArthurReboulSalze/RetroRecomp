@@ -582,8 +582,8 @@ def _convert_in_budget(parallel_games, *args):
     from .knowledge import (discard_imported, imported_game, imported_observations, imported_record, imported_set_aside,
                             recipe_directory)
     item, emit = args[1], args[8]
-    # args[3] is the machine's profile: the conversion waits for room in memory (and on the graphics card) first.
-    with core_budget.admission(args[3].id, stop_requested), compilation_budget(parallel_games):
+    # The conversion waits for room in memory (and on the graphics card) first.
+    with core_budget.admission(item.system or '', stop_requested), compilation_budget(parallel_games):
         result = _convert_one(*args)
         if recipe_directory() is not None:
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
