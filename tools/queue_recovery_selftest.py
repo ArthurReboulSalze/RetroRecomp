@@ -6,6 +6,7 @@ import tkinter as tk
 from queue import Empty
 import time
 from unittest.mock import patch
+from tkinter import messagebox
 
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from retrorecomp.batch import BatchItem
@@ -16,6 +17,11 @@ keep_windows_invisible()      # this module maps real windows: transparent, Arth
 
 
 def main():
+    # Nobody answers a dialog here: one that opens fails the check at once instead of waiting forever (a modal box is a
+    # native window, the invisible-window rule cannot hide it).
+    for name in ('showinfo', 'showwarning', 'showerror', 'askyesno', 'askokcancel', 'askyesnocancel', 'askquestion',
+                 'askretrycancel'):
+        patch.object(messagebox, name, side_effect=AssertionError(f'a dialog opened: messagebox.{name}')).start()
     with tempfile.TemporaryDirectory(prefix='rr-queue-ui-') as temporary:
         root=Path(temporary).resolve();data=root/'datas'
         items=[BatchItem(root/f'Authored {i}.sms',f'Authored {i}',system='sms',sha256=str(i)*64,size=8192)
@@ -54,7 +60,10 @@ def main():
                     assert selected==[items[0]]
                     on_event('result',0,{'status':'current'})
                     return {'pending':0,'games':[]}
-                with patch_gui('convert_batch',side_effect=convert):
+                # The conversion is a stand-in: the build tools are not needed, and a checkout without them would
+                # otherwise ask to install them in a modal dialog (28 November 2026: the check hung on a scratch tree).
+                with patch_gui('convert_batch',side_effect=convert), \
+                        patch.object(Application,'ensure_build_tools',return_value=True):
                     application.start(selected=True)
                     deadline=time.monotonic()+10
                     while True:
