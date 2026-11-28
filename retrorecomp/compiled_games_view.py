@@ -408,6 +408,11 @@ class CompiledGamesView(ttk.Frame):
                          state='disabled' if self.card.pending else 'normal')
         # The box-art window (gui_covers): one row per selected game, applied to the exports.
         menu.add_command(label=self.tr('card_choose_cover'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
+        # The covers the front-end shows (found online or chosen), into these executables (cover_apply.py, never a reconversion).
+        menu.add_command(label=self.tr('front_end_apply_selection'),command=lambda:self.owner.apply_front_end_covers(
+            self.chosen(),self.ask_cover_apply))
+        if single is not None and self.owner.cover_undo_possible(single):
+            menu.add_command(label=self.tr('front_end_undo_cover'),command=lambda game=single:self.owner.undo_applied_cover(game))
         menu.add_separator()
         # Reconvert and Go further: idle, or joining a conversion that runs (the converter's line, live_queue.py).
         menu.add_command(label=self.tr('reconvert'),command=lambda:self.owner.reconvert_games(self.chosen()),
@@ -458,6 +463,13 @@ class CompiledGamesView(ttk.Frame):
         if messagebox.askyesno(APP_NAME,f"{game.title}\n\n{self.tr('custom_settings_reset_question')}",icon='warning',
                                default='no',parent=self.owner.app):
             self.owner.reset_custom_settings(game)
+
+    def ask_cover_apply(self, text, go):
+        """The question of « Apply the front-end covers to the games » (or, with nothing to change, its sentence alone)."""
+        if go is None:
+            messagebox.showinfo(APP_NAME, text, parent=self)
+        elif messagebox.askyesno(APP_NAME, text, parent=self, default=messagebox.NO):
+            go()
 
     def delete_games(self, event=None):
         """« Delete game… » (the menu, or Delete on the list): the selected games' executables and reports, after a dialog

@@ -1,0 +1,154 @@
+"""A cover applied to an export's executable without a reconversion (cover_apply.py, cover_start.py), on authored files."""
+from io import BytesIO
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+from PIL import Image
+
+from retrorecomp import cover_apply as ap
+from retrorecomp.compiled_games import Game
+
+
+def png(colour, size=(300, 420)):
+    buffer = BytesIO()
+    Image.new('RGBA', size, colour).save(buffer, format='PNG')
+    return buffer.getvalue()
+
+
+def square(colour):
+    buffer = BytesIO()
+    Image.new('RGBA', (256, 256), colour).save(buffer, format='PNG')
+    return buffer.getvalue()
+
+
+class WindowBitmapTests(unittest.TestCase):
+    def test_the_window_icon_is_overwritten_only_where_found_exactly_once_with_the_previous_bytes(self):
+        old, new = ap.window_bitmap(square((200, 0, 0, 255))), ap.window_bitmap(square((0, 0, 200, 255)))
+        self.assertEqual(len(old), ap.BMP_BYTES)
+        program = bytearray(b'\x7fELF' + b'\0' * 1000 + old + b'tail')
+        self.assertEqual(ap.replace_window_bitmap(program, old, new), 'replaced')
+        self.assertEqual(bytes(program[1004:1004 + ap.BMP_BYTES]), new)
+        self.assertTrue(program.endswith(b'tail'))
+        # Two candidates, or one that is not the previous icon: refused, nothing written.
+        for data, previous in ((bytearray(old + old), old), (bytearray(b'x' + old), new)):
+            before = bytes(data)
+            with self.assertRaises(ap.ApplyRefused) as refused:
+                ap.replace_window_bitmap(data, previous, new)
+            self.assertEqual(refused.exception.reason, 'cover_apply_icon_ambiguous')
+            self.assertEqual(bytes(data), before)
+        # No BMP of that shape (the Windows host kit draws its window icon from the icon resource): nothing to overwrite.
+        self.assertEqual(ap.replace_window_bitmap(bytearray(b'MZ' + b'\0' * 100), None, new), 'none')
+        # One there, but the previous icon unknown: never a guess.
+        with self.assertRaises(ap.ApplyRefused) as refused:
+            ap.replace_window_bitmap(bytearray(old), None, new)
+        self.assertEqual(refused.exception.reason, 'cover_apply_previous_unknown')
+
+
+class AdventurePackTests(unittest.TestCase):
+    def test_the_appended_pack_keeps_every_member_when_the_program_changes_length(self):
+        from retrorecomp.scummvm_export import PACK_MAGIC
+        program = b'MZ' + b'p' * 500
+        members = [('GAME.000', b'data-one' * 40), ('.rr/manifest', b'gameid=x')]
+        out, entries = bytearray(program), []
+        for name, payload in members:
+            entries.append((name, len(out), len(payload)))
+            out += payload
+        index = len(out)
+        for name, start, size in entries:
+            out += struct.pack('<H', len(name)) + name.encode() + struct.pack('<QQ', start, size)
+        out += PACK_MAGIC + struct.pack('<QQ', index, len(out) - index)
+        data = bytes(out)
+        found_program, found = ap.split_pack(data)
+        self.assertEqual((found_program, found), (program, entries))
+        longer = ap.join_pack(program + b'grown' * 33, data, found)
+        self.assertEqual(ap.members_digest(longer, ap.split_pack(longer)[1]), ap.members_digest(data, entries))
+        self.assertEqual(ap.split_pack(longer)[0], program + b'grown' * 33)
+        self.assertEqual(ap.split_pack(b'MZ plain program'), (b'MZ plain program', None))
+
+
+class ApplyTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.games = self.root / 'Games'
+        self.games.mkdir()
+        self.old_icon = square((200, 0, 0, 255))
+        # An authored « Linux » export: no PE, not packed, the window icon linked in, its launcher icon beside it.
+        self.exe = self.games / 'Game'
+        self.exe.write_bytes(b'\x7fELF\x02\x01' + b'\0' * 2000 + ap.window_bitmap(self.old_icon) + b'end of program')
+        launchers = self.games / 'datas' / 'launchers'
+        launchers.mkdir(parents=True)
+        (launchers / ('a' * 64 + '.png')).write_bytes(self.old_icon)
+        self.report = self.root / 'report' / 'conversion-report.json'
+        self.report.parent.mkdir()
+        digest = hashlib.sha256(self.exe.read_bytes()).hexdigest()
+        self.report.write_text(json.dumps({
+            'rom': {'sha256': 'a' * 64}, 'executable': 'Game', 'packed_candidate_sha256': digest,
+            'export_receipt': {'schema': 3, 'sha256': digest, 'request': 'r', 'game': 'g', 'host': 'h', 'build': 'b'},
+            'artwork': {'tags': []}}), encoding='utf-8')
+        self.game = Game(executable=str(self.exe), system='gb', identity='a' * 64, title='Game', report=str(self.report))
+        self.work = self.root / 'work'
+        self.work.mkdir()
+        self.passed = lambda system, exe, folder: {'passed': True, 'frames': 300, 'exit_code': 0, 'evidence': 'ok',
+                                                   'command': [exe.name]}
+
+    def apply(self, **options):
+        return ap.apply_cover(self.game, png((0, 0, 200, 255)), work=self.work,
+                              **{'start': self.passed, **options})
+
+    def test_the_icon_changes_the_receipt_follows_and_the_replay_is_not_claimed(self):
+        before = self.exe.read_bytes()
+        outcome = self.apply()
+        self.assertTrue(outcome.applied, outcome)
+        after = self.exe.read_bytes()
+        self.assertEqual(len(after), len(before))
+        self.assertNotEqual(after, before)
+        self.assertEqual(Path(str(self.exe) + ap.BACKUP).read_bytes(), before)       # one level kept for the undo
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        record = report['cover_applied']
+        self.assertEqual(record['previous_sha256'], hashlib.sha256(before).hexdigest())
+        self.assertEqual(record['new_sha256'], hashlib.sha256(after).hexdigest())
+        self.assertEqual(report['export_receipt']['sha256'], record['new_sha256'])      # the next conversion finds it its own
+        self.assertEqual(report['packed_candidate_sha256'], record['previous_sha256'])  # the replayed bytes keep their name
+        self.assertFalse(record['replayed'])
+        self.assertTrue(record['start_check']['passed'])
+        self.assertEqual(record['window_icon'], 'replaced')
+        self.assertFalse(list(self.work.iterdir()))                                     # nothing left in the work folder
+        # The undo brings the previous file and receipt back, and consumes the backup.
+        undone = ap.undo_cover(self.game)
+        self.assertTrue(undone.applied, undone)
+        self.assertEqual(self.exe.read_bytes(), before)
+        self.assertFalse(Path(str(self.exe) + ap.BACKUP).exists())
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        self.assertNotIn('cover_applied', report)
+        self.assertEqual(report['export_receipt']['sha256'], hashlib.sha256(before).hexdigest())
+        self.assertEqual(ap.undo_cover(self.game).reason, 'cover_undo_nothing')
+
+    def test_a_game_is_left_as_it_is_when_it_changed_runs_or_fails_its_start(self):
+        before = self.exe.read_bytes()
+        failing = lambda system, exe, folder: {'passed': False, 'detail': 'exit 3'}    # noqa: E731
+        for options, reason in (({'busy': lambda game: True}, 'cover_apply_busy'),
+                                ({'start': failing}, 'cover_apply_start_failed')):
+            outcome = self.apply(**options)
+            self.assertEqual((outcome.applied, outcome.reason), (False, reason))
+            self.assertEqual(self.exe.read_bytes(), before)
+            self.assertFalse(Path(str(self.exe) + ap.BACKUP).exists())
+        self.exe.write_bytes(before + b'changed by someone')
+        self.assertEqual(self.apply().reason, 'cover_apply_not_ours')
+
+    def test_every_machine_has_a_start_check(self):
+        from retrorecomp.cover_start import command
+        from retrorecomp.systems import ALL_PROFILES
+        for profile in ALL_PROFILES:
+            with self.subTest(profile.id):
+                planned = command(profile.id, Path('game'), self.root, 300)
+                self.assertIsNotNone(planned, 'a new machine joins cover_start.command with its own start')
+
+
+if __name__ == '__main__':
+    unittest.main()

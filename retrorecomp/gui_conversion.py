@@ -768,6 +768,8 @@ class ConversionMixin:
                     self.messages.put(('log', self.tr('cover_ask_no_drop')))
                 elif kind == 'reconverted':
                     self.cover_reconverted(*event[1:])
+                elif kind == 'cover_applied':
+                    self.cover_applied(event[1])
                 elif kind == 'auto_sent':
                     self.auto_sent(event[1], event[2])
                 elif kind == 'report_sent':

@@ -242,6 +242,54 @@ it takes boxes only, never a title screen or a game image. An Amiga install's WH
 archive name (`ChaosEngine_v1.2_AGA_1324`) is also tried as a title (`Chaos
 Engine`), beside the slave's own name.
 
+## Applying a cover to an exported game
+
+A cover chosen or found after the conversion reaches the executable by rewriting
+its icon only, never by converting the game again (`retrorecomp/cover_apply.py`,
+an interface module: no stamp moves). On a scratch copy of the executable:
+
+1. a file packed by UPX is unpacked (the bundled, verified UPX);
+2. the icon files are made by the conversion's own code from the image, with the
+   game's tags;
+3. Windows: the executable's icon group is replaced;
+4. the window icon linked into the program (Linux, and the Master System / Game
+   Gear player) is overwritten in place, same size, only where a BMP of its exact
+   shape holds the previous icon's bytes (read from the icon resource or the
+   launcher's icon), exactly once; anything else leaves the game as it is;
+5. the copy is packed again with the converter's own packing (method, level,
+   call filter, `upx -t`);
+6. an adventure (ScummVM) keeps its appended game files byte for byte (checked
+   before and after: every member, and the data's SHA-256); only the index's
+   offsets follow the program's new length;
+7. the copy starts once, hidden and silent (`retrorecomp/cover_start.py`): 300
+   frames headless with its machine's own command, exit code 0 and the game's own
+   output saying it ran those frames. An adventure has no frame-limited run: its
+   check reads the pack and computes the launch arguments, the engine does not run;
+8. the published file is replaced; the previous one stays beside it as
+   `<name>.cover-backup` (one level: « Undo the applied cover »; the games scan
+   never counts it as a game). On Linux the launcher's icon
+   (`datas/launchers/<identity>.png`) changes too, and is kept the same way.
+
+The report records it in `cover_applied`: the previous and new SHA-256, the date,
+what was replaced, the appended pack's checks and the start check.
+`export_receipt.sha256` names the new bytes, so the next conversion still finds
+the game its own; `packed_candidate_sha256` keeps naming the bytes the conversion
+replayed against its reference. The rewritten file is never called replayed: its
+start check is not a replay and says nothing about native code, CPU or hardware
+fidelity, gameplay or latency.
+
+Nothing is applied to a game that is converting or that the converter started
+and still runs, to a game whose executable changed since its conversion, or to a
+game without a cover found; the confirmation counts each. A game the start check
+or UPX refuses is left as it was, with the reason in the log.
+
+Checked on 28 November 2026 on scratch copies of three exports: a Windows Game
+Boy game (packed; icon resource replaced, 300 frames), a Linux Game Boy Color
+game in WSL (packed; the window icon found once with the previous icon's bytes,
+replaced, then found once again as the new icon in the unpacked result; the
+launcher icon changed; 300 frames) and a Windows adventure (its seven game files
+identical, the index moved by 19,456 bytes, launch check passed).
+
 ## Front covers and optional three-quarter boxes
 
 **Prefer real three-quarter boxes** is disabled by default. Automatic online
