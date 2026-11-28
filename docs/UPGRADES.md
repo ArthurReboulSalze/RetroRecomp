@@ -445,6 +445,23 @@ PlayStation) and, through `metadata.py`, every host stamp move: reconvert (one r
 changes). Quick states of an earlier build are refused as usual;
 cartridge saves are unchanged.
 
+## Atari ST: Hatari 36a8acf, the MFP's input lines (next release)
+
+The pin moves from `c453b85` to `36a8acf`, mainly for the upstream rework of the MFP's GPIP inputs (input bits follow the lines only
+where the direction register says input; the FDC and HDC interrupt lines share bit 5; the blitter's line is cleared on reset). Our
+replacements apply unchanged. The rollback snapshot now saves the hard disk controller's interrupt line, as Hatari's own snapshot does.
+
+**Checked.** The saves, hardware (49 measurements agree, the same 2 recorded differences), snapshot, sweep-guard, CPU-vector and
+prefetch checks pass. Eight games (Turrican II on TOS 1.04; Captain Blood, Lethal Xcess, Operation Stealth, Kick Off 2, The Lurking
+Horror, Battle Probe and Bomb Jack on EmuTOS) converted with both pins: every one validates; picture and sound are identical on every
+frame of every route, and so is the generated code. Turrican II's traces are byte for byte the same. On the seven EmuTOS games one bit
+differs: GPIP bit 3 (the blitter's line, no blitter in this machine) now reads 1, EmuTOS reads it while booting and keeps it, so one
+data register on some frames and four bytes of RAM differ. A two-seat rollback match on Bomb Jack (restart, state save and load)
+keeps equal digests.
+
+**Exports.** The Atari ST game stamp and engine identity move (converted again once, qualified paths pending again, quick states of an
+earlier build refused). An installation's Hatari checkout in `.deps` is brought to the new pin on the next conversion (network, once).
+
 ## Super Nintendo: the half-carry of the sound CPU's 16-bit addition (next release)
 
 The SPC700's `ADDW YA,dp` set its half-carry flag one case too often: the pinned core adds 1 to the low 12 bits, so H was also
