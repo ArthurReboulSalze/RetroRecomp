@@ -310,6 +310,27 @@ so each Super Nintendo export is converted again once. No host or build stamp, a
 sound operations are part of the simulation identity, so a multiplayer session needs both players' games converted by the same
 release. Cartridge saves are unchanged. Qualified paths of the base keep (the pinned revision is their key).
 
+## MSX family and the Z80 chain: R-Type's mapper, emu2413 1.6.4, run pools on the CPU budget (next release after 1.10.0)
+
+- **R-Type (MSX).** Irem's own board is a sixth mapper (`rtype`): 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, a write in 7000h-7FFFh
+  selects the bank of 8000h-BFFFh (bit 4 set: bits 0-2 of the upper half; clear: bits 0-3). An image is taken as that board only when it
+  is larger than 256 KiB with an "AB" header at 3C000h and an INIT in 4000h-7FFFh (`msx_rom.rtype_header`), and the mapper probe tries
+  `rtype` only then, so no other cartridge's choice can move. Written from the documented behaviour (MSX Resource Center wiki); ten
+  fixtures in `msx_hardware_checks.c`. Audit of a player's library (every image over 256 KiB in ten console folders and the firmware
+  folder): the layout matches R-Type and two Nowind DOS ROMs, which also have a header at 0 or 4000h, so their verdict does not change.
+- **emu2413 1.6.4** (commit `a1d5120`, was v1.5.9; the upstream branch is `develop`), vendored unmodified for the MSX2+'s MSX-MUSIC;
+  `msx_opll_state.inc` is generated again (two new rate-converter fields). Its `OPLL_save_state` is a raw copy of the structure with its
+  pointers, so the field-by-field copy stays. The quiet step passes `msx_music_checks` against the new `OPLL_calc`. The NES keeps its own
+  v1.5.9 copy.
+- **Run pools on the CPU budget** (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, CPC): the fixed 2 to 4 runs side by side are now
+  `z80_chain_build.run_workers`, the share of `core_budget` bounded by memory (128 MB counted per run, an estimate). The count changes how
+  long a phase takes, not what it finds. No time was measured.
+
+**What moves** (against main `3351a19a`): the **game** stamp of the seven machines above, so their exports are converted again once. No
+host or build stamp. **Quick states:** the MSX family's layout is `msx-state-7` (the MSX2+'s chip image changed; the layout is shared), so
+an MSX, MSX2 or MSX2+ quick state of 1.10.0 is refused cleanly, with a message. The SG-1000's, ColecoVision's, ZX Spectrum's and CPC's
+state keys follow their own rules, unchanged by this. Cartridge saves and copies of written disks are kept.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

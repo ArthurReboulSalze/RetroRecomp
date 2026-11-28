@@ -254,7 +254,7 @@ pad) and its checks are on [its page](PLAYSTATION.md). Its picture is drawn in s
 internal resolution is heavy in 3D scenes.
 
 The **MSX** profile is supported since 1.7.5, on the owner's decision of 14 November 2026 (it opened in 1.7.3; [G14](QUALIFICATION.md#owner-acceptance), [status](MSX.md)): it converts MSX1 cartridges (`.rom`, `.mx1`, or a ZIP
-holding one: plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers), booted by C-BIOS 0.29a or by your own MSX BIOS, within
+holding one: plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, R-Type's board), booted by C-BIOS 0.29a or by your own MSX BIOS, within
 [its documented scope](MSX.md). It has no list of compatible games. The cartridge and the BIOS are translated ahead of time by the shared banked Z80 chain,
 code run from RAM is learned and translated, and what is left runs on a reference Z80 interpreter and is counted. Native code, CPU fidelity, hardware
 fidelity, gameplay validation and physical latency are separate measures ([MSX.md](MSX.md#3-the-five-measures)): on the panel of 14 November 2026

@@ -1,7 +1,7 @@
 """MSX, MSX2 and MSX2+ profiles (the MSX and the MSX2 supported since 1.7.5, open as experimental in 1.7.3; the MSX2+ supported since
 1.7.6, open as experimental in 1.7.4: see docs/MSX.md).
 
-What it converts: an MSX1 cartridge (plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB or ASCII 16 KiB mapper, read from a
+What it converts: an MSX1 cartridge (plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB or ASCII 16 KiB mapper, or R-Type's board, read from a
 .rom, a .mx1 or a ZIP holding one), booted by C-BIOS 0.29a or by the player's own MSX BIOS. The cartridge and the BIOS are
 translated ahead of time by the shared banked Z80 chain (retrorecomp/z80_chain.py) on the MSX's own machine description: a
 region map of eight 8 KiB regions, the cartridge then the BIOS as sources, one wait state per M1 cycle, /INT read at the end of
@@ -51,7 +51,7 @@ class MsxProfile(SystemProfile):
     export_folder = 'MSX'
     video_modes = ('ntsc', 'pal')
     status = 'supported'
-    scope_note = ('MSX1 cartridges (plain, Konami, Konami SCC, ASCII 8 and ASCII 16 mappers) with C-BIOS or your own MSX BIOS; '
+    scope_note = ('MSX1 cartridges (plain, Konami, Konami SCC, ASCII 8, ASCII 16 and R-Type mappers) with C-BIOS or your own MSX BIOS; '
                   'MSX2 cartridges are the MSX2 profile; no disks or cassettes yet')
     # The machine has one processor; the PSG and the SCC are chips of our own C, not CPUs.
     cpus = (Cpu('z80', 'main', 'cycles'),)
@@ -131,7 +131,7 @@ class Msx2Profile(MsxProfile):
     extensions = ('.mx2',)
     archived_rom_limits = (('.mx2', 0x200000),)
     export_folder = 'MSX2'
-    scope_note = ('MSX2 cartridges (plain, Konami, Konami SCC, ASCII 8 and ASCII 16 mappers) with C-BIOS or your own MSX2 '
+    scope_note = ('MSX2 cartridges (plain, Konami, Konami SCC, ASCII 8, ASCII 16 and R-Type mappers) with C-BIOS or your own MSX2 '
                   'BIOS; the V9938 with all twelve commands, timing approximated; no disks or cassettes; the battery memory of the clock '
                   'is not kept between runs')
     # The player's own MSX2 BIOS is two files (the main ROM and its sub-ROM), optional together; the mapper RAM's size is
@@ -232,7 +232,7 @@ class Msx2PlusProfile(Msx2Profile):
                             igdb='msx2', cover_references=True)
     media_kinds = ('cartridge', 'disk')
     export_folder = 'MSX2+'
-    scope_note = ('MSX2+ cartridges (plain, Konami, Konami SCC, ASCII 8 and ASCII 16 mappers) with C-BIOS or your own MSX2+ '
+    scope_note = ('MSX2+ cartridges (plain, Konami, Konami SCC, ASCII 8, ASCII 16 and R-Type mappers) with C-BIOS or your own MSX2+ '
                   'BIOS; the V9958 with YJK and the horizontal scroll; MSX-MUSIC; your own kanji font; disk games with your own BIOS '
                   'and disk ROM')
     option_keys = (OptionKey('msx2plus_bios', signature=False, kind='path', label='msx2plus_bios_label'),
