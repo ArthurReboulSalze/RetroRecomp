@@ -49,6 +49,9 @@ def sharing(group: str) -> tuple:
 
 
 INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips',
+                               # How many compiler jobs and side-by-side processes a conversion may use right now: it
+                               # changes how long a conversion takes, never what it builds or checks.
+                               'core_budget',
                                # The window, split by responsibility (gui.py assembles the Application).
                                'gui_common', 'gui_drawing', 'gui_window', 'gui_queue', 'gui_conversion',
                                'gui_collection', 'gui_updates', 'gui_options', 'gui_sharing', 'gui_reports',
