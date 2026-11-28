@@ -53,47 +53,107 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | sms | Master System | Windows | Sonic The Hedgehog | 0.4363 | 2.1 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | sms | Master System | Windows | Sonic The Hedgehog | 0.4432 | 7.7 % | 3 x 240 | 1.9.0 (main d8dba7b2) | 2026-11-20 |
 | sms | Master System | Linux | Sonic The Hedgehog | 0.3841 | 5.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-21 |
+| sms | Master System | Windows | Sonic The Hedgehog | 0.3267 | 6.4 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| sms | Master System | Windows | Sonic The Hedgehog | 0.3138 | 3.6 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| sms | Master System | Linux | Sonic The Hedgehog | 0.3073 | 3.7 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| sms | Master System | Linux | Sonic The Hedgehog | 0.3100 | 1.3 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | gg | Game Gear | Windows | Sonic The Hedgehog | 0.4934 | 3.7 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | gg | Game Gear | Windows | Sonic The Hedgehog | 0.5004 | 0.7 % | 3 x 240 | 1.9.0 (main d8dba7b2) | 2026-11-20 |
+| gg | Game Gear | Windows | Sonic The Hedgehog | 0.3701 | 2.5 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| gg | Game Gear | Windows | Sonic The Hedgehog | 0.3689 | 1.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | gb | Game Boy | Windows | Super Mario Land | 0.2569 | 6.1 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | gb | Game Boy | Windows | Super Mario Land | 0.2569 | 7.5 % | 3 x 240 | 1.9.0 (main d8dba7b2) | 2026-11-20 |
+| gb | Game Boy | Windows | Super Mario Land | 0.2375 | 2.9 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| gb | Game Boy | Windows | Super Mario Land | 0.2365 | 0.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | nes | NES | Windows | Metroid | 2.5531 | 4.5 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | nes | NES | Windows | Metroid | 2.5119 | 2.2 % | 3 x 240 | 1.9.0 (main d8dba7b2) | 2026-11-20 |
+| nes | NES | Windows | Metroid | 1.7354 | 0.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| nes | NES | Windows | Metroid | 1.6800 | 1.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | md | Mega Drive | Windows | Sonic The Hedgehog 2 | 1.7129 | 1.9 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | md | Mega Drive | Windows | Sonic The Hedgehog 2 | 1.7357 | 0.2 % | 3 x 240 | 1.9.0 (main d8dba7b2) | 2026-11-20 |
 | md | Mega Drive | Linux | Sonic The Hedgehog 2 | 1.6514 | 2.2 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-21 |
+| md | Mega Drive | Windows | Sonic The Hedgehog 2 | 1.6584 | 1.9 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| md | Mega Drive | Windows | Sonic The Hedgehog 2 | 1.6576 | 0.7 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| md | Mega Drive | Linux | Sonic The Hedgehog 2 | 1.6014 | 0.5 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| md | Mega Drive | Linux | Sonic The Hedgehog 2 | 1.5753 | 2.6 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | pce | PC Engine | Windows | Blazing Lazers | 5.2165 | 2.0 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | pce | PC Engine | Windows | Blazing Lazers | 5.2231 | 0.6 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| pce | PC Engine | Windows | Blazing Lazers | 3.6844 | 0.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| pce | PC Engine | Windows | Blazing Lazers | 3.7108 | 1.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | snes | Super Nintendo | Windows | Mega Man X2 | 4.2649 | 2.8 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | snes | Super Nintendo | Windows | Mega Man X2 | 4.2113 | 0.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | snes | Super Nintendo | Linux | Mega Man X2 | 4.5580 | 2.1 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-21 |
+| snes | Super Nintendo | Windows | Mega Man X2 | 3.9609 | 0.4 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| snes | Super Nintendo | Windows | Mega Man X2 | 3.9752 | 2.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| snes | Super Nintendo | Linux | Mega Man X2 | 4.7111 | 1.0 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| snes | Super Nintendo | Linux | Mega Man X2 | 4.7038 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | ng | Neo Geo | Windows | Puzzle De Pon! | 3.0899 | 0.6 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | ng | Neo Geo | Windows | Puzzle De Pon! | 3.1988 | 0.9 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| ng | Neo Geo | Windows | Puzzle De Pon! | 2.9226 | 3.7 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| ng | Neo Geo | Windows | Puzzle De Pon! | 3.0019 | 1.6 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | cps1 | CPS-1 | Windows | Final Fight | 1.0628 | 1.0 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | cps1 | CPS-1 | Windows | Final Fight | 1.0478 | 1.6 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| cps1 | CPS-1 | Windows | Final Fight | 0.9761 | 1.5 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| cps1 | CPS-1 | Windows | Final Fight | 1.0144 | 1.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | cps2 | CPS-2 | Windows | 19XX | 1.1482 | 1.6 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | cps2 | CPS-2 | Windows | 19XX | 1.1901 | 0.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| cps2 | CPS-2 | Windows | 19XX | 1.1092 | 0.8 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| cps2 | CPS-2 | Windows | 19XX | 1.0972 | 1.3 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | x68 | Sharp X68000 | Windows | R-Type | 1.0624 | 1.4 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | x68 | Sharp X68000 | Windows | R-Type | 1.0679 | 1.8 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| x68 | Sharp X68000 | Windows | R-Type | 0.9599 | 3.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| x68 | Sharp X68000 | Windows | R-Type | 0.9712 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | amiga | Amiga 500 | Windows | Lotus 2 | 1.1190 | 2.5 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | amiga | Amiga 500 | Windows | Lotus 2 | 1.1189 | 4.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | amiga | Amiga 500 | Linux | Lotus 2 | 1.1532 | 11.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-21 |
+| amiga | Amiga 500 | Windows | Lotus 2 | 0.9564 | 3.2 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| amiga | Amiga 500 | Windows | Lotus 2 | 0.9642 | 2.7 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| amiga | Amiga 500 | Linux | Lotus 2 | 1.0645 | 1.9 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| amiga | Amiga 500 | Linux | Lotus 2 | 1.0743 | 1.7 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | a1200 | Amiga 1200 | Windows | Pinball Illusions | 2.1407 | 1.1 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | a1200 | Amiga 1200 | Windows | Pinball Illusions | 2.1114 | 1.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| a1200 | Amiga 1200 | Windows | Pinball Illusions | 2.0122 | 1.0 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| a1200 | Amiga 1200 | Windows | Pinball Illusions | 1.9980 | 2.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | atarist | Atari ST | Windows | Bomb Jack | 1.1335 | 8.7 % | 9 x 600 | 1.8.0 | 2026-11-20 |
 | atarist | Atari ST | Windows | Bomb Jack | 1.0322 | 20.4 % | 9 x 600 | 1.9.0 (main 6d82f07b) | 2026-11-20 |
+| atarist | Atari ST | Windows | Bomb Jack | 0.9990 | 2.5 % | 9 x 600 | 1.9.1 | 2026-11-28 |
+| atarist | Atari ST | Windows | Bomb Jack | 0.9913 | 3.2 % | 9 x 600 | 1.10.0 | 2026-11-28 |
 | msx | MSX | Windows | Nemesis | 0.4063 | 2.1 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | msx | MSX | Windows | Nemesis | 0.4037 | 3.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| msx | MSX | Windows | Nemesis | 0.2737 | 1.8 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| msx | MSX | Windows | Nemesis | 0.2709 | 2.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | msx2 | MSX2 | Windows | Space Manbow | 0.6924 | 2.3 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | msx2 | MSX2 | Windows | Space Manbow | 0.6790 | 0.6 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| msx2 | MSX2 | Windows | Space Manbow | 0.3768 | 1.8 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| msx2 | MSX2 | Windows | Space Manbow | 0.3742 | 1.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | msx2plus | MSX2+ | Windows | Manbow 2 | 0.9668 | 1.0 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | msx2plus | MSX2+ | Windows | Manbow 2 | 0.9600 | 1.7 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| msx2plus | MSX2+ | Windows | Manbow 2 | 0.5150 | 0.8 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| msx2plus | MSX2+ | Windows | Manbow 2 | 0.5197 | 2.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | gba | Game Boy Advance | Windows | Advance Wars | 1.4141 | 5.2 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | gba | Game Boy Advance | Windows | Advance Wars | 1.4197 | 0.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| gba | Game Boy Advance | Windows | Advance Wars | 1.4655 | 0.4 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| gba | Game Boy Advance | Windows | Advance Wars | 1.4359 | 0.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | n64 | Nintendo 64 | Windows | Super Mario 64 | 4.6941 | 17.3 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | n64 | Nintendo 64 | Windows | Super Mario 64 | 4.6870 | 8.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| n64 | Nintendo 64 | Windows | Super Mario 64 | 4.0536 | 4.8 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| n64 | Nintendo 64 | Windows | Super Mario 64 | 4.1641 | 8.3 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | psx | PlayStation | Windows | Ape Escape | 3.6681 | 1.3 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | psx | PlayStation | Windows | Ape Escape | 3.8317 | 2.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| psx | PlayStation | Windows | Ape Escape | 3.4042 | 4.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
+| psx | PlayStation | Windows | Ape Escape | 3.3882 | 6.8 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| zxs | ZX Spectrum | Windows | Manic Miner | 0.4220 | 3.7 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| zxs | ZX Spectrum | Linux | Manic Miner | 0.4025 | 4.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| cpc | Amstrad CPC | Windows | Bomb Jack | 0.7440 | 3.6 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| cpc | Amstrad CPC | Linux | Bomb Jack | 0.8261 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| sg1000 | SG-1000 | Windows | Congo Bongo | 0.3268 | 4.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| sg1000 | SG-1000 | Linux | Congo Bongo | 0.3530 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| coleco | ColecoVision | Windows | Donkey Kong | 0.3179 | 0.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| coleco | ColecoVision | Linux | Donkey Kong | 0.3071 | 3.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| gbc | Game Boy Color | Windows | Wario Land 3 | 1.0229 | 0.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| gbc | Game Boy Color | Linux | Wario Land 3 | 0.9244 | 4.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| pcecd | PC Engine CD | Windows | Akumajō Dracula X | 5.9127 | 2.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| pcecd | PC Engine CD | Linux | Akumajō Dracula X | 5.3169 | 1.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 
 1.8.0 is the published release (tag `v1.8.0`), 1.9.0 the release line before its tag (main `d8dba7b2` for the first five
 machines, main `4aafb3fd` for the others); both sides of a machine were converted from source with the same tools and timed
@@ -102,8 +162,24 @@ costs more. The MSX2+ row is a cartridge game (Manbow 2). The Atari ST rows were
 loop is noisy: one slow run makes the 1.9.0 spread); four separate passes agreed on a 9 to 11 % gain. The Linux rows (WSL2, 21 November 2026) are games converted by the
 Linux converter of main `4aafb3fd`, timed in one pass interleaved with the Windows copies of the same commit: against those
 copies, Linux was faster on the Master System (−15 %) and the Mega Drive (−6 %), slower on the Super Nintendo (+13 %) and
-about level on the Amiga 500 (+6 %, within its spread). There is no 1.8.0 Linux figure, so the README shows them without a
-change.
+about level on the Amiga 500 (+6 %, within its spread). There is no 1.8.0 Linux figure.
+
+The 1.9.1 and 1.10.0 rows of the twenty machines first measured on 20 November (timed on 28 November 2026) are the same
+games converted from the tags `v1.9.1` and `v1.10.0` on Windows with the same tools and, for the four Linux games, by the
+published 1.9.1 and 1.10.0 Linux converters. The two versions of a game were timed interleaved in one pass, under an 8 %
+quiet gate. They are compared with each other and not with the 1.9.0 rows: the 1.8.0 builds of 20 November, timed again
+that night, came out 1 to 9 % under their published figures (Nintendo 64: 3 % above), so a difference between two nights
+is not a difference between two versions. From 1.9.1 to 1.10.0 every change is within 4 %; the largest beyond the spread,
+repeated in a second pass of nine runs, are CPS-1 +4 %, Neo Geo +3 % and NES −3 %. The large drops between the 1.9.0 and
+1.9.1 rows (a quarter to a half on the Master System, Game Gear, NES, PC Engine and the three MSX) were already there
+in 1.9.1.
+
+The ZX Spectrum, Amstrad CPC, SG-1000, ColecoVision, Game Boy Color and PC Engine CD rows (28 November 2026) are the first
+figures of these machines: the Windows copies delivered from the 1.10.0 release candidate and Linux copies from the
+published 1.10.0 Linux converter, timed the same night with the same method. On this PC the desktop's own compositor kept
+the total load at 6 to 7 % with nothing building or converting, so the quiet gate was 8 % for the Windows pass (before
+and after: 6 % and 4 %). Adventure (ScummVM) has no row: it is emulated by ScummVM's own engine and loop, which gives no
+host kit timing report, so a figure by this method does not exist and none would compare with the others.
 
 ## Adding or updating a row
 
