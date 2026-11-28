@@ -706,6 +706,15 @@ def reference_identity(project: Path, system_id: str) -> dict:
     return dict(sorted(files.items()))
 
 
+def identity_gaps(identity: dict, system_id: str) -> list:
+    """The files every build lists (its CMake file, the cartridge, the host's main loop and the machine's backend) that
+    `identity` does not name. With any of them missing the identity does not describe the build (a wrong folder, an empty
+    list), so it never allows the reference runs of an earlier pass to be compared again."""
+    required = ('CMakeLists.txt', 'cartridge.bin' if system_id == 'md' else 'cartridge.sfc', 'console16_main.c',
+                f'{system_id}_backend.c')
+    return [name for name in required if name not in identity]
+
+
 def reference_key(identity: dict, checks: list, scripts: dict) -> tuple:
     """What a set of reference runs depends on: the reference build files (reference_identity) and every route's name, length
     and input script."""
@@ -985,7 +994,7 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
     # The reference of a route is the build with every instruction interpreted: it does not depend on the code a pass
     # translated (measured 27 November 2026, byte-identical reports on SNES and Mega Drive). A later pass with the same
     # routes, frames and inputs, whose reference build files are identical (reference_identity), compares its native runs
-    # with the reference runs already made.
+    # with the reference runs already made. An identity without the files every build lists never reuses (identity_gaps).
     made = {}
 
     def compare(checks, directory, scripts, number):
@@ -996,7 +1005,11 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         # Kept beside the runs: which files the reference of this pass depends on.
         atomic_json(checks_dir / 'reference-inputs.json', identity)
         inputs = reference_key(identity, checks, scripts)
-        reused = made['pass'] if made.get('inputs') == inputs else None
+        gaps = identity_gaps(identity, system_id)
+        reused = made['pass'] if not gaps and made.get('inputs') == inputs else None
+        if gaps and made:
+            emit(f'{name}: the reference runs again: the reference build files of this pass do not list '
+                 f'{", ".join(gaps)}.')
         if reused:
             emit(f'{name}: the reference runs of pass {reused} (same routes, inputs and reference build files) are '
                  'compared again.')

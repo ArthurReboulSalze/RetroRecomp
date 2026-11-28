@@ -99,6 +99,7 @@ pseudo-random routes, and it is not a fidelity or latency measurement.
 - Inside a conversion the compiler jobs and the replay pools follow one CPU budget, bounded by free memory.
 - Super Nintendo and Mega Drive: the native, reference and packed runs of a pass go side by side, and a later pass with the same
   routes, inputs and reference build reuses the reference runs of the earlier one (the report says so). Same comparisons.
+  A pass whose list of build files misses one every build has reuses nothing: the reference runs again, with a log line.
 - The delivered file is the replayed file: publication writes the replayed bytes instead of compressing a second time.
 - An export is reused only when its file is the one the conversion replayed, or that file with covers applied over it;
   any other file is converted again.
