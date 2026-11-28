@@ -392,7 +392,7 @@ comparisons (native runs, compressed copy and restart against the reference), an
 the same reference player gives the same trace and observations byte for byte. The time gained is not measured yet; a timed
 comparison on a quiet PC is to follow.
 
-**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `7b1542ca`): the **Nintendo 64 game stamp**
+**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `2c0d9fcf`): the **Nintendo 64 game stamp**
 (`rrhk_n64.inc`, `n64_player.c`, `n64_conversion.py`), and **the host stamp of every machine** (the game catalogue and the locales
 gain four strings). No build stamp; the Nintendo 64 quick-state key does not move. Existing Nintendo 64 exports are converted again
 once; their saves are kept.
