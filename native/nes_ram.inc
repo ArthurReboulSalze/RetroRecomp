@@ -58,9 +58,12 @@ bool rr_nes_ram_peek(uint16_t pc, uint8_t *value) {
         *value = hw_cart.wram[pc & 8191];
         return true;
     }
+    /* Boards whose $6000 reads are the engine's plain work-RAM path. MMC4,
+     * Sunsoft-4, VRC3, VRC7 and Namco 163/175 close it with wram_readable. */
     switch (hw_cart.mapper) {
-    case 0: case 1: case 2: case 3: case 4: case 7: case 9: case 11:
-    case 24: case 26: case 66: case 71: case 78: case 118: case 119: case 155:
+    case 0: case 1: case 2: case 3: case 4: case 7: case 9: case 10: case 11:
+    case 19: case 24: case 26: case 66: case 68: case 71: case 73: case 78:
+    case 85: case 118: case 119: case 155: case 210:
         *value = hw_cart.wram[(hw_cart.wram_bank + (pc & 8191)) % hw_cart.wram_len];
         return true;
     default: return false;
