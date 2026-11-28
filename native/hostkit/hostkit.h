@@ -402,11 +402,6 @@ typedef struct RrhkMachine {
      * (rrhk_session_link()) the adapter runs rrhk_session_ports() consoles, console i reading port i's pad, all of them in its
      * snapshots and digest in seat order, and shows and hears console rrhk_session_seat(). */
     int link_consoles;
-    /* Session ABI 10, the light guns: the port whose player aims the gun in a session (0: the first; the Light Phaser is on
-     * port 1, the Zapper, the Menacer and the Super Scope on port 2). In one controller per player the seat that plays that
-     * port aims; with the controls shared (one port) the shared controls aim. Every seat's machine then gets that seat's
-     * pointer from the RUN (`pointer_input`, before every frame, silent ones included), never this PC's mouse. */
-    int pointer_port;
     /* Session ABI 10, a computer's mouse: this PC's mouse of the frame for its LOCAL (x, y: the movement since the last
      * call, the buttons in fire / aux), false when the game holds no mouse now. Every seat's computer then moves the mouse
      * the RUN gives (rrhk_session_pointer, port 0's pointer in a computer's match). NULL: no mouse in a session. */
@@ -510,6 +505,7 @@ bool rrhk_session_keys(uint8_t *state);
 /* Session ABI 10: the pointer of `port` in the frame being run (a gun's picture position, a computer's mouse movement), the
  * same on every seat; false (and an offscreen pointer at rest) outside a session or when the RUN carries none. */
 bool rrhk_session_pointer(int port, RrhkPointer *pointer);
+
 /* A link session (SETUP said RRHK_SETUP_LINK, known before session_begin): one console per seat, rrhk_session_ports() of them. */
 bool rrhk_session_link(void);
 /* The shared controls of a session (session ABI 9), for the F2 tiles, a pad combination and the badge: the mode in force

@@ -49,13 +49,14 @@ enum {
                               * u8 name length, the machine's name (console_name, else ini_section; ASCII), u16 options
                               * length, this PC's run-changing options ("key=value" lines, ASCII, at most
                               * RRHK_SESSION_MAX_OPTIONS bytes), u32 the size of this game's save image (0: none), u8 the
-                              * port whose player aims the gun (RrhkMachine.pointer_port; 0xff: no pointer; session ABI 10) */
+                              * guns the game reads (0: none, or a computer's mouse with RRHK_CAP_POINTER; 1; 2: a two-gun
+                              * game, RrhkMachine.pointer_players; session ABI 10) */
     RRHK_MSG_LOCAL = 2,      /* u32 frame about to run, u16 word (player 1's controls of this PC), u16 system bits, then for a
                               * machine with sticks (RRHK_CAP_AXES) RRHK_AXES x i8 (LX, LY, RX, RY: -127..127, the original
                               * pads' precision), then for a computer (RRHK_CAP_KEYBOARD) RRHK_KEY_BYTES: the keys this PC
                               * types (rrhk_keys_pack), all zero unless RRHK_SYS_KEYBOARD; only the host's are ever used;
                               * then for a game with a gun or a mouse (RRHK_CAP_POINTER) RRHK_POINTER_BYTES: this PC's
-                              * pointer (rrhk_pointer_pack: a gun's picture position, a computer's mouse movement) */
+                              * pointer (a gun's aim from rrhk_pointer_local, a computer's mouse movement) */
     RRHK_MSG_DONE = 3,       /* u32 frame just run live, u32 cost in microseconds */
     RRHK_MSG_DIGEST_OF = 4,  /* u32 last frame run, u64 digest */
     RRHK_MSG_REFUSED = 5,    /* u16 code (RRHK_REFUSED_*), u8 length, text (an option key) */
@@ -112,8 +113,7 @@ enum { RRHK_RUN_SILENT = 1,            /* re-simulation: no picture, no sound, n
 /* A pointer in a session (session ABI 10): i16 x, i16 y, u8 bits. A gun's x and y are the picture position the kit gives the
  * machine (RrhkPointer), -1 off the picture; a computer's mouse is the movement of the frame. A peer's values are clamped to
  * -RRHK_POINTER_LIMIT..RRHK_POINTER_LIMIT and its unknown bits dropped. */
-#define RRHK_POINTER_BYTES 5
-#define RRHK_POINTER_LIMIT 1023
+enum { RRHK_POINTER_BYTES = 5, RRHK_POINTER_LIMIT = 1023 };
 enum { RRHK_PTR_FIRE = 1, RRHK_PTR_AUX = 2, RRHK_PTR_SECONDARY = 4, RRHK_PTR_START = 8, RRHK_PTR_PAUSE = 16,
        RRHK_PTR_TURBO = 32, RRHK_PTR_OFFSCREEN = 64, RRHK_PTR_BITS = 127 };
 enum { RRHK_SYS_PAUSE = 1,             /* the player asked for a pause (the Pause key, a menu) */

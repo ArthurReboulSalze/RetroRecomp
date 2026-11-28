@@ -372,9 +372,8 @@ bool rrhk_session_open(RrhkRun *run) {
     uint8_t *save = save_size && save_size <= RRHK_SESSION_MAX_SAVE ? (uint8_t *)malloc(save_size) : NULL;
     if (!save || m->session_save(save, save_size) != save_size) { free(save); save = NULL; save_size = 0; }
     put32(hello + 15 + name_length + options, (uint32_t)save_size);
-    /* The port whose player aims (session ABI 10): a computer's mouse is port 0's; 0xff without a pointer. */
-    hello[19 + name_length + options] = (uint8_t)(m->pointer ? (m->pointer_port >= 0 && m->pointer_port < RRHK_MAX_PLAYERS ?
-                                                                 m->pointer_port : 0) : m->session_mouse ? 0 : 0xff);
+    /* The guns this game reads (session ABI 10): the worker plays one turn by turn, two at once (one per seat). */
+    hello[19 + name_length + options] = (uint8_t)(m->pointer ? (m->pointer_players >= 2 ? 2 : 1) : 0);
     if (!send_message(RRHK_MSG_HELLO, hello, 20 + name_length + options)) { free(save); fprintf(stderr, "[session] the pipe is closed\n"); return false; }
     for (size_t at = 0; at < save_size; at += RRHK_SESSION_SAVE_CHUNK) {
         uint8_t chunk[4 + RRHK_SESSION_SAVE_CHUNK];
@@ -393,7 +392,7 @@ bool rrhk_session_open(RrhkRun *run) {
     memset(s.axes, 0, sizeof s.axes);
     s.pointers_on = false; s.pointer_count = 0;
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) s.pointers[p] = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
-    rrhk_pointer_pack((RrhkPointer){.x = -1, .y = -1, .offscreen = true}, s.pointer_sent);
+    pointer_pack((RrhkPointer){.x = -1, .y = -1, .offscreen = true}, s.pointer_sent);
     memset(s.slot_used, 0, sizeof s.slot_used);
     s.live = s.last_run = 0; s.local_sent = false; s.paused = false; s.restart_pending = false; s.ppm = 0; s.ending_until = 0; s.system_sent = 0; s.exit_reason = 0;
     s.state_pending = 0; s.state_used = false; s.state_len = 0;
@@ -521,12 +520,12 @@ static bool set_ports(const RrhkMachine *m, const uint8_t *payload, uint16_t len
     const unsigned keys_at = 6u + 2u * count + (sticks ? RRHK_AXES * count : 0u);
     const unsigned pointers_at = keys_at + (typed ? RRHK_KEY_BYTES : 0u);
     if (count > RRHK_MAX_PLAYERS || length != pointers_at + (aimed ? RRHK_POINTER_BYTES * count : 0u)) return false;
-    /* Every port's pointer (session ABI 10), cleaned as this PC's own (rrhk_pointer_unpack); a machine without a gun or a
+    /* Every port's pointer (session ABI 10), cleaned as this PC's own (pointer_unpack); a machine without a gun or a
      * mouse ignores them. A RUN without them leaves every pointer off the picture, at rest. */
     s.pointers_on = aimed && (m->pointer || m->session_mouse);
     s.pointer_count = s.pointers_on ? count : 0;
     for (unsigned p = 0; p < RRHK_MAX_PLAYERS; ++p)
-        s.pointers[p] = s.pointers_on && p < count ? rrhk_pointer_unpack(payload + pointers_at + RRHK_POINTER_BYTES * p) :
+        s.pointers[p] = s.pointers_on && p < count ? pointer_unpack(payload + pointers_at + RRHK_POINTER_BYTES * p) :
                                                      (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
     /* The host's keys (a computer whose keyboard mode the host turned on): typed on every seat this frame. A machine without a
      * keyboard never gets them (its adapter has no session_keys). */
@@ -545,21 +544,43 @@ static bool set_ports(const RrhkMachine *m, const uint8_t *payload, uint16_t len
     return true;
 }
 
+/* A pointer on the session's pipe (session ABI 10): i16 x, i16 y, u8 bits; a peer's is cleaned as this PC's own is made. */
+static int pointer_clamp(int value) {
+    return value < -RRHK_POINTER_LIMIT ? -RRHK_POINTER_LIMIT : value > RRHK_POINTER_LIMIT ? RRHK_POINTER_LIMIT : value;
+}
+static void pointer_pack(RrhkPointer p, uint8_t out[RRHK_POINTER_BYTES]) {
+    const int x = pointer_clamp(p.x), y = pointer_clamp(p.y);
+    out[0] = (uint8_t)(x & 0xff); out[1] = (uint8_t)((x >> 8) & 0xff);
+    out[2] = (uint8_t)(y & 0xff); out[3] = (uint8_t)((y >> 8) & 0xff);
+    out[4] = (uint8_t)((p.fire ? RRHK_PTR_FIRE : 0) | (p.aux ? RRHK_PTR_AUX : 0) | (p.secondary ? RRHK_PTR_SECONDARY : 0) |
+                       (p.start ? RRHK_PTR_START : 0) | (p.pause ? RRHK_PTR_PAUSE : 0) | (p.turbo ? RRHK_PTR_TURBO : 0) |
+                       (p.offscreen ? RRHK_PTR_OFFSCREEN : 0));
+}
+static RrhkPointer pointer_unpack(const uint8_t in[RRHK_POINTER_BYTES]) {
+    const int x = pointer_clamp((int16_t)(uint16_t)(in[0] | in[1] << 8)), y = pointer_clamp((int16_t)(uint16_t)(in[2] | in[3] << 8));
+    const uint8_t bits = in[4] & RRHK_PTR_BITS;
+    return (RrhkPointer){.x = x, .y = y, .fire = (bits & RRHK_PTR_FIRE) != 0, .aux = (bits & RRHK_PTR_AUX) != 0,
+                         .secondary = (bits & RRHK_PTR_SECONDARY) != 0, .start = (bits & RRHK_PTR_START) != 0,
+                         .pause = (bits & RRHK_PTR_PAUSE) != 0, .turbo = (bits & RRHK_PTR_TURBO) != 0,
+                         .offscreen = (bits & RRHK_PTR_OFFSCREEN) != 0};
+}
+
 bool rrhk_session_pointer(int port, RrhkPointer *pointer) {
     const bool known = rrhk_session_on && s.pointers_on && port >= 0 && (unsigned)port < s.pointer_count;
     *pointer = known ? s.pointers[port] : (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
     return known;
 }
 
-/* The gun of the frame about to run (session ABI 10): the pointer of the port whose player aims, or of the shared controls'
- * one port; given to the machine before every frame, silent ones included, and kept for the reticle. Never this PC's mouse. */
+/* The guns of the frame about to run (session ABI 10), given to the machine and its reticles before every frame, silent ones
+ * included (rrhk_pointer_apply); never this PC's aim. Gun g is port g's pointer (Arthur, 28 Nov 2026): one gun turn by turn,
+ * the holder's (the RUN's one port); one gun and a pad, seat 1's; two guns, seat 1's and seat 2's. */
 static void aim(const RrhkMachine *m) {
-    if (!m->pointer || !m->pointer_input) return;
-    const int port = m->pointer_port >= 0 && (unsigned)m->pointer_port < s.pointer_count ? m->pointer_port : 0;
-    RrhkPointer gun;
-    rrhk_session_pointer(port, &gun);
-    rrhk.mouse = gun;
-    m->pointer_input(gun);
+    if (!m->pointer) return;
+    for (int gun = 0; gun < (m->pointer_players >= 2 ? 2 : 1); ++gun) {
+        RrhkPointer pointer;
+        rrhk_session_pointer(gun, &pointer);
+        rrhk_pointer_apply(gun, pointer);
+    }
 }
 
 /* A port's sticks as the machine reads them (-32766..32766: 258 per step of the int8 the session carries). */
@@ -710,16 +731,18 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
             memset(s.axes_sent, 0, sizeof s.axes_sent);
             if (m->analog_sticks && !neutral) local_axes(m, input_frame, s.axes_sent);
             if (typing) memcpy(s.keys_sent, typed, sizeof s.keys_sent); else memset(s.keys_sent, 0, sizeof s.keys_sent);
-            /* This PC's gun (its mouse on the picture) or computer mouse (its movement); at rest while neutral. */
+            /* This PC's aim (its player is player 1 of its own PC: the mouse or pad 1, rrhk_pointer_local) or its computer's
+             * mouse movement; at rest while neutral. The RUN says which gun it becomes. */
             RrhkPointer mine = {.x = -1, .y = -1, .offscreen = true};
-            if (m->pointer && run->win && run->ren) {
-                const RrhkPointer read = rrhk_pointer_read(run->win, run->ren, s.word_sent);
+            if (m->pointer) {
+                const RrhkPointer read = rrhk_pointer_local(0, s.word_sent, input_frame);
+                if (run->win) rrhk_pointer_cursor(run->win);
                 if (!neutral) mine = read;
             } else if (m->session_mouse) {
                 RrhkPointer moved = {0};
                 if (m->session_mouse(&moved) && !neutral) { mine = moved; mine.offscreen = false; }
             }
-            rrhk_pointer_pack(mine, s.pointer_sent);
+            pointer_pack(mine, s.pointer_sent);
         }
         uint8_t local[8 + RRHK_AXES + RRHK_KEY_BYTES + RRHK_POINTER_BYTES];
         size_t local_length = 8;

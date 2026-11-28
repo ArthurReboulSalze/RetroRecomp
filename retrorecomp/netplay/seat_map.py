@@ -181,7 +181,9 @@ def pointers(state: SeatState, records) -> tuple:
     """The pointers of this frame's ports (session ABI 10: a light gun's picture position, a computer's mouse), with the state
     as it was before the frame, as `step` maps the words: one controller per player, each port its seat's (the seat that plays
     the gun's port aims); in turns the holder's; with everyone on the shared controls the first seat that holds a button, else
-    the first whose pointer is on the picture (pointers cannot be merged as buttons are). A record without one is at rest."""
+    the first whose pointer is on the picture (pointers cannot be merged as buttons are). A record without one is at rest.
+    Port 0's pointer is gun 1: a one-gun game plays in turns (the holder aims), a two-gun game one controller per player (seat 1
+    aims gun 1, seat 2 gun 2; Arthur, 28 Nov 2026)."""
     of = [tuple(record[4]) if len(record) > 4 and record[4] is not None else NO_POINTER for record in records]
     if not shared(state.sharing):
         return tuple(of)
@@ -189,15 +191,6 @@ def pointers(state: SeatState, records) -> tuple:
         return (of[state.token if state.token < len(of) else HOST],)
     return (next((pointer for pointer in of if pointer[2] & POINTER_BUTTONS),
                  next((pointer for pointer in of if not pointer[2] & POINTER_OFFSCREEN), NO_POINTER)),)
-
-
-def aimer(sharing: int, seats: int, port: int) -> int | None:
-    """The seat whose pointer the gun follows when the match starts (the lobby's « Gun: » line): one controller per player, the
-    seat that plays the gun's port (None when no seat plays it); in turns the holder (the host first); with everyone, every
-    seat may aim (None)."""
-    if not shared(sharing):
-        return port if 0 <= port < seats else None
-    return HOST if sharing == SHARED_TURNS else None
 
 
 def keys(records) -> bytes | None:

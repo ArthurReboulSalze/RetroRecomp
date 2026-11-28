@@ -209,13 +209,17 @@ static void state_completed(int operation, int result) {
 /* ---- the Light Phaser: mouse to picture, trigger on either button ---- */
 static void pointer_input(int player, RrhkPointer p) {
     if (player) return;                               /* one Light Phaser */
-    if (rrhk_ui()->menu) {
+    /* In a session the pointer is the frame's, the same on every PC (session ABI 10): nothing of this PC (its menu, a trigger
+     * held while it closed) may change what the machine gets, or the seats would part. The sender's kit already sends a
+     * pointer at rest while its own menu is open. */
+    const bool session = rrhk_session_active();
+    if (!session && rrhk_ui()->menu) {
         lightphaser_pointer(-1, -1, false);
         phaser_blocked = true; phaser_alias = false;
         return;
     }
     const bool held = p.fire || p.aux;
-    if (!held) phaser_blocked = false;
+    if (!held || session) phaser_blocked = false;
     const bool pressed = !phaser_blocked && held;
     const bool offscreen = p.offscreen || p.aux;      /* the right button is a shot off the screen */
     lightphaser_pointer(offscreen ? -1 : crop.x + p.x, offscreen ? -1 : crop.y + p.y, pressed);

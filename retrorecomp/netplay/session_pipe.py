@@ -49,7 +49,7 @@ POINTER_LIMIT = 1023
 PTR_FIRE, PTR_AUX, PTR_SECONDARY, PTR_START, PTR_PAUSE, PTR_TURBO, PTR_OFFSCREEN = 1, 2, 4, 8, 16, 32, 64
 PTR_BITS = 127
 NO_POINTER = (-1, -1, PTR_OFFSCREEN)        # off the picture, no button: a seat that does not aim
-NO_POINTER_PORT = 0xff       # HELLO: the game has no pointer
+MAX_GUNS = 2                 # HELLO: the guns a game reads (0: none, or a computer's mouse with CAP_POINTER)
 KEY_BYTES = 16               # RRHK_KEY_BYTES: the keys the host types on a computer, one bit per key (session ABI 9)
 NO_KEYS = bytes(KEY_BYTES)
 AXES = 4                     # RRHK_AXES: LX, LY, RX, RY per player, int8 (-127..127) in LOCAL and RUN
@@ -126,7 +126,7 @@ class Hello:
     name: str
     options: str = ''           # this PC's run-changing options, "key=value" lines (the host's go to every seat)
     save_size: int = 0          # the size of the game's save image it gives next (SAVE_OUT), 0: none (session ABI 8)
-    pointer_port: int = NO_POINTER_PORT     # the port whose player aims the gun (a computer's mouse: 0), session ABI 10
+    guns: int = 0               # the light guns it reads (session ABI 10): one is played turn by turn, two at once
 
     @property
     def frame_seconds(self) -> float:
@@ -174,7 +174,7 @@ def parse_hello(payload: bytes) -> Hello:
     if len(payload) < 13 + length:
         raise Broken('a HELLO of the wrong length')
     name, rest = printable(payload[13:13 + length]), payload[13 + length:]
-    options, save_size, pointer_port = '', 0, NO_POINTER_PORT
+    options, save_size, guns = '', 0, 0
     if rest:                     # session ABI 6: u16 length, the options; ABI 8: then u32 the save's size (absent: none);
         if len(rest) < 2:        # ABI 10: then u8 the pointer's port
             raise Broken('a HELLO of the wrong length')
@@ -188,17 +188,13 @@ def parse_hello(payload: bytes) -> Hello:
             if save_size > MAX_SAVE:
                 raise Broken('a save larger than a session carries')
         if len(tail) == 5:
-            pointer_port = tail[4]
-            if pointer_port >= MAX_PLAYERS and pointer_port != NO_POINTER_PORT:
-                raise Broken('a HELLO whose pointer is on no port')
+            guns = tail[4]
+            if guns > MAX_GUNS or (guns and not caps & CAP_POINTER):
+                raise Broken('a HELLO whose guns are not a pointer')
         if any(not (32 <= byte < 127 or byte == 10) for byte in raw):
             raise Broken('HELLO options that are not plain text')
         options = raw.decode('ascii')
-        if len(tail) == 5 and bool(caps & CAP_POINTER) != (pointer_port != NO_POINTER_PORT):
-            raise Broken('a HELLO whose pointer and pointer port disagree')
-    if caps & CAP_POINTER and pointer_port == NO_POINTER_PORT:
-        pointer_port = 0         # a shorter HELLO (a test's): the first port aims
-    return Hello(abi, players, caps, bound, rate, name, options, save_size, pointer_port)
+    return Hello(abi, players, caps, bound, rate, name, options, save_size, guns)
 
 
 def parse_save_out(payload: bytes) -> tuple[int, bytes]:
@@ -219,13 +215,21 @@ def save_in(data: bytes) -> list[bytes]:
             for offset in range(0, len(data), SAVE_CHUNK)]
 
 
-def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = False) -> None:
+def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = False, turns: bool = False) -> None:
     """Refuses what the delay tier of stage 1 cannot do; the reason is a sentence for the lobby. In input sharing the seats
     all drive the same controls, so the game's own players only have to be one: the seats are bounded by the room, not by it."""
     if hello.abi != ABI:
         raise Refused(f'the game speaks session ABI {hello.abi}, this Retro-Recomp speaks {ABI}')
     if not hello.caps & CAP_DIGEST:
         raise Refused('the game gives no digest: two copies could not be compared')
+    # The light guns (Arthur, 28 Nov 2026; the modes of .build/next-version/gun-games.md): one gun is played turn by turn (only
+    # the holder aims, no two mice fight over it) or, a gun-and-pad game (Duck Hunt, T2), one controller per player (seat 1 aims,
+    # seat 2 plays its pad); never with everyone on the same controls. Two guns at once: one controller per player (seat 1 aims
+    # gun 1, seat 2 gun 2). Which mode a game plays in is the lobby's (a reviewed table by dump, or the host's choice).
+    if hello.guns == 1 and shared and not turns:
+        raise Refused('a game with one light gun is played turn by turn: choose « turns » for the match')
+    if hello.guns == 2 and (shared or link):
+        raise Refused('a game with two light guns is played one controller per player')
     if link:                     # the link cable: one console per seat, the game says it runs linked consoles
         if not hello.caps & CAP_LINK:
             raise Refused('this export cannot play over the link cable (convert it again)')

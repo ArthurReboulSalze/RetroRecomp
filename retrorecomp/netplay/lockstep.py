@@ -543,7 +543,8 @@ class LockstepDriver:
         self.pointer = bool(hello.caps & pipe.CAP_POINTER)      # ... and every seat's pointer (session ABI 10)
         try:
             pipe.check_hello(hello, self.seats, shared=seat_map.shared(self.settings.sharing),
-                             link=self.settings.sharing == seat_map.LINK)
+                             link=self.settings.sharing == seat_map.LINK,
+                             turns=self.settings.sharing == seat_map.SHARED_TURNS)
             reason = self._tier_refusal(hello)
             if reason:
                 raise pipe.Refused(reason)
