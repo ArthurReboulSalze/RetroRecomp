@@ -6,7 +6,7 @@ RetroRecomp has supported **Master System**, **Game Gear**, **Game Boy**,
 `retrorecomp/systems/__init__.py`. A profile owns its cartridge extensions, ROM
 reader, converter, export category and supported video modes. Unknown formats
 are rejected; ZIP inputs must contain exactly one supported cartridge, including
-`.sms`, `.gg`, `.gb`, `.nes`, `.bin`, `.rom`, linear `.md`/`.gen` and validated
+`.sms`, `.gg`, `.gb`, `.nes`, `.bin`, `.rom`, `.md`/`.gen` plain dumps, interleaved `.smd` and validated
 `.sfc`/`.smc` images. The 16-bit profiles derive analysis from each cartridge;
 an unknown revision does not require a catalogue entry. Hardware limits and
 native/reference validation still apply before export.
