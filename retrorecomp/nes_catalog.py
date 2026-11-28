@@ -14,18 +14,24 @@ then runs with the two controllers). No ROM bytes or program code are included.
 from pathlib import Path
 import re
 
+# Licensed games that support the Zapper as an option, and the pad-game multicarts with a Zapper game on them: the pad plays the
+# game (the host kit starts them with pad aiming Off, RR_NES_ZAPPER_OPTIONAL; the mouse still aims the Zapper).
+ZAPPER_OPTIONAL = (
+    "Operation Wolf", "Mechanized Attack", "The Adventures of Bayou Billy", "Adventures of Bayou Billy, The",
+    "Track & Field II", "Laser Invasion", "The Lone Ranger", "Lone Ranger, The", "Day Dreamin' Davey",
+    "Mad City", "Super Mario Bros. + Duck Hunt", "Super Mario Bros. + Duck Hunt + World Class Track Meet",
+)
+
 ZAPPER_TITLES = (
     # Licensed games that need the Zapper
     "Duck Hunt", "Hogan's Alley", "Wild Gunman", "Gumshoe", "Gotcha! The Sport!", "Shooting Range", "Freedom Force",
     "To the Earth", "Barker Bill's Trick Shooting",
-    # Licensed games that support it as an option
-    "Operation Wolf", "Mechanized Attack", "The Adventures of Bayou Billy", "Adventures of Bayou Billy, The",
-    "Track & Field II", "Laser Invasion", "The Lone Ranger", "Lone Ranger, The", "Day Dreamin' Davey",
+    # Licensed games that support it as an option, and the multicarts (above)
+    *ZAPPER_OPTIONAL,
     # Unlicensed games that support it
     "Baby Boomer", "Chiller",
     # Aliases the converter already carried
-    "Mad City", "LaserScope", "Super Mario Bros. + Duck Hunt",
-    "Super Mario Bros. + Duck Hunt + World Class Track Meet",
+    "LaserScope",
 )
 
 def _title(value: str) -> str:
@@ -33,6 +39,11 @@ def _title(value: str) -> str:
     if Path(name).suffix.casefold() in {'.nes', '.zip', '.bin', '.rom'}:
         name = Path(name).stem
     return re.sub(r"[^a-z0-9]", "", re.sub(r"\([^)]*\)|\[[^]]*\]", "", name).casefold())
+
+def zapper_optional(filename: str) -> bool:
+    """The Zapper is only an option of this game (ZAPPER_OPTIONAL): the pad plays it. A game named only by its header is not."""
+    name = _title(filename)
+    return any(name == _title(title) for title in ZAPPER_OPTIONAL)
 
 def zapper_game(data: bytes, filename: str) -> bool:
     if len(data) < 16 or data[:4] != b"NES\x1a":

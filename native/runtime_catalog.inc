@@ -144,6 +144,7 @@ static const char *const rr_translations[][5] = {
     {"F2 + Tab: Zapper options","F2 + Tab : options du Zapper","F2 + Tab: opzioni Zapper","F2 + Tab: ajustes Zapper","F2 + Tab: Zapper-Optionen"},
     {"F2 Controls  F3 Filter","F2 Commandes  F3 Filtre","F2 Comandi  F3 Filtro","F2 Controles  F3 Filtro","F2 Steuerung  F3 Filter"},
     {"F2 Controls & options","F2 Commandes et options","F2 Comandi e opzioni","F2 Controles y ajustes","F2 Steuerung & Optionen"},
+    {"F2: aim the gun with the pad","F2 : viser avec la manette","F2: mira con il pad","F2: apuntar con el mando","F2: mit dem Controller zielen"},
     {"F2: fixed key","F2 : touche fixe","F2: tasto fisso","F2: tecla fija","F2: feste Taste"},
     {"F3  Graphics options","F3  Options graphiques","F3  Opzioni grafiche","F3  Opciones graficas","F3  Grafikoptionen"},
     {"F3  Next filter","F3  Changer le filtre","F3  Cambia filtro","F3  Siguiente filtro","F3  Naechster Filter"},

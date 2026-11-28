@@ -1682,6 +1682,7 @@
     "Mouse or pad: left stick / d-pad aims": "鼠标或手柄：左摇杆/十字键瞄准",
     "Mouse or left stick: gun 1; pad 2: gun 2": "枪1：鼠标/摇杆；枪2：手柄2",
     "Pad aiming off: the pad plays the game": "手柄瞄准关闭：手柄用于游戏",
+    "F2: aim the gun with the pad": "F2：用手柄瞄准",
     "Mice: gun 1 %s, gun 2 %s": "鼠标：枪1 %s，枪2 %s",
     "Two mice: Windows or X11 only": "两个鼠标：仅限 Windows 或 X11",
     "Enter: swap the mice | Delete: forget them": "Enter：交换 | Delete：忘记",

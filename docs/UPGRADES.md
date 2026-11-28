@@ -389,6 +389,18 @@ Host files only (`native/hostkit/`, the shared catalogue `native/runtime_catalog
 keys gains `[Mice]`. **The host stamp of every profile moves; no game or build stamp moves.** Exports are upgraded, never
 rediscovered. `tools/hostkit_guns_selftest.py` checks it with virtual pads and injected mice.
 
+## Every machine on the host kit: a pad game keeps its pad, every gun shoots off the screen (next release after 1.10.0)
+
+Two fixes from the review of the light guns ([HOST_KIT.md D37](HOST_KIT.md#d37)):
+- A game where the gun is only an option (NES Operation Wolf, Bayou Billy, the Super Mario Bros. + Duck Hunt cartridges;
+  T2, Body Count, Tin Star, Lamborghini American Challenge on the Mega Drive and the Super Nintendo) starts with pad aiming Off: the pad plays the game again, the mouse still aims, F2 turns pad aiming on.
+- The pad and a second mouse can shoot off the screen on every gun, so the Justifier and the PlayStation guns reload: B (the
+  right button) on a gun with a trigger only, Y (the mouse's side button) on the others.
+
+Host files (`native/hostkit/`, `native/runtime_catalog.inc`): **the host stamp of every profile moves.** The NES catalogue's
+new list moves the **NES game stamp** (`nes_catalog.py`, `nes.py`, `nes_runtime.py`); the 16-bit catalogue's field
+(`guns16.py`) moves the Mega Drive and Super Nintendo game stamps. A setting saved on the F2 gun page is kept.
+
 ## Amiga, Atari ST and X68000: the host's mouse in a multiplayer match (next release after 1.10.0)
 
 In a match the computer's mouse now moves for everyone with the host's mouse. Before, the mouse stood still in a match. The

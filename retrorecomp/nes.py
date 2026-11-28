@@ -31,7 +31,7 @@ from .knowledge import record_for
 from .metadata import write_game_metadata
 from .nes_codegen import prepare_compiler
 from .nes_runtime import prepare_host
-from .nes_catalog import four_score_game, zapper_game
+from .nes_catalog import four_score_game, zapper_game, zapper_optional
 from .nes_ram import read_sites as ram_sites, shared_sites, trace_text
 from .nes_checks import check_states, route_liveness
 from .delivery_evidence import deliver_packed, replay_packed, replay_routes, require_moving_picture
@@ -500,6 +500,7 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         raise ConversionError('Choose NTSC or PAL for NES; Dendy timing is not supported.')
     standard = standard_override or ('ntsc' if rom.video_standard == 'multi' else rom.video_standard)
     gun = zapper_game(rom.data, rom.path.name)
+    gun_optional = gun and zapper_optional(rom.path.name)
     four = four_score_game(rom.data, rom.path.name)
     title = title or re.sub(r'\s*\([^)]*\)', '', rom.path.stem).strip()
     project = ROOT / '.build' / f'nes_{slug(title)}_{rom.sha256[:12]}_{ENGINE_REV[:8]}_{standard}'
@@ -522,7 +523,8 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
     engine, compiler, sdl, cmake, generator = _dependencies(emit)
     write_if_changed(project / 'rom.nes', rom.data)
     with preserve_inputs(project):
-        prepare_host(project, engine, rom.sha256, title, standard=standard, zapper=gun, mapper=rom.mapper, four_score=four)
+        prepare_host(project, engine, rom.sha256, title, standard=standard, zapper=gun, mapper=rom.mapper, four_score=four,
+                     zapper_optional=gun_optional)
         metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False,
             icon=artwork['embedded'], standard=standard, system_id='nes', zapper=gun)
         from .notices import notice_text

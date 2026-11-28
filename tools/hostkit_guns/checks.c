@@ -10,7 +10,11 @@
  *     word.
  *   - "two": a two-gun machine (two Justifiers, pointer_players 2). Pad 2 aims gun 2 alone; then two mice are injected
  *     (rrhk_mice_event, as the Raw Input and XInput2 layers call it): the first click takes gun 1, the second gun 2, each
- *     mouse moves and fires its own gun only, the names are kept in the base file; one mouse unplugged frees its gun.
+ *     mouse moves and fires its own gun only, the right button of a Justifier's mouse is the shot off the screen, a mouse
+ *     pushed past the picture's edge aims off it; the names are kept in the base file; one mouse unplugged frees its gun.
+ *   - "reload": a one-gun machine whose second button is its own (a GunCon, pointer_trigger_only false) and whose gun is only an
+ *     option (pointer_optional): it starts with pad aiming Off and the stick in the pad word; aiming on, B is the gun's own
+ *     button and Y the shot off the screen.
  * Each case prints one JSON line; the Python side reads it with the [host] lines of stderr. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -54,7 +58,7 @@ static const RrhkAction actions[ACTIONS] = {
 #define PHASER_OFFSET 0x10
 static uint32_t picture[W * H];
 static uint64_t frames;
-static bool two;
+static bool two, reload;
 static RrhkPointer seen[RRHK_GUNS];
 static int calls[RRHK_GUNS];
 static uint16_t last_p1;
@@ -69,12 +73,11 @@ static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) { (void)ui;
 static int width(void) { return W; }
 static int height(void) { return H; }
 
-/* As the Master System adapter: the Phaser gets the aim, the trigger on either button, the right one off the screen. */
+/* As the Master System adapter: the Phaser gets the aim and the trigger (the shot off the screen is the shell's). */
 static void pointer_input(int player, RrhkPointer p) {
     if (player < RRHK_GUNS) { seen[player] = p; ++calls[player]; }
-    if (two || player) return;
-    const bool offscreen = p.offscreen || p.aux;
-    lightphaser_pointer(offscreen ? -1 : p.x, offscreen ? -1 : p.y, p.fire || p.aux);
+    if (two || reload || player) return;
+    lightphaser_pointer(p.offscreen ? -1 : p.x, p.offscreen ? -1 : p.y, p.fire);
 }
 
 /* ---- the virtual pads ---- */
@@ -123,6 +126,8 @@ static uint64_t reached_frame, start_frame;
 static int dir_bits_while_aiming, fire_bit_while_firing, right_bit_when_off;
 static int precise_moved, plain_moved, dpad_moved, hlatch = -1, offscreen_shot = -1;
 static int gun2_x = -1, gun1_before = -1, mouse_moved = -1, other_moved = -1, mouse2_fire = -1, unplug_source = -1;
+static int mouse_right_shot = -1, mouse_past_edge = -1, mouse_back = -1, back_frames;
+static int optional_off = -1, stick_in_word = -1, aux_kept = -1, reload_shot = -1, reload_taken = -1, phaser_reload_free = -1;
 
 #define TARGET_X 200
 #define TARGET_Y 50
@@ -152,7 +157,9 @@ static void phaser_script(uint16_t p1) {
             CHECK(hlatch == PHASER_OFFSET + x / 2);
         }
         button(0, SDL_CONTROLLER_BUTTON_A, false); ++step; break;
-    case 4: button(0, SDL_CONTROLLER_BUTTON_B, true); wait_until = (int)frames + 2; ++step; break;
+    case 4:
+        phaser_reload_free = !rrhk_gun_button(0, SDL_CONTROLLER_BUTTON_Y) && !rrhk_gun_button(0, SDL_CONTROLLER_BUTTON_X);
+        button(0, SDL_CONTROLLER_BUTTON_B, true); wait_until = (int)frames + 2; ++step; break;
     case 5:
         if ((int)frames < wait_until) break;
         { int x, y; bool pressed; lightphaser_position(&x, &y, &pressed); offscreen_shot = x == -1 && pressed; }
@@ -204,10 +211,42 @@ static void two_script(void) {
     case 5:
         mouse2_fire = ui->gun[1].fire && !ui->gun[0].fire;
         rrhk_mice_event(102, NULL, 0, 0, 0, 1);
+        rrhk_mice_event(101, NULL, 0, 0, 2, 0); ++step; break;          /* the Justifier's right button: a shot off the screen */
+    case 6:
+        mouse_right_shot = seen[0].offscreen && seen[0].fire && !seen[0].aux && !ui->gun[1].offscreen;
+        rrhk_mice_event(101, NULL, 0, 0, 0, 2);
+        rrhk_mice_event(102, NULL, 4 * W, 0, 0, 0); ++step; break;      /* far past the right edge */
+    case 7: mouse_past_edge = seen[1].offscreen; ++step; break;
+    case 8:   /* back in by small moves: it comes in at the right edge (the margin is 1/8 of the width) */
+        if (seen[1].offscreen && ++back_frames < 120) { rrhk_mice_event(102, NULL, -8, 0, 0, 0); break; }
+        mouse_back = !seen[1].offscreen && seen[1].x > W * 3 / 4;
         rrhk_mice_removed(102); ++step; break;
-    case 6:   /* gun 2's mouse unplugged: gun 1 back on the system mouse (offscreen in a hidden window), gun 2 waits for pad 2 */
+    case 9:   /* gun 2's mouse unplugged: gun 1 back on the system mouse (offscreen in a hidden window), gun 2 waits for pad 2 */
         unplug_source = ui->gun[0].offscreen && ui->gun[1].offscreen;
         ++step; break;
+    default: break;
+    }
+}
+
+static void reload_script(uint16_t p1) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step) {
+    case 0:   /* the gun is an option: aiming starts Off, the stick is the pad word's */
+        optional_off = ui->pointer_speed == 0 && !rrhk_gun_pad(0);
+        ui->pads[0] = pad[0]; axes(0, 32767, 0); wait_until = (int)frames + 3; ++step; break;
+    case 1:
+        if ((int)frames < wait_until) break;
+        stick_in_word = (p1 & 8) != 0;
+        axes(0, 0, 0); ui->pointer_speed = 5; button(0, SDL_CONTROLLER_BUTTON_B, true); wait_until = (int)frames + 3; ++step; break;
+    case 2:   /* B: the gun's own second button, on the picture */
+        if ((int)frames < wait_until) break;
+        aux_kept = seen[0].aux && !seen[0].offscreen && !seen[0].fire;
+        button(0, SDL_CONTROLLER_BUTTON_B, false); button(0, SDL_CONTROLLER_BUTTON_Y, true); wait_until = (int)frames + 3; ++step; break;
+    case 3:   /* Y: the shot off the screen, the trigger pulled off the picture; the gun holds Y */
+        if ((int)frames < wait_until) break;
+        reload_shot = seen[0].offscreen && seen[0].fire && seen[0].x == -1;
+        reload_taken = rrhk_gun_button(0, SDL_CONTROLLER_BUTTON_Y);
+        button(0, SDL_CONTROLLER_BUTTON_Y, false); ++step; break;
     default: break;
     }
 }
@@ -215,7 +254,7 @@ static void two_script(void) {
 static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p2;
     last_p1 = p1;
-    if (two) two_script(); else phaser_script(p1);
+    if (two) two_script(); else if (reload) reload_script(p1); else phaser_script(p1);
     ++frames;
     return true;
 }
@@ -224,7 +263,7 @@ static RrhkMachine machine = {
     .ini_section = L"Guns", .console_name = "Gun test", .table_players = 2, .players = players,
     .actions = actions, .action_count = ACTIONS, .up = A_UP, .down = A_DOWN, .left = A_LEFT, .right = A_RIGHT, .start = A_START,
     .max_width = W, .max_height = H, .frame_seconds = 1.0 / 60.0,
-    .pointer = RRHK_POINTER_PHASER, .pointer_keeps_player2 = true,
+    .pointer = RRHK_POINTER_PHASER, .pointer_keeps_player2 = true, .pointer_trigger_only = true,
     .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
     .visible_width = width, .visible_height = height, .raster_height = height, .display_width = width,
     .audio = audio, .interpreted = zero, .audio_interpreted = zero, .help_controls = help_controls,
@@ -234,8 +273,10 @@ const RrhkMachine *rrhk_adapter(void) { return &machine; }
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     two = argc > 1 && !strcmp(argv[1], "two");
+    reload = argc > 1 && !strcmp(argv[1], "reload");
     if (two) { machine.pointer = RRHK_POINTER_JUSTIFIER; machine.pointer_players = 2; machine.pointer_keeps_player2 = false; }
-    lightphaser_reset(!two, PHASER_OFFSET);
+    if (reload) { machine.pointer = RRHK_POINTER_GUNCON; machine.pointer_trigger_only = false; machine.pointer_optional = true; }
+    lightphaser_reset(!two && !reload, PHASER_OFFSET);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two) plug(1); }
     const int code = rrhk_main(&machine, "Gun game", 2);
@@ -244,12 +285,23 @@ int main(int argc, char **argv) {
         CHECK(other_moved == 0);
         CHECK(mouse2_fire == 1);
         CHECK(unplug_source == 1);
-        CHECK(step >= 7);
+        CHECK(mouse_right_shot == 1);
+        CHECK(mouse_past_edge == 1);
+        CHECK(mouse_back == 1);
+        CHECK(step >= 10);
+    } else if (reload) {
+        CHECK(optional_off == 1);
+        CHECK(stick_in_word == 1);
+        CHECK(aux_kept == 1);
+        CHECK(reload_shot == 1);
+        CHECK(reload_taken == 1);
+        CHECK(step >= 4);
     } else {
         CHECK(reached_frame > 0 && reached_frame < 120);
         CHECK(dir_bits_while_aiming == 0);
         CHECK(fire_bit_while_firing == 0);
         CHECK(offscreen_shot == 1);
+        CHECK(phaser_reload_free == 1);
         CHECK(plain_moved > 0 && precise_moved > 0 && precise_moved * 2 < plain_moved);
         CHECK(dpad_moved > 0);
         CHECK(right_bit_when_off == 1);
@@ -257,7 +309,7 @@ int main(int argc, char **argv) {
     }
     printf("{\"case\":\"%s\",\"exit\":%d,\"frames\":%llu,\"checks\":%d,\"failures\":%d,\"failed\":\"%s\",\"reached\":%llu,"
            "\"hlatch\":%d,\"plain\":%d,\"precise\":%d,\"dpad\":%d,\"mouse_moved\":%d,\"step\":%d}\n",
-           two ? "two" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
+           two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
            hlatch, plain_moved, precise_moved, dpad_moved, mouse_moved, step);
     return 0;
 }

@@ -1682,6 +1682,7 @@
     "Mouse or pad: left stick / d-pad aims": "Mouse o pad: stick sinistro / croce mira",
     "Mouse or left stick: gun 1; pad 2: gun 2": "Pistola 1: mouse/stick; 2: pad 2",
     "Pad aiming off: the pad plays the game": "Mira pad spenta: il pad gioca",
+    "F2: aim the gun with the pad": "F2: mira con il pad",
     "Mice: gun 1 %s, gun 2 %s": "Mouse: pistola 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Due mouse: solo Windows o X11",
     "Enter: swap the mice | Delete: forget them": "Invio: scambia | Canc: dimentica",

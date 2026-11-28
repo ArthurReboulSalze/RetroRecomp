@@ -455,6 +455,7 @@
     "Mouse or pad: left stick / d-pad aims": "Souris ou manette : stick/croix pour viser",
     "Mouse or left stick: gun 1; pad 2: gun 2": "Pistolet 1 : souris/stick ; 2 : manette 2",
     "Pad aiming off: the pad plays the game": "Visée manette coupée : la manette joue",
+    "F2: aim the gun with the pad": "F2 : viser avec la manette",
     "Mice: gun 1 %s, gun 2 %s": "Souris : pistolet 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Deux souris : Windows ou X11 seulement",
     "Enter: swap the mice | Delete: forget them": "Entrée : échanger | Suppr : oublier",

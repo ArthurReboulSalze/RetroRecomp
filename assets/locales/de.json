@@ -1682,6 +1682,7 @@
     "Mouse or pad: left stick / d-pad aims": "Maus oder Controller: Stick/Kreuz zielt",
     "Mouse or left stick: gun 1; pad 2: gun 2": "Pistole 1: Maus/Stick; 2: Controller 2",
     "Pad aiming off: the pad plays the game": "Zielen per Controller aus: er spielt",
+    "F2: aim the gun with the pad": "F2: mit dem Controller zielen",
     "Mice: gun 1 %s, gun 2 %s": "Mäuse: Pistole 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Zwei Mäuse: nur Windows oder X11",
     "Enter: swap the mice | Delete: forget them": "Enter: tauschen | Entf: vergessen",
