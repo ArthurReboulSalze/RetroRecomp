@@ -998,6 +998,11 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
         rest = (-1, -1, CONSTANTS['RRHK_PTR_OFFSCREEN'])
         return tuple(cleaned[gun] if gun < len(cleaned) else rest for gun in range(guns))
 
+    # A gun game does not read port 2's word (the gun is plugged there): live and run again after a correction alike, so a
+    # second seat's pad, sent here as a word, never reaches the machine. history keeps what the machine must have got.
+    def gun_words(frame: int, ports: int) -> tuple:
+        return (frame & 0xff, (frame * 5 + 3) & 0xff) if ports == 2 else (frame & 0xff,)
+
     for guns, ports in ((1, 1), (2, 2)):
         game = Game(executable, out, guns=guns)
         hello = game.expect('RRHK_MSG_HELLO')
@@ -1014,13 +1019,13 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
             got, _word, _system, x, y, bits = struct.unpack('<IHHhhB', local)
             assert got == frame and -limit <= x <= limit and -limit <= y <= limit and not bits & ~CONSTANTS['RRHK_PTR_BITS'],                 (got, x, y, bits)
             game.send('RRHK_MSG_SAVE', struct.pack('<I', frame))
-            words = (frame & 0xff, 0) if ports == 2 else (frame & 0xff,)
+            words = gun_words(frame, ports)
             sent = pointers_of(frame, ports)
             if frame == 7:           # a forged peer: out of range, every bit set; the kit gives the machine a clean pointer
                 sent = ((30000, -30000, 0xff),) + sent[1:]
             game.send('RRHK_MSG_RUN', run_payload(frame, words, pointers=sent))
             assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == frame
-            history.append(tuple(words) + (0,) * (4 - len(words)))
+            history.append((words[0], 0, 0, 0))
             aimed.append(given(sent, guns))
         game.send('RRHK_MSG_DIGEST')
         last, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
@@ -1029,16 +1034,16 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
         game.send('RRHK_MSG_LOAD', struct.pack('<I', 30))
         del history[30:], aimed[30:]
         for again in range(30, 40):
-            words = (again & 0xff, 0) if ports == 2 else (again & 0xff,)
+            words = gun_words(again, ports)
             sent = pointers_of(again, ports, salt=5)
             game.send('RRHK_MSG_SAVE', struct.pack('<I', again))
             game.send('RRHK_MSG_RUN', run_payload(again, words, silent=True, pointers=sent))
-            history.append(tuple(words) + (0,) * (4 - len(words)))
+            history.append((words[0], 0, 0, 0))
             aimed.append(given(sent, guns))
-        words = (40, 0) if ports == 2 else (40,)
+        words = gun_words(40, ports)
         game.send('RRHK_MSG_RUN', run_payload(40, words, pointers=pointers_of(40, ports)))
         assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 40
-        history.append(tuple(words) + (0,) * (4 - len(words)))
+        history.append((words[0], 0, 0, 0))
         aimed.append(given(pointers_of(40, ports), guns))
         game.send('RRHK_MSG_DIGEST')
         last, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
@@ -1048,7 +1053,7 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
         code, result, text = game.finish()
         assert code == 0 and int(result['digest'], 16) == digest_of(history, guns=aimed), (code, result, text)
     passed.append('guns: CAP_POINTER and the guns in HELLO, LOCALs of 13 bytes, gun 1 from port 0 (one gun in turns) and gun 2 '
-                  'from port 1 (two guns), a forged pointer cleaned, again after a correction, digests equal')
+                  'from port 1 (two guns), a forged pointer cleaned, the word of port 2 never given, again after a correction, digests equal')
 
     # This PC's menu is local state: open, the seat sends its gun at rest (what it sends is blanked, not what it applies), and a
     # correction run while it is open still gives the machine every frame's pointer. The positive control (the adapters' rule
