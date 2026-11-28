@@ -253,6 +253,14 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             except msx_build.MsxBuildError as error:
                 raise ConversionError(f'MSX: {error}') from None
             probe = {'chosen': found, 'static_guess': guess.mapper, 'runs': details, 'frames': msx_build.PROBE_FRAMES}
+            if found or guess.mapper:
+                # The choice played longer (msx_build.confirm_mapper): the probe's frames are little more than the BIOS's start-up.
+                kept, confirmed = msx_build.confirm_mapper(reference_probe, work / 'probe', cart.data, [*bios_args, *standard_args],
+                                                           found or guess.mapper, details, guess.mapper)
+                probe['confirmation'] = {'frames': msx_build.CONFIRM_FRAMES, 'runs': confirmed, 'kept': kept}
+                if kept != (found or guess.mapper):
+                    emit(f'{machine_name}: under {found or guess.mapper} the game does not run; under {kept} it does.')
+                    found = probe['chosen'] = kept
             if found is not None and found != guess.mapper:
                 emit(f'MSX: the probe runs say {found}, not {guess.mapper or "unknown"} (the static guess).')
                 from dataclasses import replace
@@ -387,6 +395,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 raise ConversionError(f'MSX: on the {name} route the native run differs from the reference '
                                       f'({", ".join(sorted(differing))}); nothing was built.')
         liveness = {name: liveness_summary(msx_build.frame_rows(rows)) for name, (_, _, rows, _) in compared.items()}
+        if guess.mapper != 'plain' and disks is None:
+            # A wrong mapper gives the same broken run to the native bodies and to the reference: their equality says nothing of it.
+            check_game_runs({name: (reference, list(msx_build.frame_rows(rows))) for name, (_, reference, rows, _) in compared.items()},
+                            f'{machine_name}: {title}', guess.mapper, cbios=own is None)
         for name, record in liveness.items():
             if name != 'attract':
                 require_moving_picture(record, lambda name=name: ConversionError(
@@ -576,6 +588,21 @@ def _disk_game(disks):
     from .msx_rom import Cartridge, Guess
     return Cartridge(path=disks.path, data=b'\xFF' * 0x2000, sha256=disks.sha256,
                      guess=Guess('plain', base=0x4000, mirrored=False, reason='no cartridge: a disk game'))
+
+
+def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> None:
+    """Refuse a mapper cartridge whose routes show no working game: {route: (reference report, frame rows)}, the rows being the native
+    run's too (compared). Either a route read empty memory far more than a program does, or no route got past the BIOS's start-up
+    (msx_build.started)."""
+    from . import msx_build
+    for name, (report, _rows) in runs.items():
+        if report['unmapped_reads'] > msx_build.LOST_UNMAPPED:
+            raise ConversionError(f'{what}: on the {name} route the program runs into empty memory ({report["unmapped_reads"]} reads) '
+                                  f'under the {mapper} mapper: it would not play. Nothing was built.')
+    if not any(msx_build.started(rows) for _report, rows in runs.values()):
+        raise ConversionError(f'{what}: no route gets past the BIOS\'s start-up (silent, on a picture of the start-up) under the {mapper} '
+                              'mapper: it would not play. Nothing was built.'
+                              + (' C-BIOS starts cartridges only: your own MSX BIOS (Options) may start it.' if cbios else ''))
 
 
 def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, music: bool | None = None) -> list:

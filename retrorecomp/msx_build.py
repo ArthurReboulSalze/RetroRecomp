@@ -287,6 +287,68 @@ PROBE_IGNORED = (23, 31)                       # B800h-BFFFh (C-BIOS's slot prob
 PROBE_LOST = 5000                              # unmapped reads in the probe beyond which a run is taken as lost
 
 
+# A run that does not work, told from one that waits for the player (28 November 2026, on 139 mapper cartridges of a player's two
+# folders). The probe's 300 frames are the BIOS's start-up and little more: Penguin-kun Wars 2 under the Konami mapper read empty memory
+# 404 times in them (below PROBE_LOST) and 50,644 times in 1,800 frames, where every working run stayed under 320. And a cartridge that
+# never gets going stays silent on a picture the BIOS's start-up already showed (a black screen, C-BIOS's « No cartridge found »),
+# where a menu that waits for a key has drawn a picture of its own.
+BOOT_FRAMES = 360          # the BIOS's start-up: C-BIOS hands over before frame 230
+CONFIRM_FRAMES = 1800      # the confirmation run
+LOST_UNMAPPED = 20000      # unmapped reads of a conversion's route beyond which the program ran into empty memory
+
+
+def started(rows: list) -> bool:
+    """The program got going on a route, from its frame rows: it made sound, or it ends on a picture that the first BOOT_FRAMES
+    frames never showed."""
+    if not rows:
+        return False
+    if any(row.audible for row in rows):
+        return True
+    return rows[-1].picture not in {row.picture for row in rows if row.frame <= BOOT_FRAMES}
+
+
+def confirm_choice(runs: dict, chosen: str) -> str:
+    """The mapper kept after the confirmation runs: `chosen` when it works, or when no other does; else the working one with the most
+    audible frames, then the most pictures of its own (a pure function of the runs). A run is {'unmapped', 'started', 'audible',
+    'pictures'}."""
+    def works(m):
+        return runs[m]['started'] and runs[m]['unmapped'] <= PROBE_LOST
+    if chosen not in runs or works(chosen):
+        return chosen
+    others = [m for m in runs if m != chosen and works(m)]
+    if not others:
+        return chosen
+    return max(others, key=lambda m: (runs[m]['audible'], runs[m]['pictures'], -list(runs).index(m)))
+
+
+def confirm_mapper(reference: Path, folder: Path, data: bytes, bios_args: list[str], chosen: str, probe: dict,
+                   static: str | None) -> tuple[str, dict]:
+    """(mapper, runs): the probe's choice played longer, with the keys and joystick of a play route. Only when it does not work
+    (confirm_choice) are the other mappers that wrote to a register of theirs played the same way. `folder` takes the script and
+    the frame rows."""
+    from .msx_routes import events, route_seed, script
+    folder.mkdir(parents=True, exist_ok=True)
+    inputs, rows = folder / 'confirm.inputs', folder / 'confirm.csv'
+    inputs.write_text(script(events(CONFIRM_FRAMES, route_seed(hashlib.sha256(data).hexdigest(), 'play'), 3)), encoding='ascii',
+                      newline='\n')
+
+    def play(mapper: str) -> dict:
+        try:
+            report = run(reference, [*bios_args, '--mapper', mapper, '--frames', str(CONFIRM_FRAMES), '--script', str(inputs),
+                                     '--rows', str(rows)], padded(data, mapper), timeout=600)
+        except (MsxBuildError, subprocess.TimeoutExpired, ValueError, OSError) as error:
+            return {'failed': str(error)[:200], 'unmapped': PROBE_LOST + 1, 'started': False, 'audible': 0, 'pictures': 0}
+        listed = list(frame_rows(rows))
+        return {'unmapped': report['unmapped_reads'], 'started': started(listed), 'audible': sum(1 for row in listed if row.audible),
+                'pictures': len({row.picture for row in listed})}
+    runs = {chosen: play(chosen)}
+    if not (runs[chosen]['started'] and runs[chosen]['unmapped'] <= PROBE_LOST):
+        for mapper, record in probe.items():
+            if mapper not in runs and 'failed' not in record and (record.get('register_writes') or mapper == static):
+                runs[mapper] = play(mapper)
+    return confirm_choice(runs, chosen), runs
+
+
 def choose_mapper(details: dict, static: str | None) -> str | None:
     """The probe's choice: among credible runs, the highest share of writes on the mapper's own registers; on an equal share
     the static guess, then the narrowest register set (ASCII 16's windows lie inside ASCII 8's). A pure function of the

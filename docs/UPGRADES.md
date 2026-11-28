@@ -551,7 +551,7 @@ state is refused cleanly. No host or build stamp, no other machine.
   folder): the layout matches R-Type and two Nowind DOS ROMs, which also have a header at 0 or 4000h, so their verdict does not change.
 - **MSX-MUSIC (FM) on the MSX and MSX2**: a cartridge that names the YM2413's signature ("OPLL") gets the internal MSX-MUSIC, with
   C-BIOS's music ROM or the player's own 16 KiB MSX-MUSIC ROM (one setting for the three machines, found by the firmware search);
-  Penguin-kun Wars 2 stays on the PSG without the player's own ROM ([MSX.md](MSX.md#2-how-the-conversion-works)). Every other cartridge
+  a reviewed table can keep a game on the PSG, and is empty ([MSX.md](MSX.md#2-how-the-conversion-works)). Every other cartridge
   converts as before: the same BIOS source and programs without the chip. A game with FM embeds emu2413's notice.
 - **emu2413 1.6.4** (commit `a1d5120`, was v1.5.9; the upstream branch is `develop`), vendored unmodified for the MSX2+'s MSX-MUSIC;
   `msx_opll_state.inc` is generated again (two new rate-converter fields). Its `OPLL_save_state` is a raw copy of the structure with its
@@ -563,9 +563,9 @@ state is refused cleanly. No host or build stamp, no other machine.
 
 **FM checked** (28 November 2026): Aleste and Tetris convert with MSX-MUSIC (0 interpreted once learned, native, reference and packed
 equal). Counted on the reference: 27,820 and 3,147 writes reach the chip in their attract, with key-ons, and the sound differs from the
-same run without the FM ROM (the positive control). Penguin-kun Wars 2 converts with a real MSX-MUSIC ROM, but **its picture and sound
-are broken in that conversion for an older reason**: the mapper probe chooses `konami` where the static guess (`ascii16`) runs the game;
-FM is not the cause (the same without it). The eight cartridges are listed in [MSX.md](MSX.md#2-how-the-conversion-works).
+same run without the FM ROM (the positive control). Penguin-kun Wars 2 converted with a real MSX-MUSIC ROM, but broken, the mapper
+probe choosing `konami`: fixed by the confirmation run (next section). Converted again after it (`ascii16`, 0 interpreted once learned,
+equal to the reference, packed and quick states), its stage map shows, and it writes nothing to the FM chip. The eight cartridges are listed in [MSX.md](MSX.md#2-how-the-conversion-works).
 
 **Checked** (standard level, empty library, 28 November 2026): R-Type converts (the probe picks `rtype`; attract and play 0 interpreted,
 equal to the reference and in the packed file, quick states pass; its play route shows level 1 being played). Family Stadium Professional
@@ -577,6 +577,27 @@ No time was measured; gameplay and hardware fidelity are not claimed.
 **host** stamp of the MSX and the MSX2 (their notice list gains emu2413's, for a game with MSX-MUSIC). No build stamp. **Quick states:** the MSX family's layout is `msx-state-7` (the MSX2+'s chip image changed; the layout is shared), so
 an MSX, MSX2 or MSX2+ quick state of 1.10.0 is refused cleanly, with a message. The SG-1000's, ColecoVision's, ZX Spectrum's and CPC's
 state keys follow their own rules, unchanged by this. Cartridge saves and copies of written disks are kept.
+
+## MSX family: the mapper choice confirmed by a longer run, and broken runs refused (next release after 1.10.0)
+
+The mapper probe's 300 frames are little more than the BIOS's start-up, and a wrong mapper passed every check: the native bodies and the
+reference interpreter run the same broken program, and the one liveness gate asked only that the picture changed once. Penguin-kun Wars 2
+converted as `konami` into red stripes.
+
+- **Confirmation** (`msx_build.confirm_mapper`): the probe's choice is played 1,800 frames with a play route's keys and joystick. It gives way
+  only when it does not work: more than 5,000 unmapped reads (every working run of 139 cartridges stayed under 320), or never past
+  the start-up (silent and ending on a picture the first 360 frames showed). Then the other mappers that wrote to a register of theirs are
+  played the same way, and a working one is kept.
+- **Gate** (`msx_conversion.check_game_runs`, mapper cartridges): a route with more than 20,000 unmapped reads, or no route past the start-up,
+  refuses the game with a sentence.
+
+**Checked** (reference interpreter, 139 mapper cartridges of a player's `msx1` and `msx2` folders): five change mapper (Animal Land, King
+Knight, Girly Block, Andorogynus, Penguin-kun Wars 2), each from a black screen, the BIOS's screen or garbage to its own pictures; five
+are refused, each on C-BIOS's « No cartridge found » or a black screen (Harryfox Yki No Maoh, Tumego 120, The Eidolon, Mirai, Super
+Load Runner); every other choice is unchanged. A rule on silence alone was rejected: three games (Daiva Story 4, Haja no Fuin, Super
+Laydock) wait silently on a correct menu where another mapper makes noise over garbage. Not shown: that a kept game plays to its end.
+
+**What moves:** the game stamp of the MSX, MSX2 and MSX2+ only.
 
 ## Exports of 1.9.1 in 1.10.0
 

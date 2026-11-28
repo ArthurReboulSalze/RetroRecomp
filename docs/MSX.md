@@ -25,9 +25,15 @@ that BIOS and code translated from it, as on the other machines that take your o
 ## 2. How the conversion works
 
 1. **Reading the input.** `retrorecomp/msx_rom.py` reads the cartridge (or the ZIP holding one) and takes its SHA-256 as the identity of the game. It
-   guesses the mapper from the cartridge's own bytes; for an MSX2 mapper cartridge, when that guess is not enough, short probe runs of the reference under each mapper settle it (the share of the program's cartridge writes that land on that mapper's registers, among runs that do not fall into empty memory; Aleste was guessed Konami SCC and is ASCII 16; a MegaROM whose bytes show no store to a mapper register at all, as Bubble Bobble's, is not refused but probed the same way, and refused only when no mapper's run is credible). `retrorecomp/msx_cbios.py` fetches C-BIOS 0.29a from its official release on first use and checks
+   guesses the mapper from the cartridge's own bytes; for a mapper cartridge, when that guess is not enough, short probe runs of the reference under each mapper settle it (the share of the program's cartridge writes that land on that mapper's registers, among runs that do not fall into empty memory; Aleste was guessed Konami SCC and is ASCII 16; a MegaROM whose bytes show no store to a mapper register at all, as Bubble Bobble's, is not refused but probed the same way, and refused only when no mapper's run is credible). `retrorecomp/msx_cbios.py` fetches C-BIOS 0.29a from its official release on first use and checks
    its SHA-256 against the pin. A BIOS of your own (a 32 KiB main ROM) is checked by its content and its SHA-256 is the identity of the firmware, in the
    request, instead of the pin of C-BIOS.
+   The probe's choice is then played longer (1,800 frames of keys and joystick, next release after 1.10.0): a run that reads empty
+   memory more than the probe allows, or that never gets past the BIOS's start-up (silent, on a picture the start-up already showed),
+   gives way to another mapper whose run works. A conversion whose routes show either of these is refused, the native bodies and the
+   reference being equal on a broken run too. On 139 mapper cartridges of a player's two folders: five changed mapper, each checked on its
+   picture (Animal Land, King Knight, Girly Block, Han Seimei Senki Andorogynus, Penguin-kun Wars 2), and five that stayed on the BIOS's
+   screen under every mapper are now refused (Harryfox Yki No Maoh, Tumego 120, The Eidolon, Mirai, Super Load Runner).
 2. **Native code.** The cartridge and the BIOS are translated ahead of time to C by the shared banked Z80 chain, the one the Master System and the Game
    Gear use (`retrorecomp/z80_chain.py`), on the MSX's own description: a region map of eight 8 KiB regions with the cartridge and the BIOS as sources,
    one wait state per M1 cycle, and /INT read at the end of each instruction. Code run from RAM is learned and translated with byte guards. What the
@@ -49,10 +55,10 @@ that BIOS and code translated from it, as on the other machines that take your o
 free slot (slot 2 on the MSX board, 3-1 on the MSX2's), C-BIOS's music ROM by default or your own 16 KiB MSX-MUSIC ROM (Options; the
 « Find firmware in a folder » search recognises it). Every other cartridge converts as before. On a player's library of 28 November 2026,
 8 of 83 MSX2 cartridges name it and none of 439 MSX1. C-BIOS's music ROM carries the signature ("APRLOPLL") but none of the FM-BIOS
-routines does anything: a game that plays through them could be silent in FM mode, so the reviewed table `msx_rom.FM_KEPT_ON_PSG` keeps
-such a game on the PSG without your own ROM. Its one entry is Penguin-kun Wars 2, whose bytes call WRTOPL, INIOPL and OPLDRV (on its
-routes it wrote nothing to the chip either way, so the silence is not observed). The FM-PAC cartridge's own 64 KiB ROM and its SRAM are
-not converted.
+routines does anything: a game that plays through them could be silent in FM mode, so a reviewed table, `msx_rom.FM_KEPT_ON_PSG`, can
+keep such a game on the PSG without your own ROM; it is empty (Penguin-kun Wars 2, whose bytes call those routines, was seen to write
+nothing to the chip over 18,000 frames and three starts, and to sound the same with or without FM). The FM-PAC cartridge's own 64 KiB
+ROM and its SRAM are not converted.
 
 On the eight cartridges of that library (reference interpreter, attract and play, 3,600 frames each, 28 November 2026): seven write the
 FM chip with C-BIOS's music ROM (Aleste, Monmon Kaibutsu, Pac-Mania, Pro Yakyuu Family Stadium, Quinpl, Tetris, Xevious); with one real
