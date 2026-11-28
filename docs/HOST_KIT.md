@@ -860,7 +860,8 @@ X68000 too, without asking again**.
     and none, never a button another row holds). These are kept in the pointer section (`pad_speed`, `pad_fire`, `pad_aux`,
     `pad_secondary`, `pad_precise`), so they follow the profile (D36).
   * **One gun per player.** `RrhkUi.gun[RRHK_GUNS]` replaces the single `mouse`; `pointer_input` takes the player
-    (`RrhkMachine.pointer_players` 2: the game reads two guns; the adapters of today read player 1's only).
+    (`RrhkMachine.pointer_players` 2: the game reads two guns; the Mega Drive and Super Nintendo adapters read both
+    in a two-Justifier game, the others read player 1's only).
     * Player 1's gun is the mouse or pad 1; player 2's is pad 2.
     * The reticles are drawn in the colour chosen and the next one.
     * `rrhk_pointer_local(player, pad, frame)` gives a gun's aim whatever its source, and `rrhk_pointer_apply(player, aim)`

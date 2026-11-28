@@ -22,6 +22,70 @@ Ppu *g_ppu = &ppu;
 int rr16_visible_width(void) { return 256; }
 int rr16_visible_height(void) { return 224; }
 int rr16_raster_height(void) { return 224; }
+
+static uint32_t shifted(unsigned bits) {
+    uint32_t word = 0;
+    for (unsigned n = 0; n < bits; ++n) word = (word << 1) | (joypad_read_port(g_snes, 1) & 1u);
+    return word;
+}
+static void latch_pulse(void) { joypad_write_strobe(g_snes, 1); joypad_write_strobe(g_snes, 0); }
+
+/* Two chained Justifiers through the pinned controller ports: the serial word, the automatic read, which gun sees the beam, the
+ * second gun, off-screen aim and the saved state. */
+static void justifier_checks(void) {
+    const Rr16GunInput first = {.x = 100, .y = 80, .fire = true}, second = {.x = 30, .y = 40, .player = 1};
+    rr16_gun_reset(); joypad_reset_state(); joypad_write_iobit(g_snes, 0xff);
+    rr16_gun_input(first); rr16_gun_input(second);
+    joypad_write_strobe(g_snes, 1);
+    CHECK((joypad_read_port(g_snes, 1) & 1u) == 0 && (joypad_read_port(g_snes, 1) & 1u) == 0);   /* first bit, held */
+    joypad_write_strobe(g_snes, 0);                      /* the pulse hands the sensor to the second gun */
+    CHECK(shifted(32) == 0x000e5588u);                   /* identifier, gun 1 trigger, "gun 1 had the sensor" */
+    CHECK(shifted(4) == 0xfu);                           /* ones after the thirty-second bit */
+    latch_pulse();
+    CHECK(shifted(32) == 0x000e5580u);                   /* the sensor is back on gun 1 */
+    rr16_gun_input((Rr16GunInput){.x = 100, .y = 80, .start = true});
+    rr16_gun_input((Rr16GunInput){.x = 30, .y = 40, .fire = true, .start = true, .player = 1});
+    latch_pulse();
+    CHECK(shifted(32) == 0x000e5578u);                   /* gun 2 trigger, both Start buttons */
+    /* The automatic read is a latch pulse of its own: identifier in $421A/B, the serial stream continues at bit 17. */
+    joypad_auto_read(g_snes);
+    CHECK(joypad_auto_read_reg_addr(g_snes, 0x421a) == 0x0e && joypad_auto_read_reg_addr(g_snes, 0x421b) == 0x00);
+    CHECK(shifted(16) == 0x5570u);
+    CHECK(joypad_auto_read_reg_addr(g_snes, 0x421e) == 0);
+
+    /* Gun 1 sees the beam first after a reset; each pulse changes guns. No trigger is needed. */
+    rr16_gun_reset(); joypad_reset_state(); joypad_write_iobit(g_snes, 0xff);
+    rr16_gun_input((Rr16GunInput){.x = 100, .y = 80}); rr16_gun_input(second);
+    g_ppu->countersLatched = false; g_snes->ppuLatch = false;
+    rr16_justifier_beam(122 * 4, 81, 4); CHECK(!g_ppu->countersLatched);        /* WRIO gate */
+    g_snes->ppuLatch = true;
+    rr16_justifier_beam(122 * 4, 80, 4); CHECK(!g_ppu->countersLatched);        /* another line */
+    rr16_justifier_beam(52 * 4, 41, 4); CHECK(!g_ppu->countersLatched);         /* gun 2 is not sensing */
+    rr16_justifier_beam(122 * 4, 81, 4);
+    CHECK(g_ppu->countersLatched && g_ppu->hCount == 122 && g_ppu->vCount == 81);
+    g_snes->vPos = 81; g_snes->hPos = 122 * 4; CHECK(joypad_read_iobit() == 0x40);
+    g_snes->hPos = 123 * 4; CHECK(joypad_read_iobit() == 0xc0);
+    unsigned char saved[256];
+    const size_t size = rr16_gun_state_save(NULL, 0);
+    CHECK(size <= sizeof saved && rr16_gun_state_save(saved, sizeof saved) == size);
+    uint64_t before[RR16_GUN_DIGEST_FIELDS], after[RR16_GUN_DIGEST_FIELDS];
+    const size_t fields = rr16_gun_digest_fields(before, RR16_GUN_DIGEST_FIELDS);
+    CHECK(fields > 0 && fields <= RR16_GUN_DIGEST_FIELDS && !rr16_gun_digest_fields(after, 1));
+    latch_pulse();
+    CHECK(rr16_gun_digest_fields(after, RR16_GUN_DIGEST_FIELDS) == fields && memcmp(before, after, fields * sizeof *before));
+    g_ppu->countersLatched = false;
+    rr16_justifier_beam(122 * 4, 81, 4); CHECK(!g_ppu->countersLatched);
+    rr16_justifier_beam(52 * 4, 41, 4);
+    CHECK(g_ppu->countersLatched && g_ppu->hCount == 52 && g_ppu->vCount == 41);
+    CHECK(rr16_gun_state_load(saved, size));             /* back to gun 1 */
+    CHECK(rr16_gun_digest_fields(after, RR16_GUN_DIGEST_FIELDS) == fields && !memcmp(before, after, fields * sizeof *before));
+    g_ppu->countersLatched = false;
+    rr16_justifier_beam(122 * 4, 81, 4); CHECK(g_ppu->countersLatched);
+    /* A gun aimed off the screen sees nothing, so the game reads a shot with no latch. */
+    rr16_gun_input((Rr16GunInput){.x = -1, .y = 80, .fire = true});
+    g_ppu->countersLatched = false;
+    rr16_justifier_beam(0, 81, 1364); CHECK(!g_ppu->countersLatched);
+}
 #endif
 int main(void) {
     Rr16GunInput in = {.x = 100, .y = 80};
@@ -159,6 +223,11 @@ int main(void) {
         rr16_md_gun_line(height); CHECK(!rr16_md_gun_pending());
     }
 #else
+    if (RR16_GUN == RR_GUN_JUSTIFIER) {
+        justifier_checks();
+        printf("{\"kind\":%d,\"console\":\"snes\",\"checks\":%u,\"passed\":true}\n", RR16_GUN, checks);
+        return 0;
+    }
     joypad_reset_state(); joypad_write_iobit(g_snes,0xff);
     in=(Rr16GunInput){.x=100,.y=80,.fire=true}; rr16_gun_input(in);
     joypad_write_strobe(g_snes,1); joypad_write_strobe(g_snes,0);

@@ -30,7 +30,7 @@ static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     if (RR16_GUN) {
         rrhk_menu_line(ctx, y, rrhk_tr("Mouse: aim | Left: fire", "Souris : viser | Gauche : tirer"));
         rrhk_menu_line(ctx, y + RR_MENU_LINE, RR16_GUN == RR_GUN_SCOPE ? rrhk_tr("Right: cursor | Middle/Enter: gun pause", "Droit : curseur | Milieu/Entree : pause gun") :
-            rrhk_tr("Right: B | Middle: C | Enter: Start", "Droit : B | Milieu : C | Entree : Start"));
+            rrhk_tr("Enter Start; Shift Select", "Entree Start; Maj Select"));
     } else {
         rrhk_menu_line(ctx, y, rrhk_tr("Arrows + S/D/E/R; F/T shoulders", "Fleches + S/D/E/R; F/T gachettes"));
         rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter Start; Shift Select", "Entree Start; Maj Select"));
@@ -101,9 +101,10 @@ bool rr16_snes_session_save_put(const void *in, size_t size);
 bool rr16_snes_session_save_commit(void);
 bool rr16_snes_battery_board(void);
 static void pointer_input(int player, RrhkPointer p) {
-    if (player) return;                               /* one gun until a two-Justifier machine reads player 2 */
+    /* Player 1 is the Justifier chained to the first: the shell reads it only in a game with two guns (pointer_players). */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
-                                  .start = p.start, .turbo = p.turbo, .pause = p.pause, .offscreen = p.offscreen});
+                                  .start = p.start, .turbo = p.turbo, .pause = p.pause, .offscreen = p.offscreen,
+                                  .player = (unsigned char)player});
 }
 
 typedef char pointer_kinds_agree[(RRHK_POINTER_MENACER == RR_GUN_MENACER && RRHK_POINTER_JUSTIFIER == RR_GUN_JUSTIFIER &&
@@ -125,7 +126,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .device_interpreted = rr16_device_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
-            .pointer_input = pointer_input, .digest = rr16_snes_digest, .side_effects = rr16_snes_side_effects, .session_begin = session_begin,
+            .pointer_players = RR16_GUNS, .pointer_input = pointer_input,
+            .digest = rr16_snes_digest, .side_effects = rr16_snes_side_effects, .session_begin = session_begin,
             .session_save = rr16_snes_session_save, .session_save_put = rr16_snes_session_save_put,
             .session_save_commit = rr16_snes_battery_board() ? rr16_snes_session_save_commit : NULL,   /* no battery: the kit lets the machine exit as alone */
             .snap_bound = rr16_snes_snap_bound, .snap_save = rr16_snes_snap_save, .snap_load = rr16_snes_snap_load,
