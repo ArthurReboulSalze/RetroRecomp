@@ -8,8 +8,8 @@ dummy video driver (a hidden window, thirty frames, no sound device). The test h
   - plain: nothing refused, the game runs;
   - accelerated: the accelerated renderer refused (a CRT look asked): the software renderer, the software notice, the log line
     with SDL's error, and no CRT pass asked of the software renderer;
-  - retry: every renderer of the first driver (dummy) refused, the next driver named (offscreen): the game runs there, the
-    software notice shown, the log says which driver was tried;
+  - retry: every renderer of the first driver (dummy) refused, the next driver named (offscreen): the game runs there on the
+    renderer the plain case had (OpenGL where offscreen has EGL, else software and its notice), the log says which driver;
   - none: every renderer refused and no driver to try: the kit stops with a log line that says so (what the player had before
     as a silent close).
 Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is written outside DIR (default
@@ -127,8 +127,10 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
             expect(name, 'CRT look: drawn by the graphics card' not in text, 'no CRT pass on the software renderer')
         elif name == 'retry':
             expect(name, report['exit'] == 0 and report['frames'] >= 30, 'the game runs')
-            expect(name, report['driver'] == 'offscreen' and report['renderer'] == 'software', 'on the next driver')
-            expect(name, report['notice'], 'the software notice is shown')
+            # the next driver as it is untouched: the renderer of the plain case (OpenGL where it has EGL, else software)
+            plain = results['plain']['renderer']
+            expect(name, report['driver'] == 'offscreen' and report['renderer'] == plain, 'on the next driver')
+            expect(name, report['notice'] == (plain == 'software'), 'the software notice when software, else none')
             expect(name, 'video driver dummy: no software renderer (SDL: refused by the test run' in text,
                    'both renderers of the first driver are logged')
             expect(name, '[host] no picture with the video driver dummy: trying offscreen once' in text, 'the retry is logged')
