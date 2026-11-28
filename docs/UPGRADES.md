@@ -186,7 +186,8 @@ The engine pin moves from `6bb848e` to `14098c9` ([UPSTREAMS.md](UPSTREAMS.md); 
 `pce_conversion.py`, `native/pce_engine/` (two new files), `native/pce_machine.cpp` (a comment).
 
 So **the game stamps of `pce` and `pcecd` move, and no other game stamp does** (`compilation_inputs.role_stamps` against the 1.10.0 entry of
-`assets/release-stamps.json`; no build stamp moves). **PC Engine and PC Engine CD exports are converted again once.**
+`assets/release-stamps.json`; no build stamp moves). Their host stamps move too, for the engine's licence page (`licenses/pcenginerecomp.md` names the new
+revision). **PC Engine and PC Engine CD exports are converted again once.**
 
 - Cartridge backup memory and disc saves in `datas/saves` are kept. Quick states of older exports are refused cleanly (the engine revision is part of their key).
 - **Shared base:** the PC Engine's qualification key is the engine revision (`pce_knowledge.engine()`), so the paths qualified on `6bb848e` become paths to check
