@@ -543,10 +543,13 @@ def smoke(window):
     initial_ng_jobs = application.scan_jobs['ng'].get()
     application.scan_jobs['ng'].set('2')
     assert application.preferences()['console_jobs']['ng'] == 2
-    application.scan_jobs['ng'].set('9')
+    # No fixed cap since 1.11.0 (64f1515a): an entry above what this PC may run at once is refused.
+    from retrorecomp.core_budget import max_conversions
+    too_many = max_conversions() + 1
+    application.scan_jobs['ng'].set(str(too_many))
     try:
         application.preferences()
-        raise AssertionError('9 concurrent games must be refused')
+        raise AssertionError(f'{too_many} concurrent games must be refused')
     except ValueError:
         pass
     application.scan_jobs['ng'].set('')
