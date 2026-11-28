@@ -95,7 +95,9 @@ enum {
 
 enum { RRHK_CAP_SNAPSHOT = 1, RRHK_CAP_DIGEST = 2, RRHK_CAP_POINTER = 4, RRHK_CAP_AXES = 8, RRHK_CAP_KEYBOARD = 16,
        RRHK_CAP_DRIVEN = 32,
-       RRHK_CAP_LINK = 64 };            /* the game runs linked consoles (RrhkMachine.link_consoles) */
+       RRHK_CAP_LINK = 64,              /* the game runs linked consoles (RrhkMachine.link_consoles) */
+       RRHK_CAP_GUN_PAD = 128 };        /* a one-gun game still reads port 2's pad beside the gun (pointer_keeps_player2): the
+                                         * « gun and pad » mode can play; without it seat 2 would have nothing (session ABI 10) */
 enum { RRHK_SETUP_GUEST = 1,            /* a guest never writes its cartridge save */
        RRHK_SETUP_LINK = 2 };           /* a link session: one console per seat (the ports), all run on every PC, this PC shows
                                          * and hears its seat's (rrhk_session_link, rrhk_session_seat) */

@@ -362,7 +362,8 @@ bool rrhk_session_open(RrhkRun *run) {
                                    (m->pointer || m->session_mouse ? RRHK_CAP_POINTER : 0) |
                                    (m->analog_sticks ? RRHK_CAP_AXES : 0) |
                                    (m->driven ? RRHK_CAP_DRIVEN : 0) | (m->session_keys ? RRHK_CAP_KEYBOARD : 0) |
-                                   (m->link_consoles >= 2 ? RRHK_CAP_LINK : 0));
+                                   (m->link_consoles >= 2 ? RRHK_CAP_LINK : 0) |
+                                   (m->pointer && m->pointer_players < 2 && m->pointer_keeps_player2 ? RRHK_CAP_GUN_PAD : 0));
     char name[64];
     size_t name_length = 0;
     /* The machine's name as players read it (a CPS-2 board says CPS-2; ini_section stays the preferences' key). */

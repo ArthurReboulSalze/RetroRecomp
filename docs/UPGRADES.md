@@ -464,6 +464,36 @@ adapters. No game or build stamp moves.** No conversion reads the netplay packag
   correction, with its positive control;
 - `tests/test_netplay_guns.py`: the pipe, the wire, the mapper, the rollback driver and the lobby.
 
+### The gun modes a game can play, from one count (after the review of 28 Nov 2026, G3 and G4)
+
+- **One count of guns.** Before, the count had three sources, and they disagreed. A Mega Drive Justifier dump outside the
+  table (Lethal Enforcers Europe or Japan, Gun Fighters Europe) was offered « turn by turn », and the launch then refused it
+  because the game said two guns. Now `retrorecomp/guns16.py` gives the count for the Mega Drive and the Super Nintendo: the two
+  Mega Drive Justifier games read two guns. The adapter reads it as `RR16_GUNS`, as the Super Nintendo's already did. The report
+  writes it as `peripheral.guns`, and the lobby reads it from there, as it reads the PlayStation's `light_guns`. A two-gun game
+  plays two guns, and nothing else. The reviewed table keeps only what no machine can know: a one-gun game whose second player
+  plays a pad (Duck Hunt). Its three two-gun rows are gone, and every regional dump gets the right mode.
+- **Only the modes a game can play.** Before, the host could choose « two guns » on a one-gun game, where seat 2's aim was
+  dropped. The host could also choose « a gun and a pad » on the Mega Drive or the Super Nintendo, where the gun takes port 2,
+  so seat 2's pad did nothing. Now the lobby offers only what the game can play (`gun_modes.choices`), with a line saying why the
+  others are missing, and refuses the rest with a reason, all in the eight languages. « A gun and a pad » needs a machine that still
+  reads port 2's pad beside its gun: the new profile field `netplay_gun_pad` (the Master System, the NES, the PlayStation). The
+  game confirms it at launch: HELLO's new bit `RRHK_CAP_GUN_PAD`, from the adapter's `pointer_keeps_player2`, one gun only.
+  `session_pipe.check_hello` refuses « one controller per player » for a one-gun game without that bit. Making T2 on the Mega
+  Drive play seat 2's pad on console port 1 is a later item for the Mega Drive.
+- **Session ABI stays 10** (not released yet): the bit uses a spare capability. An export converted before this change has no
+  bit, so the launch refuses its « gun and pad » with that reason: convert it again.
+- **Stamps.** The host stamp of every profile moves (`hostkit_session.h`, `shell/rrhk_session.inc`), and the Mega Drive's also
+  moves through `adapters/rrhk_md.c`. The Mega Drive and Super Nintendo game stamps move through `guns16.py` and `console16.py`
+  (the report's `peripheral.guns`; the generated `RR16_GUNS` of the two Mega Drive Justifier games is now 2, which the adapter
+  already used). The same `guns16.py` change carries `GunGame.optional` and the generated `RR16_GUN_OPTIONAL`: a game that plays
+  on the pad, the gun being an option (T2 and Body Count on the Mega Drive; T2, Tin Star and Lamborghini American Challenge on
+  the Super Nintendo), which the Interface's G1 reads. No conversion reads the netplay package.
+- **Checks.**
+  - `tests/test_netplay_guns.py`: the count, the modes offered, the refusals, the HELLO net, and the profiles against the adapters.
+  - `tests/test_multiplayer_view.py`: the host's choice shows only the modes offered, with its line, and a refusal says why.
+  - `tools/hostkit_session_selftest.py`: `RRHK_CAP_GUN_PAD` with one gun, never with two, with its positive control.
+
 **Fixed before the release: a gun match went out of step in the rollback tier.** A gun game never reads the pad word of port 2
 (the gun is plugged there), but a frame run again after a correction was given the second seat's word. The Super Nintendo keeps
 that word in its state, so the two PCs differed (Lethal Enforcers). A frame run live and a frame run again now follow one rule

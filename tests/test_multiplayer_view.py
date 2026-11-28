@@ -45,6 +45,9 @@ class Controller:
     def set_sharing(self, mode):
         self.calls.append(('sharing', mode))
 
+    def set_gun_mode(self, mode):
+        self.calls.append(('gun_mode', mode))
+
     def launch(self, settings=None, need_ready=False):
         self.calls.append(('launch', need_ready))
         return ''
@@ -208,6 +211,33 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(view.banner.cget('text'), tr('mp_match_running', 'fr'))
         self.feed(view, {'event': 'lobby_back', 'match_id': 1, 'reason': 'desync'}, self.roster([host, guest]))
         self.assertEqual(view.banner.cget('text'), tr('mp_back_desync', 'fr'))
+
+    def test_a_gun_game_offers_only_the_modes_it_can_play_and_says_why(self):
+        """G4 of the 28 Nov review: the host's gun choice shows the modes the worker says the game can play (gun_choices), a
+        line for the missing ones (gun_note), and a refused choice is said in the chat in its own words."""
+        view = self.window()
+        view.show('host')
+        view.open_room()
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611})
+        host = {'seat': 0, 'guest': 0, 'name': 'Arthur', 'ready': False, 'in_match': False, 'check': 'none'}
+        shown = lambda: [mode for mode, button in view.gun_buttons.items() if button.winfo_manager()]
+        menacer = {'title': 'T2 - The Arcade Game', 'machine': 'md', 'gun_mode': 'turns', 'gun_choices': ['turns'],
+                   'gun_note': 'mp_gun_note_no_pad'}
+        self.feed(view, {'event': 'lobby_selection', 'selection': 1, 'game': menacer}, self.roster([host]))
+        self.assertEqual(shown(), ['turns'])
+        self.assertTrue(view.gun_note.winfo_manager())
+        self.assertEqual(view.gun_note.cget('text'), tr('mp_gun_note_no_pad', 'fr'))
+        duck = {'title': 'Duck Hunt', 'machine': 'nes', 'gun_mode': 'gun_and_pad', 'gun_choices': ['turns', 'gun_and_pad'],
+                'gun_note': 'mp_gun_note_one_gun'}
+        self.feed(view, {'event': 'lobby_selection', 'selection': 2, 'game': duck}, self.roster([host]))
+        self.assertEqual(shown(), ['turns', 'gun_and_pad'])
+        self.assertEqual(view.gun_note.cget('text'), tr('mp_gun_note_one_gun', 'fr'))
+        older = {'title': 'Duck Hunt', 'machine': 'nes', 'gun_mode': 'turns'}     # a worker before gun_choices: the mode in force
+        self.feed(view, {'event': 'lobby_selection', 'selection': 3, 'game': older}, self.roster([host]))
+        self.assertEqual(shown(), ['turns'])
+        self.assertFalse(view.gun_note.winfo_manager())
+        self.feed(view, {'event': 'lobby_error', 'call': 'lobby_gun_mode', 'detail': 'mp_gun_refused_no_pad'})
+        self.assertIn(tr('mp_gun_refused_no_pad', 'fr'), view.chat_text.get('1.0', 'end'))
 
     def test_other_version_names_what_differs(self):
         view = self.window()

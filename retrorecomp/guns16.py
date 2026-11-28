@@ -21,7 +21,11 @@ class GunGame:
     crcs: tuple[int, ...] = ()
     x_offset: int = 0
     y_offset: int = 0
-    guns: int = 1   # a second Justifier chained to the first (Super Nintendo)
+    # The guns the game reads: 2 for a second Justifier chained to the first. The one source of the count on both consoles:
+    # RR16_GUNS for the adapters (rrhk_md.c, rrhk_snes.c), the report's `peripheral.guns` for the lobby (gun_modes).
+    guns: int = 1
+    # A game that plays on the pad, the gun being an option (RR16_GUN_OPTIONAL: the Interface's G1, pad aiming off by default).
+    optional: bool = False
 
 
 # The Super Nintendo cartridges built for the Konami Justifier, as reviewed data keyed by the dump (`Rom.sha256`, without a
@@ -36,10 +40,12 @@ SNES_JUSTIFIER = {
 
 GAMES = (
     GunGame('md', 'Menacer 6-Game Cartridge', 'menacer', (0x936B85F7,), 0x52),
-    GunGame('md', 'T2 - The Arcade Game', 'menacer', (0xA1264F17,), 0x84, 8),
-    GunGame('md', 'Body Count', 'menacer', (), 0x44, 16),
-    GunGame('md', 'Lethal Enforcers', 'justifier', (0xCA2BF99D,), 0),
-    GunGame('md', 'Lethal Enforcers II - Gun Fighters', 'justifier', (0x4BFE045C,), 0x18),
+    GunGame('md', 'T2 - The Arcade Game', 'menacer', (0xA1264F17,), 0x84, 8, optional=True),
+    GunGame('md', 'Body Count', 'menacer', (), 0x44, 16, optional=True),
+    # The two Mega Drive Justifier games read two guns, the second chained to the first (« 2 players gun & gun » checked on
+    # Lethal Enforcers USA by the md specialist, 28 Nov 2026; Gun Fighters by the catalogue and the series).
+    GunGame('md', 'Lethal Enforcers', 'justifier', (0xCA2BF99D,), 0, guns=2),
+    GunGame('md', 'Lethal Enforcers II - Gun Fighters', 'justifier', (0x4BFE045C,), 0x18, guns=2),
     GunGame('snes', 'Super Scope 6', 'super_scope', (0xB141EA99,)),
     GunGame('snes', "Yoshi's Safari", 'super_scope'),
     GunGame('snes', 'Yoshi no Road Hunting', 'super_scope'),
@@ -48,9 +54,9 @@ GAMES = (
     GunGame('snes', 'Bazooka Blitzkrieg', 'super_scope'),
     GunGame('snes', 'Destructive', 'super_scope'),
     GunGame('snes', 'X Zone', 'super_scope'),
-    GunGame('snes', 'T2 - The Arcade Game', 'super_scope'),
-    GunGame('snes', 'Tin Star', 'super_scope'),
-    GunGame('snes', 'Lamborghini American Challenge', 'super_scope'),
+    GunGame('snes', 'T2 - The Arcade Game', 'super_scope', optional=True),
+    GunGame('snes', 'Tin Star', 'super_scope', optional=True),
+    GunGame('snes', 'Lamborghini American Challenge', 'super_scope', optional=True),
 )
 
 
@@ -74,6 +80,7 @@ def write_header(project: Path, rom) -> GunGame | None:
         '/* Generated cartridge peripheral, selected before compilation. */\n'
         f'#define RR16_GUN {DEVICES[game.device] if game else 0}\n'
         f'#define RR16_GUNS {game.guns if game else 1}\n'
+        f'#define RR16_GUN_OPTIONAL {int(game.optional) if game else 0}\n'
         f'#define RR16_GUN_X_OFFSET {game.x_offset if game else 0}\n'
         f'#define RR16_GUN_Y_OFFSET {game.y_offset if game else 0}\n', encoding='ascii')
     return game

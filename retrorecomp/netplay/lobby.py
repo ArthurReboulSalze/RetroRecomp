@@ -149,7 +149,10 @@ def game_dict(game: control.Game | None) -> dict | None:
             'seats_max': game.seats_max, 'converter': list(game.converter), 'rom': game.rom.hex(), 'engine': game.engine.hex(),
             'options': game.options.hex(), 'sources': '' if game.sources == zero else game.sources.hex(),
             'firmware': '' if game.firmware == zero else game.firmware.hex(), 'title': game.title,
-            'game_options': game.game_options, 'gun_mode': gun_modes.NAMES[game.gun_mode], 'digest': game.digest().hex()}
+            'game_options': game.game_options, 'gun_mode': gun_modes.NAMES[game.gun_mode],
+            # what the host may choose instead (gun_modes.choices) and why the others are not offered (an interface key, or None)
+            'gun_choices': [gun_modes.NAMES[mode] for mode in gun_modes.choices(game.gun_mode, game.machine)],
+            'gun_note': gun_modes.note(game.gun_mode, game.machine), 'digest': game.digest().hex()}
 
 
 def game_from_dict(data) -> control.Game:
@@ -257,8 +260,11 @@ class HostLobby:
         sent again with it, and everyone is asked again."""
         if self.game is None or not self.game.gun_mode:
             return [], Refusal('the game has no light gun')
-        if mode not in gun_modes.overrides(self.game.gun_mode):
+        if not gun_modes.valid(mode) or mode == gun_modes.NONE:
             return [], Refusal('a gun mode that does not exist')
+        why = gun_modes.refusal(self.game.gun_mode, mode, self.game.machine)
+        if why is not None:                     # a mode the game cannot play (gun_modes.choices): the window never offers it
+            return [], Refusal(why)
         if mode == self.game.gun_mode:
             return [], None
         return self.select(replace(self.game, gun_mode=mode), now)

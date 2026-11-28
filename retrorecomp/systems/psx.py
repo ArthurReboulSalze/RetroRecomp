@@ -49,6 +49,7 @@ class PlayStationProfile(SystemProfile):
     linux = 'witnessed'                  # Ape Escape on a Debian 13 PC, 8 November 2026: same hashes as Windows (QUALIFICATION.md)
     netplay_rollback = False
     netplay_session = True               # the delay tier: the digest and the host's settings (docs/PLAYSTATION.md, section 10)
+    netplay_gun_pad = True               # the second pad is read beside a single gun (pointer_keeps_player2)
     feedback_kinds = frozenset({23})
     default_frames = 3600
     quick_frames = 3600

@@ -161,7 +161,7 @@ const RrhkMachine *rrhk_adapter(void) {
             /* Most games are 320 wide and the engine says 256 until its first frame: the window opens for 320 x 240, the larger of the
              * NTSC (224) and PAL (240) pictures. */
             .open_width = 320, .open_height = 240,
-            .pointer = RR16_GUN, .pointer_players = RR16_GUN == RR_GUN_JUSTIFIER ? 2 : 1, .own_audio = true,
+            .pointer = RR16_GUN, .pointer_players = RR16_GUNS, .own_audio = true,     /* guns16.py's count, as the SNES */
             .reset = rr16_reset, .run_frame = run_frame, .pause = rr16_pause,
             .pixels = rr16_pixels, .visible_width = rr16_visible_width, .visible_height = rr16_visible_height,
             .raster_height = rr16_raster_height, .display_width = rr16_visible_width,

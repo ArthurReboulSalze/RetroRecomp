@@ -39,6 +39,7 @@ MAX_SAVE = 2 * 1024 * 1024   # RRHK_SESSION_MAX_SAVE: the largest save image a g
 SAVE_CHUNK = 4000            # the data of one SAVE_OUT / SAVE_IN
 
 CAP_SNAPSHOT, CAP_DIGEST, CAP_POINTER, CAP_AXES, CAP_KEYBOARD, CAP_DRIVEN, CAP_LINK = 1, 2, 4, 8, 16, 32, 64
+CAP_GUN_PAD = 128            # a one-gun game still reads port 2's pad beside the gun: « a gun and a pad » can play
 SETUP_GUEST, SETUP_LINK = 1, 2
 RUN_SILENT, RUN_RESET, RUN_STATE_SAVE, RUN_STATE_LOAD, RUN_AXES, RUN_KEYS = 1, 2, 4, 8, 16, 32
 RUN_POINTER = 64             # the RUN carries every port's pointer after the keys (session ABI 10)
@@ -80,6 +81,7 @@ HEADER_NAMES = {
     'RRHK_SYS_PASS': SYS_PASS, 'RRHK_SYS_SHARE_ALL': SYS_SHARE_ALL, 'RRHK_SYS_SHARE_TURNS': SYS_SHARE_TURNS,
     'RRHK_SHARING_PER_PLAYER': SHARING_PER_PLAYER, 'RRHK_SHARING_EVERYONE': SHARING_EVERYONE,
     'RRHK_SHARING_TURNS': SHARING_TURNS, 'RRHK_SHARING_LINK': SHARING_LINK, 'RRHK_CAP_LINK': CAP_LINK,
+    'RRHK_CAP_GUN_PAD': CAP_GUN_PAD,
     'RRHK_SETUP_LINK': SETUP_LINK,
     'RRHK_MSG_SETUP': MSG_SETUP, 'RRHK_MSG_RUN': MSG_RUN, 'RRHK_MSG_SAVE': MSG_SAVE, 'RRHK_MSG_LOAD': MSG_LOAD,
     'RRHK_MSG_DIGEST': MSG_DIGEST, 'RRHK_MSG_PAUSE': MSG_PAUSE, 'RRHK_MSG_NOTICE': MSG_NOTICE,
@@ -223,11 +225,14 @@ def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = Fal
     if not hello.caps & CAP_DIGEST:
         raise Refused('the game gives no digest: two copies could not be compared')
     # The light guns (Arthur, 28 Nov 2026; the modes of .build/next-version/gun-games.md): one gun is played turn by turn (only
-    # the holder aims, no two mice fight over it) or, a gun-and-pad game (Duck Hunt, T2), one controller per player (seat 1 aims,
-    # seat 2 plays its pad); never with everyone on the same controls. Two guns at once: one controller per player (seat 1 aims
-    # gun 1, seat 2 gun 2). Which mode a game plays in is the lobby's (a reviewed table by dump, or the host's choice).
+    # the holder aims, no two mice fight over it) or, a gun-and-pad game (Duck Hunt), one controller per player (seat 1 aims,
+    # seat 2 plays its pad) when the machine still reads port 2's pad beside the gun (CAP_GUN_PAD: not the Mega Drive or the
+    # Super Nintendo, whose gun takes port 2); never with everyone on the same controls. Two guns at once: one controller per
+    # player (seat 1 aims gun 1, seat 2 gun 2). Which mode a game plays in is the lobby's (gun_modes.choices); this is the net.
     if hello.guns == 1 and shared and not turns:
         raise Refused('a game with one light gun is played turn by turn: choose « turns » for the match')
+    if hello.guns == 1 and not shared and not link and not hello.caps & CAP_GUN_PAD:
+        raise Refused('this game reads one light gun and no pad beside it: it is played turn by turn')
     if hello.guns == 2 and (shared or link):
         raise Refused('a game with two light guns is played one controller per player')
     if link:                     # the link cable: one console per seat, the game says it runs linked consoles
