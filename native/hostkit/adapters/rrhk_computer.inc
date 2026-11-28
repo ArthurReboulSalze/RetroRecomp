@@ -93,17 +93,37 @@ static int session_mouse_value(unsigned id) {
 }
 
 /* This PC's mouse for its LOCAL (RrhkMachine.session_mouse, session ABI 10): the captured mouse's movement since the last LOCAL
- * and its two buttons; false while it is not captured, the window has no focus or a menu holds it (the seat sends a mouse at
- * rest). The click that captured it stays the host's, as alone. The pad does not stand for the mouse in a match. */
+ * and its two buttons and, in a mouse game, the pad standing for it as alone (its directions and stick move it, Button A and
+ * Button B are its buttons: a host with a pad alone plays a mouse game in a match); false while neither moves it (not
+ * captured and no mouse game, no focus, a menu): the seat sends a mouse at rest. The click that captured it stays the host's.
+ * Read here only, so what the RUN carries is all the guest gets. */
 static bool x_session_mouse(RrhkPointer *mouse) {
-   int dx = 0, dy = 0;
+   int dx = 0, dy = 0, axis;
    Uint32 buttons = SDL_GetRelativeMouseState(&dx, &dy);
-   if (!mouse_grab || !input_focus || player_blocked()) return false;
+   const bool grabbed = mouse_grab && input_focus && !player_blocked();
+   const bool pad = mouse_game && input_focus && !player_blocked();
+   bool left, right;
+   SDL_GameController *controller;
+   if (!grabbed && !pad) return false;
+   if (!grabbed) { dx = dy = 0; buttons = 0; }
    if (ca.capture_click) {
       if (buttons & SDL_BUTTON_LMASK) buttons &= ~SDL_BUTTON_LMASK;
       else ca.capture_click = false;
    }
-   *mouse = (RrhkPointer){.x = dx, .y = dy, .fire = (buttons & SDL_BUTTON_LMASK) != 0, .aux = (buttons & SDL_BUTTON_RMASK) != 0};
+   left = (buttons & SDL_BUTTON_LMASK) != 0;
+   right = (buttons & SDL_BUTTON_RMASK) != 0;
+   if (pad) {
+      controller = rrhk_ui()->pads[0];
+      left = left || rrhk_action_held(0, RRC_BUTTON_A);
+      right = right || rrhk_action_held(0, RRC_BUTTON_B);
+      axis = controller ? SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX) : 0;
+      dx += axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD ? axis / 5500 :
+            6 * (rrhk_action_held(0, RRC_RIGHT) - rrhk_action_held(0, RRC_LEFT));
+      axis = controller ? SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY) : 0;
+      dy += axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD ? axis / 5500 :
+            6 * (rrhk_action_held(0, RRC_DOWN) - rrhk_action_held(0, RRC_UP));
+   }
+   *mouse = (RrhkPointer){.x = dx, .y = dy, .fire = left, .aux = right};
    return true;
 }
 
