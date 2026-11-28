@@ -12,6 +12,8 @@ COLORS = {
     'muted': '#b7b7b7', 'disabled': '#777777', 'gold': '#d4a737',
     'gold_hover': '#efc64f', 'gold_text': '#191919', 'selected': '#51442a',
     'success': '#9bc7a6', 'error': '#efa2a0', 'green': '#45c565',
+    # the welcome's starfield (gui_welcome.py): dim, mid and light greys, none of them blinking
+    'star_dim': '#5c5c5c', 'star_mid': '#8c8c8c', 'star_light': '#cfcfcf',
 }
 
 # Small, original pixel lettering; no font download or external font dependency.
