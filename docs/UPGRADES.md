@@ -330,6 +330,12 @@ release. Cartridge saves are unchanged. Qualified paths of the base keep (the pi
   `z80_chain_build.run_workers`, the share of `core_budget` bounded by memory (128 MB counted per run, an estimate). The count changes how
   long a phase takes, not what it finds. No time was measured.
 
+**Checked** (standard level, empty library, 28 November 2026): R-Type converts (the probe picks `rtype`; attract and play 0 interpreted,
+equal to the reference and in the packed file, quick states pass; its play route shows level 1 being played). Family Stadium Professional
+Baseball (MSX2+, MSX-MUSIC) converts, and the reference built with emu2413 1.5.9 gives the same sound and picture hashes as with 1.6.4
+over 3,600 frames of attract and play; without the FM ROM the sound hash differs on both (a positive control). Flicky (SG-1000) converts.
+No time was measured; gameplay and hardware fidelity are not claimed.
+
 **What moves** (against main `3351a19a`): the **game** stamp of the seven machines above, so their exports are converted again once; the
 **host** stamp of the MSX and the MSX2 (their notice list gains emu2413's, for a game with MSX-MUSIC). No build stamp. **Quick states:** the MSX family's layout is `msx-state-7` (the MSX2+'s chip image changed; the layout is shared), so
 an MSX, MSX2 or MSX2+ quick state of 1.10.0 is refused cleanly, with a message. The SG-1000's, ColecoVision's, ZX Spectrum's and CPC's
