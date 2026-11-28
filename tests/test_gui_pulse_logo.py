@@ -7,6 +7,8 @@ import unittest
 from tkinter import ttk
 
 from retrorecomp.gui_common import mono_family
+from retrorecomp.ui_fonts import MONO_FAMILY, MONO_FILE
+from retrorecomp.paths import ASSETS
 from retrorecomp.gui_conversion import PULSE_MAXIMUM, ConversionMixin
 from retrorecomp.gui_welcome import WELCOME_LOGO
 
@@ -69,6 +71,23 @@ class PulseAndLogoTests(unittest.TestCase):
         widths = {font.measure(row) for row in WELCOME_LOGO}
         self.assertEqual(len(widths), 1, widths)
         self.assertTrue(all(ord(char) < 128 for row in WELCOME_LOGO for char in row))
+
+    def test_the_bundled_mono_font_is_registered_fixed_and_chosen(self):
+        self.assertEqual(mono_family(self.root), MONO_FAMILY)
+        self.assertIn(MONO_FAMILY, tkfont.families(self.root))
+        font = tkfont.Font(root=self.root, family=MONO_FAMILY, size=9)
+        self.assertTrue(font.metrics('fixed'))
+        self.assertEqual(font.actual('family'), MONO_FAMILY)
+        self.assertEqual(len({font.measure(char) for char in 'iW@ .#|_/'}), 1)
+        self.assertEqual(len({font.measure(row) for row in WELCOME_LOGO}), 1)
+
+    def test_the_mono_font_ships_with_its_licence(self):
+        from tools.prepare_publication import PUBLIC_FILES
+        self.assertIn(f'assets/{MONO_FILE}', PUBLIC_FILES)
+        self.assertIn('licenses/GoMono.md', PUBLIC_FILES)
+        self.assertTrue((ASSETS / 'assets' / MONO_FILE).is_file() and (ASSETS / 'licenses/GoMono.md').is_file())
+        self.assertIn('licenses/GoMono.md', (ASSETS / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8'))
+        self.assertIn('Redistribution', (ASSETS / 'licenses/GoMono.md').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':
