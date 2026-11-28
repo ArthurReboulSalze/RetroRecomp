@@ -33,6 +33,7 @@ LIVENESS_FIELDS = {key: key for key in ('frames', 'distinct_pictures', 'picture_
 NATIVE_COUNTS = ('native_steps', 'halt_steps', 'guarded_steps', 'fallback_steps', 'fallback_cycles', 'fallback_at')   # the game's equal the check's
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
 MIN_FRAMES = 60 + STATE_SETTLE + 60
+ROUTE_PEAK_MB = 64               # one headless run of a route: 15 MB at its peak (28 Nov 2026, check and reference), with margin
 CRTC_TYPE = 1                    # the CRTC of the board (cpc_crtc.h: type 1, the 6128's commonest)
 MODEL = 'cpc6128'                # the board modelled (its firmware record names it: part of the identity)
 DELIVERY_NOTE = ('a game executable is delivered: the translated firmware and the code the game ran '
@@ -153,12 +154,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     `output/conversion-report.json`. Nothing is written to `output` when a check refuses the conversion."""
     import hashlib
     import shutil
-    from . import __version__, z80_chain_build, cpc_build, cpc_keys, cpc_routes
+    from . import __version__, core_budget, z80_chain_build, cpc_build, cpc_keys, cpc_routes
     from .z80_chain_build import write_if_changed as write
     from .conversion_common import check_run_budget, resolve_scan_level
     from .core import ROOT, executable_name
     from .cpc_disk import read_disk
-    from .delivery_evidence import deliver_packed, liveness_summary, replay_packed, report_fields, require_moving_picture, same_trace
+    from .delivery_evidence import deliver_packed, liveness_summary, replay_packed, replay_routes, report_fields, require_moving_picture, same_trace
     from .library import entry_lock
     from .notices import notice_files
     from .report_schema import write_report
@@ -213,7 +214,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                  f'learning on the boot and play routes ({frames} frames each).')
             phase = time.perf_counter()
             check, pass_counts = cpc_build.learn(work, system, amsdos, [[*machine_args, *options] for _, options, _ in routes], emit,
-                                                 passes=passes)
+                                                 passes=passes, workers=core_budget.workers(len(routes), per_worker_mb=ROUTE_PEAK_MB))
             timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
             from .platforms import build_executable
             reference_exe = build_executable(work / 'build', 'cpc_reference')
@@ -221,9 +222,17 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             phase = time.perf_counter()
             emit('Amstrad CPC: comparing the native run with the reference interpreter, field by field and frame by frame.')
             compared, liveness = {}, {}
-            for name, options, _text in routes:
-                native = cpc_build.run(check, [*machine_args, *options, '--rows', str(folder / f'{name}-native.csv')])
-                reference = cpc_build.run(reference_exe, [*machine_args, *options, '--rows', str(folder / f'{name}-reference.csv')])
+            # The native run and the reference of every route, side by side within this conversion's share of the PC: each run
+            # writes only its own rows file, and the results are read in the same order as one after the other.
+            runs = [(name, options, exe, role) for name, options, _text in routes
+                    for exe, role in ((check, 'native'), (reference_exe, 'reference'))]
+
+            def run_one(item):
+                name, options, exe, role = item
+                return cpc_build.run(exe, [*machine_args, *options, '--rows', str(folder / f'{name}-{role}.csv')])
+            results = replay_routes(runs, run_one, workers=core_budget.workers(len(runs), per_worker_mb=ROUTE_PEAK_MB))
+            for index, (name, _options, _text) in enumerate(routes):
+                native, reference = results[2 * index], results[2 * index + 1]
                 differing = cpc_build.differences(native, reference)
                 if (folder / f'{name}-native.csv').read_bytes() != (folder / f'{name}-reference.csv').read_bytes():
                     differing['frame_rows'] = ('native', 'reference')
@@ -265,7 +274,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 native, reference = compared[name]
                 return (not cpc_build.differences(result, reference) and all(result.get(key) == native.get(key) for key in NATIVE_COUNTS)
                         and same_trace(folder / f'{name}-packed.csv', folder / f'{name}-reference.csv'))
-            replay_packed(delivered, routes, replay, same=same, workers=2, mismatch=lambda route: ConversionError(
+            replay_packed(delivered, routes, replay, same=same,
+                          workers=core_budget.workers(len(routes), per_worker_mb=ROUTE_PEAK_MB), mismatch=lambda route: ConversionError(
                 f'Amstrad CPC: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
                 'published.'))
             timings['packed_replay'] = round(time.perf_counter() - phase, 3)
