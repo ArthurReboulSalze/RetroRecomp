@@ -295,6 +295,28 @@ date). A route run peaks at about 120 to 165 MiB; 200 MiB is counted. Conversion
 pin). No other machine. Existing Amiga exports are converted again once; a quick state of an earlier build is refused cleanly (its key
 follows the game stamp), and cartridge saves and files are kept.
 
+## Nintendo 64: a Controller pak row; the routes side by side (next release)
+
+**The pak of each pad.** Each player's gamepad page of an exported game starts with a row **Controller pak** (memory pak, the
+default; Rumble Pak; none), kept per game in `pak.cfg` and applied at once; a multiplayer match plays the host's four
+([NINTENDO_64.md](NINTENDO_64.md#4-in-the-game)). Before, a player could not get a Rumble Pak at all. Headless runs never read
+`pak.cfg`, so a conversion's checks run with the memory pak, as before.
+
+**Side by side.** A conversion's reference runs, native runs and compressed-copy replays of its routes run side by side within
+the core budget, the free memory (1.2 GB a run, measured on two games) and at most four game processes on the graphics card, and
+the compression runs beside the native runs. Results are kept and judged in route order.
+
+**Checked** (28 November 2026, Windows, llvm-mingw, an RTX 3090, a PC busy with other conversions). Super Mario 64 converted at the
+Standard level with both routes side by side in each phase (their start and end times overlap): the conversion passes its own
+comparisons (native runs, compressed copy and restart against the reference), and each reference route replayed alone afterwards on
+the same reference player gives the same trace and observations byte for byte. The time gained is not measured yet; a timed
+comparison on a quiet PC is to follow.
+
+**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `3351a19a`): the **Nintendo 64 game stamp**
+(`rrhk_n64.inc`, `n64_player.c`, `n64_conversion.py`), and **the host stamp of every machine** (the game catalogue and the locales
+gain four strings). No build stamp; the Nintendo 64 quick-state key does not move. Existing Nintendo 64 exports are converted again
+once; their saves are kept.
+
 ## Super Nintendo: the half-carry of the sound CPU's 16-bit addition (next release)
 
 The SPC700's `ADDW YA,dp` set its half-carry flag one case too often: the pinned core adds 1 to the low 12 bits, so H was also
