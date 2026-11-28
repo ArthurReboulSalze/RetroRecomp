@@ -97,6 +97,8 @@ pseudo-random routes, and it is not a fidelity or latency measurement.
 - No ceiling of eight conversions at once any more. « Automatic » (the new default) takes one game per processor core, a game
   waits for free memory according to its machine, and a number saved earlier stays until « Automatic » is chosen.
 - Inside a conversion the compiler jobs and the replay pools follow one CPU budget, bounded by free memory.
+- CPS-1, CPS-1.5 and CPS-2 replays follow it too (each conversion started four processes whatever ran beside it). Same builds and
+  checks; the CPS-1 and CPS-2 game stamps move.
 - Super Nintendo and Mega Drive: the native, reference and packed runs of a pass go side by side, and a later pass with the same
   routes, inputs and reference build reuses the reference runs of the earlier one (the report says so). Same comparisons.
   A pass whose list of build files misses one every build has reuses nothing: the reference runs again, with a log line.

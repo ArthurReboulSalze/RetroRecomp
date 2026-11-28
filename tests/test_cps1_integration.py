@@ -99,6 +99,12 @@ class ControlTests(unittest.TestCase):
         machine = (ROOT / 'native/cps1_machine.c').read_text(encoding='utf-8')
         self.assertIn('if (port == CPS1_IN0 && !(M.ports[CPS1_DSWC] & SERVICE_SWITCH_BIT)) value &= ~0x40u;', machine)
 
+    def test_replays_take_their_share_of_the_cpu_budget_at_each_phase(self):
+        source = (ROOT / 'retrorecomp/cps1_conversion.py').read_text(encoding='utf-8')
+        self.assertNotIn('os.cpu_count', source)
+        self.assertIn('core_budget.workers(len(jobs), per_worker_mb=PROBE_MEMORY_MB)', source)
+        self.assertIn('core_budget.workers(len(plan), per_worker_mb=PROBE_MEMORY_MB)', source)
+
     def test_extra_players_reach_the_host_and_scripts(self):
         adapter = (ROOT / 'native/hostkit/adapters/rrhk_cps1.c').read_text(encoding='utf-8')
         pages = (ROOT / 'native/hostkit/shell/rrhk_options.c').read_text(encoding='utf-8')

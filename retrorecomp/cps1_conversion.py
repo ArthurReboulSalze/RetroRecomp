@@ -18,7 +18,7 @@ from pathlib import Path
 import shutil
 import time
 
-from . import __version__, path_profiles, timings as stages
+from . import __version__, core_budget, path_profiles, timings as stages
 from .conversion_common import check_exit, resolve_scan_level, spawn
 from .conversion_gates import continuation_difference, require, require_same_file
 from .core import ConversionError, executable_name
@@ -29,6 +29,9 @@ from .report_schema import write_report
 from .paths import ROOT
 from .toolchain import describe as toolchain_description
 
+# The memory of one headless CPS run, for core_budget: peak working set measured on 28 November 2026, 65 MB on a CPS-1 set, 125 to 249 MB
+# on CPS-2 sets (the largest, Street Fighter Alpha 3).
+PROBE_MEMORY_MB = 256
 STATE_SETTLE = 600   # frames continued after a quick state is loaded
 # The report keys of a route's liveness, from the common record of delivery_evidence (the names CPS-1 has always written).
 LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'picture_changes': 'picture_changes',
@@ -286,7 +289,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     six = any(name in ('button4', 'button5', 'button6') for port in game['inputs'].values()
               for _, name, _ in port.get('inputs', ()))
     plan = routes(game_set.sha256, frames=max(600, min(int(frames or 3600), 10000)), level=level, six_buttons=six)
-    workers = max(1, min(4, os.cpu_count() or 1))
+    # How many replays run side by side is asked again at each phase (core_budget): the share of the conversions running now, within the
+    # free memory. It changes nothing that is built or checked; the report records the most that ran together.
+    workers = 1
     timings = {}
     work = ROOT / '.build' / family / f'{game_set.set_name}-{game_set.sha256[:12]}'
     with entry_lock(work, timeout=1800):
@@ -323,9 +328,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 emit(f'{label}: fresh reference runs (every instruction interpreted).')
                 jobs += [('reference', name, count) for name, count, _ in plan]
             jobs += [('native', name, count) for name, count, _ in plan]
+            side_by_side = core_budget.workers(len(jobs), per_worker_mb=PROBE_MEMORY_MB)
+            workers = max(workers, side_by_side)
             # The reference and native replays share one pool: their wall time is not told apart.
             with stages.phase('native_runs' if reference else 'reference_and_native_runs'), \
-                    ThreadPoolExecutor(max_workers=workers) as pool:
+                    ThreadPoolExecutor(max_workers=side_by_side) as pool:
                 done = list(pool.map(lambda job: (job, run(candidate, checks / job[0] / f'pass-{attempt + 1}', job[1], job[2],
                                                           scripts[job[1]], *(['--reference'] if job[0] == 'reference' else []), label=label)),
                                      jobs))
@@ -355,12 +362,14 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         phase = time.perf_counter()
         packed = project / 'packed-game.exe' if os.name == 'nt' else project / 'packed-game'
         delivered = deliver_packed(executable, packed, label, emit)
+        side_by_side = core_budget.workers(len(plan), per_worker_mb=PROBE_MEMORY_MB)
+        workers = max(workers, side_by_side)
         with stages.phase('packed_replays'):
             final = {row[0]: result for row, result in zip(plan, replay_packed(
                 delivered, plan, lambda row: run(packed, checks / 'packed', row[0], row[1], scripts[row[0]], label=label),
                 same=lambda row, result: same_trace(result['trace'], reference[row[0]]['trace']),
                 mismatch=lambda row: ConversionError(f'{label} {row[0]}: compressed executable differs from the reference.'),
-                workers=workers))}
+                workers=side_by_side))}
         timings['packed_replays'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         emit(f'{label}: checking F8/F9 in a fresh process and rejecting an invalid state.')
