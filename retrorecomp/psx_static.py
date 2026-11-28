@@ -15,8 +15,10 @@ apart, and is never shared or recorded as a path: no route ran it.
 from __future__ import annotations
 
 import struct
+import time
 import zlib
 from collections import Counter
+from pathlib import Path
 
 from . import psx_disc, psx_native
 
@@ -161,6 +163,27 @@ def walk_image(load: int, data: bytes, roots, table) -> set:
                 break
             address = delay + 4
     return seen
+
+
+COUNTED_AS = ('candidates are native steps guarded by the fetched word; they are never counted as executed or observed, never '
+              'recorded or shared as paths; the native and interpreted counts are of instructions run')
+
+
+def add_candidates(path, pairs: dict, cpu_c, *, discs: int = 1, emit=print) -> dict:
+    """The option « static discovery » of a conversion: add the candidates to `pairs` (placement and roots from the words already
+    in it) and return the report's `static_discovery` block. A disc the pass cannot read is said and the conversion goes on without."""
+    started = time.perf_counter()
+    try:
+        table = psx_native.handlers(Path(cpu_c).read_text(encoding='utf-8'))
+        found, facts = candidates(path, pairs, table, discs=discs)
+    except (psx_disc.DiscError, psx_native.NativeError, OSError, ValueError, zlib.error) as error:
+        emit(f'PlayStation: static discovery refused ({error}); the conversion goes on without it.')
+        return {'enabled': True, 'refused': str(error), 'candidates': 0}
+    pairs.update(found)
+    emit(f'PlayStation: static discovery added {len(found):,} candidate instructions from {len(facts["placed"])} code images '
+         'of the disc (never counted as run until a route runs them).')
+    return {'enabled': True, 'level': 'walk with the next function after jr $ra', 'counted_as': COUNTED_AS,
+            'seconds': round(time.perf_counter() - started, 1), **facts}
 
 
 def candidates(path, pairs: dict, table, *, discs: int = 1) -> tuple[dict, dict]:

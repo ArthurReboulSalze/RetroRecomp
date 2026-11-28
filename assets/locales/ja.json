@@ -653,6 +653,8 @@
     "options_pce_note": "PC Engine / TurboGrafx-16 プロファイル：標準ボードと Street Fighter II のボードの HuCard（.pce、またはそれを含む ZIP。アメリカ版 TurboGrafx-16 のカードはどちらのビット順でも対応）、NTSC、2 人用。ネイティブコードはゲームの実行が確認された部分から作られ、残りはインタプリタで実行され数えられます。CD-ROM2 のディスクは PC Engine CD プロファイルを使います。SuperGrafx には対応しません。",
     "options_psx": "Sony PlayStation",
     "options_psx_note": "Sony PlayStation プロファイル：ディスク（EBOOT .pbp、CUE/BIN、CloneCD .ccd、ISO）、NTSC と PAL、2 人用。自分の BIOS が必要です（ない時は OpenBIOS）。ネイティブコードはゲームの実行が確認された部分から作られ、残りはインタプリタで実行され数えられます。",
+    "psx_static_discovery": "静的解析(ゲームが大きくなり、変換が長くなります)",
+    "tip_psx_static_discovery": "既定ではオフ。ディスクにあるコード(パックされたオーバーレイを含む)も、ゲームが実行する前にネイティブコードにします。変換で遊ばなかった場面でインタプリタを使うことが大きく減ります。ゲームは約90 MB大きくなり、変換は数分長くなります(グランツーリスモ2で測定)。映像は同じで、レポートはこれらの命令を別に数えます。",
     "psx_bios": "PlayStation BIOS（ファイル）",
     "options_pcecd": "PC Engine CD",
     "options_pcecd_note": "PC Engine CD：CD-ROM2 と Super CD-ROM2 のディスク（CHD、CUE/BIN、ISO）。自分の System Card が必要です（ハッシュで確認、同梱はしません）。ディスクはゲームに含まれます。",
