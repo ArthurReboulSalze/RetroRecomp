@@ -12,6 +12,7 @@ class NesProfile(SystemProfile):
     id = "nes"
     netplay_session = True
     netplay_portable = True
+    netplay_gun_pad = True               # the second pad is read beside a single gun (pointer_keeps_player2)
     # Two seats unless the conversion report says more: a game that reads the NES Four Score (players 3 and 4) reports
     # `input_players` 4 (lobby_check.players_in_report); an export without that field is never offered more than two.
     netplay_seats_ceiling = True

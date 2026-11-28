@@ -338,6 +338,10 @@ int main(int argc, char **argv) {
     const char *gun = getenv("SESSION_FAKE_GUNS");
     gun_count = gun && (*gun == '1' || *gun == '2') ? *gun - '0' : 0;
     if (gun_count) { machine.pointer = RRHK_POINTER_MENACER; machine.pointer_input = gun_input; machine.pointer_players = gun_count; }
+    /* SESSION_FAKE_GUN_PAD=1: the gun game still reads port 2's pad (pointer_keeps_player2, as the Zapper): HELLO's
+     * RRHK_CAP_GUN_PAD (with one gun: the shell never says it for two). */
+    const char *gun_pad = getenv("SESSION_FAKE_GUN_PAD");
+    if (gun_count && gun_pad && *gun_pad == '1') machine.pointer_keeps_player2 = true;
     const char *gun_menu = getenv("SESSION_FAKE_GUN_MENU");
     gun_menu_always = gun_menu && *gun_menu == '1';
     const char *look = getenv("SESSION_FAKE_FILTER");

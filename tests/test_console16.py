@@ -884,7 +884,7 @@ class Console16Tests(unittest.TestCase):
         self.assertEqual(report['peripheral'], {'pad': 'six_button', 'gun_device': None})
         events, report = self.scan_conversion(advanced=False, name='Menacer.md')
         self.assertEqual(report['peripheral'], {'pad': 'three_button', 'gun_device': 'menacer',
-                                                'device': 'menacer', 'port': 2, 'host_input': 'mouse'})
+                                                'device': 'menacer', 'port': 2, 'host_input': 'mouse', 'guns': 1})
         self.assertEqual(report['input_players'], 2)
 
     def test_the_super_nintendo_report_changes_only_in_the_words_of_the_sound_cpu_the_scope_of_its_percentage_and_the_log(self):

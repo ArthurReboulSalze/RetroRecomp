@@ -159,7 +159,7 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
@@ -180,6 +180,9 @@ class Game:
             env['SESSION_FAKE_GUNS'] = str(guns)
         if gun_menu:
             env['SESSION_FAKE_GUN_MENU'] = '1'
+        env.pop('SESSION_FAKE_GUN_PAD', None)
+        if gun_pad:
+            env['SESSION_FAKE_GUN_PAD'] = '1'
         env.pop('SESSION_FAKE_SAVE', None)
         env.pop('SESSION_FAKE_OPTION_AT', None)
         env.pop('SESSION_FAKE_KEYS', None)
@@ -1004,11 +1007,15 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
         return (frame & 0xff, (frame * 5 + 3) & 0xff) if ports == 2 else (frame & 0xff,)
 
     for guns, ports in ((1, 1), (2, 2)):
-        game = Game(executable, out, guns=guns)
+        # one gun on a machine that reads port 2's pad beside it (the Zapper's pointer_keeps_player2); two guns on one that does
+        # not (the Justifier): the shell's bit is for the first only
+        game = Game(executable, out, guns=guns, gun_pad=guns == 1)
         hello = game.expect('RRHK_MSG_HELLO')
         caps = struct.unpack_from('<HBB', hello)[2]
         assert caps & CONSTANTS['RRHK_CAP_POINTER'], 'no CAP_POINTER in the HELLO'
         assert hello[-1] == guns, ('the HELLO does not say the guns', hello[-1], guns)
+        # « a gun and a pad » can play (session_pipe.check_hello refuses it without this bit)
+        assert bool(caps & CONSTANTS['RRHK_CAP_GUN_PAD']) == (guns == 1), ('CAP_GUN_PAD', caps, guns)
         game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
         setup(game, depth=16, ports=ports)
         history, aimed = [], []

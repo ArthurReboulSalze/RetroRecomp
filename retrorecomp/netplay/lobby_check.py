@@ -192,7 +192,7 @@ def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game
     seats = min(control.MAX_SEATS, (players_in_report(raw) or machine_seats(machine)) if seats_max is None else seats_max)
     return Candidate(control.Game(mode, simulation_identity.SCHEMA, seats, machine, version, rom, engine, options, sources or ZERO,
                                   firmware_digest(raw), clean_title(title or raw.get('title'), machine), game_options,
-                                  gun_modes.of_report(raw)), '', version)
+                                  gun_modes.of_report(raw, machine)), '', version)
 
 
 def compare(host: control.Game, mine: control.Game) -> int:

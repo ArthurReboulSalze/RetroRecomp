@@ -1310,9 +1310,11 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         # table_players and players() from RR_MD_PLAYERS); the pad is three or
         # six buttons as the cartridge profile says (`six_buttons` above); a gun is the catalogue's (guns16.gun_game).
         **({'input_players': md_multitap(rom)['players'], 'multitap': md_multitap(rom)['multitap']} if system_id == 'md' else {}),
+        # `guns`: how many the game reads (guns16, the adapters' RR16_GUNS), what the multiplayer lobby offers (gun_modes).
         'peripheral': (({'pad': 'six_button' if six_buttons else 'three_button', 'gun_device': gun.device if gun else None,
-                         **({'device': gun.device, 'port': 2, 'host_input': 'mouse'} if gun else {})})
-                       if system_id == 'md' else ({'device': gun.device, 'port': 2, 'host_input': 'mouse'} if gun else None)),
+                         **({'device': gun.device, 'port': 2, 'host_input': 'mouse', 'guns': gun.guns} if gun else {})})
+                       if system_id == 'md' else
+                       ({'device': gun.device, 'port': 2, 'host_input': 'mouse', 'guns': gun.guns} if gun else None)),
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'slots': 1,
                         'compatibility': 'same ROM, video standard and runtime ABI',
                         # The state layout this build writes and what binds a state to this ROM (native/console16_state.c: the

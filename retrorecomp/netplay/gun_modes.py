@@ -7,17 +7,19 @@ given to the match as its input mode (`sharing`):
 * TURNS (1), mode a, the default of every gun game: one gun, turn by turn (`seat_map.SHARED_TURNS`): only the holder aims, the
   gun goes with the turn, no two mice fight over it.
 * GUN_AND_PAD (2), mode b: one gun for seat 1 and a pad for seat 2 at the same time, one controller per player (Duck Hunt's
-  second player steers the ducks, T2 on the Mega Drive).
+  second player steers the ducks), only on a machine that still reads port 2's pad beside the gun (its profile's
+  `netplay_gun_pad`: the Master System, the NES, the PlayStation; not the Mega Drive or the Super Nintendo, whose gun takes port 2).
 * TWO_GUNS (3), mode c: two guns at the same time, one controller per player, seat 1 aims gun 1 and seat 2 gun 2 (Lethal
-  Enforcers I and II with two Justifiers).
+  Enforcers I and II with two Justifiers, Point Blank).
 
-No emulator we read tells « two guns needed » at run time (the study), so modes b and c come from REVIEWED, a table of data keyed
-by the dump (its SHA-256, the conversion report's `rom.sha256`), never from game conditions in code; the host may still choose
-another mode in the lobby for a game the table does not know. Whether a game has a gun at all is its report's: the Master
-System's `peripheral.type`, the NES's `zapper`, the Mega Drive's and the Super Nintendo's `peripheral.device`, the
-PlayStation's `light_guns` (its own reviewed table by disc serial, which also says two guns: Point Blank 1 to 3). An export whose
-report says none (an older one included) has no gun mode; its game's own HELLO still says its guns, and the worker refuses a mode
-that cannot play them (`session_pipe.check_hello`), so nothing ever crashes on it.
+How many guns a game reads has one source per machine, the one its adapter is built from, written in its report: the Mega Drive's
+and the Super Nintendo's `peripheral.guns` (guns16.py, RR16_GUNS), the PlayStation's `light_guns` ports (psx_guns.py); the Master
+System's `peripheral.type` and the NES's `zapper` are one gun. A two-gun game plays TWO_GUNS and nothing else; a one-gun game plays
+TURNS, or GUN_AND_PAD where the machine allows it (`choices`). What no machine can know, a one-gun game whose second player plays a
+pad, is REVIEWED, data keyed by the dump (its SHA-256, the report's `rom.sha256`), never game conditions in code; the host may
+choose GUN_AND_PAD for a game the table does not know. An export whose report says no gun (an older one included) has no gun mode;
+its game's own HELLO still says its guns, and the worker refuses a mode that cannot play them (`session_pipe.check_hello`), so
+nothing ever crashes on it.
 """
 from __future__ import annotations
 
@@ -36,21 +38,12 @@ GUN_DEVICES = frozenset(('light_phaser', 'zapper', 'menacer', 'justifier', 'supe
 PORT_GUNS = frozenset(('GunCon', 'Justifier'))
 
 # Reviewed (the machines' specialists, from conversions they already ran; Arthur's rule of 14 Nov 2026: rare cases as data keyed
-# by the dump): SHA-256 of the dump -> GUN_AND_PAD or TWO_GUNS. Every other gun game is TURNS.
+# by the dump): SHA-256 of the dump -> GUN_AND_PAD, the one-gun games whose second player plays a pad. Every other one-gun game is
+# TURNS; the two-gun games are their report's (TWO_GUNS), never this table's.
 REVIEWED: dict[str, int] = {
     # NES, Duck Hunt (World), CRC32 4644085E: Game A's second player steers the ducks on a pad (nes specialist, 28 Nov 2026,
     # from a 1.6.6 conversion report; both console ports steer the duck in our engine, seat 2 stays on port 2).
     'ca0d31e6f3aa70204fa5af67803c6533851a28fa48a133e15d772d3667fa675a': GUN_AND_PAD,
-    # Super Nintendo, Lethal Enforcers (USA): two Justifiers at once, proven in a two-player round (snes specialist, 28 Nov
-    # 2026, from its conversion report; also the key of guns16.SNES_JUSTIFIER).
-    '3bc5f296c3dbee012e93a5cf25568f9288ce87b34d74085401a560350eaca03f': TWO_GUNS,
-    # Mega Drive, Lethal Enforcers (USA), CRC32 CA2BF99D: « 2 players gun & gun », each gun scores, checked headless (md
-    # specialist, 28 Nov 2026, from its conversion).
-    'afb7db0900395cdfdc95f8efb577a9aa815a83f95e36b03f5c702640e36360aa': TWO_GUNS,
-    # Mega Drive, Lethal Enforcers II - Gun Fighters (USA), CRC32 4BFE045C: two Justifiers by the catalogue and the series, not
-    # tried yet (hash of the player's dump by our reader, no conversion). T2 The Arcade Game stays out (« Menacer and pad » is
-    # unverified): the host chooses it in the lobby if it plays so.
-    '1e2786f1757efd8ff0674a90cf33bfc5a16395de698105db2ef04e425d756e7d': TWO_GUNS,
 }
 
 _SHA256 = re.compile(r'[0-9a-f]{64}')
@@ -62,7 +55,8 @@ def valid(mode) -> bool:
 
 def guns_of_report(raw) -> int:
     """The light guns a conversion report says its game reads: 0 (anything it does not say, or says otherwise), 1, or 2 when the
-    machine's own reviewed device table puts a gun on two ports (the PlayStation's `light_guns`, from psx_guns.py by serial)."""
+    machine's own device table says two (the PlayStation's `light_guns` ports, from psx_guns.py by serial; the Mega Drive's and
+    the Super Nintendo's `peripheral.guns`, from guns16.py). A report from before `peripheral.guns` says one."""
     if not isinstance(raw, dict):
         return 0
     ports = raw.get('light_guns')
@@ -75,7 +69,10 @@ def guns_of_report(raw) -> int:
     peripheral = raw.get('peripheral')
     if not isinstance(peripheral, dict):
         return 0
-    return 1 if peripheral.get('type') in GUN_DEVICES or peripheral.get('device') in GUN_DEVICES else 0
+    if peripheral.get('type') not in GUN_DEVICES and peripheral.get('device') not in GUN_DEVICES:
+        return 0
+    guns = peripheral.get('guns')
+    return guns if isinstance(guns, int) and not isinstance(guns, bool) and 1 <= guns <= 2 else 1
 
 
 def has_gun(raw) -> bool:
@@ -83,17 +80,19 @@ def has_gun(raw) -> bool:
     return guns_of_report(raw) > 0
 
 
-def of_report(raw) -> int:
-    """The mode a game is offered in, from its conversion report: NONE without a gun, the reviewed table's for its dump, else
-    TURNS."""
+def of_report(raw, machine: str | None = None) -> int:
+    """The mode a game is offered in, from its conversion report: NONE without a gun, TWO_GUNS for two, else the reviewed table's
+    for its dump when its machine can play it (`choices`), else TURNS."""
     guns = guns_of_report(raw)
     if not guns:
         return NONE
+    if guns >= 2:
+        return TWO_GUNS
     rom = raw.get('rom')
     sha = rom.get('sha256') if isinstance(rom, dict) else None
-    if isinstance(sha, str) and _SHA256.fullmatch(sha) and sha in REVIEWED:
+    if isinstance(sha, str) and _SHA256.fullmatch(sha) and REVIEWED.get(sha) in choices(TURNS, machine):
         return REVIEWED[sha]
-    return TWO_GUNS if guns >= 2 else TURNS
+    return TURNS
 
 
 def sharing(mode: int, chosen: int) -> int:
@@ -105,6 +104,42 @@ def sharing(mode: int, chosen: int) -> int:
     return chosen
 
 
-def overrides(mode: int) -> tuple:
-    """The modes the host may choose instead for a gun game (Arthur's manual override, for a game the table does not know)."""
-    return (TURNS, GUN_AND_PAD, TWO_GUNS) if mode != NONE else ()
+def pad_beside(machine: str | None) -> bool:
+    """Whether a one-gun game of `machine` still reads port 2's pad beside the gun (its profile's `netplay_gun_pad`)."""
+    profile = seat_map._profile(machine)
+    return bool(getattr(profile, 'netplay_gun_pad', False)) if profile is not None else False
+
+
+def choices(mode: int, machine: str | None) -> tuple:
+    """The modes a gun game can be played in, the one in force included (the host's manual choice, Arthur's override for a game
+    the table does not know): a two-gun game TWO_GUNS only; a one-gun game TURNS, and GUN_AND_PAD where its machine reads a pad
+    beside the gun. « Two guns » on a one-gun game would drop seat 2's aim, « a gun and a pad » where port 2 is the gun's would
+    leave seat 2 nothing: neither is offered. A mode decides the guns: TWO_GUNS is never a one-gun game's, so the game's count
+    follows from the mode in force, whichever the host chose."""
+    if mode == TWO_GUNS:
+        return (TWO_GUNS,)
+    if mode in (TURNS, GUN_AND_PAD):
+        return (TURNS, GUN_AND_PAD) if pad_beside(machine) else (TURNS,)
+    return ()
+
+
+def refusal(mode: int, chosen: int, machine: str | None) -> str | None:
+    """Why `chosen` cannot be played for a game offered in `mode` (an interface string key, i18n `mp_gun_refused_*`), None when
+    it can."""
+    if chosen in choices(mode, machine):
+        return None
+    if mode == TWO_GUNS:
+        return 'mp_gun_refused_two_guns'
+    if chosen == TWO_GUNS:
+        return 'mp_gun_refused_one_gun'
+    return 'mp_gun_refused_no_pad'
+
+
+def note(mode: int, machine: str | None) -> str | None:
+    """The line the host's choice shows under the modes it offers: why the others are missing (an i18n key), None when all are."""
+    offered = choices(mode, machine)
+    if not offered or len(offered) == 3:
+        return None
+    if mode == TWO_GUNS:
+        return 'mp_gun_note_two_guns'
+    return 'mp_gun_note_one_gun' if GUN_AND_PAD in offered else 'mp_gun_note_no_pad'

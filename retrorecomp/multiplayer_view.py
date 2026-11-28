@@ -1026,10 +1026,13 @@ class MultiplayerWindow:
         self.gun_text.pack(anchor='w')
         self.gun_choice = tk.Frame(self.gun_frame, bg=CARD)
         self.gun_mode = tk.StringVar(value='turns')
+        self.gun_buttons = {}
         for mode in GUN_MODES:
-            ttk.Radiobutton(self.gun_choice, text=self.tr('mp_gun_mode_' + mode), value=mode, variable=self.gun_mode,
-                            style='MpCard.TRadiobutton', command=lambda: self.set_gun_mode(self.gun_mode.get())).pack(
-                side='left', padx=(0, 10))
+            self.gun_buttons[mode] = ttk.Radiobutton(
+                self.gun_choice, text=self.tr('mp_gun_mode_' + mode), value=mode, variable=self.gun_mode,
+                style='MpCard.TRadiobutton', command=lambda: self.set_gun_mode(self.gun_mode.get()))
+        # why a mode is not offered: the game reads two guns, one gun only, or no pad beside its gun (gun_modes.note)
+        self.gun_note = self.label(self.gun_frame, text='', muted=True, size=9, bg=CARD, wrap=560)
         # during a match with shared controls: who holds them (turns), the host's « Give to » and its Everyone / Turns switch
         self.turn_slot = tk.Frame(card, bg=CARD)
         self.turn_slot.pack(side='bottom', fill='x')
@@ -1356,11 +1359,15 @@ class MultiplayerWindow:
         self.draw_link()
         self.draw_turns()
         # the room's refusals (a launch that failed, a call refused): one line each in the chat
+        from .i18n import STRINGS
         self.chat_text.configure(state='normal')
         for error in errors[self.errors_seen:]:
-            code, key = error.get('code'), refused_setting(error.get('detail'))
-            self.chat_text.insert('end', (self.refusal_text(key) if key else self.tr(
-                'mp_errnote_' + code if code in ERRORS else 'mp_launch_refused')) + '\n', 'note')
+            code, key, detail = error.get('code'), refused_setting(error.get('detail')), error.get('detail')
+            if isinstance(detail, str) and detail.startswith('mp_gun_refused_') and detail in STRINGS:
+                line = self.tr(detail)              # a gun mode the game cannot play (gun_modes.refusal), in its own words
+            else:
+                line = self.refusal_text(key) if key else self.tr('mp_errnote_' + code if code in ERRORS else 'mp_launch_refused')
+            self.chat_text.insert('end', line + '\n', 'note')
         self.errors_seen = len(errors)
         # a match a game ended because it refused one of the host's settings: what to change, once per match
         for match in matches:
@@ -1486,9 +1493,22 @@ class MultiplayerWindow:
         self.gun_text.configure(text=text)
         if host and phase == 'lobby':
             self.gun_mode.set(mode)
+            # only the modes the game can play (gun_modes.choices); a worker before them sends none: the one in force
+            offered = [name for name in (game.get('gun_choices') or [mode]) if name in GUN_MODES]
+            for name, button in self.gun_buttons.items():
+                button.pack_forget()
+                if name in offered:
+                    button.pack(side='left', padx=(0, 10))
             self.gun_choice.pack(anchor='w', pady=(4, 0))
+            note = game.get('gun_note')
+            if isinstance(note, str) and note.startswith('mp_gun_note_'):
+                self.gun_note.configure(text=self.tr(note))
+                self.gun_note.pack(anchor='w', pady=(2, 0), after=self.gun_choice)
+            else:
+                self.gun_note.pack_forget()
         else:
             self.gun_choice.pack_forget()
+            self.gun_note.pack_forget()
         if not self.gun_frame.winfo_manager():
             self.gun_frame.pack(fill='x', pady=(8, 0), before=self.turn_slot)
 

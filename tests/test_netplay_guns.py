@@ -3,6 +3,7 @@ in its LOCAL, in its input records (FLAG_POINTER, PROTO 4) and, mapped to the po
 pointer. A one-gun game is played turn by turn (the holder's pointer is gun 1 on every PC) or, a gun-and-pad game, one
 controller per player (seat 1 aims, seat 2 plays its pad); a two-gun game one controller per player (seat 1 aims gun 1, seat 2
 gun 2). The pipe, the wire, the mapper and the rollback driver, without a game."""
+from dataclasses import replace
 from pathlib import Path
 import struct
 import unittest
@@ -22,6 +23,7 @@ class PipeTests(unittest.TestCase):
         self.assertEqual(pipe.ABI, 10)
         self.assertIn(f'RRHK_POINTER_BYTES = {pipe.POINTER_BYTES}', header)
         self.assertIn(f'RRHK_RUN_POINTER = {pipe.RUN_POINTER}', header)
+        self.assertIn(f'RRHK_CAP_GUN_PAD = {pipe.CAP_GUN_PAD}', header)
         self.assertEqual(wire.PROTO, 4)
         self.assertEqual((wire.POINTER_BYTES, wire.POINTER_LIMIT, wire.POINTER_BITS, wire.NO_POINTER),
                          (pipe.POINTER_BYTES, pipe.POINTER_LIMIT, pipe.PTR_BITS, pipe.NO_POINTER))
@@ -57,9 +59,28 @@ class PipeTests(unittest.TestCase):
             with self.assertRaises(pipe.Broken):
                 hello(wrong[0], struct.pack('<HIB', 0, 0, wrong[1]))
         pipe.check_hello(hello(gun, struct.pack('<HIB', 0, 0, 1)), 2, shared=True, turns=True)
-        pipe.check_hello(hello(gun, struct.pack('<HIB', 0, 0, 1)), 2)       # a gun and a pad: one controller per player
+        # a gun and a pad, one controller per player: only where port 2's pad is read beside the gun (CAP_GUN_PAD)
+        pipe.check_hello(hello(gun | pipe.CAP_GUN_PAD, struct.pack('<HIB', 0, 0, 1)), 2)
+        with self.assertRaisesRegex(pipe.Refused, 'no pad beside it'):
+            pipe.check_hello(hello(gun, struct.pack('<HIB', 0, 0, 1)), 2)   # the Mega Drive, the Super Nintendo
         with self.assertRaisesRegex(pipe.Refused, 'turn by turn'):
             pipe.check_hello(hello(gun, struct.pack('<HIB', 0, 0, 1)), 2, shared=True)
+        pipe.check_hello(hello(gun, struct.pack('<HIB', 0, 0, 2)), 2)       # two guns, one controller per player
+        with self.assertRaisesRegex(pipe.Refused, 'one controller per player'):
+            pipe.check_hello(hello(gun, struct.pack('<HIB', 0, 0, 2)), 2, shared=True, turns=True)
+
+    def test_the_shell_says_a_pad_beside_the_gun_from_the_machine(self):
+        """CAP_GUN_PAD comes from the adapter's pointer_keeps_player2, for one gun only; the profiles' netplay_gun_pad (what the
+        lobby offers before any game runs) says the same of every machine with a gun."""
+        shell = (ROOT / 'native/hostkit/shell/rrhk_session.inc').read_text(encoding='utf-8')
+        self.assertIn('m->pointer && m->pointer_players < 2 && m->pointer_keeps_player2 ? RRHK_CAP_GUN_PAD', shell)
+        from retrorecomp.systems import find_profile
+        adapters = {'sms': 'rrhk_sms.c', 'nes': 'rrhk_nes.c', 'psx': 'rrhk_psx.c', 'md': 'rrhk_md.c', 'snes': 'rrhk_snes.c'}
+        for machine, name in adapters.items():
+            source = (ROOT / 'native/hostkit/adapters' / name).read_text(encoding='utf-8')
+            keeps = '.pointer_keeps_player2 = true' in source or '.pointer_keeps_player2 = !RR_PSX_GUN2' in source
+            self.assertEqual(bool(find_profile(machine).netplay_gun_pad), keeps, machine)
+            self.assertEqual(gun_modes.pad_beside(machine), keeps, machine)
 
 
 class WireTests(unittest.TestCase):
@@ -187,15 +208,76 @@ class LobbyTests(unittest.TestCase):
             self.assertEqual(gun_modes.of_report(raw), gun_modes.NONE, raw)     # an older or another export: no gun mode
         saved = dict(gun_modes.REVIEWED)
         try:
-            gun_modes.REVIEWED[self.SHA] = gun_modes.TWO_GUNS
-            self.assertEqual(gun_modes.of_report({'zapper': True, 'rom': rom}), gun_modes.TWO_GUNS)
-            self.assertEqual(gun_modes.of_report({'zapper': True, 'rom': {'sha256': 'AB' * 32}}), gun_modes.TURNS)
+            gun_modes.REVIEWED[self.SHA] = gun_modes.GUN_AND_PAD
+            self.assertEqual(gun_modes.of_report({'zapper': True, 'rom': rom}, 'nes'), gun_modes.GUN_AND_PAD)
+            self.assertEqual(gun_modes.of_report({'zapper': True, 'rom': {'sha256': 'AB' * 32}}, 'nes'), gun_modes.TURNS)
+            # the table never gives a mode the machine cannot play: no pad beside the Mega Drive's gun
+            menacer = {'peripheral': {'device': 'menacer', 'guns': 1}, 'rom': rom}
+            self.assertEqual(gun_modes.of_report(menacer, 'md'), gun_modes.TURNS)
         finally:
             gun_modes.REVIEWED.clear()
             gun_modes.REVIEWED.update(saved)
-        for sha, mode in gun_modes.REVIEWED.items():   # the reviewed data: SHA-256 in hex, modes b and c only
+        for sha, mode in gun_modes.REVIEWED.items():   # the reviewed data: SHA-256 in hex, mode b only (two guns: the report)
             self.assertRegex(sha, r'^[0-9a-f]{64}$')
-            self.assertIn(mode, (gun_modes.GUN_AND_PAD, gun_modes.TWO_GUNS))
+            self.assertEqual(mode, gun_modes.GUN_AND_PAD)
+
+    def test_the_guns_have_one_source_the_catalogue_its_report_and_its_adapter(self):
+        """G3 of the 28 Nov review: a Mega Drive Justifier dump outside any table was offered « turns » (one gun by its report)
+        while its game said two in HELLO, and the launch refused it. guns16 is the count for both consoles: RR16_GUNS for the
+        adapters, the report's peripheral.guns for the lobby."""
+        from retrorecomp import guns16
+        for title, crc in (('Lethal Enforcers', 0xCA2BF99D), ('Lethal Enforcers II - Gun Fighters', 0x4BFE045C)):
+            self.assertEqual(guns16.gun_game('md', crc, 'x.md').guns, 2, title)
+            # another regional dump, known only by its name: the same count, so the same mode
+            self.assertEqual(guns16.gun_game('md', 0, f'{title} (Europe).md').guns, 2, title)
+        self.assertEqual(guns16.gun_game('md', 0xA1264F17, 'x.md').guns, 1)                           # T2, the Menacer
+        for row in guns16.GAMES + tuple(guns16.SNES_JUSTIFIER.values()):
+            self.assertIn(row.guns, (1, 2), row.title)
+        md = (ROOT / 'native/hostkit/adapters/rrhk_md.c').read_text(encoding='utf-8')
+        snes = (ROOT / 'native/hostkit/adapters/rrhk_snes.c').read_text(encoding='utf-8')
+        self.assertIn('.pointer_players = RR16_GUNS', md)
+        self.assertIn('.pointer_players = RR16_GUNS', snes)
+        console16 = (ROOT / 'retrorecomp/console16.py').read_text(encoding='utf-8')
+        self.assertEqual(console16.count("'guns': gun.guns"), 2)                    # the Mega Drive's and the SNES's reports
+        europe = {'peripheral': {'pad': 'six_button', 'gun_device': 'justifier', 'device': 'justifier', 'port': 2, 'guns': 2},
+                  'rom': {'sha256': self.SHA}}
+        self.assertEqual(gun_modes.of_report(europe, 'md'), gun_modes.TWO_GUNS)
+        self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'justifier'}}), 1)       # a report before guns
+        for wrong in (0, 3, True, '2', None):
+            self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'menacer', 'guns': wrong}}), 1, wrong)
+
+    def test_only_the_modes_a_game_can_play_are_offered_and_the_others_refused_with_why(self):
+        """G4 of the 28 Nov review: « two guns » on a one-gun game, or « a gun and a pad » where port 2 is the gun's, played with
+        seat 2 doing nothing. The lobby offers only what can play and says why the rest is missing."""
+        T, P, G = gun_modes.TURNS, gun_modes.GUN_AND_PAD, gun_modes.TWO_GUNS
+        self.assertEqual(gun_modes.choices(T, 'nes'), (T, P))
+        self.assertEqual(gun_modes.choices(P, 'sms'), (T, P))
+        self.assertEqual(gun_modes.choices(T, 'psx'), (T, P))
+        self.assertEqual(gun_modes.choices(T, 'md'), (T,))
+        self.assertEqual(gun_modes.choices(T, 'snes'), (T,))
+        self.assertEqual(gun_modes.choices(G, 'snes'), (G,))
+        self.assertEqual(gun_modes.choices(G, 'psx'), (G,))
+        self.assertEqual(gun_modes.choices(gun_modes.NONE, 'nes'), ())
+        self.assertEqual(gun_modes.refusal(T, G, 'nes'), 'mp_gun_refused_one_gun')
+        self.assertEqual(gun_modes.refusal(T, P, 'md'), 'mp_gun_refused_no_pad')
+        self.assertEqual(gun_modes.refusal(G, T, 'snes'), 'mp_gun_refused_two_guns')
+        self.assertIsNone(gun_modes.refusal(T, P, 'nes'))
+        self.assertEqual((gun_modes.note(T, 'nes'), gun_modes.note(T, 'md'), gun_modes.note(G, 'md')),
+                         ('mp_gun_note_one_gun', 'mp_gun_note_no_pad', 'mp_gun_note_two_guns'))
+        from retrorecomp.i18n import STRINGS
+        for key in ('mp_gun_refused_one_gun', 'mp_gun_refused_no_pad', 'mp_gun_refused_two_guns', 'mp_gun_note_one_gun',
+                    'mp_gun_note_no_pad', 'mp_gun_note_two_guns'):
+            self.assertIn(key, STRINGS)
+        for machine, mode, gone in (('md', T, (P, G)), ('nes', T, (G,)), ('snes', G, (T, P))):
+            room = lobby.HostLobby('Arthur', 4)
+            room.select(replace(self.pick(mode), machine=machine), 0.0)
+            shown = lobby.game_dict(room.game)
+            self.assertEqual(shown['gun_choices'], [gun_modes.NAMES[m] for m in gun_modes.choices(mode, machine)])
+            for refused in gone:
+                actions, refusal = room.set_gun_mode(refused, 1.0)
+                self.assertEqual(actions, [], (machine, refused))
+                self.assertTrue(refusal.reason.startswith('mp_gun_refused_'), (machine, refused))
+                self.assertEqual(room.game.gun_mode, mode)
 
     def test_the_pick_carries_its_gun_mode_on_the_wire_and_in_the_window_dict(self):
         for mode in gun_modes.MODES:
@@ -212,14 +294,15 @@ class LobbyTests(unittest.TestCase):
 
     def test_the_mode_in_force_follows_the_gun_mode_and_the_host_may_choose_another(self):
         room = lobby.HostLobby('Arthur', 4)
-        room.select(self.pick(gun_modes.TURNS), 0.0)
+        room.select(self.pick(gun_modes.TURNS), 0.0)          # the Master System reads a pad beside its gun
         self.assertEqual(room.sharing, seat_map.SHARED_TURNS)
         self.assertIsNotNone(room.set_sharing(seat_map.SHARED_ALL))       # a gun game plays in its gun mode
         actions, refusal = room.set_gun_mode(gun_modes.GUN_AND_PAD, 1.0)
         self.assertIsNone(refusal)
         self.assertEqual((room.game.gun_mode, room.sharing), (gun_modes.GUN_AND_PAD, seat_map.PER_PLAYER))
         self.assertTrue(any(isinstance(action, lobby.Send) and isinstance(action.message, control.Select) for action in actions))
-        self.assertEqual(room.set_gun_mode(gun_modes.TWO_GUNS, 2.0)[0][0].message.game.gun_mode, gun_modes.TWO_GUNS)
+        self.assertEqual(room.set_gun_mode(gun_modes.TURNS, 2.0)[0][0].message.game.gun_mode, gun_modes.TURNS)
+        self.assertIsNotNone(room.set_gun_mode(gun_modes.TWO_GUNS, 2.5)[1])  # one gun: never « two guns »
         self.assertIsNotNone(room.set_gun_mode(gun_modes.NONE, 3.0)[1])
         room.select(self.pick(gun_modes.NONE), 4.0)
         self.assertIsNotNone(room.set_gun_mode(gun_modes.TURNS, 5.0)[1])  # no gun: nothing to choose
