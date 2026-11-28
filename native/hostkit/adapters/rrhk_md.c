@@ -136,7 +136,8 @@ void rr16_md_side_effects(bool allowed);
 size_t rr16_md_snap_bound(void);
 size_t rr16_md_snap_save(void *buffer, size_t capacity);
 bool rr16_md_snap_load(const void *buffer, size_t size);
-static void pointer_input(RrhkPointer p) {
+static void pointer_input(int player, RrhkPointer p) {
+    if (player) return;                               /* one gun until a two-Justifier machine reads player 2 */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
                                   .start = p.start, .turbo = p.turbo, .pause = p.pause, .offscreen = p.offscreen});
 }

@@ -39,7 +39,7 @@ class RendererFallbackSourceTests(unittest.TestCase):
     def test_the_test_hooks_need_a_hidden_window_run(self):
         body = function('static bool open_picture_any(')
         for name in ('RETRORECOMP_HOST_TEST_RENDERER_FAIL', 'RETRORECOMP_HOST_TEST_RETRY_DRIVER'):
-            self.assertRegex(body, r'r->test_frames \? getenv\("' + name + '"\)')
+            self.assertRegex(body, r'r->test_frames \? getenv\("' + name + r'"\)')
         self.assertEqual(len(re.findall(r'RETRORECOMP_HOST_TEST_(?:RENDERER_FAIL|RETRY_DRIVER)', MAIN.split('static bool open_picture_any(')[1])), 2)
 
     def test_open_run_has_no_silent_return_at_the_picture_steps(self):

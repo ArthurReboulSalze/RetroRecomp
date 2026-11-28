@@ -1661,6 +1661,18 @@
     "Free: network play sets the pace": "Свободно: темп задаёт сетевая игра",
     "F1  Help": "F1  Справка",
     "M  Mute": "M  Без звука",
-    "Your game differs from the host's": "Ваша игра отличается от игры хоста"
+    "Your game differs from the host's": "Ваша игра отличается от игры хоста",
+    "Pad aim speed: %s": "Скорость прицела геймпада: %s",
+    "Pad fire: %s": "Выстрел геймпада: %s",
+    "Pad off-screen shot: %s": "Выстрел за экран геймпада: %s",
+    "Pad right button: %s": "Правая кнопка геймпада: %s",
+    "Pad middle button: %s": "Средняя кнопка геймпада: %s",
+    "Pad precision (held): %s": "Точность геймпада (удерж.): %s",
+    "Mouse or pad: left stick / d-pad aims": "Мышь или геймпад: стик / крестовина",
+    "Mouse or left stick: gun 1; pad 2: gun 2": "Пистолет 1: мышь/стик; 2: геймпад 2",
+    "Pad aiming off: the pad plays the game": "Прицел геймпада выкл.: геймпад играет",
+    "Mice: gun 1 %s, gun 2 %s": "Мыши: пистолет 1 %s, 2 %s",
+    "Two mice: Windows or X11 only": "Две мыши: только Windows или X11",
+    "Enter: swap the mice | Delete: forget them": "Enter: поменять | Delete: забыть"
   }
 }

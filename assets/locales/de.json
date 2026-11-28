@@ -1661,6 +1661,18 @@
     "Free: network play sets the pace": "Frei: das Netzspiel gibt den Takt vor",
     "F1  Help": "F1  Hilfe",
     "M  Mute": "M  Stumm",
-    "Your game differs from the host's": "Dein Spiel weicht von dem des Hosts ab"
+    "Your game differs from the host's": "Dein Spiel weicht von dem des Hosts ab",
+    "Pad aim speed: %s": "Zielgeschwindigkeit Controller: %s",
+    "Pad fire: %s": "Feuer Controller: %s",
+    "Pad off-screen shot: %s": "Schuss neben den Bildschirm: %s",
+    "Pad right button: %s": "Rechte Taste Controller: %s",
+    "Pad middle button: %s": "Mittlere Taste Controller: %s",
+    "Pad precision (held): %s": "Präzision Controller (halten): %s",
+    "Mouse or pad: left stick / d-pad aims": "Maus oder Controller: Stick/Kreuz zielt",
+    "Mouse or left stick: gun 1; pad 2: gun 2": "Pistole 1: Maus/Stick; 2: Controller 2",
+    "Pad aiming off: the pad plays the game": "Zielen per Controller aus: er spielt",
+    "Mice: gun 1 %s, gun 2 %s": "Mäuse: Pistole 1 %s, 2 %s",
+    "Two mice: Windows or X11 only": "Zwei Mäuse: nur Windows oder X11",
+    "Enter: swap the mice | Delete: forget them": "Enter: tauschen | Entf: vergessen"
   }
 }
