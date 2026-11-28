@@ -179,7 +179,8 @@ old pad rules); no other export is. The stamps of 1.10.0 are not listed as compa
 carried fixes are dropped (`Texture::clear` writing past the picture on short PAL lines; AGA drawing a dual playfield of priority above
 4 as transparent). The other 129 replacements apply unchanged, the generator is at revision 3 and the paths are qualified again (the pin
 is the key). v5.1 adds an experimental MCP server inside the Core, off by default and never started by an export; its new gamma
-settings leave the plain RGB palette we use unchanged.
+settings leave the plain RGB palette we use unchanged. An installation keeps the vAmiga checkout of 1.10.0 in `.deps`: the first Amiga
+conversion fetches v5.1 into it (a network connection, once); a checkout carrying edits is refused as before.
 
 **The Core is compiled once.** The reference build exports its vAmiga libraries and each game links them: nothing of a game enters the
 Core (the native steps, their defines and the quick-state key are the session's and the player's). The three phases of routes

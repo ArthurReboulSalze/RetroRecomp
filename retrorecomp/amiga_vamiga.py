@@ -1226,9 +1226,13 @@ def source(emit=print) -> Path:
         run(['git', 'clone', '--no-hardlinks', VAMIGA_REPOSITORY, target])
         git('checkout', '--detach', VAMIGA_REV)
 
-    def refuse(head):
-        raise ValueError('vAmiga revision differs from the pinned one.')
-    pinned_checkout(target, VAMIGA_REV, git, present=target.exists(), clone=clone, moved=refuse,
+    def move(head):
+        # The checkout of an earlier release's pin, left in the installation's `.deps` by an update: brought to this one (it was
+        # checked clean first, and nothing of ours is ever written in it).
+        emit('Amiga: bringing vAmiga to its pinned revision.')
+        git('fetch', 'origin', VAMIGA_REV)
+        git('checkout', '--detach', VAMIGA_REV)
+    pinned_checkout(target, VAMIGA_REV, git, present=target.exists(), clone=clone, moved=move, dirty_first=True,
                     dirty=lambda: ValueError('vAmiga sources changed; the converter adapts a copy.'))
     return target
 

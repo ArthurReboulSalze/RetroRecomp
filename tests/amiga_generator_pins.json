@@ -3,7 +3,7 @@
  "sources": {
   "retrorecomp/amiga_codegen.py": "adca6d8327b28910538eece5358dc8979af54efc95eb56f0c5bdd89f24abcfbc",
   "retrorecomp/amiga_translate.py": "70c1b1a787555b574da91fe448aa91f6c7698a236381af56874874cfba090378",
-  "retrorecomp/amiga_vamiga.py": "4a7fb302ea5f21e50aaf734f77c9cda1ed5d342b477d43066349c60d6d9f4f7c",
+  "retrorecomp/amiga_vamiga.py": "48139ea740a7ff3a81339116e8e77b57009a29aea447c9abebe97735e3fc4219",
   "retrorecomp/m68k_observed.py": "fea2669cae49f6a42d81742b70b32b722cbbfd3f38c34cd6865600108c23becc",
   "retrorecomp/m68020_lengths.py": "b7fed82386143eddc3b2d8d9dfa288a3b27e42272b249b430681ee0a100a62b0"
  }
