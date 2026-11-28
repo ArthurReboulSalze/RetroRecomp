@@ -555,6 +555,8 @@ unsigned rr_st_joystick_bits(const RrStSession *s, unsigned port) { return port 
 void rr_st_mouse(RrStSession *s, int dx, int dy, int left, int right) {
     s->mouse_dx += dx; s->mouse_dy += dy; s->mouse_left = left != 0; s->mouse_right = right != 0;
 }
+void rr_st_mouse_pending(const RrStSession *s, int *dx, int *dy) { *dx = s->mouse_dx; *dy = s->mouse_dy; }
+void rr_st_mouse_set_pending(RrStSession *s, int dx, int dy) { s->mouse_dx = dx; s->mouse_dy = dy; }
 void rr_st_key(RrStSession *s, unsigned retrok, int down) { if (s->keyboard) s->keyboard(down != 0, retrok, 0, 0); }
 void rr_st_set_log(RrStSession *s, void (*log)(const char *line)) { s->log = log; }
 

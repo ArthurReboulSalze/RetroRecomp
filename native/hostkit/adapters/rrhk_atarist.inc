@@ -136,9 +136,12 @@ static void s_inputs(void) {
       if (!guest_keyboard && player_start() > 0) held[RETROK_RETURN] = 1;
    }
    /* In a match the guest gets the frame's words and the host's keys only, the same on every seat, whatever this window's focus
-    * or menus: the two joysticks, the keys the host types (session ABI 9), else Start as Return; the mouse is not carried yet. */
+    * or menus: the two joysticks, the keys the host types (session ABI 9), else Start as Return, the mouse of the frame (session
+    * ABI 10, player_mouse). */
    if (rrhk_session_active()) {
-      memset(held, 0, sizeof held); left = right = dx = dy = 0;
+      memset(held, 0, sizeof held);
+      left = player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, 0); right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, 0);
+      dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0); dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0);
       bits1 = bits0 = 0;
       if (!mouse_game) { bits1 = s_joystick_bits(ca.pad[0]); bits0 = s_joystick_bits(ca.pad[1]); }
       if (guest_keyboard) {
@@ -344,6 +347,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.snap_bound = s_snap_bound; machine.snap_save = s_snap_save; machine.snap_load = s_snap_load;
       machine.digest = s_digest; machine.side_effects = s_side_effects; machine.session_begin = s_session_begin;
       machine.session_keys = x_session_keys;
+      machine.session_mouse = x_session_mouse;
       machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_session_save_commit;
    }
    return &machine;

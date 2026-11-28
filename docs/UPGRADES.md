@@ -353,6 +353,40 @@ Host files only (`native/hostkit/`, the shared catalogue `native/runtime_catalog
 keys gains `[Mice]`. **The host stamp of every profile moves; no game or build stamp moves.** Exports are upgraded, never
 rediscovered. `tools/hostkit_guns_selftest.py` checks it with virtual pads and injected mice.
 
+## Amiga, Atari ST and X68000: the host's mouse in a multiplayer match (next release after 1.10.0)
+
+In a match the computer's mouse now moves for everyone with the host's mouse. Before, the mouse stood still in a match. The
+host captures it with a click in the game window, as alone. Each frame's movement and both buttons travel as the host seat's
+pointer (session ABI 10, the same field as the light guns), and every PC's computer reads that pointer, on frames run again
+after a correction too. A guest's mouse moves nothing in one controller per player.
+
+The change sits in host files:
+- `native/hostkit/adapters/rrhk_computer.inc`: `x_session_mouse` for the LOCAL, and `player_mouse` in a session;
+- the session branches of `rrhk_amiga.inc` and `rrhk_atarist.inc`;
+- the X68000: `rrhk_x68k.inc` and `native/x68000_reference/reference_host.c`, whose `input_state` now answers the mouse in a
+  session.
+
+**The host stamps of the Amiga, the Amiga 1200, the Atari ST and the X68000 move. So do those of the MSX, the Amstrad CPC and
+the ZX Spectrum, which include `rrhk_computer.inc` but read no mouse in a match. No game or build stamp moves, except the
+Atari ST's (next section).** Exports are upgraded, never rediscovered.
+
+The proof uses `tools/netplay_game_smoke.py`: 2 seats, rollback, a scripted mouse, on Atari ST Battle Chess, Amiga Arkanoid
+and X68000 Arkanoid Revenge of Doh. The seats stay equal. Changing the host's mouse changes the game; changing the guest's
+changes nothing.
+
+## Atari ST: the mouse under rollback (next release after 1.10.0)
+
+Two parts of the mouse's state were outside the rollback snapshot, so two PCs could drift apart once the mouse moved in a
+match: the movement Hatari had not polled yet (some frames have no poll at 60 Hz and in monochrome) and the remainder of
+Hatari's halving of the vertical movement in medium resolution. Both are now saved, restored, part of the digest and empty
+when a match begins. Alone, nothing changes.
+
+The session (`atarist_session.c` and `.h`), `atarist_snapshot.h` and the adapted Hatari (`atarist_hatari_rollback.py`, one
+change in `src/retro/gui_event.c`) change: **the Atari ST's stamps and its engine identity move**, and its qualified paths
+wait again. `tools/atarist_snapshot_check.py` runs two authored programs for this, without a ROM (`mouse60`, `mousemed`):
+both fail on the earlier code and pass with the change. One narrow case is left: a rollback across a switch between low and
+medium resolution can halve one movement differently.
+
 ## Every machine on the host kit: light guns in a multiplayer match (next release after 1.10.0)
 
 A light-gun game can now be played in a match (Arthur, 28 Nov 2026). Before, it was refused. The lobby picks how its guns
