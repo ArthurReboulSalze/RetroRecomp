@@ -84,15 +84,18 @@ def require_main_route_moving(scenario: str, liveness: dict, directory: Path) ->
 
 def replay_delivered(executable: Path, packed: Path, directory: Path, checks: list, references: dict,
                      replay: Callable[[Path, Path, dict], dict], differences: Callable[[dict, dict], list],
-                     emit: Callable[[str], None]):
-    """Compress a copy of the build as publication does, replay it on every route and compare each result with the fresh
-    reference of the same route.
+                     emit: Callable[[str], None], *, workers: int = 1,
+                     reference_name: str = 'fresh reference'):
+    """Compress a copy of the build as publication does, replay it on every route and compare each result with the
+    reference of the same route: the runs of this pass, or those of an earlier pass of the conversion whose reference
+    build files were identical (console16.reference_identity), which `reference_name` then names in the messages.
 
     `replay(packed, directory, check)` starts the copy on the route of `check` (the same arguments as the probe that made
     the native result), writing its trace in `directory`, and returns the probe's result; `differences(result, reference)`
     lists the fields that differ (empty when equal). Returns the delivered file (`validation_fields()` and `report_fields()`
     may be written only once it matched on every route) and the replay results by route, each with its `liveness`."""
-    delivered = deliver_packed(executable, packed, 'Super Nintendo', emit)
+    delivered = deliver_packed(executable, packed, 'Super Nintendo',
+                               lambda line: emit(line.replace('fresh reference', reference_name)))
     directory.mkdir(parents=True, exist_ok=True)
     results: dict = {}
 
@@ -108,9 +111,9 @@ def replay_delivered(executable: Path, packed: Path, directory: Path, checks: li
     def mismatch(check: dict) -> Exception:
         fields = ', '.join(differences(results[check['scenario']], references[check['scenario']])[:6])
         return ConversionError(f"Super Nintendo {check['scenario']}: the delivered (compressed) executable differs from the "
-                               f'fresh reference ({fields}). Previous export preserved; see {directory}.')
+                               f'{reference_name} ({fields}). Previous export preserved; see {directory}.')
 
-    replay_packed(delivered, checks, run, same=same, mismatch=mismatch)
+    replay_packed(delivered, checks, run, same=same, mismatch=mismatch, workers=workers)
     for check in checks:
         require_main_route_moving(check['scenario'], results[check['scenario']]['liveness'], directory)
     return delivered, results

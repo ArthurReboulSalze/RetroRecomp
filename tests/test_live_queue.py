@@ -4,6 +4,7 @@ closed line refuses. No conversion: the units and tasks are authored stand-ins t
 import threading
 import unittest
 
+from retrorecomp import core_budget
 from retrorecomp.live_queue import LiveLine
 
 WAIT = 10       # seconds: a stand-in that never gets its event fails the test instead of hanging it
@@ -213,9 +214,11 @@ class LineTests(unittest.TestCase):
         self.assertEqual(tasks_taken, [True])
 
     def test_the_limit_is_checked(self):
-        for jobs in (0, 9, '2'):
+        for jobs in (-1, '2'):
             with self.assertRaises(ValueError):
                 LiveLine(jobs)
+        # 0 is automatic and a number past what the PC can run is brought down to it.
+        self.assertEqual((LiveLine(0).jobs, LiveLine(10_000).jobs), (core_budget.automatic_conversions(), core_budget.max_conversions()))
 
 
 if __name__ == '__main__':

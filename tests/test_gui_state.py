@@ -508,7 +508,8 @@ class InterfacePreferences(unittest.TestCase):
     def test_interface_preferences_are_real_preference_keys(self):
         self.assertLessEqual(set(gui.INTERFACE_PREFERENCES), self.preference_keys())
 
-    def test_console_jobs_are_saved_checked_and_dropped_before_any_conversion(self):
+    @patch('retrorecomp.core_budget.max_conversions', return_value=8)
+    def test_console_jobs_are_saved_checked_and_dropped_before_any_conversion(self, _most):
         self.assertIn('console_jobs', gui.INTERFACE_PREFERENCES)
         self.assertIn('console_jobs', self.preference_keys())
         app = application(scan_jobs={'sms': Mock(get=Mock(return_value=' 8 ')), 'ng': Mock(get=Mock(return_value='2')),

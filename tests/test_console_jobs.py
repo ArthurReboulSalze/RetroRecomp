@@ -18,7 +18,8 @@ def items(*systems):
 
 
 class Settings(unittest.TestCase):
-    def test_only_well_formed_numbers_of_known_consoles_are_kept(self):
+    @patch('retrorecomp.core_budget.max_conversions', return_value=8)
+    def test_only_well_formed_numbers_of_known_consoles_are_kept(self, _most):
         self.assertEqual(normalize_console_jobs({'sms': 8, 'ng': 2, 'x68': 1, 'cps1': 3, 'xx': 2,
                                                  'gb': 0, 'nes': 9, 'md': '2', 'snes': True, 'gg': 2.0}),
                          {'sms': 8, 'ng': 2, 'x68': 1, 'cps1': 3})

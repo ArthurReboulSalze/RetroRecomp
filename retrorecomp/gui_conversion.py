@@ -10,6 +10,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from . import core_budget
 from . import online
 from .batch import convert_batch
 from .packing import set_compression
@@ -110,7 +111,7 @@ class ConversionMixin:
                 value = int(text)
             except ValueError:
                 raise ValueError(self.tr('invalid_limits')) from None
-            if not 1 <= value <= 8:
+            if not 1 <= value <= core_budget.max_conversions():
                 raise ValueError(self.tr('invalid_limits'))
             settings[console] = value
         return settings
@@ -122,13 +123,14 @@ class ConversionMixin:
         options = self.preferences()
         set_compression(options.get('compress_games', True))   # the option, for the games published by this batch
         if (not 1 <= options['passes'] <= 10 or not 1 <= options['frames'] <= 10000
-                or not 1 <= options['jobs'] <= 8):
+                or options['jobs'] < 0):
             raise ValueError(self.tr('invalid_limits'))
         if not self.output.get().strip():
             raise ValueError(self.tr('need_output'))
         output = Path(options.pop('output')).expanduser().resolve()
         # Games converted at once per console: the queue is cut by it (convert_in_groups).
-        per_console, shared_jobs = options.get('console_jobs') or {}, options.pop('jobs')
+        per_console = options.get('console_jobs') or {}
+        shared_jobs = core_budget.resolve_conversions(options.pop('jobs'))
         for key in INTERFACE_PREFERENCES:
             options.pop(key, None)
         use_shared = options.pop('use_shared_base', False)

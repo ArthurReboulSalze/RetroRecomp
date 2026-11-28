@@ -92,6 +92,18 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Every machine: conversions share the PC, checks and packing (next release after 1.10.0)
+
+- No ceiling of eight conversions at once any more. « Automatic » (the new default) takes one game per processor core, a game
+  waits for free memory according to its machine, and a number saved earlier stays until « Automatic » is chosen.
+- Inside a conversion the compiler jobs and the replay pools follow one CPU budget, bounded by free memory.
+- Super Nintendo and Mega Drive: the native, reference and packed runs of a pass go side by side, and a later pass with the same
+  routes, inputs and reference build reuses the reference runs of the earlier one (the report says so). Same comparisons.
+- The delivered file is the replayed file: publication writes the replayed bytes instead of compressing a second time.
+- An export is reused only when its file is the one the conversion replayed, or that file with covers applied over it;
+  any other file is converted again.
+- Every machine's game stamp and build stamp move (`batch`, `freshness`, `platforms`, `packing`); host stamps do not.
+
 ## Master System and Game Gear: cartridge RAM and saves (next release after 1.10.0)
 
 The Sega mapper's cartridge RAM (two 16 KiB banks switched in by `$FFFC`) is modelled, and kept in a save file beside the game,

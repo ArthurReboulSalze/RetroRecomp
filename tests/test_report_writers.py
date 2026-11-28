@@ -386,6 +386,8 @@ class OldReadersOnNewReports(unittest.TestCase):
                     report['runtime_feedback'] = {'identity': SHA, 'fingerprint': 'f' * 8}
                     report['export_receipt'] = {'schema': 3, 'request': 'sig', 'game': 'g', 'host': 'h',
                                                 'sha256': freshness.digest(target)}
+                    if 'packed_candidate_sha256' in report:      # the exported file is the replayed one
+                        report['packed_candidate_sha256'] = report['export_receipt']['sha256']
                     path = folder / 'conversion-report.json'
                     path.write_text(json.dumps(write(report)), encoding='utf-8')
                     with patch('retrorecomp.freshness.ingest', return_value={'fingerprint': 'f' * 8}):

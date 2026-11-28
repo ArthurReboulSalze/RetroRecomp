@@ -13,7 +13,7 @@ import time
 import zlib
 from typing import Callable
 
-from . import __version__, timings
+from . import __version__, timings, core_budget
 from .conversion_common import check_run_budget, convert_single, prepare_game_icon, resolve_scan_level
 from .core import ConversionError, dependencies, executable_name, run, serialized_setup, slug
 from .gameboy_runtime import adapt_generated_project
@@ -222,8 +222,9 @@ def _cpu_compare(executable: Path, build: Path, frames: int,
 
 
 def _gb_parallelism(parallel_games: int) -> tuple[int, int]:
-    """Bound compiler processes and independent CPU checks during batch work."""
-    per_game = max(1, available_cpus() // parallel_games)
+    """Bound compiler processes and independent CPU checks during batch work: the share of the conversions running now
+    (core_budget), else of `parallel_games`."""
+    per_game = core_budget.share() if core_budget.counted() else max(1, available_cpus() // parallel_games)
     return min(int(build_jobs()), per_game), 3 if per_game >= 6 else 2 if per_game >= 4 else 1
 
 
@@ -381,8 +382,8 @@ def convert_game_boy(rom_path: Path, *, title: str | None = None, output: Path |
             raise ConversionError("This Game Boy profile supports original DMG hardware only.")
         raise ConversionError("This profile supports Game Boy Color hardware only.")
     check_run_budget(passes, frames, "Choose 1–10 passes and 1–10000 frames per test.")
-    if not 1 <= gb_parallel_games <= 8:
-        raise ConversionError("Concurrent games must be between 1 and 8.")
+    if gb_parallel_games < 1:
+        raise ConversionError("Concurrent games must be at least 1.")
     compile_jobs, cpu_workers = _gb_parallelism(gb_parallel_games)
     started = time.perf_counter()
     stage_seconds = dict(setup=0.0, discovery=0.0, translation=0.0, build=0.0,

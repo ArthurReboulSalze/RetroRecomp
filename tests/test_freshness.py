@@ -55,6 +55,24 @@ class FreshnessTests(unittest.TestCase):
         report_path=Path(result['report']);report=json.loads(report_path.read_text());report['export_receipt']['schema']=0
         report_path.write_text(json.dumps(report));self.assertEqual(self.run_batch()['status'],'success')
 
+    def test_an_export_is_current_only_when_its_file_is_the_replayed_one_or_that_one_with_a_cover(self):
+        result = self.run_batch()
+        report_path = Path(result['report'])
+        published = json.loads(report_path.read_text())['export_receipt']['sha256']
+
+        def with_fields(**fields):
+            report = json.loads(report_path.read_text())
+            report.pop('cover_applied', None)
+            report.update(fields)
+            report_path.write_text(json.dumps(report))
+            return self.run_batch()['status']
+
+        self.assertEqual(with_fields(packed_candidate_sha256=published), 'current')
+        replayed = '0' * 64
+        cover = {'previous_sha256': replayed, 'new_sha256': published}
+        self.assertEqual(with_fields(packed_candidate_sha256=replayed, cover_applied=cover), 'current')
+        self.assertEqual(with_fields(packed_candidate_sha256=replayed), 'success')      # converted again
+
     def test_ui_only_release_keeps_matching_console_receipts(self):
         result=self.run_batch();report_path=Path(result['report'])
         report=json.loads(report_path.read_text());self.assertEqual(report['export_receipt']['schema'],3)

@@ -14,6 +14,7 @@ import time
 from .core import slug, executable_name, ConversionError, StopRequested, reset_stop
 from .library import atomic_json
 from .build_cleanup import release_build
+from . import core_budget
 from . import __version__, timings
 from .publishing import publish_executable
 from .report_schema import fallback_summary, with_schema_v2
@@ -577,10 +578,12 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
 def _convert_in_budget(parallel_games, *args):
     # Context-local caps cannot leak between simultaneous workers.
     from .platforms import compilation_budget
+    from .core import stop_requested
     from .knowledge import (discard_imported, imported_game, imported_observations, imported_record, imported_set_aside,
                             recipe_directory)
     item, emit = args[1], args[8]
-    with compilation_budget(parallel_games):
+    # The conversion waits for room in memory (and on the graphics card) first.
+    with core_budget.admission(item.system or '', stop_requested), compilation_budget(parallel_games):
         result = _convert_one(*args)
         if recipe_directory() is not None:
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
@@ -632,8 +635,9 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                   on_event=lambda kind, index, value: None, emit=print, jobs: int = 1,
                   overwrite: bool = True, prepare_shared: bool = False,
                   **options) -> dict:
-    if not isinstance(jobs, int) or not 1 <= jobs <= 8:
-        raise ValueError('Concurrent conversions must be between 1 and 8.')
+    if not isinstance(jobs, int) or jobs < 0:
+        raise ValueError('Concurrent conversions must be 0 (automatic) or more.')
+    jobs = core_budget.resolve_conversions(jobs)
     options = {**options, **{profile.parallel_games_option: jobs for profile in ALL_PROFILES
                              if profile.parallel_games_option}}
     started = time.perf_counter()

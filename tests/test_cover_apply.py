@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from retrorecomp.freshness import published_was_replayed
 from retrorecomp import cover_apply as ap
 from retrorecomp.compiled_games import Game
 
@@ -149,6 +150,42 @@ class ApplyTests(unittest.TestCase):
         self.assertNotIn('cover_applied', report)
         self.assertEqual(report['export_receipt']['sha256'], hashlib.sha256(before).hexdigest())
         self.assertEqual(ap.undo_cover(self.game).reason, 'cover_undo_nothing')
+
+    def replayed(self):
+        """What the next conversion concludes about the published file (freshness.published_was_replayed)."""
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        digest = hashlib.sha256(self.exe.read_bytes()).hexdigest()
+        return published_was_replayed(report, digest) and report['export_receipt']['sha256'] == digest
+
+    def test_covers_over_covers_keep_the_chain_back_to_the_replayed_file_and_undo_gives_it_back(self):
+        replayed_file = self.exe.read_bytes()
+        candidate = hashlib.sha256(replayed_file).hexdigest()
+        self.assertTrue(self.replayed())                                   # the replayed file itself
+        self.assertTrue(self.apply().applied)
+        first_cover = self.exe.read_bytes()
+        self.assertTrue(self.replayed())
+        # The next apply finds the icon the file now carries: on Linux the launcher's (written by the apply), on Windows
+        # the icon resource, which this authored ELF has not, so the test writes the launcher's.
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        square_now = ap.icon_files(png((0, 0, 200, 255)), report, 'gb', self.work / 'icon')[1]
+        (self.games / 'datas' / 'launchers' / ('a' * 64 + '.png')).write_bytes(square_now)
+        outcome = ap.apply_cover(self.game, png((0, 200, 0, 255)), work=self.work, start=self.passed)
+        self.assertTrue(outcome.applied, outcome)
+        self.assertTrue(self.replayed())                                   # two covers, still the replayed program
+        record = json.loads(self.report.read_text(encoding='utf-8'))['cover_applied']
+        self.assertEqual(record['previous_sha256'], hashlib.sha256(first_cover).hexdigest())
+        self.assertEqual(record['first_previous_sha256'], candidate)
+        self.assertTrue(ap.undo_cover(self.game).applied)                  # back to the first cover, record and all
+        self.assertEqual(self.exe.read_bytes(), first_cover)
+        self.assertTrue(self.replayed())
+        # Anything else is refused: other bytes, even with a receipt that names them, or a chain from another file.
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        other = hashlib.sha256(b'other bytes').hexdigest()
+        self.assertFalse(published_was_replayed(report, other))
+        report['cover_applied']['previous_sha256'] = report['cover_applied']['first_previous_sha256'] = other
+        self.assertFalse(published_was_replayed(report, report['cover_applied']['new_sha256']))
+        self.assertFalse(published_was_replayed({'packed_candidate_sha256': candidate}, other))
+        self.assertTrue(published_was_replayed({}, other))                  # a report that names no replayed file
 
     def test_a_game_is_left_as_it_is_when_it_changed_runs_or_fails_its_start(self):
         before = self.exe.read_bytes()

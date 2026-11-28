@@ -1,5 +1,6 @@
 """The CPU budget of the conversions running now (retrorecomp/core_budget.py)."""
 import os
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -83,6 +84,62 @@ class CoreBudgetTests(unittest.TestCase):
         self.assertTrue(value is None or value > 0)
         if os.name == 'nt':
             self.assertIsNotNone(value)
+
+    def test_the_number_of_conversions_comes_from_the_pc(self):
+        with cpus(24), patch('retrorecomp.core_budget.total_memory_mb', return_value=65536):
+            self.assertEqual((core_budget.max_conversions(), core_budget.automatic_conversions()), (24, 12))
+            self.assertEqual([core_budget.resolve_conversions(n) for n in (0, 1, 8, 24, 99)], [12, 1, 8, 24, 24])
+        with cpus(8), patch('retrorecomp.core_budget.total_memory_mb', return_value=4096):
+            self.assertEqual((core_budget.max_conversions(), core_budget.automatic_conversions()), (3, 3))
+        with cpus(2), patch('retrorecomp.core_budget.total_memory_mb', return_value=None):
+            self.assertEqual((core_budget.max_conversions(), core_budget.automatic_conversions()), (2, 1))
+
+    def held(self, system, done):
+        """A thread that asks for one conversion of `system` and holds it until `done`; returns (admitted, thread)."""
+        admitted = threading.Event()
+
+        def run():
+            with core_budget.admission(system):
+                admitted.set()
+                done.wait(10)
+        thread = threading.Thread(target=run)
+        thread.start()
+        return admitted, thread
+
+    def test_a_conversion_waits_for_memory_and_a_lone_one_always_runs(self):
+        with patch('retrorecomp.core_budget.total_memory_mb', return_value=8192):     # 6 GB for conversions
+            done, release = threading.Event(), threading.Event()
+            first, one = self.held('cps2', done)
+            self.assertTrue(first.wait(5))
+            second, two = self.held('cps2', release)       # 4 GB more does not fit
+            self.assertFalse(second.wait(1))
+            done.set()
+            self.assertTrue(second.wait(5))
+            release.set()
+            one.join(5), two.join(5)
+        with patch('retrorecomp.core_budget.total_memory_mb', return_value=1024):
+            release.clear()
+            alone, thread = self.held('n64', release)
+            self.assertTrue(alone.wait(5))
+            release.set()
+            thread.join(5)
+        self.assertEqual(core_budget._ADMITTED, [])
+
+    def test_four_nintendo_64_conversions_share_the_graphics_card_and_a_stop_lets_a_waiting_one_through(self):
+        with patch('retrorecomp.core_budget.total_memory_mb', return_value=None):
+            release = threading.Event()
+            holders = [self.held('n64', release) for _ in range(4)]
+            self.assertTrue(all(admitted.wait(5) for admitted, _ in holders))
+            fifth, thread = self.held('n64', release)
+            self.assertFalse(fifth.wait(1))
+            with core_budget.admission('n64', stopped=lambda: True):
+                pass
+            release.set()
+            self.assertTrue(fifth.wait(5))
+            for _, held in holders:
+                held.join(5)
+            thread.join(5)
+        self.assertEqual(core_budget._ADMITTED, [])
 
 
 if __name__ == '__main__':

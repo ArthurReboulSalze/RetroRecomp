@@ -179,11 +179,13 @@ def record_candidate_validation(project,candidate,notice,checks):
 
 
 def cpu_share(parallel_games=1) -> int:
-    """Host CPUs one conversion may keep busy with its own probes: all of them when it converts alone, its share of a
-    batch otherwise (`platforms.compilation_budget`; `parallel_games` also covers a caller that set no budget), at most
-    eight (a probe is a single-threaded game process)."""
+    """Host CPUs one conversion may keep busy now with its own probes (a probe is a single-threaded game process): its share
+    of the conversions running (core_budget); outside a counted conversion, its share of `parallel_games`."""
+    from . import core_budget
     from .platforms import available_cpus, game_cpu_share
-    return max(1,min(8,game_cpu_share(),available_cpus()//max(1,parallel_games)))
+    if core_budget.counted():
+        return core_budget.share()
+    return max(1,min(game_cpu_share(),available_cpus()//max(1,parallel_games)))
 
 
 def validation_workers(routes: int, parallel_games=1) -> int:

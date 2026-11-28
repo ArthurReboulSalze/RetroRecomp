@@ -178,16 +178,14 @@ def _recover_path(path):
 # own number. Groups never run more games together than the shared value.
 # ---------------------------------------------------------------------------
 
-MAX_JOBS = 8
-
-
 def normalize_console_jobs(raw):
-    """The well-formed entries of the saved per-console numbers: 1-8, known consoles."""
+    """The well-formed entries of the saved per-console numbers: 1 to what this PC may run, known consoles."""
+    from .core_budget import max_conversions
     from .scan_levels import CONSOLES
     if not isinstance(raw, dict):
         return {}
     return {console: value for console, value in raw.items() if console in CONSOLES
-            and type(value) is int and 1 <= value <= MAX_JOBS}
+            and type(value) is int and 1 <= value <= max_conversions()}
 
 
 def console_jobs(shared, per_console, console):

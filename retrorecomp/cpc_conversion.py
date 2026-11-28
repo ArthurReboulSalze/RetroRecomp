@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from .core import ConversionError
+from . import timings as stages
 
 FRAMES = 3600                    # the boot route's default length
 
@@ -228,27 +229,28 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             reference_exe = build_executable(work / 'build', 'cpc_reference')
 
             phase = time.perf_counter()
-            emit('Amstrad CPC: comparing the native run with the reference interpreter, field by field and frame by frame.')
-            compared, liveness = {}, {}
-            # The native run and the reference of every route, side by side within this conversion's share of the PC: each run
-            # writes only its own rows file, and the results are read in the same order as one after the other.
-            runs = [(name, options, exe, role) for name, options, _text in routes
-                    for exe, role in ((check, 'native'), (reference_exe, 'reference'))]
+            with stages.phase('reference_runs'):
+                emit('Amstrad CPC: comparing the native run with the reference interpreter, field by field and frame by frame.')
+                compared, liveness = {}, {}
+                # The native run and the reference of every route, side by side within this conversion's share of the PC: each run
+                # writes only its own rows file, and the results are read in the same order as one after the other.
+                runs = [(name, options, exe, role) for name, options, _text in routes
+                        for exe, role in ((check, 'native'), (reference_exe, 'reference'))]
 
-            def run_one(item):
-                name, options, exe, role = item
-                return cpc_build.run(exe, [*machine_args, *options, '--rows', str(folder / f'{name}-{role}.csv')])
-            results = replay_routes(runs, run_one, workers=z80_chain_build.run_workers(len(runs)))
-            for index, (name, _options, _text) in enumerate(routes):
-                native, reference = results[2 * index], results[2 * index + 1]
-                differing = cpc_build.differences(native, reference)
-                if (folder / f'{name}-native.csv').read_bytes() != (folder / f'{name}-reference.csv').read_bytes():
-                    differing['frame_rows'] = ('native', 'reference')
-                if differing:
-                    raise ConversionError(f'Amstrad CPC: on the {name} route the native run differs from the reference '
-                                          f'({", ".join(sorted(differing))}); nothing was written.')
-                compared[name] = (native, reference)
-                liveness[name] = liveness_summary(cpc_build.frame_rows(folder / f'{name}-reference.csv'))
+                def run_one(item):
+                    name, options, exe, role = item
+                    return cpc_build.run(exe, [*machine_args, *options, '--rows', str(folder / f'{name}-{role}.csv')])
+                results = replay_routes(runs, run_one, workers=z80_chain_build.run_workers(len(runs)))
+                for index, (name, _options, _text) in enumerate(routes):
+                    native, reference = results[2 * index], results[2 * index + 1]
+                    differing = cpc_build.differences(native, reference)
+                    if (folder / f'{name}-native.csv').read_bytes() != (folder / f'{name}-reference.csv').read_bytes():
+                        differing['frame_rows'] = ('native', 'reference')
+                    if differing:
+                        raise ConversionError(f'Amstrad CPC: on the {name} route the native run differs from the reference '
+                                              f'({", ".join(sorted(differing))}); nothing was written.')
+                    compared[name] = (native, reference)
+                    liveness[name] = liveness_summary(cpc_build.frame_rows(folder / f'{name}-reference.csv'))
             timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
             require_moving_picture(liveness['play'], lambda: ConversionError(
                 f'Amstrad CPC: {title}: the picture never changes on the play route; nothing was written.'))
@@ -270,26 +272,28 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             # The delivered file: the compressed copy the player receives, replayed headless on the route and compared with the
             # reference (every compared field and every frame row) and with the native check (its native and interpreted steps).
             phase = time.perf_counter()
-            delivered = deliver_packed(executable, work / ('packed-' + executable.name), 'Amstrad CPC', emit)
+            with stages.phase('packed_replays'):
+                delivered = deliver_packed(executable, work / ('packed-' + executable.name), 'Amstrad CPC', emit)
 
-            def replay(route):
-                name, options, _text = route
-                return cpc_build.run_game(delivered.path, [*options, '--rows', str(folder / f'{name}-packed.csv')],
-                                          folder / f'{name}-packed.json')
+                def replay(route):
+                    name, options, _text = route
+                    return cpc_build.run_game(delivered.path, [*options, '--rows', str(folder / f'{name}-packed.csv')],
+                                              folder / f'{name}-packed.json')
 
-            def same(route, result):
-                name = route[0]
-                native, reference = compared[name]
-                return (not cpc_build.differences(result, reference) and all(result.get(key) == native.get(key) for key in NATIVE_COUNTS)
-                        and same_trace(folder / f'{name}-packed.csv', folder / f'{name}-reference.csv'))
-            replay_packed(delivered, routes, replay, same=same, workers=z80_chain_build.run_workers(len(routes)),
-                          mismatch=lambda route: ConversionError(
-                f'Amstrad CPC: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
-                'published.'))
+                def same(route, result):
+                    name = route[0]
+                    native, reference = compared[name]
+                    return (not cpc_build.differences(result, reference) and all(result.get(key) == native.get(key) for key in NATIVE_COUNTS)
+                            and same_trace(folder / f'{name}-packed.csv', folder / f'{name}-reference.csv'))
+                replay_packed(delivered, routes, replay, same=same, workers=z80_chain_build.run_workers(len(routes)),
+                              mismatch=lambda route: ConversionError(
+                    f'Amstrad CPC: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
+                    'published.'))
             timings['packed_replay'] = round(time.perf_counter() - phase, 3)
             phase = time.perf_counter()
-            emit('Amstrad CPC: checking quick states in a fresh process.')
-            states = check_states(delivered.path, work / 'states', frames, routes[1][1][2:], folder / 'play-packed.csv')
+            with stages.phase('state_checks'):
+                emit('Amstrad CPC: checking quick states in a fresh process.')
+                states = check_states(delivered.path, work / 'states', frames, routes[1][1][2:], folder / 'play-packed.csv')
             timings['quick_states'] = round(time.perf_counter() - phase, 3)
             phase = time.perf_counter()
             emit('Amstrad CPC: checking what the game writes on its disk, in fresh processes.')

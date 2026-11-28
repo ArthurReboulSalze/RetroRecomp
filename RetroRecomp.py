@@ -299,8 +299,8 @@ def main() -> int:
     batch.add_argument("--backend", choices=("functions", "banked"), default="banked")
     batch.add_argument("--passes", type=int, default=3)
     batch.add_argument("--frames", type=int, default=3600)
-    batch.add_argument("--jobs", type=int, default=3 if os.name == 'nt' else 1,
-        help="Concurrent game conversions (1–8, default 3 on Windows, 1 on Linux).")
+    batch.add_argument("--jobs", type=int, default=0,
+                       help="games converted at once: 0 (the default) is automatic, from the processor and the memory")
     batch.add_argument("--no-overwrite", action="store_true",
         help="Skip an already generated game instead of regenerating it.")
     batch.add_argument('--force', action='store_true', help='Regenerate even if an export is up to date (still respects --no-overwrite).')
@@ -506,8 +506,8 @@ def main() -> int:
                 os.environ[KEEP_VARIABLE] = '1'
             if not 1 <= args.passes <= 10 or not 1 <= args.frames <= 10000:
                 parser.error("--passes must be 1–10; --frames must be 1–10000.")
-            if args.command == 'batch' and not 1 <= args.jobs <= 8:
-                parser.error("--jobs must be 1–8.")
+            if args.command == 'batch' and args.jobs < 0:
+                parser.error("--jobs must be 0 (automatic) or more.")
             # The player's option "Compress games" (UPX), for this process: the flag, else the saved preference.
             from retrorecomp import packing
             packing.set_compression(args.compress if args.compress is not None

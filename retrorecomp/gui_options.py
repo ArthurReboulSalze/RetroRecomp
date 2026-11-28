@@ -7,6 +7,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
+from . import core_budget
 from . import online, tk_later
 from .paths import APP_NAME, save_preferences, selected_bios_path, console_options
 from .i18n import STRINGS, log_text
@@ -107,7 +108,8 @@ class OptionsMixin:
         for column, (key, variables, limit, shared) in enumerate((
                 ('scan_passes', self.scan_passes, 10, self.passes.get()),
                 ('scan_frames', self.scan_frames, 10000, self.frames.get()),
-                ('scan_jobs', self.scan_jobs, 8, self.jobs.get())), start=1):
+                ('scan_jobs', self.scan_jobs, core_budget.max_conversions(),
+                 core_budget.resolve_conversions(self.jobs.get()))), start=1):
             ttk.Label(row, text=self.tr(key, default=shared)).grid(row=0, column=column, sticky='w', padx=(0, 22))
             control = ttk.Spinbox(row, textvariable=variables[console], from_=1, to=limit, width=8)
             control.grid(row=1, column=column, sticky='w', padx=(0, 22), pady=(5, 0))
@@ -225,13 +227,17 @@ class OptionsMixin:
         for column, (key, variable, hint, limit, kind) in enumerate((
                 ('passes', self.passes, 'tip_passes', 10, 'combo'),
                 ('frames', self.frames, 'tip_frames', 10000, 'spin'),
-                ('jobs', self.jobs, 'tip_jobs', 8, 'spin'))):
+                ('jobs', self.jobs, 'tip_jobs', core_budget.max_conversions(), 'jobs'))):
             ttk.Label(limits, text=self.tr(key)).grid(row=0, column=column, sticky='w', padx=(0, 22))
-            control = (ttk.Combobox(limits, textvariable=variable, values=list(range(1, limit + 1)),
-                                     width=6, state='readonly') if kind == 'combo' else
-                       ttk.Spinbox(limits, textvariable=variable, from_=1, to=limit, width=8))
+            if kind == 'jobs':
+                control = self.jobs_choice(limits, variable, limit)
+            elif kind == 'combo':
+                control = ttk.Combobox(limits, textvariable=variable, values=list(range(1, limit + 1)),
+                                       width=6, state='readonly')
+            else:
+                control = ttk.Spinbox(limits, textvariable=variable, from_=1, to=limit, width=8)
             control.grid(row=1, column=column, sticky='w', padx=(0, 22), pady=(5, 0))
-            self.option_controls.append((control, 'readonly' if kind == 'combo' else 'normal'))
+            self.option_controls.append((control, 'readonly' if kind in ('combo', 'jobs') else 'normal'))
             self.hint(control, hint)
 
         # BIOS and firmware: one search that fills the firmware paths of every machine from a folder (gui_firmware.py),
@@ -954,6 +960,17 @@ class OptionsMixin:
         if self.cover_settings.get('credential_error'):
             ttk.Label(page, text=self.tr('cover_unlock_failed'), wraplength=610).pack(anchor='w')
 
+    def jobs_choice(self, parent, variable, most):
+        """Games converted at once: "Automatic (n)" (saved as 0), then every number up to what this PC may run."""
+        automatic = self.tr('jobs_automatic', count=core_budget.automatic_conversions())
+        values = [automatic, *map(str, range(1, most + 1))]
+        shown = tk.StringVar(parent, value=automatic if variable.get() <= 0 else str(min(variable.get(), most)))
+        box = ttk.Combobox(parent, textvariable=shown, values=values, width=max(8, len(automatic) + 1), state='readonly')
+        box.shown = shown       # the variable lives as long as its list
+        box.bind('<<ComboboxSelected>>',
+                 lambda _event: variable.set(0 if shown.get() == automatic else int(shown.get())))
+        return box
+
     def close_options(self):
         panel = self.options_panel
         if panel is None or not panel.winfo_exists():
@@ -961,7 +978,7 @@ class OptionsMixin:
         try:
             options = self.preferences()
             if (not 1 <= options['passes'] <= 10 or not 1 <= options['frames'] <= 10000
-                    or not 1 <= options['jobs'] <= 8 or not options['output'].strip()):
+                    or options['jobs'] < 0 or not options['output'].strip()):
                 raise ValueError(self.tr('invalid_limits'))
             save_preferences(options)
             covers = {'box_3d': self.cover_3d.get(), 'accounts': {

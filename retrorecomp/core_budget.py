@@ -20,6 +20,7 @@ asked for. The figures were measured on 28 November 2026 (Windows, llvm-mingw): 
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import threading
@@ -29,8 +30,21 @@ COMPILE_JOB_MB = 512
 # A build cannot use more jobs than this from the environment variable.
 MAX_REQUESTED_JOBS = 64
 
+# Memory one whole conversion may hold at its largest moment, MB, by machine: the cartridges of the 8-bit machines are
+# light; the 16-bit machines and the computers hold larger builds and several game processes; the others (CPS, Neo Geo's
+# kind of sizes aside, 32 and 64 bits, discs) are heavy. See MEASURED below.
+LIGHT_MB, MEDIUM_MB, HEAVY_MB = 1024, 2048, 4096
+LIGHT = ('sms', 'gg', 'gb', 'gbc', 'nes', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'scummvm')
+MEDIUM = ('md', 'snes', 'pce', 'x68', 'amiga', 'a1200', 'atarist', 'ng')
+# Machines whose runs share one graphics card: no more than this many conversions at once until an A/B is measured.
+GPU_BOUND = {'n64': 4}
+# Conversions together may count on this share of the physical memory.
+MEMORY_SHARE = 0.75
+
 _LOCK = threading.Lock()
 _RUNNING = 0
+_ADMITTED: list[str] = []
+_ADMISSION = threading.Condition()
 
 
 def enter() -> None:
@@ -45,6 +59,11 @@ def leave() -> None:
     global _RUNNING
     with _LOCK:
         _RUNNING = max(0, _RUNNING - 1)
+
+
+def counted() -> bool:
+    """Whether a conversion is counted now (a batch or the queue is converting)."""
+    return _RUNNING > 0
 
 
 def running() -> int:
@@ -93,6 +112,71 @@ def workers(units: int, per_worker_mb: int = 0) -> int:
         if free is not None:
             count = max(1, min(count, free // running() // per_worker_mb))
     return count
+
+
+def total_memory_mb() -> int | None:
+    """The physical memory of the PC, in MB; None when the system does not say."""
+    try:
+        if os.name == 'nt':
+            status = _MemoryStatus(dwLength=ctypes.sizeof(_MemoryStatus))
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+            return status.ullTotalPhys >> 20
+        return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') >> 20
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def conversion_mb(system_id: str) -> int:
+    return LIGHT_MB if system_id in LIGHT else MEDIUM_MB if system_id in MEDIUM else HEAVY_MB
+
+
+def max_conversions() -> int:
+    """The most conversions this PC may be asked to run at once: its logical CPUs, within the memory of light ones."""
+    from . import platforms
+    count, total = platforms.available_cpus(), total_memory_mb()
+    if total is not None:
+        count = min(count, int(total * MEMORY_SHARE) // LIGHT_MB)
+    return max(1, count)
+
+
+def automatic_conversions() -> int:
+    """The "automatic" number: one conversion per physical core (half the logical CPUs), within the maximum. A conversion
+    has stretches on one core (its code generation, its packing), so more conversions keep the cores busy; each still
+    gets the CPUs of its share for its compiler and its runs, and the last ones get more."""
+    from . import platforms
+    return max(1, min(max_conversions(), platforms.available_cpus() // 2))
+
+
+def resolve_conversions(value: int) -> int:
+    """The number asked for (0: automatic), never above what this PC may run."""
+    return automatic_conversions() if value <= 0 else min(value, max_conversions())
+
+
+def _fits(system_id: str) -> bool:
+    if not _ADMITTED:
+        return True             # a conversion alone always runs, however large
+    cap = GPU_BOUND.get(system_id)
+    if cap is not None and _ADMITTED.count(system_id) >= cap:
+        return False
+    total = total_memory_mb()
+    return total is None or sum(map(conversion_mb, _ADMITTED)) + conversion_mb(system_id) <= int(total * MEMORY_SHARE)
+
+
+@contextlib.contextmanager
+def admission(system_id: str, stopped=lambda: False):
+    """Hold one conversion of `system_id` until the memory (and the graphics card) have room for it beside the ones
+    running. `stopped()` true lets it through at once: the conversion then stops by itself."""
+    with _ADMISSION:
+        while not stopped() and not _fits(system_id):
+            _ADMISSION.wait(0.5)
+        _ADMITTED.append(system_id)
+    try:
+        yield
+    finally:
+        with _ADMISSION:
+            _ADMITTED.remove(system_id)
+            _ADMISSION.notify_all()
 
 
 def compile_jobs() -> int:
