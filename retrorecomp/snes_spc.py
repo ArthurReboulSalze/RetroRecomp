@@ -131,12 +131,31 @@ def corrected(source):
     """DIV YA,X as the chip does it. The pinned core divides plainly and flags an overflow by comparing with 255, which gives a
     different quotient, remainder and flags whenever Y >= X (24 of the 128 sampled cases of SingleStepTests/spc700). Written
     from the public descriptions of the divider (anomie's SPC700 document, fullsnes, bsnes), checked against the vectors. X = 0
-    gives the divider's own answer: Y >= X, so the second formula, with 256 - 0 as the divisor. Idempotent."""
+    gives the divider's own answer: Y >= X, so the second formula, with 256 - 0 as the divisor. Then the half-carry of
+    `ADDW` and the cycles of `EI` and `DI`. Idempotent."""
     if 'hardware division' not in source:
         if source.count(DIVISION) != 1:
             raise ConversionError('Pinned SPC700 division changed.')
         source = source.replace(DIVISION, HARDWARE_DIVISION, 1)
-    return interrupt_flag_cycles(source)
+    return interrupt_flag_cycles(word_add_half_carry(source))
+
+
+# The addition's own lines: `SUBW` has the same half-carry line, where its `+ 1` is the carry of the two's complement.
+WORD_ADD = '''      int result = ya + value;
+      spc->v = (ya & 0x8000) == (value & 0x8000) && (value & 0x8000) != (result & 0x8000);
+      spc->h = ((ya & 0xfff) + (value & 0xfff) + 1) > 0xfff;
+'''
+HARDWARE_WORD_ADD = WORD_ADD.replace('(value & 0xfff) + 1)', '(value & 0xfff))')
+
+
+def word_add_half_carry(source):
+    """`ADDW YA,dp` sets H on the carry out of bit 11 of the 16-bit sum, with no carry in (the SPC700 manual: `ADDW` ignores
+    C). The pinned core adds 1 to the low 12 bits, so H is also set when they sum to exactly $FFF. Idempotent."""
+    if source.count(HARDWARE_WORD_ADD) == 1 and WORD_ADD not in source:
+        return source
+    if source.count(WORD_ADD) != 1:
+        raise ConversionError('Pinned SPC700 word addition changed.')
+    return source.replace(WORD_ADD, HARDWARE_WORD_ADD, 1)
 
 
 def interrupt_flag_cycles(source):

@@ -172,6 +172,21 @@ host stamp already differs on main; the numbers above are to be recomputed when 
 **Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
 old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
 
+## Super Nintendo: the half-carry of the sound CPU's 16-bit addition (next release)
+
+The SPC700's `ADDW YA,dp` set its half-carry flag one case too often: the pinned core adds 1 to the low 12 bits, so H was also
+set when they sum to exactly $FFF. It is now the carry out of bit 11, with no carry in (`snes_spc.word_add_half_carry`, a patch of
+the pinned body that fails closed; `SUBW` keeps its `+ 1`, which is the carry of the two's complement). Upstream corrected the same
+line later (`e741bd4`); the pin does not move. The compiled and the interpreted step share the body, so the conversion's comparison
+could not see it, and the sampled vectors hold no case on that boundary. `tools/snes_spc_selftest.py` now runs five word-arithmetic
+cases with values from the manual on both steps (one fails without the patch); the 256-case sample of each SPC700 family still shows
+no difference of semantics. That a game was affected was not observed; gameplay and sound were not compared.
+
+**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `504e3748`): **only the Super Nintendo game stamp**,
+so each Super Nintendo export is converted again once. No host or build stamp, and the quick-state key does not move. The compiled
+sound operations are part of the simulation identity, so a multiplayer session needs both players' games converted by the same
+release. Cartridge saves are unchanged. Qualified paths of the base keep (the pinned revision is their key).
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

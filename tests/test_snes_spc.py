@@ -13,12 +13,15 @@ import zlib
 from retrorecomp import snes_spc
 from retrorecomp.core import ConversionError
 
+PINNED = Path(__file__).resolve().parents[1] / '.deps/snesrecomp/runner/src/snes/spc.c'
+
 
 def fixture():
+    special = {0x7a: f'case 0x7a: {{\n{snes_spc.WORD_ADD}      break; }}', 0x9e: snes_spc.DIVISION}
     return ('static const int cyclesPerOpcode[256] = {' + ','.join(['2'] * 256) + '};\n' +
         'static void spc_doOpcode(Spc* spc, uint8_t opcode) { switch(opcode) {\n' +
         'case 0x00: // first shared label\ncase 0x01: { spc->a += opcode; break; }\n' +
-        '\n'.join((snes_spc.DIVISION if op == 0x9e else f'case 0x{op:02x}: {{ spc->a += opcode; break; }}') for op in range(2, 256)) +
+        '\n'.join(special.get(op, f'case 0x{op:02x}: {{ spc->a += opcode; break; }}') for op in range(2, 256)) +
         '\n} }\n')
 
 
@@ -80,6 +83,26 @@ class SpcConversionTests(unittest.TestCase):
             snes_spc.corrected(fixture().replace('TODO: proper division algorithm', 'changed'))
         generated, _ = snes_spc.native_source(fixture(), bytes(64), bytearray(snes_spc.MASK_BYTES))
         self.assertIn('spc->v = spc->y >= spc->x;', generated)
+
+    def test_the_word_addition_has_no_carry_in_for_its_half_carry_and_the_subtraction_keeps_its_own(self):
+        subtraction = '      spc->h = ((ya & 0xfff) + (value & 0xfff) + 1) > 0xfff;\n      int borrow = ya + value + 1;\n'
+        source = fixture() + subtraction
+        text = snes_spc.corrected(source)
+        self.assertIn('spc->h = ((ya & 0xfff) + (value & 0xfff)) > 0xfff;', text)
+        self.assertTrue(text.endswith(subtraction))
+        self.assertEqual(snes_spc.corrected(text), text)
+        generated, _ = snes_spc.native_source(source, bytes(64), bytearray(snes_spc.MASK_BYTES))
+        self.assertIn('(value & 0xfff)) > 0xfff;', generated.split('static void rr_spc_op_7a(Spc *spc)')[1].split('static void')[0])
+        for changed in (source.replace('int result = ya + value;', 'int result = value + ya;'), source + snes_spc.WORD_ADD):
+            with self.assertRaises(ConversionError):
+                snes_spc.corrected(changed)
+
+    @unittest.skipUnless(PINNED.is_file(), 'the pinned engine is not in .deps')
+    def test_the_pinned_core_has_one_word_addition_to_correct(self):
+        source = PINNED.read_text(encoding='utf-8')
+        line = '(value & 0xfff) + 1) > 0xfff;'
+        self.assertEqual(source.count(line), 2)                                    # ADDW and SUBW
+        self.assertEqual(snes_spc.corrected(source).count(line), 1)                # SUBW alone
 
     def test_ei_and_di_take_three_cycles_and_nothing_else_changes(self):
         from retrorecomp.snes_codegen import cycle_costs
