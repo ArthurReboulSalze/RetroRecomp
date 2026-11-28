@@ -1659,6 +1659,10 @@
     "Free: network play sets the pace": "Libero: il gioco in rete detta il ritmo",
     "F1  Help": "F1  Guida",
     "M  Mute": "M  Muto",
-    "Your game differs from the host's": "Il tuo gioco è diverso da quello dell'host"
+    "Your game differs from the host's": "Il tuo gioco è diverso da quello dell'host",
+    "Controller pak": "Controller Pak",
+    "Memory pak": "Memory Pak",
+    "Rumble pak": "Rumble Pak",
+    "No pak": "Nessun pak"
   }
 }

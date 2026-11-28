@@ -1659,6 +1659,10 @@
     "Free: network play sets the pace": "自由: ネット対戦がテンポを決めます",
     "F1  Help": "F1  ヘルプ",
     "M  Mute": "M  ミュート",
-    "Your game differs from the host's": "あなたのゲームはホストのものと異なります"
+    "Your game differs from the host's": "あなたのゲームはホストのものと異なります",
+    "Controller pak": "コントローラパック",
+    "Memory pak": "メモリーパック",
+    "Rumble pak": "振動パック",
+    "No pak": "パックなし"
   }
 }

@@ -1659,6 +1659,10 @@
     "Free: network play sets the pace": "Свободно: темп задаёт сетевая игра",
     "F1  Help": "F1  Справка",
     "M  Mute": "M  Без звука",
-    "Your game differs from the host's": "Ваша игра отличается от игры хоста"
+    "Your game differs from the host's": "Ваша игра отличается от игры хоста",
+    "Controller pak": "Пак контроллера",
+    "Memory pak": "Пак памяти",
+    "Rumble pak": "Вибропак",
+    "No pak": "Без пака"
   }
 }

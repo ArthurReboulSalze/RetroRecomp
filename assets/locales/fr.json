@@ -445,6 +445,10 @@
     "Free: network play sets the pace": "Libre : le jeu en réseau donne le rythme",
     "F1  Help": "F1  Aide",
     "M  Mute": "M  Muet",
-    "Your game differs from the host's": "Ton jeu diffère de celui de l'hôte"
+    "Your game differs from the host's": "Ton jeu diffère de celui de l'hôte",
+    "Controller pak": "Pak de manette",
+    "Memory pak": "Pak mémoire",
+    "Rumble pak": "Kit vibration",
+    "No pak": "Aucun pak"
   }
 }
