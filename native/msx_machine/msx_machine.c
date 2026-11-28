@@ -242,7 +242,7 @@ void msx_set_disk_interface(MsxMachine *m, int primary, const uint8_t *rom, MsxF
     msx_set_device(m, primary, 0, disk);
 }
 
-void msx_set_music(MsxMachine *m, const uint8_t *rom, uint8_t bank_base, MsxFm *fm)
+void msx_set_music(MsxMachine *m, int primary, int secondary, const uint8_t *rom, uint8_t bank_base, MsxFm *fm)
 {
     MsxDevice music;
     memset(&music, 0, sizeof music);
@@ -252,7 +252,7 @@ void msx_set_music(MsxMachine *m, const uint8_t *rom, uint8_t bank_base, MsxFm *
     music.base = 0x4000;
     music.source = 1;                             /* translated as part of the BIOS source */
     music.bank_base = bank_base;
-    msx_set_device(m, 3, 1, music);
+    msx_set_device(m, primary, secondary, music);
     m->fm = fm;
     if (fm)
         fm->reset(fm->chip, m->cycles);

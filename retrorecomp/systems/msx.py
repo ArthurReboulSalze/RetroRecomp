@@ -33,7 +33,7 @@ MSX_MACHINE = Z80Machine('msx', Z80RegionMap(region_bits=13, sources=('cartridge
 
 # 8 KiB to 2 MiB cartridges; the BIOS of slot 0: a 32 KiB main ROM, with C-BIOS's 16 KiB logo ROM.
 CARTRIDGE_BOUNDS = (0x2000, 0x200000)
-BIOS_BOUNDS = (0x8000, 0xC000)
+BIOS_BOUNDS = (0x8000, 0x18000)         # with MSX-MUSIC the BIOS source runs on to its ROM at 14000h
 
 
 class MsxProfile(SystemProfile):
@@ -59,7 +59,9 @@ class MsxProfile(SystemProfile):
     # The player's own MSX BIOS (a 32 KiB main ROM). Optional: without one the machine boots C-BIOS. The option is not part of
     # the request signature; the identity of the BIOS used is (request_identity).
     firmware = ('bios',)
-    option_keys = (OptionKey('msx_bios', signature=False, kind='path', label='msx_bios_label'),)
+    option_keys = (OptionKey('msx_bios', signature=False, kind='path', label='msx_bios_label'),
+                   # The player's own MSX-MUSIC ROM: one setting for the MSX, MSX2 and MSX2+ (the MSX2+'s key).
+                   OptionKey('msx2plus_fmbios', signature=False, kind='path', label='msx2plus_fmbios_label'))
     capabilities = Capabilities(keyboard=True)
     quick_state_family = 'msx'
     # Multiplayer (rollback tier): the adapter gives a digest and in-process snapshots (msx_snapshot.inc), the MSX2 and the
@@ -73,7 +75,7 @@ class MsxProfile(SystemProfile):
     # Z80 chain's generator and core, the corrected reference interpreter of the counted fallback; C-BIOS only in a game that
     # boots it (no MSX BIOS of the player's own).
     notice_files = ('licenses/smsggrecomp.md', 'licenses/z80-recomp-core.md', 'licenses/superzazu-z80.md')
-    optional_notice_files = ('licenses/cbios.md',)
+    optional_notice_files = ('licenses/cbios.md', 'licenses/emu2413.md')     # emu2413: a game with MSX-MUSIC
     stamp_groups = ('z80_main', 'z80_chain_glue', 'tms9918', 'ay38910', 'hostkit_computer', 'hostkit_text', 'hostkit_sprite_option',
                     'conversion_gates')  # the chain's glue; the TMS9918A; the AY-3-8910; the F2 sprite option's row and text; the gates: packed replay, liveness, quick states
     z80_machine = MSX_MACHINE
@@ -106,6 +108,19 @@ class MsxProfile(SystemProfile):
         except (OSError, ValueError):
             bios = None
         settings['msx_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
+        self.fm_identity(item, options, settings)
+
+    def fm_identity(self, item, options: dict, settings: dict) -> None:
+        """The player's own MSX-MUSIC ROM is part of the request of a cartridge that looks for MSX-MUSIC (its SHA-256)."""
+        if not options.get('msx2plus_fmbios'):
+            return
+        import hashlib
+        from ..msx_rom import names_fm
+        try:
+            if names_fm(self.read_rom(Path(item.path)).data):
+                settings['msx2plus_fmbios'] = hashlib.sha256(Path(options['msx2plus_fmbios']).read_bytes()).hexdigest()
+        except (OSError, ValueError):
+            pass
 
     def read_rom(self, path: Path):
         from ..msx_rom import read_cartridge
@@ -116,6 +131,7 @@ class MsxProfile(SystemProfile):
 
     def convert(self, path: Path, **options) -> Path:
         from ..msx_conversion import convert
+        options['msx2_fmbios'] = options.pop('msx2plus_fmbios', None)
         return convert(path, **options)
 
 
@@ -139,11 +155,12 @@ class Msx2Profile(MsxProfile):
     firmware = ('bios', 'subrom')
     option_keys = (OptionKey('msx2_bios', signature=False, kind='path', label='msx2_bios_label'),
                    OptionKey('msx2_subrom', signature=False, kind='path', label='msx2_subrom_label'),
-                   OptionKey('msx2_ram', kind='choice', label='msx2_ram_label', choices=(128, 256, 512), default=256, changes_run=True))
+                   OptionKey('msx2_ram', kind='choice', label='msx2_ram_label', choices=(128, 256, 512), default=256, changes_run=True),
+                   OptionKey('msx2plus_fmbios', signature=False, kind='path', label='msx2plus_fmbios_label'))
     quick_state_family = 'msx2'
     feedback_kinds = frozenset({27})                     # RR_FB_MSX2, reserved as the MSX's
     path_spec = PathSpec(order=17, sections=(('z80', 'msx2'),),
-                         source_bounds=(('rom', CARTRIDGE_BOUNDS), ('bios', (0x10000, 0x10000))),
+                         source_bounds=(('rom', CARTRIDGE_BOUNDS), ('bios', (0x10000, 0x18000))),
                          required_sources=('rom',), hashed_sources=('rom', 'bios'),
                          shapes=(('z80', 'msx2', dict(roles=('rom', 'bios'), caps={'window4': 4096})),))
     catalogues = Catalogues(libretro='libretro-thumbnails/Microsoft_-_MSX2', screenscraper=116, thegamesdb=4929, igdb='msx2')
@@ -189,9 +206,11 @@ class Msx2Profile(MsxProfile):
             bios = None
         settings['msx2_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
         settings['msx2_ram'] = int(options.get('msx2_ram') or 256)
+        self.fm_identity(item, options, settings)
 
     def convert(self, path: Path, **options) -> Path:
         from ..msx_conversion import convert
+        options['msx2_fmbios'] = options.pop('msx2plus_fmbios', None)
         return convert(path, model='msx2', **options)
 
 

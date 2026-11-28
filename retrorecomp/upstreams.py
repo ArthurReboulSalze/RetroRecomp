@@ -230,9 +230,9 @@ CBIOS = Upstream(
     _py('retrorecomp/msx_cbios.py', 'VERSION'), tag='v{}', home='https://sourceforge.net/projects/cbios/')
 
 EMU2413 = Upstream(
-    'emu2413', 'digital-sound-antiques/emu2413', 'develop', 'YM2413 (OPLL) sound chip: the MSX2+\'s MSX-MUSIC', 'MIT',
+    'emu2413', 'digital-sound-antiques/emu2413', 'develop', 'YM2413 (OPLL) sound chip: MSX-MUSIC on the MSX family', 'MIT',
     'emu2413.c and emu2413.h v1.6.4, vendored unmodified in native/msx_machine/emu2413/ (the commit and the files\' SHA-256 in '
-    'revision.json, the same files the NES engine vendors); compiled into an MSX2+ game, with its notice (licenses/emu2413.md)',
+    'revision.json, the same files the NES engine vendors); compiled into an MSX2+ game and an MSX or MSX2 one that plays FM, with its notice (licenses/emu2413.md)',
     Pin('json', 'native/msx_machine/emu2413/revision.json', 'commit'))
 
 ZX_SPECTRUM_ROMS = Upstream(
@@ -369,8 +369,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'scummvm': (SCUMMVM, FREETYPE, LIBOGG, LIBVORBIS, LIBFLAC, LIBMAD),
     'psx': (BEETLE_PSX, VULKAN_HEADERS),
     # The MSX runs on the banked Z80 chain of the Master System (smsggrecomp's generator on the MSX's own region map) and boots C-BIOS.
-    'msx': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS),
-    'msx2': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS),
+    'msx': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
+    'msx2': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
     'msx2plus': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
     # The ZX Spectrum (in development) on the same chain, on its own machine description, with the Amstrad ROMs.
     'zxs': (SMSGGRECOMP, Z80_RECOMP_CORE, ZX_SPECTRUM_ROMS),

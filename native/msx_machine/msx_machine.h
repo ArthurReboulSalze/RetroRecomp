@@ -292,9 +292,10 @@ void msx_setup_msx2(MsxMachine *m, const uint8_t *bios, uint8_t *mapper_ram, uin
 /* The disk interface in primary slot `primary`: the 16 KB disk ROM (translated as part of the BIOS source from 8 KB bank
  * `bank_base`) and the controller `fdc`. */
 void msx_set_disk_interface(MsxMachine *m, int primary, const uint8_t *rom, MsxFdc *fdc, uint8_t bank_base);
-/* MSX-MUSIC: its 16 KB BIOS (the "APRLOPLL" signature the programs look for) at 4000h-7FFFh of slot 3-1, translated as part
- * of the BIOS source from its 8 KB bank `bank_base`, and the chip `fm`. */
-void msx_set_music(MsxMachine *m, const uint8_t *rom, uint8_t bank_base, MsxFm *fm);
+/* MSX-MUSIC: its 16 KB BIOS (the "APRLOPLL" signature the programs look for) at 4000h-7FFFh of slot `primary`-`secondary` (3-1 on
+ * the MSX2 and MSX2+ boards, 2 on the MSX1's, whose slot 3 is not expanded), translated as part of the BIOS source from its 8 KB
+ * bank `bank_base`, and the chip `fm`. */
+void msx_set_music(MsxMachine *m, int primary, int secondary, const uint8_t *rom, uint8_t bank_base, MsxFm *fm);
 /* The kanji font ROM on I/O ports D8h-DBh: `size` 128 KiB (JIS level 1 only) or 256 KiB (level 2 on DAh-DBh); never shipped, the
  * player's own. Ports D8h/DAh set address bits 5-10 and D9h/DBh bits 11-16, a read of D9h/DBh returns the byte and steps the
  * low five bits (the 32 bytes of a 16 x 16 glyph), as openMSX's kanji device does. */

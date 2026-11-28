@@ -261,7 +261,7 @@ fidelity, gameplay validation and physical latency are separate measures ([MSX.m
 (extended level, on Windows and on a Debian 13 PC), eight MSX1 cartridges (Knightmare, Road Fighter, Space Invaders, Nemesis, Salamander, Spy vs Spy II, Dragon Slayer II - Xanadu, Deep Dungeon) end at 0 interpreted instructions on
 every route and equal the reference interpreter frame by frame; no game is validated as played, and hardware fidelity and latency are not claimed
 ([qualification](QUALIFICATION.md)). Salamander (Japan), once seen with a black playfield under C-BIOS in development, is drawn under C-BIOS on the panel's routes ([known failures](MSX.md#5-known-c-bios-failures)). The battery SRAM of ASCII
-cartridges is kept (checked on Xanadu and Deep Dungeon). Cassettes, the FM-PAC and the rarer mappers are not converted, and disk games are the MSX2+'s.
+cartridges is kept (checked on Xanadu and Deep Dungeon). A cartridge that looks for MSX-MUSIC gets its FM sound ([MSX.md](MSX.md#2-how-the-conversion-works)). Cassettes, the FM-PAC cartridge's SRAM and the rarer mappers are not converted, and disk games are the MSX2+'s.
 
 The **MSX2** profile (`msx2`) is supported since 1.7.5 too, on the same decision ([status](MSX.md#8-the-msx2-msx2)): it converts MSX2 cartridges
 (a `.mx2`, `.rom` or ZIP chosen as MSX2 or kept in a folder named `msx2`; the same mappers as the MSX), on C-BIOS 0.29a's MSX2 images or your own MSX2 BIOS pair,
@@ -269,7 +269,7 @@ with the V9938 drawn by line and a memory mapper. The V9938 command engine runs 
 cases native code equals the reference interpreter and ends at 0 interpreted instructions after learning; the eight panel games of 14 November 2026 (Metal Gear, Space Manbow, Aleste, Hydlide 3, Super Daisenryaku, Vampire Killer, Fantasy Zone II, Heroes of the Lance) reach 0 interpreted instructions on every route, on Windows and on a
 Debian 13 PC; three long routes stop in a menu (Hydlide 3's set-up at this level, Super Daisenryaku's map setup, a question of Heroes of the Lance, whose Japanese
 text C-BIOS draws with the wrong characters) and Metal Gear's play route stops at its first transceiver call, so their play is covered only in part; no game has been played through (gameplay validation: none), and hardware fidelity and
-latency are not claimed. Cassettes, the FM-PAC and the clock's battery memory are not converted; disk games are the MSX2+'s.
+latency are not claimed. Cassettes, the FM-PAC cartridge's SRAM and the clock's battery memory are not converted; disk games are the MSX2+'s.
 
 The **MSX2+** profile (`msx2plus`) is supported since 1.7.6, on the owner's decision of 14 November 2026 after his play test of six games
 (open in 1.7.4; [status](MSX.md#9-the-msx2-msx2plus)): MSX2+

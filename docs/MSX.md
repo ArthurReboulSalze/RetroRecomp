@@ -14,7 +14,7 @@ for the MSX most of them are not known yet.
 | MSX1 cartridges, read from a `.rom`, a `.mx1` or a ZIP holding one (a `.rom` or `.bin` is the MSX's when its bytes hold an MSX cartridge header; a `.mx1` always is) | The turbo R; disk games (a `.dsk` is the MSX2+'s, section 9; the MSX2 is the `msx2` profile, section 8) |
 | Plain cartridges of 8 KiB to 64 KiB, and the Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, with the battery SRAM of an ASCII cartridge (since 1.7.4, section 4); R-Type's own board (next release after 1.10.0: 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, where its header sits, 8000h-BFFFh switched by writes to 7000h-7FFFh) | The other mappers (the rare ones), FM-PAC and its SRAM, the MSX2 clock's memory between runs |
 | C-BIOS 0.29a (BSD-2-Clause), fetched by the converter from its official release on first use and pinned by SHA-256; or the player's own MSX1 BIOS (a 32 KiB main ROM; an MSX2 or later BIOS is refused), chosen in Options > MSX | Disks, cassettes, MSX-BASIC under C-BIOS |
-| The keyboard, joysticks 1 and 2 (the keyboard's arrows and keys or a gamepad, and a second gamepad), the TMS9918A picture and sprites, the AY-3-8910 sound, the key click and the Konami SCC sound; quick states (F8/F9) | The FM-PAC's sound |
+| The keyboard, joysticks 1 and 2 (the keyboard's arrows and keys or a gamepad, and a second gamepad), the TMS9918A picture and sprites, the AY-3-8910 sound, the key click, the Konami SCC sound and MSX-MUSIC for a cartridge that looks for it (section 2); quick states (F8/F9) | The FM-PAC cartridge's own ROM and its SRAM |
 | Windows; Linux: one MSX1 and one MSX2 game converted headless on a Debian 13 PC, with the same results as on Windows | Windowed play on Linux |
 
 C-BIOS runs cartridges only: it has no MSX-BASIC, so a BASIC cartridge is refused under C-BIOS, and it has no disk and no cassette. A game that needs
@@ -43,6 +43,15 @@ that BIOS and code translated from it, as on the other machines that take your o
    and one row per frame (CPU, RAM, picture, sound). A conversion whose native run differs is refused. The delivered (compressed) game is then replayed
    on every route and must give the same rows. An external emulator (openMSX) is used privately for comparisons during development and is never
    shipped.
+
+**MSX-MUSIC (FM) on the MSX and MSX2 (next release after 1.10.0).** A program that plays the YM2413 first looks for its signature,
+"OPLL" at 401Ch of a slot. A cartridge whose bytes name it gets the internal MSX-MUSIC: the YM2413 on ports 7Ch-7Dh and its BIOS in a
+free slot (slot 2 on the MSX board, 3-1 on the MSX2's), C-BIOS's music ROM by default or your own 16 KiB MSX-MUSIC ROM (Options; the
+« Find firmware in a folder » search recognises it). Every other cartridge converts as before. On a player's library of 28 November 2026,
+8 of 83 MSX2 cartridges name it and none of 439 MSX1. C-BIOS's music ROM carries the signature ("APRLOPLL") but none of the FM-BIOS
+routines does anything: a game that plays through them is silent in FM mode, so the reviewed table `msx_rom.FM_KEPT_ON_PSG` keeps it on
+the PSG without your own ROM (Penguin-kun Wars 2, which calls WRTOPL, INIOPL and OPLDRV). The FM-PAC cartridge's own 64 KiB ROM and its
+SRAM are not converted.
 
 ## 3. The five measures
 
@@ -86,7 +95,7 @@ that SRAM apart from the writes a cartridge would ignore (since 14 November 2026
 before, and Super Daisenryaku, ASCII 16 with 2 KiB, as ASCII 8). The size is the mapper's, not the board's: 8 KiB on ASCII 8 and 2 KiB repeated over
 the page on ASCII 16 (Deep Dungeon's 2 KiB live in an 8 KiB file); a game that selects its SRAM only later than its routes keeps none. A file the game
 cannot use is moved aside (`.unusable-1`) and the game starts blank. Checked on Dragon Slayer II - Xanadu and Deep Dungeon (Japan): the play route
-writes the SRAM, a fresh process finds it, damaged files are set aside. No MSX2 game of the panel selected its SRAM on its routes. Quick states carry the SRAM of their moment. The FM-PAC and its SRAM are not converted. The MSX2 clock's battery memory (the RP5C01's 26 nibbles, where the BIOS keeps its screen settings, a title and a password) is not kept between runs: no game was checked for it and none of the panel is known to use it, and it can be added if a game needs it (the owner's decision, 14 November 2026).
+writes the SRAM, a fresh process finds it, damaged files are set aside. No MSX2 game of the panel selected its SRAM on its routes. Quick states carry the SRAM of their moment. The FM-PAC's SRAM is not converted (MSX-MUSIC's sound is: section 2). The MSX2 clock's battery memory (the RP5C01's 26 nibbles, where the BIOS keeps its screen settings, a title and a password) is not kept between runs: no game was checked for it and none of the panel is known to use it, and it can be added if a game needs it (the owner's decision, 14 November 2026).
 
 ## 5. Known C-BIOS failures
 
@@ -102,7 +111,7 @@ C-BIOS is a free BIOS, not Microsoft's, and a few games depend on what only the 
   MSX2 BIOS it is not checked yet. The game runs (0 interpreted instructions on every route).
 - **BASIC cartridges** are refused under C-BIOS, which has no MSX-BASIC.
 
-Other known limits: the FM-PAC and cassettes are not converted, disk games are the MSX2+'s (section 9; MSX2 cartridges are the `msx2` profile, section 8), and no game other than the ones named in sections 3 and 4 has been checked.
+Other known limits: the FM-PAC cartridge's SRAM and cassettes are not converted, disk games are the MSX2+'s (section 9; MSX2 cartridges are the `msx2` profile, section 8), and no game other than the ones named in sections 3 and 4 has been checked.
 
 ## 6. Licences
 
@@ -148,7 +157,7 @@ the input is never changed, and a game converted with your own BIOS holds it and
 **Timing approximated** means an average cost per byte or dot in three classes (display off or outside the picture; picture with sprites off; with sprites on) plus a line-end cost; the chip's access slots and the slots the CPU takes are not modelled. C-BIOS's MSX2 logo, drawn by an HMMC, now appears.
 
 **Not yet:** disks,
-cassettes, FM-PAC, the turbo R, windowed play on Linux (the MSX2+ is its own profile, section 9).
+cassettes, the FM-PAC cartridge's SRAM, the turbo R, windowed play on Linux (the MSX2+ is its own profile, section 9).
 
 **Not modelled in the V9938:** the access-slot timing of port 98h and of the command engine, the F and FH status flags' lost windows, the change of frame length when R#9's LN bit
 switches, mid-line effects, the field offset of interlace, superimpose and digitise, and expansion RAM, and a flags-only sprite pass after the picture. The audio of an MSX2 game under heavy load is an open point, to check on a quiet PC. Where hardware reports disagree on sprite mode 2's rules,

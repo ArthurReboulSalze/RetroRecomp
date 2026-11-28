@@ -115,7 +115,7 @@ static uint32_t reference_cpu_hash(const z80 *z)
     return msx_route_cpu_hash(regs);
 }
 
-/* MSX-MUSIC (--fmbios, MSX2+ builds): its 16 KB BIOS at 14000h of the BIOS source, the chip on ports 7Ch-7Dh. */
+/* MSX-MUSIC (--fmbios, builds with it): its 16 KB BIOS at 14000h of the BIOS source, the chip on ports 7Ch-7Dh. */
 static const char *fmbios_file;
 /* The player's own kanji font (--kanji, 128 or 256 KiB) on ports D8h-DBh. */
 static const char *kanji_file;
@@ -226,13 +226,6 @@ int main(int argc, char **argv)
         if (segments < 4 || segments > 256 || (segments & (segments - 1))) { fprintf(stderr, "bad --mapper-kib\n"); return 2; }
         load(sub_rom, slot0 + 0xC000, 0x4000);
         (msx2plus ? msx_setup_msx2plus : msx_setup_msx2)(&machine, slot0, mapper_ram, segments, &v9938);
-#if RR_MSX_MUSIC
-        if (msx2plus && fmbios_file) {
-            MsxFm *fm = msx_music_create();
-            if (load(fmbios_file, slot0 + 0x14000, 0x4000) != 0x4000 || !fm) { fprintf(stderr, "bad --fmbios\n"); return 2; }
-            msx_set_music(&machine, slot0 + 0x14000, 10, fm);
-        }
-#endif
         if (kanji_file) {
             long size = load(kanji_file, kanji_rom, (long)sizeof kanji_rom);
             if (size != 0x20000 && size != 0x40000) { fprintf(stderr, "bad --kanji\n"); return 2; }
@@ -247,6 +240,13 @@ int main(int argc, char **argv)
         msx_set_device(&machine, 3, 0, (MsxDevice){ MSX_DEV_RAM, NULL, 0, 0, ram });
     } else { fprintf(stderr, "unknown layout %s\n", layout); return 2; }
     }
+#if RR_MSX_MUSIC
+    if (fmbios_file) {                           /* slot 3-1 on the MSX2 and MSX2+ boards, slot 2 on the MSX1's */
+        MsxFm *fm = msx_music_create();
+        if (load(fmbios_file, slot0 + 0x14000, 0x4000) != 0x4000 || !fm) { fprintf(stderr, "bad --fmbios\n"); return 2; }
+        msx_set_music(&machine, sub_rom ? 3 : 2, sub_rom ? 1 : 0, slot0 + 0x14000, 10, fm);
+    }
+#endif
     if (!attach_disk(&machine, load))
         return 2;
     static uint8_t cart[0x200000];

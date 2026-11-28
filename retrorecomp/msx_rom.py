@@ -199,6 +199,23 @@ KNOWN_SYSTEM_ROMS = {
 _KNOWN_SYSTEM_SIZES = frozenset({0x2000, 0x8000, 0x200000})
 
 
+# MSX-MUSIC (the YM2413) on the MSX and MSX2. A program that plays it first looks for its signature, "OPLL" at 401Ch of a slot
+# ("APRLOPLL" an internal MSX-MUSIC, "PAC2OPLL" an FM-PAC cartridge): a cartridge that names it gets the internal one, with C-BIOS's
+# music ROM (the signature; its seven FM-BIOS routines do nothing) or the player's own 16 KiB MSX-MUSIC ROM; every other cartridge
+# converts as before. On the owner's library (28 November 2026): 8 of 83 MSX2 cartridges name it, none of 439 MSX1.
+# Kept on the PSG without the player's own ROM, by SHA-256 (numbers about a file, no ROM byte): a game that plays through the FM-BIOS
+# routines would be silent in FM mode with C-BIOS's. A reviewed table, from what a program is seen to call.
+FM_KEPT_ON_PSG = {
+    'a5c11e7c6b7ca9de92ab967dfd6a5dfdd2456c2791db8d164bea3be9db3bb26a':
+        'Penguin-kun Wars 2 calls the FM-BIOS routines (WRTOPL, INIOPL, OPLDRV)',
+}
+
+
+def names_fm(image: bytes) -> bool:
+    """The program names the YM2413's signature: it looks for MSX-MUSIC."""
+    return b'OPLL' in image
+
+
 def system_rom(image: bytes) -> str | None:
     """What kind of MSX system ROM an "AB"-headed image is, or None for a cartridge to play. A player's BIOS folder holds
     them beside the main ROMs, and their header is a cartridge's:

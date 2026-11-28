@@ -897,6 +897,14 @@ INPUTS = _resolve({
     # stamp_groups.
     # The MSX2 (stage 6) is the same machine with the V9938, the memory mapper and the clock: both profiles own every file.
     ('msx', 'msx2', 'msx2plus'): (
+        # MSX-MUSIC, the YM2413 on emu2413 (vendored unmodified, MIT; its provenance in revision.json): staged and compiled into an
+        # MSX2+ program and into an MSX or MSX2 one whose cartridge plays it (msx_build.MUSIC_FILES).
+        'native/msx_machine/emu2413/emu2413.c',
+        'native/msx_machine/emu2413/emu2413.h',
+        'native/msx_machine/emu2413/revision.json',
+        'native/msx_machine/msx_music.c',
+        'native/msx_machine/msx_music.h',
+        'native/msx_machine/msx_opll_state.inc',
         'native/hostkit/adapters/rrhk_msx.inc',
         'native/msx_machine/msx_cart.c',
         'native/msx_machine/msx_glue.inc',
@@ -1272,16 +1280,6 @@ INPUTS = _resolve({
     # the PC Engine and the MSX family call it.
     ('pce', 'pcecd', 'msx', 'msx2', 'msx2plus'): (
         'retrorecomp.route_start',
-    ),
-    # The MSX2+ alone (1.7.6): MSX-MUSIC, the YM2413 on emu2413 (vendored unmodified, MIT; its provenance in revision.json),
-    # staged and compiled only into an MSX2+ program (msx_build.MUSIC_FILES).
-    ('msx2plus',): (
-        'native/msx_machine/emu2413/emu2413.c',
-        'native/msx_machine/emu2413/emu2413.h',
-        'native/msx_machine/emu2413/revision.json',
-        'native/msx_machine/msx_music.c',
-        'native/msx_machine/msx_music.h',
-        'native/msx_machine/msx_opll_state.inc',
     ),
     # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
     # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
