@@ -38,6 +38,11 @@ class GunSourceTests(unittest.TestCase):
                 self.assertIn('.pointer_players = RR16_GUN == RR_GUN_JUSTIFIER ? 2 : 1', text)
                 self.assertIn('.player = (unsigned char)player', text)
                 continue
+            if path.name == 'rrhk_snes.c':
+                # Two Konami Justifiers on a listed cartridge (guns16.SNES_JUSTIFIER), one gun on every other.
+                self.assertIn('.pointer_players = RR16_GUNS', text)
+                self.assertIn('.player = (unsigned char)player', text)
+                continue
             self.assertRegex(text, r'if \(player(\)| \|\|)', path.name)
 
     def test_the_stick_threshold_is_one_constant(self):
