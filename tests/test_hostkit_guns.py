@@ -33,6 +33,11 @@ class GunSourceTests(unittest.TestCase):
             if '.pointer_input' not in text:
                 continue
             self.assertIn('static void pointer_input(int player, RrhkPointer p)', text, path.name)
+            if path.name == 'rrhk_md.c':
+                # Two Konami Justifiers: the second player's aim goes to the second gun.
+                self.assertIn('.pointer_players = RR16_GUN == RR_GUN_JUSTIFIER ? 2 : 1', text)
+                self.assertIn('.player = (unsigned char)player', text)
+                continue
             self.assertRegex(text, r'if \(player(\)| \|\|)', path.name)
 
     def test_the_stick_threshold_is_one_constant(self):

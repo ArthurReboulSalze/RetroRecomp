@@ -18,6 +18,8 @@ static bool hv_valid, pending_irq, irq_active, instruction_active;
 static uint16_t latched_hv;
 static RrMenacer menacer;
 static uint64_t button_packets, trigger_packets;
+static Rr16GunInput input2 = {.x = -1, .y = -1, .offscreen = true};
+static uint64_t second_light_hits;
 #else
 static RrScope scope;
 static unsigned last_h, last_v;
@@ -31,6 +33,8 @@ typedef struct RrGunState {
     uint16_t latched_hv;
     RrMenacer menacer;
     uint64_t button_packets, trigger_packets;
+    Rr16GunInput input2;
+    uint64_t second_light_hits;
 #else
     RrScope scope;
     unsigned last_h, last_v;
@@ -46,6 +50,7 @@ size_t rr16_gun_state_save(void *data, size_t capacity) {
     state.hv_valid=hv_valid; state.pending_irq=pending_irq; state.irq_active=irq_active;
     state.latched_hv=latched_hv; state.menacer=menacer;
     state.button_packets=button_packets; state.trigger_packets=trigger_packets;
+    state.input2=input2; state.second_light_hits=second_light_hits;
 #else
     state.scope=scope; state.last_h=last_h; state.last_v=last_v;
 #endif
@@ -60,15 +65,32 @@ bool rr16_gun_state_load(const void *data, size_t size) {
     hv_valid=state.hv_valid; pending_irq=state.pending_irq; irq_active=state.irq_active;
     instruction_active=false; latched_hv=state.latched_hv; menacer=state.menacer;
     button_packets=state.button_packets; trigger_packets=state.trigger_packets;
+    input2=state.input2; second_light_hits=state.second_light_hits;
 #else
     scope=state.scope; last_h=state.last_h; last_v=state.last_v;
 #endif
     return true;
 }
-void rr16_gun_input(Rr16GunInput value) {
-    input = value;
+/* A pointer outside the picture is a gun aimed off the screen. */
+static Rr16GunInput on_screen(Rr16GunInput value) {
     if (value.x < 0 || value.y < 0 || value.x >= rr16_visible_width() || value.y >= rr16_raster_height())
-        input.offscreen = true;
+        value.offscreen = true;
+    return value;
+}
+#if RR16_MD
+/* The gun whose light and buttons the port carries now. */
+static const Rr16GunInput *selected_gun(uint8_t data, uint8_t control) {
+    return RR16_GUN == RR_GUN_JUSTIFIER && rr_justifier_second(data, control) ? &input2 : &input;
+}
+#endif
+void rr16_gun_input(Rr16GunInput value) {
+    if (value.player) {
+#if RR16_MD
+        if (RR16_GUN == RR_GUN_JUSTIFIER && value.player == 1) input2 = on_screen(value);
+#endif
+        return;
+    }
+    input = on_screen(value);
 #if !RR16_MD
     rr_scope_input(&scope, input);
 #endif
@@ -80,6 +102,8 @@ void rr16_gun_reset(void) {
     hv_valid = pending_irq = irq_active = instruction_active = false; latched_hv = 0;
     memset(&menacer, 0, sizeof menacer);
     button_packets = trigger_packets = 0;
+    input2 = (Rr16GunInput){.x = -1, .y = -1, .offscreen = true};
+    second_light_hits = 0;
 #else
     memset(&scope, 0, sizeof scope); scope.input = input;
     scope.packet = 0x02ff; last_h = last_v = 0;
@@ -95,6 +119,8 @@ void rr16_gun_report(FILE *file) {
         g_machine.bus.io_ctrl[1], (g_machine.vdp.reg[11] & 8) ? "true" : "false");
     fprintf(file, ",\"gun_button_packets\":%llu,\"gun_trigger_packets\":%llu",
         (unsigned long long)button_packets, (unsigned long long)trigger_packets);
+    if (second_light_hits)
+        fprintf(file, ",\"gun_second_light_hits\":%llu", (unsigned long long)second_light_hits);
 #else
     fprintf(file, ",\"gun_packet\":%u,\"gun_latched_h\":%u,\"gun_latched_v\":%u,\"gun_latch_enabled\":%s", scope.packet, last_h, last_v, g_snes->ppuLatch ? "true" : "false");
 #endif
@@ -112,23 +138,27 @@ void rr16_md_gun_io_write(uint8_t data, uint8_t control) {
 }
 uint8_t rr16_md_gun_read(uint8_t data, uint8_t control) {
     ++button_reads;
-    int y = input.y + RR16_GUN_Y_OFFSET;
-    bool light = !input.offscreen && g_machine.vdp.scanline == y &&
-        (RR16_GUN != RR_GUN_JUSTIFIER || !(data & control & 0x30));
+    const Rr16GunInput *aimed = selected_gun(data, control);
+    /* The Justifier's sensor is silent while the game drives bit 4 high; the Menacer has no such switch. */
+    bool light = !aimed->offscreen && g_machine.vdp.scanline == aimed->y + RR16_GUN_Y_OFFSET &&
+        (RR16_GUN != RR_GUN_JUSTIFIER || !(data & control & 0x10));
     Rr16GunInput pins = input;
     if (RR16_GUN == RR_GUN_MENACER) {
         pins.aux = (menacer.buttons & 1) != 0; pins.fire = (menacer.buttons & 2) != 0;
         pins.secondary = (menacer.buttons & 4) != 0; pins.start = (menacer.buttons & 8) != 0;
     }
-    return rr_md_gun_port(RR16_GUN, &pins, data, control, light);
+    return rr_md_gun_port(RR16_GUN, &pins, &input2, data, control, light);
 }
 void rr16_md_gun_line(int line) {
-    if (!RR16_GUN || input.offscreen || line != input.y + RR16_GUN_Y_OFFSET || line >= rr16_raster_height()) return;
+    if (!RR16_GUN || line >= rr16_raster_height()) return;
     GenesisBus *bus = &g_machine.bus;
     if (!(bus->io_ctrl[1] & 0x80) || (bus->io_ctrl[1] & 0x40)) return;
-    if (RR16_GUN == RR_GUN_JUSTIFIER && (bus->io_data[1] & bus->io_ctrl[1] & 0x30)) return;
-    ++light_hits;
-    latched_hv = (uint16_t)((line << 8) | rr_md_gun_hcounter(input.x,
+    if (RR16_GUN == RR_GUN_JUSTIFIER && (bus->io_data[1] & bus->io_ctrl[1] & 0x10)) return;
+    const Rr16GunInput *aimed = selected_gun(bus->io_data[1], bus->io_ctrl[1]);
+    if (aimed->offscreen || line != aimed->y + RR16_GUN_Y_OFFSET) return;
+    if (aimed == &input2) ++second_light_hits;
+    else ++light_hits;
+    latched_hv = (uint16_t)((line << 8) | rr_md_gun_hcounter(aimed->x,
         rr16_visible_width(), RR16_GUN_X_OFFSET, RR16_GUN == RR_GUN_MENACER));
     hv_valid = true;
     if (g_machine.vdp.reg[11] & 8) pending_irq = true;

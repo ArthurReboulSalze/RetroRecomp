@@ -25,11 +25,20 @@ no Super Mario World function tree or game RAM aliases are used.
 The catalogue also identifies Body Count and the two Mega Drive Lethal
 Enforcers games, and SNES Scope titles such as Yoshi's Safari, Battle Clash,
 Metal Combat, Bazooka Blitzkrieg, X Zone and Tin Star. Catalogue recognition
-does not mean these additional ROMs have been gameplay-tested. Mega Drive Justifier pins,
-detection and gun selection have authored tests, but no Justifier cartridge
-has been gameplay-validated yet. The SNES Justifier has a different serial protocol and is
-catalogued only. This build exposes one mouse gun on controller port 2;
-the standard controller remains on port 1.
+does not mean these additional ROMs have been gameplay-tested. The SNES Justifier has a different serial protocol and is
+catalogued only. A game played alone has one mouse gun on controller port 2; the standard controller remains on port 1.
+
+**Konami Justifier** (28 November 2026): checked on one cartridge, Lethal Enforcers (USA, CRC32 CA2BF99D), headless with a
+scripted aim given to the core. The conversion is 100 % native on its demo and play routes. In "2 PLAYERS GUN & GUN" each gun's shot
+lands on its aim to the pixel (two points each, from the game's own hit spark), each player scores, the native and
+reference runs of the same two-gun script match, and a save state taken in the middle gives the same picture and counters.
+The two-gun script goes past the conversion's routes (140
+instructions interpreted in 3,300 frames). Nobody has played it by hand, and no other Justifier cartridge was tried.
+
+**The second Justifier** is player 2's: the host reads two guns in a Justifier game and gives each its aim through one
+entry (`pointer_input(player, ...)`, HOST_KIT D37), so alone it is the second pad's stick or a second mouse. The core has
+no plug switch: a second gun that is never aimed answers exactly as an unplugged one (buttons released, no light). The
+multiplayer wiring of the two guns belongs to the multiplayer work.
 
 ## Controls
 
