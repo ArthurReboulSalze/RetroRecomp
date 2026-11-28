@@ -75,6 +75,9 @@ struct RrPsxSession {
     int option_count, options_changed;
     unsigned pad[2];
     int16_t sticks[2][4];
+    int gun_kind[2];                /* RR_PSX_PAD, RR_PSX_GUNCON or RR_PSX_JUSTIFIER, from RrPsxGame.guns */
+    int16_t gun_x[2], gun_y[2];     /* libretro's light-gun range, -32767..32767 across the picture */
+    unsigned gun_buttons[2];        /* RR_PSX_GUN_* */
     uint16_t rumble[2][2];
     int loaded;                     /* the core has the game: it is unloaded at close */
     /* 1.7.7: the renderer drawing (1 the graphics card, 0 the CPU), why the card asked for was not used, the card's picture
@@ -608,6 +611,20 @@ static int16_t RETRO_CALLCONV input_state(unsigned port, unsigned device, unsign
     }
     if (device == RETRO_DEVICE_ANALOG && index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT && id <= RETRO_DEVICE_ID_ANALOG_Y)
         return s->sticks[port][index * 2 + id];
+    if (device == RETRO_DEVICE_LIGHTGUN && s->gun_kind[port]) {
+        const unsigned b = s->gun_buttons[port];
+        switch (id) {
+        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X: return s->gun_x[port];
+        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y: return s->gun_y[port];
+        case RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN: return (b & RR_PSX_GUN_OFFSCREEN) != 0;
+        case RETRO_DEVICE_ID_LIGHTGUN_TRIGGER: return (b & RR_PSX_GUN_TRIGGER) != 0;
+        case RETRO_DEVICE_ID_LIGHTGUN_AUX_A: return (b & RR_PSX_GUN_A) != 0;
+        /* The GunCon's B; the Justifier's second button is its Start */
+        case RETRO_DEVICE_ID_LIGHTGUN_AUX_B: return s->gun_kind[port] == RR_PSX_GUNCON && (b & RR_PSX_GUN_B) != 0;
+        case RETRO_DEVICE_ID_LIGHTGUN_START: return s->gun_kind[port] == RR_PSX_JUSTIFIER && (b & RR_PSX_GUN_B) != 0;
+        default: return 0;
+        }
+    }
     return 0;
 }
 
@@ -621,6 +638,13 @@ RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size)
     s->aspect = 4.0 / 3.0;
     s->fps = 59.94;
     for (size_t i = 0; i < sizeof DEFAULTS / sizeof DEFAULTS[0]; ++i) set_option(s, DEFAULTS[i][0], DEFAULTS[i][1]);
+    for (int port = 0; port < 2; ++port) {
+        s->gun_kind[port] = game->guns[port] == RR_PSX_GUNCON || game->guns[port] == RR_PSX_JUSTIFIER ? game->guns[port] : RR_PSX_PAD;
+        s->gun_buttons[port] = RR_PSX_GUN_OFFSCREEN;
+    }
+    /* A gun aims with the player's pointer (the mouse, as a light gun reads it); the host kit draws the reticle, not the core. */
+    set_option(s, "beetle_psx_gun_input_mode", "lightgun");
+    set_option(s, "beetle_psx_gun_cursor", "off");
     /* A session opened again keeps the options it had (the renderer is built with them: Beetle's in-place rebuild keeps the programs
      * of the old multisampling); the renderer itself is decided below. */
     for (int i = 0; game->options && i < game->option_count; ++i)
@@ -685,8 +709,12 @@ RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size)
             }
         }
     }
-    retro_set_controller_port_device(0, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1));   /* DualShock */
-    retro_set_controller_port_device(1, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1));
+    /* The DualShock, or the light gun the game reads on that port (Beetle's GunCon and Justifier, input.h's subclasses of the
+     * libretro light gun). */
+    for (unsigned port = 0; port < 2; ++port)
+        retro_set_controller_port_device(port, s->gun_kind[port] == RR_PSX_GUNCON ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0)
+                                             : s->gun_kind[port] == RR_PSX_JUSTIFIER ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 1)
+                                             : RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1));
     {
         struct retro_system_av_info av;
         retro_get_system_av_info(&av);
@@ -712,6 +740,36 @@ void rr_psx_close(RrPsxSession *s) {
     free(s->bios);
     if (g == s) g = NULL;
     free(s);
+}
+
+int rr_psx_gun_kind(const RrPsxSession *s, int port) { return s && port >= 0 && port < 2 ? s->gun_kind[port] : RR_PSX_PAD; }
+
+void rr_psx_gun(RrPsxSession *s, int port, int x, int y, int width, int height, unsigned buttons) {
+    if (!s || port < 0 || port > 1 || !s->gun_kind[port]) return;
+    /* Beetle scales libretro's range across the picture it shows (input.c, input_handle_lightgun): the position is a fraction of
+     * that picture, its first pixel -32767 and its last +32767. */
+    if (width < 2 || height < 2 || x < 0 || y < 0 || x >= width || y >= height) buttons |= RR_PSX_GUN_OFFSCREEN;
+    else {
+        s->gun_x[port] = (int16_t)(((int64_t)x * 65534) / (width - 1) - 32767);
+        s->gun_y[port] = (int16_t)(((int64_t)y * 65534) / (height - 1) - 32767);
+    }
+    s->gun_buttons[port] = buttons;
+}
+
+unsigned rr_psx_input_gun(unsigned player, int *x, int *y);   /* input.c (psx_beetle.py) */
+
+unsigned rr_psx_gun_probe(RrPsxSession *s, int port, int x, int y, int width, int height, unsigned buttons, int *gx, int *gy) {
+    if (!s || port < 0 || port > 1 || !s->gun_kind[port]) return 0;
+    const int16_t saved_x = s->gun_x[port], saved_y = s->gun_y[port];
+    const unsigned saved_buttons = s->gun_buttons[port];
+    rr_psx_gun(s, port, x, y, width, height, buttons);
+    input_update(true, input_state);
+    const unsigned got = rr_psx_input_gun((unsigned)port, gx, gy);
+    s->gun_x[port] = saved_x;
+    s->gun_y[port] = saved_y;
+    s->gun_buttons[port] = saved_buttons;
+    input_update(true, input_state);
+    return got;
 }
 
 void rr_psx_pad(RrPsxSession *s, int player, unsigned bits, const int16_t sticks[4]) {

@@ -307,6 +307,12 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      'uint32_t rr_psx_input_buttons(unsigned player)\n{\n'
      '   if (player >= MAX_CONTROLLERS)\n      return 0;\n'
      '   return input_data[player].buttons | ((uint32_t)(input_data[player].u8[2] & 1) << 16);\n}\n\n'
+     '/* A light gun as the console reads it (the input check): its buttons byte and its position in GPU units. */\n'
+     'unsigned rr_psx_input_gun(unsigned player, int *x, int *y)\n{\n'
+     '   if (player >= MAX_CONTROLLERS)\n      return 0;\n'
+     '   if (x)\n      *x = (int16_t)input_data[player].gun_pos[0];\n'
+     '   if (y)\n      *y = (int16_t)input_data[player].gun_pos[1];\n'
+     '   return input_data[player].u8[4];\n}\n\n'
      'void input_update(bool libretro_supports_bitmasks, retro_input_state_t input_state_cb )\n'),
     ('input.c',
      '            break;\n\n         case RETRO_DEVICE_PS_GUNCON:\n',
