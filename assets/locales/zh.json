@@ -1659,6 +1659,18 @@
     "Free: network play sets the pace": "自由：由联网游戏决定节奏",
     "F1  Help": "F1  帮助",
     "M  Mute": "M  静音",
-    "Your game differs from the host's": "你的游戏与主机的不同"
+    "Your game differs from the host's": "你的游戏与主机的不同",
+    "Pad aim speed: %s": "手柄瞄准速度：%s",
+    "Pad fire: %s": "手柄射击：%s",
+    "Pad off-screen shot: %s": "手柄屏幕外射击：%s",
+    "Pad right button: %s": "手柄右键：%s",
+    "Pad middle button: %s": "手柄中键：%s",
+    "Pad precision (held): %s": "手柄精确瞄准（按住）：%s",
+    "Mouse or pad: left stick / d-pad aims": "鼠标或手柄：左摇杆/十字键瞄准",
+    "Mouse or left stick: gun 1; pad 2: gun 2": "枪1：鼠标/摇杆；枪2：手柄2",
+    "Pad aiming off: the pad plays the game": "手柄瞄准关闭：手柄用于游戏",
+    "Mice: gun 1 %s, gun 2 %s": "鼠标：枪1 %s，枪2 %s",
+    "Two mice: Windows or X11 only": "两个鼠标：仅限 Windows 或 X11",
+    "Enter: swap the mice | Delete: forget them": "Enter：交换 | Delete：忘记"
   }
 }

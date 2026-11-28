@@ -152,7 +152,7 @@ def is_base_only(section: str, key: str) -> bool:
     section, key = section.strip().lower(), key.strip().lower()
     if section == 'interface':
         return key == 'language'
-    if section == 'fallbackrecording':
+    if section in ('fallbackrecording', 'mice'):      # [Mice]: this PC's two mice of the two-gun games
         return True
     if section == 'neogeo.runtime':
         return key == 'aes'

@@ -205,6 +205,21 @@ now does three things:
 **The host stamp of every profile moves; no game or build stamp moves** (`compilation_inputs.role_stamps` on 9936665e and on
 the branch). Exports of 1.10.0 are upgraded, never rediscovered. `tools/hostkit_renderer_selftest.py` checks it.
 
+## Every machine on the host kit: light guns aim with the pad, one gun per player, two mice (next release after 1.10.0)
+
+A light-gun game (the Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier) can now be aimed with a pad as
+well as the mouse ([HOST_KIT.md D37](HOST_KIT.md#d37)):
+- The left stick or the d-pad moves the crosshair. A fires, B shoots off the screen, and L1 held moves more slowly. The gun
+  follows whichever of the mouse and the pad was used last.
+- While the pad aims, its directions and gun buttons go to the gun, not to the game's pad. Speed Off on the F2 gun page gives
+  the pad back.
+- A two-gun game reads player 2's gun from pad 2. With two mice on Windows or X11, each mouse aims its own gun.
+- The mouse alone plays as before.
+
+Host files only (`native/hostkit/`, the shared catalogue `native/runtime_catalog.inc`), and the converter's list of base-only
+keys gains `[Mice]`. **The host stamp of every profile moves; no game or build stamp moves.** Exports are upgraded, never
+rediscovered. `tools/hostkit_guns_selftest.py` checks it with virtual pads and injected mice.
+
 ## Adventure (ScummVM): libmad's security fixes (next release)
 
 The MP3 decoder of the adventure runtime is built with Debian's two security fixes of libmad 0.15.1b (DSA-4192-1 / DLA-1380-1:

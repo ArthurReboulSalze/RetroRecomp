@@ -1659,6 +1659,18 @@
     "Free: network play sets the pace": "自由: ネット対戦がテンポを決めます",
     "F1  Help": "F1  ヘルプ",
     "M  Mute": "M  ミュート",
-    "Your game differs from the host's": "あなたのゲームはホストのものと異なります"
+    "Your game differs from the host's": "あなたのゲームはホストのものと異なります",
+    "Pad aim speed: %s": "パッドの照準速度: %s",
+    "Pad fire: %s": "パッドで発射: %s",
+    "Pad off-screen shot: %s": "パッドで画面外撃ち: %s",
+    "Pad right button: %s": "パッドの右ボタン: %s",
+    "Pad middle button: %s": "パッドの中ボタン: %s",
+    "Pad precision (held): %s": "パッドの精密照準（押し続け）: %s",
+    "Mouse or pad: left stick / d-pad aims": "マウスまたはパッド: 左スティック/十字キーで照準",
+    "Mouse or left stick: gun 1; pad 2: gun 2": "ガン1: マウス/スティック、ガン2: パッド2",
+    "Pad aiming off: the pad plays the game": "パッド照準オフ: パッドはゲーム操作",
+    "Mice: gun 1 %s, gun 2 %s": "マウス: ガン1 %s、ガン2 %s",
+    "Two mice: Windows or X11 only": "マウス2つ: WindowsかX11のみ",
+    "Enter: swap the mice | Delete: forget them": "Enter: 入れ替え | Delete: 解除"
   }
 }

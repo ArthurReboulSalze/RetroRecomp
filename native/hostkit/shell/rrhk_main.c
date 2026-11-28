@@ -627,7 +627,7 @@ static bool begin_frame(RrhkRun *r) {
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
     uint16_t pad1 = rrhk_pad_word(0, input_frame);
-    if (m->pointer && !rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1);
+    if (m->pointer && !rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
     r->ran = !idle;
     if (r->ran) {
         if (r->timing_enabled) r->ticks[1] = now_ticks();
@@ -901,7 +901,8 @@ bool rrhk_frame_done(void) {
 void rrhk_stop(void) { run.running = false; }
 
 void rrhk_pointer_poll(uint16_t pad1) {
-    if (run.win && run.machine->pointer) rrhk_pointer_sample(run.win, run.ren, pad1);
+    if (run.win && run.machine->pointer)
+        rrhk_pointer_sample(run.win, run.ren, pad1, run.machine->input_frame ? run.machine->input_frame() : run.frame);
 }
 
 void rrhk_close(void) {

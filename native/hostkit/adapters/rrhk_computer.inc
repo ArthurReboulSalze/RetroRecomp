@@ -93,7 +93,7 @@ static int player_mouse(unsigned id, int value) {
       int axis = pad ? SDL_GameControllerGetAxis(pad, horizontal ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY) : 0;
       int delta = step * 6;
       /* The stick of the kit's pad word has one dead zone for every console (decision D1, 28 October 2026). */
-      if (axis > 16000 || axis < -16000) delta = axis / 5500;
+      if (axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD) delta = axis / 5500;
       return (horizontal ? mouse_dx : mouse_dy) + delta;
    }
    return value;

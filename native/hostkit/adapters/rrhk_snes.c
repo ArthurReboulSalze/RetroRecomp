@@ -100,7 +100,8 @@ bool rr16_snes_session_save_put(const void *in, size_t size);
 /* At a clean end of the match the host writes that battery RAM back to its own file, atomically, keeping the previous file as .bak. */
 bool rr16_snes_session_save_commit(void);
 bool rr16_snes_battery_board(void);
-static void pointer_input(RrhkPointer p) {
+static void pointer_input(int player, RrhkPointer p) {
+    if (player) return;                               /* one gun until a two-Justifier machine reads player 2 */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
                                   .start = p.start, .turbo = p.turbo, .pause = p.pause, .offscreen = p.offscreen});
 }
