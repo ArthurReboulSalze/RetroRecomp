@@ -28,7 +28,6 @@ import importlib.util
 from pathlib import Path
 import sys
 import threading
-import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -38,7 +37,7 @@ from retrorecomp.netplay import scripted_inputs, session_pipe as pipe      # noq
 _spec = importlib.util.spec_from_file_location('netplay_lockstep_selftest', ROOT / 'tools/netplay_lockstep_selftest.py')
 base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
-fake, Match = base.fake, base.Match
+fake, Match, timed = base.fake, base.Match, base.timed
 
 CAP = 8                 # deeper than the default 5 (rollback.DEFAULT_PREDICTION), so deep corrections are exercised
 
@@ -144,6 +143,10 @@ def auto_delay(name, latency, jitter, want):
                       link={'latency_ms': latency, 'jitter_ms': jitter},
                       per_seat={seat: {'local_source': held(seat, 6)} for seat in range(2)}).start()
         match.finish(60)
+        chosen = match.drivers[0].delay
+        # what the host measured is the wall clock (a busy PC answers late): the delay it chose is checked as such, then the
+        # match is checked whole on it
+        timed(chosen == want, f'{name}: the host chose delay {chosen}, not {want}')
         return f'the host measured its link and chose delay {want}; ' + rolled(match, frames, expected(2, want, frames, 6), CAP, want)
     return name, 60, scenario
 
@@ -195,8 +198,9 @@ def slow_seat(executable, out):
                   per_seat={seat: {'local_source': held(seat, 6)} for seat in range(2)}).start()
     match.finish(120)
     fast, slow = (base.state_of(driver) for driver in match.drivers)
-    assert fast['cap_now'] == 5 and fast['stats']['cap_lowered'] == 0, fast
-    assert slow['cap_now'] == 1 and slow['stats']['cap_lowered'] >= 1, slow
+    # (the floor reads the frame costs the kits measured, the wall clock: a busy PC stretches the fast seat's and can lower its cap)
+    timed(fast['cap_now'] == 5 and fast['stats']['cap_lowered'] == 0, fast)
+    timed(slow['cap_now'] == 1 and slow['stats']['cap_lowered'] >= 1, slow)
     return (f'seat 2 at 12 ms more a frame lowered its own cap to {slow["cap_now"]} (seat 1 kept {fast["cap_now"]}), waits at '
             f'the cap {counts(match, "cap_waits")}; ' + rolled(match, frames, expected(2, 2, frames, 6), 5, 2))
 
@@ -210,7 +214,7 @@ def pause_host_resumes(executable, out):
                   per_seat={0: {'local_source': held(0, 6)}, 1: {'local_source': {**held(1, 6), 'pause_from': 60}}}).start()
     try:
         for driver in match.drivers:
-            assert driver.wait_for(lambda d: d.paused is not None, 30), f'seat {driver.seat + 1} never paused'
+            timed(driver.wait_for(lambda d: d.paused is not None, 30), f'seat {driver.seat + 1} never paused')
             assert driver.paused == (62, [1]), driver.paused
         threading.Event().wait(0.5)
         stood = [driver.next_run for driver in match.drivers]
@@ -278,18 +282,9 @@ SCENARIOS = [
 
 
 def run_checks(out: Path, only: str | None = None) -> tuple[int, str, float]:
-    started = time.perf_counter()
-    lines = []
-    try:
-        executable = fake.build(ROOT / '.build/hostkit-session-selftest')      # the build of the session's own check
-        for name, _limit, scenario in SCENARIOS:
-            if only and only not in name:
-                continue
-            lines.append(f'{name}: {scenario(executable, out)}')
-    except Exception as error:   # report, do not hide
-        import traceback
-        return 1, '\n'.join(lines) + f'\nFAIL: {error}\n{traceback.format_exc()}', time.perf_counter() - started
-    return 0, '\n'.join(lines) + f'\nPASS: {len(lines)} scenarios', time.perf_counter() - started
+    """The runner of the delay tier's check (base.run_scenarios): a scenario that missed a wall-clock check runs once more,
+    and the report says so."""
+    return base.run_scenarios(SCENARIOS, out, only)
 
 
 def main() -> int:

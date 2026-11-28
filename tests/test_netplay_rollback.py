@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import struct
 import threading
+import time
 import unittest
 
 from retrorecomp.netplay import LockstepDriver, RollbackDriver, Settings, driver_for, input_records as wire
@@ -206,11 +207,7 @@ class PongLink:
         self.sink = None
 
 
-def settle(driver, timeout=10.0):
-    done = threading.Event()
-    driver._events.put(('call', done.set))
-    if not done.wait(timeout):
-        raise AssertionError(f'the driver did not settle: {driver.snapshot()}')
+from tests.test_netplay_security import settle  # noqa: E402  waits for the loop's whole iteration, not only the call
 
 
 def own(frame, delay=1):
@@ -664,6 +661,20 @@ class SticksTests(unittest.TestCase):
             self.assertIn(('SILENT', 1, (own(1), 0), (mine, theirs)), fixed)
             self.assertEqual(fixed[-1], ('RUN', 3, (own(3), 0), (mine, theirs)))           # frame 3 on the guest's last sticks
             self.assertEqual(game.errors, [])
+
+
+class SettleTests(unittest.TestCase):
+    """`settle` (these tests' every step) waits for what the queued events led to, not only for the events (28 Nov 2026: a
+    loaded full suite paused the driver thread between its events and its step, and a test's next LOCAL met the RUN before)."""
+
+    def test_the_run_and_the_games_reply_are_there_even_when_the_driver_thread_is_held_before_its_step(self):
+        with Host(self, cap=5, game=SteppedGame(cost_us=2500)) as host:
+            step = host.driver._step
+            host.driver._step = lambda now: (time.sleep(0.03), step(now))[1]      # a busy PC, on every iteration
+            for frame in range(5):
+                self.assertEqual(host.ask(frame)[-1][:2], ('RUN', frame))
+                self.assertEqual(host.driver._live_done, frame + 1)        # the game's DONE came back and was handled
+            self.assertEqual(host.game.errors, [])
 
 
 class SafetyFloorTests(unittest.TestCase):

@@ -57,10 +57,9 @@ class StubLink:
 
 
 def settle(driver, timeout=10.0):
-    """Returns when the loop has handled everything queued before this call (events are taken in order)."""
-    done = threading.Event()
-    driver._events.put(('call', done.set))
-    if not done.wait(timeout):
+    """Returns when the loop has handled everything queued before this call and what it led to (`LockstepDriver.settle`: not
+    only the events, the step and the game's replies too, whatever the scheduler does to the driver thread)."""
+    if not driver.settle(timeout):
         raise AssertionError(f'the driver did not settle: {driver.snapshot()}')
 
 

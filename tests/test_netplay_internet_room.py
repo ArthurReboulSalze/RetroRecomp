@@ -4,6 +4,7 @@ guest's key or typed form, the model's fields, and one real room on loopback joi
 import socket
 import tempfile
 import threading
+import time
 import unittest
 
 from retrorecomp.netplay import internet_key, invitation, lan_transport, lobby_client
@@ -78,12 +79,15 @@ class SearchTests(unittest.TestCase):
         controller.unmap = lambda result: (calls['unmap'].append(result), True)[1]
         return controller, model, calls, reach
 
-    def wait(self, condition):
-        for _ in range(200):
+    def wait(self, condition, timeout=20.0):
+        """The controller's search runs on a thread of its own: up to `timeout` seconds of the wall clock (200 polls of 10 ms
+        were 2 s at best on an idle PC, less on a busy one)."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
             if condition():
                 return True
             threading.Event().wait(0.01)
-        return False
+        return condition()
 
     def test_the_box_maps_the_port_the_key_follows_and_the_port_goes_with_the_room(self):
         from retrorecomp.netplay import reach
@@ -143,13 +147,10 @@ class LoopbackInternetRoomTests(unittest.TestCase):
             guest = lan_transport.RoomGuest(internet_key.parse_key(key, tests=True), 'Nadia', tests=True)
             guest.connect()
             self.assertTrue(guest.internet)
-            joined = threading.Event()
-            for _ in range(100):
-                if any(event.get('event') == 'joined' for event in list(events)):
-                    joined.set()
-                    break
+            deadline = time.monotonic() + 20.0          # the room's thread says it: the wall clock, not a count of polls
+            while not any(event.get('event') == 'joined' for event in list(events)) and time.monotonic() < deadline:
                 threading.Event().wait(0.05)
-            self.assertTrue(joined.is_set(), events)
+            self.assertTrue(any(event.get('event') == 'joined' for event in list(events)), events)
             guest.close()
             wrong = internet_key.format_key(port, bytes(16), '127.0.0.1', tests=True)
             with self.assertRaises(lan_transport.RoomError) as refused:

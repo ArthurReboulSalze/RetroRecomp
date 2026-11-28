@@ -228,6 +228,8 @@ class LockstepDriver:
         self._buckets: dict[int, TokenBucket] = {}
         self._desync_claims: dict[int, float] = {}      # the host: guest -> when it said the games were out of step
         self._progress = threading.Condition()
+        self._rounds = 0                        # loop iterations ended (under `_progress`), and what the latest one left queued
+        self._round_left = 0
         self._thread: threading.Thread | None = None
         self._phase = 'hello'                   # hello, gate, play, linger, closing, done
         self._records: list[RecordLog] = [RecordLog() for _ in range(self.seats)]
@@ -323,6 +325,28 @@ class LockstepDriver:
     def reached(self, frame: int, timeout: float) -> bool:
         return self.wait_for(lambda driver: driver.next_run >= frame, timeout)
 
+    def settle(self, timeout: float) -> bool:
+        """Tests: sleeps until the loop has handled everything queued before this call and everything that led to: the frames,
+        corrections and answers it sent, and the game's replies to them (a DONE, a DIGEST_OF), which come back as events of
+        their own. That is an iteration, at or after the one that handled this call's marker, that left nothing queued.
+        Waiting for the marker alone returned before the step of its iteration; a busy PC that paused the driver thread there
+        let a test's next LOCAL meet the RUN of the frame before (28 Nov 2026: « a live RUN 2 the game did not ask for » in
+        a loaded full suite). The lock is held from before the marker is queued, so no iteration can end unseen.
+        False when `timeout` passed first, or the driver ended before handling the marker."""
+        ran: list[int] = []
+        deadline = time.monotonic() + timeout
+        with self._progress:
+            self._events.put(('call', lambda: ran.append(self._rounds)))
+            while True:
+                if ran and self._rounds > ran[0] and self._round_left == 0:
+                    return True
+                if self._phase == 'done':
+                    return bool(ran)
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return False
+                self._progress.wait(left)
+
     @property
     def done(self) -> bool:
         return self._phase == 'done'
@@ -377,6 +401,8 @@ class LockstepDriver:
                 self._step(now)
                 self._timers(now)
                 with self._progress:
+                    self._rounds += 1
+                    self._round_left = self._events.qsize()
                     self._progress.notify_all()
         except Exception as error:      # a fault of the driver ends the match for everyone, it is not hidden
             self.outcome, self.detail = 'error', f'{type(error).__name__}: {error}'
