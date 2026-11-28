@@ -23,6 +23,7 @@ from .toolchain import describe as toolchain_description, suffix as toolchain_su
 from .library import atomic_json, entry_lock, file_sha256, library_root
 from .report_schema import write_report
 from .systems import get_profile
+from .x68000_media import PLAYER_MAX_DISKS, USER_DISK_NAME, blank_user_disk
 from .x68000 import (developer_available, machine, automatic_disk_changes, mouse_reads, listed_mouse,
                      MOUSE_GAME_READS)
 
@@ -217,6 +218,10 @@ def payload(project, source, manifest, title, artwork, mouse_game=False):
     for n,disk in enumerate(manifest.media):
         name=f'disk-{n+1:02}.{disk.format}';names.append(name)
         add('media/'+name,disk.content(),True)
+    # A blank formatted disk for the games that ask for the player's own (saves): last in the set, inserted by the player only
+    # (media_session.c). The validation bundles do not carry it, so the comparisons show that its presence changes nothing.
+    if len(names)<PLAYER_MAX_DISKS:
+        names.append(USER_DISK_NAME);add('media/'+USER_DISK_NAME,blank_user_disk(),True)
     add('media/game.m3u',('\n'.join(names)+'\n').encode())
     add('system/keropi/iplrom.dat',manifest.firmware.ipl.path.read_bytes())
     add('system/keropi/cgrom.dat',manifest.firmware.cgrom.path.read_bytes())
