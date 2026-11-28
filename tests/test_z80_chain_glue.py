@@ -8,6 +8,7 @@ from pathlib import Path
 
 from retrorecomp import stamp_inputs, z80_chain, z80_chain_build
 from retrorecomp.systems import find_profile
+from tests.pinned_sources import needs_smsgg_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 GLUE = (ROOT / 'native/z80_chain_glue.inc').read_bytes().decode('utf-8')
@@ -95,6 +96,7 @@ class ChainBuildTests(unittest.TestCase):
             self.assertEqual((Path(work) / 'a.c').read_bytes(), b'a')
             self.assertEqual((Path(work) / 'sub' / 'b.h').read_bytes(), b'b')
 
+    @needs_smsgg_engine
     def test_the_reference_copy_exports_its_acceptance_once_and_refuses_a_copy_that_lost_the_m1_take_back(self):
         from retrorecomp.cpu import prepare_reference
         machine = find_profile('msx').z80_machine

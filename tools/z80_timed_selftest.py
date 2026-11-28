@@ -45,6 +45,8 @@ def io_rule(t: int, port: int) -> int:
 
 
 HARNESS = r'''
+/* The MSVC target deprecates fopen and fscanf (a warning that -Werror makes fatal); the harness reads its own file. */
+#define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
 #include <stdint.h>
 static uint8_t rr_peek(uint16_t a) { return (uint8_t)(a * 7u + 3u); }

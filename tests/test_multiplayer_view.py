@@ -129,6 +129,10 @@ class MultiplayerWindowTest(unittest.TestCase):
         def callbacks():
             gc.collect()
             return sum(1 for name in self.root.tk.splitlist(self.root.tk.call('info', 'commands')) if re.match(r'^[0-9]', name))
+        # The windows of other tests may still be waiting for the collector in a long run (a failed or skipped test keeps its
+        # frames): only the ones this test opens count.
+        gc.collect()
+        before = [item for item in gc.get_objects() if isinstance(item, MultiplayerWindow)]
         view = self.window()
         view.close()
         self._cleanups.pop()                        # window() asked for a close at cleanup: done here
@@ -142,7 +146,9 @@ class MultiplayerWindowTest(unittest.TestCase):
             del view
             self.root.update()
         self.assertEqual(callbacks(), first)
-        self.assertEqual(sum(isinstance(item, MultiplayerWindow) for item in gc.get_objects()), 0)
+        gc.collect()
+        known = {id(item) for item in before}
+        self.assertEqual([item for item in gc.get_objects() if isinstance(item, MultiplayerWindow) and id(item) not in known], [])
 
     def settle(self, view):
         """Let the games' thread answer and the window take the model's changes (its poll, called by hand)."""

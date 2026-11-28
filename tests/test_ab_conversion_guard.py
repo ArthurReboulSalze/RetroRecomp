@@ -54,8 +54,10 @@ class KeptBuildTests(unittest.TestCase):
         # The banked Z80 chain names the BIOS files by their absolute path in the tree: two trees give the same fingerprint.
         with tempfile.TemporaryDirectory() as base:
             prints = []
+            # The tool resolves its trees (ab_conversion.prepare_tree): so does the test, as a runner's temporary folder
+            # is spelled with a short 8.3 name (RUNNER~1) that resolve() expands.
             for label in ('a', 'b'):
-                tree = Path(base) / label
+                tree = Path(base).resolve() / label
                 work = tree / '.build' / 'msx' / '0123456789ab-89abcdef'
                 work.mkdir(parents=True)
                 listing = work / 'banked.sources'

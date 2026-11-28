@@ -181,6 +181,10 @@ class NoAbortWhenAWorkerCollectsARoot(unittest.TestCase):
     def test_without_it_the_same_script_aborts(self):
         # The positive control: the child reproduces the abort the guard prevents.
         result = self.collect_in_a_worker('none')
+        if (result.returncode, result.stdout.strip()) == (0, 'alive'):
+            # Whether Tcl aborts on a deletion from the wrong thread depends on how the Tcl of this Python was built (the
+            # GitHub runner's Windows Python survives it). Without the abort the control shows nothing: it does not pass.
+            self.skipTest('the Tcl of this Python does not abort on a deletion from another thread: the control cannot show its effect')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Tcl_AsyncDelete', result.stderr)
 
