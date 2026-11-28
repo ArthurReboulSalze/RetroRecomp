@@ -198,6 +198,7 @@ class UpdaterTests(unittest.TestCase):
         process.wait.return_value = 0
         seen = []
         with patch('retrorecomp.updater.shutil.which', return_value='/usr/bin/pkexec'), \
+                patch('retrorecomp.updater._linux_missing_packages', return_value=[]), \
                 patch('retrorecomp.updater.subprocess.Popen', return_value=process) as popen:
             updater.install_linux_packages(['cmake'], lambda label, done, total: seen.append((label, done, total)))
         self.assertEqual(seen, [('Download', 125, 1000), ('Install', 600, 1000)])
@@ -520,6 +521,7 @@ class LinuxPackageCheckTests(unittest.TestCase):
         with patch('retrorecomp.updater.linux_family', return_value='fedora'), \
                 patch('retrorecomp.updater.linux_immutable', return_value=False), \
                 patch('retrorecomp.updater.shutil.which', return_value='/usr/bin/pkexec'), \
+                patch('retrorecomp.updater._linux_missing_packages', return_value=[]), \
                 patch('retrorecomp.updater.subprocess.run',
                       return_value=subprocess.CompletedProcess([], 0)) as run:
             updater.install_linux_packages(['cmake'], lambda *args: seen.append(args))
@@ -534,3 +536,126 @@ class LinuxPackageCheckTests(unittest.TestCase):
         self.assertIn('toolbox', str(caught.exception))
         self.assertIn('sudo dnf install', str(caught.exception))
         run.assert_not_called()
+
+
+class FedoraContainerTests(unittest.TestCase):
+    """What a Bazzite player met in a Fedora 45 Distrobox (1.10.0): fontconfig missing from the lists, the OpenGL ES package
+    renamed, no pkexec in a container, and the shared pieces prepared again and again because SDL went to lib64."""
+    FEDORA45 = 'NAME="Fedora Linux"\nVERSION_ID=45\nID=fedora\n'
+    FEDORA43 = 'NAME="Fedora Linux"\nVERSION_ID=43\nID=fedora\n'
+    BAZZITE = 'NAME="Bazzite"\nID=bazzite\nID_LIKE="fedora"\nVERSION_ID=45\n'
+    ROCKY = 'ID="rocky"\nID_LIKE="rhel centos fedora"\nVERSION_ID="9.4"\n'
+
+    def test_every_list_has_fontconfig_and_xft(self):
+        from retrorecomp import updater
+        self.assertIn('fontconfig', updater.LINUX_PACKAGES)
+        self.assertIn('libxft2', updater.LINUX_PACKAGES)
+        self.assertIn('fontconfig', updater.DNF_PACKAGES)
+        self.assertIn('libXft', updater.DNF_PACKAGES)
+        text = (Path(__file__).resolve().parents[1] / 'docs' / 'LINUX.md').read_text(encoding='utf-8')
+        command = [line for line in text.splitlines() if line.startswith('sudo dnf install')][0].split()
+        for name in updater.DNF_PACKAGES:           # the guide's line is the converter's list, name for name
+            self.assertIn(name, command)
+        self.assertEqual(len(command) - command.index('install') - 3, len(updater.DNF_PACKAGES))
+        self.assertIn('fontconfig libxft2', text)
+
+    def test_the_opengl_es_package_follows_the_release(self):
+        from retrorecomp import updater
+        self.assertEqual(updater.fedora_release(self.FEDORA45), 45)
+        self.assertEqual(updater.fedora_release(self.BAZZITE), 45)
+        self.assertIsNone(updater.fedora_release(self.ROCKY))
+        self.assertNotIn('mesa-libGLES-devel', updater.DNF_PACKAGES)
+        for text, wanted in ((self.FEDORA45, 'libglvnd-devel'), (self.BAZZITE, 'libglvnd-devel'),
+                             (self.FEDORA43, 'mesa-libGLES-devel'), (self.ROCKY, 'mesa-libGLES-devel')):
+            names = updater.dnf_packages(text)
+            self.assertIn(wanted, names, text)
+            self.assertEqual(len(names), len(updater.DNF_PACKAGES))
+            self.assertEqual(('libglvnd-devel' in names) + ('mesa-libGLES-devel' in names), 1)
+
+    def fake_rpm(self, installed):
+        def run(command, **options):
+            lines = [name if name in installed else f'package {name} is not installed' for name in command[4:]]
+            return subprocess.CompletedProcess(command, 1, stdout='\n'.join(lines) + '\n')
+        return run
+
+    def test_the_check_tests_the_headers_not_the_package_name(self):
+        from retrorecomp import updater
+        everything_but = [name for name in updater.DNF_PACKAGES if name != 'libglvnd-devel']
+        with tempfile.TemporaryDirectory() as root:
+            def missing():
+                with patch('retrorecomp.updater.linux_family', return_value='fedora'), \
+                        patch('retrorecomp.updater.dnf_packages', return_value=updater.DNF_PACKAGES), \
+                        patch('retrorecomp.updater.HEADER_DIRECTORIES', (root,)), \
+                        patch('retrorecomp.updater.shutil.which', side_effect=lambda name: '/usr/bin/' + name), \
+                        patch('retrorecomp.updater.subprocess.run', side_effect=self.fake_rpm(everything_but)):
+                    return updater._linux_missing_packages()
+            self.assertEqual(missing(), ['libglvnd-devel'])          # no package, no header: it is asked for
+            for header in ('GLES2/gl2.h', 'EGL/egl.h'):               # the headers are there, from whichever package
+                (Path(root) / header).parent.mkdir(parents=True, exist_ok=True)
+                (Path(root) / header).write_text('', encoding='ascii')
+            self.assertEqual(missing(), [])
+
+    def test_without_pkexec_the_error_prints_the_command_for_a_terminal(self):
+        from retrorecomp import updater
+        for family, start in (('fedora', 'sudo dnf install -y'), ('debian', 'sudo apt-get install -y')):
+            with patch('retrorecomp.updater.linux_family', return_value=family), \
+                    patch('retrorecomp.updater.linux_immutable', return_value=False), \
+                    patch('retrorecomp.updater.in_container', return_value=True), \
+                    patch('retrorecomp.updater.shutil.which', return_value=None), \
+                    patch('retrorecomp.updater.subprocess.run') as run, \
+                    patch('retrorecomp.updater.subprocess.Popen') as popen:
+                with self.assertRaises(updater.ToolInstallError) as caught:
+                    updater.install_linux_packages(['fontconfig'], lambda *args: None)
+            message = str(caught.exception)
+            self.assertIn('container', message)
+            self.assertIn('terminal', message)
+            self.assertIn(start, message)
+            self.assertTrue(message.endswith('fontconfig'))
+            run.assert_not_called()
+            popen.assert_not_called()
+
+    def test_an_install_the_check_does_not_agree_with_stops_and_names_the_package(self):
+        from retrorecomp import updater
+        with patch('retrorecomp.updater.linux_family', return_value='fedora'), \
+                patch('retrorecomp.updater.linux_immutable', return_value=False), \
+                patch('retrorecomp.updater.shutil.which', return_value='/usr/bin/pkexec'), \
+                patch('retrorecomp.updater._linux_missing_packages', return_value=['libglvnd-devel']), \
+                patch('retrorecomp.updater.subprocess.run', return_value=subprocess.CompletedProcess([], 0)):
+            with self.assertRaises(updater.ToolInstallError) as caught:
+                updater.install_linux_packages(['libglvnd-devel'], lambda *args: None)
+        self.assertIn('still missing: libglvnd-devel', str(caught.exception))
+
+    def test_a_cmake_install_goes_to_lib_on_linux(self):
+        from retrorecomp import toolchain
+        with patch('retrorecomp.toolchain.os.name', 'posix'):
+            self.assertEqual(toolchain.cmake_arguments(), ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib'])
+
+    def test_a_check_that_fails_after_the_build_names_the_missing_file(self):
+        from retrorecomp import core, platforms, updater
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            patchers = [patch('retrorecomp.paths.ROOT', root), patch.object(core, 'ROOT', root),
+                        patch('retrorecomp.toolchain.active', return_value='llvm'),
+                        patch('retrorecomp.toolchain.suffix', return_value='-llvm'),
+                        patch.object(core, 'suffix', return_value='-llvm')]
+            for patcher in patchers:
+                patcher.start()
+                self.addCleanup(patcher.stop)
+            header = root / '.deps/smsggrecomp/external/z80-recomp-core/include/sms_runtime.h'
+            header.parent.mkdir(parents=True)
+            header.write_text('', encoding='ascii')
+            translator = core.build_executable(root / '.deps' / 'recompiler-build-llvm', 'SmsRecomp')
+            translator.parent.mkdir(parents=True)
+            translator.write_bytes(b'x')
+            prefix = platforms.sdl_install()
+            self.assertEqual(updater.unready_dependencies(), [str(prefix / platforms.sdl_library())])
+            # Fedora's default: the library in lib64. The marker is there, the check still fails, and the message names the file.
+            (prefix / 'lib64').mkdir(parents=True)
+            (prefix / 'lib64' / 'libSDL2.a').write_bytes(b'!<arch>')
+            (prefix / platforms.SDL_INSTALL_MARKER).write_text(platforms.sdl_install_key() + '\n', encoding='utf-8')
+            self.assertEqual(updater.unready_dependencies(), [str(prefix / platforms.sdl_library())])
+            self.assertFalse(core.dependencies_ready())
+            (prefix / 'lib').mkdir()
+            (prefix / 'lib' / 'libSDL2.a').write_bytes(b'!<arch>')                 # what the build now installs
+            self.assertEqual(updater.unready_dependencies(), [])
+            self.assertTrue(core.dependencies_ready())

@@ -25,7 +25,8 @@ def load_fonts():
     else:
         library = ctypes.util.find_library('fontconfig')
         if not library:
-            raise OSError('Fontconfig is required for the multilingual interface.')
+            raise OSError('Fontconfig is required for the multilingual interface. Install the fontconfig package '
+                          '(sudo dnf install fontconfig, or sudo apt install fontconfig).')
         fc = ctypes.CDLL(library)
         fc.FcConfigGetCurrent.restype = ctypes.c_void_p
         fc.FcConfigAppFontAddFile.argtypes = (ctypes.c_void_p,ctypes.c_char_p)

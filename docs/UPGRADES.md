@@ -179,6 +179,18 @@ and no game or build stamp but the PC Engine CD's, below). The image an export e
   6 November 2026); the profile said « none ». Its game stamp moves with the profile, as it already does with the PC Engine
   engine in this release.
 
+## Linux: Fedora and containers (next release)
+
+Three things a Bazzite player met in a Fedora 45 Distrobox. `fontconfig` and the Xft library are in the package lists of the
+converter and of [LINUX.md](LINUX.md) (Debian and Ubuntu, Fedora); the OpenGL ES package is `libglvnd-devel` from Fedora 45
+(`mesa-libGLES-devel` before, and on Rocky and Alma), and the check looks at the header files, not at the package name; without
+`pkexec` (a container) the message prints the `sudo` command to run in a terminal. CMake installs on Linux now go to `lib/` (`-DCMAKE_INSTALL_LIBDIR=lib`):
+the static SDL2 was in `lib64/` on Fedora, where the converter did not look, and « Prepare them now? » came back for ever; when
+the check still fails after a build, the message names the missing file. A Debian or Windows install is unchanged and stays valid.
+
+**What moves.** Only the build stamp of every console (`retrorecomp/toolchain.py`; the ScummVM FreeType install is in `lib/` too,
+`scummvm_build.py`); no game stamp and no host stamp. No generated game changes.
+
 ## Adventure (ScummVM): CD images of PC games (next release)
 
 An adventure's CD can be added as an ISO or as BIN and CUE: its files are taken from the image, its audio tracks become WAV

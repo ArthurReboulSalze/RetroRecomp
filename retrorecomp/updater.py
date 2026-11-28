@@ -493,16 +493,34 @@ LINUX_PACKAGES = ('build-essential', 'cmake', 'ninja-build', 'pkg-config', 'git'
                   'libx11-dev', 'libxext-dev', 'libxrandr-dev', 'libxcursor-dev', 'libxi-dev',
                   'libxinerama-dev', 'libxss-dev', 'libxfixes-dev', 'libxkbcommon-dev', 'libwayland-dev',
                   'libasound2-dev', 'libpulse-dev', 'libudev-dev', 'libgl-dev', 'libegl-dev', 'libgles-dev',
-                  'libdrm-dev', 'libgbm-dev', 'libdbus-1-dev')
+                  'libdrm-dev', 'libgbm-dev', 'libdbus-1-dev',
+                  # What the converter's own window needs at run time, absent from a minimal container: the interface
+                  # fonts are registered through fontconfig, and Tk draws its text with Xft.
+                  'fontconfig', 'libxft2')
 
 
 # The same set for Fedora (and RHEL-like systems), one name for one name: build-essential becomes gcc, gcc-c++ and make.
+# The OpenGL ES headers come from libglvnd-devel since Fedora 45 (mesa-libGLES-devel is gone); dnf_packages() gives the
+# older name back to the releases that still have it.
 DNF_PACKAGES = ('gcc', 'gcc-c++', 'make', 'cmake', 'ninja-build', 'pkgconf-pkg-config', 'git', 'curl',
                 'libX11-devel', 'libXext-devel', 'libXrandr-devel', 'libXcursor-devel', 'libXi-devel',
                 'libXinerama-devel', 'libXScrnSaver-devel', 'libXfixes-devel', 'libxkbcommon-devel',
                 'wayland-devel', 'alsa-lib-devel', 'pulseaudio-libs-devel', 'systemd-devel',
-                'mesa-libGL-devel', 'mesa-libEGL-devel', 'mesa-libGLES-devel', 'libdrm-devel',
-                'mesa-libgbm-devel', 'dbus-devel')
+                'mesa-libGL-devel', 'mesa-libEGL-devel', 'libglvnd-devel', 'libdrm-devel',
+                'mesa-libgbm-devel', 'dbus-devel', 'fontconfig', 'libXft')
+FEDORA_GLES_REPLACED_IN = 45        # first Fedora release without mesa-libGLES-devel
+LEGACY_GLES_PACKAGE = 'mesa-libGLES-devel'
+GLES_PACKAGE = 'libglvnd-devel'
+
+# A package is only a means: what a conversion needs is its files. When one of these headers is on the system the
+# package that normally brings them counts as installed, whatever the release calls it (the package check alone sent a
+# Fedora 45 user round a loop: dnf had nothing to install and the check still failed).
+PACKAGE_FILES = {
+    'mesa-libGL-devel': ('GL/gl.h',), 'libgl-dev': ('GL/gl.h',),
+    'mesa-libEGL-devel': ('EGL/egl.h',), 'libegl-dev': ('EGL/egl.h',),
+    'libglvnd-devel': ('GLES2/gl2.h', 'EGL/egl.h'), LEGACY_GLES_PACKAGE: ('GLES2/gl2.h',), 'libgles-dev': ('GLES2/gl2.h',),
+}
+HEADER_DIRECTORIES = ('/usr/include', '/usr/local/include')
 
 
 class ToolInstallError(Exception):
@@ -538,11 +556,8 @@ def _windows_compiler() -> bool:
         return False
 
 
-def linux_family(os_release: str | None = None) -> str | None:
-    """'debian' (Debian, Ubuntu and their derivatives), 'fedora' (Fedora, RHEL and
-    their derivatives, Bazzite among them) or None, from /etc/os-release (ID, then
-    ID_LIKE). `os_release` is that file's text (read from the system when None).
-    Without the file, the package tool that is there decides."""
+def _os_release_values(os_release: str | None = None) -> dict | None:
+    """ID, ID_LIKE and VERSION_ID of /etc/os-release (its text when given); None without the file."""
     if os_release is None:
         for path in ('/etc/os-release', '/usr/lib/os-release'):
             try:
@@ -550,12 +565,23 @@ def linux_family(os_release: str | None = None) -> str | None:
                 break
             except OSError:
                 continue
-    if os_release is not None:
-        values = {}
-        for line in os_release.splitlines():
-            key, separator, value = line.partition('=')
-            if separator and key.strip() in ('ID', 'ID_LIKE'):
-                values[key.strip()] = value.strip().strip('"\'').lower()
+    if os_release is None:
+        return None
+    values = {}
+    for line in os_release.splitlines():
+        key, separator, value = line.partition('=')
+        if separator and key.strip() in ('ID', 'ID_LIKE', 'VERSION_ID'):
+            values[key.strip()] = value.strip().strip('"\'').lower()
+    return values
+
+
+def linux_family(os_release: str | None = None) -> str | None:
+    """'debian' (Debian, Ubuntu and their derivatives), 'fedora' (Fedora, RHEL and
+    their derivatives, Bazzite among them) or None, from /etc/os-release (ID, then
+    ID_LIKE). `os_release` is that file's text (read from the system when None).
+    Without the file, the package tool that is there decides."""
+    values = _os_release_values(os_release)
+    if values is not None:
         names = (values.get('ID', '') + ' ' + values.get('ID_LIKE', '')).split()
         if any(name in ('debian', 'ubuntu') for name in names):
             return 'debian'
@@ -568,9 +594,31 @@ def linux_family(os_release: str | None = None) -> str | None:
     return None
 
 
+def fedora_release(os_release: str | None = None) -> int | None:
+    """The number of a Fedora release (45 for Fedora 45; Bazzite and the other Fedora derivatives carry it as their VERSION_ID);
+    None on a RHEL-like system (its VERSION_ID is the RHEL one), on an unknown one or when the file says no number."""
+    values = _os_release_values(os_release) or {}
+    names = (values.get('ID', '') + ' ' + values.get('ID_LIKE', '')).split()
+    version = values.get('VERSION_ID', '').split('.')[0]
+    if 'fedora' in names and not {'rhel', 'centos'} & set(names) and version.isdigit():
+        return int(version)
+    return None
+
+
+def dnf_packages(os_release: str | None = None) -> tuple[str, ...]:
+    """DNF_PACKAGES with the OpenGL ES package of this release: libglvnd-devel on Fedora 45 and later (and when the release
+    cannot be read), mesa-libGLES-devel on the older Fedora releases and on the RHEL-like systems."""
+    values = _os_release_values(os_release) or {}
+    names = (values.get('ID', '') + ' ' + values.get('ID_LIKE', '')).split()
+    release = fedora_release(os_release)
+    if (release is not None and release < FEDORA_GLES_REPLACED_IN) or {'rhel', 'centos'} & set(names):
+        return tuple(LEGACY_GLES_PACKAGE if name == GLES_PACKAGE else name for name in DNF_PACKAGES)
+    return DNF_PACKAGES
+
+
 def linux_packages(family: str | None = None) -> tuple[str, ...]:
     """The build packages of a distribution family: the dnf names for 'fedora', else the apt names."""
-    return DNF_PACKAGES if (family or linux_family()) == 'fedora' else LINUX_PACKAGES
+    return dnf_packages() if (family or linux_family()) == 'fedora' else LINUX_PACKAGES
 
 
 def linux_install_hint() -> str:
@@ -582,11 +630,17 @@ def linux_install_hint() -> str:
     return '. Install the build packages: sudo ' + ' '.join(linux_install_command(linux_packages(family), family))
 
 
+def _provided_by_files(name: str) -> bool:
+    """Whether the files package `name` is there for (PACKAGE_FILES) are on the system, whatever the package is called."""
+    files = PACKAGE_FILES.get(name)
+    return bool(files) and all(any((Path(root) / file).is_file() for root in HEADER_DIRECTORIES) for file in files)
+
+
 def _linux_missing_packages() -> list[str]:
     family = linux_family()
     if family == 'fedora' and shutil.which('rpm'):
-        command = ['rpm', '-q', '--qf', '%{NAME}\n', *DNF_PACKAGES]
-        names = DNF_PACKAGES
+        names = dnf_packages()
+        command = ['rpm', '-q', '--qf', '%{NAME}\n', *names]
     elif family == 'debian' and shutil.which('dpkg-query'):
         command = ['dpkg-query', '-W', '-f', '${Package} ${db:Status-Status}\n', *LINUX_PACKAGES]
         names = LINUX_PACKAGES
@@ -602,7 +656,7 @@ def _linux_missing_packages() -> list[str]:
     else:
         installed = {line.split()[0] for line in result.stdout.splitlines()
                      if line.strip().endswith(' installed')}
-    return [name for name in names if name not in installed]
+    return [name for name in names if name not in installed and not _provided_by_files(name)]
 
 
 def missing_build_tools() -> dict:
@@ -781,29 +835,35 @@ def linux_immutable() -> bool:
     return Path('/run/ostree-booted').exists()
 
 
+def in_container() -> bool:
+    """A container (Distrobox, Toolbox, Docker, Podman): it usually has no pkexec and no polkit agent."""
+    return any(Path(path).exists() for path in ('/run/.containerenv', '/.dockerenv')) or bool(os.environ.get('container'))
+
+
 def install_linux_packages(packages, progress) -> None:
     """apt (or dnf) through pkexec (the desktop asks for the password); with apt the
-    progress comes from its status lines."""
+    progress comes from its status lines. Without pkexec (a container has none) the error names the command to run in a
+    terminal with sudo; after an install that reported success the check must agree, or the error names what is missing."""
     family = linux_family()
+    manual = 'sudo ' + ' '.join(linux_install_command(packages, family))
+    if family == 'fedora' and linux_immutable():
+        raise ToolInstallError('This system is image-based (rpm-ostree): its packages cannot be added here. '
+                               'Open a toolbox or distrobox container and run: ' + manual)
+    if not shutil.which('pkexec'):
+        raise ToolInstallError(('This is a container, which has no pkexec. ' if in_container() else 'pkexec is not installed. ')
+                               + 'Run this command in a terminal (inside the container, with sudo), then convert again: ' + manual)
     if family == 'fedora':
-        manual = 'sudo ' + ' '.join(linux_install_command(packages, family))
-        if linux_immutable():
-            raise ToolInstallError('This system is image-based (rpm-ostree): its packages cannot be added here. '
-                                   'Open a toolbox or distrobox container and run: ' + manual)
-        if not shutil.which('pkexec'):
-            raise ToolInstallError('pkexec is missing: run in a terminal: ' + manual)
         try:
             process = subprocess.run(['pkexec', *linux_install_command(packages, family)],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600)
         except (OSError, subprocess.SubprocessError) as error:
             raise ToolInstallError(str(error)) from error
         if process.returncode != 0:
-            raise ToolInstallError('The packages could not be installed (dnf stopped or the password was refused).')
+            raise ToolInstallError('The packages could not be installed (dnf stopped or the password was refused). '
+                                   'To do it yourself, run: ' + manual)
         progress('Install', 1000, 1000)
+        _require_installed(manual)
         return
-    if not shutil.which('pkexec'):
-        raise ToolInstallError('pkexec is missing: run in a terminal: sudo '
-                               + ' '.join(linux_install_command(packages)))
     command = ['pkexec', *linux_install_command(packages)[:1], '-o', 'APT::Status-Fd=1',
                *linux_install_command(packages)[1:]]
     try:
@@ -821,4 +881,35 @@ def install_linux_packages(packages, progress) -> None:
             label = 'Download' if parts[0] == 'dlstatus' else 'Install'
             progress(label, int(percent * 10), 1000)
     if process.wait() != 0:
-        raise ToolInstallError('The packages could not be installed (apt-get stopped or the password was refused).')
+        raise ToolInstallError('The packages could not be installed (apt-get stopped or the password was refused). '
+                               'To do it yourself, run: ' + manual)
+    _require_installed(manual)
+
+
+def _require_installed(manual: str) -> None:
+    """After an install that reported success the check must agree, or the user is told which package is still missing
+    (a name this release does not provide) instead of being asked the same question again."""
+    still = _linux_missing_packages()
+    if still:
+        raise ToolInstallError('The install finished, but these packages are still missing: ' + ' '.join(still)
+                               + '. This release may name them differently; try: ' + manual)
+
+
+def unready_dependencies() -> list[str]:
+    """What core.dependencies_ready() finds missing, file by file: the engine header, the Z80 translator, the static SDL2
+    library or its marker. Empty when all is there. Read right after the shared pieces were built, so that a check that
+    still fails says which file is missing instead of asking to prepare them again."""
+    from .core import ROOT, build_executable, sdl_install, sdl_install_current, sdl_library, suffix, SDL_INSTALL_MARKER
+    dep = ROOT / '.deps'
+    missing = []
+    header = dep / 'smsggrecomp/external/z80-recomp-core/include/sms_runtime.h'
+    if not header.exists():
+        missing.append(str(header))
+    translator = build_executable(dep / ('recompiler-build' + suffix()), 'SmsRecomp')
+    if not translator.exists():
+        missing.append(str(translator))
+    if not sdl_install_current():
+        prefix = sdl_install()
+        library = prefix / sdl_library()
+        missing.append(str(library if not library.exists() else prefix / SDL_INSTALL_MARKER))
+    return missing

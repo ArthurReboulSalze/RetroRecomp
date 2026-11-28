@@ -150,7 +150,9 @@ def _prepare_path() -> None:
 def cmake_arguments() -> list[str]:
     """Generator-independent configure arguments for the active toolchain."""
     if os.name != 'nt':
-        return ['-DCMAKE_BUILD_TYPE=Release']
+        # LIBDIR=lib: CMake's GNUInstallDirs default is lib64 on Fedora and its relatives, and the converter looks for
+        # what a CMake install leaves (the static SDL2 above all) in lib/ on every system. A deviation can never loop.
+        return ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib']
     if select().kind != LLVM:
         return ['-A', 'x64']
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
