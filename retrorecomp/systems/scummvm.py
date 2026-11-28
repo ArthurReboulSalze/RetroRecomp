@@ -18,15 +18,16 @@ class ScummvmProfile(SystemProfile):
     id = 'scummvm'
     netplay_seats = 1
     # Every notice of its executables (retrorecomp/notices.py): the runtime is its own program, not the player shell.
-    notice_files = ('licenses/scummvm.md', 'native/scummvm/LICENSE', 'licenses/freetype.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md')
+    notice_files = ('licenses/scummvm.md', 'native/scummvm/LICENSE', 'licenses/freetype.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md',
+                    'licenses/crt-lottes.md', 'licenses/audio-decoders.md')
     shell_notices = False
     name = 'Adventure (ScummVM)'
     extensions = ()
     export_folder = 'ScummVM'
     video_modes = ('scummvm',)
     status = 'supported'     # the owner's decision of 7 November 2026; what that means here is written in docs/SCUMMVM.md
-    scope_note = ('Emulated, 0 % native code, by design: ScummVM interprets the game. Games that need Ogg Vorbis, FLAC or '
-                  'MP3 decoders (CD audio rips, compressed speech) are not supported yet.')
+    scope_note = ('Emulated, 0 % native code, by design: ScummVM interprets the game. Ogg Vorbis, FLAC and MP3 are decoded '
+                  '(CD audio rips, compressed speech); MPEG-2 video, Theora and AAC are not, and a game that needs one says so in its window.')
     emulated = 'ScummVM interprets the game; no CPU is recompiled and none will be: the native share is 0 by design.'
     accepts_folders = True
     media_kinds = ('folder',)

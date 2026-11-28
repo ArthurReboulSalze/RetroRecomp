@@ -67,6 +67,10 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [SingleStepTests/m68000](https://github.com/SingleStepTests/m68000) | md | `64b2531` | `64b253116a3de04aaac4346c43680960dc9b67e5` | `tests/fixtures/md-prefetch/cases.json` (also `tests/fixtures/md-exceptions/cases.json`) |
 | [scummvm/scummvm](https://github.com/scummvm/scummvm) | scummvm | `7d2709d` (tag v2026.4.0) | `7d2709da5136866589f7602f5f5a7b17de03420e` | `scummvm_build.SCUMMVM_REV` |
 | [freetype/freetype](https://github.com/freetype/freetype) | scummvm | `42608f7` (tag VER-2-13-3) | `42608f77f20749dd6ddc9e0536788eaad70ea4b5` | `scummvm_build.FREETYPE_REV` |
+| [xiph/ogg](https://github.com/xiph/ogg) | scummvm | `e1774cd` (tag v1.3.5) | `e1774cd77f471443541596e09078e78fdc342e4f` | `scummvm_build.OGG_REV` |
+| [xiph/vorbis](https://github.com/xiph/vorbis) | scummvm | `0657aee` (tag v1.3.7) | `0657aee69dec8508a0011f47f3b69d7538e9d262` | `scummvm_build.VORBIS_REV` |
+| [xiph/flac](https://github.com/xiph/flac) | scummvm | `28e4f05` (tag 1.4.3) | `28e4f0528c76b296c561e922ba67d43751990599` | `scummvm_build.FLAC_REV` |
+| [mad/libmad](https://sourceforge.net/projects/mad/) (SourceForge) | scummvm | `0.15.1b` (release 0.15.1b) | `0.15.1b` | `scummvm_build.LIBMAD_VERSION` (also the tarball's SHA-256 in `scummvm_build.LIBMAD_SHA256`) |
 
 The three submodule pins are not in our code: they are recorded by the pinned tree of their parent. The tool reads
 them with `git ls-tree` on the pinned checkout under `.deps` when it is there, and asks GitHub for the parent's
@@ -121,6 +125,10 @@ Licence summaries are those of [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.m
 | [SingleStepTests/spc700](https://github.com/SingleStepTests/spc700) | Independent SPC700 vectors, development tests only | MIT | Fetched on demand into `.deps` (16 MB corpus, 128 cases per family kept, checked against a pinned digest); not shipped | Added 2 November 2026 (release 1.6.7). Keep. |
 | [scummvm/scummvm](https://github.com/scummvm/scummvm) | Runtime of the adventure exes, a separate GPL program | GPL-3.0-or-later (third-party parts keep the notices of its `LICENSES/` folder) | The release tree at the pin with the patch series of `native/scummvm`, fetched into `.deps` at build time and built per engine family; never copied into the repository | Added 6 November 2026 (ScummVM step 2). Keep. |
 | [freetype/freetype](https://github.com/freetype/freetype) | Font renderer of the ScummVM runtime | FreeType License (FTL) | The library, static, without zlib, png, bzip2, HarfBuzz or Brotli | Added 6 November 2026 (ScummVM step 2). Keep. |
+| [xiph/ogg](https://github.com/xiph/ogg) | Ogg container library under the Ogg Vorbis decoder of the ScummVM runtime | BSD-3-Clause ([audio-decoders.md](../licenses/audio-decoders.md)) | The library, static, linked into the runtime | Added 27 November 2026 (ScummVM audio decoders, Arthur's yes). Keep. |
+| [xiph/vorbis](https://github.com/xiph/vorbis) | Ogg Vorbis decoder of the ScummVM runtime (CD tracks ripped to files, compressed speech) | BSD-3-Clause ([audio-decoders.md](../licenses/audio-decoders.md)) | libvorbis and libvorbisfile, static | Added 27 November 2026. Keep. |
+| [xiph/flac](https://github.com/xiph/flac) | FLAC decoder of the ScummVM runtime | BSD-3-Clause for the library ([audio-decoders.md](../licenses/audio-decoders.md)) | libFLAC only, static: no programs, no C++ library, no Ogg container | Added 27 November 2026. Keep. |
+| [mad/libmad](https://sourceforge.net/projects/mad/) | MP3 decoder of the ScummVM runtime (the project is not on GitHub: `tools/check_upstreams.py` leaves it to a hand check) | GPL-2.0-or-later ([audio-decoders.md](../licenses/audio-decoders.md)); fine in the GPL-3.0-or-later runtime, never in MIT code | The release tarball `libmad-0.15.1b.tar.gz` (502,379 bytes, SHA-256 `bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690`), fetched into `.deps`, checked by size and SHA-256 and compiled by `scummvm_build` (autotools are not run); the last release is from 2004 | Added 27 November 2026. Keep. |
 
 Licences of the four engines that PolyForm Noncommercial covers (nesrecomp, segagenesisrecomp, m68k-recomp-core,
 snesrecomp) were compared with upstream on the review day: same terms, same files. Two third parties appear upstream

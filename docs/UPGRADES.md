@@ -126,6 +126,36 @@ line stays greyed).
   former file's other settings were no longer read).
 - Start-up only: no frame cost, physical latency not affected and not measured.
 
+## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
+
+**Audio decoders.** Ogg Vorbis, FLAC and MP3 are decoded now (libogg 1.3.5, libvorbis 1.3.7, libFLAC 1.4.3 from their pinned tags, libmad 0.15.1b from its pinned
+tarball: `scummvm_build._build_codecs`, notices in `licenses/audio-decoders.md`, pins in `docs/UPSTREAMS.md`). Before, a game with CD tracks ripped to `.ogg` or
+compressed speech (`MONSTER.SOG`) had no sound; checked with a control runtime without the decoders: Sam & Max 0 seconds of 41 with sound against 21, Monkey Island
+(CD) 0 against 35 (`docs/SCUMMVM.md`, "The audio decoders"). The detection runtime has none (it plays nothing).
+
+**What changes.** The ScummVM runtime of the adventure executables gets its fourth patch (`native/scummvm/patches/0004-retrorecomp-crt-looks.patch`):
+the host kit's CRT flat and CRT curved looks (off unless the player chooses one with Ctrl+F3 or has the style stored), a **CRT style** row (soft, sharp,
+arcade) on the Retro-Recomp page, the game's real rows as beams in the 4:3 rectangle, Direct3D 11 asked first on Windows, a pause while the window is
+not in use, and a pad plugged in later (or left alone by an unplugged one) taken at once. No LCD look is offered. `docs/SCUMMVM.md`, "The CRT looks,
+pause and pads", has the rules and the checks.
+
+**Direct3D 11 for every adventure exe.** On Windows each adventure exe now asks SDL for Direct3D 11 first, looks off included, as the other machines' exes do (the CRT looks'
+graphics-card pass draws on it). A `SDL_RENDER_DRIVER` set by the player wins and SDL falls back to its other renderers; before, SDL's default order was used (Direct3D 9 on
+the PC that made the checks). Same pictures and menus; an old graphics driver may behave differently.
+
+**The pause.** The game stops while its window has no focus (main thread only; mouse, wheel and pad axes are dropped meanwhile; focus back, a close and a quit end the
+wait). The engine is not paused, but its play time is put back as it was (SCI's `GetTime` and the saves do not see the absence); an engine that counts time by the clock, Kyra's
+timers, still does (`docs/SCUMMVM.md`).
+
+**What moves.** `compilation_inputs.role_stamps` of the 26 machines, this branch merged with main `0fe376d8` against main alone: **only the Adventure (ScummVM) stamps**, and
+no other machine's game, host or build stamp differs: game `62cde252a328` to `c098b04676be` (patch 0004, the profile, the build script), host `78d5e3abcc08` to `a0e027d44c65` (the two
+new notices, CRTS and the audio decoders: a notice is a host input of the machine that embeds it) and build `4f15d57bb31e` to `da1e496eceb2` (`scummvm_build.py`). The kit's four CRT
+files (`scanlines.h`, `scanline_sdl.h`, `rrhk_crts.inc`, `rrhk_crt_shader.inc`) are inputs of every machine already and are unchanged. (Against `assets/release-stamps.json` of 1.10.0 every
+host stamp already differs on main; the numbers above are to be recomputed when this and other ScummVM work are merged together.)
+
+**Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
+old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

@@ -82,8 +82,8 @@ saves). Nothing is written anywhere else.
   ScummVM. A message "Help: Ctrl+F1 · Menu: Ctrl+F2" (menu language, Retro-Recomp's dark and gold colours) is shown over the game for
   three seconds as soon as the game is running. Alt+Enter switches to full screen, Ctrl+U mutes, Ctrl+Z or Alt+F4 quits on Windows (Ctrl+Q on Linux). **Ctrl+F4** switches
   full screen with integer (pixel-perfect) scaling on and off, and **Ctrl+F3** cycles the picture effect in the order of the host
-  kit's F3: sharp pixels, HQ2x, Scale2x and scanlines. The first three are ScummVM's own software scalers (no OpenGL); the scanlines are the host kit's mask
-  (`native/scanlines.h`: a darker band in the last third of every source row), drawn over the scaled picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
+  kit's F3: sharp pixels, HQ2x, Scale2x, scanlines, CRT flat and CRT curved. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
+  the two CRT looks are the host kit's (see "The CRT looks" below), drawn from the finished picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
   do not exist here (the Ctrl+ keys above stand in for them): F1 to F12, Esc and Tab belong to the games, and typing reaches text parsers.
 * **Languages**: the five game-menu languages (English, French, Italian, Spanish, German). The interface language of
   `datas/Retro-Recomp.ini` sets ScummVM's menu language at every start; another value gives English. The game's own language
@@ -102,7 +102,81 @@ saves). Nothing is written anywhere else.
   draw inside the game window (saving, loading, the game's own prompts) stay.
 * **Music**: without an MT-32 ROM, the default AdLib or General MIDI music, with no error.
 * **Pad**: the left stick moves the pointer, A clicks, B right-clicks, Start opens the menu (ScummVM's defaults, editable in its
-  options).
+  options). A pad plugged in after the start is taken as soon as it appears, one unplugged and plugged in again works again, and a
+  second pad takes over when the first one goes (patch 0004; checked with SDL's virtual controllers, see "Pause and pads").
+* **Pause**: when the window loses the focus or is minimized the game stops and goes on when the window is back. The wait is in the poll
+  of the events and in the delays of the **main thread only** (the thread of the first poll; another thread that delays, an engine's
+  worker, carries on, and the timer thread never waits), so every engine that polls or delays stops. The sounds already playing are paused
+  (not if the engine's own menu had paused them). The engine itself is **not** paused (pausing it at start crashed Lure, which is not understood yet): `getMillis` and the timer thread go on.
+  The play time the engine reports is put back as it was when the wait began (`getTotalPlayTime` / `setTotalPlayTime`), so what reads it does
+  not see the absence: SCI's `GetTime` and the saves' play time (checked on Leisure Suit Larry 7: after about 10 seconds away the play
+  time had advanced only by the seconds played, 8616 to 13090 ms instead of about 26,000). SCUMM advances per loop and has no jump. **Known
+  limit:** an engine that counts time by the clock itself, Kyra's timers for one, still sees the whole absence on its return; that needs a
+  local engine pause, which first needs the Lure crash understood. The other engines were not examined one by one.
+  While waiting, one pass over the whole event queue (`SDL_FilterEvents`) notes a focus gained, a window close and a quit and drops mouse,
+  wheel, pad buttons and axes and the pointer's ENTER and LEAVE (SDL posts a pair at every visit and never merges them), so nothing the
+  player does over the window can hide the events that end the wait (checked: 600 motion events, then 100 ENTER/LEAVE pairs twice while
+  away, then focus back; a window close while away ended the run, a quit too).
+* **Direct3D 11**: every adventure exe on Windows now asks SDL for Direct3D 11 first, looks off included (as the other machines' exes do);
+  a `SDL_RENDER_DRIVER` set by the player wins, and SDL goes on to its other renderers if Direct3D 11 can not be made. Before, SDL's own
+  order chose (Direct3D 9 on the PC that made the checks).
+
+## The CRT looks, pause and pads (patch 0004)
+
+`0004-retrorecomp-crt-looks.patch` gives the adventure exes the host kit's CRT looks. The look is **off by default**; Ctrl+F3 reaches
+**CRT flat** and **CRT curved**, and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
+`native/scanlines.h`, kept as `rr_crt` and `rr_crt_style` in the `[Adventure]` section of `datas/Retro-Recomp.ini`). There are no LCD
+looks: no adventure game was made for a handheld LCD.
+
+* **One source.** The look code is the kit's own: `native/scanlines.h`, `native/scanline_sdl.h`, `native/hostkit/shell/rrhk_crts.inc` and
+  `rrhk_crt_shader.inc` are put beside the patched ScummVM at build time (`scummvm_build.copy_kit`, into
+  `backends/graphics/surfacesdl/rr-crt/kit/`, never into the repository) and a small C file of the patch (`rr-crt.c`) includes them. The
+  patch carries no copy of the look code. CRTS (Timothy Lottes, Unlicense) is in the exes' notices.
+* **Stages.** As in the kit: on Windows the graphics card draws the look by Direct3D 11 (the exes ask for Direct3D 11 first, as the
+  other machines' exes do; a `SDL_RENDER_DRIVER` of the player wins), on Linux by OpenGL; when that pass is not available or fails
+  (a CPU rasterizer, a refused shader, another renderer) the stage-1 look is drawn with SDL's renderer only, and when SDL's software
+  renderer is in use the look is flat. Nothing else changes: the menus and the options never get the look (it is drawn only while the
+  game's own picture is shown), the cursor is part of the picture and gets it, and a look on keeps ScummVM's "normal" software
+  scaler (HQ2x and Scale2x are not combined with a look).
+* **Beams are the game's real rows.** ScummVM stretches a 320x200 game to 240 rows by the CPU when the aspect ratio is kept. The look takes the
+  200 rows back from that picture and shows them in the 4:3 rectangle, so 320x200 games have 200 beams and a 640x480 game 480 lines
+  (above the kit's 300-line limit, the look has no dark gaps there, as on the other machines).
+* **Pause and pads.** The focus pause is in the SDL events and in the polls of the main thread (no timer thread). Pads were already
+  opened when plugged in at the index in `joystick_num`; now a pad is also taken when none is in use, and when the pad in use is
+  unplugged another one that is still plugged in is opened. Checked with SDL's virtual controllers (`SDL_JoystickAttachVirtual`).
+* **Checks that open no window.** `RR_TEST_SCRIPT` has the steps `rshot` (a readback of the renderer's frame, `render-NNN.bmp`: the
+  CPU screenshots of `shot` and Alt+S do not show a look, which lives in the renderer), `effect`, `crtstyle N`, `report`, `focus 0|1`,
+  `padplug`, `padunplug`, `padaxis`; `RR_TEST_HIDDEN_WINDOW` creates the window hidden (Direct3D 11 runs on it, nothing is shown);
+  `RR_TEST_CRT_PASS=0` skips the graphics card's pass and `=fail` makes it fail once, as a refused shader.
+
+## The audio decoders
+
+The runtime of every engine family (not the detection runtime, which plays nothing) decodes **Ogg Vorbis, FLAC and MP3**: CD tracks that
+a collection keeps as `.ogg` or `.flac` files, speech and music that a game stores compressed (Sam & Max's `MONSTER.SOG`), MP3 rips.
+`scummvm_build` builds the libraries once, static, into `.deps/scummvm-build/codecs-install`: libogg 1.3.5, libvorbis 1.3.7 and libFLAC 1.4.3
+(CMake, the library only: no flac programs, no Ogg container in libFLAC) from their pinned tags, libmad 0.15.1b from its pinned tarball
+(size and SHA-256 checked, compiled file by file with its own configuration; its autotools are not run). They are BSD-3-Clause, except
+libmad (GPL-2.0-or-later: fine inside the GPL-3 runtime, never in MIT code); the notices travel with every executable
+([licenses/audio-decoders.md](../licenses/audio-decoders.md)) and the source archive holds their sources. The ScummVM pack button builds them
+with the rest. Their include and library folders are given to ScummVM's generated CMake as flags (no pkg-config), and the libraries are
+named once more at the end of the link line in the order a static link needs.
+
+**libmad's known reports.** libmad 0.15.1b, the last release, has three reports of 2017 that Debian lists as resolved by its own patches
+(DLA-1380-1, DSA-4192-1; the tracker names the functions and not the bug kinds): CVE-2017-8374 (`mad_bit_skip`, `bit.c`), CVE-2017-8373 and
+CVE-2017-8372 (`mad_layer_III`, `layer3.c`), found with crafted MP3 files (memory over-reads and writes, assertion failures). Here libmad
+decodes the player's own game files, never a file from elsewhere, so the exposure is low, but the library is not clean. A fix would be
+Debian's patch set for those three functions (a few bound checks, tens of lines in `bit.c`, `layer3.c` and perhaps `layer12.c`) applied by
+`scummvm_build` after the checked tarball; or Debian's newer package (0.16.5-2 in its testing and unstable suites), which is another upstream
+line with other pins. **Neither is done and nothing was downloaded**: fetching a patch or a new tarball needs Arthur's word. Otherwise we
+could write our own bound checks for those functions; that is original work to test against crafted files.
+
+Not decoded: MPEG-2 video (Broken Sword's cutscenes), Theora, AAC, Musepack, A52, speech synthesis: a game that needs them says so
+inside its window, as before. Checks that need no window and make no sound: `SDL_AUDIODRIVER=dummy` and `RR_TEST_AUDIO_DUMP=<file>` (patch 0004 writes what the mixer
+produced, raw 16-bit stereo, the rate said in the log). Measured on 27 November 2026 with a control runtime built exactly as the SCUMM family
+but without the decoders (what 1.10.0 had), 41 seconds of the start of each game: **Sam & Max Hit the Road** (`MONSTER.SOG`, speech and
+music in Ogg Vorbis): 21 seconds with sound, loudest second RMS 4833 of 32767, against 0 seconds; **The Secret of Monkey Island** (CD edition,
+its CD tracks as `track*.ogg`): 35 seconds with sound, RMS 5363, against 0. FLAC and MP3 have no game in the panel: their decoders are linked
+(the log's feature line says `Vorbis FLAC MP3`) and nothing more is claimed of them.
 
 ## Licences
 
@@ -145,9 +219,9 @@ recognise is refused or does not start). The known limits below stay in force.
 * Linux is witnessed on one small game only (see the evidence below): no big game and no other engine family has been built or run there.
   The runtime is built with the system's GCC; it links the C and C++ runtime libraries dynamically, so an exe needs the libstdc++ of the
   distribution that runs it.
-* No Ogg Vorbis, FLAC or MP3 decoder yet: games that need CD audio rips or compressed speech are not supported yet.
+* Ogg Vorbis, FLAC and MP3 are decoded (libogg, libvorbis, libFLAC and libmad, built static by `scummvm_build` at the pins of `docs/UPSTREAMS.md`; see "The audio decoders"). No MPEG-2 video (libmpeg2), no Theora, no AAC, no speech synthesis: a game that needs one of these shows ScummVM's own message inside its window (Broken Sword's cutscenes are MPEG-2).
 * A folder ScummVM does not recognise (a renamed file, a missing file) is refused with the reason.
-* No splash, no CRT shaders (they need an OpenGL build).
+* No splash. No LCD looks (adventure games have no handheld LCD).
 
 ## Evidence so far
 

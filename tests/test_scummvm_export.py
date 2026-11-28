@@ -602,18 +602,36 @@ class WhatThePlayerReads(unittest.TestCase):
 class Pack(unittest.TestCase):
     def test_a_pack_already_there_builds_nothing(self):
         from unittest import mock
+        # hermetic: the checks of what is built and the builds are fakes, nothing is read from .deps, downloaded or compiled
         with mock.patch.object(scummvm_build, 'runtime_current', return_value=True), \
+                mock.patch.object(scummvm_build, 'codecs_current', return_value=True), \
+                mock.patch.object(scummvm_build, 'build_codecs') as codecs, \
                 mock.patch.object(scummvm_build, 'build_runtime') as build:
             self.assertFalse(scummvm_build.prepare_pack(lambda text: None))
         build.assert_not_called()
+        codecs.assert_not_called()
 
     def test_a_pack_absent_is_the_detection_runtime_built(self):
         from unittest import mock
         emit = lambda text: None
         with mock.patch.object(scummvm_build, 'runtime_current', return_value=False), \
+                mock.patch.object(scummvm_build, 'codecs_current', return_value=False), \
+                mock.patch.object(scummvm_build, 'build_codecs') as codecs, \
                 mock.patch.object(scummvm_build, 'build_runtime') as build:
             self.assertTrue(scummvm_build.prepare_pack(emit))
         build.assert_called_once_with(scummvm_build.DETECT_FAMILY, emit)
+        codecs.assert_called_once_with(emit)
+
+    def test_a_missing_decoder_alone_makes_the_pack_build_the_decoders_only(self):
+        from unittest import mock
+        emit = lambda text: None
+        with mock.patch.object(scummvm_build, 'runtime_current', return_value=True), \
+                mock.patch.object(scummvm_build, 'codecs_current', return_value=False), \
+                mock.patch.object(scummvm_build, 'build_codecs') as codecs, \
+                mock.patch.object(scummvm_build, 'build_runtime') as build:
+            self.assertTrue(scummvm_build.prepare_pack(emit))
+        codecs.assert_called_once_with(emit)
+        build.assert_not_called()
 
     def test_its_steps_and_results_are_interface_strings(self):
         from unittest import mock
@@ -624,7 +642,8 @@ class Pack(unittest.TestCase):
         def prepare(emit):
             for text in ('Téléchargement de scummvm v2026.4.0…', 'Téléchargement de SDL…', 'Application du correctif Retro-Recomp à ScummVM…',
                          'Compilation de FreeType…', 'Mise à jour de SDL vers la version épinglée…',
-                         'Compilation de SDL2 statique (première utilisation)…', 'Préparation de ScummVM (detect)…'):
+                         'Compilation de SDL2 statique (première utilisation)…', 'Préparation de ScummVM (detect)…',
+                         'Téléchargement de libmad-0.15.1b…', 'Compilation des décodeurs audio…'):
                 emit(text)
             return True
 
@@ -633,11 +652,23 @@ class Pack(unittest.TestCase):
         self.assertEqual(result, 'scummvm_pack_done')
         self.assertEqual(steps, [('tools_step_download', {'name': 'scummvm'}), ('tools_step_download', {'name': 'SDL'}),
                                  ('scummvm_pack_compile', {}), ('scummvm_pack_compile', {}), ('deps_step_sdl_update', {}),
-                                 ('deps_step_sdl', {}), ('scummvm_pack_compile', {})])
+                                 ('deps_step_sdl', {}), ('scummvm_pack_compile', {}), ('tools_step_download', {'name': 'libmad-0.15.1b'}),
+                                 ('scummvm_pack_compile', {})])
         for key, _values in steps:
             self.assertIn(key, STRINGS)
         with mock.patch.object(scummvm_build, 'prepare_pack', return_value=False):
             self.assertEqual(SCUMMVM.run_option_action('scummvm_pack', lambda key, **values: None), 'scummvm_pack_ready')
+
+    def test_the_build_steps_of_the_decoders_have_an_english_line(self):
+        from retrorecomp.i18n import log_text
+        self.assertEqual(log_text('Compilation des décodeurs audio…', 'en'), 'Compiling the audio decoders…')
+        self.assertEqual(log_text('Téléchargement de libmad-0.15.1b…', 'en'), 'Downloading libmad-0.15.1b…')
+        self.assertEqual(log_text('Compilation des décodeurs audio…', 'fr'), 'Compilation des décodeurs audio…')
+
+    def test_the_scope_note_says_what_is_decoded(self):
+        from retrorecomp.systems.scummvm import SCUMMVM
+        self.assertNotIn('not supported yet', SCUMMVM.scope_note)
+        self.assertIn('Ogg Vorbis, FLAC and MP3 are decoded', SCUMMVM.scope_note)
 
     def test_the_shared_pieces_with_no_network_are_a_sentence(self):
         from retrorecomp.gui_updates import shared_pieces_unreachable
@@ -1059,7 +1090,7 @@ class OptionsPage(unittest.TestCase):
     def test_the_series_has_both_patches_in_order(self):
         names = sorted(path.name for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'))
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
-                                 '0003-retrorecomp-theme-colours.patch'])
+                                 '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
@@ -1289,6 +1320,146 @@ class Families(unittest.TestCase):
         self.assertEqual(identity['scummvm_commit'], scummvm_build.SCUMMVM_REV)
         self.assertEqual(identity['gui_languages'], ['en', 'fr', 'de', 'es', 'it'])
         self.assertRegex(identity['patch_sha256'], r'^[0-9a-f]{64}$')
+
+
+class CrtLooks(unittest.TestCase):
+    """Patch 0004: the host kit's CRT looks, the focus pause and the pads in the SDL graphics and events (checked with the real
+    runtime, offscreen: .build/crt in the branch that made it; here, the text of the patch and the build script's own rules)."""
+
+    def setUp(self):
+        self.patch = (scummvm_build.PATCH_DIRECTORY / '0004-retrorecomp-crt-looks.patch').read_text(encoding='utf-8')
+
+    def test_every_file_the_series_adds_is_in_a_folder_cleaned_before_it_is_applied_again(self):
+        # prepare_sources cleans PATCH_ADDED_FOLDERS: a file a patch creates anywhere else would make a second application fail
+        import re
+        for patch in sorted(scummvm_build.PATCH_DIRECTORY.glob('*.patch')):
+            text = patch.read_text(encoding='utf-8')
+            for added in re.findall(r'^new file mode [0-9]+\n.*\n--- /dev/null\n\+\+\+ b/(\S+)', text, re.M):
+                self.assertTrue(any(added.startswith(folder + '/') for folder in scummvm_build.PATCH_ADDED_FOLDERS), (patch.name, added))
+
+    def test_the_patch_does_not_carry_the_kits_code(self):
+        # one source: the build script puts native/ files beside rr-crt.c, so none of their text is in the patch
+        for marker in ('rr_crt_beam_alpha', 'rrhk_crts_hlsl', 'rr_look_draw(renderer, &look', 'static const RrCrtStyle', 'D3DCompile'):
+            self.assertNotIn(marker, self.patch)
+        self.assertIn('#include "kit/rrhk_crt_shader.inc"', self.patch)
+        self.assertIn('#include "kit/scanline_sdl.h"', self.patch)
+
+    def test_the_kit_is_copied_beside_the_patched_tree_and_is_part_of_the_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            scummvm_build.copy_kit(tree)
+            for name in scummvm_build.KIT_FILES:
+                self.assertEqual((tree / scummvm_build.KIT_FOLDER / Path(name).name).read_bytes(), (scummvm_build.ASSETS / name).read_bytes())
+            (tree / scummvm_build.KIT_FOLDER / 'scanlines.h').write_bytes(b'stale')
+            scummvm_build.copy_kit(tree)            # a changed file is written again
+            self.assertNotEqual((tree / scummvm_build.KIT_FOLDER / 'scanlines.h').read_bytes(), b'stale')
+        identity = scummvm_build.runtime_identity('scumm')
+        self.assertEqual(identity['kit_sha256'], scummvm_build.kit_digest())
+
+    def test_the_look_is_off_by_default_and_never_over_the_menus(self):
+        self.assertIn('if (_overlayVisible || !rrDrawCrt(screen, viewport))', self.patch)
+        self.assertIn('g_crtKind = 0;', self.patch)
+        self.assertIn('ConfMan.hasKey("rr_crt")', self.patch)
+
+    def test_the_new_keys_are_shared_through_the_ini(self):
+        self.assertIn('"rr_crt", "rr_crt_style"};', self.patch)
+
+    def test_the_game_stops_while_its_window_is_not_in_use_and_never_from_a_timer_thread(self):
+        self.assertIn('packedWindowFocus(false)', self.patch)
+        self.assertIn('SDL_ThreadID() == g_mainThread', self.patch)           # the wait is on the main thread only
+        self.assertIn('while (!focusIsBack())', self.patch)
+        # one pass over the whole queue notes the events that end the wait and drops motion, buttons and the pointer's ENTER and LEAVE:
+        # no peek of a fixed size, which a pile of them could push the events out of
+        self.assertIn('SDL_FilterEvents(focusFilter, &back)', self.patch)
+        self.assertIn('SDL_WINDOWEVENT_ENTER || event->window.event == SDL_WINDOWEVENT_LEAVE ? 0 : 1', self.patch)
+        self.assertIn('case SDL_MOUSEMOTION:', self.patch)
+        self.assertNotIn('SDL_PeepEvents(events', self.patch)
+        # the absence is not time played (SCI's GetTime and the saves read the engine's play time)
+        self.assertIn('const uint32 played = g_engine->getTotalPlayTime();', self.patch)
+        self.assertIn('g_engine->setTotalPlayTime(played);', self.patch)
+        self.assertNotIn('installTimerProc(focus', self.patch)
+
+    def test_the_strings_are_the_kits_own_translations(self):
+        import json
+        from retrorecomp.paths import ASSETS
+        names = {'fr': 'fr', 'de': 'de', 'es': 'es', 'it': 'it'}
+        wanted = {'CRT flat': 'CRT flat', 'CRT curved': 'CRT curved', 'Soft': 'Soft', 'Sharp': 'Sharp'}
+        for language in names:
+            catalogue = json.loads((ASSETS / 'assets' / 'locales' / f'{language}.json').read_text(encoding='utf-8'))
+            flat = catalogue['runtime'].get('CRT flat')
+            self.assertTrue(flat, language)
+            for key in wanted:
+                text = catalogue['runtime'].get(key)
+                self.assertTrue(text, (language, key))
+                # the patch writes non-ASCII letters as UTF-8 escapes; compare the ASCII-only skeleton of each word
+                if text.isascii():
+                    self.assertIn('"' + text + '"', self.patch, (language, key))
+
+
+class AudioDecoders(unittest.TestCase):
+    """The Ogg Vorbis, FLAC and MP3 decoders of the runtime: pins, what each family gets, the libmad download's checks (no network)."""
+
+    def test_the_families_have_the_decoders_and_the_detection_runtime_does_not(self):
+        self.assertTrue(scummvm_build.decoders_for('scumm'))
+        self.assertFalse(scummvm_build.decoders_for(scummvm_build.DETECT_FAMILY))
+        for name in ('ogg', 'vorbis', 'flac', 'mad'):
+            self.assertNotIn(name, scummvm_build.DISABLED_LIBRARIES)
+            self.assertIn(name, scummvm_build.DECODER_LIBRARIES)
+        self.assertEqual(scummvm_build.runtime_identity(scummvm_build.DETECT_FAMILY)['decoders'], {})
+        self.assertEqual(scummvm_build.runtime_identity('scumm')['decoders'], scummvm_build.codec_identity())
+
+    def test_every_pin_is_a_full_revision_or_a_digest(self):
+        for revision in (scummvm_build.OGG_REV, scummvm_build.VORBIS_REV, scummvm_build.FLAC_REV):
+            self.assertRegex(revision, r'^[0-9a-f]{40}$')
+        self.assertRegex(scummvm_build.LIBMAD_SHA256, r'^[0-9a-f]{64}$')
+        self.assertEqual(scummvm_build.LIBMAD_FOLDER, 'libmad-' + scummvm_build.LIBMAD_VERSION)
+
+    def test_a_libmad_file_that_is_not_the_pinned_one_is_refused(self):
+        import io
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            deps = Path(tmp)
+            response = io.BytesIO(b'not the archive')
+            response.__enter__ = lambda self: self
+            response.__exit__ = lambda self, *args: False
+            with mock.patch.object(scummvm_build, 'deps_directory', return_value=deps), \
+                 mock.patch('urllib.request.urlopen', return_value=response):
+                with self.assertRaises(scummvm_build.ScummvmBuildError) as caught:
+                    scummvm_build._fetch_libmad(deps / 'log.txt', lambda text: None)
+            self.assertIn('not the pinned one', str(caught.exception))
+            self.assertFalse((deps / (scummvm_build.LIBMAD_FOLDER + '.tar.gz.partial')).exists())
+
+    def test_a_network_failure_is_the_download_sentence(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            deps = Path(tmp)
+            with mock.patch.object(scummvm_build, 'deps_directory', return_value=deps), \
+                 mock.patch('urllib.request.urlopen', side_effect=OSError('offline')):
+                with self.assertRaises(scummvm_build.ScummvmDownloadFailed):
+                    scummvm_build._fetch_libmad(deps / 'log.txt', lambda text: None)
+
+    def test_libmads_header_is_rewritten_for_the_compiler_and_the_cpu(self):
+        shipped = ('# ifdef __cplusplus\nextern "C" {\n# endif\n\n# define FPM_INTEL\n\n\n\n# define SIZEOF_INT 4\n# define SIZEOF_LONG 4\n'
+                   '# define SIZEOF_LONG_LONG 8\n\n')
+        rewritten = scummvm_build._rewrite_mad_header(shipped)
+        self.assertNotIn('FPM_INTEL', rewritten)
+        self.assertIn('FPM_64BIT', rewritten)
+        self.assertIn('# define SIZEOF_LONG __SIZEOF_LONG__', rewritten)
+        with self.assertRaises(scummvm_build.ScummvmBuildError):
+            scummvm_build._rewrite_mad_header('# define SOMETHING_ELSE\n')
+
+    def test_the_decoders_are_in_the_notices_the_upstreams_and_the_source_archive(self):
+        from retrorecomp import upstreams
+        from retrorecomp.systems import get_profile
+        self.assertIn('licenses/audio-decoders.md', get_profile('scummvm').notice_files)
+        keys = {item.key for item in upstreams.MACHINE_UPSTREAMS['scummvm']}
+        self.assertTrue({'libogg', 'libvorbis', 'flac', 'libmad'} <= keys)
+        archive = (Path(__file__).resolve().parents[1] / 'tools' / 'build_scummvm_source_archive.py').read_text(encoding='utf-8')
+        for name in ('OGG_REV', 'VORBIS_REV', 'FLAC_REV', 'LIBMAD_SHA256', 'KIT_FILES', '_pack_theme'):
+            self.assertIn(name, archive)
+        text = (Path(__file__).resolve().parents[1] / 'licenses' / 'audio-decoders.md').read_text(encoding='utf-8')
+        for revision in (scummvm_build.OGG_REV, scummvm_build.VORBIS_REV, scummvm_build.FLAC_REV, scummvm_build.LIBMAD_SHA256):
+            self.assertIn(revision, text)
 
 
 if __name__ == '__main__':
