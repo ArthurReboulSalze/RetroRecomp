@@ -6,7 +6,7 @@ import os
 from .paths import ASSETS
 
 _loaded = False
-# The log's and the logo's fixed-width face: Go Mono (BSD-3-Clause) cut down, licences/GoMono.md. A minimal Linux has no monospace font at all.
+# The log's and the logo's fixed-width face: Share Tech Mono (SIL OFL 1.1) cut down, licenses/ShareTechMono.md. A minimal Linux has no monospace font at all.
 MONO_FILE = 'RetroRecomp-Mono.ttf'
 MONO_FAMILY = 'RetroRecomp Mono'
 
