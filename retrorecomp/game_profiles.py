@@ -36,8 +36,8 @@ HEADER_SECTION = 'Retro-Recomp.Profile'
 MAX_NAME = 200
 # A converter built at this version or before made the export with a host that ignores the variable.
 LAST_WITHOUT_PROFILES = (1, 10, 0)
-# Consoles whose runtime does not read the variable (ScummVM has its own options page, a later step of D36).
-NOT_OFFERED = frozenset(('scummvm',))
+# Consoles whose runtime does not read the variable (none: ScummVM reads it since patch 0005).
+NOT_OFFERED: frozenset = frozenset()
 # A machine's former preferences file, beside the executable, read while datas holds no Retro-Recomp.ini
 # (RrhkMachine.legacy_ini; `tests/test_game_profiles.py` compares this table with the adapters).
 LEGACY_INI = {'sms': 'SMSRecomp.ini', 'gg': 'SMSRecomp.ini'}

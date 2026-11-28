@@ -38,7 +38,7 @@ when the exe is in `Export/`), and kept. The window says so as soon as that buil
 log. The paths of the build come from `retrorecomp/paths.py`, never from a module's own file: a packaged exe runs its modules
 from a temporary folder removed when it closes (`PackagedExe` in `tests/test_scummvm_export.py`).
 
-**Archives.** A game folder may be given in a `.zip` (the only archive the converter opens): the game at its root or in a
+**Archives.** A game folder may be given in a `.zip` (the only archive the converter opens; for CD images see below): the game at its root or in a
 sub-folder. ScummVM reads folders, so the ZIP is unpacked into a temporary folder under `.build` to ask what it holds, then
 again into the game's build folder to pack it, and both are removed; nothing is written beside the ZIP. The identity is
 that of the game folder, so the ZIP and the folder give the same export and the same saves. A ZIP is never unpacked when its
@@ -46,8 +46,20 @@ directory shows it cannot be a game (cartridge files, only ROMs, fewer than two 
 names, encryption, more than 8 GB, half its files or more sized in powers of two as chip dumps are), and every machine that
 reads a ZIP itself (romsets, disks) is asked first. ScummVM's interactive-fiction engine (Glk) names a story by its extension
 alone, so it is never taken from a ZIP. Several games in one
-ZIP, or a compression Python cannot read (Deflate64), is an error on the row that says to unpack it. 7z and RAR archives and
-CD images of PC games are not opened.
+ZIP, or a compression Python cannot read (Deflate64), is an error on the row that says to unpack it. 7z and RAR archives are
+not opened, nor a CD image inside a ZIP.
+
+**CD images.** A game's CD may be given as an ISO or as BIN files with their CUE sheet (`retrorecomp/scummvm_disc.py`), and is
+taken the way a ZIP is: its files are copied out under `.build` to ask what it holds, then into the game's build folder.
+The sectors are read by the disc reader of the PlayStation and PC Engine CD (`psx_disc`), with the long (Joliet) names of
+Windows-era discs. Each audio track becomes a WAV file in the game folder, uncompressed (up to some 700 MB more in the
+executable), named the way ScummVM looks for it: its own CD code plays the disc's track N+1 when an engine asks for track N,
+so CD track 2, the first after the data, is `track1.wav`. A track the disc already holds as a file is not written. A game
+whose files are the same as a copied folder has that folder's identity, so the same export and saves.
+The machines that have discs are asked first (a PlayStation or PC Engine CD disc is theirs, even when ScummVM knows the
+game), and a disc that is nobody's is refused with the reason: unreadable image, or no adventure game recognised. The
+`.bin` of a sheet says to convert the sheet. One image is one disc: a game on several CDs is copied into one folder, as
+ScummVM asks, and the folder is added. Not read: CHD, CloneCD (`.ccd`), Mac HFS discs, a disc whose first track is audio.
 
 **The pack.** Options, Consoles, Adventure (ScummVM) has a button (an `OptionKey` of kind `action`, `run_option_action`
 of this profile) that makes ahead of time what a first use would: the build tools if they are missing, the pinned sources of
@@ -57,6 +69,26 @@ when the pack is already there. The runtime of an engine family is not part of i
 **When a build stops.** A failed download says to check the connection, a failed build says where its log is, and a missing
 program says the tools are missing; the raw output of the tools stays in `.deps/scummvm-build/<family>.log`. These sentences are
 raised in English and shown in the window's language by `i18n.log_text`.
+
+## Custom settings per game
+
+Retro-Recomp can give one adventure its own settings (docs/HOST_KIT.md D36): it starts the exe with
+`RETRO_RECOMP_SETTINGS=<file name>`, looked up in `datas/profiles/` (patch `0005-retrorecomp-game-profiles.patch`; the name test
+is the host kit's own, cut from `rrhk_input.c` at build time).
+
+* With a profile, the shared settings (full screen, scaling, aspect, volumes, mute, picture effect, CRT) come from its
+  `[Adventure]` section and are written back to it, when the options page or a hotkey changes them and when the game ends. A
+  key it lacks takes ScummVM's default. `datas/Retro-Recomp.ini` only takes the menu language, which stays common.
+* The game's `datas/games/<Name>-<id>/scummvm.ini` keeps its own lines for those settings: they are noted beside it
+  (`scummvm.ini.rr-profile`) for the run and put back afterwards, or at the next start after a run that was killed, so a
+  profile's value never reaches the other adventures.
+* A profile that is missing or whose name is refused: the common settings, and « Custom settings not found: default settings ».
+  One that cannot be written: « Config unavailable », and nothing is written elsewhere. One deleted while the game runs is not
+  made again. A valid one says « Custom settings » for three seconds at start. A multiplayer session ignores the variable.
+* Without the variable nothing changes. Checked on 28 November 2026 with Monkey Island on a private desktop, no sound: the three
+  ini files equal, byte for byte, those of a runtime without the patch; with a profile, `Retro-Recomp.ini` unchanged through a
+  hotkey, the options page and ScummVM's own dialog, with an accented and Japanese profile name, read-only, missing, refused,
+  session and killed runs.
 
 **The menus.** `0003-retrorecomp-theme-colours.patch` recolours ScummVM's default theme (`scummremastered`) in the colours of the
 converter (`retrorecomp/branding.py`), dark and gold. ScummVM's theme engine applies to its whole interface and cannot be limited to
@@ -221,6 +253,9 @@ recognise is refused or does not start). The known limits below stay in force.
   distribution that runs it.
 * Ogg Vorbis, FLAC and MP3 are decoded (libogg, libvorbis, libFLAC and libmad, built static by `scummvm_build` at the pins of `docs/UPSTREAMS.md`; see "The audio decoders"). No MPEG-2 video (libmpeg2), no Theora, no AAC, no speech synthesis: a game that needs one of these shows ScummVM's own message inside its window (Broken Sword's cutscenes are MPEG-2).
 * A folder ScummVM does not recognise (a renamed file, a missing file) is refused with the reason.
+* CD images: checked on 28 November 2026 with Monkey Island on an ISO written by Windows (IMAPI2, Joliet) and on a BIN/CUE
+  made from it with two authored audio tracks: the game's files inside the executable are those of the folder, byte for byte.
+  The CD music itself has not been heard from a real mixed-mode disc, and no such executable has been played.
 * No splash. No LCD looks (adventure games have no handheld LCD).
 
 ## Evidence so far
