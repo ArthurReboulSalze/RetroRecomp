@@ -216,5 +216,21 @@ class X68000MediaTests(unittest.TestCase):
                 identify_disk(disk)
 
 
+class BlankUserDiskTests(unittest.TestCase):
+    def test_the_blank_disk_is_an_empty_2hd_human68k_floppy_that_the_reader_takes(self):
+        from retrorecomp.x68000_media import XDF_BYTES, blank_user_disk, identify_disk
+        disk = blank_user_disk()
+        self.assertEqual(len(disk), XDF_BYTES)
+        # Parameter block: 1,024-byte sectors, 2 FATs, 192 root entries, 1,232 sectors, media FE, 2 sectors per FAT.
+        self.assertEqual(disk[18:30].hex(), '04000102000100c004d0fe02')
+        self.assertEqual((disk[1024:1028].hex(), disk[3072:3076].hex()), ('feffff00', 'feffff00'))
+        self.assertEqual(set(disk[5 * 1024:]), {0})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'user.xdf'
+            path.write_bytes(disk)
+            self.assertEqual((identify_disk(path).format, identify_disk(path).size), ('xdf', XDF_BYTES))
+
+
+
 if __name__ == '__main__':
     unittest.main()
