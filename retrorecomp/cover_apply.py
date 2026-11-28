@@ -248,6 +248,43 @@ def join_pack(program: bytes, old: bytes, entries: list[tuple[str, int, int]]) -
     return bytes(out)
 
 
+# --- data after the program ---------------------------------------------------------------------------------------------
+
+def image_end(data: bytes) -> int | None:
+    """Where a PE or ELF program's own bytes end (its last section, its headers and segments); None for another format.
+    Bytes after that are data the program reads from itself (a PC Engine CD's disc, an adventure's game files)."""
+    try:
+        if data[:2] == b'MZ':
+            pe = struct.unpack_from('<I', data, 0x3c)[0]
+            if data[pe:pe + 4] != b'PE\0\0':
+                return None
+            count, = struct.unpack_from('<H', data, pe + 6)            # NumberOfSections
+            optional, = struct.unpack_from('<H', data, pe + 20)        # SizeOfOptionalHeader
+            table = pe + 24 + optional
+            end = table + 40 * count
+            for index in range(count):
+                size, pointer = struct.unpack_from('<II', data, table + 40 * index + 16)
+                if size:
+                    end = max(end, pointer + size)
+            return end
+        if data[:4] == b'\x7fELF' and data[4] == 2 and data[5] == 1:
+            phoff, shoff = struct.unpack_from('<QQ', data, 32)
+            phentsize, phnum, shentsize, shnum = struct.unpack_from('<HHHH', data, 54)
+            end = max(64, phoff + phentsize * phnum, shoff + shentsize * shnum)
+            for index in range(phnum):
+                offset, _, _, filesz = struct.unpack_from('<QQQQ', data, phoff + phentsize * index + 8)
+                end = max(end, offset + filesz)
+            for index in range(shnum):
+                kind = struct.unpack_from('<I', data, shoff + shentsize * index + 4)[0]
+                offset, size = struct.unpack_from('<QQ', data, shoff + shentsize * index + 24)
+                if kind != 8:                       # SHT_NOBITS takes no room in the file
+                    end = max(end, offset + size)
+            return end
+    except struct.error:
+        return None
+    return None
+
+
 # --- one game -----------------------------------------------------------------------------------------------------------
 
 def icon_files(image: bytes, report: dict, system: str, folder: Path) -> tuple[bytes, bytes]:
@@ -297,14 +334,23 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
         original = published.read_bytes()
         program, members = split_pack(original)
         before_members = members_digest(original, members) if members is not None else None
+        packing = report.get('packing') if isinstance(report.get('packing'), dict) else {}
         staged = stage / published.name
         staged.write_bytes(program)
         if os.name != 'nt':
             staged.chmod(published.stat().st_mode & 0o777)      # UPX packs only an executable file
         packed = b'UPX!' in program
+        if packed and packing.get('packed') is False:
+            raise ApplyRefused('cover_apply_not_ours')      # the report says unpacked: the file is not that one
         if packed:
             unpack(staged)
         data = bytearray(staged.read_bytes())
+        # Data after the program (read on the unpacked file) other than an adventure's pack, which was set apart above: a PC
+        # Engine CD's disc, say. Its reader's offsets are not ours to move and rewriting the program could lose it: left as
+        # it is, and said why.
+        end = image_end(bytes(data))
+        if end is None or end < len(data):
+            raise ApplyRefused('cover_apply_overlay')
         previous = previous_icon_png(game, report, published)
         window = replace_window_bitmap(data, window_bitmap(previous) if previous else None, window_bitmap(square))
         staged.write_bytes(bytes(data))
@@ -334,14 +380,13 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
             raise ApplyRefused(check.get('reason', 'cover_apply_start_failed'), check.get('detail', ''))
         if busy(game):
             raise ApplyRefused('cover_apply_busy')
+        from .publishing import publish_executable
         backup = published.with_name(published.name + BACKUP)
-        backup.unlink(missing_ok=True)
-        os.replace(published, backup)
+        shutil.copy2(published, backup)            # one level, for the undo
         try:
-            shutil.copy2(staged, published.with_name(published.name + '.cover-new'))
-            os.replace(published.with_name(published.name + '.cover-new'), published)
+            pending = publish_executable(staged, published, compact=False)
         except OSError:
-            os.replace(backup, published)
+            backup.unlink(missing_ok=True)
             raise
         record = {'schema': 1, 'applied_utc': datetime.now(timezone.utc).isoformat(),
                   'previous_sha256': previous_sha, 'new_sha256': new_sha,
@@ -350,11 +395,18 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
                   'icon_resource': resource, 'window_icon': window, 'repacked': packed,
                   'appended_pack': pack_record,
                   'start_check': {key: check.get(key) for key in ('passed', 'frames', 'exit_code', 'evidence', 'command')},
+                  'installation_pending': pending,
                   'replayed': False,
                   'note': 'Only the icon changed; the conversion replayed the bytes of packed_candidate_sha256, not these.'}
         report['cover_applied'] = record
         if receipt:
-            receipt['sha256'] = new_sha
+            receipt['sha256'] = new_sha            # « the exact executable we published »: freshness and the library read it
+        if packing.get('published'):
+            new_size = len(staged.read_bytes())
+            packing['published'] = {'bytes': new_size, 'sha256': new_sha}
+            unpacked = packing.get('unpacked') if isinstance(packing.get('unpacked'), dict) else {}
+            if unpacked.get('bytes'):
+                packing['size_ratio'] = round(new_size / max(1, unpacked['bytes']), 4)
         atomic_json(report_path, report)
         if os.name != 'nt':
             launcher = published.parent / 'datas' / 'launchers' / f'{game.identity}.png'
@@ -382,10 +434,19 @@ def undo_cover(game, *, busy=lambda game: False) -> Outcome:
         record = report.get('cover_applied') if isinstance(report.get('cover_applied'), dict) else None
         if record is None or sha256_file(backup) != record.get('previous_sha256'):
             raise ApplyRefused('cover_undo_not_ours')
-        os.replace(backup, published)
+        from .publishing import publish_executable
+        publish_executable(backup, published, compact=False)
+        backup.unlink(missing_ok=True)
         receipt = report.get('export_receipt')
         if isinstance(receipt, dict) and record.get('previous_receipt_sha256'):
             receipt['sha256'] = record['previous_receipt_sha256']
+        packing = report.get('packing') if isinstance(report.get('packing'), dict) else {}
+        if packing.get('published'):
+            size = published.stat().st_size
+            packing['published'] = {'bytes': size, 'sha256': record['previous_sha256']}
+            unpacked = packing.get('unpacked') if isinstance(packing.get('unpacked'), dict) else {}
+            if unpacked.get('bytes'):
+                packing['size_ratio'] = round(size / max(1, unpacked['bytes']), 4)
         report.pop('cover_applied', None)
         atomic_json(report_path, report)
         launcher = published.parent / 'datas' / 'launchers' / f'{game.identity}.png'

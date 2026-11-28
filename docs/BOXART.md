@@ -265,21 +265,25 @@ an interface module: no stamp moves). On a scratch copy of the executable:
    frames headless with its machine's own command, exit code 0 and the game's own
    output saying it ran those frames. An adventure has no frame-limited run: its
    check reads the pack and computes the launch arguments, the engine does not run;
-8. the published file is replaced; the previous one stays beside it as
+8. the published file is replaced through the converter's own publication (its
+   lock; a game still running gets it when it closes); the previous one stays beside it as
    `<name>.cover-backup` (one level: « Undo the applied cover »; the games scan
    never counts it as a game). On Linux the launcher's icon
    (`datas/launchers/<identity>.png`) changes too, and is kept the same way.
 
 The report records it in `cover_applied`: the previous and new SHA-256, the date,
 what was replaced, the appended pack's checks and the start check.
-`export_receipt.sha256` names the new bytes, so the next conversion still finds
-the game its own; `packed_candidate_sha256` keeps naming the bytes the conversion
+`export_receipt.sha256` and `packing.published` name the new bytes, so the next
+conversion and the library still find the game their own. A later conversion
+rebuilds the executable: Reconvert from the collection uses the card's cover; after
+any other rebuild, apply the cover again; `packed_candidate_sha256` keeps naming the bytes the conversion
 replayed against its reference. The rewritten file is never called replayed: its
 start check is not a replay and says nothing about native code, CPU or hardware
 fidelity, gameplay or latency.
 
-Nothing is applied to a game that is converting or that the converter started
-and still runs, to a game whose executable changed since its conversion, or to a
+Nothing is applied to a program that carries other data after itself (a
+PlayStation or PC Engine CD disc: its reader's offsets are not the converter's to
+move), to a game that is converting or that the converter started and still runs, to a game whose executable changed since its conversion, or to a
 game without a cover found; the confirmation counts each. A game the start check
 or UPX refuses is left as it was, with the reason in the log.
 
