@@ -38,7 +38,10 @@ The engine's shared **z80-recomp-core** at revision
 **PolyForm Noncommercial 1.0.0**, with an additional clarification from its
 author. Its full [license](licenses/z80-recomp-core.md) is retained, including
 the commercial licensing contact. This limits permitted uses of that core;
-RetroRecomp's MIT license does not remove those limitations.
+RetroRecomp's MIT license does not remove those limitations. Since 27 November
+2026 its author also offers all his own contributions, in existing revisions too,
+under MIT (the repository's `LICENSE-SCOPE.md`); the text kept here is that of the
+pinned revision.
 
 ## Game toolchain and validation
 
@@ -66,7 +69,7 @@ shipped; you supply your own IPL and font ROM.
 | Component | Terms | Included notice |
 | --- | --- | --- |
 | smsggrecomp | No public license declared at the pinned revision; project owner reports explicit noncommercial permission with attribution | Limits above; [notice embedded in games](licenses/smsggrecomp.md) |
-| z80-recomp-core | PolyForm Noncommercial 1.0.0 and author clarification | [Full text](licenses/z80-recomp-core.md) |
+| z80-recomp-core | PolyForm Noncommercial 1.0.0 and author clarification; also MIT on the author's own contributions (grant of 27 November 2026) | [Full text](licenses/z80-recomp-core.md) |
 | superzazu/z80 reference interpreter | MIT; copyright Nicolas Allemand | [Full text](licenses/superzazu-z80.md) |
 | SDL2 | zlib; copyright Sam Lantinga | [Full text](licenses/SDL2.md) |
 | Portable compiler runtime (llvm-mingw 20261006: libc++, libc++abi, libunwind, compiler-rt, MinGW-w64 runtime, winpthreads) | Apache-2.0 with LLVM exceptions; MinGW-w64 and winpthreads permissive licences; statically linked into games built with the portable build tools | [Full text](licenses/llvm-mingw.md) |
@@ -78,7 +81,7 @@ shipped; you supply your own IPL and font ROM.
 | Dear ImGui in the Game Boy and Game Boy Color runtime | MIT; copyright Omar Cornut | [Full text](licenses/dear-imgui.md) |
 | mstan/nesrecomp NES compiler and generated cycle runtime | PolyForm Noncommercial 1.0.0; copyright Matthew Stanley | [Full text](licenses/nesrecomp.md) |
 | emu2413 in the NES runtime | MIT; copyright Mitsutaka Okazaki | [Full text](licenses/emu2413.md) |
-| segagenesisrecomp and m68k-recomp-core (Mega Drive) | PolyForm Noncommercial 1.0.0 plus retained vendor licences | [Notices](licenses/segagenesisrecomp.md) |
+| segagenesisrecomp and m68k-recomp-core (Mega Drive) | PolyForm Noncommercial 1.0.0 plus retained vendor licences; the author of m68k-recomp-core also offers his own contributions there under MIT (27 November 2026; third-party contributions unchanged) | [Notices](licenses/segagenesisrecomp.md) |
 | RetroPortingToolKit/snesrecomp (Super Nintendo) | PolyForm Noncommercial 1.0.0 plus MIT/ISC and other retained vendor licences | [Notices](licenses/snesrecomp.md) |
 | Geolith (Neo Geo hardware runtime) | BSD-3-Clause with retained component notices | [Full text](licenses/geolith.md) |
 | lithogen and the ROM-free Neo Geo layout catalogue | BSD-3-Clause; Rupert Carmichael and attributed MAME contributors | [Full text and attribution](licenses/lithogen.md) |
@@ -88,7 +91,7 @@ shipped; you supply your own IPL and font ROM.
 | ymfm YM2151 (OPM) in the CPS-1 runtime | BSD-3-Clause; Aaron Giles | [Full text](licenses/cps1-ymfm.md) |
 | rages4calm/pcenginerecomp at `6bb848e88c75` (PC Engine analysis, emitter and runtime; fetched at its pinned revision on first conversion and compiled into each PC Engine and PC Engine CD game) | MIT; copyright Carl Prewitt Jr. and PC Engine Recomp contributors, with the BSD terms of the MAME HuC6280 opcode table and the MIT notice of David Shadoff's PCECD_seek | [Notices](licenses/pcenginerecomp.md) |
 | rtissera/libchdr at `47d794151b2b` (CHD disc image reader of the PC Engine CD, fetched at its pinned revision on first conversion and linked statically into each PC Engine CD game; it bundles the LZMA SDK, miniz, Zstandard and dr_flac) | BSD-3-Clause; copyright Romain Tisserand; LZMA SDK public domain, miniz MIT, Zstandard under its BSD licence, dr_flac public domain or MIT-0 | [Notices](licenses/libchdr.md) |
-| mstan/gbarecomp at `c1a5fda36fb4` (Game Boy Advance recompiler and machine runtime) and its submodule mstan/arm-recomp-core at `63dd32dd210a` (ARM and Thumb decoder, IR, interpreter and emitter); fetched at their pinned revisions on first conversion and compiled into each Game Boy Advance game, with the player's own BIOS | gbarecomp: PolyForm Noncommercial 1.0.0; copyright Matthew Stanley; the project owner reports the author's permission for this use, as for the other mstan engines. Its two files derived from mGBA (MPL-2.0, `bios_hle.*`) are not used. arm-recomp-core: MIT; copyright Matthew Stanley | [Full text and MIT notice](licenses/gbarecomp.md) |
+| mstan/gbarecomp at `c1a5fda36fb4` (Game Boy Advance recompiler and machine runtime) and its submodule mstan/arm-recomp-core at `63dd32dd210a` (ARM and Thumb decoder, IR, interpreter and emitter); fetched at their pinned revisions on first conversion and compiled into each Game Boy Advance game, with the player's own BIOS | gbarecomp: PolyForm Noncommercial 1.0.0; copyright Matthew Stanley; the project owner reports the author's permission for this use, as for the other mstan engines. Its two files derived from mGBA (MPL-2.0, `bios_hle.*`) are compiled with the runtime and linked into each game, unchanged, their high-level BIOS mode never turned on; their source is in the engine repository at that revision. arm-recomp-core: MIT; copyright Matthew Stanley | [Full text and MIT notice](licenses/gbarecomp.md) |
 | dirkwhoffmann/vAmiga `Core/` at `6b213ea` (v5.1) (Commodore Amiga machine, experimental; fetched at its pinned revision on first conversion, adapted at build time by `retrorecomp/amiga_vamiga.py` and compiled into each Amiga game) and Moira, its 68000 core | `Core/`: Mozilla Public License 2.0 per file, our changes to those files MPL-2.0 too; Moira: MIT; copyright Dirk W. Hoffmann. The vAmiga application (GPL-3.0 or later) is not used | [Notices](licenses/vamiga.md) |
 | hatari/hatari at `36a8acf02bb3` (Atari ST machine, experimental; fetched at its pinned revision on first conversion, adapted at build time by `retrorecomp/atarist_hatari.py` and compiled into each Atari ST game, which is then under the GPL version 2) | GPL-2.0; copyright the Hatari team; its IPF reader BSD-3-Clause | [Notices](licenses/hatari.md) |
 | m68k-recomp-core 68000 decoder (Atari ST conversions only, at build time; none of its code enters an Atari ST game) | PolyForm Noncommercial 1.0.0; copyright Matthew Stanley; with an additional personal permission granted to the project owner on 13 November 2026 for this Atari ST use next to GPL components, not transferable to forks | [Permission](licenses/m68k-recomp-core-atari-st-permission.md) |
