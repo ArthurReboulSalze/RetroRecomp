@@ -274,9 +274,10 @@ class Welcome(unittest.TestCase):
         self.assertIn('Test version', lines[rows + 2])
         # the stars are in greys that never blink; only the logo's tag changes
         from retrorecomp.branding import COLORS as palette
-        self.assertEqual(self.panel.log.tag_cget('welcome_star46', 'foreground'), palette['star_dim'])    # .
-        self.assertEqual(self.panel.log.tag_cget('welcome_star43', 'foreground'), palette['star_mid'])    # +
-        self.assertEqual(self.panel.log.tag_cget('welcome_star42', 'foreground'), palette['star_light'])  # *
+        from retrorecomp.gui_welcome import STAR_GREYS
+        self.assertEqual(self.panel.log.tag_cget('welcome_star46', 'foreground'), STAR_GREYS['star_dim'])    # .
+        self.assertEqual(self.panel.log.tag_cget('welcome_star43', 'foreground'), STAR_GREYS['star_mid'])    # +
+        self.assertEqual(self.panel.log.tag_cget('welcome_star42', 'foreground'), STAR_GREYS['star_light'])  # *
         self.assertEqual(self.panel.log.tag_cget('welcome_motto', 'foreground'), palette['muted'])
         self.assertEqual(self.panel.log.tag_ranges('welcome_hidden'), ())
         # once typed, no cursor: no step waits, and the cursor's cell has the log's own colour (Arthur, 20 Nov 2026)

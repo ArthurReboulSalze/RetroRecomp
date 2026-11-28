@@ -51,7 +51,9 @@ WELCOME_SKY_TOP = (
 )
 WELCOME_SKY_BOTTOM = ()
 WELCOME_STARS = ((3, 0, '*'), (3, 76, '.'), (5, 31, '+'))
-# The colour of each star: dim for . ' ` , mid for + , light for * (branding.COLORS).
+# The colour of each star: dim for . ' ` , mid for + , light for * (STAR_GREYS).
+# Kept here, not in branding.COLORS: branding is hashed by every machine's stamp and these greys belong to the window only.
+STAR_GREYS = {'star_dim': '#5c5c5c', 'star_mid': '#8c8c8c', 'star_light': '#cfcfcf'}
 STAR_COLORS = {'.': 'star_dim', "'": 'star_dim', '`': 'star_dim', '+': 'star_mid', '*': 'star_light'}
 TYPED_ROWS = len(WELCOME_SKY_TOP) + len(WELCOME_LOGO) + len(WELCOME_SKY_BOTTOM)    # the rows typed together
 
@@ -140,7 +142,7 @@ class WelcomeMixin:
         bold = (*plain, 'bold')
         log.tag_configure('welcome_logo', foreground=COLORS['gold'], font=plain, wrap='none')
         for star, key in STAR_COLORS.items():
-            log.tag_configure(f'welcome_star{ord(star)}', foreground=COLORS[key], font=plain, wrap='none')
+            log.tag_configure(f'welcome_star{ord(star)}', foreground=STAR_GREYS[key], font=plain, wrap='none')
         log.tag_configure('welcome_sky', font=plain, wrap='none')
         log.tag_configure('welcome_logo_row', font=plain, wrap='none')
         log.tag_configure('welcome_motto', foreground=COLORS['muted'], font=plain, spacing1=6, wrap='none')
