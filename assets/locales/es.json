@@ -654,7 +654,7 @@
     "options_psx": "Sony PlayStation",
     "options_psx_note": "Perfil PlayStation: discos en EBOOT (.pbp), CUE/BIN, CloneCD (.ccd) o ISO, NTSC y PAL, dos jugadores. Tu propio BIOS va dentro del juego; sin él se usa el OpenBIOS libre. El código nativo sale de lo que se vio ejecutar al juego; el resto sigue interpretado y contado. No se descarga ni se aporta ningún BIOS.",
     "psx_static_discovery": "Descubrimiento estático (juego más grande, conversión más larga)",
-    "tip_psx_static_discovery": "Desactivado por defecto. Convierte también en código nativo el código hallado en el disco (incluidos los overlays comprimidos) antes de que el juego lo ejecute: las partes que la conversión no jugó usan mucho menos el intérprete. El juego pesa unos 90 MB más y la conversión tarda varios minutos más (medido con Gran Turismo 2). Mismas imágenes; el informe cuenta aparte esas instrucciones.",
+    "tip_psx_static_discovery": "Desactivado por defecto. Convierte también en código nativo el código hallado en el disco (incluidos los overlays comprimidos) antes de que el juego lo ejecute: las partes que la conversión no jugó usan mucho menos el intérprete. El juego pesa de 55 a 80 MB más y la conversión tarda unos minutos más (medido con dos juegos). Mismas imágenes; el informe cuenta aparte esas instrucciones.",
     "psx_bios": "BIOS de PlayStation (archivo o carpeta)",
     "options_pcecd": "PC Engine CD",
     "options_pcecd_note": "PC Engine CD: discos CD-ROM2 y Super CD-ROM2 en CHD, CUE/BIN o ISO. Tu propia System Card, comprobada por su hash, es necesaria y nunca se incluye. El disco va dentro del juego.",

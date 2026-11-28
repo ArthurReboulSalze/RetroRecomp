@@ -170,9 +170,11 @@ Options page (eight languages, its cost said) add native steps for the disc's co
 same native steps as before (11 generated files byte-identical on Gran Turismo 2). Candidates are guarded like any step, never
 recorded or shared, and reported apart.
 
-**Measured** (Gran Turismo 2 USA Simulation Mode, the B-1 licence drive its conversion did not use, 9,500 frames): interpreted
-542.6 M (22 %) without, 0.52 M with; frames identical to the interpreter on that drive and on both routes; the program without the
-disc 37 to 126 MB, the native build about 90 s to 400 s.{STATE_LINE}
+**Measured** with the updated engine, on walks the conversions did not use: Gran Turismo 2's B-1 licence drive (9,500 frames)
+614.4 M interpreted without, 0.54 M with; Ape Escape's long route (18,000 frames) 924.1 M without, 36.2 M with. Frames identical to
+the interpreter on both walks and on the routes; the F8/F9 check passed with the option on (both games). Program without the disc
+38.6 to 117.1 MB and 40.5 to 96.9 MB; conversion 238 to 393 s and 237 to 329 s. The frame cost on against off is the performance
+specialist's to time; no figure here.
 
 **Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
 update of this version. No host or build stamp, no quick-state key from this change.
