@@ -122,7 +122,10 @@ saves). Nothing is written anywhere else.
   comes from its data and is never changed.
 * **Retro-Recomp page**: the in-game options (Ctrl+F5, then Options) have a "Retro-Recomp" tab in place of ScummVM's empty
   "Backend" tab: the menu language (the five languages, from the next start), full screen, scaling, keep the aspect ratio,
-  the music, effects and speech volumes, "mute all", and a "Keys and pad..." button that opens ScummVM's keymaps tab. A "Help" tab
+  the screen effect and the CRT style, the music, effects and speech volumes, "mute all", and a "Keys and pad..." button that opens
+  ScummVM's keymaps tab. The **screen effect** row (patch 0006) offers what Ctrl+F3 cycles, with the same names and order, applied
+  when the page is confirmed and kept the same way (custom settings included); Ctrl+F3 pressed while the page is open moves the row.
+  The CRT style is greyed unless a CRT effect is chosen. The scaling list is in the menus' language (ScummVM's own translations). A "Help" tab
   ("Aide", "Hilfe", "Ayuda", "Aiuto") lists the shortcuts. The values are ScummVM's own keys (`fullscreen`, `stretch_mode`,
   `aspect_ratio`, `scaler`, `scale_factor`, the volumes and `mute`). When a run ends they are copied to `datas/Retro-Recomp.ini` (section `[Adventure]`, and `[Interface]` for the
   language) and applied again at the start of every adventure executable of the folder, so a choice made in one game holds for all
@@ -156,7 +159,7 @@ saves). Nothing is written anywhere else.
 ## The CRT looks, pause and pads (patch 0004)
 
 `0004-retrorecomp-crt-looks.patch` gives the adventure exes the host kit's CRT looks. The look is **off by default**; Ctrl+F3 reaches
-**CRT flat** and **CRT curved**, and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
+**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
 `native/scanlines.h`, kept as `rr_crt` and `rr_crt_style` in the `[Adventure]` section of `datas/Retro-Recomp.ini`). There are no LCD
 looks: no adventure game was made for a handheld LCD.
 

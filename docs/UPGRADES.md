@@ -205,6 +205,15 @@ now does three things:
 **The host stamp of every profile moves; no game or build stamp moves** (`compilation_inputs.role_stamps` on 9936665e and on
 the branch). Exports of 1.10.0 are upgraded, never rediscovered. `tools/hostkit_renderer_selftest.py` checks it.
 
+## Adventure (ScummVM): the screen effect on the Retro-Recomp page (next release)
+
+The adventure runtime gets its sixth patch (`0006-retrorecomp-screen-effect-row.patch`): a « Screen effect » row with the effects of
+Ctrl+F3, the CRT style greyed without a CRT effect, and the scaling list in the menus' language. The settings and their keys do not
+change. It reaches an existing adventure export when it is converted again.
+
+**What moves.** Against main `57f673a8`, only the Adventure (ScummVM) game stamp (`ebb1c61cf80d` to `d00a99b8a14c`); the host stamp and every other machine's
+stamps do not.
+
 ## Adventure (ScummVM): CD images of PC games (next release)
 
 An adventure's CD can be added as an ISO or as BIN and CUE: its files are taken from the image, its audio tracks become WAV

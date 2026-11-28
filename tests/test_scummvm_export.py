@@ -1330,6 +1330,30 @@ class CustomSettings(unittest.TestCase):
             self.assertIn(f'"{word}"', added)
 
 
+class ScreenEffectRow(unittest.TestCase):
+    """Patch 0006: the screen effect row of the Retro-Recomp page, the same list and the same code as Ctrl+F3 (checked headless with
+    a real runtime, 28 November 2026; here, the text of the patch)."""
+
+    def setUp(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0006-retrorecomp-screen-effect-row.patch').read_text(encoding='utf-8')
+        self.added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+
+    def test_the_row_and_ctrl_f3_use_one_list_and_one_way_to_apply(self):
+        self.assertIn('_lookPopUp->appendEntry(pick(kPictureEffects[i].name), i);', self.added)
+        self.assertEqual(self.added.count('applyEffect(look);'), 1)                      # the row, on OK
+        self.assertEqual(self.added.count('applyEffect(index);'), 1)                     # Ctrl+F3
+        self.assertIn('g_openPage->showEffect(index);', self.added)                      # an open page follows the key
+
+    def test_the_crt_style_is_greyed_without_a_crt_effect(self):
+        self.assertIn('kPictureEffects[look].crt != 0', self.added)
+        self.assertIn('_crtStylePopUp->setEnabled(crt);', self.added)
+
+    def test_the_new_label_exists_in_the_five_languages_and_the_stretch_modes_are_translated(self):
+        for label in ('Screen effect:', "Effet d'écran :", 'Bildeffekt:', 'Efecto visual:', 'Effetto video:'):
+            self.assertIn(f'"{label}"', self.added)
+        self.assertIn('_(modes->description)', self.added)
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""
@@ -1341,7 +1365,7 @@ class OptionsPage(unittest.TestCase):
         names = sorted(path.name for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'))
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
                                  '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
-                                 '0005-retrorecomp-game-profiles.patch'])
+                                 '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
