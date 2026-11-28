@@ -330,7 +330,7 @@ NOT_INPUTS = (
     # Notices of the converter's own distribution (its Python runtime, its interface fonts, its Linux desktop parts) and of
     # development test vectors: no game embeds them, so they move no game's stamp. A notice a game embeds is declared on
     # its machine's profile instead (`notice_files`), and is then a host input of that machine only.
-    'licenses/GoMono.md', 'licenses/Linux-desktop.md', 'licenses/Noto.md', 'licenses/OpenSSL.md', 'licenses/Pillow.md', 'licenses/PyInstaller-hooks.md',
+    'licenses/ShareTechMono.md', 'licenses/Linux-desktop.md', 'licenses/Noto.md', 'licenses/OpenSSL.md', 'licenses/Pillow.md', 'licenses/PyInstaller-hooks.md',
     'licenses/cryptography.md',
     'licenses/PyInstaller.md', 'licenses/Python.md', 'licenses/Tcl-Tk.md', 'licenses/zlib-ng.md', 'licenses/zlib.md',
     'licenses/SingleStepTests-z80.md', 'licenses/SingleStepTests-m68000.md',

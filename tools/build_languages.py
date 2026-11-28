@@ -90,13 +90,14 @@ def ui_fonts(data,cjk):
     return font_hashes
 
 
-def mono_font(gomono):
-    """The log's fixed-width face: Go Mono (BSD-3-Clause, Bigelow & Holmes; the file of ScummVM's engine-data fonts, already pinned in
-    .deps/scummvm) cut to ASCII, Latin-1 and the converter's other glyphs the font has; renamed RetroRecomp Mono, licence text kept."""
+def mono_font(source):
+    """The log's fixed-width face: any fixed-width TTF whose licence allows a renamed subset (today Share Tech Mono, SIL OFL 1.1, from
+    google/fonts at a recorded commit, licenses/ShareTechMono.md) cut to ASCII, Latin-1 and the converter's other glyphs the font
+    has; renamed RetroRecomp Mono (the OFL reserved name is not kept), licence text kept."""
     from fontTools import subset
     from fontTools.ttLib import TTFont
     coverage = json.loads((ROOT/'assets/font-coverage.json').read_text(encoding='ascii'))
-    font = TTFont(gomono)
+    font = TTFont(source)
     have = set(font.getBestCmap())
     points = ({c for c in coverage['codepoints']} | set(range(32,127)) | set(range(0xa0,0x100))) & have
     sub = subset.Subsetter(options=subset.Options())
@@ -117,10 +118,10 @@ def mono_font(gomono):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cjk',type=Path,help='Noto Sans CJK collection: also regenerate converter font subsets')
-    parser.add_argument('--gomono',type=Path,help='GoMono-Regular.ttf (.deps/scummvm/dists/engine-data/fonts/fonts): regenerate the log font')
+    parser.add_argument('--mono',type=Path,help='fixed-width TTF (ShareTechMono-Regular.ttf): regenerate the log font')
     args = parser.parse_args()
-    if args.gomono:
-        print(mono_font(args.gomono))
+    if args.mono:
+        print(mono_font(args.mono))
         return
     data = catalogue()
     print(f"{len(data['fr']['runtime'])} ASCII game strings in {len(GAME_LANGUAGES)} languages")

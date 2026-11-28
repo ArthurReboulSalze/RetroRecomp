@@ -184,7 +184,7 @@ assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json
 assets/board-trophy.png assets/board-gem-gold.png assets/board-gem-platinum.png assets/board-gem-diamond.png
 assets/discord-symbol-white.png
 assets/RetroRecomp-UI-JP.otf assets/RetroRecomp-UI-SC.otf assets/font-coverage.json licenses/Noto.md
-assets/RetroRecomp-Mono.ttf licenses/GoMono.md
+assets/RetroRecomp-Mono.ttf licenses/ShareTechMono.md
 native/paths_posix.inc native/learning_posix.c native/font6x10.h native/font10x20.h
 native/platform_posix_checks.c tools/linux_sms_selftest.py
 retrorecomp/freshness.py retrorecomp/compilation_inputs.py retrorecomp/stamp_inputs.py tests/test_stamp_inputs.py tests/test_compilation_inputs.py tools/std_baseline.py tests/test_std_baseline.py tests/test_system_profiles.py

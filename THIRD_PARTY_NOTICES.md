@@ -182,6 +182,6 @@ SIL Open Font License 1.1. The complete notice is retained in
 
 ## Log font
 
-The log and the welcome logo use RetroRecomp Mono, a subset of Go Mono Regular (Copyright 2016 Bigelow & Holmes Inc., BSD-3-Clause),
+The log and the welcome logo use RetroRecomp Mono, a subset of Share Tech Mono Regular (Copyright 2012 Carrois Type Design, Ralph du Carrois, SIL OFL 1.1),
 so that they look the same on Windows and on a Linux with no monospace font. Generated games do not contain it. The licence is
-retained in [licenses/GoMono.md](licenses/GoMono.md).
+retained in [licenses/ShareTechMono.md](licenses/ShareTechMono.md).

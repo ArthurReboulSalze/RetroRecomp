@@ -84,10 +84,10 @@ class PulseAndLogoTests(unittest.TestCase):
     def test_the_mono_font_ships_with_its_licence(self):
         from tools.prepare_publication import PUBLIC_FILES
         self.assertIn(f'assets/{MONO_FILE}', PUBLIC_FILES)
-        self.assertIn('licenses/GoMono.md', PUBLIC_FILES)
-        self.assertTrue((ASSETS / 'assets' / MONO_FILE).is_file() and (ASSETS / 'licenses/GoMono.md').is_file())
-        self.assertIn('licenses/GoMono.md', (ASSETS / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8'))
-        self.assertIn('Redistribution', (ASSETS / 'licenses/GoMono.md').read_text(encoding='utf-8'))
+        self.assertIn('licenses/ShareTechMono.md', PUBLIC_FILES)
+        self.assertTrue((ASSETS / 'assets' / MONO_FILE).is_file() and (ASSETS / 'licenses/ShareTechMono.md').is_file())
+        self.assertIn('licenses/ShareTechMono.md', (ASSETS / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8'))
+        self.assertIn('SIL OPEN FONT LICENSE', (ASSETS / 'licenses/ShareTechMono.md').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

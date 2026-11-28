@@ -183,7 +183,7 @@ def mono_family(root) -> str:
     import tkinter.font as tkfont
     try:
         from .ui_fonts import load_fonts
-        load_fonts()      # the bundled Go Mono subset first (no-op once the window has loaded it): the same log face everywhere
+        load_fonts()      # the bundled Share Tech Mono subset first (no-op once the window has loaded it): the same log face everywhere
     except Exception:
         pass
     found = None
