@@ -35,7 +35,7 @@ class GunSourceTests(unittest.TestCase):
             self.assertIn('static void pointer_input(int player, RrhkPointer p)', text, path.name)
             if path.name == 'rrhk_md.c':
                 # Two Konami Justifiers: the second player's aim goes to the second gun.
-                self.assertIn('.pointer_players = RR16_GUN == RR_GUN_JUSTIFIER ? 2 : 1', text)
+                self.assertIn('.pointer_players = RR16_GUNS', text)     # guns16.py's one count (review G3)
                 self.assertIn('.player = (unsigned char)player', text)
                 continue
             if path.name == 'rrhk_snes.c':

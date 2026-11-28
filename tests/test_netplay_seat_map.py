@@ -271,11 +271,14 @@ class HandheldsAndSeats(unittest.TestCase):
         with self.assertRaisesRegex(pipe.Refused, 'seats'):
             pipe.check_hello(hello(1), 5, shared=True)
         # A light gun (session ABI 10, Arthur 28 Nov 2026): one gun turn by turn, two guns one controller per player.
-        def gun_hello(guns):
-            return pipe.parse_hello(struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_POINTER, 0, 60000, 0) +
+        def gun_hello(guns, caps=0):
+            return pipe.parse_hello(struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_POINTER | caps, 0, 60000, 0) +
                                     struct.pack('<HIB', 0, 0, guns))
         pipe.check_hello(gun_hello(1), 2, shared=True, turns=True)
-        pipe.check_hello(gun_hello(1), 2)                           # a gun and a pad (Duck Hunt): one controller per player
+        # A gun and a pad (Duck Hunt): one controller per player, only where the machine reads port 2's pad beside the gun.
+        pipe.check_hello(gun_hello(1, pipe.CAP_GUN_PAD), 2)
+        with self.assertRaisesRegex(pipe.Refused, 'light gun'):
+            pipe.check_hello(gun_hello(1), 2)
         pipe.check_hello(gun_hello(2), 2)
         pipe.check_hello(gun_hello(0), 2, shared=True)              # a computer's mouse: any mode
         for guns, mode in ((1, dict(shared=True)), (2, dict(shared=True)), (2, dict(shared=True, turns=True))):
