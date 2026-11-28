@@ -534,7 +534,7 @@ Baseball (MSX2+, MSX-MUSIC) converts, and the reference built with emu2413 1.5.9
 over 3,600 frames of attract and play; without the FM ROM the sound hash differs on both (a positive control). Flicky (SG-1000) converts.
 No time was measured; gameplay and hardware fidelity are not claimed.
 
-**What moves** (against main `3351a19a`): the **game** stamp of the seven machines above, so their exports are converted again once; the
+**What moves** (against main `4eaa8d39`): the **game** stamp of the seven chain machines, so their exports are converted again once; the
 **host** stamp of the MSX and the MSX2 (their notice list gains emu2413's, for a game with MSX-MUSIC). No build stamp. **Quick states:** the MSX family's layout is `msx-state-7` (the MSX2+'s chip image changed; the layout is shared), so
 an MSX, MSX2 or MSX2+ quick state of 1.10.0 is refused cleanly, with a message. The SG-1000's, ColecoVision's, ZX Spectrum's and CPC's
 state keys follow their own rules, unchanged by this. Cartridge saves and copies of written disks are kept.
