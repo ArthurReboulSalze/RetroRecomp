@@ -1226,11 +1226,14 @@ class FrontEndView(tk.Frame):
         # for the front-end only (the executables keep their icon).
         missing = [g for g in self.games if game_key(g) in self.no_cover]
         find_missing = ('front_end_find_missing', lambda: self.find_covers(missing, self.shelf_id()), bool(missing))
+        # The covers the front-end shows, into the executables (cover_apply.py: the icon is rewritten, never a reconversion).
+        apply_shelf = ('front_end_apply_shelf', lambda: self.apply_covers(list(self.games)), bool(self.games))
         if len(games) > 1:
             favorite = all(g.favorite for g in games)
             return [('front_end_refresh_cover', lambda: self.refresh_covers(games), True),
                     ('front_end_find_covers', lambda: self.find_covers(games), True), find_missing,
                     ('front_end_choose_covers', lambda: self.owner.choose_compiled_covers(games), True),
+                    ('front_end_apply_selection', lambda: self.apply_covers(games), True), apply_shelf,
                     ('favorite_remove' if favorite else 'favorite_add', lambda: self.favorites(games, not favorite),
                      True),
                     ('reconvert', lambda: self.owner.reconvert_games(games), idle),
@@ -1242,6 +1245,10 @@ class FrontEndView(tk.Frame):
                  ('card_choose_cover', lambda: self.owner.choose_compiled_covers([game]), True),
                  ('front_end_refresh_cover', lambda: self.refresh_covers([game]), True),
                  ('front_end_find_cover', lambda: self.find_covers([game]), True), find_missing,
+                 ('front_end_apply_cover', lambda: self.apply_covers([game]), True), apply_shelf]
+        if self.owner.cover_undo_possible(game):
+            items.append(('front_end_undo_cover', lambda: self.owner.undo_applied_cover(game), True))
+        items += [
                  ('favorite_remove' if game.favorite else 'favorite_add', lambda: self.favorite(game), True),
                  # Network play will join here once it exists: host and join from the chosen game.
                  ('front_end_network_later', lambda: None, False),
@@ -1259,6 +1266,18 @@ class FrontEndView(tk.Frame):
         items += [('reconvert', lambda: self.owner.reconvert_games([game]), idle),
                   ('front_end_leave', self.confirm_leave, True)]
         return items
+
+    def apply_covers(self, games):
+        """« Apply the front-end covers to the games »: the owner counts what would change and asks here, in the menu's
+        overlay (Yes / No, No first: it rewrites executables); with nothing to change, the sentence alone."""
+        def ask(text, go):
+            self.close_menu(draw=False)
+            self.menu_heading = text
+            self.menu_items = ([('front_end_yes', go, True), ('front_end_no', lambda: None, True)] if go is not None
+                               else [('front_end_ok', lambda: None, True)])
+            self.menu_index = 1 if go is not None else 0
+            self.draw_wall()
+        self.owner.apply_front_end_covers(games, ask)
 
     def confirm_reset(self, game):
         """« Reset custom settings »: the question in the menu's overlay, No chosen first (it replaces the profile). Not while
