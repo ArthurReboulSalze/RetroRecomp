@@ -437,7 +437,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         'knowledge': knowledge_block(record, promotion, hints_used, board_tier, family),
         'qualification_scope': {
             'controls': f'players 1 to {player_count(game)}: joystick, up to six buttons, Start, coin; '
-                        'validation routes drive players 1 and 2',
+                        'validation routes drive players 1 and 2' + {
+                            'init_ecofghtr': '; spinner: mouse (player 1) or buttons 2 and 3',
+                            'init_pzloop2': '; paddle: mouse (player 1) or Left and Right'}.get(game.get('init'), ''),
             'dip_switches': ("the game's settings are in its test menu, opened by the service switch of the F2 switch page" if test_menu_switch(game)
                              else 'catalogue defaults during validation; adjustable in play (F2)'),
             'universal_zero_fallback_claim': False}}

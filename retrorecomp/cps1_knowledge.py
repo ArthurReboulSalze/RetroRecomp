@@ -136,7 +136,8 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # 1.9.0 needs `_Alignas`; the translated code and its results are unchanged (A/B of 20 November 2026, Final Fight, Warriors of Fate, 19XX). The pins cover the
 # whole generator, so the revision is raised.
 # 16: the next release's inputs (28 November 2026): the service switch of the CPS-1.5's test menu (a row of the switch table and the IN0 bit in
-# native/cps1_machine.c). The translated code is unchanged; the revision is raised because the pins cover the whole generator.
+# native/cps1_machine.c), then, before any release, the CPS-2 spinner, paddle and single-board sets (board lines, a switch row). The translated
+# code is unchanged; the revision is raised because the pins cover the whole generator.
 GENERATOR_REVISION = 16
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
 # multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do.

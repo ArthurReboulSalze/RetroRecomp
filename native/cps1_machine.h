@@ -25,6 +25,8 @@ extern "C" {
 #define CPS1_AUDIO_RATE (CPS1_YM_CLOCK / 64u)
 
 enum { CPS1_IN0, CPS1_IN1, CPS1_IN2, CPS1_IN3, CPS1_DSWA, CPS1_DSWB, CPS1_DSWC, CPS1_PORTS };
+/* The CPS-2 games with a turning control: Eco Fighters' spinners (12-bit counters) and Puzz Loop 2's paddles (8-bit). */
+enum { CPS1_DIAL_NONE, CPS1_DIAL_SPINNER, CPS1_DIAL_PADDLE };
 
 typedef struct cps1_range { int type, start, end, bank; } cps1_range;
 
@@ -42,6 +44,8 @@ typedef struct cps1_board {
     int qsound;               /* 1: the QSound board (CPS-1.5), see cps1_machine.c; also set on the CPS-2 board, which has the same sound side */
     int cps2;                 /* 1: the CPS-2 board (encrypted 68000 opcodes, object chip, 16-bit EEPROM), see cps1_machine.c */
     uint32_t z80_clock;       /* sound CPU clock: CPS1_YM_CLOCK, or 8 MHz on the QSound board */
+    int dial;                 /* CPS-2: CPS1_DIAL_SPINNER or CPS1_DIAL_PADDLE (cps1_cps2_board.inc), 0 on every other board */
+    int no_digital_volume;    /* CPS-2 single board: the volume register answers as a board without the slider */
     uint16_t port_default[CPS1_PORTS];
     uint8_t port_present[CPS1_PORTS];
 } cps1_board;
@@ -77,6 +81,9 @@ int cps1_eeprom_changed(void);
 /* Port values are raw (active low, as the board reads them). */
 void cps1_set_port(int port, uint16_t value);
 uint16_t cps1_port_default(int port);
+/* Turns the spinner or paddle of player 0 or 1 by `delta` counts, between frames; nothing on a board without one. */
+void cps1_dial_turn(int player, int delta);
+int cps1_dial_kind(void);                       /* CPS1_DIAL_* of the running board */
 
 /* Run through the next VBLANK to the end of it: the frame is drawn when
  * VBLANK starts and coloured when it ends; its audio is queued. */

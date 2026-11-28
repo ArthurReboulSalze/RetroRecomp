@@ -130,6 +130,10 @@ def descriptor(game: dict) -> str:
         lines += ['machine qsound', 'z80_clock 8000000']
     elif cps2:
         lines += ['machine cps2', 'z80_clock 8000000']
+        # the sets MAME starts with its own handlers: the spinner and paddle controls, and the single board without a volume slider
+        extra = {'init_ecofghtr': 'dial spinner', 'init_pzloop2': 'dial paddle', 'init_singbrd': 'digital_volume 0'}.get(game['init'])
+        if extra:
+            lines.append(extra)
     lines += ['range ' + ' '.join(map(str, row)) for row in mapper['ranges']]
     for port in PORTS:
         if port in game['inputs'] and not (cps2 and port.startswith('DSW')):      # the CPS-2's switches exist on development boards only

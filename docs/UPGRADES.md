@@ -99,6 +99,11 @@ be changed ([CPS1.md](CPS1.md#the-games-settings-the-test-menu)). The CPS-1 and 
 generator, `GENERATOR_REVISION` 15 to 16): their exports are reconverted by the next batch, and their quick states of 1.10.0 are refused
 cleanly. Game saves are unchanged.
 
+## CPS-2: spinner and paddle games (next release after 1.10.0)
+
+Eco Fighters (6 sets), Puzz Loop 2 (3 sets) and the single-board `mvscjsing` convert ([CPS2.md](CPS2.md#spinner-and-paddle-games)). Same
+stamps as above (CPS-1 and CPS-2 game stamps). No earlier export of these sets exists.
+
 ## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
 
 As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):

@@ -29,6 +29,8 @@
 /* The CPS-2 and QSound boards' service switch, which opens the game's test menu: the switch page keeps it as bit 7 of the third switch
  * bank (clear = pressed), a bit those games read as released. */
 #define SERVICE_SWITCH_BIT 0x80u
+/* Eco Fighters' "spinners fitted" setting, kept as bit 6 of the same bank (set = fitted), which no game reads. */
+#define SPINNER_SWITCH_BIT 0x40u
 #define OKI_CLOCK 1000000u
 #define LATCH_QUEUE 64
 #define M68K_RESET_CYCLES 34
@@ -87,6 +89,10 @@ static _Alignas(4096) struct {
     uint16_t output[6];                         /* 0x400000-0x40000b: base, unknown, priorities, unknown, x and y offsets */
     uint16_t pri_ctrl;                          /* the priorities word latched with the sprites */
     uint8_t objram_bank, z80_run, extra_ram[0x4002];
+    /* spinner and paddle boards: the two turning counters, the game's choice of what the first input word reads, and Eco Fighters'
+     * direction bits with the counter they were last worked out from */
+    uint16_t dial[2], dial_last[2];
+    uint8_t read_paddle, dial_direction[2];
     /* the CPS-B-21 raster counters (MAME's cps_state::raster_scanline): two line counters with reloads, an interrupt position in the line */
     uint16_t raster_counter[3], raster_reload[3];
     uint8_t raster_pending, irq4;
@@ -141,6 +147,10 @@ int cps1_board_parse(cps1_board *board, const char *text, char *error, size_t er
         else if (!strcmp(key, "rotation")) ok = read_ints(rest, &board->rotation, 1);
         else if (!strcmp(key, "machine")) { board->cps2 = !strcmp(rest, "cps2"); board->qsound = board->cps2 || !strcmp(rest, "qsound"); ok = board->qsound; }
         else if (!strcmp(key, "z80_clock")) { ok = read_ints(rest, v, 1); board->z80_clock = (uint32_t)v[0]; }
+        else if (!strcmp(key, "dial")) {
+            board->dial = !strcmp(rest, "spinner") ? CPS1_DIAL_SPINNER : !strcmp(rest, "paddle") ? CPS1_DIAL_PADDLE : CPS1_DIAL_NONE;
+            ok = board->dial != CPS1_DIAL_NONE;
+        } else if (!strcmp(key, "digital_volume")) { ok = read_ints(rest, v, 1); board->no_digital_volume = !v[0]; }
         else if (!strcmp(key, "range")) {
             if (board->range_count >= CPS1_MAX_RANGES) { snprintf(error, error_size, "too many ranges"); return 0; }
             cps1_range *range = &board->ranges[board->range_count++];
@@ -158,7 +168,8 @@ int cps1_board_parse(cps1_board *board, const char *text, char *error, size_t er
     /* the CPS-2's 16 MHz 68000 as MAME runs it: slowed by 0.7375 for the waitstates it does not emulate (docs/CPS2.md) */
     const int cps2_clock = board->cps2 && board->cpu_clock == 11800000u;
     if (version != 1 || !board->set[0] || (board->cpu_clock != 10000000u && board->cpu_clock != 12000000u && !cps2_clock) ||
-        !board->range_count || board->kludge || (board->qsound ? board->z80_clock != 8000000u : board->z80_clock != CPS1_YM_CLOCK)) {
+        !board->range_count || board->kludge || (board->qsound ? board->z80_clock != 8000000u : board->z80_clock != CPS1_YM_CLOCK) ||
+        ((board->dial || board->no_digital_volume) && !board->cps2)) {
         snprintf(error, error_size, "unsupported CPS-1 board description");
         return 0;
     }
@@ -995,6 +1006,14 @@ void cps1_set_port(int port, uint16_t value)
     if (port >= 0 && port < CPS1_PORTS) M.ports[port] = value;
 }
 
+int cps1_dial_kind(void) { return M.board.dial; }
+
+void cps1_dial_turn(int player, int delta)
+{
+    if (!M.board.dial || player < 0 || player > 1) return;
+    M.dial[player] = (uint16_t)((M.dial[player] + delta) & (M.board.dial == CPS1_DIAL_SPINNER ? 0xfff : 0xff));
+}
+
 uint16_t cps1_port_default(int port)
 {
     return port >= 0 && port < CPS1_PORTS ? M.board.port_default[port] : 0xffff;
@@ -1060,8 +1079,10 @@ uint64_t cps1_cpu_hash(void)
 #define state_magic() (M.board.cps2 ? STATE_MAGIC_CPS2 : M.board.qsound ? STATE_MAGIC_QSOUND : STATE_MAGIC)
 /* the CPS-2 board's own state, after the QSound side: the two object RAM banks and the latched copy, the output registers, the
  * priorities, the bank and Z80 reset lines, the extra RAM, the raster counters and the partial-picture bookkeeping */
+/* a spinner or paddle board saves its counters too; the states of every other board keep their bytes */
+#define CPS2_DIAL_BYTES (sizeof M.dial + sizeof M.dial_last + 1 + sizeof M.dial_direction)
 #define CPS2_TAIL_BYTES (sizeof M.objram + sizeof M.obj2 + sizeof M.output + sizeof M.pri_ctrl + 2 + sizeof M.extra_ram + \
-                         sizeof M.raster_counter + sizeof M.raster_reload + 2 + 4 + 8)
+                         sizeof M.raster_counter + sizeof M.raster_reload + 2 + 4 + 8 + (M.board.dial ? CPS2_DIAL_BYTES : 0))
 unsigned cps1_m68k_state_bytes(void);
 void cps1_m68k_state_get(void *dst);
 void cps1_m68k_state_set(const void *src);
@@ -1087,6 +1108,8 @@ typedef struct {
     uint16_t objram[2][0x1000], obj2[0x1000], output[6], pri_ctrl, raster_counter[3], raster_reload[3];
     uint8_t extra_ram[0x4002], objram_bank, z80_run, raster_pending, irq4;
     int rendered_rows;
+    uint16_t dial[2], dial_last[2];
+    uint8_t read_paddle, dial_direction[2];
     uint64_t line_start;
 } cps2_tail;
 static void cps2_state_put(writer_t *w);

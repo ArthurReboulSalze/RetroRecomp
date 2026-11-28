@@ -73,6 +73,18 @@ void rr_cps1_dip_cycle(int index, int step)
 
 void rr_cps1_set_extra_pads(uint16_t p3, uint16_t p4) { extra_pads[0] = p3; extra_pads[1] = p4; }
 
+/* A spinner or paddle board: the pad turns it at MAME's key speed, so a game needs no mouse (buttons 2 and 3 turn Eco Fighters'
+ * spinner, left and right Puzz Loop 2's paddle). It follows from the pad words alone, the same on every seat of a session; the
+ * mouse of the host adapter adds its own turn through cps1_dial_turn. */
+static void turn_dials(const uint16_t pads[4])
+{
+    const int kind = cps1_dial_kind();
+    if (!kind) return;
+    const int spinner = kind == CPS1_DIAL_SPINNER, step = spinner ? 20 : 15;
+    const unsigned back = spinner ? 1u << 1 : 1u << 10, forward = spinner ? 1u << 2 : 1u << 11;
+    for (int p = 0; p < 2; p++) cps1_dial_turn(p, (pads[p] & forward ? step : 0) - (pads[p] & back ? step : 0));
+}
+
 /* Ports are active low: a pressed control clears its bit. */
 void rr_cps1_apply_pads(uint16_t p1, uint16_t p2)
 {
@@ -84,6 +96,7 @@ void rr_cps1_apply_pads(uint16_t p1, uint16_t p2)
         if (pad & (1u << inputs[i].action)) ports[inputs[i].port] &= (uint16_t)~inputs[i].mask;
     }
     for (int i = 0; i < 4; i++) cps1_set_port(CPS1_IN0 + i, ports[i]);
+    turn_dials(pads);
 }
 
 bool rr16_init(bool headless) { (void)headless; return true; }

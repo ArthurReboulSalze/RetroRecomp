@@ -320,6 +320,10 @@ def dip_table(game: dict) -> tuple[int, str]:
         # The service switch is one setting of the page, kept as bit 7 of the third bank (native/cps1_machine.c, SERVICE_SWITCH_BIT).
         rows.append('{%d,128,128,%s,2,{128,0},{%s,%s},-1,0,0,0}' % (DIP_PORTS.index('DSWC'), json.dumps("Service switch (the game's test menu)"),
                                                                  json.dumps('Off'), json.dumps('On: open the test menu')))
+    if game.get('init') == 'init_ecofghtr':
+        # Whether the cabinet has the spinners (MAME's "Use Spinners", IN1 bit 4), kept as bit 6 of the third bank (SPINNER_SWITCH_BIT).
+        rows.append('{%d,64,64,"Spinners",2,{64,0},{%s,%s},-1,0,0,0}' % (DIP_PORTS.index('DSWC'), json.dumps('Fitted (mouse or pad)'),
+                                                                       json.dumps('None (joystick)')))
     return len(rows), ','.join(rows) or '{0}'
 
 
