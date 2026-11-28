@@ -92,6 +92,12 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Mega Drive: interleaved `.smd` files are read (next release after 1.10.0)
+
+The Super Magic Drive copier's interleaved file, alone or in a ZIP, is put back in order in memory and converts like the
+plain dump (same SHA, CRC, covers, library entries and shared paths). Before, it was refused. Nothing changes for a
+plain dump, and an existing export needs nothing; `cartridge16.py` moves the game stamps that hash it.
+
 ## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
 
 As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):
