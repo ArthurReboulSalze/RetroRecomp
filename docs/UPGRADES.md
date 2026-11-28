@@ -297,6 +297,33 @@ Host files only (`native/hostkit/`, the shared catalogue `native/runtime_catalog
 keys gains `[Mice]`. **The host stamp of every profile moves; no game or build stamp moves.** Exports are upgraded, never
 rediscovered. `tools/hostkit_guns_selftest.py` checks it with virtual pads and injected mice.
 
+## Every machine on the host kit: light guns in a multiplayer match (next release after 1.10.0)
+
+A light-gun game can now be played in a match (Arthur, 28 Nov 2026). Before, it was refused. The lobby picks how its guns
+are played:
+- **One gun, turn by turn.** This is the default for every gun game. Only the player whose turn it is aims, and the gun goes
+  with the turn.
+- **A gun and a pad at the same time.** Seat 1 aims, and seat 2 plays its pad (Duck Hunt).
+- **Two guns at the same time.** Seat 1 aims gun 1, and seat 2 aims gun 2 (Lethal Enforcers I and II).
+
+The modes other than turn by turn come from a reviewed table keyed by the dump's SHA-256 (`retrorecomp/netplay/gun_modes.py`).
+The host can choose another mode in the lobby for a game the table does not know. Each seat's aim, from the mouse or the pad,
+travels with its inputs and is the same on every PC, on frames run again after a correction too. A player's own menu never
+changes it.
+
+The pipe goes to **session ABI 10**: HELLO says how many guns, and LOCAL and RUN carry the pointers. The datagrams go to
+**PROTO 4** (FLAG_POINTER), and the lobby to **version 5** (the pick's gun mode). A peer on an older release is refused at
+the version check, as for every change of these versions. Files:
+- the host kit: `hostkit.h`, `hostkit_session.h`, `shell/rrhk_session.inc` and `shell/rrhk_main.c`;
+- two adapters: `adapters/rrhk_sms.c`, where in a session the Light Phaser ignores this PC's menu and takes the left border
+  from the frame being run, and `adapters/rrhk_nes.c`, where in a session the Zapper ignores this PC's menu.
+
+**The host stamp of every profile moves; those of the Master System, the Game Gear and the NES also move through their
+adapters. No game or build stamp moves.** No conversion reads the netplay package. Exports are upgraded, never rediscovered. The checks are:
+- `tools/hostkit_session_selftest.py`: one gun and two guns, a forged pointer, a correction, and a menu opened during a
+  correction, with its positive control;
+- `tests/test_netplay_guns.py`: the pipe, the wire, the mapper, the rollback driver and the lobby.
+
 ## Adventure (ScummVM): libmad's security fixes (next release)
 
 The MP3 decoder of the adventure runtime is built with Debian's two security fixes of libmad 0.15.1b (DSA-4192-1 / DLA-1380-1:

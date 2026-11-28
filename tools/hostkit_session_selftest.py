@@ -159,7 +159,7 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0, guns: int = 0):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
@@ -175,8 +175,11 @@ class Game:
         env.pop('SESSION_FAKE_DRIVEN', None)
         env.pop('SESSION_FAKE_STICKS', None)
         env.pop('SESSION_FAKE_GUNS', None)
+        env.pop('SESSION_FAKE_GUN_MENU', None)
         if guns:
             env['SESSION_FAKE_GUNS'] = str(guns)
+        if gun_menu:
+            env['SESSION_FAKE_GUN_MENU'] = '1'
         env.pop('SESSION_FAKE_SAVE', None)
         env.pop('SESSION_FAKE_OPTION_AT', None)
         env.pop('SESSION_FAKE_KEYS', None)
@@ -1046,6 +1049,48 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
         assert code == 0 and int(result['digest'], 16) == digest_of(history, guns=aimed), (code, result, text)
     passed.append('guns: CAP_POINTER and the guns in HELLO, LOCALs of 13 bytes, gun 1 from port 0 (one gun in turns) and gun 2 '
                   'from port 1 (two guns), a forged pointer cleaned, again after a correction, digests equal')
+
+    # This PC's menu is local state: open, the seat sends its gun at rest (what it sends is blanked, not what it applies), and a
+    # correction run while it is open still gives the machine every frame's pointer. The positive control (the adapters' rule
+    # before ABI 10: the menu always wins) keeps the old pointer through the correction and its digest differs.
+    def menu_match(always: bool) -> tuple[bool, int, int]:
+        game = Game(executable, out, guns=1, menu_at=31, gun_menu=always)
+        setup(game, depth=16, ports=1)
+        history, aimed = [], []
+        for frame in range(31):
+            local = game.expect('RRHK_MSG_LOCAL')
+            assert struct.unpack_from('<I', local)[0] == frame, local
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', frame))
+            sent = pointers_of(frame, 1)
+            game.send('RRHK_MSG_RUN', run_payload(frame, (frame & 0xff,), pointers=sent))
+            assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == frame
+            history.append((frame & 0xff, 0, 0, 0))
+            aimed.append(given(sent, 1))
+        got, _word, system, x, y, bits = struct.unpack('<IHHhhB', game.expect('RRHK_MSG_LOCAL'))
+        assert got == 31 and system & CONSTANTS['RRHK_SYS_PAUSE'], (got, system)
+        at_rest = (x, y, bits) == (-1, -1, CONSTANTS['RRHK_PTR_OFFSCREEN'])
+        game.send('RRHK_MSG_LOAD', struct.pack('<I', 25))      # a correction comes while the menu is open
+        del history[25:], aimed[25:]
+        for again in range(25, 31):
+            sent = pointers_of(again, 1, salt=11)
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', again))
+            game.send('RRHK_MSG_RUN', run_payload(again, (again & 0xff,), silent=True, pointers=sent))
+            history.append((again & 0xff, 0, 0, 0))
+            aimed.append(given(sent, 1))
+        game.send('RRHK_MSG_DIGEST')
+        last, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
+        assert last == 30, last
+        stop(game)
+        game.finish()
+        return at_rest, low | high << 32, digest_of(history, guns=aimed)
+
+    at_rest, digest, fold = menu_match(always=False)
+    assert at_rest, 'the gun was sent while this PC\'s menu was open'
+    assert digest == fold, 'a menu open during a correction changed what the machine got'
+    _at_rest, control_digest, control_fold = menu_match(always=True)
+    assert control_digest != control_fold, 'the positive control (the menu always wins) was not caught'
+    passed.append('guns and the menu: the gun sent at rest while this PC\'s menu is open, a correction during it gives the machine '
+                  'every frame\'s pointer (digests equal); the old rule (menu always wins) is caught (digests differ)')
     return passed
 
 

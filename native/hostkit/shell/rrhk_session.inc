@@ -126,6 +126,27 @@ void rrhk_keys_unpack(const uint8_t *bits, uint8_t *state) {
         if (bit >= 0 && bits[bit >> 3] & (1u << (bit & 7))) state[code] = 1;
     }
 }
+/* A pointer on the session's pipe (session ABI 10): i16 x, i16 y, u8 bits; a peer's is cleaned as this PC's own is made. */
+static int pointer_clamp(int value) {
+    return value < -RRHK_POINTER_LIMIT ? -RRHK_POINTER_LIMIT : value > RRHK_POINTER_LIMIT ? RRHK_POINTER_LIMIT : value;
+}
+static void pointer_pack(RrhkPointer p, uint8_t out[RRHK_POINTER_BYTES]) {
+    const int x = pointer_clamp(p.x), y = pointer_clamp(p.y);
+    out[0] = (uint8_t)(x & 0xff); out[1] = (uint8_t)((x >> 8) & 0xff);
+    out[2] = (uint8_t)(y & 0xff); out[3] = (uint8_t)((y >> 8) & 0xff);
+    out[4] = (uint8_t)((p.fire ? RRHK_PTR_FIRE : 0) | (p.aux ? RRHK_PTR_AUX : 0) | (p.secondary ? RRHK_PTR_SECONDARY : 0) |
+                       (p.start ? RRHK_PTR_START : 0) | (p.pause ? RRHK_PTR_PAUSE : 0) | (p.turbo ? RRHK_PTR_TURBO : 0) |
+                       (p.offscreen ? RRHK_PTR_OFFSCREEN : 0));
+}
+static RrhkPointer pointer_unpack(const uint8_t in[RRHK_POINTER_BYTES]) {
+    const int x = pointer_clamp((int16_t)(uint16_t)(in[0] | in[1] << 8)), y = pointer_clamp((int16_t)(uint16_t)(in[2] | in[3] << 8));
+    const uint8_t bits = in[4] & RRHK_PTR_BITS;
+    return (RrhkPointer){.x = x, .y = y, .fire = (bits & RRHK_PTR_FIRE) != 0, .aux = (bits & RRHK_PTR_AUX) != 0,
+                         .secondary = (bits & RRHK_PTR_SECONDARY) != 0, .start = (bits & RRHK_PTR_START) != 0,
+                         .pause = (bits & RRHK_PTR_PAUSE) != 0, .turbo = (bits & RRHK_PTR_TURBO) != 0,
+                         .offscreen = (bits & RRHK_PTR_OFFSCREEN) != 0};
+}
+
 int rrhk_session_sharing(void) { return rrhk_session_on ? (s.link ? RRHK_SHARING_LINK : s.sharing) : -1; }
 bool rrhk_session_link(void) { return rrhk_session_on && s.link; }
 int rrhk_session_holder(void) { return rrhk_session_on && s.sharing == RRHK_SHARING_TURNS ? s.holder : -1; }
@@ -542,27 +563,6 @@ static bool set_ports(const RrhkMachine *m, const uint8_t *payload, uint16_t len
                 s.axes[p][a] = value < -127 ? -127 : value;     /* symmetric, as the kit's own sticks */
             }
     return true;
-}
-
-/* A pointer on the session's pipe (session ABI 10): i16 x, i16 y, u8 bits; a peer's is cleaned as this PC's own is made. */
-static int pointer_clamp(int value) {
-    return value < -RRHK_POINTER_LIMIT ? -RRHK_POINTER_LIMIT : value > RRHK_POINTER_LIMIT ? RRHK_POINTER_LIMIT : value;
-}
-static void pointer_pack(RrhkPointer p, uint8_t out[RRHK_POINTER_BYTES]) {
-    const int x = pointer_clamp(p.x), y = pointer_clamp(p.y);
-    out[0] = (uint8_t)(x & 0xff); out[1] = (uint8_t)((x >> 8) & 0xff);
-    out[2] = (uint8_t)(y & 0xff); out[3] = (uint8_t)((y >> 8) & 0xff);
-    out[4] = (uint8_t)((p.fire ? RRHK_PTR_FIRE : 0) | (p.aux ? RRHK_PTR_AUX : 0) | (p.secondary ? RRHK_PTR_SECONDARY : 0) |
-                       (p.start ? RRHK_PTR_START : 0) | (p.pause ? RRHK_PTR_PAUSE : 0) | (p.turbo ? RRHK_PTR_TURBO : 0) |
-                       (p.offscreen ? RRHK_PTR_OFFSCREEN : 0));
-}
-static RrhkPointer pointer_unpack(const uint8_t in[RRHK_POINTER_BYTES]) {
-    const int x = pointer_clamp((int16_t)(uint16_t)(in[0] | in[1] << 8)), y = pointer_clamp((int16_t)(uint16_t)(in[2] | in[3] << 8));
-    const uint8_t bits = in[4] & RRHK_PTR_BITS;
-    return (RrhkPointer){.x = x, .y = y, .fire = (bits & RRHK_PTR_FIRE) != 0, .aux = (bits & RRHK_PTR_AUX) != 0,
-                         .secondary = (bits & RRHK_PTR_SECONDARY) != 0, .start = (bits & RRHK_PTR_START) != 0,
-                         .pause = (bits & RRHK_PTR_PAUSE) != 0, .turbo = (bits & RRHK_PTR_TURBO) != 0,
-                         .offscreen = (bits & RRHK_PTR_OFFSCREEN) != 0};
 }
 
 bool rrhk_session_pointer(int port, RrhkPointer *pointer) {

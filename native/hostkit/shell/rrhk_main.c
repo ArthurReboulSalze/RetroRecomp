@@ -901,7 +901,8 @@ bool rrhk_frame_done(void) {
 void rrhk_stop(void) { run.running = false; }
 
 void rrhk_pointer_poll(uint16_t pad1) {
-    if (run.win && run.machine->pointer)
+    /* In a session the frame's guns came with its RUN (rrhk_session.inc aim): a read in the middle of a frame changes nothing. */
+    if (run.win && run.machine->pointer && !rrhk_session_on)
         rrhk_pointer_sample(run.win, run.ren, pad1, run.machine->input_frame ? run.machine->input_frame() : run.frame);
 }
 

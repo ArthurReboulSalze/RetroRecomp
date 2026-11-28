@@ -7,7 +7,7 @@ from pathlib import Path
 import struct
 import unittest
 
-from retrorecomp.netplay import input_records as wire, rollback, seat_map, session_pipe as pipe
+from retrorecomp.netplay import control, gun_modes, input_records as wire, lobby, rollback, seat_map, session_pipe as pipe
 from tests.test_netplay_rollback import Host, NO_ACKS, SteppedGame, own, settle
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,6 +145,71 @@ class DriverTests(unittest.TestCase):
         finally:
             host.driver.stop()
             host.driver.join(30)
+
+
+
+class LobbyTests(unittest.TestCase):
+    """The lobby's side (lobby version 5): the report says a gun, the reviewed table by dump says modes b and c, the pick carries
+    its gun mode, the mode in force follows it and the host may choose another for a game the table does not know."""
+
+    SHA = 'ab' * 32
+
+    def pick(self, gun_mode=gun_modes.TURNS):
+        return control.Game(control.MODE_PORTABLE, 1, 2, 'sms', (1, 11, 0), bytes.fromhex(self.SHA), bytes(32), bytes(32),
+                            bytes(32), bytes(32), 'Gangster Town', '', gun_mode)
+
+    def test_the_report_says_the_gun_and_the_table_by_dump_the_mode(self):
+        rom = {'sha256': self.SHA}
+        for raw in ({'peripheral': {'type': 'light_phaser'}, 'rom': rom}, {'zapper': True, 'rom': rom},
+                    {'peripheral': {'device': 'super_scope', 'port': 2}, 'rom': rom},
+                    {'peripheral': {'pad': 'three_button', 'gun_device': 'menacer', 'device': 'menacer'}, 'rom': rom}):
+            self.assertEqual(gun_modes.of_report(raw), gun_modes.TURNS, raw)
+        two = {'light_guns': {'port1': 'GunCon', 'port2': 'GunCon', 'evidence': 'listed'}, 'rom': rom}     # Point Blank
+        one = {'light_guns': {'port1': 'Justifier', 'port2': 'DualShock', 'evidence': 'tested'}, 'rom': rom}
+        self.assertEqual((gun_modes.of_report(two), gun_modes.of_report(one)), (gun_modes.TWO_GUNS, gun_modes.TURNS))
+        for raw in ({'peripheral': {'type': 'joypad'}, 'rom': rom}, {'zapper': False}, {'peripheral': None}, {}, None, [],
+                    {'light_guns': None}, {'light_guns': {'port1': 'DualShock', 'port2': 'DualShock'}}):
+            self.assertEqual(gun_modes.of_report(raw), gun_modes.NONE, raw)     # an older or another export: no gun mode
+        saved = dict(gun_modes.REVIEWED)
+        try:
+            gun_modes.REVIEWED[self.SHA] = gun_modes.TWO_GUNS
+            self.assertEqual(gun_modes.of_report({'zapper': True, 'rom': rom}), gun_modes.TWO_GUNS)
+            self.assertEqual(gun_modes.of_report({'zapper': True, 'rom': {'sha256': 'AB' * 32}}), gun_modes.TURNS)
+        finally:
+            gun_modes.REVIEWED.clear()
+            gun_modes.REVIEWED.update(saved)
+        for sha, mode in gun_modes.REVIEWED.items():   # the reviewed data: SHA-256 in hex, modes b and c only
+            self.assertRegex(sha, r'^[0-9a-f]{64}$')
+            self.assertIn(mode, (gun_modes.GUN_AND_PAD, gun_modes.TWO_GUNS))
+
+    def test_the_pick_carries_its_gun_mode_on_the_wire_and_in_the_window_dict(self):
+        for mode in gun_modes.MODES:
+            message = control.Select(3, self.pick(mode))
+            self.assertEqual(control.decode(*control.encode(message)), message)
+            self.assertEqual(lobby.game_from_dict(lobby.game_dict(self.pick(mode))), self.pick(mode))
+        older = lobby.game_dict(self.pick())
+        del older['gun_mode']                           # a window before lobby 5: no gun mode, never a crash
+        self.assertEqual(lobby.game_from_dict(older).gun_mode, gun_modes.NONE)
+        kind, payload = control.encode(control.Select(3, self.pick()))
+        with self.assertRaises(control.FrameError):
+            control.decode(kind, payload[:-1] + bytes([9]))
+        self.assertEqual(self.pick(gun_modes.TURNS).digest(), self.pick(gun_modes.TWO_GUNS).digest())   # not the identity
+
+    def test_the_mode_in_force_follows_the_gun_mode_and_the_host_may_choose_another(self):
+        room = lobby.HostLobby('Arthur', 4)
+        room.select(self.pick(gun_modes.TURNS), 0.0)
+        self.assertEqual(room.sharing, seat_map.SHARED_TURNS)
+        self.assertIsNotNone(room.set_sharing(seat_map.SHARED_ALL))       # a gun game plays in its gun mode
+        actions, refusal = room.set_gun_mode(gun_modes.GUN_AND_PAD, 1.0)
+        self.assertIsNone(refusal)
+        self.assertEqual((room.game.gun_mode, room.sharing), (gun_modes.GUN_AND_PAD, seat_map.PER_PLAYER))
+        self.assertTrue(any(isinstance(action, lobby.Send) and isinstance(action.message, control.Select) for action in actions))
+        self.assertEqual(room.set_gun_mode(gun_modes.TWO_GUNS, 2.0)[0][0].message.game.gun_mode, gun_modes.TWO_GUNS)
+        self.assertIsNotNone(room.set_gun_mode(gun_modes.NONE, 3.0)[1])
+        room.select(self.pick(gun_modes.NONE), 4.0)
+        self.assertIsNotNone(room.set_gun_mode(gun_modes.TURNS, 5.0)[1])  # no gun: nothing to choose
+        self.assertIsNone(room.set_sharing(seat_map.SHARED_ALL))
+        self.assertEqual(room.sharing, seat_map.SHARED_ALL)
 
 
 if __name__ == '__main__':

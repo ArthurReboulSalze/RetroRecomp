@@ -46,7 +46,14 @@ static bool sticks;
  * the frame folds into the state (session ABI 10). */
 static int gun_count;
 static RrhkPointer guns[2] = {{.x = -1, .y = -1, .offscreen = true}, {.x = -1, .y = -1, .offscreen = true}};
-static void gun_input(int player, RrhkPointer p) { if (player >= 0 && player < 2) guns[player] = p; }
+/* As the Light Phaser's and the Zapper's adapters: nothing is aimed while this PC's menu is open, alone only; in a session the
+ * frame's pointer always counts (the menu is this PC's, the frame every seat's). SESSION_FAKE_GUN_MENU=1 is the positive control:
+ * the adapters' rule before session ABI 10 (the menu always wins), which a menu opened during a correction must catch. */
+static bool gun_menu_always;
+static void gun_input(int player, RrhkPointer p) {
+    if (rrhk_ui()->menu && (gun_menu_always || !rrhk_session_active())) return;
+    if (player >= 0 && player < 2) guns[player] = p;
+}
 /* SESSION_FAKE_SAVE=n: a 64-byte battery whose bytes come from n (each copy its own save); it folds into the state at
 * power-on, and the host's bytes replace it in a session (session ABI 8). */
 static uint8_t battery[64];
@@ -331,6 +338,8 @@ int main(int argc, char **argv) {
     const char *gun = getenv("SESSION_FAKE_GUNS");
     gun_count = gun && (*gun == '1' || *gun == '2') ? *gun - '0' : 0;
     if (gun_count) { machine.pointer = RRHK_POINTER_MENACER; machine.pointer_input = gun_input; machine.pointer_players = gun_count; }
+    const char *gun_menu = getenv("SESSION_FAKE_GUN_MENU");
+    gun_menu_always = gun_menu && *gun_menu == '1';
     const char *look = getenv("SESSION_FAKE_FILTER");
     if (look && atoi(look) > 0 && atoi(look) < RR_FILTERS) { look_filter = atoi(look); machine.settings_loaded = look_settings; }
     const char *style = getenv("SESSION_FAKE_CRT_STYLE");

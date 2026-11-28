@@ -110,6 +110,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'netplay', 'session_pipe', 'session_game', 'input_records', 'session_transport',
                                'link_simulator', 'lockstep', 'time_sync', 'worker_channel', 'worker', 'worker_client',
                                'scripted_inputs', 'launch',
+                               # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
+                               'gun_modes',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
