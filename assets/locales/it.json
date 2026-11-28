@@ -1174,7 +1174,14 @@
     "queue_pill": "{count} in coda",
     "queue_pill_covers": "Copertine: {count}",
     "queue_joined": "Aggiunti alla conversione in corso: {count}.",
-    "queue_closed": "La conversione stava finendo: riprova tra un momento."
+    "queue_closed": "La conversione stava finendo: riprova tra un momento.",
+    "custom_settings": "Impostazioni personalizzate",
+    "custom_settings_reset": "Ripristina le impostazioni personalizzate",
+    "custom_settings_reset_question": "Sostituire le impostazioni personalizzate di questo gioco con quelle della console?",
+    "custom_settings_old_hint": "Serve un aggiornamento rapido",
+    "custom_settings_not_offered": "Non ancora disponibile per questa console",
+    "custom_settings_running": "Il gioco è in esecuzione: chiudilo prima.",
+    "custom_settings_failed": "Impossibile salvare le impostazioni personalizzate."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

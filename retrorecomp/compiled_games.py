@@ -72,6 +72,10 @@ class Game:
     # The newest converter version that would leave this export as it is (compatibility.py: its console's role
     # stamps did not move since `version`); '' when none. `version` stays the one it was made with.
     compatible: str = ''
+    # « Custom settings » is ticked for this export (game_profiles.py, HOST_KIT.md D36): Retro-Recomp's launches then start it on
+    # its profile. Per executable, kept with the favourite; written to the file only when True, so a library without it reads
+    # in the release before.
+    custom_settings: bool = False
 
     @property
     def key(self):
@@ -103,7 +107,7 @@ class Inventory:
                     get_profile(game.system)
                     if (SHA.fullmatch(game.identity) and Path(game.executable).is_absolute()
                             and game.status in STATUSES and type(game.hints) is int and game.hints >= 0
-                            and type(game.favorite) is bool
+                            and type(game.favorite) is bool and type(game.custom_settings) is bool
                             and all(isinstance(getattr(game,key),str) for key in
                                     ('title','report','version','target','source','digest','level','compatible'))):
                         if previous is not None:
@@ -126,7 +130,8 @@ class Inventory:
         with self.lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_json(self.path, {'schema': 1, 'base': str(self.base), 'roots': self.roots,
-                'games': [asdict(game) for game in self.games.values()]})
+                'games': [{key: value for key, value in asdict(game).items() if key != 'custom_settings' or value}
+                          for game in self.games.values()]})
 
     def snapshot(self):
         with self.lock:
@@ -141,6 +146,8 @@ class Inventory:
                 game.source = old.source
             game.favorite = game.favorite or (old.favorite if old else any(g.favorite for g in self.games.values()
                 if (g.system,g.identity)==(game.system,game.identity)))
+            # Per executable: the ticked line follows the file it is for, never another copy of the same ROM.
+            game.custom_settings = old.custom_settings if old else game.custom_settings
             self.games[game.key] = game
 
     def relocate(self):
@@ -171,6 +178,16 @@ class Inventory:
             for entry in self.games.values():
                 if (entry.system, entry.identity) in wanted:
                     entry.favorite = bool(value)
+        self.save()
+
+
+    def set_custom_settings(self, game, value):
+        """Tick or untick « Custom settings » for this executable, then save."""
+        with self.lock:
+            entry = self.games.get(game.key)
+            if entry is None:
+                return
+            entry.custom_settings = game.custom_settings = bool(value)
         self.save()
 
 

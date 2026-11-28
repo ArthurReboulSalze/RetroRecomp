@@ -1174,7 +1174,14 @@
     "queue_pill": "队列中：{count}",
     "queue_pill_covers": "封面：{count}",
     "queue_joined": "已加入正在进行的转换：{count}",
-    "queue_closed": "转换已经结束：请稍后再试。"
+    "queue_closed": "转换已经结束：请稍后再试。",
+    "custom_settings": "自定义设置",
+    "custom_settings_reset": "重置自定义设置",
+    "custom_settings_reset_question": "用主机的设置替换此游戏的自定义设置？",
+    "custom_settings_old_hint": "需要先快速更新",
+    "custom_settings_not_offered": "此主机暂不可用",
+    "custom_settings_running": "游戏正在运行：请先关闭。",
+    "custom_settings_failed": "无法保存自定义设置。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

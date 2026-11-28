@@ -1,6 +1,7 @@
 """Running a conversion batch: preferences, start, stop, the progress drain, play and the results."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import queue
 import subprocess
@@ -793,7 +794,9 @@ class ConversionMixin:
         if executable:
             path = Path(executable)
             try:
-                subprocess.Popen([str(path)], cwd=path.parent)
+                # A game of the library ticked for custom settings starts on its profile (game_profiles.py).
+                self.queue_game = (subprocess.Popen([str(path)], cwd=path.parent, env=self.game_environment_for(path)),
+                                   os.path.normcase(os.path.abspath(path)))
             except OSError as exc:
                 messagebox.showerror(APP_NAME, str(exc))
 

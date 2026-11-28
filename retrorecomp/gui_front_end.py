@@ -83,6 +83,87 @@ class FrontEndMixin:
             return True
         return False
 
+    # ---- Custom settings per game (game_profiles.py, docs/HOST_KIT.md D36): the right-click entries of both views
+    def custom_settings_hint(self, game):
+        """Why the entries are greyed, as a catalogue key (the export predates profiles, or its console has none), or None."""
+        from . import game_profiles
+        if game_profiles.supported(game):
+            return None
+        return 'custom_settings_old_hint' if game_profiles.offered(game) else 'custom_settings_not_offered'
+
+    def custom_settings_on(self, game):
+        """The line shows ticked: ticked, supported, and its profile is there."""
+        from . import game_profiles
+        return game_profiles.active(game)
+
+    def custom_settings_profile(self, game):
+        """« Reset custom settings » is offered: the game has a profile (ticked or not)."""
+        from . import game_profiles
+        return game_profiles.supported(game) and game_profiles.has_profile(game.executable)
+
+    def game_running(self, game):
+        """The converter started this game and it still runs (a game opened some other way is not known)."""
+        view = getattr(self, 'compiled_view', None)
+        if view is not None and view.is_running(game):
+            return True
+        process, key = getattr(self, 'queue_game', None) or (None, None)
+        return bool(process is not None and process.poll() is None and key == game.key)
+
+    def toggle_custom_settings(self, game):
+        """Tick the line (the first time, the machine's settings are copied into the game's profile), or untick it: the
+        profile stays, and ticking again uses it as it was. True when the line is ticked afterwards."""
+        from tkinter import messagebox
+        from . import game_profiles
+        from .paths import APP_NAME
+        if not game_profiles.supported(game):
+            return False
+        if game_profiles.active(game):
+            self.compiled_inventory.set_custom_settings(game, False)
+            return False
+        try:
+            game_profiles.create_profile(game)
+        except OSError:
+            messagebox.showerror(APP_NAME, self.tr('custom_settings_failed'), parent=self.app)
+            return False
+        self.compiled_inventory.set_custom_settings(game, True)
+        return True
+
+    def reset_custom_settings(self, game):
+        """« Reset custom settings », after the view's confirmation: the profile is made again from the machine's settings.
+        Refused with a short message while the converter's own start of this game still runs (it may be writing the
+        profile). True when it was reset."""
+        from tkinter import messagebox
+        from . import game_profiles
+        from .paths import APP_NAME
+        if not self.custom_settings_profile(game):
+            return False
+        if self.game_running(game):
+            messagebox.showinfo(APP_NAME, self.tr('custom_settings_running'), parent=self.app)
+            return False
+        try:
+            game_profiles.create_profile(game, replace=True)
+        except OSError:
+            messagebox.showerror(APP_NAME, self.tr('custom_settings_failed'), parent=self.app)
+            return False
+        return True
+
+    def game_environment(self, game):
+        """The environment of a game this window starts (compiled_games_view.launch, the queue's Play): the profile's name
+        when the line is ticked and the profile exists. Multiplayer never comes here (retrorecomp/netplay)."""
+        from . import game_profiles
+        return game_profiles.launch_environment(game)
+
+    def game_environment_for(self, executable):
+        """The same for a game known only by its executable (the queue's Play): a game not in the library has no profile."""
+        import os
+        game = self.compiled_inventory.games.get(os.path.normcase(os.path.abspath(executable)))
+        if game is None:
+            from . import game_profiles
+            environment = dict(os.environ)
+            environment.pop(game_profiles.ENV, None)
+            return environment
+        return self.game_environment(game)
+
     def toggle_front_end(self):
         if getattr(self, 'front_end_visible', False):
             self.leave_front_end()

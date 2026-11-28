@@ -821,6 +821,10 @@ X68000 too, without asking again**.
   * **Converter side** (not in the kit): the profile file is the converter's copy of the base file without the base-only
     keys; its header `[Retro-Recomp.Profile]` (schema, enabled, system, identity, created_with) is ignored by the game. An
     export whose host predates this decision ignores the variable: the converter greys the menu for it.
+    The converter's half is `retrorecomp/game_profiles.py` (the name test, the copy, the launch variable, the greying) with the
+    menus of `front_end_view.py` and `compiled_games_view.py`; the tick is kept per executable in `compiled-games.json`
+    (UPGRADES.md, « Every machine on the host kit »). `tests/test_game_profiles.py` runs the vectors of
+    `tools/hostkit_profiles/checks.c` through the converter's copy of the name test.
   * ROM-free checks: `tools/hostkit_profiles_selftest.py` (the kit started on a fake machine: no variable, a profile,
     base-only changes, missing, unwritable, deleted during play, refused names, a session), `tools/game_options_selftest.py`
     (the options in a profile, the output device in the base file), `tests/test_hostkit_profiles.py` (every write site asks

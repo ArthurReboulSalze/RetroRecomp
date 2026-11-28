@@ -257,7 +257,9 @@ class HiddenView(unittest.TestCase):
                          game('Sonic', 'md', favorite=True)])
         self.owner = Mock(tr=lambda key, **values: key + (repr(sorted(values.items())) if values else ''),
                           ui_font='TkDefaultFont', language='en', busy=False, updating=False, compiled_view=None,
-                          front_end_fullscreen=False, app=self.root, compiled_inventory=Inventory(self.games))
+                          front_end_fullscreen=False, app=self.root, compiled_inventory=Inventory(self.games),
+                          custom_settings_hint=lambda game: None, custom_settings_on=lambda game: False,
+                          custom_settings_profile=lambda game: False, game_running=lambda game: False)
         cards = Mock()
         cards.cached_cover.return_value = None
         cards.metadata.return_value = {}
@@ -488,6 +490,65 @@ class HiddenView(unittest.TestCase):
             self.view.open_folder(game)
         self.view.owner.set_front_end_fullscreen.assert_called_once_with(False)
         opened.assert_called_once()
+
+    def test_custom_settings_is_a_tick_after_open_folder_with_a_reset_once_there_is_a_profile(self):
+        keys = lambda: [key for key, _, _ in self.view.actions()]
+        self.assertEqual(keys()[keys().index('open_folder') + 1], 'custom_settings')
+        self.assertNotIn('custom_settings_reset', keys())
+        self.view.owner.custom_settings_profile = lambda game: True
+        self.assertEqual(keys()[keys().index('custom_settings') + 1], 'custom_settings_reset')
+        self.assertLess(keys().index('custom_settings_reset'), keys().index('reconvert'))
+        # Several games chosen: no custom settings (one game's profile each).
+        self.view.selected = {fe.game_key(g) for g in self.view.games[:2]}
+        self.assertNotIn('custom_settings', keys())
+        self.view.selected = set()
+
+    def test_the_tick_shows_in_the_label_and_a_greyed_line_says_why(self):
+        self.view.owner.custom_settings_on = lambda game: False
+        self.assertEqual(self.view.menu_label('custom_settings'), '[ ] custom_settings')
+        self.view.owner.custom_settings_on = lambda game: True
+        self.assertEqual(self.view.menu_label('custom_settings'), '[x] custom_settings')
+        enabled = lambda: {key: on for key, _, on in self.view.actions()}['custom_settings']
+        self.assertTrue(enabled())
+        self.assertIsNone(self.view.menu_note('custom_settings'))
+        self.view.owner.custom_settings_hint = lambda game: 'custom_settings_old_hint'
+        self.assertFalse(enabled())
+        self.assertEqual(self.view.menu_note('custom_settings'), 'custom_settings_old_hint')
+        self.assertEqual(self.view.menu_note('front_end_find_cover'), 'front_end_only_note')
+        self.view.open_menu()                                  # the menu draws with the note, no error
+        self.view.close_menu()
+
+    def test_the_tick_is_chosen_with_the_pad_like_any_line_and_the_reset_asks_first(self):
+        game = self.view.focused()
+        self.view.owner.custom_settings_profile = lambda game: True
+        self.view.open_menu()
+        keys = [key for key, _, _ in self.view.menu_items]
+        self.view.menu_index = keys.index('custom_settings')
+        self.view.accept()                                     # A / Enter on the line
+        self.view.owner.toggle_custom_settings.assert_called_once_with(game)
+        self.assertIsNone(self.view.menu_items)
+        self.view.open_menu()
+        self.view.menu_index = [key for key, _, _ in self.view.menu_items].index('custom_settings_reset')
+        self.view.accept()                                     # the question, No first
+        self.assertEqual(self.view.menu_heading, 'custom_settings_reset_question')
+        self.assertEqual([key for key, _, _ in self.view.menu_items], ['front_end_yes', 'front_end_no'])
+        self.assertEqual(self.view.menu_index, 1)
+        self.view.owner.reset_custom_settings.assert_not_called()
+        self.view.accept()                                     # No: nothing changed
+        self.view.owner.reset_custom_settings.assert_not_called()
+        self.view.open_menu()
+        self.view.menu_index = [key for key, _, _ in self.view.menu_items].index('custom_settings_reset')
+        self.view.accept()
+        self.view.menu_index = 0
+        self.view.accept()                                     # Yes
+        self.view.owner.reset_custom_settings.assert_called_once_with(game)
+
+    def test_the_reset_is_not_asked_while_the_game_runs(self):
+        game = self.view.focused()
+        self.view.owner.game_running = lambda game: True
+        self.view.confirm_reset(game)
+        self.view.owner.reset_custom_settings.assert_called_once_with(game)      # the owner says why it refuses
+        self.assertIsNone(self.view.menu_items)
 
     def wait(self, condition, seconds=5):
         deadline = time.monotonic() + seconds
