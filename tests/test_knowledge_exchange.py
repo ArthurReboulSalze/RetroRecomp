@@ -599,6 +599,18 @@ class DiscoveryCountCacheTests(unittest.TestCase):
         self.assertIn(f'{self.COUNT} of {self.COUNT} games counted again (no_cache_file {self.COUNT}), 0 kept', lines[0])
         self.assertIn(f'0 of {self.COUNT} games counted again (none), {self.COUNT} kept', lines[1])
 
+    def test_the_window_and_the_command_line_share_one_cache(self):
+        from retrorecomp import base_sync
+        from retrorecomp.rom_sources import rom_folders
+        inventory = SimpleNamespace(snapshot=lambda: self.games)
+        relative = {'rom_paths': {'md': 'ROMS/md'}}             # as the saved preferences write a folder inside Export
+        absolute = {'rom_paths': {system: str(path) for system, path in rom_folders(relative).items()}}   # as the window holds it
+        lines = []
+        with patch('retrorecomp.compiled_games.refresh_changed', return_value=0):
+            base_sync.discoveries_collector(inventory, relative, [], None, log=lines.append)()
+            base_sync.discoveries_collector(inventory, absolute, [], None, log=lines.append)()
+        self.assertIn(f'0 of {self.COUNT} games counted again (none)', lines[1])
+
 
 class DiscoveryPathTests(unittest.TestCase):
     """Keys of the online leaderboard: only what the bundled snapshot lacks."""

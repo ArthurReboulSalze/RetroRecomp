@@ -29,7 +29,10 @@ def discoveries_collector(inventory, options, known, cancel, progress=None, log=
         # Discoveries saved since the last look count without a full scan.
         refresh_changed(inventory, options)
         # Cached results stay valid while the ROM folders stay the same.
-        context = json.dumps(options.get('rom_paths', {}), sort_keys=True)
+        # Spelled as the interface does (absolute, `rom_folders`), so the window and the command line share one cache:
+        # the saved preferences write a folder inside Export relative, the window's fields hold it absolute.
+        from .rom_sources import rom_folders
+        context = json.dumps({system: str(path) for system, path in rom_folders(options).items()}, sort_keys=True)
         collected = collect_knowledge(inventory.snapshot(), locate, context, progress)
         if log is not None:
             log(recount_line(collected['recount']))
