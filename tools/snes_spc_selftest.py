@@ -12,6 +12,47 @@ from retrorecomp.core import run, toolchain
 from retrorecomp import snes_spc
 from retrorecomp.feedback import stage
 from retrorecomp.console16 import snes_ppu_header
+from tools.snes_cpu_vector_selftest import build_spc700, write_spc700
+
+# The differential checks cannot see a wrong flag: the compiled and the reference step share their bodies. These cases have
+# their expected values from the SPC700 manual: opcode (ADDW $7A, SUBW $9A), YA, the word at dp $10, YA after, PSW before
+# and after (C=$01, H=$08). Neither instruction takes a carry in; H is the carry out of bit 11 (clear: a borrow, for SUBW).
+WORD_CASES = (
+    (0x7a, 0x0800, 0x07ff, 0x0fff, 0x09, 0x00),   # the low 12 bits sum to $FFF: no carry out of bit 11
+    (0x7a, 0x0800, 0x0800, 0x1000, 0x00, 0x08),
+    (0x7a, 0x00ff, 0x0001, 0x0100, 0x09, 0x00),   # the low byte's carry stays below bit 11
+    (0x9a, 0x1000, 0x0001, 0x0fff, 0x08, 0x01),
+    (0x9a, 0x1000, 0x0000, 0x1000, 0x00, 0x09),
+)
+
+
+def word_cases():
+    """WORD_CASES in the shape of a SingleStepTests case, for the vector harness (compiled and reference step)."""
+    cases = []
+    for opcode, ya, word, result, before, after in WORD_CASES:
+        ram = [[0x6000, opcode], [0x6001, 0x10], [0x10, word & 255], [0x11, word >> 8]]
+        state = {'x': 0, 'sp': 0xef, 'ram': ram}
+        cases.append({'initial': dict(state, pc=0x6000, a=ya & 255, y=ya >> 8, psw=before),
+                      'final': dict(state, pc=0x6002, a=result & 255, y=result >> 8, psw=after),
+                      'cycles': [[0x6000, opcode, 'read'], [0x6001, 0x10, 'read'], [0x10, word & 255, 'read'],
+                                 [None, None, 'wait'], [0x11, word >> 8, 'read']]})
+    return cases
+
+
+def check_words(project):
+    """Run WORD_CASES in `project` through the vector harness; every case must pass on both steps."""
+    project.mkdir(parents=True, exist_ok=True)
+    write_spc700(word_cases(), project / 'cases.txt')
+    build_spc700(project)
+    cmake, generator = toolchain()
+    run([cmake, '-S', project, '-B', project / 'build', '-G', generator, *cmake_target_args()], log=project / 'build.log')
+    run([cmake, '--build', project / 'build', '--config', 'Release', '--parallel', '4'], log=project / 'build.log')
+    lines = run([build_executable(project / 'build', 'vectors'), str(project / 'cases.txt')]).strip().splitlines()
+    result = json.loads(lines[-1])
+    for step in ('interpreted', 'compiled'):
+        if result['cases'] != len(WORD_CASES) or result[step]['passed'] != len(WORD_CASES):
+            raise SystemExit('SPC700 word arithmetic differs from the manual:\n' + '\n'.join(lines))
+    return len(WORD_CASES)
 
 
 def main():
@@ -51,6 +92,7 @@ target_compile_options(checks PRIVATE "$<$<C_COMPILER_ID:MSVC>:/utf-8;/wd4996>")
     run([cmake, '--build', project / 'build', '--config', 'Release', '--parallel', '4'], log=project / 'build.log')
     result = json.loads(run([build_executable(project / 'build', 'checks')]))
     result['guarded_variants'] = guarded
+    result['authored_word_cases'] = check_words(project / 'words')
     (project / 'results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(result))
 
