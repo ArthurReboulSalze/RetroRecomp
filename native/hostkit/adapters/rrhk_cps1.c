@@ -162,10 +162,11 @@ static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
 
 /* A spinner or paddle game (Eco Fighters, Puzz Loop 2): the mouse turns player 1's, captured while the game plays in a focused
  * window, and its left button is Button 1; the pad turns it too (cps1_host.c). A click captures the mouse, a middle click releases
- * it. In a multiplayer session the mouse is left alone: its motion does not travel with the pad words yet. */
+ * it. In a multiplayer session each PC's movement travels in its LOCAL (session_mouse) and every seat turns the controls by what the
+ * RUN gives, one port per player (turn_controls). */
 static bool mouse_grab = true, mouse_focus = true, mouse_relative;
 static bool mouse_playing(void) {
-    return cps1_dial_kind() && mouse_grab && mouse_focus && !rrhk_ui()->menu && !rrhk_ui()->paused && !rrhk_session_active();
+    return cps1_dial_kind() && mouse_grab && mouse_focus && !rrhk_ui()->menu && !rrhk_ui()->paused;
 }
 static void frame_start(void *window, void *renderer) {
     (void)window; (void)renderer;
@@ -180,7 +181,7 @@ static bool dial_event(const SDL_Event *e, bool *running) {
     (void)running;
     if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) mouse_focus = false;
     if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED) mouse_focus = true;
-    if (!cps1_dial_kind() || rrhk_ui()->menu || rrhk_ui()->capturing || rrhk_session_active()) return false;
+    if (!cps1_dial_kind() || rrhk_ui()->menu || rrhk_ui()->capturing) return false;
     if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_MIDDLE && mouse_grab) {
         mouse_grab = false;
         rrhk_notice(rrhk_tr("Mouse released", "Souris liberee"), 2000);
@@ -192,11 +193,29 @@ static bool dial_event(const SDL_Event *e, bool *running) {
 static bool dial_action(int player, int action) {
     return !player && action == A && mouse_relative && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK);
 }
-static void dial_turn_mouse(void) {
-    if (!mouse_relative || !mouse_playing()) return;
+static int mouse_moved(void) {
     int moved = 0;
     SDL_GetRelativeMouseState(&moved, NULL);
-    cps1_dial_turn(0, moved > 100 ? 100 : moved < -100 ? -100 : moved);     /* under half a turn of the 8-bit counter */
+    return moved > 100 ? 100 : moved < -100 ? -100 : moved;     /* under half a turn of the 8-bit counter */
+}
+/* Multiplayer: this PC's movement since the last call and its button, for its LOCAL (hostkit.h session_mouse). */
+static bool session_mouse(RrhkPointer *pointer) {
+    if (!mouse_relative || !mouse_playing()) return false;
+    *pointer = (RrhkPointer){.x = mouse_moved(), .fire = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0};
+    return true;
+}
+/* Before every frame, silent ones included. In a session: each player's movement as the RUN gives it, never this PC's mouse; a
+ * seat at rest (a menu, no mouse) is off the picture and turns nothing. Alone: the mouse turns player 1's control. */
+static void turn_controls(void) {
+    if (!cps1_dial_kind()) return;
+    if (rrhk_session_active()) {
+        for (int port = 0; port < 2; ++port) {
+            RrhkPointer moved;
+            if (rrhk_session_pointer(port, &moved) && !moved.offscreen) cps1_dial_turn(port, moved.x);
+        }
+    } else if (mouse_relative && mouse_playing()) {
+        cps1_dial_turn(0, mouse_moved());
+    }
 }
 
 /* CPS-1 three- and four-player boards also read the third and fourth controllers. */
@@ -208,7 +227,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t input_frame = rr16_input_frame();
     rr_cps1_set_extra_pads(players() > 2 ? rrhk_pad_word(2, input_frame) : 0,
                            players() > 3 ? rrhk_pad_word(3, input_frame) : 0);
-    dial_turn_mouse();
+    turn_controls();
     return rr16_frame(p1, p2);
 }
 
@@ -236,6 +255,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .session_save_commit = cps1_eeprom_size() ? rr_cps1_session_save_commit : NULL,
             .session_option = session_option, .session_options = session_options,
             .frame_start = frame_start, .event = dial_event, .action_held = dial_action,
+            /* only a spinner or paddle game carries a pointer in a session */
+            .session_mouse = cps1_dial_kind() ? session_mouse : NULL,
         };
     }
     return &machine;

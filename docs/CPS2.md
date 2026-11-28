@@ -101,7 +101,11 @@ word holds the joysticks or the two counters (12 bits for a spinner, 8 for a pad
 * **Eco Fighters' F2 DIP page** has a setting **Spinners**: *Fitted (mouse or pad)* by default as in MAME, or *None (joystick)*, the cabinet
   without them.
 * **Puzz Loop 2** chooses the paddle in its own test menu (the service switch, below).
-* **Multiplayer**: the pad's turn travels with the pad words; the mouse is left alone in a session.
+* **Multiplayer** (one controller per player): the pad's turn travels with the pad words, and each PC's mouse movement travels with
+  that player's input (session ABI 10), so every PC turns both controls alike. Measured on 28 November 2026 on `ecofghtr`: two seats,
+  3,000 frames, 40 ms each way, rollback of up to 8 frames, scripted pads and pointer movements: both seats stay identical, with and
+  without the movements, and the state digests of the two runs differ. The movements were scripted in the netplay worker: a real
+  mouse was not tried, alone or in a match.
 
 **Measured on 28 November 2026** (Windows, Standard level, an empty library; no MAME comparison):
 
