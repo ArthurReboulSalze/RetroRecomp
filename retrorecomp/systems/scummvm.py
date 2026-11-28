@@ -7,6 +7,7 @@ game folder; ScummVM's own detection names the game; the runtime is the build fa
 from __future__ import annotations
 
 import re
+import tempfile
 from pathlib import Path
 
 from . import OptionKey, SystemProfile
@@ -46,16 +47,76 @@ class ScummvmProfile(SystemProfile):
         """A folder is never hashed as a file: unless the player chose a cover, the item gets the cover file the shared
         cover pipeline finds for the detected title (or the converter's own picture), which freshness then hashes in
         place of the input. The reviewed cover-reference lookup is skipped for game folders (docs/SCUMMVM.md)."""
-        if item.cover or not options.get('use_cover', True) or not Path(item.path).is_dir():
+        from ..scummvm_export import folder_cover, is_archive
+        if item.cover or not options.get('use_cover', True) or not (Path(item.path).is_dir() or is_archive(item.path)):
             return
-        from ..scummvm_export import folder_cover
+        if is_archive(item.path):       # the pictures beside a ZIP belong to its folder of archives, not to this game
+            with tempfile.TemporaryDirectory() as nothing:
+                item.cover = folder_cover(item.title, Path(nothing), online=options.get('online_cover', True),
+                                          emit=lambda message: None)
+            return
         item.cover = folder_cover(item.title, Path(item.path), online=options.get('online_cover', True),
                                   emit=lambda message: None)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if not Path(path).is_dir():
-            return None
-        return self if self.claims_folder(path) else None
+        if Path(path).is_dir():
+            return self if self.claims_folder(path) else None
+        if suffix == '.zip' and self.claims_archive(Path(path)):
+            return self
+        return None
+
+    def claims_archive(self, path: Path, started=None, notice=None) -> bool:
+        """A ZIP of a game folder. Every other machine that reads a ZIP itself (romsets, disks) is asked first, and a ZIP
+        that cannot hold a game is never unpacked (scummvm_export.archive_members)."""
+        from ..core import ConversionError
+        from ..scummvm_build import ScummvmBuildError
+        from ..scummvm_export import ScummvmExportError, archive_games, archive_members, mostly_one_dump
+        from .registry import path_stage
+        if archive_members(path) is None:
+            return False
+        for other in path_stage():
+            if other is self:
+                continue
+            try:
+                if other.identify_path(path, '.zip', None) is not None:
+                    return False
+            except Exception:       # that machine's own refusal: it is said again below if no game is found here
+                pass
+        try:
+            return bool(archive_games(path, started))
+        except ScummvmExportError as exc:               # a ZIP that cannot be unpacked: an error on that item
+            if mostly_one_dump(path):
+                return False
+            raise ConversionError(str(exc)) from exc
+        except ScummvmBuildError as exc:
+            # No detection (tools missing, or its build failed): the ZIP keeps the answer the machines give it, since
+            # nothing says it holds an adventure; the window's scan says once why it was not looked into.
+            if notice and not mostly_one_dump(path):
+                notice(exc.key)
+            return False
+
+    def slow_to_identify(self, path: Path) -> bool:
+        """A file the window must not read on its own thread: a ZIP that may have to be unpacked."""
+        from ..scummvm_export import archive_members, is_archive
+        return is_archive(path) and archive_members(path) is not None
+
+    def look_ahead(self, path: Path, notice) -> None:
+        """The long part of identifying such a ZIP, done by the scan so that it can say when the detection has to be built.
+        Any failure is left for identification, which puts it on the item's row."""
+        if self.slow_to_identify(path):
+            try:        # the same order as identification: a romset of another machine is not unpacked here either
+                self.claims_archive(path, (lambda: notice('scummvm_preparing')) if notice else None, notice)
+            except Exception:
+                pass
+
+    def files_set_aside(self, folder: Path) -> list[str]:
+        from ..scummvm_export import cartridges_inside
+        return cartridges_inside(folder)
+
+    def unrecognised_note(self, folder: Path) -> str:
+        """The interface sentence for a folder that gave no game although it holds more than ROMs; '' otherwise."""
+        from ..scummvm_export import looks_like_game_data
+        return 'adventure_not_recognised' if looks_like_game_data(folder) else ''
 
     def find_folders(self, root: Path, notice=None) -> list[Path]:
         """The game folders below `root`. Without the build tools (and no runtime built yet) detection cannot run: the
@@ -99,9 +160,10 @@ class ScummvmProfile(SystemProfile):
         from ..core import ConversionError
         from ..scummvm_build import ScummvmBuildError
         from ..scummvm_export import ScummvmExportError, read_folder
-        if not Path(path).is_dir():
-            # The selection "Adventure (ScummVM)" hands every queued file here: an adventure is a folder, never one file.
-            raise ConversionError(f'An adventure game is a folder, not a file: {Path(path).name}')
+        from ..scummvm_export import is_archive
+        if not Path(path).is_dir() and not is_archive(path):
+            # The selection "Adventure (ScummVM)" hands every queued file here: an adventure is a folder, or its ZIP.
+            raise ConversionError(f'An adventure game is a folder or its ZIP, not this file: {Path(path).name}')
         try:
             return read_folder(Path(path))
         except (ScummvmBuildError, ScummvmExportError) as exc:    # an error on that item, never a crash of the scan

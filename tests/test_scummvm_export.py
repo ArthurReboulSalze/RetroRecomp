@@ -836,6 +836,219 @@ class Theme(unittest.TestCase):
             self.assertEqual(folder.with_suffix('.zip').read_bytes(), first)
 
 
+class FakeDetection(unittest.TestCase):
+    """ScummVM's detection replaced: a folder holding GAME.DAT is game A, one holding OTHER.DAT is game B."""
+
+    def setUp(self):
+        from unittest import mock
+        self.launches = []
+
+        def detect(folder, runtime):
+            self.launches.append(Path(folder))
+            return [sx.Candidate('eng1', ident, title + ' (DOS/English)', title, 'English', 'DOS')
+                    for name, ident, title in (('GAME.DAT', 'gamea', 'Game A'), ('OTHER.DAT', 'gameb', 'Game B'))
+                    if (Path(folder) / name).is_file()]
+
+        for patcher in (mock.patch.object(sx, '_detect_runtime', return_value=Path('fake-runtime')),
+                        mock.patch.object(sx, 'detect', side_effect=detect)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for cache in (sx._DETECTED, sx._ARCHIVES):
+            cache.clear()
+            self.addCleanup(cache.clear)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+
+    def folder(self, name, files):
+        place = self.root / name
+        for relative, size in files.items():
+            target = place / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'x' * size)
+        return place
+
+    def zipped(self, name, files, method=None):
+        import zipfile
+        out = self.root / name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED if method is None else method) as package:
+            for relative, size in files.items():
+                package.writestr(relative, b'x' * size)
+        return out
+
+
+GAME = {'GAME.DAT': 64, 'LEVEL1.BIN': 70000, 'VOICE.DAT': 100}
+
+
+class ArchiveInput(FakeDetection):
+    def identify(self, path, mode=None):
+        from retrorecomp.batch import identify
+        return identify(path, mode)
+
+    def test_a_zip_is_the_game_of_its_folder_wherever_the_folder_is_inside(self):
+        from retrorecomp.systems.scummvm import SCUMMVM
+        folder = self.identify(self.folder('Game A', GAME))
+        for name, prefix in (('root.zip', ''), ('sub.zip', 'Game A/'), ('deep.zip', 'Games/PC/Game A/')):
+            archive = self.zipped(name, {prefix + relative: size for relative, size in GAME.items()})
+            for mode in (None, 'scummvm'):
+                item = self.identify(archive, mode)
+                self.assertEqual((item.system, item.error, item.title), ('scummvm', '', 'Game A'), (name, mode))
+                self.assertEqual((item.sha256, item.size), (folder.sha256, folder.size), name)
+            self.assertEqual(item.path, archive)
+            self.assertIs(SCUMMVM.identify_path(archive, '.zip', None), SCUMMVM)
+        left = sx.unpack_game(self.root / 'deep.zip', self.root / 'out')
+        self.assertEqual(sorted(p.name for p in left.iterdir()), sorted(GAME))
+
+    def test_store_launchers_and_mac_leftovers_do_not_hide_it(self):
+        files = {'Game A/' + name: size for name, size in GAME.items()}
+        files.update({'__MACOSX/Game A/._GAME.DAT': 10, 'Game A/Game A.scummvm': 0, 'dosbox.conf': 10})
+        item = self.identify(self.zipped('store.zip', files))
+        self.assertEqual(item.system, 'scummvm', item.error)
+
+    def test_two_games_in_one_zip_say_what_to_do(self):
+        archive = self.zipped('two.zip', {'A/GAME.DAT': 10, 'A/x.dat': 5, 'B/OTHER.DAT': 10, 'B/y.dat': 5})
+        item = self.identify(archive)
+        self.assertIn('holds 2 games (Game A, Game B): unpack it and add the folder', item.error)
+
+    def test_a_zip_scummvm_does_not_know_keeps_the_answer_it_had(self):
+        item = self.identify(self.zipped('unknown.zip', {'SOME.EXE': 10, 'DATA.PAK': 10}))
+        self.assertTrue(item.unknown)
+        self.assertEqual(len(self.launches), 1)
+        self.assertEqual(list((Path(__file__).resolve().parents[1] / '.build' / 'scummvm-input').glob('tmp*')), [],
+                         'an unpacked copy stayed')
+
+    def test_zips_of_cartridges_are_never_unpacked(self):
+        cases = {'cartridge.zip': {'game.nes': 40000, 'readme.txt': 5},
+                 'cartridge and data.zip': {'game.sfc': 40000, 'extra.dat': 100, 'more.dat': 100},
+                 'one dump and a note.zip': {'game.bin': 300000, 'info.diz': 200, 'scene.nfo': 10},
+                 'roms only.zip': {'a.bin': 10, 'b.rom': 10},
+                 'one file.zip': {'GAME.DAT': 10}}
+        for name, files in cases.items():
+            self.assertIsNone(sx.archive_members(self.zipped(name, files)), name)
+        self.assertEqual(self.launches, [])
+
+    def test_a_game_of_one_large_file_and_a_small_one_is_looked_at(self):
+        archive = self.zipped('sky.zip', {'sky.dnr': 100, 'sky.dsk': 300000})
+        self.assertIsNotNone(sx.archive_members(archive))
+
+    def test_a_set_of_chip_dumps_is_never_unpacked(self):
+        chips = self.zipped('arcade.zip', {'ae100.al1': 4096, 'ae101.bl1': 4096, 'ae102.cl1': 2048, '6129.d5': 512, 'a.pal': 260})
+        self.assertIsNone(sx.archive_members(chips))
+        bios = self.zipped('bios.zip', {'sp-s2.sp1': 131072, 'sm1.sm1': 131072})
+        self.assertIsNone(sx.archive_members(bios))
+        self.assertEqual(self.launches, [])
+
+    def test_a_story_known_by_its_extension_alone_is_not_taken_from_a_zip(self):
+        from unittest import mock
+        story = sx.Candidate('glk', 'zcode', 'Unknown Z-code game', 'Unknown Z-code game')
+        with mock.patch.object(sx, 'detect', return_value=[story]):
+            item = self.identify(self.zipped('story.zip', {'story.z5': 1000, 'story.dat': 500}))
+        self.assertNotEqual(item.system, 'scummvm')
+
+    def test_unsafe_or_unreadable_zips_are_left_alone(self):
+        for name, files in {'up.zip': {'../GAME.DAT': 1, 'b.dat': 1}, 'absolute.zip': {'/GAME.DAT': 1, 'b.dat': 1},
+                            'drive.zip': {'C:/GAME.DAT': 1, 'b.dat': 1}}.items():
+            self.assertIsNone(sx.archive_members(self.zipped(name, files)), name)
+        broken = self.root / 'broken.zip'
+        broken.write_bytes(b'PK\x03\x04 not a zip')
+        self.assertIsNone(sx.archive_members(broken))
+        self.assertEqual(self.launches, [])
+
+    def test_a_romset_another_machine_claims_is_its_own(self):
+        from unittest import mock
+        from retrorecomp.systems.neogeo import NEOGEO
+        from retrorecomp.systems.scummvm import SCUMMVM
+        archive = self.zipped('set.zip', {'GAME.DAT': 10, '201-p1.p1': 10})
+        with mock.patch.object(type(NEOGEO), 'identify_path', return_value=NEOGEO):
+            self.assertIsNone(SCUMMVM.identify_path(archive, '.zip', None))
+            SCUMMVM.look_ahead(archive, None)
+        self.assertEqual(self.launches, [])
+
+    def test_without_the_tools_a_zip_keeps_its_answer_and_the_scan_says_why(self):
+        from unittest import mock
+        from retrorecomp.systems.scummvm import SCUMMVM
+        missing = scummvm_build.ScummvmToolsMissing('the build tools are missing')
+        game = self.zipped('game.zip', {**GAME, 'MUSIC.DAT': 200000})
+        dump = self.zipped('dump.zip', {'game.bin': 300000, 'tool.exe': 1000})
+        with mock.patch.object(sx, '_detect_runtime', side_effect=missing):
+            said = []
+            for archive in (game, dump):
+                self.assertIsNone(SCUMMVM.identify_path(archive, '.zip', None))
+                SCUMMVM.look_ahead(archive, said.append)
+        self.assertEqual(said, ['scummvm_tools_missing'])       # once, for the zip that may hold a game
+
+    def test_its_cover_does_not_come_from_the_folder_of_archives(self):
+        from unittest import mock
+        from retrorecomp.systems.scummvm import SCUMMVM
+        archive = self.zipped('game.zip', GAME)
+        item = self.identify(archive)
+        with mock.patch.object(sx, 'folder_cover', return_value=Path('cover.png')) as cover:
+            SCUMMVM.request_identity(item, {'online_cover': False}, {})
+        self.assertEqual(item.cover, Path('cover.png'))
+        self.assertNotEqual(Path(cover.call_args.args[1]), archive.parent)
+
+
+class ReconvertSource(FakeDetection):
+    def test_a_game_folder_and_a_zip_are_found_again(self):
+        from retrorecomp.rom_sources import RomSources
+        folder = self.folder('Game A', GAME)
+        archive = self.zipped('game.zip', GAME)
+        identity = sx.read_folder(folder).sha256
+        sources = RomSources(self.root)
+        self.assertEqual(sources.identify(folder, 'scummvm'), identity)
+        self.assertEqual(sources.identify(archive, 'scummvm'), identity)
+        (folder / 'VOICE.DAT').write_bytes(b'x' * 101)      # the files changed: no longer the same game
+        self.assertNotEqual(sources.identify(folder, 'scummvm'), identity)
+        self.assertEqual(sources.identify(folder, 'nes'), '')
+
+
+class WindowNotes(FakeDetection):
+    def expand(self, path):
+        from types import SimpleNamespace
+        from retrorecomp.gui_queue import QueueMixin
+        window = SimpleNamespace(tr=lambda key, **values: (key, values))
+        suspects = []
+        files, logs = QueueMixin._expand_paths(window, [path], suspects=suspects)
+        return files, logs, suspects
+
+    def test_a_cartridge_inside_a_game_folder_is_said(self):
+        place = self.folder('Mixed', {**GAME, 'extra/game.nes': 40000})
+        files, logs, suspects = self.expand(place)
+        self.assertEqual((files, suspects), ([place], []))
+        self.assertEqual(logs, [('adventure_data_kept', {'folder': 'Mixed', 'names': 'game.nes'})])
+
+    def test_an_unrecognised_folder_with_files_of_other_machines_is_reported(self):
+        place = self.folder('Unknown', {'ADV.EXE': 10, 'DISK1.DSK': 500, 'DATA.BIN': 100})
+        files, logs, suspects = self.expand(place)
+        self.assertEqual(sorted(f.name for f in files), ['DATA.BIN', 'DISK1.DSK'])
+        self.assertEqual([(note, name, sorted(r.name for r in roms)) for note, name, roms in suspects],
+                         [('adventure_not_recognised', 'Unknown', ['DATA.BIN', 'DISK1.DSK'])])
+
+    def test_a_folder_of_roms_only_is_never_suspect(self):
+        _files, _logs, suspects = self.expand(self.folder('Roms', {'a.nes': 40000, 'b.bin': 100, 'cover.png': 5}))
+        self.assertEqual(suspects, [])
+
+    def test_7z_and_rar_are_said_to_be_unopened(self):
+        for name in ('Game.7z', 'Game.rar'):
+            place = self.root / name
+            place.write_bytes(b'x')
+            _files, logs, _suspects = self.expand(place)
+            self.assertEqual(logs, [('archive_unopened', {'name': name})])
+
+    def test_only_a_zip_that_may_hold_a_game_is_read_off_the_window(self):
+        from retrorecomp.systems.scummvm import SCUMMVM
+        self.assertTrue(SCUMMVM.slow_to_identify(self.zipped('game.zip', GAME)))
+        self.assertFalse(SCUMMVM.slow_to_identify(self.zipped('cart.zip', {'game.nes': 40000, 'a.txt': 1})))
+        self.assertFalse(SCUMMVM.slow_to_identify(self.folder('Folder', GAME)))
+
+    def test_the_sentences_are_in_every_language(self):
+        from retrorecomp.i18n import LANGUAGES, STRINGS, catalog
+        for name in ('adventure_data_kept', 'adventure_not_recognised', 'archive_unopened'):
+            self.assertIn(name, STRINGS)
+            self.assertTrue(all(catalog(code)['ui'].get(name) for code in LANGUAGES[2:]), name)
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""

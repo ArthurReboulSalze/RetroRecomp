@@ -262,6 +262,9 @@ class RomSources:
     def identify(self, path, system):
         path = Path(path).expanduser().resolve()
         stat = path.stat()
+        if path.is_dir() and not linked(path) and getattr(get_profile(system), 'accepts_folders', False):
+            # A game folder is its own source. Never cached: a folder's own date says nothing of the files inside it.
+            return get_profile(system).read_rom(path).sha256
         if not path.is_file() or linked(path):return ''
         signature = [stat.st_size, stat.st_mtime_ns]
         key = os.path.normcase(str(path))

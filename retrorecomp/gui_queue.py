@@ -15,7 +15,7 @@ from .paths import ROOT, APP_NAME, games_root, data_directory
 from .i18n import log_text
 from .dropfiles import enable_file_drop
 from .systems import find_profile, get_profile
-from .systems.registry import discover_games
+from .systems.registry import discover_games, folder_profiles
 from .branding import COLORS
 from .platforms import open_local
 from .gui_common import PROFILES
@@ -201,9 +201,10 @@ class QueueMixin:
         elif getattr(self, 'added_rows', None) is not None:
             self.added_rows.append(row)
 
-    def _expand_paths(self, paths, found=lambda count: None, cancel=None, notice=lambda key: None):
+    def _expand_paths(self, paths, found=lambda count: None, cancel=None, notice=lambda key: None, suspects=None):
         """Files to queue from files, folders and disk sets, without Tk calls.
-        A multi-disk X68000 game is one entry: its disks become one playlist."""
+        A multi-disk X68000 game is one entry: its disks become one playlist. `suspects` (a list) receives, for each folder
+        where a machine that takes folders recognised nothing, (its sentence, its name, the files queued from it)."""
         from .rom_sources import disk_sets
         files, logs = [], []
         unavailable = []
@@ -226,6 +227,16 @@ class QueueMixin:
                         roms, games = discover_games(path, unavailable, notice)
                         if not roms and not games and len(unavailable) == before:
                             logs.append(self.tr('import_folder_empty', folder=path.name or str(path)))
+                        for profile in folder_profiles():
+                            for game in games:
+                                aside = getattr(profile, 'files_set_aside', lambda folder: [])(Path(game))
+                                if aside:
+                                    logs.append(self.tr('adventure_data_kept', folder=Path(game).name,
+                                                        names=', '.join(aside[:4]) + (', ...' if len(aside) > 4 else '')))
+                            if suspects is not None and roms and not games and len(unavailable) == before:
+                                note = getattr(profile, 'unrecognised_note', lambda folder: '')(path)
+                                if note:
+                                    suspects.append((note, path.name or str(path), list(roms)))
                         walk(roms)
                     except OSError:
                         logs.append(self.tr('drop_unreadable'))
@@ -233,6 +244,10 @@ class QueueMixin:
                     files.extend(games)
                     found(len(files))
                     continue
+                if path.suffix.casefold() in ('.7z', '.rar'):
+                    logs.append(self.tr('archive_unopened', name=path.name))
+                for profile in folder_profiles():
+                    getattr(profile, 'look_ahead', lambda path, notice: None)(path, notice)
                 files.append(path)
                 found(len(files))
         walk(list(paths))
@@ -328,7 +343,9 @@ class QueueMixin:
         paths = [Path(path) for path in paths]
         if not paths or not self.may_add():
             return
-        if len(paths) <= 8 and not any(path.is_dir() for path in paths):
+        slow = any(getattr(profile, 'slow_to_identify', lambda path: False)(path)
+                   for profile in folder_profiles() for path in paths[:8])
+        if len(paths) <= 8 and not slow and not any(path.is_dir() for path in paths):
             before = len(self.items)
             self.add_paths(paths)
             if getattr(self, 'line', None) is None:      # while a line runs, its status line stays
@@ -356,7 +373,9 @@ class QueueMixin:
 
         def worker():
             try:
-                files, logs = self._expand_paths(paths, lambda count: state.update(found=count), self.cancel, notice)
+                suspects, refused = [], set()
+                files, logs = self._expand_paths(paths, lambda count: state.update(found=count), self.cancel, notice,
+                                                 suspects)
                 state['logs'] = logs
                 state['total'] = len(files)
                 for path in files:
@@ -365,6 +384,8 @@ class QueueMixin:
                     try:
                         if path.resolve() not in existing:
                             prepared = self._prepare_path(path, mode, output)
+                            if prepared['status'] in ('unrecognized', 'invalid'):
+                                refused.add(path)
                             existing.add(prepared['item'].path)
                             state['ready'].append(prepared)
                         else:
@@ -372,6 +393,9 @@ class QueueMixin:
                     except OSError:
                         pass
                     state['done'] += 1
+                # A folder where no file was accepted and no game was recognised: the rows alone would name other machines.
+                state['logs'].extend(self.tr(note, folder=name) for note, name, roms in suspects
+                                     if all(Path(rom) in refused for rom in roms))
             except Exception as exc:        # the window says what stopped the scan: the worker never ends in silence
                 state['logs'].append(f'{type(exc).__name__}: {exc}')
             finally:
