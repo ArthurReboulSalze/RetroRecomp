@@ -27,10 +27,10 @@ from .platforms import target_id
 from .report_schema import write_report
 
 # The engine (MIT; licenses/pcenginerecomp.md), pinned by commit: it has no release or tag, and every change of its
-# runtime ABI means re-emitting, rebuilding and requalifying (docs/UPSTREAMS.md). Gate of 5 November 2026 at this pin:
-# .build notes of the PC Engine specialist, summarised in docs/PC_ENGINE.md.
+# runtime ABI means re-emitting, rebuilding and requalifying (docs/UPSTREAMS.md). Pin of 28 November 2026 (his head of
+# 27 November, ABI 29 unchanged), taken after the trial summarised in docs/PC_ENGINE.md.
 ENGINE_REPO = 'rages4calm/pcenginerecomp'
-ENGINE_REV = '6bb848e88c75b3ed5dbbdcab6d1b7ef5dc1cf6d0'
+ENGINE_REV = '14098c985384279071380d918e88fa304d33ee62'
 ENGINE_ABI = 29
 
 NOT_YET = 'The PC Engine converter files are missing from this installation.'
@@ -43,7 +43,9 @@ I, II, SELECT, RUN, UP, RIGHT, DOWN, LEFT = 0x001, 0x002, 0x004, 0x008, 0x010, 0
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 CAPTURE_IDENTITY_LIMIT = 65536      # the engine's bound on identities per capture and per module profile of its ordinary format
+REFERENCE_RUN_MB = 32               # peak working set of one reference run: 13 to 15 MB measured (Boxyboy, Raiden), with a margin for larger cards
 EXTENDED_CAPTURE_LIMIT = 1048576    # the bound of its larger format: opt-in, for a card the ordinary one cannot hold (the Street Fighter II board)
+DECLARED_KEYS = ('declared_instructions', 'declared_only', 'declared_observed_overlap', 'observed_only', 'unsupported_declarations', 'emitted_instructions')
 
 
 def _system() -> dict:
@@ -465,9 +467,52 @@ def emit_with_roots(build, roots: Path, image: Path, index: Path, module: Path, 
         hints_used['declared_refused'] = str(refusal).splitlines()[0][:200]
         shutil.rmtree(module, ignore_errors=True)
         return build.emit_history_module(index, module), False
-    hints_used['declared'] = {key: manifest.get(key) for key in ('declared_instructions', 'declared_only', 'declared_observed_overlap', 'observed_only',
-                                                                'unsupported_declarations', 'emitted_instructions')}
+    hints_used['declared'] = {key: manifest.get(key) for key in DECLARED_KEYS}
     return manifest, True
+
+
+def static_candidates(build, card, rom: bytes, captures: list, received: list, image: Path, work: Path, emit) -> tuple[Path | None, list, dict]:
+    """(roots, candidates, info) of the engine's static discovery from what this conversion's routes ran and what the player received.
+
+    `roots` is the engine's file (entry points and candidates, numbers only), `candidates` the instructions it adds to the entry points, as rows with their bytes
+    read from the card, `info` the report's account. A candidate is guarded native code that no route has run: it is never written into a capture, never enters
+    the player's or the shared record, and counts as executed only where a later run really ran it. A refusal (`roots` None) never fails a conversion."""
+    from . import pce_knowledge
+    info = {'setting': None, 'entry_points': 0, 'candidates': 0, 'refused': None, 'refused_settings': {}, 'seconds': None}
+    record, _promotion = pce_knowledge.promote(card.sha256, rom, card.board, pce_knowledge.read_captures(captures))
+    seeds = {pce_knowledge.identity_of(row): row for row in [*pce_knowledge.expanded_rows(record, rom), *received]}
+    info['entry_points'] = len(seeds)
+    if not seeds:
+        info['refused'] = 'no instruction of the card was seen to run'
+        return None, [], info
+    seeds_file = work / 'discovery-seeds.json'
+    seeds_file.write_text(json.dumps(pce_knowledge.roots_document(seeds.values(), image_sha256=card.sha256, header=card.header, encoding=card.encoding)),
+                          encoding='utf-8')
+    folder = work / 'discovery'
+    started = time.perf_counter()
+    roots = None
+    for setting, options in build.DISCOVERY_LADDER:
+        shutil.rmtree(folder, ignore_errors=True)
+        try:
+            roots = build.discover_roots(seeds_file, image, len(rom), folder, options)
+        except build.PceBuildError as refusal:
+            info['refused_settings'][setting] = str(refusal).strip().splitlines()[-1][:200]
+            continue
+        info['setting'] = setting
+        break
+    info['seconds'] = round(time.perf_counter() - started, 3)
+    if roots is None:
+        info['refused'] = list(info['refused_settings'].values())[-1]
+        emit('PC Engine: static discovery refused this card; this conversion goes on without it.')
+        return None, [], info
+    known = {(row['pc'], tuple(row['mpr']), tuple(row['rom_offsets'])) for row in seeds.values()}
+    candidates = [{'pc': row['pc'], 'mpr': row['mpr'], 'data': [rom[at] for at in row['rom_offsets']], 'rom_offsets': row['rom_offsets']}
+                  for row in json.loads(roots.read_text(encoding='utf-8'))['roots']
+                  if (row['pc'], tuple(row['mpr']), tuple(row['rom_offsets'])) not in known]
+    info['candidates'] = len(candidates)
+    emit(f'PC Engine: static discovery ({info["setting"]}) adds {len(candidates)} instructions reachable from what ran; no route has run them, '
+         'they are counted apart.')
+    return roots, candidates, info
 
 
 def compose_fitting(captures: list, out: Path, work: Path):
@@ -526,7 +571,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .conversion_common import resolve_scan_level
     from .conversion_gates import require_same_file
     from .core import executable_name
-    from .delivery_evidence import deliver_packed, replay_packed, require_moving_picture, same_trace
+    from . import core_budget
+    from .delivery_evidence import deliver_packed, replay_packed, replay_routes, require_moving_picture, same_trace
     from .library import entry_lock, file_sha256
     from .paths import ROOT
     from .toolchain import describe as toolchain_description
@@ -591,6 +637,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                  'engine as roots; the routes validate only what they run.')
         attempts = max(1, min(int(passes or 1), 10))
         extended_capture, capture_counts = False, {}
+        candidates, discovery = [], {'setting': None, 'candidates': 0, 'refused': None if card.board == pce_knowledge.SHARED_BOARD else 'standard cards only'}
         for attempt in range(attempts):
             stages.begin_pass(attempt + 1)
             phase = time.perf_counter()
@@ -613,14 +660,18 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     play_count = next(count for name, count, _ in plan if name == 'play')
                     baseline = checks / 'inputs' / 'play-start0.inputs'
                     baseline.write_text(_script([]), encoding='ascii', newline='\n')
-                    variants = {0: run(candidate, checks / 'reference', 'play-start0', play_count, baseline, '--reference')}
+                    starts = [(0, 'play-start0', baseline)]
                     for variant in [*start_candidates(play_count), *confirm_candidates(play_count)]:
                         label = variant_name(variant).replace('+', 'i')
                         script = checks / 'inputs' / f'play-start{label}.inputs'
                         script.write_text(_script(play_rows(play_count, int(card.sha256[:8], 16), variant_presses(variant), (), isinstance(variant, tuple))),
                                           encoding='ascii', newline='\n')
-                        variants[variant] = run(candidate, checks / 'reference', f'play-start{label}', play_count,
-                                                script, '--reference')
+                        starts.append((variant, f'play-start{label}', script))
+                    # The variants are independent reference runs of one built game, which writes only its own report and trace (a headless run touches no other
+                    # file): side by side within this game's processor share, their results in the variants' order, so the choice does not depend on timing.
+                    done = replay_routes(starts, lambda start_: run(candidate, checks / 'reference', start_[1], play_count, start_[2], '--reference'),
+                                         workers=core_budget.workers(len(starts), per_worker_mb=REFERENCE_RUN_MB))
+                    variants = {start_[0]: result for start_, result in zip(starts, done)}
                     start = {variant: {'liveness': route_liveness(Path(result['trace'])),
                                        'divergence': divergence(result['trace'], variants[0]['trace']),
                                        'reach': reach(result['trace'], variants[0]['trace'], walk_start(variant_presses(variant)))}
@@ -705,7 +756,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             with stages.phase('code_generation'):
                 new_module = work / f'module-{attempt + 1}'
                 shutil.rmtree(new_module, ignore_errors=True)
-                if extended_capture or received:
+                # Static discovery: standard cards only (the Street Fighter II board and the Populous card were not tried).
+                discovering = card.board == pce_knowledge.SHARED_BOARD
+                if extended_capture or received or discovering:
                     history = work / f'history-{attempt + 1}'
                     shutil.rmtree(history, ignore_errors=True)
                     captures, skipped, identities = fitting_captures(captures)
@@ -713,18 +766,30 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     index = pce_build.compose_history(captures, history, EXTENDED_CAPTURE_LIMIT)
                     received, left_out = fitting_received(received, identities)
                     hints_used['left_out_at_the_bound'] = left_out
-                    if received:
+                    image = work / 'declared-image.pce'
+                    if (received or discovering) and (not image.is_file() or file_sha256(image) != card.sha256):
+                        image.write_bytes(raw_card)
+                    manifest, candidates = None, []
+                    if discovering:
+                        discovered, candidates, discovery = static_candidates(pce_build, card, decoded_rom, captures, received, image, work, emit)
+                        if discovered:
+                            try:
+                                manifest = pce_build.emit_roots_module(discovered, image, index, new_module)
+                            except pce_build.PceBuildError as refusal:
+                                emit('PC Engine: the engine refused the module with the discovered candidates; this conversion goes on without them.')
+                                discovery['refused'], discovery['candidates'], candidates = str(refusal).strip().splitlines()[-1][:200], 0, []
+                                shutil.rmtree(new_module, ignore_errors=True)
+                            else:
+                                hints_used['declared'] = {**{key: manifest.get(key) for key in DECLARED_KEYS}, 'includes_static_candidates': True}
+                    if manifest is None and received:
                         # What this player received is declared to the engine as roots, in numbers, beside what this conversion really ran.
                         roots = work / 'declared-roots.json'
                         roots.write_text(json.dumps(pce_knowledge.roots_document(received, image_sha256=card.sha256, header=card.header, encoding=card.encoding)),
                                          encoding='utf-8')
-                        image = work / 'declared-image.pce'
-                        if not image.is_file() or file_sha256(image) != card.sha256:
-                            image.write_bytes(raw_card)
                         manifest, roots_kept = emit_with_roots(pce_build, roots, image, index, new_module, hints_used, emit)
                         if not roots_kept:
                             received = []
-                    else:
+                    elif manifest is None:
                         manifest = pce_build.emit_history_module(index, new_module)
                 else:
                     profile_path = work / f'observations-{attempt + 1}.json'
@@ -829,6 +894,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     # The shared path record: numbers about this card's own ROM, from this conversion's own captures, once every check above has passed.
     own_observations = pce_knowledge.read_captures(own_captures)
     hints_used.update(pce_knowledge.reached(received, own_observations))
+    # The static candidates, counted apart: declared is not executed, and only the instructions some route really ran are among its observations.
+    discovery['executed_on_routes'] = pce_knowledge.reached(candidates, own_observations)['executed_on_routes']
+    hints_used['static_discovery'] = discovery
+    report['hucard_checks']['static_discovery'] = discovery
     record, promotion = pce_knowledge.promote(card.sha256, decoded_rom, card.board, own_observations,
                                               previous=pce_knowledge.library_record(card.sha256))
     report['knowledge'] = knowledge_block(record, promotion, hints_used)

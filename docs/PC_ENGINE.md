@@ -68,7 +68,7 @@ is what the engine maps.
 ## 4. Engine and upstream
 
 The profile is built on [rages4calm/pcenginerecomp](https://github.com/rages4calm/pcenginerecomp) at commit
-`6bb848e88c75b3ed5dbbdcab6d1b7ef5dc1cf6d0`: its Python analysis and emitter, and its C++ runtime (HuC6280 interpreter,
+`14098c985384279071380d918e88fa304d33ee62` (pin of 28 November 2026): its Python analysis and emitter, and its C++ runtime (HuC6280 interpreter,
 video and colour chips, sound generator, timer, interrupts, pads, HuCard boards). The engine is MIT. The upstream has no
 release or tag, so the pin is a commit, and every change of its runtime ABI (29 values in 11 days, none touching
 HuCards since 28 October 2026) means re-emitting, rebuilding and requalifying. Notices, including the MAME opcode table
@@ -88,6 +88,31 @@ is built from the engine's runtime plus the machine bridge and the host kit's ad
 | `native/hostkit/adapters/rrhk_pce.c` | The adapter of the common host kit (window, menus, audio ring, controls) |
 | `licenses/pcenginerecomp.md` | The engine's notices |
 | `retrorecomp/stamp_inputs.py` | Roles and owners of these files ([AGENTS_GUIDE.md](AGENTS_GUIDE.md)) |
+
+**Six engine files are our own copies** (`native/pce_engine/`, [UPSTREAMS.md](UPSTREAMS.md)): four cheaper-frame patches and, since 28 November 2026, the
+removal of the engine's developer disc-origin observer from the bus (with it, the frame cost 1 to 3 % more on the two games timed). Modules are emitted in
+the engine's `shared` layout: identical guarded ranges of different bank contexts share one function (the Street Fighter II board's module: 48 s to build instead
+of 688 s, 17.6 MB instead of 88.3 MB unpacked, the same instructions and the same results on its routes).
+
+### Static discovery
+
+Since the pin of 28 November 2026, a conversion of a **standard HuCard** also asks the engine for the code reachable from what its routes ran (and from the
+paths received): direct jumps and branches, and calls with their balanced returns, in the card's own bytes ([their document](https://github.com/rages4calm/pcenginerecomp/blob/14098c985384279071380d918e88fa304d33ee62/docs/STATIC_DISCOVERY.md)).
+The engine refuses a report past its size bound, so the settings are tried from the widest to the most sober: calls on 8 levels, on 2, then direct flow
+only. A refusal never fails a conversion. The Street Fighter II board, the Populous card and the PC Engine CD are not concerned.
+
+**Counted apart.** A candidate is guarded native code **that no route has run**: it is not an observation. It never enters a capture, the player's record or
+the shared paths, and the report gives it its own block (`hucard_checks.static_discovery`: the setting used, entry points, candidates, candidates a route ran,
+refused settings). The routes already read 0 interpreted, so they cannot show the gain: only a walk the conversion did not use can.
+
+| Card (held-out walk of 18,000 frames, a seed no route used; Windows, 27-28 November 2026) | Interpreted without discovery | With it | Candidates (setting) |
+|---|---|---|---|
+| Blazing Lazers (standard level) | 733,921 | 150,675 (-79 %) | 14,128 (calls, 8 levels) |
+| Raiden (extended level) | 2,386,280 | 1,640,297 (-31 %) | 9,804 (calls, 8 levels) |
+| Boxyboy (extended level) | 0 | 0 (this walk was already native) | 6,720 (calls, 2 levels; 8 refused for size) |
+
+Every walk, with and without, gave the frame-by-frame CPU, RAM, picture and PCM hashes of the same game with every instruction interpreted. One walk per card:
+no gameplay validation, nothing about hardware fidelity or latency.
 
 ## 5. What was measured
 
@@ -444,11 +469,13 @@ other offsets. It is made only from the captures of a conversion that passed eve
 - **Code run from work RAM or the Backup RAM** stays private and counted: the engine's format covers read-only views, and a ROM position would not say what the RAM held. On Soldier Blade that is 156 of 39,649 identities.
 - **The Street Fighter II board** shares nothing: its mapper's latch is not in the engine's capture identity, so the selector the format needs cannot be told from an observation.
 
-**What a player does with it.** The conversion gives the engine the received rows as declared roots, `pce-declared-roots-1`, the engine's own input (their [DECLARED_ROOTS.md](https://github.com/rages4calm/pcenginerecomp/blob/6bb848e88c75b3ed5dbbdcab6d1b7ef5dc1cf6d0/docs/DECLARED_ROOTS.md)), beside the history of what
+**What a player does with it.** The conversion gives the engine the received rows as declared roots, `pce-declared-roots-1`, the engine's own input (their [DECLARED_ROOTS.md](https://github.com/rages4calm/pcenginerecomp/blob/14098c985384279071380d918e88fa304d33ee62/docs/DECLARED_ROOTS.md)), beside the history of what
 that conversion really ran. The engine rebuilds the code from the player's exact image, refuses any other, and emits it with its ordinary guards. A root is not written into a capture, because a capture is a record of execution (the upstream's request). A failed conversion starts again without the received paths.
 
 **Declared is not executed.** The report keeps them apart (`knowledge.use`): received rows; declared, declared only, overlapping and emitted, from the engine's manifest; rows the conversion's own routes really ran. A declared row says nothing until a window runs it, and the
-comparison with the reference qualifies only the window it ran. No reachability is inferred: a row is one instruction, not a routine.
+comparison with the reference qualifies only the window it ran. No reachability is inferred from a received row: a row is one instruction, not a routine. What the
+engine's [static discovery](#static-discovery) adds is counted apart and never enters a record. The record's engine identity is the engine revision: paths
+validated on another revision are paths to check again.
 
 **At the bound.** The engine's module holds 1,048,576 identities. What a conversion really ran comes first. A capture that would pass the bound is left out whole, and received rows past it are left out, each counted (`captures_left_out`, `left_out_at_the_bound`); code
 left out stays interpreted and counted, and the conversion does not fail. A route with more identities than one capture holds keeps a complete capture of its start (`complete_prefix`). Tests: `tests/test_pc_engine.py`, `IdentityBoundTests`, on small authored limits.

@@ -130,6 +130,43 @@ class GameRecordsTests(unittest.TestCase):
         self.assertEqual(len(said), 1)
         self.assertNotIn('declared', hints)
 
+    def test_static_candidates_are_counted_apart_from_what_ran(self):
+        import json
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        from retrorecomp import pce_conversion
+        rom, said = authored_rom(), []
+        card = SimpleNamespace(sha256='ab' * 32, board=pk.SHARED_BOARD, header='none', encoding='linear')
+        seen = [{'pc': 0x4010, 'mpr': list(MPR), 'data': [0xA9, 0x42]}]         # what a route ran: LDA #$42; the RTS after it did not
+
+        def discover(seeds, image, rom_bytes, folder, options):
+            if options == ('wide',):                                                          # refused for its size: the next setting is tried
+                raise RuntimeError('pcerecomp discover-roots failed (2):\npcerecomp: Discovery JSON exceeds its serialized byte bound\n')
+            asked = json.loads(Path(seeds).read_text(encoding='utf-8'))
+            self.assertEqual((rom_bytes, len(asked['roots'])), (len(rom), 1))
+            folder.mkdir()
+            roots = folder / 'roots.json'
+            roots.write_text(json.dumps({'roots': [*asked['roots'], {'pc': 0x4012, 'mpr': list(MPR), 'selector': 0, 'rom_offsets': [pk.BANK + 0x12]}]}),
+                             encoding='utf-8')
+            return roots
+
+        def refuse(*arguments):
+            raise RuntimeError('pcerecomp discover-roots failed (2):\npcerecomp: Discovery JSON exceeds its serialized byte bound\n')
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(pk, 'read_captures', return_value=seen):
+            work = Path(folder)
+            build = SimpleNamespace(PceBuildError=RuntimeError, DISCOVERY_LADDER=(('wide', ('wide',)), ('sober', ())), discover_roots=discover)
+            roots, candidates, info = pce_conversion.static_candidates(build, card, rom, ['route'], [], work / 'image.pce', work, said.append)
+            self.assertEqual((info['entry_points'], info['candidates'], info['refused'], info['setting'], list(info['refused_settings'])),
+                             (1, 1, None, 'sober', ['wide']))
+            self.assertEqual((roots.name, candidates[0]['pc'], candidates[0]['data']), ('roots.json', 0x4012, [0x60]))
+            self.assertEqual(pk.reached(candidates, seen)['executed_on_routes'], 0)           # declared is not executed
+            build.discover_roots = refuse                                                     # a refusal never fails the conversion
+            roots, candidates, info = pce_conversion.static_candidates(build, card, rom, ['route'], [], work / 'image.pce', work, said.append)
+            self.assertEqual((roots, candidates, info['refused']), (None, [], 'pcerecomp: Discovery JSON exceeds its serialized byte bound'))
+        self.assertEqual(len(said), 2)
+
     def test_the_report_says_the_game_learns_only_where_it_records(self):
         conversion = (ROOT / 'retrorecomp/pce_conversion.py').read_text(encoding='utf-8')
         self.assertIn("'runtime_learning': card.board == pce_knowledge.SHARED_BOARD", conversion)

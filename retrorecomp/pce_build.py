@@ -3,13 +3,14 @@
 Everything the engine does is driven from here, through its own documented interfaces only:
 
 * the checkout is `.deps/pcenginerecomp` at `pce_conversion.ENGINE_REV` (`core.follow_pin`, like the other engines);
-* a game's module is emitted from the code its runs observed (`compose-observations`, then `emit-profile`, run inside
-  the converter's own Python with the checkout on the import path);
+* a game's module is emitted from the code its runs observed (`compose-observations`, then `emit-profile`, or a history with
+  declared roots), run inside the converter's own Python with the checkout on the import path, in the engine's `shared` layout;
 * the game itself (native/pce_main.c, pce_machine.cpp and the host kit) is built with the pinned engine as a CMake
   subproject (`pce-runtime` and `pce_add_native_module`), in the game's project folder.
 
-One engine file is patched (`PATCHED_ENGINE_FILES`, our own patch, docs/UPSTREAMS.md): the game compiles `native/pce_engine/pcm.cpp` in place of the
-pinned `runtime/src/pcm.cpp`. The pinned original is checked by its SHA-256 whenever the engine is fetched, so a bump of the pin cannot pass unnoticed.
+Six engine files are patched (`PATCHED_ENGINE_FILES`, our own patches, docs/UPSTREAMS.md): the game compiles our copies under `native/pce_engine/` in place of
+the pinned `runtime/src/` files of the same names. Each pinned original is checked by its SHA-256 whenever the engine is fetched, so a bump of the pin cannot
+pass unnoticed.
 The engine names the object library of a module after a 64-digit hash, and Visual Studio
 writes `<name>.dir/Release/<name>.lib` below the build folder (166 characters): the game compiles the module's sources in an
 object library of its own short name instead (`game_cmake`), so a deep application folder still links. The engine refuses what it does not model (an unsupported I/O access faults), and the
@@ -51,7 +52,13 @@ PATCHED_ENGINE_FILES = {
     'runtime/src/scanline.cpp': ('pce_engine/scanline.cpp', '57213f2d7727fb84eb14aa02f036f93ca308f1e893a33ea92a05c5c9f5aab35a'),
     'runtime/src/video.cpp': ('pce_engine/video.cpp', 'aec288fd94dc9b72543deee392e42f20460312e75cdb161a2e447ebc567e18e5'),
     'runtime/src/raster.cpp': ('pce_engine/raster.cpp', 'ef6b8cd20c53d72d03c6ef5b3e9b77625e705e1c09503eadfe361a5fecfc6d10'),
+    # patch 8 (28 November 2026): the developer's disc-origin observer is not asked at every access (+1 to +3 % of the frame without it)
+    'runtime/src/runtime.cpp': ('pce_engine/runtime.cpp', '7d5656a680f3d990a07f6d98b148dd36d4e530a8d612928e4fea791604dbcebf'),
+    'runtime/src/block.cpp': ('pce_engine/block.cpp', '5ff04a28cba88fd411ea7004ab30f71fa8cbe7e06839495db7ae929102e07833'),
 }
+# The layout of every game's native module: the engine's `shared` one (identical guarded ranges of different bank contexts share one function): the
+# Street Fighter II board's module builds in under a minute instead of eleven (28 November 2026), the same instructions.
+MODULE_LAYOUT = ('--partition-layout', 'shared', '--partition-size', 1024)
 # Compile options the engine's own CMake gives a file, which our copy needs too (the picture's floating point stays strict).
 PATCHED_ENGINE_OPTIONS = {'runtime/src/video.cpp': ('/fp:strict', '-ffp-contract=off')}
 ENGINE_PATCH_BEGIN, ENGINE_PATCH_END = '# begin engine patch', '# end engine patch'
@@ -130,7 +137,7 @@ def engine_cli(arguments: list[str]) -> str:
 
 def emit_module(profile: Path, module: Path) -> dict:
     """Emit the guarded native module of a composed observation profile (`compose`) into the new folder `module`."""
-    engine_cli(['emit-profile', profile, '--out', module])
+    engine_cli(['emit-profile', profile, '--out', module, *MODULE_LAYOUT])
     return json.loads((module / 'module.json').read_text(encoding='utf-8'))
 
 
@@ -141,16 +148,29 @@ def compose_history(captures: list[Path], out: Path, capacity: int) -> Path:
 
 
 def emit_history_module(history: Path, module: Path) -> dict:
-    """Emit the guarded native module of a version 2 history into the new folder `module`, in large translation units: a catalogue this size in small ones
-    repeats the compiler's header work thousands of times."""
-    engine_cli(['emit-history', history, '--out', module, '--partition-layout', 'balanced', '--partition-size', 4096])
+    """Emit the guarded native module of a version 2 history into the new folder `module`."""
+    engine_cli(['emit-history', history, '--out', module, *MODULE_LAYOUT])
     return json.loads((module / 'module.json').read_text(encoding='utf-8'))
 
 
 def emit_roots_module(roots: Path, image: Path, history: Path, module: Path) -> dict:
-    """Emit the guarded native module of a history and of received paths declared as roots (their format holds numbers; the engine reads the bytes from `image`)."""
-    engine_cli(['emit-roots', roots, '--image', image, '--history', history, '--out', module, '--partition-layout', 'balanced', '--partition-size', 4096])
+    """Emit the guarded native module of a history and of paths declared as roots (their format holds numbers; the engine reads the bytes from `image`)."""
+    engine_cli(['emit-roots', roots, '--image', image, '--history', history, '--out', module, *MODULE_LAYOUT])
     return json.loads((module / 'module.json').read_text(encoding='utf-8'))
+
+
+# The engine's static discovery (its docs/STATIC_DISCOVERY.md): from entry points, direct jumps and branches, and calls with their balanced returns, in the
+# card's own bytes. The engine refuses a report past its size bound (Boxyboy at 8 levels of calls): the settings are tried from the widest to the most sober.
+# Its wider policies (register and stack facts, jump tables) were refused on the first card measured and are not tried.
+DISCOVERY_LADDER = (('calls, 8 levels', ('--call-depth', 8)), ('calls, 2 levels', ('--call-depth', 2)), ('direct jumps and branches', ()))
+DISCOVERY_BOUNDS = ('--limit', 1048576, '--context-limit', 4096)
+
+
+def discover_roots(seeds: Path, image: Path, rom_bytes: int, out: Path, options: tuple = DISCOVERY_LADDER[0][1]) -> Path:
+    """The engine's static candidates from the entry points `seeds` (pce-declared-roots-1) over the whole card `image` (`rom_bytes` once decoded): the new
+    folder `out`; returns its roots, which hold the entry points too. A candidate is not an observation: nothing ran it."""
+    engine_cli(['discover-roots', seeds, '--image', image, '--rom-range', f'0:{rom_bytes}', *options, *DISCOVERY_BOUNDS, '--out', out])
+    return out / 'roots.json'
 
 
 def compose(captures: list[Path], out: Path) -> Path:
