@@ -117,7 +117,8 @@ line stays greyed).
 - A key added by a later release is missing from an older profile: it takes the kit's default there, not the base file's
   value. Unknown keys are kept.
 - A named profile that is missing: the base file and a short notice. A profile that cannot be written: « Config
-  unavailable », and the base file is not written instead.
+  unavailable », and the base file is not written instead. The profile must be a regular file: a folder of that name counts
+  as a missing profile (`rrhk_input.c`, the same host stamp move).
 - An export of 1.10.0 not yet upgraded ignores the variable (its host predates D36): the converter greys the menu line for
   it until it is upgraded.
 - **The converter's half** (`retrorecomp/game_profiles.py`, an interface module: no stamp moves). Right-click a game, in the
