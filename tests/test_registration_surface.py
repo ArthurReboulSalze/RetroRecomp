@@ -31,6 +31,8 @@ TODAYS_EXTENSIONS = frozenset({
     '.fds', '.sfc', '.smc', '.n64', '.z64', '.v64', '.md', '.gen', '.smd', '.pce',
     '.a26', '.a78', '.7z', '.chd', '.cue', '.iso', '.neo',
     '.dim', '.xdf', '.m3u',
+    # Sega Card dumps (read by their header, as a .bin; after 1.10.0).
+    '.sc',
 })
 
 

@@ -24,11 +24,12 @@ from .paths import data_directory
 
 SCHEMA = 1
 LINE = re.compile(r"^([0-9a-fA-F]{1,4})\s+([0-9a-fA-F]{1,2})\s+([0-9a-fA-F]{1,2})\s+([0-9a-fA-F]{1,2})\s+([0-9a-fA-F]{1,8})$")
-PATTERN_LIMIT = 4096
 PATTERN_FILE = "native.patterns"
 
 
-def read_code_patterns(path: Path, *, limit: int | None = PATTERN_LIMIT) -> set[bytes]:
+def read_code_patterns(path: Path, *, limit: int | None = None) -> set[bytes]:
+    """The RAM windows of a pattern file, at most `limit` of them when given (none is left out by default: the Master System and Game
+    Gear learn without a bound after 1.10.0, as the chain machines)."""
     result = set()
     try:
         with path.open(encoding="ascii", errors="replace") as file:
@@ -195,7 +196,7 @@ class GameMemory:
                     else:
                         # Preserve the complete union even if older concurrent
                         # writers exceeded the current compiler's 4096 limit.
-                        self._append_patterns(read_code_patterns(old_patterns, limit=None), limit=None)
+                        self._append_patterns(read_code_patterns(old_patterns))
                         old_patterns.unlink()
 
     def summary(self) -> dict:
@@ -245,31 +246,21 @@ class GameMemory:
         return {entry for entry in entries if classify(self.rom, entry) == "rom"}
 
     def code_patterns(self) -> set[bytes]:
-        local = read_code_patterns(self.code_journal)
-        from .feedback import sega_candidates
-        local |= set(sorted(sega_candidates(self.rom)[1] - local)[:max(0, PATTERN_LIMIT - len(local))])
-        shared = {self.rom.data[offset:offset+4] for (offset,) in self.bundled.get('pattern_refs', [])}
-        return local | set(sorted(shared - local)[:max(0, PATTERN_LIMIT - len(local))])
-
-    def pattern_overflow(self) -> int:
-        """How many distinct RAM windows this ROM has beyond `PATTERN_LIMIT`: they are not compiled, and `code_patterns` (so every
-        count of compiled or pending windows) is already cut at the limit, so only this number shows that something was left out."""
+        """Every RAM window this ROM's generation translates: its journal, the candidates of its own feedback and the shared hints,
+        with no bound (a window left out would run on the interpreter again)."""
         from .feedback import sega_candidates
         shared = {self.rom.data[offset:offset+4] for (offset,) in self.bundled.get('pattern_refs', [])}
-        everything = read_code_patterns(self.code_journal, limit=None) | sega_candidates(self.rom)[1] | shared
-        return max(0, len(everything) - len(self.code_patterns()))
+        return read_code_patterns(self.code_journal) | sega_candidates(self.rom)[1] | shared
 
     def import_code_patterns(self, path: Path) -> int:
         incoming = read_code_patterns(path)
         with entry_lock(self.directory):
             return self._append_patterns(incoming)
 
-    def _append_patterns(self, incoming: set[bytes], *, limit: int | None = PATTERN_LIMIT) -> int:
+    def _append_patterns(self, incoming: set[bytes]) -> int:
         """Caller holds entry_lock, also during migration from older games."""
-        existing = read_code_patterns(self.code_journal, limit=limit)
+        existing = read_code_patterns(self.code_journal)
         additions = sorted(incoming - existing)
-        if limit is not None:
-            additions = additions[:max(0, limit-len(existing))]
         if additions:
             with self.code_journal.open("a", encoding="ascii", newline="\n") as file:
                 file.write("".join(raw.hex().upper() + "\n" for raw in additions))

@@ -360,6 +360,21 @@ class KnowledgeTests(unittest.TestCase):
             build([], reports=self.root/'reports', output=output, base=base)
         self.assertEqual(output.read_bytes(), b'previous resource')
 
+    def test_a_shared_sega_record_keeps_at_most_its_row_cap_and_counts_the_rest(self):
+        from retrorecomp import knowledge_build
+        cap = knowledge.FIELDS['sms']['pattern_refs'][1]
+        data = b''.join(value.to_bytes(4, 'big') for value in range(cap + 10))
+        rom = SimpleNamespace(data=data, sha256=self.rom.sha256, system_id='sms')
+        generation = {'created_utc': 'now', 'engine_revision': 'e', 'reference_vdp_trace_match': True, 'checks': [{'passed': True}]}
+        memory = SimpleNamespace(metadata=lambda: {'generations': [generation]}, seeds=lambda: set(),
+                                 code_patterns=lambda: {data[i:i + 4] for i in range(0, len(data), 4)})
+        report = {'engine_revision': 'e', 'backend': 'banked', 'created_utc': 'now'}
+        omitted = {'unqualified': 0, 'ram_without_rom_source': 0}
+        with patch.object(knowledge_build, 'GameMemory', return_value=memory),                 patch.object(knowledge_build, 'journals_qualified', return_value=True):
+            record = knowledge_build.build_record(rom, 'sms', report, 'e', omitted, offered=True)
+        self.assertEqual(len(record['pattern_refs']), cap)
+        self.assertEqual((omitted['ram_over_record_limit'], omitted['ram_without_rom_source']), (10, 0))
+
     def test_sega_builder_requires_matching_native_report_and_nonempty_checks(self):
         from tools.build_compilation_knowledge import build
         reports = self.root / 'reports'

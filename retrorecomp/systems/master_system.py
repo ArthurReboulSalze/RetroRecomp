@@ -1,6 +1,7 @@
 """Master System cartridge profile; PAL/NTSC defaults are SMS-specific."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -13,9 +14,15 @@ from .specs import (CARTRIDGE_BOUNDS, Catalogues, Identify, InputLayout, Library
 
 def sega_profile(data: bytes, byte_size: int) -> SystemProfile | None:
     """The Master System or the Game Gear, from the region nibble of a 'TMR SEGA' header; None without one.
-    The two share a cartridge format: a known header is stronger evidence than a misnamed extension."""
+    The two share a cartridge format: a known header is stronger evidence than a misnamed extension. A reviewed dump
+    (sega_dumps, when `data` is the whole file) has its console from the review, whatever its nibble says."""
     offset = 512 if byte_size % 16384 == 512 else 0
     sega = data[offset:]
+    if len(data) == byte_size:
+        from ..sega_dumps import console_of
+        known = console_of(hashlib.sha256(sega).hexdigest())
+        if known:
+            return find_profile(known)
     for header in (0x7ff0, 0x3ff0, 0x1ff0):
         if sega[header:header + 8] == b'TMR SEGA' and len(sega) > header + 15:
             region = sega[header + 15] >> 4
@@ -30,8 +37,9 @@ def refine_by_header(profile: SystemProfile, path: Path, data: bytes | None) -> 
         return profile
     if data is None:
         byte_size = path.stat().st_size
+        # The whole file when it is a cartridge's size (at most 4 MiB and a copier header), for the reviewed dumps' hash.
         with path.open('rb') as source:
-            data = source.read(0x8000 + 512)
+            data = source.read(byte_size if byte_size <= 4 * 1024 * 1024 + 512 else 0x8000 + 512)
     else:
         byte_size = len(data)
     return sega_profile(data, byte_size) or profile

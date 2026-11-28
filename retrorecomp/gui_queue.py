@@ -23,7 +23,7 @@ from .console_menu import menu_label, profile_for_label
 
 
 # Shapes a dump can come in besides a machine's own extension (an archive, a raw dump, a Game Boy Color cartridge).
-GENERIC_ROM_EXTENSIONS = ('.zip', '.bin', '.rom', '.gbc')
+GENERIC_ROM_EXTENSIONS = ('.zip', '.bin', '.rom', '.gbc', '.sc')
 
 
 def rom_patterns() -> str:

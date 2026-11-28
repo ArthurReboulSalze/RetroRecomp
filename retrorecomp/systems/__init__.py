@@ -25,7 +25,9 @@ from .specs import (Catalogues, Identify, InputLayout, LibraryLayout, ObservedCo
 # (`SystemProfile.archived_rom_limits`); the headerless names below belong to no machine. `MAX_ARCHIVED_ROM_BYTES` (read
 # on access) is the union, so a new machine adds its limits on its own profile and moves no other machine's stamp.
 GENERIC_ARCHIVED_ROM_BYTES = {'.bin': 8 * 1024 * 1024,
-                              '.rom': 8 * 1024 * 1024}
+                              '.rom': 8 * 1024 * 1024,
+                              # Sega Card dumps, and the same name for SC-3000 programs: the header or the player says which.
+                              '.sc': 4 * 1024 * 1024 + 512}
 
 
 def archived_rom_limits() -> dict[str, int]:
@@ -406,7 +408,7 @@ def profile_for_path(path: Path, selected_system: str | None = None) -> SystemPr
                 f'Detected {profile.name}; selected {get_profile(selected_system).name}. '
                 'Choose Automatic or the matching console.', profile.id)
         return profile
-    if suffix not in ('.bin', '.rom'):
+    if suffix not in ('.bin', '.rom', '.sc'):
         raise UnsupportedConsoleError(f'Unknown console for {path.name} ({suffix or "no extension"}).')
     if data is None:
         with path.open('rb') as source:

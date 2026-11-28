@@ -121,8 +121,7 @@ def codemasters_header(rom: bytes) -> bool:
     """Whether the cartridge carries a Codemasters header: the checksum word at $7FE6 and its complement at $7FE8 add up to $10000.
 
     A header-based reading of the dump (the Master System has no mapper register to read back); an all-zero or all-one pair does not
-    count. It names the cartridge's mapper in the report. The runtime does not model the Codemasters registers (its switch stays
-    off), so such a cartridge is converted and compared with the reference, but it is not a validated mapper."""
+    count. It chooses the cartridge's mapper (core.sega_machine, core.codemasters_bus) and names it in the report."""
     if len(rom) < 0x8000:
         return False
     checksum = int.from_bytes(rom[0x7FE6:0x7FE8], 'little')
@@ -137,11 +136,11 @@ def hardware_devices(system_id: str, rom: bytes) -> list:
     not as zero); each says it is a C model of the runtime and that its hardware fidelity is not validated."""
     codemasters = codemasters_header(rom)
     game_gear = system_id == 'gg'
-    mapper = {'id': 'codemasters' if codemasters else 'sega', 'kind': 'cartridge_mapper',
-              'mode': 'not_modelled' if codemasters else 'c_model',
+    mapper = {'id': 'codemasters' if codemasters else 'sega', 'kind': 'cartridge_mapper', 'mode': 'c_model',
               'details': {'rom_bytes': len(rom), 'rom_banks_16k': -(-len(rom) // 0x4000), 'slots': 3,
-                          'registers': '$FFFD-$FFFF (the Sega mapper)', 'codemasters_header_found': codemasters,
-                          'codemasters_registers_modelled': False, 'cartridge_ram_modelled': False,
+                          'registers': ('$0000, $4000, $8000 (Codemasters)' if codemasters else '$FFFD-$FFFF (the Sega mapper)'),
+                          'codemasters_header_found': codemasters, 'codemasters_registers_modelled': codemasters,
+                          'cartridge_ram_modelled': False,
                           'translated_from_rom': False,
                           'interpreter': 'none: the mapper is C code in the runtime, driven by the writes the program makes',
                           'hardware_fidelity_validated': False}}

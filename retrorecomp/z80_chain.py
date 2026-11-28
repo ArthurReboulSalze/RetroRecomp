@@ -567,6 +567,12 @@ def _runtime_parts(machine: Z80Machine) -> tuple[str, ...]:
 SEGA_MAPPER = Z80Machine('sega', Z80Regions(slot_bits=14, slots=3, fixed_bytes=0x400, ram_from=0xC000, bank_values=256,
                                             scope='master-system-sega-mapper'))
 
+# The Codemasters mapper of the same two consoles (registers written at $0000, $4000 and $8000): the Sega mapper's slots with no
+# fixed first KiB. The cartridge says which one it has (sega_evidence.codemasters_header; core.sega_machine); its generator is
+# built in its own folders.
+CODEMASTERS_MAPPER = Z80Machine('sega-cm', Z80Regions(slot_bits=14, slots=3, fixed_bytes=0, ram_from=0xC000, bank_values=256,
+                                                     scope='master-system-codemasters-mapper'), generator_tag='-smscm')
+
 
 def runtime_source(machine: Z80Machine, runtime: str, reference_state: str = '') -> str:
     """The step loop for one machine.
