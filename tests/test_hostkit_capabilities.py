@@ -51,7 +51,7 @@ class DefaultsOffTests(unittest.TestCase):
 
     def test_the_kit_reaches_the_new_paths_only_through_the_new_fields(self):
         input_c = (KIT / 'shell/rrhk_input.c').read_text(encoding='utf-8')
-        self.assertIn('if (rrhk.pads[p] && !m->analog_sticks) {', input_c)     # the left stick is the d-pad unless sticks are read
+        self.assertIn('if (rrhk.pads[p] && !m->analog_sticks && !rrhk_gun_pad(p)) {', input_c)     # the left stick is the d-pad unless sticks are read (or it aims a gun, D37)
         self.assertIn('if (m->rumble) rrhk.rumble = ', input_c)
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
         self.assertIn('else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();', events)

@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from retrorecomp.core import ConversionError
-from retrorecomp.guns16 import gun_game, write_header
+from retrorecomp.guns16 import SNES_JUSTIFIER, gun_game, write_header
 from retrorecomp.gun16_runtime import replace
 from retrorecomp.metadata import game_metadata
 from retrorecomp.supernintendo import profile_for, write_profile
@@ -16,9 +16,31 @@ class Gun16Tests(unittest.TestCase):
         self.assertEqual(gun_game('md', 0x936B85F7, 'Wrong.zip').device, 'menacer')
         self.assertEqual(gun_game('md', 0, 'Lethal Enforcers II - Gun Fighters (Europe).zip').x_offset, 24)
         self.assertEqual(gun_game('snes', 0, "Yoshi's Safari (USA).sfc").device, 'super_scope')
-        self.assertEqual(gun_game('snes', 0, 'Lethal Enforcers (USA).sfc').device, 'justifier')
+        self.assertIsNone(gun_game('snes', 0, 'Lethal Enforcers (USA).sfc'))   # the Justifier is per dump, not by name
         self.assertIsNone(gun_game('md', 0xB141EA99, 'Super Scope 6.zip'))
         self.assertIsNone(gun_game('snes', 0, 'Super Mario World.sfc'))
+
+    def test_the_super_nintendo_justifier_is_reviewed_data_keyed_by_the_dump(self):
+        self.assertTrue(SNES_JUSTIFIER)
+        for sha, game in SNES_JUSTIFIER.items():
+            self.assertRegex(sha, '^[0-9a-f]{64}$')
+            self.assertEqual((game.system, game.device), ('snes', 'justifier'))
+            self.assertIn(game.guns, (1, 2))
+            self.assertIs(gun_game('snes', 0, 'any name.sfc', sha), game)
+            self.assertIsNone(gun_game('md', 0, 'any name.md', sha))
+        sha = next(iter(SNES_JUSTIFIER))
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            rom = SimpleNamespace(system_id='snes', crc32=0, path=Path('x.sfc'), sha256=sha)
+            write_header(root, rom)
+            header = (root / 'retro_gun_game.h').read_text()
+            self.assertIn('#define RR16_GUN 2\n', header)
+            self.assertIn('#define RR16_GUNS 2\n', header)
+            rom.sha256 = '0' * 64
+            write_header(root, rom)
+            header = (root / 'retro_gun_game.h').read_text()
+            self.assertIn('#define RR16_GUN 0\n', header)
+            self.assertIn('#define RR16_GUNS 1\n', header)
 
     def test_gun_title_does_not_authorize_a_foreign_cpu_profile(self):
         rom = SimpleNamespace(sha256='0' * 64, path=Path('Super Scope 6.sfc'),
@@ -54,7 +76,7 @@ class Gun16Tests(unittest.TestCase):
 
     def test_explorer_metadata_names_the_actual_gun(self):
         for system, device, label in (('md','menacer','Menacer'), ('md','justifier','Justifier'),
-                                      ('snes','super_scope','Super Scope')):
+                                      ('snes','super_scope','Super Scope'), ('snes','justifier','Justifier')):
             self.assertIn(label, game_metadata('Game', False, 'ntsc', system, gun_device=device)['Controls'])
         with self.assertRaises(ValueError):
             game_metadata('Game', False, 'ntsc', 'snes', gun_device='menacer')

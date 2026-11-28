@@ -16,6 +16,7 @@ and the observations of the conversions so far.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -23,13 +24,14 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import threading
 import time
 
-from . import __version__, timings
+from . import __version__, core_budget, timings
 from .conversion_common import resolve_scan_level, spawn
 from .conversion_gates import check_quick_states, require_same_file
 from .core import ConversionError, executable_name, run, toolchain
-from .delivery_evidence import FrameRow, deliver_packed, liveness_summary, replay_packed, report_fields, require_moving_picture, same_trace
+from .delivery_evidence import FrameRow, deliver_packed, liveness_summary, replay_packed, replay_routes, report_fields, require_moving_picture, same_trace
 from .library import atomic_json, entry_lock, file_sha256, library_root
 from .paths import ASSETS, ROOT, boxart_cache_directory
 from .platforms import build_executable, build_jobs, cmake_target_args, require_backend, sdl_install, target_id
@@ -300,6 +302,20 @@ def payload(project: Path, source, title: str, native: bool) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------------- replays
+# One replay is one game process with its own Vulkan device, and ParaLLEl-RDP records on that process's emulation thread: what a run
+# writes cannot depend on another run. The graphics card is a question of throughput and video memory only, not measured side by side
+# yet: at most this many N64 game processes at once in this converter process, whatever the CPU budget allows.
+GPU_PROCESSES = 4
+_GPU_SLOTS = threading.BoundedSemaphore(GPU_PROCESSES)
+ROUTE_PEAK_MB = 1200      # core_budget; one replay measured 28 November 2026 (2 games): 1.1-1.2 GB private, 0.4 GB resident
+
+
+def route_workers(count: int) -> int:
+    """How many of a phase's independent routes run side by side: the phase's core budget and free memory (core_budget), read as
+    the phase starts, within the graphics card's limit. Their results are kept and judged in route order."""
+    return min(GPU_PROCESSES, core_budget.workers(count, per_worker_mb=ROUTE_PEAK_MB))
+
+
 def replay(binary: Path, folder: Path, frames: int, events: Path, *, rom: Path | None = None, cpu: str | None = None,
            observe: bool = False, extra=()) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
@@ -312,7 +328,7 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, rom: Path |
     if observe:
         args += ['--observations', str(folder / 'observations.txt')]
     args += [str(value) for value in extra]
-    with (folder / 'stdout.log').open('wb') as out, (folder / 'stderr.log').open('wb') as err:
+    with _GPU_SLOTS, (folder / 'stdout.log').open('wb') as out, (folder / 'stderr.log').open('wb') as err:
         result = spawn(args, cwd=folder, timeout=max(900, frames // 2), stdout=out, stderr=err)
     if result.returncode not in (0, 2):
         raise ConversionError('Nintendo 64 replay failed: ' + (folder / 'stderr.log').read_text(encoding='utf-8', errors='replace')[-2000:])
@@ -441,11 +457,15 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         # The ROM is read in place by the reference player (its own byte order is put right in memory); nothing is copied.
         lengths = ', '.join(f'{name} {frames_}' for name, frames_, _ in routes)
         emit(f'Nintendo 64: fresh reference runs (routes and frames: {lengths}; VR4300 on the pure interpreter, observed).')
-        expected = {}
+        names = [name for name, _, _ in routes]
+
+        def reference_runs(**kind) -> dict:
+            def one(route):
+                name, frames_, _ = route
+                return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], rom=source.path, **kind)
+            return dict(zip(names, replay_routes(routes, one, workers=route_workers(len(routes)))))
         with timings.phase('reference_runs'):
-            for name, frames_, _ in routes:
-                expected[name] = replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], rom=source.path,
-                                        observe=True)
+            expected = reference_runs(observe=True)
         if not expected['main']['nonblack_frames']:
             raise ConversionError('Nintendo 64: the reference run never showed a picture (no Vulkan 1.1 device, or the game did not boot).')
         variants = n64_native.read_observations([checks / f'reference-{name}' / 'observations.txt' for name, _, _ in routes])
@@ -474,25 +494,33 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             # Condition 4 of the review: a game without blocks runs the cached interpreter, checked against its own reference.
             emit('Nintendo 64: no native block; the game runs the core\'s cached interpreter (counted).')
             with timings.phase('reference_runs'):
-                for name, frames_, _ in routes:
-                    expected[name] = replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], rom=source.path,
-                                            cpu='cached')
+                expected = reference_runs(cpu='cached')
         with timings.phase('compile'):
             candidate = cmake_build(work / 'build', tree, core, generated=project if native else None, payload=payload_dir, stamp=stamp)
-        results = {}
-        with timings.phase('native_runs'):
-            for name, frames_, _ in routes:
-                folder = checks / 'native' / name
-                folder.mkdir(parents=True, exist_ok=True)
-                exported = folder / candidate.name
-                shutil.copy2(candidate, exported)
-                results[name] = replay(exported, folder, frames_, scripts[name], extra=['--interpreted-sites'] if native else ())
-                require_same_file(folder / 'trace.tsv', checks / f'reference-{name}' / 'trace.tsv',
-                                  lambda: ConversionError(f'Nintendo 64 {name}: the game and the fresh reference diverged; existing export preserved.'))
+        def native_run(route):
+            name, frames_, _ = route
+            folder = checks / 'native' / name
+            folder.mkdir(parents=True, exist_ok=True)
+            exported = folder / candidate.name
+            shutil.copy2(candidate, exported)
+            done = replay(exported, folder, frames_, scripts[name], extra=['--interpreted-sites'] if native else ())
+            require_same_file(folder / 'trace.tsv', checks / f'reference-{name}' / 'trace.tsv',
+                              lambda: ConversionError(f'Nintendo 64 {name}: the game and the fresh reference diverged; existing export preserved.'))
+            return done
         # The delivered file: the compressed copy is replayed on every route against the same fresh reference; the main route
         # saves a quick state on the way (a capture leaves the machine as it was: the trace must still equal the reference).
+        # Its compression only reads the build, so with a core to spare it runs beside the native runs.
         packed = work / ('packed-game.exe' if os.name == 'nt' else 'packed-game')
-        delivered = deliver_packed(candidate, packed, 'Nintendo 64', emit)
+        beside = core_budget.share() > 1
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='n64-packing') as packer:
+            packing = packer.submit(deliver_packed, candidate, packed, 'Nintendo 64', emit) if beside else None
+            with timings.phase('native_runs'):
+                workers = route_workers(len(routes))
+                if beside:
+                    workers = max(1, min(workers, core_budget.share() - 1))
+                results = dict(zip(names, replay_routes(routes, native_run, workers=workers)))
+            with timings.phase('packing'):
+                delivered = packing.result() if packing else deliver_packed(candidate, packed, 'Nintendo 64', emit)
         state_frame = count - 600
         packed_runs = [(name, checks / 'packed' / name, checks / f'reference-{name}', frames_,
                         ['--state-save-at', str(state_frame), '--state-slot', str(checks / 'packed' / name / 'quick.rrstate'),
@@ -509,7 +537,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                 target.chmod(0o755)
             return replay(target, folder, frames_, scripts[name], extra=extra)
         with timings.phase('packed_replays'):
-            packed_results = replay_packed(delivered, packed_runs, replay_copy,
+            packed_results = replay_packed(delivered, packed_runs, replay_copy, workers=route_workers(len(packed_runs)),
                                            same=lambda run_, result: same_trace(run_[1] / 'trace.tsv', run_[2] / 'trace.tsv'),
                                            mismatch=lambda run_: ConversionError(f'Nintendo 64 {run_[0]}: the compressed executable differs from the fresh reference; existing export preserved.'))
         liveness = [dict(route=name, **report_fields(liveness_summary(trace_rows(folder / 'trace.tsv')), LIVENESS_FIELDS),

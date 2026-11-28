@@ -2,7 +2,7 @@
 
 The Atari ST profile (experimental: [ATARI_ST.md](../docs/ATARI_ST.md)) runs its games on [Hatari](https://github.com/hatari/hatari)
 by the Hatari team (its `doc/authors.txt`), pinned at
-[`c453b85f811fc11bed10e19e5e48fe95377e5a23`](https://github.com/hatari/hatari/tree/c453b85f811fc11bed10e19e5e48fe95377e5a23)
+[`36a8acf02bb3f08749d1a4db165f85328e60793b`](https://github.com/hatari/hatari/tree/36a8acf02bb3f08749d1a4db165f85328e60793b)
 (`retrorecomp/atarist_hatari.py`, `HATARI_REV`). The converter fetches that revision into the workspace on the first conversion;
 nothing of Hatari is stored in this repository.
 
@@ -13,7 +13,7 @@ by the Free Software Foundation; either version 2 of the License, or (at your op
 Three headers of its CPU core taken from WinUAE (`src/cpu/uae/attributes.h`, `types.h`, `vm.h`) say "Licensed under the terms of the
 GNU General Public License version 2" without "or later", so a program that contains Hatari's CPU, as every Atari ST game exported by
 Retro-Recomp does, is distributed under the **GNU General Public License, version 2**. Its full text is Hatari's `gpl.txt`, at the
-pinned revision: <https://github.com/hatari/hatari/blob/c453b85f811fc11bed10e19e5e48fe95377e5a23/gpl.txt>, also at
+pinned revision: <https://github.com/hatari/hatari/blob/36a8acf02bb3f08749d1a4db165f85328e60793b/gpl.txt>, also at
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
 What this means for an exported game:

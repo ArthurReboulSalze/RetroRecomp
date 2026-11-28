@@ -65,7 +65,7 @@ extra = []
 blacklist = []
 '''
 MACHINE_SOURCES = ('zxs_machine.c',)
-MACHINE_FILES = (*MACHINE_SOURCES, 'zxs_machine.h', 'zxs_glue.inc', 'zxs_headless.inc', 'zxs_cpu_start.inc', 'zxs_native_main.c',
+MACHINE_FILES = (*MACHINE_SOURCES, 'zxs_machine.h', 'zxs_glue.inc', 'zxs_headless.inc', 'zxs_cpu_start.inc', 'zxs_tape.inc', 'zxs_native_main.c',
                  'zxs_reference_main.c')
 SHARED_MODULES = (('ay38910', ('ay38910.c',), ('ay38910.h',)),)
 SHARED_SOURCES = tuple(name for _, sources, _ in SHARED_MODULES for name in sources)
@@ -176,14 +176,28 @@ def differences(native: dict, reference: dict) -> dict:
     return z80_chain_build.differences(native, reference, COMPARED)
 
 
-def learn(work, rom: bytes, image: bytes, runs: list, emit=print, *, passes: int = 3) -> tuple:
+def first_generation(work, rom: bytes, emit=print) -> None:
+    """The first learning pass's generation and its check build (the `zxs_check` target alone): they need no route, so the
+    conversion runs them while the start of the play route is chosen on the reference runner, which they leave untouched."""
+    generate(work, rom, emit)
+    stage_sources(work)
+    build(work, ('zxs_check',), emit)
+
+
+def learn(work, rom: bytes, image: bytes, runs: list, emit=print, *, passes: int = 3, generated=None) -> tuple:
     """The shared learn loop (z80_chain_build.learn_passes) on the Spectrum: generate and stage, build the native check (and the
-    reference beside it), run every route with learning. Returns the check program and the fallback steps of each pass."""
+    reference beside it), run every route with learning. `generated` (a future of first_generation, started earlier) stands for
+    the first pass's generation: the pass waits for it instead of generating again. Returns the check program and the fallback
+    steps of each pass."""
     from . import z80_chain_build
     rom_path = work / 'rom.bin'
     z80_chain_build.write_if_changed(rom_path, rom)
+    ahead = [generated] if generated is not None else []
 
     def generate_and_stage():
+        if ahead:
+            ahead.pop().result()
+            return
         generate(work, rom, emit)
         stage_sources(work)
     return z80_chain_build.learn_passes(

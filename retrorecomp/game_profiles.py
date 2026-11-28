@@ -152,7 +152,7 @@ def is_base_only(section: str, key: str) -> bool:
     section, key = section.strip().lower(), key.strip().lower()
     if section == 'interface':
         return key == 'language'
-    if section == 'fallbackrecording':
+    if section in ('fallbackrecording', 'mice'):      # [Mice]: this PC's two mice of the two-gun games
         return True
     if section == 'neogeo.runtime':
         return key == 'aes'
@@ -263,3 +263,21 @@ def launch_environment(game, *, session: bool = False) -> dict:
     if not session and active(game):
         environment[ENV] = profile_file_name(game.executable)
     return environment
+
+
+# ---- the line of the games list, as the window and the command line tick it ------------------------------------------------
+
+def tick(game, inventory) -> bool:
+    """Tick « Custom settings » for `game` (the first time, the machine's settings are copied into its profile; an existing
+    profile stays as it is). False when the console's export cannot use one (`supported`); OSError when the profile cannot
+    be written. The window's line and `RetroRecomp.py profile enable` both come here."""
+    if not supported(game):
+        return False
+    create_profile(game)
+    inventory.set_custom_settings(game, True)
+    return True
+
+
+def untick(game, inventory) -> None:
+    """Untick the line: the profile stays, and ticking again uses it as it was."""
+    inventory.set_custom_settings(game, False)

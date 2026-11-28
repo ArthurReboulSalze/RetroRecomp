@@ -490,7 +490,8 @@ class RulesPanel(unittest.TestCase):
                     patch.object(self.link, 'winfo_rootx', return_value=root_x), \
                     patch.object(self.link, 'winfo_rooty', return_value=300):
                 self.hint.show()
-            geometry = self.windows[-1].geometry.call_args.args[0]
+            geometry = self.windows[-1].geometry.call_args.args[0].split('x', 1)[-1].split('+', 1)[-1]   # the size comes with the place
+            geometry = '+' + geometry
             self.assertEqual(geometry, f'+{expected_x}+{300 + self.link.winfo_height() + 6}', area)
             self.hint.hide()
 

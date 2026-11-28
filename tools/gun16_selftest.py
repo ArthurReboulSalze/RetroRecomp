@@ -16,8 +16,8 @@ from retrorecomp.console16 import snes_ppu_header
 
 def main():
     results = []
-    for kind in (0, 1, 2, 3):
-        project = ROOT / '.build' / f'gun16-checks-{kind}'
+    for kind, md in ((0, True), (1, True), (2, True), (3, False), (2, False)):
+        project = ROOT / '.build' / (f'gun16-checks-{kind}' if md or kind == 3 else f'gun16-checks-snes-{kind}')
         project.mkdir(parents=True, exist_ok=True)
         for name in ('gun16.h', 'gun16.c', 'retro_console16.h', 'md_timing.h', 'snes_timing.h', 'gun16_checks.c'):
             shutil.copy2(ROOT / 'native' / name, project / name)
@@ -27,10 +27,10 @@ def main():
         (project / 'retro_gun_game.h').write_text(
             f'#define RR16_GUN {kind}\n#define RR16_GUN_X_OFFSET {82 if kind == 1 else 0}\n'
             '#define RR16_GUN_Y_OFFSET 0\n', encoding='ascii')
-        engine = ROOT / '.deps' / ('segagenesisrecomp' if kind < 3 else 'snesrecomp')
+        engine = ROOT / '.deps' / ('segagenesisrecomp' if md else 'snesrecomp')
         prefix = engine.as_posix()
         extra = ''
-        if kind < 3:
+        if md:
             includes = f'"{prefix}/runner/include" "{prefix}/runner" "{prefix}/runner/external/superzazu"'
         else:
             shutil.copytree(engine / 'runner/src/snes', project / 'snes', dirs_exist_ok=True)
@@ -47,7 +47,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_executable(checks gun16_checks.c gun16.c {extra})
 target_include_directories(checks PRIVATE . {includes})
-target_compile_definitions(checks PRIVATE RR16_MD={int(kind < 3)})
+target_compile_definitions(checks PRIVATE RR16_MD={int(md)})
 target_compile_options(checks PRIVATE "$<$<C_COMPILER_ID:MSVC>:/utf-8;/wd4996>")
 ''', encoding='utf-8')
         cmake, generator = toolchain()

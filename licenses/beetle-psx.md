@@ -1,7 +1,7 @@
 # Beetle PSX (PlayStation machine)
 
 The PlayStation profile (experimental, in development: [docs/PLAYSTATION.md](../docs/PLAYSTATION.md)) runs its games on
-[`libretro/beetle-psx-libretro` at `71ee81e77acd49296ecf4a683f5a61568ba80bf9`](https://github.com/libretro/beetle-psx-libretro/tree/71ee81e77acd49296ecf4a683f5a61568ba80bf9),
+[`libretro/beetle-psx-libretro` at `b76bfc5f3ea1e4894aa4dda5682cb3326d977921`](https://github.com/libretro/beetle-psx-libretro/tree/b76bfc5f3ea1e4894aa4dda5682cb3326d977921),
 a PlayStation emulator derived from Mednafen: its R3000A interpreter and GTE, its GPU software renderer, SPU, CD-ROM controller,
 MDEC, timers, pads and memory cards. The converter fetches that revision when a conversion needs it, copies the files the game
 compiles and applies the anchored changes listed in `retrorecomp/psx_beetle.py`; no copy is kept in this repository.

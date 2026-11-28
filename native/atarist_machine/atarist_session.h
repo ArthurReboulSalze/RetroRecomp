@@ -17,6 +17,10 @@ extern "C" {
 #endif
 
 #define RR_ST_MAX_DISKS 8
+/* The blank save disk every game has beside its own: a formatted, empty 720 KiB floppy built in memory, for the games that save to a
+ * separate disk. It has an index of its own (no game disk can take it), so what is written to it stays with it whatever the number of
+ * disks of the export. Nothing of it reaches the machine until the player inserts it (rr_st_insert_disk). */
+#define RR_ST_SAVE_DISK RR_ST_MAX_DISKS
 #define RR_ST_PICTURE_MAX_WIDTH 832
 #define RR_ST_PICTURE_MAX_HEIGHT 620
 

@@ -41,7 +41,7 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_INI_SECTION L"AtariST"
 #define RRC_KEYBOARD_ON "Full guest keyboard: ON (F8/F9 sent to Atari ST)"
 #define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
-#define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: FDD0",   /* drive B and eject are not offered (s_disks) */
+#define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: disk",   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
 
 /* The libretro key code of an SDL scancode (the code Hatari's frontend maps to an ST scan code), 0: none. Home is ClrHome,
@@ -157,19 +157,23 @@ static void s_inputs(void) {
          if (held[n] != sa.held[n]) { rr_st_key(session, n, held[n]); sa.held[n] = held[n]; }
 }
 
-/* A floppy change asked by the keys of rrhk_computer.inc (Ctrl+Alt+Page Up/Down): the previous or next disk of the game in
- * drive A. Drive B and eject are not offered (no game of the first scope needs them). */
+/* A floppy change asked by the keys of rrhk_computer.inc (Ctrl+Alt+Page Up/Down): the previous or next disk in drive A, the
+ * game's disks then the blank save disk. Drive B and eject are not offered (no game of the first scope needs them). */
 static void s_disks(void) {
-   unsigned count = rr_st_disk_count(session), index;
+   unsigned count = rr_st_disk_count(session), index, at;
    char text[96];
    if (rrhk_session_active()) { want_eject = want_swap = false; return; }      /* a snapshot does not swap disks: no change in a match */
    if (want_eject) { want_eject = false; player_notice("Eject is not available on the Atari ST"); }
    if (!want_swap) return;
    want_swap = false;
-   if (count < 2 || swap_drive) { player_notice(count < 2 ? "This game has one disk" : "Drive B is not used"); return; }
-   index = (rr_st_disk_index(session) + count + (swap_direction < 0 ? count - 1 : 1)) % count;
+   if (swap_drive) { player_notice("Drive B is not used"); return; }
+   /* count + 1 places: the game's disks, then the save disk. */
+   at = rr_st_disk_index(session) == RR_ST_SAVE_DISK ? count : rr_st_disk_index(session);
+   at = (at + (swap_direction < 0 ? count : 1)) % (count + 1);
+   index = at == count ? RR_ST_SAVE_DISK : at;
    if (rr_st_insert_disk(session, index) == 0) {
-      snprintf(text, sizeof text, rrhk_tr("Disk %u of %u in drive A", "Disquette %u sur %u dans le lecteur A"), index + 1, count);
+      if (index == RR_ST_SAVE_DISK) snprintf(text, sizeof text, "%s", rrhk_tr("Save disk in drive A", "Disquette de sauvegarde dans le lecteur A"));
+      else snprintf(text, sizeof text, rrhk_tr("Disk %u of %u in drive A", "Disquette %u sur %u dans le lecteur A"), index + 1, count);
       if (ca.windowed) rrhk_notice(text, 3500);
    }
 }

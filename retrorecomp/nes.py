@@ -19,7 +19,7 @@ import zlib
 import wave
 from typing import Callable
 
-from . import __version__, timings
+from . import __version__, core_budget, timings
 from .conversion_common import (check_run_budget, convert_single, prepare_game_icon, resolve_scan_level,
                                 write_if_changed)
 from .core import ConversionError, dependencies, executable_name, run, serialized_setup, slug, toolchain
@@ -34,13 +34,15 @@ from .nes_runtime import prepare_host
 from .nes_catalog import four_score_game, zapper_game
 from .nes_ram import read_sites as ram_sites, shared_sites, trace_text
 from .nes_checks import check_states, route_liveness
-from .delivery_evidence import deliver_packed, replay_packed, require_moving_picture
+from .delivery_evidence import deliver_packed, replay_packed, replay_routes, require_moving_picture
 from .paths import ROOT, ASSETS, data_directory, games_root, boxart_cache_directory
 from .systems import archive_rom
 
 ENGINE_URL = "https://github.com/mstan/nesrecomp.git"
 ENGINE_REV = "1b0c621a927db17afa9723bf456a89ad15809907"
 MAX_ROM_BYTES = 128 * 1024 * 1024 + 528
+# Memory counted for one headless game process when runs are put side by side (core_budget.workers).
+PROBE_MEMORY_MB = 256
 SEED = re.compile(r"^4k:([0-9A-Fa-f]{1,4}):([89A-Fa-f][0-9A-Fa-f]{3})(?:\s|$)", re.I)
 SUMMARY = re.compile(r"mode=native frames=(\d+) cycles=(\d+) native_cycles=(\d+)")
 INTERPRETED = re.compile(r"interpreted: ROM (\d+) .*?RAM (\d+)")
@@ -250,7 +252,7 @@ def list_memory() -> list[dict]:
     return sorted(rows, key=lambda row: row['sha256'])
 
 
-def _run_probe(command: list[str | Path], work: Path) -> str:
+def _run_probe(command: list[str | Path], work: Path, log: Path | None = None) -> str:
     # The standalone host stores battery RAM beside its EXE, regardless of cwd.
     # Each invocation needs a clean cartridge, including the reference run.
     # Copying into a private directory also leaves any existing saves untouched
@@ -259,11 +261,83 @@ def _run_probe(command: list[str | Path], work: Path) -> str:
         executable = Path(temporary) / Path(command[0]).name
         shutil.copy2(command[0], executable)
         return run([executable, *command[1:]], cwd=work,
-                   log=work / 'validation.log', timeout=600)
+                   log=log or work / 'validation.log', timeout=600)
+
+
+def _side_by_side(work: Path, kind: str, rows: list, start) -> None:
+    """Call start(row, log) for every route, as many at once as the core budget allows. Each route writes its own log;
+    they join validation.log in route order, also when one of them failed."""
+    logs = [work / f"{row['scenario']}-{kind}.log" for row in rows]
+    for log in logs:
+        log.unlink(missing_ok=True)
+    try:
+        replay_routes(list(zip(rows, logs)), lambda pair: start(*pair),
+                      workers=core_budget.workers(len(rows), per_worker_mb=PROBE_MEMORY_MB))
+    finally:
+        _join_logs(work, logs)
+
+
+def _join_logs(work: Path, logs: list[Path]) -> None:
+    for log in logs:
+        if not log.is_file():
+            continue
+        with (work / 'validation.log').open('a', encoding='utf-8') as out:
+            out.write(log.read_text(encoding='utf-8'))
+        log.unlink()
+
+
+def _reference_run(exe: Path, work: Path, scenario: str, frames: int, script: Path | None = None,
+                   log: Path | None = None) -> None:
+    command: list[str | Path] = [exe, '--frames', str(frames), '--interp-only',
+        '--hash-out', work / f'{scenario}-reference.hash',
+        '--wav-out', work / f'{scenario}-reference.wav']
+    if script:
+        command += ['--input', script]
+    _run_probe(command, work, log)
+
+
+def _judge_reference(work: Path, row: dict) -> None:
+    """Compare a route's native run with its reference run and record the result in the route's row."""
+    scenario, frames = row['scenario'], row['frames']
+    native_hash = (work / f'{scenario}-native.hash').read_bytes()
+    reference_hash = (work / f'{scenario}-reference.hash').read_bytes()
+    if native_hash != reference_hash or len(native_hash.splitlines()) != frames:
+        raise ConversionError(f'NES {scenario}: native and internal interpreter frame states differ.')
+    captures = []
+    for kind in ('native', 'reference'):
+        path = work / f'{scenario}-{kind}.wav'
+        try:
+            with wave.open(str(path), 'rb') as wav:
+                if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getcomptype()) != (1, 2, 48000, 'NONE'):
+                    raise ValueError('Unexpected NES PCM format')
+                pcm = wav.readframes(wav.getnframes())
+                if not pcm or len(pcm) != wav.getnframes() * 2:
+                    raise ValueError('Empty or truncated NES PCM')
+                captures.append(pcm)
+        except (OSError, EOFError, ValueError, wave.Error) as exc:
+            raise ConversionError(f'NES {scenario}: missing or invalid {kind} audio capture.') from exc
+    if captures[0] != captures[1]:
+        raise ConversionError(f'NES {scenario}: native and internal interpreter audio samples differ.')
+    # Keep the numeric evidence, not megabytes of successful game audio.
+    for kind in ('native', 'reference'):
+        (work / f'{scenario}-{kind}.wav').unlink()
+    row.update(internal_differential=True, audio_pcm_match=True, audio_samples=len(captures[0]) // 2,
+               audio_pcm_sha256=hashlib.sha256(captures[0]).hexdigest())
+
+
+def _compare_references(exe: Path, work: Path, rows: list[dict], scripts: dict) -> None:
+    """The reference interpreter run of every route, side by side (they learn nothing: no seed is read or written),
+    then each route's comparison in order."""
+    _side_by_side(work, 'reference', rows, lambda row, log: _reference_run(
+        exe, work, row['scenario'], row['frames'], scripts[row['scenario']], log))
+    for row in rows:
+        _judge_reference(work, row)
 
 
 def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
-           script: Path | None = None, *, differential: bool = False) -> dict:
+           script: Path | None = None, *, differential: bool = False, defer_reference: bool = False) -> dict:
+    """One native run, which learns into the seed. With differential, its frame states and sound are kept for the
+    comparison; with defer_reference too, the caller runs the references later (_compare_references)."""
     command: list[str | Path] = [exe, '--frames', str(frames)]
     if script:
         command += ['--input', script]
@@ -295,47 +369,22 @@ def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
     non_dispatch_cycles = total - native - interpreter_cycles
     if non_dispatch_cycles < 0:
         raise ConversionError(f'NES {scenario} reported inconsistent native/interpreter cycle totals.')
-    if differential:
-        reference_command: list[str | Path] = [exe, '--frames', str(frames), '--interp-only',
-            '--hash-out', work / f'{scenario}-reference.hash',
-            '--wav-out', work / f'{scenario}-reference.wav']
-        if script:
-            reference_command += ['--input', script]
-        _run_probe(reference_command, work)
-        native_hash = (work / f'{scenario}-native.hash').read_bytes()
-        reference_hash = (work / f'{scenario}-reference.hash').read_bytes()
-        if native_hash != reference_hash or len(native_hash.splitlines()) != frames:
-            raise ConversionError(f'NES {scenario}: native and internal interpreter frame states differ.')
-        captures = []
-        for kind in ('native', 'reference'):
-            path = work / f'{scenario}-{kind}.wav'
-            try:
-                with wave.open(str(path), 'rb') as wav:
-                    if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getcomptype()) != (1, 2, 48000, 'NONE'):
-                        raise ValueError('Unexpected NES PCM format')
-                    pcm = wav.readframes(wav.getnframes())
-                    if not pcm or len(pcm) != wav.getnframes() * 2:
-                        raise ValueError('Empty or truncated NES PCM')
-                    captures.append(pcm)
-            except (OSError, EOFError, ValueError, wave.Error) as exc:
-                raise ConversionError(f'NES {scenario}: missing or invalid {kind} audio capture.') from exc
-        if captures[0] != captures[1]:
-            raise ConversionError(f'NES {scenario}: native and internal interpreter audio samples differ.')
-        # Keep the numeric evidence, not megabytes of successful game audio.
-        for kind in ('native', 'reference'):
-            (work / f'{scenario}-{kind}.wav').unlink()
-    return {'scenario': scenario, 'frames': frames, 'cycles': total,
+    row = {'scenario': scenario, 'frames': frames, 'cycles': total,
             'native_cycles': native, 'native_percent': 100 * native / total if total else 0,
             'interpreter_rom_cycles': rom_cycles, 'interpreter_ram_cycles': ram_cycles,
             'interpreter_other_cycles': other_cycles,
             'interpreter_cycles': interpreter_cycles,
             'interpreter_percent': 100 * interpreter_cycles / total if total else 0,
             'non_dispatch_cycles': non_dispatch_cycles,
-            'internal_differential': differential,
+            'internal_differential': False,
             'liveness': route_liveness(trace),
-            'audio_pcm_match': True if differential else None,
-            'audio_samples': len(captures[0]) // 2 if differential else None,
-            'audio_pcm_sha256': hashlib.sha256(captures[0]).hexdigest() if differential else None}
+            'audio_pcm_match': None,
+            'audio_samples': None,
+            'audio_pcm_sha256': None}
+    if differential and not defer_reference:
+        _reference_run(exe, work, scenario, frames, script)
+        _judge_reference(work, row)
+    return row
 
 
 def _ordinary_saves(rom: 'NesRom', title: str) -> dict:
@@ -565,7 +614,7 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         for scenario, script in scripts.items():
             with timings.phase('native_runs'):
                 check = _probe(executable, project, scenario, budgets[scenario], seed, script,
-                               differential=nes_advanced_scan)
+                               differential=nes_advanced_scan, defer_reference=True)
             check['executable_sha256'] = compared_executable_sha
             check['input_sha256'] = hashlib.sha256(script.read_bytes()).hexdigest() if script else None
             check['pass'] = number
@@ -594,22 +643,26 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
     # hardware or full-game validation.
     cpu_checks = []
     if nes_advanced_scan:
-        # All coverage scenarios already ran their complete reference/PCM
-        # comparison in this pass. Bind that fresh evidence to this exact
-        # artifact; never reuse a preceding pass/conversion's qualification.
+        # The final pass's native runs kept their frame states and sound. Compare them with a fresh reference of this
+        # exact artifact; never reuse a preceding pass/conversion's qualification.
+        with timings.phase('reference_runs'):
+            _compare_references(executable, project, final_checks, scripts)
         if hashlib.sha256(executable.read_bytes()).hexdigest() != compared_executable_sha:
             raise ConversionError('NES executable changed during its reference validation.')
         cpu_checks = [dict(check) for check in final_checks]
-    for scenario, script in (() if nes_advanced_scan else scripts.items()):
-        # Include input-driven execution after the delayed Start; 120 frames
-        # alone would compare only boot for the late-start gameplay scenario.
-        comparison_frames = budgets[scenario] if nes_advanced_scan or compiled_ram_guards or (rom.mapper in (1, 153, 155) and rom.data[4] > 16) else min(budgets[scenario], 600 if script else 120)
+    else:
         with timings.phase('reference_runs'):
-            comparison = _probe(executable, project, scenario, comparison_frames, seed,
-                                script, differential=True)
-        cpu_checks.append(comparison)
-        emit(f'NES {scenario}: internal CPU/visible-state/audio comparison matches '
-             f"for {comparison['frames']} frames.")
+            # The native halves stay one after the other: each one learns into the shared seed.
+            for scenario, script in scripts.items():
+                # Include input-driven execution after the delayed Start; 120 frames
+                # alone would compare only boot for the late-start gameplay scenario.
+                comparison_frames = budgets[scenario] if compiled_ram_guards or (rom.mapper in (1, 153, 155) and rom.data[4] > 16) else min(budgets[scenario], 600 if script else 120)
+                cpu_checks.append(_probe(executable, project, scenario, comparison_frames, seed,
+                                         script, differential=True, defer_reference=True))
+            _compare_references(executable, project, cpu_checks, scripts)
+    for row in cpu_checks:
+        emit(f"NES {row['scenario']}: internal CPU/visible-state/audio comparison matches "
+             f"for {row['frames']} frames.")
     for check in final_checks:
         compared = next((row for row in cpu_checks if row['scenario'] == check['scenario']), None)
         # How many frames of this route were compared with the fresh reference (the whole route from the extended level on).
@@ -626,19 +679,23 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         command: list[str | Path] = [packed, '--frames', str(route['frames']), '--hash-out', trace, '--wav-out', sound]
         if scripts[route['scenario']]:
             command += ['--input', scripts[route['scenario']]]
-        _run_probe(command, project)
+        _run_probe(command, project, project / f"{route['scenario']}-packed.log")
         with wave.open(str(sound), 'rb') as stream:
             pcm = hashlib.sha256(stream.readframes(stream.getnframes())).hexdigest()
         sound.unlink()
         return trace, pcm
 
     with timings.phase('packed_replays'):
-        replay_packed(delivered, cpu_checks, replay,
-                      same=lambda route, result: (result[0].read_bytes() ==
-                                                  (project / f"{route['scenario']}-reference.hash").read_bytes() and
-                                                  result[1] == route['audio_pcm_sha256']),
-                      mismatch=lambda route: ConversionError(
-                          f"NES {route['scenario']}: the compressed executable differs from the fresh reference."))
+        try:
+            replay_packed(delivered, cpu_checks, replay,
+                          same=lambda route, result: (result[0].read_bytes() ==
+                                                      (project / f"{route['scenario']}-reference.hash").read_bytes() and
+                                                      result[1] == route['audio_pcm_sha256']),
+                          mismatch=lambda route: ConversionError(
+                              f"NES {route['scenario']}: the compressed executable differs from the fresh reference."),
+                          workers=core_budget.workers(len(cpu_checks), per_worker_mb=PROBE_MEMORY_MB))
+        finally:
+            _join_logs(project, [project / f"{route['scenario']}-packed.log" for route in cpu_checks])
     emit('NES: checking F8/F9 in a fresh process on the delivered file.')
     with timings.phase('state_checks'):
         states = check_states(packed, 180, save_after=600, script=scripts.get('play_right'))

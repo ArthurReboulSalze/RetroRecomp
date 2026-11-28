@@ -201,7 +201,9 @@ class ProgressLinesInThePlayersLanguageTests(unittest.TestCase):
         from pathlib import Path as FilePath
         from retrorecomp import gui_conversion
         main = (FilePath(__file__).resolve().parents[1] / 'RetroRecomp.py').read_text(encoding='utf-8')
-        self.assertEqual(main.count('emit=lambda text: print(log_text(text, args.language))'), 2)
+        # `log_to` (cli_support.log_line) prints on stdout, or on stderr under --json so that stdout holds the envelope alone.
+        self.assertEqual(main.count('emit=lambda text: log_to(log_text(text, args.language))'), 2)
+        self.assertIn('log_to = cli.log_line(args)', main)
         self.assertIn("self.messages.put(('log', log_text(text, self.language)))", inspect.getsource(gui_conversion))
 
 

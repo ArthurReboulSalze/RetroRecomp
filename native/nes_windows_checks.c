@@ -15,9 +15,18 @@ static uint16_t control(void) {
     unsigned m=hw_cart.mapper,s=hw_cart.info.submapper;
     return m==21 ? (s==2 ? 0x9080 : 0x9004) : m==23 ? (s==2 ? 0x9008 : 0x9002) : (s==2 ? 0x9004 : 0x9001);
 }
+/* Boards whose cartridge RAM has an enable register; 0 for the others. */
+static uint16_t gate(void) {
+    unsigned m=hw_cart.mapper;
+    return m==85 ? 0xE000 : m==68 ? 0xF000 : m==210 ? 0xC000 : 0;
+}
+static uint8_t gate_open(void) { return hw_cart.mapper==85 ? 0x80 : hw_cart.mapper==68 ? 0x10 : 1; }
+static bool plain(void) { unsigned m=hw_cart.mapper; return m==10 || m==19 || m==73 || gate(); }
 static void unlock(void) {
     if(hw_cart.mapper==69) { cpu_write(0x8000,8,0);cpu_write(0xA000,0xC0,0); }
     if(hw_cart.mapper==21 || hw_cart.mapper==23 || hw_cart.mapper==25) cpu_write(control(),1,0);
+    if(hw_cart.mapper==19) cpu_write(0xF800,0x40,0);
+    if(gate()) cpu_write(gate(),gate_open(),0);
     if(taito()) {
         if(hw_cart.mapper==80 || hw_cart.mapper==207) cpu_write(0x7EF8,0xA3,0);
         else { cpu_write(0x7EF7,0xCA,0);cpu_write(0x7EF8,0x69,0);cpu_write(0x7EF9,0x84,0); }
@@ -111,6 +120,11 @@ static void protections(void) {
             setup(0x7000,0xA9,0,0,false,0);cpu_write(0x7EF9,0,0);rejected_fetch(0x7000);
             setup(0x7400,0xA9,0,0,false,0);rejected_fetch(0x7400);
         }
+    } else if(plain()) {
+        /* A disabled window must stay on the interpreter. MMC4, VRC3 and the
+         * 163's reads have no switch. */
+        if(gate()) { setup(0x6000,0xA9,0,0,false,0);cpu_write(gate(),0,0);
+            if(rr_nes_ram_peek(0x6000,&value))abort();rejected_fetch(0x6000); }
     } else {
         if(hw_cart.has_wram && hw_cart.mapper!=22 && hw_cart.info.submapper!=3) {
             setup(0x6000,0xA9,0,0,false,0);cpu_write(control(),0,0);rejected_fetch(0x6000);

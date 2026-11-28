@@ -50,6 +50,30 @@ CGROM_BYTES = 768 * 1024
 HASH_CHUNK_BYTES = 64 * 1024
 
 
+# The blank disk an export carries for the player (saves): a 2HD XDF with an empty Human68k file system, written here from the
+# format's parameters alone (no byte comes from a published disk).
+USER_DISK_NAME = 'user.xdf'
+PLAYER_MAX_DISKS = 10                     # RR_MEDIA_MAX of the player (native/x68000_reference/media_session.h)
+
+
+def blank_user_disk() -> bytes:
+    """1,232 sectors of 1,024 bytes: the boot sector (its parameter block, and a boot code that only loops), two FATs of two
+    sectors (media byte FE) and an empty root directory of 192 entries."""
+    disk = bytearray(XDF_BYTES)
+    disk[0:2] = b'\x60\x1c'                          # BRA.S over the parameter block
+    disk[2:18] = b'RetroRecomp user'
+    disk[18:30] = bytes((0x04, 0x00,                 # bytes per sector
+                         1, 2,                       # sectors per cluster, FATs
+                         0x00, 0x01,                 # reserved sectors
+                         0x00, 0xC0,                 # root entries
+                         0x04, 0xD0,                 # sectors
+                         0xFE, 2))                   # media byte, sectors per FAT
+    disk[30:32] = b'\x60\xfe'                        # BRA.S itself: the disk does not boot
+    for fat in (1024, 3 * 1024):
+        disk[fat:fat + 3] = b'\xfe\xff\xff'
+    return bytes(disk)
+
+
 @dataclass(frozen=True)
 class MachineConfig:
     """Initial MC68000 profile; other CPUs/clocks need their own qualification."""
