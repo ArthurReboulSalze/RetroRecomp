@@ -39,7 +39,8 @@ from .systems import get_profile
 from .toolchain import describe as toolchain_description, suffix as toolchain_suffix
 
 PLAYER = 'RetroRecomp-Amiga'
-# Peak working set of one route run (interpreted reference or packed game, 3,600 frames of Lotus 2, 28 November 2026: 120 and 145 MiB), rounded up.
+# Peak working set of one route run, 3,600 frames, 28 November 2026 (interpreted reference and packed game: Lotus 2 120 and 145 MiB,
+# Pinball Illusions on the Amiga 1200 132 and 164 MiB), rounded up.
 ROUTE_PEAK_MB = 200
 # The notices every exported Amiga game carries (resource 203, as on the other machines): the vAmiga Core (MPL-2.0 per file) and
 # Moira (MIT), SDL and the host kit's parts.
