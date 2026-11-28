@@ -362,8 +362,9 @@ class QueueMixin:
         existing = {item.path for item in self.items.values()}
         state = {'found': 0, 'total': 0, 'done': 0, 'ready': [], 'logs': [], 'finished': False, 'notice': None,
                  'again': []}
-        self.progress.configure(mode='indeterminate', value=0)
-        self.progress.start(12)
+        self.progress.stop()
+        self.progress.configure(mode='indeterminate', value=0, maximum=100)   # a fixed maximum: see progress_pulse
+        self.progress.start(15)
         self.set_status('import_scanning', count=0)
 
         def notice(key):
