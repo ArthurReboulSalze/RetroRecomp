@@ -825,6 +825,11 @@ X68000 too, without asking again**.
     menus of `front_end_view.py` and `compiled_games_view.py`; the tick is kept per executable in `compiled-games.json`
     (UPGRADES.md, « Every machine on the host kit »). `tests/test_game_profiles.py` runs the vectors of
     `tools/hostkit_profiles/checks.c` through the converter's copy of the name test.
+  * **Adventure (ScummVM)** keeps its own menus and reads the variable in its own runtime (patch
+    `native/scummvm/patches/0005-retrorecomp-game-profiles.patch`), with the kit's own name test cut from `rrhk_input.c` at
+    build time. Its settings are `[Adventure]`; with a profile they come from and go to it, never `Retro-Recomp.ini`, whose
+    only change can be the menu language (base-only). The same notices, the same rule for a missing, refused or unwritable
+    profile and for a session ([SCUMMVM.md](SCUMMVM.md#custom-settings-per-game)).
   * ROM-free checks: `tools/hostkit_profiles_selftest.py` (the kit started on a fake machine: no variable, a profile,
     base-only changes, missing, unwritable, deleted during play, refused names, a session), `tools/game_options_selftest.py`
     (the options in a profile, the output device in the base file), `tests/test_hostkit_profiles.py` (every write site asks

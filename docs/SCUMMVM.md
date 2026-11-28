@@ -58,6 +58,26 @@ when the pack is already there. The runtime of an engine family is not part of i
 program says the tools are missing; the raw output of the tools stays in `.deps/scummvm-build/<family>.log`. These sentences are
 raised in English and shown in the window's language by `i18n.log_text`.
 
+## Custom settings per game
+
+Retro-Recomp can give one adventure its own settings (docs/HOST_KIT.md D36): it starts the exe with
+`RETRO_RECOMP_SETTINGS=<file name>`, looked up in `datas/profiles/` (patch `0005-retrorecomp-game-profiles.patch`; the name test
+is the host kit's own, cut from `rrhk_input.c` at build time).
+
+* With a profile, the shared settings (full screen, scaling, aspect, volumes, mute, picture effect, CRT) come from its
+  `[Adventure]` section and are written back to it, when the options page or a hotkey changes them and when the game ends. A
+  key it lacks takes ScummVM's default. `datas/Retro-Recomp.ini` only takes the menu language, which stays common.
+* The game's `datas/games/<Name>-<id>/scummvm.ini` keeps its own lines for those settings: they are noted beside it
+  (`scummvm.ini.rr-profile`) for the run and put back afterwards, or at the next start after a run that was killed, so a
+  profile's value never reaches the other adventures.
+* A profile that is missing or whose name is refused: the common settings, and « Custom settings not found: default settings ».
+  One that cannot be written: « Config unavailable », and nothing is written elsewhere. One deleted while the game runs is not
+  made again. A valid one says « Custom settings » for three seconds at start. A multiplayer session ignores the variable.
+* Without the variable nothing changes. Checked on 28 November 2026 with Monkey Island on a private desktop, no sound: the three
+  ini files equal, byte for byte, those of a runtime without the patch; with a profile, `Retro-Recomp.ini` unchanged through a
+  hotkey, the options page and ScummVM's own dialog, with an accented and Japanese profile name, read-only, missing, refused,
+  session and killed runs.
+
 **The menus.** `0003-retrorecomp-theme-colours.patch` recolours ScummVM's default theme (`scummremastered`) in the colours of the
 converter (`retrorecomp/branding.py`), dark and gold. ScummVM's theme engine applies to its whole interface and cannot be limited to
 some tabs, so every menu of the game takes these colours. Only the palette, the colours written in the theme and those of four check

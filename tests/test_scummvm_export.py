@@ -1080,6 +1080,73 @@ class WindowNotes(FakeDetection):
             self.assertTrue(all(catalog(code)['ui'].get(name) for code in LANGUAGES[2:]), name)
 
 
+class CustomSettings(unittest.TestCase):
+    """Patch 0005 (docs/HOST_KIT.md D36): the name check is the host kit's own function, cut from its source at build time."""
+
+    def setUp(self):
+        self.patch = (scummvm_build.PATCH_DIRECTORY / '0005-retrorecomp-game-profiles.patch').read_text(encoding='utf-8')
+
+    def test_the_name_check_is_cut_from_the_kit_and_not_copied(self):
+        excerpt = scummvm_build.kit_excerpt().decode('utf-8')
+        source = (Path(__file__).resolve().parents[1] / scummvm_build.KIT_EXCERPT_SOURCE).read_text(encoding='utf-8')
+        body = excerpt.split('\n', 1)[1]
+        self.assertTrue(body.startswith('bool rrhk_profile_name_ok(const wchar_t *name) {'))
+        self.assertIn(body, source)
+        self.assertTrue(body.endswith('\n}\n'))
+        self.assertNotIn('bool rrhk_profile_name_ok(', self.patch)
+        self.assertIn('#include "kit/rr_profile_name.inc"', self.patch)
+
+    def test_the_kit_excerpt_is_written_into_the_tree_and_counts_in_the_runtime_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            scummvm_build.copy_kit(tree)
+            self.assertEqual((tree / scummvm_build.KIT_EXCERPT_TARGET).read_bytes(), scummvm_build.kit_excerpt())
+        from unittest import mock
+        before = scummvm_build.kit_digest()
+        with mock.patch.object(scummvm_build, 'kit_excerpt', return_value=b'other'):
+            self.assertNotEqual(scummvm_build.kit_digest(), before)
+
+    def test_it_answers_the_kits_vectors(self):
+        import shutil
+        import subprocess
+        from retrorecomp.toolchain import tools_directory
+        compiler = tools_directory() / 'llvm-mingw' / 'bin' / 'clang.exe' if os.name == 'nt' else shutil.which('cc')
+        if not compiler or not Path(compiler).is_file():
+            self.skipTest('no C compiler of the converter here')
+        checks = (Path(__file__).resolve().parents[1] / 'tools/hostkit_profiles/checks.c').read_text(encoding='utf-8')
+        lists = {}
+        for kind in ('refused', 'accepted'):
+            start = checks.index(f'static const wchar_t *const {kind}[] = {{')
+            lists[kind] = checks[start:checks.index('};', start) + 2]
+        program = ('#include <stdbool.h>\n#include <stdio.h>\n#include <wchar.h>\n#include <wctype.h>\n'
+                   + scummvm_build.kit_excerpt().decode('utf-8') + lists['refused'] + '\n' + lists['accepted'] +
+                   '\nint main(void) {\n  int wrong = 0;\n'
+                   '  for (size_t i = 0; i < sizeof refused / sizeof *refused; ++i) wrong += rrhk_profile_name_ok(refused[i]);\n'
+                   '  for (size_t i = 0; i < sizeof accepted / sizeof *accepted; ++i) wrong += !rrhk_profile_name_ok(accepted[i]);\n'
+                   '  printf("%d %d %d", wrong, (int)(sizeof refused / sizeof *refused), (int)(sizeof accepted / sizeof *accepted));\n'
+                   '  return 0;\n}\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            source, binary = Path(tmp) / 'names.c', Path(tmp) / ('names.exe' if os.name == 'nt' else 'names')
+            source.write_text(program, encoding='utf-8')
+            built = subprocess.run([str(compiler), '-std=c11', *(['-static'] if os.name == 'nt' else []), '-o', str(binary), str(source)],
+                                   capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            wrong, refused, accepted = map(int, subprocess.run([str(binary)], capture_output=True, text=True).stdout.split())
+        self.assertEqual(wrong, 0)
+        self.assertGreater(refused, 25)
+        self.assertGreater(accepted, 8)
+
+    def test_the_patch_keeps_the_base_file_out_of_a_profile_run(self):
+        added = '\n'.join(line[1:] for line in self.patch.splitlines() if line.startswith('+'))
+        self.assertIn('i < ARRAYSIZE(kSharedKeys) && !profile', added)                     # no sync back to Retro-Recomp.ini
+        self.assertIn('g_profile != RRPROFILE_ACTIVE && !getenv("RR_TEST_SKIP_SYNC_IN")', added)      # nor in from it
+        self.assertIn('packedProfileApply();', added)
+        self.assertIn('packedProfileCapture();', added)
+        self.assertIn('restoreGameIni(config);', added)
+        for word in ('Custom settings', 'Custom settings not found: default settings', 'Config unavailable'):
+            self.assertIn(f'"{word}"', added)
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""
@@ -1090,7 +1157,8 @@ class OptionsPage(unittest.TestCase):
     def test_the_series_has_both_patches_in_order(self):
         names = sorted(path.name for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'))
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
-                                 '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch'])
+                                 '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
+                                 '0005-retrorecomp-game-profiles.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
