@@ -30,6 +30,20 @@ if(RR_VAMIGA_PREBUILT)
     find_package(ZLIB QUIET)
     set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)      # the same -I as when the Core is built in this tree, never -isystem
     include("${RR_VAMIGA_PREBUILT}")
+    # vAmiga's rvlib publishes "utlib" relative to its own folder, which does not exist: a tree's own target passes that -I and the
+    # compiler ignores it, an imported one is refused at generation. Only existing folders are kept.
+    foreach(RR_VAMIGA_TARGET VACore rvlib utlib xdms)
+        get_target_property(RR_VAMIGA_INCLUDES ${RR_VAMIGA_TARGET} INTERFACE_INCLUDE_DIRECTORIES)
+        if(RR_VAMIGA_INCLUDES)
+            set(RR_VAMIGA_KEPT "")
+            foreach(RR_VAMIGA_DIR IN LISTS RR_VAMIGA_INCLUDES)
+                if(EXISTS "${RR_VAMIGA_DIR}")
+                    list(APPEND RR_VAMIGA_KEPT "${RR_VAMIGA_DIR}")
+                endif()
+            endforeach()
+            set_property(TARGET ${RR_VAMIGA_TARGET} PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${RR_VAMIGA_KEPT}")
+        endif()
+    endforeach()
 else()
     add_subdirectory("${RR_VAMIGA_CORE}" vacore)
     # vAmiga's own warnings-as-errors stay on its own files; they are not passed on to ours (its libraries publish them).
