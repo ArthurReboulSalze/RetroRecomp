@@ -533,6 +533,11 @@ static void draw_notices(RrhkRun *r) {
     if (rrhk.status[0] && now < rrhk.status_until) rr_menu_plate(r->ren, ox, oy, unit, y, rrhk.status, -1);
 }
 
+/* Whether a frame reads port 2's word: not in a pointer game that does not keep player 2 (its gun is plugged there). One
+ * rule for a live frame and for a frame run again after a correction (rrhk_session.inc): a machine keeps that word in its
+ * state even when the game never reads it, so two rules make two seats differ. */
+static bool reads_port2(const RrhkMachine *m) { return !m->pointer || m->pointer_keeps_player2; }
+
 /* The first half of an iteration: events, quit and restart, the state requests, the pads, and the machine's frame (or,
  * for a guest that owns the loop, the hand-over of the pad words: the guest runs when the caller returns). false: stop. */
 static bool begin_frame(RrhkRun *r) {
@@ -637,7 +642,7 @@ static bool begin_frame(RrhkRun *r) {
             m->before_frame(&probe, input_frame);
         }
         const Uint64 session_started = session ? now_ticks() : 0;
-        if (!m->run_frame(pad1, m->pointer && !m->pointer_keeps_player2 ? 0 : rrhk_pad_word(1, input_frame))) { r->running = false; return false; }
+        if (!m->run_frame(pad1, reads_port2(m) ? rrhk_pad_word(1, input_frame) : 0)) { r->running = false; return false; }
         if (session == 1) rrhk_session_frame_done(r, now_ticks() - session_started);
         if (!silent) {
             ++r->frame;

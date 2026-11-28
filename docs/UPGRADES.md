@@ -368,6 +368,15 @@ adapters. No game or build stamp moves.** No conversion reads the netplay packag
   correction, with its positive control;
 - `tests/test_netplay_guns.py`: the pipe, the wire, the mapper, the rollback driver and the lobby.
 
+**Fixed before the release: a gun match went out of step in the rollback tier.** A gun game never reads the pad word of port 2
+(the gun is plugged there), but a frame run again after a correction was given the second seat's word. The Super Nintendo keeps
+that word in its state, so the two PCs differed (Lethal Enforcers). A frame run live and a frame run again now follow one rule
+(`shell/rrhk_main.c` `reads_port2`, used by `shell/rrhk_session.inc`). Host shell files only: **the host stamp of every profile
+moves again; no game or build stamp moves.** Checked on Lethal Enforcers (USA) with `tools/netplay_game_smoke.py`, 1800 frames,
+30 ms and 5 ms of jitter: one gun (three runs), both guns (two runs) and the delay tier (one run) stay in step. The session
+self-test now sends a port 2 word to its two-gun game and fails on the old rule. Not run on a Mega Drive or PlayStation game
+since the fix, and not on two real PCs.
+
 ## Adventure (ScummVM): libmad's security fixes (next release)
 
 The MP3 decoder of the adventure runtime is built with Debian's two security fixes of libmad 0.15.1b (DSA-4192-1 / DLA-1380-1:

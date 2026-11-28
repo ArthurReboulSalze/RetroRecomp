@@ -813,7 +813,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                     s.live = frame + 1;
                     return 2;
                 }
-                const bool ok = m->run_frame(s.ports[0], s.ports[1]);
+                const bool ok = m->run_frame(s.ports[0], reads_port2(m) ? s.ports[1] : 0);   /* as the live frame */
                 rrhk_audio_discard(run);
                 s.silent = false; effects(m, true);
                 if (!ok) return lost(run, "the machine stopped");
