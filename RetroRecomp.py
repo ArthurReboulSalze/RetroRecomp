@@ -64,12 +64,14 @@ _FLAG_HELP = {
         'md_advanced_scan': 'Mega Drive / Super Nintendo: add a 24,000-frame attract test, reproducible pseudo-random play '
                             'routes and, on Mega Drive, the authored replays, with reference checks on each learning pass (default: off).',
         'nes_advanced_scan': 'Add NES menu/dialogue/varied-input replays with complete reference CPU/image/audio checks (default: off).',
+        'psx_static_discovery': 'PlayStation: also native code for disc code that no route ran (bigger game, longer conversion; default: off).',
     },
     'batch': {
         'gb_deep_validation': 'Extra Game Boy CPU checks during play (default: on; use --no-gb-deep-validation for a '
                               'faster check). Ignored for other consoles.',
         'md_advanced_scan': 'Extra Mega Drive / Super Nintendo coverage scan (default: off); ignored for other consoles.',
         'nes_advanced_scan': 'Extra NES menu/dialogue/varied-input coverage and reference checks (default: off); ignored for other consoles.',
+        'psx_static_discovery': 'PlayStation static discovery (default: off); ignored for other consoles.',
     },
 }
 

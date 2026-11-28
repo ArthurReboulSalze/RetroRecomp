@@ -1314,6 +1314,8 @@ INPUTS = _resolve({
         'retrorecomp.psx_native',
         'retrorecomp.psx_knowledge',
         'retrorecomp.psx_pack',
+        # static candidates of the disc's code (trial of 28 November 2026; no conversion calls it yet)
+        'retrorecomp.psx_static',
         # the converter's CHD reader (libchdr, the PC Engine CD's pin): a CHD's sectors for the game key and the disc pack
         'retrorecomp.chd_native',
     ),

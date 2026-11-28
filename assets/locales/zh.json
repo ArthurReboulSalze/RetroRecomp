@@ -680,6 +680,8 @@
     "options_pce_note": "PC Engine / TurboGrafx-16 配置：支持标准板和 Street Fighter II 板的 HuCard（.pce，或包含它的 ZIP；美版 TurboGrafx-16 卡带，两种转储方式都可），NTSC，双人。原生代码来自游戏实际运行过的部分，其他部分仍由解释器执行并计数。CD-ROM2 光盘请使用 PC Engine CD 配置；不支持 SuperGrafx。",
     "options_psx": "Sony PlayStation",
     "options_psx_note": "Sony PlayStation 配置：光盘（EBOOT .pbp、CUE/BIN、CloneCD .ccd、ISO），NTSC 和 PAL，双人。请提供自己的 BIOS（没有时使用 OpenBIOS）。原生代码来自游戏实际运行过的部分，其他部分仍由解释器执行并计数。",
+    "psx_static_discovery": "静态分析(游戏更大,转换时间更长)",
+    "tip_psx_static_discovery": "默认关闭。在游戏运行之前,也把光盘上找到的代码(包括压缩的覆盖代码)转换成本机代码,使转换时没有玩到的部分很少再用解释器。游戏会增加 55 到 80 MB,转换时间长几分钟(用两个游戏测得)。画面相同;报告单独统计这些指令。",
     "psx_bios": "PlayStation BIOS（文件）",
     "options_pcecd": "PC Engine CD",
     "options_pcecd_note": "PC Engine CD：CD-ROM2 与 Super CD-ROM2 光盘（CHD、CUE/BIN、ISO）。请提供自己的 System Card（会校验，绝不提供）。光盘包含在游戏中。",
