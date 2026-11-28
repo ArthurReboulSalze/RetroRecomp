@@ -164,7 +164,7 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.
                          'multiplayer_auto_ready',
-                         # Rounded corners of the window (Options), read by the window at start only.
+                         # Rounded corners of the window (Options), applied live by the window, never read by a converter.
                          'rounded_corners')
 
 

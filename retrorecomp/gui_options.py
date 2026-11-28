@@ -69,6 +69,13 @@ FIRMWARE_ROWS = {
 class OptionsMixin:
     """The options window and its pages."""
 
+    def apply_rounded_corners(self):
+        """Options, « Rounded corners »: the styles and the cards of every open window change now, then what the converter draws
+        itself with the shape (the player's badges in the header) is drawn again."""
+        from .rounded_skin import set_rounded
+        if set_rounded(self.app, bool(self.rounded_corners.get())):
+            self.render_player()
+
     def build_scan_options(self, page, console):
         """Scan level, pass limit and frame budget for one console, with a short
         note on what is recommended and why."""
@@ -207,7 +214,8 @@ class OptionsMixin:
                           justify='left').pack(anchor='w', padx=(24, 0), pady=(0, 8))
             if key == 'rounded_corners':
                 self.rounded_corners_control = control
-                # The skin is made when the window opens: the choice shows at the next start, and the note says so.
+                # The choice applies at once to every open window (rounded_skin.set_rounded); the note says what the option is.
+                tk_later.follow(control, self.rounded_corners, lambda *args: self.apply_rounded_corners())
                 self.rounded_corners_note = ttk.Label(shared, text=self.tr('rounded_corners_note'), style='Muted.TLabel',
                                                       wraplength=760, justify='left')
                 self.rounded_corners_note.pack(anchor='w', padx=(24, 0), pady=(0, 8))
