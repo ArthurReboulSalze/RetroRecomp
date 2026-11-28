@@ -206,6 +206,20 @@ class ReportDeviceTests(unittest.TestCase):
         self.assertIs(mapper['details']['codemasters_registers_modelled'], True)
         self.assertIs(mapper['details']['hardware_fidelity_validated'], False)
 
+    def test_the_cartridge_ram_answers_through_the_bus_and_its_code_is_not_the_roms(self):
+        from retrorecomp import core
+        self.assertIs(sega_evidence.hardware_devices('gg', bytes(0x20000))[0]['details']['cartridge_ram_modelled'], True)
+        glue = core.ROOT / '.deps/smsggrecomp/runner/glue.c'
+        if not glue.is_file():
+            self.skipTest('the pinned engine is not downloaded')
+        model = (core.ASSETS / 'native/sms_cart_ram.inc').read_text(encoding='utf-8')
+        patched = core.cartridge_ram_bus(glue.read_text(encoding='utf-8'), model)
+        self.assertIn('rr_cart_mapped ? rr_cart_ram[rr_cart_at(a)]', patched)
+        self.assertIn('case 0xFFFC: rr_cart_set_control(v); break;', patched)
+        self.assertIn('rr_cart_set_control(0);', core.codemasters_bus(patched))
+        runtime = (core.ASSETS / 'native/banked_runtime.inc').read_text(encoding='utf-8')
+        self.assertIn('rr_cart_mapped && g_z80.pc >= 0x7FFD && g_z80.pc < 0xC000 ? 0 :', core.cartridge_ram_dispatch(runtime))
+
     def test_a_codemasters_cartridge_takes_its_own_machine_and_bus(self):
         from types import SimpleNamespace
         from retrorecomp import core, z80_chain

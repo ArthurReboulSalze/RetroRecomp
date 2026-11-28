@@ -26,6 +26,7 @@
 #include "lightphaser.h"
 #include "gamestate.h"
 #include "platform_io.h"
+#include "cart_save.h"
 #include "display_settings.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
@@ -389,6 +390,60 @@ static void session_begin(uint64_t clock) {
 static int gg_panel(void) { return RRHK_PANEL_STN; }
 #endif
 
+/* ---- the cartridge's save: the Sega mapper's RAM (sms_cart_ram.inc) in a file beside the game (cart_save.c) ----
+ * Written only when the program changed the RAM, quiet for two seconds, and when the game closes; a headless run never opens it (this
+ * adapter is the window's). In a session the host's bytes are every seat's and nobody writes (the kit's contract, hostkit.h). */
+#define RR_SMS_CART_BYTES 0x8000u
+uint8_t *smsrecomp_cart_ram(void);
+bool smsrecomp_cart_used(void);
+void smsrecomp_cart_set_used(bool used);
+static uint8_t cart_saved[RR_SMS_CART_BYTES], cart_observed[RR_SMS_CART_BYTES];
+/* magic, a damaged file set aside, capacity, three identity words (all 0), the hash at offset 32 */
+static const RrCartSaveFormat cart_format = {{'R','R','S','M','S','C','1',0}, RR_CART_SAVE_SET_ASIDE, RR_SMS_CART_BYTES, 3, 32};
+static RrCartSave cart_file = {&cart_format, cart_saved, cart_observed};
+static const uint32_t cart_words[3];
+static bool cart_effects = true;
+static const uint8_t *cart_install(void *context, const uint8_t *payload) {
+    (void)context;
+    if (payload) { memcpy(smsrecomp_cart_ram(), payload, RR_SMS_CART_BYTES); smsrecomp_cart_set_used(true); }
+    return smsrecomp_cart_ram();
+}
+static void cart_open(void) {
+    static wchar_t path[32768];
+    rr_cart_save_reset(&cart_file);
+    if (rr_cart_save_path(path, 32768))
+        rr_cart_save_open(&cart_file, path, RR_SMS_CART_BYTES, cart_words, cart_install, NULL);
+}
+static void cart_notice(void) {
+    if (cart_file.notice == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
+    else if (cart_file.notice == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
+}
+static void cart_flush(bool force) {
+    if (cart_effects && rr_cart_save_active(&cart_file))
+        rr_cart_save_flush(&cart_file, smsrecomp_cart_ram(), RR_SMS_CART_BYTES, cart_words, SDL_GetTicks64(), force);
+}
+static void side_effects(bool allowed) { cart_effects = allowed; }
+/* A session's image: the RAM, or one byte that says the host has none (so that a guest does not play on its own save). */
+static size_t session_save(void *out, size_t capacity) {
+    const size_t size = smsrecomp_cart_used() ? RR_SMS_CART_BYTES : 1;
+    if (!out) return size;
+    if (capacity < size) return 0;
+    if (size == 1) *(uint8_t *)out = 0;
+    else memcpy(out, smsrecomp_cart_ram(), size);
+    return size;
+}
+static bool session_save_put(const void *in, size_t size) {
+    if (size == 1) memset(smsrecomp_cart_ram(), 0, RR_SMS_CART_BYTES);
+    else if (size == RR_SMS_CART_BYTES) memcpy(smsrecomp_cart_ram(), in, size);
+    else return false;
+    smsrecomp_cart_set_used(size != 1);
+    return true;
+}
+static bool session_save_commit(void) {
+    return smsrecomp_cart_used() && rr_cart_save_active(&cart_file) &&
+           rr_cart_save_commit(&cart_file, smsrecomp_cart_ram(), RR_SMS_CART_BYTES, cart_words);
+}
+
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkPage page;
     if (!machine.actions) {
@@ -420,6 +475,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .pointer_input = pointer_input,
             .snap_bound = snap_bound, .snap_save = snap_save, .snap_load = snap_load,
             .digest = machine_digest, .session_option = session_option, .session_options = session_options,
+            .side_effects = side_effects, .session_save = session_save, .session_save_put = session_save_put,
+            .session_save_commit = LINKED() ? NULL : session_save_commit,   /* linked: two consoles, nobody's file is written */
             .page = sms_light_phaser ? &page : NULL,
 #ifdef RETRO_GAME_GEAR
             .link_consoles = smsrecomp_snap_bound() ? 2 : 0, .session_begin = session_begin,
@@ -442,8 +499,11 @@ bool host_init(int width, int height, int x, int y, int crop_w, int crop_h, int 
     input_sample_counter = 0;
     input_poll_period = SDL_GetPerformanceFrequency() / 1000;
     if (!input_poll_period) input_poll_period = 1;
+    cart_effects = true;
+    cart_open();                 /* before the kit opens: a session asks the host's save as it opens */
     if (!rrhk_open(rrhk_adapter(), sms_game_title, scale)) return false;
     rrhk_autofire_reset();
+    cart_notice();
 #ifdef RETRO_GAME_GEAR
     link_on = smsrecomp_link_enabled();       /* the environment's switch, or the link session that opened with the kit */
 #endif
@@ -480,6 +540,7 @@ bool host_present(const uint32_t *fb, int width, int height) {
     (void)height;
     if (!rrhk_window()) return false;
     present_copy(fb, width);
+    cart_flush(false);
     /* In a session on the banked engine the frame is handed to the kit at the end of the instruction that follows (frame_edge). */
     if (rrhk_session_active() && smsrecomp_defer_frame()) return true;
     return rrhk_frame_done();
@@ -532,6 +593,7 @@ void host_shutdown(void) {
     smsrecomp_set_state_callback(NULL);
     smsrecomp_set_frame_edge_callback(NULL);
     input_sample_counter = 0;
+    cart_flush(true);
     rrhk_close();
     SDL_Quit();
 }

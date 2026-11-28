@@ -43,6 +43,7 @@ set(RUNTIME_SOURCES
   "${GAME_DIR}/runtime_feedback.c"
   paths.c platform_io.c
   lightphaser.c
+  cart_save.c
   ${LEARNING_SOURCE}
   "${GAME_DIR}/runtime_glue.c"
   "${GAME_DIR}/embedded_rom.c"

@@ -5,7 +5,7 @@
 #include "state_envelope.h"
 #include <errno.h>
 #include "platform_io.h"
-#define RR_STATE_SCHEMA 1u
+#define RR_STATE_SCHEMA 2u    /* 2: the cartridge RAM and its control byte (after 1.10.0) */
 #define RR_STATE_MACHINE (g_is_gg ? 3u : (SMS_LINES_PER_FRAME == 313 ? 2u : 1u))
 #define RR_STATE_HEADER RR_STATE_ENVELOPE_HEADER
 #define RR_STATE_CAPACITY (1024u * 1024u)
@@ -34,6 +34,11 @@ static void smsrecomp_machine_state(RetroStateIO *io) {
     int banks[3];
     for (int i = 0; i < 3; ++i) banks[i] = (int)rr_state_word(io, g_bank[i], 1, 255);
     rr_state_bytes(io, g_ram, sizeof g_ram);
+    const uint8_t cart_control = (uint8_t)rr_state_word(io, rr_cart_control, 1, 255);
+    const bool cart_used = rr_state_word(io, rr_cart_used, 1, 1) != 0;
+    static uint8_t cart[RR_CART_RAM_BYTES];      /* a candidate: a refused state never touches the live RAM */
+    if (io->mode == RR_STATE_WRITE) memcpy(cart, rr_cart_ram, sizeof cart);
+    rr_state_bytes(io, cart, sizeof cart);
     uint64_t next = rr_state_word(io, g_next_line_cyc, 8, (1ULL << 60));
     uint64_t frame = rr_state_word(io, g_frame, 8, (1ULL << 60) / SMS_CYC_PER_FRAME);
     uint64_t sound = rr_state_word(io, g_psg_cyc, 8, (1ULL << 60));
@@ -56,6 +61,7 @@ static void smsrecomp_machine_state(RetroStateIO *io) {
     smsrecomp_video_state(io); smsrecomp_psg_state(io); lightphaser_state(io);
     if (io->mode == RR_STATE_APPLY && io->ok) {
         g_z80 = s; memcpy(g_bank, banks, sizeof banks); g_vdp = v;
+        memcpy(rr_cart_ram, cart, sizeof cart); rr_cart_set_control(cart_control); rr_cart_used = cart_used;
         g_next_line_cyc = g_sync_deadline = next; g_frame = frame; g_psg_cyc = sound;
         smsrecomp_measured_guest_cycles = s.cyc;
         g_hz_init = false; smsrecomp_interp_depth = 0; reference_cycle_base = 0;
@@ -80,18 +86,19 @@ uint64_t smsrecomp_digest(void) {
 /* Multiplayer rollback (native/gamestate.h): the whole deterministic state as it stands in memory, copied as it is. The same
  * content as the quick state (CPU, banks, RAM, VDP, raster, PSG, Light Phaser latches, counters of the timeline); what is
  * cumulative telemetry stays out, as it does there. Valid at the end of a completed instruction, which is where the frame
- * edge below is delivered. The cartridge has no RAM in this runtime, so there is none to save. */
-#define RR_SNAP_MAGIC 0x31504E53u    /* "SNP1" */
+ * edge below is delivered. The cartridge RAM (sms_cart_ram.inc) is copied whole, used or not. */
+#define RR_SNAP_MAGIC 0x32504E53u    /* "SNP2": with the cartridge RAM */
 typedef struct {
     uint32_t magic, model;
     Z80State z80;
     int bank[3];
     uint64_t next_line, frame, psg_cyc;
     uint8_t phaser[16];
+    uint8_t cart_control, cart_used;
 } RrSnapHead;
 #define RR_SNAP_PHASER_BYTES 10      /* lightphaser_state: control, h_latch, previous_cycles */
 static size_t smsrecomp_snap_size(void) {
-    return sizeof(RrSnapHead) + sizeof g_ram + sizeof g_vdp + smsrecomp_video_snap_size() + smsrecomp_psg_snap_size();
+    return sizeof(RrSnapHead) + sizeof g_ram + sizeof rr_cart_ram + sizeof g_vdp + smsrecomp_video_snap_size() + smsrecomp_psg_snap_size();
 }
 size_t smsrecomp_snap_bound(void) {
 #ifdef SMSRECOMP_BANKED_AOT
@@ -112,11 +119,13 @@ size_t smsrecomp_snap_save(void *buffer, size_t capacity) {
     head.z80 = g_z80;
     for (int i = 0; i < 3; ++i) head.bank[i] = g_bank[i];
     head.next_line = g_next_line_cyc; head.frame = g_frame; head.psg_cyc = g_psg_cyc;
+    head.cart_control = rr_cart_control; head.cart_used = rr_cart_used;
     RetroStateIO io = {head.phaser, sizeof head.phaser, 0, RR_STATE_WRITE, true};
     lightphaser_state(&io);
     if (!io.ok || io.pos != RR_SNAP_PHASER_BYTES) return 0;
     memcpy(out, &head, sizeof head); out += sizeof head;
     memcpy(out, g_ram, sizeof g_ram); out += sizeof g_ram;
+    memcpy(out, rr_cart_ram, sizeof rr_cart_ram); out += sizeof rr_cart_ram;
     memcpy(out, &g_vdp, sizeof g_vdp); out += sizeof g_vdp;
     smsrecomp_video_snap_save(out); out += smsrecomp_video_snap_size();
     smsrecomp_psg_snap_save(out);
@@ -130,6 +139,7 @@ bool smsrecomp_snap_load(const void *buffer, size_t size) {
     const unsigned model = (g_is_gg ? 1u : 0u) | (g_mapper_cm ? 2u : 0u) | (sms_light_phaser ? 4u : 0u) | (SMS_LINES_PER_FRAME == 313 ? 8u : 0u);
     if (head.magic != RR_SNAP_MAGIC || head.model != model) return false;
     const uint8_t *ram = in; in += sizeof g_ram;
+    const uint8_t *cart = in; in += sizeof rr_cart_ram;
     SmsVdp vdp;
     memcpy(&vdp, in, sizeof vdp); in += sizeof vdp;
     if (vdp.is_gg != g_is_gg || vdp.line < 0 || vdp.line >= SMS_LINES_PER_FRAME ||
@@ -148,6 +158,8 @@ bool smsrecomp_snap_load(const void *buffer, size_t size) {
     g_z80 = head.z80;
     for (int i = 0; i < 3; ++i) g_bank[i] = head.bank[i];
     memcpy(g_ram, ram, sizeof g_ram);
+    memcpy(rr_cart_ram, cart, sizeof rr_cart_ram);
+    rr_cart_set_control(head.cart_control); rr_cart_used = head.cart_used != 0;
     g_vdp = vdp;
     g_next_line_cyc = g_sync_deadline = head.next_line; g_frame = head.frame; g_psg_cyc = head.psg_cyc;
     smsrecomp_measured_guest_cycles = head.z80.cyc;

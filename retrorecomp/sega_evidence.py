@@ -140,7 +140,7 @@ def hardware_devices(system_id: str, rom: bytes) -> list:
               'details': {'rom_bytes': len(rom), 'rom_banks_16k': -(-len(rom) // 0x4000), 'slots': 3,
                           'registers': ('$0000, $4000, $8000 (Codemasters)' if codemasters else '$FFFD-$FFFF (the Sega mapper)'),
                           'codemasters_header_found': codemasters, 'codemasters_registers_modelled': codemasters,
-                          'cartridge_ram_modelled': False,
+                          'cartridge_ram_modelled': not codemasters,
                           'translated_from_rom': False,
                           'interpreter': 'none: the mapper is C code in the runtime, driven by the writes the program makes',
                           'hardware_fidelity_validated': False}}
