@@ -25,11 +25,13 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # The Core takes nothing from a game (the native steps, their defines and the quick-state key are the session's and the player's), so a
 # conversion builds it once, with the reference machine, and every game links those same libraries (RR_VAMIGA_PREBUILT).
 if(RR_VAMIGA_PREBUILT)
-    # What the Core's own CMakeLists found before it declared its libraries: the exported targets name them.
+    # What the Core's own CMakeLists found before it declared its libraries: the exported targets name them, found the same way.
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
     find_package(ZLIB QUIET)
-    set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)      # the same -I as when the Core is built in this tree, never -isystem
     include("${RR_VAMIGA_PREBUILT}")
+    # The same -I as when the Core is built in this tree, never -isystem (SDL, imported too, keeps its -isystem as before).
+    set_property(TARGET VACore rvlib utlib xdms PROPERTY IMPORTED_NO_SYSTEM ON)
     # vAmiga's rvlib publishes "utlib" relative to its own folder, which does not exist: a tree's own target passes that -I and the
     # compiler ignores it, an imported one is refused at generation. Only existing folders are kept.
     foreach(RR_VAMIGA_TARGET VACore rvlib utlib xdms)
