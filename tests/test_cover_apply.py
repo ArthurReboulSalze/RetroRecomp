@@ -6,6 +6,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -71,6 +72,22 @@ class AdventurePackTests(unittest.TestCase):
         self.assertEqual(ap.split_pack(b'MZ plain program'), (b'MZ plain program', None))
 
 
+class ImageEndTests(unittest.TestCase):
+    def test_a_pe_programs_own_bytes_end_with_its_last_section(self):
+        pe = 0x80
+        data = bytearray(0x400)
+        data[:2] = b'MZ'
+        struct.pack_into('<I', data, 0x3c, pe)
+        data[pe:pe + 4] = b'PE\0\0'
+        struct.pack_into('<H', data, pe + 6, 1)            # one section
+        struct.pack_into('<H', data, pe + 20, 0xf0)        # the optional header's size
+        table = pe + 24 + 0xf0
+        struct.pack_into('<II', data, table + 16, 0x100, 0x300)     # 0x100 bytes at 0x300: the program ends at 0x400
+        self.assertEqual(ap.image_end(bytes(data)), 0x400)
+        self.assertEqual(ap.image_end(bytes(data) + b'disc data'), 0x400)    # what follows is not the program's
+        self.assertIsNone(ap.image_end(b'neither a PE nor an ELF'))
+
+
 class ApplyTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -95,6 +112,10 @@ class ApplyTests(unittest.TestCase):
         self.game = Game(executable=str(self.exe), system='gb', identity='a' * 64, title='Game', report=str(self.report))
         self.work = self.root / 'work'
         self.work.mkdir()
+        # The authored program is no real ELF: its own bytes are all of it (image_end is checked on its own below).
+        patcher = patch.object(ap, 'image_end', side_effect=len)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.passed = lambda system, exe, folder: {'passed': True, 'frames': 300, 'exit_code': 0, 'evidence': 'ok',
                                                    'command': [exe.name]}
 
@@ -177,6 +198,25 @@ class ApplyTests(unittest.TestCase):
             self.assertFalse(Path(str(self.exe) + ap.BACKUP).exists())
         self.exe.write_bytes(before + b'changed by someone')
         self.assertEqual(self.apply().reason, 'cover_apply_not_ours')
+        # Data after the program other than an adventure's pack (a PlayStation or PC Engine CD disc): never rewritten.
+        self.exe.write_bytes(before)
+        with patch.object(ap, 'image_end', side_effect=lambda data: len(data) - 10):
+            self.assertEqual(self.apply().reason, 'cover_apply_overlay')
+        self.assertEqual(self.exe.read_bytes(), before)
+
+    def test_the_report_names_the_published_file_after_the_apply_and_after_the_undo(self):
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        size = self.exe.stat().st_size
+        report['packing'] = {'packed': False, 'unpacked': {'bytes': size * 2, 'sha256': 'b' * 64},
+                             'published': {'bytes': size, 'sha256': report['packed_candidate_sha256']}, 'size_ratio': 0.5}
+        self.report.write_text(json.dumps(report), encoding='utf-8')
+        self.assertTrue(self.apply().applied)
+        saved = json.loads(self.report.read_text(encoding='utf-8'))
+        self.assertEqual(saved['packing']['published'],
+                         {'bytes': self.exe.stat().st_size, 'sha256': hashlib.sha256(self.exe.read_bytes()).hexdigest()})
+        self.assertTrue(ap.undo_cover(self.game).applied)
+        saved = json.loads(self.report.read_text(encoding='utf-8'))
+        self.assertEqual(saved['packing']['published']['sha256'], report['packed_candidate_sha256'])
 
     def test_every_machine_has_a_start_check(self):
         from retrorecomp.cover_start import command

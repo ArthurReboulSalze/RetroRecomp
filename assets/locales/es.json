@@ -203,6 +203,7 @@
     "cover_apply_unpack_failed": "UPX no pudo descomprimirlo",
     "cover_apply_pack_failed": "UPX no pudo volver a comprimirlo",
     "cover_apply_pack_changed": "sus datos de juego no quedarían iguales",
+    "cover_apply_overlay": "lleva sus datos de juego tras el programa (un disco), que una reescritura podría perder",
     "cover_apply_image_unusable": "la imagen no se puede usar",
     "cover_apply_missing": "falta su ejecutable",
     "cover_apply_busy": "se está convirtiendo o está en marcha",
