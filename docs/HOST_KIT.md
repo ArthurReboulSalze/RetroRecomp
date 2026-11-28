@@ -851,14 +851,29 @@ X68000 too, without asking again**.
     in 30 frames) and moves 0.3 times as fast while the precision button is held. It is clamped to the picture, and the
     reticle stays drawn. The pad's buttons are those of the mouse:
     * fire is A (the left button);
-    * B is the right button (the shot off the screen on the Phaser and the Zapper, the Scope's cursor);
+    * B is the right button (the shot off the screen on a trigger-only gun, the Scope's cursor, the Menacer's A, the PlayStation
+      guns' A);
     * X is the middle button (Scope pause, Menacer C);
+    * Y is the shot off the screen of a gun whose right button is its own (Scope, Menacer, GunCon, the PlayStation Justifier);
     * L1 held is precision.
     Start stays the gun's Start, from the pad word. While a pad aims a gun, its directions, its stick and its gun buttons
     belong to the gun, not to the pad word (`rrhk_gun_pad`, `rrhk_gun_button`). The F2 gun page has a row « Pad aim speed »
     (Off, 1 to 10, default 5; Off gives the pad back to the game) and a row per gun button (Enter cycles A, B, X, Y, L1, R1
     and none, never a button another row holds). These are kept in the pointer section (`pad_speed`, `pad_fire`, `pad_aux`,
-    `pad_secondary`, `pad_precise`), so they follow the profile (D36).
+    `pad_secondary`, `pad_precise`, `pad_reload`), so they follow the profile (D36).
+  * **A game whose gun is only an option keeps its pad** (28 November 2026 review, G1). The machine's catalogue says it, as
+    data beside the title, never as a game condition: `nes_catalog.ZAPPER_OPTIONAL` (Operation Wolf, Bayou Billy, Track &
+    Field II, the Super Mario Bros. + Duck Hunt multicarts...), `guns16.GunGame.optional` (T2, Body Count, Tin Star,
+    Lamborghini American Challenge). The Master System's Light Phaser catalogue has no such field yet. The adapter gives it
+    as `RrhkMachine.pointer_optional`; the speed then starts Off (the pad plays the game,
+    the mouse still aims) and the start notice says « F2: aim the gun with the pad ». A speed saved on the F2 page wins.
+  * **Every source shoots off the screen** (the same review, G2: the reload of Lethal Enforcers). The shell makes the shot
+    (`off_screen_shot`: the aim off the picture, the trigger pulled), on the PC that aims, so a session carries it to every
+    seat in the pointer. A trigger-only gun (`RrhkMachine.pointer_trigger_only`: the Zapper, the Light Phaser, the 16-bit
+    Konami Justifier) takes it on its second control, the pad's B and the mouse's right button, which then reach the machine
+    as nothing else; the two adapters that did it themselves (Master System, NES) no longer do. Another gun takes it on the
+    pad's Y and the mouse's side (back) button. With two mice a crosshair may also go past the picture's edge by an eighth
+    of the picture, off it, as the system mouse leaves the picture.
   * **One gun per player.** `RrhkUi.gun[RRHK_GUNS]` replaces the single `mouse`; `pointer_input` takes the player
     (`RrhkMachine.pointer_players` 2: the game reads two guns; the Mega Drive and Super Nintendo adapters read both
     in a two-Justifier game, the others read player 1's only).

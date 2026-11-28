@@ -1680,6 +1680,7 @@
     "Mouse or pad: left stick / d-pad aims": "Ratón o mando: stick o cruceta apunta",
     "Mouse or left stick: gun 1; pad 2: gun 2": "Pistola 1: ratón/stick; 2: mando 2",
     "Pad aiming off: the pad plays the game": "Mira con mando apagada: el mando juega",
+    "F2: aim the gun with the pad": "F2: apuntar con el mando",
     "Mice: gun 1 %s, gun 2 %s": "Ratones: pistola 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Dos ratones: solo Windows o X11",
     "Enter: swap the mice | Delete: forget them": "Intro: cambiar | Supr: olvidar",

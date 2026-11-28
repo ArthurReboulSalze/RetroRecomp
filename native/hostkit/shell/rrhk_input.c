@@ -124,11 +124,14 @@ void rrhk_bind(const RrhkMachine *machine) {
     rrhk.pointer_shape = rrhk.pointer_color = 0;
     rrhk.pointer_size = 3;
     rrhk.pointer_turbo = 1;
-    rrhk.pointer_speed = 5;          /* 28 November 2026: the pad aims the gun; A fires, B shoots off the screen, L1 held is precise */
+    /* 28 November 2026: the pad aims the gun; A fires, B shoots off the screen (or is the gun's own second button, Y then shoots
+     * off the screen), L1 held is precise. A game where the gun is only an option keeps its pad: aiming Off until F2 says so. */
+    rrhk.pointer_speed = machine->pointer_optional ? 0 : 5;
     rrhk.pointer_pad[RRHK_GUN_PAD_FIRE] = SDL_CONTROLLER_BUTTON_A;
     rrhk.pointer_pad[RRHK_GUN_PAD_AUX] = SDL_CONTROLLER_BUTTON_B;
     rrhk.pointer_pad[RRHK_GUN_PAD_SECONDARY] = SDL_CONTROLLER_BUTTON_X;
     rrhk.pointer_pad[RRHK_GUN_PAD_PRECISE] = SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
+    rrhk.pointer_pad[RRHK_GUN_PAD_RELOAD] = SDL_CONTROLLER_BUTTON_Y;
     rrhk.audio_volume = 100; rrhk.audio_muted = 0; rrhk.audio_device[0] = 0;
     rrhk.max_speed = rrhk.fast_hold = 0;
     /* 1.7.0: no dead zone (the raw sticks), every graphics option at its default (the reference setting), vibration on. */
@@ -368,7 +371,7 @@ void rrhk_load_bindings(void) {
     const int speed = rr_ini_int(rrhk.pointer_section, L"pad_speed", rrhk.pointer_speed, rrhk.read_file);
     if (speed >= 0 && speed <= RRHK_GUN_SPEED_MAX) rrhk.pointer_speed = speed;
     {
-        static const wchar_t *const keys[RRHK_GUN_PAD_ROLES] = {L"pad_fire", L"pad_aux", L"pad_secondary", L"pad_precise"};
+        static const wchar_t *const keys[RRHK_GUN_PAD_ROLES] = {L"pad_fire", L"pad_aux", L"pad_secondary", L"pad_precise", L"pad_reload"};
         for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) {
             const int button = rr_ini_int(rrhk.pointer_section, keys[r], rrhk.pointer_pad[r], rrhk.read_file);
             if (button >= (r == RRHK_GUN_PAD_FIRE ? 0 : -1) && button < SDL_CONTROLLER_BUTTON_MAX) rrhk.pointer_pad[r] = button;

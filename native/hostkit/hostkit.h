@@ -121,8 +121,9 @@ typedef struct {
 /* A gun's aim in picture coordinates, for light guns and scopes: from the mouse, or from a pad's left stick and d-pad (28 November
  * 2026). One per gun: a two-gun game (two Justifiers) reads player 2's too (RrhkMachine.pointer_players). */
 #define RRHK_GUNS 2
-/* The pad's gun buttons (RrhkUi.pointer_pad): as the mouse's left, right and middle buttons, and the precision button held. */
-enum { RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_PRECISE, RRHK_GUN_PAD_ROLES };
+/* The pad's gun buttons (RrhkUi.pointer_pad): as the mouse's left, right and middle buttons, the precision button held, and the
+ * shot off the screen of a gun whose second button is its own (RrhkMachine.pointer_trigger_only false). */
+enum { RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_PRECISE, RRHK_GUN_PAD_RELOAD, RRHK_GUN_PAD_ROLES };
 #define RRHK_GUN_SPEED_MAX 10
 typedef struct {
     int x, y;
@@ -152,7 +153,8 @@ typedef struct RrhkUi {
     Uint64 status_until;
     int pointer_shape, pointer_size, pointer_color, pointer_turbo;
     /* The pad aims the gun (28 November 2026): speed 0 off (the pad stays the game's pad), 1..RRHK_GUN_SPEED_MAX; the buttons are
-     * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise). */
+     * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise, pad_reload).
+     * A game where the gun is an option (RrhkMachine.pointer_optional) starts with the speed Off. */
     int pointer_speed, pointer_pad[RRHK_GUN_PAD_ROLES];
     RrhkPointer gun[RRHK_GUNS];      /* each gun's aim given to the machine this frame (the reticles) */
     SDL_Scancode keys[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
@@ -228,6 +230,12 @@ typedef struct RrhkMachine {
     const wchar_t *pointer_section;   /* preferences section of the pointer page, NULL: <ini_section>.Gun */
     int pointer_max;               /* largest reticle size of the page, 0: 12 */
     int pointer_players;           /* guns the game reads: 0 or 1 one (player 1's), 2 two (player 2's from pad 2's stick) */
+    /* A pad game with the gun as an option (per-game data of the machine's catalogue, never a game condition): the pad plays the
+     * game until F2 turns pad aiming on; the mouse still aims. */
+    bool pointer_optional;
+    /* The gun has a trigger only (and Start): the Zapper, the Light Phaser, the 16-bit Konami Justifier. Its second control (the
+     * pad's aux button, the mouse's right button) is the shot off the screen, made by the shell (rrhk_pointer.c) for every seat. */
+    bool pointer_trigger_only;
     const char *save_failed_en, *save_failed_fr;   /* F8 failure notice, NULL: the kit's */
     /* Where the machine keeps settings its own way (X68000, phase 3: preferences layout is divergence 14/15, still the
      * legacy one there). NULL / false: the kit's layout. */

@@ -398,6 +398,8 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
         if (profile == RRHK_PROFILE_ACTIVE) rrhk_notice(rr_tr("Custom settings"), 3000);
         else if (profile == RRHK_PROFILE_MISSING || profile == RRHK_PROFILE_REFUSED)
             rrhk_notice(rr_tr("Custom settings not found: default settings"), 4500);
+        else if (m->pointer && m->pointer_optional && !rrhk.pointer_speed)
+            rrhk_notice(rr_tr("F2: aim the gun with the pad"), 4500);   /* the gun is an option: the pad plays the game */
     }
     r->speed = 100;
     r->device_serial = rrhk_audio_device_serial();

@@ -11,7 +11,10 @@ controllers as the players' pads:
     the pad word carries neither the stick nor A meanwhile; B shoots off the screen; L1 held is slower; the d-pad aims;
     a speed of Off gives the stick back to the pad word;
   - two: a two-gun machine; pad 2 aims gun 2 alone; two injected mice take gun 1 and gun 2 by their clicks, each moves
-    and fires its own gun only, the names are kept in the base file ([Mice]), an unplugged mouse frees its gun.
+    and fires its own gun only, a Justifier's right button shoots off the screen, a mouse pushed past the picture's edge
+    aims off it, the names are kept in the base file ([Mice]), an unplugged mouse frees its gun;
+  - reload: a gun whose second button is its own (GunCon) in a game where the gun is an option: pad aiming starts Off,
+    then B stays the gun's button and Y shoots off the screen.
 Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is written outside DIR (default
 .build/hostkit-guns-selftest). A few seconds.
 """
@@ -31,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'phaser': 400, 'two': 300}
+FRAMES = {'phaser': 400, 'two': 360, 'reload': 80}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'
 
@@ -117,6 +120,8 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
         expect(name, report.get('failures') == 0 and report.get('checks', 0) > 0, f'the checks in the loop: {report.get("failed")}')
         if name == 'phaser':
             expect(name, '[host] gun 1: aimed with the pad' in text, 'the switch to the pad is logged')
+        elif name == 'reload':
+            expect(name, '[host] gun 1: aimed with the pad' in text, 'the pad aims once aiming is on')
         else:
             expect(name, '[host] gun 2: aimed with the pad' in text, 'pad 2 aims gun 2')
             expect(name, '[host] gun 1: mouse Mouse A' in text and '[host] gun 2: mouse Mouse B' in text, 'the clicks assign the mice')

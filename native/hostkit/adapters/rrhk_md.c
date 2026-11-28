@@ -143,6 +143,9 @@ static void pointer_input(int player, RrhkPointer p) {
                                   .player = (unsigned char)player});
 }
 
+#ifndef RR16_GUN_OPTIONAL
+#define RR16_GUN_OPTIONAL 0   /* the catalogue's word that the gun is only an option (guns16.GunGame.optional) */
+#endif
 typedef char pointer_kinds_agree[(RRHK_POINTER_MENACER == RR_GUN_MENACER && RRHK_POINTER_JUSTIFIER == RR_GUN_JUSTIFIER &&
                                   RRHK_POINTER_SCOPE == RR_GUN_SCOPE) ? 1 : -1];
 
@@ -172,6 +175,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .session_save_commit = rr16_md_session_save_commit,
             .session_begin = session_begin,
             .page = RR16_GUN ? &rrhk_pointer_page : NULL,
+            /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
+            .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .timing_report = timing_report,
             .sound_ready = sound_ready, .audio_reopen = audio_reopen, .audio_device_id = audio_device_id,
             .audio_ratio = rr_md_audio_base,

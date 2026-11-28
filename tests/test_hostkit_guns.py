@@ -62,5 +62,37 @@ class GunSourceTests(unittest.TestCase):
         self.assertFalse(is_base_only('NES.Zapper', 'pad_speed'))
 
 
+class GunReviewTests(unittest.TestCase):
+    """The 28 November 2026 review: G1 (the pad plays a game whose gun is an option) and G2 (every source shoots off the screen,
+    in the shell, not in two adapters)."""
+
+    def test_the_shot_off_the_screen_is_the_shells(self):
+        pointer = read(KIT / 'shell/rrhk_pointer.c')
+        self.assertIn('static RrhkPointer off_screen_shot(RrhkPointer in, bool reload)', pointer)
+        self.assertEqual(pointer.count('off_screen_shot(in,'), 3)     # the pad, the system mouse, a mouse of its own
+        for name in ('rrhk_sms.c', 'rrhk_nes.c', 'rrhk_md.c', 'rrhk_snes.c', 'rrhk_psx.c'):
+            code = re.sub(r'/\*.*?\*/', '', read(KIT / 'adapters' / name), flags=re.S)
+            self.assertNotIn('|| p.aux', code, name)
+        for name in ('rrhk_sms.c', 'rrhk_nes.c'):
+            self.assertIn('.pointer_trigger_only = true', read(KIT / 'adapters' / name), name)
+        for name in ('rrhk_md.c', 'rrhk_snes.c'):
+            self.assertIn('.pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER', read(KIT / 'adapters' / name), name)
+        self.assertNotIn('pointer_trigger_only', read(KIT / 'adapters/rrhk_psx.c'))   # its Justifier has an Aux button
+
+    def test_a_game_whose_gun_is_an_option_starts_with_pad_aiming_off(self):
+        self.assertIn('rrhk.pointer_speed = machine->pointer_optional ? 0 : 5;', read(KIT / 'shell/rrhk_input.c'))
+        self.assertIn('.pointer_optional = RR_NES_ZAPPER_OPTIONAL != 0', read(KIT / 'adapters/rrhk_nes.c'))
+        for name in ('rrhk_md.c', 'rrhk_snes.c'):
+            self.assertIn('.pointer_optional = RR16_GUN_OPTIONAL != 0', read(KIT / 'adapters' / name), name)
+
+    def test_the_optional_games_are_catalogue_data(self):
+        from retrorecomp.nes_catalog import ZAPPER_OPTIONAL, ZAPPER_TITLES, zapper_optional
+        self.assertTrue(set(ZAPPER_OPTIONAL) <= set(ZAPPER_TITLES))
+        for name in ('Operation Wolf (USA).nes', 'Super Mario Bros. + Duck Hunt (USA).nes', 'Mad City (Japan).nes'):
+            self.assertTrue(zapper_optional(name), name)
+        for name in ('Duck Hunt (World).nes', "Hogan's Alley (World).nes", 'Unlabelled.nes'):
+            self.assertFalse(zapper_optional(name), name)
+
+
 if __name__ == '__main__':
     unittest.main()

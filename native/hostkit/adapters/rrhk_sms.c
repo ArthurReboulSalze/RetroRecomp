@@ -207,7 +207,8 @@ static void state_completed(int operation, int result) {
     rrhk_state_done(operation == RR_QUICKLOAD, result);
 }
 
-/* ---- the Light Phaser: mouse to picture, trigger on either button ---- */
+/* ---- the Light Phaser: the aim in the picture and the trigger. The shot off the screen (the right button, the pad's) is the
+ * shell's (RrhkMachine.pointer_trigger_only): it arrives as the trigger pulled off the picture. ---- */
 static void pointer_input(int player, RrhkPointer p) {
     if (player) return;                               /* one Light Phaser */
     /* In a session the pointer is the frame's, the same on every PC (session ABI 10): nothing of this PC (its menu, a trigger
@@ -219,10 +220,10 @@ static void pointer_input(int player, RrhkPointer p) {
         phaser_blocked = true; phaser_alias = false;
         return;
     }
-    const bool held = p.fire || p.aux;
+    const bool held = p.fire;
     if (!held || session) phaser_blocked = false;
     const bool pressed = !phaser_blocked && held;
-    const bool offscreen = p.offscreen || p.aux;      /* the right button is a shot off the screen */
+    const bool offscreen = p.offscreen;
     /* The picture's origin in the frame: alone the crop shown; in a session the machine's own left border of the frame being
      * run (in its snapshot), never the crop of the last frame this PC presented, which a correction would not have restored
      * (smsgg review, 28 Nov 2026). */
@@ -466,6 +467,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .own_audio = true, .driven = true, .host_pause = PAUSE + 1, .minimum_window = true, .state_deferred = true,
             .legacy_ini = L"SMSRecomp.ini", .window_icon = window_icon,
             .pointer_keeps_player2 = true, .pointer_section = SECTION L".Pointer", .pointer_max = 5,
+            .pointer_trigger_only = true,
             .save_failed_en = "Game states need the native banked backend", .save_failed_fr = "Etats : moteur natif par banques requis",
             .reset = reset_machine, .run_frame = run_frame, .pause = pause_machine,
             .pixels = view_pixels, .visible_width = view_width, .visible_height = view_height,

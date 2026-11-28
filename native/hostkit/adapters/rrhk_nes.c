@@ -75,12 +75,15 @@ static uint64_t audio_interpreted(void) { return 0; }
 static bool state_path(wchar_t *path, size_t capacity) { rr_nes_state_path(path, capacity); return path[0] != 0; }
 static bool state_ready(void) { return true; }
 
-/* The Zapper: the picture position and the trigger. The right button also pulls the trigger,
- * pointed off the picture. Nothing is aimed while a menu is open. */
+#ifndef RR_NES_ZAPPER_OPTIONAL
+#define RR_NES_ZAPPER_OPTIONAL 0   /* nes_catalog.ZAPPER_OPTIONAL: the pad plays the game, the Zapper is an option */
+#endif
+/* The Zapper: the picture position and the trigger. The shot off the screen (the right button, the pad's) is the shell's
+ * (RrhkMachine.pointer_trigger_only): the trigger pulled off the picture. Nothing is aimed while a menu is open. */
 static void pointer_input(int player, RrhkPointer p) {
     /* In a session the pointer is the frame's, the same on every PC (session ABI 10): this PC's menu changes nothing. */
     if (player || !RR_NES_ZAPPER || (rrhk_ui()->menu && !rrhk_session_active())) return;
-    rr_nes_zapper_aim(p.x, p.y, p.fire || p.aux, p.offscreen || p.aux);
+    rr_nes_zapper_aim(p.x, p.y, p.fire, p.offscreen);
 }
 
 static void settings_loaded(RrhkUi *ui) {
@@ -147,7 +150,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .max_width = 256, .max_height = 240, .frame_seconds = RR_FRAME_SECONDS,
             .pointer = RR_NES_ZAPPER ? RRHK_POINTER_ZAPPER : RRHK_POINTER_NONE,
             .audio_model = RRHK_AUDIO_RING, .audio_rate = 48000u, .audio_enable = audio_enable,
-            .pointer_keeps_player2 = true,
+            .pointer_keeps_player2 = true, .pointer_trigger_only = true, .pointer_optional = RR_NES_ZAPPER_OPTIONAL != 0,
             .pointer_section = L"NES.Zapper", .pointer_max = 8,
             .save_failed_en = "Unable to save quick state", .save_failed_fr = "Impossible de sauvegarder",
             .reset = reset, .run_frame = run_frame, .pause = pause_machine,
