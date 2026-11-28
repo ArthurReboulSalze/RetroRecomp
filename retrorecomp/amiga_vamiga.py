@@ -7,8 +7,7 @@ MPL-2.0 file are MPL-2.0 too (licenses/vamiga.md); the changed Moira files stay 
 
 What they do: give a host that drives the machine frame by frame (no emulator thread) access to it; let the generated native
 steps call Moira's instruction templates and know each opcode's handler; the hook that runs a guarded native step instead of the
-jump table; the specialised routines of the Blitter's copy blits (its own code compiled per shape, `blitter_shape_header`); and the fix
-of an upstream bug in `Texture::clear` that writes past the picture on short PAL lines.
+jump table; and the specialised routines of the Blitter's copy blits (its own code compiled per shape, `blitter_shape_header`).
 """
 from __future__ import annotations
 
@@ -21,7 +20,7 @@ from pathlib import Path
 from .paths import ROOT
 
 VAMIGA_REPOSITORY = 'https://github.com/dirkwhoffmann/vAmiga.git'
-VAMIGA_REV = 'f51a6bf9e4e19387a27a31b149ef298f6f6807f8'
+VAMIGA_REV = '6b213ea37db742cba9c1837c350e928b500df34a'   # v5.1 (25 November 2026)
 FORMAT = 2       # Raised when what `blitter_shape_header` makes changes.
 
 REPLACEMENTS = [
@@ -32,9 +31,6 @@ REPLACEMENTS = [
      '    // Retro-Recomp modification (MPL-2.0, like this file): a host that drives the main instance frame by frame\n'
      '    // itself, without the emulator thread, reaches it here.\n'
      '    class Amiga &rrMain() { return main; }\n'),
-    # Upstream bug (vAmiga f51a6bf, Texture.cpp): the cycle offset is added to the row pointer AND used as the column
-    # index, so clearing the last cycle of a short PAL line (row 312, cycle 226) writes 3.6 KB past the texture. Unnoticed
-    # with glibc/macOS allocators, a crash with MinGW's. Fix: the row pointer only.
     # Native steps (stage 3, option B): our generated steps call Moira's instruction templates directly, so they need
     # access to them (MIT file of Moira; a friend declaration only), and the conversion needs each opcode's handler name.
     ('Components/CPU/Moira/Moira.h',
@@ -160,10 +156,6 @@ REPLACEMENTS = [
      '// Retro-Recomp modification (MPL-2.0, like this file).\n'
      'void\nKeyboard::rrHandshakeOver()\n{\n    agnus.cancel<SLOT_KBD>();\n    state = KbState::SEND;\n}\n\n'
      'void\nKeyboard::wakeUp()\n'),
-    ('Components/Denise/Texture.cpp',
-     '    auto *ptr = pixels.ptr + row * HPIXELS + 4 * cycle;\n\n    for (isize col = 4 * cycle; col < 4 * cycle + 4; col++) {',
-     '    // Retro-Recomp modification (MPL-2.0, like this file): the column index already holds the cycle offset.\n'
-     '    auto *ptr = pixels.ptr + row * HPIXELS;\n\n    for (isize col = 4 * cycle; col < 4 * cycle + 4; col++) {'),
     # The Blitter's copy blits, a specialised routine per shape (`blitter_shape_header` below, generated per game by amiga_codegen): the host looks one up when a blit begins and the
     # slot event runs it instead of the table of the microprogram. A line blit only reports itself. Without a routine, nothing changes.
     ('Components/Agnus/Blitter/Blitter.h',
@@ -1234,9 +1226,13 @@ def source(emit=print) -> Path:
         run(['git', 'clone', '--no-hardlinks', VAMIGA_REPOSITORY, target])
         git('checkout', '--detach', VAMIGA_REV)
 
-    def refuse(head):
-        raise ValueError('vAmiga revision differs from the pinned one.')
-    pinned_checkout(target, VAMIGA_REV, git, present=target.exists(), clone=clone, moved=refuse,
+    def move(head):
+        # The checkout of an earlier release's pin, left in the installation's `.deps` by an update: brought to this one (it was
+        # checked clean first, and nothing of ours is ever written in it).
+        emit('Amiga: bringing vAmiga to its pinned revision.')
+        git('fetch', 'origin', VAMIGA_REV)
+        git('checkout', '--detach', VAMIGA_REV)
+    pinned_checkout(target, VAMIGA_REV, git, present=target.exists(), clone=clone, moved=move, dirty_first=True,
                     dirty=lambda: ValueError('vAmiga sources changed; the converter adapts a copy.'))
     return target
 
