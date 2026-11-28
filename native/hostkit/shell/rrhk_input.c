@@ -124,6 +124,11 @@ void rrhk_bind(const RrhkMachine *machine) {
     rrhk.pointer_shape = rrhk.pointer_color = 0;
     rrhk.pointer_size = 3;
     rrhk.pointer_turbo = 1;
+    rrhk.pointer_speed = 5;          /* 28 November 2026: the pad aims the gun; A fires, B shoots off the screen, L1 held is precise */
+    rrhk.pointer_pad[RRHK_GUN_PAD_FIRE] = SDL_CONTROLLER_BUTTON_A;
+    rrhk.pointer_pad[RRHK_GUN_PAD_AUX] = SDL_CONTROLLER_BUTTON_B;
+    rrhk.pointer_pad[RRHK_GUN_PAD_SECONDARY] = SDL_CONTROLLER_BUTTON_X;
+    rrhk.pointer_pad[RRHK_GUN_PAD_PRECISE] = SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
     rrhk.audio_volume = 100; rrhk.audio_muted = 0; rrhk.audio_device[0] = 0;
     rrhk.max_speed = rrhk.fast_hold = 0;
     /* 1.7.0: no dead zone (the raw sticks), every graphics option at its default (the reference setting), vibration on. */
@@ -360,6 +365,15 @@ void rrhk_load_bindings(void) {
     rrhk.pointer_color = rr_ini_int(rrhk.pointer_section, L"color", rrhk.pointer_color, rrhk.read_file);
     if (rrhk.pointer_color < 0 || rrhk.pointer_color > 2) rrhk.pointer_color = 0;
     rrhk.pointer_turbo = rr_ini_int(rrhk.pointer_section, L"turbo", rrhk.pointer_turbo, rrhk.read_file) != 0;
+    const int speed = rr_ini_int(rrhk.pointer_section, L"pad_speed", rrhk.pointer_speed, rrhk.read_file);
+    if (speed >= 0 && speed <= RRHK_GUN_SPEED_MAX) rrhk.pointer_speed = speed;
+    {
+        static const wchar_t *const keys[RRHK_GUN_PAD_ROLES] = {L"pad_fire", L"pad_aux", L"pad_secondary", L"pad_precise"};
+        for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) {
+            const int button = rr_ini_int(rrhk.pointer_section, keys[r], rrhk.pointer_pad[r], rrhk.read_file);
+            if (button >= (r == RRHK_GUN_PAD_FIRE ? 0 : -1) && button < SDL_CONTROLLER_BUTTON_MAX) rrhk.pointer_pad[r] = button;
+        }
+    }
     /* The sound controls (decision D12). A machine that read its former keys in settings_loaded (Game Boy) has set the values
      * these start from. They are kept in [<Console>.Options] beside the audio filter. */
     wchar_t options[64], fallback[300], device[300];
@@ -736,19 +750,20 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
         const RrhkAction *action = &m->actions[a];
         /* Enter is Start and either Shift is Select/Coin (retro_keyboard.h). */
         bool down = (keyboard && rr_keyboard_held(state, rrhk.keys[p][a], &rrhk.keys[0][0], (int)(sizeof rrhk.keys / sizeof rrhk.keys[0][0]))) ||
-            pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) ||
+            (pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) && !rrhk_gun_button(p, rrhk.buttons[p][a])) ||
             (m->action_held && m->action_held(p, a));
         if (action->group == RRHK_FACE) down = rr_autofire(&fire_state[p][a], down, rrhk.autofire != 0, frame);
         if (down) value |= action->bit;
     }
     const uint16_t left = m->actions[m->left].bit, right = m->actions[m->right].bit;
     const uint16_t up = m->actions[m->up].bit, down_bit = m->actions[m->down].bit;
-    /* The left stick is the four directions (D1), unless the machine reads the sticks themselves (rrhk_pad_axes). */
-    if (rrhk.pads[p] && !m->analog_sticks) {
+    /* The left stick is the four directions (D1), unless the machine reads the sticks themselves (rrhk_pad_axes) or the stick
+     * aims a gun (28 November 2026). */
+    if (rrhk.pads[p] && !m->analog_sticks && !rrhk_gun_pad(p)) {
         Sint16 x = SDL_GameControllerGetAxis(rrhk.pads[p], SDL_CONTROLLER_AXIS_LEFTX);
         Sint16 y = SDL_GameControllerGetAxis(rrhk.pads[p], SDL_CONTROLLER_AXIS_LEFTY);
-        if (x < -16000) value |= left; else if (x > 16000) value |= right;
-        if (y < -16000) value |= up; else if (y > 16000) value |= down_bit;
+        if (x < -RRHK_STICK_THRESHOLD) value |= left; else if (x > RRHK_STICK_THRESHOLD) value |= right;
+        if (y < -RRHK_STICK_THRESHOLD) value |= up; else if (y > RRHK_STICK_THRESHOLD) value |= down_bit;
     }
     if ((value & (left | right)) == (left | right)) value &= ~(left | right);
     if ((value & (up | down_bit)) == (up | down_bit)) value &= ~(up | down_bit);
