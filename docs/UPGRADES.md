@@ -436,6 +436,15 @@ comparison on a quiet PC is to follow.
 gain four strings). No build stamp; the Nintendo 64 quick-state key does not move. Existing Nintendo 64 exports are converted again
 once; their saves are kept.
 
+## Super Nintendo: the Konami Justifier, one or two guns (next release)
+
+Lethal Enforcers (USA) takes the Justifier ([GUNS_16BIT.md](GUNS_16BIT.md)); before, its conversion stopped on "Unsupported
+console gun". The gun code is shared by the 16-bit machines (`native/gun16.*`, `retrorecomp/guns16.py`), so the game stamps of the
+machines that hash the 16-bit converter (Mega Drive, Super Nintendo, Neo Geo, CPS-1, CPS-2, PC Engine and its CD,
+PlayStation) and, through `metadata.py`, every host stamp move: reconvert (one reconversion with this release's other
+changes). Quick states of an earlier build are refused as usual;
+cartridge saves are unchanged.
+
 ## Super Nintendo: the half-carry of the sound CPU's 16-bit addition (next release)
 
 The SPC700's `ADDW YA,dp` set its half-carry flag one case too often: the pinned core adds 1 to the low 12 bits, so H was also

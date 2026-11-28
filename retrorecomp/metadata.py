@@ -13,7 +13,8 @@ def game_metadata(title: str, light_phaser: bool, standard: str | None = None,
     controls = 'Mouse (Light Phaser); keyboard/gamepad controls' if light_phaser else 'Keyboard or gamepad'
     if gun_device:
         from .guns16 import LABELS
-        if ((system_id, gun_device) not in (('md', 'menacer'), ('md', 'justifier'), ('snes', 'super_scope'))
+        if ((system_id, gun_device) not in (('md', 'menacer'), ('md', 'justifier'), ('snes', 'super_scope'),
+                                             ('snes', 'justifier'))
                 or light_phaser or zapper):
             raise ValueError('Unsupported console gun')
         controls = f'Mouse ({LABELS[gun_device]}); keyboard/gamepad controls'

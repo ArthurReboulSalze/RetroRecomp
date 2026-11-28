@@ -137,6 +137,15 @@ int main(int argc, char **argv) {
             gun.aux = logical_frame >= 1200 && logical_frame % 300 < 8;
             gun.start = (input & (RR16_MD ? 128 : 8)) != 0;
             rr16_gun_input(gun);
+#if !RR16_MD
+            /* The chained Justifier joins late with its own Start and shoots the mirrored point. */
+            if (RR16_GUN == RR_GUN_JUSTIFIER && RR16_GUNS > 1) {
+                Rr16GunInput second = {.x = width - 1 - gun.x, .y = gun.y, .player = 1};
+                second.start = logical_frame >= 2400 && logical_frame % 600 < 8;
+                second.fire = logical_frame >= 2400 && logical_frame % 180 >= 100 && logical_frame % 180 < 108;
+                rr16_gun_input(second);
+            }
+#endif
         }
         if (input_script) {
             while (replay_index < replay_count && replay[replay_index].frame <= logical_frame) {

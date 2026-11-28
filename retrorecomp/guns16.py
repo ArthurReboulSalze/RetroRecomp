@@ -21,6 +21,17 @@ class GunGame:
     crcs: tuple[int, ...] = ()
     x_offset: int = 0
     y_offset: int = 0
+    guns: int = 1   # a second Justifier chained to the first (Super Nintendo)
+
+
+# The Super Nintendo cartridges built for the Konami Justifier, as reviewed data keyed by the dump (`Rom.sha256`, without a
+# copier header), never by a name: the guns the game takes and the sensor's offsets from the beam. Its other regional dumps
+# take no gun until someone adds them with their own SHA-256.
+SNES_JUSTIFIER = {
+    # Lethal Enforcers (USA). Two guns: its box and manual offer two players with a second Justifier chained to the first.
+    '3bc5f296c3dbee012e93a5cf25568f9288ce87b34d74085401a560350eaca03f':
+        GunGame('snes', 'Lethal Enforcers', 'justifier', guns=2),
+}
 
 
 GAMES = (
@@ -40,12 +51,12 @@ GAMES = (
     GunGame('snes', 'T2 - The Arcade Game', 'super_scope'),
     GunGame('snes', 'Tin Star', 'super_scope'),
     GunGame('snes', 'Lamborghini American Challenge', 'super_scope'),
-    # SNES Justifier has a different serial protocol; catalogued only.
-    GunGame('snes', 'Lethal Enforcers', 'justifier'),
 )
 
 
-def gun_game(system: str, crc32: int, filename: str) -> GunGame | None:
+def gun_game(system: str, crc32: int, filename: str, sha256: str = '') -> GunGame | None:
+    if system == 'snes' and sha256 in SNES_JUSTIFIER:
+        return SNES_JUSTIFIER[sha256]
     games = [game for game in GAMES if game.system == system]
     for game in games:
         if crc32 in game.crcs:
@@ -57,11 +68,12 @@ def gun_game(system: str, crc32: int, filename: str) -> GunGame | None:
 
 
 def write_header(project: Path, rom) -> GunGame | None:
-    game = gun_game(rom.system_id, rom.crc32, rom.path.name)
+    game = gun_game(rom.system_id, rom.crc32, rom.path.name, getattr(rom, 'sha256', ''))
     # Qualification is performed before this; never select by ROM name alone.
     (project / 'retro_gun_game.h').write_text(
         '/* Generated cartridge peripheral, selected before compilation. */\n'
         f'#define RR16_GUN {DEVICES[game.device] if game else 0}\n'
+        f'#define RR16_GUNS {game.guns if game else 1}\n'
         f'#define RR16_GUN_X_OFFSET {game.x_offset if game else 0}\n'
         f'#define RR16_GUN_Y_OFFSET {game.y_offset if game else 0}\n', encoding='ascii')
     return game

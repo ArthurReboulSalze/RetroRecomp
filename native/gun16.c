@@ -22,6 +22,7 @@ static Rr16GunInput input2 = {.x = -1, .y = -1, .offscreen = true};
 static uint64_t second_light_hits;
 #else
 static RrScope scope;
+static RrSnesJustifier justifier;
 static unsigned last_h, last_v;
 #endif
 /* Pointer-free peripheral state, including partially shifted gun packets. */
@@ -38,6 +39,9 @@ typedef struct RrGunState {
 #else
     RrScope scope;
     unsigned last_h, last_v;
+#if RR16_GUN == 2   /* the Justifier's two guns and shift register; no other cartridge carries them */
+    RrSnesJustifier justifier;
+#endif
 #endif
 } RrGunState;
 size_t rr16_gun_state_save(void *data, size_t capacity) {
@@ -53,6 +57,9 @@ size_t rr16_gun_state_save(void *data, size_t capacity) {
     state.input2=input2; state.second_light_hits=second_light_hits;
 #else
     state.scope=scope; state.last_h=last_h; state.last_v=last_v;
+#if RR16_GUN == 2
+    state.justifier=justifier;
+#endif
 #endif
     memcpy(data,&state,sizeof state); return sizeof state;
 }
@@ -68,6 +75,9 @@ bool rr16_gun_state_load(const void *data, size_t size) {
     input2=state.input2; second_light_hits=state.second_light_hits;
 #else
     scope=state.scope; last_h=state.last_h; last_v=state.last_v;
+#if RR16_GUN == 2
+    justifier=state.justifier;
+#endif
 #endif
     return true;
 }
@@ -87,12 +97,15 @@ void rr16_gun_input(Rr16GunInput value) {
     if (value.player) {
 #if RR16_MD
         if (RR16_GUN == RR_GUN_JUSTIFIER && value.player == 1) input2 = on_screen(value);
+#else
+        if (RR16_GUN == RR_GUN_JUSTIFIER && value.player == 1) justifier.gun[1] = on_screen(value);
 #endif
         return;
     }
     input = on_screen(value);
 #if !RR16_MD
     rr_scope_input(&scope, input);
+    justifier.gun[0] = input;
 #endif
 }
 void rr16_gun_reset(void) {
@@ -108,6 +121,7 @@ void rr16_gun_reset(void) {
     memset(&scope, 0, sizeof scope); scope.input = input;
     scope.packet = 0x02ff; last_h = last_v = 0;
     scope.reported_offscreen = true;
+    memset(&justifier, 0, sizeof justifier); justifier.gun[0] = justifier.gun[1] = input;
 #endif
 }
 void rr16_gun_report(FILE *file) {
@@ -122,7 +136,10 @@ void rr16_gun_report(FILE *file) {
     if (second_light_hits)
         fprintf(file, ",\"gun_second_light_hits\":%llu", (unsigned long long)second_light_hits);
 #else
-    fprintf(file, ",\"gun_packet\":%u,\"gun_latched_h\":%u,\"gun_latched_v\":%u,\"gun_latch_enabled\":%s", scope.packet, last_h, last_v, g_snes->ppuLatch ? "true" : "false");
+    /* A Justifier's packet is the low half of its word: triggers, Start buttons and the gun-select bit. */
+    fprintf(file, ",\"gun_packet\":%u,\"gun_latched_h\":%u,\"gun_latched_v\":%u,\"gun_latch_enabled\":%s",
+        RR16_GUN == RR_GUN_JUSTIFIER ? (unsigned)(justifier.word & 0xffffu) : (unsigned)scope.packet, last_h, last_v,
+        g_snes->ppuLatch ? "true" : "false");
 #endif
 }
 #if RR16_MD
@@ -189,6 +206,60 @@ void rr16_scope_beam(unsigned h, unsigned v, unsigned span) {
     if (RR16_GUN != RR_GUN_SCOPE || input.offscreen || !(input.fire || input.aux) || !g_snes->ppuLatch) return;
     unsigned x = (unsigned)(input.x + 10);
     unsigned y = input.y >= 3 ? (unsigned)input.y - 3 : 0;
+    if (v != y || x * 4 < h || x * 4 >= h + span) return;
+    g_ppu->hCount = (uint16_t)x; g_ppu->vCount = (uint16_t)y;
+    g_ppu->countersLatched = true;
+    last_h = x; last_v = y; ++light_hits;
+}
+
+static size_t input_fields(uint64_t *out, const Rr16GunInput *in) {
+    out[0] = (uint64_t)(int64_t)in->x; out[1] = (uint64_t)(int64_t)in->y;
+    out[2] = (uint64_t)((in->fire ? 1u : 0u) | (in->aux ? 2u : 0u) | (in->secondary ? 4u : 0u) | (in->start ? 8u : 0u) |
+        (in->turbo ? 16u : 0u) | (in->pause ? 32u : 0u) | (in->offscreen ? 64u : 0u));
+    return 3;
+}
+size_t rr16_gun_digest_fields(uint64_t *out, size_t capacity) {
+    if (capacity < RR16_GUN_DIGEST_FIELDS) return 0;
+    size_t n = input_fields(out, &input);
+    out[n++] = last_h; out[n++] = last_v;
+    if (RR16_GUN == RR_GUN_JUSTIFIER) {
+        n += input_fields(out + n, &justifier.gun[0]);
+        n += input_fields(out + n, &justifier.gun[1]);
+        out[n++] = justifier.word; out[n++] = justifier.index; out[n++] = justifier.strobe; out[n++] = justifier.sensing;
+    } else {
+        n += input_fields(out + n, &scope.input);
+        out[n++] = scope.pending_fire; out[n++] = scope.pending_pause; out[n++] = scope.previous_fire;
+        out[n++] = scope.previous_pause; out[n++] = scope.strobe; out[n++] = scope.reported_turbo;
+        out[n++] = scope.reported_offscreen; out[n++] = scope.packet; out[n++] = scope.index;
+    }
+    return n;
+}
+void rr16_justifier_strobe(unsigned value) { if (RR16_GUN == RR_GUN_JUSTIFIER) rr_justifier_strobe(&justifier, value); }
+uint8_t rr16_justifier_read(void) { ++button_reads; return rr_justifier_serial(&justifier); }
+void rr16_justifier_auto(void) { rr_justifier_auto(&justifier); ++button_reads; }
+uint8_t rr16_justifier_auto_reg(unsigned reg) {
+    ++button_reads;
+    return (uint8_t)((justifier.word >> 16) >> ((reg & 1u) ? 8 : 0));
+}
+/* Where the sensing gun sees the beam: the dot and line that draw the pixel it points at (the picture starts at dot 22 of
+ * line 1), plus the cartridge's offsets. The trigger plays no part; a gun aimed off the screen sees nothing. */
+static bool justifier_target(unsigned *h, unsigned *v) {
+    const Rr16GunInput *gun = &justifier.gun[justifier.sensing];
+    if (RR16_GUN != RR_GUN_JUSTIFIER || gun->offscreen) return false;
+    int x = gun->x + 22 + RR16_GUN_X_OFFSET, y = gun->y + 1 + RR16_GUN_Y_OFFSET;
+    if (x < 0 || x > 339 || y < 0) return false;
+    *h = (unsigned)x; *v = (unsigned)y;
+    return true;
+}
+uint8_t rr16_justifier_iobit(uint8_t fallback) {
+    unsigned h, v;
+    if (!justifier_target(&h, &v)) return fallback;
+    return g_snes->vPos == v && g_snes->hPos >= h * 4 && g_snes->hPos < h * 4 + 4 ?
+        (uint8_t)(fallback & ~0x80) : fallback;
+}
+void rr16_justifier_beam(unsigned h, unsigned v, unsigned span) {
+    unsigned x, y;
+    if (!justifier_target(&x, &y) || !g_snes->ppuLatch) return;
     if (v != y || x * 4 < h || x * 4 >= h + span) return;
     g_ppu->hCount = (uint16_t)x; g_ppu->vCount = (uint16_t)y;
     g_ppu->countersLatched = true;
