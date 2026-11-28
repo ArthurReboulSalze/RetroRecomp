@@ -92,6 +92,18 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Game Boy Advance: three engine fixes carried from upstream (next release after 1.10.0)
+
+From the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged), as our patches (`gba_patches.py`, `docs/UPSTREAMS.md`):
+- **`SRAM_F_V` cartridges** now get their save chip (before: none in the export, so the game could not save);
+- **semi-transparent sprites** stay blended inside a window that turns colour effects off;
+- **HALT** ends on a masked interrupt too.
+
+What moves: the Game Boy Advance **game** stamp only (`728412e7602d` to `0f5db7de06ab`, read against main `504e3748`); host and build equal; every GBA
+conversion builds its recompiler again once. An export made before keeps its behaviour: a `SRAM_F_V` game needs a new conversion to save. Checked without
+a ROM by `tools/gba_upstream_fixes_selftest.py` (the engine's own hardware code compiled with the patches: pass; without them it fails on the three points).
+Not checked: the HALT change through a converted game (only the predicate the runtime asks); hardware fidelity beyond these points.
+
 ## Every machine on the host kit: custom settings per game (next release after 1.10.0)
 
 A game can run on its own settings file, `datas/profiles/<name>`, when Retro-Recomp starts it with
