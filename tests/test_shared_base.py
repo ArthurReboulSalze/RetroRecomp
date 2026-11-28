@@ -823,6 +823,34 @@ class PublishedBaseTests(BaseHarness):
                 if code != 'en':
                     self.assertNotEqual(tr(key, code), tr(key, 'en'), (code, key))
 
+    def test_the_sync_is_the_first_knowledge_entry_and_stands_out(self):
+        # The owner's request of 28 November 2026: the sync with the shared base first, in gold and bold.
+        import tkinter as tk
+        from unittest import mock
+        from retrorecomp import gui, gui_sharing
+        from retrorecomp.branding import COLORS
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        root.withdraw()
+        try:
+            owner = gui.Application.__new__(gui.Application)
+            owner.app, owner.language = root, 'en'
+            owner.knowledge_button = tk.Button(root)
+            shown = {}
+            with mock.patch.object(gui_sharing, 'SENDING_AVAILABLE', True),                     mock.patch.object(gui_sharing.online, 'account', return_value={'name': 'x'}),                     mock.patch.object(gui_sharing, 'popup_menu', lambda menu, x, y: shown.setdefault('menu', menu)):
+                owner.knowledge_menu()
+            menu = shown['menu']
+            self.assertEqual(menu.entrycget(0, 'label'), owner.tr('knowledge_sync'))
+            self.assertEqual(str(menu.entrycget(0, 'foreground')), COLORS['gold'])
+            self.assertIn('bold', str(menu.entrycget(0, 'font')))
+            labels = [menu.entrycget(index, 'label') for index in range(menu.index('end') + 1)
+                      if menu.type(index) == 'command']
+            self.assertEqual(labels, [owner.tr('knowledge_sync'), owner.tr('knowledge_import'), owner.tr('knowledge_export')])
+        finally:
+            root.destroy()
+
     def test_sync_updates_the_base_then_sends_once_signed_in(self):
         # One Knowledge entry both ways: the base update chains the send of this
         # account's discoveries; signed out (or offline) it stops after the base.
