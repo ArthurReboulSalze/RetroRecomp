@@ -181,7 +181,9 @@ class LiveQueueWindow(unittest.TestCase):
         self.assertEqual(self.status('D'), 'waiting')
         self.assertEqual(len(app.active_rows), 4)
         self.assertEqual(app.status_values['total'], 4)
-        self.assertEqual(int(app.progress.cget('maximum')), 4)
+        # The bar still pulses (no game ended yet) on its own fixed range; the four games wait for the counted bar
+        # (progress_pulse, f7ef5b50).
+        self.assertEqual(app.progress_total, 4)
         self.assertEqual(self.pill(), '4 in queue')
         # The recovery file holds the added row too.
         journals = [path for path in (self.folder / 'datas' / 'pending-batches').glob('*.json')
