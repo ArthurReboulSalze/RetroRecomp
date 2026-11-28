@@ -512,7 +512,7 @@ state is refused cleanly. No host or build stamp, no other machine.
   folder): the layout matches R-Type and two Nowind DOS ROMs, which also have a header at 0 or 4000h, so their verdict does not change.
 - **MSX-MUSIC (FM) on the MSX and MSX2**: a cartridge that names the YM2413's signature ("OPLL") gets the internal MSX-MUSIC, with
   C-BIOS's music ROM or the player's own 16 KiB MSX-MUSIC ROM (one setting for the three machines, found by the firmware search);
-  Penguin-kun Wars 2 stays on the PSG without the player's own ROM ([MSX.md](MSX.md#2-how-the-conversion-works)). Every other cartridge
+  a reviewed table can keep a game on the PSG, and is empty ([MSX.md](MSX.md#2-how-the-conversion-works)). Every other cartridge
   converts as before: the same BIOS source and programs without the chip. A game with FM embeds emu2413's notice.
 - **emu2413 1.6.4** (commit `a1d5120`, was v1.5.9; the upstream branch is `develop`), vendored unmodified for the MSX2+'s MSX-MUSIC;
   `msx_opll_state.inc` is generated again (two new rate-converter fields). Its `OPLL_save_state` is a raw copy of the structure with its
@@ -524,9 +524,9 @@ state is refused cleanly. No host or build stamp, no other machine.
 
 **FM checked** (28 November 2026): Aleste and Tetris convert with MSX-MUSIC (0 interpreted once learned, native, reference and packed
 equal). Counted on the reference: 27,820 and 3,147 writes reach the chip in their attract, with key-ons, and the sound differs from the
-same run without the FM ROM (the positive control). Penguin-kun Wars 2 converts with a real MSX-MUSIC ROM, but **its picture and sound
-are broken in that conversion for an older reason**: the mapper probe chooses `konami` where the static guess (`ascii16`) runs the game;
-FM is not the cause (the same without it). The eight cartridges are listed in [MSX.md](MSX.md#2-how-the-conversion-works).
+same run without the FM ROM (the positive control). Penguin-kun Wars 2 converted with a real MSX-MUSIC ROM, but broken, the mapper
+probe choosing `konami`: fixed by the confirmation run (next section). Converted again after it (`ascii16`, 0 interpreted once learned,
+equal to the reference, packed and quick states), its stage map shows, and it writes nothing to the FM chip. The eight cartridges are listed in [MSX.md](MSX.md#2-how-the-conversion-works).
 
 **Checked** (standard level, empty library, 28 November 2026): R-Type converts (the probe picks `rtype`; attract and play 0 interpreted,
 equal to the reference and in the packed file, quick states pass; its play route shows level 1 being played). Family Stadium Professional

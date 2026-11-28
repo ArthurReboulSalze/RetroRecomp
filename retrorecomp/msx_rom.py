@@ -203,13 +203,11 @@ _KNOWN_SYSTEM_SIZES = frozenset({0x2000, 0x8000, 0x200000})
 # ("APRLOPLL" an internal MSX-MUSIC, "PAC2OPLL" an FM-PAC cartridge): a cartridge that names it gets the internal one, with C-BIOS's
 # music ROM (the signature; its seven FM-BIOS routines do nothing) or the player's own 16 KiB MSX-MUSIC ROM; every other cartridge
 # converts as before. On the owner's library (28 November 2026): 8 of 83 MSX2 cartridges name it, none of 439 MSX1.
-# Kept on the PSG without the player's own ROM, by SHA-256 (numbers about a file, no ROM byte): a game that plays through the FM-BIOS
-# routines could be silent in FM mode with C-BIOS's. A reviewed table (owner's decision of 28 November 2026). Its one entry comes from
-# the calls found in the program's bytes: on 3,600-frame routes the game wrote nothing to the chip, with or without an FM ROM.
-FM_KEPT_ON_PSG = {
-    'a5c11e7c6b7ca9de92ab967dfd6a5dfdd2456c2791db8d164bea3be9db3bb26a':
-        'Penguin-kun Wars 2 calls the FM-BIOS routines (WRTOPL, INIOPL, OPLDRV)',
-}
+# Kept on the PSG without the player's own ROM, by SHA-256 (numbers about a file, no ROM byte): the reviewed table for a game seen to
+# play through the FM-BIOS routines, which C-BIOS's ROM leaves silent. Empty: the one candidate, Penguin-kun Wars 2, was seen to
+# write nothing to the chip over 18,000 frames and three starts, with a real MSX-MUSIC ROM or C-BIOS's, and to sound the same with
+# or without FM (28 November 2026, after its mapper was fixed).
+FM_KEPT_ON_PSG: dict[str, str] = {}
 
 
 def names_fm(image: bytes) -> bool:
