@@ -37,6 +37,7 @@ class NativeError(RuntimeError):
 class Observed:
     count: int = 0
     entered: bool = False
+    static_image: int = 0           # a static candidate (psx_static): the rank of its code image; 0: observed or received
 
 
 def read_observations(paths) -> tuple[dict[tuple[int, int], Observed], bool]:
@@ -175,21 +176,22 @@ def plan(pairs: dict[tuple[int, int], Observed], table: Handlers) -> Plan:
         if not executable(address) or address & 3:
             continue
         if table.name(word) != 'INTERRUPT':
-            variants.setdefault(address, []).append((-seen.count, word, seen))
+            variants.setdefault(address, []).append((-seen.count, seen.static_image, word, seen))
     for found in variants.values():
-        found.sort(key=lambda v: (v[0], v[1]))
+        # the words routes ran first; static candidates after them, those of one code image on the same rank (their runs stay whole)
+        found.sort(key=lambda v: (v[0], v[1], v[2]))
     steps = []
     for rank in range(MAX_VARIANTS):
         current = None
         for address in sorted(a for a, found in variants.items() if len(found) > rank):
-            word = variants[address][rank][1]
+            word = variants[address][rank][2]
             if current is None or address != current[2][-1][0] + 4 or len(current[2]) >= MAX_RUN:
                 current = (address, rank, [])
                 steps.append(current)
             current[2].append((address, word))
     kept = [v for found in variants.values() for v in found[:MAX_VARIANTS]]
     observed = sum(seen.count for seen in pairs.values())
-    covered = sum(seen.count for _, _, seen in kept)
+    covered = sum(v[3].count for v in kept)
     left = sum(max(0, len(found) - MAX_VARIANTS) for found in variants.values())
     return Plan(steps, len(kept), len(variants), left, observed, covered)
 
