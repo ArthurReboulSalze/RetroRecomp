@@ -236,7 +236,7 @@ Button B (an ST joystick has one button, so B does nothing in most games), Enter
 plugged is player 1). Player 2 plays the other port, the one the mouse uses (a two-player game reads it): the second keys
 of the options, or a second gamepad. F1 is the help, F2 the options, F8 and F9 save and load a quick state, F11 pauses.
 Ctrl+Alt+K gives the whole keyboard to the Atari (to type a protection's word); Ctrl+Alt+M or a middle click lets the mouse go;
-Ctrl+Alt+Page Up and Page Down change the disk in drive A.
+Ctrl+Alt+Page Up and Page Down change the disk in drive A: the game's disks, then the blank save disk (section 5, Saves).
 
 Until 7 November 2026 the joystick did not reach the games: Hatari's libretro frontend reads the ST's joystick port from its
 port 0 and the mouse port from its port 1 (its `joy_ui.c` swaps them), and the session handed the first player's joystick to
@@ -304,9 +304,15 @@ gameplay validation of any game, and it changes no gate.
 - Saves: what a game writes to its disks (any image format; on IPF Hatari itself refused every write with "record not found") is kept beside the quick state, in
   `datas/games/atarist-<game>/disk-writes.bin`, and survives without F8/F9; the image is never changed. A file that is not valid is kept aside as
   `disk-writes.bin.unusable-N` and the game starts from its disks. A state brings the disks back as they were when it was saved. Not kept: a track the game formats
-  (WD1772 Write Track on an IPF answers an error, as before), and a Read Track shows the original track, not the written sectors. A game that asks for a separate blank
-  save disk has none to use yet: The Pawn is one (tried on 13 November 2026, EmuTOS, headless: its save command asks for a file name, then answers "Ouch - bad save", with three names; the file system of its disk is a nine-sector
-  fragment that holds only its loader, so the TOS has no room to create a file there, and the game expects a blank formatted disk).
+  (WD1772 Write Track on an IPF answers an error, as before), and a Read Track shows the original track, not the written sectors.
+- **A blank save disk** (28 November 2026): every game also has a formatted, empty 720 KiB floppy, built in memory, for the games that save to a separate disk. The player
+  puts it in drive A with Ctrl+Alt+Page Up or Page Down (it is the place after the game's last disk) and puts a game disk back the same way. What is written to it is
+  kept in the same `disk-writes.bin`, apart from what the game's own disks received, and quick states hold it like the others. It is not offered during a multiplayer
+  match (no disk change there), and a game that formats its save disk itself is not covered (a format is not kept, as above).
+  **Shown** (28 November 2026, the conversion's reference player, EmuTOS and the autostart, Windows, headless, separate processes): The Lurking Horror saves to the save disk
+  (27 sectors, in the places the blank disk's own layout gives them), and a new process given the file restores the "Second Floor" from it; the game asks for its story disk back
+  in between, as it would with two real floppies. **Not for The Pawn** ([KNOWN_FAILURES.md](KNOWN_FAILURES.md)): it still answers "Ouch - bad save" with the save disk in the drive,
+  on EmuTOS and on TOS 1.04, writing to it with the layout of its own disk.
   One real game was seen saving (`tools/atarist_saves_game.py`, 9 November 2026, TOS 1.04 and EmuTOS, Windows and Linux): The Lurking Horror writes 27 sectors by GEMDOS, and a new process with the file restores to the
   room of the save, where one without it answers "Failed."; no route of the panel saves. Since 14 November 2026 the same is shown on **the delivered executable** of that panel game (`python -B tools/atarist_saves_game.py
   --exe "Lurking Horror, The.exe"`, the file delivered into `Export/Games/Atari ST` by the batch, EmuTOS and the autostart inside it, Windows, headless, separate processes): 27 sectors written, the file of the disk writes

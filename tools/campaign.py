@@ -61,8 +61,9 @@ ROOT_ENV = 'RETRO_RECOMP_ROMS'
 SHARE_FOLDERS = {'sms': 'mastersystem', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'megadrive',
                  'snes': 'snes', 'ng': 'neogeo', 'cps1': 'fbneo', 'cps2': 'fbneo', 'x68': 'x68000', 'pce': 'pcengine',
                  'msx': 'msx1', 'msx2plus': 'msx2+', 'zxs': 'zxspectrum', 'coleco': 'colecovision'}
-# Files a share keeps beside the profile's own extensions (headered and headerless Mega Drive dumps).
-SHARE_EXTRA_EXTENSIONS = {'md': ('.smd', '.bin')}
+# Files a share keeps beside the profile's own extensions (headerless Mega Drive dumps; .smd is the profile's own
+# since the release after 1.10.0).
+SHARE_EXTRA_EXTENSIONS = {'md': ('.bin',)}
 DEFAULT_FOLDERS = {profile.id: SHARE_FOLDERS.get(profile.id, profile.id) for profile in ALL_PROFILES}
 
 

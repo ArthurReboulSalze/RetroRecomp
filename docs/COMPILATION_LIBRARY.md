@@ -1874,7 +1874,8 @@ spans `[address, offset, length]` of the player's own discs, the offset counting
 `srcs` over the discs of a multi-disc game), and single instructions of the player's own BIOS (code run from the ROM or from the kernel it
 copies). The game is `psx:` plus `psx.game_key` of the discs' digests (raw sectors), so a CUE/BIN and an EBOOT of the same dump are one game and a
 record's key is checked from the record alone; `RECORD_RULES` says what the site must enforce. What a game decompresses stays private, counted.
-The engine identity (`cores`) is the Beetle PSX pin and `GENERATOR_REVISION`. Arthur decided it on 14 November 2026 (« Oui, elle partage ») after
+The engine identity (`cores`) is the Beetle PSX pin and `GENERATOR_REVISION`. The pin moved to `b76bfc5` on 28 November 2026 (next
+release): PlayStation paths qualified with the earlier pin lapse until a conversion of the new engine receives and validates them again. Arthur decided it on 14 November 2026 (« Oui, elle partage ») after
 the measure, and the proof with players A, B, C and D is in [PLAYSTATION.md](PLAYSTATION.md#6-shared-paths-the-experimental-tier-of-the-base-from-176).
 Withdrawn with one line, as every experimental machine (`path_profiles.EXPERIMENTAL_SHARED`).
 

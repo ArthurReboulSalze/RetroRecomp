@@ -207,7 +207,8 @@ static void state_completed(int operation, int result) {
 }
 
 /* ---- the Light Phaser: mouse to picture, trigger on either button ---- */
-static void pointer_input(RrhkPointer p) {
+static void pointer_input(int player, RrhkPointer p) {
+    if (player) return;                               /* one Light Phaser */
     if (rrhk_ui()->menu) {
         lightphaser_pointer(-1, -1, false);
         phaser_blocked = true; phaser_alias = false;

@@ -25,8 +25,9 @@ class MegaDriveProfile(SystemProfile):
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/segagenesisrecomp.md',)
     name = 'Mega Drive'
-    extensions = ('.md', '.gen')
-    archived_rom_limits = (('.md', 8 * 1024 * 1024), ('.gen', 8 * 1024 * 1024))
+    # .smd is the Super Magic Drive copier's interleaved file (cartridge16.smd_linear reads it back to the plain image).
+    extensions = ('.md', '.gen', '.smd')
+    archived_rom_limits = (('.md', 8 * 1024 * 1024), ('.gen', 8 * 1024 * 1024), ('.smd', 8 * 1024 * 1024 + 512))
     export_folder = 'Mega Drive'
     video_modes = ('ntsc', 'pal')
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'cycles'))
@@ -58,8 +59,8 @@ class MegaDriveProfile(SystemProfile):
     identify = Identify(content_order=2)
 
     def identify_content(self, data: bytes):
-        from ..cartridge16 import is_megadrive
-        return self if is_megadrive(data) else None
+        from ..cartridge16 import megadrive_image
+        return self if megadrive_image(data) else None
 
     def read_rom(self, path: Path):
         from ..cartridge16 import read_megadrive_rom

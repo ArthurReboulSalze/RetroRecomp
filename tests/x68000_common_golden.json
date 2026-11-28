@@ -33,8 +33,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -85,8 +83,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -141,8 +137,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -248,8 +242,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -408,8 +400,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -531,8 +521,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -577,7 +565,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -595,7 +583,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -632,7 +620,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -650,7 +638,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -848,8 +836,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -894,7 +880,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -912,7 +898,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -949,7 +935,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -967,7 +953,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -1168,8 +1154,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/long-1 frames=18000 events=inputs.tsv observe=True extra=[] binary=player.exe",
@@ -1217,7 +1201,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -1235,7 +1219,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -1253,7 +1237,7 @@
       "ram_hash": "ram-3e5e7b255f240fb8",
       "reference_match": true,
       "route": "long-1",
-      "script_sha256": "7d6deb74b1809f2c469f7307a63e99e8c4730d667336f921bbf5cb24d48b0745",
+      "script_sha256": "<sha256>",
       "steps": 320,
       "trace_sha256": "3e5e7b255f240fb8cef5ac3ac96a7aebc65f72592175f85e37ea4649c5913ea6"
      }
@@ -1290,7 +1274,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -1308,7 +1292,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -1326,7 +1310,7 @@
       "ram_hash": "ram-3e5e7b255f240fb8",
       "reference_match": true,
       "route": "long-1",
-      "script_sha256": "7d6deb74b1809f2c469f7307a63e99e8c4730d667336f921bbf5cb24d48b0745",
+      "script_sha256": "<sha256>",
       "steps": 320,
       "trace_sha256": "3e5e7b255f240fb8cef5ac3ac96a7aebc65f72592175f85e37ea4649c5913ea6"
      }
@@ -1479,8 +1463,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -1528,8 +1510,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -1629,8 +1609,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -1789,8 +1767,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -1897,8 +1873,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=2 receipts='receipt'",
     "exit code_generation",
@@ -1907,8 +1881,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-2 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -2079,7 +2051,7 @@
       },
       {
        "hits": 1,
-       "pc": 12350,
+       "pc": 12346,
        "words": "4e71"
       }
      ]
@@ -2132,8 +2104,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=2 receipts='receipt'",
     "exit code_generation",
@@ -2143,8 +2113,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-2 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=3 receipts='receipt'",
     "exit code_generation",
@@ -2153,8 +2121,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-3 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -2366,8 +2332,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -2575,8 +2539,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=5000 events=inputs.tsv observe=True extra=['--state-save-at', '4200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -2786,8 +2748,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=10000 events=inputs.tsv observe=True extra=['--state-save-at', '9200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=10000 events=inputs.tsv observe=False extra=['--state-save-at', '9200'] binary=player.exe",
@@ -2996,8 +2956,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -3175,8 +3133,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -3317,8 +3273,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -3363,7 +3317,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -3381,7 +3335,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -3418,7 +3372,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -3436,7 +3390,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -3579,8 +3533,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -3632,8 +3584,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -3697,7 +3647,7 @@
       },
       {
        "hits": 1,
-       "pc": 12350,
+       "pc": 12346,
        "words": "4e71"
       }
      ]
@@ -3750,8 +3700,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=2 receipts='receipt'",
     "exit code_generation",
@@ -3760,8 +3708,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-2 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -3947,47 +3893,47 @@
       },
       {
        "hits": 1,
-       "pc": 12350,
+       "pc": 12346,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12372,
+       "pc": 12364,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12394,
+       "pc": 12382,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12416,
+       "pc": 12400,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12438,
+       "pc": 12418,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12460,
+       "pc": 12436,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12482,
+       "pc": 12454,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12504,
+       "pc": 12472,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12526,
+       "pc": 12490,
        "words": "4e71"
       }
      ]
@@ -4040,8 +3986,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=2 receipts='receipt'",
     "exit code_generation",
@@ -4050,8 +3994,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-2 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "enter code_generation",
     "generate native rows=3 receipts='receipt'",
@@ -4062,8 +4004,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-3 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=4 receipts='receipt'",
     "exit code_generation",
@@ -4072,8 +4012,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-4 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "enter code_generation",
     "generate native rows=5 receipts='receipt'",
@@ -4084,8 +4022,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-5 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=6 receipts='receipt'",
     "exit code_generation",
@@ -4094,8 +4030,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-6 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "enter code_generation",
     "generate native rows=7 receipts='receipt'",
@@ -4106,8 +4040,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-7 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=8 receipts='receipt'",
     "exit code_generation",
@@ -4116,8 +4048,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-8 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "enter code_generation",
     "generate native rows=9 receipts='receipt'",
@@ -4128,8 +4058,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-9 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "enter code_generation",
     "generate native rows=10 receipts='receipt'",
     "exit code_generation",
@@ -4138,8 +4066,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-10 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -4355,8 +4281,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -4564,8 +4488,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -4795,8 +4717,6 @@
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
     "exit native_runs",
-    "enter native_runs",
-    "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/packed/main frames=4000 events=inputs.tsv observe=False extra=['--state-save-at', '3200'] binary=player.exe",
@@ -4969,12 +4889,22 @@
       },
       {
        "hits": 1,
-       "pc": 12342,
+       "pc": 12338,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12344,
+       "pc": 12340,
+       "words": "4e71"
+      },
+      {
+       "hits": 1,
+       "pc": 12358,
+       "words": "4e71"
+      },
+      {
+       "hits": 1,
+       "pc": 12360,
        "words": "4e71"
       },
       {
@@ -4984,27 +4914,17 @@
       },
       {
        "hits": 1,
-       "pc": 12368,
+       "pc": 12380,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12370,
+       "pc": 12382,
        "words": "4e71"
       },
       {
        "hits": 1,
-       "pc": 12388,
-       "words": "4e71"
-      },
-      {
-       "hits": 1,
-       "pc": 12394,
-       "words": "4e71"
-      },
-      {
-       "hits": 1,
-       "pc": 12396,
+       "pc": 12384,
        "words": "4e71"
       }
      ]
@@ -5060,8 +4980,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -5073,8 +4991,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-2 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-2/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-2/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -5086,8 +5002,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-3 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-3/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-3/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -5132,7 +5046,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -5150,7 +5064,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -5187,7 +5101,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -5205,7 +5119,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -5351,8 +5265,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs"
@@ -5458,8 +5370,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -5672,8 +5582,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -5718,7 +5626,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -5736,7 +5644,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -5773,7 +5681,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -5791,7 +5699,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -5983,8 +5891,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -6198,8 +6104,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -6244,7 +6148,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -6262,7 +6166,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -6299,7 +6203,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -6317,7 +6221,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -6515,8 +6419,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "exit native_runs",
@@ -6561,7 +6463,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -6579,7 +6481,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -6616,7 +6518,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -6634,7 +6536,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      }
@@ -6826,8 +6728,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",
@@ -7062,8 +6962,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/mouse frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/keyboard frames=4000 events=inputs.tsv observe=True extra=[] binary=player.exe",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1/long-1 frames=36000 events=inputs.tsv observe=True extra=[] binary=player.exe",
@@ -7117,7 +7015,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -7135,7 +7033,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -7153,7 +7051,7 @@
       "ram_hash": "ram-d24a0b53467f7de2",
       "reference_match": true,
       "route": "long-1",
-      "script_sha256": "10c6030a56ea3a37c6ba9899f4b924a740c5844d68c09d3e0971283ac1ce9528",
+      "script_sha256": "<sha256>",
       "steps": 637,
       "trace_sha256": "d24a0b53467f7de27c1f09d0108df3a047687b3e5bcbfbb60a7b29230801d425"
      },
@@ -7171,7 +7069,7 @@
       "ram_hash": "ram-d24a0b53467f7de2",
       "reference_match": true,
       "route": "long-2",
-      "script_sha256": "eba91466daa2b86994ac5e8a748fa99d5406e774e6f45e8d391bc04ced1d887d",
+      "script_sha256": "<sha256>",
       "steps": 633,
       "trace_sha256": "d24a0b53467f7de27c1f09d0108df3a047687b3e5bcbfbb60a7b29230801d425"
      },
@@ -7189,7 +7087,7 @@
       "ram_hash": "ram-d24a0b53467f7de2",
       "reference_match": true,
       "route": "long-3",
-      "script_sha256": "ea9268e45e03107e59d30aad9142db874ce7a48664f4d2d357efd110d6c75f2a",
+      "script_sha256": "<sha256>",
       "steps": 651,
       "trace_sha256": "d24a0b53467f7de27c1f09d0108df3a047687b3e5bcbfbb60a7b29230801d425"
      }
@@ -7226,7 +7124,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "mouse",
-      "script_sha256": "335ea4e431456125ce1b548873841b1b5a7ad69d63a3479b05eaee04a4fae392",
+      "script_sha256": "<sha256>",
       "steps": 49,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -7244,7 +7142,7 @@
       "ram_hash": "ram-1574201cbb0c07f4",
       "reference_match": true,
       "route": "keyboard",
-      "script_sha256": "c9db227e4d1aeebc4c5bcfba4fb86bd2bf354e2e3b42d9903459b599aa4ab403",
+      "script_sha256": "<sha256>",
       "steps": 30,
       "trace_sha256": "1574201cbb0c07f4e116380227869d6ea81409791cd1b2520b1bfacd1b3739df"
      },
@@ -7262,7 +7160,7 @@
       "ram_hash": "ram-d24a0b53467f7de2",
       "reference_match": true,
       "route": "long-1",
-      "script_sha256": "10c6030a56ea3a37c6ba9899f4b924a740c5844d68c09d3e0971283ac1ce9528",
+      "script_sha256": "<sha256>",
       "steps": 637,
       "trace_sha256": "d24a0b53467f7de27c1f09d0108df3a047687b3e5bcbfbb60a7b29230801d425"
      },
@@ -7280,7 +7178,7 @@
       "ram_hash": "ram-d24a0b53467f7de2",
       "reference_match": true,
       "route": "long-2",
-      "script_sha256": "eba91466daa2b86994ac5e8a748fa99d5406e774e6f45e8d391bc04ced1d887d",
+      "script_sha256": "<sha256>",
       "steps": 633,
       "trace_sha256": "d24a0b53467f7de27c1f09d0108df3a047687b3e5bcbfbb60a7b29230801d425"
      },
@@ -7298,7 +7196,7 @@
       "ram_hash": "ram-d24a0b53467f7de2",
       "reference_match": true,
       "route": "long-3",
-      "script_sha256": "ea9268e45e03107e59d30aad9142db874ce7a48664f4d2d357efd110d6c75f2a",
+      "script_sha256": "<sha256>",
       "steps": 651,
       "trace_sha256": "d24a0b53467f7de27c1f09d0108df3a047687b3e5bcbfbb60a7b29230801d425"
      }
@@ -7523,8 +7421,6 @@
     "exit compile",
     "enter native_runs",
     "replay native tree/.build/x68/<os>/aaaaaaaaaaaa/mmmmmmmmmmmmmmmm/qa-<X>/native-1 frames=4000 events=inputs.tsv observe=True extra=['--state-save-at', '3200'] binary=player.exe",
-    "exit native_runs",
-    "enter native_runs",
     "exit native_runs",
     "pack_candidate player.exe -> packed-game",
     "enter packed_replays",

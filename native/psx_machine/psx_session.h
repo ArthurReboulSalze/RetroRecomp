@@ -39,7 +39,14 @@ typedef struct RrPsxGame {
     int vulkan;                 /* 1.7.7: 1 the graphics card draws (Beetle's Vulkan renderer), 0 the CPU (its software renderer) */
     const char (*options)[2][64];   /* 1.7.7: core options (full key, value) set before the game loads (a session opened again), or NULL */
     int option_count;
+    int guns[2];                /* the device of each port: RR_PSX_PAD (0, the DualShock), RR_PSX_GUNCON or RR_PSX_JUSTIFIER */
 } RrPsxGame;
+
+/* Light guns (Beetle's GunCon and Justifier). A gun's position is given in the picture the core shows (`x` in 0..width-1, `y` in
+ * 0..height-1 of rr_psx_picture's size); the buttons are these bits. Off the picture (or `RR_PSX_GUN_OFFSCREEN`) the gun aims off
+ * screen: with the trigger that is the reload of most games. */
+enum { RR_PSX_PAD = 0, RR_PSX_GUNCON = 1, RR_PSX_JUSTIFIER = 2 };
+enum { RR_PSX_GUN_TRIGGER = 1, RR_PSX_GUN_A = 2, RR_PSX_GUN_B = 4, RR_PSX_GUN_OFFSCREEN = 8 };
 
 typedef struct RrPsxSession RrPsxSession;
 
@@ -60,6 +67,12 @@ const char *rr_psx_gpu_name(const RrPsxSession *s);
 
 /* Inputs of the next frame: the pad bits and the two sticks (-32768..32767) of a player (0 or 1). */
 void rr_psx_pad(RrPsxSession *s, int player, unsigned bits, const int16_t sticks[4]);
+/* The gun of a port this frame (its device is chosen when the session opens: RrPsxGame.guns). A port holding the pad ignores it. */
+void rr_psx_gun(RrPsxSession *s, int port, int x, int y, int width, int height, unsigned buttons);
+int rr_psx_gun_kind(const RrPsxSession *s, int port);
+/* What the gun of a port gives the console for this input, without running a frame (the input check): its buttons byte (Beetle's:
+ * 1 an on-screen shot, 8 an off-screen one, 2 and 4 the other buttons) and its position in the GPU's units. */
+unsigned rr_psx_gun_probe(RrPsxSession *s, int port, int x, int y, int width, int height, unsigned buttons, int *gx, int *gy);
 
 /* The DualShock's Analog button of a player, held or not (it switches the pad between digital and analog mode). */
 void rr_psx_analog_button(RrPsxSession *s, int player, int held);

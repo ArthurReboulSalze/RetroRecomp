@@ -39,7 +39,8 @@ class MediaSessionRuntimeTests(unittest.TestCase):
             exe = next(path for path in (build / 'Release/media_checks.exe', build / 'media_checks.exe', build / 'media_checks')
                        if path.is_file())
             media, three = authored_media(work)
-            result = subprocess.run([str(exe), str(media), str(three)], capture_output=True, text=True)
+            blank = authored_blank_set(work)
+            result = subprocess.run([str(exe), str(media), str(three), str(blank)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('checks passed', result.stdout)
             # A library on a linked folder: the folders above the one that holds the media folder are the player's and
@@ -47,19 +48,20 @@ class MediaSessionRuntimeTests(unittest.TestCase):
             real = work / 'real library'
             (real / 'game').mkdir(parents=True)
             authored_media(real / 'game')
+            authored_blank_set(real / 'game')
             links = []
             try:
                 linked = link(links, work / 'linked library', real)
-                result = subprocess.run([str(exe), str(linked / 'game/private media'), str(linked / 'game/three disks')],
-                                        capture_output=True, text=True)
+                result = subprocess.run([str(exe), str(linked / 'game/private media'), str(linked / 'game/three disks'),
+                                         str(linked / 'game/blank disk set')], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn('checks passed', result.stdout)
                 link(links, work / 'linked media', real / 'game/private media')
                 link(links, work / 'linked game', real / 'game')
                 for media_link in (work / 'linked media', work / 'linked game/private media'):
                     with self.subTest(link=media_link.parent.name + '/' + media_link.name):
-                        result = subprocess.run([str(exe), str(media_link), str(linked / 'game/three disks')],
-                                                capture_output=True, text=True)
+                        result = subprocess.run([str(exe), str(media_link), str(linked / 'game/three disks'),
+                                                 str(linked / 'game/blank disk set')], capture_output=True, text=True)
                         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                         self.assertIn('rr_media_open', result.stderr)
             finally:
@@ -82,6 +84,16 @@ def authored_media(folder):
     for n, byte in enumerate(b'DEF', 1):
         (three / f'disk-0{n}.{"xdf" if n == 1 else "dim"}').write_bytes(bytes([byte]) * 4096)
     return media, three
+
+
+def authored_blank_set(folder):
+    """A one-disk set with the player's blank disk after it, as the export writes it."""
+    blank = folder / 'blank disk set'
+    blank.mkdir()
+    (blank / 'game.m3u').write_text('disk-01.xdf\nuser.xdf\n')
+    (blank / 'disk-01.xdf').write_bytes(b'G' * 4096)
+    (blank / 'user.xdf').write_bytes(bytes(4096))
+    return blank
 
 
 def link(links, made, target):

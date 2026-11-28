@@ -243,7 +243,8 @@ def _require_portable_toolchain() -> None:
 # ------------------------------------------------------------------ the conversion
 
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None,
-            frames=3600, scan_level=None, standard_override=None, profile=None, psx_bios=None, emit=print, **unused) -> Path:
+            frames=3600, scan_level=None, standard_override=None, profile=None, psx_bios=None, psx_static_discovery=False,
+            emit=print, **unused) -> Path:
     from .systems.psx import PLAYSTATION
     from . import psx as psx_input
     from . import psx_beetle, psx_build, psx_native, psx_pack
@@ -304,8 +305,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         phase = time.perf_counter()
         with stages.phase('code_generation'):
             tree = psx_beetle.adapt(psx_beetle.source(emit), work / 'machine')
+            from . import psx_guns
             prepared = psx_build.prepare_game(project, tree, title=title, game_sha256=sha, video_mode=video_mode, bios=bios,
-                                              presentation=presentation)
+                                              presentation=presentation, guns=psx_guns.devices(item.serial))
         emit('PlayStation: building the observing machine (the interpreter alone, recording the code it runs).')
         with stages.phase('compile'):
             observer = psx_build.build_game(project, emit, target='game_observe')
@@ -334,10 +336,18 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             from . import psx_knowledge
             bios_data = bios.data() if bios else None
             use = psx_knowledge.receive(sha, item.path, bios_data, pairs)
+            # Static discovery (an option, off by default): code of the disc no route ran, added after `own` was copied, so it is
+            # never recorded or shared.
+            static = {'enabled': False}
+            if psx_static_discovery:
+                from . import psx_static
+                static = psx_static.add_candidates(item.path, pairs, tree / 'mednafen' / 'psx' / 'cpu.c', discs=len(item.discs),
+                                                   emit=emit)
             native = psx_native.write(tree / 'mednafen' / 'psx' / 'cpu.c', pairs, project)
             psx_build.set_native(project, tree, True)
-        emit(f'PlayStation: {native["instructions"]} observed instructions in {native["steps"]} native steps; '
-             'building the game.')
+        emit(f'PlayStation: {native["instructions"]} instructions in {native["steps"]} native steps'
+             + (f' ({static.get("candidates", 0):,} of them static candidates, not run)' if static['enabled'] else ' (observed)')
+             + '; building the game.')
         with stages.phase('compile'):
             program = psx_build.build_game(project, emit)
         final = project / executable_name(title)
@@ -397,9 +407,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         'compiler': {'machine': 'Beetle PSX (GPL-2.0)', 'machine_revision': psx_beetle.BEETLE_REV,
                      'adaptation': psx_beetle.adaptation_digest(),
                      'native_cpu': 'guarded native steps of the observed R3000A code (the interpreter\'s handler bodies, its '
-                                   'timing kept); the rest runs on the core interpreter and is counted',
+                                   'timing kept); the rest runs on the core interpreter and is counted'
+                                   + ('; with static candidates of the disc\'s code (psx_static), guarded the same way'
+                                      if static.get('candidates') else ''),
                      'native_steps': native | {'observation_overflow': overflow, 'runtime_hints_added': hints,
-                                               'received_words_added': use.get('new_to_this_build', 0)}},
+                                               'received_words_added': use.get('new_to_this_build', 0),
+                                               'static_candidates_added': static.get('candidates', 0)}},
         'knowledge': knowledge,
         'final_checks': checks_rows,
         'route_warnings': route_stops(sha),
@@ -410,7 +423,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                               'reference_kind': "the core's interpreter (Beetle PSX at the same revision)",
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False,
                               'hardware_fidelity_validated': False, 'full_game_validated': False},
-        'native_coverage': 'observed main-RAM and BIOS code of the routes (up to four words per address), guarded by the fetched word',
+        'native_coverage': 'observed main-RAM and BIOS code of the routes (up to four words per address), guarded by the fetched word'
+                           + (' and, as asked, static candidates of the disc\'s code that no route is required to run'
+                              if static.get('candidates') else ''),
+        'static_discovery': static,
         'video_model': {'standard': video_mode, 'renderer': 'software, native resolution', 'display_aspect': '4:3',
                         'interlaced_pictures': 'shown progressive: the GPU draws both fields of the displayed frame (Beetle\'s '
                                                '"Off" deinterlacing; drawing time kept at the console\'s), which the console '
@@ -429,6 +445,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         'executable_bytes': final.stat().st_size, 'scan_level': level, 'conversion_phases_seconds': timings,
         'conversion_wall_seconds': round(time.perf_counter() - started, 3),
         'input_check': inputs,
+        # the light gun of each port (retrorecomp/psx_guns.py), None for a game read with the DualShock
+        'light_guns': psx_guns.describe(item.serial),
         'qualification_scope': {'controls': 'DualShock pad (digital mode at power-on, as the console\'s pad; sticks, L2/R2 on '
                                             'the triggers, the Analog button), players 1 and 2; the validation routes drive '
                                             'player 1 with the digital buttons',

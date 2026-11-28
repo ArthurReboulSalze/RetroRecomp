@@ -129,40 +129,45 @@ M68kiStatus m68k_interp_step(void) {
 def snes_joypad(source):
     source = '#include "retro_gun_game.h"\n#include "gun16.h"\n' + source
     source = replace(source, '    int next = (value & 1u) != 0;',
-        '    int next = (value & 1u) != 0;\n    rr16_scope_write_strobe(value);')
+        '    int next = (value & 1u) != 0;\n    rr16_scope_write_strobe(value);\n    rr16_justifier_strobe(value);')
     source = replace(source, '    bank = bank_for(port);\n    idx = g_jp.index[port][bank];',
         '    if (RR16_GUN == RR_GUN_SCOPE && port == 1) return rr16_scope_read();\n'
+        '    if (RR16_GUN == RR_GUN_JUSTIFIER && port == 1) return rr16_justifier_read();\n'
         '    bank = bank_for(port);\n    idx = g_jp.index[port][bank];')
     source = replace(source, '    g_jp.auto_valid = 1;',
-        '    if (RR16_GUN == RR_GUN_SCOPE) rr16_scope_auto();\n    g_jp.auto_valid = 1;')
+        '    if (RR16_GUN == RR_GUN_SCOPE) rr16_scope_auto();\n'
+        '    if (RR16_GUN == RR_GUN_JUSTIFIER) rr16_justifier_auto();\n    g_jp.auto_valid = 1;')
     source = replace(source, '    slot = (int)((reg - 0x4218u) >> 1);',
         '    if (RR16_GUN == RR_GUN_SCOPE && (reg == 0x421a || reg == 0x421b))\n'
         '        return rr16_scope_auto_reg(reg);\n'
+        '    if (RR16_GUN == RR_GUN_JUSTIFIER && (reg == 0x421a || reg == 0x421b))\n'
+        '        return rr16_justifier_auto_reg(reg);\n'
         '    slot = (int)((reg - 0x4218u) >> 1);')
     return replace(source,
         '    return (uint8_t)((g_jp.iobit[0] ? 0x40u : 0u) |\n                     (g_jp.iobit[1] ? 0x80u : 0u));',
-        '    return rr16_scope_iobit((uint8_t)((g_jp.iobit[0] ? 0x40u : 0u) |\n'
-        '                     (g_jp.iobit[1] ? 0x80u : 0u)));')
+        '    return rr16_justifier_iobit(rr16_scope_iobit((uint8_t)((g_jp.iobit[0] ? 0x40u : 0u) |\n'
+        '                     (g_jp.iobit[1] ? 0x80u : 0u))));')
 
 
 def snes_bus(source):
     source = '#include "retro_gun_game.h"\n#include "gun16.h"\n' + source
     source = replace(source, '  snes->ppuLatch = false;',
-        '  snes->ppuLatch = RR16_GUN == RR_GUN_SCOPE;\n'
-        '  if (RR16_GUN == RR_GUN_SCOPE) joypad_write_iobit(snes, 0xff);')
+        '  snes->ppuLatch = RR16_SNES_LIGHT;\n'
+        '  if (RR16_SNES_LIGHT) joypad_write_iobit(snes, 0xff);')
     return replace(source, '    if (snes->autoJoyTimer) {',
-        '    rr16_scope_beam(h, v, span);\n    if (snes->autoJoyTimer) {')
+        '    rr16_scope_beam(h, v, span);\n'
+        '    if (RR16_GUN == RR_GUN_JUSTIFIER) rr16_justifier_beam(h, v, span);\n    if (snes->autoJoyTimer) {')
 
 
 def snes_ppu(source):
     source = '#include "retro_gun_game.h"\n#include "gun16.h"\n' + source
     source = replace(source, '    case 0x37: {',
         '    case 0x37: {\n'
-        '      if (RR16_GUN == RR_GUN_SCOPE && !g_snes->ppuLatch) return 0;')
+        '      if (RR16_SNES_LIGHT && !g_snes->ppuLatch) return 0;')
     source = replace(source,
         '      ppu->hCountSecond = false;\n      ppu->vCountSecond = false;\n      ppu->countersLatched = true;',
-        '      if (RR16_GUN != RR_GUN_SCOPE) {\n'
+        '      if (!RR16_SNES_LIGHT) {\n'
         '        ppu->hCountSecond = false; ppu->vCountSecond = false;\n'
         '      }\n      ppu->countersLatched = true;')
     return replace(source, '      ppu->countersLatched = false; // TODO: only when ppulatch is set',
-        '      if (RR16_GUN != RR_GUN_SCOPE || g_snes->ppuLatch) ppu->countersLatched = false;')
+        '      if (!RR16_SNES_LIGHT || g_snes->ppuLatch) ppu->countersLatched = false;')

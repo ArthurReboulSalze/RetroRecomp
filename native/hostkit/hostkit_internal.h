@@ -187,7 +187,14 @@ SDL_Texture *rrhk_texture_create(RrhkRun *run);
 void rrhk_present_picture(RrhkRun *run);
 
 /* pointer.c */
-void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad);
+void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, uint64_t frame);
+/* Player p's pad aims a gun of this game: its directions, stick and gun buttons are the gun's, not the pad word's. */
+bool rrhk_gun_pad(int p);
+bool rrhk_gun_button(int p, int button);
+/* Two mice (rrhk_mice.inc): one report of one mouse the platform tells apart (motion in window pixels, buttons pressed and
+ * released: 1 left, 2 right, 4 middle), and a mouse unplugged. The platform layers call them, and so does the self-test. */
+void rrhk_mice_event(uintptr_t device, const char *name, int dx, int dy, unsigned down, unsigned up);
+void rrhk_mice_removed(uintptr_t device);
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst);
 
 /* menu.c */

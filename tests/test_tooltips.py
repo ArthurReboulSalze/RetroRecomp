@@ -56,3 +56,61 @@ class OneBindingPerWindow(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OnePaint(unittest.TestCase):
+    """The hint is built, laid out and sized while withdrawn, then mapped once with its final geometry: no box mapped before its
+    label is laid out (the gold block with the text arriving on it, XWayland, 28 Nov 2026)."""
+
+    def setUp(self):
+        try:
+            self.root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f'no display: {error}')
+        self.root.withdraw()
+
+    def tearDown(self):
+        Tooltip.active.clear()
+        self.root.destroy()
+
+    def test_the_label_is_laid_out_before_the_one_map(self):
+        from unittest.mock import patch
+        owner = tk.Label(self.root, text='owner')
+        tip = Tooltip(owner, lambda: 'A hint that is long enough to wrap onto a second line of the box ' * 3)
+        seen = []
+        original, order, placed = tk.Toplevel.deiconify, [], []
+        place = tk.Toplevel.geometry
+
+        def geometry_spy(window, value=None):
+            if value is not None:
+                placed.append(value)
+                order.append('geometry')
+            return place(window, value)
+
+        def spy(window):
+            order.append('map')
+            label = window.winfo_children()[0]
+            seen.append((window.wm_state(), window.geometry(), label.winfo_reqwidth(), label.winfo_reqheight(),
+                         window.winfo_reqwidth(), window.winfo_reqheight()))
+            return original(window)
+        with patch.object(owner, 'winfo_ismapped', return_value=True), patch.object(tk.Toplevel, 'deiconify', spy), \
+                patch.object(tk.Toplevel, 'geometry', geometry_spy):
+            tip.show()
+        self.assertEqual(len(seen), 1)
+        state, geometry, label_w, label_h, width, tall = seen[0]
+        self.assertEqual(state, 'withdrawn')
+        self.assertEqual(order, ['geometry', 'map'])
+        self.assertEqual(len(placed), 1)
+        self.assertRegex(placed[0], rf'^{width}x{tall}[+]')                    # the final size is given with the place
+        self.assertGreater(label_w, 100)
+        self.assertGreaterEqual(width, label_w)
+
+    def test_the_box_is_the_hints_colour_with_a_gold_edge(self):
+        from retrorecomp.branding import COLORS
+        from unittest.mock import patch
+        owner = tk.Label(self.root, text='owner')
+        tip = Tooltip(owner, lambda: 'hint')
+        with patch.object(owner, 'winfo_ismapped', return_value=True):
+            tip.show()
+        self.assertEqual(tip.window.cget('bg'), COLORS['field'])
+        self.assertEqual(str(tip.window.cget('highlightbackground')), COLORS['gold'])

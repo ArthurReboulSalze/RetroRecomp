@@ -154,7 +154,7 @@ static bool load_events(const char *path) {
       else if (!strcmp(kind, "joy0") && code >= 0 && code < 5) e->kind = 'J';
       else if (!strcmp(kind, "mouse") && code >= 0 && code < 4) e->kind = 'm';
       else if (!strcmp(kind, "key") && code > 0 && code < RETROK_LAST) e->kind = 'k';
-      else if (!strcmp(kind, "disk") && code >= 0 && code < RR_ST_MAX_DISKS) e->kind = 'd';
+      else if (!strcmp(kind, "disk") && code >= 0 && code <= RR_ST_SAVE_DISK) e->kind = 'd';
       else { fclose(f); return false; }
       event_count++;
    }

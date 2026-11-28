@@ -47,6 +47,10 @@ static const char *digests_path;
 static uint64_t session_clock;
 static bool session_clock_set;
 static char state_slot[PATH_CAP], save_path[PATH_CAP];
+/* The controller pak of each port (rrhk_n64.inc): the player's choice, kept per game in pak.cfg (windowed play only); --pak sets
+ * all four for one run, not saved. */
+static char pak_config[PATH_CAP];
+static const char *pak_option;
 static uint64_t save_hash;
 static int16_t frame_audio[2 * 8192];
 static size_t frame_audio_count, frame_audio_read;
@@ -502,7 +506,10 @@ int main(int argc, char **argv) {
             else if (!strcmp(a, "--frame-times")) times_path = v;
             else if (!strcmp(a, "--cpu")) { if ((game.cpu = cpu_mode(v)) < 0) { fail("Unknown CPU mode"); return 1; } }
             else if (!strcmp(a, "--gpu")) game.gpu = v;
-            else if (!strcmp(a, "--pak")) game.pak = v;
+            else if (!strcmp(a, "--pak")) {
+                if (strcmp(v, "memory") && strcmp(v, "rumble") && strcmp(v, "none")) { fail("Unknown pak"); return 1; }
+                game.pak = pak_option = v;
+            }
             else if (!strcmp(a, "--gfx")) { if (gfx_count == 16) { fail("Too many --gfx"); return 1; } gfx[gfx_count++] = v; }
             else if (!strcmp(a, "--rom")) rom_path = v;
             else if (!strcmp(a, "--saves")) saves_file = v;
@@ -548,6 +555,7 @@ int main(int argc, char **argv) {
     if (headless && (save_at || load_start) && !slot) { fail("States need --state-slot"); return 1; }
     if (saves_file) snprintf(save_path, sizeof save_path, "%s", saves_file);
     else if (!headless) snprintf(save_path, sizeof save_path, "%s/saves.bin", game_dir);
+    if (!headless) snprintf(pak_config, sizeof pak_config, "%s/pak.cfg", game_dir);
     if (events_path && !load_events(events_path)) { fail("Invalid input event file"); return 1; }
     game.rom = rom;
     game.rom_size = rom_size;

@@ -2,8 +2,9 @@
 2026 as an experimental, developer-only profile: see docs/ZX_SPECTRUM.md).
 
 What it converts: snapshots of the 16K, 48K and 128K (and the +2, a 128K with another menu ROM), `.z80` versions 1 to 3
-and `.sna`, from a file or a ZIP holding one; on the shared banked Z80 chain the Master System and the MSX use, with the ULA,
-the beeper, the 128K paging and the AY-3-8910 in our own C. Not yet: tapes, the +2A and +3, disks, the Interface 1.
+and `.sna`, and `.tap` tapes (loaded on the reference machine, then snapshotted: zxs_tape), from a file or a ZIP holding one; on
+the shared banked Z80 chain the Master System and the MSX use, with the ULA, the beeper, the 128K paging and the AY-3-8910 in our
+own C. Not yet: `.tzx` tapes, the +2A and +3, disks, the Interface 1.
 """
 from __future__ import annotations
 
@@ -31,8 +32,8 @@ ROM_BOUNDS = (0x4000, 0x8000)
 class ZxSpectrumProfile(SystemProfile):
     id = 'zxs'
     name = 'ZX Spectrum'
-    extensions = ('.z80', '.sna')
-    archived_rom_limits = (('.z80', 0x30000), ('.sna', 0x30000))
+    extensions = ('.z80', '.sna', '.tap')
+    archived_rom_limits = (('.z80', 0x30000), ('.sna', 0x30000), ('.tap', 0x100000))
     export_folder = 'ZX Spectrum'
     # The 48K runs 69,888 T-states a frame and the 128K 70,908, both close to 50 Hz: the machine had no 60 Hz model.
     video_modes = ('pal',)
@@ -42,8 +43,8 @@ class ZxSpectrumProfile(SystemProfile):
     simulation_sources = (SimulationSource('generated/game_banked_index.c'), SimulationSource('generated/game_banked_ops_*.c'),
                           SimulationSource('generated/game_banked.h'), SimulationSource('zxs_banked_loop.inc'))
     linux = 'witnessed'
-    scope_note = ('ZX Spectrum 16K, 48K and 128K snapshots (.z80, .sna): converted with the ULA\'s contention and the floating '
-                  'bus; no tapes, +2A, +3 or disks')
+    scope_note = ('ZX Spectrum 16K, 48K and 128K snapshots (.z80, .sna) and .tap tapes (loaded, then snapshotted): converted with the ULA\'s contention and the floating '
+                  'bus; no .tzx, +2A, +3 or disks')
     # One processor; the ULA, the beeper and the AY-3-8910 are chips of our own C, not CPUs.
     cpus = (Cpu('z80', 'main', 'cycles'),)
     media_kinds = ('snapshot',)
@@ -155,7 +156,8 @@ class ZxSpectrumProfile(SystemProfile):
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if suffix == '.zip':
             from ..zxs_snapshot import zip_holds_snapshot
-            if not zip_holds_snapshot(path):
+            from ..zxs_tape import zip_holds_tape
+            if not zip_holds_snapshot(path) and not zip_holds_tape(path):
                 return None
         elif suffix not in self.extensions:
             return None
@@ -164,7 +166,12 @@ class ZxSpectrumProfile(SystemProfile):
         return self
 
     def read_rom(self, path: Path):
+        """The snapshot or the tape at `path`: either gives its SHA-256, its size and its model."""
         from ..zxs_snapshot import read_snapshot
+        from ..zxs_tape import is_tape, read_tape, zip_holds_tape
+        path = Path(path)
+        if is_tape(path) or path.suffix.casefold() == '.zip' and zip_holds_tape(path):
+            return read_tape(path)
         return read_snapshot(path)
 
     def default_video_mode(self, path: Path) -> str:
@@ -177,9 +184,8 @@ class ZxSpectrumProfile(SystemProfile):
     def request_identity(self, item, options: dict, settings: dict) -> None:
         """The ROM image the snapshot's model runs on (its SHA-256: the player's own and the pinned one are equal)."""
         from ..zxs_roms import rom_identity
-        from ..zxs_snapshot import read_snapshot
         try:
-            model = read_snapshot(item.path).model
+            model = self.read_rom(item.path).model
         except (OSError, ValueError):
             model = '48k'
         option = 'zxs_rom128' if model == '128k' else 'zxs_rom48'
