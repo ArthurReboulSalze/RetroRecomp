@@ -173,6 +173,25 @@ host stamp already differs on main; the numbers above are to be recomputed when 
 **Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
 old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
 
+## Commodore Amiga 500 and 1200: vAmiga v5.1; the Core built once, routes side by side (next release)
+
+**vAmiga v5.1.** The pin moves from `f51a6bf` to `6b213ea` (v5.1, 25 November 2026). Our pull requests #1036 to #1039 are in it, so two
+carried fixes are dropped (`Texture::clear` writing past the picture on short PAL lines; AGA drawing a dual playfield of priority above
+4 as transparent). The other 129 replacements apply unchanged, the generator is at revision 3 and the paths are qualified again (the pin
+is the key). v5.1 adds an experimental MCP server inside the Core, off by default and never started by an export; its new gamma
+settings leave the plain RGB palette we use unchanged.
+
+**The Core is compiled once.** The reference build exports its vAmiga libraries and each game links them: nothing of a game enters the
+Core (the native steps, their defines and the quick-state key are the session's and the player's). The three phases of routes
+(reference, native, packed copy) run side by side, as many as the conversion's core budget and the free memory allow (about 200 MiB
+a route), with their results kept and judged in route order. The compiler's job count follows the same budget.
+
+**Checked.** PROOF_PLACEHOLDER
+
+**Stamps** (against main `ce76743d`): the Amiga 500 and Amiga 1200 game and host stamps (the host's is the vAmiga notice naming the new
+pin). No other machine. Existing Amiga exports are converted again once; a quick state of an earlier build is refused cleanly (its key
+follows the game stamp), and cartridge saves and files are kept.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)
