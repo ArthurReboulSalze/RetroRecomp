@@ -428,6 +428,7 @@ native/hostkit/adapters/rrhk_cps1.c native/hostkit/adapters/rrhk_nes.c native/ho
 tools/hostkit_players_selftest.py tools/hostkit_players/checks.c tools/hostkit_players/cps1_stub.h tools/hostkit_players/hotplug.c tests/test_hostkit_players.py
 tools/hostkit_capabilities_selftest.py tools/hostkit_capabilities/checks.c tests/test_hostkit_capabilities.py
 tools/hostkit_profiles_selftest.py tools/hostkit_profiles/checks.c tests/test_hostkit_profiles.py
+tools/hostkit_renderer_selftest.py tools/hostkit_renderer/checks.c tests/test_hostkit_renderer.py
 native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_text.h native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_text.py tools/hostkit_keypad_selftest.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py
 tools/hostkit_session_selftest.py tools/hostkit_session/fake.c tests/test_hostkit_session.py
 native/scanline_sdl.h native/display_settings.h
