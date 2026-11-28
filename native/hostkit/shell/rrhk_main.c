@@ -255,6 +255,112 @@ int rrhk_heal_launcher(const char *exe) {
 #endif
 
 /* Everything before the first iteration. false: no window, and nothing is left open. */
+/* ---- The window and its renderer, with a way out (Linux in a container without the graphics card's user space) ----
+ * Every step says on stderr, which is the game's log (datas/logs/games/), the video driver SDL chose, the renderer asked for
+ * and SDL_GetError() when the step gives nothing. The graphics card's renderer is asked first (ACCELERATED), SDL's software
+ * renderer next, and again when the accelerated renderer gives no texture. When the first video driver gives no picture at all
+ * and it was Wayland, with SDL_VIDEODRIVER not set by the player and an X display there, X11 (XWayland) is tried once. The game
+ * then runs with the software notice instead of closing; the CRT pass is never asked of the software renderer (r->software).
+ * Hidden-window test runs only: RETRORECOMP_HOST_TEST_RENDERER_FAIL=accelerated refuses the accelerated renderer, =all every
+ * renderer of the first driver; RETRORECOMP_HOST_TEST_RETRY_DRIVER names the driver tried next (tools/hostkit_renderer_selftest.py). */
+typedef struct { const char *fail, *retry; bool first; } RrhkOpenTry;
+
+static const char *video_driver(void) { const char *d = SDL_GetCurrentVideoDriver(); return d ? d : "none"; }
+
+static SDL_Renderer *make_renderer(SDL_Window *win, bool accelerated, const RrhkOpenTry *t) {
+    const char *asked = accelerated ? "accelerated" : "software";
+    SDL_Renderer *ren = NULL;
+    if (t->fail && t->first && (!strcmp(t->fail, "all") || (accelerated && !strcmp(t->fail, "accelerated"))))
+        SDL_SetError("refused by the test run (RETRORECOMP_HOST_TEST_RENDERER_FAIL=%s)", t->fail);
+    else ren = SDL_CreateRenderer(win, -1, accelerated ? SDL_RENDERER_ACCELERATED : SDL_RENDERER_SOFTWARE);
+    if (!ren) fprintf(stderr, "[host] video driver %s: no %s renderer (SDL: %s)\n", video_driver(), asked, SDL_GetError());
+    return ren;
+}
+
+/* What the renderer can do, once it is made: the texture limits, the line of the log, the software notice, the sync. */
+static void renderer_ready(RrhkRun *r) {
+    SDL_RendererInfo info;
+    r->limit_w = r->limit_h = 0;
+    r->software_notice = r->software = false;
+    if (SDL_GetRendererInfo(r->ren, &info) != 0) return;
+    r->limit_w = info.max_texture_width; r->limit_h = info.max_texture_height;
+    fprintf(stderr, "[host] renderer=%s, vsync=%s, video driver=%s; physical latency is unmeasured\n",
+        info.name, info.flags & SDL_RENDERER_PRESENTVSYNC ? "on" : "off", video_driver());
+    /* Every graphics card is asked first (ACCELERATED: Direct3D 11/12, OpenGL); SDL's software renderer is the last
+     * resort, and the player is told once (draw_notices). */
+    r->software_notice = rrhk_software_fallback(info.name, SDL_GetCurrentVideoDriver());
+    r->software = info.name && !strcmp(info.name, "software");
+    if (r->software_notice)
+        fprintf(stderr, "[host] no graphics acceleration: SDL's software renderer scales the picture on the CPU (fallback)\n");
+    rrhk_sync.vsync = (info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
+    rrhk_sync.vrr_renderer = info.name && !strcmp(info.name, "direct3d12");
+}
+
+/* The window, a renderer and the picture's texture on the current video driver; false (all destroyed) when one is missing. */
+static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h, const RrhkOpenTry *t) {
+    r->win = SDL_CreateWindow(r->caption, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        open_w, open_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+        (r->test_frames ? SDL_WINDOW_HIDDEN : 0));
+    if (!r->win) {
+        fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
+        return false;
+    }
+    if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
+    if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
+    restore_window();
+    if (rrhk.fullscreen && SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) rrhk.fullscreen = 0;
+    r->store_w = m->max_width; r->store_h = m->max_height;
+    for (int pass = 0; pass < 2 && !r->tex; ++pass) {
+        r->ren = make_renderer(r->win, pass == 0, t);
+        if (!r->ren) continue;
+        renderer_ready(r);
+        r->tex = rrhk_texture_create(r);
+        if (r->tex) break;
+        fprintf(stderr, "[host] video driver %s: no %dx%d picture texture on this renderer (SDL: %s)\n", video_driver(),
+                r->store_w, r->store_h, SDL_GetError());
+        const bool software = r->software;
+        SDL_DestroyRenderer(r->ren); r->ren = NULL;
+        if (software) break;        /* the accelerated request already gave the software renderer: nothing else to ask */
+    }
+    if (r->tex) return true;
+    if (r->ren) SDL_DestroyRenderer(r->ren);
+    SDL_DestroyWindow(r->win);
+    r->ren = NULL; r->win = NULL;
+    return false;
+}
+
+/* The driver tried once more when the first gives no picture: the test's, or X11 after Wayland when the player chose none. */
+static const char *retry_driver(const char *first, const RrhkOpenTry *t) {
+    if (t->retry) return strcmp(t->retry, first) ? t->retry : NULL;
+    const char *chosen = getenv("SDL_VIDEODRIVER"), *display = getenv("DISPLAY");
+    if (chosen && chosen[0]) return NULL;
+    return !strcmp(first, "wayland") && display && display[0] ? "x11" : NULL;
+}
+
+static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h) {
+    RrhkOpenTry t = {r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RENDERER_FAIL") : NULL,
+                     r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RETRY_DRIVER") : NULL, true};
+    if (t.fail && !t.fail[0]) t.fail = NULL;
+    if (t.retry && !t.retry[0]) t.retry = NULL;
+    char first[64];
+    snprintf(first, sizeof first, "%s", video_driver());
+    r->tex = NULL; r->ren = NULL;
+    if (open_picture(r, m, open_w, open_h, &t)) return true;
+    const char *retry = retry_driver(first, &t);
+    if (retry) {
+        fprintf(stderr, "[host] no picture with the video driver %s: trying %s once\n", first, retry);
+        t.first = false;
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, retry, SDL_HINT_OVERRIDE);
+        if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
+            fprintf(stderr, "[host] video driver %s: not started (SDL: %s)\n", retry, SDL_GetError());
+        else if (open_picture(r, m, open_w, open_h, &t)) return true;
+    }
+    fprintf(stderr, "[host] cannot open the game's picture (video driver %s%s%s): see the lines above\n", first,
+            retry ? ", then " : "", retry ? retry : "");
+    return false;
+}
+
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     RrhkRun *r = &run;
     memset(r, 0, sizeof *r);
@@ -308,40 +414,13 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     snprintf(r->caption, sizeof(r->caption), "%s | %s", title, m->native_caption ? m->native_caption : "Native code");
     int open_w, open_h;
     opening_size(m, scale, &open_w, &open_h);
-    r->win = SDL_CreateWindow(r->caption, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        open_w, open_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
-        (r->test_frames ? SDL_WINDOW_HIDDEN : 0));
-    if (r->win) {
-        if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
-        if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
-        restore_window();
-    }
-    if (r->win && rrhk.fullscreen && SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) rrhk.fullscreen = 0;
-    r->ren = r->win ? SDL_CreateRenderer(r->win, -1, SDL_RENDERER_ACCELERATED) : NULL;
-    if (!r->ren && r->win) r->ren = SDL_CreateRenderer(r->win, -1, SDL_RENDERER_SOFTWARE);
-    if (r->ren) {
-        SDL_RendererInfo info;
-        if (SDL_GetRendererInfo(r->ren, &info) == 0) {
-            r->limit_w = info.max_texture_width; r->limit_h = info.max_texture_height;
-            fprintf(stderr, "[host] renderer=%s, vsync=%s; physical latency is unmeasured\n",
-                info.name, info.flags & SDL_RENDERER_PRESENTVSYNC ? "on" : "off");
-            /* Every graphics card is asked first (ACCELERATED: Direct3D 11/12, OpenGL); SDL's software renderer is the last
-             * resort, and the player is told once (draw_notices). */
-            r->software_notice = rrhk_software_fallback(info.name, SDL_GetCurrentVideoDriver());
-            r->software = info.name && !strcmp(info.name, "software");
-            if (r->software_notice)
-                fprintf(stderr, "[host] no graphics acceleration: SDL's software renderer scales the picture on the CPU (fallback)\n");
-            rrhk_sync.vsync = (info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
-            rrhk_sync.vrr_renderer = info.name && !strcmp(info.name, "direct3d12");
-        }
-    }
-    r->store_w = m->max_width; r->store_h = m->max_height;
-    r->tex = r->ren ? rrhk_texture_create(r) : NULL;
+    if (!open_picture_any(r, m, open_w, open_h)) return false;
     r->upscaled = (uint32_t *)malloc(m->max_width * 2 * m->max_height * 2 * sizeof(uint32_t));
     r->upscaled_pixels = (size_t)m->max_width * 2 * m->max_height * 2;
-    if (!r->tex || !r->upscaled) {
-        free(r->upscaled); if (r->ren) SDL_DestroyRenderer(r->ren); if (r->win) SDL_DestroyWindow(r->win);
-        r->ren = NULL; r->win = NULL; r->upscaled = NULL;
+    if (!r->upscaled) {
+        fprintf(stderr, "[host] cannot open the game's picture: no memory for the scaled picture\n");
+        SDL_DestroyTexture(r->tex); SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
+        r->tex = NULL; r->ren = NULL; r->win = NULL;
         return false;
     }
     SDL_SetTextureScaleMode(r->tex, SDL_ScaleModeNearest);
