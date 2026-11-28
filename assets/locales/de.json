@@ -1180,6 +1180,8 @@
     "front_end_search_done": "Cover für {found} von {total} Spielen gefunden",
     "front_end_search_later": "Stündliches GitHub-Limit erreicht: nach {time} erneut suchen",
     "front_end_leave": "Front-end verlassen",
+    "front_end_quit": "Anwendung beenden",
+    "front_end_quit_question": "Retro-Recomp beenden?",
     "start_front_end": "Retro-Recomp im Front-end-Modus starten",
     "start_front_end_fullscreen": "…im Vollbild",
     "tip_start_front_end": "Beim Start deine kompilierten Spiele als Cover-Wand statt der Konvertierungsliste zeigen.",

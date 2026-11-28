@@ -1180,6 +1180,8 @@
     "front_end_search_done": "{total} 个游戏中找到 {found} 个封面",
     "front_end_search_later": "已用完 GitHub 每小时的请求次数：请在 {time} 之后再次搜索",
     "front_end_leave": "退出前端",
+    "front_end_quit": "退出应用程序",
+    "front_end_quit_question": "退出 Retro-Recomp?",
     "start_front_end": "以前端模式启动 Retro-Recomp",
     "start_front_end_fullscreen": "…全屏",
     "tip_start_front_end": "启动时以封面墙显示已编译游戏，而不是转换队列。",

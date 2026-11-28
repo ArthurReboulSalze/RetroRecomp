@@ -1278,6 +1278,8 @@ STRINGS = {
     'front_end_search_done': ('Box art found for {found} of {total} games', 'Jaquettes trouvées pour {found} jeux sur {total}'),
     'front_end_search_later': ("GitHub's hourly limit reached: search again after {time}", 'Limite horaire de GitHub atteinte : relance la recherche après {time}'),
     'front_end_leave': ('Leave the front-end', 'Quitter le front-end'),
+    'front_end_quit': ('Quit the application', 'Quitter l’application'),
+    'front_end_quit_question': ('Quit Retro-Recomp?', 'Quitter Retro-Recomp ?'),
     'start_front_end': ('Start Retro-Recomp in Front-end mode', 'Démarrer Retro-Recomp en mode Front-end'),
     'start_front_end_fullscreen': ('…in full screen', '…en plein écran'),
     'tip_start_front_end': ('At start, show your compiled games as a wall of box art instead of the conversion queue.', 'Au démarrage, affiche tes jeux compilés en mur de jaquettes au lieu de la file de conversion.'),
