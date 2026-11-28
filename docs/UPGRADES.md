@@ -539,6 +539,27 @@ No time was measured; gameplay and hardware fidelity are not claimed.
 an MSX, MSX2 or MSX2+ quick state of 1.10.0 is refused cleanly, with a message. The SG-1000's, ColecoVision's, ZX Spectrum's and CPC's
 state keys follow their own rules, unchanged by this. Cartridge saves and copies of written disks are kept.
 
+## MSX family: the mapper choice confirmed by a longer run, and broken runs refused (next release after 1.10.0)
+
+The mapper probe's 300 frames are little more than the BIOS's start-up, and a wrong mapper passed every check: the native bodies and the
+reference interpreter run the same broken program, and the one liveness gate asked only that the picture changed once. Penguin-kun Wars 2
+converted as `konami` into red stripes.
+
+- **Confirmation** (`msx_build.confirm_mapper`): the probe's choice is played 1,800 frames with a play route's keys and joystick. It gives way
+  only when it does not work: more than 5,000 unmapped reads (every working run of 139 cartridges stayed under 320), or never past
+  the start-up (silent and ending on a picture the first 360 frames showed). Then the other mappers that wrote to a register of theirs are
+  played the same way, and a working one is kept.
+- **Gate** (`msx_conversion.check_game_runs`, mapper cartridges): a route with more than 20,000 unmapped reads, or no route past the start-up,
+  refuses the game with a sentence.
+
+**Checked** (reference interpreter, 139 mapper cartridges of a player's `msx1` and `msx2` folders): five change mapper (Animal Land, King
+Knight, Girly Block, Andorogynus, Penguin-kun Wars 2), each from a black screen, the BIOS's screen or garbage to its own pictures; five
+are refused, each on C-BIOS's « No cartridge found » or a black screen (Harryfox Yki No Maoh, Tumego 120, The Eidolon, Mirai, Super
+Load Runner); every other choice is unchanged. A rule on silence alone was rejected: three games (Daiva Story 4, Haja no Fuin, Super
+Laydock) wait silently on a correct menu where another mapper makes noise over garbage. Not shown: that a kept game plays to its end.
+
+**What moves:** the game stamp of the MSX, MSX2 and MSX2+ only.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

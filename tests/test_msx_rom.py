@@ -86,6 +86,42 @@ class MapperTests(unittest.TestCase):
             g.arguments()
 
 
+class ConfirmationTests(unittest.TestCase):
+    """The choice played longer (msx_build.confirm_choice, started) and the conversion's gate; no ROM, no compiler."""
+
+    @staticmethod
+    def runs(**mappers):
+        return {name.replace('_', '-'): dict(zip(('unmapped', 'started', 'audible', 'pictures'), values)) for name, values in mappers.items()}
+
+    def test_a_working_choice_stays_and_a_lost_or_stuck_one_gives_way(self):
+        from retrorecomp.msx_build import confirm_choice
+        self.assertEqual(confirm_choice(self.runs(ascii8=(198, True, 0, 40), ascii16=(158, True, 900, 90)), 'ascii8'), 'ascii8')
+        self.assertEqual(confirm_choice(self.runs(konami=(50644, True, 0, 186), ascii16=(206, True, 874, 188)), 'konami'), 'ascii16')
+        self.assertEqual(confirm_choice(self.runs(konami_scc=(158, False, 0, 12), ascii16=(158, True, 0, 17), ascii8=(158, False, 0, 23)),
+                                        'konami-scc'), 'ascii16')
+        self.assertEqual(confirm_choice(self.runs(ascii8=(204, False, 0, 39), ascii16=(204, False, 0, 39)), 'ascii8'), 'ascii8')
+
+    def test_started_means_sound_or_a_picture_of_its_own(self):
+        from retrorecomp.delivery_evidence import FrameRow
+        from retrorecomp.msx_build import started
+        rows = lambda pictures, sound=False: [FrameRow(frame, picture, audible=sound) for frame, picture in pictures]
+        self.assertFalse(started(rows([(1, 'black'), (200, 'bios'), (1800, 'bios')])))
+        self.assertFalse(started(rows([(1, 'black'), (200, 'bios'), (1800, 'black')])))
+        self.assertTrue(started(rows([(1, 'black'), (200, 'bios'), (1800, 'menu')])))
+        self.assertTrue(started(rows([(1, 'black'), (1800, 'black')], sound=True)))
+
+    def test_the_conversion_refuses_a_run_into_empty_memory_or_a_game_that_never_starts(self):
+        from retrorecomp.delivery_evidence import FrameRow
+        from retrorecomp.msx_conversion import ConversionError, check_game_runs
+        stuck = [FrameRow(1, 'black', audible=False), FrameRow(3600, 'black', audible=False)]
+        alive = [FrameRow(1, 'black', audible=False), FrameRow(3600, 'title', audible=False)]
+        check_game_runs({'attract': ({'unmapped_reads': 314}, stuck), 'play': ({'unmapped_reads': 206}, alive)}, 'MSX: x', 'ascii8')
+        with self.assertRaisesRegex(ConversionError, 'empty memory'):
+            check_game_runs({'play': ({'unmapped_reads': 101000}, alive)}, 'MSX: x', 'konami')
+        with self.assertRaisesRegex(ConversionError, 'start-up'):
+            check_game_runs({'attract': ({'unmapped_reads': 158}, stuck), 'play': ({'unmapped_reads': 158}, stuck)}, 'MSX: x', 'konami')
+
+
 if __name__ == '__main__':
     unittest.main()
 
