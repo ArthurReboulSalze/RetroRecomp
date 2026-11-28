@@ -282,8 +282,9 @@ play on their long route, Xak III answers its disk request and loads its third d
 its birth-date entry; no game has been played through (gameplay validation: none), and hardware fidelity and latency are not claimed.
 
 The **ZX Spectrum** profile (`zxs`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](ZX_SPECTRUM.md)): it
-converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, or a ZIP holding one) with the ULA's memory contention and the floating bus
-modelled from published timings. Tapes, the +2A, the +3 and disks are not converted. Panel of eight: seven reach play with no
+converts 16K, 48K and 128K snapshots (`.z80`, `.sna`, or a ZIP holding one), and from the next release `.tap` tapes ([loaded, then
+snapshotted](ZX_SPECTRUM.md#8-tapes-tap)), with the ULA's memory contention and the floating bus
+modelled from published timings. `.tzx` tapes, the +2A, the +3 and disks are not converted. Panel of eight: seven reach play with no
 interpreted instruction on their routes; Elite's snapshot halts in its own decryption, in MAME 0.289 too, and its report says so.
 Hardware was compared with MAME 0.289 only, gameplay validation is the owner's play test of the games delivered for him, and physical latency is not measured.
 

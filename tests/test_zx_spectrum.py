@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from retrorecomp import zxs_roms, zxs_snapshot
+from retrorecomp import zxs_roms, zxs_snapshot, zxs_tape
 from retrorecomp.report_schema import read_report
 from retrorecomp.systems import (ALL_PROFILES, ConsoleMismatchError, get_profile,
                                  profile_for_path)
@@ -268,6 +268,73 @@ class ProfileTests(unittest.TestCase):
         path.write_bytes(z80_v1(BANKS)[:-10])
         with self.assertRaisesRegex(ConversionError, '48 KiB'):
             get_profile('zxs').convert(path)
+
+
+def tap_block(flag, body):
+    data = bytes((flag,)) + body
+    parity = 0
+    for byte in data:
+        parity ^= byte
+    return len(data + bytes((parity,))).to_bytes(2, 'little') + data + bytes((parity,))
+
+
+def tap_file():
+    """A header block naming « demo » and a data block."""
+    header = bytes((0,)) + b'demo      ' + (4).to_bytes(2, 'little') + (10).to_bytes(2, 'little') + (4).to_bytes(2, 'little')
+    return tap_block(0, header) + tap_block(0xFF, b'\x01\x02\x03\x04')
+
+
+class TapeTests(unittest.TestCase):
+    """`.tap` tapes (retrorecomp/zxs_tape.py); the load itself runs on the reference machine (tools/zxs_tape_selftest.py)."""
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+
+    def write(self, name, data):
+        path = self.folder / name
+        path.write_bytes(data)
+        return path
+
+    def test_a_tape_reads_with_its_blocks_name_and_model(self):
+        tape = zxs_tape.read_tape(self.write('Game.tap', tap_file()))
+        self.assertEqual((len(tape.blocks), tape.name, tape.model, tape.size), (2, 'demo', '48k', len(tap_file())))
+        self.assertEqual(zxs_tape.read_tape(self.write('Game (128K).tap', tap_file())).model, '128k')
+        self.assertEqual(zxs_tape.model_of('1280 Levels.tap'), '48k')
+
+    def test_damaged_and_empty_tapes_are_refused_with_a_sentence(self):
+        for data, words in ((tap_file()[:-1], 'damaged block'), (b'', 'empty'), (tap_file() + b'\x05', 'block length')):
+            with self.assertRaisesRegex(ValueError, words):
+                zxs_tape.read_tape(self.write('bad.tap', data))
+
+    def test_a_tape_or_a_zip_of_one_is_the_spectrums(self):
+        import zipfile
+        profile = get_profile('zxs')
+        path = self.write('Game.tap', tap_file())
+        archive = self.folder / 'Game.zip'
+        with zipfile.ZipFile(archive, 'w') as bundle:
+            bundle.writestr('Game.tap', tap_file())
+        for source in (path, archive):
+            self.assertIs(profile.identify_path(source, source.suffix, None), profile)
+            self.assertEqual(profile.read_rom(source).sha256, hashlib.sha256(tap_file()).hexdigest())
+
+    def test_the_loaded_image_reads_back_as_a_snapshot_byte_for_byte(self):
+        from retrorecomp import zxs_build
+        for model in ('48k', '128k'):
+            tape = zxs_tape.read_tape(self.write(f'{model} {model}.tap'.replace('48k 48k', 'plain'), tap_file()))
+            self.assertEqual(tape.model, model)
+            image = zxs_tape.boot_image(model)
+            self.assertEqual(len(image), zxs_build.IMAGE_BYTES)
+            snapshot = zxs_tape.snapshot_of(tape, image)
+            self.assertEqual((snapshot.sha256, snapshot.format, snapshot.registers['pc'], snapshot.joystick),
+                             (tape.sha256, 'tap', 0, None))
+            self.assertEqual(zxs_build.zxs_image(snapshot), image)
+
+    def test_the_load_is_typed_with_the_machines_own_keys(self):
+        from retrorecomp import zxs_routes
+        script = zxs_tape.load_script('48k').splitlines()
+        row, bit = zxs_routes.KEYS['J']
+        self.assertEqual(script[0], f'150 key {row} {bit} 1')
+        self.assertEqual([int(line.split()[0]) for line in script], sorted(int(line.split()[0]) for line in script))
+        self.assertEqual(len(zxs_tape.load_script('128k').splitlines()), 2)     # ENTER on « Tape Loader »
 
 
 class RomTests(unittest.TestCase):
