@@ -32,6 +32,19 @@ compared with the figures of a machine whose game code is translated, and it say
   disc: a multi-disc set of CHDs waits for playlists, like CUE sheets. Sub-channel data a CHD may hold is not read (LibCrypt stays
   out of scope).
 - **NTSC-U, NTSC-J and PAL discs**, two players, the first memory card (kept beside the game; the second port is off).
+- **Light guns** (next release): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
+  mouse. The left button is the trigger, the right one the gun's A (the Justifier's Aux), the middle one its B (the Justifier's
+  Start); a shot off the picture is an off-screen shot, the reload of most games. The host kit draws the reticle (F2's pointer
+  page: shape, size, colour); the core's own cursor is off. Which device each port holds is a reviewed table keyed by the disc's
+  serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
+  (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
+  menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
+  selected: the game reads the Justifier). The other rows (Time Crisis, Point Blank 1 to 3, Elemental Gearbolt, Lethal Enforcers
+  I & II, Crypt Killer, Die Hard Trilogy; US editions) are **listed** from the games' packaging, not tested. The gun's state is in
+  the core's own quick state. The conversion's input check tests a gun port as a gun (each button, the middle of the picture, a
+  shot off it). Not yet: the second gun of a two-gun game (Point Blank's port 2 is a GunCon but has no pointer until the kit gives
+  player 2 one: it stays off screen), the second Justifier (it plugs into the first), a gun in a multiplayer match (its pointer is
+  not carried yet), and the kit's pointer page still names a GunCon "Justifier".
 - **The DualShock pad** of each player: the d-pad, the four face buttons, L1, R1, L2 and R2 (the gamepad's triggers), L3, R3,
   Start, Select, both sticks and vibration. It powers on in digital mode, as the console's pad does (a game reads its d-pad);
   the **Analog** action (F, or the gamepad's extra button) switches it to analog mode, and a game that wants analog mode
@@ -295,7 +308,7 @@ zeros give the R3000A's NOP, which real code holds too).
 
 ## 7. Not in this first scope
 
-Mouse, multitap, light guns, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
+Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
 images were here until the next release: section 1.)
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)

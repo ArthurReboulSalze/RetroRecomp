@@ -305,8 +305,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         phase = time.perf_counter()
         with stages.phase('code_generation'):
             tree = psx_beetle.adapt(psx_beetle.source(emit), work / 'machine')
+            from . import psx_guns
             prepared = psx_build.prepare_game(project, tree, title=title, game_sha256=sha, video_mode=video_mode, bios=bios,
-                                              presentation=presentation)
+                                              presentation=presentation, guns=psx_guns.devices(item.serial))
         emit('PlayStation: building the observing machine (the interpreter alone, recording the code it runs).')
         with stages.phase('compile'):
             observer = psx_build.build_game(project, emit, target='game_observe')
@@ -444,6 +445,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         'executable_bytes': final.stat().st_size, 'scan_level': level, 'conversion_phases_seconds': timings,
         'conversion_wall_seconds': round(time.perf_counter() - started, 3),
         'input_check': inputs,
+        # the light gun of each port (retrorecomp/psx_guns.py), None for a game read with the DualShock
+        'light_guns': psx_guns.describe(item.serial),
         'qualification_scope': {'controls': 'DualShock pad (digital mode at power-on, as the console\'s pad; sticks, L2/R2 on '
                                             'the triggers, the Analog button), players 1 and 2; the validation routes drive '
                                             'player 1 with the digital buttons',

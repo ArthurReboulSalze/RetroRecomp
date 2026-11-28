@@ -189,6 +189,22 @@ line « PlayStation: bringing Beetle PSX to its pinned revision. », then Ape Es
 
 **Stamps:** the PlayStation game stamp (`psx_beetle.py`, `psx_native.py`) and host stamp (its notice `licenses/beetle-psx.md`
 names the pin). The Nintendo 64's do not move.
+## Sony PlayStation: light guns on the mouse (next release)
+
+Arthur's wish of 28 November 2026 (every light-gun game playable with the mouse). Beetle's GunCon and Justifier are now given the
+player's pointer ([PLAYSTATION.md](PLAYSTATION.md#1-what-is-converted)): `psx_session.c` answers libretro's light-gun queries and
+plugs the device of each port, `psx_main.c` reads a gun from the window's pointer or a script's row (`frame p1 p2 x y buttons`),
+`rrhk_psx.c` declares the pointer (the kit's reticle and page) and checks a gun port as a gun, and the converter writes each port's
+device from a reviewed table by serial (`retrorecomp/psx_guns.py`). A game not in the table is converted as before.
+
+**Measured** (Maximum Force USA, 28 November 2026): conversion 0 interpreted, every check passed; aimed shots pick the menu's
+Mission 1 or Mission 2 panel. Beetle's own cursor put at the aimed points lands on them to a pixel (five points of a 256 x 240
+picture), so the position reaches the core unchanged; the game itself reads the Justifier, not the GunCon.
+
+**Stamps:** the PlayStation game stamp (`psx_session.c`, `psx_session.h`, `psx_main.c`, `psx_beetle.py`'s input accessor,
+`psx_build.py`, `psx_conversion.py`, `psx_guns.py`) and host stamp (`rrhk_psx.c`). The quick-state key moves (session sources and
+the adaptation): a 1.10.0 PlayStation quick state is refused, as already said for the Beetle update.
+
 ## Sony PlayStation: static discovery, an option off by default (next release)
 
 Arthur's go of 28 November 2026 after the Gran Turismo 2 trial. `--psx-static-discovery` and a check box of the PlayStation's

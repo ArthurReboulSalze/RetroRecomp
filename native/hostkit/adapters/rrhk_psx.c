@@ -36,6 +36,7 @@ int rr_psx_host_card_commit(void);
 void rr_psx_host_effects(int allowed);
 uint64_t rr_psx_host_digest(void);
 RrPsxSession *rr_psx_host_session(void);
+void rr_psx_host_gun(int port, int x, int y, unsigned buttons);
 
 /* The bits are the session's (libretro's order of the pad). The Analog button and Change disc are host-side actions (bit 0):
  * the Analog button is a button of the DualShock that libretro has no bit for, given to the session apart; Change disc is
@@ -344,7 +345,32 @@ static void watch_load(void) {
     frames = 0;
 }
 
+/* A light-gun game (psx_game.h: RR_PSX_GUN1, RR_PSX_GUN2): the player's pointer (the kit's: the mouse as a light gun reads it,
+ * in the shape the picture is shown at) aims the gun of port 1; the left button is the trigger, the right one the gun's A (the
+ * Justifier's Aux), the middle one its B (the Justifier's Start). Off the picture, the trigger is a reload. The kit draws the
+ * reticle. */
+static int visible_width(void);
+static int visible_height(void);
+static int raster_height(void);
+static int display_width(void);
+static RrhkPointer pointer;
+static void pointer_input(RrhkPointer in) { pointer = in; }
+
+static void feed_gun(void) {
+    if (!RR_PSX_GUN1) return;
+    const int dw = display_width(), rh = raster_height();
+    int x = -1, y = -1;
+    if (!pointer.offscreen && dw > 0 && rh > 0 && pointer.x >= 0 && pointer.y >= 0) {
+        x = (int)((int64_t)pointer.x * visible_width() / dw);
+        y = (int)((int64_t)pointer.y * visible_height() / rh);
+    }
+    const unsigned buttons = (pointer.fire ? RR_PSX_GUN_TRIGGER : 0u) | (pointer.aux ? RR_PSX_GUN_A : 0u) |
+                             (pointer.secondary ? RR_PSX_GUN_B : 0u) | (x < 0 ? RR_PSX_GUN_OFFSCREEN : 0u);
+    rr_psx_host_gun(0, x, y, buttons);
+}
+
 static bool run_frame(uint16_t p1, uint16_t p2) {
+    feed_gun();
     uint16_t pads[2] = {p1, p2};
     int16_t axes[2][4];
     const uint64_t frame = rr_psx_frame_index();
@@ -487,6 +513,10 @@ const RrhkMachine *rrhk_adapter(void) {
              * format: 4:3 / 16:9", kept per game (D27). At 16:9 the kit shows the picture 16 wide for 9 high, whatever the
              * Aspect ratio row says; the machine and its picture are untouched. */
             .widescreen = true,
+            /* A light-gun game: the kit's pointer page and reticle (the kind's name is the Justifier's until the kit has the
+             * GunCon's); the second pad stays player 2's. */
+            .pointer = RR_PSX_GUN1 ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE, .pointer_input = pointer_input,
+            .pointer_keeps_player2 = true,
             .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,
             .session_options = rr_psx_session_values, .session_save = session_save, .session_save_put = session_save_put,
@@ -500,8 +530,36 @@ const RrhkMachine *rrhk_adapter(void) {
  * console, through the session's libretro inputs and the core's pad mapping; one JSON line per action. 0: all of them do. */
 int rr_psx_input_check(RrPsxSession *s, FILE *out) {
     int failures = 0;
+    /* A port that holds a light gun: the pointer's buttons reach the gun's own bits, the middle of the picture aims at the middle of
+     * the screen, and a shot off the picture is an off-screen shot (the reload). */
+    for (int port = 0; port < 2; ++port) {
+        if (!rr_psx_gun_kind(s, port)) continue;
+        int w = 0, h = 0;
+        rr_psx_picture(s, &w, &h, NULL);
+        if (w < 2 || h < 2) { w = 320; h = 240; }
+        static const struct { const char *name; unsigned buttons; unsigned expected; } shots[] = {
+            {"trigger", RR_PSX_GUN_TRIGGER, 1}, {"A", RR_PSX_GUN_A, 2}, {"B", RR_PSX_GUN_B, 4}, {"none", 0, 0}};
+        int gx0 = 0, gy0 = 0, gx1 = 0, gy1 = 0;
+        for (size_t i = 0; i < sizeof shots / sizeof shots[0]; ++i) {
+            const unsigned got = rr_psx_gun_probe(s, port, w / 2, h / 2, w, h, shots[i].buttons, NULL, NULL) & 0x0f;
+            failures += got != shots[i].expected;
+            fprintf(out, "{\"player\":%d,\"action\":\"gun %s\",\"console_bits\":%u,\"expected\":%u,\"ok\":%s}\n", port + 1,
+                    shots[i].name, got, shots[i].expected, got == shots[i].expected ? "true" : "false");
+        }
+        const unsigned off = rr_psx_gun_probe(s, port, -1, -1, w, h, RR_PSX_GUN_TRIGGER, NULL, NULL) & 0x0f;
+        failures += off != 8;
+        fprintf(out, "{\"player\":%d,\"action\":\"gun off screen\",\"console_bits\":%u,\"expected\":8,\"ok\":%s}\n", port + 1, off,
+                off == 8 ? "true" : "false");
+        rr_psx_gun_probe(s, port, 0, h / 2, w, h, 0, &gx0, &gy0);
+        rr_psx_gun_probe(s, port, w - 1, h / 2, w, h, 0, &gx1, &gy1);
+        const int ordered = gx1 > gx0 && gy0 == gy1;
+        failures += !ordered;
+        fprintf(out, "{\"player\":%d,\"action\":\"gun left to right\",\"left\":%d,\"right\":%d,\"ok\":%s}\n", port + 1, gx0, gx1,
+                ordered ? "true" : "false");
+    }
     for (int player = 0; player < 2; ++player)
         for (int a = 0; a < ACTIONS; ++a) {
+            if (rr_psx_gun_kind(s, player)) break;      /* a gun's port: checked above */
             const uint32_t got = rr_psx_pad_probe(s, player, actions[a].bit, a == ANALOG);
             const uint32_t expected = ps_bits[a] < 0 ? 0 : 1u << ps_bits[a];
             failures += got != expected;
@@ -512,6 +570,7 @@ int rr_psx_input_check(RrPsxSession *s, FILE *out) {
     /* No pad is in analog mode at power-on, as on the console: a game that reads the d-pad of a digital pad sees its directions
      * (the Analog button switches a DualShock's mode; a game the core knows as digital-only has a standard pad, mode -1). */
     for (int player = 0; player < 2; ++player) {
+        if (rr_psx_gun_kind(s, player)) continue;
         const int mode = rr_psx_pad_analog_mode(s, player);
         failures += mode == 1;
         fprintf(out, "{\"player\":%d,\"action\":\"power-on mode\",\"analog\":%d,\"expected\":\"not analog\",\"ok\":%s}\n", player + 1,
@@ -527,13 +586,14 @@ int rr_psx_input_check(RrPsxSession *s, FILE *out) {
     rr_psx_pad(s, 0, 0, NULL);
     rr_psx_pad(s, 1, 0, NULL);
     for (int player = 0; player < 2; ++player) {
+        if (rr_psx_gun_kind(s, player)) continue;
         const int mode = rr_psx_pad_analog_mode(s, player);
         failures += mode == 1;
         fprintf(out, "{\"player\":%d,\"action\":\"mode after presses\",\"analog\":%d,\"expected\":\"not analog\",\"ok\":%s}\n", player + 1,
                 mode, mode != 1 ? "true" : "false");
     }
     /* Nothing pressed: nothing read. */
-    const uint32_t idle = rr_psx_pad_probe(s, 0, 0, 0);
+    const uint32_t idle = rr_psx_gun_kind(s, 0) ? 0 : rr_psx_pad_probe(s, 0, 0, 0);
     failures += idle != 0;
     fprintf(out, "{\"player\":1,\"action\":\"none\",\"console_bits\":%u,\"expected\":0,\"ok\":%s}\n", (unsigned)idle,
             idle ? "false" : "true");
