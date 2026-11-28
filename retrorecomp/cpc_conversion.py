@@ -162,6 +162,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .library import entry_lock
     from .notices import notice_files
     from .report_schema import write_report
+    from .scan_levels import LONG_ROUTE_FRAMES
     from .toolchain import describe as toolchain_description
     started = time.perf_counter()
     try:
@@ -208,9 +209,17 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             # presses the title screens' keys and moves the joystick (cpc_routes).
             routes = [('boot', ['--frames', str(frames)], ''),
                       ('play', ['--frames', str(frames), '--script', str(play_script)], play_text)]
+            # Extended and thorough: the long routes, learned and compared like the two others.
+            long_names = []
+            for name, length, text in cpc_routes.long_routes(disk.sha256, level):
+                path_long = folder / f'{name}.inputs'
+                path_long.write_text(text, encoding='ascii', newline='\n')
+                routes.append((name, ['--frames', str(length), '--script', str(path_long)], text))
+                long_names.append(name)
+            longer = f' and {len(long_names)} long route(s) of {length} frames' if long_names else ''
 
             emit(f'Amstrad CPC: {title}: {disk.size // 1024} KiB disk, starts with {disk.run_command}; translating the firmware, '
-                 f'learning on the boot and play routes ({frames} frames each).')
+                 f'learning on the boot and play routes ({frames} frames each){longer}.')
             phase = time.perf_counter()
             check, pass_counts = cpc_build.learn(work, system, amsdos, [[*machine_args, *options] for _, options, _ in routes], emit,
                                                  passes=passes, workers=z80_chain_build.run_workers(len(routes)))
@@ -342,7 +351,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'conversion_wall_seconds': round(time.perf_counter() - started, 3),
               'qualification_scope': {'routes': 'boot (the start command typed, then nothing) and play (from frame '
                                                 f'{cpc_routes.PLAY_FROM}: title-screen keys, then the joystick at random, seeded by '
-                                                'the disk)', 'universal_zero_fallback_claim': False}}
+                                                'the disk)' + (f'; {", ".join(long_names)}: the same keys and joystick over '
+                                                              f'{LONG_ROUTE_FRAMES} frames, a start key again every '
+                                                              f'{cpc_routes.LATER_EVERY} past {cpc_routes.LATER_FROM}'
+                                                              if long_names else ''),
+                                      'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     file = output / executable_name(title)
     shutil.copy2(delivered.path, file)

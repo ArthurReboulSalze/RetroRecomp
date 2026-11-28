@@ -69,6 +69,17 @@ native run and the reference of every route, and the replays of the delivered fi
 are read in the order of the routes. The budget counts 128 MB per run; one CPC run takes 15 MB at its peak. The learning passes
 themselves, the quick-state check and the disk-copy check stay one after the other.
 
+### Long routes at the extended levels
+
+At the standard level (and quick) a conversion learns and compares two routes of 3,600 frames, boot and play. At the
+**extended** level it adds `long-1`, the play route carried on to 18,000 frames (five minutes: the joystick, and a start key
+again every 600 frames); at **thorough**, `long-2` too, another seed of the same shape (`cpc_routes.long_routes`). They are
+learned, compared with the reference and replayed in the delivered file like the two others, and the report lists each one.
+Measured on one game (Gryzor, 28 November 2026, from empty learned patterns): the standard export, run on the `long-1` script,
+interprets 13,927 instructions; the extended export interprets 0, with the same RAM, picture and sound hashes at the end, and
+equals the reference on that route, field by field and frame by frame. The extended conversion takes longer (not timed on a
+quiet PC). These are random routes, not played games: what they never reach still runs on the counted interpreter.
+
 ### The uPD765
 
 The controller finds a sector by its ID on the track under the head, from the drive's rotational position, so a track's order,
@@ -284,8 +295,9 @@ What a player of the supported CPC should know, each one measured or read from t
 * **Disk timing**: the uPD765 completes every operation at once (no rotation, no step time, no overrun); a protection that
   measures time on the disk is not answered, and loading is not slowed as a real drive would.
 * **Picture**: one CRTC type (type 1, the 6128's commonest); the monitor window's offsets approximate a monitor.
-* **Code beyond the routes**: what a game first runs after its conversion's routes (3,600 frames each) runs on the counted
-  interpreter, shown per route; on the 18,000-frame routes this was 0 to 2,565,973 steps after frame 3,600.
+* **Code beyond the routes**: what a game first runs outside its conversion's routes (3,600 frames each; 18,000 more at the
+  extended level) runs on the counted interpreter, shown per route; on the 18,000-frame routes, the panel's standard exports ran
+  0 to 2,565,973 interpreted steps after frame 3,600.
 * **Runtime feedback**: its runtime-feedback kind is 31 (reserved); the Z80 chain records nothing from play, so its games record
   nothing and the F12 row stays OFF. What a conversion learns comes from its own routes, as on the MSX; its paths are not shared
   (G16).
