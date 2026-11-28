@@ -41,11 +41,30 @@ static void load_register(uint16_t address, uint8_t value) {
     for (unsigned bit = 0; bit < 5; bit++) serial_write(address, (uint8_t)((value >> bit) & 1));
 }
 
-/* argv: mapper submapper prg_units chr_units(0 = CHR RAM) ram_shift (NES 2.0 PRG RAM size byte) */
+/* Which CHR register values reach the same work-RAM byte: write a tag under each, then read all four back. */
+static void geometry(void) {
+    static const uint8_t chr[4] = {0x00, 0x04, 0x08, 0x10};
+    cyc_power_on(0); cyc_run_power_on();
+    load_register(0x8000, 0x1C);                                    /* 4 KiB CHR banks, PRG mode 3 */
+    for (unsigned i = 0; i < 4; i++) {
+        load_register(0xA000, chr[i]); load_register(0xC000, chr[i]);  /* the same whatever A12 does */
+        serial_write(0x6000, (uint8_t)(0x11 + i));
+    }
+    printf("geometry");
+    for (unsigned i = 0; i < 4; i++) {
+        load_register(0xA000, chr[i]); load_register(0xC000, chr[i]);
+        printf(" %02X", cpu_read(0x6000, 0));
+    }
+    printf("\n");
+}
+
+/* argv: mapper submapper prg_units chr_units(0 = CHR RAM) ram_shift (NES 2.0 PRG RAM size byte);
+ * "ines1" as the shift writes an old header with a battery, "ram" as sixth argument runs geometry() only. */
 int main(int argc, char **argv) {
     unsigned mapper = argc > 1 ? (unsigned)atoi(argv[1]) : 1, submapper = argc > 2 ? (unsigned)atoi(argv[2]) : 0;
     unsigned prg_units = argc > 3 ? (unsigned)atoi(argv[3]) : 8, chr_units = argc > 4 ? (unsigned)atoi(argv[4]) : 0;
-    unsigned ram = argc > 5 ? (unsigned)atoi(argv[5]) : 0;
+    bool ines1 = argc > 5 && !strcmp(argv[5], "ines1");
+    unsigned ram = argc > 5 && !ines1 ? (unsigned)atoi(argv[5]) : 0;
     size_t prg = (size_t)prg_units * 16384, chr = (size_t)chr_units * 8192, size = 16 + prg + chr;
     uint8_t *rom = calloc(1, size);
     if (!rom) return 2;
@@ -56,6 +75,7 @@ int main(int argc, char **argv) {
     rom[9] = (uint8_t)(((prg_units >> 8) & 15) | (((chr_units >> 8) & 15) << 4));
     rom[10] = (uint8_t)ram;
     if (!chr_units) rom[11] = 7;   /* 8 KiB of CHR RAM */
+    if (ines1) { rom[6] |= 2; rom[7] = (uint8_t)(mapper & 0xF0); memset(rom + 8, 0, 8); }
     memset(rom + 16, 0xea, prg);
     for (size_t pos = 16; pos < 16 + prg; pos += 4096) {
         rom[pos + 4090] = rom[pos + 4092] = rom[pos + 4094] = 0;
@@ -64,6 +84,7 @@ int main(int argc, char **argv) {
     if (!cyc_load_ines(rom, size)) return 3;
     free(rom);
     cyc_run_native = false;
+    if (argc > 6) { geometry(); return 0; }
     printf("mapper %u submapper %u prg_slots %u chr_pages %u wram_len %u\n", mapper, submapper,
            (unsigned)hw_cart.prg_slots, (unsigned)hw_cart.chr_pages, (unsigned)hw_cart.wram_len);
     for (unsigned run = 0; run < 4; run++) {

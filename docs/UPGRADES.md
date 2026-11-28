@@ -477,6 +477,31 @@ so each Super Nintendo export is converted again once. No host or build stamp, a
 sound operations are part of the simulation identity, so a multiplayer session needs both players' games converted by the same
 release. Cartridge saves are unchanged. Qualified paths of the base keep (the pinned revision is their key).
 
+## Nintendo NES: cartridge work RAM on six more boards, MMC1 save RAM, checks side by side (next release)
+
+**Guarded cartridge RAM.** Code run from the work RAM at `$6000-$7FFF` of MMC4 (10), Namco 163 and 175 (19, 210),
+Sunsoft-4 (68), VRC3 (73) and VRC7 (85) stayed on the counted interpreter: these boards were missing from the list of plain
+RAM windows (`rr_nes_ram_peek`, `native/nes_ram.inc`). They are in it now, with their enable registers respected
+(`tools/nes_windows_selftest.py`, 14 authored cases, NTSC and PAL; it fails without the change). No game was seen running
+code there.
+
+**MMC1 work RAM bank.** A cartridge with CHR ROM drives that ROM's address lines from the CHR registers. The pinned engine
+also took bit 4 of them as the work RAM bank on any MMC1 whose header allows 16 KiB or more, and an old iNES 1.0 header
+allows 32 KiB: with more than 64 KiB of CHR ROM the game's work RAM then split in two as the graphics banks changed. Seen on
+Zelda II (USA): in a scripted run the engine wrote the same pages to two banks, where the cartridge has one 8 KiB chip. Only
+CHR ROM up to 64 KiB (SZROM) takes bit 4 now (`nes_machine._mmc1_ram_bank`, our patch; `tools/nes_mmc1_selftest.py` has
+seven authored cartridges for the geometry, and one fails without the patch). **Cartridge saves:** the `.sav` keeps its size
+and its first 8 KiB, which is what these games now read; a save the old engine wrote into the second bank would not be seen
+any more (none was observed: in the run, the pages from `$7000` up stayed in the first bank).
+
+**Checks side by side.** A conversion's reference runs and the replays of the delivered file run together, within the
+conversion's share of the PC (`core_budget`). The runs that learn stay one after the other. At the extended and thorough
+levels the reference now runs once, on the final build, instead of in every pass. What is compared is unchanged.
+
+**What moves:** the Nintendo NES game stamp (`nes.py`, `nes_machine.py`, `native/nes_ram.inc`), so each NES export is
+converted again once, and **the NES quick-state key** (it hashes `nes_ram.inc` and the staged `hw_mapper.c`); an older quick
+state is refused cleanly. No host or build stamp, no other machine.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

@@ -31,7 +31,7 @@ numbers) is in [NES_LOG.md](NES_LOG.md). The processor is described in
 | Firmware | None: the machine is a cartridge only |
 | Library | The converter keeps its ROM entry library under `datas/library/nes` |
 | Regions | NTSC and PAL, chosen per ROM; Dendy is not supported |
-| Peripherals | Two standard controllers; one Zapper on port 2 |
+| Peripherals | Two standard controllers, four through the Four Score on the games written for it; one Zapper on port 2 |
 | Fallback recording | Optional: hints are collected in memory and written only when the game closes; F12 toggles recording ([runtime feedback](RUNTIME_FEEDBACK.md)) |
 
 The converter release contains no NES ROM or generated commercial game
@@ -51,13 +51,14 @@ behaviour or zero latency is made.
 | Video | PPU, 256 × 240 picture, NTSC (2C02) and PAL (2C07) timing | Native clocked C runtime from the staged engine; every pixel, latch transition and mapper event is clocked; an optimized path is checked against the original one |
 | Sound | APU, 48 kHz mono PCM in the host; mapper audio including VRC6 and VRC7 | Native runtime; generated and interpreted execution must produce byte-identical PCM in conversion checks |
 | Cartridge | PRG ROM with bank switching, CHR ROM/RAM, work RAM, battery RAM, mapper IRQs | Mapper state is part of the machine; lower ROM aliases and protected cartridge RAM are handled by live bus reads; battery RAM is saved beside the game |
-| Peripherals | Two controllers; Zapper (light gun) | Host kit for the pads; the Zapper is an optical approximation fed by the pixels the PPU emits |
+| Peripherals | Two controllers; Four Score (four controllers); Zapper (light gun) | Host kit for the pads; the Zapper is an optical approximation fed by the pixels the PPU emits |
 | Host | Window, audio, menus, quick states | The NES adapter of the shared [host kit](HOST_KIT.md) |
 
 Mappers named in this page with recorded evidence: 0 (NROM), 1 (MMC1/MMC1A),
 2 (UxROM), 3 (CNROM), 4 (MMC3), 5 (MMC5), 7 (AxROM), 9 (MMC2), 11 (Color
 Dreams), 16, 21/22/23/25 (VRC2/VRC4), 26 (VRC6), 40, 66 (GxROM), 69 (FME-7),
-71 (Camerica), 78, 80/207 (Taito X1-005), 82/552 (Taito X1-017), 153 and 155.
+10 (MMC4), 19 (Namco 163), 64 (Tengen RAMBO-1), 71 (Camerica), 78, 80/207 (Taito X1-005), 82/552 (Taito X1-017),
+118 (TxSROM), 153 and 155.
 The pinned engine models more boards than have been qualified here; only the
 cases listed in [Qualification](#7-qualification) and in [NES_LOG.md](NES_LOG.md) carry evidence.
 
@@ -103,6 +104,8 @@ that all positions are code or that every game executes without fallback.
   Kirby); the cartridge RAM routines gain entries (Batman 485 to 519 compiled guards, Zelda 186 to 230).
   `tools/nes_ram_sweep_selftest.py` checks it on authored routines in both windows.
 - **Eligible windows.** Internal RAM and modelled plain cartridge RAM, including
+  the enabled work RAM of MMC4 (10), Namco 163 and 175 (19, 210), Sunsoft-4 (68), VRC3 (73) and VRC7 (85), added after
+  1.10.0 (before, code run there stayed on the counted interpreter; no game was seen doing it),
   MMC5 mapped RAM, the enabled FME-7 work-RAM window, mapper 153's ordinary RAM
   mode, and accessible VRC2/VRC4 (21, 22, 23, 25), Taito X1-005 (80, 207) and
   X1-017 (82, 552) boards. Excluded: FME-7 ROM/open-bus selections and disabled
@@ -197,8 +200,14 @@ path over 44,800 checkpoints: eight mapper configurations, PAL/NTSC and all four
 CPU/PPU alignments. Hidden PPU fields, framebuffer, bus/memory state and PCM
 are checked, alongside the separate clock/APU/Zapper/quick-state fixtures.
 This internal comparison is not an independent physical-hardware proof. (The
-recorded figure is kept as written; the tool now runs three configurations, see
-[Self-tests](#self-tests).)
+recorded figure is kept as written; the tool now runs four configurations and
+more modes, see [Self-tests](#self-tests).)
+
+**1.9.0 optimisations.** Four paths of the native runtime were shortened, each compared with the path it replaces on
+authored activity before it was kept: the APU's quiet cycles run together (`native/nes_apu_batch.inc`), the background
+tile and the empty or visible sprite slots of the deferred PPU run in registers, the sprite evaluation of a tile does too
+(`native/nes_ppu_lazy.inc`), and the usual CPU cycle takes a short path (`nes_machine.py`). The notes and their limits
+are in [UPGRADES.md](UPGRADES.md); no speed figure is claimed here.
 
 ### Discovery levels and incremental builds
 
@@ -242,7 +251,9 @@ mapper identity, RAM guards and interpreter hooks). Each transformation fails th
 conversion if the engine source no longer matches, so a bump of the pin is a
 deliberate act. The pins, the review record and the fixes carried as our own
 patches are tracked in [UPSTREAMS.md](UPSTREAMS.md); no CPU fix to the NES
-engine is carried at present. Cartridge observations from other players join the
+engine is carried at present, and one cartridge fix is (after 1.10.0): an MMC1
+with more than 64 KiB of CHR ROM no longer splits its work RAM as the graphics
+banks change. Cartridge observations from other players join the
 [shared compilation library](COMPILATION_LIBRARY.md).
 
 ## 4. In the project
@@ -250,12 +261,12 @@ engine is carried at present. Cartridge observations from other players join the
 | Kind | Paths |
 |---|---|
 | Profile | `retrorecomp/systems/nes.py` |
-| Converter | `retrorecomp/nes.py` (conversion, ROM reading, probes, report), `nes_codegen.py` (private compiler), `nes_machine.py` (staged machine adapter and state ABI), `nes_runtime.py` (private host adapter), `nes_build.py` (exact-input generation and stable build paths), `nes_ram.py` (RAM entry/opcode guards), `nes_optimization.py` (Linux profile-guided build), `nes_catalog.py` (Zapper catalogue) |
+| Converter | `retrorecomp/nes.py` (conversion, ROM reading, probes, report), `nes_codegen.py` (private compiler), `nes_machine.py` (staged machine adapter and state ABI), `nes_runtime.py` (private host adapter), `nes_build.py` (exact-input generation and stable build paths), `nes_ram.py` (RAM entry/opcode guards), `nes_checks.py` (route liveness and fresh-process state check), `nes_state_layout.py` (quick-state serialisers), `nes_optimization.py` (Linux profile-guided build), `nes_catalog.py` (Zapper and Four Score catalogue) |
 | Native | `native/nes_state.c`, `nes_machine_state.inc`, `nes_mapper_state.inc` (quick states), `nes_ppu_fast.inc`, `nes_ppu_lazy.inc`, `nes_sprite_shift.h`, `nes_sprite_extra.inc` (PPU), `nes_apu_batch.inc` (APU), `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ram.inc` (dispatch and guards), `native/retro_nes.h` |
-| Checks compiled into tests | `native/nes_*_checks.c` (audio, dense, guarded, machine, PPU, lower-ROM windows) |
+| Checks compiled into tests | `native/nes_*_checks.c` (audio, dense, guarded, machine, MMC1, PPU, RAM sweep, lower-ROM windows) |
 | Host-kit adapter | `native/hostkit/adapters/rrhk_nes.c` |
-| Tools | `tools/nes_native_selftest.py`, `nes_guarded_selftest.py`, `nes_windows_selftest.py`, `nes_machine_selftest.py`, `nes_ppu_selftest.py`, `nes_audio_selftest.py`, `nes_state_selftest.py`, `nes_state_cross.py` |
-| Tests | `tests/test_nes.py`, `test_nes_build.py`, `test_nes_ram.py` |
+| Tools | `tools/nes_native_selftest.py`, `nes_guarded_selftest.py`, `nes_windows_selftest.py`, `nes_machine_selftest.py`, `nes_ppu_selftest.py`, `nes_audio_selftest.py`, `nes_static_mapper_selftest.py`, `nes_ram_sweep_selftest.py`, `nes_mmc1_selftest.py`, `nes_saves_check.py`, `nes_state_selftest.py`, `nes_state_prg_check.py`, `nes_state_cross.py` |
+| Tests | `tests/test_nes.py`, `test_nes_build.py`, `test_nes_checks.py`, `test_nes_ram.py`, `test_nes_state_layout.py` |
 
 Roles and owners of the native files are declared in
 `retrorecomp/stamp_inputs.py`; editing a NES game file moves the NES game stamp
@@ -300,7 +311,14 @@ The default reticle is a small red cross. The Zapper page of F2, after the four
 control pages, selects cross/dot, size and red/white/green. Intentional game flashes are kept.
 The sensor uses pixels as the PPU emits them, with bounded light persistence,
 following the [Zapper interface](https://www.nesdev.org/wiki/Zapper).
-This is an approximate optical response; dual guns and other special
+This is an approximate optical response; dual guns are not implemented.
+
+### Four Score
+
+A game written for the Four Score (the NES Four Score / Satellite adapter) gets players 3 and 4, alone and in a
+multiplayer session. The converter recognises it by its NES 2.0 header (default expansion device 2) or by the exact title
+of a game known to use it (`retrorecomp/nes_catalog.py`); a Zapper game never is one. The report says `input_players` 4.
+Not covered: the Famicom's own four-player adapter, and the catalogue's titles were not all run on a dump. Other special
 controllers are not implemented.
 
 ### Picture edges
@@ -371,8 +389,9 @@ gameplay remain necessary before treating the whole NES catalogue as validated.
 
 Conversion runs boot and two sustained input scenarios, counts native and
 interpreted cycles separately, then compares generated execution with the
-**same engine's internal interpreter** for 120 boot frames and up to 600
-frames of each input path. Reset cycles outside instruction dispatch are
+**same engine's internal interpreter**. At the standard level it compares 120 boot frames and up to 600 frames of each
+input path; it compares each path's whole frame budget instead when the game has compiled RAM guards or is an MMC1 or
+mapper-153 cartridge over 256 KiB of PRG ROM, and at the extended and thorough levels on every cartridge. Reset cycles outside instruction dispatch are
 reported separately. Each invocation runs a private copy of the standalone
 EXE, so it starts with fresh cartridge memory. Its temporary battery save is
 discarded after the test; existing player saves are never loaded or changed.
@@ -387,6 +406,11 @@ and hashes; successful temporary WAV captures are deleted. This strengthens
 translation validation without hiding fallback or claiming an independent
 hardware oracle. See [NES audio delivery and checks](AUDIO.md#nes-output-continuity)
 for the separate host-buffer correction addressing small sound discontinuities.
+
+The runs that learn are made one after the other, because each one adds to the same journal of entries. The reference
+runs and the replays of the delivered file learn nothing: they run side by side, as many as the conversion's share of the
+PC allows (`retrorecomp/core_budget.py`). At the extended and thorough levels the reference is run once the passes are
+over, against the final build (before, it ran in every pass); a difference still stops the export.
 
 The wider tests exposed a validation isolation bug: a native run could save
 battery RAM that the next reference run would then load. CPU registers and
@@ -405,8 +429,8 @@ same engine's internal CPU and bus; they do not certify physical hardware.
 |---|---|
 | `python tools/nes_native_selftest.py` | All 256 opcodes of authored fixtures across CPU slots, mapper modes (default 0, 1, 2, 3, 4, 5, 7, 9, 11, 26, 66, 69, 71, 78: fourteen families), PAL and NTSC, flag/alignment variants, page crossings, boundary operands, wrapping PC, NMI and IRQ |
 | `python tools/nes_guarded_selftest.py` | Authored RAM guards and PPU-driven mapper fetch comparisons (mappers 0, 5, 69, 1, 153, 155): all 256 opcodes, changed operands, RAM mirrors, RAM/ROM and RAM/register boundaries, NMI/IRQ, OAM and DMC DMA, pending reset, changed-opcode rejection |
-| `python tools/nes_windows_selftest.py` | Lower-ROM selection, protected cartridge RAM (mappers 40, 69, 21, 22, 23, 25, 80, 207, 82, 552), bank boundaries, DMC/OAM DMA, pending IRQ/NMI/reset; altered ROM fetches must keep visible fallback and must not pollute upper-address ROM seeds |
-| `python tools/nes_ppu_selftest.py` | Optimized PPU and APU clocks against the original staged path on authored activity: four configurations (NTSC and PAL, each with and without the Zapper; the PAL one without it runs the deferred clock), the CPU's interrupt state, and four vblanks from each alignment (where the NMI is sampled), mappers 0, 1, 2, 4, 5, 69, 85 and 153, 2,800 checkpoints each, plus the extra-sprite check; hidden PPU fields, framebuffer, bus/memory state and PCM |
+| `python tools/nes_windows_selftest.py` | Lower-ROM selection, protected cartridge RAM (mappers 40, 69, 10, 19, 21, 22, 23, 25, 68, 73, 80, 207, 82, 85, 210, 552), bank boundaries, DMC/OAM DMA, pending IRQ/NMI/reset; altered ROM fetches must keep visible fallback and must not pollute upper-address ROM seeds |
+| `python tools/nes_ppu_selftest.py` | Optimized PPU and APU clocks against the original staged path on authored activity: four configurations (NTSC and PAL, each with and without the Zapper; the PAL one without it runs the deferred clock), then modes for the APU alone over long runs (`apu`), sprites on every line (`sprites`) and which boards run the deferred clock (`engaged`); the CPU's interrupt state, and four vblanks from each alignment (where the NMI is sampled), mappers 0, 1, 2, 4, 5, 69, 85 and 153, 2,800 checkpoints each, plus the extra-sprite check; hidden PPU fields, framebuffer, bus/memory state and PCM |
 | `python tools/nes_static_mapper_selftest.py` | The machine with the cartridge's mapper number as a compile-time constant against the run-time number, 2,800 checkpoints for each of eight mappers, NTSC without the Zapper and PAL with it; also checks that a constant-mapper build refuses another mapper |
 | `python tools/nes_ram_sweep_selftest.py` | The end-of-run completion of RAM routines on authored code in internal RAM and in cartridge RAM: executed entries, the fall-through past a taken branch, a never-taken branch, `JSR`/`JMP` targets, and what must not be added (data after a jump or a return, an illegal opcode, an address outside the windows); a second sweep changes nothing |
 | `python tools/nes_mmc1_selftest.py` | The MMC1 with the PPU A12 table rebuild skipped against the original, step by step on 13 authored boards (bank tables, mirroring, work RAM bank and enables after each of 15,165 register writes and A12 changes) |
@@ -540,7 +564,7 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 | Game | Why |
 |---|---|
 | Castlevania III: Dracula's Curse | Mapper 5 (MMC5) with mapped RAM |
-| The Legend of Zelda | MMC1; the largest recorded fallback (2.91 %) is in the cartridge range below `$8000` |
+| The Legend of Zelda | MMC1; routines in cartridge RAM below `$8000` (2.91 % interpreted before the guarded-RAM work of 12 October, zero after it) |
 | Mr. Gimmick | Mapper 69 (FME-7) on a PAL cartridge |
 | Esper Dream 2 | Mapper 26 (VRC6) with extra mapper audio (translated dump) |
 | Gumshoe | Mapper 66 and Zapper input (mouse aim) |
@@ -548,14 +572,14 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 ## 8. Known limits
 
 - Dendy timing is not supported; select NTSC or PAL.
-- Only one Zapper is implemented, as an approximate optical response; dual guns and other special
-  controllers are not.
+- Only one Zapper is implemented, as an approximate optical response; dual guns, the Famicom's four-player adapter and
+  other special controllers are not (the Four Score is).
 - Fine 2C07 register races, complete OAM-refresh circuitry, analogue PAL colour reproduction and
   the palette are not independently validated; the palette is an approximation.
 - The strict CPU-work counter against the exploratory FCEUmm test is not qualified (different
   startup and frame phases); the tolerance is not widened.
 - Open bus, unobserved RAM opcodes and unsupported memory windows retain counted interpreter
-  fallback; the Zelda case (2.91 %, below `$8000`) predates the guarded-RAM work.
+  fallback.
 - Mapper 40 has no retail qualification; the X1-017 IRQ circuitry is not modelled.
 - A quick state holds one slot per game and is tied to the ABI key of the build that wrote it:
   a game rebuilt with changed machine code or layout refuses the old slot (cleanly, nothing is
