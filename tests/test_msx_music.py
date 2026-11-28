@@ -17,7 +17,7 @@ class VendoredTests(unittest.TestCase):
         self.assertEqual(revision['repository'], 'https://github.com/digital-sound-antiques/emu2413')
         for name, digest in revision['sha256'].items():
             self.assertEqual(hashlib.sha256((VENDOR / name).read_bytes()).hexdigest(), digest, name)
-        self.assertIn('emu2413 v1.5.9', (VENDOR / 'emu2413.c').read_text(encoding='utf-8')[:200])
+        self.assertIn('emu2413 v1.6.4', (VENDOR / 'emu2413.c').read_text(encoding='utf-8')[:200])
 
     def test_a_silent_still_chip_takes_the_quiet_step(self):
         # 1.9.0 frame cost: the quiet step runs only what still moves in a silent, still chip; a write, a reset or a loaded state
@@ -77,6 +77,40 @@ class BiosSourceTests(unittest.TestCase):
     def test_c_bios_music_rom_is_pinned(self):
         from retrorecomp import msx_cbios
         self.assertEqual(msx_cbios.MEMBERS['cbios_music.rom'][0], 0x4000)
+
+
+class CartridgeTests(unittest.TestCase):
+    def test_a_cartridge_that_names_the_ym2413_looks_for_msx_music(self):
+        from retrorecomp import msx_rom
+        self.assertTrue(msx_rom.names_fm(b'AB' + b'\x00' * 32 + b'APRLOPLL'))
+        self.assertTrue(msx_rom.names_fm(b'PAC2OPLL'))
+        self.assertFalse(msx_rom.names_fm(b'AB' + b'\x00' * 32 + b'APRL'))
+        for sha, why in msx_rom.FM_KEPT_ON_PSG.items():
+            self.assertRegex(sha, '^[0-9a-f]{64}$')
+            self.assertIn('FM-BIOS', why)
+
+    def test_the_msx_and_msx2_boards_take_the_music_rom(self):
+        from retrorecomp.msx_conversion import _bios_files
+        image = b'\x00' * 0xC000 + b'\xFF' * 0x8000 + b'AB' + b'\x00' * 0x3FFE       # MSX1 with MSX-MUSIC: 0x18000
+        self.assertEqual(len(image), 0x18000)
+        with tempfile.TemporaryDirectory() as folder:
+            args = _bios_files(Path(folder), image, False, 0)
+            self.assertIn('--fmbios', args)
+            self.assertNotIn('--msx2plus', args)
+            self.assertNotIn('--fmbios', _bios_files(Path(folder), image[:0xC000], False, 0))
+
+    def test_the_three_machines_share_the_music_rom_setting_and_report_the_chip(self):
+        from retrorecomp.msx_conversion import hardware_devices
+        from retrorecomp.msx_rom import Guess
+        from retrorecomp.systems import get_profile
+        for machine in ('msx', 'msx2', 'msx2plus'):
+            self.assertIn('msx2plus_fmbios', [key.name for key in get_profile(machine).option_keys], machine)
+        guess = Guess('plain')
+        self.assertNotIn('ym2413', [unit['id'] for unit in hardware_devices(guess, False)])
+        units = {unit['id']: unit for unit in hardware_devices(guess, False, music=True)}
+        self.assertIn('slot 2', units['ym2413']['details']['what'])
+        self.assertIn('slot 3-1', {u['id']: u for u in hardware_devices(guess, True, music=True)}['ym2413']['details']['what'])
+        self.assertIn('ym2413', [unit['id'] for unit in hardware_devices(guess, True, True)])
 
 
 class BuildTests(unittest.TestCase):

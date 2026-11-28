@@ -265,7 +265,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 native, reference = compared[name]
                 return (not cpc_build.differences(result, reference) and all(result.get(key) == native.get(key) for key in NATIVE_COUNTS)
                         and same_trace(folder / f'{name}-packed.csv', folder / f'{name}-reference.csv'))
-            replay_packed(delivered, routes, replay, same=same, workers=2, mismatch=lambda route: ConversionError(
+            replay_packed(delivered, routes, replay, same=same, workers=z80_chain_build.run_workers(len(routes)),
+                          mismatch=lambda route: ConversionError(
                 f'Amstrad CPC: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
                 'published.'))
             timings['packed_replay'] = round(time.perf_counter() - phase, 3)

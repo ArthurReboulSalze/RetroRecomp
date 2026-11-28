@@ -412,6 +412,25 @@ static void cartridge_checks(void)
     msx_write(&m, 0x6800, 7);
     check("ASCII 16: 6800h is no register", marker(0x4000), 0xC4);
     check("ASCII 16: page 0 empty", marker(0x0000), 0xFF);
+
+    cartridge(MSX_MAPPER_RTYPE, 0x60000, 0, 0);              /* 384 KB: 24 banks of 16 KB, 48 blocks */
+    check("R-Type reset: 4000h is bank 0Fh = block 30", marker(0x4000), 0xDE);
+    check("R-Type reset: 6000h is block 31", marker(0x6000), 0xDF);
+    check("R-Type reset: 8000h is bank 0", marker(0x8000), 0xC0);
+    msx_write(&m, 0x7000, 0x05);
+    check("R-Type: 7000h selects page 2, bank 5 = block 10 (8000h)", marker(0x8000), 0xCA);
+    check("R-Type: and block 11 (A000h)", marker(0xA000), 0xCB);
+    msx_write(&m, 0x7FFF, 0x13);
+    check("R-Type: 7FFFh, bit 4 set: bank 13h = block 38", marker(0x8000), 0xE6);
+    msx_write(&m, 0x7ABC, 0x1F);
+    check("R-Type: bit 4 set keeps bits 0-2: 1Fh is bank 17h = block 46", marker(0x8000), 0xEE);
+    msx_write(&m, 0x7000, 0x2F);
+    check("R-Type: bit 4 clear keeps bits 0-3: 2Fh is bank 0Fh = block 30", marker(0x8000), 0xDE);
+    msx_write(&m, 0x6000, 0x03); msx_write(&m, 0x5000, 0x03);
+    check("R-Type: 6000h and 5000h are no register", marker(0x8000), 0xDE);
+    check("R-Type: page 1 stays bank 0Fh", marker(0x4000), 0xDE);
+    check("R-Type: page 0 empty", marker(0x0000), 0xFF);
+    check("R-Type: page 3 empty", marker(0xC000), 0xFF);
 }
 
 static void scc_checks(void)

@@ -1,4 +1,4 @@
-/* MSX cartridges: plain ROM placement, the Konami, Konami SCC, ASCII 8 KB and ASCII 16 KB mappers, and the Konami SCC
+/* MSX cartridges: plain ROM placement, the Konami, Konami SCC, ASCII 8 KB, ASCII 16 KB and R-Type mappers, and the Konami SCC
  * sound chip. MIT, Retro-Recomp. Written from the documented behaviour of these mappers and of the SCC (MSX Resource
  * Center wiki, the published measurements of the SCC by Jon De Schrijder and NYYRIKKI); details they leave open were
  * checked against openMSX 22.0 run as a separate program (private comparisons; none of its code or tables is here).
@@ -15,7 +15,10 @@
  * bank number selects the SRAM instead of a ROM bank; which bit depends on the cartridge's wiring (bit 5 on Xanadu, bit 7
  * on Royal Blood, bit 4 on Hydlide 2), so the conversion finds it from the values the game writes (`bank_high`). SRAM is
  * written only in 8000h-BFFFh. Sizes taken: 8 KB on ASCII 8, 2 KB repeated over the page on ASCII 16; the 2 KB and 32 KB
- * ASCII 8 and the 8 KB ASCII 16 variants are not told apart. */
+ * ASCII 8 and the 8 KB ASCII 16 variants are not told apart.
+ * R-Type (Irem's own board, the same wiki): 16 KB banks; 4000h-7FFFh fixed to bank 0Fh, where its header sits (3C000h of the
+ * image); a write anywhere in 7000h-7FFFh selects the bank of 8000h-BFFFh, its value read as bank 00h-0Fh when bit 4 is clear and
+ * 10h-17h (bits 0-2) when it is set; pages 0 and 3 empty, no SRAM. */
 #include "msx_machine.h"
 
 #include <string.h>
@@ -70,6 +73,9 @@ static void ascii16_switch(MsxDevice *d, int page, int block)
     d->block[page * 2 + 1] = b < 0 ? -1 : (int16_t)(b * 2 + 1);
 }
 
+/* R-Type's bank value: bit 4 picks the upper half of its 384 KB, whose eight banks the low three bits number. */
+static int rtype_bank(uint8_t value) { return (value & 0x10) ? (value & 0x17) : (value & 0x0F); }
+
 void msx_cart_reset(MsxDevice *d)
 {
     for (int i = 0; i < 8; ++i)
@@ -104,6 +110,10 @@ void msx_cart_reset(MsxDevice *d)
         ascii16_switch(d, 1, 0);
         ascii16_switch(d, 2, 0);
         d->bank_high = 0;
+        break;
+    case MSX_MAPPER_RTYPE:
+        ascii16_switch(d, 1, 0x0F);
+        ascii16_switch(d, 2, 0);
         break;
     case MSX_MAPPER_DISK:                         /* the disk ROM in page 1; page 2 has only the registers' mirror */
         d->block[2] = 0;
@@ -186,6 +196,12 @@ int msx_cart_write(MsxDevice *d, uint16_t address, uint8_t value)
         }
         if (address >= 0x8000 && address < 0xC000 && d->block[address >> 13] == MSX_BLOCK_SRAM)
             d->sram[address & (d->sram_size - 1u)] = value;
+        return 0;
+    case MSX_MAPPER_RTYPE:
+        if (address >= 0x7000 && address < 0x8000) {
+            ascii16_switch(d, 2, rtype_bank(value));
+            return 1;
+        }
         return 0;
     default:
         return 0;

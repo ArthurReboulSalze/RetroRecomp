@@ -417,7 +417,7 @@ static int setup_machine(void)
 #if RR_MSX_MUSIC
         MsxFm *fm = msx_music_create();          /* MSX-MUSIC: its BIOS ends the BIOS source (14000h) */
         if (!fm) { fprintf(stderr, "[msx] MSX-MUSIC could not start\n"); return 3; }
-        msx_set_music(&machine, slot0 + 0x14000, 10, fm);
+        msx_set_music(&machine, 3, 1, slot0 + 0x14000, 10, fm);
 #endif
 #if RR_MSX_KANJI
         size_t kanji_size = 0;                   /* the player's own kanji font (resource 107), never shipped */
@@ -429,10 +429,16 @@ static int setup_machine(void)
         msx_set_kanji(&machine, kanji, (uint32_t)kanji_size);
 #endif
     } else {
-        MsxDevice bios = { MSX_DEV_ROM, slot0, (uint32_t)bios_size, 0, NULL };
+        /* With MSX-MUSIC the BIOS source runs on to the FM ROM at 14000h: the main ROM's slot holds its first 48 KB only. */
+        MsxDevice bios = { MSX_DEV_ROM, slot0, (uint32_t)(bios_size > 0xC000 ? 0xC000 : bios_size), 0, NULL };
         bios.source = 1;
         msx_set_device(&machine, 0, 0, bios);
         msx_set_device(&machine, 3, 0, (MsxDevice){ MSX_DEV_RAM, NULL, 0, 0, ram });
+#if RR_MSX_MUSIC
+        MsxFm *fm = msx_music_create();
+        if (!fm || bios_size != 0x18000) { fprintf(stderr, "[msx] MSX-MUSIC could not start\n"); return 3; }
+        msx_set_music(&machine, 2, 0, slot0 + 0x14000, 10, fm);   /* the second cartridge slot, where an FM-PAC sits */
+#endif
     }
     memset(cart, 0xFF, sizeof cart);
     memcpy(cart, cartridge, cart_size);

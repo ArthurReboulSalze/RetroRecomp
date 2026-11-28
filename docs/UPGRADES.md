@@ -502,6 +502,43 @@ levels the reference now runs once, on the final build, instead of in every pass
 converted again once, and **the NES quick-state key** (it hashes `nes_ram.inc` and the staged `hw_mapper.c`); an older quick
 state is refused cleanly. No host or build stamp, no other machine.
 
+## MSX family and the Z80 chain: R-Type's mapper, emu2413 1.6.4, run pools on the CPU budget (next release after 1.10.0)
+
+- **R-Type (MSX).** Irem's own board is a sixth mapper (`rtype`): 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, a write in 7000h-7FFFh
+  selects the bank of 8000h-BFFFh (bit 4 set: bits 0-2 of the upper half; clear: bits 0-3). An image is taken as that board only when it
+  is larger than 256 KiB with an "AB" header at 3C000h and an INIT in 4000h-7FFFh (`msx_rom.rtype_header`), and the mapper probe tries
+  `rtype` only then, so no other cartridge's choice can move. Written from the documented behaviour (MSX Resource Center wiki); ten
+  fixtures in `msx_hardware_checks.c`. Audit of a player's library (every image over 256 KiB in ten console folders and the firmware
+  folder): the layout matches R-Type and two Nowind DOS ROMs, which also have a header at 0 or 4000h, so their verdict does not change.
+- **MSX-MUSIC (FM) on the MSX and MSX2**: a cartridge that names the YM2413's signature ("OPLL") gets the internal MSX-MUSIC, with
+  C-BIOS's music ROM or the player's own 16 KiB MSX-MUSIC ROM (one setting for the three machines, found by the firmware search);
+  Penguin-kun Wars 2 stays on the PSG without the player's own ROM ([MSX.md](MSX.md#2-how-the-conversion-works)). Every other cartridge
+  converts as before: the same BIOS source and programs without the chip. A game with FM embeds emu2413's notice.
+- **emu2413 1.6.4** (commit `a1d5120`, was v1.5.9; the upstream branch is `develop`), vendored unmodified for the MSX2+'s MSX-MUSIC;
+  `msx_opll_state.inc` is generated again (two new rate-converter fields). Its `OPLL_save_state` is a raw copy of the structure with its
+  pointers, so the field-by-field copy stays. The quiet step passes `msx_music_checks` against the new `OPLL_calc`. The NES keeps its own
+  v1.5.9 copy.
+- **Run pools on the CPU budget** (MSX, MSX2, MSX2+, SG-1000, ColecoVision, CPC; the ZX Spectrum sizes its own, see its section): the fixed 2 to 4 runs side by side are now
+  `z80_chain_build.run_workers`, the share of `core_budget` bounded by memory (128 MB counted per run, an estimate). The count changes how
+  long a phase takes, not what it finds. No time was measured.
+
+**FM checked** (28 November 2026): Aleste and Tetris convert with MSX-MUSIC (0 interpreted once learned, native, reference and packed
+equal). Counted on the reference: 27,820 and 3,147 writes reach the chip in their attract, with key-ons, and the sound differs from the
+same run without the FM ROM (the positive control). Penguin-kun Wars 2 converts with a real MSX-MUSIC ROM, but **its picture and sound
+are broken in that conversion for an older reason**: the mapper probe chooses `konami` where the static guess (`ascii16`) runs the game;
+FM is not the cause (the same without it). The eight cartridges are listed in [MSX.md](MSX.md#2-how-the-conversion-works).
+
+**Checked** (standard level, empty library, 28 November 2026): R-Type converts (the probe picks `rtype`; attract and play 0 interpreted,
+equal to the reference and in the packed file, quick states pass; its play route shows level 1 being played). Family Stadium Professional
+Baseball (MSX2+, MSX-MUSIC) converts, and the reference built with emu2413 1.5.9 gives the same sound and picture hashes as with 1.6.4
+over 3,600 frames of attract and play; without the FM ROM the sound hash differs on both (a positive control). Flicky (SG-1000) converts.
+No time was measured; gameplay and hardware fidelity are not claimed.
+
+**What moves** (against main `4eaa8d39`): the **game** stamp of the seven chain machines, so their exports are converted again once; the
+**host** stamp of the MSX and the MSX2 (their notice list gains emu2413's, for a game with MSX-MUSIC). No build stamp. **Quick states:** the MSX family's layout is `msx-state-7` (the MSX2+'s chip image changed; the layout is shared), so
+an MSX, MSX2 or MSX2+ quick state of 1.10.0 is refused cleanly, with a message. The SG-1000's, ColecoVision's, ZX Spectrum's and CPC's
+state keys follow their own rules, unchanged by this. Cartridge saves and copies of written disks are kept.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

@@ -205,7 +205,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             played = replay_routes([('baseline', None), *((f'start-{coleco_routes.variant_name(v)}', v) for v in variants)],
                                    lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
                                                               coleco_routes.script(coleco_routes.events(play_frames, seed, row[1]))),
-                                   workers=4)
+                                   workers=z80_chain_build.run_workers(len(variants) + 1))
 
             def pictures(rows: Path) -> dict:
                 return {row.frame: row.picture for row in coleco_build.frame_rows(rows)}
@@ -230,7 +230,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                  f'{len(routes)} route(s) ({", ".join(name for name, _, _ in routes)}).')
             phase = time.perf_counter()
             check, pass_counts = coleco_build.learn(work, cartridge, bios, [[*machine_args, *options(*route)] for route in routes], emit,
-                                                    passes=passes, workers=2)
+                                                    passes=passes, workers=z80_chain_build.run_workers(len(routes)))
             timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
             phase = time.perf_counter()
             emit('ColecoVision: comparing the native runs with the reference interpreter, field by field and frame by frame.')
@@ -244,7 +244,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 if rows_native.read_bytes() != rows_reference.read_bytes():
                     differing['frame_rows'] = ('native', 'reference')
                 return native, reference, rows_reference, differing
-            compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+            compared = dict(zip((route[0] for route in routes),
+                                replay_routes(routes, compare, workers=z80_chain_build.run_workers(len(routes)))))
             timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
             for name, (_native, _reference, _rows, differing) in compared.items():
                 if differing:
@@ -285,7 +286,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 return (not coleco_build.differences(result, reference)
                         and all(result.get(key) == native.get(key) for key in NATIVE_COUNTS)
                         and same_trace(folder / f'{name}-packed.csv', rows_reference))
-            replay_packed(delivered, routes, replay, same=same, workers=3, mismatch=lambda route: ConversionError(
+            replay_packed(delivered, routes, replay, same=same, workers=z80_chain_build.run_workers(len(routes)),
+                          mismatch=lambda route: ConversionError(
                 f'ColecoVision: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was published.'))
             timings['packed_replay'] = round(time.perf_counter() - phase, 3)
             # Quick states on the delivered file: saved near the play route's end, continued by a fresh process.

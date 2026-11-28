@@ -61,7 +61,7 @@ void msx_set_device(MsxMachine *m, int primary, int secondary, MsxDevice device)
     MsxDevice *d = &m->slot[primary & 3][secondary & 3];
     *d = device;
     if (d->kind == MSX_DEV_ROM) {
-        uint32_t unit = d->mapper == MSX_MAPPER_ASCII16 ? 0x4000u : 0x2000u;
+        uint32_t unit = d->mapper == MSX_MAPPER_ASCII16 || d->mapper == MSX_MAPPER_RTYPE ? 0x4000u : 0x2000u;
         d->size = (d->size + unit - 1) & ~(unit - 1);   /* whole banks: the caller's buffer holds the FFh padding */
         msx_cart_reset(d);
     }
@@ -242,7 +242,7 @@ void msx_set_disk_interface(MsxMachine *m, int primary, const uint8_t *rom, MsxF
     msx_set_device(m, primary, 0, disk);
 }
 
-void msx_set_music(MsxMachine *m, const uint8_t *rom, uint8_t bank_base, MsxFm *fm)
+void msx_set_music(MsxMachine *m, int primary, int secondary, const uint8_t *rom, uint8_t bank_base, MsxFm *fm)
 {
     MsxDevice music;
     memset(&music, 0, sizeof music);
@@ -252,7 +252,7 @@ void msx_set_music(MsxMachine *m, const uint8_t *rom, uint8_t bank_base, MsxFm *
     music.base = 0x4000;
     music.source = 1;                             /* translated as part of the BIOS source */
     music.bank_base = bank_base;
-    msx_set_device(m, 3, 1, music);
+    msx_set_device(m, primary, secondary, music);
     m->fm = fm;
     if (fm)
         fm->reset(fm->chip, m->cycles);

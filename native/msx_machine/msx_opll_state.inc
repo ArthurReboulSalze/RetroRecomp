@@ -152,6 +152,8 @@ static uint8_t *rr_ser_OPLL(uint8_t *b, const OPLL *s) {
     memcpy(b, &s->inp_step, sizeof(s->inp_step)); b += sizeof(s->inp_step);
     memcpy(b, &s->out_step, sizeof(s->out_step)); b += sizeof(s->out_step);
     memcpy(b, &s->out_time, sizeof(s->out_time)); b += sizeof(s->out_time);
+    memcpy(b, &s->inp_recip, sizeof(s->inp_recip)); b += sizeof(s->inp_recip);
+    memcpy(b, &s->inp_shift, sizeof(s->inp_shift)); b += sizeof(s->inp_shift);
     memcpy(b, &s->reg, sizeof(s->reg)); b += sizeof(s->reg);
     memcpy(b, &s->test_flag, sizeof(s->test_flag)); b += sizeof(s->test_flag);
     memcpy(b, &s->slot_key_status, sizeof(s->slot_key_status)); b += sizeof(s->slot_key_status);
@@ -181,6 +183,8 @@ static const uint8_t *rr_de_OPLL(const uint8_t *b, OPLL *s) {
     memcpy(&s->inp_step, b, sizeof(s->inp_step)); b += sizeof(s->inp_step);
     memcpy(&s->out_step, b, sizeof(s->out_step)); b += sizeof(s->out_step);
     memcpy(&s->out_time, b, sizeof(s->out_time)); b += sizeof(s->out_time);
+    memcpy(&s->inp_recip, b, sizeof(s->inp_recip)); b += sizeof(s->inp_recip);
+    memcpy(&s->inp_shift, b, sizeof(s->inp_shift)); b += sizeof(s->inp_shift);
     memcpy(&s->reg, b, sizeof(s->reg)); b += sizeof(s->reg);
     memcpy(&s->test_flag, b, sizeof(s->test_flag)); b += sizeof(s->test_flag);
     memcpy(&s->slot_key_status, b, sizeof(s->slot_key_status)); b += sizeof(s->slot_key_status);
@@ -210,6 +214,8 @@ static size_t rr_size_OPLL(void) {
     n += RR_STATE_FIELD(OPLL, inp_step);
     n += RR_STATE_FIELD(OPLL, out_step);
     n += RR_STATE_FIELD(OPLL, out_time);
+    n += RR_STATE_FIELD(OPLL, inp_recip);
+    n += RR_STATE_FIELD(OPLL, inp_shift);
     n += RR_STATE_FIELD(OPLL, reg);
     n += RR_STATE_FIELD(OPLL, test_flag);
     n += RR_STATE_FIELD(OPLL, slot_key_status);
