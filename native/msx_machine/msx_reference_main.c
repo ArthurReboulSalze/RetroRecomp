@@ -13,7 +13,7 @@
  * interpreter's own acceptance, exported by the same generated copy). An instruction that reads the VDP status
  * therefore drops the line before it can be accepted, as on the machine.
  *
- * Usage: msx_reference --main main.rom [--logo logo.rom] [--cart cart.rom [--mapper plain|konami|konami-scc|ascii8|ascii16]
+ * Usage: msx_reference --main main.rom [--logo logo.rom] [--cart cart.rom [--mapper plain|konami|konami-scc|ascii8|ascii16|rtype]
  *                      [--cart-base 4000] [--mirrored]] [--layout basic|expanded]
  *                      [--frames N] [--pal] [--until-halt] [--watch ADDR]... [--vram FILE] [--trace N]
  *                      [--frame FILE] [--audio FILE] [--event FRAME:key:ROW:BIT:DOWN | FRAME:joy:PORT:HEX]...
@@ -166,7 +166,7 @@ int main(int argc, char **argv)
     unsigned watch[32];
     int msx2plus = 0, watches = 0, pal = 0, until_halt = 0, mirrored = 0, trace_mapper = 0, count_writes = 0, sram_probe = 0;
     MsxMapper mapper = MSX_MAPPER_PLAIN;
-    static const char *const mapper_names[MSX_MAPPER_COUNT] = { "plain", "konami", "konami-scc", "ascii8", "ascii16" };
+    static const char *const mapper_names[MSX_MAPPER_COUNT] = { "plain", "konami", "konami-scc", "ascii8", "ascii16", "rtype" };
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;

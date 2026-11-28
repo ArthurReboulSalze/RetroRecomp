@@ -17,7 +17,7 @@ class VendoredTests(unittest.TestCase):
         self.assertEqual(revision['repository'], 'https://github.com/digital-sound-antiques/emu2413')
         for name, digest in revision['sha256'].items():
             self.assertEqual(hashlib.sha256((VENDOR / name).read_bytes()).hexdigest(), digest, name)
-        self.assertIn('emu2413 v1.5.9', (VENDOR / 'emu2413.c').read_text(encoding='utf-8')[:200])
+        self.assertIn('emu2413 v1.6.4', (VENDOR / 'emu2413.c').read_text(encoding='utf-8')[:200])
 
     def test_a_silent_still_chip_takes_the_quiet_step(self):
         # 1.9.0 frame cost: the quiet step runs only what still moves in a silent, still chip; a write, a reset or a loaded state

@@ -84,7 +84,7 @@ int main(int argc, char **argv)
     unsigned long cart_base = 0x4000, sram_bit = 0;
     int msx2plus = 0, pal = 0, mirrored = 0, route_result;
     MsxMapper mapper = MSX_MAPPER_PLAIN;
-    static const char *const mapper_names[MSX_MAPPER_COUNT] = { "plain", "konami", "konami-scc", "ascii8", "ascii16" };
+    static const char *const mapper_names[MSX_MAPPER_COUNT] = { "plain", "konami", "konami-scc", "ascii8", "ascii16", "rtype" };
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--pal")) { pal = 1; continue; }

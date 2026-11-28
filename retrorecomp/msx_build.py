@@ -78,10 +78,10 @@ def _flags() -> int:
 
 
 def padded(image: bytes, mapper: str | None) -> bytes:
-    """The cartridge as the machine sees it: whole banks (16 KiB for ASCII 16, whose banks span two regions, else 8 KiB),
+    """The cartridge as the machine sees it: whole banks (16 KiB for ASCII 16 and R-Type, whose banks span two regions, else 8 KiB),
     padded with FFh by the region map itself; the same image feeds the generator, the checked runs and the game."""
     from .systems.msx import MSX_MACHINE
-    return MSX_MACHINE.regions.image(image, 2 if mapper == 'ascii16' else 1)
+    return MSX_MACHINE.regions.image(image, 2 if mapper in ('ascii16', 'rtype') else 1)
 
 
 def generator(emit: Callable[[str], None] = print) -> tuple[Path, Path]:
@@ -280,6 +280,9 @@ PROBE_WINDOWS = {                              # the 2 KB windows (address >> 11
     'konami-scc': (10, 14, 18, 19, 22),
     'konami': (12, 16, 20),                    # 6000h, 8000h, A000h
 }
+# R-Type's board is probed only for an image laid out as its own (msx_rom.rtype_header, the static guess): no other cartridge's
+# choice can move. Its register is any address of 7000h-7FFFh.
+RTYPE_WINDOWS = (14, 15)
 PROBE_IGNORED = (23, 31)                       # B800h-BFFFh (C-BIOS's slot probes at BFxxh), F800h-FFFFh (FFFFh)
 PROBE_LOST = 5000                              # unmapped reads in the probe beyond which a run is taken as lost
 
@@ -302,7 +305,8 @@ def choose_mapper(details: dict, static: str | None) -> str | None:
     tied = [m for m in credible if share(m) == best]
     if static in tied:
         return static
-    return min(tied, key=lambda m: (len(PROBE_WINDOWS[m]), list(PROBE_WINDOWS).index(m)))
+    windows = {**PROBE_WINDOWS, 'rtype': RTYPE_WINDOWS}
+    return min(tied, key=lambda m: (len(windows[m]), list(windows).index(m)))
 
 
 def probe_mapper(reference: Path, data: bytes, bios_args: list[str], static: str | None) -> tuple[str | None, dict]:
@@ -311,7 +315,8 @@ def probe_mapper(reference: Path, data: bytes, bios_args: list[str], static: str
     SRAM are counted apart (`sram_writes`), not as writes the cartridge would ignore, which made the probe refuse the right mapper of
     Deep Dungeon (ASCII 8, 2 KiB SRAM) and Super Daisenryaku (ASCII 16, 2 KiB SRAM)."""
     details = {}
-    for mapper, windows in PROBE_WINDOWS.items():
+    probed = {**PROBE_WINDOWS, **({'rtype': RTYPE_WINDOWS} if static == 'rtype' else {})}
+    for mapper, windows in probed.items():
         try:
             result = subprocess.run([str(reference), *bios_args, '--mapper', mapper, '--frames', str(PROBE_FRAMES),
                                      '--count-cart-writes', *(['--sram-probe'] if mapper in ('ascii8', 'ascii16') else []),

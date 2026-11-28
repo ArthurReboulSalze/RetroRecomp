@@ -61,7 +61,7 @@ void msx_set_device(MsxMachine *m, int primary, int secondary, MsxDevice device)
     MsxDevice *d = &m->slot[primary & 3][secondary & 3];
     *d = device;
     if (d->kind == MSX_DEV_ROM) {
-        uint32_t unit = d->mapper == MSX_MAPPER_ASCII16 ? 0x4000u : 0x2000u;
+        uint32_t unit = d->mapper == MSX_MAPPER_ASCII16 || d->mapper == MSX_MAPPER_RTYPE ? 0x4000u : 0x2000u;
         d->size = (d->size + unit - 1) & ~(unit - 1);   /* whole banks: the caller's buffer holds the FFh padding */
         msx_cart_reset(d);
     }

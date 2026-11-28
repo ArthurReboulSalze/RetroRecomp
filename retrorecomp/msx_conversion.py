@@ -247,8 +247,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 msx_knowledge.forget(work)                              # learned under the other mapper
             if guess.mapper is None:
                 raise ConversionError(f'{Path(path).name}: its mapper could not be recognised ({guess.reason}; no probe run '
-                                      'under a mapper was credible). The MSX profile reads plain, Konami, Konami SCC, ASCII 8 '
-                                      'and ASCII 16 cartridges.')
+                                      'under a mapper was credible). The MSX profile reads plain, Konami, Konami SCC, ASCII 8, '
+                                      'ASCII 16 and R-Type cartridges.')
         cartridge = msx_build.padded(cart.data, guess.mapper)
         level = resolve_scan_level(scan_level)
         frames, passes = int(frames or FRAMES), int(passes or 3)
@@ -282,7 +282,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             played = replay_routes([('baseline', None), *((f'start-{msx_routes.variant_name(v)}', v) for v in variants)],
                                    lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
                                                               msx_routes.script(msx_routes.events(play_frames, seed, row[1]))),
-                                   workers=4)
+                                   workers=z80_chain_build.run_workers(len(variants) + 1))
         except msx_build.MsxBuildError as error:
             raise ConversionError(f'MSX: {error}') from None
 
@@ -310,7 +310,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 played = replay_routes([('baseline', None), *((f'start-{msx_routes.variant_name(v)}', v) for v in variants)],
                                        lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
                                                                   msx_routes.script(msx_routes.events(play_frames, seed, row[1]))),
-                                       workers=4)
+                                       workers=z80_chain_build.run_workers(len(variants) + 1))
             except msx_build.MsxBuildError as error:
                 raise ConversionError(f'MSX: {error}') from None
             baseline = pictures(played[0][1])
@@ -347,7 +347,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         try:
             check, pass_counts = msx_build.learn(work, cartridge, bios_image,
                                                  [[*machine_args, *options(*route)] for route in routes], emit,
-                                                 passes=passes, workers=2)
+                                                 passes=passes, workers=z80_chain_build.run_workers(len(routes)))
         except msx_build.MsxBuildError as error:
             raise ConversionError(f'MSX: {error}') from None
         timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
@@ -364,7 +364,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 differing['frame_rows'] = ('native', 'reference')
             return native, reference, rows_reference, differing
         try:
-            compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+            compared = dict(zip((route[0] for route in routes),
+                                replay_routes(routes, compare, workers=z80_chain_build.run_workers(len(routes)))))
         except msx_build.MsxBuildError as error:
             raise ConversionError(f'MSX: {error}') from None
         timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
@@ -404,7 +405,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     and same_trace(folder / f'{name}-packed.csv', compared[name][2]))
 
         try:
-            replay_packed(delivered, routes, replay, same=same, workers=3, mismatch=lambda route: ConversionError(
+            replay_packed(delivered, routes, replay, same=same, workers=z80_chain_build.run_workers(len(routes)),
+                          mismatch=lambda route: ConversionError(
                 f'MSX: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was published.'))
         except msx_build.MsxBuildError as error:
             raise ConversionError(f'MSX: {error}') from None
@@ -498,7 +500,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                         'display_aspect': '4:3'},
         'audio_cpu': None,
         'audio_model': {'kind': 'AY-3-8910, key click and Konami SCC (our own C)'
-                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.5.9' if plus else '')
+                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.6.4' if plus else '')
                                 + '; mixing levels stated, not validated',
                         'rate': 44100, 'channels': 1},
         'counter_unit': 'cycles', 'physical_latency_measured': False, 'latency_ms': None,
@@ -597,7 +599,7 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0) -> l
     if plus:
         units.append({'id': 'ym2413', 'kind': 'audio_unit', 'mode': 'c_model',
                       'details': {'what': 'MSX-MUSIC, built into the MSX2+ (I/O ports 7Ch-7Dh, its BIOS in slot 3-1)',
-                                  'core': 'emu2413 v1.5.9 (MIT), one sample every 72 cycles (49,716 Hz)',
+                                  'core': 'emu2413 v1.6.4 (MIT), one sample every 72 cycles (49,716 Hz)',
                                   'mixing_levels': 'the FM against the PSG set to openMSX 22.0\'s balance on an authored cartridge (one voice, one '
                                                     'tone); not validated on games',
                                   'interpreter': 'none: the sound chip is C code in the runtime', **common}})
@@ -614,7 +616,7 @@ def route_warnings(final_checks: list) -> list:
     return words(final_checks)
 
 
-STATE_LAYOUT = 'msx-state-6'     # raised whenever msx_state.c or msx_state_file.inc writes another body (2: R#18 per line; 3: SRAM; 4: port F4h; 5: the disk interface; 6: MSX-MUSIC)
+STATE_LAYOUT = 'msx-state-7'     # raised whenever msx_state.c or msx_state_file.inc writes another body (2: R#18 per line; 3: SRAM; 4: port F4h; 5: the disk interface; 6: MSX-MUSIC; 7: emu2413 1.6.4's chip image)
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
 
 
@@ -807,7 +809,7 @@ def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard
         resources[107] = work / 'kanji.rom'
     embed_resources(work, resources)
     mappers = {'plain': 'MSX_MAPPER_PLAIN', 'konami': 'MSX_MAPPER_KONAMI', 'konami-scc': 'MSX_MAPPER_KONAMI_SCC',
-               'ascii8': 'MSX_MAPPER_ASCII8', 'ascii16': 'MSX_MAPPER_ASCII16'}
+               'ascii8': 'MSX_MAPPER_ASCII8', 'ascii16': 'MSX_MAPPER_ASCII16', 'rtype': 'MSX_MAPPER_RTYPE'}
     (work / 'msx_game.h').write_text('#pragma once\n'
         f'#define RR_MSX_TITLE {_c_string(title)}\n#define RR_MSX_IDENTITY "{cart.sha256}"\n'
         f'#define RR_MSX_MAPPER {mappers[guess.mapper]}\n'

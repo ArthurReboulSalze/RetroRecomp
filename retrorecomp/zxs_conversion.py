@@ -159,7 +159,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 [('baseline', None), *((f'start-{zxs_routes.variant_name(v)}', v) for v in variants)],
                 lambda row: reference_rows(row[0], play_frames, '' if row[1] is None else
                                            zxs_routes.script(zxs_routes.events(play_frames, seed, row[1], snapshot.joystick))),
-                workers=4)
+                workers=z80_chain_build.run_workers(len(variants) + 1))
         except zxs_build.ZxsBuildError as error:
             raise ConversionError(f'ZX Spectrum: {error}') from None
 
@@ -206,7 +206,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 differing['frame_rows'] = ('native', 'reference')
             return native, reference, rows_reference, differing
         try:
-            compared = dict(zip((route[0] for route in routes), replay_routes(routes, compare, workers=2)))
+            compared = dict(zip((route[0] for route in routes),
+                                replay_routes(routes, compare, workers=z80_chain_build.run_workers(len(routes)))))
         except zxs_build.ZxsBuildError as error:
             raise ConversionError(f'ZX Spectrum: {error}') from None
         timings['reference_comparison'] = round(time.perf_counter() - phase, 3)
@@ -309,7 +310,7 @@ def deliver_game(work, snapshot, rom, image, title, routes, options, compared, e
     each route to (native report, reference report, reference rows, differences); `options(name, frames, script)` gives a route's
     options. Returns the build, the report's delivery fields and the quick states' record."""
     import time
-    from . import zxs_build
+    from . import z80_chain_build, zxs_build
     from .delivery_evidence import deliver_packed, replay_packed, same_trace
     phase = time.perf_counter()
     emit('ZX Spectrum: building the game.')
@@ -335,7 +336,8 @@ def deliver_game(work, snapshot, rom, image, title, routes, options, compared, e
         name = route[0]
         return not zxs_build.differences(result, compared[name][1]) and same_trace(folder / f'{name}-packed.csv', compared[name][2])
     try:
-        replay_packed(delivered, routes, replay, same=same, workers=2, mismatch=lambda route: ConversionError(
+        replay_packed(delivered, routes, replay, same=same, workers=z80_chain_build.run_workers(len(routes)),
+                      mismatch=lambda route: ConversionError(
             f'ZX Spectrum: the delivered (compressed) game differs from the reference on the {route[0]} route; nothing was '
             'published.'))
     except zxs_build.ZxsBuildError as error:

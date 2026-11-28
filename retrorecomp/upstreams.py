@@ -230,8 +230,8 @@ CBIOS = Upstream(
     _py('retrorecomp/msx_cbios.py', 'VERSION'), tag='v{}', home='https://sourceforge.net/projects/cbios/')
 
 EMU2413 = Upstream(
-    'emu2413', 'digital-sound-antiques/emu2413', 'master', 'YM2413 (OPLL) sound chip: the MSX2+\'s MSX-MUSIC', 'MIT',
-    'emu2413.c and emu2413.h v1.5.9, vendored unmodified in native/msx_machine/emu2413/ (the commit and the files\' SHA-256 in '
+    'emu2413', 'digital-sound-antiques/emu2413', 'develop', 'YM2413 (OPLL) sound chip: the MSX2+\'s MSX-MUSIC', 'MIT',
+    'emu2413.c and emu2413.h v1.6.4, vendored unmodified in native/msx_machine/emu2413/ (the commit and the files\' SHA-256 in '
     'revision.json, the same files the NES engine vendors); compiled into an MSX2+ game, with its notice (licenses/emu2413.md)',
     Pin('json', 'native/msx_machine/emu2413/revision.json', 'commit'))
 
