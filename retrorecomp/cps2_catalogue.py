@@ -8,7 +8,7 @@ from functools import lru_cache
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
 
 RESOURCE = 'assets/cps2-catalogue.json'
-SHA256 = 'dbd62286ae876fa36e13ed3ca3b90fd8c3435987dab4f2647a32de66ba06388f'
+SHA256 = 'cde0590fb55a434f2db90e71041722be2f27a850d38ab3405148a9e10c8da24e'
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 4 * 1024 * 1024
 KEY_BYTES = 20
@@ -18,7 +18,6 @@ REASONS = {
     'dead_board': 'Boards whose decryption key was lost (a dead battery) and run a replacement program are outside the CPS-2 scope.',
     'network_adapter': 'Sets that need the CPS-2 network adapter are not supported yet.',
     'other_hardware': 'This set uses hardware outside the supported CPS-2 scope.',
-    'special_init': 'This set needs an input (a spinner or a paddle) or a board variant that is not supported yet.',
     'incomplete_dump': 'Part of this set has never been dumped.'}
 
 

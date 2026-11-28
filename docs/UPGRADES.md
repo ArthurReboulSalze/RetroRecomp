@@ -92,6 +92,18 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## CPS-1.5: the test menu of the QSound boards (next release after 1.10.0)
+
+The F2 DIP page of the CPS-1.5 sets gains **Service switch (the game's test menu)**, so that coinage, difficulty and the number of players can
+be changed ([CPS1.md](CPS1.md#the-games-settings-the-test-menu)). The CPS-1 and CPS-2 game stamps move (the board source, the build and the
+generator, `GENERATOR_REVISION` 15 to 16): their exports are reconverted by the next batch, and their quick states of 1.10.0 are refused
+cleanly. Game saves are unchanged.
+
+## CPS-2: spinner and paddle games (next release after 1.10.0)
+
+Eco Fighters (6 sets), Puzz Loop 2 (3 sets) and the single-board `mvscjsing` convert ([CPS2.md](CPS2.md#spinner-and-paddle-games)). Same
+stamps as above (CPS-1 and CPS-2 game stamps). No earlier export of these sets exists.
+
 ## Mega Drive: interleaved `.smd` files are read (next release after 1.10.0)
 
 The Super Magic Drive copier's interleaved file, alone or in a ZIP, is put back in order in memory and converts like the

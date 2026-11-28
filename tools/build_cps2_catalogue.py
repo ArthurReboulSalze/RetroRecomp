@@ -32,8 +32,6 @@ OUTPUT = ROOT / 'assets/cps2-catalogue.json'
 # the first scope: the standard A-board with a battery-backed key (docs/CPS2.md); the other machines of the driver are named refusals
 PHASE1_MACHINES = frozenset(('cps2',))
 EXCLUDED_MACHINES = {'dead_cps2': 'dead_board', 'dead_cps2comm': 'dead_board', 'cps2comm': 'network_adapter', 'gigaman2': 'other_hardware'}
-# initialisers that need an input the first scope has not got (spinners, paddles) or a board variant (single board)
-SPECIAL_INITS = frozenset(('init_ecofghtr', 'init_pzloop2', 'init_singbrd'))
 BOARD, MAPPER = 'CPS_B_21_DEF', 'cps2'
 
 
@@ -47,8 +45,6 @@ def support(row: dict) -> tuple[str, str]:
         return 'excluded', EXCLUDED_MACHINES[row['machine']]
     if row['machine'] not in PHASE1_MACHINES:
         return 'excluded', 'other_hardware'
-    if row['init'] in SPECIAL_INITS:
-        return 'excluded', 'special_init'
     return 'phase1', ''
 
 

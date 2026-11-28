@@ -20,6 +20,9 @@ void rr_cps1_set_dip_values(const uint16_t values[3]) { (void)values; }
 void rr_cps1_dip_cycle(int index, int step) { (void)index; (void)step; }
 /* The CPS boards' multiplayer hooks (rollback, digest, side effects, the CPS-2 name): no session runs here. */
 int cps1_is_cps2(void) { return 0; }
+/* No spinner or paddle on the stub board: the adapter's mouse stays out of the way. */
+int cps1_dial_kind(void) { return 0; }
+void cps1_dial_turn(int player, int delta) { (void)player; (void)delta; }
 size_t rr_cps1_snap_bound(void) { return 0; }
 size_t rr_cps1_snap_save(void *buffer, size_t capacity) { (void)buffer; (void)capacity; return 0; }
 bool rr_cps1_snap_load(const void *buffer, size_t size) { (void)buffer; (void)size; return false; }

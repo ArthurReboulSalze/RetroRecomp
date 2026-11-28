@@ -149,10 +149,54 @@ static const RrhkPage dip_page = {"DIP switches", dip_available, dip_draw, dip_k
 
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
-    rrhk_menu_line(ctx, y, rr_tr("Arrows; S/D/F + E/R/T: buttons 1-6"));
+    /* a spinner or paddle game says how its control turns in the place of the button row (the page has no spare line) */
+    rrhk_menu_line(ctx, y, cps1_dial_kind() == CPS1_DIAL_SPINNER ?
+                   rrhk_tr("Arrows; S: fire; mouse or D/F: spinner", "Fleches ; S : tir ; souris ou D/F : molette") :
+                   cps1_dial_kind() == CPS1_DIAL_PADDLE ?
+                   rrhk_tr("Arrows; S: fire; mouse: paddle", "Fleches ; S : tir ; souris : paddle") :
+                   rr_tr("Arrows; S/D/F + E/R/T: buttons 1-6"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_tr("Enter: Start; Shift/Back: coin"));
     rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rr16_audio_interpreted() ? rr_tr("Sound CPU: interpreter fallback") :
                                                                           rr_tr("Sound CPU: native code"));
+}
+
+/* A spinner or paddle game (Eco Fighters, Puzz Loop 2): the mouse turns player 1's, captured while the game plays in a focused
+ * window, and its left button is Button 1; the pad turns it too (cps1_host.c). A click captures the mouse, a middle click releases
+ * it. In a multiplayer session the mouse is left alone: its motion does not travel with the pad words yet. */
+static bool mouse_grab = true, mouse_focus = true, mouse_relative;
+static bool mouse_playing(void) {
+    return cps1_dial_kind() && mouse_grab && mouse_focus && !rrhk_ui()->menu && !rrhk_ui()->paused && !rrhk_session_active();
+}
+static void frame_start(void *window, void *renderer) {
+    (void)window; (void)renderer;
+    const bool wanted = mouse_playing();
+    if (wanted == mouse_relative) return;
+    mouse_relative = wanted;
+    SDL_SetRelativeMouseMode(wanted ? SDL_TRUE : SDL_FALSE);
+    SDL_GetRelativeMouseState(NULL, NULL);          /* motion made outside the game is not the spinner's */
+    if (wanted) rrhk_notice(rrhk_tr("Mouse: spinner (middle click releases it)", "Souris : molette (clic du milieu pour la liberer)"), 3000);
+}
+static bool dial_event(const SDL_Event *e, bool *running) {
+    (void)running;
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) mouse_focus = false;
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED) mouse_focus = true;
+    if (!cps1_dial_kind() || rrhk_ui()->menu || rrhk_ui()->capturing || rrhk_session_active()) return false;
+    if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_MIDDLE && mouse_grab) {
+        mouse_grab = false;
+        rrhk_notice(rrhk_tr("Mouse released", "Souris liberee"), 2000);
+        return true;
+    }
+    if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT && !mouse_grab) { mouse_grab = true; return true; }
+    return false;
+}
+static bool dial_action(int player, int action) {
+    return !player && action == A && mouse_relative && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK);
+}
+static void dial_turn_mouse(void) {
+    if (!mouse_relative || !mouse_playing()) return;
+    int moved = 0;
+    SDL_GetRelativeMouseState(&moved, NULL);
+    cps1_dial_turn(0, moved > 100 ? 100 : moved < -100 ? -100 : moved);     /* under half a turn of the 8-bit counter */
 }
 
 /* CPS-1 three- and four-player boards also read the third and fourth controllers. */
@@ -164,6 +208,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t input_frame = rr16_input_frame();
     rr_cps1_set_extra_pads(players() > 2 ? rrhk_pad_word(2, input_frame) : 0,
                            players() > 3 ? rrhk_pad_word(3, input_frame) : 0);
+    dial_turn_mouse();
     return rr16_frame(p1, p2);
 }
 
@@ -190,6 +235,7 @@ const RrhkMachine *rrhk_adapter(void) {
             /* a board without an EEPROM has no save to write back: the kit then does what it does for a machine without the hook */
             .session_save_commit = cps1_eeprom_size() ? rr_cps1_session_save_commit : NULL,
             .session_option = session_option, .session_options = session_options,
+            .frame_start = frame_start, .event = dial_event, .action_held = dial_action,
         };
     }
     return &machine;
