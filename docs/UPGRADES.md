@@ -179,6 +179,20 @@ and no game or build stamp but the PC Engine CD's, below). The image an export e
   6 November 2026); the profile said « none ». Its game stamp moves with the profile, as it already does with the PC Engine
   engine in this release.
 
+## Every machine on the host kit: a game window that cannot be drawn says why (next release after 1.10.0)
+
+On Linux in a container without the graphics card's user space (a Fedora Distrobox made without `--nvidia`), a game window
+could open, stay unpainted and close without a word. The shell's start (`native/hostkit/shell/rrhk_main.c`, a host file)
+now does three things:
+- It writes each window, renderer and texture step to the game's log (`datas/logs/games/`): the video driver SDL chose, the
+  renderer asked for, and SDL's error when the step gives nothing. The renderer line names the video driver.
+- It tries SDL's software renderer when the graphics card's renderer is missing or gives no texture.
+- When Wayland gives no picture at all, and the player set no `SDL_VIDEODRIVER`, it tries X11 once. The game then runs with
+  the « Software rendering » notice instead of closing.
+
+**The host stamp of every profile moves; no game or build stamp moves** (`compilation_inputs.role_stamps` on 9936665e and on
+the branch). Exports of 1.10.0 are upgraded, never rediscovered. `tools/hostkit_renderer_selftest.py` checks it.
+
 ## Adventure (ScummVM): CD images of PC games (next release)
 
 An adventure's CD can be added as an ISO or as BIN and CUE: its files are taken from the image, its audio tracks become WAV
