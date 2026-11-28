@@ -7,7 +7,9 @@ name ») or, when CPython has meanwhile given a new callback the same freed id, 
 Stop dialog answered « Stop now » by itself (gui_smoke, 21 Nov 2026, the window placement check of a closed dialog).
 
 ``later`` schedules on the main window, which outlives every window, dialog, canvas and view, and skips the call when
-the widget it is for no longer exists; ``cancel`` cancels such a job. Every timer and idle call of a widget that can be
+the widget it is for no longer exists; ``cancel`` cancels such a job. Destroying the widget also cancels its queued jobs: a
+queued job holds its function, and a window's bound ``poll`` holds the window, its pictures and their GDI handles, until the
+job came due (the multiplayer window still alive just after closing, on the public CI's Windows runner, 28 Nov 2026). Every timer and idle call of a widget that can be
 destroyed before it is due goes through here: tests/test_tk_later.py refuses a raw ``.after(`` or ``.after_idle(``
 anywhere in retrorecomp/ except on the main window itself.
 
@@ -29,13 +31,47 @@ from . import tk_threads
 tk_threads.install()
 
 
+_JOBS = '_retro_recomp_later_jobs'
+
+
+def _jobs_of(widget: tk.Misc):
+    """The jobs of ``later`` still queued for ``widget``, cancelled when it is destroyed (one <Destroy> binding per widget);
+    None when it cannot be bound any more (destroyed already: its jobs are skipped when they come due)."""
+    jobs = widget.__dict__.get(_JOBS)
+    if jobs is not None:
+        return jobs
+    jobs, path, root = set(), str(widget), widget._root()
+
+    def forget(event):
+        if str(getattr(event, 'widget', '')) != path:   # a child's <Destroy> reaches a toplevel's binding too
+            return
+        queued = list(jobs)
+        jobs.clear()
+        for job in queued:
+            try:
+                root.after_cancel(job)                  # and its command, so the function and what it holds go now
+            except (tk.TclError, ValueError, RuntimeError):
+                pass
+    try:
+        widget.bind('<Destroy>', forget, add='+')
+    except tk.TclError:
+        return None
+    widget.__dict__[_JOBS] = jobs
+    return jobs
+
+
 def later(widget: tk.Misc, delay, func, *args):
     """Call ``func(*args)`` after ``delay`` milliseconds, or when Tk is next idle (``delay='idle'``), for ``widget``:
-    nothing happens when ``widget`` was destroyed first. Returns the job for ``cancel`` (None when the main window is
-    gone already, as when the app is closing)."""
+    nothing happens when ``widget`` was destroyed first, and destroying it cancels the job at once, so the queued function
+    (a window's bound ``poll``, and through it the window) is not held until it would have come due. Returns the job for
+    ``cancel`` (None when the main window is gone already, as when the app is closing)."""
     root = widget._root()
+    jobs = _jobs_of(widget)
+    job = None
 
     def run():
+        if jobs is not None:
+            jobs.discard(job)
         try:
             alive = widget.winfo_exists()
         except tk.TclError:
@@ -45,9 +81,12 @@ def later(widget: tk.Misc, delay, func, *args):
 
     run.__name__ = getattr(func, '__name__', 'later')      # the Tcl command's name stays readable in a trace
     try:
-        return root.after_idle(run) if delay == 'idle' else root.after(delay, run)
+        job = root.after_idle(run) if delay == 'idle' else root.after(delay, run)
     except (tk.TclError, RuntimeError):
         return None
+    if jobs is not None:
+        jobs.add(job)
+    return job
 
 
 def follow(widget: tk.Misc, variable: tk.Variable, callback, mode='write') -> str:
@@ -72,6 +111,9 @@ def cancel(widget: tk.Misc, job) -> None:
     """Cancel a job of ``later`` (None does nothing). Through the main window, which owns its command."""
     if not job:
         return
+    jobs = widget.__dict__.get(_JOBS)
+    if jobs is not None:
+        jobs.discard(job)
     try:
         widget._root().after_cancel(job)
     except (tk.TclError, ValueError, RuntimeError):

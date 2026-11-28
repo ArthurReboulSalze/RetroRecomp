@@ -73,10 +73,45 @@ class Later(unittest.TestCase):
         script = self.root.tk.splitlist(self.root.tk.call('after', 'info', job))[0]
         self.assertIn(script, self.root._tclCommands)
         self.assertNotIn(script, widget._tclCommands or [])
-        widget.destroy()                                                   # the command survives its widget
-        self.assertIn(script, self.root.tk.splitlist(self.root.tk.call('info', 'commands', script)))
         tk_later.cancel(widget, job)
         self.assertEqual(self.root.tk.splitlist(self.root.tk.call('after', 'info')), ())
+        self.assertEqual(self.root.tk.splitlist(self.root.tk.call('info', 'commands', script)), ())
+
+    def test_destroying_the_widget_cancels_its_jobs_and_frees_their_functions_at_once(self):
+        """A queued job held its function until it came due: a closed window's bound poll kept the window (28 Nov 2026)."""
+        import gc
+        import weakref
+
+        class Owner:
+            def poll(self):
+                calls.append('poll')
+        calls = []
+        window = tk.Toplevel(self.root)
+        child = ttk.Frame(window)
+        owner = Owner()
+        gone = weakref.ref(owner)
+        jobs = [tk_later.later(window, 60_000, owner.poll), tk_later.later(window, 'idle', owner.poll),
+                tk_later.later(window, 60_000, owner.poll)]
+        tk_later.cancel(window, jobs.pop())
+        child.destroy()                             # a child's <Destroy> reaches the window's binding: the jobs stay
+        self.assertEqual(len(self.root.tk.splitlist(self.root.tk.call('after', 'info'))), 2)
+        scripts = [self.root.tk.splitlist(self.root.tk.call('after', 'info', job))[0] for job in jobs]
+        del owner
+        window.destroy()
+        self.assertEqual(self.root.tk.splitlist(self.root.tk.call('after', 'info')), ())
+        for script in scripts:
+            self.assertEqual(self.root.tk.splitlist(self.root.tk.call('info', 'commands', script)), ())
+        gc.collect()
+        self.assertIsNone(gone())                   # before the 60 s timer would have come due
+        self.settle()
+        self.assertEqual(calls, [])
+
+    def test_a_widget_s_finished_jobs_are_not_kept(self):
+        widget = tk.Toplevel(self.root)
+        for _ in range(5):
+            tk_later.later(widget, 'idle', lambda: None)
+            self.settle(0.03)
+        self.assertEqual(widget.__dict__[tk_later._JOBS], set())
 
     def test_cancel_stops_a_job_and_ignores_none_and_finished_ones(self):
         calls = []
