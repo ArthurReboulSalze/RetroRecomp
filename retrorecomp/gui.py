@@ -29,9 +29,10 @@ from .windows import set_converter_identity
 from .artwork import ICON_SIZES
 from .systems import discover_roms
 from .branding import COLORS, apply_theme, make_icon, ICON_PATHS
-from .rounded_skin import apply_rounded_theme
+from .rounded_skin import apply_rounded_theme, rounded_default
 # The helpers and constants of gui_common and gui_drawing, re-exported under their old names.
 from .gui_common import (
+    mono_family,
     PROFILES, LOCAL_PLATFORM, PLATFORMS, HELP_URL, UPX_SOURCE_URL, update_error_text, UPSTREAM_CREDITS,
     typed_pseudonym, SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
     INTERFACE_PREFERENCES, EDGE, STATUS_MARK,
@@ -134,7 +135,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         load_fonts()
         self.ui_font = family(self.language)
         # Rounded corners (Options, read at start: the skin is made once per window): off draws the theme's plain rectangles.
-        self.rounded_at_start = preferences.get('rounded_corners', True) is not False
+        self.rounded_at_start = preferences.get('rounded_corners', rounded_default()) is not False
         self.rounded_corners = tk.BooleanVar(value=self.rounded_at_start)
         self.style = apply_rounded_theme(app, self.ui_font, rounded=self.rounded_at_start)
         _toolbar_styles(self.style)
@@ -537,7 +538,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         ttk.Label(body, textvariable=self.status, wraplength=850).grid(row=6, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
         log_frame = tk.Frame(body, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['border'])
         log_frame.grid(row=7, column=0, sticky='nsew', padx=EDGE)
-        self.log = tk.Text(log_frame, height=2, font=('Consolas', 9), bg=COLORS['field'],
+        self.log = tk.Text(log_frame, height=2, font=(mono_family(self.app), 9), bg=COLORS['field'],
                            fg=COLORS['muted'], relief='flat', padx=10, pady=9,
                            state='disabled', wrap='word', insertbackground=COLORS['gold'])
         log_scroll = ttk.Scrollbar(log_frame, orient='vertical', command=self.log.yview)

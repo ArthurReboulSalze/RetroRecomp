@@ -60,9 +60,9 @@ replace an older icon. Explicitly selected images retain priority.
 4. Configured services: ScreenScraper, TheGamesDB, then IGDB. Each machine's
    platform on each service comes from its profile (`catalogues`), checked
    against the service's own platform list.
-5. The public Libretro `Named_Boxarts` library on GitHub, with the
+5. The public Libretro `Named_Boxarts` library on GitHub. (The
    [Libretro thumbnail server](https://docs.libretro.com/guides/roms-playlists-thumbnails/#thumbnails)
-   as an alternative host for both images and catalogue lookup.
+   is no longer asked: since November 2026 it answers « not found » to every request.)
 6. For the arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo), ArcadeItalia's public
    MAME database: the set's flyer, then its parent's. It comes after the Libretro
    boxes, so a home box (the Neo Geo's AES boxes) is never replaced by a flyer.
@@ -186,7 +186,7 @@ sources and does not prevent conversion. This mechanism is shared by all console
 | [TheGamesDB](https://api.thegamesdb.net/key.php) | TheGamesDB API key, shown on that page once signed in on thegamesdb.net; the site's login is never entered in the converter | Front box art for the matching console and an unambiguous title |
 | [IGDB](https://api-docs.igdb.com/#account-creation) | Client ID and Client Secret of an application registered on the [Twitch developer console](https://dev.twitch.tv/console); no login or password | Platform-filtered front covers |
 | [ArcadeItalia](https://adb.arcadeitalia.net/service_scraper.php) | Nothing: its MAME API is public | The flyer of an arcade board's MAME set (CPS-1, CPS-1.5, CPS-2, Neo Geo), asked by the set's own name, then its parent's; its placeholder (MAME's logo, sent for a set without a flyer) is refused |
-| [Libretro](https://github.com/libretro-thumbnails/libretro-thumbnails) | None | Console-specific front box art; title screen or game image as last resort; GitHub and public thumbnail server |
+| [Libretro](https://github.com/libretro-thumbnails/libretro-thumbnails) | None | Console-specific front box art; title screen or game image as last resort; GitHub (raw files, and its API for the catalogues: 60 requests an hour without an account) |
 
 Ordinary website accounts alone do not supply the developer access needed by
 the first three APIs. The options page links to each service's access
@@ -227,9 +227,72 @@ The Libretro catalogue uses the GitHub tree API rather than a directory listing
 limited to 1,000 files: the repository's root, then the category's own folder (a
 recursive tree of a large repository, the PlayStation's, is refused). A complete,
 filtered catalogue is cached for seven days; truncated responses are rejected.
-Each console uses its own repository and cache. An Amiga install's WHDLoad
+Each console uses its own repository and cache. When GitHub refuses the API for its
+hourly limit, the converter remembers it until the reset time GitHub gives: no
+catalogue is asked again until then, exact file names still are, the conversion log
+says until when, and the front-end says « search again after HH:MM ».
+
+Every search of the converter (the conversions and the front-end's) shares each
+host's health: a host that does not answer twice in a row (a timeout, a refused
+connection, a server error; never a plain « not found ») is skipped for 10 minutes.
+A search made after the conversion (the front-end's « Search the missing box art »,
+a game card) asks as the game it was converted from: its source, else the file its
+report names, when still on disk, else that file's name (an arcade set's MAME name);
+it takes boxes only, never a title screen or a game image. An Amiga install's WHDLoad
 archive name (`ChaosEngine_v1.2_AGA_1324`) is also tried as a title (`Chaos
 Engine`), beside the slave's own name.
+
+## Applying a cover to an exported game
+
+A cover chosen or found after the conversion reaches the executable by rewriting
+its icon only, never by converting the game again (`retrorecomp/cover_apply.py`,
+an interface module: no stamp moves). On a scratch copy of the executable:
+
+1. a file packed by UPX is unpacked (the bundled, verified UPX);
+2. the icon files are made by the conversion's own code from the image, with the
+   game's tags;
+3. Windows: the executable's icon group is replaced;
+4. the window icon linked into the program (Linux, and the Master System / Game
+   Gear player) is overwritten in place, same size, only where a BMP of its exact
+   shape holds the previous icon's bytes (read from the icon resource or the
+   launcher's icon), exactly once; anything else leaves the game as it is;
+5. the copy is packed again with the converter's own packing (method, level,
+   call filter, `upx -t`);
+6. an adventure (ScummVM) keeps its appended game files byte for byte (checked
+   before and after: every member, and the data's SHA-256); only the index's
+   offsets follow the program's new length;
+7. the copy starts once, hidden and silent (`retrorecomp/cover_start.py`): 300
+   frames headless with its machine's own command, exit code 0 and the game's own
+   output saying it ran those frames. An adventure has no frame-limited run: its
+   check reads the pack and computes the launch arguments, the engine does not run;
+8. the published file is replaced through the converter's own publication (its
+   lock; a game still running gets it when it closes); the previous one stays beside it as
+   `<name>.cover-backup` (one level: « Undo the applied cover »; the games scan
+   never counts it as a game). On Linux the launcher's icon
+   (`datas/launchers/<identity>.png`) changes too, and is kept the same way.
+
+The report records it in `cover_applied`: the previous and new SHA-256, the date,
+what was replaced, the appended pack's checks and the start check.
+`export_receipt.sha256` and `packing.published` name the new bytes, so the next
+conversion and the library still find the game their own. A later conversion
+rebuilds the executable: Reconvert from the collection uses the card's cover; after
+any other rebuild, apply the cover again; `packed_candidate_sha256` keeps naming the bytes the conversion
+replayed against its reference. The rewritten file is never called replayed: its
+start check is not a replay and says nothing about native code, CPU or hardware
+fidelity, gameplay or latency.
+
+Nothing is applied to a program that carries other data after itself (a
+PlayStation or PC Engine CD disc: its reader's offsets are not the converter's to
+move), to a game that is converting or that the converter started and still runs, to a game whose executable changed since its conversion, or to a
+game without a cover found; the confirmation counts each. A game the start check
+or UPX refuses is left as it was, with the reason in the log.
+
+Checked on 28 November 2026 on scratch copies of three exports: a Windows Game
+Boy game (packed; icon resource replaced, 300 frames), a Linux Game Boy Color
+game in WSL (packed; the window icon found once with the previous icon's bytes,
+replaced, then found once again as the new icon in the unpacked result; the
+launcher icon changed; 300 frames) and a Windows adventure (its seven game files
+identical, the index moved by 19,456 bytes, launch check passed).
 
 ## Front covers and optional three-quarter boxes
 
@@ -310,8 +373,9 @@ Authenticated APIs still require user-supplied credentials for a live account
 test; fixture checks are not a claim of live authenticated validation.
 
 On 8 October 2026, seven Mega Drive exports with missing art received real
-front covers from the public collection. A live download with GitHub deliberately
-unavailable also succeeded through the thumbnail server. Synthetic fixtures
+front covers from the public collection. (A live download with GitHub deliberately
+unavailable then succeeded through the thumbnail server; that server has answered
+« not found » to everything since November 2026 and is no longer asked.) Synthetic fixtures
 cover title-screen/snapshot fallback, offline reuse, later cover replacement,
 exact regional article matching and rejection of similarly named sequels.
 Existing game code is retained when replacing only icon resources locally.

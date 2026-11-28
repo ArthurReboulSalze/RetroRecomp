@@ -37,6 +37,11 @@ PATCH_DIRECTORY = ASSETS / 'native' / 'scummvm' / 'patches'
 KIT_FILES = ('native/scanlines.h', 'native/scanline_sdl.h', 'native/hostkit/shell/rrhk_crts.inc', 'native/hostkit/shell/rrhk_crt_shader.inc')
 KIT_FOLDER = 'backends/graphics/surfacesdl/rr-crt/kit'
 PATCH_ADDED_FOLDERS = ('backends/fs/packed', 'backends/graphics/surfacesdl/rr-crt')
+# Patch 0005 (custom settings per game) uses the host kit's own test of a profile's name: that one function is cut out of the
+# kit's source at build time, so there is no copy of it to keep in step (docs/HOST_KIT.md D36).
+KIT_EXCERPT_SOURCE = 'native/hostkit/shell/rrhk_input.c'
+KIT_EXCERPT_START = 'bool rrhk_profile_name_ok('
+KIT_EXCERPT_TARGET = 'backends/fs/packed/kit/rr_profile_name.inc'
 
 SCUMMVM_URL = 'https://github.com/scummvm/scummvm.git'
 SCUMMVM_TAG = 'v2026.4.0'
@@ -221,16 +226,27 @@ def kit_digest() -> str:
     digest = hashlib.sha256()
     for name in KIT_FILES:
         digest.update(name.encode('utf-8') + b'\0' + (ASSETS / name).read_bytes())
+    digest.update(KIT_EXCERPT_TARGET.encode('utf-8') + b'\0' + kit_excerpt())
     return digest.hexdigest()
+
+
+def kit_excerpt() -> bytes:
+    """The kit's profile-name test, from its first line to the brace that closes it."""
+    text = (ASSETS / KIT_EXCERPT_SOURCE).read_bytes().replace(b'\r\n', b'\n')
+    start = text.find(KIT_EXCERPT_START.encode('ascii'))
+    end = text.find(b'\n}\n', start)
+    if start < 0 or end < 0:
+        raise ScummvmBuildError(f'{KIT_EXCERPT_SOURCE} no longer holds {KIT_EXCERPT_START}')
+    return b'/* Cut from the host kit (MIT) by scummvm_build; do not edit. */\n' + text[start:end + 3]
 
 
 def copy_kit(tree: Path) -> None:
     """The host kit's CRT sources into the patched tree (the bytes as they are in native/; a file already the same is left alone)."""
     target = tree / KIT_FOLDER
-    target.mkdir(parents=True, exist_ok=True)
-    for name in KIT_FILES:
-        wanted = (ASSETS / name).read_bytes()
-        path = target / Path(name).name
+    wanted_files = [(target / Path(name).name, (ASSETS / name).read_bytes()) for name in KIT_FILES]
+    wanted_files.append((tree / KIT_EXCERPT_TARGET, kit_excerpt()))
+    for path, wanted in wanted_files:
+        path.parent.mkdir(parents=True, exist_ok=True)
         try:
             if path.read_bytes() == wanted:
                 continue
@@ -458,7 +474,8 @@ def _build_freetype(log: Path, emit: Callable[[str], None] = print) -> Path:
     cmake, generator = toolchain()
     _configure(cmake, freetype_checkout(), build, generator,
                ['-DCMAKE_BUILD_TYPE=Release', *(['-DCMAKE_C_COMPILER=clang'] if os.name == 'nt' else []),
-                f'-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}', '-DBUILD_SHARED_LIBS=OFF', '-DFT_DISABLE_ZLIB=ON',
+                f'-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}', '-DCMAKE_INSTALL_LIBDIR=lib',
+                '-DBUILD_SHARED_LIBS=OFF', '-DFT_DISABLE_ZLIB=ON',
                 '-DFT_DISABLE_BZIP2=ON', '-DFT_DISABLE_PNG=ON', '-DFT_DISABLE_HARFBUZZ=ON', '-DFT_DISABLE_BROTLI=ON'],
                build_root(), log)
     _run([cmake, '--build', build, '--config', 'Release'], build_root(), log)

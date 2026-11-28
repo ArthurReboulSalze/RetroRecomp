@@ -567,5 +567,23 @@ def types_source():
     return types.SimpleNamespace(metadata=lambda: {'sha256': 'a' * 64, 'bytes': 1, 'file': 'x.gba'})
 
 
+class StaticScanGateTests(unittest.TestCase):
+    def test_the_scan_is_off_by_default_and_changes_nothing_then(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(build.STATIC_SCAN_VARIABLE, None)
+            self.assertFalse(build.static_scan())
+        plain = analysis.config_text('Game', 'a' * 40, 0x1000, analysis.Observations())
+        self.assertNotIn('aot_scan', plain)
+        self.assertEqual(plain, analysis.config_text('Game', 'a' * 40, 0x1000, analysis.Observations(), scan=None))
+
+    def test_the_scan_names_the_cartridge_in_the_program_table_only(self):
+        text = analysis.config_text('Game', 'a' * 40, 0x1100, analysis.Observations(), scan=(0x08000000, 0x08001000))
+        program = text.split('[identity]')[0]
+        self.assertIn('aot_scan_start = 0x08000000', program)
+        self.assertIn('aot_scan_end = 0x08001000', program)
+        with patch.dict(os.environ, {build.STATIC_SCAN_VARIABLE: '1'}):
+            self.assertTrue(build.static_scan())
+
+
 if __name__ == '__main__':
     unittest.main()

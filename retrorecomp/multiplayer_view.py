@@ -35,7 +35,7 @@ from tkinter import font as tkfont, messagebox, ttk
 from .branding import COLORS
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled
-from .rounded_ui import Look, RoundButton
+from .rounded_ui import Look, RoundButton, repaint
 from . import tk_later
 
 POLL_MS = 150
@@ -312,6 +312,12 @@ class MultiplayerWindow:
         self.pages[name].pack(fill='both', expand=True)
         self.current = name
         self.draw_chips()
+        self.repaint()
+
+    def repaint(self):
+        """The window's size changed (a card packed or removed, another page): geometry first, then every card drawn again."""
+        if not self.closing:
+            repaint(self.window, BG)
 
     def head(self, page, key=None, *, text=None):
         """A page's title row with the room mode on the right (a chip on the pages after the first)."""
@@ -445,6 +451,7 @@ class MultiplayerWindow:
             self.draw_host_form()
             self.draw_join_form()
         self.draw_chips()
+        self.repaint()
 
     def confirm_internet(self):
         self.internet_confirmed = True

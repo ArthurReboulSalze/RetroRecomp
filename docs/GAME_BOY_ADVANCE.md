@@ -744,6 +744,12 @@ Arthur's word of 19 and 20 November 2026: the handhelds' link cable joins the mu
 
 The five measures, kept apart: **native code** is counted at match time (entries missed, interpreted instructions) and on the routes below, and 100 % native is claimed only where both are 0 (code a route never reached is unverified, and runs interpreted); **CPU fidelity** is the engine's own link model and its interpreter, compared with mGBA by its author and not again here (on the author's route and on two VS-mode routes the digests of the build with every root removed equal those of the build with the roots: the interpreter charges what the generated code charges; this is a result of those routes, not a proof for every game); **hardware fidelity** is a model of the cable only, cable timing and errors unverified (an interpreted function runs as one block, so the other console's serial events can land up to that function's length late, identically on every PC); **gameplay validation** is routes that reach races, plus Arthur's play test still to come; **physical latency** is unmeasured (the delay tier says "delay", never "zero").
 
+## Static candidates: a trial switch, off
+
+The engine's analysis starts from the entry point and our learned roots; its **pointer-table scan** (`[program] aot_scan_start` / `aot_scan_end`) is not set by the converter. `RETRO_RECOMP_GBA_STATIC_SCAN=1` sets it over the cartridge and lifts the generator's cap (`--max-functions`, 4,096 by default for speculative walks). What it adds is **static candidates**: compiled with the rest, never counted as run or qualified until a route runs them; code the scan does not name stays interpreted and counted. The report says `native_coverage.static_scan`.
+
+One trial (28 November 2026, Alien Hominid, one conversion, engine identical): functions 4,795 to 6,027, conversion 919 to 1,007 s, executable 13.1 to 13.6 MB packed; native equals the interpreter on both scenarios, pictures, cycles and sound identical to before; two unused walks (key words of ours): 2,402,071 to 265,907 interpreted instructions on one (the rest is four work-RAM routines), 3,315,814 to 3,245,561 on the other (56 cartridge addresses the scan does not name). One game; no decision to turn it on.
+
 ## What exists today
 
 | Piece | File |

@@ -520,7 +520,9 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 break
             path = folder / name
             key = os.path.normcase(str(path))
-            if key in found or linked(path) or path.suffix.lower() in ('.json', '.png', '.jpg', '.desktop', '.ini', '.rrfb'):
+            # `.cover-backup`: the executable a cover apply replaced (cover_apply.py), kept for its undo; never a game.
+            if key in found or linked(path) or path.suffix.lower() in ('.json', '.png', '.jpg', '.desktop', '.ini', '.rrfb',
+                                                                       '.cover-backup'):
                 continue
             try:
                 if not _platform(path):

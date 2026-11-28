@@ -816,6 +816,11 @@ X68000 too, without asking again**.
     Reading creates nothing; `datas/profiles/` is created by the converter, never by the game.
   * **Multiplayer**: the shell ignores the variable when the session variable (`RETRORECOMP_NETPLAY_PIPE`) is set, whoever
     started the game, and says so on stderr: every seat keeps the machine's settings (DIPs and enhanced mode would desync).
+  * **Per-game files are not settings of the profile**: what a machine already keeps per game in
+    `datas/games/<machine>-<identity>/` (the computers' `player.cfg` with the window size and the keyboard's owner, the CPC's
+    `sound.cfg`, the Amiga's `port1.cfg` and `cpu.cfg`, the X68000's `media-session.bin`, quick states, disk copies, saves)
+    stays there whether a profile is used or not, and « Reset custom settings » leaves it alone: it is this game's already,
+    and the reset brings back the console's settings, which have no such keys.
   * **Migration**: an older profile follows section 4's rules: a key it lacks takes the kit's default (not the base file's
     value), an old key is read when the new one is missing, an unknown key is kept, a write touches only its own key.
   * **Converter side** (not in the kit): the profile file is the converter's copy of the base file without the base-only
@@ -825,6 +830,11 @@ X68000 too, without asking again**.
     menus of `front_end_view.py` and `compiled_games_view.py`; the tick is kept per executable in `compiled-games.json`
     (UPGRADES.md, « Every machine on the host kit »). `tests/test_game_profiles.py` runs the vectors of
     `tools/hostkit_profiles/checks.c` through the converter's copy of the name test.
+  * **Adventure (ScummVM)** keeps its own menus and reads the variable in its own runtime (patch
+    `native/scummvm/patches/0005-retrorecomp-game-profiles.patch`), with the kit's own name test cut from `rrhk_input.c` at
+    build time. Its settings are `[Adventure]`; with a profile they come from and go to it, never `Retro-Recomp.ini`, whose
+    only change can be the menu language (base-only). The same notices, the same rule for a missing, refused or unwritable
+    profile and for a session ([SCUMMVM.md](SCUMMVM.md#custom-settings-per-game)).
   * ROM-free checks: `tools/hostkit_profiles_selftest.py` (the kit started on a fake machine: no variable, a profile,
     base-only changes, missing, unwritable, deleted during play, refused names, a session), `tools/game_options_selftest.py`
     (the options in a profile, the output device in the base file), `tests/test_hostkit_profiles.py` (every write site asks

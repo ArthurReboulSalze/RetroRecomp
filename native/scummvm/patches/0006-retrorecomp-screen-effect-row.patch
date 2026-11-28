@@ -1,0 +1,327 @@
+diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
+index 070554ea..a182c8c8 100644
+--- a/backends/fs/packed/packed-options.cpp
++++ b/backends/fs/packed/packed-options.cpp
+@@ -37,6 +37,7 @@
+ #include "common/config-manager.h"
+ #include "common/events.h"
+ #include "common/system.h"
++#include "common/translation.h"
+ #include "engines/dialogs.h"
+ #include "gui/ThemeEval.h"
+ #include "gui/widget.h"
+@@ -48,7 +49,8 @@ enum {
+ 	kKeysCmd = 'RRky',
+ 	kMusicCmd = 'RRmu',
+ 	kEffectsCmd = 'RRef',
+-	kSpeechCmd = 'RRsp'
++	kSpeechCmd = 'RRsp',
++	kLookCmd = 'RRfx'
+ };
+ 
+ void testNote(const char *what);
+@@ -59,7 +61,7 @@ struct Text {
+ };
+ 
+ enum TextId {
+-	kTitle, kLanguage, kLanguageNote, kFullscreen, kScale, kAspect, kMusic, kEffects, kSpeech, kMute, kKeys, kHint, kSaved, kEffect, kPixelOn, kPixelOff, kHelpTitle, kHelp1, kHelp2, kHelp3, kHelp4, kHelp5, kHelp6, kHelp7, kHelp8, kHelp9, kHelp10, kHelp11, kCrtStyle, kStyleSoft, kStyleSharp, kStyleArcade, kProfileOn, kProfileMissing, kProfileReadOnly, kTextCount
++	kTitle, kLanguage, kLanguageNote, kFullscreen, kScale, kAspect, kMusic, kEffects, kSpeech, kMute, kKeys, kHint, kSaved, kEffect, kPixelOn, kPixelOff, kHelpTitle, kHelp1, kHelp2, kHelp3, kHelp4, kHelp5, kHelp6, kHelp7, kHelp8, kHelp9, kHelp10, kHelp11, kCrtStyle, kStyleSoft, kStyleSharp, kStyleArcade, kProfileOn, kProfileMissing, kProfileReadOnly, kLook, kTextCount
+ };
+ 
+ const Text kTexts[kTextCount] = {
+@@ -129,7 +131,8 @@ const Text kTexts[kTextCount] = {
+ 	                       "Ajustes personalizados no encontrados: ajustes por defecto",
+ 	                       "Impostazioni personalizzate assenti: impostazioni predefinite"},
+ 	/* kProfileReadOnly */ {"Config unavailable", "Config inaccessible", "Einstellungen nicht verf\xC3\xBCgbar",
+-	                       "Configuraci\xC3\xB3n no disponible", "Configurazione inaccessibile"}
++	                       "Configuraci\xC3\xB3n no disponible", "Configurazione inaccessibile"},
++	/* kLook */         {"Screen effect:", "Effet d'écran :", "Bildeffekt:", "Efecto visual:", "Effetto video:"}
+ };
+ 
+ Common::U32String text(TextId id) {
+@@ -156,9 +159,84 @@ const LanguageChoice kLanguages[] = {
+ 	{"C", "English"}, {"fr_FR", "Fran\xC3\xA7" "ais"}, {"de_DE", "Deutsch"}, {"es_ES", "Espa\xC3\xB1ol"}, {"it_IT", "Italiano"}
+ };
+ 
++// The picture effects of the host kit's F3 (sharp pixels, a smoothing filter, Scale2x, scanlines) with ScummVM's software scalers
++// (normal, HQ2x, AdvMAME / Scale2x) and, for the scanlines, the host kit's mask drawn over the scaled picture. All at factor 2.
++struct Effect {
++	const char *scaler;
++	Text name;
++	bool scanlines;       // the host kit's scanline mask is drawn over the scaled picture (backends/graphics/surfacesdl)
++	int crt;              // the host kit's CRT look: 0 none, 1 flat, 2 curved (backends/graphics/surfacesdl/rr-crt); the scaler is "normal"
++};
++
++const Effect kPictureEffects[] = {
++	{"normal",  {"Sharp pixels", "Pixels nets", "Scharfe Pixel", "P\xC3\xADxeles n\xC3\xADtidos", "Pixel nitidi"}, false, 0},
++	{"hq",      {"HQ2x", "HQ2x", "HQ2x", "HQ2x", "HQ2x"}, false, 0},
++	{"advmame", {"Scale2x", "Scale2x", "Scale2x", "Scale2x", "Scale2x"}, false, 0},
++	{"normal",  {"Scanlines", "Lignes de balayage", "Scanlines", "L\xC3\xADneas de barrido", "Scanline"}, true, 0},
++	{"normal",  {"CRT flat", "CRT plat", "CRT flach", "CRT plano", "CRT piatto"}, false, 1},
++	{"normal",  {"CRT curved", "CRT bomb\xC3\xA9", "CRT gew\xC3\xB6lbt", "CRT curvo", "CRT curvo"}, false, 2}
++};
++
++Common::U32String pick(const Text &t) {
++	const Common::String language = ConfMan.get("gui_language");
++	const char *chosen = t.en;
++	if (language.hasPrefixIgnoreCase("fr"))
++		chosen = t.fr;
++	else if (language.hasPrefixIgnoreCase("de"))
++		chosen = t.de;
++	else if (language.hasPrefixIgnoreCase("es"))
++		chosen = t.es;
++	else if (language.hasPrefixIgnoreCase("it"))
++		chosen = t.it;
++	return Common::U32String(chosen);
++}
++
++// The keys go to the application domain; a copy in the game's domain would hide them.
++void rememberKey(const char *key, const Common::String &value) {
++	ConfMan.set(key, value, Common::ConfigManager::kApplicationDomain);
++	const Common::String game = ConfMan.getActiveDomainName();
++	if (!game.empty() && ConfMan.hasGameDomain(game) && ConfMan.hasKey(key, game))
++		ConfMan.removeKey(key, game);
++}
++
++// The effect in use: what the page shows and what Ctrl+F3 steps from.
++int currentEffect() {
++	if (packedCrtKind() > 0)
++		return 3 + packedCrtKind();
++	if (ConfMan.hasKey("rr_scanlines") && ConfMan.getBool("rr_scanlines"))
++		return 3;
++	const Common::String current = ConfMan.get("scaler");
++	for (int i = 0; i < 3; i++) {
++		if (current.equalsIgnoreCase(kPictureEffects[i].scaler))
++			return i;
++	}
++	return 0;
++}
++
++// Draws an effect at once and remembers it: the one way for Ctrl+F3 and for the page's row.
++void applyEffect(int index) {
++	const Effect &effect = kPictureEffects[index];
++	g_system->beginGFXTransaction();
++	g_system->setScaler(effect.scaler, 2);
++	g_system->endGFXTransaction();
++	packedSetScanlines(effect.scanlines);
++	packedSetCrt(effect.crt, packedCrtStyle());
++	rememberKey("rr_crt", effect.crt == 1 ? "flat" : effect.crt == 2 ? "curved" : "off");
++	rememberKey("scaler", effect.scaler);
++	rememberKey("scale_factor", "2");
++	rememberKey("rr_scanlines", effect.scanlines ? "true" : "false");
++}
++
++class RetroRecompOptionsWidget;
++RetroRecompOptionsWidget *g_openPage = nullptr;      // the page of the options open now, which Ctrl+F3 keeps up to date
++
+ class RetroRecompOptionsWidget final : public GUI::OptionsContainerWidget {
+ public:
+ 	RetroRecompOptionsWidget(GUI::GuiObject *boss, const Common::String &name, const Common::String &domain);
++	~RetroRecompOptionsWidget() override;
++
++	// Ctrl+F3 while the options are open: the row follows.
++	void showEffect(int index);
+ 
+ 	// OptionsContainerWidget API
+ 	void load() override;
+@@ -173,7 +251,11 @@ private:
+ 	void setKey(const char *key, const Common::String &value);
+ 	void setBoolKey(const char *key, bool value);
+ 	void setIntKey(const char *key, int value);
++	void updateCrtStyle();
+ 
++	GUI::StaticTextWidget *_lookDesc;
++	GUI::PopUpWidget *_lookPopUp;
++	int _lookAtLoad;
+ 	GUI::StaticTextWidget *_crtStyleDesc;
+ 	GUI::PopUpWidget *_crtStylePopUp;
+ 	GUI::StaticTextWidget *_languageDesc, *_languageNote, *_scaleDesc, *_musicDesc, *_effectsDesc, *_speechDesc, *_savedNote;
+@@ -191,7 +273,7 @@ private:
+ 
+ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const Common::String &name, const Common::String &domain) :
+ 		OptionsContainerWidget(boss, name, "RetroRecompOptions", domain),
+-		_crtStyleAtLoad(0), _languageAtLoad(0), _scaleAtLoad(0), _musicAtLoad(0), _effectsAtLoad(0), _speechAtLoad(0),
++		_lookAtLoad(0), _crtStyleAtLoad(0), _languageAtLoad(0), _scaleAtLoad(0), _musicAtLoad(0), _effectsAtLoad(0), _speechAtLoad(0),
+ 		_fullscreenAtLoad(false), _aspectAtLoad(false), _muteAtLoad(false) {
+ 	_languageDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.LanguageText", text(kLanguage));
+ 	_languagePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.Language");
+@@ -205,10 +287,20 @@ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const C
+ 	_scalePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.Scale");
+ 	const OSystem::GraphicsMode *modes = g_system->getSupportedStretchModes();
+ 	for (; modes && modes->name; modes++)
+-		_scalePopUp->appendEntry(Common::U32String(modes->description ? modes->description : modes->name), modes->id);
++		_scalePopUp->appendEntry(modes->description ? _(modes->description) : Common::U32String(modes->name), modes->id);
+ 
+ 	_aspect = new GUI::CheckboxWidget(widgetsBoss(), "RetroRecompOptions.Aspect", text(kAspect));
+ 
++	_lookDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.LookText", text(kLook));
++	_lookPopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.Look", Common::U32String(), kLookCmd);
++	for (uint i = 0; i < ARRAYSIZE(kPictureEffects); i++)
++		_lookPopUp->appendEntry(pick(kPictureEffects[i].name), i);
++	_lookPopUp->setTarget(this);
++	if (!g_system->hasFeature(OSystem::kFeatureScalers)) {
++		_lookDesc->setEnabled(false);
++		_lookPopUp->setEnabled(false);
++	}
++
+ 	_crtStyleDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.CrtStyleText", text(kCrtStyle));
+ 	_crtStylePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.CrtStyle");
+ 	_crtStylePopUp->appendEntry(text(kStyleSoft), 0);
+@@ -237,6 +329,27 @@ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const C
+ 	_keys->setTarget(this);
+ 
+ 	_savedNote = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.SavedText", text(kSaved));
++	g_openPage = this;
++}
++
++RetroRecompOptionsWidget::~RetroRecompOptionsWidget() {
++	if (g_openPage == this)
++		g_openPage = nullptr;
++}
++
++// The CRT style only shows with a CRT effect: greyed otherwise.
++void RetroRecompOptionsWidget::updateCrtStyle() {
++	const uint look = _lookPopUp->getSelectedTag();
++	const bool crt = look < ARRAYSIZE(kPictureEffects) && kPictureEffects[look].crt != 0;
++	_crtStyleDesc->setEnabled(crt);
++	_crtStylePopUp->setEnabled(crt);
++}
++
++void RetroRecompOptionsWidget::showEffect(int index) {
++	_lookAtLoad = index;
++	_lookPopUp->setSelectedTag(index);
++	_lookPopUp->markAsDirty();
++	updateCrtStyle();
+ }
+ 
+ void RetroRecompOptionsWidget::defineLayout(GUI::ThemeEval &layouts, const Common::String &layoutName, const Common::String &overlayedLayout) const {
+@@ -256,6 +369,11 @@ void RetroRecompOptionsWidget::defineLayout(GUI::ThemeEval &layouts, const Commo
+ 				.addWidget("Scale", "PopUp")
+ 			.closeLayout()
+ 			.addWidget("Aspect", "Checkbox")
++			.addLayout(GUI::ThemeLayout::kLayoutHorizontal)
++				.addPadding(0, 0, 0, 0)
++				.addWidget("LookText", "OptionsLabel")
++				.addWidget("Look", "PopUp")
++			.closeLayout()
+ 			.addLayout(GUI::ThemeLayout::kLayoutHorizontal)
+ 				.addPadding(0, 0, 0, 0)
+ 				.addWidget("CrtStyleText", "OptionsLabel")
+@@ -317,8 +435,12 @@ void RetroRecompOptionsWidget::load() {
+ 	_aspectAtLoad = ConfMan.getBool("aspect_ratio");
+ 	_aspect->setState(_aspectAtLoad);
+ 
++	_lookAtLoad = currentEffect();
++	_lookPopUp->setSelectedTag(_lookAtLoad);
++
+ 	_crtStyleAtLoad = packedCrtStyle();
+ 	_crtStylePopUp->setSelectedTag(_crtStyleAtLoad);
++	updateCrtStyle();
+ 
+ 	_musicAtLoad = ConfMan.getInt("music_volume");
+ 	_effectsAtLoad = ConfMan.getInt("sfx_volume");
+@@ -375,6 +497,12 @@ bool RetroRecompOptionsWidget::save() {
+ 		setBoolKey("aspect_ratio", _aspect->getState());
+ 		changed = graphics = true;
+ 	}
++	const int look = (int)_lookPopUp->getSelectedTag();
++	if (look != _lookAtLoad && look >= 0 && look < (int)ARRAYSIZE(kPictureEffects) && g_system->hasFeature(OSystem::kFeatureScalers)) {
++		applyEffect(look);
++		_lookAtLoad = look;
++		changed = true;
++	}
+ 	const int crtStyle = (int)_crtStylePopUp->getSelectedTag();
+ 	if (crtStyle != _crtStyleAtLoad && crtStyle >= 0 && crtStyle < 3) {
+ 		setIntKey("rr_crt_style", crtStyle);
+@@ -419,6 +547,10 @@ void RetroRecompOptionsWidget::handleCommand(GUI::CommandSender *sender, uint32
+ 		value->setLabel(Common::U32String::format("%d", (int)data));
+ 		return;
+ 	}
++	if (cmd == kLookCmd) {
++		updateCrtStyle();
++		return;
++	}
+ 	if (cmd == kKeysCmd) {
+ 		if (GUI::ConfigDialog *dialog = dynamic_cast<GUI::ConfigDialog *>(_parentDialog))
+ 			dialog->showKeymapsTab();
+@@ -433,46 +565,6 @@ void RetroRecompOptionsWidget::handleCommand(GUI::CommandSender *sender, uint32
+ 
+ namespace {
+ 
+-// The picture effects of the host kit's F3 (sharp pixels, a smoothing filter, Scale2x, scanlines) with ScummVM's software scalers
+-// (normal, HQ2x, AdvMAME / Scale2x) and, for the scanlines, the host kit's mask drawn over the scaled picture. All at factor 2.
+-struct Effect {
+-	const char *scaler;
+-	Text name;
+-	bool scanlines;       // the host kit's scanline mask is drawn over the scaled picture (backends/graphics/surfacesdl)
+-	int crt;              // the host kit's CRT look: 0 none, 1 flat, 2 curved (backends/graphics/surfacesdl/rr-crt); the scaler is "normal"
+-};
+-
+-const Effect kPictureEffects[] = {
+-	{"normal",  {"Sharp pixels", "Pixels nets", "Scharfe Pixel", "P\xC3\xADxeles n\xC3\xADtidos", "Pixel nitidi"}, false, 0},
+-	{"hq",      {"HQ2x", "HQ2x", "HQ2x", "HQ2x", "HQ2x"}, false, 0},
+-	{"advmame", {"Scale2x", "Scale2x", "Scale2x", "Scale2x", "Scale2x"}, false, 0},
+-	{"normal",  {"Scanlines", "Lignes de balayage", "Scanlines", "L\xC3\xADneas de barrido", "Scanline"}, true, 0},
+-	{"normal",  {"CRT flat", "CRT plat", "CRT flach", "CRT plano", "CRT piatto"}, false, 1},
+-	{"normal",  {"CRT curved", "CRT bomb\xC3\xA9", "CRT gew\xC3\xB6lbt", "CRT curvo", "CRT curvo"}, false, 2}
+-};
+-
+-Common::U32String pick(const Text &t) {
+-	const Common::String language = ConfMan.get("gui_language");
+-	const char *chosen = t.en;
+-	if (language.hasPrefixIgnoreCase("fr"))
+-		chosen = t.fr;
+-	else if (language.hasPrefixIgnoreCase("de"))
+-		chosen = t.de;
+-	else if (language.hasPrefixIgnoreCase("es"))
+-		chosen = t.es;
+-	else if (language.hasPrefixIgnoreCase("it"))
+-		chosen = t.it;
+-	return Common::U32String(chosen);
+-}
+-
+-// The keys go to the application domain; a copy in the game's domain would hide them.
+-void rememberKey(const char *key, const Common::String &value) {
+-	ConfMan.set(key, value, Common::ConfigManager::kApplicationDomain);
+-	const Common::String game = ConfMan.getActiveDomainName();
+-	if (!game.empty() && ConfMan.hasGameDomain(game) && ConfMan.hasKey(key, game))
+-		ConfMan.removeKey(key, game);
+-}
+-
+ Common::String stretchName(int id) {
+ 	for (const OSystem::GraphicsMode *mode = g_system->getSupportedStretchModes(); mode && mode->name; mode++) {
+ 		if (mode->id == id)
+@@ -486,29 +578,10 @@ Common::String stretchName(int id) {
+ void retroRecompNextEffect() {
+ 	if (!g_system->hasFeature(OSystem::kFeatureScalers))
+ 		return;
+-	const Common::String current = ConfMan.get("scaler");
+-	uint index = 0;
+-	if (packedCrtKind() > 0) {
+-		index = 3 + packedCrtKind();
+-	} else if (ConfMan.hasKey("rr_scanlines") && ConfMan.getBool("rr_scanlines")) {
+-		index = 3;
+-	} else {
+-		for (uint i = 0; i < 3; i++) {
+-			if (current.equalsIgnoreCase(kPictureEffects[i].scaler))
+-				index = i;
+-		}
+-	}
+-	index = (index + 1) % ARRAYSIZE(kPictureEffects);
+-
+-	g_system->beginGFXTransaction();
+-	g_system->setScaler(kPictureEffects[index].scaler, 2);
+-	g_system->endGFXTransaction();
+-	packedSetScanlines(kPictureEffects[index].scanlines);
+-	packedSetCrt(kPictureEffects[index].crt, packedCrtStyle());
+-	rememberKey("rr_crt", kPictureEffects[index].crt == 1 ? "flat" : kPictureEffects[index].crt == 2 ? "curved" : "off");
+-	rememberKey("scaler", kPictureEffects[index].scaler);
+-	rememberKey("scale_factor", "2");
+-	rememberKey("rr_scanlines", kPictureEffects[index].scanlines ? "true" : "false");
++	const int index = (currentEffect() + 1) % (int)ARRAYSIZE(kPictureEffects);
++	applyEffect(index);
++	if (g_openPage)
++		g_openPage->showEffect(index);
+ 	packedProfileCapture();
+ 	ConfMan.flushToDisk();                       // ScummVM writes its settings only when a dialog is confirmed
+ 	g_system->displayMessageOnOSD(text(kEffect) + Common::U32String(" ") + pick(kPictureEffects[index].name));

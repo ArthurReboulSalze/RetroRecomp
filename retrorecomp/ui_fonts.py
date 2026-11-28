@@ -6,6 +6,9 @@ import os
 from .paths import ASSETS
 
 _loaded = False
+# The log's and the logo's fixed-width face: Go Mono (BSD-3-Clause) cut down, licences/GoMono.md. A minimal Linux has no monospace font at all.
+MONO_FILE = 'RetroRecomp-Mono.ttf'
+MONO_FAMILY = 'RetroRecomp Mono'
 
 
 def load_fonts():
@@ -13,6 +16,7 @@ def load_fonts():
     if _loaded:
         return
     paths = [ASSETS/'assets'/f'RetroRecomp-UI-{face}.otf' for face in ('JP','SC')]
+    paths.append(ASSETS/'assets'/MONO_FILE)
     if not all(path.is_file() for path in paths):
         raise RuntimeError('Retro-Recomp interface font subsets are missing.')
     if os.name == 'nt':
@@ -25,7 +29,8 @@ def load_fonts():
     else:
         library = ctypes.util.find_library('fontconfig')
         if not library:
-            raise OSError('Fontconfig is required for the multilingual interface.')
+            raise OSError('Fontconfig is required for the multilingual interface. Install the fontconfig package '
+                          '(sudo dnf install fontconfig, or sudo apt install fontconfig).')
         fc = ctypes.CDLL(library)
         fc.FcConfigGetCurrent.restype = ctypes.c_void_p
         fc.FcConfigAppFontAddFile.argtypes = (ctypes.c_void_p,ctypes.c_char_p)

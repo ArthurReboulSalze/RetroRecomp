@@ -190,7 +190,8 @@ class Support(Fixture):
         # The export of 1.10.0 that the running converter would leave as it is: its host is the new one.
         self.assertTrue(game_profiles.supported(self.game('1.10.0', compatible='1.11.0')))
         self.assertFalse(game_profiles.supported(self.game('1.10.0', compatible='1.10.0')))
-        self.assertFalse(game_profiles.supported(self.game('1.11.0', system='scummvm')))
+        self.assertFalse(game_profiles.supported(self.game('1.10.0', system='scummvm')))      # its runtime of 1.10.0 ignores it
+        self.assertTrue(game_profiles.supported(self.game('1.11.0', system='scummvm')))
         self.assertTrue(all(game_profiles.supported(self.game('1.11.0', system=p.id))
                             for p in __import__('retrorecomp.systems', fromlist=['ALL_PROFILES']).ALL_PROFILES
                             if p.id not in game_profiles.NOT_OFFERED))
@@ -391,7 +392,9 @@ class Window(Fixture):
         self.assertEqual(self.app.custom_settings_hint(game), 'custom_settings_old_hint')
         self.assertFalse(self.app.toggle_custom_settings(game))
         self.assertFalse((self.folder / 'datas' / 'profiles').exists())
-        self.assertEqual(self.app.custom_settings_hint(self.game('1.11.0', system='scummvm')), 'custom_settings_not_offered')
+        self.assertIsNone(self.app.custom_settings_hint(self.game('1.11.0', system='scummvm')))
+        with patch.object(game_profiles, 'NOT_OFFERED', frozenset(('scummvm',))):      # the line a machine without D36 gets
+            self.assertEqual(self.app.custom_settings_hint(self.game('1.11.0', system='scummvm')), 'custom_settings_not_offered')
         self.assertIsNone(self.app.custom_settings_hint(self.game('1.11.0')))
 
     def test_a_compatible_export_of_1_10_0_is_not_greyed(self):

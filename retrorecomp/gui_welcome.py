@@ -25,7 +25,7 @@ import tkinter as tk
 
 from . import __version__, announcement, online
 from .branding import COLORS
-from .gui_common import PLATFORMS
+from .gui_common import PLATFORMS, mono_family
 from .i18n import tr
 from . import tk_later
 
@@ -88,15 +88,13 @@ class WelcomeMixin:
         """The tags of the welcome, all in one fixed-width face (the log's own when it is one, else Tk's). Later tags
         win over earlier ones: the hidden columns of the logo over its gold, the typing head over both."""
         log = self.log
-        face = log.cget('font')
         try:
-            if str(self.app.tk.call('font', 'metrics', face, '-fixed')) != '1':
-                face = 'TkFixedFont'
-            actual = self.app.tk.call('font', 'actual', face)
+            actual = self.app.tk.call('font', 'actual', log.cget('font'))
             options = dict(zip(actual[::2], actual[1::2]))
-            plain = (str(options['-family']), int(options['-size']))
+            size = int(options['-size']) or 9
         except (tk.TclError, KeyError, ValueError):
-            plain = ('TkFixedFont', 9)
+            size = 9
+        plain = (mono_family(self.app), size)     # a true fixed-width family: the logo's rows must line up
         bold = (*plain, 'bold')
         log.tag_configure('welcome_logo', foreground=COLORS['gold'], font=plain, wrap='none')
         log.tag_configure('welcome_hidden', foreground=COLORS['field'])

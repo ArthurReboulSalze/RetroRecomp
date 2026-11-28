@@ -1020,6 +1020,189 @@ class ArchiveInput(FakeDetection):
         self.assertNotEqual(Path(cover.call_args.args[1]), archive.parent)
 
 
+def adventure_cd(files, joliet=False, system=b''):
+    """The 2,048-byte sectors of an authored data CD: ISO 9660 (and Joliet when asked) over `files` {path with '/': bytes},
+    one level of folders."""
+    from tests.test_psx_disc import USER, dir_record
+    trees = []
+    folders = sorted({name.split('/')[0] for name in files if '/' in name})
+    next_sector = [40]
+    sectors = {}
+
+    def place(data):
+        first = next_sector[0]
+        for i in range(0, max(len(data), 1), USER):
+            sectors[next_sector[0]] = data[i:i + USER]
+            next_sector[0] += 1
+        return first
+
+    placed = {name: (place(data), len(data)) for name, data in files.items()}
+
+    def record(name, lba, size, directory, wide):
+        if not wide:
+            return dir_record(name if directory else name + ';1', lba, size, directory)
+        encoded = name.encode('utf-16-be')
+        head = bytearray(dir_record('x' * len(encoded), lba, size, directory))
+        head[33:33 + len(encoded)] = encoded
+        return bytes(head)
+
+    def directory(prefix, wide):
+        records = [dir_record('\0', 30, USER, True), dir_record('\1', 30, USER, True)]
+        for name, (lba, size) in placed.items():
+            if name.startswith(prefix) and '/' not in name[len(prefix):]:
+                shown = name[len(prefix):]
+                records.append(record(shown if wide else shown.upper()[-12:], lba, size, False, wide))
+        if not prefix:
+            for folder in folders:
+                data = directory(folder + '/', wide)
+                records.append(record(folder if wide else folder.upper()[:8], place(data), len(data), True, wide))
+        out = b''
+        for item in records:        # a record never crosses a sector
+            if len(out) % USER + len(item) > USER:
+                out = out.ljust((len(out) // USER + 1) * USER, b'\0')
+            out += item
+        return out.ljust((len(out) + USER - 1) // USER * USER, b'\0')
+
+    for descriptor, (kind, wide) in enumerate(((1, False), (2, True)) if joliet else ((1, False),)):
+        top = directory('', wide)
+        lba = place(top)
+        volume = bytearray(USER)
+        volume[0], volume[1:6] = kind, b'CD001'
+        volume[8:8 + len(system)] = system
+        if wide:
+            volume[88:91] = b'%/E'
+        volume[156:190] = dir_record('\0', lba, len(top), True)
+        sectors[16 + descriptor] = bytes(volume)
+    end = bytearray(USER)
+    end[0], end[1:6] = 255, b'CD001'
+    sectors[16 + (2 if joliet else 1)] = bytes(end)
+    return [sectors.get(i, b'').ljust(USER, b'\0') for i in range(next_sector[0] + 4)]
+
+
+CD_GAME = {'GAME.DAT': b'g' * 64, 'LEVEL1.BIN': b'l' * 70000, 'VOICE.DAT': b'v' * 100}
+
+
+class DiscImageInput(FakeDetection):
+    """A PC CD of an adventure (ISO, BIN and CUE), on authored images."""
+
+    def identify(self, path, mode=None):
+        from retrorecomp.batch import identify
+        return identify(path, mode)
+
+    def iso(self, name, files, **options):
+        out = self.root / name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b''.join(adventure_cd(files, **options)))
+        return out
+
+    def cue(self, name, files, audio=(30, 20)):
+        """Mode 1/2352 data in one BIN, then audio tracks in the same file."""
+        from tests.test_psx_disc import SECTOR, audio_track, bcd, msf
+        from retrorecomp import psx_disc
+        user = adventure_cd(files)
+        data = b''
+        for lba, sector in enumerate(user):
+            m, s, f = msf(lba)
+            data += (psx_disc.SYNC + bytes((bcd(m), bcd(s), bcd(f), 1)) + sector).ljust(SECTOR, b'\0')
+        sheet = f'FILE "{name}.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+        at = len(user)
+        for number, frames in enumerate(audio, 2):
+            sheet += f'  TRACK {number:02d} AUDIO\n    INDEX 01 {at // 4500:02d}:{at // 75 % 60:02d}:{at % 75:02d}\n'
+            data += audio_track(frames)
+            at += frames
+        (self.root / f'{name}.bin').write_bytes(data)
+        (self.root / f'{name}.cue').write_text(sheet, encoding='ascii')
+        return self.root / f'{name}.cue'
+
+    def test_an_iso_is_the_game_of_its_folder(self):
+        from retrorecomp.systems.scummvm import SCUMMVM
+        folder = self.identify(self.folder('Game A', GAME))
+        for name, prefix in (('root.iso', ''), ('sub.iso', 'GAMEA/')):
+            image = self.iso(name, {prefix + relative: data for relative, data in CD_GAME.items()})
+            for mode in (None, 'scummvm'):
+                item = self.identify(image, mode)
+                self.assertEqual((item.system, item.error, item.title), ('scummvm', '', 'Game A'), (name, mode))
+                self.assertEqual((item.sha256, item.size), (folder.sha256, folder.size), name)
+            self.assertIs(SCUMMVM.identify_path(image, '.iso', None), SCUMMVM)
+            self.assertTrue(SCUMMVM.slow_to_identify(image))
+        left = sx.unpack_game(self.root / 'sub.iso', self.root / 'out')
+        self.assertEqual({p.name: p.read_bytes() for p in left.iterdir()}, CD_GAME)
+
+    def test_the_audio_tracks_become_the_files_scummvm_plays(self):
+        import wave
+        from tests.test_psx_disc import SECTOR, audio_track
+        sheet = self.cue('Game', CD_GAME)
+        item = self.identify(sheet)
+        self.assertEqual((item.system, item.error, item.title), ('scummvm', '', 'Game A'))
+        left = sx.unpack_game(sheet, self.root / 'out')
+        # ScummVM's track N is the CD's track N+1: the first audio track, CD track 2, is track1.
+        self.assertEqual(sorted(p.name for p in left.iterdir()), sorted([*CD_GAME, 'track1.wav', 'track2.wav']))
+        for name, frames in (('track1.wav', 30), ('track2.wav', 20)):
+            with wave.open(str(left / name), 'rb') as sound:
+                self.assertEqual((sound.getnchannels(), sound.getsampwidth(), sound.getframerate()), (2, 2, 44100))
+                self.assertEqual(sound.readframes(sound.getnframes()), audio_track(frames))
+            self.assertEqual((left / name).stat().st_size, 44 + frames * SECTOR)
+        self.assertEqual(item.size, sum(p.stat().st_size for p in left.iterdir()))
+
+    def test_a_track_the_disc_already_holds_as_a_file_is_not_written(self):
+        sheet = self.cue('Game', {**CD_GAME, 'TRACK01.OGG': b'o' * 20})
+        left = sx.unpack_game(sheet, self.root / 'out')
+        self.assertEqual(sorted(p.name for p in left.iterdir() if p.name.lower().startswith('track')),
+                         ['TRACK01.OGG', 'track2.wav'])
+
+    def test_the_long_names_of_a_windows_cd_are_kept(self):
+        files = {'GAME.DAT': b'g' * 10, 'A long file name.resource': b'r' * 3000, 'Speech files/line one.voc': b's' * 10}
+        left = sx.unpack_game(self.iso('joliet.iso', files, joliet=True), self.root / 'out')
+        self.assertEqual({p.relative_to(left).as_posix(): p.read_bytes() for p in left.rglob('*') if p.is_file()}, files)
+
+    def test_a_directory_longer_than_one_reading_is_whole(self):
+        files = {f'F{n:05d}.DAT': bytes((n & 0xff,)) for n in range(3500)}
+        members, _audio = sx.scummvm_disc.listing(self.iso('many.iso', files))
+        self.assertEqual(len(members), len(files))
+
+    def test_a_disc_without_a_game_is_refused_with_the_reason(self):
+        item = self.identify(self.iso('other.iso', {'SETUP.EXE': b'x' * 10, 'DATA.PAK': b'x' * 10}))
+        self.assertTrue(item.unknown)
+        self.assertIn('ScummVM recognises no adventure game on it', item.error)
+        self.assertEqual(len(self.launches), 1)
+        broken = self.root / 'noise.iso'
+        broken.write_bytes(bytes(40 * 2048))
+        item = self.identify(broken)
+        self.assertIn('noise.iso cannot be read as a CD image (no ISO 9660 volume descriptor', item.error)
+        sheet = self.root / 'lost.cue'
+        sheet.write_text('FILE "lost.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        self.assertIn('lost.cue cannot be read as a CD image (lost.bin is missing)', self.identify(sheet).error)
+        self.assertEqual(len(self.launches), 1)
+        self.assertEqual(list((Path(__file__).resolve().parents[1] / '.build' / 'scummvm-input').glob('tmp*')), [])
+
+    def test_the_bin_of_a_sheet_says_which_file_to_convert(self):
+        self.cue('Game', CD_GAME)
+        item = self.identify(self.root / 'Game.bin')
+        self.assertIn('Game.bin is a file of Game.cue: convert the sheet.', item.error)
+
+    def test_the_discs_of_the_other_machines_stay_theirs(self):
+        from unittest import mock
+        from retrorecomp.systems.pc_engine_cd import PC_ENGINE_CD
+        from retrorecomp.systems.psx import PLAYSTATION
+        from retrorecomp.systems.scummvm import SCUMMVM
+        image = self.iso('disc.iso', CD_GAME)
+        for machine in (PLAYSTATION, PC_ENGINE_CD):
+            with mock.patch.object(type(machine), 'identify_path', return_value=machine):
+                self.assertIsNone(SCUMMVM.identify_path(image, '.iso', None))
+                SCUMMVM.look_ahead(image, None)
+        self.assertEqual(self.launches, [])
+
+    def test_without_the_tools_a_disc_keeps_its_answer_and_the_scan_says_why(self):
+        from unittest import mock
+        from retrorecomp.systems.scummvm import SCUMMVM
+        image = self.iso('disc.iso', CD_GAME)
+        said = []
+        with mock.patch.object(sx, '_detect_runtime', side_effect=scummvm_build.ScummvmToolsMissing('no tools')):
+            self.assertIsNone(SCUMMVM.identify_path(image, '.iso', None))
+            SCUMMVM.look_ahead(image, said.append)
+        self.assertEqual(said, ['scummvm_tools_missing'])
+
+
 class ReconvertSource(FakeDetection):
     def test_a_game_folder_and_a_zip_are_found_again(self):
         from retrorecomp.rom_sources import RomSources
@@ -1080,6 +1263,97 @@ class WindowNotes(FakeDetection):
             self.assertTrue(all(catalog(code)['ui'].get(name) for code in LANGUAGES[2:]), name)
 
 
+class CustomSettings(unittest.TestCase):
+    """Patch 0005 (docs/HOST_KIT.md D36): the name check is the host kit's own function, cut from its source at build time."""
+
+    def setUp(self):
+        self.patch = (scummvm_build.PATCH_DIRECTORY / '0005-retrorecomp-game-profiles.patch').read_text(encoding='utf-8')
+
+    def test_the_name_check_is_cut_from_the_kit_and_not_copied(self):
+        excerpt = scummvm_build.kit_excerpt().decode('utf-8')
+        source = (Path(__file__).resolve().parents[1] / scummvm_build.KIT_EXCERPT_SOURCE).read_text(encoding='utf-8')
+        body = excerpt.split('\n', 1)[1]
+        self.assertTrue(body.startswith('bool rrhk_profile_name_ok(const wchar_t *name) {'))
+        self.assertIn(body, source)
+        self.assertTrue(body.endswith('\n}\n'))
+        self.assertNotIn('bool rrhk_profile_name_ok(', self.patch)
+        self.assertIn('#include "kit/rr_profile_name.inc"', self.patch)
+
+    def test_the_kit_excerpt_is_written_into_the_tree_and_counts_in_the_runtime_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            scummvm_build.copy_kit(tree)
+            self.assertEqual((tree / scummvm_build.KIT_EXCERPT_TARGET).read_bytes(), scummvm_build.kit_excerpt())
+        from unittest import mock
+        before = scummvm_build.kit_digest()
+        with mock.patch.object(scummvm_build, 'kit_excerpt', return_value=b'other'):
+            self.assertNotEqual(scummvm_build.kit_digest(), before)
+
+    def test_it_answers_the_kits_vectors(self):
+        import shutil
+        import subprocess
+        from retrorecomp.toolchain import tools_directory
+        compiler = tools_directory() / 'llvm-mingw' / 'bin' / 'clang.exe' if os.name == 'nt' else shutil.which('cc')
+        if not compiler or not Path(compiler).is_file():
+            self.skipTest('no C compiler of the converter here')
+        checks = (Path(__file__).resolve().parents[1] / 'tools/hostkit_profiles/checks.c').read_text(encoding='utf-8')
+        lists = {}
+        for kind in ('refused', 'accepted'):
+            start = checks.index(f'static const wchar_t *const {kind}[] = {{')
+            lists[kind] = checks[start:checks.index('};', start) + 2]
+        program = ('#include <stdbool.h>\n#include <stdio.h>\n#include <wchar.h>\n#include <wctype.h>\n'
+                   + scummvm_build.kit_excerpt().decode('utf-8') + lists['refused'] + '\n' + lists['accepted'] +
+                   '\nint main(void) {\n  int wrong = 0;\n'
+                   '  for (size_t i = 0; i < sizeof refused / sizeof *refused; ++i) wrong += rrhk_profile_name_ok(refused[i]);\n'
+                   '  for (size_t i = 0; i < sizeof accepted / sizeof *accepted; ++i) wrong += !rrhk_profile_name_ok(accepted[i]);\n'
+                   '  printf("%d %d %d", wrong, (int)(sizeof refused / sizeof *refused), (int)(sizeof accepted / sizeof *accepted));\n'
+                   '  return 0;\n}\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            source, binary = Path(tmp) / 'names.c', Path(tmp) / ('names.exe' if os.name == 'nt' else 'names')
+            source.write_text(program, encoding='utf-8')
+            built = subprocess.run([str(compiler), '-std=c11', *(['-static'] if os.name == 'nt' else []), '-o', str(binary), str(source)],
+                                   capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            wrong, refused, accepted = map(int, subprocess.run([str(binary)], capture_output=True, text=True).stdout.split())
+        self.assertEqual(wrong, 0)
+        self.assertGreater(refused, 25)
+        self.assertGreater(accepted, 8)
+
+    def test_the_patch_keeps_the_base_file_out_of_a_profile_run(self):
+        added = '\n'.join(line[1:] for line in self.patch.splitlines() if line.startswith('+'))
+        self.assertIn('i < ARRAYSIZE(kSharedKeys) && !profile', added)                     # no sync back to Retro-Recomp.ini
+        self.assertIn('g_profile != RRPROFILE_ACTIVE && !getenv("RR_TEST_SKIP_SYNC_IN")', added)      # nor in from it
+        self.assertIn('packedProfileApply();', added)
+        self.assertIn('packedProfileCapture();', added)
+        self.assertIn('restoreGameIni(config);', added)
+        for word in ('Custom settings', 'Custom settings not found: default settings', 'Config unavailable'):
+            self.assertIn(f'"{word}"', added)
+
+
+class ScreenEffectRow(unittest.TestCase):
+    """Patch 0006: the screen effect row of the Retro-Recomp page, the same list and the same code as Ctrl+F3 (checked headless with
+    a real runtime, 28 November 2026; here, the text of the patch)."""
+
+    def setUp(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0006-retrorecomp-screen-effect-row.patch').read_text(encoding='utf-8')
+        self.added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+
+    def test_the_row_and_ctrl_f3_use_one_list_and_one_way_to_apply(self):
+        self.assertIn('_lookPopUp->appendEntry(pick(kPictureEffects[i].name), i);', self.added)
+        self.assertEqual(self.added.count('applyEffect(look);'), 1)                      # the row, on OK
+        self.assertEqual(self.added.count('applyEffect(index);'), 1)                     # Ctrl+F3
+        self.assertIn('g_openPage->showEffect(index);', self.added)                      # an open page follows the key
+
+    def test_the_crt_style_is_greyed_without_a_crt_effect(self):
+        self.assertIn('kPictureEffects[look].crt != 0', self.added)
+        self.assertIn('_crtStylePopUp->setEnabled(crt);', self.added)
+
+    def test_the_new_label_exists_in_the_five_languages_and_the_stretch_modes_are_translated(self):
+        for label in ('Screen effect:', "Effet d'écran :", 'Bildeffekt:', 'Efecto visual:', 'Effetto video:'):
+            self.assertIn(f'"{label}"', self.added)
+        self.assertIn('_(modes->description)', self.added)
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""
@@ -1090,7 +1364,8 @@ class OptionsPage(unittest.TestCase):
     def test_the_series_has_both_patches_in_order(self):
         names = sorted(path.name for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'))
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
-                                 '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch'])
+                                 '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
+                                 '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)

@@ -765,6 +765,53 @@ class MultiplayerWindowTest(unittest.TestCase):
                     self.root.update()
                 view.close()
 
+    def test_the_warning_card_toggles_a_full_repaint_with_themed_canvases(self):
+        # Fedora/XWayland: the area the window grew into showed stale pixmap memory. Geometry is computed and every card and
+        # canvas drawn again when the warning appears or goes; a canvas always has a colour of its own.
+        from retrorecomp.multiplayer_view import BG
+        view = self.window(internet=True)
+        canvases = []
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, tk.Canvas):
+                    canvases.append(child)
+                walk(child)
+        walk(view.window)
+        self.assertTrue(canvases)
+        for canvas in canvases:
+            self.assertTrue(str(canvas.cget('bg')).strip())
+        drawn = []
+        for canvas in canvases:
+            if hasattr(canvas, 'draw'):
+                original = canvas.draw
+                canvas.draw = lambda original=original: (drawn.append(1), original())
+        before = view.window._repaints
+        height = view.window.winfo_reqheight()
+        view.mode.set('internet')                       # the warning card is packed: the window asks for more room
+        self.root.update()
+        self.assertTrue(view.warn_card.winfo_ismapped() or view.warn_card.winfo_manager())
+        self.assertGreater(view.window.winfo_reqheight(), height)
+        self.assertGreater(view.window._repaints, before)
+        self.assertTrue(drawn or not any(hasattr(c, 'draw') for c in canvases))
+        self.assertEqual(view.window.winfo_reqheight(), view.window.winfo_reqheight())
+        mid = view.window._repaints
+        view.confirm_internet()                         # and removed again
+        self.root.update()
+        self.assertFalse(view.warn_card.winfo_manager())
+        self.assertGreater(view.window._repaints, mid)
+        self.assertFalse(view.window._repaint_pending)
+
+    def test_repaint_gives_an_unset_canvas_the_theme_background(self):
+        from retrorecomp.rounded_ui import repaint
+        top = tk.Toplevel(self.root, bg='#123456')
+        top.withdraw()
+        canvas = tk.Canvas(top)
+        canvas.pack()
+        repaint(top)
+        self.assertEqual(str(canvas.cget('bg')), '#123456')
+        top.destroy()
+
 
 if __name__ == '__main__':
     unittest.main()

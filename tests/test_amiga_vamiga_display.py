@@ -1,12 +1,23 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from retrorecomp import amiga_conversion, amiga_knowledge, amiga_vamiga, amiga_vamiga_display
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = ROOT / '.deps' / 'vamiga' / 'Core'
+
+
+def at_pin() -> bool:
+    """Whether `.deps/vamiga` is checked out at this tree's pin. A checkout left at an earlier pin (a conversion brings it up) is not the
+    sources these tests read."""
+    if not PINNED.is_dir():
+        return False
+    head = subprocess.run(['git', '-C', str(PINNED.parent), 'rev-parse', 'HEAD'], capture_output=True, text=True)
+    return head.returncode == 0 and head.stdout.strip() == amiga_vamiga.VAMIGA_REV
 
 
 def spans(text, headers):
@@ -61,7 +72,7 @@ class PictureChangesTests(unittest.TestCase):
             amiga_vamiga_display.REPLACEMENTS[:] = kept
         self.assertEqual(amiga_conversion.sdk_stamp(), stamp)
 
-    @unittest.skipUnless(PINNED.is_dir(), 'the pinned vAmiga is not in this tree')
+    @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
     def test_each_replacement_sits_in_its_listed_function_and_the_tree_is_made_once_per_digest(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder)
@@ -87,10 +98,42 @@ class PictureChangesTests(unittest.TestCase):
             core = amiga_vamiga_display.adapt(PINNED.parent, target)
             for rel, old, new in amiga_vamiga_display.REPLACEMENTS:
                 self.assertEqual((core / rel).read_text(encoding='utf-8').count(new), 1, rel)
-            # Only the pixels of an AGA dual-playfield line change: the OCS and ECS form of the rule is still there.
+            # The pin carries our AGA dual-playfield fix (upstream's since v5.1): only an AGA line's pixels change, OCS and ECS keep the rule.
             text = (core / 'Components/Denise/Denise.cpp').read_text(encoding='utf-8')
             self.assertIn('state.zpf1 || isAGA() ? 0xFF : 0x00', text)
             self.assertIn('state.zpf2 || isAGA() ? 0xFF : 0x00', text)
+
+
+class PinTests(unittest.TestCase):
+    """An installation keeps `.deps/vamiga` across updates: a checkout at an earlier release's pin is brought to this one, never
+    refused; one carrying edits is left alone. On a repository the test makes, no network."""
+
+    def test_an_older_checkout_is_moved_to_the_pin_and_an_edited_one_is_left_alone(self):
+        def git(folder, *arguments):
+            return subprocess.run(['git', '-C', str(folder), '-c', 'user.name=t', '-c', 'user.email=t@t', *arguments], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            upstream, root = Path(folder, 'upstream'), Path(folder, 'root')
+            upstream.mkdir()
+            git(upstream, 'init', '-q')
+            revisions = []
+            for text in ('old', 'new'):
+                (upstream / 'Core.txt').write_text(text, encoding='utf-8')
+                git(upstream, 'add', 'Core.txt')
+                git(upstream, 'commit', '-q', '-m', text)
+                revisions.append(git(upstream, 'rev-parse', 'HEAD'))
+            checkout = root / '.deps' / 'vamiga'
+            checkout.parent.mkdir(parents=True)
+            subprocess.run(['git', 'clone', '-q', str(upstream), str(checkout)], check=True, capture_output=True)
+            git(checkout, 'checkout', '-q', '--detach', revisions[0])
+            with patch.object(amiga_vamiga, 'ROOT', root), patch.object(amiga_vamiga, 'VAMIGA_REV', revisions[1]):
+                self.assertEqual(amiga_vamiga.source(lambda message: None), checkout)
+                self.assertEqual(git(checkout, 'rev-parse', 'HEAD'), revisions[1])
+                git(checkout, 'checkout', '-q', '--detach', revisions[0])
+                (checkout / 'Core.txt').write_text('edited', encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    amiga_vamiga.source(lambda message: None)
+                self.assertEqual(git(checkout, 'rev-parse', 'HEAD'), revisions[0])
 
 
 if __name__ == '__main__':

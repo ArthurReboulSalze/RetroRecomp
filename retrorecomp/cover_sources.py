@@ -74,9 +74,62 @@ _platforms = {}
 
 
 class CoverServiceError(ValueError):
-    def __init__(self, message: str, *, temporary: bool = False):
+    def __init__(self, message: str, *, temporary: bool = False, down: bool = False):
         super().__init__(message)
         self.temporary = temporary
+        self.down = down      # the host did not answer (timeout, connection, server error): it counts against the host
+
+
+# --- The health of each host, shared by every cover search of the process (the conversions and the front-end's) --------
+# A host that fails HOST_FAILURES times in a row (no answer, a timeout, a server error; never a plain « not found ») is
+# skipped for HOST_PAUSE seconds, so a source that is down costs a queue two timeouts, not one per game. A host whose
+# hourly quota is spent (GitHub's API: 60 requests an hour without an account) is skipped until the quota returns.
+HOST_FAILURES = 2
+HOST_PAUSE = 10 * 60
+_hosts = threading.Lock()
+_host_failures = {}
+_host_closed = {}     # host -> time.monotonic() until which it is skipped
+_host_quota = {}      # host -> time.time() at which its quota returns
+
+
+def host_of(url: str) -> str:
+    return (urllib.parse.urlsplit(url).hostname or '').casefold()
+
+
+def host_open(host: str) -> bool:
+    with _hosts:
+        return time.monotonic() >= _host_closed.get(host, 0) and time.time() >= _host_quota.get(host, 0)
+
+
+def host_answered(host: str) -> None:
+    with _hosts:
+        _host_failures.pop(host, None)
+
+
+def host_failed(host: str) -> None:
+    with _hosts:
+        _host_failures[host] = _host_failures.get(host, 0) + 1
+        if _host_failures[host] >= HOST_FAILURES:
+            _host_closed[host] = time.monotonic() + HOST_PAUSE
+            _host_failures[host] = 0
+
+
+def quota_spent(host: str, returns_at: float | None = None) -> None:
+    """The host refused for its quota: skipped until `returns_at` (epoch seconds; an hour when the answer did not say)."""
+    with _hosts:
+        _host_quota[host] = returns_at if returns_at and returns_at > time.time() else time.time() + 3600
+
+
+def quota_returns(host: str) -> float | None:
+    """When a spent quota returns (epoch seconds), or None when the host's quota is not spent."""
+    with _hosts:
+        moment = _host_quota.get(host)
+        return moment if moment and moment > time.time() else None
+
+
+def reset_hosts() -> None:
+    with _hosts:
+        _host_failures.clear(); _host_closed.clear(); _host_quota.clear()
 
 
 @dataclass(frozen=True)
@@ -102,6 +155,24 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def request(url: str, maximum: int, *, body: bytes | None = None,
             headers: dict | None = None, private: bool = False) -> bytes:
+    """Bounded HTTPS through the host's health (host_open): a host that keeps failing is skipped for a while."""
+    host = host_of(url)
+    if not host_open(host):
+        raise CoverServiceError('The cover service is not answering; it is skipped for a few minutes.')
+    try:
+        data = _request(url, maximum, body=body, headers=headers, private=private)
+    except CoverServiceError as error:
+        if error.down:
+            host_failed(host)
+        else:
+            host_answered(host)
+        raise
+    host_answered(host)
+    return data
+
+
+def _request(url: str, maximum: int, *, body: bytes | None = None,
+             headers: dict | None = None, private: bool = False) -> bytes:
     """Bounded HTTPS; private curl inputs go through stdin, never argv/logs."""
     if urllib.parse.urlsplit(url).scheme != 'https':
         raise CoverServiceError('The cover service requires HTTPS.')
@@ -127,7 +198,8 @@ def request(url: str, maximum: int, *, body: bytes | None = None,
             if status in (401, 403, 429):
                 raise CoverServiceError('Access refused: check API credentials or service quota.', temporary=True)
             if result.returncode or status != 200 or len(result.stdout) > maximum + 3:
-                raise CoverServiceError('Cover service unavailable; check your internet connection or firewall.')
+                raise CoverServiceError('Cover service unavailable; check your internet connection or firewall.',
+                                        down=status == 0 or status >= 500)
             return result.stdout[:-3]
         opener = urllib.request.build_opener(_NoRedirect() if private else _HTTPSRedirect())
         with opener.open(urllib.request.Request(url, data=body, headers=headers), timeout=8) as response:
@@ -140,9 +212,9 @@ def request(url: str, maximum: int, *, body: bytes | None = None,
         error.close()
         if status in (401, 403, 429):
             raise CoverServiceError('Access refused: check API credentials or service quota.', temporary=True) from None
-        raise CoverServiceError('No usable response from the cover service.') from None
+        raise CoverServiceError('No usable response from the cover service.', down=status >= 500) from None
     except (OSError, urllib.error.URLError, subprocess.TimeoutExpired):
-        raise CoverServiceError('Cover service unavailable; check your internet connection or firewall.') from None
+        raise CoverServiceError('Cover service unavailable; check your internet connection or firewall.', down=True) from None
 
 
 # The least time between two requests to one service; ArcadeItalia is a small community site.

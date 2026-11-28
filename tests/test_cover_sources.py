@@ -27,6 +27,8 @@ def png(transparent=False, size=(120, 180)):
 
 class CoverSourceTests(unittest.TestCase):
     def setUp(self):
+        from retrorecomp import cover_sources as _hosts
+        _hosts.reset_hosts()      # the hosts' health is shared by the process: each test starts clean
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -405,11 +407,12 @@ class CoverSourceTests(unittest.TestCase):
             catalog = _catalog(self.art, 'gb')
         self.assertEqual(len(catalog), 1100)
         self.assertIn('Game 1099.png', catalog)
-        # a truncated folder listing is refused: the public server's index is read instead (unavailable here)
+        # a truncated folder listing is refused, and no other server is asked
         (self.art / 'Downloaded' / 'libretro-catalog.json').unlink()
-        with patch('retrorecomp.artwork._get', side_effect=answer(True)):
-            with self.assertRaises(OSError):
+        with patch('retrorecomp.artwork._get', side_effect=answer(True)) as client:
+            with self.assertRaises(ArtworkError):
                 _catalog(self.art, 'gb')
+        self.assertFalse(any('thumbnails.libretro.com' in call.args[0] for call in client.call_args_list))
 
     def test_public_metadata_drops_authenticated_links(self):
         for query in ('apikey=test', 'devpassword=test', 'sspassword=test', 'access_token=test'):
@@ -427,6 +430,10 @@ class CoverSourceTests(unittest.TestCase):
 
 class ArcadeAndAmigaNames(unittest.TestCase):
     """ArcadeItalia for the arcade sets, never for consoles; WHDLoad archive names as titles (Arthur, 20 Nov 2026)."""
+
+    def setUp(self):
+        from retrorecomp import cover_sources as _hosts
+        _hosts.reset_hosts()      # the hosts' health is shared by the process: each test starts clean
 
     def test_an_arcade_set_gets_its_flyer_from_arcadeitalia_by_its_own_name(self):
         answer = {'result': [{'game_name': 'mslug', 'url': 'https://adb.arcadeitalia.net/?mame=mslug',
@@ -532,6 +539,25 @@ class ArcadeAndAmigaNames(unittest.TestCase):
             self.assertEqual(query['romnom'], ['ffight.zip'])
             self.assertNotIn('md5', query)
             self.assertNotIn('crc', query)
+
+    def test_a_service_that_stops_answering_is_skipped_but_a_refusal_or_a_miss_is_not_a_failure(self):
+        from retrorecomp import cover_sources as hosts
+        rom = Path('ffight.zip')
+        with patch('retrorecomp.cover_sources._request', side_effect=api.CoverServiceError('no answer', down=True)) as sent:
+            for _ in range(4):
+                with self.assertRaises(api.CoverServiceError):
+                    api.request('https://adb.arcadeitalia.net/service_scraper.php?ajax=query_mame', 1024)
+        self.assertEqual(sent.call_count, hosts.HOST_FAILURES)
+        self.assertFalse(hosts.host_open('adb.arcadeitalia.net'))
+        self.assertTrue(hosts.host_open('api.screenscraper.fr'))              # one host's trouble is not another's
+        hosts.reset_hosts()
+        with patch('retrorecomp.cover_sources._request', side_effect=api.CoverServiceError('not found')) as sent:
+            for _ in range(4):
+                with self.assertRaises(api.CoverServiceError):
+                    api.request('https://adb.arcadeitalia.net/x', 1024)
+        self.assertEqual(sent.call_count, 4)
+        self.assertTrue(hosts.host_open('adb.arcadeitalia.net'))
+        del rom
 
     def test_a_machine_without_a_screenscraper_number_still_asks_the_other_services(self):
         # until 20 Nov 2026 every service was skipped for a machine ScreenScraper had no number for (fetch's first test)

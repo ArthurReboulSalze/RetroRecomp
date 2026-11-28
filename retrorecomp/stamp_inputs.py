@@ -49,6 +49,9 @@ def sharing(group: str) -> tuple:
 
 
 INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips',
+                               # How many compiler jobs and side-by-side processes a conversion may use right now: it
+                               # changes how long a conversion takes, never what it builds or checks.
+                               'core_budget',
                                # The window, split by responsibility (gui.py assembles the Application).
                                'gui_common', 'gui_drawing', 'gui_window', 'gui_queue', 'gui_conversion',
                                'gui_collection', 'gui_updates', 'gui_options', 'gui_sharing', 'gui_reports',
@@ -82,6 +85,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',
+                               # A cover applied to an export's executable and its start check (never a reconversion).
+                               'cover_apply', 'cover_start',
                                'credits_demo', 'credits_music', 'dialogs',
                                'compiled_games', 'compiled_games_view', 'memory_view',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
@@ -287,7 +292,8 @@ RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.js
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
-                       'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/LICENSE'))
+                       'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/LICENSE'))
 
 # Tracked files below native/, assets/, profiles/ and licenses/ that are deliberately not
 # inputs of any stamp (exact paths, or prefixes ending in '/' or '-'): interface pictures
@@ -302,7 +308,7 @@ NOT_INPUTS = (
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
-    'assets/RetroRecomp-UI-JP.otf', 'assets/RetroRecomp-UI-SC.otf', 'assets/board-',
+    'assets/RetroRecomp-UI-JP.otf', 'assets/RetroRecomp-UI-SC.otf', 'assets/RetroRecomp-Mono.ttf', 'assets/board-',
     # Discord's white symbol on the toolbar's Discord button (gui_icons.discord_picture): read by the interface only.
     'assets/discord-symbol-white.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
@@ -317,7 +323,7 @@ NOT_INPUTS = (
     # Notices of the converter's own distribution (its Python runtime, its interface fonts, its Linux desktop parts) and of
     # development test vectors: no game embeds them, so they move no game's stamp. A notice a game embeds is declared on
     # its machine's profile instead (`notice_files`), and is then a host input of that machine only.
-    'licenses/Linux-desktop.md', 'licenses/Noto.md', 'licenses/OpenSSL.md', 'licenses/Pillow.md', 'licenses/PyInstaller-hooks.md',
+    'licenses/GoMono.md', 'licenses/Linux-desktop.md', 'licenses/Noto.md', 'licenses/OpenSSL.md', 'licenses/Pillow.md', 'licenses/PyInstaller-hooks.md',
     'licenses/cryptography.md',
     'licenses/PyInstaller.md', 'licenses/Python.md', 'licenses/Tcl-Tk.md', 'licenses/zlib-ng.md', 'licenses/zlib.md',
     'licenses/SingleStepTests-z80.md', 'licenses/SingleStepTests-m68000.md',
@@ -1209,10 +1215,12 @@ INPUTS = _resolve({
         'native/scummvm/README.md',
         'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
-        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch',
+        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch',
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
         'retrorecomp.scummvm_build',
+        'retrorecomp.scummvm_disc',
         'retrorecomp.scummvm_export',
     ),
     # The machine of the PC Engine and of the PC Engine CD (docs/PC_ENGINE_CD.md): the bridge to the pinned engine, its snapshot, the
@@ -1252,8 +1260,11 @@ INPUTS = _resolve({
         'retrorecomp.pcecd_disc',
         'retrorecomp.pcecd_routes',
     ),
-    ('psx', 'pcecd'): (
+    # The CUE and ISO reader of the PlayStation, which the PC Engine CD and the CD images of adventure games use too.
+    ('psx', 'pcecd', 'scummvm'): (
         'retrorecomp.psx_disc',
+    ),
+    ('psx', 'pcecd'): (
         # the pure-Python CHD reader and its numbering of sectors (moved from pcecd_chd for the PlayStation's CHD discs)
         'retrorecomp.cd_chd',
     ),

@@ -438,6 +438,12 @@ class UpdatesMixin:
                     reset_stop()
                     state.update(label='', total=0, step='deps_step_start')
                     dependencies(emit=lambda text: state.update(step=steps.get(text, text)))
+                    # The build and the check must agree: if the check still fails, say which file is missing and stop,
+                    # rather than ask "Prepare them now?" again (SDL once landed in lib64 on Fedora).
+                    unready = updater.unready_dependencies()
+                    if unready:
+                        raise updater.ToolInstallError('The shared pieces were built, but this file is still missing: '
+                                                       + ', '.join(unready))
                 state['result'] = ('ok', None)
             except updater.ToolInstallError as error:
                 state['result'] = ('failed', str(error))
@@ -486,7 +492,7 @@ class UpdatesMixin:
             else:
                 # Windows: no other compiler to suggest (Visual Studio is never used unless asked for by name, 1.7.8);
                 # the next conversion offers the download again.
-                manual = ('' if os.name == 'nt' else
+                manual = ('' if os.name == 'nt' or not missing.get('packages') or 'sudo ' in error else
                           'sudo ' + ' '.join(updater.linux_install_command(missing.get('packages', ()))))
                 messagebox.showerror(APP_NAME, self.tr('tools_failed', error=error) + ('\n\n' + manual if manual else ''),
                                      parent=self.app)

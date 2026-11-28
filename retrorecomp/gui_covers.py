@@ -13,10 +13,10 @@ It opens three ways, and one window holds them all (one row per game):
 
 An image is checked as the converter's box-art reader checks it (the same file types, the same reader). For `missing`
 and `card` it is kept as the game's own cover: the game card's override (game_details.Cards), which every later
-conversion and Reconvert of that game use. It reaches the exported game through the reconversion of Compiled Games
-(begin_reconvert): the game part of the request is unchanged, so only the player shell is rebuilt, with the new icon.
-That runs once the window has nothing else to do: at the end of a batch, or at once. A game whose ROM cannot be found
-keeps the image for its next Reconvert. Batch and command-line conversions never open this window (this module is the
+conversion and Reconvert of that game use. It reaches the exported game by rewriting the executable's icon (cover_apply.py: never a reconversion only for a
+cover, Arthur's rule), once the window has nothing else to do: at the end of a batch, or at once. The ROM is not needed.
+The front-end's covers reach the executables the same way, for a shelf, a selection or one game
+(`apply_front_end_covers`), and the last one applied can be undone (`undo_applied_cover`). Batch and command-line conversions never open this window (this module is the
 window's only)."""
 from __future__ import annotations
 
@@ -431,8 +431,6 @@ class MissingCoversMixin:
         if request.state == 'waiting':
             key = ('cover_ask_waiting' if request.kind == 'missing' else
                    'cover_pick_current' if request.current is not None else 'cover_pick_waiting')
-        elif request.state == 'ready' and not request.source:
-            key = 'cover_pick_no_rom'
         else:
             key = {'chosen': 'cover_pick_chosen', 'ready': 'cover_ask_ready_later' if self.busy else 'cover_ask_ready',
                    'applying': 'cover_ask_applying', 'applied': 'cover_ask_applied', 'skipped': 'cover_ask_skipped',
@@ -554,7 +552,7 @@ class MissingCoversMixin:
             if request.kind == 'queue':
                 self.use_cover.set(True)
         if request.kind == 'card':
-            self.card_cover_shown(request, 'cover_ask_ready' if request.source else 'cover_pick_no_rom')
+            self.card_cover_shown(request, 'cover_ask_ready')     # the ROM is not needed: only the icon is rewritten
         self.messages.put(('log', self.tr('cover_ask_given', title=request.game.title, name=Path(path).name)))
         self.cover_refresh(request)
         self.apply_dropped_covers()
@@ -588,7 +586,7 @@ class MissingCoversMixin:
         has nothing else running; while it does, look again a moment later."""
         self._cover_retry = None
         requests = self.cover_requests()
-        if self.close_when_idle or not any(r.state == 'ready' and r.source for r in requests.entries.values()):
+        if self.close_when_idle or not any(r.state == 'ready' and r.kind != 'queue' for r in requests.entries.values()):
             return
         if self.busy or getattr(self, 'updating', False) or getattr(self, 'importing', False):
             # One retry at a time: several calls while busy (each batch's end, each dropped image) armed one chain each.
@@ -611,7 +609,132 @@ class MissingCoversMixin:
                 except tk.TclError:
                     pass
         self.messages.put(('log', self.tr('cover_ask_applying_log', count=len(ready))))
-        self.begin_reconvert([(request.game, request.source) for request in ready])
+        jobs = []
+        for request in ready:
+            payload = request.payload
+            if payload is None:
+                from .game_details import Cards
+                chosen = Cards().override(request.game)
+                payload = chosen.read_bytes() if chosen else None
+            jobs.append((request.game, payload))
+        self.start_cover_apply(jobs, lambda outcome: self.messages.put((
+            'reconverted', outcome.game.system, outcome.game.identity, 'success' if outcome.applied else 'failed',
+            '' if outcome.applied else self.cover_apply_reason(outcome))))
+
+    # -- the front-end's covers in the executables (cover_apply.py) ---------------------------------------------------
+    def cover_game_busy(self, game):
+        """A conversion of this game is waiting or running on the line, or the converter started it and it still runs."""
+        from .core import executable_name
+        if self.game_running(game):
+            return True
+        line = getattr(self, 'line', None)
+        if line is None:
+            return False
+        keys = {('id', game.system, game.identity), ('name', game.system, executable_name(game.title).casefold()),
+                ('name', game.system, Path(game.executable).stem.casefold())}
+        with line.condition:
+            entries = [*line.rows, *line.tasks]
+            return any(entry.state != 'done' and entry.keys & keys for entry in entries)
+
+    def cover_apply_plan(self, games):
+        """{'ready': [(game, image)], 'without': [...], 'busy': [...], 'same': [...]} for `games`: the image is the cover the
+        front-end shows from the game's card (found online or chosen); a game without one, converting, or already showing
+        that very image in its executable is left out."""
+        import hashlib
+        from .cover_apply import read_report, ApplyRefused
+        from .game_details import Cards
+        cards, plan = Cards(), {'ready': [], 'without': [], 'busy': [], 'same': []}
+        for game in games:
+            chosen = cards.override(game)
+            if chosen is None:
+                plan['without'].append(game)
+                continue
+            if self.cover_game_busy(game):
+                plan['busy'].append(game)
+                continue
+            image = chosen.read_bytes()
+            try:
+                applied = read_report(game)[1].get('cover_applied') or {}
+            except ApplyRefused:
+                applied = {}
+            if applied.get('image_sha256') == hashlib.sha256(image).hexdigest():
+                plan['same'].append(game)
+                continue
+            plan['ready'].append((game, image))
+        return plan
+
+    def apply_front_end_covers(self, games, confirm):
+        """« Apply the front-end covers to the games »: the plan, then `confirm(text, go)` asks (the front-end's overlay or a
+        dialog) and `go()` starts the work. Nothing is asked when nothing would change: the sentence says why."""
+        plan = self.cover_apply_plan(games)
+        text = self.tr('cover_apply_question', count=len(plan['ready']), without=len(plan['without']),
+                       busy=len(plan['busy']), same=len(plan['same']))
+        if not plan['ready']:
+            self.messages.put(('log', text))
+            confirm(text, None)
+            return
+        confirm(text, lambda: self.start_cover_apply(plan['ready']))
+
+    def start_cover_apply(self, jobs, each=None):
+        """Apply each (game, image) in turn on a thread of its own; `each(outcome)` (any thread) follows every game, and the
+        end posts one summary line. One run at a time: a second request waits for the first to end."""
+        import threading
+        from .cover_apply import apply_cover
+        from .paths import data_directory
+        work = data_directory() / 'cover-apply'
+        work.mkdir(parents=True, exist_ok=True)
+        lock = getattr(type(self), '_cover_apply_lock', None)
+        if lock is None:
+            lock = type(self)._cover_apply_lock = threading.Lock()
+
+        def worker():
+            with lock:
+                applied, refused = 0, 0
+                for game, image in jobs:
+                    if image is None:
+                        refused += 1
+                        continue
+                    outcome = apply_cover(game, image, work=work, busy=self.cover_game_busy,
+                                          emit=lambda text: self.messages.put(('log', text)))
+                    applied += outcome.applied
+                    refused += not outcome.applied
+                    if not outcome.applied:
+                        self.messages.put(('log', self.tr('cover_apply_left', title=game.title,
+                                                          reason=self.cover_apply_reason(outcome))))
+                    if each is not None:
+                        each(outcome)
+                    self.messages.put(('cover_applied', game))
+                self.messages.put(('log', self.tr('cover_apply_done', applied=applied, refused=refused)))
+                self.messages.put(('collection_changed',))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def cover_apply_reason(self, outcome):
+        """The sentence of a game left as it was (its reason key, and the detail when there is one)."""
+        text = self.tr(outcome.reason) if outcome.reason else ''
+        return f'{text} ({outcome.detail})' if outcome.detail and outcome.reason == 'cover_apply_failed' else text
+
+    def cover_applied(self, game):
+        """A game's executable changed (or was left): its tile and its card read their cover again."""
+        front_end = getattr(self, 'front_end_view', None)
+        if front_end is not None:
+            try:
+                front_end.cover_changed(game)
+            except tk.TclError:
+                pass
+
+    def undo_applied_cover(self, game):
+        """« Undo the applied cover »: the executable kept by the last apply comes back (one level)."""
+        from .cover_apply import undo_cover
+        outcome = undo_cover(game, busy=self.cover_game_busy)
+        self.messages.put(('log', self.tr('cover_undo_done', title=game.title) if outcome.applied else
+                           self.tr('cover_apply_left', title=game.title, reason=self.cover_apply_reason(outcome))))
+        self.messages.put(('cover_applied', game))
+        self.messages.put(('collection_changed',))
+
+    @staticmethod
+    def cover_undo_possible(game):
+        from .cover_apply import BACKUP
+        return Path(game.executable + BACKUP).is_file()
 
     def cover_reconverted(self, system, identity, status, message=''):
         """A reconversion of Compiled Games ended for one game: when it was applying a given image, say how it went."""

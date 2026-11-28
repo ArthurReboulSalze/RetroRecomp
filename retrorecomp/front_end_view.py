@@ -27,6 +27,14 @@ from .platforms import open_local
 from .systems import available_profiles
 from . import tk_later
 
+
+def search_limit_returns() -> float | None:
+    """When GitHub's hourly API limit, spent by the box-art searches, returns (epoch seconds), or None (cover_sources)."""
+    from .artwork import GITHUB_API
+    from .cover_sources import quota_returns
+    return quota_returns(GITHUB_API)
+
+
 KEEP_THUMBNAILS = 360        # covers kept scaled in memory (about 40 MB at the default size)
 KEEP_PHOTOS = 160            # Tk pictures kept for the tiles drawn or just scrolled out
 
@@ -927,6 +935,11 @@ class FrontEndView(tk.Frame):
             facts.insert(0, text)
         elif getattr(self, 'search_result', None):
             facts.insert(0, self.tr('front_end_search_done', found=self.search_result[2], total=self.search_result[1]))
+        if self.searching or getattr(self, 'search_result', None):
+            # GitHub's hourly limit spent: the libretro catalogues wait, so say when to search again instead of « not found ».
+            returns = search_limit_returns()
+            if returns:
+                facts.insert(1, self.tr('front_end_search_later', time=time.strftime('%H:%M', time.localtime(returns))))
         if self.selected:
             facts.insert(0, self.tr('front_end_selected', count=len(self.selected)))
         left = self.cx(16)
@@ -1202,6 +1215,44 @@ class FrontEndView(tk.Frame):
     def leave(self):
         self.owner.toggle_front_end()
 
+    def confirm_quit(self):
+        """« Quit Retro-Recomp? » for players who run the converter from another front-end with a gamepad: the same Yes / No
+        overlay as leaving, No chosen first. Yes goes through the window's own close handler, so the closing card, a running
+        conversion's stop question, the base sync and the saved window state all happen as for the close button."""
+        self.close_menu(draw=False)
+        self.menu_heading = self.tr('front_end_quit_question')
+        self.menu_items = [('front_end_yes', self.quit_application, True), ('front_end_no', lambda: None, True)]
+        self.menu_index = 1
+        self.draw_wall()
+
+    def quit_application(self):
+        self.owner.close()
+
+    def dialog_focus(self):
+        """The focused widget when it sits in one of the app's own dialogs (the closing card, the stop question): the gamepad
+        drives it, so closing the application never needs the keyboard."""
+        focus = self.focus_displayof()
+        if focus is None:
+            return None
+        top = focus.winfo_toplevel()
+        return focus if top is not self.owner.app and getattr(top, 'master', None) is self.owner.app else None
+
+    def dialog_pad_event(self, event, focus):
+        """Directions move the focus, A presses the focused button, B is Escape."""
+        if isinstance(event, tuple):
+            _, dx, dy = event
+            target = focus.tk_focusNext() if dx > 0 or dy > 0 else focus.tk_focusPrev()
+            if target is not None:
+                target.focus_set()
+        elif event == 'a':
+            invoke = getattr(focus, 'invoke', None)
+            if invoke is not None:
+                invoke()
+            else:
+                focus.event_generate('<Return>')
+        elif event == 'b':
+            focus.winfo_toplevel().event_generate('<Escape>')
+
     def actions(self):
         """The actions of the chosen game, in the order of the menu: (key, action, enabled)."""
         game = self.focused()
@@ -1213,22 +1264,30 @@ class FrontEndView(tk.Frame):
         # for the front-end only (the executables keep their icon).
         missing = [g for g in self.games if game_key(g) in self.no_cover]
         find_missing = ('front_end_find_missing', lambda: self.find_covers(missing, self.shelf_id()), bool(missing))
+        # The covers the front-end shows, into the executables (cover_apply.py: the icon is rewritten, never a reconversion).
+        apply_shelf = ('front_end_apply_shelf', lambda: self.apply_covers(list(self.games)), bool(self.games))
         if len(games) > 1:
             favorite = all(g.favorite for g in games)
             return [('front_end_refresh_cover', lambda: self.refresh_covers(games), True),
                     ('front_end_find_covers', lambda: self.find_covers(games), True), find_missing,
                     ('front_end_choose_covers', lambda: self.owner.choose_compiled_covers(games), True),
+                    ('front_end_apply_selection', lambda: self.apply_covers(games), True), apply_shelf,
                     ('favorite_remove' if favorite else 'favorite_add', lambda: self.favorites(games, not favorite),
                      True),
                     ('reconvert', lambda: self.owner.reconvert_games(games), idle),
                     ('front_end_select_none', self.back, True),
                     ('front_end_tv_leave' if self.owner.front_end_fullscreen else 'front_end_tv', self.toggle_tv,
                      True),
-                    ('front_end_leave', self.confirm_leave, True)]
+                    ('front_end_leave', self.confirm_leave, True),
+                    ('front_end_quit', self.confirm_quit, True)]
         items = [('play', self.play, True),
                  ('card_choose_cover', lambda: self.owner.choose_compiled_covers([game]), True),
                  ('front_end_refresh_cover', lambda: self.refresh_covers([game]), True),
                  ('front_end_find_cover', lambda: self.find_covers([game]), True), find_missing,
+                 ('front_end_apply_cover', lambda: self.apply_covers([game]), True), apply_shelf]
+        if self.owner.cover_undo_possible(game):
+            items.append(('front_end_undo_cover', lambda: self.owner.undo_applied_cover(game), True))
+        items += [
                  ('favorite_remove' if game.favorite else 'favorite_add', lambda: self.favorite(game), True),
                  # Network play will join here once it exists: host and join from the chosen game.
                  ('front_end_network_later', lambda: None, False),
@@ -1244,8 +1303,21 @@ class FrontEndView(tk.Frame):
         if self.owner.custom_settings_profile(game):
             items.append(('custom_settings_reset', lambda: self.confirm_reset(game), True))
         items += [('reconvert', lambda: self.owner.reconvert_games([game]), idle),
-                  ('front_end_leave', self.confirm_leave, True)]
+                  ('front_end_leave', self.confirm_leave, True),
+                  ('front_end_quit', self.confirm_quit, True)]
         return items
+
+    def apply_covers(self, games):
+        """« Apply the front-end covers to the games »: the owner counts what would change and asks here, in the menu's
+        overlay (Yes / No, No first: it rewrites executables); with nothing to change, the sentence alone."""
+        def ask(text, go):
+            self.close_menu(draw=False)
+            self.menu_heading = text
+            self.menu_items = ([('front_end_yes', go, True), ('front_end_no', lambda: None, True)] if go is not None
+                               else [('front_end_ok', lambda: None, True)])
+            self.menu_index = 1 if go is not None else 0
+            self.draw_wall()
+        self.owner.apply_front_end_covers(games, ask)
 
     def confirm_reset(self, game):
         """« Reset custom settings »: the question in the menu's overlay, No chosen first (it replaces the profile). Not while
@@ -1501,8 +1573,10 @@ class FrontEndView(tk.Frame):
         compiled = self.owner.compiled_view
         running = compiled is not None and compiled.game_process is not None and compiled.game_process.poll() is None
         focus = self.focus_displayof()
-        enabled = (self.winfo_viewable() and not running and not self.owner.busy and focus is not None
-                   and focus.winfo_toplevel() is self.owner.app and self.grab_current() is None)
+        dialog = self.dialog_focus()
+        enabled = (self.winfo_viewable() and not running and focus is not None
+                   and (dialog is not None or (not self.owner.busy and focus.winfo_toplevel() is self.owner.app
+                                               and self.grab_current() is None)))
         try:
             events = self.pad.update(self.controller.poll(), time.monotonic(), enabled)
         except OSError:
@@ -1510,7 +1584,7 @@ class FrontEndView(tk.Frame):
             return
         for event in events:
             try:
-                self.pad_event(event)
+                self.dialog_pad_event(event, dialog) if dialog is not None else self.pad_event(event)
             except Exception:
                 import traceback
                 traceback.print_exc()

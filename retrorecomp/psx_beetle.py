@@ -452,7 +452,7 @@ def adaptation_digest() -> str:
 
 @serialized_setup
 def source(emit=print) -> Path:
-    """The pinned Beetle PSX checkout under `.deps` (cloned when missing, refused when moved or edited). Shared by every disc:
+    """The pinned Beetle PSX checkout under `.deps` (cloned when missing, brought to the pin when clean at another, refused when edited). Shared by every disc:
     the shared setup gate keeps two conversions, threads or processes, from cloning it at once."""
     from .conversion_common import pinned_checkout
     from .core import run
@@ -466,16 +466,15 @@ def source(emit=print) -> Path:
         run(['git', 'clone', '--no-hardlinks', '--filter=blob:none', '--no-checkout', BEETLE_REPOSITORY, target])
         git('checkout', '--detach', BEETLE_REV)
 
-    def refuse(head):
-        raise ValueError('Beetle PSX revision differs from the pinned one.')
-    pinned_checkout(target, BEETLE_REV, git, present=target.exists(), clone=clone, moved=refuse,
+    pinned_checkout(target, BEETLE_REV, git, present=target.exists(), clone=clone, upstream='Beetle PSX', name='PlayStation',
+                    emit=emit,
                     dirty=lambda: ValueError('Beetle PSX sources changed; the converter prepares a copy.'))
     return target
 
 
 @serialized_setup
 def vulkan_headers_source(emit=print) -> Path:
-    """The pinned Vulkan-Headers checkout under `.deps` (cloned when missing, refused when moved or edited)."""
+    """The pinned Vulkan-Headers checkout under `.deps` (cloned when missing, brought to the pin when clean at another, refused when edited)."""
     from .conversion_common import pinned_checkout
     from .core import run
     target = ROOT / '.deps' / 'vulkan-headers'
@@ -488,9 +487,8 @@ def vulkan_headers_source(emit=print) -> Path:
         run(['git', 'clone', '--no-hardlinks', '--filter=blob:none', '--no-checkout', VULKAN_HEADERS_REPOSITORY, target])
         git('checkout', '--detach', VULKAN_HEADERS_REV)
 
-    def refuse(head):
-        raise ValueError('Vulkan headers revision differs from the pinned one.')
-    pinned_checkout(target, VULKAN_HEADERS_REV, git, present=target.exists(), clone=clone, moved=refuse,
+    pinned_checkout(target, VULKAN_HEADERS_REV, git, present=target.exists(), clone=clone, upstream='the Vulkan headers',
+                    name='PlayStation', emit=emit,
                     dirty=lambda: ValueError('Vulkan headers changed; the converter takes them as pinned.'))
     return target
 

@@ -529,6 +529,26 @@ class NoAbortWhenAWorkerCollects(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout.strip()), (0, 'alive'), result.stderr[-2000:])
 
 
+class RoundedDefault(unittest.TestCase):
+    """The « Rounded corners » choice of a player who never made one: off under XWayland, on elsewhere."""
+
+    def test_off_under_xwayland_only(self):
+        from retrorecomp.rounded_skin import rounded_default
+        wayland = {'XDG_SESSION_TYPE': 'wayland', 'DISPLAY': ':0', 'WAYLAND_DISPLAY': 'wayland-0'}
+        self.assertFalse(rounded_default(wayland, 'linux'))
+        self.assertTrue(rounded_default({'XDG_SESSION_TYPE': 'wayland'}, 'linux'))        # no DISPLAY: not XWayland
+        self.assertTrue(rounded_default({'XDG_SESSION_TYPE': 'x11', 'DISPLAY': ':0'}, 'linux'))
+        self.assertTrue(rounded_default({}, 'linux'))
+        self.assertTrue(rounded_default(wayland, 'win32'))
+
+    def test_a_saved_choice_wins(self):
+        from retrorecomp.rounded_skin import rounded_default
+        wayland = {'XDG_SESSION_TYPE': 'wayland', 'DISPLAY': ':0'}
+        saved = {'rounded_corners': True}
+        self.assertIs(saved.get('rounded_corners', rounded_default(wayland, 'linux')) is not False, True)
+        self.assertIs({}.get('rounded_corners', rounded_default(wayland, 'linux')) is not False, False)
+
+
 class RoundedCornersOff(unittest.TestCase):
     """Options, « Rounded corners » off (preference `rounded_corners`, read at start): the plain skin makes no picture and no
     element, every style keeps its name and the theme's own shape, and the cards and toggles of rounded_ui.Look are flat."""

@@ -28,6 +28,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import scummvm_disc
+
 PACK_MAGIC = b'RRADVPK1'
 MANIFEST = '.rr/launch.ini'
 CHUNK = 8 * 1024 * 1024
@@ -468,9 +470,10 @@ def candidates_of(folder: Path, started=None, emit=print) -> list[Candidate]:
     return _DETECTED[key]
 
 
-# --- a game folder in a ZIP (the only archive the converter opens) ----------------------------------------------------
-# The ZIP stays the player's input. ScummVM reads folders, so the ZIP is unpacked into a temporary folder to ask what it holds,
-# and again into the game's build folder to pack it; both are removed. Nothing is written beside the ZIP.
+# --- a game folder in a ZIP (the only archive the converter opens), or on a PC CD image (ISO, BIN and CUE) ------------
+# The file stays the player's input. ScummVM reads folders, so it is unpacked into a temporary folder to ask what it holds,
+# and again into the game's build folder to pack it; both are removed. Nothing is written beside it. A CD's audio tracks become
+# WAV files (scummvm_disc) in the second unpacking only: detection reads the data files.
 
 ARCHIVE_BYTES = 8 * 1024 ** 3       # unpacked
 ARCHIVE_FILES = 20000
@@ -481,27 +484,28 @@ CARTRIDGE_ONLY = frozenset(('.nes', '.fds', '.sfc', '.smc', '.gb', '.gbc', '.gba
 _ARCHIVES: dict[tuple, list] = {}   # (path, size, mtime) -> [(folder prefix in the ZIP, candidates)]
 
 
-def is_archive(path) -> bool:
+def is_disc_image(path) -> bool:
     path = Path(path)
-    return path.suffix.casefold() == '.zip' and path.is_file()
+    return path.suffix.casefold() in scummvm_disc.EXTENSIONS and path.is_file()
+
+
+def is_archive(path) -> bool:
+    """A file that holds a game folder: a ZIP, or a CD image."""
+    path = Path(path)
+    return path.suffix.casefold() == '.zip' and path.is_file() or is_disc_image(path)
 
 
 def _skipped(name: str) -> bool:
     return name.lower().endswith(SKIPPED_SUFFIXES) or name.startswith('__MACOSX/')
 
 
-def archive_members(path) -> list | None:
-    """[(relative path with '/', ZipInfo)] of a ZIP that may hold a game folder, from its directory alone (nothing is
-    unpacked); None when it cannot be one: unreadable, encrypted, unsafe names, too big, fewer than two files that are not
-    notes or pictures, only ROMs, or holding a cartridge. (A single large file with a game's other file is a game: Beneath a
-    Steel Sky is sky.dnr and sky.dsk.)"""
-    from .systems.registry import rom_candidate_extensions
+def _zip_members(path) -> list | None:
     try:
         with zipfile.ZipFile(path) as package:
             infos = package.infolist()
     except (OSError, zipfile.BadZipFile, ValueError, NotImplementedError):
         return None
-    members, total = [], 0
+    members = []
     for info in infos:
         name = info.filename.replace('\\', '/')
         if info.is_dir() or name.endswith('/') or _skipped(name):
@@ -509,8 +513,27 @@ def archive_members(path) -> list | None:
         parts = name.split('/')
         if info.flag_bits & 1 or any(part in ('', '.', '..') or ':' in part for part in parts):
             return None
-        total += info.file_size
         members.append((name, info))
+    return members
+
+
+def archive_members(path) -> list | None:
+    """[(relative path with '/', an entry with `file_size`)] of a ZIP or CD image that may hold a game folder, from its
+    directory alone (nothing is unpacked); None when it cannot be one: unreadable, encrypted, unsafe names, too big, fewer
+    than two files that are not notes or pictures, only ROMs, or holding a cartridge. (A single large file with a game's
+    other file is a game: Beneath a Steel Sky is sky.dnr and sky.dsk.)"""
+    from .systems.registry import rom_candidate_extensions
+    disc = is_disc_image(path)
+    if disc:
+        try:
+            members = [(item.name, item) for item in scummvm_disc.listing(path)[0] if not _skipped(item.name)]
+        except scummvm_disc.DiscError:
+            return None
+    else:
+        members = _zip_members(path)
+    if members is None:
+        return None
+    total = sum(info.file_size for _, info in members)
     if not members or total > ARCHIVE_BYTES or len(members) > ARCHIVE_FILES:
         return None
     names = [name.rsplit('/', 1)[-1] for name, _ in members]
@@ -519,6 +542,8 @@ def archive_members(path) -> list | None:
         return None
     if any(os.path.splitext(name)[1].casefold() in CARTRIDGE_ONLY for name in names):
         return None
+    if disc:        # the rest is about ZIP files that are romsets
+        return members
     # Chip dumps (an arcade or computer romset) are sized in powers of two, game files are not: on 8 November 2026's library
     # no adventure folder had more than 8 % of such files, and 99 % of the arcade sets had 75 % or more.
     chips = sum(1 for _, info in members if info.file_size >= 32 and not info.file_size & (info.file_size - 1))
@@ -543,6 +568,12 @@ def _unpack(path, members: list, target: Path, prefix: str = '') -> None:
     target.mkdir(parents=True, exist_ok=True)
     if sum(info.file_size for _, info in wanted) > shutil.disk_usage(target).free:
         raise ScummvmExportError(f'Not enough free disk space to unpack {Path(path).name}')
+    if is_disc_image(path):
+        try:
+            scummvm_disc.extract(path, wanted, target)
+        except (OSError, ValueError) as exc:
+            raise ScummvmExportError(f'{Path(path).name} could not be read: {exc}') from exc
+        return
     try:
         with zipfile.ZipFile(path) as package:
             for relative, info in wanted:
@@ -605,11 +636,41 @@ def _one_game(path) -> tuple:
     return found[0]
 
 
+def disc_refusal(path) -> str:
+    """Why a CD image that no machine claims is not an adventure either."""
+    name = Path(path).name
+    try:
+        scummvm_disc.listing(path)
+    except scummvm_disc.DiscError as exc:
+        return f'{name} cannot be read as a CD image ({str(exc).removeprefix(name + ": ")}).'
+    return (f'{name} is not a disc of a supported machine: no PlayStation or PC Engine CD, and ScummVM recognises no '
+            'adventure game on it. A game on several CDs is added as one folder holding the files of all of them.')
+
+
+def cd_audio(path, prefix: str) -> list:
+    """The audio tracks of a CD image to write into its game folder (`prefix`): none for a ZIP, none the folder holds."""
+    if not is_disc_image(path):
+        return []
+    names = [name[len(prefix):] for name, _ in archive_members(path) or [] if name.startswith(prefix)]
+    try:
+        return scummvm_disc.missing_audio(scummvm_disc.listing(path)[1], names)
+    except scummvm_disc.DiscError as exc:
+        raise ScummvmExportError(str(exc)) from exc
+
+
 def unpack_game(path, target: Path) -> Path:
-    """The game folder of a ZIP, unpacked into `target` (emptied first)."""
+    """The game folder of a ZIP or CD image, unpacked into `target` (emptied first)."""
     prefix, _candidates = _one_game(path)
     shutil.rmtree(target, ignore_errors=True)
     _unpack(path, archive_members(path) or [], target, prefix)
+    audio = cd_audio(path, prefix)
+    if audio:
+        if sum(track.file_size for track in audio) > shutil.disk_usage(target).free:
+            raise ScummvmExportError(f'Not enough free disk space for the CD music of {Path(path).name}')
+        try:
+            scummvm_disc.write_audio(path, audio, target)
+        except (OSError, ValueError) as exc:
+            raise ScummvmExportError(f'The CD music of {Path(path).name} could not be read: {exc}') from exc
     return target
 
 
@@ -642,11 +703,11 @@ class FolderGame:
 
 
 def read_folder(folder: Path, emit=print) -> FolderGame:
-    """A game folder, or the ZIP that holds one: the same identity (names and sizes of the game's files) for both."""
+    """A game folder, or the ZIP or CD image that holds one: the same identity (names and sizes of the game's files)."""
     if is_archive(folder):
         prefix, candidates = _one_game(folder)
-        lines = sorted(f'{name[len(prefix):]}\t{info.file_size}' for name, info in archive_members(folder) or []
-                       if name.startswith(prefix))
+        lines = sorted([f'{name[len(prefix):]}\t{info.file_size}' for name, info in archive_members(folder) or []
+                        if name.startswith(prefix)] + [f'{t.name}\t{t.file_size}' for t in cd_audio(folder, prefix)])
     else:
         candidates = candidates_of(folder, emit=emit)
         if not candidates:

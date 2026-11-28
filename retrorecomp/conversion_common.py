@@ -122,20 +122,59 @@ def check_exit(result: subprocess.CompletedProcess, error: Callable[[subprocess.
 
 # --------------------------------------------------------------------------- engines cloned at a pinned revision
 
-def pinned_checkout(checkout: Path, revision: str, git: Callable[..., str], *, present: bool, clone: Callable[[], None],
-                    moved: Callable[[str], None], dirty: Callable[[], Exception], fill: Callable[[], None] | None = None,
-                    dirty_first: bool = False,
-                    status: tuple[str, ...] = ('status', '--porcelain', '--untracked-files=no')) -> None:
-    """Make sure `checkout` is a clean checkout of `revision`: clone it when absent, then verify it.
+def bring_to_pin(checkout: Path, revision: str, git: Callable[..., str], *, upstream: str, name: str | None = None,
+                 emit: Callable[[str], None] = print, remote: str = 'origin', options: dict | None = None,
+                 submodules: bool = True) -> None:
+    """Bring a clean checkout left at another pin (an installation's `.deps` kept across an update) to `revision`.
 
-    Which git commands run, in which order and with which options is each console's own (the cached engines were
-    cloned that way, and those commands are what a player's machine already ran), so they come in as parameters:
-    `git(*arguments, **options)` runs one git command against the checkout and returns its output; `present` says
-    whether it is cloned already and `clone()` clones (and checks out) it; `fill()`, when given, populates a clone
-    that holds no file (a `--no-checkout` clone) and runs whenever the folder is empty; `moved(head)` is called when
-    HEAD is not `revision` (it brings the checkout there or raises); `dirty()` builds the exception raised when
-    tracked files carry edits. The edit check runs before the revision check when `dirty_first`, else after it. An
-    existing checkout is never reset: only a missing or empty one is written.
+    One line is emitted (`<name>: bringing <upstream> to its pinned revision.`), then the revision is fetched from
+    `remote` (the checkout's own origin, so a partial clone, `--filter=blob:none`, gets its missing blobs on demand;
+    a shallow one is fetched at depth 1) unless it is known already, checked out detached, and the submodules of
+    the new pin are brought to it when the tree has any. A fetch that fails raises a `ConversionError` naming the
+    upstream and the revision; HEAD is verified at the end. The checkout was found clean before (`dirty_first`):
+    nothing of ours is ever written in it, so nothing is reset.
+    """
+    from .core import ConversionError, StopRequested
+    options = dict(options or {})
+    emit(f'{name}: bringing {upstream} to its pinned revision.' if name else f'Bringing {upstream} to its pinned revision.')
+    try:
+        git('cat-file', '-e', revision + '^{commit}', **options)
+    except StopRequested:
+        raise
+    except ConversionError:
+        shallow = git('rev-parse', '--is-shallow-repository', **options).strip() == 'true'
+        try:
+            git('fetch', *(('--depth', '1') if shallow else ()), remote, revision, **options)
+        except StopRequested:
+            raise
+        except ConversionError as error:
+            raise ConversionError(f'{upstream}: cannot fetch its pinned revision {revision[:12]} from {remote}: check the '
+                                  f'connection, then run the conversion again. ({error})') from error
+    git('checkout', '--detach', revision, **options)
+    if submodules and (checkout / '.gitmodules').is_file():
+        git('submodule', 'update', '--init', '--recursive', **options)
+    head = git('rev-parse', 'HEAD').strip()
+    if head != revision:
+        raise ConversionError(f'{upstream}: unexpected revision {head}, expected {revision}.')
+
+
+def pinned_checkout(checkout: Path, revision: str, git: Callable[..., str], *, present: bool, clone: Callable[[], None],
+                    dirty: Callable[[], Exception], upstream: str = '', name: str | None = None,
+                    emit: Callable[[str], None] = print, remote: str = 'origin', options: dict | None = None,
+                    submodules: bool = True, fill: Callable[[], None] | None = None, dirty_first: bool = True,
+                    status: tuple[str, ...] = ('status', '--porcelain', '--untracked-files=no')) -> None:
+    """Make sure `checkout` is a clean checkout of `revision`: clone it when absent, bring it there, then verify it.
+
+    Which git commands clone it is each console's own (the cached engines were cloned that way), so `git(*arguments,
+    **options)` runs one git command against the checkout and returns its output, `present` says whether it is cloned
+    already and `clone()` clones (and checks out) it; `fill()`, when given, populates a clone that holds no file (a
+    `--no-checkout` clone) and runs whenever the folder is empty; `dirty()` builds the exception raised when tracked
+    files carry edits.
+
+    A clean checkout at another revision (left by an earlier release) is brought to `revision` by `bring_to_pin`
+    (`upstream`, `name`, `emit`, `remote`, `options` and `submodules` are its parameters); a dirty one is refused,
+    the edit check running first (`dirty_first`, the default) so that nothing is fetched or moved in a tree that
+    carries edits. An existing checkout is never reset: only a missing or empty one is written.
     """
     if not present:
         clone()
@@ -149,7 +188,8 @@ def pinned_checkout(checkout: Path, revision: str, git: Callable[..., str], *, p
     def at_revision() -> None:
         head = git('rev-parse', 'HEAD').strip()
         if head != revision:
-            moved(head)
+            bring_to_pin(checkout, revision, git, upstream=upstream or checkout.name, name=name, emit=emit,
+                         remote=remote, options=options, submodules=submodules)
     for step in (clean, at_revision) if dirty_first else (at_revision, clean):
         step()
 

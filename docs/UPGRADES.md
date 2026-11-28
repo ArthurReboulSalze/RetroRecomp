@@ -92,6 +92,24 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
+
+As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):
+- **`SRAM_F_V` cartridges** now get their save chip (before: none in the export, so the game could not save);
+- **semi-transparent sprites** stay blended inside a window that turns colour effects off;
+- **HALT** ends on a masked interrupt too.
+
+- **Interpreted code now runs like the interpreter** (a **CPU-fidelity fix of bridged code that touches I/O**, in **every Game Boy Advance export** made before): the engine's bridge, which runs
+  any code with no generated function, made its data accesses on the raw bus, so a DMA started from it stole its cycles late. The picture of the walk that showed it was unchanged; the sound's
+  timing and work RAM differed from the interpreter. Checked: `tools/gba_bridge_selftest.py` (without the fix it fails) and, on Alien Hominid, an unused walk now equal to the interpreter.
+- **Checks side by side:** the scenarios of a pass, the reference replays and the player's runs run in parallel within the core budget (`core_budget`), their results folded in scenario order. Checked on Alien Hominid against the sequential conversion: the same final checks, every pass, report counts, learned paths, game.toml, player rows and the same executable bytes. The time saved is not claimed yet (a timed A/B on a quiet PC is pending).
+- **A trial switch, off by default** (`RETRO_RECOMP_GBA_STATIC_SCAN=1`): the engine's pointer-table scan ([GAME_BOY_ADVANCE.md](GAME_BOY_ADVANCE.md#static-candidates-a-trial-switch-off)).
+
+What moves: the Game Boy Advance **game** stamp only (`728412e7602d` to `3b16b9d98187`, read against main `504e3748`); host and build equal; every GBA
+conversion builds its recompiler again once. An export made before keeps its behaviour: a `SRAM_F_V` game needs a new conversion to save. Checked without
+a ROM by `tools/gba_upstream_fixes_selftest.py` (the engine's own hardware code compiled with the patches: pass; without them it fails on the three points).
+Not checked: the HALT change through a converted game (only the predicate the runtime asks); hardware fidelity beyond these points.
+
 ## Every machine on the host kit: custom settings per game (next release after 1.10.0)
 
 A game can run on its own settings file, `datas/profiles/<name>`, when Retro-Recomp starts it with
@@ -117,7 +135,8 @@ line stays greyed).
 - A key added by a later release is missing from an older profile: it takes the kit's default there, not the base file's
   value. Unknown keys are kept.
 - A named profile that is missing: the base file and a short notice. A profile that cannot be written: « Config
-  unavailable », and the base file is not written instead.
+  unavailable », and the base file is not written instead. The profile must be a regular file: a folder of that name counts
+  as a missing profile (`rrhk_input.c`, the same host stamp move).
 - An export of 1.10.0 not yet upgraded ignores the variable (its host predates D36): the converter greys the menu line for
   it until it is upgraded.
 - **The converter's half** (`retrorecomp/game_profiles.py`, an interface module: no stamp moves). Right-click a game, in the
@@ -134,8 +153,8 @@ line stays greyed).
   game's (`profile_name_ok`, run against the vectors of `tools/hostkit_profiles/checks.c` in `tests/test_game_profiles.py`);
   a name that test would refuse (an executable called `CON`) gets a safe name made from it, the same every time.
 - The tick is kept per executable in the library (`compiled-games.json`, `custom_settings`, written only for a ticked game).
-  The line is greyed, with a short hint, for an export made by 1.10.0 or before (until its upgrade) and for Adventure
-  (ScummVM). Deleting a game leaves its profile where it is.
+  The line is greyed, with a short hint, for an export made by 1.10.0 or before (until its upgrade). Adventure (ScummVM)
+  reads the variable too (next section). Deleting a game leaves its profile where it is.
 - One change without the variable: on a machine with a former preferences file (`legacy_ini`, the Master System and Game
   Gear's `SMSRecomp.ini`) and no `datas/Retro-Recomp.ini` yet, the first change of a sound option or combination now copies
   the former file first, as every other write of the kit already did (before, that write made a base file of one key and the
@@ -178,6 +197,80 @@ specialist's to time; no figure here.
 
 **Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
 update of this version. No host or build stamp, no quick-state key from this change.
+**The same host upgrade also carries the cover search** (`artwork.py`, `cover_sources.py`: host files of every profile,
+measured with `tools/release_stamps.py` `tree_stamps()` against main `504e3748`: the host stamp of the 27 profiles, as above,
+and no game or build stamp but the PC Engine CD's, below). The image an export embeds changes only where a search now finds one.
+- A search made from the front-end or a game card asks as the game it was converted from: the row's source, else the file its
+  report names, when still on disk (ScreenScraper then knows it by its hashes); when gone, its name (an arcade board's MAME
+  set, so ArcadeItalia and the exact MAME edition are asked). Before, 601 of Arthur's 606 Game Boy rows searched by title only.
+  It takes the conversion's own search (`artwork.resolve_cover`, one code path) in a **boxes-only** mode: no title-screen or
+  game-image catalogue or image is fetched to be thrown away.
+- A host that does not answer twice in a row (timeout, connection, server error; a « not found » never counts) is skipped by
+  every search of the converter for 10 minutes, so a queue pays two timeouts, not one per game.
+- GitHub's hourly API limit (60 requests without an account) is remembered until the reset time GitHub gives: the libretro
+  catalogues are not asked again, exact file names still are, the conversion log says until when, and the front-end's
+  details line says « GitHub's hourly limit reached: search again after HH:MM » (8 languages) instead of silent misses.
+- libretro's own thumbnail server (`thumbnails.libretro.com`), which answers « not found » to everything, is no longer asked.
+- PC Engine CD: its IGDB platform is `turbografx-16-slash-pc-engine-cd` (IGDB's own page, read through its archive of
+  6 November 2026); the profile said « none ». Its game stamp moves with the profile, as it already does with the PC Engine
+  engine in this release.
+
+## Linux: Fedora and containers (next release)
+
+Three things a Bazzite player met in a Fedora 45 Distrobox. `fontconfig` and the Xft library are in the package lists of the
+converter and of [LINUX.md](LINUX.md) (Debian and Ubuntu, Fedora); the OpenGL ES package is `libglvnd-devel` from Fedora 45
+(`mesa-libGLES-devel` before, and on Rocky and Alma), and the check looks at the header files, not at the package name; without
+`pkexec` (a container) the message prints the `sudo` command to run in a terminal. CMake installs on Linux now go to `lib/` (`-DCMAKE_INSTALL_LIBDIR=lib`):
+the static SDL2 was in `lib64/` on Fedora, where the converter did not look, and « Prepare them now? » came back for ever; when
+the check still fails after a build, the message names the missing file. A Debian or Windows install is unchanged and stays valid.
+
+**What moves.** Only the build stamp of every console (`retrorecomp/toolchain.py`; the ScummVM FreeType install is in `lib/` too,
+`scummvm_build.py`); no game stamp and no host stamp. No generated game changes.
+
+## Every machine on the host kit: a game window that cannot be drawn says why (next release after 1.10.0)
+
+On Linux in a container without the graphics card's user space (a Fedora Distrobox made without `--nvidia`), a game window
+could open, stay unpainted and close without a word. The shell's start (`native/hostkit/shell/rrhk_main.c`, a host file)
+now does three things:
+- It writes each window, renderer and texture step to the game's log (`datas/logs/games/`): the video driver SDL chose, the
+  renderer asked for, and SDL's error when the step gives nothing. The renderer line names the video driver.
+- It tries SDL's software renderer when the graphics card's renderer is missing or gives no texture.
+- When Wayland gives no picture at all, and the player set no `SDL_VIDEODRIVER`, it tries X11 once. The game then runs with
+  the « Software rendering » notice instead of closing.
+
+**The host stamp of every profile moves; no game or build stamp moves** (`compilation_inputs.role_stamps` on 9936665e and on
+the branch). Exports of 1.10.0 are upgraded, never rediscovered. `tools/hostkit_renderer_selftest.py` checks it.
+
+## Adventure (ScummVM): the screen effect on the Retro-Recomp page (next release)
+
+The adventure runtime gets its sixth patch (`0006-retrorecomp-screen-effect-row.patch`): a « Screen effect » row with the effects of
+Ctrl+F3, the CRT style greyed without a CRT effect, and the scaling list in the menus' language. The settings and their keys do not
+change. It reaches an existing adventure export when it is converted again.
+
+**What moves.** Against main `57f673a8`, only the Adventure (ScummVM) game stamp (`ebb1c61cf80d` to `d00a99b8a14c`); the host stamp and every other machine's
+stamps do not.
+
+The Spanish menu-language label of that page was cut off (« Idioma d...s menús: »); it is now « Idioma del menú: » (patch 0002,
+text only). The Adventure (ScummVM) game stamp moves again (`46255e783856` to `947f653d933d`, against main `5b8dbc53`); nothing
+else.
+
+## Adventure (ScummVM): CD images of PC games (next release)
+
+An adventure's CD can be added as an ISO or as BIN and CUE: its files are taken from the image, its audio tracks become WAV
+files, and a disc that no machine claims is refused with the reason instead of « Unknown console »
+([SCUMMVM.md](SCUMMVM.md#what-the-converter-does)). Existing exports are not concerned. The Adventure (ScummVM) game stamp
+moves (its numbers are in the next section, which counts both changes).
+
+## Adventure (ScummVM): custom settings per game (next release)
+
+The adventure runtime gets its fifth patch (`0005-retrorecomp-game-profiles.patch`, docs/HOST_KIT.md D36): with
+`RETRO_RECOMP_SETTINGS`, the `[Adventure]` settings are read from and written to `datas/profiles/<name>`; `Retro-Recomp.ini`
+only ever takes the menu language, and the game's `scummvm.ini` keeps its own lines for those settings. Without the variable
+nothing changes: checked byte for byte against a runtime without the patch. The converter's « Custom settings » line is no
+longer greyed for adventure games exported from now on ([SCUMMVM.md](SCUMMVM.md#custom-settings-per-game)).
+
+**What moves.** Against main `504e3748`, only the Adventure (ScummVM) game (`5fe724e2ede7` to `ebb1c61cf80d`) and build
+(`da1e496eceb2` to `0f7aad579f33`) stamps; the host stamp and every other machine's stamps do not.
 
 ## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
 
@@ -208,6 +301,50 @@ host stamp already differs on main; the numbers above are to be recomputed when 
 
 **Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
 old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
+
+## Commodore Amiga 500 and 1200: vAmiga v5.1; the Core built once, routes side by side (next release)
+
+**vAmiga v5.1.** The pin moves from `f51a6bf` to `6b213ea` (v5.1, 25 November 2026). Our pull requests #1036 to #1039 are in it, so two
+carried fixes are dropped (`Texture::clear` writing past the picture on short PAL lines; AGA drawing a dual playfield of priority above
+4 as transparent). The other 129 replacements apply unchanged, the generator is at revision 3 and the paths are qualified again (the pin
+is the key). v5.1 adds an experimental MCP server inside the Core, off by default and never started by an export; its new gamma
+settings leave the plain RGB palette we use unchanged. An installation keeps the vAmiga checkout of 1.10.0 in `.deps`: the first Amiga
+conversion fetches v5.1 into it (a network connection, once); a checkout carrying edits is refused as before.
+
+**The Core is compiled once.** The reference build exports its vAmiga libraries and each game links them: nothing of a game enters the
+Core (the native steps, their defines and the quick-state key are the session's and the player's). The three phases of routes
+(reference, native, packed copy) run side by side, as many as the conversion's core budget and the free memory allow (about 200 MiB
+a route), with their results kept and judged in route order. The compiler's job count follows the same budget.
+
+**Checked (v5.1).** Between the two pins the CPU, Paula, CIA, Agnus and memory sources do not change; the display changes are our own
+two fixes. The display, Blitter, CPU-vector and rollback self-tests pass on v5.1. Five games converted at the standard level with
+1.10.0 and with this change (Lotus 2, Superfrog, Turrican 2 on the Amiga 500; Pinball Illusions, Alien Breed 2 on the Amiga 1200)
+give the same measures (native code, CPU fidelity, liveness, native entries; Pinball keeps the same small counted fallback) and the
+same 21 replay files (traces, resload logs, frames) byte for byte.
+
+**Checked (the Core once, routes side by side).** Lotus 2 and Pinball Illusions converted with and without it give the same measures
+and the same 21 replay files byte for byte. A converted game rebuilt from the same generated code and payload with the Core linked
+prebuilt, or compiled in its own tree, gives the same executable byte for byte (but for the build folder's name and the compile
+date). A route run peaks at about 120 to 165 MiB; 200 MiB is counted. Conversion times are to be compared on a quiet PC.
+
+**Stamps** (against main `ce76743d`): the Amiga 500 and Amiga 1200 game and host stamps (the host's is the vAmiga notice naming the new
+pin). No other machine. Existing Amiga exports are converted again once; a quick state of an earlier build is refused cleanly (its key
+follows the game stamp), and cartridge saves and files are kept.
+
+## Super Nintendo: the half-carry of the sound CPU's 16-bit addition (next release)
+
+The SPC700's `ADDW YA,dp` set its half-carry flag one case too often: the pinned core adds 1 to the low 12 bits, so H was also
+set when they sum to exactly $FFF. It is now the carry out of bit 11, with no carry in (`snes_spc.word_add_half_carry`, a patch of
+the pinned body that fails closed; `SUBW` keeps its `+ 1`, which is the carry of the two's complement). Upstream corrected the same
+line later (`e741bd4`); the pin does not move. The compiled and the interpreted step share the body, so the conversion's comparison
+could not see it, and the sampled vectors hold no case on that boundary. `tools/snes_spc_selftest.py` now runs five word-arithmetic
+cases with values from the manual on both steps (one fails without the patch); the 256-case sample of each SPC700 family still shows
+no difference of semantics. That a game was affected was not observed; gameplay and sound were not compared.
+
+**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `504e3748`): **only the Super Nintendo game stamp**,
+so each Super Nintendo export is converted again once. No host or build stamp, and the quick-state key does not move. The compiled
+sound operations are part of the simulation identity, so a multiplayer session needs both players' games converted by the same
+release. Cartridge saves are unchanged. Qualified paths of the base keep (the pinned revision is their key).
 
 ## Exports of 1.9.1 in 1.10.0
 
