@@ -251,7 +251,9 @@ mapper identity, RAM guards and interpreter hooks). Each transformation fails th
 conversion if the engine source no longer matches, so a bump of the pin is a
 deliberate act. The pins, the review record and the fixes carried as our own
 patches are tracked in [UPSTREAMS.md](UPSTREAMS.md); no CPU fix to the NES
-engine is carried at present. Cartridge observations from other players join the
+engine is carried at present, and one cartridge fix is (after 1.10.0): an MMC1
+with more than 64 KiB of CHR ROM no longer splits its work RAM as the graphics
+banks change. Cartridge observations from other players join the
 [shared compilation library](COMPILATION_LIBRARY.md).
 
 ## 4. In the project

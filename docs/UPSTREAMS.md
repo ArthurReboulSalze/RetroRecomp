@@ -393,6 +393,16 @@ each is the patched `hw_mapper.c` (and the new check file). The gain is not meas
 |---|---|---|---|
 | MMC1: a PPU A12 change rebuilds the bank tables only when CHR registers 0 and 1 differ in bits 2-4 in 4 KiB mode | nes | `nes_machine.py` (`_mmc1_a12`, applied to the staged `hw_mapper.c`) | nes |
 
+**MMC1 work RAM bank (after 1.10.0, still in the upstream's `master` on 28 November 2026).** The pinned `mmc1_apply` takes
+bit 4 of the CHR register as the work RAM bank whenever more than 8 KiB of CHR and at least 16 KiB of RAM are declared; an
+iNES 1.0 header declares 32 KiB, so a board with more than 64 KiB of CHR ROM (SKROM: one 8 KiB chip) split its RAM in two
+(seen on Zelda II). Only CHR ROM up to 64 KiB takes that bit now (`nes_machine._mmc1_ram_bank`); proof: the geometry cases of
+`tools/nes_mmc1_selftest.py`. A candidate to offer upstream.
+
+| Fix | Consoles | Our file | Game stamp that moves |
+|---|---|---|---|
+| MMC1: CHR ROM larger than 64 KiB never selects a work RAM bank | nes | `nes_machine.py` (`_mmc1_ram_bank`, applied to the staged `hw_mapper.c`) | nes |
+
 ## Fixes carried as our own patches in 1.6.6
 
 The Z80 of Geolith (SuperZazu derived: the sound CPU of the Neo Geo and of the CPS-1) is corrected in the converter's copy of its text.
