@@ -1180,6 +1180,8 @@
     "front_end_search_done": "Обложки найдены для {found} из {total} игр",
     "front_end_search_later": "Часовой лимит GitHub исчерпан: повтори поиск после {time}",
     "front_end_leave": "Выйти из фронтенда",
+    "front_end_quit": "Выйти из приложения",
+    "front_end_quit_question": "Выйти из Retro-Recomp?",
     "start_front_end": "Запускать Retro-Recomp в режиме фронтенда",
     "start_front_end_fullscreen": "…в полноэкранном режиме",
     "tip_start_front_end": "При запуске показывать скомпилированные игры стеной обложек вместо очереди конвертации.",

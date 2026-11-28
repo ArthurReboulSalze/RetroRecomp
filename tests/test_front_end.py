@@ -404,6 +404,67 @@ class HiddenView(unittest.TestCase):
         self.view.accept()                                  # Yes is chosen first
         self.owner.toggle_front_end.assert_called_once()
 
+    def test_quit_sits_below_leave_in_every_menu_and_asks_on_the_pad(self):
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        single = [key for key, _, _ in self.view.actions()]
+        self.assertEqual(single[single.index('front_end_leave') + 1], 'front_end_quit')
+        self.assertEqual(single[-1], 'front_end_quit')
+        self.view.selected.update({0, 1})
+        several = [key for key, _, _ in self.view.actions()]
+        self.assertEqual(several[several.index('front_end_leave') + 1], 'front_end_quit')
+        self.view.selected.clear()
+        self.view.open_menu()
+        index = [key for key, _, _ in self.view.menu_items].index('front_end_quit')
+        self.view.menu_index = index
+        self.view.pad_event('a')                                # A confirms like the other entries
+        self.assertEqual(self.view.menu_heading, 'front_end_quit_question')
+        self.assertEqual([key for key, _, _ in self.view.menu_items], ['front_end_yes', 'front_end_no'])
+        self.assertEqual(self.view.menu_index, 1)               # No by default
+        self.view.pad_event('a')
+        self.owner.close.assert_not_called()
+        self.assertIsNone(self.view.menu_items)
+        self.view.confirm_quit()
+        self.view.pad_event(('move', -1, 0))
+        self.view.pad_event('a')                                # Yes: the window's normal close handler
+        self.owner.close.assert_called_once_with()
+        self.owner.toggle_front_end.assert_not_called()
+
+    def test_quit_while_converting_reaches_the_close_path_stop_question(self):
+        from retrorecomp.gui import Application
+        app = Mock(updating=False, busy=True, closing_after_recompile=False, close_when_idle=False)
+        app.cancel.is_set.return_value = False
+        app.stop.return_value = True                              # the « stop now / wait » question, answered
+        self.owner.close = lambda: Application.close(app)
+        self.view.confirm_quit()
+        self.view.pad_event(('move', -1, 0))
+        self.view.pad_event('a')
+        app.stop.assert_called_once_with()
+        self.assertTrue(app.close_when_idle)
+        app.app.destroy.assert_not_called()                       # it closes once the conversions stopped
+
+    def test_the_pad_drives_a_dialog_of_the_closing_path(self):
+        import tkinter as tk
+        from tkinter import ttk
+        window = tk.Toplevel(self.root)
+        self.addCleanup(window.destroy)
+        pressed = []
+        first = ttk.Button(window, text='one', command=lambda: pressed.append('one'))
+        second = ttk.Button(window, text='two', command=lambda: pressed.append('two'))
+        first.pack()
+        second.pack()
+        window.update_idletasks()
+        first.focus_set()
+        self.view.dialog_pad_event(('move', 1, 0), first)
+        second.focus_force()
+        self.view.dialog_pad_event('a', second)
+        self.assertEqual(pressed, ['two'])
+        closed = []
+        window.bind('<Escape>', lambda event: closed.append(True))
+        window.update()
+        self.view.dialog_pad_event('b', second)
+        window.update()
+        self.assertTrue(closed)
+
     def test_control_and_shift_clicks_choose_several_games_and_the_menu_acts_on_all(self):
         self.view.select_shelf(self.view.index_of('sms'), slide=False)
         layout = self.view.layout
