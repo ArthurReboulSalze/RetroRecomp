@@ -214,6 +214,10 @@ change. It reaches an existing adventure export when it is converted again.
 **What moves.** Against main `57f673a8`, only the Adventure (ScummVM) game stamp (`ebb1c61cf80d` to `d00a99b8a14c`); the host stamp and every other machine's
 stamps do not.
 
+The Spanish menu-language label of that page was cut off (« Idioma d...s menús: »); it is now « Idioma del menú: » (patch 0002,
+text only). The Adventure (ScummVM) game stamp moves again (`46255e783856` to `947f653d933d`, against main `5b8dbc53`); nothing
+else.
+
 ## Adventure (ScummVM): CD images of PC games (next release)
 
 An adventure's CD can be added as an ISO or as BIN and CUE: its files are taken from the image, its audio tracks become WAV
