@@ -98,6 +98,13 @@ The Super Magic Drive copier's interleaved file, alone or in a ZIP, is put back 
 plain dump (same SHA, CRC, covers, library entries and shared paths). Before, it was refused. Nothing changes for a
 plain dump, and an existing export needs nothing; `cartridge16.py` moves the game stamps that hash it.
 
+## Mega Drive: two Konami Justifiers (next release after 1.10.0)
+
+A game with the Justifier now reads two guns: player 1's, and player 2's from the second pad's stick or a second mouse
+(HOST_KIT D37). Until it is aimed the second gun answers exactly as an unplugged one, so a one-gun game behaves as
+before. `gun16.c` is shared with the Super Nintendo (whose behaviour does not change): the Mega Drive and Super Nintendo
+game stamps and quick-state keys move.
+
 ## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
 
 As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):

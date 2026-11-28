@@ -35,13 +35,15 @@ int main(void) {
     CHECK(rr_md_gun_port(RR_GUN_JUSTIFIER, &in, NULL, 0x20, 0xa0, false) == 0x73);
     in.fire = in.start = false;
     CHECK(rr_md_gun_port(RR_GUN_JUSTIFIER, &in, NULL, 0, 0x80, false) == 0x73);
-    /* The second Justifier: its buttons answer only while the game drives TR high, and only while it is plugged. */
+    /* The second Justifier: its buttons answer only while the game drives TR high; never aimed, as unplugged. */
     {
         Rr16GunInput one = {.x = 100, .y = 80, .fire = true};
         Rr16GunInput two = {.x = 200, .y = 90, .start = true};
         CHECK(rr_md_gun_port(RR_GUN_JUSTIFIER, &one, &two, 0, 0x80, false) == 0x72);    /* first gun: trigger */
         CHECK(rr_md_gun_port(RR_GUN_JUSTIFIER, &one, &two, 0x20, 0xa0, false) == 0x71); /* second gun: Start */
         CHECK(rr_md_gun_port(RR_GUN_JUSTIFIER, &one, NULL, 0x20, 0xa0, false) == 0x73); /* unplugged */
+        Rr16GunInput idle = {.x = -1, .y = -1, .offscreen = true};
+        CHECK(rr_md_gun_port(RR_GUN_JUSTIFIER, &one, &idle, 0x20, 0xa0, false) == 0x73); /* never aimed: the same */
     }
     CHECK(rr_md_gun_hcounter(296,256,0,false) == 0xe9);
     CHECK(rr_md_gun_hcounter(294,256,0,false) == 0x93);
@@ -119,20 +121,19 @@ int main(void) {
     if(RR16_GUN==2) {
         g_machine.bus.io_ctrl[1]=0xa0; g_machine.bus.io_data[1]=0x20;
         rr16_md_gun_line(80); CHECK(!rr16_md_gun_pending());
-        /* Plugged, the second gun answers the same selection with its own aim; the first one's aim then lights nothing. */
-        rr16_gun2_connect(true);
+        /* Aimed, the second gun answers the same selection with its own aim; the first one's aim then lights nothing. */
         rr16_gun_reset(); rr16_gun_input((Rr16GunInput){.x=40,.y=60});
-        rr16_gun2_input((Rr16GunInput){.x=200,.y=120,.fire=true});
+        rr16_gun_input((Rr16GunInput){.x=200,.y=120,.fire=true,.player=1});
         rr16_md_gun_line(60+RR16_GUN_Y_OFFSET); CHECK(!rr16_md_gun_pending());
         rr16_md_gun_line(120+RR16_GUN_Y_OFFSET); CHECK(rr16_md_gun_pending());
         rr16_md_gun_irq_begin();
         CHECK(rr16_md_gun_hv(0x1234)==(((120+RR16_GUN_Y_OFFSET)<<8)|rr_md_gun_hcounter(200,320,RR16_GUN_X_OFFSET,false)));
         rr16_md_gun_irq_end();
         CHECK(rr16_md_gun_read(0x20,0xa0)==0x72);   /* its trigger, TR driven */
-        /* The aim, the plug and the buttons travel in a state: the same answers after a round trip. */
+        /* Its aim and buttons travel in a state: the same answers after a round trip. */
         size_t size=rr16_gun_state_save(NULL,0); unsigned char *state=malloc(size);
         CHECK(rr16_gun_state_save(state,size)==size);
-        rr16_gun2_connect(false); rr16_gun_reset();
+        rr16_gun_reset();
         CHECK(rr16_gun_state_load(state,size)); free(state);
         rr16_md_gun_line(120+RR16_GUN_Y_OFFSET); CHECK(rr16_md_gun_pending());
         CHECK(rr16_md_gun_read(0x20,0xa0)==0x72);
@@ -140,7 +141,7 @@ int main(void) {
         rr16_md_gun_irq_begin(); rr16_md_gun_irq_end();
         g_machine.bus.io_ctrl[1]=0xb0; g_machine.bus.io_data[1]=0x30;
         rr16_md_gun_line(120+RR16_GUN_Y_OFFSET); CHECK(!rr16_md_gun_pending());
-        rr16_gun2_connect(false);
+        rr16_gun_reset();
     }
     /* The host reserves 240 rows even in V28. The sensor must use the actual
      * display height, so a shot beyond row 223 cannot latch the blank border. */

@@ -12,6 +12,9 @@ bool rr16_gun_state_load(const void *data, size_t size);
 typedef struct Rr16GunInput {
     int x, y;
     bool fire, aux, secondary, start, turbo, pause, offscreen;
+    /* Which gun this is: 0 the first, 1 the second Konami Justifier (Mega Drive), plugged into the first. A second gun
+     * that was never aimed answers exactly as an unplugged one. Every other device reads gun 0 only. */
+    unsigned char player;
 } Rr16GunInput;
 
 static uint8_t rr_menacer_buttons(const Rr16GunInput *in) {
@@ -35,8 +38,8 @@ static void rr_menacer_write(RrMenacer *gun, const Rr16GunInput *in,
 /* The Justifier the game talks to: it drives TR (bit 5) high for the second gun, plugged into the first. */
 static bool rr_justifier_second(uint8_t data, uint8_t control) { return (data & control & 0x20) != 0; }
 
-/* MD data-port pins, before merging CPU-driven outputs. `in2` is the second Justifier, NULL while it is unplugged:
- * its buttons are then released and it never produces a light hit. */
+/* MD data-port pins, before merging CPU-driven outputs. `in2` is the second Justifier (NULL or never
+ * aimed: its buttons are released). */
 static uint8_t rr_md_gun_port(int kind, const Rr16GunInput *in, const Rr16GunInput *in2, uint8_t data,
                              uint8_t control, bool light_low) {
     uint8_t pins;
@@ -101,10 +104,6 @@ static uint8_t rr_scope_serial(RrScope *scope) {
 }
 
 void rr16_gun_input(Rr16GunInput input);
-/* The second Konami Justifier (Mega Drive): plugged or not, and its own pointer. A match plugs it when two players
- * hold a gun, the same on every machine of the match; alone it stays unplugged. */
-void rr16_gun2_connect(bool connected);
-void rr16_gun2_input(Rr16GunInput input);
 void rr16_gun_reset(void);
 void rr16_gun_report(FILE *file);
 void rr16_md_gun_line(int line);
