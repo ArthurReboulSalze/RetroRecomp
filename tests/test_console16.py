@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 from retrorecomp.cartridge16 import read_megadrive_rom, read_snes_rom
-from retrorecomp.console16 import probe_workers, reference_identity, reference_key, stop_after_failure, conversion_rom, reference_differences, convert16, MD_AUDIO_FIELDS, MD_SRAM_FIELDS, SNES_AUDIO_FIELDS, _md_scan_script, _md_early_start_script, _md_menu_confirm_script
+from retrorecomp.console16 import identity_gaps, probe_workers, reference_identity, reference_key, stop_after_failure, conversion_rom, reference_differences, convert16, MD_AUDIO_FIELDS, MD_SRAM_FIELDS, SNES_AUDIO_FIELDS, _md_scan_script, _md_early_start_script, _md_menu_confirm_script
 from retrorecomp.core import SDL_REV, ConversionError, StopRequested, module_fingerprint
 from retrorecomp.delivery_evidence import replay_routes
 from retrorecomp.platforms import compilation_budget
@@ -46,6 +46,11 @@ def snes(region=1, mapping='lorom', fast=False):
     data[offset + 28:offset + 32] = bytes.fromhex('cbed3412')
     data[offset + 60:offset + 62] = bytes.fromhex('0080')
     return bytes(data)
+
+
+# What every build of a Mega Drive project lists in its reference identity (console16.identity_gaps).
+MD_BUILD_FILES = {'CMakeLists.txt': 'project(authored C)', 'cartridge.bin': 'cartridge', 'console16_main.c': 'int main;',
+                  'md_backend.c': 'int backend;'}
 
 
 class Console16Tests(unittest.TestCase):
@@ -340,14 +345,16 @@ class Console16Tests(unittest.TestCase):
 
     def scan_conversion(self, *, advanced, fail_reference=False, learn_new=True, learned_scenario='advanced',
                         scan_level=None, passes=3, persistent=False, log=None, payload=None, name='Authored.md',
-                        audio_cpu=None, project_files=None, workers=1, threads=None):
+                        audio_cpu=None, project_files=None, workers=1, threads=None, build_files=MD_BUILD_FILES,
+                        build_folder='build'):
         """Exercise real conversion scheduling/gates with authored probe results.
 
         `log` collects the conversion's lines, `payload` and `name` give another cartridge, `audio_cpu` maps a scenario to the
-        sound CPU word the host reports (native when it is not named)."""
+        sound CPU word the host reports (native when it is not named). Every pass writes `build_files` and what
+        `project_files(pass)` adds; the executable is in `build_folder`."""
         project = self.root / 'project'
-        # The layout of a Ninja build (portable tools, Linux): convert16 finds the project above build/ on every platform.
-        executable = project / 'build' / ('game.exe' if os.name == 'nt' else 'game')
+        # build/ is the layout of a Ninja build (portable tools, Linux): convert16 finds the project above it everywhere.
+        executable = project / build_folder / ('game.exe' if os.name == 'nt' else 'game')
         executable.parent.mkdir(parents=True, exist_ok=True)
         executable.write_bytes(b'authored test executable')
         source = self.source(name, payload or md())
@@ -361,7 +368,7 @@ class Console16Tests(unittest.TestCase):
             pass_number += 1
             events.append('build')
             # The files a real build would write beside its sources: what the reference of that pass depends on.
-            for relative, text in (project_files(pass_number) if project_files else {}).items():
+            for relative, text in {**build_files, **(project_files(pass_number) if project_files else {})}.items():
                 (project / relative).parent.mkdir(parents=True, exist_ok=True)
                 (project / relative).write_text(text, encoding='utf-8')
             return executable
@@ -551,7 +558,7 @@ class Console16Tests(unittest.TestCase):
         events, report = self.scan_conversion(advanced=False, learned_scenario='play', project_files=only_translations)
         self.assertEqual((events.count('build'), events.count('reference:play'), events.count('native:play')), (2, 1, 2))
         self.assertEqual(report['native_validation']['reference_reused_from_pass'], 1)
-        self.assertEqual(self.reference_files(), ['host.c'])
+        self.assertEqual(self.reference_files(), sorted([*MD_BUILD_FILES, 'host.c']))
 
     def test_a_changed_build_file_makes_the_reference_runs_again(self):
         def a_header_too(number):
@@ -560,7 +567,48 @@ class Console16Tests(unittest.TestCase):
         events, report = self.scan_conversion(advanced=False, learned_scenario='play', project_files=a_header_too)
         self.assertEqual((events.count('build'), events.count('reference:play'), events.count('reference:demo')), (2, 2, 2))
         self.assertNotIn('reference_reused_from_pass', report['native_validation'])
-        self.assertEqual(self.reference_files(), ['host.c', 'learned.h'])
+        self.assertEqual(self.reference_files(), sorted([*MD_BUILD_FILES, 'host.c', 'learned.h']))
+
+    def test_an_identity_without_a_file_every_build_lists_never_reuses_the_reference(self):
+        """Nothing listed at all, or one of the four missing: identical on both passes, and the reference runs again."""
+        base = self.root
+        for number, absent in enumerate([list(MD_BUILD_FILES), *([name] for name in MD_BUILD_FILES)]):
+            with self.subTest(absent=absent):
+                self.root = base / str(number)
+                self.root.mkdir()
+                log = []
+                files = {name: text for name, text in MD_BUILD_FILES.items() if name not in absent}
+                events, report = self.scan_conversion(advanced=False, learned_scenario='play', build_files=files, log=log)
+                self.assertEqual((events.count('build'), events.count('reference:play'), events.count('reference:demo')),
+                                 (2, 2, 2))
+                self.assertNotIn('reference_reused_from_pass', report['native_validation'])
+                self.assertEqual(self.reference_files(), sorted(files))
+                lines = [line for line in log if 'the reference runs again' in line]
+                self.assertEqual(len(lines), 1)
+                self.assertTrue(all(name in lines[0] for name in absent), lines[0])
+
+    def test_the_reference_is_reused_on_a_build_layout_only_where_its_build_files_are_found(self):
+        base = self.root
+        for folder in ('build', 'build/Release'):
+            with self.subTest(folder=folder):
+                self.root = base / folder.replace('/', '-')
+                self.root.mkdir()
+                log = []
+                events, report = self.scan_conversion(advanced=False, learned_scenario='play', build_folder=folder,
+                                                      log=log)
+                # build/Release/ is Visual Studio's folder: elsewhere convert16 reads one level too low and finds nothing.
+                found = folder == 'build' or os.name == 'nt'
+                self.assertEqual(events.count('reference:play'), 1 if found else 2)
+                self.assertEqual('reference_reused_from_pass' in report['native_validation'], found)
+                self.assertEqual(any('the reference runs again' in line for line in log), not found)
+
+    def test_the_files_the_reuse_guard_asks_for_are_the_ones_a_build_writes(self):
+        self.assertEqual(identity_gaps(MD_BUILD_FILES, 'md'), [])
+        for system, cartridge in (('md', 'cartridge.bin'), ('snes', 'cartridge.sfc')):
+            names = identity_gaps({}, system)
+            self.assertEqual(names, ['CMakeLists.txt', cartridge, 'console16_main.c', f'{system}_backend.c'])
+            for host in names[2:]:
+                self.assertTrue((Path(__file__).resolve().parents[1] / 'native' / host).is_file(), host)
 
     def test_the_reference_key_changes_with_a_route_its_length_or_its_input_script(self):
         script = self.root / 'route.txt'
