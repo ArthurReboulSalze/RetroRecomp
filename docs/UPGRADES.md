@@ -162,6 +162,20 @@ adaptation, and upstream added GPU timing to the state). Memory cards are not to
 
 **Stamps:** the PlayStation game stamp (`psx_beetle.py`, `psx_native.py`) and host stamp (its notice `licenses/beetle-psx.md`
 names the pin). The Nintendo 64's do not move.
+## Sony PlayStation: static discovery, an option off by default (next release)
+
+Arthur's go of 28 November 2026 after the Gran Turismo 2 trial. `--psx-static-discovery` and a check box of the PlayStation's
+Options page (eight languages, its cost said) add native steps for the disc's code no route ran (`retrorecomp/psx_static.py`,
+[PLAYSTATION.md](PLAYSTATION.md#static-discovery-an-option-off-by-default)). Off by default: a conversion without it generates the
+same native steps as before (11 generated files byte-identical on Gran Turismo 2). Candidates are guarded like any step, never
+recorded or shared, and reported apart.
+
+**Measured** (Gran Turismo 2 USA Simulation Mode, the B-1 licence drive its conversion did not use, 9,500 frames): interpreted
+542.6 M (22 %) without, 0.52 M with; frames identical to the interpreter on that drive and on both routes; the program without the
+disc 37 to 126 MB, the native build about 90 s to 400 s.{STATE_LINE}
+
+**Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
+update of this version. No host or build stamp, no quick-state key from this change.
 
 ## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
 

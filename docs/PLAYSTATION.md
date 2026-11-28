@@ -143,6 +143,28 @@ compared with the figures of a machine whose game code is translated, and it say
   pending, the interpreter runs that instruction, counted. A step is entered at any address of its run and leaves at a taken
   branch or a timing event. Code the routes never ran stays interpreted, counted.
 
+### Static discovery (an option, off by default)
+
+By default a PlayStation game's native code is made of what its conversion saw run (and of F12 hints and shared paths); the rest
+is interpreted and counted. The option « Static discovery » (the PlayStation's Options page, `--psx-static-discovery`; next
+release) also makes native steps for code found on the disc before any route runs it (`retrorecomp/psx_static.py`):
+
+- the boot executable, every file of at most 8 MB and each gzip member inside one (Gran Turismo 2 keeps its overlays gzipped in
+  `GT2.OVL`) are code images; each is placed at the address the conversion's own observed words agree on (an image no route
+  touched is left out); no per-game table;
+- in each placed image a walk follows the R3000A's control flow from the observed addresses and from pointers to a function
+  prologue, and takes the function after each `jr $ra`;
+- every candidate is guarded by the word the CPU fetches, like any step, so a candidate that is not code there never runs; the
+  candidates are added after the conversion's own observations were copied, so they are **never recorded or shared**, and the
+  report keeps them apart (`static_discovery`, `native_steps.static_candidates_added`). The native and interpreted counts stay
+  counts of instructions run;
+- the cost: the game is about 90 MB bigger and the conversion several minutes longer (Gran Turismo 2: the program without the disc
+  37 to 126 MB, the native build about 90 s to 400 s). A disc the pass cannot read is said, and the conversion goes on without.
+
+Measured on Gran Turismo 2 on a drive its conversion did not use (the B-1 licence, 9,500 frames): interpreted 542.6 M (22 %)
+without, 0.52 M with, every frame identical to the interpreter (28 November 2026). What the walk cannot find stays interpreted:
+code a game decompresses with its own method or builds in RAM, and computed jumps it does not follow.
+
 ## 3. What a conversion checks, and what it does not claim
 
 A conversion plays its routes headless twice: on the observing build (the interpreter alone: the reference) and on the
