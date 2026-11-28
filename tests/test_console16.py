@@ -3,12 +3,16 @@ from pathlib import Path
 from datetime import datetime, timezone
 import json
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 from retrorecomp.cartridge16 import read_megadrive_rom, read_snes_rom
-from retrorecomp.console16 import conversion_rom, reference_differences, convert16, MD_AUDIO_FIELDS, MD_SRAM_FIELDS, SNES_AUDIO_FIELDS, _md_scan_script, _md_early_start_script, _md_menu_confirm_script
-from retrorecomp.core import SDL_REV, ConversionError, module_fingerprint
+from retrorecomp.console16 import probe_workers, reference_identity, reference_key, stop_after_failure, conversion_rom, reference_differences, convert16, MD_AUDIO_FIELDS, MD_SRAM_FIELDS, SNES_AUDIO_FIELDS, _md_scan_script, _md_early_start_script, _md_menu_confirm_script
+from retrorecomp.core import SDL_REV, ConversionError, StopRequested, module_fingerprint
+from retrorecomp.delivery_evidence import replay_routes
+from retrorecomp.platforms import compilation_budget
 from retrorecomp.snes_chips import device_summary, main_interpreted
 from retrorecomp.systems import profile_for_path, discover_roms
 from retrorecomp.batch import identify, system_output
@@ -334,7 +338,7 @@ class Console16Tests(unittest.TestCase):
 
     def scan_conversion(self, *, advanced, fail_reference=False, learn_new=True, learned_scenario='advanced',
                         scan_level=None, passes=3, persistent=False, log=None, payload=None, name='Authored.md',
-                        audio_cpu=None):
+                        audio_cpu=None, project_files=None, workers=1, threads=None):
         """Exercise real conversion scheduling/gates with authored probe results.
 
         `log` collects the conversion's lines, `payload` and `name` give another cartridge, `audio_cpu` maps a scenario to the
@@ -353,11 +357,17 @@ class Console16Tests(unittest.TestCase):
             nonlocal pass_number
             pass_number += 1
             events.append('build')
+            # The files a real build would write beside its sources: what the reference of that pass depends on.
+            for relative, text in (project_files(pass_number) if project_files else {}).items():
+                (project / relative).parent.mkdir(parents=True, exist_ok=True)
+                (project / relative).write_text(text, encoding='utf-8')
             return executable
 
         def probe(executable, directory, frames, *, play=False, reference=False,
                   gun_menu=None, scenario=None, input_script=None, save_state=None, load_state=None, trace=False):
             scenario = scenario or ('play' if play else 'demo')
+            if threads is not None:
+                threads.append(threading.current_thread().name)
             if not trace:   # the replay of the delivered file is not one of the conversion's own runs
                 events.append(('reference:' if reference else 'native:') + scenario
                               + (f'<{Path(load_state).stem}' if load_state is not None else ''))
@@ -410,7 +420,9 @@ class Console16Tests(unittest.TestCase):
         emit = log.append if log is not None else (lambda text: None)
         with patch('retrorecomp.console16.prepare16', side_effect=prepare), \
                 patch('retrorecomp.console16.probe16', side_effect=probe), \
-                patch('retrorecomp.console16.PROBE_WORKERS', 1), \
+                patch('retrorecomp.console16.PROBE_WORKERS', workers), \
+                patch('retrorecomp.console16.available_cpus', return_value=8), \
+                patch('retrorecomp.console16.game_cpu_share', return_value=8), \
                 patch('retrorecomp.delivery_evidence.pack_candidate', side_effect=pack), \
                 patch('retrorecomp.megadrive.learn_entries', side_effect=learn), \
                 patch('retrorecomp.megadrive_z80.learn_variants', return_value=0):
@@ -526,6 +538,112 @@ class Console16Tests(unittest.TestCase):
         self.assertFalse((self.checks_dir() / 'long-2.state').exists(), 'the last route saves nothing')
         self.assertTrue(report['native_validation']['passed'])
         self.assertEqual(datetime.fromisoformat(report['created_utc']).tzinfo, timezone.utc)
+
+    def test_a_later_pass_reuses_the_reference_only_when_its_build_files_are_identical(self):
+        """The translations are not run by the reference, so a pass that changed only them compares with the reference of
+        the first pass."""
+        def only_translations(number):
+            return {'host.c': 'int host;', 'md_z80_generated.c': f'/* pass {number} */'}
+
+        events, report = self.scan_conversion(advanced=False, learned_scenario='play', project_files=only_translations)
+        self.assertEqual((events.count('build'), events.count('reference:play'), events.count('native:play')), (2, 1, 2))
+        self.assertEqual(report['native_validation']['reference_reused_from_pass'], 1)
+
+    def test_a_changed_build_file_makes_the_reference_runs_again(self):
+        def a_header_too(number):
+            return {'host.c': 'int host;', 'learned.h': f'#define LEARNED {number}', 'md_z80_generated.c': 'x'}
+
+        events, report = self.scan_conversion(advanced=False, learned_scenario='play', project_files=a_header_too)
+        self.assertEqual((events.count('build'), events.count('reference:play'), events.count('reference:demo')), (2, 2, 2))
+        self.assertNotIn('reference_reused_from_pass', report['native_validation'])
+
+    def test_the_reference_key_changes_with_a_route_its_length_or_its_input_script(self):
+        script = self.root / 'route.txt'
+        script.write_bytes(b'press start')
+        checks = [{'scenario': 'play', 'frames': 30}]
+        key = reference_key({'a.c': '0'}, checks, {'play': script})
+        self.assertEqual(key, reference_key({'a.c': '0'}, checks, {'play': script}))
+        others = [reference_key({'a.c': '1'}, checks, {'play': script}),
+                  reference_key({'a.c': '0'}, [{'scenario': 'play', 'frames': 31}], {'play': script}),
+                  reference_key({'a.c': '0'}, checks + [{'scenario': 'demo', 'frames': 30}], {'play': script}),
+                  reference_key({'a.c': '0'}, checks, {})]
+        script.write_bytes(b'press fire')
+        others.append(reference_key({'a.c': '0'}, checks, {'play': script}))
+        self.assertTrue(all(other != key for other in others))
+
+    def test_the_reference_identity_leaves_out_only_the_translations(self):
+        project = self.root / 'identity'
+        names = ('CMakeLists.txt', 'host.c', 'engine/x.h', 'cartridge.bin', 'steps/a.c', 'generated/game_layout.c',
+                 'generated/game_part00.c', 'generated/game_decls.h', 'md_z80_generated.c', 'generated/instruction_program.c',
+                 'snes_spc_ops.inc', 'build/y.c', 'checks/z.c', 'notes.json', 'trace.log', 'engine/build/inner.c')
+        for name in names:
+            (project / name).parent.mkdir(parents=True, exist_ok=True)
+            (project / name).write_text(name, encoding='utf-8')
+        (project / 'CMakeLists.txt').write_text('file(GLOB GENERATED "steps/*.c" "generated/*_layout.c")', encoding='utf-8')
+        self.assertEqual(sorted(reference_identity(project, 'md')),
+                         ['CMakeLists.txt', 'cartridge.bin', 'engine/build/inner.c', 'engine/x.h',
+                          'generated/game_decls.h', 'generated/game_layout.c', 'host.c', 'snes_spc_ops.inc'])
+        self.assertEqual(sorted(reference_identity(project, 'snes')),
+                         ['CMakeLists.txt', 'cartridge.bin', 'engine/build/inner.c', 'engine/x.h',
+                          'generated/game_decls.h', 'generated/game_layout.c', 'generated/game_part00.c', 'host.c',
+                          'md_z80_generated.c', 'steps/a.c'])
+
+    def test_every_translation_left_out_of_the_reference_identity_is_off_when_the_interpreter_is_forced(self):
+        """The gates the identity relies on (console16.TRANSLATIONS): removing one must fail here."""
+        root = Path(__file__).resolve().parents[1]
+
+        def text(name):
+            return (root / name).read_text(encoding='utf-8')
+
+        self.assertIn('if (!rr_spc_native_enabled()) return NULL;', text('retrorecomp/snes_spc.py'))
+        self.assertIn('if (!rr_sn_active) return NULL;', text('retrorecomp/snes_codegen.py'))
+        self.assertIn('rr_spc_set_mode(native, headless);', text('native/snes_backend.c'))
+        self.assertIn('rr_snes_native_set_enabled(native);', text('native/snes_backend.c'))
+        codegen = text('retrorecomp/megadrive_codegen.py')
+        self.assertEqual(codegen.count('rr_md_native_lookup(pc)'), 2)
+        self.assertIn('if (!genesis_force_interp()) {\n        const RrMdNativeStep *op = rr_md_native_lookup(pc);', codegen)
+        self.assertIn('if(!genesis_force_interp() && (changed || !rr_prepared_native))', codegen)
+        z80 = text('native/md_z80_runtime.c')
+        self.assertIn('in_reference = rr_md_z80_force_reference();\n    if (!in_reference) {', z80)
+        self.assertEqual(z80.count('rr_md_z80_bodies('), 1)
+
+    def test_two_probes_at_once_come_out_of_the_share_of_the_batch(self):
+        for cpus, expected in ((24, ((1, 2), (3, 2), (4, 2), (5, 1), (8, 1))), (4, ((1, 2), (2, 2), (3, 1), (4, 1)))):
+            with patch('retrorecomp.platforms.available_cpus', return_value=cpus), \
+                    patch('retrorecomp.console16.available_cpus', return_value=cpus):
+                self.assertEqual(probe_workers(False), 2)       # converted alone, without a batch
+                self.assertEqual(probe_workers(True), 1)        # chained routes run in order
+                for jobs, workers in expected:
+                    with compilation_budget(jobs):
+                        self.assertEqual(probe_workers(False), workers, (cpus, jobs))
+
+    def test_a_failure_or_a_stop_in_one_of_two_routes_leaves_the_queued_ones_unstarted(self):
+        for error in (ConversionError('route b failed'), StopRequested('stopped')):
+            started, failing = [], threading.Event()
+
+            def run(row):
+                started.append(row)
+                if row == 'b':
+                    failing.set()
+                    raise error
+                failing.wait(5)
+                time.sleep(0.2)     # still running while the other worker takes the next route
+                return row
+
+            with self.assertRaises(type(error)) as caught:
+                replay_routes(['a', 'b', 'c', 'd'], stop_after_failure(run), workers=2)
+            self.assertIs(caught.exception, error)
+            self.assertEqual(sorted(started), ['a', 'b'])
+
+    def test_the_runs_of_a_pass_go_two_at_a_time_through_the_whole_conversion(self):
+        threads = []
+        events, report = self.scan_conversion(advanced=True, learned_scenario='play', workers=2, threads=threads)
+        self.assertGreater(len({name for name in threads if name.startswith('packed-replay')}), 1)
+        for scenario in ('demo', 'play', 'long-1', 'long-2'):
+            self.assertEqual(events.count('native:' + scenario), events.count('build'), scenario)
+        self.assertTrue(report['native_validation']['passed'])
+        self.assertTrue(report['native_validation']['packed_reference_match'])
+        self.assertEqual(len(report['final_checks']), 7)
 
     def test_standard_md_scan_keeps_two_scenarios(self):
         events, report = self.scan_conversion(advanced=False)

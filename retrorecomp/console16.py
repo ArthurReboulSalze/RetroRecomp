@@ -6,17 +6,19 @@ import json
 import os
 from pathlib import Path
 import shutil
+import threading
 import time
 
 from .paths import ROOT, ASSETS
-from .platforms import build_executable, cmake_target_args, build_jobs, sdl_install, sdl_library
+from .platforms import (build_executable, cmake_target_args, build_jobs, sdl_install, sdl_library, available_cpus,
+                        game_cpu_share)
 from .toolchain import active as active_toolchain, describe as toolchain_description
 from .conversion_common import (check_exit, check_run_budget, convert_single, pinned_checkout, probe_environment,
                                 resolve_scan_level, spawn)
 from .core import SDL_REV, ConversionError, run, serialized_setup, toolchain
 from .cartridge16 import read_megadrive_rom, read_snes_rom
 from . import __version__, timings
-from .library import atomic_json
+from .library import atomic_json, file_sha256
 from .report_schema import write_report
 from .console16_state import MD_PORTABLE_STATE_ABI
 from .snes_multitap import multitap_pads
@@ -641,6 +643,83 @@ def _md_menu_confirm_script(directory: Path, frames: int) -> Path:
 # Runs of one pass that do not depend on each other (each route's own process, no battery file in a headless run) go side
 # by side, this many at once; routes that continue from a saved state of the previous one run in order.
 PROBE_WORKERS = 2
+# The most game processes the conversions of one batch run at once: what a batch ran before the runs went side by side
+# (one per conversion, up to the eight conversions a batch allows).
+PROBE_LIMIT = 8
+
+
+def probe_workers(chained: bool) -> int:
+    """PROBE_WORKERS when they come out of this conversion's share of the batch (platforms.compilation_budget): its CPU share
+    has room for them and the conversions the batch runs at once, times the workers, stay within PROBE_LIMIT; else 1. So a
+    batch never has more game processes at once than PROBE_LIMIT, or than before, and each probe keeps its own timeout."""
+    if chained:
+        return 1
+    share = game_cpu_share()
+    conversions = max(1, available_cpus() // share)
+    return PROBE_WORKERS if share >= PROBE_WORKERS and conversions * PROBE_WORKERS <= PROBE_LIMIT else 1
+
+
+class _Cancelled(Exception):
+    """A route not started because an earlier one had already failed; replay_routes raises that earlier failure."""
+
+
+def stop_after_failure(run):
+    """`run` for the routes of one `replay_routes` call: once a route has failed (a Stop included), the queued ones do not
+    start. Routes start in order, so a skipped one always comes after the failure that is raised."""
+    failed = threading.Event()
+
+    def one(row):
+        if failed.is_set():
+            raise _Cancelled()
+        try:
+            return run(row)
+        except BaseException:
+            failed.set()
+            raise
+
+    return one
+
+
+# The translations of the guest code, which a reference run never executes: with the interpreter forced, every lookup into
+# them is off (RR_SNES_FORCE_INTERP: rr_sn_active false, rr_spc_native_lookup returns NULL; GENESIS_FORCE_INTERP: glue and
+# the interpreter skip rr_md_native_lookup, rr_md_z80_step skips rr_md_z80_bodies). tests/test_console16.py checks those gates.
+TRANSLATIONS = {'snes': ('generated/instruction_program.c', 'snes_spc_ops.inc'), 'md': ('md_z80_generated.c',)}
+BUILD_INPUT_SUFFIXES = ('.c', '.cpp', '.h', '.inc', '.s', '.rc', '.sfc', '.smc', '.bin')
+
+
+def reference_identity(project: Path, system_id: str) -> dict:
+    """{relative path: SHA-256} of what the reference runs of a build depend on: every source, header and resource of the
+    project that the build compiles or embeds, the translations aside (TRANSLATIONS; on a Mega Drive step build also the
+    steps, and the files of `generated/` its build does not compile). The reference is the same build with the interpreter
+    forced, so two passes whose identity is equal have the same reference."""
+    cmake = project / 'CMakeLists.txt'
+    steps = system_id == 'md' and cmake.is_file() and '"steps/*.c"' in cmake.read_text(encoding='utf-8')
+    files = {}
+    for folder, folders, names in os.walk(project):
+        top = Path(folder).relative_to(project).as_posix()
+        if top == '.':
+            folders[:] = [name for name in folders if name not in ('build', 'checks')]
+        for name in names:
+            path = Path(folder) / name
+            relative = path.relative_to(project).as_posix()
+            if name != 'CMakeLists.txt' and path.suffix.lower() not in BUILD_INPUT_SUFFIXES:
+                continue
+            if relative in TRANSLATIONS[system_id]:
+                continue
+            if steps and (relative.startswith('steps/') or (relative.startswith('generated/') and relative.endswith('.c')
+                                                          and not relative.endswith('_layout.c'))):
+                continue
+            files[relative] = file_sha256(path)
+    return dict(sorted(files.items()))
+
+
+def reference_key(identity: dict, checks: list, scripts: dict) -> tuple:
+    """What a set of reference runs depends on: the reference build files (reference_identity) and every route's name, length
+    and input script."""
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    return digest, tuple((check['scenario'], check['frames'],
+                          file_sha256(Path(scripts[check['scenario']])) if check['scenario'] in scripts else None)
+                         for check in checks)
 
 
 def probe16(executable: Path, directory: Path, frames: int, *, play=False, reference=False,
@@ -891,7 +970,7 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         return options
 
     from .delivery_evidence import replay_routes
-    workers = 1 if chained else PROBE_WORKERS
+    workers = probe_workers(bool(chained))
 
     if advanced:
         emit(f'{name} advanced scan: tests the original attract sequence for {demo_frames} frames' +
@@ -911,22 +990,23 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
 
     references = {}
     # The reference of a route is the build with every instruction interpreted: it does not depend on the code a pass
-    # generated (measured 27 November 2026, byte-identical reports on SNES and Mega Drive). A later pass with the same
-    # routes, frames and inputs compares its native runs with the reference runs already made.
+    # translated (measured 27 November 2026, byte-identical reports on SNES and Mega Drive). A later pass with the same
+    # routes, frames and inputs, whose reference build files are identical (reference_identity), compares its native runs
+    # with the reference runs already made.
     made = {}
 
-    def inputs_of(checks, scripts):
-        return tuple((check['scenario'], check['frames'],
-                      hashlib.sha256(Path(scripts[check['scenario']]).read_bytes()).hexdigest()
-                      if check['scenario'] in scripts else None) for check in checks)
-
-    def compare(checks, directory, scripts):
+    def compare(checks, directory, scripts, number):
         directory.mkdir(exist_ok=True)
         comparisons = []
         references.clear()
-        inputs = inputs_of(checks, scripts)
-        if made.get('inputs') == inputs:
-            emit(f'{name}: the reference runs of this conversion on the same routes and inputs are compared again.')
+        identity = reference_identity(checks_dir.parent, system_id)
+        # Kept beside the runs: which files the reference of this pass depends on.
+        atomic_json(checks_dir / 'reference-inputs.json', identity)
+        inputs = reference_key(identity, checks, scripts)
+        reused = made['pass'] if made.get('inputs') == inputs else None
+        if reused:
+            emit(f'{name}: the reference runs of pass {reused} (same routes, inputs and reference build files) are '
+                 'compared again.')
             references.update(made['references'])
         def reference_run(native):
             scenario = native['scenario']
@@ -937,13 +1017,15 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
             return scenario, probe16(executable, directory, native['frames'], **options)
         with timings.phase('reference_runs'):
             references.update(replay_routes([check for check in checks if check['scenario'] not in references],
-                                            reference_run, workers=workers))
+                                            stop_after_failure(reference_run), workers=workers))
         for native in checks:
             scenario = native['scenario']
             reference = references[scenario]
             comparisons.append({'scenario': native['scenario'], 'frames': native['frames'],
                                 'differences': reference_differences(system_id, native, reference)})
-        made.update(inputs=inputs, references=dict(references))
+        # Only once every route has its reference (a failed or stopped pass keeps nothing). `pass` is the pass whose runs
+        # these are, `reused` that pass again when the last comparison took them from an earlier one.
+        made.update({'inputs': inputs, 'references': dict(references), 'pass': reused or number, 'reused': reused})
         if any(result['differences'] for result in comparisons):
             atomic_json(checks_dir / 'native-validation.json', {'comparisons': comparisons})
             raise ConversionError(f'{name} native CPU/video/audio reference comparison failed. '
@@ -982,8 +1064,8 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
                     scenario=route.name, input_script=scripts[route.name],
                     **route_states(route.name, checks_dir))))
         with timings.phase('native_runs'):
-            ran = replay_routes(scenarios, lambda route: probe16(executable, checks_dir, route[0], **route[1]),
-                                workers=workers)
+            ran = replay_routes(scenarios, stop_after_failure(
+                lambda route: probe16(executable, checks_dir, route[0], **route[1])), workers=workers)
         for check in ran:
             check['native_counter_unit'] = 'main CPU opcodes'
             if check['scenario'] in route_metadata:
@@ -1030,7 +1112,7 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
             # A stuck game is refused before the (long) reference replays.
             supernintendo.validate_device_liveness(checks)
         if reference_before_learning:
-            comparisons = compare(checks, checks_dir / 'reference', scripts)
+            comparisons = compare(checks, checks_dir / 'reference', scripts, attempt + 1)
         if system_id == 'snes':
             supernintendo.validate_activity(cartridge_profile, checks)
         if not any(check.get('rom_entries') or check.get('ram_variants') or check.get('z80_variants') or check.get('z80_driver_images')
@@ -1063,7 +1145,10 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         attempt += 1
     timings.end_passes()
     if not reference_before_learning:
-        comparisons = compare(checks, checks_dir / 'reference', {})
+        comparisons = compare(checks, checks_dir / 'reference', {}, attempt + 1)
+    # The pass whose reference runs the delivered file is compared with, when it is not the last one.
+    reused_pass = made.get('reused')
+    reference_name = f'reference of pass {reused_pass}' if reused_pass else 'fresh reference'
     learn(rom, checks)
     if system_id == 'md':
         from .megadrive_z80 import learn_variants
@@ -1090,8 +1175,8 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
                  'Code run from the rows left out is compiled from its live opcode and counted as compiled, not observed.')
     delivered = None
     if system_id in ('md', 'snes'):
-        # The file the player receives is a compressed copy of this build: replay it on every route against the fresh
-        # reference of the same route, and record its liveness (gates G5 and G8; retrorecomp/megadrive_evidence.py,
+        # The file the player receives is a compressed copy of this build: replay it on every route against the reference
+        # of the same route (an earlier pass's when reused, above), and record its liveness (gates G5 and G8; retrorecomp/megadrive_evidence.py,
         # retrorecomp/snes_evidence.py).
         replay_delivered, machine = delivery_evidence(system_id)
         packed = executable.parent / ('packed-game.exe' if os.name == 'nt' else 'packed-game')
@@ -1107,10 +1192,11 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         with timings.phase('packed_replays'):
             delivered, delivered_runs = replay_delivered(
                 executable, packed, checks_dir / 'packed', checks, references, replay,
-                lambda result, reference: reference_differences(system_id, result, reference), emit, workers=workers)
+                lambda result, reference: reference_differences(system_id, result, reference), emit, workers=workers,
+                reference_name=reference_name)
         for check in checks:
             check['liveness'] = delivered_runs[check['scenario']]['liveness']
-        emit(f'{machine}: the compressed executable matches the fresh reference on every route.')
+        emit(f'{machine}: the compressed executable matches the {reference_name} on every route.')
     # Mega Drive: no interpreted opcode of either CPU on any route played (the PC Engine's and CPS-1's `native_coverage`). The
     # Super Nintendo counts its cartridge device separately and keeps its own report.
     native_coverage = all(not check.get('main_interpreted_opcodes', check['interpreted_opcodes'])
@@ -1163,6 +1249,9 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
                               'reference_frames': max(check['frames'] for check in checks),
                               'reference_kind': 'internal_shared_semantics',
                               'reference_before_learning': reference_before_learning,
+                              # The comparisons and the packed replay used the reference runs of this earlier pass (same
+                              # routes, inputs and reference build files); absent when the last pass ran its own.
+                              **({'reference_reused_from_pass': reused_pass} if reused_pass else {}),
                               'cpu_fidelity_validated': False,
                               'hardware_fidelity_validated': False, 'full_game_validated': False,
                               # The reference is the engine's own interpreter; the independent evidence (the Super Nintendo's vector

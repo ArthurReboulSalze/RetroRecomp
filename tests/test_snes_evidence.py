@@ -114,7 +114,8 @@ class SnesEvidenceTests(unittest.TestCase):
         self.assertEqual(machine, 'Super Nintendo')
         source = (Path(console16.__file__)).read_text(encoding='utf-8')
         self.assertIn("if system_id in ('md', 'snes'):", source)
-        self.assertIn("emit(f'{machine}: the compressed executable matches the fresh reference on every route.')", source)
+        self.assertIn("emit(f'{machine}: the compressed executable matches the {reference_name} on every route.')", source)
+        self.assertIn("reference_name = f'reference of pass {reused_pass}' if reused_pass else 'fresh reference'", source)
 
 if __name__ == '__main__':
     unittest.main()
