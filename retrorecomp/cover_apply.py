@@ -458,3 +458,29 @@ def undo_cover(game, *, busy=lambda game: False) -> Outcome:
         return Outcome(game, False, refused.reason, refused.detail)
     except (OSError, ValueError) as error:
         return Outcome(game, False, 'cover_apply_failed', str(error))
+
+
+def plan(games, busy=lambda game: False) -> dict:
+    """{'ready': [(game, image)], 'without': [...], 'busy': [...], 'same': [...]} for `games`: the image is the cover the
+    front-end shows from the game's card (found online or chosen); a game without one, converting, or already showing that
+    very image in its executable is left out. The window's « Apply the front-end covers » and `covers apply` both ask this."""
+    from .game_details import Cards
+    cards, result = Cards(), {'ready': [], 'without': [], 'busy': [], 'same': []}
+    for game in games:
+        chosen = cards.override(game)
+        if chosen is None:
+            result['without'].append(game)
+            continue
+        if busy(game):
+            result['busy'].append(game)
+            continue
+        image = chosen.read_bytes()
+        try:
+            applied = read_report(game)[1].get('cover_applied') or {}
+        except ApplyRefused:
+            applied = {}
+        if applied.get('image_sha256') == hashlib.sha256(image).hexdigest():
+            result['same'].append(game)
+            continue
+        result['ready'].append((game, image))
+    return result

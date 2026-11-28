@@ -640,28 +640,8 @@ class MissingCoversMixin:
         """{'ready': [(game, image)], 'without': [...], 'busy': [...], 'same': [...]} for `games`: the image is the cover the
         front-end shows from the game's card (found online or chosen); a game without one, converting, or already showing
         that very image in its executable is left out."""
-        import hashlib
-        from .cover_apply import read_report, ApplyRefused
-        from .game_details import Cards
-        cards, plan = Cards(), {'ready': [], 'without': [], 'busy': [], 'same': []}
-        for game in games:
-            chosen = cards.override(game)
-            if chosen is None:
-                plan['without'].append(game)
-                continue
-            if self.cover_game_busy(game):
-                plan['busy'].append(game)
-                continue
-            image = chosen.read_bytes()
-            try:
-                applied = read_report(game)[1].get('cover_applied') or {}
-            except ApplyRefused:
-                applied = {}
-            if applied.get('image_sha256') == hashlib.sha256(image).hexdigest():
-                plan['same'].append(game)
-                continue
-            plan['ready'].append((game, image))
-        return plan
+        from .cover_apply import plan
+        return plan(games, self.cover_game_busy)
 
     def apply_front_end_covers(self, games, confirm):
         """« Apply the front-end covers to the games »: the plan, then `confirm(text, go)` asks (the front-end's overlay or a

@@ -72,6 +72,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
+                               # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
+                               # JSON, the diagnostic bundle, and the sync the window's Knowledge menu shares with it.
+                               'cli_support', 'cli_commands', 'cli_doctor', 'base_sync',
                                # Custom settings per game (HOST_KIT.md D36): the profile file and the launch variable, converter side.
                                'game_profiles',
                                # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and

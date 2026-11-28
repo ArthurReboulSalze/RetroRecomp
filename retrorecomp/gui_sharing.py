@@ -89,18 +89,12 @@ class SharingMixin:
         self.knowledge_task(lambda: (kind, collect()), 'knowledge_counting')
 
     def discoveries_collector(self, cancel):
-        """A function collecting the shareable discoveries off Tk; the Tk
-        values it needs are read now, on the Tk thread."""
-        from .knowledge_exchange import collect_knowledge
-        # Qualified games whose source moved are found like for Reconvert.
-        options = self.preferences()
+        """A function collecting the shareable discoveries off Tk (base_sync.discoveries_collector, the one the command
+        line uses too); the Tk values it needs are read now, on the Tk thread."""
+        from .base_sync import discoveries_collector
         from .compiled_games import Game
-        known = [*self.compiled_inventory.snapshot(), *(Game('', i.system, i.sha256, i.title, source=str(i.path))
-                                                        for i in self.items.values() if i.system and i.sha256)]
-        def locate(pending):
-            from .rom_sources import RomSources
-            pairs = RomSources().resolve(pending, options, known=known, cancel=cancel)
-            return {(game.system, game.identity): source for game, source in pairs if source}
+        # Qualified games whose source moved are found like for Reconvert.
+        known = [Game('', i.system, i.sha256, i.title, source=str(i.path)) for i in self.items.values() if i.system and i.sha256]
         last = [0.0]
         def progress(stage, done, total):
             now = time.monotonic()
@@ -109,14 +103,7 @@ class SharingMixin:
             last[0] = now
             key = 'counting_roms' if stage == 'roms' else 'counting_games'
             self.messages.put(('footer_progress', self.tr(key, done=done, total=total)))
-        def collect():
-            # Discoveries saved since the last look count without a full scan.
-            from .compiled_games import refresh_changed
-            refresh_changed(self.compiled_inventory, options)
-            # Cached results stay valid while the ROM folders stay the same.
-            context = json.dumps(options.get('rom_paths', {}), sort_keys=True)
-            return collect_knowledge(self.compiled_inventory.snapshot(), locate, context, progress)
-        return collect
+        return discoveries_collector(self.compiled_inventory, self.preferences(), known, cancel, progress)
 
     def send_knowledge(self, closing=False):
         """Send the discoveries the shared base has not received from this

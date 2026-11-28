@@ -179,6 +179,7 @@ How it works, what each machine does and how the project is run: start from the
 
 - [docs/BUILDING.md](docs/BUILDING.md): build and run from source, and the dependencies.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to propose a change.
+- [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md): every command, exit code and JSON answer of the command line, and how to drive Retro-Recomp with an AI assistant.
 - [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md): the repository map, the checks that need no ROM and the pitfalls, for coding agents and people alike.
 - [docs/STANDARDS.md](docs/STANDARDS.md): the rules every change follows.
 
