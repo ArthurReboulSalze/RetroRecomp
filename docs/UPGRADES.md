@@ -186,7 +186,16 @@ Core (the native steps, their defines and the quick-state key are the session's 
 (reference, native, packed copy) run side by side, as many as the conversion's core budget and the free memory allow (about 200 MiB
 a route), with their results kept and judged in route order. The compiler's job count follows the same budget.
 
-**Checked.** PROOF_PLACEHOLDER
+**Checked (v5.1).** Between the two pins the CPU, Paula, CIA, Agnus and memory sources do not change; the display changes are our own
+two fixes. The display, Blitter, CPU-vector and rollback self-tests pass on v5.1. Five games converted at the standard level with
+1.10.0 and with this change (Lotus 2, Superfrog, Turrican 2 on the Amiga 500; Pinball Illusions, Alien Breed 2 on the Amiga 1200)
+give the same measures (native code, CPU fidelity, liveness, native entries; Pinball keeps the same small counted fallback) and the
+same 21 replay files (traces, resload logs, frames) byte for byte.
+
+**Checked (the Core once, routes side by side).** Lotus 2 and Pinball Illusions converted with and without it give the same measures
+and the same 21 replay files byte for byte. A converted game rebuilt from the same generated code and payload with the Core linked
+prebuilt, or compiled in its own tree, gives the same executable byte for byte (but for the build folder's name and the compile
+date). A route run peaks at about 120 to 165 MiB; 200 MiB is counted. Conversion times are to be compared on a quiet PC.
 
 **Stamps** (against main `ce76743d`): the Amiga 500 and Amiga 1200 game and host stamps (the host's is the vAmiga notice naming the new
 pin). No other machine. Existing Amiga exports are converted again once; a quick state of an earlier build is refused cleanly (its key
