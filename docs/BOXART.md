@@ -60,9 +60,9 @@ replace an older icon. Explicitly selected images retain priority.
 4. Configured services: ScreenScraper, TheGamesDB, then IGDB. Each machine's
    platform on each service comes from its profile (`catalogues`), checked
    against the service's own platform list.
-5. The public Libretro `Named_Boxarts` library on GitHub, with the
+5. The public Libretro `Named_Boxarts` library on GitHub. (The
    [Libretro thumbnail server](https://docs.libretro.com/guides/roms-playlists-thumbnails/#thumbnails)
-   as an alternative host for both images and catalogue lookup.
+   is no longer asked: since November 2026 it answers « not found » to every request.)
 6. For the arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo), ArcadeItalia's public
    MAME database: the set's flyer, then its parent's. It comes after the Libretro
    boxes, so a home box (the Neo Geo's AES boxes) is never replaced by a flyer.
@@ -186,7 +186,7 @@ sources and does not prevent conversion. This mechanism is shared by all console
 | [TheGamesDB](https://api.thegamesdb.net/key.php) | TheGamesDB API key, shown on that page once signed in on thegamesdb.net; the site's login is never entered in the converter | Front box art for the matching console and an unambiguous title |
 | [IGDB](https://api-docs.igdb.com/#account-creation) | Client ID and Client Secret of an application registered on the [Twitch developer console](https://dev.twitch.tv/console); no login or password | Platform-filtered front covers |
 | [ArcadeItalia](https://adb.arcadeitalia.net/service_scraper.php) | Nothing: its MAME API is public | The flyer of an arcade board's MAME set (CPS-1, CPS-1.5, CPS-2, Neo Geo), asked by the set's own name, then its parent's; its placeholder (MAME's logo, sent for a set without a flyer) is refused |
-| [Libretro](https://github.com/libretro-thumbnails/libretro-thumbnails) | None | Console-specific front box art; title screen or game image as last resort; GitHub and public thumbnail server |
+| [Libretro](https://github.com/libretro-thumbnails/libretro-thumbnails) | None | Console-specific front box art; title screen or game image as last resort; GitHub (raw files, and its API for the catalogues: 60 requests an hour without an account) |
 
 Ordinary website accounts alone do not supply the developer access needed by
 the first three APIs. The options page links to each service's access
@@ -227,7 +227,18 @@ The Libretro catalogue uses the GitHub tree API rather than a directory listing
 limited to 1,000 files: the repository's root, then the category's own folder (a
 recursive tree of a large repository, the PlayStation's, is refused). A complete,
 filtered catalogue is cached for seven days; truncated responses are rejected.
-Each console uses its own repository and cache. An Amiga install's WHDLoad
+Each console uses its own repository and cache. When GitHub refuses the API for its
+hourly limit, the converter remembers it until the reset time GitHub gives: no
+catalogue is asked again until then, exact file names still are, the conversion log
+says until when, and the front-end says « search again after HH:MM ».
+
+Every search of the converter (the conversions and the front-end's) shares each
+host's health: a host that does not answer twice in a row (a timeout, a refused
+connection, a server error; never a plain « not found ») is skipped for 10 minutes.
+A search made after the conversion (the front-end's « Search the missing box art »,
+a game card) asks as the game it was converted from: its source, else the file its
+report names, when still on disk, else that file's name (an arcade set's MAME name);
+it takes boxes only, never a title screen or a game image. An Amiga install's WHDLoad
 archive name (`ChaosEngine_v1.2_AGA_1324`) is also tried as a title (`Chaos
 Engine`), beside the slave's own name.
 
@@ -310,8 +321,9 @@ Authenticated APIs still require user-supplied credentials for a live account
 test; fixture checks are not a claim of live authenticated validation.
 
 On 8 October 2026, seven Mega Drive exports with missing art received real
-front covers from the public collection. A live download with GitHub deliberately
-unavailable also succeeded through the thumbnail server. Synthetic fixtures
+front covers from the public collection. (A live download with GitHub deliberately
+unavailable then succeeded through the thumbnail server; that server has answered
+« not found » to everything since November 2026 and is no longer asked.) Synthetic fixtures
 cover title-screen/snapshot fallback, offline reuse, later cover replacement,
 exact regional article matching and rejection of similarly named sequels.
 Existing game code is retained when replacing only icon resources locally.

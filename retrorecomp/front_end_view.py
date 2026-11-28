@@ -27,6 +27,14 @@ from .platforms import open_local
 from .systems import available_profiles
 from . import tk_later
 
+
+def search_limit_returns() -> float | None:
+    """When GitHub's hourly API limit, spent by the box-art searches, returns (epoch seconds), or None (cover_sources)."""
+    from .artwork import GITHUB_API
+    from .cover_sources import quota_returns
+    return quota_returns(GITHUB_API)
+
+
 KEEP_THUMBNAILS = 360        # covers kept scaled in memory (about 40 MB at the default size)
 KEEP_PHOTOS = 160            # Tk pictures kept for the tiles drawn or just scrolled out
 
@@ -927,6 +935,11 @@ class FrontEndView(tk.Frame):
             facts.insert(0, text)
         elif getattr(self, 'search_result', None):
             facts.insert(0, self.tr('front_end_search_done', found=self.search_result[2], total=self.search_result[1]))
+        if self.searching or getattr(self, 'search_result', None):
+            # GitHub's hourly limit spent: the libretro catalogues wait, so say when to search again instead of « not found ».
+            returns = search_limit_returns()
+            if returns:
+                facts.insert(1, self.tr('front_end_search_later', time=time.strftime('%H:%M', time.localtime(returns))))
         if self.selected:
             facts.insert(0, self.tr('front_end_selected', count=len(self.selected)))
         left = self.cx(16)
