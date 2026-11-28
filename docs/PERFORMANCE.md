@@ -94,6 +94,18 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | n64 | Nintendo 64 | Windows | Super Mario 64 | 4.6870 | 8.0 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | psx | PlayStation | Windows | Ape Escape | 3.6681 | 1.3 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | psx | PlayStation | Windows | Ape Escape | 3.8317 | 2.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
+| zxs | ZX Spectrum | Windows | Manic Miner | 0.4220 | 3.7 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| zxs | ZX Spectrum | Linux | Manic Miner | 0.4025 | 4.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| cpc | Amstrad CPC | Windows | Bomb Jack | 0.7440 | 3.6 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| cpc | Amstrad CPC | Linux | Bomb Jack | 0.8261 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| sg1000 | SG-1000 | Windows | Congo Bongo | 0.3268 | 4.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| sg1000 | SG-1000 | Linux | Congo Bongo | 0.3530 | 0.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| coleco | ColecoVision | Windows | Donkey Kong | 0.3179 | 0.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| coleco | ColecoVision | Linux | Donkey Kong | 0.3071 | 3.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| gbc | Game Boy Color | Windows | Wario Land 3 | 1.0229 | 0.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| gbc | Game Boy Color | Linux | Wario Land 3 | 0.9244 | 4.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| pcecd | PC Engine CD | Windows | Akumajō Dracula X | 5.9127 | 2.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| pcecd | PC Engine CD | Linux | Akumajō Dracula X | 5.3169 | 1.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 
 1.8.0 is the published release (tag `v1.8.0`), 1.9.0 the release line before its tag (main `d8dba7b2` for the first five
 machines, main `4aafb3fd` for the others); both sides of a machine were converted from source with the same tools and timed
@@ -104,6 +116,13 @@ Linux converter of main `4aafb3fd`, timed in one pass interleaved with the Windo
 copies, Linux was faster on the Master System (−15 %) and the Mega Drive (−6 %), slower on the Super Nintendo (+13 %) and
 about level on the Amiga 500 (+6 %, within its spread). There is no 1.8.0 Linux figure, so the README shows them without a
 change.
+
+The ZX Spectrum, Amstrad CPC, SG-1000, ColecoVision, Game Boy Color and PC Engine CD rows (28 November 2026) are the first
+figures of these machines: the Windows copies delivered from the 1.10.0 release candidate and Linux copies from the
+published 1.10.0 Linux converter, timed the same night with the same method. On this PC the desktop's own compositor kept
+the total load at 6 to 7 % with nothing building or converting, so the quiet gate was 8 % for the Windows pass (before
+and after: 6 % and 4 %). Adventure (ScummVM) has no row: it is emulated by ScummVM's own engine and loop, which gives no
+host kit timing report, so a figure by this method does not exist and none would compare with the others.
 
 ## Adding or updating a row
 

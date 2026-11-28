@@ -98,16 +98,16 @@ The full guide, with portable downloads, updates and uninstalling, is
 
 | Console | Status | Qualification | Multiplayer | CPU per frame |
 | --- | --- | --- | --- | --- |
-| [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | supported · rollback | not measured |
+| [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | supported · rollback | [Win 0.74 ms · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
 | [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 91 % | supported · rollback | [Win 1.03 ms (−9 %)](docs/PERFORMANCE.md#the-figures) |
 | [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 90 % | supported · rollback | [Win 1.05 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Capcom CPS-2](docs/CPS2.md) | supported | `█████` 94 % | supported · rollback | [Win 1.19 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
-| [ColecoVision](docs/COLECOVISION.md) | supported | `█████` 96 % | supported · rollback | not measured |
+| [ColecoVision](docs/COLECOVISION.md) | supported | `█████` 96 % | supported · rollback | [Win 0.32 ms · Linux 0.31 ms](docs/PERFORMANCE.md#the-figures) |
 | [Commodore Amiga](docs/AMIGA.md)\* | supported | `█████` 91 % | supported · rollback | [Win 1.12 ms (±0 %) · Linux 1.15 ms](docs/PERFORMANCE.md#the-figures) |
 | [Commodore Amiga 1200](docs/AMIGA.md)\* | supported | `████░` 84 % | supported · rollback | [Win 2.11 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | supported · rollback · link cable | [Win 0.26 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | supported · delay · link cable | [Win 1.42 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `████░` 84 % | supported · rollback · link cable | not measured |
+| [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `████░` 84 % | supported · rollback · link cable | [Win 1.02 ms · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
 | [Game Gear](docs/GAME_GEAR.md) | supported | `█████` 93 % | supported · rollback · link cable | [Win 0.50 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Master System](docs/MASTER_SYSTEM.md) | supported | `█████` 97 % | supported · rollback | [Win 0.44 ms (+2 %) · Linux 0.38 ms](docs/PERFORMANCE.md#the-figures) |
 | [Mega Drive](docs/MEGADRIVE.md) | supported | `█████` 97 % | supported · rollback | [Win 1.74 ms (+1 %) · Linux 1.65 ms](docs/PERFORMANCE.md#the-figures) |
@@ -118,12 +118,12 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Nintendo 64](docs/NINTENDO_64.md)\* | supported | `█████` 90 % | supported · delay | [Win 4.69 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Nintendo NES](docs/NES.md) | supported | `█████` 91 % | supported · rollback | [Win 2.51 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
 | [PC Engine / TurboGrafx-16](docs/PC_ENGINE.md) | supported | `█████` 94 % | supported · rollback | [Win 5.22 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | supported · rollback | not measured |
-| [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | supported · rollback | not measured |
+| [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | supported · rollback | [Win 5.91 ms · Linux 5.32 ms](docs/PERFORMANCE.md#the-figures) |
+| [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | supported · rollback | [Win 0.33 ms · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | supported · rollback | [Win 1.07 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | supported · delay | [Win 3.83 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | supported · rollback | [Win 4.21 ms (−1 %) · Linux 4.56 ms](docs/PERFORMANCE.md#the-figures) |
-| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 82 % | supported · rollback | not measured |
+| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 82 % | supported · rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
