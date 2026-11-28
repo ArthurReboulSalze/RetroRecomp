@@ -1673,6 +1673,10 @@
     "Pad aiming off: the pad plays the game": "Zielen per Controller aus: er spielt",
     "Mice: gun 1 %s, gun 2 %s": "Mäuse: Pistole 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Zwei Mäuse: nur Windows oder X11",
-    "Enter: swap the mice | Delete: forget them": "Enter: tauschen | Entf: vergessen"
+    "Enter: swap the mice | Delete: forget them": "Enter: tauschen | Entf: vergessen",
+    "Controller pak": "Controller Pak",
+    "Memory pak": "Memory Pak",
+    "Rumble pak": "Rumble Pak",
+    "No pak": "Kein Pak"
   }
 }

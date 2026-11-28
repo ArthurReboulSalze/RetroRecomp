@@ -1673,6 +1673,10 @@
     "Pad aiming off: the pad plays the game": "パッド照準オフ: パッドはゲーム操作",
     "Mice: gun 1 %s, gun 2 %s": "マウス: ガン1 %s、ガン2 %s",
     "Two mice: Windows or X11 only": "マウス2つ: WindowsかX11のみ",
-    "Enter: swap the mice | Delete: forget them": "Enter: 入れ替え | Delete: 解除"
+    "Enter: swap the mice | Delete: forget them": "Enter: 入れ替え | Delete: 解除",
+    "Controller pak": "コントローラパック",
+    "Memory pak": "メモリーパック",
+    "Rumble pak": "振動パック",
+    "No pak": "パックなし"
   }
 }

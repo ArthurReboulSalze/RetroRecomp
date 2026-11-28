@@ -1673,6 +1673,10 @@
     "Pad aiming off: the pad plays the game": "Mira con mando apagada: el mando juega",
     "Mice: gun 1 %s, gun 2 %s": "Ratones: pistola 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Dos ratones: solo Windows o X11",
-    "Enter: swap the mice | Delete: forget them": "Intro: cambiar | Supr: olvidar"
+    "Enter: swap the mice | Delete: forget them": "Intro: cambiar | Supr: olvidar",
+    "Controller pak": "Controller Pak",
+    "Memory pak": "Memory Pak",
+    "Rumble pak": "Rumble Pak",
+    "No pak": "Sin pak"
   }
 }

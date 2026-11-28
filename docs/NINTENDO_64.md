@@ -19,7 +19,7 @@ fidelity. See [ARCHITECTURE.md](ARCHITECTURE.md#machines-that-run-on-an-emulator
 | Converted | Not yet |
 | --- | --- |
 | Cartridge images in any of the three byte orders (`.z64` big-endian, `.v64` byte-swapped, `.n64` word-swapped; a `.rom` whose content is a cartridge image), NTSC and PAL | The 64DD and its disks; the Transfer Pak; the Voice Recognition Unit |
-| The Expansion Pak (8 MiB) always present; a controller pak in every pad (memory pak by default, Rumble Pak on request) | Per-game choice of pak in the interface |
+| The Expansion Pak (8 MiB) always present; in each pad a memory pak (the default), a Rumble Pak or nothing, chosen in the game (F2) and kept per game | The Transfer Pak in a pad |
 | Four pads with the analog stick, the C buttons on the right stick, rumble; quick states (F8/F9); the cartridge's saves and the memory paks kept in the game's data folder | A played-through game |
 | Windows with a graphics card that has Vulkan 1.1; Linux, witnessed headless (two games converted on a Debian 13 PC, section 6) | A game played on Linux; integrated graphics (unverified: one machine measured, section 6) |
 
@@ -58,6 +58,10 @@ image; Retro-Recomp publishes no game and no firmware (the console needs none: t
    its SHA-256, in the conversion's qualification folder. So must the compressed copy that is delivered. A quick state saved by the game is loaded by a fresh process,
    given the cartridge save as it was when the state was taken; its CPU, RDRAM, picture and sound must continue the unbroken run
    (section 6). A conversion that fails a check keeps the earlier export.
+5. **Side by side.** The reference runs, the native runs and the compressed-copy replays of the routes run side by side, as many as
+   the conversion's core budget (`core_budget.py`) and the free memory allow (about 1.2 GB a run), never more than four game
+   processes on the graphics card at once; each run is its own process with its own Vulkan device, and the results are kept and judged
+   in route order. The compression of the delivered copy runs beside the native runs when a core is spare.
 
 ## 3. The five measures
 
@@ -86,6 +90,14 @@ renderer's other settings are fixed at those defaults: no super-sampled read-bac
 for an interlaced picture; Bob never combs, and ParaLLEl keeps Weave for 1x with CRT shaders), the gamma dither and native texture
 rectangles on, as the console. A value saved for a removed row is no longer read. The Vibration row
 of the options page turns rumble off.
+
+**The pak of each pad.** Each player's gamepad page (F2) starts with a **Controller pak** row: *Memory pak* (the default, the one
+every check of a conversion uses: games keep notes and ghosts on it), *Rumble pak* or *No pak*. Before this row only the command line
+(`--pak`) could give a Rumble Pak. The choice is kept per game in `datas/games/n64-<identity>/pak.cfg` and applied at once, like a pak
+swapped on the console; many games look at the port only at their start or on their options screen. The memory pak's contents stay in
+`saves.bin` while another pak is in. In a multiplayer match the host's four paks are everyone's. Checked headless-hidden on 28
+November 2026: Rayman 2 (PAL) writes the note of the game it starts on pad 1's memory pak, nothing with the Rumble Pak or no pak;
+GoldenEye 007 drives pad 1's motor with the Rumble Pak. The vibration of a real pad was not felt, and a two-PC match was not run with it.
 
 ## 5. Licences
 

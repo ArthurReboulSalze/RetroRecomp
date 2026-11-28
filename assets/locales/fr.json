@@ -457,6 +457,10 @@
     "Pad aiming off: the pad plays the game": "Visée manette coupée : la manette joue",
     "Mice: gun 1 %s, gun 2 %s": "Souris : pistolet 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Deux souris : Windows ou X11 seulement",
-    "Enter: swap the mice | Delete: forget them": "Entrée : échanger | Suppr : oublier"
+    "Enter: swap the mice | Delete: forget them": "Entrée : échanger | Suppr : oublier",
+    "Controller pak": "Pak de manette",
+    "Memory pak": "Pak mémoire",
+    "Rumble pak": "Kit vibration",
+    "No pak": "Aucun pak"
   }
 }

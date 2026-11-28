@@ -1673,6 +1673,10 @@
     "Pad aiming off: the pad plays the game": "Прицел геймпада выкл.: геймпад играет",
     "Mice: gun 1 %s, gun 2 %s": "Мыши: пистолет 1 %s, 2 %s",
     "Two mice: Windows or X11 only": "Две мыши: только Windows или X11",
-    "Enter: swap the mice | Delete: forget them": "Enter: поменять | Delete: забыть"
+    "Enter: swap the mice | Delete: forget them": "Enter: поменять | Delete: забыть",
+    "Controller pak": "Пак контроллера",
+    "Memory pak": "Пак памяти",
+    "Rumble pak": "Вибропак",
+    "No pak": "Без пака"
   }
 }

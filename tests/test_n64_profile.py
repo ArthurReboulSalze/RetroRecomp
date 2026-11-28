@@ -3,10 +3,14 @@ import hashlib
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from retrorecomp import n64
+from retrorecomp.i18n import catalog
+from retrorecomp.languages import LANGUAGES
 from retrorecomp.core import ConversionError
+from retrorecomp.paths import ASSETS
 from retrorecomp.systems import get_profile
 
 
@@ -116,6 +120,31 @@ class ProfileTests(unittest.TestCase):
 
     def test_the_converter_files_are_shipped(self):
         self.assertTrue(n64.converter_available())
+
+
+class ControllerPakRowTests(unittest.TestCase):
+    def test_the_row_labels_are_in_every_language(self):
+        adapter = (ASSETS / 'native/hostkit/adapters/rrhk_n64.inc').read_text(encoding='utf-8')
+        for label in ('Controller pak', 'Memory pak', 'Rumble pak', 'No pak'):
+            self.assertIn('"%s"' % label, adapter)
+            for code in LANGUAGES[1:]:
+                self.assertIn(label, catalog(code)['runtime'], (code, label))
+
+    def test_the_session_carries_the_four_ports(self):
+        adapter = (ASSETS / 'native/hostkit/adapters/rrhk_n64.inc').read_text(encoding='utf-8')
+        self.assertIn(r'"pak1=%s\npak2=%s\npak3=%s\npak4=%s"', adapter)
+        self.assertIn('.session_option = n64_session_option, .session_options = n64_session_options', adapter)
+
+
+class SideBySideTests(unittest.TestCase):
+    def test_the_routes_stay_within_the_graphics_card_and_the_budget(self):
+        from retrorecomp import core_budget, n64_conversion
+        for budget, expected in ((1, 1), (3, 3), (64, n64_conversion.GPU_PROCESSES)):
+            with unittest.mock.patch.object(core_budget, 'workers', side_effect=lambda units, per_worker_mb=0: min(units, budget)):
+                self.assertEqual(n64_conversion.route_workers(8), expected)
+        with unittest.mock.patch.object(core_budget, 'workers', return_value=1) as asked:
+            n64_conversion.route_workers(3)
+        asked.assert_called_once_with(3, per_worker_mb=n64_conversion.ROUTE_PEAK_MB)
 
 
 if __name__ == '__main__':
