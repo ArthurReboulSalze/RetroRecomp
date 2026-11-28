@@ -29,10 +29,11 @@ from . import __version__, timings
 from .conversion_common import check_exit, resolve_scan_level, spawn
 from .conversion_gates import check_quick_states, continuation_difference, require, require_same_file
 from .core import ConversionError, executable_name, run, toolchain
-from .delivery_evidence import FrameRow, deliver_packed, liveness_summary, replay_packed, report_fields, require_moving_picture, same_trace
+from .delivery_evidence import (FrameRow, deliver_packed, liveness_summary, replay_packed, replay_routes, report_fields,
+                                require_moving_picture, same_trace)
 from .library import atomic_json, entry_lock, file_sha256, library_root
 from .paths import ASSETS, ROOT, boxart_cache_directory
-from .platforms import build_executable, build_jobs, cmake_target_args, sdl_install, target_id
+from .platforms import build_executable, build_jobs, cmake_target_args, game_cpu_share, sdl_install, target_id
 from .report_schema import write_report
 from .systems import get_profile
 from .toolchain import describe as toolchain_description, suffix as toolchain_suffix
@@ -263,15 +264,28 @@ def machine_core(base: Path, emit) -> Path:
         return amiga_vamiga_session.adapt(amiga_vamiga.source(emit), base / 'vamiga')
 
 
+def core_targets(base: Path) -> Path:
+    """The targets file the reference build exports for its vAmiga Core, which every game of this SDK stamp links (the Core takes nothing
+    from a game: native/amiga_machine/CMakeLists.txt)."""
+    return base / 'reference' / 'build' / 'vacore-targets.cmake'
+
+
+def route_workers(count: int) -> int:
+    """How many of a phase's independent routes run side by side: the phase's core budget (one run is one thread), never more than the
+    routes. The routes of a phase share nothing but the read-only install; their results are kept and judged in route order."""
+    return max(1, min(count, game_cpu_share()))
+
+
 def cmake_build(build: Path, core: Path, *, emit, generated: Path | None = None, payload: Path | None = None, tools: bool = False,
-                stamp: str = '') -> Path:
+                stamp: str = '', prebuilt: Path | None = None) -> Path:
     cmake, generator = toolchain()
     targets = ['amiga_player'] + (['amiga_moira_map'] if tools else [])
     run([cmake, '-S', ASSETS / 'native/amiga_machine', '-B', build, '-G', generator, *cmake_target_args(),
          f'-DRR_VAMIGA_CORE={core.as_posix()}', f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}',
          f'-DRR_AMIGA_GENERATED={generated.as_posix() if generated else ""}',
          f'-DRR_AMIGA_PAYLOAD_DIR={payload.as_posix() if payload else ""}', f'-DRR_AMIGA_TOOLS={"ON" if tools else "OFF"}',
-         f'-DRR_AMIGA_STATE_INPUT={stamp}', f'-DRR_RECOMP_VERSION={__version__}'], log=build / 'build.log')
+         f'-DRR_AMIGA_STATE_INPUT={stamp}', f'-DRR_RECOMP_VERSION={__version__}',
+         f'-DRR_VAMIGA_PREBUILT={prebuilt.as_posix() if prebuilt else ""}'], log=build / 'build.log')
     # The vAmiga Core is about 280 files: an hour, as for the CPS-1, so a slower PC (a 2-core Linux laptop took over ten
     # minutes) finishes it instead of timing out.
     run([cmake, '--build', build, '--config', 'Release', '--parallel', build_jobs(), '--target', *targets], log=build / 'build.log',
@@ -283,19 +297,23 @@ def reference_build(base: Path, core: Path, stamp: str, emit, model: Model = A50
     """The generic reference player (no game, no native step; both models run in it) and the opcode table of the model's CPU, built once
     per SDK stamp."""
     folder = base / 'reference'
+
+    def core_built() -> bool:
+        return core_targets(base).is_file() and any((folder / 'build' / 'vacore').glob('*VACore*'))
     with entry_lock(base / 'reference-lock', timeout=3600):
         ready = folder / 'ready.json'
         table = folder / model.table_name
         try:
             done = json.loads(ready.read_text(encoding='utf-8'))
-            if done.get('sdk') == stamp and Path(done['player']).is_file() and Path(done['map']).is_file() and table.is_file():
+            if (done.get('sdk') == stamp and Path(done['player']).is_file() and Path(done['map']).is_file() and table.is_file()
+                    and core_built()):
                 return Path(done['player']), table
         except (OSError, ValueError, KeyError):
             pass
         player = None
         try:
             done = json.loads(ready.read_text(encoding='utf-8'))
-            if done.get('sdk') == stamp and Path(done['player']).is_file() and Path(done['map']).is_file():
+            if done.get('sdk') == stamp and Path(done['player']).is_file() and Path(done['map']).is_file() and core_built():
                 player = Path(done['player'])
         except (OSError, ValueError, KeyError):
             pass
@@ -894,11 +912,13 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             routes.append((name, LONG_ROUTE_FRAMES, route_events(source.sha256, name, LONG_ROUTE_FRAMES, slave.key_exit, answer is not None)))
         scripts = {name: write_events(work / f'inputs-{name}.txt', events) for name, _, events in routes}
         emit(f'Amiga: fresh reference runs ({len(routes)} route(s) of {", ".join(str(f) for _, f, _ in routes)} frames, interpreted 68000).')
-        expected = {}
+        def reference_run(route):
+            name, frames_, _ = route
+            return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], install=work / 'install',
+                          reference=True, observe=True, game_may_quit=True, extra=['--memory-image', checks / f'reference-{name}' / 'memory.bin'])
         with timings.phase('reference_runs'):
-            for name, frames_, _ in routes:
-                expected[name] = replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], install=work / 'install',
-                                        reference=True, observe=True, game_may_quit=True, extra=['--memory-image', checks / f'reference-{name}' / 'memory.bin'])
+            expected = dict(zip((name for name, _, _ in routes),
+                                replay_routes(routes, reference_run, workers=route_workers(len(routes)))))
         ended = {name: report['frames'] for name, report in expected.items() if report.get('ended_by_game')}
         for name, frames_ in ended.items():
             emit(f'Amiga: the game ended itself after {frames_} frames of the {name} route (its own Quit): the route ends there.')
@@ -963,28 +983,37 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                     generation['kickstart_addresses'] = len(kick_addresses)
             emit(f'Amiga: {generation["instructions"]} observed instructions and {generation["swept_instructions"]} swept, in {generation["forms"]} native forms; compiling the game.')
             with timings.phase('compile'):
-                candidate = cmake_build(work / 'build', core, emit=emit, generated=project, payload=payload_dir, stamp=stamp)
+                candidate = cmake_build(work / 'build', core, emit=emit, generated=project, payload=payload_dir, stamp=stamp,
+                                        prebuilt=core_targets(base))
             run_dir = checks / f'native-{attempt + 1}'
             results = {}
             more = set()
             more_kick: set[tuple[int, str]] = set()
+            def native_run(route):
+                name, frames_, _ = route
+                folder = run_dir / name
+                folder.mkdir(parents=True, exist_ok=True)
+                exported = folder / candidate.name
+                shutil.copy2(candidate, exported)
+                result = replay(exported, folder, frames_, scripts[name], observe=True, game_may_quit=name in ended)
+                require_same_file(folder / 'trace.tsv', checks / f'reference-{name}' / 'trace.tsv',
+                                  lambda: ConversionError(f'Amiga {name}: the native game and the fresh reference diverged; existing export preserved.'))
+                require_same_file(folder / 'resload.log', checks / f'reference-{name}' / 'resload.log',
+                                  lambda: ConversionError(f'Amiga {name}: the resload calls differ from the reference; existing export preserved.'))
+                observed = set(read_observations(folder / 'observations.txt', model.system))
+                observed_kick: set[tuple[int, str]] = set()
+                if kick is not None:
+                    try:
+                        observed_kick = read_kick_observation(folder / 'observations.txt.kick', kick_window(kick))
+                    except (OSError, ValueError) as error:
+                        raise ConversionError(f'Amiga {name}: the Kickstart addresses of the native run are unreadable: {error}') from error
+                return result, observed, observed_kick
             with timings.phase('native_runs'):
-                for name, frames_, _ in routes:
-                    folder = run_dir / name
-                    folder.mkdir(parents=True, exist_ok=True)
-                    exported = folder / candidate.name
-                    shutil.copy2(candidate, exported)
-                    results[name] = replay(exported, folder, frames_, scripts[name], observe=True, game_may_quit=name in ended)
-                    require_same_file(folder / 'trace.tsv', checks / f'reference-{name}' / 'trace.tsv',
-                                      lambda: ConversionError(f'Amiga {name}: the native game and the fresh reference diverged; existing export preserved.'))
-                    require_same_file(folder / 'resload.log', checks / f'reference-{name}' / 'resload.log',
-                                      lambda: ConversionError(f'Amiga {name}: the resload calls differ from the reference; existing export preserved.'))
-                    more |= set(read_observations(folder / 'observations.txt', model.system))
-                    if kick is not None:
-                        try:
-                            more_kick |= read_kick_observation(folder / 'observations.txt.kick', kick_window(kick))
-                        except (OSError, ValueError) as error:
-                            raise ConversionError(f'Amiga {name}: the Kickstart addresses of the native run are unreadable: {error}') from error
+                for (name, _, _), (result, observed, observed_kick) in zip(
+                        routes, replay_routes(routes, native_run, workers=route_workers(len(routes)))):
+                    results[name] = result
+                    more |= observed
+                    more_kick |= observed_kick
             if not results['main']['nonblack_frames']:
                 raise ConversionError('Amiga validation did not produce a usable picture.')
             interpreted = sum(result['interpreted'] for result in results.values())
@@ -1017,7 +1046,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         with timings.phase('packed_replays'):
             packed_results = replay_packed(delivered, packed_runs, replay_copy,
                                            same=lambda run_, result: same_trace(run_[1] / 'trace.tsv', run_[2] / 'trace.tsv'),
-                                           mismatch=lambda run_: ConversionError(f'Amiga {run_[0]}: the compressed executable differs from the fresh reference; existing export preserved.'))
+                                           mismatch=lambda run_: ConversionError(f'Amiga {run_[0]}: the compressed executable differs from the fresh reference; existing export preserved.'),
+                                           workers=route_workers(len(packed_runs)))
         liveness = [dict(route=name, **report_fields(liveness_summary(trace_rows(folder / 'trace.tsv')), LIVENESS_FIELDS),
                          nonblack_frames=result['nonblack_frames'], audible_frames=result['audible_frames'])
                     for (name, folder, _, _, _), result in zip(packed_runs, packed_results)]
