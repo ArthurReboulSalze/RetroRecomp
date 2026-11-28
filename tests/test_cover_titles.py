@@ -21,6 +21,10 @@ def png():
 
 
 class CoverTitleTests(unittest.TestCase):
+    def setUp(self):
+        from retrorecomp import cover_sources as _hosts
+        _hosts.reset_hosts()      # the hosts' health is shared by the process: each test starts clean
+
     def test_neogeo_catalogue_aliases_preserve_sequels_and_prototype_editions(self):
         names=['3 Count Bout _ Fire Suplex (NGM-043)(NGH-043).png',
                'Alpha Mission II _ ASO II - Last Guardian (prototype).png',
@@ -182,6 +186,8 @@ class CoverTitleTests(unittest.TestCase):
 
 class CoverTitleProviderTests(unittest.TestCase):
     def setUp(self):
+        from retrorecomp import cover_sources as _hosts
+        _hosts.reset_hosts()      # the hosts' health is shared by the process: each test starts clean
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -240,6 +246,10 @@ class CoverTitleProviderTests(unittest.TestCase):
 
 
 class AlternativeNameTests(unittest.TestCase):
+    def setUp(self):
+        from retrorecomp import cover_sources as _hosts
+        _hosts.reset_hosts()      # the hosts' health is shared by the process: each test starts clean
+
     def test_a_no_intro_file_answers_to_its_first_name_and_never_to_a_later_one(self):
         names = ['Columns _ Shapes and Columns (USA, Europe, Brazil) (En).png',
                  'Putt _ Putter _ Minigolf (Europe, Brazil) (En).png',

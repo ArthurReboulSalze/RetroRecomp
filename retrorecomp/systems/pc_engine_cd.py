@@ -60,9 +60,11 @@ class PcEngineCdProfile(SystemProfile):
                                                            windows=(CONTEXT_WINDOW,), contained=True,
                                                            length=(1, 7), guard='full')),))
     report_shape = ReportShape('pcecd_conversion', 'disc_checks')
-    # ScreenScraper 114 and TheGamesDB 4955 were read on their own platform pages on 21 November 2026. IGDB's pages answered 403 that day: no
-    # slug is declared (the empty string) until its platform is read.
-    catalogues = Catalogues(libretro='libretro-thumbnails/NEC_-_PC_Engine_CD_-_TurboGrafx-CD', screenscraper=114, thegamesdb=4955, igdb='')
+    # ScreenScraper 114 and TheGamesDB 4955 were read on their own platform pages on 21 November 2026. IGDB's platform page
+    # « Turbografx-16/PC Engine CD » (slug turbografx-16-slash-pc-engine-cd) was read on 28 November 2026 through its archived
+    # copy of 6 November 2026 (IGDB's own pages refuse automated reads).
+    catalogues = Catalogues(libretro='libretro-thumbnails/NEC_-_PC_Engine_CD_-_TurboGrafx-CD', screenscraper=114, thegamesdb=4955,
+                            igdb='turbografx-16-slash-pc-engine-cd')
     library_layout = LibraryLayout(folder='pcecd')
     # A CHD, a CUE sheet or an ISO is also the container of other machines' discs: it is claimed by what the disc holds (the IPL of the
     # first data track), never by its extension.

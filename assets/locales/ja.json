@@ -1151,6 +1151,7 @@
     "front_end_searching": "パッケージを検索中：{done}/{total}",
     "front_end_search_waiting": "待機中：{count}",
     "front_end_search_done": "{total} 本中 {found} 本のパッケージが見つかりました",
+    "front_end_search_later": "GitHubの1時間あたりの上限に達しました。{time}以降にもう一度検索してください",
     "front_end_leave": "フロントエンドを終了",
     "start_front_end": "フロントエンドモードで Retro-Recomp を起動",
     "start_front_end_fullscreen": "…全画面で",

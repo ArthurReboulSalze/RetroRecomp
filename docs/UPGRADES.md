@@ -142,6 +142,24 @@ line stays greyed).
   former file's other settings were no longer read).
 - Start-up only: no frame cost, physical latency not affected and not measured.
 
+**The same host upgrade also carries the cover search** (`artwork.py`, `cover_sources.py`: host files of every profile,
+measured with `tools/release_stamps.py` `tree_stamps()` against main `504e3748`: the host stamp of the 27 profiles, as above,
+and no game or build stamp but the PC Engine CD's, below). The image an export embeds changes only where a search now finds one.
+- A search made from the front-end or a game card asks as the game it was converted from: the row's source, else the file its
+  report names, when still on disk (ScreenScraper then knows it by its hashes); when gone, its name (an arcade board's MAME
+  set, so ArcadeItalia and the exact MAME edition are asked). Before, 601 of Arthur's 606 Game Boy rows searched by title only.
+  It takes the conversion's own search (`artwork.resolve_cover`, one code path) in a **boxes-only** mode: no title-screen or
+  game-image catalogue or image is fetched to be thrown away.
+- A host that does not answer twice in a row (timeout, connection, server error; a « not found » never counts) is skipped by
+  every search of the converter for 10 minutes, so a queue pays two timeouts, not one per game.
+- GitHub's hourly API limit (60 requests without an account) is remembered until the reset time GitHub gives: the libretro
+  catalogues are not asked again, exact file names still are, the conversion log says until when, and the front-end's
+  details line says « GitHub's hourly limit reached: search again after HH:MM » (8 languages) instead of silent misses.
+- libretro's own thumbnail server (`thumbnails.libretro.com`), which answers « not found » to everything, is no longer asked.
+- PC Engine CD: its IGDB platform is `turbografx-16-slash-pc-engine-cd` (IGDB's own page, read through its archive of
+  6 November 2026); the profile said « none ». Its game stamp moves with the profile, as it already does with the PC Engine
+  engine in this release.
+
 ## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
 
 **Audio decoders.** Ogg Vorbis, FLAC and MP3 are decoded now (libogg 1.3.5, libvorbis 1.3.7, libFLAC 1.4.3 from their pinned tags, libmad 0.15.1b from its pinned

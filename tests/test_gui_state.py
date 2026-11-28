@@ -748,7 +748,8 @@ class OptionsFromProfiles(unittest.TestCase):
             'sms': 'sms', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'genesis-slash-megadrive', 'snes': 'snes',
             'ng': 'neogeomvs', 'x68': 'sharp-x68000', 'cps1': 'arcade', 'cps2': 'arcade', 'pce': 'turbografx16--1', 'gba': 'gba',
             'amiga': 'amiga', 'a1200': 'amiga', 'atarist': 'atari-st', 'n64': 'n64', 'psx': 'ps',
-            'msx': 'msx', 'msx2': 'msx2', 'msx2plus': 'msx2', 'zxs': 'zxs', 'sg1000': 'sg1000', 'gbc': 'gbc', 'coleco': 'colecovision', 'cpc': 'acpc'})
+            'msx': 'msx', 'msx2': 'msx2', 'msx2plus': 'msx2', 'zxs': 'zxs', 'sg1000': 'sg1000', 'gbc': 'gbc', 'coleco': 'colecovision', 'cpc': 'acpc',
+            'pcecd': 'turbografx-16-slash-pc-engine-cd'})   # IGDB's own page, archived 6 Nov 2026 (read 28 Nov 2026)
         self.assertEqual(cover_sources.ARCADEITALIA, frozenset(('cps1', 'cps2', 'ng')))
         self.assertEqual(game_metadata.PLATFORMS, {
             'sms': {'Q209868'}, 'gg': {'Q751719'}, 'gb': {'Q186437'}, 'nes': {'Q172742'}, 'md': {'Q10676'},
