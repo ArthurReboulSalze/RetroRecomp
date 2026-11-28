@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wctype.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include "platform_io.h"
 #include "retro_keyboard.h"
 #include "autofire.h"
@@ -169,8 +172,21 @@ bool rrhk_profile_name_ok(const wchar_t *name) {
     return true;
 }
 
+/* The profile is a regular file: a folder named like it (rr_exists alone accepts one) is no profile, every write to it would
+ * fail. */
+static bool profile_file(const wchar_t *path) {
+#ifdef _WIN32
+    const DWORD a = GetFileAttributesW(path);
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+#else
+    static char utf8[32768];
+    struct stat st;
+    return rr_to_utf8(path, utf8, sizeof utf8) && stat(utf8, &st) == 0 && S_ISREG(st.st_mode);
+#endif
+}
+
 /* Where the variable points: RRHK_PROFILE_ACTIVE with the profile's path in `out`, or why the base file stays. Pure but for
- * the one rr_exists of the profile. */
+ * the one look at the profile (profile_file). */
 int rrhk_profile_resolve(const wchar_t *datas, const wchar_t *name, bool session, wchar_t *out, size_t cap) {
     if (out && cap) out[0] = 0;
     if (!name || !name[0]) return RRHK_PROFILE_NONE;
@@ -180,7 +196,7 @@ int rrhk_profile_resolve(const wchar_t *datas, const wchar_t *name, bool session
         out[0] = 0;
         return RRHK_PROFILE_REFUSED;
     }
-    if (!rr_exists(out)) { out[0] = 0; return RRHK_PROFILE_MISSING; }
+    if (!profile_file(out)) { out[0] = 0; return RRHK_PROFILE_MISSING; }
     return RRHK_PROFILE_ACTIVE;
 }
 
@@ -261,7 +277,7 @@ bool rrhk_base_write_ready(void) {
 bool rrhk_write_ready(void) {
     if (!rrhk.ini_file[0]) return false;
     if (profile_state != RRHK_PROFILE_ACTIVE) return rrhk_base_write_ready();
-    return rr_exists(rrhk.ini_file) != 0;
+    return profile_file(rrhk.ini_file);
 }
 
 static void section(wchar_t *out, int p, bool pad) {
