@@ -7,7 +7,6 @@ from collections import deque
 from pathlib import Path
 import copy
 import json
-import os
 import subprocess
 import tempfile
 import unittest
@@ -611,10 +610,8 @@ class WrapperTests(Checks):
             case.setUp()
             try:
                 if written:
-                    # Where the conversion reads it: beside `checks`, which console16 puts two levels above a Windows
-                    # build/Release executable and one level above any other; the harness's executable is
-                    # project/build/Release/game.exe on every OS, so off Windows that is project/build.
-                    project = case.root / 'project' / ('' if os.name == 'nt' else 'build')
+                    # Where the conversion reads it: the harness's project folder, the one that holds `checks`.
+                    project = case.checks_dir().parent
                     project.mkdir(parents=True)
                     counters = static.new_counters()
                     counters['roots_accepted'] = 7

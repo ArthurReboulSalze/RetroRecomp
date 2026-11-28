@@ -53,6 +53,12 @@ MD_BUILD_FILES = {'CMakeLists.txt': 'project(authored C)', 'cartridge.bin': 'car
                   'md_backend.c': 'int backend;'}
 
 
+def authored_executable(project, folder='build'):
+    """Where an authored conversion's game is. build/ is the layout of a Ninja build (portable tools, Linux), where
+    convert16 finds the project above it on every platform; build/Release/ is Visual Studio's, right on Windows only."""
+    return project / folder / ('game.exe' if os.name == 'nt' else 'game')
+
+
 class Console16Tests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -353,8 +359,7 @@ class Console16Tests(unittest.TestCase):
         sound CPU word the host reports (native when it is not named). Every pass writes `build_files` and what
         `project_files(pass)` adds; the executable is in `build_folder`."""
         project = self.root / 'project'
-        # build/ is the layout of a Ninja build (portable tools, Linux): convert16 finds the project above it everywhere.
-        executable = project / build_folder / ('game.exe' if os.name == 'nt' else 'game')
+        executable = authored_executable(project, build_folder)
         executable.parent.mkdir(parents=True, exist_ok=True)
         executable.write_bytes(b'authored test executable')
         source = self.source(name, payload or md())
@@ -891,7 +896,7 @@ class Console16Tests(unittest.TestCase):
         """G15 of the Mega Drive shares console16.py with the Super Nintendo: what reaches it is W3 (the sound CPU's word over
         every scenario, `native_percentage_scope`) and the lines of the log (W9, W10); every Mega Drive key stays out of its report."""
         from retrorecomp.report_schema import read_report
-        executable = self.root / 'snes-words/build/Release/game.exe'
+        executable = authored_executable(self.root / 'snes-words')
         executable.parent.mkdir(parents=True)
         executable.write_bytes(b'authored executable')
         source = self.source('Words.sfc', snes())
@@ -964,7 +969,7 @@ class Console16Tests(unittest.TestCase):
 
     def test_snes_validates_sound_before_learning_and_regeneration(self):
         project = self.root / 'snes-project'
-        executable = project / 'build/Release/game.exe'
+        executable = authored_executable(project)
         executable.parent.mkdir(parents=True)
         executable.write_bytes(b'authored executable')
         source = self.source('Authored.sfc', snes())
@@ -1025,7 +1030,7 @@ class Console16Tests(unittest.TestCase):
                     self.assertTrue(report['native_validation']['reference_before_learning'])
 
     def test_snes_cartridge_device_has_its_own_figures_and_never_skews_the_cpu_percentage(self):
-        executable = self.root / 'device-project/build/Release/game.exe'
+        executable = authored_executable(self.root / 'device-project')
         executable.parent.mkdir(parents=True)
         executable.write_bytes(b'authored executable')
         source = self.source('Device.sfc', snes())
