@@ -68,7 +68,7 @@ class DependencyPinTests(unittest.TestCase):
         self.assertEqual(self.head(), self.new)
         self.assertEqual((self.checkout / 'VERSION.txt').read_text(encoding='utf-8').strip(), 'release 2.32.10')
         self.assertTrue((build / 'CMakeCache.txt').is_file())
-        self.assertEqual(self.messages, ['Mise à jour de SDL vers la version épinglée…'])
+        self.assertEqual(self.messages, ['Bringing SDL to its pinned revision.'])
         self.assertIn('fetch', self.log.read_text(encoding='utf-8'))
 
     def test_a_revision_already_in_the_checkout_needs_no_connection(self):
@@ -93,7 +93,7 @@ class DependencyPinTests(unittest.TestCase):
     def test_an_offline_fetch_stops_the_conversion_and_keeps_the_checkout(self):
         with self.assertRaises(core.ConversionError) as caught:
             self.follow(url=self.root / 'offline.git')
-        self.assertIn('Impossible de récupérer la version épinglée de SDL (' + self.new[:7] + ')', str(caught.exception))
+        self.assertIn('SDL: cannot fetch its pinned revision ' + self.new[:7], str(caught.exception))
         self.assertNotIsInstance(caught.exception, core.StopRequested)
         self.assertEqual(self.head(), self.old)
 

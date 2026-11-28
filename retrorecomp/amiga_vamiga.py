@@ -1213,7 +1213,7 @@ def adaptation_digest() -> str:
 
 
 def source(emit=print) -> Path:
-    """The pinned vAmiga checkout under `.deps` (cloned when missing, refused when moved or edited)."""
+    """The pinned vAmiga checkout under `.deps` (cloned when missing, brought to the pin when clean at another, refused when edited)."""
     from .conversion_common import pinned_checkout
     from .core import run
     target = ROOT / '.deps' / 'vamiga'
@@ -1226,13 +1226,7 @@ def source(emit=print) -> Path:
         run(['git', 'clone', '--no-hardlinks', VAMIGA_REPOSITORY, target])
         git('checkout', '--detach', VAMIGA_REV)
 
-    def move(head):
-        # The checkout of an earlier release's pin, left in the installation's `.deps` by an update: brought to this one (it was
-        # checked clean first, and nothing of ours is ever written in it).
-        emit('Amiga: bringing vAmiga to its pinned revision.')
-        git('fetch', 'origin', VAMIGA_REV)
-        git('checkout', '--detach', VAMIGA_REV)
-    pinned_checkout(target, VAMIGA_REV, git, present=target.exists(), clone=clone, moved=move, dirty_first=True,
+    pinned_checkout(target, VAMIGA_REV, git, present=target.exists(), clone=clone, upstream='vAmiga', name='Amiga', emit=emit,
                     dirty=lambda: ValueError('vAmiga sources changed; the converter adapts a copy.'))
     return target
 

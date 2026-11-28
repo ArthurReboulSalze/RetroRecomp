@@ -872,14 +872,15 @@ class PinnedCheckoutTests(unittest.TestCase):
                 log.append(arguments[0])
                 return {'status': ' M a.c\n' if dirty else '', 'rev-parse': head + '\n'}.get(arguments[0], '')
 
-            def moved(found):
+            def moved(*arguments, **options):
                 log.append('moved')
                 if refuse:
                     raise ValueError('moved')
             try:
-                pinned_checkout(checkout, 'pin', checkout_command, present=present, clone=lambda: log.append('clone'),
-                                fill=(lambda: log.append('fill')) if fill else None, moved=moved,
-                                dirty=lambda: RuntimeError('edited'), dirty_first=dirty_first)
+                with patch('retrorecomp.conversion_common.bring_to_pin', moved):
+                    pinned_checkout(checkout, 'pin', checkout_command, present=present, clone=lambda: log.append('clone'),
+                                    fill=(lambda: log.append('fill')) if fill else None,
+                                    dirty=lambda: RuntimeError('edited'), dirty_first=dirty_first)
                 result = 'ok'
             except Exception as error:  # noqa: BLE001
                 result = type(error).__name__

@@ -309,7 +309,7 @@ def adaptation_digest() -> str:
 
 
 def source(emit=print) -> Path:
-    """The pinned checkout under `.deps` (cloned when missing, refused when moved or edited)."""
+    """The pinned checkout under `.deps` (cloned when missing, brought to the pin when clean at another, refused when edited)."""
     from .conversion_common import pinned_checkout
     from .core import run
     target = ROOT / '.deps' / 'mupen64plus-libretro-nx'
@@ -322,9 +322,8 @@ def source(emit=print) -> Path:
         run(['git', 'clone', '--no-hardlinks', CORE_REPOSITORY, target])
         git('checkout', '--detach', CORE_REV)
 
-    def refuse(head):
-        raise ValueError('Mupen64Plus-Next revision differs from the pinned one.')
-    pinned_checkout(target, CORE_REV, git, present=target.exists(), clone=clone, moved=refuse,
+    pinned_checkout(target, CORE_REV, git, present=target.exists(), clone=clone, upstream='Mupen64Plus-Next',
+                    name='Nintendo 64', emit=emit,
                     dirty=lambda: ValueError('Mupen64Plus-Next sources changed; the converter adapts a copy.'))
     return target
 

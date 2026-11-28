@@ -457,38 +457,11 @@ def follow_pin(checkout: Path, url: str, revision: str, log: Path, emit: Callabl
         run(["git", "clone", url, checkout], log=log)
         git("checkout", "--detach", revision, log=log)
 
-    def known() -> bool:
-        try:
-            git("cat-file", "-e", revision + "^{commit}")
-        except StopRequested:
-            raise
-        except ConversionError:
-            return False
-        return True
-
-    def move(head: str) -> None:
-        emit(f"Mise à jour de {name} vers la version épinglée…")
-        if not known():
-            try:
-                git("fetch", url, revision, log=log)
-            except StopRequested:
-                raise
-            except ConversionError as error:
-                raise ConversionError(f"Impossible de récupérer la version épinglée de {name} ({revision[:7]}) depuis "
-                                      f"{url} : vérifie la connexion, puis relance la conversion "
-                                      f"(détails dans {log}).") from error
-        git("checkout", "--detach", revision, log=log)
-        if (checkout / ".gitmodules").is_file():
-            git("submodule", "update", "--init", "--recursive", log=log)
-        current = git("rev-parse", "HEAD").strip()
-        if current != revision:
-            raise ConversionError(f"Version inattendue de {name} : {current}. Attendu : {revision}.")
-
     present = (checkout / ".git").exists()
     if not present and checkout.exists() and not (checkout.is_dir() and not any(checkout.iterdir())):
         raise ConversionError(f"Le dossier {checkout} n’est pas un dépôt git : il n’est ni utilisé ni remplacé. "
                               "Supprime-le pour qu’il soit téléchargé à nouveau.")
-    pinned_checkout(checkout, revision, git, present=present, clone=clone, moved=move, dirty_first=True,
+    pinned_checkout(checkout, revision, git, present=present, clone=clone, upstream=name, remote=url, options=dict(log=log), emit=emit,
                     dirty=lambda: ConversionError(f"Le dossier {checkout} contient des modifications locales : il n’est "
                                                   "ni utilisé ni remplacé. Annule-les, ou supprime le dossier pour "
                                                   "qu’il soit téléchargé à nouveau."))
