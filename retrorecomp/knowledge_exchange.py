@@ -292,6 +292,46 @@ def _load_cache() -> dict:
         return {}
 
 
+# Misses counted between two saves of the cache (a full count takes minutes on a large library).
+CACHE_CHECKPOINT = 100
+
+
+def _save_cache(fresh: dict) -> None:
+    """The cache is a speed-up: a failed write never stops a count. It is packed fast (level 1, a second less than
+    `write_packed`'s level 9 for a large library): it is rewritten after every batch."""
+    path = _cache_path()
+    raw = json.dumps({'schema': CACHE_SCHEMA, 'games': fresh}, separators=(',', ':'), sort_keys=True,
+                     ensure_ascii=True).encode('ascii')
+    temporary = ''
+    try:
+        if len(raw) > MAX_BYTES:
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(prefix=path.name + '.', suffix='.tmp', dir=path.parent)
+        with os.fdopen(handle, 'wb') as file:
+            file.write(gzip.compress(raw, compresslevel=1, mtime=0))
+        os.replace(temporary, path)
+    except OSError:
+        pass
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _validated_payload(consoles: dict, recounted: set) -> dict:
+    """`validate_mixed_payload` for the records counted again in this call. The cached ones were validated when they
+    were counted (raise CACHE_SCHEMA when the rules tighten), so a count after a batch checks what the batch changed;
+    the size bounds of a whole console are checked on all of them. The payload, as `validate_mixed_payload` returns it."""
+    only = set(schema3_only())
+    new = {system: {identity: record for identity, record in games.items() if (system, identity) in recounted}
+           for system, games in consoles.items()}
+    validate_mixed_payload({'schema': 1, 'consoles': {system: games for system, games in new.items() if games}})
+    for system, games in consoles.items():
+        if len(games) > (CONSOLE_LIMIT if system in only else path_profiles.GAMES_PER_SYSTEM):
+            raise ValueError('Invalid compilation knowledge catalogue.')
+    return {'schema': 1, 'consoles': consoles}
+
+
 def _signature(game, engine: str, context: str) -> str:
     """When a game's contribution may have changed: its files (the
     collection's stat signature), its compiler and the ROM search folders.
@@ -401,10 +441,15 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
     game's result is cached under its file signature, so a later export only
     revisits the games that changed. `progress(stage, done, total)`, when
     given, follows the slow part: 'roms' while the ROMs are looked for, then
-    'games' for each game counted again (the cached ones cost nothing).
+    'games' for each game counted again (the cached ones cost nothing: no ROM is
+    located or read, nothing is validated again and the cache file is not
+    rewritten when no game changed). The cache is also saved every
+    CACHE_CHECKPOINT games and when the count stops on an error, so a count
+    that is interrupted does not start over.
     """
     current = _current_engines()
     cache, fresh, outcomes, misses, seen = _load_cache(), {}, {}, [], set()
+    counted = set()   # the games counted again in this call: the only records still to validate
     for game in games:
         key = (game.system, game.identity)
         if game.system not in SYSTEMS or key in seen:
@@ -423,70 +468,77 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
     if progress and wanted and locate:
         progress('roms', 0, len(wanted))
     sources = locate(wanted) if locate and wanted else {}
-    for done, (game, signature) in enumerate(misses):
-        if progress:
-            progress('games', done, len(misses))
-        key = (game.system, game.identity)
-        outcome = _empty_outcome()
-        raw = getattr(game, 'status', '') == 'new_hints'
-        if game.system == 'ng':
-            _collect_neo_geo(game, qualified.get(key), outcome)
-        elif schema3_module(game.system) is not None:
-            _collect_schema3(game, qualified.get(key), outcome)
-        elif key not in qualified and not raw:
-            outcome['omitted']['unqualified'] += 1
-        else:
-            path = sources.get(key) or (Path(game.source) if game.source else None)
-            try:
-                # Same reader as the ROM lookup, ZIPs included.
-                rom = profile_for_path(path, game.system).read_rom(path) if path and path.is_file() else None
-            except (OSError, ValueError, RuntimeError):
-                rom = None
-            if rom is None or rom.sha256 != game.identity:
-                outcome['omitted']['missing_rom'] += 1
-            else:
-                if key in qualified:
-                    record = build_record(rom, game.system, qualified[key], current[game.system], outcome['omitted'])
-                    if record is not None:
-                        if game.system == 'snes':
-                            compact_snes(record)
-                        found = unknown_hints(game.system, record, _bundled(game.system, game.identity))
-                        if found:
-                            from .compiled_games import report_level
-                            outcome.update(record=record, found=found, level=report_level(qualified[key]))
-                        else:
-                            outcome['omitted']['already_known'] += 1
-                            # Converted with nothing new: enough for an account upload to
-                            # say so (online.pending; a record without hints), never exported.
-                            # Its level: the deepest discovery completed (a quick check counts as standard).
-                            from .compiled_games import report_level
-                            outcome['converted'] = {'engine': record['engine'], 'rom_bytes': record['rom_bytes'],
-                                                    'level': report_level(qualified[key])}
-                else:
-                    outcome['omitted']['unqualified'] += 1
-                if raw:
-                    rows, ram_only = shareable_observations(game.system, game.identity, rom)
-                    outcome['observations'] = rows
-                    outcome['omitted']['ram_only'] += ram_only
-        outcomes[key] = (game, outcome)
-        if signature:
-            fresh[f'{game.system}:{game.identity}'] = {'signature': signature, 'outcome': outcome}
     try:
-        write_packed(_cache_path(), {'schema': CACHE_SCHEMA, 'games': fresh})
-    except (OSError, ValueError):
-        pass
+        for done, (game, signature) in enumerate(misses):
+            if progress:
+                progress('games', done, len(misses))
+            key = (game.system, game.identity)
+            outcome = _empty_outcome()
+            raw = getattr(game, 'status', '') == 'new_hints'
+            if game.system == 'ng':
+                _collect_neo_geo(game, qualified.get(key), outcome)
+            elif schema3_module(game.system) is not None:
+                _collect_schema3(game, qualified.get(key), outcome)
+            elif key not in qualified and not raw:
+                outcome['omitted']['unqualified'] += 1
+            else:
+                path = sources.get(key) or (Path(game.source) if game.source else None)
+                try:
+                    # Same reader as the ROM lookup, ZIPs included.
+                    rom = profile_for_path(path, game.system).read_rom(path) if path and path.is_file() else None
+                except (OSError, ValueError, RuntimeError):
+                    rom = None
+                if rom is None or rom.sha256 != game.identity:
+                    outcome['omitted']['missing_rom'] += 1
+                else:
+                    if key in qualified:
+                        record = build_record(rom, game.system, qualified[key], current[game.system], outcome['omitted'])
+                        if record is not None:
+                            if game.system == 'snes':
+                                compact_snes(record)
+                            found = unknown_hints(game.system, record, _bundled(game.system, game.identity))
+                            if found:
+                                from .compiled_games import report_level
+                                outcome.update(record=record, found=found, level=report_level(qualified[key]))
+                            else:
+                                outcome['omitted']['already_known'] += 1
+                                # Converted with nothing new: enough for an account upload to
+                                # say so (online.pending; a record without hints), never exported.
+                                # Its level: the deepest discovery completed (a quick check counts as standard).
+                                from .compiled_games import report_level
+                                outcome['converted'] = {'engine': record['engine'], 'rom_bytes': record['rom_bytes'],
+                                                        'level': report_level(qualified[key])}
+                    else:
+                        outcome['omitted']['unqualified'] += 1
+                    if raw:
+                        rows, ram_only = shareable_observations(game.system, game.identity, rom)
+                        outcome['observations'] = rows
+                        outcome['omitted']['ram_only'] += ram_only
+            outcomes[key] = (game, outcome)
+            counted.add(key)
+            if signature:
+                fresh[f'{game.system}:{game.identity}'] = {'signature': signature, 'outcome': outcome}
+            if (done + 1) % CACHE_CHECKPOINT == 0:
+                _save_cache(fresh)
+    finally:
+        if misses or set(fresh) != set(cache):
+            _save_cache(fresh)
     consoles, observations, titles, levels, discoveries, converted = {}, {}, {}, {}, 0, {}
-    counted = {}   # the discoveries counted for the games only a version 3 file carries (CPS-1)
+    schema3_found = {}   # the discoveries counted for the games only a version 3 file carries (CPS-1)
+    recounted = set()   # (console, identity as the payload names it) of the records made in this call
     omitted = _empty_outcome()['omitted']
     for (system, identity), (game, outcome) in outcomes.items():
+        was_counted = (system, identity) in counted
         identity = outcome.get('identity', identity)   # Neo Geo: key(cartridge, BIOS), not the file's hash
         for name, value in outcome['omitted'].items():
             omitted[name] = omitted.get(name, 0) + value
         if outcome['record']:
             consoles.setdefault(system, {})[identity] = outcome['record']
+            if was_counted:
+                recounted.add((system, identity))
             discoveries += outcome['found']
             if schema3_module(system) is not None:
-                counted.setdefault(system, {})[identity] = outcome['found']
+                schema3_found.setdefault(system, {})[identity] = outcome['found']
             # The scan level of the qualified conversion; the online board
             # rewards longer scans. Never written into the shared file.
             levels.setdefault(system, {})[identity] = outcome.get('level', 'standard')
@@ -502,8 +554,8 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
             'discoveries': discoveries, 'omitted': omitted,
             'observations': observations, 'observation_count': sum(
                 len(rows) for games in observations.values() for rows in games.values()),
-            'payload': validate_mixed_payload({'schema': 1, 'consoles': consoles}), 'titles': titles,
-            'levels': levels, 'converted': converted, 'schema3_only_found': counted}
+            'payload': _validated_payload(consoles, recounted), 'titles': titles,
+            'levels': levels, 'converted': converted, 'schema3_only_found': schema3_found}
 
 
 def paths_to_v3(payload: dict) -> dict:
