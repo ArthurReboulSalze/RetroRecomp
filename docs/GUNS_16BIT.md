@@ -25,11 +25,51 @@ no Super Mario World function tree or game RAM aliases are used.
 The catalogue also identifies Body Count and the two Mega Drive Lethal
 Enforcers games, and SNES Scope titles such as Yoshi's Safari, Battle Clash,
 Metal Combat, Bazooka Blitzkrieg, X Zone and Tin Star. Catalogue recognition
-does not mean these additional ROMs have been gameplay-tested. Mega Drive Justifier pins,
-detection and gun selection have authored tests, but no Justifier cartridge
-has been gameplay-validated yet. The SNES Justifier has a different serial protocol and is
-catalogued only. This build exposes one mouse gun on controller port 2;
-the standard controller remains on port 1.
+does not mean these additional ROMs have been gameplay-tested. Every gun sits on controller port 2; the standard
+controller remains on port 1.
+
+**Mega Drive Konami Justifier** (28 November 2026): checked on one cartridge, Lethal Enforcers (USA, CRC32 CA2BF99D), headless with a
+scripted aim given to the core. The conversion is 100 % native on its demo and play routes. In "2 PLAYERS GUN & GUN" each gun's shot
+lands on its aim to the pixel (two points each, from the game's own hit spark), each player scores, the native and
+reference runs of the same two-gun script match, and a save state taken in the middle gives the same picture and counters.
+The two-gun script goes past the conversion's routes (140
+instructions interpreted in 3,300 frames). Nobody has played it by hand, and no other Justifier cartridge was tried.
+
+**The second Justifier** is player 2's: the host reads two guns in a Justifier game and gives each its aim through one
+entry (`pointer_input(player, ...)`, HOST_KIT D37), so alone it is the second pad's stick or a second mouse. The core has
+no plug switch: a second gun that is never aimed answers exactly as an unplugged one (buttons released, no light). The
+multiplayer wiring of the two guns belongs to the multiplayer work.
+
+## Super Nintendo Konami Justifier (one or two guns)
+
+The Super Nintendo Justifier is not the Mega Drive one: it is a serial device on
+port 2. It is plugged only for the dumps listed in `guns16.SNES_JUSTIFIER`,
+reviewed data keyed by the SHA-256 of the dump (never by a name or a condition
+in the machine's code): today **Lethal Enforcers (USA)**, with two guns. Another
+regional dump takes no gun until it is added with its own SHA-256.
+
+- Data1 shifts out 32 bits, then ones: 12 zeros, `1110`, `01010101`, trigger of
+  gun 1 and gun 2, Start of gun 1 and gun 2, the gun-select bit, three zeros. The
+  automatic read leaves the identifier `$000E` in `$421A/B`.
+- Every latch pulse (a `$4016` strobe, or the automatic read) hands the light
+  sensor to the other gun, plugged or not. The gun-select bit is 1 when gun 1 held
+  the sensor until that pulse. So each gun is read every other pulse.
+- The sensor drives the port-2 latch line whenever it sees the beam, trigger or
+  not: dot x+22 of line y+1 for the pixel (x, y) it points at, plus the entry's
+  offsets. A gun aimed off the picture latches nothing, which is how a game reads
+  an off-screen shot.
+- A second gun that is absent and one that is idle look the same to the console,
+  so there is no plug setting.
+- Player 1 aims the first gun (mouse left button the trigger, Enter or the pad's
+  Start the gun's Start), player 2 the chained one: the host kit's one gun per
+  player ([HOST_KIT.md](HOST_KIT.md), D37: a second mouse or pad 2).
+- The two guns, the shift register and the sensing gun are part of quick states
+  and rollback snapshots.
+
+Checked on Lethal Enforcers (USA), headless with a scripted aim given to the core: the conversion's routes are 100 % native and
+match the reference; both guns adjust on the game's own screen and every later shot lands on its aim to the pixel; in the
+two-player shooting range player 1 scored 3 hits with 6 shots (3 aimed, 3 into the floor) and player 2 3 with 3; a shot off the
+picture reloads. Nobody has played it by hand, and the window's mouse path was not driven for this cartridge.
 
 ## Controls
 
@@ -121,6 +161,9 @@ facts; no external emulator gun implementation was copied:
 
 - [Eke-Eke's Mega Drive lightgun hardware notes](https://gendev.spritesmind.net/mirrors/eke/gen_lightgun.pdf):
   Menacer/Justifier pins, supported games, counters and game offsets.
+- [fullsnes, SNES controllers: Konami Justifier](https://problemkaputt.de/fullsnes.htm) and the
+  [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers): the Super Nintendo Justifier's serial
+  word, gun selection and latch line; [bsnes](https://github.com/bsnes-emu/bsnes) consulted for its behaviour only.
 - [Genesis Plus GX lightgun implementation](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/input_hw/lightgun.c):
   comparison of documented Menacer counter conversion.
 - [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers):

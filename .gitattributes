@@ -33,6 +33,8 @@ native/scummvm/patches/0003-retrorecomp-theme-colours.patch -text
 native/scummvm/patches/0004-retrorecomp-crt-looks.patch -text
 native/scummvm/patches/0005-retrorecomp-game-profiles.patch -text
 native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch -text
+native/scummvm/libmad/md_size.diff -text
+native/scummvm/libmad/length-check.patch -text
 native/scummvm/LICENSE -text
 native/msx_machine/emu2413/LICENSE -text
 *.keys text eol=lf

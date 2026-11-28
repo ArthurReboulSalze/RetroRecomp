@@ -1,0 +1,71 @@
+"""« Sync with the shared base » without a window: the steps of the Knowledge menu's sync, shared by the interface and the
+command line (`RetroRecomp.py sync`).
+
+The interface runs them on its own worker and says each result in its log; the command line runs them in order and reports
+one record. What is shared is the collector of discoveries (`discoveries_collector`): the same function counts what a
+signed-in player may send, whoever asks. This module never opens a window and never prompts: a player who is not signed in
+gets the base updated and is told that sending needs a sign-in. Interface module (no game reads it).
+"""
+from __future__ import annotations
+
+import json
+
+
+def discoveries_collector(inventory, options, known, cancel, progress=None):
+    """A function collecting the shareable discoveries of `inventory` (the Compiled Games list), for the interface's send
+    and the command line's. `options`: the saved preferences (their ROM folders locate the sources); `known`: more
+    entries (games of the queue) that help to find a moved ROM; `progress(stage, done, total)` follows the slow part."""
+    from .compiled_games import refresh_changed
+    from .knowledge_exchange import collect_knowledge
+    known = [*inventory.snapshot(), *known]
+
+    def locate(pending):
+        from .rom_sources import RomSources
+        pairs = RomSources().resolve(pending, options, known=known, cancel=cancel)
+        return {(game.system, game.identity): source for game, source in pairs if source}
+
+    def collect():
+        # Discoveries saved since the last look count without a full scan.
+        refresh_changed(inventory, options)
+        # Cached results stay valid while the ROM folders stay the same.
+        context = json.dumps(options.get('rom_paths', {}), sort_keys=True)
+        return collect_knowledge(inventory.snapshot(), locate, context, progress)
+    return collect
+
+
+def sync(inventory, options, cancel, *, send: bool = True, say=lambda step: None) -> dict:
+    """The sync, in order: the local base is brought up to the service's latest version, then, when a player is signed in
+    and `send` is True, the new discoveries are sent. Returns a record and never raises for a network or service problem:
+
+    {'base': online.update_base()'s answer, 'signed_in': bool, 'sign_in_needed': bool, 'sent': None | online.send()'s
+     answer, 'pending_games': int | None, 'error': None | 'offline' | a service reason}"""
+    from . import online
+    record = {'base': None, 'signed_in': False, 'sign_in_needed': False, 'sent': None, 'pending_games': None,
+              'error': None}
+    say('base')
+    record['base'] = online.update_base()
+    if record['base'].get('error') == 'offline':
+        record['error'] = 'offline'       # the send would fail the same way
+        return record
+    record['signed_in'] = bool(online.account())
+    if not record['signed_in']:
+        record['sign_in_needed'] = True
+        return record
+    if not send:
+        return record
+    if not inventory.snapshot():
+        record['pending_games'] = 0
+        return record
+    say('collect')
+    pending = online.pending(discoveries_collector(inventory, options, [], cancel)())
+    record['pending_games'] = pending['games']
+    if not pending['games']:
+        return record
+    say('send')
+    try:
+        record['sent'] = online.send(pending)
+    except online.ServiceConnectionError:
+        record['error'] = 'offline'
+    except online.ServiceError as error:
+        record['error'] = getattr(error, 'reason', '') or 'service'
+    return record

@@ -50,7 +50,7 @@ DECLINED = {
     # The Nintendo 64 too (n64_conversion.main_route / explore_route: pad buttons and analog stick events in its own script format).
     # The MSX, MSX2 and MSX2+: their routes come from msx_routes (the default mapping's keys and joystick).
     # The PC Engine CD plays the routes of its own converter too (the PC Engine's attract and play routes, pcecd_conversion), no random pad layout.
-    # The ZX Spectrum (in development): keyboard and joystick routes of its own come with its conversion, as the MSX's.
+    # The ZX Spectrum: its own keyboard and joystick routes (zxs_routes), as the MSX's.
     # The Amstrad CPC: its routes type the start command into BASIC, then play keyboard and joystick events in a script of its
     # own (cpc_routes), as the MSX's do; it has no pad layout.
     # The SG-1000 and the ColecoVision play the routes of their own converters (sg1000_routes, coleco_routes: a start chosen on

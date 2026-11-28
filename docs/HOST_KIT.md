@@ -803,7 +803,7 @@ X68000 too, without asking again**.
     `[Interface] language` (the converter keeps every console folder's language), `[<Console>.Gamepad.PlayerN] device` and
     `name` (which pad is which player, written by the Gamepad row and by a pin that unpins another player; hot-plug writes
     nothing), `[<Console>.Options] audio_device` (this PC's output), `[NeoGeo.Runtime] aes` (`neogeo_main.c` reads it before
-    the kit starts) and `[FallbackRecording]` (F12, `runtime_feedback.c`). They are read through `rrhk_base_read_file` (the
+    the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) and `[Mice]` (the two-gun games' mice, D37). They are read through `rrhk_base_read_file` (the
     base file, or the machine's former file while there is no base file) and written to `rrhk_base_file` after
     `rrhk_base_write_ready`. Only these keys: `[Interface] start_help` and `turn_badge` follow the profile. The base file's
     bytes never move in a profile session except for these keys.
@@ -839,6 +839,42 @@ X68000 too, without asking again**.
     base-only changes, missing, unwritable, deleted during play, refused names, a session), `tools/game_options_selftest.py`
     (the options in a profile, the output device in the base file), `tests/test_hostkit_profiles.py` (every write site asks
     the write-ready step; the base-only sites). Start-up only: no hot path, physical latency not affected and not measured.
+
+* <a id="d37"></a>**D37 — Light guns: the pad aims, one gun per player, two mice** (owner's request of 28 November 2026, through
+  the lead: « l'intérêt c'est de pouvoir jouer à la souris ou à la manette », then two-gun games and « deux souris, un input
+  attribué à chaque entrée de la console, sans conflit »). The shell's pointer (`native/hostkit/shell/rrhk_pointer.c`,
+  `rrhk_mice.inc`) does three things:
+  * **The pad aims the gun.** A gun follows whichever was used last: the mouse (its absolute position in the picture,
+    unchanged) or a pad's left stick and d-pad. The crosshair moves once per guest frame. Its speed is proportional to the
+    stick's travel past the stick threshold of D1 (`RRHK_STICK_THRESHOLD`, also the pad word's and the computers' stick
+    pointer); the d-pad counts as 60 % of the travel. It accelerates gently while the stick stays pushed (up to 1.75 times
+    in 30 frames) and moves 0.3 times as fast while the precision button is held. It is clamped to the picture, and the
+    reticle stays drawn. The pad's buttons are those of the mouse:
+    * fire is A (the left button);
+    * B is the right button (the shot off the screen on the Phaser and the Zapper, the Scope's cursor);
+    * X is the middle button (Scope pause, Menacer C);
+    * L1 held is precision.
+    Start stays the gun's Start, from the pad word. While a pad aims a gun, its directions, its stick and its gun buttons
+    belong to the gun, not to the pad word (`rrhk_gun_pad`, `rrhk_gun_button`). The F2 gun page has a row « Pad aim speed »
+    (Off, 1 to 10, default 5; Off gives the pad back to the game) and a row per gun button (Enter cycles A, B, X, Y, L1, R1
+    and none, never a button another row holds). These are kept in the pointer section (`pad_speed`, `pad_fire`, `pad_aux`,
+    `pad_secondary`, `pad_precise`), so they follow the profile (D36).
+  * **One gun per player.** `RrhkUi.gun[RRHK_GUNS]` replaces the single `mouse`; `pointer_input` takes the player
+    (`RrhkMachine.pointer_players` 2: the game reads two guns; the Mega Drive and Super Nintendo adapters read both
+    in a two-Justifier game, the others read player 1's only).
+    * Player 1's gun is the mouse or pad 1; player 2's is pad 2.
+    * The reticles are drawn in the colour chosen and the next one.
+    * `rrhk_pointer_local(player, pad, frame)` gives a gun's aim whatever its source, and `rrhk_pointer_apply(player, aim)`
+      gives an aim to the machine. They are what a multiplayer session carries.
+  * **Two mice, one gun each** (games with two guns; study `.build/next-version/two-mice.md`).
+    * The mice are told apart by Windows Raw Input, read through SDL's Windows message hook, and by X11 XInput2 raw events,
+      read through a SysWM event watcher. XWayland and native Wayland give one mouse.
+    * The first mouse to click takes gun 1 and the next one gun 2. Until a second mouse has a gun, gun 1 keeps the system
+      mouse's absolute aim.
+    * With two, each crosshair moves by its own mouse's motion, and the system cursor is hidden and kept in the window.
+    * An unplugged mouse frees its gun to the pad.
+    * The F2 row « Mice » swaps the two mice (Enter) or forgets them (Delete). Their names are base-only keys
+      (`[Mice] gun1`, `gun2`: this PC's devices).
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

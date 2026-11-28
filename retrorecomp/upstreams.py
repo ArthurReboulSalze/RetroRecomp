@@ -333,7 +333,8 @@ LIBMAD = Upstream(
     'libmad', 'mad/libmad', 'master', 'MP3 decoder of the ScummVM runtime (SourceForge project; no git repository)',
     'GPL-2.0-or-later (fine in the GPL-3.0-or-later runtime; never linked into MIT code)',
     'the release tarball libmad-0.15.1b.tar.gz (502,379 bytes), checked by size and SHA-256, compiled by scummvm_build with its own '
-    'configuration (autotools are not run), static, linked into the runtime (licenses/audio-decoders.md)',
+    'configuration (autotools are not run), with Debian\'s two security patches of 0.15.1b-8+deb9u1 carried in native/scummvm/libmad, '
+    'static, linked into the runtime (licenses/audio-decoders.md)',
     _py('retrorecomp/scummvm_build.py', 'LIBMAD_VERSION'), tag='{}',
     home='https://sourceforge.net/projects/mad/')
 
@@ -372,7 +373,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'msx': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
     'msx2': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
     'msx2plus': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
-    # The ZX Spectrum (in development) on the same chain, on its own machine description, with the Amstrad ROMs.
+    # The ZX Spectrum on the same chain, on its own machine description, with the Amstrad ROMs.
     'zxs': (SMSGGRECOMP, Z80_RECOMP_CORE, ZX_SPECTRUM_ROMS),
     # The SG-1000 runs on the same banked Z80 chain on its own region map; it boots by itself (no BIOS, so no C-BIOS).
     'sg1000': (SMSGGRECOMP, Z80_RECOMP_CORE),

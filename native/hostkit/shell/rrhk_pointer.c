@@ -1,26 +1,153 @@
-/* Mouse as a pointing device (light guns, Super Scope): mouse to picture
- * coordinates, the reticle, and the gun page of F2. The sensor and port
- * emulation stay in the machine. */
+/* Light guns and scopes: the aim of each gun in picture coordinates, from the mouse or from a pad's left stick and d-pad
+ * (28 November 2026), the reticles, and the gun page of F2. The sensor and port emulation stay in the machine.
+ *
+ * Player 1's gun follows whichever was used last: the mouse (its position in the picture, as before) or pad 1 (the stick moves
+ * a crosshair). Player 2's gun, in a game that reads two (pointer_players 2), is pad 2's. While a pad aims a gun its
+ * directions, its stick and its gun buttons belong to the gun, not to the pad word (rrhk_gun_pad, rrhk_gun_button); a pad
+ * aiming speed of 0 (Off) gives the pad back to the game. With two mice the platform tells apart, each aims its own gun
+ * (rrhk_mice.inc). docs/HOST_KIT.md D37. */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
 #endif
 #include <SDL.h>
+#include <SDL_syswm.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
 #include "platform_io.h"
 #include "retro_menu.h"
 #include "hostkit/hostkit_internal.h"
 
-void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad) {
+/* How a pad moves its crosshair, in guest frames: speed proportional to the stick's travel past the threshold (D1), a gentle
+ * acceleration while it stays pushed, a slower precision while the precision button is held. */
+#define GUN_DPAD_TRAVEL 0.6          /* the d-pad: as the stick pushed to 60 % of its travel past the threshold */
+#define GUN_ACCEL_FRAMES 30          /* frames pushed until the full acceleration */
+#define GUN_ACCEL_MAX 0.75           /* the full acceleration: 1.75 times the speed */
+#define GUN_PRECISE 0.3              /* the precision button held */
+#define GUN_SPEED_DIVISOR 320.0      /* speed s: s * picture width / 320 pixels a frame at full travel (5: a 256 picture in 64 frames) */
+#define GUN_STEPS_MAX 4              /* frames counted at most between two samples (a stall does not throw the crosshair) */
+
+enum { SOURCE_NONE, SOURCE_MOUSE, SOURCE_PAD, SOURCE_DEVICE };   /* the system mouse, the pad, a mouse of its own (two mice) */
+static const char *const source_names[] = {"nothing", "the mouse", "the pad", "its own mouse"};
+static struct {
+    int source;                      /* what aimed it last */
+    bool placed;                     /* x, y hold a crosshair */
+    double x, y;                     /* the pad's crosshair, picture coordinates */
+    int held;                        /* frames the stick or d-pad has stayed pushed */
+    uint64_t frame;                  /* the guest frame of the last move */
+    int logged;                      /* the source last logged */
+} aim[RRHK_GUNS];
+static bool focused, grabbed;
+static bool mouse_off = true;        /* this PC's system mouse is outside the picture (the cursor rule) */
+static int mouse_x = -1, mouse_y = -1;
+static Uint32 mouse_buttons;
+
+static int guns(void) {
+    const RrhkMachine *m = rrhk.machine;
+    return !m || !m->pointer ? 0 : m->pointer_players >= 2 ? 2 : 1;
+}
+
+#include "rrhk_mice.inc"
+
+bool rrhk_gun_pad(int p) { return p >= 0 && p < guns() && rrhk.pointer_speed > 0; }
+
+/* A pad button (or a left stick direction bound as one) the gun takes from player p's pad. */
+bool rrhk_gun_button(int p, int button) {
+    if (!rrhk_gun_pad(p)) return false;
+    if (button == SDL_CONTROLLER_BUTTON_DPAD_UP || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN ||
+        button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) return true;
+    if (button >= (int)RRHK_PAD_LSTICK_UP && button < (int)RRHK_PAD_LSTICK_UP + 4) return true;
+    for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r)
+        if (rrhk.pointer_pad[r] >= 0 && rrhk.pointer_pad[r] == button) return true;
+    return false;
+}
+
+static bool held(SDL_GameController *pad, int role) {
+    const int button = rrhk.pointer_pad[role];
+    return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX &&
+           SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)button);
+}
+
+static void log_source(int player, int source) {
+    if (aim[player].logged == source) return;
+    aim[player].logged = source;
+    fprintf(stderr, "[host] gun %d: aimed with %s\n", player + 1, source_names[source]);
+}
+
+/* The pad's travel this sample: the stick past the threshold (round), else the d-pad; 0 when neither is pushed. */
+static double pad_travel(SDL_GameController *pad, double *dx, double *dy) {
+    *dx = *dy = 0;
+    const double x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+    const double y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+    const double length = SDL_sqrt(x * x + y * y);
+    if (length > RRHK_STICK_THRESHOLD) {
+        double travel = (length - RRHK_STICK_THRESHOLD) / (32767.0 - RRHK_STICK_THRESHOLD);
+        if (travel > 1) travel = 1;
+        *dx = x / length; *dy = y / length;
+        return travel;
+    }
+    const int h = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) - SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+    const int v = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN) - SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP);
+    if (!h && !v) return 0;
+    const double d = SDL_sqrt((double)(h * h + v * v));
+    *dx = h / d; *dy = v / d;
+    return GUN_DPAD_TRAVEL;
+}
+
+/* The pad's crosshair: moved once per guest frame, kept inside the picture. */
+static RrhkPointer pad_aim(int player, SDL_GameController *pad, uint16_t word, uint64_t frame) {
+    const RrhkMachine *m = rrhk.machine;
+    const int w = m->display_width(), h = m->raster_height();
+    if (!aim[player].placed) { aim[player].x = w / 2.0; aim[player].y = h / 2.0; aim[player].placed = true; aim[player].frame = frame; }
+    double dx, dy;
+    const double travel = pad_travel(pad, &dx, &dy);
+    int steps = frame > aim[player].frame ? (int)SDL_min(frame - aim[player].frame, (uint64_t)GUN_STEPS_MAX) : 0;
+    aim[player].frame = frame > aim[player].frame ? frame : aim[player].frame;
+    for (; steps > 0; --steps) {
+        if (travel <= 0) { aim[player].held = 0; break; }
+        if (aim[player].held < GUN_ACCEL_FRAMES) ++aim[player].held;
+        double speed = rrhk.pointer_speed * w / GUN_SPEED_DIVISOR * travel * (1 + GUN_ACCEL_MAX * aim[player].held / GUN_ACCEL_FRAMES);
+        if (held(pad, RRHK_GUN_PAD_PRECISE)) speed *= GUN_PRECISE;
+        aim[player].x += dx * speed; aim[player].y += dy * speed;
+    }
+    if (aim[player].x < 0) aim[player].x = 0; if (aim[player].x > w - 1) aim[player].x = w - 1;
+    if (aim[player].y < 0) aim[player].y = 0; if (aim[player].y > h - 1) aim[player].y = h - 1;
+    RrhkPointer in = {.x = (int)(aim[player].x + 0.5), .y = (int)(aim[player].y + 0.5)};
+    in.fire = held(pad, RRHK_GUN_PAD_FIRE);
+    in.aux = held(pad, RRHK_GUN_PAD_AUX);
+    in.secondary = held(pad, RRHK_GUN_PAD_SECONDARY);
+    in.start = (word & m->actions[m->start].bit) != 0;
+    in.pause = in.secondary || in.start;
+    in.turbo = rrhk.pointer_turbo != 0;
+    return in;
+}
+
+/* The pad was used this sample: its stick or d-pad pushed, or a gun button pressed. */
+static bool pad_used(SDL_GameController *pad) {
+    double dx, dy;
+    if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
+    if (pad_travel(pad, &dx, &dy) > 0) return true;
+    for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) if (held(pad, r)) return true;
+    return false;
+}
+
+/* The mouse, as before the pad (1.6.x): its position in the picture, the buttons, Start from the pad word. */
+static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, bool *used) {
     const RrhkMachine *m = rrhk.machine;
     RrhkPointer in = {.x = -1, .y = -1, .offscreen = true};
     int x, y, w, h, rw, rh;
     Uint32 buttons = SDL_GetMouseState(&x, &y);
+    *used = false;
+    if (!window || !renderer) return in;
     SDL_GetWindowSize(window, &w, &h);
     SDL_GetRendererOutputSize(renderer, &rw, &rh);
     SDL_Rect dst = rrhk_game_rect(renderer);
     if (!rrhk.menu && w > 0 && h > 0 &&
         (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) &&
         (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS)) {
+        *used = x != mouse_x || y != mouse_y || (buttons & ~mouse_buttons) != 0;
+        mouse_x = x; mouse_y = y; mouse_buttons = buttons;
         x = (int)((int64_t)x * rw / w); y = (int)((int64_t)y * rh / h);
         in.offscreen = x < dst.x || y < dst.y || x >= dst.x + dst.w || y >= dst.y + dst.h;
         if (!in.offscreen && dst.w > 0 && dst.h > 0) {
@@ -34,76 +161,266 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
         in.pause = in.secondary || in.start;
         in.turbo = rrhk.pointer_turbo != 0;
     }
-    rrhk.mouse = in;
-    m->pointer_input(in);
-    SDL_ShowCursor(in.offscreen || rrhk.menu ? SDL_ENABLE : SDL_DISABLE);
+    return in;
 }
 
+/* Player 2's Start, read on its own pad (the pad word of player 2 is not sampled here: autofire keeps its own state there). */
+static uint16_t start_word(int player) {
+    const RrhkMachine *m = rrhk.machine;
+    SDL_GameController *pad = rrhk.pads[player];
+    const int button = rrhk.buttons[player][m->start];
+    return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX &&
+           SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)button) ? m->actions[m->start].bit : 0;
+}
+
+/* A gun's own mouse (two mice): its motion moves the crosshair, one count a window pixel; its buttons are the mouse's. */
+static RrhkPointer device_aim(SDL_Window *window, SDL_Renderer *renderer, int player, int dx, int dy, unsigned buttons, uint16_t word) {
+    const RrhkMachine *m = rrhk.machine;
+    const int pw = m->display_width(), ph = m->raster_height();
+    int w = 0, h = 0, rw = 0, rh = 0;
+    if (window) SDL_GetWindowSize(window, &w, &h);
+    if (renderer) SDL_GetRendererOutputSize(renderer, &rw, &rh);
+    const SDL_Rect dst = renderer ? rrhk_game_rect(renderer) : (SDL_Rect){0, 0, pw, ph};
+    if (!aim[player].placed) { aim[player].x = pw / 2.0; aim[player].y = ph / 2.0; aim[player].placed = true; }
+    if (w > 0 && h > 0 && dst.w > 0 && dst.h > 0) {
+        aim[player].x += (double)dx * rw / w * pw / dst.w;
+        aim[player].y += (double)dy * rh / h * ph / dst.h;
+    } else { aim[player].x += dx; aim[player].y += dy; }
+    if (aim[player].x < 0) aim[player].x = 0; if (aim[player].x > pw - 1) aim[player].x = pw - 1;
+    if (aim[player].y < 0) aim[player].y = 0; if (aim[player].y > ph - 1) aim[player].y = ph - 1;
+    RrhkPointer in = {.x = (int)(aim[player].x + 0.5), .y = (int)(aim[player].y + 0.5)};
+    in.fire = (buttons & 1) != 0;
+    in.aux = (buttons & 2) != 0;
+    in.secondary = (buttons & 4) != 0;
+    in.start = (word & m->actions[m->start].bit) != 0;
+    in.pause = in.secondary || in.start;
+    in.turbo = rrhk.pointer_turbo != 0;
+    return in;
+}
+
+static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player, uint16_t pad, uint64_t frame) {
+    RrhkPointer off = {.x = -1, .y = -1, .offscreen = true};
+    if (player == 0) mouse_off = true;
+    if (player < 0 || player >= guns() || rrhk.menu) return off;
+    SDL_GameController *controller = rrhk.pointer_speed > 0 ? rrhk.pads[player] : NULL;
+    const bool pad_now = pad_used(controller);
+    const uint16_t word = player == 0 ? pad : start_word(player);
+    const int was = aim[player].source;
+    /* two mice: each gun's own mouse; else player 1's is the system mouse, as with one mouse */
+    int dx = 0, dy = 0;
+    unsigned buttons = 0;
+    const bool own = two_mice() && mouse_motion(player, &dx, &dy, &buttons);
+    bool mouse_now = false;
+    RrhkPointer mouse = off;
+    if (own) mouse_now = dx || dy || buttons;
+    else if (player == 0) { mouse = mouse_aim(window, renderer, pad, &mouse_now); mouse_off = mouse.offscreen; }
+    if (aim[player].source == SOURCE_PAD && !controller) aim[player].source = player == 0 ? SOURCE_MOUSE : SOURCE_NONE;   /* aiming turned off */
+    if (pad_now) aim[player].source = SOURCE_PAD;
+    /* two mice: the gun is its own mouse's unless its pad was used last (the system mouse no longer aims) */
+    else if (own && (mouse_now || aim[player].source != SOURCE_PAD)) aim[player].source = SOURCE_DEVICE;
+    else if (mouse_now) aim[player].source = SOURCE_MOUSE;
+    else if (aim[player].source == SOURCE_DEVICE && !own) aim[player].source = player == 0 ? SOURCE_MOUSE : SOURCE_NONE;
+    else if (aim[player].source == SOURCE_NONE && player == 0) aim[player].source = SOURCE_MOUSE;
+    if (aim[player].source == SOURCE_PAD && was != SOURCE_PAD) {
+        /* the pad takes over where the mouse pointed */
+        if (was == SOURCE_MOUSE && !mouse.offscreen) { aim[player].x = mouse.x; aim[player].y = mouse.y; aim[player].placed = true; }
+        aim[player].frame = frame; aim[player].held = 0;
+    }
+    if (aim[player].source != SOURCE_NONE) log_source(player, aim[player].source);
+    switch (aim[player].source) {
+    case SOURCE_PAD: return pad_aim(player, controller, word, frame);
+    case SOURCE_DEVICE: return device_aim(window, renderer, player, dx, dy, buttons, word);
+    case SOURCE_MOUSE: return mouse;
+    default: return off;
+    }
+}
+
+RrhkPointer rrhk_pointer_local(int player, uint16_t pad, uint64_t frame) {
+    SDL_Window *window = rrhk_window();
+    return local(window, window ? SDL_GetRenderer(window) : NULL, player, pad, frame);
+}
+
+void rrhk_pointer_apply(int player, RrhkPointer in) {
+    const RrhkMachine *m = rrhk.machine;
+    if (player < 0 || player >= RRHK_GUNS || !m || !m->pointer) return;
+    rrhk.gun[player] = in;
+    if (player < guns()) m->pointer_input(player, in);
+}
+
+/* After this PC's guns were read: the platform's mice (again after each focus gain, for Raw Input) and the system cursor. Two
+ * mice: hidden and kept in the window while the game has focus. One mouse: shown over the menus, and outside the picture while
+ * the mouse aims. A session calls it too, after rrhk_pointer_local. */
+void rrhk_pointer_cursor(SDL_Window *window) {
+    const bool focus = window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS);
+    if (mice_guns() && focus && !focused) mice_platform_start(window);
+    focused = focus;
+    const bool grab = two_mice() && focus && !rrhk.menu;
+    if (window && grab != grabbed) { SDL_SetWindowMouseGrab(window, grab ? SDL_TRUE : SDL_FALSE); grabbed = grab; }
+    if (two_mice()) SDL_ShowCursor(rrhk.menu ? SDL_ENABLE : SDL_DISABLE);
+    else SDL_ShowCursor((mouse_off && aim[0].source != SOURCE_PAD) || rrhk.menu ? SDL_ENABLE : SDL_DISABLE);
+}
+
+void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, uint64_t frame) {
+    for (int p = 0; p < guns(); ++p) rrhk_pointer_apply(p, local(window, renderer, p, pad, frame));
+    rrhk_pointer_cursor(window);
+}
+
+/* The reticle of each gun in the picture: player 1's in the colour chosen, player 2's in the next one. */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     const RrhkMachine *m = rrhk.machine;
-    if (!m->pointer || rrhk.menu || rrhk.mouse.offscreen) return;
-    int x = dst->x + (int)((rrhk.mouse.x + 0.5) * dst->w / m->display_width());
-    int y = dst->y + (int)((rrhk.mouse.y + 0.5) * dst->h / m->raster_height());
-    int sx = (int)((double)rrhk.pointer_size * dst->w / m->display_width());
-    int sy = (int)((double)rrhk.pointer_size * dst->h / m->raster_height());
-    if (sx < 1) sx = 1; if (sy < 1) sy = 1;
-    SDL_RenderSetClipRect(renderer, dst);
-    SDL_SetRenderDrawColor(renderer, rrhk.pointer_color == 2 ? 0 : 255, rrhk.pointer_color ? 255 : 0, rrhk.pointer_color == 1 ? 255 : 0, 255);
-    if (rrhk.pointer_shape == 1) {
-        SDL_Rect dot = {x - sx / 2, y - sy / 2, sx, sy}; SDL_RenderFillRect(renderer, &dot);
-    } else {
-        SDL_Rect horizontal = {x - sx, y - 1, sx * 2 + 1, 2};
-        SDL_Rect vertical = {x - 1, y - sy, 2, sy * 2 + 1};
-        SDL_RenderFillRect(renderer, &horizontal);
-        SDL_RenderFillRect(renderer, &vertical);
+    if (!m->pointer || rrhk.menu) return;
+    for (int p = 0; p < guns(); ++p) {
+        const RrhkPointer *g = &rrhk.gun[p];
+        if (g->offscreen) continue;
+        const int color = (rrhk.pointer_color + p) % 3;
+        int x = dst->x + (int)((g->x + 0.5) * dst->w / m->display_width());
+        int y = dst->y + (int)((g->y + 0.5) * dst->h / m->raster_height());
+        int sx = (int)((double)rrhk.pointer_size * dst->w / m->display_width());
+        int sy = (int)((double)rrhk.pointer_size * dst->h / m->raster_height());
+        if (sx < 1) sx = 1; if (sy < 1) sy = 1;
+        SDL_RenderSetClipRect(renderer, dst);
+        SDL_SetRenderDrawColor(renderer, color == 2 ? 0 : 255, color ? 255 : 0, color == 1 ? 255 : 0, 255);
+        if (rrhk.pointer_shape == 1) {
+            SDL_Rect dot = {x - sx / 2, y - sy / 2, sx, sy}; SDL_RenderFillRect(renderer, &dot);
+        } else {
+            SDL_Rect horizontal = {x - sx, y - 1, sx * 2 + 1, 2};
+            SDL_Rect vertical = {x - 1, y - sy, 2, sy * 2 + 1};
+            SDL_RenderFillRect(renderer, &horizontal);
+            SDL_RenderFillRect(renderer, &vertical);
+        }
+        SDL_RenderSetClipRect(renderer, NULL);
     }
-    SDL_RenderSetClipRect(renderer, NULL);
+}
+
+/* ---- the gun page of F2 ---- */
+enum { ROW_SHAPE, ROW_SIZE, ROW_COLOR, ROW_TURBO, ROW_SPEED, ROW_FIRE, ROW_AUX, ROW_SECONDARY, ROW_PRECISE, ROW_MICE, ROW_KINDS };
+static const int role_of[ROW_KINDS] = {-1, -1, -1, -1, -1, RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_PRECISE, -1};
+static const wchar_t *const pad_keys[RRHK_GUN_PAD_ROLES] = {L"pad_fire", L"pad_aux", L"pad_secondary", L"pad_precise"};
+/* The buttons a gun button cycles through; -1: none (never for the trigger). */
+static const int pad_choices[] = {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+                                  SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, -1};
+enum { PAD_CHOICES = (int)(sizeof pad_choices / sizeof pad_choices[0]) };
+
+static bool light_gun(const RrhkMachine *m) { return m->pointer == RRHK_POINTER_ZAPPER || m->pointer == RRHK_POINTER_PHASER; }
+
+/* The rows of this machine's page, in order. A Phaser or Zapper has no use for the middle button. */
+static int page_rows(const RrhkUi *ui, int kinds[ROW_KINDS]) {
+    int n = 0;
+    kinds[n++] = ROW_SHAPE; kinds[n++] = ROW_SIZE; kinds[n++] = ROW_COLOR;
+    if (ui->machine->pointer == RRHK_POINTER_SCOPE) kinds[n++] = ROW_TURBO;
+    kinds[n++] = ROW_SPEED;
+    if (ui->pointer_speed > 0) {
+        kinds[n++] = ROW_FIRE; kinds[n++] = ROW_AUX;
+        if (!light_gun(ui->machine)) kinds[n++] = ROW_SECONDARY;
+        kinds[n++] = ROW_PRECISE;
+    }
+    if (mice_guns()) kinds[n++] = ROW_MICE;
+    return n;
+}
+
+/* The next button of a gun row: one no other gun row holds. */
+static int next_button(const RrhkUi *ui, int role, int direction) {
+    int at = 0;
+    for (int i = 0; i < PAD_CHOICES; ++i) if (pad_choices[i] == ui->pointer_pad[role]) at = i;
+    for (int step = 1; step <= PAD_CHOICES; ++step) {
+        const int value = pad_choices[(at + direction * step + PAD_CHOICES * 2) % PAD_CHOICES];
+        if (value < 0 && role == RRHK_GUN_PAD_FIRE) continue;
+        bool taken = false;
+        for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) if (r != role && value >= 0 && ui->pointer_pad[r] == value) taken = true;
+        if (!taken) return value;
+    }
+    return ui->pointer_pad[role];
 }
 
 static void pointer_option(RrhkUi *ui, int direction) {
-    if (ui->row == 0) ui->pointer_shape = !ui->pointer_shape;
+    int kinds[ROW_KINDS];
+    const int rows = page_rows(ui, kinds);
+    if (ui->row >= rows) ui->row = rows - 1;
+    const int kind = kinds[ui->row];
     const int largest = ui->machine->pointer_max ? ui->machine->pointer_max : 12;
-    if (ui->row == 1) ui->pointer_size = (ui->pointer_size - 1 + direction + largest) % largest + 1;
-    if (ui->row == 2) ui->pointer_color = (ui->pointer_color + direction + 3) % 3;
-    if (ui->row == 3) ui->pointer_turbo = !ui->pointer_turbo;
-    const wchar_t *labels[] = {L"shape", L"size", L"color", L"turbo"};
-    int values[] = {ui->pointer_shape, ui->pointer_size, ui->pointer_color, ui->pointer_turbo};
-    wchar_t value[16]; swprintf(value, 16, L"%d", values[ui->row]);
+    const wchar_t *key = NULL;
+    int value = 0;
+    if (kind == ROW_SHAPE) { ui->pointer_shape = !ui->pointer_shape; key = L"shape"; value = ui->pointer_shape; }
+    else if (kind == ROW_SIZE) { ui->pointer_size = (ui->pointer_size - 1 + direction + largest) % largest + 1; key = L"size"; value = ui->pointer_size; }
+    else if (kind == ROW_COLOR) { ui->pointer_color = (ui->pointer_color + direction + 3) % 3; key = L"color"; value = ui->pointer_color; }
+    else if (kind == ROW_MICE) { mice_swap(); return; }
+    else if (kind == ROW_TURBO) { ui->pointer_turbo = !ui->pointer_turbo; key = L"turbo"; value = ui->pointer_turbo; }
+    else if (kind == ROW_SPEED) {
+        ui->pointer_speed = (ui->pointer_speed + direction + RRHK_GUN_SPEED_MAX + 1) % (RRHK_GUN_SPEED_MAX + 1);
+        key = L"pad_speed"; value = ui->pointer_speed;
+    } else {
+        const int role = role_of[kind];
+        ui->pointer_pad[role] = next_button(ui, role, direction);
+        key = pad_keys[role]; value = ui->pointer_pad[role];
+    }
+    wchar_t text[16]; swprintf(text, 16, L"%d", value);
     if (!rrhk_write_ready()) return;
-    rr_ini_set(ui->pointer_section, labels[ui->row], value, ui->ini_file);
+    rr_ini_set(ui->pointer_section, key, text, ui->ini_file);
 }
-
-static int pointer_rows(const RrhkUi *ui) { return ui->machine->pointer == RRHK_POINTER_SCOPE ? 4 : 3; }
 
 /* Left/Right turn pages: Enter / + choose the next value, - the previous. */
 static void pointer_key(RrhkUi *ui, SDL_Scancode key) {
-    int rows = pointer_rows(ui);
+    int kinds[ROW_KINDS];
+    const int rows = page_rows(ui, kinds);
+    if (ui->row >= rows) ui->row = rows - 1;
     if (key == SDL_SCANCODE_UP) ui->row = (ui->row + rows - 1) % rows;
     else if (key == SDL_SCANCODE_DOWN) ui->row = (ui->row + 1) % rows;
+    else if ((key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) && kinds[ui->row] == ROW_MICE) mice_reset();
     else if (key == SDL_SCANCODE_MINUS || key == SDL_SCANCODE_KP_MINUS) pointer_option(ui, -1);
     else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_EQUALS ||
              key == SDL_SCANCODE_KP_PLUS) pointer_option(ui, 1);
 }
 
+static const char *button_name(int button) {
+    const char *name = button >= 0 ? rrhk_pad_binding_name(button) : NULL;
+    return name ? rr_tr(name) : rr_tr("None");
+}
+
 static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     SDL_Renderer *ren = ctx->renderer;
     const int ox = ctx->ox, oy = ctx->oy, unit = ctx->unit;
-    char line[100];
+    const RrhkMachine *m = ui->machine;
+    char line[100], value[24];
     const char *colors[] = {rr_tr("Red"), rr_tr("White"), rr_tr("Green")};
-    const int rows = pointer_rows(ui);
-    rr_menu_text(ren, ox, oy, unit, 14, 26, ui->machine->pointer == RRHK_POINTER_SCOPE ? "Super Scope" :
-        ui->machine->pointer == RRHK_POINTER_JUSTIFIER ? "Justifier" :
-        ui->machine->pointer == RRHK_POINTER_ZAPPER ? "Zapper" :
-        ui->machine->pointer == RRHK_POINTER_PHASER ? "Light Phaser" : "Menacer", RR_MENU_ACCENT);
+    int kinds[ROW_KINDS];
+    const int rows = page_rows(ui, kinds);
+    if (ui->row >= rows) ui->row = rows - 1;
+    rr_menu_text(ren, ox, oy, unit, 14, 26, m->pointer == RRHK_POINTER_SCOPE ? "Super Scope" :
+        m->pointer == RRHK_POINTER_JUSTIFIER ? "Justifier" :
+        m->pointer == RRHK_POINTER_ZAPPER ? "Zapper" :
+        m->pointer == RRHK_POINTER_PHASER ? "Light Phaser" : m->pointer == RRHK_POINTER_GUNCON ? "GunCon" : "Menacer", RR_MENU_ACCENT);
     for (int i = 0; i < rows; ++i) {
-        if (ui->row == i) rr_menu_box(ren, ox, oy, unit, 12, 40 + 22 * i, 232, 20, RR_MENU_SELECT, 255);
-        if (i == 0) snprintf(line, sizeof line, "%s: %s", rrhk_tr("Shape", "Forme"), ui->pointer_shape ? rrhk_tr("Dot", "Point") : rrhk_tr("Cross", "Croix"));
-        if (i == 1) snprintf(line, sizeof line, "%s: %d", rrhk_tr("Size", "Taille"), ui->pointer_size);
-        if (i == 2) snprintf(line, sizeof line, "%s: %s", rrhk_tr("Color", "Couleur"), colors[ui->pointer_color]);
-        if (i == 3) snprintf(line, sizeof line, "Scope turbo: %s", ui->pointer_turbo ? "On" : "Off");
-        rr_menu_text(ren, ox, oy, unit, 14, 45 + 22 * i, line, RR_MENU_GOLD);
+        const int y = 38 + 12 * i;
+        if (ui->row == i) rr_menu_box(ren, ox, oy, unit, 12, y, 232, 11, RR_MENU_SELECT, 255);
+        switch (kinds[i]) {
+        case ROW_SHAPE: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Shape", "Forme"), ui->pointer_shape ? rrhk_tr("Dot", "Point") : rrhk_tr("Cross", "Croix")); break;
+        case ROW_SIZE: snprintf(line, sizeof line, "%s: %d", rrhk_tr("Size", "Taille"), ui->pointer_size); break;
+        case ROW_COLOR: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Color", "Couleur"), colors[ui->pointer_color]); break;
+        case ROW_TURBO: snprintf(line, sizeof line, "Scope turbo: %s", ui->pointer_turbo ? "On" : "Off"); break;
+        case ROW_SPEED:
+            if (ui->pointer_speed > 0) snprintf(value, sizeof value, "%d", ui->pointer_speed);
+            else snprintf(value, sizeof value, "%s", rr_tr("Off"));
+            snprintf(line, sizeof line, rr_tr("Pad aim speed: %s"), value); break;
+        case ROW_FIRE: snprintf(line, sizeof line, rr_tr("Pad fire: %s"), button_name(ui->pointer_pad[RRHK_GUN_PAD_FIRE])); break;
+        case ROW_AUX: snprintf(line, sizeof line, light_gun(m) ? rr_tr("Pad off-screen shot: %s") : rr_tr("Pad right button: %s"),
+                               button_name(ui->pointer_pad[RRHK_GUN_PAD_AUX])); break;
+        case ROW_SECONDARY: snprintf(line, sizeof line, rr_tr("Pad middle button: %s"), button_name(ui->pointer_pad[RRHK_GUN_PAD_SECONDARY])); break;
+        case ROW_MICE: {
+            char one[24], two[24];
+            mouse_label(mouse_of_gun(0), one, sizeof one); mouse_label(mouse_of_gun(1), two, sizeof two);
+            if (!mice_platform && !mouse_of_gun(0) && !mouse_of_gun(1)) snprintf(line, sizeof line, "%s", rr_tr("Two mice: Windows or X11 only"));
+            else snprintf(line, sizeof line, rr_tr("Mice: gun 1 %s, gun 2 %s"), one, two);
+            break;
+        }
+        default: snprintf(line, sizeof line, rr_tr("Pad precision (held): %s"), button_name(ui->pointer_pad[RRHK_GUN_PAD_PRECISE])); break;
+        }
+        rr_menu_text(ren, ox, oy, unit, 14, y + 1, line, RR_MENU_GOLD);
     }
-    rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);
+    rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE - 12, 228,
+                  ui->pointer_speed > 0 ? (guns() > 1 ? rr_tr("Mouse or left stick: gun 1; pad 2: gun 2") : rr_tr("Mouse or pad: left stick / d-pad aims"))
+                                        : rr_tr("Pad aiming off: the pad plays the game"), RR_MENU_HINT);
+    rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, kinds[ui->row] == ROW_MICE ? rr_tr("Enter: swap the mice | Delete: forget them") :
+                  rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);
     if (!ui->status[0]) rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 

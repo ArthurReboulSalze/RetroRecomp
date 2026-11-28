@@ -15,7 +15,7 @@ static bool eject(bool value){if(value)mask&=~((1u<<drive)|(1u<<(8+drive)));else
 int main(int argc,char**argv){
     RRMediaSession s,again,t;struct retro_disk_control_callback cb={0};
     char content[2048],session[2048],diskfile[2048];void*blob=NULL;size_t size;FILE*f;int ch;
-    if(argc!=3)return 2;
+    if(argc!=4)return 2;
     snprintf(content,sizeof(content),"%s/game.m3u",argv[1]);snprintf(session,sizeof(session),"%s/session.bin",argv[1]);
     snprintf(diskfile,sizeof(diskfile),"%s/disk-01.xdf",argv[1]);
     cb.get_num_images=count;cb.set_eject_state=eject;cb.set_image_index=set_index;
@@ -126,6 +126,17 @@ int main(int argc,char**argv){
     CHECK(rr_media_swap(&t,1,-1));polls[1]++;
     for(unsigned n=0;n<4*RR_MEDIA_INSERT_WAIT;n++)CHECK(rr_media_auto_advance(&t)==0);
     mask|=1u<<9;CHECK(rr_media_auto_advance(&t)==1);CHECK(t.selected[0]==0&&t.selected[1]==1&&!t.request[1].moved);
+    /* The player's blank disk, last of a set (argv[3]: a one-disk game and its user.xdf): never inserted at boot nor
+     * automatically, inserted and boot-restored only on the player's word. */
+    {RRMediaSession u;
+     snprintf(content,2048,"%s/game.m3u",argv[3]);snprintf(session,sizeof(session),"%s/session.bin",argv[3]);
+     images=2;mask=1;CHECK(rr_media_open(&u,content,session,&cb,select_drive,presence));
+     CHECK(u.selected[0]==0&&u.selected[1]==-1);
+     mask|=1u<<9;for(unsigned n=0;n<4*RR_MEDIA_INSERT_WAIT;n++)CHECK(rr_media_auto_advance(&u)==0);
+     mask=1;CHECK(rr_media_cycle(&u,1,1));CHECK(u.selected[1]==1&&mask==3);
+     CHECK(rr_media_boot(&u));CHECK(u.selected[0]==0&&u.selected[1]==-1&&mask==1);
+     /* The game ejects its only disk: no request, as for a one-disk set without the blank disk. */
+     mask=0;for(unsigned n=0;n<4*RR_MEDIA_INSERT_WAIT;n++){polls[0]++;CHECK(rr_media_auto_advance(&u)==0);}}
     puts("media session: swap, duplicate, physical presence, restart, snapshot, corruption, guest requests, refusals and file rewind checks passed");
     return 0;
 }

@@ -38,7 +38,7 @@ function rrhk_profile_name_ok of native/hostkit/shell/rrhk_input.c to scummvm/ba
 (kit_excerpt), which patch 0005's rr-profile.c includes. Then build
 as retrorecomp/scummvm_build.py does: FreeType static (no zlib, png, bzip2, HarfBuzz, Brotli); the audio decoders
 static into one prefix (libogg, libvorbis, libFLAC with CMake and the options of _build_codecs; libmad from its
-tarball, compiled file by file with the configuration _build_libmad writes, no autotools); ScummVM's
+tarball with the two Debian patches of native/scummvm/libmad applied in the order of LIBMAD_PATCHES (patch -p1), compiled file by file with the configuration _build_libmad writes, no autotools); ScummVM's
 devtools/create_project --cmake with the engines of one family, the libraries and features listed in
 DISABLED_LIBRARIES and DISABLED_FEATURES disabled, SDL2 2.32 static, the decoders' include and library folders given
 as flags (see _build_runtime); translations.dat rebuilt from po/fr_FR.po de_DE.po es_ES.po it_IT.po with

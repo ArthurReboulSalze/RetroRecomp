@@ -136,9 +136,11 @@ void rr16_md_side_effects(bool allowed);
 size_t rr16_md_snap_bound(void);
 size_t rr16_md_snap_save(void *buffer, size_t capacity);
 bool rr16_md_snap_load(const void *buffer, size_t size);
-static void pointer_input(RrhkPointer p) {
+static void pointer_input(int player, RrhkPointer p) {
+    /* Player 1 is the second Konami Justifier: the shell reads it only in a game with two guns. */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
-                                  .start = p.start, .turbo = p.turbo, .pause = p.pause, .offscreen = p.offscreen});
+                                  .start = p.start, .turbo = p.turbo, .pause = p.pause, .offscreen = p.offscreen,
+                                  .player = (unsigned char)player});
 }
 
 typedef char pointer_kinds_agree[(RRHK_POINTER_MENACER == RR_GUN_MENACER && RRHK_POINTER_JUSTIFIER == RR_GUN_JUSTIFIER &&
@@ -156,7 +158,7 @@ const RrhkMachine *rrhk_adapter(void) {
             /* Most games are 320 wide and the engine says 256 until its first frame: the window opens for 320 x 240, the larger of the
              * NTSC (224) and PAL (240) pictures. */
             .open_width = 320, .open_height = 240,
-            .pointer = RR16_GUN, .own_audio = true,
+            .pointer = RR16_GUN, .pointer_players = RR16_GUN == RR_GUN_JUSTIFIER ? 2 : 1, .own_audio = true,
             .reset = rr16_reset, .run_frame = run_frame, .pause = rr16_pause,
             .pixels = rr16_pixels, .visible_width = rr16_visible_width, .visible_height = rr16_visible_height,
             .raster_height = rr16_raster_height, .display_width = rr16_visible_width,

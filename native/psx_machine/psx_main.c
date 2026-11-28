@@ -149,10 +149,18 @@ static FILE *trace_file;
 static uint64_t pcm_hash = FNV_BASIS, image_hash = FNV_BASIS, samples, nonzero;
 static unsigned nonuniform_frames;
 static char fault[256];
-typedef struct { unsigned frame, pads[2]; } Input;
+/* A gun's row of a script: its position in the picture and its RR_PSX_GUN_* buttons (x < 0: off the picture). */
+typedef struct { int x, y; unsigned buttons; } GunInput;
+typedef struct { unsigned frame, pads[2]; GunInput gun[2]; } Input;
 static Input *script;
 static unsigned script_count, script_pos;
 static uint16_t script_pads[2];
+static GunInput script_guns[2] = {{-1, -1, RR_PSX_GUN_OFFSCREEN}, {-1, -1, RR_PSX_GUN_OFFSCREEN}};
+/* The window's pointer of each gun port (rrhk_psx.c), as the script's rows */
+static GunInput host_guns[2] = {{-1, -1, RR_PSX_GUN_OFFSCREEN}, {-1, -1, RR_PSX_GUN_OFFSCREEN}};
+void rr_psx_host_gun(int port, int x, int y, unsigned buttons) {
+    if (port >= 0 && port < 2) host_guns[port] = (GunInput){x, y, buttons};
+}
 static int16_t frame_audio[2 * 8192];
 static FILE *pcm_file;   /* --pcm: the sound of every frame as the host receives it, raw 16-bit stereo (evidence) */
 static size_t frame_audio_count, audio_read;
@@ -178,7 +186,9 @@ static int state_file(const char *path, int load) {
     return rr_from_utf8(path, name, 4096) && rr16_state_file(name, load != 0);
 }
 
-/* "frame p1 p2": the pad words (hex, the session's bits), held from that frame on. */
+/* "frame p1 p2 [x1 y1 b1 [x2 y2 b2]]": the pad words (hex, the session's bits), held from that frame on; then, for a game with a
+ * light gun, the gun of each port: its position in the picture (decimal pixels, x < 0 off the picture) and its buttons (hex,
+ * RR_PSX_GUN_*). A row without a gun leaves the gun off screen, its buttons released. */
 static int load_script(const char *path) {
     FILE *f = file_open(path, L"rb");
     if (!f) return 0;
@@ -189,8 +199,14 @@ static int load_script(const char *path) {
         if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
         if (script_count >= MAX_SCRIPT) { fclose(f); return 0; }
         Input *row = &script[script_count];
-        if (sscanf(line, "%u %x %x", &row->frame, &row->pads[0], &row->pads[1]) != 3 || row->frame < last ||
-            row->pads[0] > 0xffff || row->pads[1] > 0xffff) { fclose(f); return 0; }
+        row->gun[0] = row->gun[1] = (GunInput){-1, -1, RR_PSX_GUN_OFFSCREEN};
+        const int got = sscanf(line, "%u %x %x %d %d %x %d %d %x", &row->frame, &row->pads[0], &row->pads[1],
+                               &row->gun[0].x, &row->gun[0].y, &row->gun[0].buttons, &row->gun[1].x, &row->gun[1].y,
+                               &row->gun[1].buttons);
+        if ((got != 3 && got != 6 && got != 9) || row->frame < last || row->pads[0] > 0xffff || row->pads[1] > 0xffff) {
+            fclose(f);
+            return 0;
+        }
         last = row->frame;
         script_count++;
     }
@@ -289,10 +305,21 @@ int rr_psx_host_frame(const uint16_t pads[2], const int16_t axes[2][4]) {
         while (script_pos < script_count && script[script_pos].frame <= frame) {
             script_pads[0] = (uint16_t)script[script_pos].pads[0];
             script_pads[1] = (uint16_t)script[script_pos].pads[1];
+            script_guns[0] = script[script_pos].gun[0];
+            script_guns[1] = script[script_pos].gun[1];
             script_pos++;
         }
         words[0] = script_pads[0];
         words[1] = script_pads[1];
+    }
+    {
+        int width = 0, height = 0;
+        double aspect = 0;
+        rr_psx_picture(session, &width, &height, &aspect);
+        for (int port = 0; port < 2; ++port) {
+            const GunInput *gun = scripted ? &script_guns[port] : &host_guns[port];
+            rr_psx_gun(session, port, gun->x, gun->y, width, height, gun->buttons);
+        }
     }
     rr_psx_pad(session, 0, words[0], scripted || !axes ? NULL : axes[0]);
     rr_psx_pad(session, 1, words[1], scripted || !axes ? NULL : axes[1]);
@@ -498,6 +525,8 @@ bool rr16_state_restore(const uint8_t *data, size_t size) {
     while (script_pos < script_count && script[script_pos].frame < frame) {
         script_pads[0] = (uint16_t)script[script_pos].pads[0];
         script_pads[1] = (uint16_t)script[script_pos].pads[1];
+        script_guns[0] = script[script_pos].gun[0];
+        script_guns[1] = script[script_pos].gun[1];
         script_pos++;
     }
     frame_audio_count = audio_read = 0;
@@ -526,7 +555,7 @@ static int open_session(void) {
     if (bios && bios_size != RR_PSX_BIOS_BYTES) bios = NULL;
     if (pack_override) snprintf(pack, sizeof pack, "%s", pack_override);
     else if (!self_path(pack, sizeof pack)) { snprintf(fault, sizeof fault, "cannot find this executable's path"); return 0; }
-    RrPsxGame game = {pack, bios, NULL, 0, want_vulkan, (const char (*)[2][64])carried, carried_count};
+    RrPsxGame game = {pack, bios, NULL, 0, want_vulkan, (const char (*)[2][64])carried, carried_count, {RR_PSX_GUN1, RR_PSX_GUN2}};
     session = rr_psx_open(&game, fault, sizeof fault);
     carried_count = 0;
     if (!session) return 0;

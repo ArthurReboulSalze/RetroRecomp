@@ -23,7 +23,7 @@ Retro-Recomp's own MIT code: they start the separate ScummVM program and append 
 
 For at least three years from the date a Retro-Recomp release containing the ScummVM runtime was published, anyone may obtain the
 complete corresponding source of that runtime: the ScummVM tree at the commit above, the FreeType, libogg, libvorbis and libFLAC trees at
-their commits, the libmad tarball (checked by its SHA-256), the patch series of `native/scummvm`, the host kit's CRT source files it includes
+their commits, the libmad tarball (checked by its SHA-256) and Debian's two libmad security patches, the patch series of `native/scummvm`, the host kit's CRT source files it includes
 (`native/scanlines.h` and three more), and the build script `retrorecomp/scummvm_build.py`. Each such release carries this source as a
 separate archive, written by `tools/build_scummvm_source_archive.py`, next to its executables in the public repository; the archive
 is linked from the release page and from the converter's Credits.
