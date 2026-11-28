@@ -308,8 +308,11 @@ gameplay validation of any game, and it changes no gate.
 - **A blank save disk** (28 November 2026): every game also has a formatted, empty 720 KiB floppy, built in memory, for the games that save to a separate disk. The player
   puts it in drive A with Ctrl+Alt+Page Up or Page Down (it is the place after the game's last disk) and puts a game disk back the same way. What is written to it is
   kept in the same `disk-writes.bin`, apart from what the game's own disks received, and quick states hold it like the others. It is not offered during a multiplayer
-  match (no disk change there), and a game that formats its save disk itself is not covered (a format is not kept, as above). The Pawn is the case it was made for: with
-  its own disk its save command answers "Ouch - bad save" (13 November 2026), its disk's file system being a nine-sector fragment that holds only its loader.
+  match (no disk change there), and a game that formats its save disk itself is not covered (a format is not kept, as above).
+  **Shown** (28 November 2026, the conversion's reference player, EmuTOS and the autostart, Windows, headless, separate processes): The Lurking Horror saves to the save disk
+  (27 sectors, in the places the blank disk's own layout gives them), and a new process given the file restores the "Second Floor" from it; the game asks for its story disk back
+  in between, as it would with two real floppies. **Not for The Pawn** ([KNOWN_FAILURES.md](KNOWN_FAILURES.md)): it still answers "Ouch - bad save" with the save disk in the drive,
+  on EmuTOS and on TOS 1.04, writing to it with the layout of its own disk.
   One real game was seen saving (`tools/atarist_saves_game.py`, 9 November 2026, TOS 1.04 and EmuTOS, Windows and Linux): The Lurking Horror writes 27 sectors by GEMDOS, and a new process with the file restores to the
   room of the save, where one without it answers "Failed."; no route of the panel saves. Since 14 November 2026 the same is shown on **the delivered executable** of that panel game (`python -B tools/atarist_saves_game.py
   --exe "Lurking Horror, The.exe"`, the file delivered into `Export/Games/Atari ST` by the batch, EmuTOS and the autostart inside it, Windows, headless, separate processes): 27 sectors written, the file of the disk writes

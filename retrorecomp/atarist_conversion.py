@@ -63,7 +63,8 @@ OTHER_DEVICES = (
     {'id': 'wd1772_dma', 'mode': 'emulated', 'by': 'Hatari (src/fdc.c; the image readers: floppy.disks and floppy.reader)', 'what': 'the floppy controller and its DMA, with its timing model (fast loading off)'})
 MACHINE = 'st'
 MEMORY_KB = 1024
-# Peak working set of one route run, rounded up (core_budget.workers; measured on 28 November 2026, see docs/ATARI_ST.md).
+# Peak working set of one route run, 3,600 frames, 28 November 2026 (interpreted reference and packed game: Bomb Jack 103 and 71 MiB,
+# The Pawn's packed game 73 MiB), with a wide margin for longer routes and larger games.
 ROUTE_PEAK_MB = 200
 # The MFP's timer D (docs/ATARI_ST.md, known limits): Hatari's patch of the TOS's own start of the timer is chosen per game. On `auto`
 # the fresh references run with it and run again without it when code outside the TOS shows a sign of using the timer as the TOS
