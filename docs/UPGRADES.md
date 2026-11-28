@@ -6865,3 +6865,17 @@ The converter asks `core_budget` at each phase: for its compiler jobs, and for t
 each; 32 MiB for the interpreted reference and 76 MiB for the compressed game were measured on one small disk set). Each main
 native run now runs beside the exploration routes, and the compressed copy's replays get one worker per run (they were one short).
 The runs, the comparisons and their order of judgement are unchanged. No conversion-time gain is claimed: nothing was timed.
+
+## Sharp X68000: a blank disk for your saves (next release after 1.10.0)
+
+Every export of up to nine disks carries `user.xdf` after the game's own disks: a blank Human68k 2HD floppy written by the
+converter from the format's parameters, inserted only by the player (Ctrl+Alt+Page Up / Down), never at start and never by the
+automatic disk changes. The game's identity, its recorded paths and its saves on its own disks are unchanged. The
+X68000 game stamp moves, so exports are rebuilt; a quick state written by an earlier export of the same game is refused
+(the disk set it records has one disk less).
+
+## Sharp X68000: the first byte of an ADPCM voice (next release after 1.10.0)
+
+A game that arms its ADPCM DMA channel before it starts the chip no longer loses the first byte of the voice (two samples, and
+the decoder's starting step: some voices came out weak). Reference and native player share the machine, so the fix applies to
+both; it changes the sound of such games, and the X68000 game stamp moves.

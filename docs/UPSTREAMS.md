@@ -363,6 +363,14 @@ that depends on it. The second is a defect of the pinned base itself, found with
 in Gardis Light 2.10, which is in our test collection and has not been converted again for this change. The reproducer shows 2 of 16 lines left unmarked at a 2-line start offset, and 32 of 64 with a 256-line background on a 512-line display.
 Both are described in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#x68000-dma-channel-restart-and-moved-sprite-redraw-165).
 
+**Next release after 1.10.0**: one more, from the public text of libretro/px68k-libretro pull request 252 (review of
+28 November 2026, texts only): the ADPCM chip asks its DMA channel for data only while it plays, so a voice no longer loses
+its first byte (`tools/x68000_base74.py`, `adapt_adpcm`; reproducer `tests/test_x68000_adpcm.py`, which fails on the previous
+code with one byte of four lost). Not adopted from the same review: the vertical-blank interrupt line (pull request 243, a
+timing change with no game of ours shown wrong), layer priority (237, 251: the text gives no rule to rewrite from), CRTC mode
+timing (239) and the wait-state option (247); the mixing, serialisation, input, MIDI and front-end pull requests do not
+concern our host.
+
 And two 68000 fixes for the Mega Drive:
 
 | Fix | Consoles | Our file | Game stamp that moves |
