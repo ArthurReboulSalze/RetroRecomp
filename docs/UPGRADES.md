@@ -92,6 +92,24 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
+
+As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):
+- **`SRAM_F_V` cartridges** now get their save chip (before: none in the export, so the game could not save);
+- **semi-transparent sprites** stay blended inside a window that turns colour effects off;
+- **HALT** ends on a masked interrupt too.
+
+- **Interpreted code now runs like the interpreter** (a **CPU-fidelity fix of bridged code that touches I/O**, in **every Game Boy Advance export** made before): the engine's bridge, which runs
+  any code with no generated function, made its data accesses on the raw bus, so a DMA started from it stole its cycles late. The picture of the walk that showed it was unchanged; the sound's
+  timing and work RAM differed from the interpreter. Checked: `tools/gba_bridge_selftest.py` (without the fix it fails) and, on Alien Hominid, an unused walk now equal to the interpreter.
+- **Checks side by side:** the scenarios of a pass, the reference replays and the player's runs run in parallel within the core budget (`core_budget`), their results folded in scenario order. Checked on Alien Hominid against the sequential conversion: the same final checks, every pass, report counts, learned paths, game.toml, player rows and the same executable bytes. The time saved is not claimed yet (a timed A/B on a quiet PC is pending).
+- **A trial switch, off by default** (`RETRO_RECOMP_GBA_STATIC_SCAN=1`): the engine's pointer-table scan ([GAME_BOY_ADVANCE.md](GAME_BOY_ADVANCE.md#static-candidates-a-trial-switch-off)).
+
+What moves: the Game Boy Advance **game** stamp only (`728412e7602d` to `3b16b9d98187`, read against main `504e3748`); host and build equal; every GBA
+conversion builds its recompiler again once. An export made before keeps its behaviour: a `SRAM_F_V` game needs a new conversion to save. Checked without
+a ROM by `tools/gba_upstream_fixes_selftest.py` (the engine's own hardware code compiled with the patches: pass; without them it fails on the three points).
+Not checked: the HALT change through a converted game (only the predicate the runtime asks); hardware fidelity beyond these points.
+
 ## Every machine on the host kit: custom settings per game (next release after 1.10.0)
 
 A game can run on its own settings file, `datas/profiles/<name>`, when Retro-Recomp starts it with
