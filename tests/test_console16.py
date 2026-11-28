@@ -2,6 +2,7 @@
 from pathlib import Path
 from datetime import datetime, timezone
 import json
+import os
 import tempfile
 import threading
 import time
@@ -330,11 +331,12 @@ class Console16Tests(unittest.TestCase):
                     self.assertIn(rom.sha256, (self.root / 'generated/instruction_program.c').read_text())
 
     def checks_dir(self):
-        """Where convert16 keeps probe files for the authored executable path,
-        beside build/ on Windows and beside Release/ elsewhere."""
-        import os
-        executable = self.root / 'project/build/Release/game.exe'
-        return executable.parents[2 if os.name == 'nt' else 1] / 'checks'
+        """Where convert16 keeps probe files for scan_conversion's authored project: beside its build/ folder."""
+        return self.root / 'project/checks'
+
+    def reference_files(self):
+        """The files convert16 said the reference of the last pass depends on."""
+        return sorted(json.loads((self.checks_dir() / 'reference-inputs.json').read_text(encoding='utf-8')))
 
     def scan_conversion(self, *, advanced, fail_reference=False, learn_new=True, learned_scenario='advanced',
                         scan_level=None, passes=3, persistent=False, log=None, payload=None, name='Authored.md',
@@ -344,7 +346,8 @@ class Console16Tests(unittest.TestCase):
         `log` collects the conversion's lines, `payload` and `name` give another cartridge, `audio_cpu` maps a scenario to the
         sound CPU word the host reports (native when it is not named)."""
         project = self.root / 'project'
-        executable = project / 'build/Release/game.exe'
+        # The layout of a Ninja build (portable tools, Linux): convert16 finds the project above build/ on every platform.
+        executable = project / 'build' / ('game.exe' if os.name == 'nt' else 'game')
         executable.parent.mkdir(parents=True, exist_ok=True)
         executable.write_bytes(b'authored test executable')
         source = self.source(name, payload or md())
@@ -548,6 +551,7 @@ class Console16Tests(unittest.TestCase):
         events, report = self.scan_conversion(advanced=False, learned_scenario='play', project_files=only_translations)
         self.assertEqual((events.count('build'), events.count('reference:play'), events.count('native:play')), (2, 1, 2))
         self.assertEqual(report['native_validation']['reference_reused_from_pass'], 1)
+        self.assertEqual(self.reference_files(), ['host.c'])
 
     def test_a_changed_build_file_makes_the_reference_runs_again(self):
         def a_header_too(number):
@@ -556,6 +560,7 @@ class Console16Tests(unittest.TestCase):
         events, report = self.scan_conversion(advanced=False, learned_scenario='play', project_files=a_header_too)
         self.assertEqual((events.count('build'), events.count('reference:play'), events.count('reference:demo')), (2, 2, 2))
         self.assertNotIn('reference_reused_from_pass', report['native_validation'])
+        self.assertEqual(self.reference_files(), ['host.c', 'learned.h'])
 
     def test_the_reference_key_changes_with_a_route_its_length_or_its_input_script(self):
         script = self.root / 'route.txt'
