@@ -38,6 +38,50 @@ WELCOME_LOGO = (
     r"|_| \_\___|\__|_|  \___/          |_| \_\___|\___\___/|_| |_| |_| .__/ ",
     r"                                                                |_|    ",
 )
+# Arthur's decoration (28 November 2026): one row of stars above the logo, a margin of three blank cells on each side of it
+# with a few stars in the margin and in blank cells of the logo, and a motto under it. The rows are data: WELCOME_SKY_TOP and
+# WELCOME_SKY_BOTTOM hold any number of rows (possibly none) of the picture's width, and WELCOME_STARS lists
+# (logo row, column in the picture, star) with the column counted in the margined row (WELCOME_MARGIN + the logo's own
+# column); a star only ever takes a blank cell. All rows type in together, column by column, and only the gold
+# letters blink.
+WELCOME_MARGIN = 3
+WELCOME_WIDTH = len(WELCOME_LOGO[0]) + 2 * WELCOME_MARGIN
+WELCOME_SKY_TOP = (
+    "           .             +   `   .               .        '       '   `   .  ",
+)
+WELCOME_SKY_BOTTOM = ()
+WELCOME_STARS = ((3, 0, '*'), (3, 76, '.'), (5, 31, '+'))
+# The colour of each star: dim for . ' ` , mid for + , light for * (STAR_GREYS).
+# Kept here, not in branding.COLORS: branding is hashed by every machine's stamp and these greys belong to the window only.
+STAR_GREYS = {'star_dim': '#5c5c5c', 'star_mid': '#8c8c8c', 'star_light': '#cfcfcf'}
+STAR_COLORS = {'.': 'star_dim', "'": 'star_dim', '`': 'star_dim', '+': 'star_mid', '*': 'star_light'}
+TYPED_ROWS = len(WELCOME_SKY_TOP) + len(WELCOME_LOGO) + len(WELCOME_SKY_BOTTOM)    # the rows typed together
+
+
+def logo_cells(index):
+    """The cells of logo row `index` in the margined picture, as (character, tag): the logo's own characters (its dots
+    and quotes too) and the blank cells keep the logo's tag, a star of WELCOME_STARS takes a blank cell with its own."""
+    row = ' ' * WELCOME_MARGIN + WELCOME_LOGO[index] + ' ' * WELCOME_MARGIN
+    cells = [(character, 'welcome_logo') for character in row]
+    for line, column, star in WELCOME_STARS:
+        if line == index and row[column] == ' ':
+            cells[column] = (star, f'welcome_star{ord(star)}')
+    return cells
+
+
+def machine_count():
+    """The machines of the motto: the supported ones of the registry, the Adventure (ScummVM) category apart (it is
+    emulated, 0 % native, and the README counts it separately)."""
+    from .systems import registry
+    return sum(1 for profile in registry.all_profiles() if profile.status == 'supported' and profile.id != 'scummvm')
+
+
+def welcome_motto():
+    """The motto under the sky, centred on the width of the logo; English in every interface language."""
+    text = f'-=[  {machine_count()} machines  *  native code  *  play together  ]=-'
+    return text.center(WELCOME_WIDTH)
+
+
 # English only, in every interface language: the terminal is not translated.
 MESSAGE_PREFIX = 'Message from the developer:'
 OFFLINE_LINE = 'Not connected to the Internet.'
@@ -97,6 +141,11 @@ class WelcomeMixin:
         plain = (mono_family(self.app), size)     # a true fixed-width family: the logo's rows must line up
         bold = (*plain, 'bold')
         log.tag_configure('welcome_logo', foreground=COLORS['gold'], font=plain, wrap='none')
+        for star, key in STAR_COLORS.items():
+            log.tag_configure(f'welcome_star{ord(star)}', foreground=STAR_GREYS[key], font=plain, wrap='none')
+        log.tag_configure('welcome_sky', font=plain, wrap='none')
+        log.tag_configure('welcome_logo_row', font=plain, wrap='none')
+        log.tag_configure('welcome_motto', foreground=COLORS['muted'], font=plain, spacing1=6, wrap='none')
         log.tag_configure('welcome_hidden', foreground=COLORS['field'])
         log.tag_configure('welcome_head', background=COLORS['selected'])
         log.tag_configure('welcome_subtitle', foreground=COLORS['muted'], font=plain, spacing1=6)
@@ -145,6 +194,22 @@ class WelcomeMixin:
         self.log.insert(index, text, ('welcome', *tags))
         self.log.configure(state='disabled')
 
+    def _welcome_cells_row(self, cells, hidden, base):
+        """One row from its (character, tag) cells, runs of one tag inserted together; the hidden tag over it."""
+        index = 0
+        while index < len(cells):
+            tag = cells[index][1]
+            end = index + 1
+            while end < len(cells) and cells[end][1] == tag:
+                end += 1
+            self._welcome_insert('end', ''.join(character for character, _ in cells[index:end]), base, tag, *hidden)
+            index = end
+        self._welcome_insert('end', chr(10), base, *hidden)
+
+    def _welcome_sky_row(self, row, hidden):
+        self._welcome_cells_row([(c, f'welcome_star{ord(c)}' if c in STAR_COLORS else 'welcome_sky') for c in row],
+                                hidden, 'welcome_sky')
+
     def _welcome_write(self, final):
         """Write the welcome again from the start: hidden logo and subtitle to play, or the last picture (the
         message or the offline line too when there is one, the cursor at its end)."""
@@ -153,10 +218,17 @@ class WelcomeMixin:
         log.delete('1.0', 'end')
         log.configure(state='disabled')
         hidden = () if final else ('welcome_hidden',)
-        for row in WELCOME_LOGO:
-            self._welcome_insert('end', row + '\n', 'welcome_logo', *hidden)
+        for row in WELCOME_SKY_TOP:
+            self._welcome_sky_row(row, hidden)
+        for index in range(len(WELCOME_LOGO)):
+            self._welcome_cells_row(logo_cells(index), hidden, 'welcome_logo_row')
+        for row in WELCOME_SKY_BOTTOM:
+            self._welcome_sky_row(row, hidden)
+        self._welcome_insert('end', '\n')
+        self._welcome_insert('end', welcome_motto() + '\n', 'welcome_motto')
         self._welcome_insert('end', self.welcome_subtitle(), 'welcome_subtitle')
         log.tag_configure('welcome_logo', foreground=COLORS['gold'])
+        log.tag_configure('welcome_motto', foreground=COLORS['muted'] if final else COLORS['field'])
         log.tag_configure('welcome_subtitle', foreground=COLORS['muted'] if final else COLORS['field'])
         news = self.welcome_news() if final else None
         if news:
@@ -204,11 +276,11 @@ class WelcomeMixin:
 
     def _welcome_type_columns(self):
         welcome, log = self.welcome, self.log
-        width = len(WELCOME_LOGO[0])
+        width = WELCOME_WIDTH
         due = math.ceil(width * (time.monotonic() - welcome['started']) / TYPE_SECONDS)
         start, end = welcome['column'], max(welcome['column'] + 1, min(width, due))
         log.tag_remove('welcome_head', '1.0', 'end')
-        for line in range(1, len(WELCOME_LOGO) + 1):
+        for line in range(1, TYPED_ROWS + 1):
             log.tag_remove('welcome_hidden', f'{line}.{start}', f'{line}.{end}')
             if end < width:
                 log.tag_add('welcome_head', f'{line}.{end}')
@@ -240,8 +312,9 @@ class WelcomeMixin:
     def _welcome_fade_subtitle(self):
         welcome = self.welcome
         welcome['step'] += 1
-        self.log.tag_configure('welcome_subtitle',
-                               foreground=_mix(COLORS['field'], COLORS['muted'], welcome['step'] / FADE_STEPS))
+        faded = _mix(COLORS['field'], COLORS['muted'], welcome['step'] / FADE_STEPS)
+        self.log.tag_configure('welcome_subtitle', foreground=faded)
+        self.log.tag_configure('welcome_motto', foreground=faded)
         if welcome['step'] < FADE_STEPS:
             self._welcome_later(FADE_MS, self._welcome_fade)
             return

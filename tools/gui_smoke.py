@@ -56,13 +56,14 @@ def smoke(window):
     # The log panel's welcome (gui_welcome.py): armed while the window is hidden, nothing written yet; its last picture
     # holds the ASCII logo and the invite in English, then the developer's message (a fake one: RETRO_RECOMP_SERVICE is
     # empty, nothing is requested) as plain text; the first real log line clears it for good.
-    from retrorecomp.gui_welcome import WELCOME_LOGO, MESSAGE_PREFIX
+    from retrorecomp.gui_welcome import MESSAGE_PREFIX, WELCOME_SKY_TOP, logo_cells
     from retrorecomp.announcement import pick
     from retrorecomp.i18n import tr as translate
     assert application.welcome['state'] == 'waiting' and application.log.get('1.0', 'end-1c') == ''
     application.welcome_finish()
     shown = application.log.get('1.0', 'end-1c')
-    assert shown.split('\n')[:6] == list(WELCOME_LOGO) and translate('ready', 'en') in shown, shown
+    expected = list(WELCOME_SKY_TOP) + [''.join(c for c, _ in logo_cells(i)) for i in range(6)]
+    assert shown.split('\n')[:len(expected)] == expected and translate('ready', 'en') in shown, shown
     text = pick({'active': True, 'message': 'Hello <b>players</b>' + chr(27), 'updated_utc': ''})
     application.welcome_announcement(('message', text))
     shown = application.log.get('1.0', 'end-1c')
