@@ -166,7 +166,9 @@ Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY a
   of the state. See [GAME_STATES.md](GAME_STATES.md).
 - **Across releases**: the Master System has no state key of the kind the 16-bit consoles have. A state of an export of 1.6.2
   loads in an export of 1.6.3 and the reverse, and the 1.6.4 changes add no field to a state. Not run across every release.
-- **Cartridge saves** (battery RAM): not validated on this profile (gate G7 is not applicable in the status matrix).
+- **Cartridge saves** (after 1.10.0): the Sega mapper's cartridge RAM is kept in `datas/saves/<game>-<cartridge>.rrsram`, written
+  when the game changed it and has left it alone for two seconds, and when the game closes. A run without a window never reads or
+  writes it. A file that cannot be used is renamed `.unusable-N`, never overwritten.
 
 ## Qualification
 
@@ -249,7 +251,7 @@ shares the engine, the runtime and the adapter, so the evidence below is for bot
 | G4 CPU fidelity | the conversion compares the native run with the interpreter (CPU, RAM, picture, sound, per-frame traces) on every route and refuses a difference; 720 interrupt-acceptance states and 51,328 independent vectors (1.6.7) | agreement of two executions of one machine model; the vectors are not console captures |
 | G5 Delivered file | the compressed copy is replayed on every route and matches the fresh reference: 12 of 12 games on the banked engine (`packed_reference_match`); the "functions" engine replays it against the final pass of its own build (`packed_replay`): 8 of 8 exported games | the functions engine has no per-route reference of its own; four panel games are not exported by it (below) |
 | G6 States | `tools/sega_states_selftest.py` on the harness build of each of the twelve games: F8 writes one state, a fresh process loads it with F9 and presents the same pictures as the first process after its save, three damaged states (one byte, truncated, another cartridge) are refused and left as they were, F9 with nothing saved creates nothing: 12 of 12 | judged on the presented pictures: on the two games whose picture never moves the comparison cannot show a restore; the "functions" engine has no quick states and is not claimed |
-| G7 Saves | not applicable: cartridge RAM is not modelled | |
+| G7 Saves | after 1.10.0: the save file written and left alone by a headless run, a damaged one set aside (Shining Force II, 28 November 2026, hidden window, Windows) | a save made by playing, then read back by a person, was not done |
 | G8 Liveness | `final_checks[].liveness` on every route; a conversion is refused when its play route never changes the picture, and a route whose picture stops early is named in `route_warnings`; the panel above | counts of changes, not proof of good play; two of twelve games never start |
 | G9 Route depth | the pseudo-random route of the extended level replayed on the delivered file, with captures that a person looks at: ten of twelve games reach a screen of the game | no authored route; not full games; the pictures were looked at by the specialist agent, not by the owner |
 | G10 Independent CPU | 51,328 SingleStepTests/z80 vectors and the 720 interrupt states ([CPU_Z80.md](CPU_Z80.md)) | the vectors are an emulator's, not hardware captures |
@@ -292,9 +294,12 @@ Another dump with the same defect is still taken as Game Gear.
   banks 0, 1, 0 at power on; banked engine). Tried on one game: Micro Machines (Europe, PAL), 28 November 2026, Windows, headless:
   0 instructions interpreted on the two routes, the logo, the game choice and the driver choice answer. A race was not reached,
   no outside emulator was compared, and the on-cartridge RAM of a few Codemasters games is not modelled.
-- Cartridge saves, FM sound and a hardware Pause/NMI are not modelled, so neither validated nor supported. A cartridge that needs
-  one converts and is compared with the reference like any other, and may not start: Shining Force II (cartridge RAM) shows a
-  plain screen on every route of the 1.6.9 panel. The report lists, from 1.6.9, in `route_warnings` the routes whose picture stopped changing in the first tenth of their frames.
+- **Cartridge RAM** is modelled after 1.10.0 (`$FFFC`, two 16 KiB banks at `$8000`). Tried on 28 November 2026 (Windows,
+  headless): Phantasy Star, 0 instructions interpreted on the two routes; Shining Force II, which showed a plain screen before,
+  plays its opening, with about 5 % of its cycles interpreted because it runs a routine from the cartridge RAM. A two-process
+  session with a quick state saved and loaded and rollback gave equal digests (Phantasy Star).
+- FM sound and a hardware Pause/NMI are not modelled, so neither validated nor supported. A cartridge that needs
+  one converts and is compared with the reference like any other, and may not start. The report lists, from 1.6.9, in `route_warnings` the routes whose picture stopped changing in the first tenth of their frames.
 - The legacy TMS9918 display modes (register 0 bit 2 clear), which a few early games use, are not drawn: the game converts and
   its picture is garbled (F-16 Fighting Falcon).
 - The video model works on scanlines, not VDP pixel clocks: mid-line palette changes are quantised to a line; CRAM dots,

@@ -89,7 +89,7 @@ Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY a
 
 F8 saves one quick state and F9 loads it, with the banked engine only; the state file carries the ROM identity, the schema
 and the Game Gear machine id, and a state whose console flag differs from the running game is refused. A state of an export of 1.6.2 loads in an
-export of 1.6.3 and the reverse. Cartridge saves (battery RAM) are not validated. See [GAME_STATES.md](GAME_STATES.md).
+export of 1.6.3 and the reverse. Cartridge saves (after 1.10.0) are those of the [Master System](MASTER_SYSTEM.md). See [GAME_STATES.md](GAME_STATES.md).
 
 ## Qualification
 
@@ -180,7 +180,8 @@ These targeted automated checks do not establish complete game compatibility or 
 agreement, hardware fidelity, gameplay and physical latency remain separate measures.
 
 - Off-screen pixels of the VDP raster are not shown and games are not patched.
-- The Codemasters mapper, cartridge RAM saves, the FM unit and the Pause/NMI are not modelled, so neither validated nor supported (Shining Force II, which needs
+- After 1.10.0 the Codemasters mapper and the cartridge RAM with its save file are modelled ([MASTER_SYSTEM.md](MASTER_SYSTEM.md)).
+  The FM unit and the Pause/NMI are not modelled, so neither validated nor supported. Before that (Shining Force II, which needs
   the cartridge RAM, shows a plain screen on every route of the 1.6.9 panel); PAL Game Gear timing is not validated.
 - The scanline model, the unvalidated pixel-clock effects and the functions-engine limits are those of the
   [Master System](MASTER_SYSTEM.md#known-limits).

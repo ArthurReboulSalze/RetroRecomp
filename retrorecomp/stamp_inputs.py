@@ -685,7 +685,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1342,6 +1342,7 @@ INPUTS = _resolve({
     ),
     ('sms', 'gg'): (
         'native/video_checks.c',
+        'native/sms_cart_ram.inc',
         'native/video_mode4.inc',
         'profiles/example.sms.toml',
         'retrorecomp.sega_dumps',

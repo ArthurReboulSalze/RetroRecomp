@@ -92,6 +92,18 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Master System and Game Gear: cartridge RAM and saves (next release after 1.10.0)
+
+The Sega mapper's cartridge RAM (two 16 KiB banks switched in by `$FFFC`) is modelled, and kept in a save file beside the game,
+`datas/saves/<game>-<cartridge>.rrsram` (format `RRSMSC1`, 32 KiB). Games that needed it start now (Shining Force II showed a
+plain screen); games that save keep their saves. Code a game runs from that RAM goes to the counted interpreter. What moves:
+
+- **Saves.** 1.10.0 wrote no cartridge save for these two consoles, so there is nothing to convert.
+- **Quick states** (schema 2): a state of an earlier export is refused with its message, and nothing else is lost.
+- **Multiplayer**: the state now carries the cartridge RAM, and a session plays on the host's save, written back to the host's
+  file when the match ends cleanly (not in a Gear-to-Gear link session). Two PCs need the same export, as always.
+- `core.py`, the adapter and the state files move the Master System and Game Gear stamps: convert a game again to get it.
+
 ## CPS-1.5: the test menu of the QSound boards (next release after 1.10.0)
 
 The F2 DIP page of the CPS-1.5 sets gains **Service switch (the game's test menu)**, so that coinage, difficulty and the number of players can

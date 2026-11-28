@@ -930,6 +930,29 @@ def codemasters_bus(glue: str) -> str:
                         'g_bank[0]=0; g_bank[1]=1; g_bank[2]=g_mapper_cm ? 0 : 2;')
 
 
+def cartridge_ram_bus(glue: str, model: str) -> str:
+    """The pinned runner's bus with the Sega mapper's cartridge RAM (`model` is native/sms_cart_ram.inc): $FFFC switches it into
+    $8000-$BFFF, where it is then read and written instead of the third ROM slot; a reset switches it out and keeps its bytes."""
+    glue = replace_once(glue, '/* ============================ bus ============================ */',
+                        model + '\n/* ============================ bus ============================ */')
+    glue = replace_once(glue, '    if (a < 0xC000) return rom_byte(g_bank[2], (uint32_t)a - 0x8000);',
+                        '    if (a < 0xC000) return rr_cart_mapped ? rr_cart_ram[rr_cart_at(a)] : rom_byte(g_bank[2], (uint32_t)a - 0x8000);')
+    glue = replace_once(glue, '                case 0xFFFC: break;                      /* RAM/mapper control */',
+                        '                case 0xFFFC: rr_cart_set_control(v); break;   /* cartridge RAM control */')
+    glue = replace_once(glue, '    if (g_mapper_cm){                                    /* Codemasters frame regs */',
+                        '    if (rr_cart_mapped && a >= 0x8000){ rr_cart_ram[rr_cart_at(a)] = v; return; }\n'
+                        '    if (g_mapper_cm){                                    /* Codemasters frame regs */')
+    return replace_once(glue, 'g_bank[0]=0; g_bank[1]=1; g_bank[2]=2;', 'g_bank[0]=0; g_bank[1]=1; g_bank[2]=2; rr_cart_set_control(0);')
+
+
+def cartridge_ram_dispatch(runtime: str) -> str:
+    """The banked step with the cartridge RAM switched in: an instruction that starts in $8000-$BFFF, or runs into it, is not the
+    ROM's, so it goes to the counted fallback (banked_runtime.inc is shared with other families and stays as it is)."""
+    return replace_once(runtime, "int step = game_banked_step((uint8_t)g_bank[0], (uint8_t)g_bank[1], (uint8_t)g_bank[2]);",
+                        "int step = rr_cart_mapped && g_z80.pc >= 0x7FFD && g_z80.pc < 0xC000 ? 0 :\n"
+                        "                       game_banked_step((uint8_t)g_bank[0], (uint8_t)g_bank[1], (uint8_t)g_bank[2]);")
+
+
 def prepare_runtime(game: Path, rom: Rom, title: str, engine: Path, standard: str = "ntsc",
                     functions: bool = False) -> None:
     if standard not in ("ntsc", "pal"):
@@ -988,8 +1011,12 @@ uint64_t smsrecomp_interpreter_cycles(void);\n'''
     glue = (engine / "runner/glue.c").read_text(encoding="utf-8")
     glue = '#include "video_frame.h"\n#include "lightphaser.h"\n#include "embedded_rom.h"\n' + glue
     glue = replace_once(glue, '#include "include/sms_clocks.h"', '#include "sms_clocks.h"')
+    glue = cartridge_ram_bus(glue, (ASSETS / "native/sms_cart_ram.inc").read_text(encoding="utf-8"))
     if codemasters(rom):
         glue = codemasters_bus(glue)
+    # cart_save.c's names: the save file is datas/saves/<game>-<cartridge>.rrsram, checked against the exact cartridge.
+    (game / "retro16_state_config.h").write_text(f'#pragma once\n#define RR16_STATE_ROM "{rom.sha256}"\n'
+                                                 f'#define RR16_STATE_NAME "{slug(title)}"\n', encoding="utf-8", newline="\n")
     glue = replace_once(glue, 'uint8_t sms_io_in(uint8_t p){', '''static void advance_vdp(uint64_t cyc);
 static bool smsrecomp_in_io, smsrecomp_stop_pending;
 static void sync_vdp_for_io(uint64_t cyc) {
@@ -1214,7 +1241,7 @@ static void smsrecomp_state_service(void);
         state_text = replace_once(state_text, "    if (operation == RR_FRAME_EDGE) {",
             "    if (operation == RR_LINK_BEGIN) { rrl_pending = 0; if (!rrl_on) rrl_enter_linked(); return; }\n    if (operation == RR_FRAME_EDGE) {")
     glue += "\n" + state_text
-    banked = banked_runtime(sega_machine(rom), ASSETS)
+    banked = cartridge_ram_dispatch(banked_runtime(sega_machine(rom), ASSETS))
     if rom.system_id == 'gg':
         # The Gear-to-Gear cable: two consoles in one process, swapped by slices (native/gg_link.inc). The loop of a game that does not link
         # is the Master System's own, with one call at its start; the loop that links is a copy with the hooks of the pair, entered once
