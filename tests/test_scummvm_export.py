@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 
 from retrorecomp import scummvm_build, scummvm_export as sx
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 class PackFormat(unittest.TestCase):

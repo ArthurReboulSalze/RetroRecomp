@@ -45,7 +45,8 @@ from retrorecomp.neogeo_knowledge import list_memory as list_ng_memory
 from retrorecomp.cover_settings import defaults as cover_defaults
 from retrorecomp.languages import LANGUAGES, LANGUAGE_NAMES
 from retrorecomp import time_estimates
-from tools.gui_patching import patch_gui
+from tools.gui_patching import patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def smoke(window):

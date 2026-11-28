@@ -15,6 +15,8 @@ from PIL import Image
 from retrorecomp import gui_covers as gc
 from retrorecomp.compiled_games import Game
 from retrorecomp.gui_common import INTERFACE_PREFERENCES
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 SHA_A, SHA_B = 'a' * 64, 'b' * 64
 

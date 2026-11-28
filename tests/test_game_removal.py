@@ -13,6 +13,8 @@ from unittest.mock import patch
 from retrorecomp import game_removal
 from retrorecomp.compiled_games import Inventory, scan
 from retrorecomp.feedback import encode
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def export(console: Path, name: str, identity: str):

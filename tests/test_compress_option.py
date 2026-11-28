@@ -24,7 +24,8 @@ from retrorecomp.gui_common import INTERFACE_PREFERENCES
 from retrorecomp.i18n import STRINGS, tr
 from retrorecomp.languages import LANGUAGES
 from retrorecomp.publishing import publish_executable
-from tools.gui_patching import patch_gui
+from tools.gui_patching import patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def no_upx(*args, **options):

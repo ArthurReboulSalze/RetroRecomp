@@ -17,6 +17,8 @@ from retrorecomp.rounded_ui import Look
 from retrorecomp.rounded_skin import CENTER, RADIUS, Skin, skin_of
 from retrorecomp.ui_fonts import ui_scale
 from tests.test_window_scale import tk_rounding
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 WIDGETS = (('TButton', ttk.Button), ('Primary.TButton', ttk.Button), ('TEntry', ttk.Entry), ('TCombobox', ttk.Combobox),
            ('TSpinbox', ttk.Spinbox), ('TCheckbutton', ttk.Checkbutton), ('TLabelframe', ttk.LabelFrame),

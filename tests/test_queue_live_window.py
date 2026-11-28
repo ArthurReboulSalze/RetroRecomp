@@ -17,7 +17,8 @@ from retrorecomp.batch import BatchItem
 from retrorecomp.compiled_games import Game
 from retrorecomp.gui import Application
 from retrorecomp.queue_state import GroupCancel, recover
-from tools.gui_patching import keep_window_data_in, patch_gui
+from tools.gui_patching import keep_window_data_in, patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 WAIT = 10
 

@@ -14,6 +14,8 @@ from retrorecomp import online
 from retrorecomp.gui import Application
 from retrorecomp.gui_leaderboard import board_messages, next_place, podium_paths
 from tests.tk_cleanup import release_tk
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def rows(*totals):

@@ -23,6 +23,8 @@ import zipfile
 from retrorecomp import knowledge, knowledge_exchange, online
 from tests.test_online import SHA, FakeService, collected
 from tests.test_shared_sync import ENGINE, calls_to, sms_record
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 IDENTITY = 'ab' * 32
 KEY = f'sms:{IDENTITY}'

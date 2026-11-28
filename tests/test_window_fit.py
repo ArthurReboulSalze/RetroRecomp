@@ -10,6 +10,8 @@ from unittest.mock import patch
 from retrorecomp import dialogs
 from retrorecomp.dialogs import FRAME, MARGIN, keep_on_screen, place_window, screen_room, watch_windows, work_area
 from tests.test_window_scale import Requests, size_of
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 # Work areas of small laptops (a 48 px taskbar at the bottom), and a second monitor on the left of the first.
 LAPTOP_720 = (0, 0, 1280, 672)

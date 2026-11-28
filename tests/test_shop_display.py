@@ -19,7 +19,8 @@ from retrorecomp import online
 from retrorecomp import gui
 from retrorecomp.gui import (Application, PORTRAIT_SIZE, PIN_SIZE, draw_styled_text, frame_side, header_theme,
                              name_colours, sparkle_frame, _portrait_picture)
-from tools.gui_patching import patch_gui
+from tools.gui_patching import patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 TOKEN = 'rr1_' + 'c' * 43
 FRAME_URL = '/media/frames/frame_diamond.webp'

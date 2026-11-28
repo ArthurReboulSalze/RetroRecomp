@@ -11,7 +11,8 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from retrorecomp.batch import BatchItem
 from retrorecomp.gui import Application
 from retrorecomp.queue_state import BatchJournal
-from tools.gui_patching import patch_gui
+from tools.gui_patching import patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def main():
