@@ -25,6 +25,8 @@ def png():
 
 class ArtworkTests(unittest.TestCase):
     def setUp(self):
+        from retrorecomp import cover_sources as _hosts
+        _hosts.reset_hosts()      # the hosts' health is shared by the process: each test starts clean
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
@@ -326,22 +328,31 @@ class ArtworkTests(unittest.TestCase):
             {"type": "blob", "path": "../escape.png"}]}).encode()
         root = json.dumps({'tree': [{'type': 'tree', 'path': 'Named_Boxarts', 'sha': 'a' * 40},
                                     {'type': 'tree', 'path': 'Named_Snaps', 'sha': 'b' * 40}]}).encode()
-        with patch("retrorecomp.artwork._get", side_effect=[missing, missing, root, catalog, png()]) as request:
+        with patch("retrorecomp.artwork._get", side_effect=[missing, root, catalog, png()]) as request:
             report = prepare_icon(self.game, self.rom, "Game", self.art)
         self.assertTrue(report["embedded"])
         self.assertEqual(Path(report["image"]).name, "Game (World).png")
-        self.assertEqual(request.call_count, 5)
+        self.assertEqual(request.call_count, 4)
         # the category's own folder, from the root's listing: no recursive tree (a large repository refuses it)
-        self.assertTrue(request.call_args_list[2].args[0].endswith('/git/trees/master'))
-        self.assertTrue(request.call_args_list[3].args[0].endswith('/git/trees/' + 'a' * 40))
+        self.assertTrue(request.call_args_list[1].args[0].endswith('/git/trees/master'))
+        self.assertTrue(request.call_args_list[2].args[0].endswith('/git/trees/' + 'a' * 40))
+        self.assertFalse(any('thumbnails.libretro.com' in call.args[0] for call in request.call_args_list))
 
-    def test_public_server_recovers_a_github_network_failure(self):
-        with patch('retrorecomp.artwork._get', side_effect=[urllib.error.URLError('blocked'), png()]) as client:
-            report = prepare_icon(self.game, self.rom, 'Game', self.art, emit=lambda text: None)
-        self.assertTrue(report['embedded'])
-        self.assertEqual(report['media_style'], 'front')
-        self.assertIn('thumbnails.libretro.com/', report['url'])
-        self.assertEqual(client.call_count, 2)
+    def test_a_host_that_stops_answering_is_skipped_for_the_rest_of_the_queue(self):
+        # libretro's own thumbnail server answers « not found » to everything (20 Nov 2026): never asked. GitHub not answering
+        # twice in a row is skipped by every later search of the process, so a queue pays two timeouts, not one per game.
+        from retrorecomp import cover_sources
+        with patch('retrorecomp.artwork._get', side_effect=urllib.error.URLError('blocked')) as client:
+            for _ in range(4):
+                report = prepare_icon(self.game, self.rom, 'Game', self.art, emit=lambda text: None)
+                self.assertFalse(report['embedded'])
+        self.assertFalse(any('thumbnails.libretro.com' in call.args[0] for call in client.call_args_list))
+        # two hosts (the raw files and the API), each asked HOST_FAILURES times, then neither again
+        self.assertEqual(client.call_count, 2 * cover_sources.HOST_FAILURES)
+        self.assertFalse(cover_sources.host_open('raw.githubusercontent.com'))
+        self.assertFalse(cover_sources.host_open('api.github.com'))
+        cover_sources.reset_hosts()
+        self.assertTrue(cover_sources.host_open('raw.githubusercontent.com'))
 
     def test_trailing_article_matches_the_exact_regional_cover(self):
         names = ['Revenge of Shinobi, The (USA).png',
@@ -349,21 +360,54 @@ class ArtworkTests(unittest.TestCase):
                  'Revenge of Shinobi, The (USA, Europe) (Rev A).png']
         self.assertEqual(choose_cover(names, 'The Revenge of Shinobi (USA)', 'The Revenge of Shinobi'), names[0])
 
-    def test_public_directory_recovers_an_unavailable_github_catalogue(self):
+    def test_githubs_hourly_limit_is_remembered_and_said(self):
+        # A 403 from GitHub's API with its reset time: the catalogues are not asked again until then (the exact file name
+        # still is, from raw files), the log says when, and a boxes-only search says it in its error.
+        from retrorecomp import artwork, cover_sources
+        import time as clock
+        returns = clock.time() + 1800
+        asked, said = [], []
+
         def request(url, maximum):
-            if url.endswith('/Named_Boxarts/'):
-                return (b'<a href="../">Parent</a><a href="../escape.png">bad</a>'
-                        b'<a href="https://example.test/Game.png">bad</a>'
-                        b'<a href="Game%20%28World%29.png">Game</a>'
-                        b'<a href="Game%20II%20%28World%29.png">Sequel</a>')
-            if 'thumbnails.libretro.com' in url and 'Game%20%28World%29.png' in url:
-                return png()
+            asked.append(url)
+            if 'api.github.com' in url:
+                raise urllib.error.HTTPError(url, 403, 'rate limited', {'X-RateLimit-Reset': str(int(returns))}, None)
             raise urllib.error.HTTPError(url, 404, 'missing', {}, None)
         with patch('retrorecomp.artwork._get', side_effect=request):
-            report = prepare_icon(self.game, self.rom, 'Game', self.art, emit=lambda text: None)
-        self.assertTrue(report['embedded'])
-        self.assertEqual(Path(report['image']).name, 'Game (World).png')
-        self.assertFalse((self.root / 'escape.png').exists())
+            with self.assertRaises(artwork.QuotaError):
+                resolve_cover(self.rom, 'Game', self.art, settings=defaults(), emit=said.append, boxes_only=True)
+            first = len(asked)
+            with self.assertRaises(artwork.QuotaError):
+                resolve_cover(self.root / 'Other (Europe).sms', 'Other', self.art, settings=defaults(),
+                              emit=said.append, boxes_only=True)
+        self.assertAlmostEqual(cover_sources.quota_returns('api.github.com'), int(returns), delta=1)
+        self.assertEqual(sum('api.github.com' in url for url in asked), 1)        # asked once, then remembered
+        self.assertEqual(len(asked) - first, 1)                                   # only the raw file the second time
+        self.assertTrue(any("GitHub's hourly limit" in line for line in said))
+        self.assertFalse(any('Named_Titles' in url or 'Named_Snaps' in url for url in asked))   # boxes only
+
+    def test_a_boxes_only_search_never_asks_for_title_screens(self):
+        asked = []
+
+        def request(url, maximum):
+            asked.append(url)
+            raise urllib.error.HTTPError(url, 404, 'missing', {}, None)
+        root = json.dumps({'tree': [{'type': 'tree', 'path': name, 'sha': c * 40}
+                                    for name, c in (('Named_Boxarts', 'a'), ('Named_Titles', 'b'), ('Named_Snaps', 'c'))]})
+        def answer(url, maximum):
+            if url.endswith('/git/trees/master'):
+                asked.append(url)
+                return root.encode()
+            if '/git/trees/' in url:
+                asked.append(url)
+                return json.dumps({'truncated': False, 'tree': [{'type': 'blob', 'path': 'Unrelated (Japan).png'}]}).encode()
+            return request(url, maximum)
+        with patch('retrorecomp.artwork._get', side_effect=answer):
+            with self.assertRaises(ArtworkError):
+                resolve_cover(self.rom, 'Game', self.art, settings=defaults(), emit=lambda _: None, boxes_only=True)
+        self.assertTrue(asked)
+        self.assertFalse(any('Named_Titles' in url or 'Named_Snaps' in url or 'b' * 40 in url or 'c' * 40 in url
+                             for url in asked))
 
     def test_title_screen_fallback_is_reused_online_and_offline(self):
         def request(url, maximum):

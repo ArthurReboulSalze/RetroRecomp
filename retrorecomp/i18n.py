@@ -1249,6 +1249,7 @@ STRINGS = {
     'front_end_searching': ('Searching box art: {done}/{total}', 'Recherche des jaquettes : {done}/{total}'),
     'front_end_search_waiting': ('Waiting: {count}', 'En attente : {count}'),
     'front_end_search_done': ('Box art found for {found} of {total} games', 'Jaquettes trouvées pour {found} jeux sur {total}'),
+    'front_end_search_later': ("GitHub's hourly limit reached: search again after {time}", 'Limite horaire de GitHub atteinte : relance la recherche après {time}'),
     'front_end_leave': ('Leave the front-end', 'Quitter le front-end'),
     'start_front_end': ('Start Retro-Recomp in Front-end mode', 'Démarrer Retro-Recomp en mode Front-end'),
     'start_front_end_fullscreen': ('…in full screen', '…en plein écran'),
