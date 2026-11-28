@@ -38,6 +38,7 @@ class Window(gc.MissingCoversMixin):
         self.table = Mock()
         self.app = Mock()
         self.begin_reconvert = Mock()
+        self.start_cover_apply = Mock()       # cover_apply.py: the icon rewritten, never a reconversion
         self.ui_font = 'TkDefaultFont'
         self.ask_missing_cover = Mock()
         self.preferences = Mock(return_value={})
@@ -214,16 +215,18 @@ class Flow(unittest.TestCase):
         self.assertEqual((request.state, request.message), ('waiting', 'cover_ask_refused_type'))
         window.begin_reconvert.assert_not_called()
 
-    def test_once_idle_the_images_are_applied_by_the_reconversion_and_the_outcome_is_shown(self):
+    def test_once_idle_the_images_are_applied_to_the_executables_and_the_outcome_is_shown(self):
         window = self.window
         window.items['row1'] = Mock(system='sms', sha256=SHA_A, cover=None)
         window.row_status['row1'] = 'created'
         window.cover_requests().add(game(), Path('a.sms'), 'row1')
         window.cover_requests().add(game(SHA_B), Path('b.sms'), 'row2')
         window.give_missing_cover(('sms', SHA_A), png(self.folder / 'cover.png'))
-        window.begin_reconvert.assert_called_once()
-        (pairs,), _ = window.begin_reconvert.call_args
-        self.assertEqual([(g.identity, source) for g, source in pairs], [(SHA_A, Path('a.sms'))])
+        window.begin_reconvert.assert_not_called()                       # never a reconversion only for a cover
+        window.start_cover_apply.assert_called_once()
+        (jobs, _each), _ = window.start_cover_apply.call_args
+        self.assertEqual([g.identity for g, image in jobs], [SHA_A])
+        self.assertTrue(all(image.startswith(b'\x89PNG') for _, image in jobs))
         window.table.set.assert_called_with('row1', 'status', 'cover_ask_applying')
         window.cover_reconverted('sms', SHA_A, 'success')
         self.assertEqual(window.cover_requests().entries[('sms', SHA_A)].state, 'applied')
@@ -306,22 +309,21 @@ class ChooseBoxArt(unittest.TestCase):
         self.assertEqual((request.kind, request.source, request.current), ('card', rom, b'old picture'))
         self.window.give_missing_cover(('sms', SHA_A), png(self.folder / 'new.png'))
         self.assertIsNotNone(Cards().override(exported))
-        (pairs,), _ = self.window.begin_reconvert.call_args
-        self.assertEqual([(g.identity, source) for g, source in pairs], [(SHA_A, rom)])
+        self.window.begin_reconvert.assert_not_called()
+        (jobs, _each), _ = self.window.start_cover_apply.call_args
+        self.assertEqual([g.identity for g, image in jobs], [SHA_A])
         self.window.cover_reconverted('sms', SHA_A, 'success')
         self.assertEqual(request.state, 'applied')
 
-    def test_a_card_whose_rom_is_gone_keeps_the_image_for_its_next_reconvert(self):
+    def test_a_card_whose_rom_is_gone_still_gets_its_cover_the_rom_is_not_needed(self):
         from retrorecomp.game_details import Cards
         exported = Game('x', 'sms', SHA_A, 'Exported', source=str(self.folder / 'moved.sms'))
         self.window.choose_card_cover(exported)
         self.assertIsNone(self.window.cover_requests().entries[('sms', SHA_A)].source)
         self.window.give_missing_cover(('sms', SHA_A), png(self.folder / 'new.png'))
         self.assertIsNotNone(Cards().override(exported))
-        self.assertEqual(self.window.cover_requests().entries[('sms', SHA_A)].state, 'ready')
-        self.window.apply_dropped_covers()
         self.window.begin_reconvert.assert_not_called()
-        self.window.app.after.assert_not_called()                            # nothing to wait for either
+        self.window.start_cover_apply.assert_called_once()                   # only the icon: no ROM needed
 
     def test_a_card_finds_its_rom_in_the_queue_when_its_own_source_is_gone(self):
         item = self.queue_row()
@@ -348,6 +350,45 @@ class ChooseBoxArt(unittest.TestCase):
         self.assertIsNotNone(requests.add(game(SHA_A), 'a.sms'))
 
 
+class ApplyFrontEndCovers(unittest.TestCase):
+    """« Apply the front-end covers to the games »: who changes, who is left, and nothing while a game converts."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        patcher = patch('retrorecomp.game_details.data_directory', return_value=self.folder / 'datas')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.window = Window()
+        self.window.game_running = Mock(return_value=False)
+        self.window.line = None
+
+    def test_the_plan_counts_who_changes_and_who_is_left_and_asks_first(self):
+        from retrorecomp.game_details import Cards
+        from retrorecomp.live_queue import Entry
+        found, plain, busy = Game('a.exe', 'sms', SHA_A, 'Found'), Game('b.exe', 'sms', SHA_B, 'Plain'),             Game('c.exe', 'sms', 'c' * 64, 'Busy')
+        image = png(self.folder / 'found.png').read_bytes()
+        Cards().set_cover(found, image, override=True)
+        Cards().set_cover(busy, image, override=True)
+        line = Mock()
+        line.condition = __import__('threading').Condition()
+        line.rows, line.tasks = [Entry('row', 'sms', [('id', 'sms', 'c' * 64)])], []
+        self.window.line = line
+        plan = self.window.cover_apply_plan([found, plain, busy])
+        self.assertEqual(([g.title for g, _ in plan['ready']], [g.title for g in plan['without']],
+                          [g.title for g in plan['busy']]), (['Found'], ['Plain'], ['Busy']))
+        asked = []
+        self.window.apply_front_end_covers([found, plain, busy], lambda text, go: asked.append((text, go)))
+        (text, go), = asked
+        self.assertEqual(text, 'cover_apply_question')
+        self.window.start_cover_apply.assert_not_called()       # only once the player says yes
+        go()
+        self.window.start_cover_apply.assert_called_once()
+        # Nothing to change: the sentence alone, no Yes.
+        asked.clear()
+        self.window.apply_front_end_covers([plain], lambda text, go: asked.append((text, go)))
+        self.assertIsNone(asked[0][1])
+
+
 class HiddenWindow(unittest.TestCase):
     def test_one_window_for_the_batch_one_row_per_game_and_a_drop_on_the_only_waiting_game(self):
         release_tk(self)                      # first: its cleanup runs after root.destroy (tests/tk_cleanup.py)
@@ -372,7 +413,7 @@ class HiddenWindow(unittest.TestCase):
             window.skip_missing_cover(('sms', SHA_B))
             window.cover_drop_paths([str(png(folder / 'box.png'))])     # only First still waits
             self.assertEqual(window.cover_requests().entries[('sms', SHA_A)].state, 'applying')
-            window.begin_reconvert.assert_called_once()
+            window.start_cover_apply.assert_called_once()
             self.assertEqual(first.title(), 'cover_ask_title')
             self.assertTrue(window.cover_never.winfo_manager())                # « Don't ask again » for these games
             window.close_cover_window()
@@ -387,6 +428,52 @@ class HiddenWindow(unittest.TestCase):
         self.assertIsNone(window.cover_window)
         self.assertFalse(first.winfo_exists())
 
+
+
+class CoverInputTests(unittest.TestCase):
+    """A search made after the conversion (the front-end's, a card's) asks as the game it was converted from (covers, 28 Nov 2026)."""
+
+    def test_the_search_knows_the_game_by_its_source_or_its_report(self):
+        import json
+        import tempfile
+        from retrorecomp.compiled_games import Game
+        from retrorecomp.game_details import cover_input
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            cache = folder / 'BoxArt' / 'cps1'
+
+            def game(system, report, source=''):
+                path = folder / (system + '-report.json')
+                path.write_text(json.dumps(report), encoding='utf-8')
+                return Game(executable=str(folder / 'Game.exe'), system=system, identity='0' * 64, title='Final Fight',
+                            report=str(path), source=source)
+            dump = folder / 'Adventures of Lolo (Europe).gb'
+            dump.write_bytes(b'authored')
+            # the row's source gone, the report's still there: that file, so ScreenScraper can hash it
+            self.assertEqual(cover_input(game('gb', {'source_rom': str(dump), 'rom': {'name': 'x.gb'}}, 'gone.gb'), cache), dump)
+            # an arcade set gone from disk: its MAME set name, under a folder that does not exist
+            found = cover_input(game('cps1', {'rom': {'set': 'ffight'}, 'source_rom': str(folder / 'gone' / 'ffight.zip')}), cache)
+            self.assertEqual(found.name, 'ffight.zip')
+            self.assertFalse(found.parent.exists())
+            # only a name in the report: that name; nothing at all: the title
+            self.assertEqual(cover_input(game('gb', {'rom': {'name': 'Tetris (World).gb'}}), cache).name, 'Tetris (World).gb')
+            self.assertEqual(cover_input(game('gb', {}), cache).name, 'Final Fight.rom')
+            # a set name of another shape is not taken as one
+            self.assertEqual(cover_input(game('cps1', {'rom': {'set': '../x'}}), cache).name, 'Final Fight.rom')
+
+    def test_the_search_asks_for_boxes_only_through_the_conversions_pipeline(self):
+        import tempfile
+        from unittest.mock import patch
+        from retrorecomp.compiled_games import Game
+        from retrorecomp.game_details import Cards
+        with tempfile.TemporaryDirectory() as folder:
+            cards = Cards(Path(folder) / 'cards')
+            game = Game(executable=str(Path(folder) / 'Game.exe'), system='gb', identity='1' * 64, title='Game')
+            with patch('retrorecomp.artwork.resolve_cover', side_effect=ValueError('no box')) as resolve:
+                with self.assertRaises(ValueError):
+                    cards.online_cover(game)
+            self.assertTrue(resolve.call_args.kwargs['boxes_only'])
+            self.assertTrue(resolve.call_args.kwargs['online'])
 
 if __name__ == '__main__':
     unittest.main()

@@ -135,13 +135,49 @@ line stays greyed).
   game's (`profile_name_ok`, run against the vectors of `tools/hostkit_profiles/checks.c` in `tests/test_game_profiles.py`);
   a name that test would refuse (an executable called `CON`) gets a safe name made from it, the same every time.
 - The tick is kept per executable in the library (`compiled-games.json`, `custom_settings`, written only for a ticked game).
-  The line is greyed, with a short hint, for an export made by 1.10.0 or before (until its upgrade) and for Adventure
-  (ScummVM). Deleting a game leaves its profile where it is.
+  The line is greyed, with a short hint, for an export made by 1.10.0 or before (until its upgrade). Adventure (ScummVM)
+  reads the variable too (next section). Deleting a game leaves its profile where it is.
 - One change without the variable: on a machine with a former preferences file (`legacy_ini`, the Master System and Game
   Gear's `SMSRecomp.ini`) and no `datas/Retro-Recomp.ini` yet, the first change of a sound option or combination now copies
   the former file first, as every other write of the kit already did (before, that write made a base file of one key and the
   former file's other settings were no longer read).
 - Start-up only: no frame cost, physical latency not affected and not measured.
+
+**The same host upgrade also carries the cover search** (`artwork.py`, `cover_sources.py`: host files of every profile,
+measured with `tools/release_stamps.py` `tree_stamps()` against main `504e3748`: the host stamp of the 27 profiles, as above,
+and no game or build stamp but the PC Engine CD's, below). The image an export embeds changes only where a search now finds one.
+- A search made from the front-end or a game card asks as the game it was converted from: the row's source, else the file its
+  report names, when still on disk (ScreenScraper then knows it by its hashes); when gone, its name (an arcade board's MAME
+  set, so ArcadeItalia and the exact MAME edition are asked). Before, 601 of Arthur's 606 Game Boy rows searched by title only.
+  It takes the conversion's own search (`artwork.resolve_cover`, one code path) in a **boxes-only** mode: no title-screen or
+  game-image catalogue or image is fetched to be thrown away.
+- A host that does not answer twice in a row (timeout, connection, server error; a « not found » never counts) is skipped by
+  every search of the converter for 10 minutes, so a queue pays two timeouts, not one per game.
+- GitHub's hourly API limit (60 requests without an account) is remembered until the reset time GitHub gives: the libretro
+  catalogues are not asked again, exact file names still are, the conversion log says until when, and the front-end's
+  details line says « GitHub's hourly limit reached: search again after HH:MM » (8 languages) instead of silent misses.
+- libretro's own thumbnail server (`thumbnails.libretro.com`), which answers « not found » to everything, is no longer asked.
+- PC Engine CD: its IGDB platform is `turbografx-16-slash-pc-engine-cd` (IGDB's own page, read through its archive of
+  6 November 2026); the profile said « none ». Its game stamp moves with the profile, as it already does with the PC Engine
+  engine in this release.
+
+## Adventure (ScummVM): CD images of PC games (next release)
+
+An adventure's CD can be added as an ISO or as BIN and CUE: its files are taken from the image, its audio tracks become WAV
+files, and a disc that no machine claims is refused with the reason instead of « Unknown console »
+([SCUMMVM.md](SCUMMVM.md#what-the-converter-does)). Existing exports are not concerned. The Adventure (ScummVM) game stamp
+moves (its numbers are in the next section, which counts both changes).
+
+## Adventure (ScummVM): custom settings per game (next release)
+
+The adventure runtime gets its fifth patch (`0005-retrorecomp-game-profiles.patch`, docs/HOST_KIT.md D36): with
+`RETRO_RECOMP_SETTINGS`, the `[Adventure]` settings are read from and written to `datas/profiles/<name>`; `Retro-Recomp.ini`
+only ever takes the menu language, and the game's `scummvm.ini` keeps its own lines for those settings. Without the variable
+nothing changes: checked byte for byte against a runtime without the patch. The converter's « Custom settings » line is no
+longer greyed for adventure games exported from now on ([SCUMMVM.md](SCUMMVM.md#custom-settings-per-game)).
+
+**What moves.** Against main `504e3748`, only the Adventure (ScummVM) game (`5fe724e2ede7` to `ebb1c61cf80d`) and build
+(`da1e496eceb2` to `0f7aad579f33`) stamps; the host stamp and every other machine's stamps do not.
 
 ## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
 

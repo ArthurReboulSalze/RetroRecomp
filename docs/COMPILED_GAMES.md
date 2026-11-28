@@ -134,9 +134,18 @@ standalone ELF may need its cache, exported icon or a manual cover instead.
 Choose cover copies an image into the converter's private card folder. Search
 online explicitly uses the existing cover sources and requires a front cover.
 Both choices become an exact-game override used by subsequent conversions,
-including reconversion from the collection. Reconvert updates the executable's
-icon through the normal conversion checks. A new cover is never patched into
-an unrelated executable. The original image may be removed after choosing it.
+including reconversion from the collection. The original image may be removed
+after choosing it.
+
+A cover reaches the executable without a reconversion (Arthur's rule: a game is
+never converted again only for its cover): **Choose cover**, and **Apply the
+front-end covers to the games** (right-click a game, a selection or a console's
+shelf in the front-end, or games in this list) rewrite only the icon, as
+[BOXART.md](BOXART.md#applying-a-cover-to-an-exported-game) describes. A
+confirmation says how many games change and how many are left as they are
+(without a cover found, converting, already showing it); **Undo the applied
+cover** puts the previous file back (one level). A new cover is never written
+into an executable that changed since its conversion.
 
 Find / refresh game info is **manual**. It is also available by right-clicking
 one or several selected games. Bulk searches reuse existing cards, proceed one

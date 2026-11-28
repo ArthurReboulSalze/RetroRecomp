@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 import hashlib
 from functools import lru_cache
 from io import BytesIO
-from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -32,6 +31,7 @@ from .cover_settings import load_settings, configured
 
 tls_roots.ensure()      # Linux: find the distribution's CA bundle before the first HTTPS request
 from .cover_sources import ORDER as SERVICE_ORDER, PROVIDERS, CoverServiceError, available, fetch
+from . import cover_sources
 from .cover_references import find as cover_reference
 from .cover_titles import matching_indices, normalized, sequence_numbers
 
@@ -58,6 +58,13 @@ _catalog_locks = {key: threading.Lock() for key in REPOSITORIES}
 
 class ArtworkError(ValueError):
     pass
+
+
+class QuotaError(ArtworkError):
+    """GitHub's hourly API quota is spent: the libretro catalogues cannot be listed until it returns."""
+
+
+GITHUB_API = 'api.github.com'
 
 
 @lru_cache(maxsize=1)
@@ -392,36 +399,36 @@ def _get(url: str, maximum: int) -> bytes:
     return data
 
 
-def _public_base(system_id: str, category: str) -> str:
-    console = REPOSITORIES[system_id].split('/')[-1].replace('_', ' ')
-    return 'https://thumbnails.libretro.com/' + urllib.parse.quote(console, safe='') + f'/{category}/'
-
-
 def _public_get(url: str, maximum: int, unavailable: set[str]) -> bytes:
-    """Do not repeat a blocked host's timeout for every fallback image type."""
-    host = urllib.parse.urlsplit(url).hostname
-    if host in unavailable:
+    """Through the host's health shared by every search (cover_sources.host_open): a host that keeps failing, or whose
+    hourly quota is spent (GitHub's API), is skipped instead of being asked once per game."""
+    host = cover_sources.host_of(url)
+    if host in unavailable or not cover_sources.host_open(host):
+        if cover_sources.quota_returns(host):
+            raise QuotaError("GitHub's hourly limit for catalogue lookups is reached.")
         raise ArtworkError('Public artwork server unavailable for this search.')
     try:
-        return _get(url, maximum)
-    except (ArtworkError, OSError, subprocess.TimeoutExpired) as exc:
-        if not isinstance(exc, urllib.error.HTTPError) or exc.code in (403, 429) or exc.code >= 500:
+        data = _get(url, maximum)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429) and host == GITHUB_API:
+            try:
+                returns_at = float((exc.headers or {}).get('X-RateLimit-Reset') or 0)
+            except (TypeError, ValueError):
+                returns_at = 0
+            cover_sources.quota_spent(host, returns_at)
+            raise QuotaError("GitHub's hourly limit for catalogue lookups is reached.") from None
+        if exc.code >= 500:
             unavailable.add(host)
+            cover_sources.host_failed(host)
+        else:
+            cover_sources.host_answered(host)
         raise
-
-
-class _DirectoryLinks(HTMLParser):
-    """Read only filenames from the public thumbnail server's directory index."""
-    def __init__(self):
-        super().__init__()
-        self.names = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag == 'a':
-            href = dict(attrs).get('href', '')
-            parts = urllib.parse.urlsplit(href)
-            if not parts.scheme and not parts.netloc and not parts.query and not parts.fragment:
-                self.names.append(urllib.parse.unquote(parts.path))
+    except (ArtworkError, OSError, subprocess.TimeoutExpired):
+        unavailable.add(host)
+        cover_sources.host_failed(host)
+        raise
+    cover_sources.host_answered(host)
+    return data
 
 
 def _catalog(directory: Path, system_id: str = 'sms', category: str = 'Named_Boxarts',
@@ -458,14 +465,12 @@ def _load_catalog(directory: Path, system_id: str, category: str = 'Named_Boxart
             raise ArtworkError('Catalogue Libretro indisponible.')
         names = _catalog_names([r['path'] for r in record['tree']
             if isinstance(r, dict) and r.get('type') == 'blob' and isinstance(r.get('path'), str)])
+    except QuotaError:
+        raise
     except (ArtworkError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
         if isinstance(exc, urllib.error.HTTPError):
             exc.close()
-        parser = _DirectoryLinks()
-        parser.feed(_public_get(_public_base(system_id, category), 8 * 1024 * 1024, unavailable).decode('utf-8'))
-        names = _catalog_names(parser.names)
-        if not names:
-            raise ArtworkError('Catalogue public Libretro indisponible.')
+        raise ArtworkError('Catalogue Libretro indisponible.') from None
     _atomic(cache, json.dumps({"repository": repository, 'format': 2,
                              "downloaded_at": time.time(), "names": names}).encode())
     return names
@@ -500,20 +505,19 @@ def _download(rom_name: str, title: str, directory: Path, emit, system_id: str =
     if system_id not in REPOSITORIES:
         raise ArtworkError('No libretro thumbnails catalogue for this machine.')
     repository = REPOSITORIES[system_id]
+    # GitHub's raw files only: libretro's own thumbnail server answers « not found » to every request (checked 20 Nov 2026).
     raw_base = f'https://raw.githubusercontent.com/{repository}/master/{category}/'
-    bases = (raw_base, _public_base(system_id, category))
     # Libretro replaces filename-restricted characters (including &) with _.
     filename = re.sub(r'[&*/:`<>?\\|"\x00-\x1f]', "_", rom_name) + ".png"
     emit(f'Artwork: searching Libretro ({PUBLIC_MEDIA[category]})…')
 
     def retrieve(name):
-        for base in bases:
-            url = base + urllib.parse.quote(name, safe='')
-            try:
-                return _image(_public_get(url, MAX_IMAGE_BYTES, unavailable)), url
-            except (ArtworkError, OSError, subprocess.TimeoutExpired) as exc:
-                if isinstance(exc, urllib.error.HTTPError):
-                    exc.close()
+        url = raw_base + urllib.parse.quote(name, safe='')
+        try:
+            return _image(_public_get(url, MAX_IMAGE_BYTES, unavailable)), url
+        except (ArtworkError, OSError, subprocess.TimeoutExpired) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
         return None
 
     result = retrieve(filename)
@@ -530,7 +534,7 @@ def _download(rom_name: str, title: str, directory: Path, emit, system_id: str =
         filename = match
         result = retrieve(filename)
     if result is None:
-        raise ArtworkError('No usable image from either Libretro server.')
+        raise ArtworkError('No usable image from the Libretro thumbnails.')
     image, url = result
     # Store validated PNG content, regardless of the server's content-type.
     buffer = BytesIO(); image.save(buffer, format="PNG")
@@ -584,7 +588,9 @@ def _referenced_cover(reference: dict, storage: Path, *, online: bool) -> dict |
 
 def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path | None = None,
                   online: bool = True, cache_directory: Path | None = None,
-                  system_id: str = 'sms', settings: dict | None = None, emit=print) -> dict:
+                  system_id: str = 'sms', settings: dict | None = None, emit=print, boxes_only: bool = False) -> dict:
+    """The game's cover from the sources in order (docs/BOXART.md). `boxes_only`: a search that wants a box and nothing else
+    (the front-end's) takes no title screen or game image, saved or online, and asks for none."""
     if explicit is not None:
         path = explicit.resolve()
         data = _read_image(path)  # Explicit selection errors must be actionable.
@@ -618,6 +624,8 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
             return remember(reviewed)
         if online:
             emit('Box art: reviewed source unavailable; continuing the usual search.')
+    if saved is not None and boxes_only and saved.get('style') in ('title', 'snapshot'):
+        saved = None          # a box is wanted: the saved title screen or game image does not answer
     if saved is not None:
         emit('Box art: reusing the saved download.')
         return saved
@@ -636,7 +644,7 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
     if cache_directory is not None and cache_directory.resolve() != directory.resolve():
         try:
             cover = resolve_cover(rom_path, title, cache_directory, online=False,
-                                  system_id=system_id, settings=settings, emit=emit)
+                                  system_id=system_id, settings=settings, emit=emit, boxes_only=boxes_only)
             if cover['source'].endswith('_cache') and fresh(cover):
                 return remember(cover)
             if cover['source'].endswith('_cache'):
@@ -652,6 +660,8 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
         match = None
         groups = (('box3d', 'front', 'auto', 'title', 'snapshot') if prefer3d else
                   ('front', 'auto', 'box3d', 'title', 'snapshot')) if downloaded else (None,)
+        if boxes_only:
+            groups = tuple(group for group in groups if group not in ('title', 'snapshot'))
         for category in groups:
             candidates = [p for p in pool if not downloaded or
                 (_download_style(p) == category and (not online or prefer3d or category != 'box3d'))]
@@ -728,14 +738,22 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
                 and style_matches(cached)):
             _checked_cache(cached['path'], active, settings)
             return remember(cached)
-        unavailable = set()
-        for category, style in PUBLIC_MEDIA.items():
+        unavailable, quota_said = set(), False
+        media = [(category, style) for category, style in PUBLIC_MEDIA.items()
+                 if not boxes_only or style not in ('title', 'snapshot')]
+        for category, style in media:
             try:
                 path, url = _download(rom_path.stem, title, cache_directory or directory,
                                       emit, system_id, category, unavailable, extra_titles)
             except (ArtworkError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
                 if isinstance(exc, urllib.error.HTTPError):
                     exc.close()
+                if isinstance(exc, QuotaError) and not quota_said:
+                    quota_said = True
+                    returns = cover_sources.quota_returns(GITHUB_API)
+                    emit("Box art: GitHub's hourly limit for the libretro catalogues is reached"
+                         + (f" until {time.strftime('%H:%M', time.localtime(returns))}" if returns else '')
+                         + '; only exact file names were tried.')
                 # Only boxes matching the requested style beat a screenshot.
                 # Keep an incompatible 3D image on disk for offline/3D use.
                 if cached is not None and style_matches(cached) and (
@@ -755,8 +773,10 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
             _checked_cache(path, active, settings)
             return remember({'path': path, 'source': 'libretro', 'url': url, 'data': _read_image(path),
                              'style': style, 'source_page': f'https://github.com/{REPOSITORIES[system_id]}'})
-        if cached is not None and style_matches(cached):
+        if cached is not None and style_matches(cached) and not (boxes_only and cached.get('style') in ('title', 'snapshot')):
             return remember(cached)
+        if boxes_only and cover_sources.quota_returns(GITHUB_API):
+            raise QuotaError("No box art found yet: GitHub's hourly limit for the libretro catalogues is reached.")
         raise ArtworkError('No box art, title screen or game image found for this title.')
     raise ArtworkError("Aucune cover locale correspondante ; téléchargement désactivé.")
 
