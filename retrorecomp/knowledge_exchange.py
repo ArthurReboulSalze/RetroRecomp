@@ -280,16 +280,68 @@ def clear_discoveries_cache() -> bool:
         return False
 
 
-def _load_cache() -> dict:
+def _read_cache() -> tuple[dict, str]:
+    """(the cached games, why there are none: '' when the cache is read, 'no_cache_file', 'cache_unreadable' or
+    'cache_schema')."""
     try:
         raw = gzip.decompress(_cache_path().read_bytes())
+    except FileNotFoundError:
+        return {}, 'no_cache_file'
+    except (OSError, ValueError, EOFError):
+        return {}, 'cache_unreadable'
+    try:
         data = json.loads(raw) if len(raw) <= MAX_BYTES else {}
         # Schema 2 (1.5.5): no longer tied to the converter's version number, so
         # an update that changes no engine keeps every counted game. Raise
         # CACHE_SCHEMA when the way a contribution is counted changes.
-        return data.get('games', {}) if data.get('schema') == CACHE_SCHEMA else {}
-    except (OSError, ValueError, EOFError, AttributeError):
-        return {}
+        if data.get('schema') != CACHE_SCHEMA:
+            return {}, 'cache_schema'
+        games = data.get('games', {})
+        return (games, '') if isinstance(games, dict) else ({}, 'cache_unreadable')
+    except (ValueError, AttributeError):
+        return {}, 'cache_unreadable'
+
+
+def _load_cache() -> dict:
+    return _read_cache()[0]
+
+
+WATCH_PARTS = ('executable', 'report', 'fallbacks', 'feedback')   # the four stat signatures of compiled_games.watch_signature
+
+
+def recount_reason(entry, signature: str, cache_why: str = '') -> str:
+    """Why a game is counted again: 'no_cache_file', 'cache_unreadable', 'cache_schema' (the cache as a whole),
+    'no_entry', 'no_watch' (no file signature, never cached), then the first signature part that differs: 'watch:<part>'
+    (the files of the game: executable, report, fallbacks, feedback), 'engine', 'context' (the ROM folders), 'status'.
+    A diagnostic: it reads nothing but the two signatures."""
+    if cache_why:
+        return cache_why
+    if not signature:
+        return 'no_watch'
+    if not isinstance(entry, dict) or not isinstance(entry.get('signature'), str):
+        return 'no_entry'
+    old, new = entry['signature'].rsplit('|', 3), signature.rsplit('|', 3)
+    if len(old) != 4 or len(new) != 4:
+        return 'signature_format'
+    for name, before, after in zip(('watch', 'engine', 'context', 'status'), old, new):
+        if before != after:
+            if name == 'watch':
+                parts_before, parts_after = before.split('|'), after.split('|')
+                if len(parts_before) == len(parts_after) == len(WATCH_PARTS):
+                    return 'watch:' + next(part for part, x, y in zip(WATCH_PARTS, parts_before, parts_after) if x != y)
+            return name
+    return 'unchanged'
+
+
+def recount_line(recount: dict) -> str:
+    """The diagnostic line of a count (a plain line of the converter's log, not translated): the games counted
+    again per reason, a few titles for the reasons that name files, and how many were kept."""
+    reasons = recount.get('reasons', {})
+    again = sum(reasons.values())
+    text = ', '.join(f'{name} {count}' for name, count in sorted(reasons.items())) or 'none'
+    samples = '; '.join(f'{name}: {", ".join(titles)}' for name, titles in sorted(recount.get('samples', {}).items()))
+    return (f'Discoveries count: {again} of {again + recount.get("kept", 0)} games counted again ({text}), '
+            f'{recount.get("kept", 0)} kept' + (f' [{samples}]' if samples else ''))
 
 
 # Misses counted between two saves of the cache (a full count takes minutes on a large library).
@@ -448,7 +500,8 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
     that is interrupted does not start over.
     """
     current = _current_engines()
-    cache, fresh, outcomes, misses, seen = _load_cache(), {}, {}, [], set()
+    (cache, cache_why), fresh, outcomes, misses, seen = _read_cache(), {}, {}, [], set()
+    reasons, samples, kept = {}, {}, 0
     counted = set()   # the games counted again in this call: the only records still to validate
     for game in games:
         key = (game.system, game.identity)
@@ -460,8 +513,13 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
         if signature and isinstance(entry, dict) and entry.get('signature') == signature:
             outcomes[key] = (game, entry['outcome'])
             fresh[f'{game.system}:{game.identity}'] = entry
+            kept += 1
         else:
             misses.append((game, signature))
+            reason = recount_reason(entry, signature, cache_why)
+            reasons[reason] = reasons.get(reason, 0) + 1
+            if len(samples.setdefault(reason, [])) < 3 and reason not in ('no_cache_file', 'cache_unreadable', 'cache_schema'):
+                samples[reason].append(str(game.title)[:40])
     qualified = qualified_reports([game.report for game, _ in misses if game.report])
     wanted = [game for game, _ in misses if game.system != 'ng' and schema3_module(game.system) is None
               and ((game.system, game.identity) in qualified or getattr(game, 'status', '') == 'new_hints')]
@@ -555,7 +613,8 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
             'observations': observations, 'observation_count': sum(
                 len(rows) for games in observations.values() for rows in games.values()),
             'payload': _validated_payload(consoles, recounted), 'titles': titles,
-            'levels': levels, 'converted': converted, 'schema3_only_found': schema3_found}
+            'levels': levels, 'converted': converted, 'schema3_only_found': schema3_found,
+            'recount': {'reasons': reasons, 'samples': {k: v for k, v in samples.items() if v}, 'kept': kept}}
 
 
 def paths_to_v3(payload: dict) -> dict:

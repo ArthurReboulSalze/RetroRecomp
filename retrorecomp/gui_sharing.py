@@ -103,7 +103,9 @@ class SharingMixin:
             last[0] = now
             key = 'counting_roms' if stage == 'roms' else 'counting_games'
             self.messages.put(('footer_progress', self.tr(key, done=done, total=total)))
-        return discoveries_collector(self.compiled_inventory, self.preferences(), known, cancel, progress)
+        # The diagnostic line is a plain line of the log, not translated.
+        return discoveries_collector(self.compiled_inventory, self.preferences(), known, cancel, progress,
+                                     log=lambda text: self.messages.put(('log', text)))
 
     def send_knowledge(self, closing=False):
         """Send the discoveries the shared base has not received from this
