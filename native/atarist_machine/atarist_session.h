@@ -54,6 +54,10 @@ void rr_st_joystick(RrStSession *s, unsigned port, unsigned bits);
 /* What the machine was last given on a joystick port (the numbering of rr_st_joystick), for the live input check. */
 unsigned rr_st_joystick_bits(const RrStSession *s, unsigned port);
 void rr_st_mouse(RrStSession *s, int dx, int dy, int left, int right);
+/* The movement given that Hatari has not polled yet. A frame can end without a poll (the IKBD polls on its own timer, 150,000 cycles, longer than a frame at 60 Hz or in
+ * monochrome), so a snapshot carries it. */
+void rr_st_mouse_pending(const RrStSession *s, int *dx, int *dy);
+void rr_st_mouse_set_pending(RrStSession *s, int dx, int dy);
 void rr_st_key(RrStSession *s, unsigned retrok, int down);
 
 /* Changes the disk in drive A (index into the game's disks). 0: done. */

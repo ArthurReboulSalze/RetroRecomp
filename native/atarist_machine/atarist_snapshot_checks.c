@@ -39,6 +39,7 @@ static unsigned event_count;
 
 /* The session writes a sector of its own table when Hatari hands one over (src/fdc.c, retrorecomp/atarist_hatari.py); the check hands one over the same way. */
 extern void (*rr_fdc_sector_written)(int drive, int track, int side, int sector, const uint8_t *data, int size);
+int rr_mouse_rest(int vertical);
 
 static uint8_t *read_file(const char *path, uint32_t *size) {
     FILE *f = fopen(path, "rb");
@@ -79,6 +80,15 @@ static int run_frame(RrStSession *session, unsigned frame) {
     unsigned n;
     int16_t samples[8192 * 2];
     unsigned bits[2] = {0, 0};
+    int dx = 0, dy = 0, left = 0, right = 0;
+    /* the mouse as a match feeds it: the movement of the events of this very frame (added up), the buttons of the last event */
+    for (n = 0; n < event_count; ++n) {
+        const Event *e = &events[n];
+        if (e->kind != 'm' || e->frame > frame) continue;
+        if (e->frame == frame) { dx += e->a; dy += e->b; }
+        left = e->c; right = e->d;
+    }
+    rr_st_mouse(session, dx, dy, left, right);
     /* the pads are set at every frame, as the host kit does in a session: the level of the last event at or before this frame (a replay from a load starts from the machine's state, not from a
      * level left by the frames run before it) */
     for (n = 0; n < event_count; ++n) {
@@ -114,6 +124,7 @@ int main(int argc, char **argv) {
     char error[256] = "";
     uint64_t d0, timeline[MAX_SPAN + 1], again[MAX_SPAN + 1], after_load, after_second;
     unsigned diverged_at = 0;
+    int pending_x = 0, pending_y = 0, rest_at_save = 0;
     for (i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--tos") && i + 1 < argc) tos_path = argv[++i];
         else if (!strcmp(argv[i], "--disk") && i + 1 < argc) disk_path = argv[++i];
@@ -165,6 +176,9 @@ int main(int argc, char **argv) {
         d0 = rr_st_snapshot_digest(session);
     }
     size_a = rr_st_snapshot_save(session, a, bound);
+    /* what the state held outside Hatari's own at this save: the check says it, so that a program meant to exercise one of the two proves it did */
+    rr_st_mouse_pending(session, &pending_x, &pending_y);
+    rest_at_save = rr_mouse_rest(0) || rr_mouse_rest(1);
     expect(size_a > 0 && size_a <= bound, "the save returned 0 or more than the bound");
     for (n = 0; n < span; ++n) {
         timeline[n] = rr_st_snapshot_digest(session);
@@ -264,7 +278,17 @@ int main(int argc, char **argv) {
         expect(e1 == e2, "the frames after two restarts differ");
         expect(rr_st_snapshot_restart(session, boot, boot_size - 1, c, bound) == 0, "a cut boot snapshot was accepted");
     }
-    printf("{\"ok\":%s,\"failures\":%d,\"failed\":\"%s\",\"snapshot_bytes\":%llu,\"bound\":%llu,\"d0\":\"%016llx\",\"end\":\"%016llx\",\"diverged_at\":%u,\"span\":%u,\"save_at\":%u}\n",
-           failures ? "false" : "true", failures, failed, (unsigned long long)size_a, (unsigned long long)bound, (unsigned long long)d0, (unsigned long long)timeline[span], diverged_at, span, save_at);
+    /* the movement not yet polled is part of the digest, and a match starts with none, whatever this PC played before */
+    {
+        uint64_t before = rr_st_snapshot_digest(session);
+        int dx, dy;
+        rr_st_mouse_set_pending(session, 12345, -7);
+        expect(rr_st_snapshot_digest(session) != before, "the digest does not see the mouse movement not yet polled");
+        rr_st_session_begin(session, 0);
+        rr_st_mouse_pending(session, &dx, &dy);
+        expect(!dx && !dy && !rr_mouse_rest(0) && !rr_mouse_rest(1), "a match begins with mouse movement left over");
+    }
+    printf("{\"ok\":%s,\"failures\":%d,\"failed\":\"%s\",\"snapshot_bytes\":%llu,\"bound\":%llu,\"d0\":\"%016llx\",\"end\":\"%016llx\",\"diverged_at\":%u,\"span\":%u,\"save_at\":%u,\"pending_at_save\":%d,\"rest_at_save\":%d}\n",
+           failures ? "false" : "true", failures, failed, (unsigned long long)size_a, (unsigned long long)bound, (unsigned long long)d0, (unsigned long long)timeline[span], diverged_at, span, save_at, pending_x || pending_y, rest_at_save);
     return failures ? 1 : 0;
 }

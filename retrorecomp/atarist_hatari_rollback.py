@@ -62,6 +62,8 @@ extern uint64_t FDC_RrDigest(uint64_t h);
 extern void rr_cpu_finish(void);
 extern uint32_t rr_rand_get(void);
 extern void Hatari_rand_MemorySnapShot_Capture(int bSave);
+extern void rr_mouse_rest_snap(void);
+extern int rr_mouse_rest(int vertical);
 
 uint64_t rr_digest_mix(uint64_t h, uint64_t value)
 {
@@ -120,6 +122,8 @@ uint64_t rr_snap_digest(void)
 	h = rr_digest_mix(h, KeyboardProcessor.JoystickMode);
 	h = rr_digest_mix(h, KeyboardProcessor.Joy.JoyData[0]);
 	h = rr_digest_mix(h, KeyboardProcessor.Joy.JoyData[1]);
+	h = rr_digest_mix(h, (uint32_t)rr_mouse_rest(0));
+	h = rr_digest_mix(h, (uint32_t)rr_mouse_rest(1));
 	h = FDC_RrDigest(h);
 	h = rr_digest_mix(h, rr_rand_get());
 	return h;
@@ -141,6 +145,7 @@ static int rr_snap_sequence(bool bSave)
 	IPF_RrSnap(bSave);
 	ACIA_MemorySnapShot_Capture(bSave);
 	IKBD_MemorySnapShot_Capture(bSave);
+	rr_mouse_rest_snap();						/* src/retro/gui_event.c */
 	MIDI_MemorySnapShot_Capture(bSave);
 	CycInt_MemorySnapShot_Capture(bSave);
 	M68000_MemorySnapShot_Capture(bSave);
@@ -315,6 +320,19 @@ static struct tm* get_localtime(void)
 }
 '''
 
+_GUI_OLD = 'static void GuiEvent_HandleMouseMotion(void)\n{\n\tstatic int ax = 0, ay = 0;\n'
+_GUI_NEW = '''/* Retro-Recomp modification (GPL-2.0, like this file): the remainders of the zoom's division (the vertical one in ST medium resolution) were the function's own statics. In a
+ * match they are part of the machine's state: the lean snapshot keeps them (memorySnapShot.c), and a match starts with none. */
+extern void MemorySnapShot_Store(void *pData, int Size);
+static int ax, ay;
+void rr_mouse_rest_snap(void) { MemorySnapShot_Store(&ax, sizeof(ax)); MemorySnapShot_Store(&ay, sizeof(ay)); }
+void rr_mouse_rest_reset(void) { ax = ay = 0; }
+int rr_mouse_rest(int vertical) { return vertical ? ay : ax; }
+
+static void GuiEvent_HandleMouseMotion(void)
+{
+'''
+
 ROLLBACK_REPLACEMENTS = [
     ('src/memorySnapShot.c', _DECL_OLD, _DECL_NEW),
     ('src/memorySnapShot.c', _SKIP_OLD, _SKIP_NEW),
@@ -331,4 +349,5 @@ ROLLBACK_REPLACEMENTS = [
     ('src/m68000.c', _M68000_OLD3, _M68000_NEW3),
     ('src/m68000.c', _M68000_OLD4, _M68000_NEW4),
     ('src/rtc.c', _RTC_OLD, _RTC_NEW),
+    ('src/retro/gui_event.c', _GUI_OLD, _GUI_NEW),
 ]

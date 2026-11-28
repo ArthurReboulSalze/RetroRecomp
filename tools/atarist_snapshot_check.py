@@ -7,7 +7,8 @@ digest equal; the load complete at once (the digest and a save right after it, b
 another disk refused with the machine untouched, and the table of sectors a game wrote restored.
 
 Programs: timers (the MFP's timers A and B and their interrupts, the frame counter), picture (the Shifter's palette and video base), psg (the YM2149 at a tone), ikbd (the keyboard
-controller with joystick events from the frames of the run), floppy (the WD1772's seeks and DMA reads of an authored disk: the save lands in the middle of controller commands).
+controller with joystick events from the frames of the run), mouse60 and mousemed (a mouse movement at every frame, read through the keyboard controller, at 60 Hz and in medium
+resolution: what the session has not polled yet and the remainder of Hatari's zoom division), floppy (the WD1772's seeks and DMA reads of an authored disk: the save lands in the middle of controller commands).
 The save frames are several, some inside an interrupt's or a command's activity. It measures no time and says nothing of fidelity or gameplay; the size of a snapshot is printed.
 """
 from __future__ import annotations
@@ -26,6 +27,40 @@ import atarist_hardware_check as hw   # noqa: E402
 
 WORK = Path(os.environ.get('RR_ATARIST_SNAPSHOT_WORK') or ROOT / '.build' / 'atarist-snapshot-check')
 JOYSTICK_EVENTS = ['80 joy 1 8', '90 joy 1 0', '100 joy 0 1', '110 joy 0 0', '120 joy 1 6', '130 joy 1 0', '160 joy 1 16', '170 joy 1 0', '180 joy 0 16', '190 joy 0 0']
+MOUSE_EVENTS = [f'{frame} mouse {3 if frame % 7 else -5} {3 if frame % 5 else 1} 0 0' for frame in range(90, 260)]   # a movement every frame, the vertical one always odd
+
+
+def mouse_program(sync: int, resolution: int) -> bytes:
+    """Reads the IKBD's relative mouse packets (its mode after a reset) and folds every byte into $2200, their count at $2204: a movement lost, added twice or scaled otherwise
+    changes the RAM from then on. `sync` is $ff820a (0: 60 Hz, 2: 50 Hz), `resolution` $ff8260 (0: low, 1: medium)."""
+    source = hw.PROLOGUE + f"""
+        move.b  #{sync},$ff820a
+        move.b  #{resolution},$ff8260
+        move.l  #hbl,$68
+        move.b  #$03,$fffc00
+        move.b  #$96,$fffc00
+        move.w  #$2000,sr
+settle: cmpi.l  #{hw.SETTLE_LINES},$2004.w
+        blt.s   settle
+        move.b  $fffc02,d1
+        moveq   #0,d2
+rx:     btst    #0,$fffc00
+        beq.s   rx
+        moveq   #0,d1
+        move.b  $fffc02,d1
+        rol.l   #5,d2
+        eor.l   d1,d2
+        move.l  d2,$2200.w
+        addq.l  #1,$2204.w
+        bra.s   rx
+hbl:    addq.l  #1,$2004.w
+        rte
+""" + hw.TRAP
+    return hw.assemble(source)
+
+
+# what each mouse program is there for: at least one of its saves must find it, or the pass would prove nothing
+EXERCISES = {'mouse60': 'pending_at_save', 'mousemed': 'rest_at_save'}
 
 
 def programs() -> dict:
@@ -36,6 +71,10 @@ def programs() -> dict:
         'psg': (hw.psg_program(254), 150, None, [], (20, 47, 90), 50),
         'ikbd': (hw.ikbd_program([0x12, 0x14]), 260, None, JOYSTICK_EVENTS, (85, 105, 125, 165), 50),
         'floppy': (hw.wd_program(), 700, hw.disk_image(), [], (60, 150, 233, 411), 120),
+        # 60 Hz: a frame (133,604 cycles) is shorter than the IKBD's poll period (150,000), so some frames leave their movement waiting in the session
+        'mouse60': (mouse_program(0, 0), 300, None, MOUSE_EVENTS, (103, 110, 121, 138, 157), 43),
+        # medium resolution: Hatari halves the vertical movement and keeps the remainder of an odd one
+        'mousemed': (mouse_program(2, 1), 300, None, MOUSE_EVENTS, (103, 110, 121, 138, 157), 43),
     }
 
 
@@ -103,13 +142,17 @@ def main(arguments) -> int:
     for name, (image, frames, disk, events, saves, span) in catalog.items():
         if wanted and name not in wanted:
             continue
+        exercised = False
         for save_at in saves:
             result = run_one(driver, name, image, frames, disk, events, save_at, span, False)
             ok = result.get('ok') is True
+            exercised = exercised or bool(result.get(EXERCISES.get(name, '')))
             print(f"{name:8} save at {save_at:4} span {span}: {'ok  ' if ok else 'FAIL'} snapshot {result.get('snapshot_bytes', '?')} bytes (bound {result.get('bound', '?')})"
                   + ('' if ok else f" {result.get('failed')}"), flush=True)
             if not ok:
                 failures.append(f'{name}@{save_at}: {result.get("failed")}')
+        if name in EXERCISES and not exercised:
+            failures.append(f'{name}: no save frame held what it is there to exercise ({EXERCISES[name]}): the pass proves nothing')
     # the table of sectors a game wrote: on the floppy program (the session's disk is in drive A)
     image, frames, disk, events, saves, span = catalog['floppy']
     result = run_one(driver, 'floppy', image, frames, disk, events, 150, span, True)

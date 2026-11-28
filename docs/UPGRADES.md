@@ -367,12 +367,25 @@ The change sits in host files:
   session.
 
 **The host stamps of the Amiga, the Amiga 1200, the Atari ST and the X68000 move. So do those of the MSX, the Amstrad CPC and
-the ZX Spectrum, which include `rrhk_computer.inc` but read no mouse in a match. No game or build stamp moves.** Exports are
-upgraded, never rediscovered.
+the ZX Spectrum, which include `rrhk_computer.inc` but read no mouse in a match. No game or build stamp moves, except the
+Atari ST's (next section).** Exports are upgraded, never rediscovered.
 
 The proof uses `tools/netplay_game_smoke.py`: 2 seats, rollback, a scripted mouse, on Atari ST Battle Chess, Amiga Arkanoid
 and X68000 Arkanoid Revenge of Doh. The seats stay equal. Changing the host's mouse changes the game; changing the guest's
 changes nothing.
+
+## Atari ST: the mouse under rollback (next release after 1.10.0)
+
+Two parts of the mouse's state were outside the rollback snapshot, so two PCs could drift apart once the mouse moved in a
+match: the movement Hatari had not polled yet (some frames have no poll at 60 Hz and in monochrome) and the remainder of
+Hatari's halving of the vertical movement in medium resolution. Both are now saved, restored, part of the digest and empty
+when a match begins. Alone, nothing changes.
+
+The session (`atarist_session.c` and `.h`), `atarist_snapshot.h` and the adapted Hatari (`atarist_hatari_rollback.py`, one
+change in `src/retro/gui_event.c`) change: **the Atari ST's stamps and its engine identity move**, and its qualified paths
+wait again. `tools/atarist_snapshot_check.py` runs two authored programs for this, without a ROM (`mouse60`, `mousemed`):
+both fail on the earlier code and pass with the change. One narrow case is left: a rollback across a switch between low and
+medium resolution can halve one movement differently.
 
 ## Every machine on the host kit: light guns in a multiplayer match (next release after 1.10.0)
 
