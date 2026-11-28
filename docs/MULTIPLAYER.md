@@ -37,8 +37,10 @@ which is not the same measure.
 | **The computer's keyboard** | On the Amiga, Atari ST, X68000 and MSX, the host types for everyone: Ctrl+Alt+K hands the host's keyboard to the computer, and every PC's computer gets the same keys at the same frame. The guests stay on their controllers. The function keys stay the converter's in a match. |
 | **Chat** | Y on the keyboard, or R3 + Select on the gamepad, opens the in-game chat, with ready-made phrases or free text. |
 | **Clock** | Machines with a real-time clock start on the same date on every PC. |
+| **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad. A two-gun game (Lethal Enforcers, Point Blank) gives each of the first two players a gun. The lobby says which, from a reviewed list of games; the host can choose another mode. |
+| **Spinner and paddle** | On the CPS-2 dial boards (Eco Fighters, Puzz Loop 2), each of the first two players turns the dial with their own mouse, the same on every PC (checked with scripted inputs; not yet tried on two PCs). |
 
-Not carried yet: the mouse and light guns, and a guest's keyboard. On the Nintendo 64, restarting is not available during a
+Not carried yet: a computer's mouse, and a guest's keyboard. On the Nintendo 64, restarting is not available during a
 match. On the PlayStation, a disc cannot be changed during a match.
 
 ## Machines

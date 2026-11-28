@@ -95,6 +95,21 @@ class MapperTests(unittest.TestCase):
         self.assertEqual(rollback.predicted([(5, seat_map.SYS_RESTART, None, None, AIM)]), (5, 0, None, None, AIM))
 
 
+class ScriptedAimTests(unittest.TestCase):
+    def test_a_scripted_seat_aims_along_its_path_or_at_random_and_its_pad_stays(self):
+        from retrorecomp.netplay import scripted_inputs
+        source = scripted_inputs.local_source({'kind': 'pad', 'seat': 1, 'aim': {'kind': 'path', 'rows': [[10, 5, 6, 1], [20, 7, 8, 0]]}})
+        self.assertEqual(source(0, 0, 0)[4], REST)
+        self.assertEqual(source(15, 0, 0)[4], (5, 6, 1))
+        self.assertEqual(source(25, 0, 0)[4], (7, 8, 0))
+        self.assertEqual(source(25, 0, 0)[:2], (scripted_inputs.pad(1, 25), 0))
+        moving = scripted_inputs.local_source({'kind': 'random', 'seat': 0, 'aim': {'kind': 'random', 'width': 256, 'height': 192}})
+        points = {moving(frame, 0, 0)[4] for frame in range(0, 400, 4)}
+        self.assertGreater(len(points), 50)
+        self.assertTrue(all(0 <= x < 256 and 0 <= y < 192 for x, y, _bits in points))
+        self.assertEqual(moving(41, 0, 0), moving(41, 0, 0))                   # a pure function of the frame
+
+
 class DriverTests(unittest.TestCase):
     def test_two_guns_a_wrong_guess_of_seat_2s_pointer_is_corrected_and_the_game_runs_the_true_one(self):
         game = SteppedGame(caps=pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT | pipe.CAP_POINTER, guns=2)

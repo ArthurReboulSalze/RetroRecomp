@@ -22,6 +22,12 @@ sets them.
                                                          computer, session ABI 9: only the host's keys are ever typed)
     {"kind": "xor", "frame": f, "port": p, "mask": m}    (a words filter) tells this seat's game another word for
                                                          port p at frame f: two games forced out of step
+
+Any of the sources may also aim a light gun (session ABI 10), whatever its own pointer:
+    "aim": {"kind": "path", "rows": [[frame, x, y, bits], ...]}      held from each frame (bits: session_pipe.PTR_*; before the
+                                                                     first row the gun is off the picture)
+    "aim": {"kind": "random", "hold": frames, "width": w, "height": h, "fire": n}   a pointer that moves every `hold` frames
+                                                                     inside w x h, the trigger held one hold in n
 """
 from __future__ import annotations
 
@@ -35,10 +41,49 @@ def pad(seat: int, frame: int) -> int:
     return (frame * (7 + 6 * seat) + 0x31 * (seat + 1)) & 0xff
 
 
+def aim_source(spec: dict | None, seat: int):
+    """A pure function of the frame: the seat's scripted pointer (x, y, bits), or None without an `aim` spec."""
+    if not spec:
+        return None
+    if spec.get('kind') == 'path':
+        rows = sorted((int(row[0]), (int(row[1]), int(row[2]), int(row[3]))) for row in spec['rows'])
+
+        def path(frame):
+            pointer = pipe.NO_POINTER
+            for start, value in rows:
+                if start > frame:
+                    break
+                pointer = value
+            return pipe.clean_pointer(pointer)
+        return path
+    if spec.get('kind') == 'random':
+        hold, width, height = max(1, int(spec.get('hold', 4))), max(1, int(spec['width'])), max(1, int(spec['height']))
+        fire = max(1, int(spec.get('fire', 4)))
+
+        def moving(frame):
+            chooser = random.Random(seat * 7919 + 1000003 + frame // hold)
+            return (chooser.randrange(width), chooser.randrange(height), pipe.PTR_FIRE if chooser.randrange(fire) == 0 else 0)
+        return moving
+    raise ValueError(f'an unknown aim: {spec.get("kind")!r}')
+
+
 def local_source(spec: dict | None):
     """`Settings.local_source` for a spec, or None."""
     if not spec:
         return None
+    aim = aim_source(spec.get('aim'), int(spec.get('seat', 0)))
+    source = _local_source(spec)
+    if aim is None or source is None:
+        return source
+
+    def aimed(frame, word, system):
+        record = tuple(source(frame, word, system))
+        record += (None,) * (4 - len(record))
+        return record[:4] + (aim(frame),)
+    return aimed
+
+
+def _local_source(spec: dict):
     kind = spec.get('kind')
     if kind == 'pad':
         seat, pause_from, from_game = int(spec['seat']), spec.get('pause_from'), spec.get('system') == 'game'
