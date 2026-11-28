@@ -374,8 +374,11 @@ that word in its state, so the two PCs differed (Lethal Enforcers). A frame run 
 (`shell/rrhk_main.c` `reads_port2`, used by `shell/rrhk_session.inc`). Host shell files only: **the host stamp of every profile
 moves again; no game or build stamp moves.** Checked on Lethal Enforcers (USA) with `tools/netplay_game_smoke.py`, 1800 frames,
 30 ms and 5 ms of jitter: one gun (three runs), both guns (two runs) and the delay tier (one run) stay in step. The session
-self-test now sends a port 2 word to its two-gun game and fails on the old rule. Not run on a Mega Drive or PlayStation game
-since the fix, and not on two real PCs.
+self-test now sends a port 2 word to its two-gun game and fails on the old rule.
+
+The same rule covers the other games that keep a gun on port 2: **Mega Drive** gun games and **PlayStation** games with two
+guns. Their replayed frames were given the second seat's word too; neither was converted or run again for this fix. A Mega
+Drive gun game had passed the rollback tier before it. Nothing was tried on two real PCs.
 
 ## Adventure (ScummVM): libmad's security fixes (next release)
 
