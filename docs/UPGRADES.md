@@ -92,6 +92,87 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Every machine on the host kit: custom settings per game (next release after 1.10.0)
+
+A game can run on its own settings file, `datas/profiles/<name>`, when Retro-Recomp starts it with
+`RETRO_RECOMP_SETTINGS=<name>` (decision [D36](HOST_KIT.md#d36)). Host files only:
+- the kit's shell (`rrhk_input.c`, `rrhk_events.c`, `rrhk_main.c`, `rrhk_options.c`), `hostkit.h` and `hostkit_internal.h`;
+- `native/game_options.h` (and its self-test `native/game_options_checks.c`);
+- `native/runtime_catalog.inc` (two notices: « Custom settings », « Custom settings not found: default settings »);
+- the CPS-1 / CPS-2, NES, Neo Geo, Game Boy / Game Boy Color and computer adapters (`rrhk_cps1.c`, `rrhk_nes.c`,
+  `rrhk_ng.c`, `rrhk_gb.inc`, `rrhk_computer.inc`: their writes ask the kit's write-ready step; the Neo Geo's `aes` key goes
+  to the base file).
+
+So the **host stamp of all 27 profiles moves and no game stamp moves** (measured with `compilation_inputs.role_stamps`
+against the 1.10.0 entry of `assets/release-stamps.json`: every game and build stamp equal): exports of 1.10.0 are upgraded
+(rebuilt from their learned paths), never rediscovered, and the 26 host-kit machines get the feature with that upgrade.
+ScummVM's host stamp moves only because it owns the shared host files; its runtime does not read the variable yet (its menu
+line stays greyed).
+
+- Nothing on disk is migrated. The base `datas/Retro-Recomp.ini` is unchanged and still used by every stand-alone start
+  (double-click, the Linux launcher) and by every multiplayer session, which ignores the variable.
+- A profile is created by the converter only. With it every setting is read from and written to the profile, including
+  the Quit and Restart combinations, except the **base-only keys**, which stay in the base file: the interface language,
+  which gamepad is which player, the audio output device, F12 recording and the Neo Geo AES/MVS key.
+- A key added by a later release is missing from an older profile: it takes the kit's default there, not the base file's
+  value. Unknown keys are kept.
+- A named profile that is missing: the base file and a short notice. A profile that cannot be written: « Config
+  unavailable », and the base file is not written instead. The profile must be a regular file: a folder of that name counts
+  as a missing profile (`rrhk_input.c`, the same host stamp move).
+- An export of 1.10.0 not yet upgraded ignores the variable (its host predates D36): the converter greys the menu line for
+  it until it is upgraded.
+- **The converter's half** (`retrorecomp/game_profiles.py`, an interface module: no stamp moves). Right-click a game, in the
+  front-end or in Compiled games: a tick line « Custom settings ». Ticking it the first time copies the console folder's
+  settings (`datas/Retro-Recomp.ini`, or on the Master System and Game Gear the former `SMSRecomp.ini` while no base file
+  exists) into `datas/profiles/<executable name>.ini` without the base-only keys, under a `[Retro-Recomp.Profile]` header the
+  game ignores (schema, system, identity, converter version); the player then sets things in the running game. Unticking keeps
+  the file and ticking again uses it as it was. « Reset custom settings », there once the game has a profile, makes the copy
+  again after a question, and is refused while the game the converter started still runs. No mark on the cover, no option in
+  Options.
+- Every start by Retro-Recomp (front-end and Compiled games' Play, the queue's Play) passes `RETRO_RECOMP_SETTINGS=<name>`
+  when the line is ticked and the profile exists, and removes any value the converter itself inherited; a multiplayer session
+  never passes it (`NEVER_IN_A_SESSION`); a double-click is untouched. The name is the executable's, with the same test as the
+  game's (`profile_name_ok`, run against the vectors of `tools/hostkit_profiles/checks.c` in `tests/test_game_profiles.py`);
+  a name that test would refuse (an executable called `CON`) gets a safe name made from it, the same every time.
+- The tick is kept per executable in the library (`compiled-games.json`, `custom_settings`, written only for a ticked game).
+  The line is greyed, with a short hint, for an export made by 1.10.0 or before (until its upgrade) and for Adventure
+  (ScummVM). Deleting a game leaves its profile where it is.
+- One change without the variable: on a machine with a former preferences file (`legacy_ini`, the Master System and Game
+  Gear's `SMSRecomp.ini`) and no `datas/Retro-Recomp.ini` yet, the first change of a sound option or combination now copies
+  the former file first, as every other write of the kit already did (before, that write made a base file of one key and the
+  former file's other settings were no longer read).
+- Start-up only: no frame cost, physical latency not affected and not measured.
+
+## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
+
+**Audio decoders.** Ogg Vorbis, FLAC and MP3 are decoded now (libogg 1.3.5, libvorbis 1.3.7, libFLAC 1.4.3 from their pinned tags, libmad 0.15.1b from its pinned
+tarball: `scummvm_build._build_codecs`, notices in `licenses/audio-decoders.md`, pins in `docs/UPSTREAMS.md`). Before, a game with CD tracks ripped to `.ogg` or
+compressed speech (`MONSTER.SOG`) had no sound; checked with a control runtime without the decoders: Sam & Max 0 seconds of 41 with sound against 21, Monkey Island
+(CD) 0 against 35 (`docs/SCUMMVM.md`, "The audio decoders"). The detection runtime has none (it plays nothing).
+
+**What changes.** The ScummVM runtime of the adventure executables gets its fourth patch (`native/scummvm/patches/0004-retrorecomp-crt-looks.patch`):
+the host kit's CRT flat and CRT curved looks (off unless the player chooses one with Ctrl+F3 or has the style stored), a **CRT style** row (soft, sharp,
+arcade) on the Retro-Recomp page, the game's real rows as beams in the 4:3 rectangle, Direct3D 11 asked first on Windows, a pause while the window is
+not in use, and a pad plugged in later (or left alone by an unplugged one) taken at once. No LCD look is offered. `docs/SCUMMVM.md`, "The CRT looks,
+pause and pads", has the rules and the checks.
+
+**Direct3D 11 for every adventure exe.** On Windows each adventure exe now asks SDL for Direct3D 11 first, looks off included, as the other machines' exes do (the CRT looks'
+graphics-card pass draws on it). A `SDL_RENDER_DRIVER` set by the player wins and SDL falls back to its other renderers; before, SDL's default order was used (Direct3D 9 on
+the PC that made the checks). Same pictures and menus; an old graphics driver may behave differently.
+
+**The pause.** The game stops while its window has no focus (main thread only; mouse, wheel and pad axes are dropped meanwhile; focus back, a close and a quit end the
+wait). The engine is not paused, but its play time is put back as it was (SCI's `GetTime` and the saves do not see the absence); an engine that counts time by the clock, Kyra's
+timers, still does (`docs/SCUMMVM.md`).
+
+**What moves.** `compilation_inputs.role_stamps` of the 26 machines, this branch merged with main `0fe376d8` against main alone: **only the Adventure (ScummVM) stamps**, and
+no other machine's game, host or build stamp differs: game `62cde252a328` to `c098b04676be` (patch 0004, the profile, the build script), host `78d5e3abcc08` to `a0e027d44c65` (the two
+new notices, CRTS and the audio decoders: a notice is a host input of the machine that embeds it) and build `4f15d57bb31e` to `da1e496eceb2` (`scummvm_build.py`). The kit's four CRT
+files (`scanlines.h`, `scanline_sdl.h`, `rrhk_crts.inc`, `rrhk_crt_shader.inc`) are inputs of every machine already and are unchanged. (Against `assets/release-stamps.json` of 1.10.0 every
+host stamp already differs on main; the numbers above are to be recomputed when this and other ScummVM work are merged together.)
+
+**Exports.** An adventure executable of 1.10.0 is converted again once when its game stamp is checked (the runtime inside it has no CRT look, no pause and the
+old pad rules); no other export is. The stamps of 1.10.0 are not listed as compatible for this machine. Saves are ScummVM's own, in `datas/`, and are kept.
+
 ## Exports of 1.9.1 in 1.10.0
 
 1.10.0 is the release of the six new machines (ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC, Game Boy Color, PC Engine CD)

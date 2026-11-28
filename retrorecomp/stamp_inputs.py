@@ -49,6 +49,9 @@ def sharing(group: str) -> tuple:
 
 
 INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips',
+                               # How many compiler jobs and side-by-side processes a conversion may use right now: it
+                               # changes how long a conversion takes, never what it builds or checks.
+                               'core_budget',
                                # The window, split by responsibility (gui.py assembles the Application).
                                'gui_common', 'gui_drawing', 'gui_window', 'gui_queue', 'gui_conversion',
                                'gui_collection', 'gui_updates', 'gui_options', 'gui_sharing', 'gui_reports',
@@ -69,6 +72,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
+                               # Custom settings per game (HOST_KIT.md D36): the profile file and the launch variable, converter side.
+                               'game_profiles',
                                # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
                                # scroll thumb, built with Pillow; rounded_ui's pill buttons ask it (Arthur's pick of 19 Nov 2026).
                                'rounded_skin',
@@ -77,6 +82,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # The log panel's welcome and the developer's message to the players, read from the site at start.
                                'gui_welcome', 'announcement',
                                'dropfiles', 'updater', 'linux_desktop', 'queue_state', 'tk_threads', 'tk_later',
+                               # The conversion line that takes new games while it runs (the window's runs and
+                               # reconversions); it calls convert_in_groups and changes nothing a game is or does.
+                               'live_queue',
                                'credits_demo', 'credits_music', 'dialogs',
                                'compiled_games', 'compiled_games_view', 'memory_view',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
@@ -281,7 +289,8 @@ BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
-                       'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch', 'native/scummvm/LICENSE'))
+                       'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
+                       'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/LICENSE'))
 
 # Tracked files below native/, assets/, profiles/ and licenses/ that are deliberately not
 # inputs of any stamp (exact paths, or prefixes ending in '/' or '-'): interface pictures
@@ -1203,6 +1212,9 @@ INPUTS = _resolve({
         'native/scummvm/README.md',
         'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
+        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch',
+        # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
+        # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
         'retrorecomp.scummvm_build',
         'retrorecomp.scummvm_export',
     ),

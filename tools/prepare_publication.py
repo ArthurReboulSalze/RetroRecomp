@@ -37,8 +37,8 @@ native/pce_backup.c native/pce_backup.h
 native/cart_save.c native/cart_save.h native/cart_save_checks.c tools/cart_save_selftest.py native/save_set_aside.c native/save_set_aside.h
 native/hostkit/adapters/rrhk_pce.c
 retrorecomp/systems/scummvm.py retrorecomp/scummvm_build.py retrorecomp/scummvm_export.py docs/SCUMMVM.md
-native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch
-licenses/scummvm.md licenses/freetype.md tools/build_scummvm_source_archive.py tests/test_scummvm_export.py
+native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch native/scummvm/patches/0004-retrorecomp-crt-looks.patch
+licenses/scummvm.md licenses/freetype.md licenses/audio-decoders.md tools/build_scummvm_source_archive.py tests/test_scummvm_export.py
 retrorecomp/psx.py retrorecomp/psx_bios.py retrorecomp/psx_disc.py retrorecomp/systems/psx.py
 retrorecomp/chd_native.py native/chd_sectors/chd_sectors.c tests/test_psx_chd.py
 tests/test_psx_disc.py tests/test_psx_pack.py tests/test_psx_native.py tests/test_psx_adapter.py tests/test_psx_knowledge.py docs/PLAYSTATION.md retrorecomp/psx_beetle.py retrorecomp/psx_pack.py licenses/beetle-psx.md
@@ -189,6 +189,7 @@ retrorecomp/snes_knowledge.py tests/test_snes_knowledge.py
 tests/test_build_budget.py
 tests/test_compiler_durability.py
 retrorecomp/queue_state.py tests/test_queue_state.py tests/test_console_jobs.py
+retrorecomp/live_queue.py tests/test_live_queue.py tests/test_queue_live_window.py
 tools/queue_recovery_selftest.py
 tests/test_freshness.py
 tests/test_gui_shutdown.py
@@ -256,7 +257,7 @@ retrorecomp/gui_firmware.py retrorecomp/firmware_search.py tests/test_firmware_s
 retrorecomp/gui_covers.py tests/test_gui_covers.py
 retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py tests/test_front_end.py retrorecomp/gui_icons.py
 retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py tests/test_multiplayer_view.py tests/test_toolbar.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/test_data_directory_guard.py
-retrorecomp/game_logs.py tests/test_game_logs.py
+retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py tests/test_game_profiles.py
 retrorecomp/closing_card_view.py tests/test_closing_card.py
 retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py
 retrorecomp/i18n.py retrorecomp/updater.py
@@ -271,6 +272,7 @@ tests/test_problem_reports.py tests/test_gui_player.py tests/test_gui_state.py t
 retrorecomp/gameboy_host.py
 retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_writers.py
 retrorecomp/timings.py tests/test_timings.py
+retrorecomp/core_budget.py tests/test_core_budget.py
 retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py
 retrorecomp/netplay_recipe.py tests/test_netplay_recipe.py tools/netplay_recipe_selftest.py
 retrorecomp/netplay/__init__.py retrorecomp/netplay/session_pipe.py retrorecomp/netplay/session_game.py
@@ -424,6 +426,7 @@ native/hostkit/adapters/rrhk_md.c native/hostkit/adapters/rrhk_snes.c native/hos
 native/hostkit/adapters/rrhk_cps1.c native/hostkit/adapters/rrhk_nes.c native/hostkit/adapters/rrhk_x68k.inc native/hostkit/adapters/rrhk_computer.inc native/hostkit/adapters/rrhk_sms.c native/hostkit/adapters/rrhk_gb.inc tools/hostkit_ab.py tools/hostkit_ab/hooks.c tests/test_hostkit.py tools/sega_states_selftest.py tests/test_sega_evidence.py tools/sega_bank_dispatch_check.py tools/sega_campaign.py tools/sega_cross_os.py tests/test_sega_cross_os.py
 tools/hostkit_players_selftest.py tools/hostkit_players/checks.c tools/hostkit_players/cps1_stub.h tools/hostkit_players/hotplug.c tests/test_hostkit_players.py
 tools/hostkit_capabilities_selftest.py tools/hostkit_capabilities/checks.c tests/test_hostkit_capabilities.py
+tools/hostkit_profiles_selftest.py tools/hostkit_profiles/checks.c tests/test_hostkit_profiles.py
 native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_text.h native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_text.py tools/hostkit_keypad_selftest.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py
 tools/hostkit_session_selftest.py tools/hostkit_session/fake.c tests/test_hostkit_session.py
 native/scanline_sdl.h native/display_settings.h

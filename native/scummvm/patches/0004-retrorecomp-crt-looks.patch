@@ -1,0 +1,1002 @@
+diff --git a/backends/events/sdl/sdl2-events.cpp b/backends/events/sdl/sdl2-events.cpp
+index 6cddd03..ff01aa9 100644
+--- a/backends/events/sdl/sdl2-events.cpp
++++ b/backends/events/sdl/sdl2-events.cpp
+@@ -23,6 +23,7 @@
+ 
+ #if defined(SDL_BACKEND)
+ 
++#include "backends/fs/packed/packed-fs.h"
+ #include "backends/events/sdl/sdl-events.h"
+ #include "backends/platform/sdl/sdl.h"
+ #include "backends/graphics/graphics.h"
+@@ -817,6 +818,7 @@ bool SdlEventSource::dispatchSDLEvent(SDL_Event &ev, Common::Event &event) {
+ 			// When we gain focus, we to update whether the display can turn off
+ 			// dependingif a game isn't running or not
+ 			event.type = Common::EVENT_FOCUS_GAINED;
++			packedWindowFocus(true);      // Retro-Recomp: the game goes on
+ 			if (_engineRunning) {
+ 				SDL_DisableScreenSaver();
+ 			} else {
+@@ -828,10 +830,15 @@ bool SdlEventSource::dispatchSDLEvent(SDL_Event &ev, Common::Event &event) {
+ 		case SDL_WINDOWEVENT_FOCUS_LOST: {
+ 			// Always allow the display to turn off if ScummVM is out of focus
+ 			event.type = Common::EVENT_FOCUS_LOST;
++			packedWindowFocus(false);     // Retro-Recomp: the game stops while its window is not in use
+ 			SDL_EnableScreenSaver();
+ 			return true;
+ 		}
+ 
++		case SDL_WINDOWEVENT_MINIMIZED:
++			packedWindowFocus(false);
++			return false;
++
+ 		default:
+ 			return false;
+ 		}
+@@ -986,14 +993,16 @@ bool SdlEventSource::handleJoystickAdded(const SDL_JoyDeviceEvent &device, Commo
+ 	debug(5, "SdlEventSource: Received joystick added event for index '%d'", device.which);
+ 
+ 	int joystick_num = ConfMan.getInt("joystick_num");
+-	if (joystick_num != device.which) {
++	// Retro-Recomp: a pad plugged in while none is in use is taken whatever its index (the first one may be gone, or never was).
++	const bool noneInUse = !_controller && !_joystick;
++	if (joystick_num != device.which && !(noneInUse && joystick_num >= 0)) {
+ 		return false;
+ 	}
+ 
+ 	debug(5, "SdlEventSource: Newly added joystick with index '%d' matches 'joysticky_num', trying to use it", device.which);
+ 
+ 	closeJoystick();
+-	openJoystick(joystick_num);
++	openJoystick(joystick_num == device.which ? joystick_num : device.which);
+ 
+ 	event.type = Common::EVENT_INPUT_CHANGED;
+ 	return true;
+@@ -1020,6 +1029,9 @@ bool SdlEventSource::handleJoystickRemoved(const SDL_JoyDeviceEvent &device, Com
+ 	debug(5, "SdlEventSource: Newly removed joystick with instance id '%d' matches currently used joystick, closing current joystick", device.which);
+ 
+ 	closeJoystick();
++	// Retro-Recomp: another pad still plugged in takes over (no event announces it: it was there all along).
++	if (ConfMan.getInt("joystick_num") >= 0)
++		openJoystick(ConfMan.getInt("joystick_num"));
+ 
+ 	event.type = Common::EVENT_INPUT_CHANGED;
+ 	return true;
+diff --git a/backends/fs/packed/packed-fs.cpp b/backends/fs/packed/packed-fs.cpp
+index 99cfd31..ea82221 100644
+--- a/backends/fs/packed/packed-fs.cpp
++++ b/backends/fs/packed/packed-fs.cpp
+@@ -35,6 +35,10 @@
+ #include <stdio.h>
+ 
+ #include "backends/fs/packed/packed-fs.h"
++#include "backends/platform/sdl/sdl-sys.h"
++#include "backends/graphics/surfacesdl/rr-crt/rr-crt.h"
++#include "audio/mixer.h"
++#include "engines/engine.h"
+ #include "common/array.h"
+ #include "common/fs.h"
+ #include "common/stream.h"
+@@ -535,7 +539,7 @@ Common::String setIniValue(const Common::String &text, const char *section, cons
+ namespace {
+ 
+ const char *const kSharedKeys[] = {"fullscreen", "stretch_mode", "aspect_ratio", "music_volume", "sfx_volume", "speech_volume", "mute",
+-                                   "scaler", "scale_factor", "rr_scanlines"};
++                                   "scaler", "scale_factor", "rr_scanlines", "rr_crt", "rr_crt_style"};
+ 
+ Common::String g_commonIni, g_gameIni;
+ 
+@@ -755,6 +759,19 @@ void scriptKey(const Common::String &combo) {
+ 	g_system->getEventManager()->pushEvent(up);
+ }
+ 
++// The state the focus and pad checks read (RR_TEST_SCRIPT only).
++bool g_renderShot = false;
++int g_scriptEffects = 0;
++int g_scriptPads[2] = {-1, -1};
++uint32 g_scriptWindow = 1;
++uint32 g_tickCalls = 0;
++
++void scriptReport() {
++	Common::Point mouse = g_system->getEventManager()->getMousePos();
++	g_system->logMessage(LogMessageType::kInfo, Common::String::format("RRTEST report ticks=%u paused=%d mouse=%d,%d joysticks=%d crt=%d style=%d backend=%s play=%u\n",
++		g_tickCalls, g_engine && g_engine->isPaused() ? 1 : 0, mouse.x, mouse.y, SDL_NumJoysticks(), packedCrtKind(), packedCrtStyle(), rrCrtBackend(), g_engine ? g_engine->getTotalPlayTime() : 0).c_str());
++}
++
+ void scriptDriver(void *) {
+ 	if (g_scriptPos >= g_script.size())
+ 		return;
+@@ -773,7 +790,81 @@ void scriptDriver(void *) {
+ 		g_system->getEventManager()->pushEvent(menu);
+ 	} else if (line == "shot")
+ 		g_system->saveScreenshot();
+-	else if (line == "quit") {
++	else if (line == "rshot")
++		g_renderShot = true;                    // a readback of the renderer's frame (the CRT looks are not in the CPU surface of "shot")
++	else if (line.hasPrefix("crtstyle "))
++		packedSetCrt(packedCrtKind(), atoi(line.c_str() + 9));      // the options page's CRT style row
++	else if (line.hasPrefix("enterleave ")) {
++		const int count = atoi(line.c_str() + 11);      // the pointer visiting the window, as a player's mouse would
++		for (int i = 0; i < count; i++) {
++			for (int leave = 0; leave < 2; leave++) {
++				SDL_Event visit;
++				SDL_memset(&visit, 0, sizeof visit);
++				visit.type = SDL_WINDOWEVENT;
++				for (uint32 id = 1; id < 8 && !SDL_GetWindowFromID(g_scriptWindow); id++)
++					g_scriptWindow = id;
++				visit.window.windowID = g_scriptWindow;
++				visit.window.event = leave ? SDL_WINDOWEVENT_LEAVE : SDL_WINDOWEVENT_ENTER;
++				SDL_PushEvent(&visit);
++			}
++		}
++	} else if (line.hasPrefix("motion ")) {
++		const int count = atoi(line.c_str() + 7);      // mouse motion over the window, as a player's mouse would make
++		for (int i = 0; i < count; i++) {
++			SDL_Event motion;
++			SDL_memset(&motion, 0, sizeof motion);
++			motion.type = SDL_MOUSEMOTION;
++			motion.motion.x = i % 300;
++			motion.motion.y = i % 200;
++			SDL_PushEvent(&motion);
++		}
++	} else if (line == "closewin" || line == "sdlquit") {
++		SDL_Event end;
++		SDL_memset(&end, 0, sizeof end);
++		if (line == "sdlquit") {
++			end.type = SDL_QUIT;
++		} else {
++			end.type = SDL_WINDOWEVENT;
++			for (uint32 id = 1; id < 8 && !SDL_GetWindowFromID(g_scriptWindow); id++)
++				g_scriptWindow = id;
++			end.window.windowID = g_scriptWindow;
++			end.window.event = SDL_WINDOWEVENT_CLOSE;
++		}
++		SDL_PushEvent(&end);
++	} else if (line == "effect")
++		g_scriptEffects++;                      // Ctrl+F3, on the main thread (the graphics are changed there only)
++	else if (line == "report")
++		scriptReport();
++	else if (line == "focus 0" || line == "focus 1") {
++		SDL_Event focus;                        // the real path: the window's own event, read by the SDL events like the system's
++		SDL_memset(&focus, 0, sizeof focus);
++		focus.type = SDL_WINDOWEVENT;
++		for (uint32 id = 1; id < 8 && !SDL_GetWindowFromID(g_scriptWindow); id++)
++			g_scriptWindow = id;
++		focus.window.windowID = g_scriptWindow;
++		focus.window.event = line == "focus 0" ? SDL_WINDOWEVENT_FOCUS_LOST : SDL_WINDOWEVENT_FOCUS_GAINED;
++		SDL_PushEvent(&focus);
++	} else if (line.hasPrefix("padplug")) {        // padplug [slot 0 or 1]: a virtual pad is plugged in
++		const int slot = line.size() > 8 && line[8] == '1' ? 1 : 0;
++		const int device = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
++		g_scriptPads[slot] = device >= 0 ? (int)SDL_JoystickGetDeviceInstanceID(device) : -1;      // the instance id: the index moves when another pad goes
++		g_system->logMessage(LogMessageType::kInfo, Common::String::format("RRTEST padplug slot=%d instance=%d\n", slot, g_scriptPads[slot]).c_str());
++	} else if (line.hasPrefix("padunplug")) {      // padunplug [slot]
++		const int slot = line.size() > 10 && line[10] == '1' ? 1 : 0;
++		for (int i = 0; g_scriptPads[slot] >= 0 && i < SDL_NumJoysticks(); i++) {
++			if ((int)SDL_JoystickGetDeviceInstanceID(i) == g_scriptPads[slot])
++				SDL_JoystickDetachVirtual(i);
++		}
++		g_system->logMessage(LogMessageType::kInfo, Common::String::format("RRTEST padunplug slot=%d\n", slot).c_str());
++		g_scriptPads[slot] = -1;
++	} else if (line.hasPrefix("padaxis ")) {       // padaxis AXIS VALUE [slot]
++		int axis = 0, value = 0, slot = 0;
++		if (sscanf(line.c_str(), "padaxis %d %d %d", &axis, &value, &slot) >= 2 && slot >= 0 && slot < 2 && g_scriptPads[slot] >= 0) {
++			SDL_Joystick *joystick = SDL_JoystickFromInstanceID(g_scriptPads[slot]);
++			if (joystick)
++				SDL_JoystickSetVirtualAxis(joystick, axis, (Sint16)value);
++		}
++	} else if (line == "quit") {
+ 		Common::Event quit;
+ 		quit.type = Common::EVENT_QUIT;
+ 		g_system->getEventManager()->pushEvent(quit);
+@@ -801,9 +892,107 @@ void optionsDriver(void *) {
+ 
+ } // namespace
+ 
++// The focus: the game stops while its window is not the one in use (lost focus, minimized) and goes on when it comes back.
++// The engine is paused (silent, as for its own menus) and the main thread waits here, in the poll of the events or in a delay,
++// where every engine passes; the window's events are only looked at, never taken, so the focus event itself is still delivered.
++namespace {
++
++bool g_focusLost = false;
++bool g_focusMuted = false;
++
++SDL_threadID g_mainThread = 0;      // the thread that polls the events: the only one that may wait here
++
++// While the window is not in use: has the focus come back, or is the program asked to end? One pass over the WHOLE queue
++// (SDL_FilterEvents) notes a focus gained, a window close and a quit, and drops what the player does over the window: mouse motion,
++// buttons and wheel, a pad's axes and buttons, and the pointer's ENTER and LEAVE (SDL posts a pair at every visit, never merged, so
++// they would pile up and push the events that end the wait out of reach of any peek of a fixed size). Everything else is kept.
++int SDLCALL focusFilter(void *userdata, SDL_Event *event) {
++	bool *back = static_cast<bool *>(userdata);
++	switch (event->type) {
++	case SDL_QUIT:
++		*back = true;
++		return 1;
++	case SDL_WINDOWEVENT:
++		if (event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED || event->window.event == SDL_WINDOWEVENT_CLOSE) {
++			*back = true;
++			return 1;
++		}
++		return event->window.event == SDL_WINDOWEVENT_ENTER || event->window.event == SDL_WINDOWEVENT_LEAVE ? 0 : 1;
++	case SDL_MOUSEMOTION:
++	case SDL_MOUSEBUTTONDOWN:
++	case SDL_MOUSEBUTTONUP:
++	case SDL_MOUSEWHEEL:
++	case SDL_JOYAXISMOTION:
++	case SDL_JOYBUTTONDOWN:
++	case SDL_JOYBUTTONUP:
++	case SDL_CONTROLLERAXISMOTION:
++	case SDL_CONTROLLERBUTTONDOWN:
++	case SDL_CONTROLLERBUTTONUP:
++		return 0;
++	default:
++		return 1;
++	}
++}
++
++bool focusIsBack() {
++	SDL_PumpEvents();
++	bool back = false;
++	SDL_FilterEvents(focusFilter, &back);
++	return back;
++}
++
++} // namespace
++
++// Called from the SDL events (the main thread): the sounds playing are paused, unless the engine's own menu paused them already.
++void packedWindowFocus(bool focused) {
++	if (!g_pack.present || !g_system)
++		return;
++	if (!focused) {
++		g_focusLost = true;
++		if (g_engine && !g_engine->isPaused() && !g_focusMuted && g_system->getMixer()) {
++			g_system->getMixer()->pauseAll(true);
++			g_focusMuted = true;
++		}
++	} else {
++		g_focusLost = false;
++		if (g_focusMuted && g_system->getMixer())
++			g_system->getMixer()->pauseAll(false);
++		g_focusMuted = false;
++	}
++}
++
++bool packedRenderShotWanted() {
++	return g_renderShot;
++}
++
++bool packedTakeRenderShot() {
++	const bool wanted = g_renderShot;
++	g_renderShot = false;
++	return wanted;
++}
++
+ void packedMainThreadTick(bool fromEventPoll) {
+ 	if (!g_pack.present)
+ 		return;
++	g_tickCalls++;
++	if (fromEventPoll && !g_mainThread)
++		g_mainThread = SDL_ThreadID();      // the thread of the first poll of the events is the main thread
++	// The wait is on the main thread only: another thread that delays (an engine's worker) carries on, and the timer thread
++	// is never asked to wait.
++	if (g_focusLost && g_engine && g_mainThread && SDL_ThreadID() == g_mainThread) {
++		// The play time the engine reports (what SCI's GetTime and the saves read) excludes only an engine pause: it is put back as it
++		// was when the wait began, so the absence is not seen as time played. (An engine that counts its own time by the clock, such
++		// as Kyra's timers, still sees it: a known limit, docs/SCUMMVM.md.)
++		const uint32 played = g_engine->getTotalPlayTime();
++		while (!focusIsBack())
++			SDL_Delay(25);
++		g_engine->setTotalPlayTime(played);
++		packedWindowFocus(true);       // back (or the player is leaving): go on; the event itself comes next
++	}
++	while (g_scriptEffects > 0) {
++		g_scriptEffects--;
++		retroRecompNextEffect();
++	}
+ 	// Armed by the first poll of the events: the graphics exist from then on (a delay before that must not touch them).
+ 	static bool armed = false;
+ 	if (fromEventPoll)
+@@ -942,6 +1131,54 @@ void packedSetScanlines(bool on) {
+ 	g_scanlines = on ? 1 : 0;
+ }
+ 
++// The CRT looks: "rr_crt" off / flat / curved, "rr_crt_style" 0 soft, 1 sharp, 2 arcade (the ids of native/scanlines.h). An unknown
++// value is off, and soft.
++static int g_crtKind = -1, g_crtStyle = -1;
++static bool g_crtChanged = false;
++
++static void loadCrt() {
++	if (g_crtKind >= 0)
++		return;
++	g_crtKind = 0;
++	g_crtStyle = 0;
++	if (ConfMan.hasKey("rr_crt")) {
++		const Common::String kind = ConfMan.get("rr_crt");
++		g_crtKind = kind.equalsIgnoreCase("flat") ? 1 : kind.equalsIgnoreCase("curved") ? 2 : 0;
++	}
++	if (ConfMan.hasKey("rr_crt_style")) {
++		const int style = ConfMan.getInt("rr_crt_style");
++		g_crtStyle = style >= 0 && style < 3 ? style : 0;
++	}
++}
++
++int packedCrtKind() {
++	if (!g_pack.present)
++		return 0;
++	loadCrt();
++	return g_crtKind;
++}
++
++int packedCrtStyle() {
++	loadCrt();
++	return g_crtStyle;
++}
++
++void packedSetCrt(int kind, int style) {
++	loadCrt();
++	kind = kind >= 0 && kind < 3 ? kind : 0;
++	style = style >= 0 && style < 3 ? style : 0;
++	if (kind != g_crtKind || style != g_crtStyle)
++		g_crtChanged = true;
++	g_crtKind = kind;
++	g_crtStyle = style;
++}
++
++bool packedCrtChanged() {
++	const bool changed = g_crtChanged;
++	g_crtChanged = false;
++	return changed;
++}
++
+ bool packedTestOptions() {
+ 	return g_pack.present && getenv("RR_TEST_OPTIONS");
+ }
+diff --git a/backends/fs/packed/packed-fs.h b/backends/fs/packed/packed-fs.h
+index 0d07a92..4c25e71 100644
+--- a/backends/fs/packed/packed-fs.h
++++ b/backends/fs/packed/packed-fs.h
+@@ -91,6 +91,23 @@ bool retroRecompTakeOptionsRequest(int &tab);
+ bool packedScanlinesOn();
+ void packedSetScanlines(bool on);
+ 
++/**
++ * The host kit's CRT looks (CRT flat, CRT curved: the fifth and sixth picture effect) and their style (0 soft, 1 sharp, 2 arcade),
++ * drawn by the SDL graphics (backends/graphics/surfacesdl/rr-crt). Read from "rr_crt" (off, flat, curved) and "rr_crt_style";
++ * off unless the player chose one. packedCrtChanged() is true once after a change (the picture is drawn again).
++ */
++int packedCrtKind();
++int packedCrtStyle();
++void packedSetCrt(int kind, int style);
++bool packedCrtChanged();
++
++/** The window lost or regained the focus (or was minimized or restored): the game pauses and falls silent, then goes on. Main thread only. */
++void packedWindowFocus(bool focused);
++
++/** Authored checks (RR_TEST_SCRIPT): true once when a readback of the next frame is wanted (the SDL graphics write it to render.bmp). */
++bool packedTakeRenderShot();
++bool packedRenderShotWanted();
++
+ /** The short message shown over the game a few seconds after the start: the key of ScummVM's menu, in the menu language. */
+ Common::U32String retroRecompMenuHint();
+ 
+diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
+index 3a64ec6..814a1ab 100644
+--- a/backends/fs/packed/packed-options.cpp
++++ b/backends/fs/packed/packed-options.cpp
+@@ -59,7 +59,7 @@ struct Text {
+ };
+ 
+ enum TextId {
+-	kTitle, kLanguage, kLanguageNote, kFullscreen, kScale, kAspect, kMusic, kEffects, kSpeech, kMute, kKeys, kHint, kSaved, kEffect, kPixelOn, kPixelOff, kHelpTitle, kHelp1, kHelp2, kHelp3, kHelp4, kHelp5, kHelp6, kHelp7, kHelp8, kHelp9, kHelp10, kHelp11, kTextCount
++	kTitle, kLanguage, kLanguageNote, kFullscreen, kScale, kAspect, kMusic, kEffects, kSpeech, kMute, kKeys, kHint, kSaved, kEffect, kPixelOn, kPixelOff, kHelpTitle, kHelp1, kHelp2, kHelp3, kHelp4, kHelp5, kHelp6, kHelp7, kHelp8, kHelp9, kHelp10, kHelp11, kCrtStyle, kStyleSoft, kStyleSharp, kStyleArcade, kTextCount
+ };
+ 
+ const Text kTexts[kTextCount] = {
+@@ -100,9 +100,9 @@ const Text kTexts[kTextCount] = {
+ 	/* kHelp6 */        {"Ctrl+F4: pixel-perfect full screen on / off", "Ctrl+F4 : plein écran pixel perfect oui / non",
+ 	                     "Strg+F4: Pixel-Perfect-Vollbild ein / aus", "Ctrl+F4: pantalla completa pixel perfect sí / no",
+ 	                     "Ctrl+F4: schermo intero pixel perfect sì / no"},
+-	/* kHelp7 */        {"Ctrl+F3: effect: sharp / HQ2x / Scale2x / scanlines", "Ctrl+F3 : effet : net / HQ2x / Scale2x / lignes",
+-	                     "Strg+F3: Effekt: scharf / HQ2x / Scale2x / Scanlines", "Ctrl+F3: efecto: nítido / HQ2x / Scale2x / líneas",
+-	                     "Ctrl+F3: effetto: nitido / HQ2x / Scale2x / scanline"},
++	/* kHelp7 */        {"Ctrl+F3: effect: sharp / HQ2x / Scale2x / scanlines / CRT", "Ctrl+F3 : effet : net / HQ2x / Scale2x / lignes / CRT",
++	                     "Strg+F3: Effekt: scharf / HQ2x / Scale2x / Scanlines / CRT", "Ctrl+F3: efecto: nítido / HQ2x / Scale2x / líneas / CRT",
++	                     "Ctrl+F3: effetto: nitido / HQ2x / Scale2x / scanline / CRT"},
+ 	/* kHelp8 */        {"Ctrl+U: mute on / off", "Ctrl+U : son coupé / rétabli", "Strg+U: Ton aus / ein", "Ctrl+U: silenciar / restablecer",
+ 	                     "Ctrl+U: audio off / on"},
+ #ifdef WIN32
+@@ -116,7 +116,11 @@ const Text kTexts[kTextCount] = {
+ 	                     "Alt+S: schermata (cartella di questo gioco)"},
+ 	/* kHelp11 */       {"Save / load: Ctrl+F5 menu, or the game's keys (F5, F7)", "Sauver / charger : menu Ctrl+F5, ou les touches du jeu (F5, F7)",
+ 	                     "Speichern / Laden: Menü Strg+F5 oder Spieltasten (F5, F7)", "Guardar / cargar: menú Ctrl+F5 o teclas del juego (F5, F7)",
+-	                     "Salva / carica: menu Ctrl+F5 o tasti del gioco (F5, F7)"}
++	                     "Salva / carica: menu Ctrl+F5 o tasti del gioco (F5, F7)"},
++	/* kCrtStyle */     {"CRT style:", "Style CRT :", "CRT-Stil:", "Estilo CRT:", "Stile CRT:"},
++	/* kStyleSoft */    {"Soft", "Doux", "Sanft", "Suave", "Morbido"},
++	/* kStyleSharp */   {"Sharp", "Net", "Scharf", "N\xC3\xADtido", "Nitido"},
++	/* kStyleArcade */  {"Arcade", "Arcade", "Arcade", "Arcade", "Arcade"}
+ };
+ 
+ Common::U32String text(TextId id) {
+@@ -161,6 +165,8 @@ private:
+ 	void setBoolKey(const char *key, bool value);
+ 	void setIntKey(const char *key, int value);
+ 
++	GUI::StaticTextWidget *_crtStyleDesc;
++	GUI::PopUpWidget *_crtStylePopUp;
+ 	GUI::StaticTextWidget *_languageDesc, *_languageNote, *_scaleDesc, *_musicDesc, *_effectsDesc, *_speechDesc, *_savedNote;
+ 	GUI::StaticTextWidget *_musicValue, *_effectsValue, *_speechValue;
+ 	GUI::PopUpWidget *_languagePopUp, *_scalePopUp;
+@@ -169,13 +175,14 @@ private:
+ 	GUI::ButtonWidget *_keys;
+ 
+ 	// The values read by load(): save() writes only what the player changed, so the Audio tab keeps its own edits.
++	int _crtStyleAtLoad;
+ 	int _languageAtLoad, _scaleAtLoad, _musicAtLoad, _effectsAtLoad, _speechAtLoad;
+ 	bool _fullscreenAtLoad, _aspectAtLoad, _muteAtLoad;
+ };
+ 
+ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const Common::String &name, const Common::String &domain) :
+ 		OptionsContainerWidget(boss, name, "RetroRecompOptions", domain),
+-		_languageAtLoad(0), _scaleAtLoad(0), _musicAtLoad(0), _effectsAtLoad(0), _speechAtLoad(0),
++		_crtStyleAtLoad(0), _languageAtLoad(0), _scaleAtLoad(0), _musicAtLoad(0), _effectsAtLoad(0), _speechAtLoad(0),
+ 		_fullscreenAtLoad(false), _aspectAtLoad(false), _muteAtLoad(false) {
+ 	_languageDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.LanguageText", text(kLanguage));
+ 	_languagePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.Language");
+@@ -193,6 +200,12 @@ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const C
+ 
+ 	_aspect = new GUI::CheckboxWidget(widgetsBoss(), "RetroRecompOptions.Aspect", text(kAspect));
+ 
++	_crtStyleDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.CrtStyleText", text(kCrtStyle));
++	_crtStylePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.CrtStyle");
++	_crtStylePopUp->appendEntry(text(kStyleSoft), 0);
++	_crtStylePopUp->appendEntry(text(kStyleSharp), 1);
++	_crtStylePopUp->appendEntry(text(kStyleArcade), 2);
++
+ 	_musicDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.MusicText", text(kMusic));
+ 	_music = new GUI::SliderWidget(widgetsBoss(), "RetroRecompOptions.Music", Common::U32String(), kMusicCmd);
+ 	_musicValue = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.MusicLabel", Common::U32String("000"));
+@@ -234,6 +247,11 @@ void RetroRecompOptionsWidget::defineLayout(GUI::ThemeEval &layouts, const Commo
+ 				.addWidget("Scale", "PopUp")
+ 			.closeLayout()
+ 			.addWidget("Aspect", "Checkbox")
++			.addLayout(GUI::ThemeLayout::kLayoutHorizontal)
++				.addPadding(0, 0, 0, 0)
++				.addWidget("CrtStyleText", "OptionsLabel")
++				.addWidget("CrtStyle", "PopUp")
++			.closeLayout()
+ 			.addLayout(GUI::ThemeLayout::kLayoutHorizontal)
+ 				.addPadding(0, 0, 0, 0)
+ 				.addWidget("MusicText", "OptionsLabel")
+@@ -290,6 +308,9 @@ void RetroRecompOptionsWidget::load() {
+ 	_aspectAtLoad = ConfMan.getBool("aspect_ratio");
+ 	_aspect->setState(_aspectAtLoad);
+ 
++	_crtStyleAtLoad = packedCrtStyle();
++	_crtStylePopUp->setSelectedTag(_crtStyleAtLoad);
++
+ 	_musicAtLoad = ConfMan.getInt("music_volume");
+ 	_effectsAtLoad = ConfMan.getInt("sfx_volume");
+ 	_speechAtLoad = ConfMan.getInt("speech_volume");
+@@ -345,6 +366,12 @@ bool RetroRecompOptionsWidget::save() {
+ 		setBoolKey("aspect_ratio", _aspect->getState());
+ 		changed = graphics = true;
+ 	}
++	const int crtStyle = (int)_crtStylePopUp->getSelectedTag();
++	if (crtStyle != _crtStyleAtLoad && crtStyle >= 0 && crtStyle < 3) {
++		setIntKey("rr_crt_style", crtStyle);
++		packedSetCrt(packedCrtKind(), crtStyle);       // drawn at once, if a CRT look is on
++		changed = true;
++	}
+ 	if (_music->getValue() != _musicAtLoad) {
+ 		setIntKey("music_volume", _music->getValue());
+ 		changed = true;
+@@ -401,13 +428,16 @@ struct Effect {
+ 	const char *scaler;
+ 	Text name;
+ 	bool scanlines;       // the host kit's scanline mask is drawn over the scaled picture (backends/graphics/surfacesdl)
++	int crt;              // the host kit's CRT look: 0 none, 1 flat, 2 curved (backends/graphics/surfacesdl/rr-crt); the scaler is "normal"
+ };
+ 
+ const Effect kPictureEffects[] = {
+-	{"normal",  {"Sharp pixels", "Pixels nets", "Scharfe Pixel", "P\xC3\xADxeles n\xC3\xADtidos", "Pixel nitidi"}, false},
+-	{"hq",      {"HQ2x", "HQ2x", "HQ2x", "HQ2x", "HQ2x"}, false},
+-	{"advmame", {"Scale2x", "Scale2x", "Scale2x", "Scale2x", "Scale2x"}, false},
+-	{"normal",  {"Scanlines", "Lignes de balayage", "Scanlines", "L\xC3\xADneas de barrido", "Scanline"}, true}
++	{"normal",  {"Sharp pixels", "Pixels nets", "Scharfe Pixel", "P\xC3\xADxeles n\xC3\xADtidos", "Pixel nitidi"}, false, 0},
++	{"hq",      {"HQ2x", "HQ2x", "HQ2x", "HQ2x", "HQ2x"}, false, 0},
++	{"advmame", {"Scale2x", "Scale2x", "Scale2x", "Scale2x", "Scale2x"}, false, 0},
++	{"normal",  {"Scanlines", "Lignes de balayage", "Scanlines", "L\xC3\xADneas de barrido", "Scanline"}, true, 0},
++	{"normal",  {"CRT flat", "CRT plat", "CRT flach", "CRT plano", "CRT piatto"}, false, 1},
++	{"normal",  {"CRT curved", "CRT bomb\xC3\xA9", "CRT gew\xC3\xB6lbt", "CRT curvo", "CRT curvo"}, false, 2}
+ };
+ 
+ Common::U32String pick(const Text &t) {
+@@ -447,7 +477,9 @@ void retroRecompNextEffect() {
+ 		return;
+ 	const Common::String current = ConfMan.get("scaler");
+ 	uint index = 0;
+-	if (ConfMan.hasKey("rr_scanlines") && ConfMan.getBool("rr_scanlines")) {
++	if (packedCrtKind() > 0) {
++		index = 3 + packedCrtKind();
++	} else if (ConfMan.hasKey("rr_scanlines") && ConfMan.getBool("rr_scanlines")) {
+ 		index = 3;
+ 	} else {
+ 		for (uint i = 0; i < 3; i++) {
+@@ -461,6 +493,8 @@ void retroRecompNextEffect() {
+ 	g_system->setScaler(kPictureEffects[index].scaler, 2);
+ 	g_system->endGFXTransaction();
+ 	packedSetScanlines(kPictureEffects[index].scanlines);
++	packedSetCrt(kPictureEffects[index].crt, packedCrtStyle());
++	rememberKey("rr_crt", kPictureEffects[index].crt == 1 ? "flat" : kPictureEffects[index].crt == 2 ? "curved" : "off");
+ 	rememberKey("scaler", kPictureEffects[index].scaler);
+ 	rememberKey("scale_factor", "2");
+ 	rememberKey("rr_scanlines", kPictureEffects[index].scanlines ? "true" : "false");
+diff --git a/backends/graphics/surfacesdl/rr-crt/rr-crt.c b/backends/graphics/surfacesdl/rr-crt/rr-crt.c
+new file mode 100644
+index 0000000..fd9bdc3
+--- /dev/null
++++ b/backends/graphics/surfacesdl/rr-crt/rr-crt.c
+@@ -0,0 +1,120 @@
++/* ScummVM - Graphic Adventure Engine
++ *
++ * ScummVM is the legal property of its developers, whose names
++ * are too numerous to list here. Please refer to the COPYRIGHT
++ * file distributed with this source distribution.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++/* Retro-Recomp: the host kit's CRT looks inside ScummVM's SDL graphics (a C file: the kit's Direct3D 11 pass is written against the
++ * C COM interface). The kit's own sources are in kit/, put there by Retro-Recomp's build script from native/scanlines.h,
++ * native/scanline_sdl.h and native/hostkit/shell/rrhk_crt_shader.inc, rrhk_crts.inc (MIT; CRTS by Timothy Lottes, Unlicense).
++ * The decisions are the kit's (native/hostkit/shell/rrhk_video.c): the graphics card's pass when the renderer is Direct3D 11 or
++ * OpenGL and the pass works, otherwise the stage-1 look drawn with SDL's renderer, and when that cannot be drawn either, nothing:
++ * the caller shows the picture plain. Presentation only: it reads the finished picture. */
++
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "kit/scanline_sdl.h"
++#include "kit/rrhk_crt_shader.inc"
++#include "rr-crt.h"
++
++static RrLook g_look;
++static RrScanlineMask g_scanlines;
++static uint32_t *g_argb;
++static size_t g_argbSize;
++static const char *g_backend = "stage 1";
++static char g_renderer[32] = "?";
++static int g_testPass = -1;        /* RR_TEST_CRT_PASS: "0" the pass is not tried, "fail" it is made to fail once, as a refused shader */
++
++static int testPass(void) {
++	if (g_testPass < 0) {
++		const char *value = getenv("RR_TEST_CRT_PASS");
++		g_testPass = value && !strcmp(value, "0") ? 1 : value && !strcmp(value, "fail") ? 2 : 0;
++	}
++	return g_testPass;
++}
++
++/* RGB565 (the SDL graphics' own surface) to the ARGB8888 the pass reads. */
++static const uint32_t *toArgb(const void *rows, int pitch, int width, int height) {
++	const size_t need = (size_t)width * (size_t)height;
++	if (need > g_argbSize) {
++		uint32_t *grown = (uint32_t *)realloc(g_argb, need * sizeof *grown);
++		if (!grown)
++			return NULL;
++		g_argb = grown;
++		g_argbSize = need;
++	}
++	for (int y = 0; y < height; ++y) {
++		const uint16_t *in = (const uint16_t *)((const uint8_t *)rows + (size_t)y * (size_t)pitch);
++		uint32_t *out = g_argb + (size_t)y * (size_t)width;
++		for (int x = 0; x < width; ++x) {
++			const uint32_t p = in[x];
++			const uint32_t r = p >> 11 & 31, g = p >> 5 & 63, b = p & 31;
++			out[x] = 0xff000000u | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
++		}
++	}
++	return g_argb;
++}
++
++int rrCrtDraw(SDL_Renderer *renderer, SDL_Texture *texture, const void *rows, int pitch, int width, int height,
++              const SDL_Rect *dst, int lines, int look, int style) {
++	if (!renderer || !texture || width <= 0 || height <= 0 || dst->w <= 0 || dst->h <= 0)
++		return 0;
++	const bool curved = look == RRCRT_CURVED;
++	SDL_RendererInfo info;
++	memset(&info, 0, sizeof info);
++	const bool software = SDL_GetRendererInfo(renderer, &info) != 0 || (info.flags & SDL_RENDERER_SOFTWARE);
++	snprintf(g_renderer, sizeof g_renderer, "%s", info.name ? info.name : "?");
++	if (!software && testPass() != 1) {
++		if (testPass() == 2 && crt_pass.state >= 0)
++			crt_unavailable("RR_TEST_CRT_PASS=fail");
++		if (crt_pass.state >= 0) {
++			const uint32_t *argb = toArgb(rows, pitch, width, height);
++			if (argb && rrhk_crt_pass_draw(renderer, argb, width, height, width, dst, lines, curved, style)) {
++				g_backend = crt_pass.backend ? crt_pass.backend : "stage 1";
++				return 1;
++			}
++		}
++	}
++	g_backend = "stage 1";
++	const SDL_Rect source = {0, 0, width, height};
++	return rr_look_draw(renderer, &g_look, texture, &source, dst, lines, curved ? RR_LOOK_CRT_CURVED : RR_LOOK_CRT_FLAT, software,
++	                    style) ? 1 : 0;
++}
++
++void rrCrtScanlines(SDL_Renderer *renderer, const SDL_Rect *dst, int rows) {
++	rr_scanlines_draw(renderer, &g_scanlines, dst, rows);
++}
++
++const char *rrCrtBackend(void) {
++	static char text[96];
++	snprintf(text, sizeof text, "%s (renderer %s, pass state %d)", g_backend, g_renderer, crt_pass.state);
++	return text;
++}
++
++void rrCrtRelease(void) {
++	rrhk_crt_pass_release();
++	rr_look_destroy(&g_look);
++	rr_scanlines_destroy(&g_scanlines);
++	free(g_argb);
++	g_argb = NULL;
++	g_argbSize = 0;
++}
+diff --git a/backends/graphics/surfacesdl/rr-crt/rr-crt.h b/backends/graphics/surfacesdl/rr-crt/rr-crt.h
+new file mode 100644
+index 0000000..c052f15
+--- /dev/null
++++ b/backends/graphics/surfacesdl/rr-crt/rr-crt.h
+@@ -0,0 +1,60 @@
++/* ScummVM - Graphic Adventure Engine
++ *
++ * ScummVM is the legal property of its developers, whose names
++ * are too numerous to list here. Please refer to the COPYRIGHT
++ * file distributed with this source distribution.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++/* Retro-Recomp: the CRT looks of the host kit (CRT flat, CRT curved; the styles soft, sharp, arcade) for the SDL graphics.
++ * The code behind it is the kit's own (stage 1: SDL's renderer only; stage 2: the graphics card's pass, Direct3D 11 on Windows,
++ * OpenGL elsewhere), copied beside rr-crt.c by Retro-Recomp's build script from native/: it is not duplicated in this patch. */
++
++#ifndef BACKENDS_GRAPHICS_SURFACESDL_RR_CRT_H
++#define BACKENDS_GRAPHICS_SURFACESDL_RR_CRT_H
++
++#include <SDL.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* The looks and the styles, the numbers of native/scanlines.h (RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE). */
++enum { RRCRT_OFF = 0, RRCRT_FLAT = 1, RRCRT_CURVED = 2 };
++enum { RRCRT_STYLES = 3 };
++
++/* Draws a picture with a CRT look into dst, the frame being cleared already.
++ *   texture / rows: the same picture twice, a streaming RGB565 texture of width x height and its pixels (rows are `pitch` bytes apart);
++ *   lines: the console's lines (the beams): the game's real rows, whatever the picture's size;
++ *   look: RRCRT_FLAT or RRCRT_CURVED; style: 0 soft, 1 sharp, 2 arcade.
++ * Returns 1 when the look was drawn, 0 when it could not be (the caller then draws the picture plain). */
++int rrCrtDraw(SDL_Renderer *renderer, SDL_Texture *texture, const void *rows, int pitch, int width, int height,
++              const SDL_Rect *dst, int lines, int look, int style);
++
++/* The kit's scanlines (the fourth picture effect): one dark band per line of the game, over the picture already drawn in dst. */
++void rrCrtScanlines(SDL_Renderer *renderer, const SDL_Rect *dst, int rows);
++
++/* What drew the last frame: "direct3d11", "opengl" (the graphics card's pass) or "stage 1" (SDL's renderer only). */
++const char *rrCrtBackend(void);
++
++/* The resources of the looks, before the renderer goes. */
++void rrCrtRelease(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/backends/graphics/surfacesdl/surfacesdl-graphics.cpp b/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
+index a727113..a52f857 100644
+--- a/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
++++ b/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
+@@ -38,6 +38,7 @@
+ #include "graphics/font.h"
+ #include "graphics/fontman.h"
+ #include "backends/fs/packed/packed-fs.h"
++#include "backends/graphics/surfacesdl/rr-crt/rr-crt.h"
+ #include "graphics/scaler.h"
+ #include "graphics/scaler/aspect.h"
+ #include "graphics/surface.h"
+@@ -168,7 +169,7 @@ SurfaceSdlGraphicsManager::SurfaceSdlGraphicsManager(SdlEventSource *sdlEventSou
+ 	_osdIconSurface(nullptr),
+ #endif
+ #if SDL_VERSION_ATLEAST(2, 0, 0)
+-	_renderer(nullptr), _screenTexture(nullptr),
++	_renderer(nullptr), _screenTexture(nullptr), _rrLookTexture(nullptr), _rrLookWidth(0), _rrLookHeight(0),
+ #endif
+ #if defined(WIN32) && !SDL_VERSION_ATLEAST(2, 0, 0)
+ 	_originalBitsPerPixel(0),
+@@ -1209,6 +1210,9 @@ void SurfaceSdlGraphicsManager::internUpdateScreen() {
+ 	int height, width;
+ 	int scale1;
+ 
++	if (packedCrtChanged() || packedRenderShotWanted())      // Retro-Recomp: a look was chosen or changed (or a readback is wanted): drawn again
++		_forceRedraw = true;
++
+ 	// If there's an active debugger, update it
+ 	GUI::Debugger *debugger = g_engine ? g_engine->getDebugger() : nullptr;
+ 	if (debugger)
+@@ -1591,6 +1595,10 @@ void SurfaceSdlGraphicsManager::internUpdateScreen() {
+ #endif
+ 
+ 	if (doPresent) {
++#if !SDL_VERSION_ATLEAST(3, 0, 0)
++		if (packedTakeRenderShot())      // Retro-Recomp: the authored checks read the renderer's frame back (the looks live there)
++			rrSaveRenderShot();
++#endif
+ 		SDL_RenderPresent(_renderer);
+ 	}
+ #else
+@@ -3023,6 +3031,13 @@ void SurfaceSdlGraphicsManager::deinitializeRenderer() {
+ 	destroyImGui();
+ #endif
+ 
++	// Retro-Recomp: the looks' textures and the graphics card's pass belong to the renderer that goes now.
++	rrCrtRelease();
++	if (_rrLookTexture)
++		SDL_DestroyTexture(_rrLookTexture);
++	_rrLookTexture = nullptr;
++	_rrLookWidth = _rrLookHeight = 0;
++
+ 	if (_screenTexture)
+ 		SDL_DestroyTexture(_screenTexture);
+ 	_screenTexture = nullptr;
+@@ -3096,6 +3111,12 @@ SDL_Surface *SurfaceSdlGraphicsManager::SDL_SetVideoMode(int width, int height,
+ 	if (_videoMode.vsync) {
+ 		rendererFlags |= SDL_RENDERER_PRESENTVSYNC;
+ 	}
++#ifdef WIN32
++	// Retro-Recomp: Direct3D 11, as the other Retro-Recomp executables use it, is what the CRT looks' graphics card pass draws on
++	// (a SDL_RENDER_DRIVER set by the player wins; SDL goes on to the others if Direct3D 11 cannot be made).
++	if (packedModeActive())
++		SDL_SetHint(SDL_HINT_RENDER_DRIVER, "direct3d11");
++#endif
+ 	_renderer = SDL_CreateRenderer(_window->getSDLWindow(), -1, rendererFlags);
+ #endif
+ 	if (!_renderer) {
+@@ -3161,38 +3182,65 @@ SDL_Surface *SurfaceSdlGraphicsManager::SDL_SetVideoMode(int width, int height,
+ }
+ 
+ #if !SDL_VERSION_ATLEAST(3, 0, 0)
+-// Retro-Recomp's scanlines (the host kit's presentation mask, native/scanlines.h): a darkened band in the last third of every
+-// source row, drawn over the scaled picture, never into it; nothing below twice the rows (the gaps could not be resolved).
+-static uint64 rrScanlineCoverage(uint64 position, uint64 height) {
+-	uint64 remainder = position % (3 * height);
+-	return position / (3 * height) * height + (remainder > 2 * height ? remainder - 2 * height : 0);
+-}
+-
+-static uint8 rrScanlineAlpha(int y, int height, int sourceRows) {
+-	if (sourceRows <= 0 || height <= 0 || y < 0 || y >= height || (uint64)height < 2 * (uint64)sourceRows)
+-		return 0;
+-	const uint64 step = 3 * (uint64)sourceRows;
+-	const uint64 begin = rrScanlineCoverage((uint64)y * step, (uint64)height);
+-	const uint64 end = rrScanlineCoverage((uint64)(y + 1) * step, (uint64)height);
+-	return (uint8)((85 * (end - begin) + step / 2) / step);
+-}
+-
+-static void rrDrawScanlines(SDL_Renderer *renderer, const SDL_Rect &view, int sourceRows) {
+-	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+-	int runStart = 0;
+-	uint8 runAlpha = rrScanlineAlpha(0, view.h, sourceRows);
+-	for (int y = 1; y <= view.h; y++) {
+-		const uint8 alpha = y < view.h ? rrScanlineAlpha(y, view.h, sourceRows) : 255;
+-		if (alpha == runAlpha)
+-			continue;
+-		if (runAlpha) {
+-			SDL_Rect band = {view.x, view.y + runStart, view.w, y - runStart};
+-			SDL_SetRenderDrawColor(renderer, 0, 0, 0, runAlpha);
+-			SDL_RenderFillRect(renderer, &band);
++// Retro-Recomp: the frame as the renderer drew it (RR_TEST_SCRIPT "rshot"), a BMP in the folder of the screenshots, never in a game.
++void SurfaceSdlGraphicsManager::rrSaveRenderShot() {
++	int width = 0, height = 0;
++	SDL_GetRendererOutputSize(_renderer, &width, &height);
++	SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888);
++	if (!shot)
++		return;
++	if (SDL_RenderReadPixels(_renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0) {
++		static int number = 0;
++		Common::Path folder = ConfMan.getPath("screenshotpath");
++		Common::String name = Common::String::format("render-%03d.bmp", number++);
++		if (!folder.empty())
++			name = folder.join(name).toString(Common::Path::kNativeSeparator);
++		SDL_SaveBMP(shot, name.c_str());
++	}
++	SDL_FreeSurface(shot);
++}
++
++// Retro-Recomp's CRT looks (the host kit's, backends/graphics/surfacesdl/rr-crt): drawn from the game's own rows into the game's
++// rectangle. The hardware surface holds the picture as ScummVM scaled it (the normal scaler while a look is on) and, with the
++// aspect ratio correction, stretched from 200 rows to 240 by the CPU: the rows the game drew are taken back from it, so that the
++// beams are the game's real lines and the 4:3 shape comes from the rectangle alone.
++bool SurfaceSdlGraphicsManager::rrDrawCrt(SDL_Surface *screen, const SDL_Rect &viewport) {
++	const int look = packedCrtKind();
++	if (!look || !screen || !_renderer || !screen->format || screen->format->format != SDL_PIXELFORMAT_RGB565)
++		return false;
++	const int width = _videoMode.screenWidth * _videoMode.scaleFactor;
++	const int rows = _videoMode.screenHeight * _videoMode.scaleFactor;
++	if (screen->w < width || screen->h < rows || width <= 0 || rows <= 0)
++		return false;
++
++	SDL_Texture *texture = _screenTexture;
++	const byte *pixels = (const byte *)screen->pixels;
++	int pitch = screen->pitch;
++	if (_videoMode.aspectRatioCorrection && screen->h > rows) {
++		if (!_rrLookTexture || _rrLookWidth != width || _rrLookHeight != rows) {
++			if (_rrLookTexture)
++				SDL_DestroyTexture(_rrLookTexture);
++			_rrLookTexture = SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, width, rows);
++			_rrLookWidth = _rrLookTexture ? width : 0;
++			_rrLookHeight = _rrLookTexture ? rows : 0;
++			if (_rrLookTexture)
++				SDL_SetTextureScaleMode(_rrLookTexture, SDL_ScaleModeNearest);
+ 		}
+-		runStart = y;
+-		runAlpha = alpha;
++		if (!_rrLookTexture)
++			return false;
++		const int rowBytes = width * 2;
++		_rrLookRows.resize((uint)rowBytes * (uint)rows);
++		for (int y = 0; y < rows; y++) {
++			const int from = MIN(real2Aspect(y), screen->h - 1);
++			memcpy(&_rrLookRows[(uint)y * (uint)rowBytes], pixels + (size_t)from * (size_t)screen->pitch, rowBytes);
++		}
++		SDL_UpdateTexture(_rrLookTexture, nullptr, &_rrLookRows[0], rowBytes);
++		texture = _rrLookTexture;
++		pixels = &_rrLookRows[0];
++		pitch = rowBytes;
+ 	}
++	return rrCrtDraw(_renderer, texture, pixels, pitch, width, rows, &viewport, _videoMode.screenHeight, look == 2 ? RRCRT_CURVED : RRCRT_FLAT,
++	                 packedCrtStyle()) != 0;
+ }
+ #endif
+ 
+@@ -3235,9 +3283,12 @@ void SurfaceSdlGraphicsManager::SDL_UpdateRects(SDL_Surface *screen, int numrect
+ 		SDL_RectToFRect(&viewport, &fViewport);
+ 		SDL_RenderTexture(_renderer, _screenTexture, nullptr, &fViewport);
+ #else
+-		SDL_RenderCopy(_renderer, _screenTexture, nullptr, &viewport);
+-		if (packedScanlinesOn() && !_overlayVisible)
+-			rrDrawScanlines(_renderer, viewport, _videoMode.screenHeight);
++		// Retro-Recomp: a CRT look draws the game (never the menus); when it cannot, the picture is drawn plain below.
++		if (_overlayVisible || !rrDrawCrt(screen, viewport)) {
++			SDL_RenderCopy(_renderer, _screenTexture, nullptr, &viewport);
++			if (packedScanlinesOn() && !_overlayVisible)
++				rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight);
++		}
+ #endif
+ 	}
+ }
+diff --git a/backends/graphics/surfacesdl/surfacesdl-graphics.h b/backends/graphics/surfacesdl/surfacesdl-graphics.h
+index c1f66d1..48a8c99 100644
+--- a/backends/graphics/surfacesdl/surfacesdl-graphics.h
++++ b/backends/graphics/surfacesdl/surfacesdl-graphics.h
+@@ -28,6 +28,7 @@
+ #include "graphics/scaler.h"
+ #include "graphics/scalerplugin.h"
+ #include "common/events.h"
++#include "common/array.h"
+ #include "common/mutex.h"
+ 
+ #include "backends/events/sdl/sdl-events.h"
+@@ -197,6 +198,13 @@ protected:
+ 	 * around this API to keep the code paths as close as possible. */
+ 	SDL_Renderer *_renderer;
+ 	SDL_Texture *_screenTexture;
++	// Retro-Recomp: the CRT looks draw the game's own rows (the 200 of a 320x200 game, not the 240 aspect correction stretches
++	// them to) from this texture and buffer; the menus never go through it.
++	SDL_Texture *_rrLookTexture;
++	int _rrLookWidth, _rrLookHeight;
++	Common::Array<byte> _rrLookRows;
++	bool rrDrawCrt(SDL_Surface *screen, const SDL_Rect &viewport);
++	void rrSaveRenderShot();
+ 	void deinitializeRenderer();
+ 	void recreateScreenTexture();
+ 
+diff --git a/backends/mixer/sdl/sdl-mixer.cpp b/backends/mixer/sdl/sdl-mixer.cpp
+index 3107e1b..23a7b11 100644
+--- a/backends/mixer/sdl/sdl-mixer.cpp
++++ b/backends/mixer/sdl/sdl-mixer.cpp
+@@ -19,6 +19,9 @@
+  *
+  */
+ 
++// Retro-Recomp: the authored audio checks (RR_TEST_AUDIO_DUMP) write what the mixer produced to a file.
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++
+ #include "common/scummsys.h"
+ 
+ #if defined(SDL_BACKEND)
+@@ -233,9 +236,26 @@ void SdlMixerManager::startAudio() {
+ #endif
+ }
+ 
++// RR_TEST_AUDIO_DUMP=<file>: every buffer the mixer produced, raw (16-bit stereo at the mixer's rate, said once in the log). With
++// SDL_AUDIODRIVER=dummy nothing is heard: a run can be judged by what it played (docs/SCUMMVM.md, the audio decoders).
++static FILE *g_rrAudioDump = nullptr;
++static bool g_rrAudioDumpTried = false;
++
+ void SdlMixerManager::callbackHandler(byte *samples, int len) {
+ 	assert(_mixer);
+ 	_mixer->mixCallback(samples, len);
++	if (!g_rrAudioDumpTried) {
++		g_rrAudioDumpTried = true;
++		if (const char *path = getenv("RR_TEST_AUDIO_DUMP")) {
++			g_rrAudioDump = fopen(path, "wb");
++			if (g_rrAudioDump && g_system)
++				g_system->logMessage(LogMessageType::kInfo, Common::String::format("RRTEST audio dump rate=%u\n", _mixer->getOutputRate()).c_str());
++		}
++	}
++	if (g_rrAudioDump) {
++		fwrite(samples, 1, len, g_rrAudioDump);
++		fflush(g_rrAudioDump);
++	}
+ }
+ 
+ #if SDL_VERSION_ATLEAST(3, 0, 0)
+diff --git a/backends/module.mk b/backends/module.mk
+index 2edd831..fbd03f6 100644
+--- a/backends/module.mk
++++ b/backends/module.mk
+@@ -215,6 +215,7 @@ MODULE_OBJS += \
+ 	events/sdl/sdl-common-events.o \
+ 	graphics/sdl/sdl-graphics.o \
+ 	graphics/surfacesdl/surfacesdl-graphics.o \
++	graphics/surfacesdl/rr-crt/rr-crt.o \
+ 	mixer/sdl/sdl-mixer.o \
+ 	mixer/null/null-mixer.o \
+ 	mutex/sdl/sdl-mutex.o \
+diff --git a/backends/platform/sdl/sdl-window.cpp b/backends/platform/sdl/sdl-window.cpp
+index 931fa86..d969300 100644
+--- a/backends/platform/sdl/sdl-window.cpp
++++ b/backends/platform/sdl/sdl-window.cpp
+@@ -510,6 +510,9 @@ bool SdlWindow::createOrUpdateWindow(int width, int height, uint32 flags) {
+ 		_window = SDL_CreateWindowWithProperties(props);
+ 		SDL_DestroyProperties(props);
+ #else
++		// Retro-Recomp: the authored checks of the graphics (RR_TEST_HIDDEN_WINDOW) never show a window: it is created hidden.
++		if (getenv("RR_TEST_HIDDEN_WINDOW"))
++			flags |= SDL_WINDOW_HIDDEN;
+ 		_window = SDL_CreateWindow(_windowCaption.c_str(), _lastX,
+ 								   _lastY, width, height, flags);
+ #endif

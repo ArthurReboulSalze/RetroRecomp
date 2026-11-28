@@ -317,6 +317,25 @@ FREETYPE = Upstream(
     'FreeType', 'freetype/freetype', 'master', 'font renderer of the ScummVM runtime (its GUI themes need it)',
     'FreeType License (FTL)', 'the library, static, without zlib, png, bzip2, HarfBuzz or Brotli, linked into the ScummVM runtime',
     _py('retrorecomp/scummvm_build.py', 'FREETYPE_REV'), checkout='freetype')
+LIBOGG = Upstream(
+    'libogg', 'xiph/ogg', 'master', 'Ogg container library under the Ogg Vorbis decoder of the ScummVM runtime', 'BSD-3-Clause',
+    'the library, static, built by scummvm_build into the decoders\' prefix and linked into the runtime (licenses/audio-decoders.md)',
+    _py('retrorecomp/scummvm_build.py', 'OGG_REV'), checkout='ogg')
+LIBVORBIS = Upstream(
+    'libvorbis', 'xiph/vorbis', 'master', 'Ogg Vorbis decoder of the ScummVM runtime (CD tracks ripped to files, compressed speech)',
+    'BSD-3-Clause', 'libvorbis and libvorbisfile, static, linked into the runtime (licenses/audio-decoders.md)',
+    _py('retrorecomp/scummvm_build.py', 'VORBIS_REV'), checkout='vorbis')
+LIBFLAC = Upstream(
+    'flac', 'xiph/flac', 'master', 'FLAC decoder of the ScummVM runtime', 'BSD-3-Clause (the library; the flac programs are not built)',
+    'libFLAC only, static: no programs, no C++ library, no Ogg container (licenses/audio-decoders.md)',
+    _py('retrorecomp/scummvm_build.py', 'FLAC_REV'), checkout='flac')
+LIBMAD = Upstream(
+    'libmad', 'mad/libmad', 'master', 'MP3 decoder of the ScummVM runtime (SourceForge project; no git repository)',
+    'GPL-2.0-or-later (fine in the GPL-3.0-or-later runtime; never linked into MIT code)',
+    'the release tarball libmad-0.15.1b.tar.gz (502,379 bytes), checked by size and SHA-256, compiled by scummvm_build with its own '
+    'configuration (autotools are not run), static, linked into the runtime (licenses/audio-decoders.md)',
+    _py('retrorecomp/scummvm_build.py', 'LIBMAD_VERSION'), tag='{}',
+    home='https://sourceforge.net/projects/mad/')
 
 COMMON: tuple[Upstream, ...] = (SDL, LLVM_MINGW, CMAKE, NINJA, UPX, SST_Z80, SST_SM83, SST_HUC6280, SST_M68000, SST_65816, SST_SPC700)
 
@@ -347,7 +366,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
     # The Nintendo 64 runs on Mupen64Plus-Next; its native blocks call the core's own instruction functions.
     'n64': (MUPEN64PLUS_NEXT,),
-    'scummvm': (SCUMMVM, FREETYPE),
+    'scummvm': (SCUMMVM, FREETYPE, LIBOGG, LIBVORBIS, LIBFLAC, LIBMAD),
     'psx': (BEETLE_PSX, VULKAN_HEADERS),
     # The MSX runs on the banked Z80 chain of the Master System (smsggrecomp's generator on the MSX's own region map) and boots C-BIOS.
     'msx': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS),

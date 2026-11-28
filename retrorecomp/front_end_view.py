@@ -1205,7 +1205,8 @@ class FrontEndView(tk.Frame):
     def actions(self):
         """The actions of the chosen game, in the order of the menu: (key, action, enabled)."""
         game = self.focused()
-        idle = not (self.owner.busy or self.owner.updating)
+        # Reconvert: idle, or joining a conversion that runs (the converter's line, live_queue.py).
+        idle = self.owner.can_reconvert()
         order = ORDERS[(ORDERS.index(self.memory.order) + 1) % len(ORDERS)]
         games = self.chosen()
         # The shelf's games still without a cover once their saved image was looked for: searched online on demand,
@@ -1237,9 +1238,33 @@ class FrontEndView(tk.Frame):
                  ('front_end_fewer_covers', lambda: self.change_columns(-1), True),
                  ('front_end_tv_leave' if self.owner.front_end_fullscreen else 'front_end_tv', self.toggle_tv, True),
                  ('open_folder', lambda: self.open_folder(game), True),
-                 ('reconvert', lambda: self.owner.reconvert_games([game]), idle),
-                 ('front_end_leave', self.confirm_leave, True)]
+                 # Custom settings (game_profiles.py, D36): a tick; greyed, with a note, for an export that predates profiles.
+                 ('custom_settings', lambda: self.owner.toggle_custom_settings(game),
+                  self.owner.custom_settings_hint(game) is None)]
+        if self.owner.custom_settings_profile(game):
+            items.append(('custom_settings_reset', lambda: self.confirm_reset(game), True))
+        items += [('reconvert', lambda: self.owner.reconvert_games([game]), idle),
+                  ('front_end_leave', self.confirm_leave, True)]
         return items
+
+    def confirm_reset(self, game):
+        """« Reset custom settings »: the question in the menu's overlay, No chosen first (it replaces the profile). Not while
+        the converter's own start of the game runs: the owner says so."""
+        if self.owner.game_running(game):
+            self.owner.reset_custom_settings(game)
+            return
+        self.close_menu(draw=False)
+        self.menu_heading = self.tr('custom_settings_reset_question')
+        self.menu_items = [('front_end_yes', lambda: self.owner.reset_custom_settings(game), True),
+                           ('front_end_no', lambda: None, True)]
+        self.menu_index = 1
+        self.draw_wall()
+
+    def menu_note(self, key):
+        """The short note under the menu while `key` is chosen: the fixed ones, and why Custom settings is greyed."""
+        if key == 'custom_settings' and self.games:
+            return self.owner.custom_settings_hint(self.focused())
+        return MENU_NOTES.get(key)
 
     def open_folder(self, game):
         """« Open folder »: the file manager would open behind a full-screen wall, so the window is restored first."""
@@ -1271,7 +1296,7 @@ class FrontEndView(tk.Frame):
         width = max(max(self.font_tab.measure(label) for label in labels), self.font_focus.measure(heading),
                     self.px(160)) + self.px(56)
         height = line * len(labels) + self.px(56)
-        notes = [MENU_NOTES[key] for key, _, _ in self.menu_items if key in MENU_NOTES]
+        notes = [note for note in (self.menu_note(key) for key, _, _ in self.menu_items) if note]
         if notes:
             # The room of the longest note, wrapped to the menu's width, kept still while the choice moves.
             lines = max(len(clamp_lines(self.font_title, self.tr(note), width - self.px(40), 3)) for note in notes)
@@ -1285,6 +1310,8 @@ class FrontEndView(tk.Frame):
             return self.tr(key, count=len(self.selected))
         if key == 'front_end_find_missing':
             return self.tr(key, count=sum(game_key(g) in self.no_cover for g in self.games))
+        if key == 'custom_settings':
+            return ('[x] ' if self.owner.custom_settings_on(self.focused()) else '[ ] ') + self.tr(key)
         if key == 'front_end_next_order':
             following = ORDERS[(ORDERS.index(self.memory.order) + 1) % len(ORDERS)]
             return self.tr(key, order=self.tr('front_end_order_' + following))
@@ -1311,7 +1338,7 @@ class FrontEndView(tk.Frame):
                                fill=(COLORS['gold_hover'] if index == self.menu_index else COLORS['text'])
                                if enabled else COLORS['disabled'], tags='tile')
             y += line
-        note = MENU_NOTES.get(self.menu_items[self.menu_index][0])
+        note = self.menu_note(self.menu_items[self.menu_index][0])
         if note:
             canvas.create_text(left + self.px(20), y + self.px(8), anchor='nw', font=self.font_title,
                                text='\n'.join(clamp_lines(self.font_title, self.tr(note), width - self.px(40), 3)),
@@ -1355,6 +1382,7 @@ class FrontEndView(tk.Frame):
         if self.searching:
             self.search_queue.append((identity, list(games)))
             self.draw_details()
+            self.owner.update_queue_pill()      # the converter's counter shows the box art still to search
             return
         self.start_search(identity, list(games))
 
@@ -1376,6 +1404,7 @@ class FrontEndView(tk.Frame):
                 events.put(('found', (done, len(games), found), game_key(game), payload, None))
         threading.Thread(target=worker, daemon=True).start()
         self.draw_details()
+        self.owner.update_queue_pill()
 
     def next_search(self):
         """The running search ended: the next one waiting starts."""
@@ -1538,6 +1567,7 @@ class FrontEndView(tk.Frame):
                     if done >= total:
                         self.next_search()
                     self.draw_details()
+                    self.owner.update_queue_pill()
                     continue
                 if key in self.refreshing:
                     self.refreshing.discard(key)

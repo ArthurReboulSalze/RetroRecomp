@@ -438,8 +438,8 @@ void rrhk_poll_events(RrhkRun *run) {
         else if (key == SDL_SCANCODE_F7) {
             rrhk.language = rr_language_next(rrhk.language); rr_language_set(rrhk.language);
             rrhk_notice(rr_language_name(rrhk.language), 2200);
-            if (rrhk_write_ready())
-                rr_ini_set(L"Interface", L"language", rr_language_wide(rrhk.language), rrhk.ini_file);
+            if (rrhk_base_write_ready())      /* base-only (D36): the converter keeps every console folder's language */
+                rr_ini_set(L"Interface", L"language", rr_language_wide(rrhk.language), rrhk_base_file());
         } else if (key == SDL_SCANCODE_F8 || key == SDL_SCANCODE_F9) {
             run->pending_state = key == SDL_SCANCODE_F9 ? 2 : 1;
         } else if ((key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE) && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) {

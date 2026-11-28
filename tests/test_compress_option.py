@@ -220,6 +220,9 @@ class WindowOptionTests(unittest.TestCase):
                     patch('retrorecomp.gui_conversion.threading.Thread'), \
                     patch('retrorecomp.gui_conversion.messagebox'):
                 from retrorecomp.gui_conversion import ConversionMixin
+                # The options are read and checked by batch_settings (shared with games joining a running line).
+                window.batch_settings = lambda rows: ConversionMixin.batch_settings(window, rows)
+                window.check_firmware = lambda rows, options: None
                 ConversionMixin.start(window)
             self.assertEqual(packing.compression_enabled(), enabled)
 

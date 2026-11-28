@@ -781,6 +781,60 @@ X68000 too, without asking again**.
       `rrhk_present_picture`, into SDL's back buffer or the kit's own targets, before the frame's single
       `SDL_RenderPresent`; none presents, swaps or flushes the GPU. Frame cost only; physical latency is not measured.
 
+* <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
+  A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base
+  file**, shared by every game of the console folder). Only Retro-Recomp applies one; the shell resolves it
+  (`rrhk_settings_path`, `native/hostkit/shell/rrhk_input.c`), the one resolver of the kit; `game_options.h` takes both paths
+  from it (`rr_options_init_in`).
+  * **The variable**: `RETRO_RECOMP_SETTINGS=<file name>` in the environment of the game's process, set by the converter at
+    launch (the front-end and the games list's Play). The value is a **bare file name** looked up in
+    `<exe folder>/datas/profiles/`: no `/`, `\`, `:` (drive or stream), `* ? " < > |` or control character, not `.` or
+    `..`, no trailing dot or space, no Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`9`, `LPT1`-`9`, `CONIN$`,
+    `CONOUT$`, with or without an extension), at most 200 characters (`rrhk_profile_name_ok`). On Windows it is read from the
+    wide environment (`_wgetenv`: a name in any script), elsewhere as UTF-8. No variable, or an empty one: today's behaviour,
+    byte for byte, so a game started by double-click or by its Linux launcher is unchanged.
+  * **With a profile** every setting is read from it and written to it: bindings, F2 and F-key choices, video (filter,
+    display mode, CRT and LCD styles, sync, graphics page, widescreen), pointer, autofire, rumble, dead zones, start help, turn
+    badge, the options of `game_options.h` (sound filter, volume, mute, the Quit, Restart, quick-state, speed and Options
+    combinations, the computers' F keys) and the machine rows of the adapters (CPS DIPs, NES sprites, Neo Geo enhanced, Game
+    Boy palette, sprite option, computers' autofire). A machine's former file (`legacy_ini`, the former Game Boy file) is
+    never read for a profile game.
+  * **Base-only keys**, never read from nor written to a profile (a stray copy in a profile is ignored and kept):
+    `[Interface] language` (the converter keeps every console folder's language), `[<Console>.Gamepad.PlayerN] device` and
+    `name` (which pad is which player, written by the Gamepad row and by a pin that unpins another player; hot-plug writes
+    nothing), `[<Console>.Options] audio_device` (this PC's output), `[NeoGeo.Runtime] aes` (`neogeo_main.c` reads it before
+    the kit starts) and `[FallbackRecording]` (F12, `runtime_feedback.c`). They are read through `rrhk_base_read_file` (the
+    base file, or the machine's former file while there is no base file) and written to `rrhk_base_file` after
+    `rrhk_base_write_ready`. Only these keys: `[Interface] start_help` and `turn_badge` follow the profile. The base file's
+    bytes never move in a profile session except for these keys.
+  * **Failures**: a named profile that does not exist, or a name that is refused: the base file, a notice « Custom settings
+    not found: default settings » at start and a `[host]` line on stderr; that run's writes then go to the base file, as a
+    stand-alone start. A profile that cannot be written (read-only, full disk): « Config unavailable », never a write to the
+    base file instead. A profile deleted while the game runs is not created again: every write site asks `rrhk_write_ready`
+    first, which with a profile requires the file to exist (Windows' `WritePrivateProfileString` would otherwise recreate it
+    with one key, every other setting at its default). A valid profile says « Custom settings » for three seconds at start.
+    Reading creates nothing; `datas/profiles/` is created by the converter, never by the game.
+  * **Multiplayer**: the shell ignores the variable when the session variable (`RETRORECOMP_NETPLAY_PIPE`) is set, whoever
+    started the game, and says so on stderr: every seat keeps the machine's settings (DIPs and enhanced mode would desync).
+  * **Per-game files are not settings of the profile**: what a machine already keeps per game in
+    `datas/games/<machine>-<identity>/` (the computers' `player.cfg` with the window size and the keyboard's owner, the CPC's
+    `sound.cfg`, the Amiga's `port1.cfg` and `cpu.cfg`, the X68000's `media-session.bin`, quick states, disk copies, saves)
+    stays there whether a profile is used or not, and « Reset custom settings » leaves it alone: it is this game's already,
+    and the reset brings back the console's settings, which have no such keys.
+  * **Migration**: an older profile follows section 4's rules: a key it lacks takes the kit's default (not the base file's
+    value), an old key is read when the new one is missing, an unknown key is kept, a write touches only its own key.
+  * **Converter side** (not in the kit): the profile file is the converter's copy of the base file without the base-only
+    keys; its header `[Retro-Recomp.Profile]` (schema, enabled, system, identity, created_with) is ignored by the game. An
+    export whose host predates this decision ignores the variable: the converter greys the menu for it.
+    The converter's half is `retrorecomp/game_profiles.py` (the name test, the copy, the launch variable, the greying) with the
+    menus of `front_end_view.py` and `compiled_games_view.py`; the tick is kept per executable in `compiled-games.json`
+    (UPGRADES.md, « Every machine on the host kit »). `tests/test_game_profiles.py` runs the vectors of
+    `tools/hostkit_profiles/checks.c` through the converter's copy of the name test.
+  * ROM-free checks: `tools/hostkit_profiles_selftest.py` (the kit started on a fake machine: no variable, a profile,
+    base-only changes, missing, unwritable, deleted during play, refused names, a session), `tools/game_options_selftest.py`
+    (the options in a profile, the output device in the base file), `tests/test_hostkit_profiles.py` (every write site asks
+    the write-ready step; the base-only sites). Start-up only: no hot path, physical latency not affected and not measured.
+
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
 documented before the phase that moves the family), and they are tracked in

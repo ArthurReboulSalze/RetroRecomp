@@ -45,6 +45,8 @@ import functools
 import threading
 import time
 
+from . import core_budget
+
 DISCOVERY = 'discovery'
 OTHER = 'other'
 TOTAL = 'total'
@@ -144,13 +146,17 @@ class Recorder:
 
 
 def start(clock=None):
-    """A new recorder for the game this thread is about to convert; give the token back to ``stop``."""
+    """A new recorder for the game this thread is about to convert; give the token back to ``stop``. The conversion is
+    counted from here to ``stop`` for the CPU budget (core_budget)."""
     recorder = Recorder(clock)
-    return recorder, _CURRENT.set(recorder)
+    token = _CURRENT.set(recorder)
+    core_budget.enter()
+    return recorder, token
 
 
 def stop(token) -> None:
     _CURRENT.reset(token)
+    core_budget.leave()
 
 
 def current() -> Recorder | None:

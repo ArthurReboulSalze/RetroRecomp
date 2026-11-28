@@ -390,8 +390,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
                                                 'add_roms', primary=True)
         self.add_roms_button.pack(side='left')
         # Pictures only, named by their hints, to leave room for New paths.
-        self.icon_button(self.queue_actions, 'add_folder', 'tip_add_folder', self.choose_directory,
-                         'add_rom_folder').pack(side='left', padx=(8, 0))
+        self.add_folder_button = self.icon_button(self.queue_actions, 'add_folder', 'tip_add_folder',
+                                                  self.choose_directory, 'add_rom_folder')
+        self.add_folder_button.pack(side='left', padx=(8, 0))
         # Removing rows lives in the table's right-click menu and on Delete;
         # only emptying the whole list keeps a toolbar button.
         self.icon_button(self.queue_actions, 'clear', 'tip_clear', self.clear, 'clear').pack(side='left', padx=(6, 0))
@@ -502,7 +503,12 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.memory_button = self.icon_button(selection, 'memory', 'tip_memory', self.show_library, 'memory_chip',
                                               managed=False)
         self.memory_button.pack(side='right')
-        ttk.Label(body, textvariable=self.detail, style='Muted.TLabel', wraplength=850).grid(row=3, column=0, sticky='ew', padx=EDGE, pady=(0, 12))
+        # The detail row: the selected game's line, and on its right the queue's counter (place_queue_pill).
+        self.detail_row = ttk.Frame(body)
+        self.detail_row.grid(row=3, column=0, sticky='ew', padx=EDGE, pady=(0, 12))
+        ttk.Label(self.detail_row, textvariable=self.detail, style='Muted.TLabel', wraplength=850).pack(
+            side='left', fill='x', expand=True)
+        self.queue_pill_create(body)
 
         actions = ttk.Frame(body)
         actions.grid(row=4, column=0, sticky='ew', padx=EDGE, pady=(0, 8))

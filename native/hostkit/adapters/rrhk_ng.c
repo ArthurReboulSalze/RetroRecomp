@@ -106,7 +106,8 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
             rrhk_notice("Arcade Only", 2500);
         } else if (rr_ng_aes_available()) {
             const bool aes = session_system >= 0 ? session_system == 1 : rr_ng_aes() != 0;
-            if (rr_display_save(ui->ini_file, ui->data_dir, L"NeoGeo.Runtime", L"aes", aes ? 0 : 1)) {
+            /* base-only (docs/HOST_KIT.md D36): neogeo_main.c reads it from the base file before the kit starts */
+            if (rrhk_base_write_ready() && rr_display_save(rrhk_base_file(), ui->data_dir, L"NeoGeo.Runtime", L"aes", aes ? 0 : 1)) {
                 /* The host in a match: the session starts the match again in the other machine (a guest never gets here: the
                  * kit refuses the key). Alone: this game restarts itself in it. */
                 if (rrhk_session_active()) session_system = aes ? 0 : 1;
@@ -119,7 +120,7 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
         rr_ng_set_enhanced(!rr_ng_enhanced());
         rrhk_notice(rr_ng_enhanced() ? rrhk_tr("Enhanced Neo Geo: ON", "Neo Geo amelioree : OUI") :
                                        rrhk_tr("Enhanced Neo Geo: OFF", "Neo Geo amelioree : NON"), 1800);
-        if (!rr_display_save(ui->ini_file, ui->data_dir, L"NeoGeo.Runtime", L"enhanced", rr_ng_enhanced() ? 1 : 0))
+        if (!rrhk_write_ready() || !rr_display_save(ui->ini_file, ui->data_dir, L"NeoGeo.Runtime", L"enhanced", rr_ng_enhanced() ? 1 : 0))
             snprintf(ui->status, sizeof(ui->status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
         return true;
     }

@@ -15,7 +15,7 @@ from .paths import ROOT, APP_NAME, games_root, data_directory
 from .i18n import log_text
 from .dropfiles import enable_file_drop
 from .systems import find_profile, get_profile
-from .systems.registry import discover_games
+from .systems.registry import discover_games, folder_profiles
 from .branding import COLORS
 from .platforms import open_local
 from .gui_common import PROFILES
@@ -66,11 +66,18 @@ class QueueMixin:
 
     def queue_drop(self, paths):
         # No Tk calls or ROM reads inside the native window procedure.
-        kind = 'drop_blocked' if self.busy or self.updating else 'drop'
+        kind = 'drop_blocked' if not self.may_add() else 'drop'
         self.messages.put((kind, paths))
 
+    def may_add(self):
+        """ROMs may be added: the window is idle, or a conversion line runs and takes new games (live_queue.py); never
+        during an update, a folder import, or a busy step that is not a conversion line."""
+        if getattr(self, 'updating', False) or getattr(self, 'importing', False):
+            return False
+        return not self.busy or self.joinable()
+
     def drop_paths(self, paths):
-        if self.busy or self.updating or getattr(self, 'importing', False):
+        if not self.may_add():
             self.messages.put(('log', self.tr('drop_blocked')))
             return
         try:
@@ -168,6 +175,7 @@ class QueueMixin:
         outer = not getattr(self, 'adding_depth', 0)
         if outer:
             self.compiled_added = []
+            self.added_rows = []
         self.adding_depth = getattr(self, 'adding_depth', 0) + 1
         try:
             self._add_paths(paths)
@@ -175,10 +183,28 @@ class QueueMixin:
             self.adding_depth -= 1
         if outer:
             self.offer_compiled(self.compiled_added)
+            self.join_added()
 
-    def _expand_paths(self, paths, found=lambda count: None, cancel=None, notice=lambda key: None):
+    def join_added(self):
+        """The rows of the addition that just ended join the running line, if there is one (gui_conversion.join_line)."""
+        rows, self.added_rows = getattr(self, 'added_rows', None) or [], None
+        if rows and getattr(self, 'line', None) is not None:
+            self.join_line([row for row in rows if self.table.exists(row)])
+
+    def already_queued(self, row):
+        """A path given again is never a second row (the queue's rule). While a line runs, its row joins the line
+        unless it is already waiting or converting there: then the log says so with the duplicate rule's wording."""
+        if getattr(self, 'line', None) is None or row not in self.items:
+            return
+        if row in self.line_pending_rows():
+            self.messages.put(('log', f"{self.items[row].title} : {self.tr('duplicate')}"))
+        elif getattr(self, 'added_rows', None) is not None:
+            self.added_rows.append(row)
+
+    def _expand_paths(self, paths, found=lambda count: None, cancel=None, notice=lambda key: None, suspects=None):
         """Files to queue from files, folders and disk sets, without Tk calls.
-        A multi-disk X68000 game is one entry: its disks become one playlist."""
+        A multi-disk X68000 game is one entry: its disks become one playlist. `suspects` (a list) receives, for each folder
+        where a machine that takes folders recognised nothing, (its sentence, its name, the files queued from it)."""
         from .rom_sources import disk_sets
         files, logs = [], []
         unavailable = []
@@ -201,6 +227,16 @@ class QueueMixin:
                         roms, games = discover_games(path, unavailable, notice)
                         if not roms and not games and len(unavailable) == before:
                             logs.append(self.tr('import_folder_empty', folder=path.name or str(path)))
+                        for profile in folder_profiles():
+                            for game in games:
+                                aside = getattr(profile, 'files_set_aside', lambda folder: [])(Path(game))
+                                if aside:
+                                    logs.append(self.tr('adventure_data_kept', folder=Path(game).name,
+                                                        names=', '.join(aside[:4]) + (', ...' if len(aside) > 4 else '')))
+                            if suspects is not None and roms and not games and len(unavailable) == before:
+                                note = getattr(profile, 'unrecognised_note', lambda folder: '')(path)
+                                if note:
+                                    suspects.append((note, path.name or str(path), list(roms)))
                         walk(roms)
                     except OSError:
                         logs.append(self.tr('drop_unreadable'))
@@ -208,6 +244,10 @@ class QueueMixin:
                     files.extend(games)
                     found(len(files))
                     continue
+                if path.suffix.casefold() in ('.7z', '.rar'):
+                    logs.append(self.tr('archive_unopened', name=path.name))
+                for profile in folder_profiles():
+                    getattr(profile, 'look_ahead', lambda path, notice: None)(path, notice)
                 files.append(path)
                 found(len(files))
         walk(list(paths))
@@ -268,6 +308,9 @@ class QueueMixin:
             tags=('error',) if item.error else ('success',) if result else ())
         self.items[row] = item
         self.row_status[row] = status
+        added = getattr(self, 'added_rows', None)
+        if added is not None:
+            added.append(row)       # a running line takes them once the addition is in (join_added)
         if result:
             self.results[row] = result
             self.compiled_added.append(row)
@@ -283,14 +326,14 @@ class QueueMixin:
         files, logs = self._expand_paths(paths)
         for line in logs:
             self.messages.put(('log', line))
-        existing = {item.path for item in self.items.values()}
+        existing = {item.path: row for row, item in self.items.items()}
         output = Path(self.output.get()).expanduser()
         for path in files:
             if path.resolve() in existing:
+                self.already_queued(existing[path.resolve()])
                 continue
             prepared = self._prepare_path(path, self.system_mode, output)
-            self._insert_prepared(prepared)
-            existing.add(prepared['item'].path)
+            existing[prepared['item'].path] = self._insert_prepared(prepared)
         self._finish_adding()
 
     def import_paths(self, paths):
@@ -298,21 +341,27 @@ class QueueMixin:
         read in a worker, with a progress bar, so a slow computer never looks
         frozen. A few plain files are added at once."""
         paths = [Path(path) for path in paths]
-        if not paths:
+        if not paths or not self.may_add():
             return
-        if len(paths) <= 8 and not any(path.is_dir() for path in paths):
+        slow = any(getattr(profile, 'slow_to_identify', lambda path: False)(path)
+                   for profile in folder_profiles() for path in paths[:8])
+        if len(paths) <= 8 and not slow and not any(path.is_dir() for path in paths):
             before = len(self.items)
             self.add_paths(paths)
-            self.set_status('drop_added', count=len(self.items) - before)
+            if getattr(self, 'line', None) is None:      # while a line runs, its status line stays
+                self.set_status('drop_added', count=len(self.items) - before)
             return
         self.importing = True
-        self.cancel.clear()
+        if getattr(self, 'line', None) is None:
+            self.cancel.clear()     # never while a line runs: it would take back a Stop
         self.set_controls(False)
         self.compiled_added = []
+        self.added_rows = []
         before = len(self.items)
         mode, output = self.system_mode, Path(self.output.get()).expanduser()
         existing = {item.path for item in self.items.values()}
-        state = {'found': 0, 'total': 0, 'done': 0, 'ready': [], 'logs': [], 'finished': False, 'notice': None}
+        state = {'found': 0, 'total': 0, 'done': 0, 'ready': [], 'logs': [], 'finished': False, 'notice': None,
+                 'again': []}
         self.progress.configure(mode='indeterminate', value=0)
         self.progress.start(12)
         self.set_status('import_scanning', count=0)
@@ -324,7 +373,9 @@ class QueueMixin:
 
         def worker():
             try:
-                files, logs = self._expand_paths(paths, lambda count: state.update(found=count), self.cancel, notice)
+                suspects, refused = [], set()
+                files, logs = self._expand_paths(paths, lambda count: state.update(found=count), self.cancel, notice,
+                                                 suspects)
                 state['logs'] = logs
                 state['total'] = len(files)
                 for path in files:
@@ -333,11 +384,18 @@ class QueueMixin:
                     try:
                         if path.resolve() not in existing:
                             prepared = self._prepare_path(path, mode, output)
+                            if prepared['status'] in ('unrecognized', 'invalid'):
+                                refused.add(path)
                             existing.add(prepared['item'].path)
                             state['ready'].append(prepared)
+                        else:
+                            state['again'].append(path.resolve())     # already in the queue (already_queued)
                     except OSError:
                         pass
                     state['done'] += 1
+                # A folder where no file was accepted and no game was recognised: the rows alone would name other machines.
+                state['logs'].extend(self.tr(note, folder=name) for note, name, roms in suspects
+                                     if all(Path(rom) in refused for rom in roms))
             except Exception as exc:        # the window says what stopped the scan: the worker never ends in silence
                 state['logs'].append(f'{type(exc).__name__}: {exc}')
             finally:
@@ -367,18 +425,28 @@ class QueueMixin:
             self._finish_adding()
             self.importing = False
             self.set_controls(True)
-            self.set_status('drop_added', count=len(self.items) - before)
+            if getattr(self, 'line', None) is None:
+                self.set_status('drop_added', count=len(self.items) - before)
+            rows = {item.path: row for row, item in self.items.items()}
+            for path in dict.fromkeys(state['again']):
+                if path in rows:
+                    self.already_queued(rows[path])
             self.offer_compiled(self.compiled_added)
+            self.join_added()
 
         threading.Thread(target=worker, daemon=True).start()
         poll()
 
     def choose_roms(self):
+        if not self.may_add():
+            return
         paths = filedialog.askopenfilenames(title=self.tr('pick_roms'), initialdir=ROOT / 'ROMS',
             filetypes=[('ROM files', rom_patterns()), ('All files', '*.*')])
         self.import_paths(paths)
 
     def choose_directory(self):
+        if not self.may_add():
+            return
         path = filedialog.askdirectory(title=self.tr('pick_folder'), initialdir=ROOT / 'ROMS')
         if path:
             self.import_paths([Path(path)])

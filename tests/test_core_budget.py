@@ -1,0 +1,89 @@
+"""The CPU budget of the conversions running now (retrorecomp/core_budget.py)."""
+import os
+import unittest
+from unittest.mock import patch
+
+from retrorecomp import core_budget, timings
+from retrorecomp.platforms import compilation_budget
+
+
+def without_the_variable():
+    environment = {key: value for key, value in os.environ.items() if key != 'RETRO_RECOMP_BUILD_JOBS'}
+    return patch.dict('os.environ', environment, clear=True)
+
+
+def cpus(count):
+    return patch('retrorecomp.platforms.available_cpus', return_value=count)
+
+
+def free(megabytes):
+    return patch('retrorecomp.core_budget.free_memory_mb', return_value=megabytes)
+
+
+class CoreBudgetTests(unittest.TestCase):
+    def conversions(self, count):
+        """`count` conversions counted as the batch counts them, ended when the test ends."""
+        tokens = [timings.start()[1] for _ in range(count)]
+
+        def end():
+            for token in reversed(tokens):
+                timings.stop(token)
+        self.addCleanup(end)
+
+    def test_a_conversion_alone_gets_every_cpu_and_the_share_follows_the_ones_running_now(self):
+        with without_the_variable(), cpus(24), free(None):
+            self.assertEqual((core_budget.running(), core_budget.share()), (1, 24))
+            tokens = []
+            try:
+                for expected in (24, 12, 8, 6):
+                    tokens.append(timings.start()[1])
+                    self.assertEqual((core_budget.running(), core_budget.share()), (len(tokens), expected))
+                with compilation_budget(8):          # a batch's static share no longer bounds a counted conversion
+                    self.assertEqual(core_budget.share(), 6)
+                while len(tokens) > 1:
+                    timings.stop(tokens.pop())
+                self.assertEqual((core_budget.share(), core_budget.workers(40), core_budget.compile_jobs()), (24, 24, 24))
+            finally:
+                while tokens:
+                    timings.stop(tokens.pop())
+            self.assertEqual((core_budget.running(), core_budget.share()), (1, 24))
+
+    def test_outside_a_counted_conversion_the_static_share_of_a_batch_applies(self):
+        with without_the_variable(), cpus(24), free(None), compilation_budget(8):
+            self.assertEqual((core_budget.share(), core_budget.compile_jobs()), (3, 3))
+
+    def test_a_batch_never_asks_for_more_than_the_cpus(self):
+        with without_the_variable(), cpus(24), free(None):
+            self.conversions(8)
+            self.assertEqual(core_budget.share() * core_budget.running(), 24)
+            self.assertEqual((core_budget.workers(2), core_budget.workers(9), core_budget.compile_jobs()), (2, 3, 3))
+
+    def test_more_conversions_than_cpus_get_one_each(self):
+        with cpus(4), free(None):
+            self.conversions(6)
+            self.assertEqual((core_budget.share(), core_budget.workers(3)), (1, 1))
+
+    def test_free_memory_divided_between_the_conversions_bounds_the_processes(self):
+        with without_the_variable(), cpus(24):
+            for megabytes, jobs, probes in ((64000, 24, 2), (4096, 8, 2), (600, 1, 2), (300, 1, 1), (None, 24, 2)):
+                with self.subTest(free=megabytes), free(megabytes):
+                    self.assertEqual((core_budget.compile_jobs(), core_budget.workers(2, per_worker_mb=256)), (jobs, probes))
+            self.conversions(4)
+            with free(8192):                         # 2 GB for each of the four
+                self.assertEqual((core_budget.compile_jobs(), core_budget.workers(9, per_worker_mb=1024)), (4, 2))
+
+    def test_the_variable_wins_within_the_share(self):
+        with cpus(24), free(1):
+            for value, jobs in (('4', 4), ('32', 24), ('0', 1)):
+                with patch.dict('os.environ', {'RETRO_RECOMP_BUILD_JOBS': value}):
+                    self.assertEqual(core_budget.compile_jobs(), jobs)
+
+    def test_the_free_memory_of_this_pc_can_be_read(self):
+        value = core_budget.free_memory_mb()
+        self.assertTrue(value is None or value > 0)
+        if os.name == 'nt':
+            self.assertIsNotNone(value)
+
+
+if __name__ == '__main__':
+    unittest.main()

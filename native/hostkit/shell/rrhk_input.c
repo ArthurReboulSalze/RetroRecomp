@@ -6,6 +6,10 @@
 #include <SDL.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wctype.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include "platform_io.h"
 #include "retro_keyboard.h"
 #include "autofire.h"
@@ -13,6 +17,7 @@
 #include "runtime_i18n.h"
 #include "retro_menu.h"
 #include "hostkit/hostkit_internal.h"
+#include "hostkit/hostkit_session.h"
 
 RrhkUi rrhk;
 static RrAutofire fire_state[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
@@ -133,8 +138,88 @@ void rrhk_bind(const RrhkMachine *machine) {
  * no Retro-Recomp.ini, and copied to it before the first write (the copy-before-first-write rule of the Master System host). */
 static wchar_t legacy_file[32768];
 
+/* ---- Custom settings per game (docs/HOST_KIT.md, decision D36) ----
+ * Only Retro-Recomp applies a profile: it starts the game with RETRO_RECOMP_SETTINGS=<file name>, a bare name looked up in
+ * datas/profiles/ of the game's own folder. Then every setting is read from and written to that file, except the base-only
+ * keys (rrhk_base_file: the interface language, which gamepad is which player, the audio output device; F12 recording and
+ * the Neo Geo AES/MVS key, read by the game's own code, never leave the base file either). Without the variable nothing
+ * changes: the machine's datas/Retro-Recomp.ini, as before. A multiplayer session ignores the variable (every seat keeps the
+ * machine's settings). A named profile that is missing, or a name that is refused, gives the base file and a short notice; a
+ * profile that cannot be written says "Config unavailable" and is never replaced by the base file. */
+static wchar_t base_file[32768], base_read[32768];
+static int profile_state = RRHK_PROFILE_NONE;
+
+/* A bare file name only: no separator, drive or stream colon, no wildcard or control character, not "." or "..", no trailing
+ * dot or space (Windows drops them, so two names would be one file), no Windows device name (CON, NUL, COM1...). */
+bool rrhk_profile_name_ok(const wchar_t *name) {
+    if (!name || !name[0]) return false;
+    const size_t n = wcslen(name);
+    if (n > 200) return false;
+    for (const wchar_t *c = name; *c; ++c)
+        if (*c < 32 || *c == 127 || wcschr(L"/\\:*?\"<>|", *c)) return false;
+    if (!wcscmp(name, L".") || !wcscmp(name, L"..") || name[n - 1] == L'.' || name[n - 1] == L' ') return false;
+    static const wchar_t *const devices[] = {L"CON", L"PRN", L"AUX", L"NUL", L"COM", L"LPT", L"CONIN$", L"CONOUT$"};
+    size_t stem = wcscspn(name, L".");
+    while (stem > 0 && name[stem - 1] == L' ') --stem;
+    for (int d = 0; d < (int)(sizeof devices / sizeof devices[0]); ++d) {
+        const size_t len = wcslen(devices[d]);
+        const bool numbered = d == 4 || d == 5;
+        if (stem != len + (numbered ? 1 : 0)) continue;
+        bool same = true;
+        for (size_t i = 0; i < len && same; ++i) same = towupper(name[i]) == (wint_t)devices[d][i];
+        if (same && (!numbered || (name[len] >= L'0' && name[len] <= L'9'))) return false;
+    }
+    return true;
+}
+
+/* The profile is a regular file: a folder named like it (rr_exists alone accepts one) is no profile, every write to it would
+ * fail. */
+static bool profile_file(const wchar_t *path) {
+#ifdef _WIN32
+    const DWORD a = GetFileAttributesW(path);
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+#else
+    static char utf8[32768];
+    struct stat st;
+    return rr_to_utf8(path, utf8, sizeof utf8) && stat(utf8, &st) == 0 && S_ISREG(st.st_mode);
+#endif
+}
+
+/* Where the variable points: RRHK_PROFILE_ACTIVE with the profile's path in `out`, or why the base file stays. Pure but for
+ * the one look at the profile (profile_file). */
+int rrhk_profile_resolve(const wchar_t *datas, const wchar_t *name, bool session, wchar_t *out, size_t cap) {
+    if (out && cap) out[0] = 0;
+    if (!name || !name[0]) return RRHK_PROFILE_NONE;
+    if (session) return RRHK_PROFILE_SESSION;
+    if (!out || !datas || !datas[0] || !rrhk_profile_name_ok(name)) return RRHK_PROFILE_REFUSED;
+    if (rr_wide_copy(out, cap, datas) || rr_wide_append(out, cap, RR_SLASH_W L"profiles" RR_SLASH_W) || rr_wide_append(out, cap, name)) {
+        out[0] = 0;
+        return RRHK_PROFILE_REFUSED;
+    }
+    if (!profile_file(out)) { out[0] = 0; return RRHK_PROFILE_MISSING; }
+    return RRHK_PROFILE_ACTIVE;
+}
+
+/* The variable as the launcher wrote it: the wide environment on Windows (a name in any script), UTF-8 elsewhere. A value
+ * too long or not text stands as a refused name. */
+static bool profile_variable(wchar_t *out, size_t cap) {
+    out[0] = 0;
+#ifdef _WIN32
+    const wchar_t *value = _wgetenv(RRHK_PROFILE_ENV_W);
+    if (!value || !value[0]) return false;
+    if (rr_wide_copy(out, cap, value)) { out[0] = L'/'; out[1] = 0; }
+#else
+    const char *value = getenv(RRHK_PROFILE_ENV);
+    if (!value || !value[0]) return false;
+    if (strlen(value) >= cap || !rr_from_utf8(value, out, cap)) { out[0] = L'/'; out[1] = 0; }
+#endif
+    return true;
+}
+
 void rrhk_settings_path(void) {
     legacy_file[0] = 0;
+    profile_state = RRHK_PROFILE_NONE;
+    base_file[0] = base_read[0] = 0;
     if (!rr_executable_directory(rrhk.data_dir, 32600)) { rrhk.ini_file[0] = rrhk.read_file[0] = 0; return; }
     rr_wide_copy(rrhk.ini_file, 32768, rrhk.data_dir);
     if (rrhk.machine->legacy_ini) {
@@ -145,14 +230,54 @@ void rrhk_settings_path(void) {
     rr_wide_append(rrhk.data_dir, 32768, RR_SLASH_W L"datas");
     rr_wide_append(rrhk.ini_file, 32768, RR_SLASH_W L"datas" RR_SLASH_W L"Retro-Recomp.ini");
     rr_wide_copy(rrhk.read_file, 32768, legacy_file[0] && !rr_exists(rrhk.ini_file) && rr_exists(legacy_file) ? legacy_file : rrhk.ini_file);
+    rr_wide_copy(base_file, 32768, rrhk.ini_file);
+    rr_wide_copy(base_read, 32768, rrhk.read_file);
+    static wchar_t name[1024], profile[32768];
+    if (!profile_variable(name, 1024)) return;
+    const char *session = getenv(RRHK_SESSION_ENV);
+    profile_state = rrhk_profile_resolve(rrhk.data_dir, name, session && session[0], profile, 32768);
+    char shown[600];
+    if (!rr_to_utf8(name, shown, sizeof shown)) snprintf(shown, sizeof shown, "?");
+    switch (profile_state) {
+    case RRHK_PROFILE_ACTIVE:
+        /* the profile holds everything but the base-only keys; a machine's former file never stands in for it */
+        rr_wide_copy(rrhk.ini_file, 32768, profile);
+        rr_wide_copy(rrhk.read_file, 32768, profile);
+        fprintf(stderr, "[host] custom settings: datas/profiles/%s\n", shown);
+        break;
+    case RRHK_PROFILE_MISSING:
+        fprintf(stderr, "[host] custom settings not found (datas/profiles/%s): default settings\n", shown);
+        break;
+    case RRHK_PROFILE_REFUSED:
+        fprintf(stderr, "[host] custom settings refused (not a bare file name): default settings\n");
+        break;
+    case RRHK_PROFILE_SESSION:
+        fprintf(stderr, "[host] custom settings ignored in a multiplayer session: every seat keeps the machine's settings\n");
+        break;
+    default: break;
+    }
 }
 
-/* Before any write: the folder exists, and a machine's former file becomes the file that is written. false: it cannot be written. */
+int rrhk_settings_profile(void) { return profile_state; }
+const wchar_t *rrhk_base_file(void) { return base_file; }
+const wchar_t *rrhk_base_read_file(void) { return base_read; }
+
+/* Before a write of a base-only key: the folder exists, and a machine's former file becomes the base file. */
+bool rrhk_base_write_ready(void) {
+    if (!base_file[0]) return false;
+    if (!rr_mkdir(rrhk.data_dir) && !rr_exists(rrhk.data_dir)) return false;
+    if (legacy_file[0] && !rr_exists(base_file) && rr_exists(legacy_file) && !rr_copy_new(legacy_file, base_file)) return false;
+    return true;
+}
+
+/* Before any other write, at every write site: the folder exists, and (without a profile) a machine's former file becomes the
+ * file that is written. With a profile: the profile still exists. A profile deleted while the game runs is never created again
+ * (Windows' WritePrivateProfileString would make it a file of one key, every other setting at its default): the write is
+ * refused, "Config unavailable". false: it cannot be written. A profile takes no part in the former file's copy. */
 bool rrhk_write_ready(void) {
     if (!rrhk.ini_file[0]) return false;
-    if (!rr_mkdir(rrhk.data_dir) && !rr_exists(rrhk.data_dir)) return false;
-    if (legacy_file[0] && !rr_exists(rrhk.ini_file) && rr_exists(legacy_file) && !rr_copy_new(legacy_file, rrhk.ini_file)) return false;
-    return true;
+    if (profile_state != RRHK_PROFILE_ACTIVE) return rrhk_base_write_ready();
+    return profile_file(rrhk.ini_file);
 }
 
 static void section(wchar_t *out, int p, bool pad) {
@@ -225,7 +350,7 @@ void rrhk_load_bindings(void) {
     /* A machine that read its former preferences in settings_loaded (Game Boy: its own file) has set the language and the
      * autofire these start from; the kit's keys win when present. */
     wchar_t language[12];
-    rr_ini_get(L"Interface", L"language", rr_language_wide(rrhk.language), language, 12, rrhk.read_file);
+    rr_ini_get(L"Interface", L"language", rr_language_wide(rrhk.language), language, 12, base_read);     /* base-only (D36) */
     rrhk.language = rr_language_from_wide(language); rr_language_set(rrhk.language);
     rrhk.autofire = rr_ini_int(autofire_section(), L"autofire", rrhk.autofire != 0, rrhk.read_file) != 0;
     /* A machine that read its former keys in settings_loaded has set the values these start from; the kit's keys win when present. */
@@ -244,7 +369,7 @@ void rrhk_load_bindings(void) {
     if (rrhk.audio_volume < 0 || rrhk.audio_volume > 200) rrhk.audio_volume = 100;
     rrhk.audio_muted = rr_ini_int(options, L"audio_muted", rrhk.audio_muted, rrhk.read_file) != 0;
     if (!rr_from_utf8(rrhk.audio_device, fallback, 300)) fallback[0] = 0;
-    rr_ini_get(options, L"audio_device", fallback, device, 300, rrhk.read_file);
+    rr_ini_get(options, L"audio_device", fallback, device, 300, base_read);     /* base-only (D36): this PC's output */
     if (rr_to_utf8(device, text, sizeof text)) snprintf(rrhk.audio_device, sizeof rrhk.audio_device, "%s", text);
     load_capabilities();
 }
@@ -462,12 +587,12 @@ void rrhk_close_pads(void) {
 
 /* Only a change made on the Gamepad row is written; the default (automatic) leaves the file as it was. */
 static void store_choice(int p) {
-    if (!rrhk_write_ready()) return;
+    if (!rrhk_base_write_ready()) return;      /* which pad is which player belongs to this PC: base-only (D36) */
     wchar_t sec[64], wide[CHOICE_TEXT];
     section(sec, p, true);
     const char *device = choice[p].mode == PAD_AUTO ? "auto" : choice[p].mode == PAD_NONE ? "none" : choice[p].guid;
-    if (rr_from_utf8(device, wide, CHOICE_TEXT)) rr_ini_set(sec, L"device", wide, rrhk.ini_file);
-    if (rr_from_utf8(choice[p].mode == PAD_PINNED ? choice[p].name : "", wide, CHOICE_TEXT)) rr_ini_set(sec, L"name", wide, rrhk.ini_file);
+    if (rr_from_utf8(device, wide, CHOICE_TEXT)) rr_ini_set(sec, L"device", wide, base_file);
+    if (rr_from_utf8(choice[p].mode == PAD_PINNED ? choice[p].name : "", wide, CHOICE_TEXT)) rr_ini_set(sec, L"name", wide, base_file);
 }
 
 static void load_choice(int p) {
@@ -476,13 +601,13 @@ static void load_choice(int p) {
     PadChoice *c = &choice[p];
     memset(c, 0, sizeof *c);
     section(sec, p, true);
-    rr_ini_get(sec, L"device", L"auto", wide, CHOICE_TEXT, rrhk.read_file);
+    rr_ini_get(sec, L"device", L"auto", wide, CHOICE_TEXT, base_read);
     if (!rr_to_utf8(wide, text, sizeof text)) return;
     if (!strcmp(text, "none")) c->mode = PAD_NONE;
     else if (strlen(text) == 32 && strspn(text, "0123456789abcdefABCDEF") == 32) {
         c->mode = PAD_PINNED;
         for (int i = 0; i < 32; ++i) c->guid[i] = (char)(text[i] >= 'A' && text[i] <= 'F' ? text[i] + 32 : text[i]);
-        rr_ini_get(sec, L"name", L"", wide, CHOICE_TEXT, rrhk.read_file);
+        rr_ini_get(sec, L"name", L"", wide, CHOICE_TEXT, base_read);
         if (!rr_to_utf8(wide, text, sizeof text)) text[0] = 0;
         plain_name(text, c->name, sizeof c->name);
     }
