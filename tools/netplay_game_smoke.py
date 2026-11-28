@@ -89,6 +89,15 @@ def main() -> int:
                         help="the system's own sound output instead of SDL's dummy driver, every seat muted in its game options "
                              "([SECTION.Options] audio_muted=1: nothing is heard, the device still pulls the sound at its own pace), "
                              "so the kit's closing line counts real gaps and trims (missing=, trimmed=)")
+    parser.add_argument('--aim', action='append', default=[], metavar='SEAT:FILE',
+                        help='a light gun (session ABI 10): seat SEAT (1-based) aims along FILE ("frame x y bits" lines, decimal; '
+                             'bits 1 fire, 2 aux, 64 off the picture; # comments), held from each frame')
+    parser.add_argument('--aim-random', action='append', default=[], metavar='SEAT:WxH[:HOLD]',
+                        help='seat SEAT aims at random inside W x H, moving every HOLD frames (default 4), the trigger held '
+                             'one hold in four: the moving gun of the delay against rollback measure')
+    parser.add_argument('--pass-at', action='append', default=[], metavar='FRAME:SEAT',
+                        help='in turns, the host gives the shared controls (and the gun of a one-gun game) to seat SEAT (1-based) in '
+                             'its LOCAL of FRAME, as its F2 Give does')
     parser.add_argument('--seed', type=int, default=1)
     parser.add_argument('--limit', type=float, default=0.0, help='seconds before the games are ended (default: from --frames)')
     parser.add_argument('--output', type=Path, default=ROOT / '.build/netplay-game-smoke')
@@ -99,6 +108,20 @@ def main() -> int:
     if not game.is_file():
         print('no such game:', game)
         return 2
+    aims = {}
+    for item in args.aim:
+        seat_text, path = item.split(':', 1)
+        rows = []
+        for line in Path(path).read_text(encoding='utf-8').splitlines():
+            line = line.split('#', 1)[0].split()
+            if line:
+                rows.append([int(value) for value in line[:4]])
+        aims[int(seat_text) - 1] = {'kind': 'path', 'rows': rows}
+    for item in args.aim_random:
+        parts = item.split(':')
+        width, height = (int(value) for value in parts[1].lower().split('x'))
+        aims[int(parts[0]) - 1] = {'kind': 'random', 'width': width, 'height': height,
+                                   'hold': int(parts[2]) if len(parts) > 2 else 4}
     out = args.output.resolve()
     link = LinkSimulator(args.seats, seed=args.seed, latency_ms=args.latency, jitter_ms=args.jitter, loss=args.loss)
     workers, folders = [], []
@@ -122,8 +145,15 @@ def main() -> int:
         script = {'kind': 'random', 'seat': seat, 'hold': args.hold, 'sticks': args.sticks}
         if args.route:   # every seat plays its column of a recorded route instead of random words
             script = {'kind': 'route', 'seat': seat, 'events': route_events(args.route)}
+        if seat in aims:
+            script['aim'] = aims[seat]
+        if seat == 0 and args.pass_at:
+            script.setdefault('system_at', {})
+            for item in args.pass_at:
+                frame_text, to_text = item.split(':')
+                script['system_at'][frame_text] = seat_map.request(seat_map.SHARED_TURNS, 0, target=int(to_text) - 1)
         if seat == 0 and args.restart_at:
-            script['system_at'] = {str(args.restart_at): seat_map.SYS_RESTART}     # rides its record of F + delay
+            script.setdefault('system_at', {})[str(args.restart_at)] = seat_map.SYS_RESTART     # rides its record of F + delay
         if seat == 0 and (args.save_at or args.load_at):
             script.setdefault('system_at', {})
             if args.save_at:
@@ -193,6 +223,8 @@ def main() -> int:
                 problems.append(f"{label}: match's state {list(worker.states)} against seat 1: {list(first.states)}")
         if worker.history != first.history:
             problems.append(f'{label}: other port words than seat 1')
+        if worker.history_digest != first.history_digest:      # the fold has every frame's pointers too (session ABI 10)
+            problems.append(f'{label}: another fold of what was run than seat 1 (words, sticks, keys or pointers)')
         if worker.digests != first.digests:
             differs = sorted(frame for frame in set(worker.digests) | set(first.digests)
                              if worker.digests.get(frame) != first.digests.get(frame))
