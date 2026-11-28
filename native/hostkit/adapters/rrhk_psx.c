@@ -354,7 +354,13 @@ static int visible_height(void);
 static int raster_height(void);
 static int display_width(void);
 static RrhkPointer pointers[2] = {{.x = -1, .y = -1, .offscreen = true}, {.x = -1, .y = -1, .offscreen = true}};
-static void pointer_input(int player, RrhkPointer in) { if (player == 0 || player == 1) pointers[player] = in; }
+static void pointer_input(int player, RrhkPointer p) {
+    if (player) {                 /* player 2's pointer: the gun of port 2, in a two-gun game only */
+        if (player == 1 && RR_PSX_GUN2) pointers[1] = p;
+        return;
+    }
+    pointers[0] = p;
+}
 
 static void feed_gun(void) {
     const int kinds[2] = {RR_PSX_GUN1, RR_PSX_GUN2};
