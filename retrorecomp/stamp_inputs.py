@@ -1213,6 +1213,7 @@ INPUTS = _resolve({
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
         'retrorecomp.scummvm_build',
+        'retrorecomp.scummvm_disc',
         'retrorecomp.scummvm_export',
     ),
     # The machine of the PC Engine and of the PC Engine CD (docs/PC_ENGINE_CD.md): the bridge to the pinned engine, its snapshot, the
@@ -1252,8 +1253,11 @@ INPUTS = _resolve({
         'retrorecomp.pcecd_disc',
         'retrorecomp.pcecd_routes',
     ),
-    ('psx', 'pcecd'): (
+    # The CUE and ISO reader of the PlayStation, which the PC Engine CD and the CD images of adventure games use too.
+    ('psx', 'pcecd', 'scummvm'): (
         'retrorecomp.psx_disc',
+    ),
+    ('psx', 'pcecd'): (
         # the pure-Python CHD reader and its numbering of sectors (moved from pcecd_chd for the PlayStation's CHD discs)
         'retrorecomp.cd_chd',
     ),

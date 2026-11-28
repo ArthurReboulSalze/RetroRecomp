@@ -1,7 +1,7 @@
 """Adventure (ScummVM): adventure games run in ScummVM, one executable per game (docs/SCUMMVM.md).
 
 A category of its own, emulated and 0 % native by design: nothing is recompiled, and nothing is meant to be. The input is a
-game folder; ScummVM's own detection names the game; the runtime is the build family of the detected engine
+game folder (or its ZIP, or its CD image); ScummVM's own detection names the game; the runtime is the build family of the detected engine
 (scummvm_build); the game's files are packed, unchanged, into the executable (scummvm_export). No game is named here.
 """
 from __future__ import annotations
@@ -64,7 +64,61 @@ class ScummvmProfile(SystemProfile):
             return self if self.claims_folder(path) else None
         if suffix == '.zip' and self.claims_archive(Path(path)):
             return self
+        if suffix in ('.iso', '.cue'):
+            return self.identify_image(Path(path), selected_system)
+        if suffix in ('.bin', '.img'):
+            self.refuse_image_file(Path(path))
         return None
+
+    def identify_image(self, path: Path, selected_system: str | None):
+        """A PC CD image. The machines that have discs are asked first (claims_image); a disc that is nobody's is refused here,
+        with the reason, since this machine was the last one able to read it."""
+        from ..scummvm_export import disc_refusal
+        from . import ConsoleMismatchError, UnsupportedConsoleError
+        if not path.is_file():
+            return None
+        verdict = self.claims_image(path)
+        if verdict is None:
+            return None
+        if not verdict:
+            raise UnsupportedConsoleError(disc_refusal(path))
+        if selected_system and selected_system != self.id:
+            raise ConsoleMismatchError('Detected Adventure (ScummVM); choose Automatic or Adventure (ScummVM).', self.id)
+        return self
+
+    def claims_image(self, path: Path, started=None, notice=None):
+        """True: an adventure's CD. False: looked into, no adventure. None: another machine's disc (or one it has something to
+        say about), or no detection to look with; the others answer."""
+        from ..core import ConversionError
+        from ..scummvm_build import ScummvmBuildError
+        from ..scummvm_export import ScummvmExportError, archive_games, archive_members
+        from .registry import path_stage
+        for other in path_stage():
+            if other is self:
+                continue
+            try:
+                if other.identify_path(path, path.suffix.casefold(), None) is not None:
+                    return None
+            except Exception:
+                return None
+        if archive_members(path) is None:
+            return False
+        try:
+            return bool(archive_games(path, started))
+        except ScummvmExportError as exc:
+            raise ConversionError(str(exc)) from exc
+        except ScummvmBuildError as exc:
+            if notice:
+                notice(exc.key)
+            return None
+
+    def refuse_image_file(self, path: Path) -> None:
+        """The .bin or .img of an adventure's CUE sheet is not the disc: say which file to convert."""
+        from ..psx import described_by_sheet
+        from . import UnsupportedConsoleError
+        sheet = described_by_sheet(path)
+        if sheet is not None and sheet.suffix.casefold() == '.cue' and self.claims_image(sheet):
+            raise UnsupportedConsoleError(f'{path.name} is a file of {sheet.name}: convert the sheet.')
 
     def claims_archive(self, path: Path, started=None, notice=None) -> bool:
         """A ZIP of a game folder. Every other machine that reads a ZIP itself (romsets, disks) is asked first, and a ZIP
@@ -97,16 +151,18 @@ class ScummvmProfile(SystemProfile):
             return False
 
     def slow_to_identify(self, path: Path) -> bool:
-        """A file the window must not read on its own thread: a ZIP that may have to be unpacked."""
+        """A file the window must not read on its own thread: a ZIP or CD image that may have to be unpacked."""
         from ..scummvm_export import archive_members, is_archive
         return is_archive(path) and archive_members(path) is not None
 
     def look_ahead(self, path: Path, notice) -> None:
-        """The long part of identifying such a ZIP, done by the scan so that it can say when the detection has to be built.
+        """The long part of identifying such a file, done by the scan so that it can say when the detection has to be built.
         Any failure is left for identification, which puts it on the item's row."""
         if self.slow_to_identify(path):
+            from ..scummvm_export import is_disc_image
+            claims = self.claims_image if is_disc_image(path) else self.claims_archive
             try:        # the same order as identification: a romset of another machine is not unpacked here either
-                self.claims_archive(path, (lambda: notice('scummvm_preparing')) if notice else None, notice)
+                claims(Path(path), (lambda: notice('scummvm_preparing')) if notice else None, notice)
             except Exception:
                 pass
 
@@ -163,8 +219,9 @@ class ScummvmProfile(SystemProfile):
         from ..scummvm_export import ScummvmExportError, read_folder
         from ..scummvm_export import is_archive
         if not Path(path).is_dir() and not is_archive(path):
-            # The selection "Adventure (ScummVM)" hands every queued file here: an adventure is a folder, or its ZIP.
-            raise ConversionError(f'An adventure game is a folder or its ZIP, not this file: {Path(path).name}')
+            # The selection "Adventure (ScummVM)" hands every queued file here: a folder, its ZIP, or its CD image.
+            raise ConversionError('An adventure game is a folder, its ZIP or its CD image (ISO, or CUE and BIN), not this '
+                                  f'file: {Path(path).name}')
         try:
             return read_folder(Path(path))
         except (ScummvmBuildError, ScummvmExportError) as exc:    # an error on that item, never a crash of the scan

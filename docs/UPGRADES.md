@@ -142,6 +142,13 @@ line stays greyed).
   former file's other settings were no longer read).
 - Start-up only: no frame cost, physical latency not affected and not measured.
 
+## Adventure (ScummVM): CD images of PC games (next release)
+
+An adventure's CD can be added as an ISO or as BIN and CUE: its files are taken from the image, its audio tracks become WAV
+files, and a disc that no machine claims is refused with the reason instead of « Unknown console »
+([SCUMMVM.md](SCUMMVM.md#what-the-converter-does)). Existing exports are not concerned. The Adventure (ScummVM) game stamp
+moves (its numbers are in the next section, which counts both changes).
+
 ## Adventure (ScummVM): custom settings per game (next release)
 
 The adventure runtime gets its fifth patch (`0005-retrorecomp-game-profiles.patch`, docs/HOST_KIT.md D36): with
@@ -150,7 +157,7 @@ only ever takes the menu language, and the game's `scummvm.ini` keeps its own li
 nothing changes: checked byte for byte against a runtime without the patch. The converter's « Custom settings » line is no
 longer greyed for adventure games exported from now on ([SCUMMVM.md](SCUMMVM.md#custom-settings-per-game)).
 
-**What moves.** Against main `504e3748`, only the Adventure (ScummVM) game (`5fe724e2ede7` to `8104a8e36496`) and build
+**What moves.** Against main `504e3748`, only the Adventure (ScummVM) game (`5fe724e2ede7` to `ebb1c61cf80d`) and build
 (`da1e496eceb2` to `0f7aad579f33`) stamps; the host stamp and every other machine's stamps do not.
 
 ## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
