@@ -345,28 +345,32 @@ static void watch_load(void) {
     frames = 0;
 }
 
-/* A light-gun game (psx_game.h: RR_PSX_GUN1, RR_PSX_GUN2): the player's pointer (the kit's: the mouse as a light gun reads it,
- * in the shape the picture is shown at) aims the gun of port 1; the left button is the trigger, the right one the gun's A (the
- * Justifier's Aux), the middle one its B (the Justifier's Start). Off the picture, the trigger is a reload. The kit draws the
- * reticle. */
+/* A light-gun game (psx_game.h: RR_PSX_GUN1, RR_PSX_GUN2): each player's pointer (the kit's: the mouse or a pad as a light gun
+ * reads it, in the shape the picture is shown at) aims the gun of that player's port; the fire button is the trigger, the aux one
+ * the gun's A (the Justifier's Aux), the secondary one its B (the Justifier's Start). Off the picture, the trigger is a reload.
+ * The kit draws the reticles. */
 static int visible_width(void);
 static int visible_height(void);
 static int raster_height(void);
 static int display_width(void);
-static RrhkPointer pointer;
-static void pointer_input(RrhkPointer in) { pointer = in; }
+static RrhkPointer pointers[2] = {{.x = -1, .y = -1, .offscreen = true}, {.x = -1, .y = -1, .offscreen = true}};
+static void pointer_input(int player, RrhkPointer in) { if (player == 0 || player == 1) pointers[player] = in; }
 
 static void feed_gun(void) {
-    if (!RR_PSX_GUN1) return;
+    const int kinds[2] = {RR_PSX_GUN1, RR_PSX_GUN2};
     const int dw = display_width(), rh = raster_height();
-    int x = -1, y = -1;
-    if (!pointer.offscreen && dw > 0 && rh > 0 && pointer.x >= 0 && pointer.y >= 0) {
-        x = (int)((int64_t)pointer.x * visible_width() / dw);
-        y = (int)((int64_t)pointer.y * visible_height() / rh);
+    for (int port = 0; port < 2; ++port) {
+        if (!kinds[port]) continue;
+        const RrhkPointer *in = &pointers[port];
+        int x = -1, y = -1;
+        if (!in->offscreen && dw > 0 && rh > 0 && in->x >= 0 && in->y >= 0) {
+            x = (int)((int64_t)in->x * visible_width() / dw);
+            y = (int)((int64_t)in->y * visible_height() / rh);
+        }
+        const unsigned buttons = (in->fire ? RR_PSX_GUN_TRIGGER : 0u) | (in->aux ? RR_PSX_GUN_A : 0u) |
+                                 (in->secondary ? RR_PSX_GUN_B : 0u) | (x < 0 ? RR_PSX_GUN_OFFSCREEN : 0u);
+        rr_psx_host_gun(port, x, y, buttons);
     }
-    const unsigned buttons = (pointer.fire ? RR_PSX_GUN_TRIGGER : 0u) | (pointer.aux ? RR_PSX_GUN_A : 0u) |
-                             (pointer.secondary ? RR_PSX_GUN_B : 0u) | (x < 0 ? RR_PSX_GUN_OFFSCREEN : 0u);
-    rr_psx_host_gun(0, x, y, buttons);
 }
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
@@ -513,10 +517,10 @@ const RrhkMachine *rrhk_adapter(void) {
              * format: 4:3 / 16:9", kept per game (D27). At 16:9 the kit shows the picture 16 wide for 9 high, whatever the
              * Aspect ratio row says; the machine and its picture are untouched. */
             .widescreen = true,
-            /* A light-gun game: the kit's pointer page and reticle (the kind's name is the Justifier's until the kit has the
-             * GunCon's); the second pad stays player 2's. */
-            .pointer = RR_PSX_GUN1 ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE, .pointer_input = pointer_input,
-            .pointer_keeps_player2 = true,
+            /* A light-gun game: the kit's pointer page and reticles, one gun per player for a two-gun game (the second aimed
+             * with pad 2's stick or a second mouse); in a one-gun game the second pad stays player 2's. */
+            .pointer = RR_PSX_GUN1 == 1 ? RRHK_POINTER_GUNCON : RR_PSX_GUN1 == 2 ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE,
+            .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
             .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,
             .session_options = rr_psx_session_values, .session_save = session_save, .session_save_put = session_save_put,

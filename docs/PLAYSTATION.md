@@ -42,9 +42,9 @@ compared with the figures of a machine whose game code is translated, and it say
   selected: the game reads the Justifier). The other rows (Time Crisis, Point Blank 1 to 3, Elemental Gearbolt, Lethal Enforcers
   I & II, Crypt Killer, Die Hard Trilogy; US editions) are **listed** from the games' packaging, not tested. The gun's state is in
   the core's own quick state. The conversion's input check tests a gun port as a gun (each button, the middle of the picture, a
-  shot off it). Not yet: the second gun of a two-gun game (Point Blank's port 2 is a GunCon but has no pointer until the kit gives
-  player 2 one: it stays off screen), the second Justifier (it plugs into the first), a gun in a multiplayer match (its pointer is
-  not carried yet), and the kit's pointer page still names a GunCon "Justifier".
+  shot off it). A two-gun game (Point Blank 1 to 3: a GunCon on each port) gives player 2 a gun aimed with pad 2's stick or a second
+  mouse (the kit's per-player pointer). Not yet: the second Justifier (it plugs into the first), and a gun in a multiplayer match
+  (its pointer is not carried yet: the multiplayer specialist's).
 - **The DualShock pad** of each player: the d-pad, the four face buttons, L1, R1, L2 and R2 (the gamepad's triggers), L3, R3,
   Start, Select, both sticks and vibration. It powers on in digital mode, as the console's pad does (a game reads its d-pad);
   the **Analog** action (F, or the gamepad's extra button) switches it to analog mode, and a game that wants analog mode
