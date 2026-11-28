@@ -1,0 +1,348 @@
+"""The command line's own commands: `games`, `play`, `covers`, `sync` and `profile` (docs/COMMAND_LINE.md).
+
+Each one calls the functions the windows call, never a copy of them: the games list's scan (compiled_games.scan and
+refresh_changed), its launch (game_logs.new_game_log and game_profiles.launch_environment), the front-end's box-art search
+(game_details.Cards.online_cover) and the window's cover apply (cover_apply.plan and apply_cover), the Knowledge menu's sync
+(base_sync) and the custom-settings line (game_profiles.tick). `doctor` is in cli_doctor.py.
+
+Every command returns its exit code (cli_support) and says its answer through `cli_support.emit`, so `--json` prints the
+versioned envelope for all of them. Interface module (no game reads it).
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import threading
+import time
+
+from . import cli_support as cli
+from .compiled_games import STATUSES
+from .cli_support import Ambiguous
+
+PLAY_TIMEOUT_CODE = 124       # the code of `play --timeout` when the game had to be stopped (the one of coreutils' timeout)
+HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy'}
+
+
+# ---- the collection ----------------------------------------------------------------------------------------------------
+
+def load_inventory(scan: bool = False):
+    """The games list's inventory (datas/compiled-games.json). `scan` runs the list's own scan first (the « Scan games »
+    button: the default folders, the folders added in the window, the saved ROM and feedback folders); an empty inventory is
+    scanned once, so a first call on a fresh install still finds the games. Returns (inventory, preferences)."""
+    from .compiled_games import Inventory, default_roots, refresh_changed, scan as scan_games
+    from .paths import load_preferences
+    inventory, preferences = Inventory(), load_preferences()
+    if scan or not inventory.snapshot():
+        scan_games(inventory, [*default_roots(preferences), *map(Path, inventory.roots)], preferences)
+        inventory.save()
+    else:
+        refresh_changed(inventory, preferences)
+    return inventory, preferences
+
+
+def machine_name(system: str) -> str:
+    try:
+        from .systems import get_profile
+        return get_profile(system).name
+    except (KeyError, ValueError):
+        return system
+
+
+def game_row(game) -> dict:
+    """One game as `games --json` lists it: stable keys (schema 1)."""
+    from . import game_profiles
+    return {'title': game.title, 'system': game.system, 'machine': machine_name(game.system), 'version': game.version,
+            'compatible': game.compatible, 'status': game.status, 'level': game.level, 'target': game.target,
+            'executable': game.executable, 'report': game.report, 'exists': Path(game.executable).is_file(),
+            'favorite': game.favorite, 'identity': game.identity, 'hints': game.hints,
+            'custom_settings': game_profiles.active(game),
+            'custom_settings_ticked': bool(game.custom_settings),
+            'custom_settings_profile': game_profiles.has_profile(game.executable),
+            'custom_settings_supported': game_profiles.supported(game)}
+
+
+def select_games(inventory, system=None, status=None):
+    games = [game for game in inventory.snapshot()
+             if (not system or game.system in system) and (not status or game.status in status)]
+    return sorted(games, key=lambda game: (game.system, game.title.casefold(), game.executable))
+
+
+def _table(rows, columns) -> str:
+    widths = [max(len(head), *(len(str(row[key])) for row in rows)) if rows else len(head) for head, key in columns]
+    lines = ['  '.join(head.ljust(width) for (head, _), width in zip(columns, widths)).rstrip()]
+    lines += ['  '.join(str(row[key]).ljust(width) for (_, key), width in zip(columns, widths)).rstrip() for row in rows]
+    return '\n'.join(lines)
+
+
+def cmd_games(args) -> int:
+    inventory, _ = load_inventory(args.scan)
+    games = select_games(inventory, args.system, args.status)
+    rows = [game_row(game) for game in games]
+    result = {'count': len(rows), 'games': rows, 'inventory': str(inventory.path)}
+
+    def text(result):
+        if not rows:
+            return 'No game found. Convert one, or scan a folder from the window; `games --scan` looks again.'
+        shown = [{**row, 'custom': 'yes' if row['custom_settings'] else '', 'file': row['executable']} for row in rows]
+        return _table(shown, [('TITLE', 'title'), ('MACHINE', 'system'), ('VERSION', 'version'), ('STATUS', 'status'),
+                              ('LEVEL', 'level'), ('CUSTOM', 'custom'), ('EXECUTABLE', 'file')])
+    return cli.emit(args, 'games', result, text)
+
+
+# ---- play --------------------------------------------------------------------------------------------------------------
+
+def resolve(args, inventory, name: str):
+    """The game `name` stands for, or an error code already reported (an int)."""
+    try:
+        game = cli.find_game(inventory, name, getattr(args, 'system_one', None))
+    except Ambiguous as many:
+        choices = [{'title': g.title, 'system': g.system, 'executable': g.executable} for g in many.choices[:20]]
+        return cli.fail(args, args.command, cli.REFUSED,
+                        f'several games match "{name}": give the executable path, or --system. ' +
+                        '; '.join(f"{c['title']} [{c['system']}] {c['executable']}" for c in choices),
+                        {'matches': choices})
+    if game is None:
+        return cli.fail(args, args.command, cli.REFUSED, f'no game of the collection is called "{name}" '
+                        '(`games` lists them; `games --scan` looks for new ones).')
+    return game
+
+
+def play_environment(game, profile=None, headless=False) -> tuple[dict, str | None]:
+    """(the child's environment, the profile's file name or None). `profile` None follows the games list (the line ticked and
+    the profile there); True asks for it, False refuses it. A multiplayer session never comes here."""
+    import dataclasses
+    from . import game_profiles
+    if game is None:
+        environment = dict(os.environ)
+        environment.pop(game_profiles.ENV, None)
+    else:
+        asked = game if profile is None else dataclasses.replace(game, custom_settings=bool(profile))
+        environment = game_profiles.launch_environment(asked)
+    if headless:
+        environment.update(HEADLESS_ENVIRONMENT)
+    return environment, environment.get(game_profiles.ENV)
+
+
+def cmd_play(args, popen=subprocess.Popen) -> int:
+    from .game_logs import new_game_log
+    from .platforms import target_id
+    from . import game_profiles
+    inventory, _ = load_inventory(False)
+    game = None
+    path = Path(args.game).expanduser()
+    if path.is_file():
+        key = os.path.normcase(os.path.abspath(path))
+        game = next((g for g in inventory.snapshot() if g.key == key), None)
+    else:
+        found = resolve(args, inventory, args.game)
+        if isinstance(found, int):
+            return found
+        game, path = found, Path(found.executable)
+    if not path.is_file():
+        return cli.fail(args, 'play', cli.REFUSED, f'the executable is not there: {path}')
+    if game is not None and game.target and game.target != target_id():
+        return cli.fail(args, 'play', cli.REFUSED, f'"{game.title}" was built for {game.target}, not for this PC.')
+    if args.profile and (game is None or not game_profiles.supported(game) or not game_profiles.has_profile(game.executable)):
+        return cli.fail(args, 'play', cli.REFUSED, 'this game has no custom-settings profile: `profile GAME enable` makes one.')
+    environment, profile_name = play_environment(game, args.profile, args.headless)
+    log = new_game_log(path)           # what the game says (datas/logs/games), kept small; None: nowhere
+    output = open(log, 'wb') if log is not None else subprocess.DEVNULL
+    try:
+        process = popen([str(path)], cwd=path.parent, stdout=output, stderr=subprocess.STDOUT, env=environment)
+    except OSError as error:
+        return cli.fail(args, 'play', cli.REFUSED, f'the game cannot be started: {error}')
+    finally:
+        if log is not None:
+            output.close()
+    timed_out = False
+    try:
+        code = process.wait(timeout=args.timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        code = PLAY_TIMEOUT_CODE
+    result = {'executable': str(path), 'title': game.title if game else path.stem, 'exit_code': code,
+              'timed_out': timed_out, 'headless': bool(args.headless), 'custom_settings_profile': profile_name,
+              'log': str(log) if log is not None else None}
+    return cli.emit(args, 'play', result,
+                    lambda r: f"Game log: {r['log']}" if r['log'] else 'No game log could be made.', code,
+                    status='game_exit' if code else 'ok')
+
+
+# ---- covers ------------------------------------------------------------------------------------------------------------
+
+def _has_card_cover(cards, game) -> bool:
+    try:
+        return (cards.folder(game) / 'cover.png').is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def cmd_covers(args) -> int:
+    names = list(args.games)
+    apply = bool(names) and names[0] == 'apply'
+    if apply:
+        names = names[1:]
+    inventory, _ = load_inventory(False)
+    chosen = []
+    if names:
+        for name in names:
+            found = resolve(args, inventory, name)
+            if isinstance(found, int):
+                return found
+            chosen.append(found)
+    else:
+        chosen = select_games(inventory, args.system)
+    chosen = [game for game in chosen if game.status != 'missing']
+    return covers_apply(args, chosen) if apply else covers_search(args, chosen)
+
+
+def covers_search(args, chosen) -> int:
+    """The front-end's search (game_details.Cards.online_cover: the game's own identity, boxes only, the host health table
+    inside resolve_cover) for the games without a saved cover; `--all` searches the others again. One at a time; it stops
+    when GitHub's hourly limit is spent (the hour it returns is said)."""
+    from .artwork import GITHUB_API
+    from .cover_sources import CoverServiceError, quota_returns
+    from .game_details import Cards
+    cards = Cards()
+    wanted = [game for game in chosen if args.all or not _has_card_cover(cards, game)]
+    if args.limit:
+        wanted = wanted[:args.limit]
+    rows, counts = [], {'found': 0, 'not_found': 0, 'unavailable': 0, 'deferred': 0}
+    returns = None
+    say = cli.log_line(args)
+    for number, game in enumerate(wanted, 1):
+        row = {'title': game.title, 'system': game.system, 'identity': game.identity}
+        returns = returns or quota_returns(GITHUB_API)
+        if args.dry_run or returns:
+            row['result'] = 'deferred' if returns else 'would_search'
+            counts['deferred'] += bool(returns)
+        else:
+            try:
+                cards.online_cover(game)
+                row['result'] = 'found'
+            except CoverServiceError as error:
+                row['result'] = 'unavailable' if error.down or error.temporary else 'not_found'
+            except OSError:
+                row['result'] = 'unavailable'
+            except Exception:                       # the front-end's worker takes any failure as « no cover »
+                row['result'] = 'not_found'
+            counts[row['result']] += 1
+            say(f"[{number}/{len(wanted)}] {game.title}: {row['result']}")
+        rows.append(row)
+    result = {'dry_run': bool(args.dry_run), 'candidates': len(wanted), **counts, 'games': rows,
+              'github_limit_returns_at': time.strftime('%Y-%m-%dT%H:%M:%S%z', time.localtime(returns)) if returns else None}
+    network_down = bool(wanted) and not args.dry_run and counts['unavailable'] == len(wanted)
+    code = cli.NETWORK_UNAVAILABLE if network_down else cli.OK
+    return cli.emit(args, 'covers', result, lambda r: (
+        f"{r['candidates']} game(s) to search: {r['found']} found, {r['not_found']} not found, "
+        f"{r['unavailable']} unreachable, {r['deferred']} waiting for GitHub's limit"
+        + (f" (back at {r['github_limit_returns_at']})" if r['github_limit_returns_at'] else '')
+        if not r['dry_run'] else
+        '\n'.join(f"would search: {row['title']} [{row['system']}]" for row in r['games']) or 'nothing to search')
+        , code)
+
+
+def covers_apply(args, chosen) -> int:
+    """`covers apply`: the cover each game's card holds goes into its executable's icon (cover_apply.apply_cover: its checks,
+    a start check, the previous file kept for the undo). `--dry-run` lists what would change and writes nothing."""
+    from . import cover_apply
+    from .i18n import tr
+    from .paths import data_directory
+    plan = cover_apply.plan(chosen)
+    describe = lambda game: {'title': game.title, 'system': game.system, 'executable': game.executable}
+    result = {'dry_run': bool(args.dry_run), 'would_change': [describe(g) for g, _ in plan['ready']],
+              'without_cover': [describe(g) for g in plan['without']], 'already_applied': [describe(g) for g in plan['same']],
+              'busy': [describe(g) for g in plan['busy']], 'applied': [], 'refused': []}
+    if not args.dry_run:
+        work = data_directory() / 'cover-apply'
+        work.mkdir(parents=True, exist_ok=True)
+        say = cli.log_line(args)
+        for game, image in plan['ready']:
+            outcome = cover_apply.apply_cover(game, image, work=work, emit=say)
+            if outcome.applied:
+                result['applied'].append(describe(game))
+            else:
+                try:
+                    reason = tr(outcome.reason) if outcome.reason else ''
+                except KeyError:
+                    reason = outcome.reason
+                result['refused'].append({**describe(game), 'reason': outcome.reason, 'message': reason,
+                                          'detail': outcome.detail})
+    code = cli.OK if not result['refused'] else cli.REFUSED
+    return cli.emit(args, 'covers', result, lambda r: (
+        f"{len(r['would_change'])} would change" if r['dry_run'] else
+        f"{len(r['applied'])} applied, {len(r['refused'])} left as they were") +
+        f", {len(r['already_applied'])} already showing their cover, {len(r['without_cover'])} without a saved cover, "
+        f"{len(r['busy'])} busy", code)
+
+
+# ---- sync --------------------------------------------------------------------------------------------------------------
+
+def cmd_sync(args, sync=None) -> int:
+    from . import base_sync
+    inventory, preferences = load_inventory(False)
+    say = cli.log_line(args)
+    record = (sync or base_sync.sync)(inventory, preferences, threading.Event(), send=not args.no_send,
+                                      say=lambda step: say({'base': 'Updating the shared base...',
+                                                            'collect': 'Counting what can be sent...',
+                                                            'send': 'Sending...'}[step]))
+    base = record.get('base') or {}
+    result = {'base_version': base.get('version'), 'base_previous': base.get('previous'),
+              'base_downloaded_bytes': base.get('downloaded_bytes', 0), 'base_error': base.get('error'),
+              'signed_in': record['signed_in'], 'sign_in_needed': record['sign_in_needed'],
+              'pending_games': record['pending_games'], 'sent': record['sent'], 'error': record['error']}
+
+    def text(r):
+        lines = [f"Shared base: version {r['base_version']}" if not r['base_error'] else f"Shared base: {r['base_error']}"]
+        if r['sign_in_needed']:
+            lines.append('Not signed in: sending needs a sign-in (Knowledge menu in the window); the base is up to date.')
+        elif r['sent'] is not None:
+            lines.append(f"Sent: {r['sent'].get('games', 0)} game(s).")
+        elif r['pending_games'] == 0:
+            lines.append('Nothing new to send.')
+        if r['error']:
+            lines.append(f"Stopped: {r['error']}.")
+        return '\n'.join(lines)
+    code = cli.NETWORK_UNAVAILABLE if record['error'] == 'offline' else cli.FAILED if record['error'] else cli.OK
+    return cli.emit(args, 'sync', result, text, code)
+
+
+# ---- profile -----------------------------------------------------------------------------------------------------------
+
+def cmd_profile(args) -> int:
+    from . import game_profiles
+    inventory, _ = load_inventory(False)
+    game = resolve(args, inventory, args.game)
+    if isinstance(game, int):
+        return game
+    action = args.action
+    if action in ('enable', 'reset') and not game_profiles.supported(game):
+        return cli.fail(args, 'profile', cli.REFUSED,
+                        f'"{game.title}" was built by a converter before custom settings (1.10.0 or older): convert it again.')
+    try:
+        if action == 'enable':
+            game_profiles.tick(game, inventory)
+        elif action == 'disable':
+            game_profiles.untick(game, inventory)
+        elif action == 'reset':
+            if not game_profiles.has_profile(game.executable):
+                return cli.fail(args, 'profile', cli.REFUSED, 'this game has no profile yet: `profile GAME enable` makes one.')
+            game_profiles.create_profile(game, replace=True)
+    except OSError as error:
+        return cli.fail(args, 'profile', cli.FAILED, f'the profile cannot be written: {error}')
+    entry = inventory.games.get(game.key, game)
+    result = {'title': game.title, 'system': game.system, 'executable': game.executable, 'action': action,
+              'supported': game_profiles.supported(entry), 'ticked': bool(entry.custom_settings),
+              'profile_exists': game_profiles.has_profile(entry.executable),
+              'profile': str(game_profiles.profile_path(entry.executable)),
+              'active': game_profiles.active(entry)}
+    return cli.emit(args, 'profile', result, lambda r: (
+        f"{r['title']}: custom settings {'on' if r['active'] else 'off'}"
+        f" (profile {'exists' if r['profile_exists'] else 'does not exist'}: {r['profile']})"))

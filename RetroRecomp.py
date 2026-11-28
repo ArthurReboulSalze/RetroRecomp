@@ -235,12 +235,21 @@ def main() -> int:
     if len(sys.argv) == 4 and sys.argv[1] == '_install-pending':
         from retrorecomp.publishing import install_pending
         return install_pending(Path(sys.argv[2]), sys.argv[3])
+    from retrorecomp import cli_support as cli
+    cli.attach_console()     # a packaged Windows program has no console of its own: say how its output reaches the terminal
     for stream in (sys.stdout, sys.stderr):
         if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Retro-Recomp: multi-console ROM → local native executable.")
+    parser.add_argument("--json", action="store_true",
+                        help="Print the answer as one JSON object {\"schema\": 1, ...} on stdout; progress goes to stderr.")
+    parser.add_argument("--low-priority", action="store_true",
+                        help="Run behind the player's own work (below-normal priority; the compilers and games started inherit it).")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    common.add_argument("--low-priority", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="command")
-    build = sub.add_parser("convert", help="Convert a ROM into a standalone executable.")
+    build = sub.add_parser("convert", parents=[common], help="Convert a ROM into a standalone executable.")
     build.add_argument("rom", type=Path)
     build.add_argument("--language", choices=("en", "fr", "it", "es", "de", "zh", "ja", "ru"),
         help="Converter and game language (default: the language saved in the window, else English; "
@@ -274,7 +283,7 @@ def main() -> int:
              "sometimes mistakes a freshly built compressed game for a threat (a false positive).")
     build.add_argument("--keep-build", action="store_true", help="Keep each game's build folder under .build after publication (developer checks read it); also RETRO_RECOMP_KEEP_BUILD=1.")
     add_machine_options(build, developer=True)
-    batch = sub.add_parser("batch", help="Convert several ROMs to a shared games folder.")
+    batch = sub.add_parser("batch", parents=[common], help="Convert several ROMs to a shared games folder.")
     batch.add_argument("roms", type=Path, nargs="*")
     batch.add_argument("--language", choices=("en", "fr", "it", "es", "de", "zh", "ja", "ru"),
         help="Converter and game language (default: the language saved in the window, else English; "
@@ -310,46 +319,88 @@ def main() -> int:
              "--no-compress publishes them unpacked: 3 to 4 times larger, the same program; it exists because Windows Defender "
              "sometimes mistakes a freshly built compressed game for a threat (a false positive).")
     batch.add_argument("--keep-build", action="store_true", help="Keep each game's build folder under .build after publication (developer checks read it); also RETRO_RECOMP_KEEP_BUILD=1.")
-    recipe = sub.add_parser("recipe", help="Multiplayer: make the recipe of a compiled game, or convert your own dump as a recipe says.")
+    recipe = sub.add_parser("recipe", parents=[common], help="Multiplayer: make the recipe of a compiled game, or convert your own dump as a recipe says.")
     recipe_sub = recipe.add_subparsers(dest="recipe_command", required=True)
-    recipe_make = recipe_sub.add_parser("make", help="Write the ROM-free recipe of one compiled game of this PC.")
+    recipe_make = recipe_sub.add_parser("make", parents=[common], help="Write the ROM-free recipe of one compiled game of this PC.")
     recipe_make.add_argument("report", type=Path, help="The game's conversion-report.json.")
     recipe_make.add_argument("--rom", type=Path, help="The game's dump (default: the one the report names).")
     recipe_make.add_argument("--output", type=Path, required=True, help="The recipe file to write.")
-    recipe_apply = recipe_sub.add_parser("apply", help="Convert your own dump exactly as the recipe's host did, into a folder of its own.")
+    recipe_apply = recipe_sub.add_parser("apply", parents=[common], help="Convert your own dump exactly as the recipe's host did, into a folder of its own.")
     recipe_apply.add_argument("recipe", type=Path)
     recipe_apply.add_argument("rom", type=Path, help="Your own copy of the dump the recipe names.")
     recipe_apply.add_argument("--output", type=Path, required=True, help="A folder of its own (never your games folder).")
     recipe_apply.add_argument("--language", choices=("en", "fr", "it", "es", "de"), default="en")
     recipe_apply.add_argument('--compress', action=argparse.BooleanOptionalAction, default=None)
-    inspect = sub.add_parser("inspect", help="Identify a ROM without modifying it.")
+    inspect = sub.add_parser("inspect", parents=[common], help="Identify a ROM without modifying it.")
     inspect.add_argument("rom", type=Path)
-    sub.add_parser("setup", help="Prepare dependencies and compiler.")
-    sub.add_parser("gui", help="Open the graphical interface.")
-    memory = sub.add_parser("memory", help="Show game memory or import verified observations.")
+    sub.add_parser("setup", parents=[common], help="Prepare dependencies and compiler.")
+    sub.add_parser("gui", parents=[common], help="Open the graphical interface.")
+    memory = sub.add_parser("memory", parents=[common], help="Show game memory or import verified observations.")
     memory.add_argument("rom", type=Path, nargs="?")
     memory.add_argument("--import-manifest", type=Path)
+    from retrorecomp import cli_commands
+    games = sub.add_parser("games", parents=[common], help="List the compiled games of this PC (the Compiled Games list).")
+    games.add_argument("--system", action="append", metavar="ID", help="Only this machine (its id, as `inspect` prints it); repeatable.")
+    games.add_argument("--status", action="append", choices=sorted(cli_commands.STATUSES), help="Only this status; repeatable.")
+    games.add_argument("--scan", action="store_true", help="Scan the games folders first, as the window's Scan games does.")
+    play = sub.add_parser("play", parents=[common], help="Start a compiled game as the games list does; returns its exit code.")
+    play.add_argument("game", help="The game's executable, or its title (whole, or a part when only one game has it).")
+    play.add_argument("--system", dest="system_one", metavar="ID", help="Narrow a title to one machine.")
+    play.add_argument("--profile", action=argparse.BooleanOptionalAction, default=None,
+                      help="Force the game's custom settings on (--profile) or off (--no-profile); by default as the list's tick.")
+    play.add_argument("--headless", action="store_true", help="No window and no sound: SDL's offscreen video and dummy audio.")
+    play.add_argument("--timeout", type=float, metavar="SECONDS", help="Stop the game after this long (exit code 124).")
+    covers = sub.add_parser("covers", parents=[common], help="Search the missing box art online, or `covers apply` the saved covers to the executables.")
+    covers.add_argument("games", nargs="*", help="Games to treat (titles or executables); none: the whole list. Start with `apply` to apply covers.")
+    covers.add_argument("--system", action="append", metavar="ID", help="Only this machine; repeatable.")
+    covers.add_argument("--all", action="store_true", help="Search every game again, not only those without a saved cover.")
+    covers.add_argument("--limit", type=int, metavar="N", help="Search at most N games.")
+    covers.add_argument("--dry-run", action="store_true", help="List what would be searched or changed; write nothing.")
+    sync = sub.add_parser("sync", parents=[common], help="Sync with the shared base (the Knowledge menu's), then send when signed in.")
+    sync.add_argument("--no-send", action="store_true", help="Update the base only.")
+    profile = sub.add_parser("profile", parents=[common], help="A game's custom settings: enable, disable, reset or show.")
+    profile.add_argument("game")
+    profile.add_argument("action", choices=("enable", "disable", "reset", "show"))
+    profile.add_argument("--system", dest="system_one", metavar="ID", help="Narrow a title to one machine.")
+    doctor = sub.add_parser("doctor", parents=[common], help="Write a diagnostic bundle to attach to a bug report (personal data redacted).")
+    doctor.add_argument("--output", type=Path, help="A .zip file, or a folder; default datas/doctor/<date>.zip.")
+    doctor.add_argument("--logs", type=int, default=5, metavar="N", help="The newest N logs of each kind (default 5).")
     args = parser.parse_args()
+    if args.low_priority:
+        cli.lower_priority()
+    from retrorecomp import cli_commands, cli_doctor
+
+    def emit_json(text):
+        """What the commands that print their answer as JSON print: the text as it was, or under --json the versioned envelope."""
+        if args.json:
+            cli.emit(args, args.command, json.loads(text))
+        else:
+            print(text)
+    log_to = cli.log_line(args)
     try:
         if args.command in (None, "gui"):
             from retrorecomp.gui import launch
             launch()
+        elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
+            return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
+                    "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,
+                    "doctor": cli_doctor.cmd_doctor}[args.command](args)
         elif args.command == "recipe":
             from retrorecomp import netplay_recipe
             if args.recipe_command == "make":
                 made = netplay_recipe.make_recipe(args.report, args.rom)
                 netplay_recipe.write_recipe(made, args.output)
-                print(json.dumps({name: made[name] for name in ('system', 'rom_sha256', 'name', 'title', 'options', 'identity')}
+                emit_json(json.dumps({name: made[name] for name in ('system', 'rom_sha256', 'name', 'title', 'options', 'identity')}
                                  | {'recipe': str(args.output)}, indent=2, ensure_ascii=False))
             else:
                 answer = netplay_recipe.apply_recipe(args.recipe, args.rom, args.output, language=args.language,
                                                      compress=args.compress, emit=lambda line: print(line, file=sys.stderr))
-                print(json.dumps(answer, indent=2, ensure_ascii=False))
-                return 0 if answer['same'] else 1
+                emit_json(json.dumps(answer, indent=2, ensure_ascii=False))
+                return 0 if answer['same'] else cli.CONVERSION_FAILED
         elif args.command == "inspect":
             system = profile_for_path(args.rom)
             rom = system.read_rom(args.rom)
-            print(json.dumps({**rom.metadata(), "system": system.id,
+            emit_json(json.dumps({**rom.metadata(), "system": system.id,
                 "video_default": system.default_video_mode(args.rom),
                 "video_default_source": "cartridge_header" if system.id in ('md', 'snes') else
                     "filename_only" if system.id == 'sms' else "console_fixed"},
@@ -361,6 +412,8 @@ def main() -> int:
                 _dependencies(print)
                 from retrorecomp.nes import _dependencies as nes_dependencies
                 nes_dependencies(print)
+            if args.json:
+                emit_json(json.dumps({'dependencies_ready': True}))
         elif args.command == "memory":
             if args.rom:
                 system = profile_for_path(args.rom)
@@ -369,7 +422,7 @@ def main() -> int:
                         raise ConversionError('Neo Geo uses BIOS-scoped numeric memory, not Sega observation manifests.')
                     from retrorecomp.neogeo_knowledge import list_memory as ng_memory
                     rom=system.read_rom(args.rom)
-                    print(json.dumps({'console':'ng','rom_sha256':rom.sha256,
+                    emit_json(json.dumps({'console':'ng','rom_sha256':rom.sha256,
                         'memories':[r for r in ng_memory() if r.get('source_sha256')==rom.sha256],
                         'runtime_learning':False},indent=2))
                     return 0
@@ -395,7 +448,7 @@ def main() -> int:
                         sound_record = megadrive_z80.memory_file(rom)
                         sound = {'cpu': 'Z80', 'guarded_opcode_variants': len(megadrive_z80.read_variants(rom)),
                                  'library_bytes': sound_record.stat().st_size if sound_record.is_file() else 0}
-                    print(json.dumps({'system': system.id, 'sha256': rom.sha256,
+                    emit_json(json.dumps({'system': system.id, 'sha256': rom.sha256,
                         'engine_revision': REPOSITORIES[system.id][1],
                         'analysis': 'instruction AOT and exact-ROM converter observations',
                         'rom_entries': len(entries), 'ram_variants': len(ram),
@@ -407,7 +460,7 @@ def main() -> int:
                     if args.import_manifest:
                         raise ConversionError("Game Boy uses verified entry traces, not Sega observation manifests.")
                     from retrorecomp.gameboy import memory_summary
-                    print(json.dumps(memory_summary(system.read_rom(args.rom)), indent=2, ensure_ascii=False))
+                    emit_json(json.dumps(memory_summary(system.read_rom(args.rom)), indent=2, ensure_ascii=False))
                     return 0
                 if system.id == 'x68':
                     if args.import_manifest:
@@ -415,27 +468,27 @@ def main() -> int:
                     from retrorecomp.compiled_games import read_json
                     rom=system.read_rom(args.rom)
                     profiles=[read_json(p) for p in library_root('x68').glob('*/compilation.json')]
-                    print(json.dumps({'system':'x68','sha256':rom.sha256,
+                    emit_json(json.dumps({'system':'x68','sha256':rom.sha256,
                         'profiles':[p for p in profiles if p.get('rom_sha256')==rom.sha256]},indent=2))
                     return 0
                 if system.id == 'nes':
                     if args.import_manifest:
                         raise ConversionError("NES uses ROM-specific cycle traces, not Sega observation manifests.")
                     from retrorecomp.nes import memory_summary
-                    print(json.dumps(memory_summary(system.read_rom(args.rom)), indent=2, ensure_ascii=False))
+                    emit_json(json.dumps(memory_summary(system.read_rom(args.rom)), indent=2, ensure_ascii=False))
                     return 0
                 game = GameMemory(system.read_rom(args.rom),
                     library_root(system.id) if system.id != 'sms' else None)
                 if args.import_manifest:
-                    print(json.dumps(game.import_manifest(args.import_manifest), indent=2))
-                print(json.dumps(game.summary(), indent=2, ensure_ascii=False))
+                    print(json.dumps(game.import_manifest(args.import_manifest), indent=2), file=sys.stderr if args.json else sys.stdout)
+                emit_json(json.dumps(game.summary(), indent=2, ensure_ascii=False))
             else:
                 if args.import_manifest:
                     parser.error("Provide a ROM to verify imported observations.")
                 from retrorecomp.gameboy import list_memory
                 from retrorecomp.nes import list_memory as list_nes_memory
                 from retrorecomp.neogeo_knowledge import list_memory as list_ng_memory
-                print(json.dumps({"directory": str(library_root()), "games": list_games(),
+                emit_json(json.dumps({"directory": str(library_root()), "games": list_games(),
                     "game_boy_traces": list_memory(), "nes_cycle_traces": list_nes_memory(),
                     'neo_geo_memories':list_ng_memory()},
                     indent=2, ensure_ascii=False))
@@ -513,7 +566,7 @@ def main() -> int:
                     {system_output(args.output, item.system) for item in items if item.system})
                 try:
                     record = convert_batch(items, args.output, shared_paths=outcome['paths'],
-                        emit=lambda text: print(log_text(text, args.language)),
+                        emit=lambda text: log_to(log_text(text, args.language)),
                         jobs=args.jobs, prepare_shared=True, overwrite=not args.no_overwrite, force=args.force,
                         passes=args.passes, frames=args.frames,
                         backend=args.backend, language=args.language,
@@ -535,8 +588,8 @@ def main() -> int:
                       f"{record['succeeded']}/{record['requested']} ready, {record['failed']} errors, "
                       f"{record['current'] + record['existing']} unchanged, {record['pending']} not started.",
                       file=sys.stderr)
-                print(json.dumps(record, indent=2, ensure_ascii=False))
-                return 1 if record["failed"] else 0
+                emit_json(json.dumps(record, indent=2, ensure_ascii=False))
+                return cli.CONVERSION_FAILED if record["failed"] else 0
             else:
                 item = identify(args.rom, None if args.system == 'auto' else args.system)
                 if args.title:
@@ -546,7 +599,7 @@ def main() -> int:
                     [system_output(args.output or games_root(), item.system)])
                 try:
                     record = convert_batch([item], args.output or games_root(), profile=args.profile,
-                        emit=lambda text: print(log_text(text, args.language)),
+                        emit=lambda text: log_to(log_text(text, args.language)),
                         prepare_shared=True,
                         passes=args.passes, frames=args.frames, backend=args.backend, language=args.language,
                         boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover,
@@ -560,18 +613,19 @@ def main() -> int:
                         save_game_language(game_output, language)
                 result = record['games'][0]
                 if result['status'] not in ('success', 'current'):
-                    raise ConversionError(result['message'])
+                    raise (ValueError if result['status'] == 'unrecognized' else ConversionError)(result['message'])
                 game_output = Path(result['executable']).parent.resolve()
                 if game_output not in kept:
                     save_game_language(game_output, args.language)
+                if args.json:
+                    emit_json(json.dumps(result, indent=2, ensure_ascii=False, default=str))
         return 0
     except (ConversionError, OSError, TimeoutError, ValueError) as exc:
         message = log_text(str(exc), getattr(args, "language", None) or "en")
         if str(exc).startswith("Missing Linux build tools"):
             from retrorecomp.updater import linux_install_hint
             message += linux_install_hint()    # the packages to install, named for this distribution (apt or dnf)
-        print("Retro-Recomp: " + message, file=sys.stderr)
-        return 1
+        return cli.fail(args, args.command or 'gui', cli.exit_code_for(exc), message)
 
 
 if __name__ == "__main__":

@@ -101,6 +101,12 @@ that converts a real game needs the player's own ROM, outside the repository.
   `tests/test_data_directory_guard.py` checks it. A tool outside these still needs the variable.
 - Do not push, publish or release without being asked.
 
+## Command line
+
+The converter is fully drivable without its window (`games`, `play`, `covers`, `sync`, `profile`, `doctor`, `--json`, documented exit
+codes): see [COMMAND_LINE.md](COMMAND_LINE.md), including its section on driving it with an agent (no visible window, low priority, never
+the player's real saves). Tests of it: `tests/test_cli.py`.
+
 ## Where to read next
 
 [README](../README.md) · [CONTRIBUTING](../CONTRIBUTING.md) ·

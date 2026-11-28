@@ -118,14 +118,13 @@ class FrontEndMixin:
         if not game_profiles.supported(game):
             return False
         if game_profiles.active(game):
-            self.compiled_inventory.set_custom_settings(game, False)
+            game_profiles.untick(game, self.compiled_inventory)
             return False
         try:
-            game_profiles.create_profile(game)
+            game_profiles.tick(game, self.compiled_inventory)
         except OSError:
             messagebox.showerror(APP_NAME, self.tr('custom_settings_failed'), parent=self.app)
             return False
-        self.compiled_inventory.set_custom_settings(game, True)
         return True
 
     def reset_custom_settings(self, game):
