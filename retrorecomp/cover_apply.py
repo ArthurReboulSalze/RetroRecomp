@@ -343,8 +343,17 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
         except OSError:
             os.replace(backup, published)
             raise
+        # A cover over an earlier one: the chain keeps the bytes the first apply replaced (what the conversion replayed,
+        # freshness.published_was_replayed) and the earlier record, which the undo of this apply gives back.
+        earlier = report.get('cover_applied')
+        if not isinstance(earlier, dict) or earlier.get('new_sha256') != previous_sha:
+            earlier = None
         record = {'schema': 1, 'applied_utc': datetime.now(timezone.utc).isoformat(),
                   'previous_sha256': previous_sha, 'new_sha256': new_sha,
+                  'first_previous_sha256': (earlier.get('first_previous_sha256') or earlier.get('previous_sha256')
+                                            if earlier else previous_sha),
+                  **({'previous_record': {key: value for key, value in earlier.items() if key != 'previous_record'}}
+                     if earlier else {}),
                   'previous_receipt_sha256': receipt.get('sha256'),
                   'backup': backup.name, 'image_sha256': hashlib.sha256(image).hexdigest(),
                   'icon_resource': resource, 'window_icon': window, 'repacked': packed,
@@ -386,7 +395,10 @@ def undo_cover(game, *, busy=lambda game: False) -> Outcome:
         receipt = report.get('export_receipt')
         if isinstance(receipt, dict) and record.get('previous_receipt_sha256'):
             receipt['sha256'] = record['previous_receipt_sha256']
-        report.pop('cover_applied', None)
+        if isinstance(record.get('previous_record'), dict):
+            report['cover_applied'] = record['previous_record']
+        else:
+            report.pop('cover_applied', None)
         atomic_json(report_path, report)
         launcher = published.parent / 'datas' / 'launchers' / f'{game.identity}.png'
         kept = launcher.with_name(launcher.name + BACKUP)

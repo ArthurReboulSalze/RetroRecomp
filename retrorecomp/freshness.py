@@ -76,9 +76,23 @@ def _no_new_hints(item, report, report_path, emit):
     return True
 
 
+def published_was_replayed(report, published_sha256) -> bool:
+    """The publication check the next conversion makes. The exported file is the one the conversion replayed
+    (`packed_candidate_sha256`), or that very file with only covers applied to it since (`cover_applied`, whose chain
+    starts at that file: cover_apply). A report without a replayed-file hash makes no such claim."""
+    candidate = report.get('packed_candidate_sha256')
+    if candidate is None or published_sha256 == candidate:
+        return True
+    cover = report.get('cover_applied')
+    return (isinstance(cover, dict) and cover.get('new_sha256') == published_sha256
+            and candidate in (cover.get('previous_sha256'), cover.get('first_previous_sha256')))
+
+
 def _own_export(item, target, report, receipt):
-    return (report['rom']['sha256'] == item.sha256 and report['executable'] == target.name
-            and receipt['sha256'] == digest(target))
+    if report['rom']['sha256'] != item.sha256 or report['executable'] != target.name:
+        return False
+    published = digest(target)
+    return receipt['sha256'] == published and published_was_replayed(report, published)
 
 
 def current(item, target, report_path, signature, emit):
