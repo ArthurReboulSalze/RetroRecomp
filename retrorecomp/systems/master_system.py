@@ -61,9 +61,8 @@ class MasterSystemProfile(SystemProfile):
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/smsggrecomp.md', 'licenses/z80-recomp-core.md', 'licenses/superzazu-z80.md')
     name = "Master System"
-    # .sc: the dumps of Sega Cards, the Master System's card format, as some sets name them.
-    extensions = (".sms", ".sc")
-    archived_rom_limits = (('.sms', 4 * 1024 * 1024 + 512), ('.sc', 4 * 1024 * 1024 + 512))
+    extensions = (".sms",)
+    archived_rom_limits = (('.sms', 4 * 1024 * 1024 + 512),)
     export_folder = "Master System"
     video_modes = ("ntsc", "pal")
     cpus = (Cpu("z80", "main", "cycles"),)
