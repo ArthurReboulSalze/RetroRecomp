@@ -135,6 +135,21 @@ conversion builds its recompiler again once. An export made before keeps its beh
 a ROM by `tools/gba_upstream_fixes_selftest.py` (the engine's own hardware code compiled with the patches: pass; without them it fails on the three points).
 Not checked: the HALT change through a converted game (only the predicate the runtime asks); hardware fidelity beyond these points.
 
+## Amstrad CPC: disks that did not start, and checks side by side (next release after 1.10.0)
+
+- **Start command:** disks whose catalogue did not decide the command were refused. Numbered part files, a lone BASIC
+  program with another extension and a reviewed table keyed by the disk's SHA-256 now decide them (`docs/AMSTRAD_CPC.md`,
+  « The start command »): 13 more of the owner's 212 disks, and the 199 decided before keep their command.
+- **Side by side:** the learning routes, the four comparison runs and the delivered file's replays run together within the
+  core budget (`z80_chain_build.run_workers`). They write separate files and are read in the same order as before.
+- **Extended and thorough levels:** the conversion now adds one (extended) or two (thorough) routes of 18,000 frames, learned,
+  compared with the reference and replayed in the delivered file. Before, those levels converted as standard. Standard and quick
+  are unchanged. Checked on Gryzor: 13,927 instructions interpreted on the long route by the standard export, 0 by the extended
+  one, same final hashes (`docs/AMSTRAD_CPC.md`).
+
+What moves: the Amstrad CPC **game** stamp only; host and build equal. A CPC export made before is converted again by the
+next batch; its saves and quick states follow the usual rules (a quick state belongs to its exact build).
+
 ## Every machine on the host kit: custom settings per game (next release after 1.10.0)
 
 A game can run on its own settings file, `datas/profiles/<name>`, when Retro-Recomp starts it with

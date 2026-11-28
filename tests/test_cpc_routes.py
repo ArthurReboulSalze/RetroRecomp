@@ -51,6 +51,21 @@ class RouteTests(unittest.TestCase):
         self.assertTrue(fired)
         self.assertTrue(all(value & 0x30 == 0x10 for value in fired))
 
+    def test_long_routes_only_at_the_extended_levels(self):
+        sha = 'a1' * 32
+        self.assertEqual(cpc_routes.long_routes(sha, 'quick'), [])
+        self.assertEqual(cpc_routes.long_routes(sha, 'standard'), [])
+        extended = cpc_routes.long_routes(sha, 'extended')
+        self.assertEqual([(name, frames) for name, frames, _ in extended], [('long-1', 18000)])
+        # long-1 carries the play route on: the same events until near the end of the conversion's 3,600 frames
+        early = [event for event in cpc_routes.play_events(18000, sha) if event[0] < 3500]
+        self.assertEqual(early, [event for event in cpc_routes.play_events(3600, sha) if event[0] < 3500])
+        self.assertEqual(extended[0][2], cpc_routes.script(cpc_routes.play_events(18000, sha)))
+        thorough = cpc_routes.long_routes(sha, 'thorough')
+        self.assertEqual([name for name, _, _ in thorough], ['long-1', 'long-2'])
+        self.assertEqual(thorough[0], extended[0])
+        self.assertNotEqual(thorough[0][2], thorough[1][2])
+
     def test_the_script_text(self):
         text = cpc_routes.script([(900, 'key', 47, 1), (904, 'key', 47, 0), (908, 'joy', 0, 0x26)])
         self.assertEqual(text, '900 key 47 1\n904 key 47 0\n908 joy 0 26\n')

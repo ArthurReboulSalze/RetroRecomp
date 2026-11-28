@@ -158,10 +158,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .conversion_common import check_run_budget, resolve_scan_level
     from .core import ROOT, executable_name
     from .cpc_disk import read_disk
-    from .delivery_evidence import deliver_packed, liveness_summary, replay_packed, report_fields, require_moving_picture, same_trace
+    from .delivery_evidence import deliver_packed, liveness_summary, replay_packed, replay_routes, report_fields, require_moving_picture, same_trace
     from .library import entry_lock
     from .notices import notice_files
     from .report_schema import write_report
+    from .scan_levels import LONG_ROUTE_FRAMES
     from .toolchain import describe as toolchain_description
     started = time.perf_counter()
     try:
@@ -208,12 +209,20 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             # presses the title screens' keys and moves the joystick (cpc_routes).
             routes = [('boot', ['--frames', str(frames)], ''),
                       ('play', ['--frames', str(frames), '--script', str(play_script)], play_text)]
+            # Extended and thorough: the long routes, learned and compared like the two others.
+            long_names = []
+            for name, length, text in cpc_routes.long_routes(disk.sha256, level):
+                path_long = folder / f'{name}.inputs'
+                path_long.write_text(text, encoding='ascii', newline='\n')
+                routes.append((name, ['--frames', str(length), '--script', str(path_long)], text))
+                long_names.append(name)
+            longer = f' and {len(long_names)} long route(s) of {length} frames' if long_names else ''
 
             emit(f'Amstrad CPC: {title}: {disk.size // 1024} KiB disk, starts with {disk.run_command}; translating the firmware, '
-                 f'learning on the boot and play routes ({frames} frames each).')
+                 f'learning on the boot and play routes ({frames} frames each){longer}.')
             phase = time.perf_counter()
             check, pass_counts = cpc_build.learn(work, system, amsdos, [[*machine_args, *options] for _, options, _ in routes], emit,
-                                                 passes=passes)
+                                                 passes=passes, workers=z80_chain_build.run_workers(len(routes)))
             timings['translation_and_learning'] = round(time.perf_counter() - phase, 3)
             from .platforms import build_executable
             reference_exe = build_executable(work / 'build', 'cpc_reference')
@@ -221,9 +230,17 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             phase = time.perf_counter()
             emit('Amstrad CPC: comparing the native run with the reference interpreter, field by field and frame by frame.')
             compared, liveness = {}, {}
-            for name, options, _text in routes:
-                native = cpc_build.run(check, [*machine_args, *options, '--rows', str(folder / f'{name}-native.csv')])
-                reference = cpc_build.run(reference_exe, [*machine_args, *options, '--rows', str(folder / f'{name}-reference.csv')])
+            # The native run and the reference of every route, side by side within this conversion's share of the PC: each run
+            # writes only its own rows file, and the results are read in the same order as one after the other.
+            runs = [(name, options, exe, role) for name, options, _text in routes
+                    for exe, role in ((check, 'native'), (reference_exe, 'reference'))]
+
+            def run_one(item):
+                name, options, exe, role = item
+                return cpc_build.run(exe, [*machine_args, *options, '--rows', str(folder / f'{name}-{role}.csv')])
+            results = replay_routes(runs, run_one, workers=z80_chain_build.run_workers(len(runs)))
+            for index, (name, _options, _text) in enumerate(routes):
+                native, reference = results[2 * index], results[2 * index + 1]
                 differing = cpc_build.differences(native, reference)
                 if (folder / f'{name}-native.csv').read_bytes() != (folder / f'{name}-reference.csv').read_bytes():
                     differing['frame_rows'] = ('native', 'reference')
@@ -334,7 +351,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'conversion_wall_seconds': round(time.perf_counter() - started, 3),
               'qualification_scope': {'routes': 'boot (the start command typed, then nothing) and play (from frame '
                                                 f'{cpc_routes.PLAY_FROM}: title-screen keys, then the joystick at random, seeded by '
-                                                'the disk)', 'universal_zero_fallback_claim': False}}
+                                                'the disk)' + (f'; {", ".join(long_names)}: the same keys and joystick over '
+                                                              f'{LONG_ROUTE_FRAMES} frames, a start key again every '
+                                                              f'{cpc_routes.LATER_EVERY} past {cpc_routes.LATER_FROM}'
+                                                              if long_names else ''),
+                                      'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     file = output / executable_name(title)
     shutil.copy2(delivered.path, file)

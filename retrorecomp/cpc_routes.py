@@ -7,8 +7,9 @@ N and RETURN three times (the trainers' questions) and the start keys; then, fro
 SPACE, N (the « Y/N » questions of the trainers many disks carry: no, the game as it was), J (« J - Joystick » of the control
 menus), 1, the joystick's fire, RETURN and 2 (the usual « press fire / space / 1 to start » of a title screen), between
 runs of the joystick held a few frames in one direction (fire sometimes), all from a seed of the disk's SHA-256, so the same disk
-plays the same route on every PC. The script is native/cpc_machine/cpc_headless.inc's --script (`FRAME key CPCKEY 0|1`,
-`FRAME joy PORT HEX`).
+plays the same route on every PC. At the extended and thorough levels the conversion adds long routes (long_routes): `long-1`
+is the play route carried on to 18,000 frames, `long-2` another seed of the same shape. The script is
+native/cpc_machine/cpc_headless.inc's --script (`FRAME key CPCKEY 0|1`, `FRAME joy PORT HEX`).
 
 Game role, the cpc group of retrorecomp/stamp_inputs.py.
 """
@@ -16,6 +17,8 @@ from __future__ import annotations
 
 import hashlib
 import random
+
+from .scan_levels import LONG_ROUTE_FRAMES, LONG_ROUTES
 
 PLAY_FROM = 900                  # frames: the start command typed at 60, most disks loaded within 15 seconds
 # CPC keys (native/cpc_machine/cpc_ppi.h: row * 8 + bit)
@@ -92,6 +95,18 @@ def play_events(frames: int, disk_sha256: str) -> list[tuple[int, str, int, int]
         events += [(frame, 'joy', 0, bits), (end, 'joy', 0, 0)]
         frame = end + rng.randint(1, 8)
     return [event for event in events if event[0] < frames]
+
+
+def long_routes(disk_sha256: str, level: str) -> list[tuple[str, int, str]]:
+    """(name, frames, script) of the long routes a conversion at `level` adds to boot and play (none below extended): what a game
+    runs only after minutes of play is learned and compared too. `long-1` keeps the play route's seed, so it carries that route
+    on; each further one has a seed of its own."""
+    rows = []
+    for index in range(LONG_ROUTES[level]):
+        name = f'long-{index + 1}'
+        key = disk_sha256 if not index else f'{disk_sha256}:{name}'
+        rows.append((name, LONG_ROUTE_FRAMES, script(play_events(LONG_ROUTE_FRAMES, key))))
+    return rows
 
 
 def script(events) -> str:
