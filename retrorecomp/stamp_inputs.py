@@ -88,6 +88,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',
+                               # « Convert at low priority »: the window lowers its process while the line runs.
+                               'run_priority',
                                # A cover applied to an export's executable and its start check (never a reconversion).
                                'cover_apply', 'cover_start',
                                'credits_demo', 'credits_music', 'dialogs',

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 from threading import Event, Lock
 import time
 
@@ -569,10 +570,23 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         emit(f"{item.title} : {result['message']}")
     except Exception as exc:
         result.update(status="error", message=str(exc))
+        if _past_time_limit(exc):
+            result['timed_out'] = True
         emit(f"{item.title} : {exc}")
     finally:
         timings.stop(clock_token)
     return result
+
+
+def _past_time_limit(error: BaseException | None) -> bool:
+    """Whether a step of the conversion went past its time limit: the error, or one it was raised from or during."""
+    seen = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, subprocess.TimeoutExpired):
+            return True
+        seen.add(id(error))
+        error = error.__cause__ or error.__context__
+    return False
 
 
 def _convert_in_budget(parallel_games, *args):
@@ -591,7 +605,8 @@ def _convert_in_budget(parallel_games, *args):
         # Shared hints may come from another converter and be wrong: a failed
         # conversion that had some (hints or observations) is retried once
         # without them. If it then succeeds, they caused the failure and leave
-        # the imported banks.
+        # the imported banks, except when the failure was a step past its time
+        # limit: a busy computer does that too, so nothing is discarded then.
         if result['status'] != 'error' or not item.system or not (
                 imported_record(item.system, item.sha256) or imported_observations(item.system, item.sha256)
                 or imported_game(item.system, item.sha256)):
@@ -599,7 +614,10 @@ def _convert_in_budget(parallel_games, *args):
         emit(f'{item.title}: failed with imported discoveries; converting again without them.')
         with imported_set_aside(item.system, item.sha256):
             retry = _convert_one(*args)
-        if retry['status'] in ('success', 'current'):
+        if retry['status'] in ('success', 'current') and result.get('timed_out'):
+            emit(f'{item.title}: converted without the imported discoveries after a step ran out of time; they are kept '
+                 'for the next conversion.')
+        elif retry['status'] in ('success', 'current'):
             discard_imported(item.system, item.sha256, result.get('message', ''))
             emit(f'{item.title}: imported discoveries for this cartridge set aside; they caused the failure.')
             retry['imported_hints_rejected'] = True
@@ -633,7 +651,7 @@ def _needs_shared(items: list[BatchItem], queued: list[int]) -> bool:
 
 def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None = None,
                   on_event=lambda kind, index, value: None, emit=print, jobs: int = 1,
-                  overwrite: bool = True, prepare_shared: bool = False,
+                  overwrite: bool = True, prepare_shared: bool = False, clear_stop: bool = True,
                   **options) -> dict:
     if not isinstance(jobs, int) or jobs < 0:
         raise ValueError('Concurrent conversions must be 0 (automatic) or more.')
@@ -661,7 +679,10 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
 
     stopped = False
     queued = list(range(len(items)))
-    reset_stop()
+    # A run of its own starts with the Stop flag down. A caller with several calls running together (the window's
+    # line) lowers it once itself: a call that joins must not lower a « Stop now » that is being obeyed.
+    if clear_stop:
+        reset_stop()
     if prepare_shared and _needs_shared(items, queued):
         _prepare_shared(emit)
     with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix='retro-recomp') as executor:

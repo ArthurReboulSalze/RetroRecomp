@@ -3,6 +3,7 @@
 The real window is built withdrawn, its data in a temporary folder (keep_window_data_in); `convert_batch` and the
 reconversion's `_convert_in_budget` are authored stand-ins that wait on events, and the ROMs are authored rows (no ROM
 is read, nothing is converted, nothing is downloaded)."""
+import contextlib
 import hashlib
 import json
 import tempfile
@@ -13,10 +14,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from retrorecomp import core
 from retrorecomp.batch import BatchItem
 from retrorecomp.compiled_games import Game
 from retrorecomp.gui import Application
-from retrorecomp.queue_state import GroupCancel, recover
+from retrorecomp.gui_common import INTERFACE_PREFERENCES
+from retrorecomp.queue_state import recover
 from tools.gui_patching import keep_window_data_in, patch_gui
 
 WAIT = 10
@@ -39,6 +42,7 @@ class Converter:
         self.folder = folder
         self.lock = threading.Condition()
         self.gates, self.started, self.running, self.peak, self.calls = {}, [], set(), 0, []
+        self.options = []
 
     def gate(self, title):
         with self.lock:
@@ -50,6 +54,7 @@ class Converter:
 
     def __call__(self, items, output, *, cancel=None, on_event=None, emit=print, jobs=1, **options):
         self.calls.append(([item.title for item in items], cancel, jobs))
+        self.options.append(options)
         room, results, threads = threading.Semaphore(jobs), [None] * len(items), []
 
         def one(index, item):
@@ -201,9 +206,9 @@ class LiveQueueWindow(unittest.TestCase):
         self.pump(self.finished)
         self.assertLessEqual(self.converter.peak, 2)
         self.assertEqual([call[0] for call in self.converter.calls], [['A', 'B', 'C'], ['D']])
-        # The first batch is the call of 1.10.0 (the window's own cancel); the joined unit re-raises « Stop now ».
+        # The first batch and the joined unit share the window's own cancel.
         self.assertIs(self.converter.calls[0][1], app.cancel)
-        self.assertIsInstance(self.converter.calls[1][1], GroupCancel)
+        self.assertIs(self.converter.calls[1][1], app.cancel)
         self.assertEqual({self.status(title) for title in 'ABCD'}, {'created'})
         self.assertEqual(app.status_key, 'summary')
         self.assertEqual((app.status_values['requested'], app.status_values['succeeded']), (4, 4))
@@ -270,6 +275,74 @@ class LiveQueueWindow(unittest.TestCase):
             self.assertEqual([item.title for item in journal.pending_items()], ['B'])
         finally:
             journal.close()
+
+    def test_the_line_clears_the_stop_flag_once_and_no_unit_clears_it(self):
+        app = self.app
+        self.addCleanup(core.reset_stop)
+        core.stop_processes()           # the flag a « Stop now » of an earlier run left up
+        self.add('A')
+        app.start()
+        self.assertFalse(core.stop_requested())         # lowered when the run starts, before any unit
+        self.pump(self.started('A'))
+        self.add('B')                                   # joins the line: a second unit
+        self.pump(self.started('B'))
+        self.assertEqual([options.get('clear_stop') for options in self.converter.options], [False, False])
+        self.converter.release('A', 'B')
+        self.pump(self.finished)
+
+    def test_a_reconversion_after_stop_now_starts_with_the_flag_down(self):
+        app = self.app
+        self.addCleanup(core.reset_stop)
+        core.stop_processes()           # a run of reconversions alone was stopped: nothing else lowers it
+        game, source, item = self.reconversion()
+        seen = []
+
+        def reconvert(*args):
+            seen.append(core.stop_requested())
+            core.stop_processes()       # « Stop now » while it converts
+            return {'status': 'error', 'message': 'no'}
+        with patch_gui('identify', return_value=item), \
+                patch('retrorecomp.batch._convert_in_budget', side_effect=reconvert), \
+                patch.object(app.compiled_inventory, 'save'), patch.object(app.compiled_inventory, 'remember'):
+            app.begin_reconvert([(game, source)])
+            self.pump(self.finished)
+        self.assertEqual(seen, [False])
+        self.assertFalse(core.stop_requested())         # and the run's end lowers it
+
+    def test_low_priority_is_off_by_default_saved_and_applied_to_the_line(self):
+        app = self.app
+        self.assertFalse(app.preferences()['low_priority_conversions'])
+        self.assertIn('low_priority_conversions', INTERFACE_PREFERENCES)      # never handed to a converter
+        # Options shows it, and its box is the setting (the window is withdrawn: nothing appears).
+        app.show_options()
+        box, = [widget for widget in all_widgets(self.root)
+                if widget.winfo_class() == 'TCheckbutton' and str(widget.cget('text')) == 'Convert at low priority']
+        box.invoke()
+        self.assertTrue(app.low_priority.get())
+        box.invoke()
+        app.close_options()
+        self.assertFalse(app.low_priority.get())
+        seen = []
+
+        @contextlib.contextmanager
+        def conversions(low):
+            seen.append((low, threading.current_thread() is threading.main_thread()))
+            yield
+        with patch('retrorecomp.run_priority.conversions', conversions):
+            self.add('A')
+            app.start()
+            self.pump(self.started('A'))
+            self.converter.release('A')
+            self.pump(self.finished)
+            app.low_priority.set(True)
+            self.assertTrue(app.preferences()['low_priority_conversions'])
+            self.add('B')
+            app.start()
+            self.pump(self.started('B'))
+            self.converter.release('B')
+            self.pump(self.finished)
+        self.assertEqual(seen, [(False, False), (True, False)])           # each on the line's own thread
+        self.assertNotIn('low_priority_conversions', self.converter.options[-1])
 
     def test_what_must_stay_blocked_stays_blocked_during_a_run(self):
         app = self.app

@@ -217,6 +217,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Ask for a cover when a conversion finds none (gui_covers): on until the player turns it off (Options,
         # or « Don't ask again » in the window itself).
         self.ask_missing_cover = tk.BooleanVar(value=preferences.get('ask_missing_cover', True) is not False)
+        # Conversions yield the processor to the player's other programs (run_priority.py): off unless turned on.
+        self.low_priority = tk.BooleanVar(value=preferences.get('low_priority_conversions') is True)
         # Signed in to the shared base: its paths before each batch, and this
         # player's new discoveries sent after it (both on unless turned off).
         self.use_shared_base = tk.BooleanVar(value=preferences.get('use_shared_base', True) is not False)

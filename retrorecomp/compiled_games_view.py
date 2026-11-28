@@ -20,7 +20,7 @@ from .platforms import open_local, target_id
 from .updater import version_sort_key
 from .systems import available_profiles, get_profile
 from .netplay.lobby_check import session_capable
-from . import tk_later
+from . import run_priority, tk_later
 PROFILES = available_profiles()
 import subprocess
 
@@ -586,7 +586,8 @@ class CompiledGamesView(ttk.Frame):
             output = open(log,'wb') if log is not None else subprocess.DEVNULL
             try:
                 self.game_process = subprocess.Popen([str(path)],cwd=path.parent,stdout=output,stderr=subprocess.STDOUT,
-                                                     env=self.owner.game_environment(game))
+                                                     env=self.owner.game_environment(game),
+                                                     creationflags=run_priority.player_flags())
             finally:
                 if log is not None:output.close()
             self.played = game

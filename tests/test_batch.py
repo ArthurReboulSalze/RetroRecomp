@@ -1,11 +1,13 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 from threading import Barrier, Event
 import unittest
 from unittest.mock import patch
 
+from retrorecomp import core
 from retrorecomp.batch import identify, convert_batch, system_output
 from retrorecomp.systems import discover_roms
 from retrorecomp.core import ConversionError, executable_name
@@ -23,6 +25,64 @@ def exports(folder):
 def folder_entries(names):
     names=set(names)
     return names|{'datas'}|({name+'.desktop' for name in names} if os.name!='nt' else set())  # the game stays visible: no .hidden (1.7.6)
+
+
+class TimedOutResultTests(unittest.TestCase):
+    """A row says when the failure was a step past its time limit, however the converter wrapped it."""
+
+    def row(self, failure):
+        from types import SimpleNamespace
+        from retrorecomp import batch
+        from retrorecomp.systems import get_profile
+        item = SimpleNamespace(system='md', sha256='0' * 64, title='Slow', path=Path('Slow.md'), cover=object(),
+                               standard_override=None)
+        with patch('retrorecomp.freshness.request_parts', side_effect=failure):
+            return batch._convert_one(0, item, 1, get_profile('md'), Path('unused'), Path('unused'), Path('unused'), [],
+                                      lambda message: None, {})
+
+    def test_direct_and_wrapped_time_limits_are_marked(self):
+        limit = subprocess.TimeoutExpired('game.exe', 600)
+
+        def caused():
+            try:
+                raise ConversionError('The player did not end in time.') from limit
+            except ConversionError as error:
+                return error
+
+        def during():
+            try:
+                try:
+                    raise subprocess.TimeoutExpired('cmake', 600)
+                except subprocess.TimeoutExpired:
+                    raise ConversionError('The generator did not end in time.')
+            except ConversionError as error:
+                return error
+
+        for failure in (limit, caused(), during()):
+            row = self.row(failure)
+            self.assertEqual((row['status'], row.get('timed_out')), ('error', True), failure)
+        row = self.row(ConversionError('reference mismatch'))
+        self.assertEqual(row['status'], 'error')
+        self.assertNotIn('timed_out', row)
+
+
+class StopFlagTests(unittest.TestCase):
+    """A unit that joins a running line must not lower the Stop flag the player raised."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.addCleanup(core.reset_stop)
+
+    def test_a_line_unit_keeps_the_stop_flag_and_a_single_run_clears_it(self):
+        stop = Event()
+        stop.set()
+        core.stop_processes()
+        convert_batch([], self.root, cancel=stop, clear_stop=False, emit=lambda message: None)
+        self.assertTrue(core.stop_requested())
+        convert_batch([], self.root, emit=lambda message: None)         # a run of its own: as before
+        self.assertFalse(core.stop_requested())
 
 
 class BatchTests(unittest.TestCase):

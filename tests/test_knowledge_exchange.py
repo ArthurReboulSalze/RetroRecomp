@@ -166,6 +166,30 @@ class KnowledgeExchangeTests(unittest.TestCase):
                                                       messages.append, {})['status'], 'error')
         self.assertTrue(knowledge.imported_record('md', sha))
 
+    def test_a_step_past_its_time_limit_never_sets_the_imported_hints_aside(self):
+        """Under a busy PC a replay can run out of time and pass again on the retry: that says nothing about the hints."""
+        from retrorecomp import batch
+        sha = hashlib.sha256(b'cartridge').hexdigest()
+        knowledge_exchange.import_knowledge(self.write('share.rrknowledge', self.document(
+            {'md': {sha: md([0x200])}})))
+        item = SimpleNamespace(system='md', sha256=sha, title='Shared')
+        messages, calls = [], []
+
+        def convert(*args):
+            hints = knowledge.imported_record('md', sha)
+            calls.append(bool(hints))
+            return ({'status': 'error', 'message': 'timed out', 'timed_out': True} if hints
+                    else {'status': 'success'})
+
+        with patch('retrorecomp.batch._convert_one', side_effect=convert):
+            result = batch._convert_in_budget(1, 0, item, 1, None, None, None, None, [], messages.append, {})
+        self.assertEqual(calls, [True, False])          # still converted once more without them
+        self.assertEqual(result['status'], 'success')
+        self.assertNotIn('imported_hints_rejected', result)
+        self.assertTrue(knowledge.imported_record('md', sha))
+        self.assertFalse(self.bank.with_name('imported-rejected.json').exists())
+        self.assertTrue(any('kept' in message for message in messages), messages)
+
     def test_export_holds_only_new_qualified_hints_without_paths(self):
         data = bytes(range(256)) * 256
         rom = SimpleNamespace(sha256=hashlib.sha256(data).hexdigest(), data=data)
