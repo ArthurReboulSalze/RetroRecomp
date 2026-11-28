@@ -103,6 +103,12 @@ pseudo-random routes, and it is not a fidelity or latency measurement.
 - The delivered file is the replayed file: publication writes the replayed bytes instead of compressing a second time.
 - An export is reused only when its file is the one the conversion replayed, or that file with covers applied over it;
   any other file is converted again.
+- Options has « Convert at low priority » (off by default): the conversions, their compilers and their check runs then let your
+  other programs use the processor first; the window and the games you start meanwhile keep their priority. Processor only.
+- « Stop now » is no longer undone by games that join the queue while it is being obeyed, and a stopped run of reconversions
+  no longer leaves the next one stopped.
+- Discoveries received for a game are no longer set aside when the failure was a step running out of time (a busy computer
+  does that): the game is still converted once more without them, and they are kept.
 - Every machine's game stamp and build stamp move (`batch`, `freshness`, `platforms`, `packing`); host stamps do not.
 
 ## Master System and Game Gear: cartridge RAM and saves (next release after 1.10.0)

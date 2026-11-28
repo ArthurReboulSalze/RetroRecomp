@@ -12,6 +12,7 @@ from tkinter import messagebox, ttk
 
 from . import core_budget
 from . import online
+from . import run_priority
 from .batch import convert_batch
 from .packing import set_compression
 from .publishing import is_pending
@@ -67,6 +68,7 @@ class ConversionMixin:
             ask_missing_cover=self.ask_missing_cover.get(),
             use_shared_base=self.use_shared_base.get(), send_after_batch=self.send_after_batch.get(),
             compress_games=self.compress_games.get(),
+            low_priority_conversions=self.low_priority.get(),
             rounded_corners=self.rounded_corners.get(),
             startup_update_check=self.check_at_startup.get(), last_update_check=self.last_update_check,
             start_front_end=self.start_front_end.get(),
@@ -219,13 +221,17 @@ class ConversionMixin:
 
     def open_line(self, jobs, per_console):
         """A new line for a run of the queue or a reconversion; `busy` is already set by the caller."""
+        from .core import reset_stop
         from .live_queue import LiveLine
+        reset_stop()            # nothing converts yet: where a run lowers the flag (its units never do)
         self.active_rows = []
         self.running_jobs = set()
         self.completed_jobs = 0
         self.line = LiveLine(int(jobs), per_console, self.cancel,
                              on_change=lambda: self.messages.put(('queue_changed',)))
         self.line.batch_side = self.line.reconvert_side = None
+        option = getattr(self, 'low_priority', None)
+        self.line.low_priority = bool(option and option.get())      # read here, on the window's thread
         self.line.shared_source = {'keys': set(), 'systems': set(), 'lock': threading.Lock()}
         return self.line
 
@@ -341,7 +347,8 @@ class ConversionMixin:
         """The line's thread: runs it to its end, then the queue's and the reconversions' endings, and one message."""
         record = fatal = counts = None
         try:
-            units = line.run()
+            with run_priority.conversions(line.low_priority):
+                units = line.run()
             if line.batch_side is not None and line.rows:
                 try:
                     record = line.batch_side.finish(units, len(line.rows))
@@ -372,11 +379,11 @@ class ConversionMixin:
         if getattr(self, 'looking_up', False):
             self.busy = True            # a ROM lookup asked during the line still runs: it unlocks at its end
         self.progress_rest()
+        from .core import reset_stop
+        reset_stop()                    # the run is over, of the queue or of reconversions alone
         if queue_rows:
             self.batch_started = None       # the clock stops with the batch
             self.refresh_first_use()        # tools and engines built by this batch are ready now
-            from .core import reset_stop
-            reset_stop()
             for index in self.running_jobs:
                 row = self.active_rows[index]
                 self.row_status[row] = 'waiting'
@@ -817,7 +824,8 @@ class ConversionMixin:
             path = Path(executable)
             try:
                 # A game of the library ticked for custom settings starts on its profile (game_profiles.py).
-                self.queue_game = (subprocess.Popen([str(path)], cwd=path.parent, env=self.game_environment_for(path)),
+                self.queue_game = (subprocess.Popen([str(path)], cwd=path.parent, env=self.game_environment_for(path),
+                                                    creationflags=run_priority.player_flags()),
                                    os.path.normcase(os.path.abspath(path)))
             except OSError as exc:
                 messagebox.showerror(APP_NAME, str(exc))
@@ -963,7 +971,7 @@ class BatchSide:
             return unit_record([self.results.get(index) for index in indices])
 
     def _convert_unit(self, indices, forward, first):
-        from .queue_state import GroupCancel, convert_in_groups
+        from .queue_state import convert_in_groups
         window, settings = self.window, self.settings
         options, use_shared = settings['options'], settings['use_shared']
         self.save_rows()
@@ -981,11 +989,9 @@ class BatchSide:
             self.shared.update(window.prepare_shared_paths(fresh, use_shared, quiet=True))
         # One Neo Geo source for the whole line, over everything it asked (share_source).
         window.share_source(self.line, use_shared, keys, systems)
-        # convert_batch clears the process-wide Stop flag when it starts: a unit after the first one raises it again
-        # when « Stop now » was chosen (as a group of convert_in_groups does).
-        cancel = window.cancel if first else GroupCancel(window.cancel, window.stop_now)
+        # The line lowered the Stop flag when it opened (open_line): no unit lowers it again (clear_stop).
         return convert_in_groups(items, settings['output'], jobs=settings['jobs'], per_console=settings['per_console'],
-            cancel=cancel, stop_now=window.stop_now, convert=convert_batch,
+            cancel=window.cancel, stop_now=window.stop_now, convert=convert_batch, clear_stop=False,
             **options, shared_paths=self.shared,
             emit=window.batch_line, on_event=forward)
 

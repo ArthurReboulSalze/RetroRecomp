@@ -768,6 +768,8 @@
     "tip_account_shop": "Le monete RR arrivano con i percorsi confermati, ma anche con le conversioni, la profondità di analisi, l'esplorazione e le segnalazioni utili. Spendile nel negozio della pagina del tuo account: titoli, stili del nome, distintivi delle console, spille, cornici del ritratto e temi dell'intestazione. Ciò che equipaggi appare qui e in classifica.",
     "use_shared_base": "Usa la base comune",
     "tip_use_shared_base": "Prima di ogni lotto, recupera i percorsi trovati dagli altri giocatori per queste ROM esatte. Guidano la scoperta e vengono sempre ricontrollati; se provengono da una scansione lunga almeno quanto la tua, un controllo rapido sostituisce la scoperta.",
+    "low_priority": "Converti a bassa priorità",
+    "tip_low_priority": "Le conversioni, con i loro compilatori e i giochi di controllo, lasciano prima il processore agli altri programmi: il computer resta reattivo e una conversione può durare di più mentre lo usi. Solo il processore, non il disco. Vale per le prossime conversioni.",
     "compress_games": "Comprimi i giochi",
     "compress_games_note": "I giochi compressi sono più piccoli, ma Windows Defender a volte scambia per una minaccia un gioco compresso appena creato (un falso positivo). Disattiva questa opzione per pubblicare i giochi senza compressione: lo stesso programma, da 3 a 4 volte più grande. Vale per le prossime conversioni.",
     "rounded_corners": "Angoli arrotondati",

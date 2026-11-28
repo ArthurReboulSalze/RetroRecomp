@@ -223,9 +223,10 @@ def job_groups(items, shared, per_console):
 class GroupCancel:
     """The queue's cancel event as one group sees it.
 
-    convert_batch clears the process-wide Stop flag when it starts. A group that
-    starts just after "Stop now" would clear it for the games already running, so
-    a group that sees the cancel raises that flag again when Stop now was chosen.
+    convert_batch clears the process-wide Stop flag when it starts, unless its
+    caller passes clear_stop=False (the window does). A group that starts just
+    after "Stop now" would clear it for the games already running, so a group that
+    sees the cancel raises that flag again when Stop now was chosen.
     """
 
     def __init__(self, cancel, now=None):

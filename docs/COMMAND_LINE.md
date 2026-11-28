@@ -18,7 +18,7 @@ Below, `retro-recomp` stands for either. `retro-recomp COMMAND --help` lists eve
 | Switch | Effect |
 |---|---|
 | `--json` | Print the answer as one JSON object on stdout (see [JSON](#json)). Progress lines go to stderr. Accepted before or after the command. |
-| `--low-priority` | Run behind your own work: below-normal priority on Windows, `nice 10` elsewhere. The compilers and games it starts inherit it. |
+| `--low-priority` | Run behind your own work: below-normal priority on Windows, `nice 10` elsewhere. The compilers and games it starts inherit it. The window has the same as an option (Options, « Convert at low priority »). |
 
 ## Commands
 

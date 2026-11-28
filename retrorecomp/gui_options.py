@@ -203,6 +203,7 @@ class OptionsMixin:
                                      ('startup_update_check', self.check_at_startup, 'tip_startup_update_check'),
                                      ('overwrite', self.overwrite, 'tip_overwrite'),
                                      ('force', self.force, 'tip_force'),
+                                     ('low_priority', self.low_priority, 'tip_low_priority'),
                                      ('compress_games', self.compress_games, 'compress_games_note'),
                                      ('rounded_corners', self.rounded_corners, 'tip_rounded_corners')):
             control = checkbox(shared, key, variable, hint)

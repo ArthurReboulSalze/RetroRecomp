@@ -768,6 +768,8 @@
     "tip_account_shop": "RR-Münzen kommen mit bestätigten Pfaden, aber auch mit Umwandlungen, Analysetiefe, Erkundung und hilfreichen Meldungen. Gib sie im Shop deiner Kontoseite aus: Titel, Namensstile, Konsolen-Abzeichen, Anstecker, Porträtrahmen und Kopfleisten-Themen. Was du ausrüstest, erscheint hier und in der Rangliste.",
     "use_shared_base": "Gemeinsame Basis nutzen",
     "tip_use_shared_base": "Vor jedem Durchgang die Pfade abrufen, die andere Spieler für genau diese ROMs gefunden haben. Sie leiten die Erkundung und werden immer erneut geprüft; stammen sie aus einem mindestens so langen Scan wie deinem, ersetzt eine Schnellprüfung die Erkundung.",
+    "low_priority": "Mit niedriger Priorität umwandeln",
+    "tip_low_priority": "Die Umwandlungen mit ihren Compilern und Prüfspielen überlassen den Prozessor zuerst deinen anderen Programmen: Der Computer bleibt reaktionsschnell, und eine Umwandlung kann länger dauern, während du ihn benutzt. Nur der Prozessor, nicht die Festplatte. Gilt für die nächsten Umwandlungen.",
     "compress_games": "Spiele komprimieren",
     "compress_games_note": "Komprimierte Spiele sind kleiner, aber Windows Defender hält ein frisch erstelltes komprimiertes Spiel manchmal fälschlich für eine Bedrohung (ein Fehlalarm). Deaktiviere diese Option, um Spiele unkomprimiert zu veröffentlichen: dasselbe Programm, 3- bis 4-mal größer. Gilt für die nächsten Umwandlungen.",
     "rounded_corners": "Abgerundete Ecken",

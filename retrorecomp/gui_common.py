@@ -160,6 +160,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'start_front_end', 'start_front_end_fullscreen',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.
                          'ask_missing_cover',
+                         # « Convert at low priority » (run_priority): the window lowers the process while its line runs.
+                         'low_priority_conversions',
                          # Games converted at once per console: the window cuts the queue by it.
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.

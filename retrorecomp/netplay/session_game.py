@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Callable
 
+from .. import run_priority
 from . import session_pipe as pipe
 
 # A hidden-window test run (the conversion's checks) is never a session: the kit ignores the pipes there. The others are the
@@ -85,7 +86,8 @@ class SessionGame:
                 environment[pipe.ENV] = f'{handles[0]},{handles[1]}'
                 info = subprocess.STARTUPINFO()
                 info.lpAttributeList = {'handle_list': handles}      # these two and no other handle of the converter
-                kwargs.update(startupinfo=info, close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                kwargs.update(startupinfo=info, close_fds=True,
+                              creationflags=subprocess.CREATE_NO_WINDOW | run_priority.player_flags())
             else:
                 environment[pipe.ENV] = f'{game_in},{game_out}'
                 kwargs.update(pass_fds=(game_in, game_out))
