@@ -288,10 +288,13 @@ Another dump with the same defect is still taken as Game Gear.
 
 ## Known limits
 
-- Codemasters mapper, cartridge saves, FM sound and a hardware Pause/NMI are not modelled, so neither validated nor supported. A cartridge that needs
-  one converts and is compared with the reference like any other, and may not start: Micro Machines (Codemasters registers) and Shining Force II
-  (cartridge RAM) show a plain screen on every route of the 1.6.9 panel. The report names a Codemasters header (`mapper: codemasters`,
-  `mode: not_modelled`) and, from 1.6.9, lists in `route_warnings` the routes whose picture stopped changing in the first tenth of their frames.
+- The **Codemasters mapper** is modelled after 1.10.0, chosen by the cartridge's header (registers at `$0000`, `$4000`, `$8000`,
+  banks 0, 1, 0 at power on; banked engine). Tried on one game: Micro Machines (Europe, PAL), 28 November 2026, Windows, headless:
+  0 instructions interpreted on the two routes, the logo, the game choice and the driver choice answer. A race was not reached,
+  no outside emulator was compared, and the on-cartridge RAM of a few Codemasters games is not modelled.
+- Cartridge saves, FM sound and a hardware Pause/NMI are not modelled, so neither validated nor supported. A cartridge that needs
+  one converts and is compared with the reference like any other, and may not start: Shining Force II (cartridge RAM) shows a
+  plain screen on every route of the 1.6.9 panel. The report lists, from 1.6.9, in `route_warnings` the routes whose picture stopped changing in the first tenth of their frames.
 - The legacy TMS9918 display modes (register 0 bit 2 clear), which a few early games use, are not drawn: the game converts and
   its picture is garbled (F-16 Fighting Falcon).
 - The video model works on scanlines, not VDP pixel clocks: mid-line palette changes are quantised to a line; CRAM dots,

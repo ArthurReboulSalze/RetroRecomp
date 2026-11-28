@@ -116,6 +116,8 @@ game stamps and quick-state keys move.
   as a Master System game (`retrorecomp/sega_dumps.py`, keyed by the dump's SHA-256). An export of it made before as a Game Gear
   game is not upgraded: convert it again.
 - **Sega Card dumps** (`.sc`) are read by their header, as `.bin` files (they were an unknown console).
+- **Codemasters cartridges** (Micro Machines and the others, recognised by their header) get their own mapper: they showed a plain
+  screen before. An export of one made before needs a conversion. Cartridges with the Sega mapper generate the same code.
 
 `core.py` and the learning sources move every game stamp.
 
