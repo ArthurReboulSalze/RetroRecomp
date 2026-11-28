@@ -295,6 +295,22 @@ date). A route run peaks at about 120 to 165 MiB; 200 MiB is counted. Conversion
 pin). No other machine. Existing Amiga exports are converted again once; a quick state of an earlier build is refused cleanly (its key
 follows the game stamp), and cartridge saves and files are kept.
 
+## Atari ST: a blank save disk; routes side by side (next release)
+
+**A blank save disk.** Every exported ST game has a formatted, empty 720 KiB floppy beside its own disks, in drive A after
+Ctrl+Alt+Page Up or Page Down, for the games that save to a separate disk. Its writes go to the game's `disk-writes.bin` under an
+index of their own, so the file of an earlier export is read as before. Nothing of it reaches the machine until the player inserts it:
+the routes of a conversion never do.
+
+**Routes side by side.** The reference runs, the native runs and the replays of the packed copy run as many at a time as the
+conversion's core budget and the free memory allow (200 MiB a route counted), their results kept and judged in route order. The rule
+of the TOS autostart is unchanged: it is dropped on the first route whose boot never reaches the desktop, and that route and the ones
+after it run again.
+
+**Exports.** The Atari ST game and host stamps and the engine identity move (`atarist_session.c` is hashed): exports are converted
+again once, every Atari ST qualified path waits for a new proof, and a quick state of an earlier build is refused cleanly. Disk saves
+are kept.
+
 ## Super Nintendo: the half-carry of the sound CPU's 16-bit addition (next release)
 
 The SPC700's `ADDW YA,dp` set its half-carry flag one case too often: the pinned core adds 1 to the low 12 bits, so H was also

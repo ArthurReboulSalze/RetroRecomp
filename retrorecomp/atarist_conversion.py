@@ -29,7 +29,7 @@ from . import __version__, timings
 from .conversion_common import resolve_scan_level, spawn
 from .conversion_gates import require_same_file
 from .core import ConversionError, executable_name, run, toolchain
-from .delivery_evidence import FrameRow, deliver_packed, liveness_summary, replay_packed, report_fields, require_moving_picture, same_trace
+from .delivery_evidence import FrameRow, deliver_packed, liveness_summary, replay_packed, replay_routes, report_fields, require_moving_picture, same_trace
 from .library import atomic_json, entry_lock, file_sha256, library_root
 from .paths import ASSETS, ROOT, boxart_cache_directory
 from .platforms import build_executable, build_jobs, cmake_target_args, sdl_install, target_id
@@ -63,6 +63,8 @@ OTHER_DEVICES = (
     {'id': 'wd1772_dma', 'mode': 'emulated', 'by': 'Hatari (src/fdc.c; the image readers: floppy.disks and floppy.reader)', 'what': 'the floppy controller and its DMA, with its timing model (fast loading off)'})
 MACHINE = 'st'
 MEMORY_KB = 1024
+# Peak working set of one route run, rounded up (core_budget.workers; measured on 28 November 2026, see docs/ATARI_ST.md).
+ROUTE_PEAK_MB = 200
 # The MFP's timer D (docs/ATARI_ST.md, known limits): Hatari's patch of the TOS's own start of the timer is chosen per game. On `auto`
 # the fresh references run with it and run again without it when code outside the TOS shows a sign of using the timer as the TOS
 # left it (the detector of the adapted Hatari: signs A, B and C; D is counted and never chooses).
@@ -75,6 +77,14 @@ TIMER_D_SIGNS = {'A': 'a read of the timer D data register (TDDR)',
 TIMER_D_DECIDING_SIGNS = ('A', 'B', 'C')
 # libretro key codes the routes press (Hatari maps them to ST scan codes).
 KEY_SPACE, KEY_RETURN, KEY_F1 = 32, 13, 282
+
+
+def route_workers(count: int) -> int:
+    """How many of a phase's independent routes run side by side: the phase's core budget, read as the phase starts (one run is one
+    thread), never more than the routes nor than the free memory holds. The routes of a phase share nothing but the read-only inputs
+    (disks, TOS, scripts, tables) and a headless run writes no disk file; their results are kept and judged in route order."""
+    from . import core_budget
+    return core_budget.workers(count, per_worker_mb=ROUTE_PEAK_MB)
 
 
 def sdk_stamp(part: str | None = None) -> str:
@@ -635,17 +645,22 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         start_autostart, start_reason = autostart, autostart_reason
 
         def reference_runs(mode):
-            """Every route's fresh reference on the machine in `mode`; the autostart is dropped (and the run redone) on a route whose boot never reached the desktop."""
-            program, reason, results = start_autostart, start_reason, {}
-            for name, frames_, _ in routes:
-                dump = ['--ram-dump-at', frames_, '--ram-dump', checks / f'reference-{name}' / MEMORY_IMAGE]
-                results[name] = replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], disks=disks,
-                                       tos=media / 'tos.img', observe=True, lengths=lengths, autostart=program, timer_d=mode, extra=dump)
-                if program and not results[name].get('desktop_started'):
-                    program, reason = None, 'the boot never reached the desktop (the disk starts by itself)'
-                    results[name] = replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], disks=disks,
-                                           tos=media / 'tos.img', observe=True, lengths=lengths, timer_d=mode, extra=dump)
-            return results, program, reason
+            """Every route's fresh reference on the machine in `mode`, side by side. The autostart is dropped on the first route (in
+            their order) whose boot never reached the desktop: that route and those after it run again without it."""
+            def pass_(chosen, program):
+                def reference_run(route):
+                    name, frames_, _ = route
+                    dump = ['--ram-dump-at', frames_, '--ram-dump', checks / f'reference-{name}' / MEMORY_IMAGE]
+                    return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], disks=disks,
+                                  tos=media / 'tos.img', observe=True, lengths=lengths, autostart=program, timer_d=mode, extra=dump)
+                return replay_routes(chosen, reference_run, workers=route_workers(len(chosen)))
+            program, reason = start_autostart, start_reason
+            reports = pass_(routes, program)
+            unreached = next((n for n, report in enumerate(reports) if not report.get('desktop_started')), None) if program else None
+            if unreached is not None:
+                program, reason = None, 'the boot never reached the desktop (the disk starts by itself)'
+                reports[unreached:] = pass_(routes[unreached:], program)
+            return dict(zip((name for name, _, _ in routes), reports)), program, reason
         # The machine's timer D (docs/ATARI_ST.md): the references first run with Hatari's patch (or without it when it was asked
         # for); on `auto` they run again without it when code outside the TOS shows a sign of using the timer as the TOS left it.
         first_mode = 'exact' if choice == 'exact' else 'patched'
@@ -722,16 +737,20 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             run_dir = checks / f'native-{attempt + 1}'
             results = {}
             more = set()
+            def native_run(route):
+                name, frames_, _ = route
+                folder = run_dir / name
+                folder.mkdir(parents=True, exist_ok=True)
+                exported = folder / candidate.name
+                shutil.copy2(candidate, exported)
+                result = replay(exported, folder, frames_, scripts[name], observe=True, lengths=lengths, timer_d=timer_d)
+                require_same_file(folder / 'trace.tsv', checks / f'reference-{name}' / 'trace.tsv',
+                                  lambda: ConversionError(f'Atari ST {name}: the native game and the fresh reference diverged; existing export preserved.'))
+                return result, set(read_observations(folder / 'observations.txt'))
             with timings.phase('native_runs'):
-                for name, frames_, _ in routes:
-                    folder = run_dir / name
-                    folder.mkdir(parents=True, exist_ok=True)
-                    exported = folder / candidate.name
-                    shutil.copy2(candidate, exported)
-                    results[name] = replay(exported, folder, frames_, scripts[name], observe=True, lengths=lengths, timer_d=timer_d)
-                    require_same_file(folder / 'trace.tsv', checks / f'reference-{name}' / 'trace.tsv',
-                                      lambda: ConversionError(f'Atari ST {name}: the native game and the fresh reference diverged; existing export preserved.'))
-                    more |= set(read_observations(folder / 'observations.txt'))
+                for (name, _, _), (result, seen) in zip(routes, replay_routes(routes, native_run, workers=route_workers(len(routes)))):
+                    results[name] = result
+                    more |= seen
             if not results['main']['nonblack_frames']:
                 raise ConversionError('Atari ST validation did not produce a usable picture.')
             interpreted = sum(result['interpreted'] for result in results.values())
@@ -763,7 +782,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         with timings.phase('packed_replays'):
             packed_results = replay_packed(delivered, packed_runs, replay_copy,
                                            same=lambda run_, result: same_trace(run_[1] / 'trace.tsv', run_[2] / 'trace.tsv'),
-                                           mismatch=lambda run_: ConversionError(f'Atari ST {run_[0]}: the compressed executable differs from the fresh reference; existing export preserved.'))
+                                           mismatch=lambda run_: ConversionError(f'Atari ST {run_[0]}: the compressed executable differs from the fresh reference; existing export preserved.'),
+                                           workers=route_workers(len(packed_runs)))
         liveness = [dict(route=name, **report_fields(liveness_summary(trace_rows(folder / 'trace.tsv')), LIVENESS_FIELDS),
                          nonblack_frames=result['nonblack_frames'], audible_frames=result['audible_frames'])
                     for (name, folder, _, _, _), result in zip(packed_runs, packed_results)]
@@ -856,8 +876,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                            'saving_leaves_the_timeline': True,
                                            'compared': 'CPU registers, RAM, picture and sound samples of every frame'}},
             'ordinary_saves': {'supported': True, 'scope': 'the sectors a game writes to its floppy, whatever the image format, are kept in '
-                               'datas/games/atarist-<game>/disk-writes.bin beside the quick state; the image is never changed; a format (write '
-                               'track) is not kept', 'routes_with_writes': {name: result.get('disk_writes', 0) for (name, _, _), result in
+                               'datas/games/atarist-<game>/disk-writes.bin beside the quick state; the image is never changed; a blank, formatted 720 KiB save disk can be '
+                               'inserted in drive A for games that save to a separate disk; a format (write track) is not kept', 'routes_with_writes': {name: result.get('disk_writes', 0) for (name, _, _), result in
                                                                             zip(routes, packed_results) if result.get('disk_writes')}},
             'input_players': 2, 'peripheral': {'joystick_ports': 2, 'mouse': 'port 0, captured on a click',
                                                'keyboard': 'guest keyboard (Ctrl+Alt+K for full typing)'},
