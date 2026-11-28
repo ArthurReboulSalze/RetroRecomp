@@ -103,8 +103,14 @@ static int replace_file(const RRMediaSession*s,const char*name,const void*data,s
 #endif
     return 1;
 }
+/* The blank disk the export adds after the game's own: only the player inserts it (never at boot, never automatically). */
+#define RR_USER_DISK "user.xdf"
+static unsigned game_disks(const RRMediaSession*s){
+    return s->count-(s->count&&!strcmp(s->names[s->count-1],RR_USER_DISK));
+}
 static int staged_name(const char*name){
     size_t n=strlen(name);
+    if(!strcmp(name,RR_USER_DISK))return 1;
     return n==11&&!memcmp(name,"disk-",5)&&name[5]>='0'&&name[5]<='9'&&name[6]>='0'&&name[6]<='9'&&
            (!strcmp(name+7,".dim")||!strcmp(name+7,".xdf"));
 }
@@ -136,7 +142,7 @@ int rr_media_open(RRMediaSession*s,const char*content,const char*session_file,
     if(ferror(f)){fclose(f);return error(s,"Private playlist read failed");}fclose(f);
     if(!s->count||disk->get_num_images()!=s->count)return error(s,"Core media count does not match private playlist");
     s->identity=identity;s->disk=*disk;s->select_drive=select_drive;s->ready_mask=ready_mask;
-    s->selected[0]=0;s->selected[1]=s->count>1?1:-1;
+    s->selected[0]=0;s->selected[1]=game_disks(s)>1?1:-1;
     for(i=0;i<s->count;i++){unsigned char*b=NULL;size_t size;char name[RR_MEDIA_PATH];
         if(!path(s,i,name,sizeof(name),NULL)||!read_file(s,name,&b,&size))return error(s,"Unsafe, missing or oversized private disk");free(b);}
     return 1;
@@ -173,7 +179,7 @@ void rr_media_set_interest(RRMediaSession*s,unsigned(*interest)(unsigned)){
 }
 int rr_media_auto_advance(RRMediaSession*s){
     unsigned d;int changes=0;
-    if(s->count<2)return 0;
+    if(game_disks(s)<2)return 0;
     for(d=0;d<2;d++){
         unsigned interest=s->interest?s->interest(d):0;
         if(actual_choice(s,d)>=0)s->empty_frames[d]=0;
@@ -207,6 +213,7 @@ int rr_media_auto_advance(RRMediaSession*s){
              * for a user disk or the system disk). A blink request never takes
              * the other drive's disk. */
             r->active=1;r->refused=r->base>=0&&!ejected?(unsigned short)(1u<<r->base):0;
+            if(game_disks(s)<s->count)r->refused|=(unsigned short)(1u<<game_disks(s));
         }
         if(r->active!=1)continue;
         for(k=1;k<=s->count&&candidate<0;k++){
@@ -236,7 +243,7 @@ int rr_media_boot(RRMediaSession*s){
     /* A cold game restart is not a snapshot resume. Restore the original pair
      * even if an automatic transition left a later data disk in drive A. */
     return rr_media_swap(s,0,-1)&&rr_media_swap(s,1,-1)&&rr_media_swap(s,0,0)&&
-        rr_media_swap(s,1,s->count>1?1:-1);
+        rr_media_swap(s,1,game_disks(s)>1?1:-1);
 }
 int rr_media_save_session(RRMediaSession*s){
     unsigned char b[32]={0};memcpy(b,"RRX68DS1",8);put64(b+8,s->identity);put32(b+16,s->count);

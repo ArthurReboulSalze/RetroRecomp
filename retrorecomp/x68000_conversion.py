@@ -18,11 +18,12 @@ from .delivery_evidence import (FrameRow, deliver_packed, liveness_summary, repl
                                 require_moving_picture, same_trace)
 from .paths import ROOT, ASSETS, boxart_cache_directory
 from .core import ConversionError, toolchain, run, executable_name
-from .platforms import build_jobs, cmake_target_args, build_executable, target_id, sdl_install
+from .platforms import cmake_target_args, build_executable, target_id, sdl_install
 from .toolchain import describe as toolchain_description, suffix as toolchain_suffix
 from .library import atomic_json, entry_lock, file_sha256, library_root
 from .report_schema import write_report
 from .systems import get_profile
+from .x68000_media import PLAYER_MAX_DISKS, USER_DISK_NAME, blank_user_disk
 from .x68000 import (developer_available, machine, automatic_disk_changes, mouse_reads, listed_mouse,
                      MOUSE_GAME_READS)
 
@@ -217,6 +218,10 @@ def payload(project, source, manifest, title, artwork, mouse_game=False):
     for n,disk in enumerate(manifest.media):
         name=f'disk-{n+1:02}.{disk.format}';names.append(name)
         add('media/'+name,disk.content(),True)
+    # A blank formatted disk for the games that ask for the player's own (saves): last in the set, inserted by the player only
+    # (media_session.c). The validation bundles do not carry it, so the comparisons show that its presence changes nothing.
+    if len(names)<PLAYER_MAX_DISKS:
+        names.append(USER_DISK_NAME);add('media/'+USER_DISK_NAME,blank_user_disk(),True)
     add('media/game.m3u',('\n'.join(names)+'\n').encode())
     add('system/keropi/iplrom.dat',manifest.firmware.ipl.path.read_bytes())
     add('system/keropi/cgrom.dat',manifest.firmware.cgrom.path.read_bytes())
@@ -302,15 +307,22 @@ def build_player(work, payload_dir, *, emit, machine=(), sdk=ASSETS):
          f'-DRR_X68000_MACHINE_BASE={MACHINE_BASE}',*machine,
          f'-DRR_RECOMP_VERSION={__version__}'],log=work/'build.log')
     emit('X68000: compiling the guarded CPU and linked player.')
-    run([cmake,'--build',build,'--config','Release','--parallel',build_jobs()],log=work/'build.log')
+    from . import core_budget
+    run([cmake,'--build',build,'--config','Release','--parallel',str(core_budget.compile_jobs())],log=work/'build.log')
     return build_executable(build/'reference','RetroRecomp-X68000-Native')
 
 
-def route_workers(routes):
-    """Replays this game may run at once: its share of the host CPUs (see
-    platforms.compilation_budget), never more than its routes."""
-    from .platforms import game_cpu_share
-    return max(1,min(int(routes),game_cpu_share()))
+# Peak working set of one replay process, 4,000 frames, 28 November 2026 (Windows, llvm-mingw, a small disk set): 32 MiB for the
+# interpreted reference, 76 MiB for the compressed game. Rounded up to 160 for the larger generated code of bigger games.
+ROUTE_PEAK_MB=160
+
+
+def route_workers(runs):
+    """Replays this game may run at once in the phase starting now: its share of the CPUs and of the free memory
+    (core_budget), never more than its runs. Asked again by every phase, so a conversion that a batch joins takes its
+    smaller share from the next phase on."""
+    from . import core_budget
+    return core_budget.workers(runs,per_worker_mb=ROUTE_PEAK_MB)
 
 
 def run_routes(jobs, workers, phase=None):
@@ -443,8 +455,9 @@ def convert(path, *, x68_ipl=None,x68_cgrom=None,x68_ram=2,title=None,output=Non
         if not generic or not generic.is_file():
             with timings.phase('code_generation'):
                 native.generate(common,[],ROOT/'.deps/px68k-reference')
+            from . import core_budget
             with timings.phase('compile'):
-                generic=native.build(common,ROOT/'.deps/px68k-reference',sdl_install(),int(build_jobs()),
+                generic=native.build(common,ROOT/'.deps/px68k-reference',sdl_install(),core_budget.compile_jobs(),
                                      extra=machine_settings)
             atomic_json(ready,{'executable':str(generic),'sdk':stamp})
     work=base/manifest.sha256[:16]
@@ -495,7 +508,8 @@ def convert(path, *, x68_ipl=None,x68_cgrom=None,x68_ram=2,title=None,output=Non
         # Every route is an independent cold boot in its own folder, so the
         # replays run side by side within this game's share of the host CPUs
         # (the same budget as its compiler jobs). Observations are merged in
-        # route order afterwards, exactly as the sequential loop did.
+        # route order afterwards, exactly as the sequential loop did. The main
+        # reference ran alone above: its observations choose the mouse route.
         workers=route_workers(len(routes))
         extra_routes=[]
         for route in routes:
@@ -561,22 +575,23 @@ def convert(path, *, x68_ipl=None,x68_cgrom=None,x68_ram=2,title=None,output=Non
             if os.name!='nt':exported.chmod(0o755)
             emit('X68000: comparing the standalone export with the fresh reference.')
             state_frame=count-800
-            with timings.phase('native_runs'):
-                actual=replay(exported,run_dir,count,event_file,observe=True,extra=['--state-save-at',str(state_frame)])
-            require_same_file(run_dir/'trace.tsv',checks/'reference/trace.tsv',
-                lambda:ConversionError('X68000 native/reference CPU, memory, image or PCM diverged; existing export preserved.'))
-            if not actual['nonblack_frames']:
-                raise ConversionError('X68000 validation did not produce a usable picture.')
-            fallback=actual['reference_ram']+actual['reference_ipl']
-            additional=[]
             prepared=[]
             for route,ref_folder,inputs in extra_routes:
                 folder=run_dir/route.name;folder.mkdir()
                 target=folder/candidate.name;shutil.copy2(candidate,target)
                 if os.name!='nt':target.chmod(0o755)
                 prepared.append((route,ref_folder,folder,target,inputs))
-            results=run_routes(((target,folder,route.frames,inputs,dict(observe=True))
-                                for route,ref_folder,folder,target,inputs in prepared),workers)
+            # The main route and the exploration routes are independent cold boots of the same build: they run side by side,
+            # and are judged afterwards in the sequential order (main first), so the first divergence is the one reported.
+            actual,*results=run_routes([(exported,run_dir,count,event_file,dict(observe=True,extra=['--state-save-at',str(state_frame)]))]+
+                [(target,folder,route.frames,inputs,dict(observe=True)) for route,ref_folder,folder,target,inputs in prepared],
+                route_workers(1+len(prepared)),phase='native_runs')
+            require_same_file(run_dir/'trace.tsv',checks/'reference/trace.tsv',
+                lambda:ConversionError('X68000 native/reference CPU, memory, image or PCM diverged; existing export preserved.'))
+            if not actual['nonblack_frames']:
+                raise ConversionError('X68000 validation did not produce a usable picture.')
+            fallback=actual['reference_ram']+actual['reference_ipl']
+            additional=[]
             for (route,ref_folder,folder,target,inputs),result in zip(prepared,results):
                 require_same_file(folder/'trace.tsv',ref_folder/'trace.tsv',
                     lambda:ConversionError('X68000 '+route.name+' native/reference trace diverged; existing export preserved.'))
@@ -625,7 +640,7 @@ def convert(path, *, x68_ipl=None,x68_cgrom=None,x68_ram=2,title=None,output=Non
             packed_results=replay_packed(delivered,packed_runs,replay_copy,
                 same=lambda run,result:same_trace(run[1]/'trace.tsv',run[2]/'trace.tsv'),
                 mismatch=lambda run:ConversionError('X68000 '+run[0]+': the compressed executable differs from the fresh reference; existing export preserved.'),
-                workers=workers)
+                workers=route_workers(len(packed_runs)))
         liveness=[dict(route=name,**route_liveness(folder,frames_,result))
                   for (name,folder,_,job),result in zip(packed_runs,packed_results) for frames_ in [job[2]]]
         require_moving_picture(liveness[0],lambda:ConversionError('X68000 main route: the picture never changed.'))

@@ -323,7 +323,9 @@ static bool parse_playlist(const char *path)
    snprintf(boot_args[1], MAX_PATH, "%s", disk.path[0]);
    boot_argc = 2;
    disk.inserted[0] = true;
-   if (disk.total_images >= 2) {
+   /* The player's blank disk (media_session.c) is never inserted at boot. */
+   if (disk.total_images >= 2 && !(strlen(disk.path[1]) >= 8 &&
+         !strcmp(disk.path[1] + strlen(disk.path[1]) - 8, "user.xdf"))) {
       snprintf(boot_args[2], MAX_PATH, "%s", disk.path[1]);
       boot_argc = 3;
       disk.inserted[1] = true;

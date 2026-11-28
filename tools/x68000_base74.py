@@ -316,6 +316,13 @@ def adapt_bg(d: bytes) -> bytes:
 
 
 def adapt_adpcm(d: bytes) -> bytes:
+    # The chip asks its DMA channel for data only while it plays. The pinned base always answered "ready", so a game
+    # that arms channel 3 before it starts the chip lost the first byte of the voice (two samples, and the decoder's
+    # step with them). Written from the published description of the libretro fix (docs/UPSTREAMS.md).
+    ready = re.compile(rb'(int ADPCM_IsReady\(void\)\s*\{\s*return )1;')
+    d, count = ready.subn(rb'\g<1>ADPCM_Playing;', d)
+    if count != 1:
+        raise ValueError('74ddbb3 anchor differs: ADPCM ready')
     return replace(d, 'ADPCM_PreCounter = 0;\n\tmemset(Outs,',
                    'ADPCM_PreCounter = 0;\n\tADPCM_Count = 0;\n\tADPCM_DifBuf = 0;\n\tADPCM_Clock = 0;\n'
                    '\tADPCM_ClockRate = ADPCM_Clocks[0];\n\tADPCM_Pan = 0;\n\tmemset(Outs,')

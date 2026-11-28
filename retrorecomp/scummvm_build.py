@@ -67,6 +67,13 @@ LIBMAD_URL = f'https://downloads.sourceforge.net/project/mad/libmad/{LIBMAD_VERS
 LIBMAD_SIZE = 502379
 LIBMAD_SHA256 = 'bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690'
 LIBMAD_FOLDER = f'libmad-{LIBMAD_VERSION}'
+# Debian's two security fixes of libmad (DSA-4192-1 / DLA-1380-1, package 0.15.1b-8+deb9u1, by Kurt Roeckx; Arthur's yes of 28 November
+# 2026), carried byte for byte as Debian ships them and applied in this order to a copy of the tarball's sources: the size of the
+# main data (CVE-2017-8372, CVE-2017-8373) and the size checked before every read (CVE-2017-8374). GPL-2.0-or-later, like libmad.
+LIBMAD_PATCH_DIRECTORY = ASSETS / 'native' / 'scummvm' / 'libmad'
+LIBMAD_PATCH_SOURCE = 'https://sources.debian.org/data/main/libm/libmad/0.15.1b-8%2Bdeb9u1/debian/patches/'
+LIBMAD_PATCHES = (('md_size.diff', 2295, '6bb89c1b244912e6a863b451743e4c19145f0b75b8ac502eedc5f8b9bf998fdd'),
+                  ('length-check.patch', 24629, '388f2fde37cb6bce2f58324880095efc41e490f41ef06bbac8ca850f7ac58728'))
 
 # The GUI translations kept in the runtime: with English (the source language), the five game-menu languages.
 GUI_TRANSLATIONS = ('fr_FR', 'de_DE', 'es_ES', 'it_IT')
@@ -161,7 +168,8 @@ def codecs_install() -> Path:
 
 
 def codec_identity() -> dict:
-    return {'ogg': OGG_REV, 'vorbis': VORBIS_REV, 'flac': FLAC_REV, 'libmad': LIBMAD_VERSION, 'libmad_sha256': LIBMAD_SHA256}
+    return {'ogg': OGG_REV, 'vorbis': VORBIS_REV, 'flac': FLAC_REV, 'libmad': LIBMAD_VERSION, 'libmad_sha256': LIBMAD_SHA256,
+            'libmad_patches': [digest for _, _, digest in LIBMAD_PATCHES]}
 
 
 def build_root() -> Path:
@@ -570,11 +578,84 @@ def _rewrite_mad_header(text: str) -> str:
     return text
 
 
+def _find_block(lines: list[str], block: list[str], wanted: int, start: int) -> int:
+    """Where a hunk's old lines are, exactly: at the line its header names, else the nearest place after the previous hunk."""
+    for distance in range(len(lines) + 1):
+        for at in (wanted - distance, wanted + distance):
+            if start <= at <= len(lines) - len(block) and lines[at:at + len(block)] == block:
+                return at
+    raise ScummvmBuildError('libmad: a carried patch does not apply to the pinned sources.')
+
+
+def apply_unified_diff(folder: Path, diff: bytes) -> list[str]:
+    """A unified diff applied to the files of `folder` (first path component dropped, as `patch -p1`), every line exactly:
+    no fuzz, nothing created or removed. Returns the names of the files changed."""
+    lines = diff.decode('latin-1').split('\n')
+    changed = []
+    i = 0
+    while i < len(lines):
+        if not (lines[i].startswith('--- ') and i + 1 < len(lines) and lines[i + 1].startswith('+++ ')):
+            i += 1
+            continue
+        name = lines[i + 1][4:].split('\t')[0].strip().split('/', 1)[1]
+        path = folder / name
+        original = path.read_bytes().decode('latin-1').split('\n')
+        result, at = [], 0
+        i += 2
+        while i < len(lines) and lines[i].startswith('@@'):
+            header = re.match(r'@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@', lines[i])
+            if not header:
+                raise ScummvmBuildError('libmad: a carried patch has a hunk this build cannot read.')
+            old_left, new_left = int(header[2] or 1), int(header[3] or 1)
+            i += 1
+            old, new = [], []
+            while old_left or new_left:
+                if i >= len(lines):
+                    raise ScummvmBuildError('libmad: a carried patch ends inside a hunk.')
+                line = lines[i]
+                i += 1
+                tag, body = (line[:1], line[1:]) if line else (' ', '')
+                if tag == '\\':
+                    continue
+                if tag in ' -':
+                    old.append(body)
+                    old_left -= 1
+                if tag in ' +':
+                    new.append(body)
+                    new_left -= 1
+                if tag not in ' -+' or old_left < 0 or new_left < 0:
+                    raise ScummvmBuildError('libmad: a carried patch has a hunk this build cannot read.')
+            position = _find_block(original, old, int(header[1]) - (1 if old else 0), at)
+            result += original[at:position] + new
+            at = position + len(old)
+        result += original[at:]
+        path.write_bytes('\n'.join(result).encode('latin-1'))
+        changed.append(name)
+    return changed
+
+
+def patched_libmad(source: Path, work: Path) -> Path:
+    """A copy of the tarball's sources with the carried patches applied (each checked against its pinned size and SHA-256); the
+    unpacked tarball itself is never changed."""
+    target = work / 'src'
+    _remove(target)
+    target.mkdir(parents=True)
+    for path in source.iterdir():
+        if path.is_file() and path.suffix in ('.c', '.h', '.dat'):
+            shutil.copy2(path, target / path.name)
+    for name, size, digest in LIBMAD_PATCHES:
+        data = (LIBMAD_PATCH_DIRECTORY / name).read_bytes()
+        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+            raise ScummvmBuildError(f'libmad: the carried patch {name} is not the pinned one.')
+        apply_unified_diff(target, data)
+    return target
+
+
 def _build_libmad(prefix: Path, log: Path, emit: Callable[[str], None]) -> None:
-    source = _fetch_libmad(log, emit)
     work = build_root() / 'libmad-build'
     _remove(work)
     work.mkdir(parents=True)
+    source = patched_libmad(_fetch_libmad(log, emit), work)
     header = _rewrite_mad_header((source / 'mad.h').read_text(encoding='utf-8'))
     (work / 'mad.h').write_text(header, encoding='utf-8', newline='\n')
     (work / 'config.h').write_text(_MAD_CONFIG, encoding='utf-8', newline='\n')

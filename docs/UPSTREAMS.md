@@ -48,7 +48,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [hatari/hatari](https://github.com/hatari/hatari) | atarist | `c453b85` | `c453b85f811fc11bed10e19e5e48fe95377e5a23` | `atarist_hatari.HATARI_REV` |
 | [libretro/mupen64plus-libretro-nx](https://github.com/libretro/mupen64plus-libretro-nx) | n64 | `15bada8` | `15bada85906593376e8fd697f1b0b3af3a20f512` | `n64_core.CORE_REV` |
 | [emutos/emutos](https://github.com/emutos/emutos) | atarist | `978e375` (tag `VERSION_1_4`, release 1.4) | `978e37569bff95841e42675d11fcc6799aad8483` | `atarist_emutos.RELEASE_REV` |
-| [libretro/beetle-psx-libretro](https://github.com/libretro/beetle-psx-libretro) | psx | `71ee81e` | `71ee81e77acd49296ecf4a683f5a61568ba80bf9` | `psx_beetle.BEETLE_REV` |
+| [libretro/beetle-psx-libretro](https://github.com/libretro/beetle-psx-libretro) | psx | `b76bfc5` | `b76bfc5f3ea1e4894aa4dda5682cb3326d977921` | `psx_beetle.BEETLE_REV` |
 | [KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | psx | `88487f6` (tag `v1.4.368`) | `88487f687f3100ebe1d3559a8a34d971ee85b977` | `psx_beetle.VULKAN_HEADERS_REV` |
 | [cbios/cbios](https://sourceforge.net/projects/cbios/) (SourceForge) | msx, msx2, msx2plus | `0.29a` (release 0.29a) | `0.29a` | `msx_cbios.VERSION` (also the archive's SHA-256 in `msx_cbios.ARCHIVE`) |
 | [digital-sound-antiques/emu2413](https://github.com/digital-sound-antiques/emu2413) | msx2plus | `11676f6` (v1.5.9) | `11676f6c43af7a53a0a940f8faea57eed73a22ba` | `native/msx_machine/emu2413/revision.json` (`commit`, and the files' SHA-256) |
@@ -128,7 +128,7 @@ Licence summaries are those of [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.m
 | [xiph/ogg](https://github.com/xiph/ogg) | Ogg container library under the Ogg Vorbis decoder of the ScummVM runtime | BSD-3-Clause ([audio-decoders.md](../licenses/audio-decoders.md)) | The library, static, linked into the runtime | Added 27 November 2026 (ScummVM audio decoders, Arthur's yes). Keep. |
 | [xiph/vorbis](https://github.com/xiph/vorbis) | Ogg Vorbis decoder of the ScummVM runtime (CD tracks ripped to files, compressed speech) | BSD-3-Clause ([audio-decoders.md](../licenses/audio-decoders.md)) | libvorbis and libvorbisfile, static | Added 27 November 2026. Keep. |
 | [xiph/flac](https://github.com/xiph/flac) | FLAC decoder of the ScummVM runtime | BSD-3-Clause for the library ([audio-decoders.md](../licenses/audio-decoders.md)) | libFLAC only, static: no programs, no C++ library, no Ogg container | Added 27 November 2026. Keep. |
-| [mad/libmad](https://sourceforge.net/projects/mad/) | MP3 decoder of the ScummVM runtime (the project is not on GitHub: `tools/check_upstreams.py` leaves it to a hand check) | GPL-2.0-or-later ([audio-decoders.md](../licenses/audio-decoders.md)); fine in the GPL-3.0-or-later runtime, never in MIT code | The release tarball `libmad-0.15.1b.tar.gz` (502,379 bytes, SHA-256 `bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690`), fetched into `.deps`, checked by size and SHA-256 and compiled by `scummvm_build` (autotools are not run); the last release is from 2004 | Added 27 November 2026. Keep. |
+| [mad/libmad](https://sourceforge.net/projects/mad/) | MP3 decoder of the ScummVM runtime (the project is not on GitHub: `tools/check_upstreams.py` leaves it to a hand check) | GPL-2.0-or-later ([audio-decoders.md](../licenses/audio-decoders.md)); fine in the GPL-3.0-or-later runtime, never in MIT code | The release tarball `libmad-0.15.1b.tar.gz` (502,379 bytes, SHA-256 `bbfac3ed6bfbc2823d3775ebb931087371e142bb0e9bb1bee51a76a6e0078690`), fetched into `.deps`, checked by size and SHA-256 and compiled by `scummvm_build` (autotools are not run); the last release is from 2004. Carried: Debian's two security patches (0.15.1b-8+deb9u1, CVE-2017-8372, -8373, -8374) in `native/scummvm/libmad/`, pinned by SHA-256 | Added 27 November 2026; Debian's fixes carried from 28 November 2026. Keep. |
 
 Licences of the four engines that PolyForm Noncommercial covers (nesrecomp, segagenesisrecomp, m68k-recomp-core,
 snesrecomp) were compared with upstream on the review day: same terms, same files. Two third parties appear upstream
@@ -363,6 +363,14 @@ that depends on it. The second is a defect of the pinned base itself, found with
 in Gardis Light 2.10, which is in our test collection and has not been converted again for this change. The reproducer shows 2 of 16 lines left unmarked at a 2-line start offset, and 32 of 64 with a 256-line background on a 512-line display.
 Both are described in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#x68000-dma-channel-restart-and-moved-sprite-redraw-165).
 
+**Next release after 1.10.0**: one more, from the public text of libretro/px68k-libretro pull request 252 (review of
+28 November 2026, texts only): the ADPCM chip asks its DMA channel for data only while it plays, so a voice no longer loses
+its first byte (`tools/x68000_base74.py`, `adapt_adpcm`; reproducer `tests/test_x68000_adpcm.py`, which fails on the previous
+code with one byte of four lost). Not adopted from the same review: the vertical-blank interrupt line (pull request 243, a
+timing change with no game of ours shown wrong), layer priority (237, 251: the text gives no rule to rewrite from), CRTC mode
+timing (239) and the wait-state option (247); the mixing, serialisation, input, MIDI and front-end pull requests do not
+concern our host.
+
 And two 68000 fixes for the Mega Drive:
 
 | Fix | Consoles | Our file | Game stamp that moves |
@@ -506,8 +514,12 @@ and the native steps' hook, the Analog button, the CPU state of the trace). Two 
 | Loading a quick state gave back five of the GTE's data registers (OTZ, the Z FIFO, register 23, LZCS and LZCR) from the GTE as it was before the load: `GTE_StateAction` restores them through the macros that read the live registers, not from the values just read from the state (the locals `_OTZ`, `Z_FIFO[i]`, `_Reg23`, `_LZCS`, `_LZCR`). Seen on 14 November 2026 by the CPU-state column of the per-frame trace: Ape Escape's F9 continuation differed in the CPU state on 37 of 600 frames, RAM, picture and sound equal | CPU fidelity (quick states) | `mednafen/psx/gte.c` | 4 |
 | The state kept LZCR computed from LZCS instead of the register itself, which `GTE_Power` sets to 0 while the computed value of an LZCS of 0 is 32: until a game first writes LZCS, LZCR read 0 before a save and 32 after the load. The state now keeps the register as it is (Beetle's behaviour at power-on is not changed). Seen on Soul Reaver's F9 continuation (14 November 2026): the CPU state differed on all 600 frames, in LZCR alone | CPU fidelity (quick states) | `mednafen/psx/gte.c` | 1 |
 
-To propose upstream (the maintainer posts): these two fixes, as a small pull request to `libretro/beetle-psx-libretro`. A bump of the
-pin re-checks the anchors before anything else.
+**Merged upstream and dropped (28 November 2026).** Both fixes went upstream as the maintainer's pull request
+`beetle-psx-libretro#1035` (merged 18 November); with the bump to `b76bfc5` the five replacements are gone and the pinned tree's own
+`GTE_StateAction` restores from the state's values and keeps `DR[31]`. The same bump re-fitted one anchor of `cpu.c`
+(`BEGIN_OPF(INTERRUPT)` without its semicolon), taught `psx_native.handlers` the new form of the opcode macro, and added
+`streams/data_transfer_file.c` and `streams/image_texture_file.c` (MIT) to the compiled files. A bump of the pin re-checks the
+anchors before anything else.
 
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7), merged upstream
 

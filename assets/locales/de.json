@@ -680,6 +680,8 @@
     "options_pce_note": "Profil PC Engine / TurboGrafx-16: HuCards (.pce, oder ein ZIP mit einer; US-Karten des TurboGrafx-16 in beiden Dump-Reihenfolgen) der Standardplatinen und der Platine von Street Fighter II, NTSC, zwei Spieler. Der native Code stammt aus dem, was das Spiel nachweislich ausgeführt hat; der Rest bleibt interpretiert und wird gezählt. CD-ROM2-Discs gehören zum Profil PC Engine CD; kein SuperGrafx.",
     "options_psx": "Sony PlayStation",
     "options_psx_note": "PlayStation-Profil: Discs als EBOOT (.pbp), CUE/BIN, CloneCD (.ccd) oder ISO, NTSC und PAL, zwei Spieler. Dein eigenes BIOS kommt ins Spiel; ohne BIOS wird das freie OpenBIOS benutzt. Der native Code stammt aus dem, was das Spiel nachweislich ausgeführt hat; der Rest bleibt interpretiert und wird gezählt. Kein BIOS wird heruntergeladen oder geliefert.",
+    "psx_static_discovery": "Statische Erkennung (größeres Spiel, längere Konvertierung)",
+    "tip_psx_static_discovery": "Standardmäßig aus. Übersetzt auch den auf der Disc gefundenen Code (samt komprimierter Overlays) in nativen Code, bevor das Spiel ihn ausgeführt hat: Nie gespielte Teile brauchen den Interpreter viel seltener. Das Spiel wird 55 bis 80 MB größer und die Konvertierung dauert einige Minuten länger (an zwei Spielen gemessen). Gleiche Bilder; der Bericht zählt diese Befehle getrennt.",
     "psx_bios": "PlayStation-BIOS (Datei oder Ordner)",
     "options_pcecd": "PC Engine CD",
     "options_pcecd_note": "PC Engine CD: CD-ROM2- und Super-CD-ROM2-Discs als CHD, CUE/BIN oder ISO. Deine eigene System Card, per Hash geprüft, wird benötigt und nie mitgeliefert. Die Disc ist im Spiel enthalten.",

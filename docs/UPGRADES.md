@@ -161,6 +161,44 @@ line stays greyed).
   former file's other settings were no longer read).
 - Start-up only: no frame cost, physical latency not affected and not measured.
 
+## Sony PlayStation: Beetle PSX updated to b76bfc5 (next release)
+
+The upstream tour of 27 November 2026 (item 4). The PlayStation machine moves from `71ee81e` to `b76bfc5` (43 commits): our two GTE
+quick-state fixes are upstream now (our `beetle-psx-libretro#1035`), so their five replacements go; one `cpu.c` anchor re-fitted;
+`psx_native` reads the new opcode macro; two MIT files of `libretro-common` join the compiled list. Upstream's changes a game sees:
+GPU drawing time no longer depends on the renderer or the internal resolution (it matters for multiplayer), a CD-ROM FIFO cleared
+when allocated, faster software drawing (not measured here).
+
+**Panel** (28 November 2026, the 8 discs of the 1.7.6 exit, standard level, one at a time, Windows): Ape Escape, WipEout 2097
+(PAL), Final Fantasy VII (3 discs), Metal Gear Solid (2), Soul Reaver, Castlevania SotN, R4 (NTSC-J), Gran Turismo 2 (Simulation
+Mode): 8 of 8 converted, **0 interpreted instructions on all 16 routes**, the F8/F9 check passed on each, route warnings only the
+two known stops of 14 November. Not done: a Linux run, a multiplayer run, a frame-cost measure.
+
+**Consequences.** The emulated GPU timing changed upstream, so a game's frames differ from 1.10.0's: routes run a slightly different
+number of instructions for the same frames, F12 hints and PlayStation shared paths of the earlier pin lapse
+([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)), and **a PlayStation quick state of 1.10.0 is refused** (the state key hashes the
+adaptation, and upstream added GPU timing to the state). Memory cards are not touched. An installation that holds Beetle at the 1.10.0 pin is brought to `b76bfc5` by its next PlayStation
+conversion (the shared move of `pinned_checkout`; proved 28 November 2026 on a clean partial clone left at `71ee81e`: the
+line « PlayStation: bringing Beetle PSX to its pinned revision. », then Ape Escape converted with 0 interpreted).
+
+**Stamps:** the PlayStation game stamp (`psx_beetle.py`, `psx_native.py`) and host stamp (its notice `licenses/beetle-psx.md`
+names the pin). The Nintendo 64's do not move.
+## Sony PlayStation: static discovery, an option off by default (next release)
+
+Arthur's go of 28 November 2026 after the Gran Turismo 2 trial. `--psx-static-discovery` and a check box of the PlayStation's
+Options page (eight languages, its cost said) add native steps for the disc's code no route ran (`retrorecomp/psx_static.py`,
+[PLAYSTATION.md](PLAYSTATION.md#static-discovery-an-option-off-by-default)). Off by default: a conversion without it generates the
+same native steps as before (11 generated files byte-identical on Gran Turismo 2). Candidates are guarded like any step, never
+recorded or shared, and reported apart.
+
+**Measured** with the updated engine, on walks the conversions did not use: Gran Turismo 2's B-1 licence drive (9,500 frames)
+614.4 M interpreted without, 0.54 M with; Ape Escape's long route (18,000 frames) 924.1 M without, 36.2 M with. Frames identical to
+the interpreter on both walks and on the routes; the F8/F9 check passed with the option on (both games). Program without the disc
+38.6 to 117.1 MB and 40.5 to 96.9 MB; conversion 238 to 393 s and 237 to 329 s. The frame cost on against off is the performance
+specialist's to time; no figure here.
+
+**Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
+update of this version. No host or build stamp, no quick-state key from this change.
 **The same host upgrade also carries the cover search** (`artwork.py`, `cover_sources.py`: host files of every profile,
 measured with `tools/release_stamps.py` `tree_stamps()` against main `504e3748`: the host stamp of the 27 profiles, as above,
 and no game or build stamp but the PC Engine CD's, below). The image an export embeds changes only where a search now finds one.
@@ -204,6 +242,17 @@ now does three things:
 
 **The host stamp of every profile moves; no game or build stamp moves** (`compilation_inputs.role_stamps` on 9936665e and on
 the branch). Exports of 1.10.0 are upgraded, never rediscovered. `tools/hostkit_renderer_selftest.py` checks it.
+
+## Adventure (ScummVM): libmad's security fixes (next release)
+
+The MP3 decoder of the adventure runtime is built with Debian's two security fixes of libmad 0.15.1b (DSA-4192-1 / DLA-1380-1:
+CVE-2017-8372, CVE-2017-8373, CVE-2017-8374), carried in `native/scummvm/libmad/` and pinned by SHA-256
+([SCUMMVM.md](SCUMMVM.md#the-audio-decoders)). The decoders are built again once, then each family's runtime; authored MP3 frames decode
+to the same samples as before. An existing adventure export gets them when it is converted again.
+
+**What moves.** Against main `3351a19a`, only the Adventure (ScummVM) stamps: game (`947f653d933d` to `e297bc541bce`), build
+(`b06dae7b8e0d` to `2af2d2dc6753`) and host (`80f4d75665dd` to `13f626339570`; the notices are host inputs). Every other machine's
+stamps do not move.
 
 ## Adventure (ScummVM): the screen effect on the Retro-Recomp page (next release)
 
@@ -295,6 +344,22 @@ date). A route run peaks at about 120 to 165 MiB; 200 MiB is counted. Conversion
 pin). No other machine. Existing Amiga exports are converted again once; a quick state of an earlier build is refused cleanly (its key
 follows the game stamp), and cartridge saves and files are kept.
 
+## Atari ST: a blank save disk; routes side by side (next release)
+
+**A blank save disk.** Every exported ST game has a formatted, empty 720 KiB floppy beside its own disks, in drive A after
+Ctrl+Alt+Page Up or Page Down, for the games that save to a separate disk. Its writes go to the game's `disk-writes.bin` under an
+index of their own, so the file of an earlier export is read as before. Nothing of it reaches the machine until the player inserts it:
+the routes of a conversion never do.
+
+**Routes side by side.** The reference runs, the native runs and the replays of the packed copy run as many at a time as the
+conversion's core budget and the free memory allow (200 MiB a route counted), their results kept and judged in route order. The rule
+of the TOS autostart is unchanged: it is dropped on the first route whose boot never reaches the desktop, and that route and the ones
+after it run again.
+
+**Exports.** The Atari ST game and host stamps and the engine identity move (`atarist_session.c` is hashed): exports are converted
+again once, every Atari ST qualified path waits for a new proof, and a quick state of an earlier build is refused cleanly. Disk saves
+are kept.
+
 ## Nintendo 64: a Controller pak row; the routes side by side (next release)
 
 **The pak of each pad.** Each player's gamepad page of an exported game starts with a row **Controller pak** (memory pak, the
@@ -312,7 +377,7 @@ comparisons (native runs, compressed copy and restart against the reference), an
 the same reference player gives the same trace and observations byte for byte. The time gained is not measured yet; a timed
 comparison on a quiet PC is to follow.
 
-**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `3351a19a`): the **Nintendo 64 game stamp**
+**What moves** (`compilation_inputs.role_stamps` of the 27 profiles against main `bd8503c7`): the **Nintendo 64 game stamp**
 (`rrhk_n64.inc`, `n64_player.c`, `n64_conversion.py`), and **the host stamp of every machine** (the game catalogue and the locales
 gain four strings). No build stamp; the Nintendo 64 quick-state key does not move. Existing Nintendo 64 exports are converted again
 once; their saves are kept.
@@ -6880,3 +6945,24 @@ pins on a synthetic input.
   `gameboy_host.py` / `gameboy_runtime.py` do.
 - `tests/test_compilation_inputs.py` checks the classification of every
   machine's shell and entry.
+
+## Sharp X68000: replays side by side within the shared CPU budget (next release after 1.10.0)
+
+The converter asks `core_budget` at each phase: for its compiler jobs, and for the replays it runs side by side (counted at 160 MiB
+each; 32 MiB for the interpreted reference and 76 MiB for the compressed game were measured on one small disk set). Each main
+native run now runs beside the exploration routes, and the compressed copy's replays get one worker per run (they were one short).
+The runs, the comparisons and their order of judgement are unchanged. No conversion-time gain is claimed: nothing was timed.
+
+## Sharp X68000: a blank disk for your saves (next release after 1.10.0)
+
+Every export of up to nine disks carries `user.xdf` after the game's own disks: a blank Human68k 2HD floppy written by the
+converter from the format's parameters, inserted only by the player (Ctrl+Alt+Page Up / Down), never at start and never by the
+automatic disk changes. The game's identity, its recorded paths and its saves on its own disks are unchanged. The
+X68000 game stamp moves, so exports are rebuilt; a quick state written by an earlier export of the same game is refused
+(the disk set it records has one disk less).
+
+## Sharp X68000: the first byte of an ADPCM voice (next release after 1.10.0)
+
+A game that arms its ADPCM DMA channel before it starts the chip no longer loses the first byte of the voice (two samples, and
+the decoder's starting step: some voices came out weak). Reference and native player share the machine, so the fix applies to
+both; it changes the sound of such games, and the X68000 game stamp moves.

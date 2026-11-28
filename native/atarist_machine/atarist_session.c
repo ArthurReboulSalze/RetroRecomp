@@ -49,7 +49,7 @@ struct retro_vfs_file_handle { VFile *file; int64_t position; unsigned mode; cha
 struct RrStSession {
     RrStGame game;
     VFile files[MAX_FILES];
-    char disk_paths[RR_ST_MAX_DISKS][64];
+    char disk_paths[RR_ST_MAX_DISKS + 1][64];      /* the game's, then at RR_ST_SAVE_DISK the blank save disk */
     unsigned disk_index;
     const struct retro_disk_control_ext_callback *disk_control;
     retro_keyboard_event_t keyboard;
@@ -97,8 +97,8 @@ static int disk_in_drive(int drive) {
     const char *at = strstr(name, "rr:");
     unsigned n;
     if (!at || !current) return -1;
-    for (n = 0; n < current->game.disk_count; n++) {
-        const char *base = strrchr(current->disk_paths[n], PATHSEP);
+    for (n = 0; n <= RR_ST_SAVE_DISK; n++) {
+        const char *base = strrchr(current->disk_paths[n], PATHSEP);       /* no path at an index the game has no disk for */
         if (base && strstr(at, base + 1)) return (int)n;
     }
     return -1;
@@ -205,7 +205,7 @@ static int writes_check(const RrStSession *s, const uint8_t *data, size_t size, 
         unsigned length;
         if (at + 6 > size) return 3;
         length = data[at + 4] | (unsigned)data[at + 5] << 8;
-        if (!length || length > 8192 || at + 6 + length > size || data[at] >= s->game.disk_count || data[at + 2] > 1) return 3;
+        if (!length || length > 8192 || at + 6 + length > size || (data[at] >= s->game.disk_count && data[at] != RR_ST_SAVE_DISK) || data[at + 2] > 1) return 3;
         at += 6 + length;
     }
     return at == size ? 0 : 3;
@@ -583,6 +583,21 @@ void rr_st_timer_d_signs(const RrStSession *s, RrStTimerDSign signs[4]) {
     for (n = 0; n < 4; n++) { signs[n].count = rr_timer_d_sign_count[n]; signs[n].frame = rr_timer_d_sign_frame[n]; signs[n].pc = rr_timer_d_sign_pc[n]; }
 }
 
+/* The blank save disk (RR_ST_SAVE_DISK): a standard 720 KiB double-sided floppy (80 tracks of 9 sectors), formatted and empty as the
+ * TOS makes it: a boot sector that is not executable, two FATs of 5 sectors and 112 root entries. */
+#define SAVE_DISK_BYTES (1440 * 512)
+static uint8_t *blank_save_disk(void) {
+    static const uint8_t parameters[17] = {0x00, 0x02, 2, 1, 0, 2, 112, 0, 0xA0, 0x05, 0xF9, 5, 0, 9, 0, 2, 0};   /* the BPB, at 0x0B */
+    static const uint8_t fat[3] = {0xF9, 0xFF, 0xFF};
+    uint8_t *data = (uint8_t *)calloc(1, SAVE_DISK_BYTES);
+    if (!data) return NULL;
+    memcpy(data + 8, "RRS", 3);                    /* the volume's serial number */
+    memcpy(data + 11, parameters, sizeof parameters);
+    memcpy(data + 1 * 512, fat, sizeof fat);
+    memcpy(data + 6 * 512, fat, sizeof fat);
+    return data;
+}
+
 RrStSession *rr_st_open(const RrStGame *game, char *error, size_t error_size) {
     static char playlist[RR_ST_MAX_DISKS * 64];
     struct retro_game_info info;
@@ -613,6 +628,11 @@ RrStSession *rr_st_open(const RrStGame *game, char *error, size_t error_size) {
         used += (size_t)snprintf(playlist + used, sizeof playlist - used, "%s\n", name);
     }
     if (game->disk_count > 1) add_file("game.m3u", (const uint8_t *)playlist, used, 0);
+    {
+        uint8_t *blank = blank_save_disk();
+        if (!blank || !add_file("save.st", blank, SAVE_DISK_BYTES, 1)) { free(blank); snprintf(error, error_size, "out of memory"); return NULL; }
+        snprintf(current->disk_paths[RR_ST_SAVE_DISK], sizeof current->disk_paths[RR_ST_SAVE_DISK], VFS_PREFIX "%c%s", PATHSEP, "save.st");
+    }
     rr_hatari_step = step_hook;
     rr_fdc_sector_written = sector_written;
     rr_fdc_sector_read = sector_read;
@@ -886,10 +906,22 @@ unsigned rr_st_disk_count(const RrStSession *s) { return s->game.disk_count; }
 
 int rr_st_insert_disk(RrStSession *s, unsigned index) {
     const struct retro_disk_control_ext_callback *dc = s->disk_control;
-    if (index >= s->game.disk_count) return -1;
+    unsigned at = index == RR_ST_SAVE_DISK ? s->game.disk_count : index;   /* its place in Hatari's list: after the game's disks */
+    if (index >= s->game.disk_count && index != RR_ST_SAVE_DISK) return -1;
     if (index == s->disk_index) return 0;
     if (!dc || !dc->set_eject_state || !dc->set_image_index) return -1;
-    if (!dc->set_eject_state(true) || !dc->set_image_index(index) || !dc->set_eject_state(false)) return -1;
+    if (!dc->set_eject_state(true)) return -1;
+    /* The save disk enters Hatari's list the first time it is asked for, with the tray open. */
+    if (index == RR_ST_SAVE_DISK && dc->get_num_images && dc->get_num_images() <= at) {
+        struct retro_game_info info;
+        memset(&info, 0, sizeof info);
+        info.path = s->disk_paths[RR_ST_SAVE_DISK];
+        if (!dc->add_image_index || !dc->replace_image_index || !dc->add_image_index() || !dc->replace_image_index(at, &info)) {
+            dc->set_eject_state(false);
+            return -1;
+        }
+    }
+    if (!dc->set_image_index(at) || !dc->set_eject_state(false)) return -1;
     s->disk_index = index;
     return 0;
 }
@@ -1028,7 +1060,7 @@ int rr_st_state_restore(RrStSession *s, const char *abi, const uint8_t *data, si
     if (strcmp(stored, abi)) return 2;
     /* Hatari restores inside the next frame and cannot go back: a damaged state is refused here, before the machine is touched. */
     if (sscanf(counts, "%llu %llu %u %llu %llx", &length, &frames, &disk, &writes_size, &checksum) != 5 || !length || !writes_size ||
-        length >= size - at || writes_size != size - at - length || disk >= s->game.disk_count ||
+        length >= size - at || writes_size != size - at - length || (disk >= s->game.disk_count && disk != RR_ST_SAVE_DISK) ||
         writes_hash(data + at, (size_t)length) != checksum) return 3;
     {
         uint32_t count;

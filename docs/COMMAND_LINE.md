@@ -1,0 +1,204 @@
+# Command line
+
+Everything the window does for your games can be driven from a terminal, by you or by an AI assistant: converting, listing and
+starting games, box art, the shared base, per-game settings and a diagnostic bundle for bug reports. The commands call the same
+functions the windows call.
+
+Start it from the sources, or with the packaged program (the same commands, see [Packaged program](#packaged-program)):
+
+| | Windows | Linux |
+|---|---|---|
+| Sources | `python RetroRecomp.py games` | `python3 RetroRecomp.py games` |
+| Packaged | `start /wait Retro-Recomp.exe games` | `./Retro-Recomp games` |
+
+Below, `retro-recomp` stands for either. `retro-recomp COMMAND --help` lists every option.
+
+## Global switches
+
+| Switch | Effect |
+|---|---|
+| `--json` | Print the answer as one JSON object on stdout (see [JSON](#json)). Progress lines go to stderr. Accepted before or after the command. |
+| `--low-priority` | Run behind your own work: below-normal priority on Windows, `nice 10` elsewhere. The compilers and games it starts inherit it. |
+
+## Commands
+
+### Converting (unchanged)
+
+```
+retro-recomp convert ROM [--output DIR] [--language en|fr|...] [--no-cover] [--no-online-cover] ...
+retro-recomp batch ROM... [--rom-dir DIR] [--output DIR] [--jobs 1-8] [--no-overwrite] [--force] ...
+retro-recomp inspect ROM
+retro-recomp memory [ROM] [--import-manifest FILE]
+retro-recomp recipe make|apply ...
+retro-recomp setup
+```
+
+`inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. `batch` writes its record
+(`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a console folder keeps the language its
+games already use. Machine options (BIOS files, RAM sizes...) are flags named after the Options window; `--help` lists them.
+
+```
+python RetroRecomp.py batch --rom-dir ~/roms/sms --output ~/Games --jobs 2 --low-priority
+```
+
+### games
+
+List the compiled games of this PC (the Compiled Games list).
+
+```
+retro-recomp games [--system ID]... [--status STATUS]... [--scan]
+```
+
+`--system` takes the machine ids (`sms`, `gg`, `gb`, `md`, ...); `--status` one of `covered`, `fallback`, `no_hints`, `new_hints`,
+`changed`, `missing`, `unreadable`, `unverified`. `--scan` first runs the window's Scan games over the default folders and the
+folders you added; an empty list is scanned once on its own. Each row: title, machine, version, status, scan level, executable,
+report path, and whether custom settings are on.
+
+### play
+
+Start a game as the games list does.
+
+```
+retro-recomp play GAME [--system ID] [--profile | --no-profile] [--headless] [--timeout SECONDS]
+```
+
+`GAME` is an executable path or a title (whole, or a part that only one game has; otherwise the command lists the matches and
+refuses). The game starts on its custom-settings profile when the line is ticked and the profile exists; `--profile` forces it,
+`--no-profile` refuses it. A game is never started in a multiplayer session from here. The game's output goes to
+`datas/logs/games/<title>-<date>.log` (the newest 20 are kept, each cut to 64 KB), whose path is printed.
+`--headless` sets SDL's offscreen video and dummy audio (`SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`): no window and no
+sound. `--timeout` stops the game after that many seconds (exit code 124).
+
+**The exit code of `play` is the game's own**, not one of the table below.
+
+### covers
+
+```
+retro-recomp covers [GAME...] [--system ID]... [--all] [--limit N] [--dry-run]
+retro-recomp covers apply [GAME...] [--system ID]... [--dry-run]
+```
+
+`covers` searches the box art of the games that have no saved cover (`--all`: every game again), one game at a time, as the
+front-end's search does: the game's own identity, boxes only (never a title screen), the hosts' health table honoured, and
+GitHub's hourly limit respected (when it is spent the remaining games are reported as `deferred` with the time it returns). Found
+covers become the game card's cover; no executable changes.
+
+`covers apply` writes the saved covers into the executables' icons, without converting again (`retrorecomp/cover_apply.py`: the
+file is checked, a start check runs hidden, the previous file is kept for the window's undo). `--dry-run` lists what would change
+and writes nothing.
+
+### sync
+
+```
+retro-recomp sync [--no-send]
+```
+
+The Knowledge menu's « Sync with the shared base »: the local base is updated, then, when you are signed in, new discoveries are
+sent. It never asks anything. Signed out, only the base is updated and the answer says `sign_in_needed` (sign in from the window).
+`--no-send` updates the base only.
+
+### profile
+
+```
+retro-recomp profile GAME enable|disable|reset|show [--system ID]
+```
+
+Per-game custom settings. `enable` makes the profile from the console's settings (once) and ticks the line; `disable` unticks it
+and keeps the profile; `reset` copies the console's settings again over the profile; `show` changes nothing. Exports made by 1.10.0
+or before cannot use profiles: the command refuses (exit 5).
+
+### doctor
+
+```
+retro-recomp doctor [--output FILE.zip | FOLDER] [--logs N]
+```
+
+Writes one bundle to attach to a bug report (default `datas/doctor/retro-recomp-doctor-<date>.zip`): `doctor.json` and `doctor.txt`
+(converter version and whether it is packaged, Python and Tk versions when run from sources, the operating system and Linux
+distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk and memory, the
+core budget's view) and the newest `N` (default 5) logs: the converter's own, the games', the shared-source setup log, and the last
+batch record. **It redacts** the user name and the computer's name, the home folder and every absolute path (`<app>`, `<games>`,
+`<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
+reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.
+
+## Exit codes
+
+| Code | Name | Meaning |
+|---|---|---|
+| 0 | `ok` | Done. |
+| 1 | `failed` | Anything unexpected (a file that cannot be written). |
+| 2 | `usage` | A wrong or missing option. |
+| 3 | `missing_dependency` | A compiler, a build tool or a pinned source is missing: run `setup`, or install what is named. |
+| 4 | `conversion_failed` | A conversion failed, or a batch had at least one error. |
+| 5 | `refused` | The input is refused: not a recognised ROM, no such file or game, an ambiguous title, a choice that is not offered. |
+| 6 | `network_unavailable` | The service or the box-art hosts could not be reached. |
+
+`play` returns the game's own code (124 after `--timeout`). Before this page, `batch` and a failed `convert` returned 1 for every
+failure; scripts that test for 1 should test for non-zero.
+
+## JSON
+
+`--json` prints one object on stdout, with the keys below in every command; a new key means a new `schema` number.
+
+```json
+{"schema": 1, "command": "games", "ok": true, "exit_code": 0, "status": "ok", "result": {}, "error": null}
+```
+
+`status` is the name of the exit code (`game_exit` for a `play` whose game returned non-zero); `error` is `{"message": "..."}` when
+`ok` is false. `result` by command:
+
+| Command | `result` |
+|---|---|
+| `games` | `count`, `inventory`, `games[]`: `title system machine version compatible status level target executable report exists favorite identity hints custom_settings custom_settings_ticked custom_settings_profile custom_settings_supported` |
+| `play` | `executable title exit_code timed_out headless custom_settings_profile log` |
+| `covers` | `dry_run candidates found not_found unavailable deferred github_limit_returns_at games[]` (`title system identity result`) |
+| `covers apply` | `dry_run would_change[] without_cover[] already_applied[] busy[] applied[] refused[]` |
+| `sync` | `base_version base_previous base_downloaded_bytes base_error signed_in sign_in_needed pending_games sent error` |
+| `profile` | `title system executable action supported ticked profile_exists profile active` |
+| `doctor` | the content of `doctor.json` (`converter system resources dependencies redacted files`) and `bundle` |
+| `inspect`, `memory`, `recipe`, `convert`, `batch`, `setup` | what they print without `--json` (the ROM's metadata, the record of the batch...), inside `result` |
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Converter settings, account, collection list | `datas/` beside the converter (`Export/datas` from sources); `RETRO_RECOMP_DATA_DIR` moves it |
+| Compiled games | `Games/<console>/` in the games folder, each with `datas/reports/<game>/conversion-report.json` |
+| Batch record | `<output>/datas/Retro-Recomp-batch.json` |
+| Game logs | `datas/logs/games/` |
+| Doctor bundles | `datas/doctor/` |
+| A game's saves, settings and profile | `datas/` beside the game's own executable; profiles in `datas/profiles/<name>.ini` |
+| Covers kept per game | `datas/game-cards/<machine>/<identity>/` |
+
+## Packaged program
+
+The packaged `Retro-Recomp.exe` and the Linux build start from the same `RetroRecomp.py` as the sources, so they take the same
+commands. On Linux nothing differs. On Windows the program is a windowed one (no console of its own); for a command it attaches to
+the console that started it (or keeps a redirection you made: `> out.txt`, `| more`) and prints there. `cmd.exe` does not wait for
+a windowed program, so use `start /wait Retro-Recomp.exe games` (the exit code is in `%ERRORLEVEL%`), or in PowerShell
+`Start-Process -Wait -PassThru -NoNewWindow Retro-Recomp.exe -ArgumentList games` (or pipe it: `.\Retro-Recomp.exe games | Out-String`).
+Started from Explorer, or with no command, it opens the window.
+
+## Driving Retro-Recomp with an AI agent
+
+An assistant that can run commands can do all of the above: list the collection (`games --json`), convert (`batch`), start and
+check a game (`play --headless --timeout 60`), fetch covers, sync, and collect a bug report (`doctor`). It reads the same files you
+do; nothing here needs the window.
+
+Safe defaults:
+
+- **No visible window.** Use `play --headless` (or set `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` for any game started
+  by hand) and always `--timeout`. Never open `gui` from an agent.
+- **Low priority for heavy work.** `--low-priority`, and `batch --jobs 1` or `2` (the limit is 8) while someone is using the PC.
+  Conversions compile C code and take minutes.
+- **Never touch the player's real saves.** A game saves into `datas/` beside its executable. To test a game, copy the game
+  folder to a scratch folder and run it there; point `RETRO_RECOMP_DATA_DIR` at a scratch folder for the converter's own data;
+  use `batch --output SCRATCH` for test conversions.
+- **No ROM leaves the PC.** The commands only read ROMs the player gives; the doctor bundle never includes one. Sending
+  (`sync`) is the player's decision: run it only when asked.
+- Read `exit_code` and `status`, not the text. Parse stdout only under `--json`; stderr carries progress.
+- Ask before `covers apply` (it rewrites executables; `--dry-run` first) and before `profile reset`.
+
+To collect a bug report: `retro-recomp doctor --output report.zip`, then attach `report.zip` to the issue. Check its
+`doctor.json` first: it says what was redacted. A failed conversion also leaves its `conversion-report.json` beside the game; the
+paths in it are the player's own, so read it before sharing.

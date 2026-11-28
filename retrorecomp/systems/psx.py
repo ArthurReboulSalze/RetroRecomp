@@ -53,7 +53,10 @@ class PlayStationProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 3600
     fallback_display = 'opcodes'
-    option_keys = (OptionKey('psx_bios', kind='path', label='psx_bios'),)
+    option_keys = (OptionKey('psx_bios', kind='path', label='psx_bios'),
+                   # Native steps for the disc's code before a route runs it (psx_static): off by default, bigger game and
+                   # longer build. It changes no frame the game computes (the same guard as every step).
+                   OptionKey('psx_static_discovery', label='psx_static_discovery', hint='tip_psx_static_discovery', default=False))
     stamp_groups = ('conversion_gates', 'path_records')
     host_adapter = 'adapters/rrhk_psx.c'
     path_spec = PathSpec(order=14, sections=(('r3000a', 'psx'),),
