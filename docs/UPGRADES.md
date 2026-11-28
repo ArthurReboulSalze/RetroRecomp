@@ -205,6 +205,17 @@ now does three things:
 **The host stamp of every profile moves; no game or build stamp moves** (`compilation_inputs.role_stamps` on 9936665e and on
 the branch). Exports of 1.10.0 are upgraded, never rediscovered. `tools/hostkit_renderer_selftest.py` checks it.
 
+## Adventure (ScummVM): libmad's security fixes (next release)
+
+The MP3 decoder of the adventure runtime is built with Debian's two security fixes of libmad 0.15.1b (DSA-4192-1 / DLA-1380-1:
+CVE-2017-8372, CVE-2017-8373, CVE-2017-8374), carried in `native/scummvm/libmad/` and pinned by SHA-256
+([SCUMMVM.md](SCUMMVM.md#the-audio-decoders)). The decoders are built again once, then each family's runtime; authored MP3 frames decode
+to the same samples as before. An existing adventure export gets them when it is converted again.
+
+**What moves.** Against main `3351a19a`, only the Adventure (ScummVM) stamps: game (`947f653d933d` to `e297bc541bce`), build
+(`b06dae7b8e0d` to `2af2d2dc6753`) and host (`80f4d75665dd` to `13f626339570`; the notices are host inputs). Every other machine's
+stamps do not move.
+
 ## Adventure (ScummVM): the screen effect on the Retro-Recomp page (next release)
 
 The adventure runtime gets its sixth patch (`0006-retrorecomp-screen-effect-row.patch`): a « Screen effect » row with the effects of

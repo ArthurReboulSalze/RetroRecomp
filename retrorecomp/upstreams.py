@@ -333,7 +333,8 @@ LIBMAD = Upstream(
     'libmad', 'mad/libmad', 'master', 'MP3 decoder of the ScummVM runtime (SourceForge project; no git repository)',
     'GPL-2.0-or-later (fine in the GPL-3.0-or-later runtime; never linked into MIT code)',
     'the release tarball libmad-0.15.1b.tar.gz (502,379 bytes), checked by size and SHA-256, compiled by scummvm_build with its own '
-    'configuration (autotools are not run), static, linked into the runtime (licenses/audio-decoders.md)',
+    'configuration (autotools are not run), with Debian\'s two security patches of 0.15.1b-8+deb9u1 carried in native/scummvm/libmad, '
+    'static, linked into the runtime (licenses/audio-decoders.md)',
     _py('retrorecomp/scummvm_build.py', 'LIBMAD_VERSION'), tag='{}',
     home='https://sourceforge.net/projects/mad/')
 
