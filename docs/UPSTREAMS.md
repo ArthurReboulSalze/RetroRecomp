@@ -48,7 +48,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [hatari/hatari](https://github.com/hatari/hatari) | atarist | `c453b85` | `c453b85f811fc11bed10e19e5e48fe95377e5a23` | `atarist_hatari.HATARI_REV` |
 | [libretro/mupen64plus-libretro-nx](https://github.com/libretro/mupen64plus-libretro-nx) | n64 | `15bada8` | `15bada85906593376e8fd697f1b0b3af3a20f512` | `n64_core.CORE_REV` |
 | [emutos/emutos](https://github.com/emutos/emutos) | atarist | `978e375` (tag `VERSION_1_4`, release 1.4) | `978e37569bff95841e42675d11fcc6799aad8483` | `atarist_emutos.RELEASE_REV` |
-| [libretro/beetle-psx-libretro](https://github.com/libretro/beetle-psx-libretro) | psx | `71ee81e` | `71ee81e77acd49296ecf4a683f5a61568ba80bf9` | `psx_beetle.BEETLE_REV` |
+| [libretro/beetle-psx-libretro](https://github.com/libretro/beetle-psx-libretro) | psx | `b76bfc5` | `b76bfc5f3ea1e4894aa4dda5682cb3326d977921` | `psx_beetle.BEETLE_REV` |
 | [KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | psx | `88487f6` (tag `v1.4.368`) | `88487f687f3100ebe1d3559a8a34d971ee85b977` | `psx_beetle.VULKAN_HEADERS_REV` |
 | [cbios/cbios](https://sourceforge.net/projects/cbios/) (SourceForge) | msx, msx2, msx2plus | `0.29a` (release 0.29a) | `0.29a` | `msx_cbios.VERSION` (also the archive's SHA-256 in `msx_cbios.ARCHIVE`) |
 | [digital-sound-antiques/emu2413](https://github.com/digital-sound-antiques/emu2413) | msx2plus | `11676f6` (v1.5.9) | `11676f6c43af7a53a0a940f8faea57eed73a22ba` | `native/msx_machine/emu2413/revision.json` (`commit`, and the files' SHA-256) |
@@ -502,8 +502,12 @@ and the native steps' hook, the Analog button, the CPU state of the trace). Two 
 | Loading a quick state gave back five of the GTE's data registers (OTZ, the Z FIFO, register 23, LZCS and LZCR) from the GTE as it was before the load: `GTE_StateAction` restores them through the macros that read the live registers, not from the values just read from the state (the locals `_OTZ`, `Z_FIFO[i]`, `_Reg23`, `_LZCS`, `_LZCR`). Seen on 14 November 2026 by the CPU-state column of the per-frame trace: Ape Escape's F9 continuation differed in the CPU state on 37 of 600 frames, RAM, picture and sound equal | CPU fidelity (quick states) | `mednafen/psx/gte.c` | 4 |
 | The state kept LZCR computed from LZCS instead of the register itself, which `GTE_Power` sets to 0 while the computed value of an LZCS of 0 is 32: until a game first writes LZCS, LZCR read 0 before a save and 32 after the load. The state now keeps the register as it is (Beetle's behaviour at power-on is not changed). Seen on Soul Reaver's F9 continuation (14 November 2026): the CPU state differed on all 600 frames, in LZCR alone | CPU fidelity (quick states) | `mednafen/psx/gte.c` | 1 |
 
-To propose upstream (the maintainer posts): these two fixes, as a small pull request to `libretro/beetle-psx-libretro`. A bump of the
-pin re-checks the anchors before anything else.
+**Merged upstream and dropped (28 November 2026).** Both fixes went upstream as the maintainer's pull request
+`beetle-psx-libretro#1035` (merged 18 November); with the bump to `b76bfc5` the five replacements are gone and the pinned tree's own
+`GTE_StateAction` restores from the state's values and keeps `DR[31]`. The same bump re-fitted one anchor of `cpu.c`
+(`BEGIN_OPF(INTERRUPT)` without its semicolon), taught `psx_native.handlers` the new form of the opcode macro, and added
+`streams/data_transfer_file.c` and `streams/image_texture_file.c` (MIT) to the compiled files. A bump of the pin re-checks the
+anchors before anything else.
 
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7)
 

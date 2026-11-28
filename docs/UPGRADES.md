@@ -142,6 +142,27 @@ line stays greyed).
   former file's other settings were no longer read).
 - Start-up only: no frame cost, physical latency not affected and not measured.
 
+## Sony PlayStation: Beetle PSX updated to b76bfc5 (next release)
+
+The upstream tour of 27 November 2026 (item 4). The PlayStation machine moves from `71ee81e` to `b76bfc5` (43 commits): our two GTE
+quick-state fixes are upstream now (our `beetle-psx-libretro#1035`), so their five replacements go; one `cpu.c` anchor re-fitted;
+`psx_native` reads the new opcode macro; two MIT files of `libretro-common` join the compiled list. Upstream's changes a game sees:
+GPU drawing time no longer depends on the renderer or the internal resolution (it matters for multiplayer), a CD-ROM FIFO cleared
+when allocated, faster software drawing (not measured here).
+
+**Panel** (28 November 2026, the 8 discs of the 1.7.6 exit, standard level, one at a time, Windows): Ape Escape, WipEout 2097
+(PAL), Final Fantasy VII (3 discs), Metal Gear Solid (2), Soul Reaver, Castlevania SotN, R4 (NTSC-J), Gran Turismo 2 (Simulation
+Mode): 8 of 8 converted, **0 interpreted instructions on all 16 routes**, the F8/F9 check passed on each, route warnings only the
+two known stops of 14 November. Not done: a Linux run, a multiplayer run, a frame-cost measure.
+
+**Consequences.** The emulated GPU timing changed upstream, so a game's frames differ from 1.10.0's: routes run a slightly different
+number of instructions for the same frames, F12 hints and PlayStation shared paths of the earlier pin lapse
+([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)), and **a PlayStation quick state of 1.10.0 is refused** (the state key hashes the
+adaptation, and upstream added GPU timing to the state). Memory cards are not touched.
+
+**Stamps:** the PlayStation game stamp (`psx_beetle.py`, `psx_native.py`) and host stamp (its notice `licenses/beetle-psx.md`
+names the pin). The Nintendo 64's do not move.
+
 ## Adventure (ScummVM): CRT looks, a pause when the window is not in use, pads, and the audio decoders (next release)
 
 **Audio decoders.** Ogg Vorbis, FLAC and MP3 are decoded now (libogg 1.3.5, libvorbis 1.3.7, libFLAC 1.4.3 from their pinned tags, libmad 0.15.1b from its pinned

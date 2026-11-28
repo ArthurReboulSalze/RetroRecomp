@@ -121,7 +121,9 @@ def handlers(cpu_text: str) -> Handlers:
     if len(table) != 256:
         raise NativeError('Beetle PSX cpu.c: the dispatch table does not have 256 entries.')
     bodies = {}
-    for match in re.finditer(r'BEGIN_OPF\((\w+)\);(.*?)END_OPF;', real, flags=re.S):
+    # `BEGIN_OPF(name)` (Beetle since b76bfc5: the macro opens the label's block itself) or `BEGIN_OPF(name);`, never the macro's
+    # own definition
+    for match in re.finditer(r'(?<!#define )BEGIN_OPF\((\w+)\);?(.*?)END_OPF;', real, flags=re.S):
         name = match.group(1)
         if name in bodies:
             raise NativeError(f'Beetle PSX cpu.c: two handlers named {name}.')
