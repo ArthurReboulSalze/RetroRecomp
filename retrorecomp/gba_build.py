@@ -152,6 +152,16 @@ def generate_bios(recompile: Path, stage: Path, bios_path: Path, out: Path, emit
 
 
 GENERATION_TIMEOUT = 900                # seconds; a generation takes one to a few seconds in practice
+# The trial switch of the engine's static pointer-table scan (docs/GAME_BOY_ADVANCE.md, "Static candidates"): off unless set to 1. The scan needs the generator's
+# function cap lifted (its default, 4,096, applies to speculative walks only and would drop functions the product emits today once the scan is on).
+STATIC_SCAN_VARIABLE = 'RETRO_RECOMP_GBA_STATIC_SCAN'
+STATIC_MAX_FUNCTIONS = 65536
+
+
+def static_scan() -> bool:
+    return os.environ.get(STATIC_SCAN_VARIABLE) == '1'
+
+
 RECEIVED_GENERATION_TIMEOUT = 300       # with rows received from other players: a wrong root can make the generator loop (see GAME_BOY_ADVANCE.md)
 
 
@@ -162,6 +172,7 @@ def generate_game(recompile: Path, rom_path: Path, config: Path, out: Path, emit
     out.mkdir(parents=True, exist_ok=True)
     try:
         result = run([recompile, '--rom', rom_path, '--config', config, '--entry', '0x08000000',
+                      *(['--max-functions', str(STATIC_MAX_FUNCTIONS)] if static_scan() else []),
                       '--codegen-shards', str(SHARD_COUNT), '--out', out], log=out.with_suffix('.log'), timeout=timeout)
     except subprocess.TimeoutExpired as error:
         raise ConversionError(f'The generator did not end within {timeout} seconds (a root it was given makes it loop); it was stopped.') from error

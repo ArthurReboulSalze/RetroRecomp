@@ -225,7 +225,8 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
             generator_rom = project / 'rom+ram.bin'
             write_if_changed(generator_rom, image)
         write_if_changed(project / 'game.toml', analysis.config_text(
-            title, hashlib.sha1(image).hexdigest(), len(image), in_build, ram_entries, ram_ranges, config_stats).encode('utf-8'))
+            title, hashlib.sha1(image).hexdigest(), len(image), in_build, ram_entries, ram_ranges, config_stats,
+            scan=(analysis.ROM_BASE, analysis.ROM_BASE + len(data)) if build.static_scan() else None).encode('utf-8'))
         with timings.phase('code_generation'):
             generated = build.generate_game(recompile, generator_rom, project / 'game.toml', project / 'generated', emit,
                                             timeout=build.RECEIVED_GENERATION_TIMEOUT if received.size() else build.GENERATION_TIMEOUT)
@@ -315,6 +316,9 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
                              'image_bytes_added': len(image) - len(data),
                              'note': 'bytes the game had in work RAM that the cartridge does not hold; derived from it, kept in memory for the '
                                      'conversion and in the generated code (a guard compares the live bytes before every entry), never in the paths library'},
+                'static_scan': {'enabled': build.static_scan(), **({'range': [analysis.ROM_BASE, analysis.ROM_BASE + len(data)], 'max_functions': build.STATIC_MAX_FUNCTIONS,
+                                'note': 'static candidates of the pointer-table scan are compiled with the rest and counted in generated functions; none is counted as run or qualified '
+                                        'until a route runs it, and a code the scan did not name stays interpreted and counted'} if build.static_scan() else {})},
                 'tested_scenarios': [name for name, *_ in scenarios],
                 'unit': 'interpreted ARM and Thumb instructions, counted by the engine'}
     compiler = {'url': ENGINE_URL, 'revision': ENGINE_REV, 'license': LICENSE, 'arm_core_revision': ARM_CORE_REV,
