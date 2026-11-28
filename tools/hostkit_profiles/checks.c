@@ -293,6 +293,11 @@ static void names(void) {
     CHECK(rrhk_profile_resolve(datas, L"Game.ini", true, out, 32768) == RRHK_PROFILE_SESSION && !out[0]);
     CHECK(rrhk_profile_resolve(datas, L"Game.ini", false, out, 32768) == RRHK_PROFILE_ACTIVE && !wcscmp(out, profile));
     CHECK(rrhk_profile_resolve(datas, L"Game.ini", false, out, 8) == RRHK_PROFILE_REFUSED && !out[0]);   /* too long a path */
+    /* a folder named like a profile is no profile: the base file, never a profile no write can reach */
+    wchar_t dir[32768];
+    rr_wide_copy(dir, 32768, folder); rr_wide_append(dir, 32768, RR_SLASH_W L"Folder.ini");
+    CHECK(rr_mkdir(dir) && rr_exists(dir));
+    CHECK(rrhk_profile_resolve(datas, L"Folder.ini", false, out, 32768) == RRHK_PROFILE_MISSING && !out[0]);
 }
 
 int main(void) {

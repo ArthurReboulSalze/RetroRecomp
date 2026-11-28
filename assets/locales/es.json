@@ -1151,6 +1151,7 @@
     "front_end_searching": "Buscando carátulas: {done}/{total}",
     "front_end_search_waiting": "En espera: {count}",
     "front_end_search_done": "Carátulas encontradas para {found} de {total} juegos",
+    "front_end_search_later": "Límite por hora de GitHub alcanzado: busca de nuevo después de las {time}",
     "front_end_leave": "Salir del front-end",
     "start_front_end": "Iniciar Retro-Recomp en modo Front-end",
     "start_front_end_fullscreen": "…en pantalla completa",

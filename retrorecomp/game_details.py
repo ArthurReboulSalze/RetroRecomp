@@ -190,20 +190,50 @@ class Cards:
         return None, cached, stamp
 
     def online_cover(self, game):
+        """The game's box from the conversion's own cover search (artwork.resolve_cover), as the game it was converted
+        from (cover_input), boxes only: a title screen or a game image is never asked for here."""
         from .artwork import resolve_cover
         from .cover_settings import load_settings
         cache = boxart_cache_directory(game.system)
         settings = load_settings()
         settings['box_3d'] = False
-        # No ROM scan is needed to search artwork. A known source, when still
-        # present, also permits the existing hash-aware cover services.
-        rom = Path(game.source) if game.source else Path(game.title+'.rom')
-        cover = resolve_cover(rom,game.title,cache,online=True,system_id=game.system,
-                              settings=settings,emit=lambda _:None)
+        cover = resolve_cover(cover_input(game, cache),game.title,cache,online=True,system_id=game.system,
+                              settings=settings,emit=lambda _:None,boxes_only=True)
         if cover.get('style') in ('title','snapshot','box3d'):
             raise ValueError('No front cover found')
         self.set_cover(game,cover['data'],override=True,source=cover.get('source_page',''))
         return cover['data']
+
+
+
+def cover_input(game, cache: Path) -> Path:
+    """The file a game was converted from, for a cover search made after the conversion (the front-end's, a card's): the
+    row's source, else the one its report names, when still on disk; ScreenScraper then knows it by its hashes. When it is
+    gone, its name alone (a MAME set's name for the arcade boards: cover_titles, cover_sets and the exact edition need
+    only that), under a folder that does not exist, so nothing is read. The title is the last resort."""
+    report = {}
+    try:
+        report = read_json(game.report) if game.report else {}
+    except (OSError, ValueError):
+        pass
+    rom = report.get('rom') if isinstance(report.get('rom'), dict) else {}
+    named = [value for value in (game.source, report.get('source_rom'), rom.get('path'))
+             if isinstance(value, str) and value.strip()]
+    for value in named:
+        try:
+            if Path(value).exists():
+                return Path(value)
+        except (OSError, ValueError):
+            pass
+    gone = Path(cache) / '.source-gone'
+    if isinstance(rom.get('set'), str) and re.fullmatch(r'[a-z0-9_]{1,40}', rom['set']):
+        return gone / (rom['set'] + '.zip')
+    for value in named + [rom.get('name')]:
+        if isinstance(value, str) and value.strip():
+            name = value.replace('\\', '/').rsplit('/', 1)[-1].strip()
+            if name and name not in ('.', '..'):
+                return gone / name
+    return gone / (game.title + '.rom')
 
 
 def pe_icon(path):

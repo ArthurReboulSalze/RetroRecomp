@@ -35,7 +35,7 @@ int main() {
     assert(gb_platform_init(1));
     for (int cycle = 0; cycle < 6; ++cycle) {
         rrhk_cycle_display();
-        assert(ui->fullscreen == (cycle + 1) % 3);
+        assert(ui->fullscreen == (cycle + 1) % RR_DISPLAY_MODES);   /* window, pixel-perfect, fit, stretched (1.7.4) */
         assert(rr_ini_int(L"GameBoy.Video", L"display_mode", -1, ui->ini_file) == ui->fullscreen);
     }
     bool running = true;
@@ -60,7 +60,7 @@ int main() {
     assert(rrhk_audio_device() && !strcmp(rrhk_audio_device(), "Old Speakers"));
     assert(ui->filter == 3 && ui->fullscreen == 2 && g_palette_idx == 0 && ui->language == 1 && ui->autofire == 1);
     assert(ui->keys[0][RR_GB_A] == SDL_SCANCODE_A && ui->keys[0][RR_GB_UP] == SDL_SCANCODE_UNKNOWN);
-    assert(ui->keys[0][RR_GB_B] == SDL_SCANCODE_X && ui->buttons[0][RR_GB_B] == SDL_CONTROLLER_BUTTON_Y);
+    assert(ui->keys[0][RR_GB_B] == SDL_SCANCODE_D && ui->buttons[0][RR_GB_B] == SDL_CONTROLLER_BUTTON_Y);
     assert(ui->buttons[0][RR_GB_A] == SDL_CONTROLLER_BUTTON_B);   /* the controller defaults: east is A, south is B */
     assert(!fs::exists(datas / "Retro-Recomp.ini"));              /* reading wrote nothing */
     write_file(datas / "Retro-Recomp.ini", "[Interface]\\nlanguage=de\\n[GameBoy.Video]\\npalette=1\\nfilter=2\\n");
