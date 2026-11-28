@@ -28,6 +28,8 @@ from .gui_common import INTERFACE_PREFERENCES, SENDING_AVAILABLE, SEND_EVERY
 LOG_KEEP = 5000
 DRAIN_BUDGET = 0.030
 LOG_SHOWN = 8
+PULSE_MAXIMUM = 100         # the moving bar's own range: 200 ticks of PULSE_MS for a round trip (3 seconds)
+PULSE_MS = 15
 
 
 class ConversionMixin:
@@ -322,7 +324,7 @@ class ConversionMixin:
             self.row_status[row] = 'waiting'
         self.messages.put(('log', self.tr('queue_joined', count=len(rows))))
         if getattr(self, 'progress', None) is not None:
-            self.progress.configure(maximum=max(1, len(self.active_rows)))
+            self.progress_total_set(len(self.active_rows))
         if getattr(self, 'batch_started', None) is None:
             self.start_estimate_clock(rows)
         else:
@@ -575,30 +577,46 @@ class ConversionMixin:
         lines.clear()
 
     def progress_pulse(self, maximum=1):
-        """The converter's bar moves (Tk timer, no loop) while a conversion runs, whichever view started it."""
+        """The converter's bar moves (one Tk timer, no loop) while a conversion runs, whichever view started it.
+        An indeterminate ttk bar folds `value` back and forth over 0..maximum, one step per tick: with the number of
+        games as maximum (1 for one game) every step wrapped and the block flickered at both ends (seen on Tk 9). The
+        pulse therefore has its own fixed maximum; the games' count waits in `progress_total` for the counted bar.
+        A pulse already running is left alone: restarting it on every call would rewind it."""
         if getattr(self, 'progress', None) is None:
             return
+        self.progress_total = max(1, maximum)
+        if getattr(self, 'progress_pulsing', False):
+            return
         self.progress.stop()
-        self.progress.configure(mode='indeterminate', value=0, maximum=max(1, maximum))
-        self.progress.start(15)
+        self.progress.configure(mode='indeterminate', value=0, maximum=PULSE_MAXIMUM)
+        self.progress.start(PULSE_MS)
+        self.progress_pulsing = True
+
+    def progress_total_set(self, total):
+        """The games of the running line changed (a game joined): kept for the counted bar, the pulse untouched."""
+        self.progress_total = max(1, total)
+        if not getattr(self, 'progress_pulsing', False) and getattr(self, 'progress', None) is not None:
+            self.progress.configure(maximum=self.progress_total)
 
     def progress_count(self, done):
         """The first finished game turns the moving bar into the counted one."""
         if getattr(self, 'progress', None) is None:
             return
-        if str(self.progress.cget('mode')) != 'determinate':
+        if str(self.progress.cget('mode')) != 'determinate' or getattr(self, 'progress_pulsing', False):
             self.progress.stop()
-            self.progress.configure(mode='determinate')
+            self.progress_pulsing = False
+            self.progress.configure(mode='determinate', maximum=getattr(self, 'progress_total', 1))
         self.progress.configure(value=done)
 
     def progress_rest(self):
         """A conversion ended or was stopped: the bar stops moving and is a plain one again."""
         if getattr(self, 'progress', None) is None:
             return
-        if str(self.progress.cget('mode')) == 'determinate':
+        if str(self.progress.cget('mode')) == 'determinate' and not getattr(self, 'progress_pulsing', False):
             return                  # a counted bar keeps what it reached
         self.progress.stop()
-        self.progress.configure(mode='determinate', value=0)
+        self.progress_pulsing = False
+        self.progress.configure(mode='determinate', value=0, maximum=getattr(self, 'progress_total', 1))
 
     def drain(self):
         lines = []
