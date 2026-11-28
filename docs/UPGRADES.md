@@ -330,6 +330,12 @@ release. Cartridge saves are unchanged. Qualified paths of the base keep (the pi
   `z80_chain_build.run_workers`, the share of `core_budget` bounded by memory (128 MB counted per run, an estimate). The count changes how
   long a phase takes, not what it finds. No time was measured.
 
+**FM checked** (28 November 2026): Aleste and Tetris convert with MSX-MUSIC (0 interpreted once learned, native, reference and packed
+equal). Counted on the reference: 27,820 and 3,147 writes reach the chip in their attract, with key-ons, and the sound differs from the
+same run without the FM ROM (the positive control). Penguin-kun Wars 2 converts with a real MSX-MUSIC ROM, but **its picture and sound
+are broken in that conversion for an older reason**: the mapper probe chooses `konami` where the static guess (`ascii16`) runs the game;
+FM is not the cause (the same without it). The eight cartridges are listed in [MSX.md](MSX.md#2-how-the-conversion-works).
+
 **Checked** (standard level, empty library, 28 November 2026): R-Type converts (the probe picks `rtype`; attract and play 0 interpreted,
 equal to the reference and in the packed file, quick states pass; its play route shows level 1 being played). Family Stadium Professional
 Baseball (MSX2+, MSX-MUSIC) converts, and the reference built with emu2413 1.5.9 gives the same sound and picture hashes as with 1.6.4

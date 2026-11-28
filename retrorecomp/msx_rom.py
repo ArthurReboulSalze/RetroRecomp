@@ -204,7 +204,8 @@ _KNOWN_SYSTEM_SIZES = frozenset({0x2000, 0x8000, 0x200000})
 # music ROM (the signature; its seven FM-BIOS routines do nothing) or the player's own 16 KiB MSX-MUSIC ROM; every other cartridge
 # converts as before. On the owner's library (28 November 2026): 8 of 83 MSX2 cartridges name it, none of 439 MSX1.
 # Kept on the PSG without the player's own ROM, by SHA-256 (numbers about a file, no ROM byte): a game that plays through the FM-BIOS
-# routines would be silent in FM mode with C-BIOS's. A reviewed table, from what a program is seen to call.
+# routines could be silent in FM mode with C-BIOS's. A reviewed table (owner's decision of 28 November 2026). Its one entry comes from
+# the calls found in the program's bytes: on 3,600-frame routes the game wrote nothing to the chip, with or without an FM ROM.
 FM_KEPT_ON_PSG = {
     'a5c11e7c6b7ca9de92ab967dfd6a5dfdd2456c2791db8d164bea3be9db3bb26a':
         'Penguin-kun Wars 2 calls the FM-BIOS routines (WRTOPL, INIOPL, OPLDRV)',

@@ -49,9 +49,16 @@ that BIOS and code translated from it, as on the other machines that take your o
 free slot (slot 2 on the MSX board, 3-1 on the MSX2's), C-BIOS's music ROM by default or your own 16 KiB MSX-MUSIC ROM (Options; the
 « Find firmware in a folder » search recognises it). Every other cartridge converts as before. On a player's library of 28 November 2026,
 8 of 83 MSX2 cartridges name it and none of 439 MSX1. C-BIOS's music ROM carries the signature ("APRLOPLL") but none of the FM-BIOS
-routines does anything: a game that plays through them is silent in FM mode, so the reviewed table `msx_rom.FM_KEPT_ON_PSG` keeps it on
-the PSG without your own ROM (Penguin-kun Wars 2, which calls WRTOPL, INIOPL and OPLDRV). The FM-PAC cartridge's own 64 KiB ROM and its
-SRAM are not converted.
+routines does anything: a game that plays through them could be silent in FM mode, so the reviewed table `msx_rom.FM_KEPT_ON_PSG` keeps
+such a game on the PSG without your own ROM. Its one entry is Penguin-kun Wars 2, whose bytes call WRTOPL, INIOPL and OPLDRV (on its
+routes it wrote nothing to the chip either way, so the silence is not observed). The FM-PAC cartridge's own 64 KiB ROM and its SRAM are
+not converted.
+
+On the eight cartridges of that library (reference interpreter, attract and play, 3,600 frames each, 28 November 2026): seven write the
+FM chip with C-BIOS's music ROM (Aleste, Monmon Kaibutsu, Pac-Mania, Pro Yakyuu Family Stadium, Quinpl, Tetris, Xevious); with one real
+16 KiB MSX-MUSIC ROM, which has no start-up routine, six behave identically and Pac-Mania (it calls INIOPL) writes a little differently.
+Pac-Mania's attract is audible on 110 frames with FM against 218 without, with no key-on; whether the machine with FM does the same is
+not known. Sound was not compared with real hardware.
 
 ## 3. The five measures
 
