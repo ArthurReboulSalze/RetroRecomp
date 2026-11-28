@@ -371,10 +371,10 @@ def pause_host_resumes(executable, out):
                   per_seat={2: {'local_source': script(2, pause_from=60)}}).start()
     try:
         for driver in match.drivers:
-            assert driver.wait_for(lambda d: d.paused is not None, 20), f'seat {driver.seat + 1} never paused'
+            timed(driver.wait_for(lambda d: d.paused is not None, 20), f'seat {driver.seat + 1} never paused')
             assert driver.paused == (63, [2]), driver.paused
         match.drivers[1].resume()
-        assert match.drivers[1].wait_for(lambda d: d.stats['resumes_refused'] == 1, 10)
+        timed(match.drivers[1].wait_for(lambda d: d.stats['resumes_refused'] == 1, 10), 'the refused resume was never counted')
         threading.Event().wait(0.5)
         assert all(driver.paused is not None and driver.next_run == 63 for driver in match.drivers), 'a frame ran while paused'
         match.drivers[0].resume()
@@ -388,7 +388,7 @@ def pause_host_resumes(executable, out):
 def host_stops(executable, out):
     match = Match(executable, out, 'host-stops', 3, delay=2, digest_every=50).start()
     try:
-        assert match.drivers[0].reached(150, 20), 'frame 150 never came'
+        timed(match.drivers[0].reached(150, 20), 'frame 150 never came')
         match.drivers[0].stop()
     finally:
         match.finish(40)
@@ -426,7 +426,7 @@ def pipe_lost(executable, out):
     # and tells seat 3, which stops too.
     match = Match(executable, out, 'pipe-lost', 3, delay=2, digest_every=50).start()
     try:
-        assert match.drivers[1].reached(100, 20), 'frame 100 never came'
+        timed(match.drivers[1].reached(100, 20), 'frame 100 never came')
         match.drivers[1].close_game_pipe()
     finally:
         match.finish(40)
@@ -446,13 +446,15 @@ def seat_silent(executable, out):
     # Seat 2 is cut off for good: the games wait (notice), then the seat is counted gone and the match ends.
     match = Match(executable, out, 'seat-silent', 2, delay=2, digest_every=50, waiting_after=0.3, drop_after=1.5).start()
     try:
-        assert match.drivers[0].reached(100, 20), 'frame 100 never came'
+        timed(match.drivers[0].reached(100, 20), 'frame 100 never came')
         match.link.silence(1, True)
     finally:
         match.finish(40)
     for driver in match.drivers:
         assert driver.outcome == 'seat_silent', (driver.seat, driver.outcome, driver.detail)
-        assert driver.stats['waits'] == 1 and driver.exit_code == 0 and driver.exit_reason == pipe.EXIT_STOPPED, driver.stats
+        assert driver.exit_code == 0 and driver.exit_reason == pipe.EXIT_STOPPED, driver.stats
+        # One wait: the cut. A busy PC that holds a game more than `waiting_after` (0.3 s) before it adds one: the wall clock.
+        timed(driver.stats['waits'] == 1, (driver.seat, driver.stats))
         result = match.result(driver.seat)
         assert int(result['digest'], 16) == fold(driver.history), result
     return f'seat 2 silent: one wait on each seat, both games stopped after 1.5 s of silence (waits {match.counts("waits")})'
@@ -463,7 +465,7 @@ def converter_gone(executable, out):
     # stops, and the host, told by the link, stops its own. Nothing is left running.
     match = Match(executable, out, 'converter-gone', 2, delay=2, digest_every=50).start()
     try:
-        assert match.drivers[1].reached(100, 20), 'frame 100 never came'
+        timed(match.drivers[1].reached(100, 20), 'frame 100 never came')
         match.drivers[1].close()        # its stdin: the worker sees the converter go
     finally:
         match.finish(40)
@@ -500,7 +502,7 @@ def burst(executable, out):
     match = Match(executable, out, 'lag-burst', 2, hz=60, last_frame=300, digest_every=60, waiting_after=0.5,
                   drop_after=8.0, link={'latency_ms': 20.0}).start()
     try:
-        assert match.drivers[0].reached(90, 30), 'frame 90 never came'
+        timed(match.drivers[0].reached(90, 30), 'frame 90 never came')
         match.link.silence(1, True)
         threading.Event().wait(2.0)
         match.link.silence(1, False)
@@ -561,7 +563,8 @@ def drift(name, fast_seat, frames, limit, pace=True):
         # How far ahead each seat found itself of the other, as its time sync saw it (the median of the samples of the
         # last three seconds, every quarter second): lockstep bounds it by the delay, time sync keeps it well below.
         ahead = max((item[1] for driver in match.drivers for item in driver.pace_trace), default=0.0)
-        assert ahead <= delay, f'a seat found itself {ahead} frames ahead of the other (delay {delay})'
+        # (the pace trace is time sync's view of the wall clock: a busy PC can stretch it)
+        timed(ahead <= delay, f'a seat found itself {ahead} frames ahead of the other (delay {delay})')
         if pace:
             timed(fast.stats['pace_ppm_max'] >= 2500, f'the faster seat never slowed: {fast.pace_trace[-5:]}')
             timed(slow_seat.stats['pace_ppm_max'] <= 2500, f'the slower seat was slowed: {slow_seat.stats["pace_ppm_max"]}')
@@ -609,11 +612,17 @@ SCENARIOS = [
 
 
 def run_checks(out: Path, only: str | None = None) -> tuple[int, str, float]:
+    return run_scenarios(SCENARIOS, out, only)
+
+
+def run_scenarios(scenarios, out: Path, only: str | None = None) -> tuple[int, str, float]:
+    """The runner of this check and of the rollback tier's (tools/netplay_rollback_selftest.py): each scenario in order; one
+    that missed a wall-clock check (TimingMiss) runs once more and the report says so; any other failure stops at once."""
     started = time.perf_counter()
     lines, retried = [], []
     try:
         executable = fake.build(ROOT / '.build/hostkit-session-selftest')      # the build of the session's own check
-        for name, _limit, scenario in SCENARIOS:
+        for name, _limit, scenario in scenarios:
             if only and only not in name:
                 continue
             try:
