@@ -34,8 +34,6 @@ class FallbackBase(unittest.TestCase):
         self.addCleanup(packing.set_compression, packing.compression_enabled())
         self.addCleanup(packing._REPLAY_REFUSED.clear)
         self.addCleanup(packing._UNPACKED_REASONS.clear)
-        packing._PACKED.clear()
-        packing._UNPACKABLE.clear()
         packing.set_compression(True)
 
     def delivered(self, *, notice=None):
@@ -216,7 +214,7 @@ class NotReproducedTests(FallbackBase):
             if self.packed.read_bytes() == PACKED and route in ('b', 'c'):
                 raise Failure(route)
             return route
-        for workers in (1, 3):
+        for workers in (1, 2, 3):
             packing._REPLAY_REFUSED.clear()
             packing._UNPACKED_REASONS.clear()
             delivered, calls[:] = self.delivered(), []

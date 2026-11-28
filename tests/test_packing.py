@@ -14,13 +14,14 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import packing
+from retrorecomp import packing, timings
 from retrorecomp.paths import ASSETS
 
 ELF_X86_64 = b'\x7fELF\x02\x01\x01' + bytes(11) + (62).to_bytes(2, 'little')
 # What packing.py asks of `os` on a POSIX machine, so compact_executable takes its Linux branch anywhere
 # (patching os.name itself would make pathlib build the other platform's paths).
-POSIX_OS = SimpleNamespace(name='posix', access=lambda *_: True, close=os.close, X_OK=os.X_OK)
+POSIX_OS = SimpleNamespace(name='posix', access=lambda *_: True, close=os.close, fdopen=os.fdopen, replace=os.replace,
+                           X_OK=os.X_OK)
 ELF_ARM64 =b'\x7fELF\x02\x01\x01' + bytes(11) + (183).to_bytes(2, 'little')
 
 
@@ -291,10 +292,6 @@ class LinuxPackingTests(unittest.TestCase):
         machine.start()
         self.addCleanup(machine.stop)
         self.addCleanup(packing._UNPACKED_REASONS.clear)
-        packing._PACKED.clear()
-        self.addCleanup(packing._PACKED.clear)
-        packing._UNPACKABLE.clear()
-        self.addCleanup(packing._UNPACKABLE.clear)
 
     def run_packer(self, returncode=0, executable=True):
         calls = []
@@ -360,27 +357,78 @@ class LinuxPackingTests(unittest.TestCase):
         self.printed = printed.getvalue()
         return outcome, calls
 
+    def conversion(self):
+        """One conversion's timing recorder, which the packer keeps what it packed on."""
+        _recorder, token = timings.start()
+        self.addCleanup(timings.stop, token)
+
+    def fake_linux(self, linux):
+        def pack(path):
+            Path(path).write_bytes(b'UPX! packed ' + str(linux.call_count).encode())
+        linux.side_effect = pack
+
     def test_the_same_build_packed_again_gets_the_same_bytes_without_running_upx(self):
         """The replay of the delivered file packs the build, and publication packs the same build: publication writes the
-        bytes that were replayed. Another build, or a packing that failed, runs UPX."""
+        bytes that were replayed. Another build runs UPX."""
+        self.conversion()
         built = self.game.read_bytes()
         with patch('retrorecomp.packing.compact_windows', side_effect=AssertionError),                 patch('retrorecomp.packing.compact_linux') as linux:
-            def pack(path):
-                Path(path).write_bytes(b'UPX! packed ' + str(linux.call_count).encode())
-            linux.side_effect = pack
+            self.fake_linux(linux)
             with patch('retrorecomp.packing.os', POSIX_OS):
                 self.assertIsNone(packing.compact_executable(self.game))
                 first = self.game.read_bytes()
                 self.game.write_bytes(built)
                 self.assertIsNone(packing.compact_executable(self.game))
                 self.assertEqual((self.game.read_bytes(), linux.call_count), (first, 1))
+                self.assertEqual(sorted(path.name for path in self.root.iterdir()), [self.game.name])
                 self.game.write_bytes(built + b'other')
                 self.assertIsNone(packing.compact_executable(self.game))
                 self.assertEqual(linux.call_count, 2)
 
+    def test_another_conversion_and_a_call_without_one_pack_again(self):
+        built = self.game.read_bytes()
+        with patch('retrorecomp.packing.compact_linux') as linux:
+            self.fake_linux(linux)
+            with patch('retrorecomp.packing.os', POSIX_OS):
+                for _ in range(2):
+                    _recorder, token = timings.start()
+                    self.game.write_bytes(built)
+                    packing.compact_executable(self.game)
+                    timings.stop(token)
+                for _ in range(2):
+                    self.game.write_bytes(built)
+                    packing.compact_executable(self.game)
+        self.assertEqual(linux.call_count, 4)
+
+    def test_after_an_eviction_the_build_is_packed_again_and_other_bytes_stop_the_conversion(self):
+        self.conversion()
+        built = self.game.read_bytes()
+        with patch('retrorecomp.packing.compact_linux') as linux, patch.object(packing, '_PACKED_LIMIT', 1):
+            def pack(path):
+                data = Path(path).read_bytes()
+                # The same bytes for the same build, as UPX gives, until `drift` says otherwise.
+                Path(path).write_bytes(b'UPX! ' + data + drift[0])
+            drift = [b'']
+            linux.side_effect = pack
+            with patch('retrorecomp.packing.os', POSIX_OS):
+                packing.compact_executable(self.game)
+                replayed = self.game.read_bytes()
+                self.game.write_bytes(built + b'other')
+                packing.compact_executable(self.game)      # evicts the first build's bytes
+                self.game.write_bytes(built)
+                packing.compact_executable(self.game)
+                self.assertEqual((self.game.read_bytes(), linux.call_count), (replayed, 3))
+                self.game.write_bytes(built + b'other')
+                packing.compact_executable(self.game)      # evicted again, and this time UPX gives other bytes
+                drift[0] = b'drift'
+                self.game.write_bytes(built)
+                with self.assertRaisesRegex(RuntimeError, 'other bytes than the ones the conversion'):
+                    packing.compact_executable(self.game)
+
     def test_a_build_upx_could_not_pack_stays_unpacked_at_publication(self):
         """Its replay ran on the unpacked file: a second attempt that would succeed must not publish bytes nobody
         replayed."""
+        self.conversion()
         built = self.game.read_bytes()
         first, _ = self.scripted({'pack': (1, 'upx: Game: CantPackException: x')}, emit=lambda text: None)
         self.game.write_bytes(built)
@@ -509,10 +557,6 @@ class LinuxPackingTests(unittest.TestCase):
 class WindowsPackingTests(unittest.TestCase):
     def setUp(self):
         self.addCleanup(packing._CALL_FILTER_USED.clear)
-        packing._PACKED.clear()
-        self.addCleanup(packing._PACKED.clear)
-        packing._UNPACKABLE.clear()
-        self.addCleanup(packing._UNPACKABLE.clear)
 
     def test_windows_games_are_packed_with_nrv_and_the_same_other_flags(self):
         with tempfile.TemporaryDirectory() as folder:

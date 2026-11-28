@@ -82,25 +82,55 @@ _UNPACKED_REASONS: dict[str, str] = {}
 # and its publication share.
 _REPLAY_REFUSED: dict[str, str] = {}
 
-# The packed bytes of the builds packed by this process, by (SHA-256 of the build, method): a conversion packs its build
-# for the replay of the delivered file and publication needs the same build packed again, so publication writes the very
-# bytes that were replayed instead of running UPX (and its test) a second time. Only a packing that succeeded is kept;
-# `_REPLAY_REFUSED` and the "Compress games" option are looked at first. Bounded by size; the oldest go first.
-# A build UPX could not pack (the antivirus removed its temporary file) is remembered too, in `_UNPACKABLE`: its replay
-# ran on the unpacked file, so publication leaves it unpacked rather than packing bytes nobody replayed (seen once,
-# 21 November 2026: the second attempt succeeded and the published file had never been replayed).
-_PACKED: dict[tuple[str, str], tuple[bytes, dict | None]] = {}
+# What one conversion packed, kept on its timing recorder (timings.current(), so it dies with the conversion; without one,
+# as in a tool that calls the packer directly, nothing is kept and every call packs). By (SHA-256 of the build, method):
+# - 'packed': the packed bytes. A conversion packs its build for the replay of the delivered file and publication needs
+#   the same build packed again, so publication writes the very bytes that were replayed instead of running UPX (and its
+#   test) a second time. Only a packing that succeeded; bounded by size, the oldest go first.
+# - 'unpackable': a build UPX could not pack (the antivirus removed its temporary file): its replay ran on the unpacked
+#   file, so publication leaves it unpacked rather than packing bytes nobody replayed (seen once, 21 November 2026: the
+#   second attempt succeeded and the published file had never been replayed).
+# - 'published': the SHA-256 the first packing of the build gave (the replayed file's, packed_candidate_sha256). A later
+#   packing of the same build that gives other bytes (after an eviction, say) stops the conversion: nothing unreplayed
+#   is published.
+# `_REPLAY_REFUSED` and the "Compress games" option are looked at first.
 _PACKED_LIMIT = 256 * 1024 * 1024
-_UNPACKABLE: dict[tuple[str, str], dict] = {}
 _PACKED_LOCK = threading.Lock()
 
 
-def _remember_packed(key: tuple[str, str], data: bytes, call_filter: dict | None) -> None:
+def _conversion_memo() -> dict | None:
+    recorder = timings.current()
+    if recorder is None:
+        return None
     with _PACKED_LOCK:
-        _PACKED.pop(key, None)
-        _PACKED[key] = (data, call_filter)
-        while len(_PACKED) > 1 and sum(len(kept) for kept, _ in _PACKED.values()) > _PACKED_LIMIT:
-            del _PACKED[next(iter(_PACKED))]
+        memo = getattr(recorder, 'packing_memo', None)
+        if memo is None:
+            memo = recorder.packing_memo = {'packed': {}, 'unpackable': {}, 'published': {}}
+    return memo
+
+
+def _remember_packed(memo: dict, key: tuple[str, str], data: bytes, call_filter: dict | None) -> None:
+    with _PACKED_LOCK:
+        packed = memo['packed']
+        packed.pop(key, None)
+        packed[key] = (data, call_filter)
+        while len(packed) > 1 and sum(len(kept) for kept, _ in packed.values()) > _PACKED_LIMIT:
+            del packed[next(iter(packed))]
+
+
+def _write_packed(path: Path, data: bytes) -> None:
+    """Replace `path` with `data` in one step, after reading the new file back (the mode of `path` is kept)."""
+    handle, name = tempfile.mkstemp(prefix='.packed-', dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, 'wb') as stream:
+            stream.write(data)
+        if temporary.read_bytes() != data:
+            raise RuntimeError(f'{path.name}: the packed file was not written as it was packed.')
+        shutil.copymode(path, temporary)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 # The player's global option "Compress games" (preference `compress_games`, command line `--no-compress`). It exists
 # because of Windows Defender: its machine-learning detection (`Program:Win32/Contebrew.A!ml`, a false positive)
@@ -182,7 +212,8 @@ def packing_record(unpacked: dict, published: Path, packed_replayed: bool = Fals
     reason = _UNPACKED_REASONS.get(unpacked.get('sha256'))
     if reason and not packed:
         record['unpacked_reason'] = reason
-    filtered = _CALL_FILTER_USED.get(unpacked.get('sha256'))
+    with _PACKED_LOCK:
+        filtered = _CALL_FILTER_USED.get(unpacked.get('sha256'))
     if filtered and packed:
         # Only when the packing used a shorter filtered length (1.6.7); absent otherwise.
         record['call_filter'] = dict(filtered)
@@ -216,32 +247,46 @@ def _compact_executable(path: Path, emit=None) -> dict | None:
     refused = _REPLAY_REFUSED.get(file_identity(path)['sha256']) if _REPLAY_REFUSED else None
     if refused:
         return _announce({'notice': refused}, emit)
+    path = Path(path)
     sha256 = file_identity(path)['sha256']
     key = (sha256, packing_method())
+    memo = _conversion_memo()
     with _PACKED_LOCK:
-        again = _PACKED.get(key)
-        failed = _UNPACKABLE.get(key)
+        again = memo['packed'].get(key) if memo else None
+        failed = memo['unpackable'].get(key) if memo else None
     if failed:
-        return _announce(dict(failed), emit)
-    if again:
-        # The same build as one this process already packed and tested: the same bytes, without packing it again.
+        outcome = dict(failed)
+    elif again:
+        # The same build as one this conversion already packed and tested: the same bytes, without packing it again.
         data, call_filter = again
-        Path(path).write_bytes(data)
-        if call_filter:
-            _CALL_FILTER_USED[sha256] = dict(call_filter)
-        else:
-            _CALL_FILTER_USED.pop(sha256, None)
+        _write_packed(path, data)
+        with _PACKED_LOCK:
+            if call_filter:
+                _CALL_FILTER_USED[sha256] = dict(call_filter)
+            else:
+                _CALL_FILTER_USED.pop(sha256, None)
         outcome = None
     else:
         outcome = compact_windows(path) if os.name == 'nt' else compact_linux(path)
-        if outcome is None:
-            data = Path(path).read_bytes()
-            if b'UPX!' in data:
-                _remember_packed(key, data, _CALL_FILTER_USED.get(sha256))
-        else:
-            with _PACKED_LOCK:
-                _UNPACKABLE[key] = dict(outcome)
-    kept = _CALL_FILTER_USED.get(sha256)
+        if memo is not None:
+            if outcome is None:
+                data = path.read_bytes()
+                if b'UPX!' in data:
+                    with _PACKED_LOCK:
+                        call_filter = _CALL_FILTER_USED.get(sha256)
+                    _remember_packed(memo, key, data, call_filter)
+            else:
+                with _PACKED_LOCK:
+                    memo['unpackable'][key] = dict(outcome)
+    if memo is not None:
+        published = file_identity(path)['sha256']
+        with _PACKED_LOCK:
+            replayed = memo['published'].setdefault(key, published)
+        if published != replayed:
+            raise RuntimeError(f'{path.name}: packing the same build again gave other bytes than the ones the conversion '
+                               'replayed. Previous export preserved.')
+    with _PACKED_LOCK:
+        kept = _CALL_FILTER_USED.get(sha256)
     if outcome is None and kept and emit is not None:
         emit(f"UPX call filter kept over {round(100 * kept['filtered_bytes'] / kept['code_bytes'])} % of the code "
              f"({kept['filtered_bytes']} of {kept['code_bytes']} bytes): a smaller game.")
@@ -544,7 +589,8 @@ def _pack_with_filter_prefix(tool: Path, path: Path, original: Path,
     except OSError:
         return False, None
     identity = hashlib.sha256(built).hexdigest()
-    _CALL_FILTER_USED.pop(identity, None)       # a note of an earlier packing of this build is not this one's
+    with _PACKED_LOCK:
+        _CALL_FILTER_USED.pop(identity, None)       # a note of an earlier packing of this build is not this one's
     prefix = _prefix_of(built)
     if not prefix:
         return False, None
@@ -571,7 +617,8 @@ def _pack_with_filter_prefix(tool: Path, path: Path, original: Path,
                     break
                 prefix = shorter
                 continue
-            _CALL_FILTER_USED[identity] = {'filter': CALL_FILTER_ID, 'code_bytes': located[1], 'filtered_bytes': prefix}
+            with _PACKED_LOCK:
+                _CALL_FILTER_USED[identity] = {'filter': CALL_FILTER_ID, 'code_bytes': located[1], 'filtered_bytes': prefix}
             return True, None
         except OSError as exc:
             failure = str(exc)
