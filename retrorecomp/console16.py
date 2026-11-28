@@ -126,7 +126,7 @@ def dependencies16(system_id: str, emit):
     # A --no-checkout clone has an empty index/worktree, which Git reports as staged deletions. Populate our new
     # cache before the tracked-edit guard; never reset an existing source checkout.
     pinned_checkout(checkout, revision, git, present=(checkout / '.git').exists(), clone=clone, fill=pin,
-                    moved=lambda head: pin(),
+                    upstream=repo, emit=emit, options=dict(timeout=600), submodules=False,
                     dirty=lambda: ConversionError(f'Dependency checkout has tracked edits: {checkout}'), dirty_first=True)
     engine = checkout
     if system_id == 'md':
