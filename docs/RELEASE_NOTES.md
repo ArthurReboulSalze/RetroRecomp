@@ -194,7 +194,7 @@ Audited on a player's library of 12,347 files and a frontend's firmware folder o
 **Your exports and quick states.** 1.10.0 moves the game, host and build stamps of every machine of 1.9.1, so on the first batch
 after you update the exports of the Master System, Game Gear, Game Boy, NES, Mega Drive, Super Nintendo, Neo Geo, CPS-1, CPS-2, PC
 Engine, Game Boy Advance, Nintendo 64, PlayStation, Atari ST, the two Amigas and Adventure (ScummVM) are **upgraded** from the paths
-they already learned, the Sharp X68000's are converted again once, and the MSX family's are [PLACEHOLDER MSX: « upgraded » if the A/B of v1.9.1 against the head is identical, else « converted again once »].
+they already learned, the Sharp X68000's are converted again once, and the MSX family's are upgraded too (the A/B of v1.9.1 against the release head gave the same generated code on Nemesis, Aleste and Family Stadium Professional Baseball).
 An F8 / F9 quick state made in 1.9.1 is refused cleanly, with a message, on the Mega Drive, the Super Nintendo, the PC Engine, the
 two Amigas, the Atari ST, the Nintendo 64 and the Sharp X68000. A Game Boy state of 1.9.1 loads (checked on one game); on the other
 machines nothing their state's key or layout depends on changed, so it should load (read from the code, not tried with a state).
