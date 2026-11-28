@@ -87,7 +87,7 @@ _X68_GAME = re.compile(r'[0-9a-f]{16}')
 _MSX = re.compile(r'([0-9a-f]{12})-[0-9a-f]{8}')
 # Machines whose project is <machine>/<12 hex>[-...]: (folder, pattern).
 _FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE),
-         ('zxs', _MSX),   # the ZX Spectrum (in development): laid out as the MSX's, on the same Z80 chain
+         ('zxs', _MSX),   # the ZX Spectrum: laid out as the MSX's, on the same Z80 chain
          ('sg1000', _PCE),   # the SG-1000: <sha12>, no BIOS
          ('coleco', _MSX))   # the ColecoVision (in development): <sha12>-<BIOS8>, laid out as the MSX's
 # Machines whose project sits below a shared base <machine>/<host>/<SDK12>/: how many folders the game takes there.

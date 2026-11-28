@@ -230,6 +230,16 @@ and no game or build stamp but the PC Engine CD's, below). The image an export e
   6 November 2026); the profile said « none ». Its game stamp moves with the profile, as it already does with the PC Engine
   engine in this release.
 
+## ZX Spectrum: `.tap` tapes, and a conversion that uses the PC's cores (next release)
+
+- **`.tap` tapes** (and a ZIP of one) are converted: loaded on the reference machine, then snapshotted
+  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap)).
+- **The order of a conversion:** the start choice, the comparison and the packed replay take their processes from the common
+  CPU budget; the first generation runs beside the start choice, and the game is built beside the comparison. What is built
+  does not change: Manic Miner's report checks and its executables, compressed or not, were byte-identical before and after.
+
+**Stamps**: the ZX Spectrum's game stamp; nothing else.
+
 ## Linux: Fedora and containers (next release)
 
 Three things a Bazzite player met in a Fedora 45 Distrobox. `fontconfig` and the Xft library are in the package lists of the

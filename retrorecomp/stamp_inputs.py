@@ -950,12 +950,14 @@ INPUTS = _resolve({
         'native/zxs_machine/zxs_native_main.c',
         'native/zxs_machine/zxs_player.c',
         'native/zxs_machine/zxs_reference_main.c',
+        'native/zxs_machine/zxs_tape.inc',
         'retrorecomp.zxs_build',
         'retrorecomp.zxs_conversion',
         'retrorecomp.zxs_roms',
         'retrorecomp.zxs_routes',
         'retrorecomp.zxs_snapshot',
         'retrorecomp.zxs_starts',
+        'retrorecomp.zxs_tape',
     ),
     # The SG-1000 (experimental, developer only): its converter modules, the cartridge reader and the conversion, the machine (our own
     # C), the glue of the banked Z80 chain, the player (stage 3: the game's main and its quick states) and the native and reference

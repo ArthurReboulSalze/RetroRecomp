@@ -373,7 +373,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'msx': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS),
     'msx2': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS),
     'msx2plus': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
-    # The ZX Spectrum (in development) on the same chain, on its own machine description, with the Amstrad ROMs.
+    # The ZX Spectrum on the same chain, on its own machine description, with the Amstrad ROMs.
     'zxs': (SMSGGRECOMP, Z80_RECOMP_CORE, ZX_SPECTRUM_ROMS),
     # The SG-1000 runs on the same banked Z80 chain on its own region map; it boots by itself (no BIOS, so no C-BIOS).
     'sg1000': (SMSGGRECOMP, Z80_RECOMP_CORE),
