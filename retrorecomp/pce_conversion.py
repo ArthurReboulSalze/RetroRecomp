@@ -43,6 +43,7 @@ I, II, SELECT, RUN, UP, RIGHT, DOWN, LEFT = 0x001, 0x002, 0x004, 0x008, 0x010, 0
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 CAPTURE_IDENTITY_LIMIT = 65536      # the engine's bound on identities per capture and per module profile of its ordinary format
+REFERENCE_RUN_MB = 32               # peak working set of one reference run: 13 to 15 MB measured (Boxyboy, Raiden), with a margin for larger cards
 EXTENDED_CAPTURE_LIMIT = 1048576    # the bound of its larger format: opt-in, for a card the ordinary one cannot hold (the Street Fighter II board)
 DECLARED_KEYS = ('declared_instructions', 'declared_only', 'declared_observed_overlap', 'observed_only', 'unsupported_declarations', 'emitted_instructions')
 
@@ -570,7 +571,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .conversion_common import resolve_scan_level
     from .conversion_gates import require_same_file
     from .core import executable_name
-    from .delivery_evidence import deliver_packed, replay_packed, require_moving_picture, same_trace
+    from . import core_budget
+    from .delivery_evidence import deliver_packed, replay_packed, replay_routes, require_moving_picture, same_trace
     from .library import entry_lock, file_sha256
     from .paths import ROOT
     from .toolchain import describe as toolchain_description
@@ -658,14 +660,18 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                     play_count = next(count for name, count, _ in plan if name == 'play')
                     baseline = checks / 'inputs' / 'play-start0.inputs'
                     baseline.write_text(_script([]), encoding='ascii', newline='\n')
-                    variants = {0: run(candidate, checks / 'reference', 'play-start0', play_count, baseline, '--reference')}
+                    starts = [(0, 'play-start0', baseline)]
                     for variant in [*start_candidates(play_count), *confirm_candidates(play_count)]:
                         label = variant_name(variant).replace('+', 'i')
                         script = checks / 'inputs' / f'play-start{label}.inputs'
                         script.write_text(_script(play_rows(play_count, int(card.sha256[:8], 16), variant_presses(variant), (), isinstance(variant, tuple))),
                                           encoding='ascii', newline='\n')
-                        variants[variant] = run(candidate, checks / 'reference', f'play-start{label}', play_count,
-                                                script, '--reference')
+                        starts.append((variant, f'play-start{label}', script))
+                    # The variants are independent reference runs of one built game, which writes only its own report and trace (a headless run touches no other
+                    # file): side by side within this game's processor share, their results in the variants' order, so the choice does not depend on timing.
+                    done = replay_routes(starts, lambda start_: run(candidate, checks / 'reference', start_[1], play_count, start_[2], '--reference'),
+                                         workers=core_budget.workers(len(starts), per_worker_mb=REFERENCE_RUN_MB))
+                    variants = {start_[0]: result for start_, result in zip(starts, done)}
                     start = {variant: {'liveness': route_liveness(Path(result['trace'])),
                                        'divergence': divergence(result['trace'], variants[0]['trace']),
                                        'reach': reach(result['trace'], variants[0]['trace'], walk_start(variant_presses(variant)))}
