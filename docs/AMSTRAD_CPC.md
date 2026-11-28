@@ -61,6 +61,13 @@ disks had 13 undecided; the series rules and the BASIC rule decide 7 of them, an
 Vegetable Mineral, Freddy Hardest, GFL Championship Football, Skatin' USA, Tai-Pan). All 212 now have a command, and the 199
 decided before kept theirs.
 
+### Runs side by side
+
+The conversion's headless runs that do not depend on each other run together, as many as its share of the PC allows
+(`retrorecomp/core_budget.py`): the two routes of a learning pass, the native run and the reference of both routes, and the two
+replays of the delivered file. Each writes its own files, and the results are read in the order of the routes. One run takes
+15 MB at its peak. The learning passes themselves, the quick-state check and the disk-copy check stay one after the other.
+
 ### The uPD765
 
 The controller finds a sector by its ID on the track under the head, from the drive's rotational position, so a track's order,
