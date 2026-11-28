@@ -11,12 +11,13 @@ from __future__ import annotations
 import json
 
 
-def discoveries_collector(inventory, options, known, cancel, progress=None):
+def discoveries_collector(inventory, options, known, cancel, progress=None, log=None):
     """A function collecting the shareable discoveries of `inventory` (the Compiled Games list), for the interface's send
     and the command line's. `options`: the saved preferences (their ROM folders locate the sources); `known`: more
-    entries (games of the queue) that help to find a moved ROM; `progress(stage, done, total)` follows the slow part."""
+    entries (games of the queue) that help to find a moved ROM; `progress(stage, done, total)` follows the slow part;
+    `log(text)` gets one diagnostic line after a count: why games were counted again (`knowledge_exchange.recount_line`)."""
     from .compiled_games import refresh_changed
-    from .knowledge_exchange import collect_knowledge
+    from .knowledge_exchange import collect_knowledge, recount_line
     known = [*inventory.snapshot(), *known]
 
     def locate(pending):
@@ -29,7 +30,10 @@ def discoveries_collector(inventory, options, known, cancel, progress=None):
         refresh_changed(inventory, options)
         # Cached results stay valid while the ROM folders stay the same.
         context = json.dumps(options.get('rom_paths', {}), sort_keys=True)
-        return collect_knowledge(inventory.snapshot(), locate, context, progress)
+        collected = collect_knowledge(inventory.snapshot(), locate, context, progress)
+        if log is not None:
+            log(recount_line(collected['recount']))
+        return collected
     return collect
 
 

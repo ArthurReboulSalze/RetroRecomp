@@ -554,6 +554,51 @@ class DiscoveryCountCacheTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.count()
 
+    def test_the_count_says_why_each_game_was_counted_again(self):
+        first = self.count()
+        self.assertEqual(first['recount'], {'reasons': {'no_cache_file': self.COUNT}, 'samples': {}, 'kept': 0})
+        self.assertEqual(self.count()['recount'], {'reasons': {}, 'samples': {}, 'kept': self.COUNT})
+        # Four stat signatures, as compiled_games.watch_signature writes them: the report of game 0 changed,
+        # the executable of game 1, the status of game 2, and game 3 is new to the cache.
+        for number in range(self.COUNT):
+            self.games[number].watch = f'1:1|2:2|-|{number}'
+        self.count()
+        self.games[0].watch = '1:1|2:9|-|0'
+        self.games[1].watch = '9:9|2:2|-|1'
+        self.games[2].status = 'covered'
+        cache = knowledge_exchange._load_cache()
+        del cache[f'md:{self.games[3].identity}']
+        knowledge_exchange._save_cache(cache)
+        recount = self.count()['recount']
+        self.assertEqual(recount['reasons'], {'watch:report': 1, 'watch:executable': 1, 'status': 1, 'no_entry': 1})
+        self.assertEqual((recount['kept'], recount['samples']['watch:report']), (2, ['Game 0']))
+        self.assertEqual(self.count(context='folders-2')['recount']['reasons'], {'context': self.COUNT})
+        with patch('retrorecomp.knowledge_exchange.engines', return_value={'md': OTHER}):
+            self.assertEqual(self.count(context='folders-2')['recount']['reasons'], {'engine': self.COUNT})
+        self.games[5].watch = ''
+        self.assertEqual(self.count(context='folders-2')['recount']['reasons'], {'engine': self.COUNT - 1, 'no_watch': 1})
+        knowledge_exchange._cache_path().write_bytes(b'not a cache')
+        self.assertEqual(self.count()['recount']['reasons'], {'cache_unreadable': self.COUNT})
+        line = knowledge_exchange.recount_line({'reasons': {'watch:report': 2, 'context': 1}, 'samples': {'watch:report': ['A']}, 'kept': 7})
+        self.assertEqual(line, 'Discoveries count: 3 of 10 games counted again (context 1, watch:report 2), 7 kept [watch:report: A]')
+
+    def test_a_cache_of_another_schema_is_named(self):
+        self.count()
+        with patch('retrorecomp.knowledge_exchange.CACHE_SCHEMA', 99):
+            self.assertEqual(self.count()['recount']['reasons'], {'cache_schema': self.COUNT})
+
+    def test_the_collector_of_the_interface_and_the_command_line_logs_the_line(self):
+        from retrorecomp import base_sync
+        inventory = SimpleNamespace(snapshot=lambda: self.games)
+        lines = []
+        with patch('retrorecomp.compiled_games.refresh_changed', return_value=0):
+            base_sync.discoveries_collector(inventory, {'rom_paths': {}}, [], None, log=lines.append)()
+            base_sync.discoveries_collector(inventory, {'rom_paths': {}}, [], None, log=lines.append)()
+            base_sync.discoveries_collector(inventory, {'rom_paths': {}}, [], None)()   # no log asked: nothing breaks
+        self.assertEqual(len(lines), 2)
+        self.assertIn(f'{self.COUNT} of {self.COUNT} games counted again (no_cache_file {self.COUNT}), 0 kept', lines[0])
+        self.assertIn(f'0 of {self.COUNT} games counted again (none), {self.COUNT} kept', lines[1])
+
 
 class DiscoveryPathTests(unittest.TestCase):
     """Keys of the online leaderboard: only what the bundled snapshot lacks."""
