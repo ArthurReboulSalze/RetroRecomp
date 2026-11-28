@@ -11,6 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 PINNED = ROOT / '.deps' / 'vamiga' / 'Core'
 
 
+def at_pin() -> bool:
+    """Whether `.deps/vamiga` is checked out at this tree's pin. A checkout left at an earlier pin (a conversion brings it up) is not the
+    sources these tests read."""
+    if not PINNED.is_dir():
+        return False
+    head = subprocess.run(['git', '-C', str(PINNED.parent), 'rev-parse', 'HEAD'], capture_output=True, text=True)
+    return head.returncode == 0 and head.stdout.strip() == amiga_vamiga.VAMIGA_REV
+
+
 def spans(text, headers):
     """(start, stop) of each listed function in `text`: its header back to the comment lines and the return type above it, on to the next
     line that closes a block at the left margin (a class: to its `};`)."""
@@ -63,7 +72,7 @@ class PictureChangesTests(unittest.TestCase):
             amiga_vamiga_display.REPLACEMENTS[:] = kept
         self.assertEqual(amiga_conversion.sdk_stamp(), stamp)
 
-    @unittest.skipUnless(PINNED.is_dir(), 'the pinned vAmiga is not in this tree')
+    @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
     def test_each_replacement_sits_in_its_listed_function_and_the_tree_is_made_once_per_digest(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder)
@@ -89,7 +98,7 @@ class PictureChangesTests(unittest.TestCase):
             core = amiga_vamiga_display.adapt(PINNED.parent, target)
             for rel, old, new in amiga_vamiga_display.REPLACEMENTS:
                 self.assertEqual((core / rel).read_text(encoding='utf-8').count(new), 1, rel)
-            # Only the pixels of an AGA dual-playfield line change: the OCS and ECS form of the rule is still there.
+            # The pin carries our AGA dual-playfield fix (upstream's since v5.1): only an AGA line's pixels change, OCS and ECS keep the rule.
             text = (core / 'Components/Denise/Denise.cpp').read_text(encoding='utf-8')
             self.assertIn('state.zpf1 || isAGA() ? 0xFF : 0x00', text)
             self.assertIn('state.zpf2 || isAGA() ? 0xFF : 0x00', text)

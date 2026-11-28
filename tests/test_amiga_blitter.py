@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from retrorecomp import amiga_codegen, amiga_conversion, amiga_vamiga
+from tests.test_amiga_vamiga_display import at_pin
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = ROOT / '.deps' / 'vamiga' / 'Core'
@@ -79,7 +80,7 @@ class ShapeHeaderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 amiga_vamiga.blitter_shape_header(Path(folder))
 
-    @unittest.skipUnless(PINNED.is_dir(), 'the pinned vAmiga is not in this tree')
+    @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
     def test_the_pinned_blitter_gives_the_whole_microprogram(self):
         with tempfile.TemporaryDirectory() as folder:
             core = amiga_vamiga.adapt(PINNED.parent, Path(folder))
