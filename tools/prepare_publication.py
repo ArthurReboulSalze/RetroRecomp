@@ -32,7 +32,7 @@ retrorecomp/pce_rom.py retrorecomp/pce_conversion.py retrorecomp/route_start.py 
 retrorecomp/pcecd.py retrorecomp/pcecd_build.py retrorecomp/pcecd_card.py retrorecomp/cd_chd.py retrorecomp/pcecd_conversion.py retrorecomp/pcecd_disc.py retrorecomp/systems/pc_engine_cd.py
 tests/test_pcecd_disc.py tests/test_pcecd_build.py tests/test_pcecd_routes.py retrorecomp/pcecd_routes.py tools/pcecd_fallback_cost.py docs/PC_ENGINE_CD.md native/hostkit/adapters/rrhk_pcecd.c native/pcecd_disc.cpp native/pcecd_disc.h native/pcecd_pack.c native/pcecd_pack.h native/pcecd_disc_checks.cpp tools/pcecd_disc_selftest.py tools/pcecd_snapshot_selftest.py tools/pcecd_multitap_probe.py native/pcecd_mame_probe.cpp tools/pcecd_mame_compare.py
 licenses/pcenginerecomp.md licenses/libchdr.md tests/test_pc_engine.py docs/PC_ENGINE.md
-native/pce_engine/pcm.cpp native/pce_engine/raster.cpp native/pce_engine/scanline.cpp native/pce_engine/video.cpp retrorecomp/pce_build.py native/pce_main.c native/pce_machine.cpp native/pce_machine.h native/pce_machine_internal.hpp native/pce_snapshot.cpp native/pce_snapshot.h
+native/pce_engine/block.cpp native/pce_engine/pcm.cpp native/pce_engine/raster.cpp native/pce_engine/runtime.cpp native/pce_engine/scanline.cpp native/pce_engine/video.cpp retrorecomp/pce_build.py native/pce_main.c native/pce_machine.cpp native/pce_machine.h native/pce_machine_internal.hpp native/pce_snapshot.cpp native/pce_snapshot.h
 native/pce_backup.c native/pce_backup.h
 native/cart_save.c native/cart_save.h native/cart_save_checks.c tools/cart_save_selftest.py native/save_set_aside.c native/save_set_aside.h
 native/hostkit/adapters/rrhk_pce.c

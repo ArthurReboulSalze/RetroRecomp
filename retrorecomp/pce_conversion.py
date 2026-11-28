@@ -27,10 +27,10 @@ from .platforms import target_id
 from .report_schema import write_report
 
 # The engine (MIT; licenses/pcenginerecomp.md), pinned by commit: it has no release or tag, and every change of its
-# runtime ABI means re-emitting, rebuilding and requalifying (docs/UPSTREAMS.md). Gate of 5 November 2026 at this pin:
-# .build notes of the PC Engine specialist, summarised in docs/PC_ENGINE.md.
+# runtime ABI means re-emitting, rebuilding and requalifying (docs/UPSTREAMS.md). Pin of 28 November 2026 (his head of
+# 27 November, ABI 29 unchanged), taken after the trial summarised in docs/PC_ENGINE.md.
 ENGINE_REPO = 'rages4calm/pcenginerecomp'
-ENGINE_REV = '6bb848e88c75b3ed5dbbdcab6d1b7ef5dc1cf6d0'
+ENGINE_REV = '14098c985384279071380d918e88fa304d33ee62'
 ENGINE_ABI = 29
 
 NOT_YET = 'The PC Engine converter files are missing from this installation.'
