@@ -26,12 +26,14 @@ Below, `retro-recomp` stands for either. `retro-recomp COMMAND --help` lists eve
 
 ```
 retro-recomp convert ROM [--output DIR] [--language en|fr|...] [--no-cover] [--no-online-cover] ...
-retro-recomp batch ROM... [--rom-dir DIR] [--output DIR] [--jobs 1-8] [--no-overwrite] [--force] ...
+retro-recomp batch ROM... [--rom-dir DIR] [--output DIR] [--jobs N] [--no-overwrite] [--force] ...
 retro-recomp inspect ROM
 retro-recomp memory [ROM] [--import-manifest FILE]
 retro-recomp recipe make|apply ...
 retro-recomp setup
 ```
+
+`batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
 `inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. `batch` writes its record
 (`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a console folder keeps the language its
@@ -189,7 +191,7 @@ Safe defaults:
 
 - **No visible window.** Use `play --headless` (or set `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` for any game started
   by hand) and always `--timeout`. Never open `gui` from an agent.
-- **Low priority for heavy work.** `--low-priority`, and `batch --jobs 1` or `2` (the limit is 8) while someone is using the PC.
+- **Low priority for heavy work.** `--low-priority`, and `batch --jobs 1` or `2` (the default is automatic and can use the whole PC) while someone is using the PC.
   Conversions compile C code and take minutes.
 - **Never touch the player's real saves.** A game saves into `datas/` beside its executable. To test a game, copy the game
   folder to a scratch folder and run it there; point `RETRO_RECOMP_DATA_DIR` at a scratch folder for the converter's own data;
