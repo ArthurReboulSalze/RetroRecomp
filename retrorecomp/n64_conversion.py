@@ -307,7 +307,7 @@ def payload(project: Path, source, title: str, native: bool) -> dict:
 # yet: at most this many N64 game processes at once in this converter process, whatever the CPU budget allows.
 GPU_PROCESSES = 4
 _GPU_SLOTS = threading.BoundedSemaphore(GPU_PROCESSES)
-ROUTE_PEAK_MB = 1024      # the memory counted for one replay (core_budget)
+ROUTE_PEAK_MB = 1200      # core_budget; one replay measured 28 November 2026 (2 games): 1.1-1.2 GB private, 0.4 GB resident
 
 
 def route_workers(count: int) -> int:
