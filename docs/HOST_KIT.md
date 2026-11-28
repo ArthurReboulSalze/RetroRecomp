@@ -816,6 +816,11 @@ X68000 too, without asking again**.
     Reading creates nothing; `datas/profiles/` is created by the converter, never by the game.
   * **Multiplayer**: the shell ignores the variable when the session variable (`RETRORECOMP_NETPLAY_PIPE`) is set, whoever
     started the game, and says so on stderr: every seat keeps the machine's settings (DIPs and enhanced mode would desync).
+  * **Per-game files are not settings of the profile**: what a machine already keeps per game in
+    `datas/games/<machine>-<identity>/` (the computers' `player.cfg` with the window size and the keyboard's owner, the CPC's
+    `sound.cfg`, the Amiga's `port1.cfg` and `cpu.cfg`, the X68000's `media-session.bin`, quick states, disk copies, saves)
+    stays there whether a profile is used or not, and « Reset custom settings » leaves it alone: it is this game's already,
+    and the reset brings back the console's settings, which have no such keys.
   * **Migration**: an older profile follows section 4's rules: a key it lacks takes the kit's default (not the base file's
     value), an old key is read when the new one is missing, an unknown key is kept, a write touches only its own key.
   * **Converter side** (not in the kit): the profile file is the converter's copy of the base file without the base-only
