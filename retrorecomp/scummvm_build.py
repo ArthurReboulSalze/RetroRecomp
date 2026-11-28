@@ -474,7 +474,8 @@ def _build_freetype(log: Path, emit: Callable[[str], None] = print) -> Path:
     cmake, generator = toolchain()
     _configure(cmake, freetype_checkout(), build, generator,
                ['-DCMAKE_BUILD_TYPE=Release', *(['-DCMAKE_C_COMPILER=clang'] if os.name == 'nt' else []),
-                f'-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}', '-DBUILD_SHARED_LIBS=OFF', '-DFT_DISABLE_ZLIB=ON',
+                f'-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}', '-DCMAKE_INSTALL_LIBDIR=lib',
+                '-DBUILD_SHARED_LIBS=OFF', '-DFT_DISABLE_ZLIB=ON',
                 '-DFT_DISABLE_BZIP2=ON', '-DFT_DISABLE_PNG=ON', '-DFT_DISABLE_HARFBUZZ=ON', '-DFT_DISABLE_BROTLI=ON'],
                build_root(), log)
     _run([cmake, '--build', build, '--config', 'Release'], build_root(), log)
