@@ -540,6 +540,9 @@ INPUTS = _resolve({
         'native/learning.c',
         'native/learning.h',
         'native/learning_posix.c',
+        # The unbounded set of learned RAM windows (checked by native/z80_learned_set_checks.c): included by learning.c, learning_posix.c
+        # and the chain's glue.
+        'native/z80_learned_set.h',
         'native/lightphaser.c',
         'native/lightphaser.h',
         'native/lightphaser_checks.c',
@@ -1339,6 +1342,7 @@ INPUTS = _resolve({
         'native/video_checks.c',
         'native/video_mode4.inc',
         'profiles/example.sms.toml',
+        'retrorecomp.sega_dumps',
         'retrorecomp.sega_evidence',
         'retrorecomp.systems.game_gear',
         'retrorecomp.systems.master_system',
@@ -1463,8 +1467,7 @@ INPUTS = _resolve({
     # The glue and the build steps every machine on the banked Z80 chain shares (native/z80_chain_glue.inc: the names of the bodies, the fallback's
     # accounting, the learning; retrorecomp/z80_chain_build.py: the generator, the bodies, the reference copy). Game role.
     'shares:z80_chain_glue': (
-        'native/z80_chain_glue.inc',
-        'native/z80_learned_set.h',     # the windows a run learns: no bound (checked by native/z80_learned_set_checks.c)
+        'native/z80_chain_glue.inc',    # includes native/z80_learned_set.h (listed under ALL, with learning.c)
         'retrorecomp.z80_chain_build',
         # The CMake that names the files a game's resources embed (its own group once machines off the chain use it too).
         'retrorecomp.resource_rebuild',

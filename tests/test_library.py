@@ -131,7 +131,7 @@ class LibraryTests(unittest.TestCase):
                          ('C3360000', 'C3299B00', '00000000')})
         self.assertEqual(merged.code_journal.read_bytes().count(b'C3360000'), 1)
 
-    def test_pattern_migration_keeps_entries_beyond_the_compilation_limit(self):
+    def test_pattern_migration_keeps_every_entry(self):
         self.memory.directory.mkdir(parents=True)
         current = {value.to_bytes(4, 'big') for value in range(4096)}
         self.memory.code_journal.write_text(''.join(value.hex()+'\n' for value in sorted(current)), encoding='ascii')
@@ -139,19 +139,20 @@ class LibraryTests(unittest.TestCase):
         old.write_text('C3360000\n', encoding='ascii')
         migrated = GameMemory(self.rom, self.root / 'library')
         self.assertFalse(old.exists())
-        self.assertEqual(read_code_patterns(migrated.code_journal, limit=None), current | {bytes.fromhex('C3360000')})
-        self.assertEqual(len(migrated.code_patterns()), 4096)
+        self.assertEqual(read_code_patterns(migrated.code_journal), current | {bytes.fromhex('C3360000')})
+        self.assertEqual(len(migrated.code_patterns()), 4097)
 
-    def test_the_windows_left_out_by_the_limit_are_counted(self):
+    def test_no_window_is_left_out_beyond_the_former_limit_of_4096(self):
         self.memory.directory.mkdir(parents=True)
-        self.assertEqual(self.memory.pattern_overflow(), 0)
-        current = {value.to_bytes(4, 'big') for value in range(4096)}
+        current = {value.to_bytes(4, 'big') for value in range(10000)}
         self.memory.code_journal.write_text(''.join(value.hex()+'\n' for value in sorted(current)), encoding='ascii')
-        self.assertEqual(self.memory.pattern_overflow(), 0)                      # exactly at the limit: nothing left out
         with self.memory.code_journal.open('a', encoding='ascii') as file:
             file.write('C3360000\nC3299B00\n')
-        self.assertEqual(len(self.memory.code_patterns()), 4096)
-        self.assertEqual(self.memory.pattern_overflow(), 2)
+        self.assertEqual(self.memory.code_patterns(), current | {bytes.fromhex('C3360000'), bytes.fromhex('C3299B00')})
+        incoming = self.root / 'incoming.patterns'
+        incoming.write_text(''.join(value.to_bytes(4, 'big').hex()+'\n' for value in range(9990, 12000)), encoding='ascii')
+        self.assertEqual(self.memory.import_code_patterns(incoming), 2000)
+        self.assertEqual(len(self.memory.code_patterns()), 12002)
 
     def test_recipe_integrity_engine_scope_and_generation_history(self):
         report = {"created_utc": "test", "version": "0.3.0", "engine_revision": "engine1", "executable": "game.exe",

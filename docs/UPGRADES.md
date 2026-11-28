@@ -105,6 +105,19 @@ A game with the Justifier now reads two guns: player 1's, and player 2's from th
 before. `gun16.c` is shared with the Super Nintendo (whose behaviour does not change): the Mega Drive and Super Nintendo
 game stamps and quick-state keys move.
 
+## Master System and Game Gear: no bound on learned RAM windows, a reviewed dump (next release after 1.10.0)
+
+- **RAM windows.** The banked engine compiled at most 4,096 RAM windows per ROM; the rest ran on the counted interpreter. The
+  bound is gone, as on the machines of the Z80 chain: the journal the game writes (`native/learning.c`, `learning_posix.c`), the
+  library and the generator keep every window. The report keeps `window_limit` (now null) and `windows_over_limit` (0). A shared
+  record still holds at most 4,096 windows of a game: the player's conversion uses them all, the record carries the first 4,096,
+  and a multiplayer recipe of such a game is refused with its reason.
+- **Prince of Persia (Europe)** (CRC32 `BA6344FC`): its header names the Game Gear, so it was converted as one. It is now taken
+  as a Master System game (`retrorecomp/sega_dumps.py`, keyed by the dump's SHA-256). An export of it made before as a Game Gear
+  game is not upgraded: convert it again.
+
+`core.py` and the learning sources move every game stamp.
+
 ## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
 
 As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):

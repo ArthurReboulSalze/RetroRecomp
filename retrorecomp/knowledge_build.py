@@ -161,7 +161,12 @@ def build_record(rom, system: str, report: dict | None, engine: str, omitted: di
         # silently drop shared windows that needed no new fallback.
         offsets, missing = window_offsets(rom.data, memory.code_patterns() - offered_patterns)
         omitted['ram_without_rom_source'] += missing
-        record['pattern_refs'] = [[offset] for offset in offsets]
+        # The player's own conversion learns every window; a shared record of this shape holds at most this many (path_profiles), so
+        # the rest stays in the player's library and is counted, never refused.
+        room = FIELDS[system]['pattern_refs'][1]
+        if len(offsets) > room:
+            omitted['ram_over_record_limit'] = omitted.get('ram_over_record_limit', 0) + len(offsets) - room
+        record['pattern_refs'] = [[offset] for offset in offsets[:room]]
         return record
     expected_engine = supernintendo.knowledge_engine(rom) if system == 'snes' else engine
     if not report or report.get('compiler', {}).get('revision') != expected_engine:

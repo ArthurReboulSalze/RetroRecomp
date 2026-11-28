@@ -17,13 +17,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
-from .library import (GameMemory, PATTERN_LIMIT, entry_lock, library_root, read_observations, write_manifest,
+from .library import (GameMemory, entry_lock, library_root, read_observations, write_manifest,
                       write_code_patterns)
 from .report_schema import write_report
 from .conversion_common import (check_run_budget, convert_single, pinned_checkout, prepare_game_icon, probe_environment,
                                 replace_counted, resolve_scan_level, spawn)
 from .paths import ROOT, ASSETS, games_directory, games_root, data_directory
-from . import __version__, hostkit, timings
+from . import __version__, hostkit, sega_dumps, timings
 from .i18n import log_text
 from .languages import GAME_LANGUAGES
 from .publishing import publish_executable
@@ -281,6 +281,14 @@ def _read_rom(path: Path, system_id: str) -> Rom:
     header = next((offset for offset in (0x7FF0, 0x3FF0, 0x1FF0)
                    if data[offset:offset + 8] == b"TMR SEGA"), None)
     region = data[header + 15] >> 4 if header is not None else None
+    sha256 = hashlib.sha256(data).hexdigest()
+    # A reviewed dump whose header names the other console (sega_dumps): the review wins over the nibble; the report keeps the nibble.
+    reviewed = sega_dumps.console_of(sha256)
+    if reviewed is not None:
+        if reviewed != system_id:
+            raise ConversionError("Cette ROM est identifiée comme Game Gear ; cette version cible la Master System." if reviewed == "gg"
+                                  else "Ce dump est un jeu Master System (entrée révisée), pas Game Gear.")
+        return Rom(path, data, zlib.crc32(data), sha256, copier, header, region, system_id)
     if system_id == "sms" and region in (5, 6, 7):
         raise ConversionError("Cette ROM est identifiée comme Game Gear ; cette version cible la Master System.")
     if system_id == "gg" and region in (3, 4):
@@ -288,7 +296,7 @@ def _read_rom(path: Path, system_id: str) -> Rom:
     if (source_suffix in ('.sms', '.gg') and source_suffix != suffix
             and region not in ((5, 6, 7) if system_id == 'gg' else (3, 4))):
         raise ConversionError(f"Choisis une ROM au format {suffix} : aucun en-tête ne confirme la console.")
-    return Rom(path, data, zlib.crc32(data), hashlib.sha256(data).hexdigest(), copier, header, region, system_id)
+    return Rom(path, data, zlib.crc32(data), sha256, copier, header, region, system_id)
 
 
 def read_rom(path: Path) -> Rom:
@@ -1856,8 +1864,9 @@ def convert(rom_path: Path, *, title: str | None = None, output: Path | None = N
                          "reused_windows": memory_before["native_pattern_windows"],
                          "compiled_windows": len(compiled_patterns),
                          "pending_windows": len(memory.code_patterns() - compiled_patterns),
-                         # The limit on compiled RAM windows and how many were left out by it (library.PATTERN_LIMIT); 0 means none.
-                         "window_limit": PATTERN_LIMIT, "windows_over_limit": memory.pattern_overflow(),
+                         # No bound on compiled RAM windows after 1.10.0 (null), so none is left out (the keys stay for the readers of
+                         # older reports: 4,096 and the count beyond it until 1.10.0).
+                         "window_limit": None, "windows_over_limit": 0,
                          "zero_fallback_on_tested_scenarios": all(c.get("interpreter_cycles") == 0 for c in final_checks)} if banked else None,
                      "recipe_reused": not profile and bool(memory.recipe(ENGINE_REV)),
                      "scope": "Byte-verified ROM entries; banked RAM encodings are precompiled with exact live-byte guards"}}

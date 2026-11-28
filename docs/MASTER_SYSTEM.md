@@ -260,6 +260,19 @@ shares the engine, the runtime and the adapter, so the evidence below is for bot
 | G15 Honesty | `hardware_accuracy`, `full_game` and `physical_latency_measured` are false in the report; the audit of 5 November 2026 of the two pages, [COMPATIBILITY.md](COMPATIBILITY.md), the README and the strings of the report and of the games found no claim of exactness, zero latency or hardware fidelity, and corrected three sentences | a search of the words of exactness, accuracy and completeness with the matches read, not a reading of every page |
 | G16 Shared knowledge | hints are numbers about a ROM, rechecked on the exact ROM, and the conversion retries without them on failure | a hint qualifies a path only after another player's conversion reaches it |
 
+## Dumps whose header names the Game Gear
+
+The two consoles share a cartridge format; the region nibble of the `TMR SEGA` header says which one a file is for (3-4 Master
+System, 5-7 Game Gear). A few dumps carry the wrong one. They are listed by their SHA-256 in `retrorecomp/sega_dumps.py`, after
+a conversion for the right console was seen in play; for those the review wins over the nibble, and the report still records the
+nibble as read.
+
+| Dump | Console | Seen |
+|---|---|---|
+| Prince of Persia (Europe), CRC32 `BA6344FC`, nibble 7 | Master System | 28 November 2026, Windows, headless: title, options, first level; 0 instructions interpreted on the two routes |
+
+Another dump with the same defect is still taken as Game Gear.
+
 ## Known limits
 
 - Codemasters mapper, cartridge saves, FM sound and a hardware Pause/NMI are not modelled, so neither validated nor supported. A cartridge that needs
@@ -269,8 +282,9 @@ shares the engine, the runtime and the adapter, so the evidence below is for bot
 - The video model works on scanlines, not VDP pixel clocks: mid-line palette changes are quantised to a line; CRAM dots,
   VRAM-access contention while drawing, SMS1 zoom quirks, other display modes and full PAL hardware fidelity are not
   validated. A region label is a default timing choice, not proof of the console a cartridge was played on.
-- RAM code beyond what the converter has seen still runs in the counted interpreter; up to 4,096 RAM windows are learned per
-  ROM. Zero fallback is a result on tested routes, never a general promise. A strict conversion refuses any fallback.
+- RAM code beyond what the converter has seen still runs in the counted interpreter. The RAM windows learned per ROM have no
+  bound (4,096 until 1.10.0); a shared record and a multiplayer recipe carry at most 4,096, the rest stay in your library (a
+  recipe is then refused, and says why). Zero fallback is a result on tested routes, never a general promise. A strict conversion refuses any fallback.
 - The functions engine meets the reference check on the 15 games of the 1.6.4 batch since 1.6.7 and on eight of the twelve games of the 1.6.9 panel.
   It refuses four of them: Micro Machines, Streets of Rage and Gunstar Heroes differ from the interpreter from frame 1,493, 7 and 569, and Shining Force II from frame 15
   (the scroll registers). Since 1.6.9 the last one builds (the generator wrote `sms_write8(ea, ...)` for a `DD 76` or `FD 76` it decoded in data, with no `ea`) and

@@ -252,6 +252,9 @@ def _sega_paths(profile, rom, report: dict) -> tuple[dict, list]:
     _need(record is not None,
           "The game's library is not the one this conversion left (another conversion or new observations since): "
           'convert the game again, then make the recipe.', 'record')
+    over = omitted.get('ram_over_record_limit', 0)
+    _need(not over, f'This export runs {over} more pieces of code built in RAM than a recipe can carry, so another player cannot '
+                    'rebuild the same executable from it.', 'record')
     private = omitted['ram_without_rom_source']
     _need(not private,
           f'{private} piece(s) of code this export runs natively were built in RAM by the game and have no position '
