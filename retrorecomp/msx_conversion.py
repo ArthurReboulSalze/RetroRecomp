@@ -590,6 +590,10 @@ def _disk_game(disks):
                      guess=Guess('plain', base=0x4000, mirrored=False, reason='no cartridge: a disk game'))
 
 
+# The end of that refusal under C-BIOS (interface string `msx_own_bios_hint`, translated at display time).
+OWN_BIOS_HINT = 'C-BIOS starts cartridges only: your own MSX BIOS may start it. Choose it in Options, or use “Find firmware in a folder…”.'
+
+
 def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> None:
     """Refuse a mapper cartridge whose routes show no working game: {route: (reference report, frame rows)}, the rows being the native
     run's too (compared). Either a route read empty memory far more than a program does, or no route got past the BIOS's start-up
@@ -602,7 +606,7 @@ def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> 
     if not any(msx_build.started(rows) for _report, rows in runs.values()):
         raise ConversionError(f'{what}: no route gets past the BIOS\'s start-up (silent, on a picture of the start-up) under the {mapper} '
                               'mapper: it would not play. Nothing was built.'
-                              + (' C-BIOS starts cartridges only: your own MSX BIOS (Options) may start it.' if cbios else ''))
+                              + (f' {OWN_BIOS_HINT}' if cbios else ''))
 
 
 def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, music: bool | None = None) -> list:

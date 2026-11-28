@@ -110,6 +110,17 @@ class ConfirmationTests(unittest.TestCase):
         self.assertTrue(started(rows([(1, 'black'), (200, 'bios'), (1800, 'menu')])))
         self.assertTrue(started(rows([(1, 'black'), (1800, 'black')], sound=True)))
 
+    def test_the_own_bios_hint_names_the_folder_search_in_every_language(self):
+        from retrorecomp.i18n import STRINGS, log_text, tr
+        from retrorecomp.msx_conversion import OWN_BIOS_HINT
+        self.assertEqual(OWN_BIOS_HINT, STRINGS['msx_own_bios_hint'][0])
+        raised = f'MSX: Eidolon: no route gets past the start-up. {OWN_BIOS_HINT}'
+        for language in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            shown = log_text(raised, language)
+            self.assertIn(tr('firmware_search', language), shown, language)
+            self.assertIn(tr('msx_own_bios_hint', language), shown, language)
+            self.assertTrue(shown.startswith('MSX: Eidolon: '), language)
+
     def test_the_conversion_refuses_a_run_into_empty_memory_or_a_game_that_never_starts(self):
         from retrorecomp.delivery_evidence import FrameRow
         from retrorecomp.msx_conversion import ConversionError, check_game_runs

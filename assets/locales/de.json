@@ -593,6 +593,7 @@
     "amiga_kickstart_check": "Kickstart prüfen",
     "a1200_kickstart_check": "Kickstart prüfen",
     "browse_folder": "Ordner…",
+    "msx_own_bios_hint": "C-BIOS startet nur Module: Dein eigenes MSX-BIOS kann das Spiel vielleicht starten. Wähle es in den Optionen oder nutze „Firmware in einem Ordner suchen…“.",
     "firmware_search": "Firmware in einem Ordner suchen…",
     "tip_firmware_search": "Durchsucht einen Ordner und seine Unterordner (einen Batocera-bios-Ordner oder lose BIOS-Dateien) nach der Firmware jeder Maschine, erkannt am Inhalt, nicht am Namen. Vor deiner Bestätigung ändert sich nichts, und deine Dateien werden nur gelesen.",
     "firmware_search_choose": "Zu durchsuchenden Ordner wählen",

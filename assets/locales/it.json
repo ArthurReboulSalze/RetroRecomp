@@ -593,6 +593,7 @@
     "amiga_kickstart_check": "Verifica Kickstart",
     "a1200_kickstart_check": "Verifica Kickstart",
     "browse_folder": "Cartella…",
+    "msx_own_bios_hint": "C-BIOS avvia solo cartucce: il tuo BIOS MSX può avviare il gioco. Sceglilo nelle Opzioni oppure usa «Trova i firmware in una cartella…».",
     "firmware_search": "Trova i firmware in una cartella…",
     "tip_firmware_search": "Esamina una cartella e le sue sottocartelle (una cartella bios di Batocera, o file BIOS sparsi) alla ricerca del firmware di ogni macchina, riconosciuto dal contenuto, non dal nome. Nulla cambia prima della tua conferma, e i tuoi file vengono solo letti.",
     "firmware_search_choose": "Scegli la cartella da esaminare",
