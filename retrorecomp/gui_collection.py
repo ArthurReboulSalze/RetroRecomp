@@ -7,6 +7,7 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from . import core_budget
 from .batch import identify
 from .packing import set_compression
 from .paths import APP_NAME, save_preferences
@@ -384,7 +385,7 @@ class CollectionMixin:
         if level:
             options['scan_level'] = level
             options['rediscover'] = True
-        jobs = self.jobs.get()
+        jobs = core_budget.resolve_conversions(self.jobs.get())
         line = getattr(self, 'line', None)
         if line is not None and not self.joinable():
             # The line is closing (its end is not drained yet) or was stopped: never a second line beside it. A

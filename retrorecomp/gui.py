@@ -13,7 +13,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import __version__, online, tk_later
+from . import __version__, core_budget, online, tk_later
 from .batch import BatchItem
 from .packing import compression_from_preferences
 from .paths import (
@@ -166,9 +166,10 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
                             for console in SCAN_CONSOLES}
         self.passes = tk.IntVar(value=preferences.get('passes', 3) if isinstance(preferences.get('passes', 3), int) else 3)
         self.frames = tk.IntVar(value=preferences.get('frames', 3600) if isinstance(preferences.get('frames', 3600), int) else 3600)
-        default_jobs = 3 if os.name == 'nt' else 1
-        saved_jobs = preferences.get('jobs', default_jobs)
-        self.jobs = tk.IntVar(value=saved_jobs if isinstance(saved_jobs, int) and 1 <= saved_jobs <= 8 else default_jobs)
+        # Games converted at once: 0 is automatic (core_budget); a saved number stays, within what this PC may run.
+        saved_jobs = preferences.get('jobs', 0)
+        self.jobs = tk.IntVar(value=min(saved_jobs, core_budget.max_conversions())
+                              if isinstance(saved_jobs, int) and saved_jobs >= 0 else 0)
         # Games converted at once per console; empty follows the shared value above.
         from .queue_state import normalize_console_jobs
         saved_console_jobs = normalize_console_jobs(preferences.get('console_jobs'))

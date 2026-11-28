@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import threading
 
+from . import core_budget
 from .queue_state import console_jobs
 
 
@@ -58,9 +59,9 @@ class LiveLine:
     holds changes: an addition, a start, an end."""
 
     def __init__(self, jobs, per_console=None, cancel=None, *, convert_unit=None, on_row_event=None, on_change=None):
-        if not isinstance(jobs, int) or not 1 <= jobs <= 8:
-            raise ValueError('Concurrent conversions must be between 1 and 8.')
-        self.jobs, self.per_console = jobs, dict(per_console or {})
+        if not isinstance(jobs, int) or jobs < 0:
+            raise ValueError('Concurrent conversions must be 0 (automatic) or more.')
+        self.jobs, self.per_console = core_budget.resolve_conversions(jobs), dict(per_console or {})
         self.cancel = cancel if cancel is not None else threading.Event()
         self.convert_unit, self.on_row_event = convert_unit, on_row_event
         self.on_change = on_change or (lambda: None)

@@ -10,6 +10,7 @@ import threading
 import time
 import tkinter as tk
 
+from . import core_budget
 from . import time_estimates
 
 TICK_MS = 1000
@@ -64,7 +65,7 @@ class EstimatesMixin:
         if not entries:
             return None
         try:
-            jobs = int(self.jobs.get())
+            jobs = core_budget.resolve_conversions(int(self.jobs.get()))
             per_console = self.console_jobs_preferences()
         except (ValueError, tk.TclError):
             jobs, per_console = 1, {}

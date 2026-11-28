@@ -57,14 +57,17 @@ compiler required to play. Validated Linux x86-64 game ELFs, X68000 games
 included, are packed with the bundled UPX 5.3.0, like Windows games (below).
 The converter supports manual GitHub updates. `--credits` prints the game notices. Settings,
 quick states and shutdown-only fallback hints use `datas` beside the game.
-Source usage exports to `Export/Games/<console>`. Batch/GUI defaults are one
-game and two compiler tasks on Linux; on Windows a game converted alone uses up to eight compiler tasks (its share
-of the CPUs, since 1.6.5). `RETRO_RECOMP_BUILD_JOBS` adjusts the latter.
+Source usage exports to `Export/Games/<console>`.
 
-During concurrent conversions, each game's compiler tasks are also capped by
-its share of the CPUs available to the converter process. This includes Game
-Boy; its reference-check budgets are unchanged. Up to eight conversions can
-run together, but using fewer can be better on memory-constrained machines.
+**Processor and memory** (`retrorecomp/core_budget.py`). The conversions running at once share the logical CPUs: at the
+start of each phase a conversion gets the CPUs divided by the conversions running then, for its compiler tasks and for
+its own side-by-side runs, so a game converted alone, or the last one of a batch, uses the whole PC. The free memory
+bounds both (512 MB per compiler task: clang's largest process measured 737 MB, on one CPS-1 unit).
+`RETRO_RECOMP_BUILD_JOBS` still sets the compiler tasks, within that share. How many games convert at once is automatic
+by default (one per processor core, half the logical CPUs); you may choose any number up to the logical CPUs, within 1 GB
+of memory each. A game also waits before it starts until the memory has room for it beside the ones running (1 GB for the
+8-bit machines, 2 GB for the 16-bit machines and the computers, 4 GB for the others: a CPS-2 conversion measured 2.9 GB),
+and at most four Nintendo 64 games run at once (one graphics card).
 
 Release 1.1.3 adds interrupted-batch recovery. On reopening the
 converter, unfinished rows are restored without reading their ROMs or starting
@@ -339,7 +342,7 @@ python RetroRecomp.py convert "ROMS/your-game.sms" --no-online-cover
 python RetroRecomp.py convert "ROMS/your-game.gb" --no-online-cover
 python RetroRecomp.py convert "ROMS/your-game.nes" --no-online-cover
 python RetroRecomp.py convert "ROMS/nam1975.zip" --ng-bios "D:/your-bios/neogeo.zip"
-python RetroRecomp.py batch --rom-dir ROMS --frames 3600 --passes 3 --jobs 8 --no-online-cover
+python RetroRecomp.py batch --rom-dir ROMS --frames 3600 --passes 3 --no-online-cover
 python RetroRecomp.py batch --rom-dir "D:/mixed-a" --rom-dir "D:/mixed-b" --system auto
 python RetroRecomp.py batch --rom-dir ROMS --no-overwrite
 python RetroRecomp.py batch --rom-dir ROMS --no-compress
@@ -382,9 +385,10 @@ overwrite still protects existing games. New unsupported hints are attempted
 once per changed set, not repeatedly for an identical file.
 Merged ZIP revisions are selected only through matching program/component
 CRCs; an unresolved revision is reported, never guessed from a different game.
-Batch conversion runs three games at once by default for any mix of supported
-consoles. Set **Concurrent games** in the GUI or use `batch --jobs 1..8` to
-control CPU and memory use. `--jobs 1` runs sequentially. Stopping waits for
+Batch conversion runs an automatic number of games at once by default, for any
+mix of supported consoles (**Processor and memory**, above). Set **Concurrent
+games** in the window or use `batch --jobs N` (0, the default: automatic).
+`--jobs 1` runs sequentially. Stopping waits for
 already active games and leaves the rest of the queue untouched.
 Each console tab of **Options** also has its own **Concurrent games** field
 (for example 8 for Master System, 2 for Neo Geo, 1 for X68000). Empty follows
