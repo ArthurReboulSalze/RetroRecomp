@@ -102,7 +102,8 @@ cleanly. Game saves are unchanged.
 ## CPS-2: spinner and paddle games (next release after 1.10.0)
 
 Eco Fighters (6 sets), Puzz Loop 2 (3 sets) and the single-board `mvscjsing` convert ([CPS2.md](CPS2.md#spinner-and-paddle-games)). Same
-stamps as above (CPS-1 and CPS-2 game stamps). No earlier export of these sets exists.
+stamps as above (CPS-1 and CPS-2 game stamps, and their host stamps through the adapter). No earlier export of these sets exists.
+Their mouse also travels in a multiplayer match.
 
 ## Mega Drive: interleaved `.smd` files are read (next release after 1.10.0)
 
