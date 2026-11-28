@@ -5,6 +5,7 @@ from pathlib import Path
 from retrorecomp import stamp_inputs, z80_chain
 from retrorecomp.systems import find_profile
 from retrorecomp.z80_chain import SEGA_MAPPER, Z80Machine, Z80RegionMap, Z80Regions
+from tests.pinned_sources import needs_smsgg_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = (ROOT / 'native/banked_runtime.inc').read_bytes().decode('utf-8')
@@ -83,8 +84,7 @@ class Z80ChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Z80Machine('other', OTHER.regions, generator_tag='../elsewhere')
 
-    @unittest.skipUnless((ROOT / '.deps/smsggrecomp/runner/external/superzazu/z80.c').is_file(),
-                         'pinned smsggrecomp sources are not downloaded')
+    @needs_smsgg_engine
     def test_the_reference_cpu_counts_m1_cycles_only_when_asked(self):
         import tempfile
         from retrorecomp.cpu import prepare_reference
@@ -189,7 +189,7 @@ class Z80ChainTests(unittest.TestCase):
         self.assertEqual(z80_chain.runtime_source(MAPPED, RUNTIME, STATE), z80_chain.runtime_source(MAPPED, RUNTIME))
         self.assertIn('native/banked_reference_state.inc', stamp_inputs.NOT_INPUTS)
 
-    @unittest.skipUnless((ENGINE / 'runner/glue.c').is_file(), 'pinned smsggrecomp sources are not downloaded')
+    @needs_smsgg_engine
     def test_the_state_copies_are_the_pinned_runners_statement_by_statement(self):
         glue = (ENGINE / 'runner/glue.c').read_text(encoding='utf-8')
         rename = lambda found: {part.replace('banked_pack_f', 'pack_f').replace('banked_unpack_f', 'unpack_f') for part in found}
@@ -242,6 +242,7 @@ class Z80ChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Z80Machine('x', MAPPED.regions, nmi=True)       # the default samples /INT at the start of a step
 
+    @needs_smsgg_engine
     def test_the_reference_cpu_takes_the_nmi_as_the_chain_does_only_when_asked(self):
         import tempfile
         from retrorecomp.cpu import prepare_reference
@@ -257,6 +258,7 @@ class Z80ChainTests(unittest.TestCase):
         self.assertIn('    z->nmi_pending = 0;\n    z->q = z->p = 0;\n', on)
         self.assertNotIn('    z->nmi_pending = 0;\n    z->q = z->p = 0;\n', off)
 
+    @needs_smsgg_engine
     def test_the_nmi_acceptance_agrees_with_the_reference_cpu_state_by_state(self):
         # tools/z80_nmi_selftest.py builds native/z80_nmi_checks.c twice (28,800 cases each); skipped without a C compiler.
         import importlib.util
@@ -327,6 +329,7 @@ class Z80ChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Z80Machine('x', MAPPED.regions, costs={'halt': 4})
 
+    @needs_smsgg_engine
     def test_the_reference_cpu_counts_as_the_table_says_only_when_given_one(self):
         import tempfile
         from retrorecomp.cpu import prepare_reference
@@ -348,6 +351,7 @@ class Z80ChainTests(unittest.TestCase):
         # the instruction's cost is applied before the interrupts are looked at
         self.assertLess(table.index('  rr_apply_costs(z, rr_start'), table.index('  process_interrupts(z);\n}'))
 
+    @needs_smsgg_engine
     def test_the_costs_agree_with_the_reference_cpu_encoding_by_encoding(self):
         # tools/z80_costs_selftest.py builds the emitter for an authored table and for the Z80's own counts and runs every
         # encoding on both sides; skipped without a C compiler.
@@ -361,6 +365,7 @@ class Z80ChainTests(unittest.TestCase):
             self.skipTest('no C compiler')
         self.assertEqual(module.main(), 0)
 
+    @needs_smsgg_engine
     def test_a_repeating_cpir_can_cost_its_own_count(self):
         import tempfile
         from retrorecomp.cpu import prepare_reference
@@ -400,6 +405,7 @@ class Z80ChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Z80Machine('x', MAPPED.regions, port_bits=12)
 
+    @needs_smsgg_engine
     def test_the_reference_cpu_passes_the_whole_port_only_when_asked(self):
         import tempfile
         from retrorecomp.cpu import prepare_reference
@@ -429,6 +435,7 @@ class Z80ChainTests(unittest.TestCase):
         self.assertIn('#define sms_io_in16 RR_', narrow)
         self.assertIn('#define sms_io_out16 RR_', narrow)
 
+    @needs_smsgg_engine
     def test_the_ports_agree_with_the_reference_cpu_and_the_z80(self):
         # tools/z80_ports_selftest.py builds the emitter for a 16-bit machine and runs every I/O encoding on both sides; skipped
         # without a C compiler.
