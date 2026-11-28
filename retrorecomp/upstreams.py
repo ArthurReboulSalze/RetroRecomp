@@ -94,7 +94,7 @@ SMSGGRECOMP = Upstream(
     _py('retrorecomp/core.py', 'ENGINE_REV'), checkout='smsggrecomp')
 Z80_RECOMP_CORE = Upstream(
     'z80-recomp-core', 'mstan/z80-recomp-core', 'main', 'Z80 decoder and runtime headers (submodule)',
-    'PolyForm Noncommercial 1.0.0', 'shared Z80 runtime headers and sources of the SMS/GG and Mega Drive engines',
+    "PolyForm Noncommercial 1.0.0 at the pinned revision; also MIT on its author's own contributions (grant of 27 November 2026)", 'shared Z80 runtime headers and sources of the SMS/GG and Mega Drive engines',
     Pin('submodule', path='external/z80-recomp-core'), parent=SMSGGRECOMP)
 GB_RECOMPILED = Upstream(
     'gb-recompiled', 'arcanite24/gb-recompiled', 'main', 'Game Boy recompiler and generated runtime', 'MIT',
@@ -112,7 +112,7 @@ SEGAGENESISRECOMP = Upstream(
     Pin('dict', 'retrorecomp/console16.py', 'REPOSITORIES', 'md', 1), checkout='segagenesisrecomp')
 M68K_RECOMP_CORE = Upstream(
     'm68k-recomp-core', 'mstan/m68k-recomp-core', 'main', '68000 decoder (submodule of segagenesisrecomp)',
-    'PolyForm Noncommercial 1.0.0', 'common/m68k_decoder.h, read by the Mega Drive, Neo Geo, CPS-1 and X68000 generators and by the index of native steps of the Amiga',
+    "PolyForm Noncommercial 1.0.0; also MIT on its author's own contributions only (grant of 27 November 2026), third-party ones unchanged", 'common/m68k_decoder.h, read by the Mega Drive, Neo Geo, CPS-1 and X68000 generators and by the index of native steps of the Amiga',
     Pin('submodule', path='external/m68k-recomp-core'), parent=SEGAGENESISRECOMP)
 RBENGINE = Upstream(
     'rbengine', 'RetroPortingToolKit/rbengine', 'main', 'rollback engine (submodule of segagenesisrecomp)', 'MIT',
@@ -175,10 +175,11 @@ MAME = Upstream(
 GBARECOMP = Upstream(
     'gbarecomp', 'mstan/gbarecomp', 'main', 'Game Boy Advance recompiler and machine runtime', 'PolyForm Noncommercial 1.0.0 plus two MPL-2.0 files',
     'the recompiler and the machine runtime (picture, DMA, timers, sound, saves, real-time clock); the netplay, mod, upscaling and '
-    'launcher parts and the two MPL-2.0 files derived from mGBA (the optional high-level BIOS) are not used',
+    'launcher parts are not used; the two MPL-2.0 files derived from mGBA (the optional high-level BIOS) are compiled with the runtime '
+    'and linked into the game, their mode never turned on',
     _py('retrorecomp/gba_conversion.py', 'ENGINE_REV'), checkout='gbarecomp')
 ARM_RECOMP_CORE = Upstream(
-    'arm-recomp-core', 'mstan/arm-recomp-core', 'main', 'ARM and Thumb decoder, IR, interpreter and C emitter (submodule of gbarecomp)',
+    'arm-recomp-core', 'mstan/arm-recomp-core', 'master', 'ARM and Thumb decoder, IR, interpreter and C emitter (submodule of gbarecomp)',
     'MIT', 'the decoder, the intermediate form, the reference interpreter and the ARMv4T code emitter, at the revision the engine records',
     Pin('submodule', path='external/arm-recomp-core'), parent=GBARECOMP)
 PX68K_LIBRETRO = Upstream(
