@@ -135,7 +135,9 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # 15: the generated CPS project asks for C11 for real (`set(CMAKE_C_STANDARD_REQUIRED ON)` in cps1_build.CMAKE_HEAD), as the page-aligned machine struct of
 # 1.9.0 needs `_Alignas`; the translated code and its results are unchanged (A/B of 20 November 2026, Final Fight, Warriors of Fate, 19XX). The pins cover the
 # whole generator, so the revision is raised.
-GENERATOR_REVISION = 15
+# 16: the next release's inputs (28 November 2026): the service switch of the CPS-1.5's test menu (a row of the switch table and the IN0 bit in
+# native/cps1_machine.c). The translated code is unchanged; the revision is raised because the pins cover the whole generator.
+GENERATOR_REVISION = 16
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
 # multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do.
 NATIVE_INPUTS = ('native/cps1_native.c', 'native/cps1_native.h', 'native/cps1_z80_native.h',

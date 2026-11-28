@@ -289,6 +289,15 @@ DIP_PORTS = ('DSWA', 'DSWB', 'DSWC')
 DIP_SETTINGS = 24    # RR_CPS1_DIP_SETTINGS in native/cps1_host.h
 
 
+def test_menu_switch(game: dict) -> bool:
+    """The boards whose game settings (difficulty, coinage, number of players) live in a test menu that a service switch opens: the
+    CPS-2, and the QSound boards of the CPS-1.5, where that switch is bit 6 of IN0 (MAME's PORT_SERVICE_NO_TOGGLE)."""
+    if game.get('machine') == 'cps2':
+        return True
+    return game.get('machine') == 'qsound' and any(mask == 0x40 and name == 'service'
+                                                   for mask, name, _ in game['inputs'].get('IN0', {}).get('inputs', ()))
+
+
 def dip_table(game: dict) -> tuple[int, str]:
     """(count, C initializer) of the RrCps1Dip rows: port, mask, default, name,
     settings, then the condition (port, equals, mask, value; port -1 = none)."""
@@ -307,9 +316,8 @@ def dip_table(game: dict) -> tuple[int, str]:
             ','.join(str(value) for value, _ in settings), ','.join(json.dumps(label) for _, label in settings),
             '%d,%d,%d,%d' % (DIP_PORTS.index(condition[0]), int(condition[2]), condition[1], condition[3])
             if condition else '-1,0,0,0'))
-    if game.get('machine') == 'cps2':
-        # The CPS-2 board has no switches: the game's settings (number of players, difficulty, coinage) live in its test menu, which the
-        # service switch opens. The switch is one setting of the page, bit 7 of the third bank (native/cps1_machine.c, CPS2_SERVICE_BIT).
+    if test_menu_switch(game):
+        # The service switch is one setting of the page, kept as bit 7 of the third bank (native/cps1_machine.c, SERVICE_SWITCH_BIT).
         rows.append('{%d,128,128,%s,2,{128,0},{%s,%s},-1,0,0,0}' % (DIP_PORTS.index('DSWC'), json.dumps("Service switch (the game's test menu)"),
                                                                  json.dumps('Off'), json.dumps('On: open the test menu')))
     return len(rows), ','.join(rows) or '{0}'

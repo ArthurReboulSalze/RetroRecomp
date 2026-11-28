@@ -26,6 +26,9 @@
 #define GFXRAM_BYTES 0x30000
 #define GFXRAM_SPAN 0x40000   /* register bases mask to 0x3ffff */
 #define OBJ_WORDS 0x400
+/* The CPS-2 and QSound boards' service switch, which opens the game's test menu: the switch page keeps it as bit 7 of the third switch
+ * bank (clear = pressed), a bit those games read as released. */
+#define SERVICE_SWITCH_BIT 0x80u
 #define OKI_CLOCK 1000000u
 #define LATCH_QUEUE 64
 #define M68K_RESET_CYCLES 34
@@ -688,7 +691,13 @@ static uint16_t read_word(uint32_t address)
     if (address >= 0x800000 && address < 0x800008) return M.ports[CPS1_IN1];
     if (address >= 0x800018 && address < 0x800020) {
         static const int ports[4] = {CPS1_IN0, CPS1_DSWA, CPS1_DSWB, CPS1_DSWC};
-        return (uint16_t)((M.ports[ports[(address - 0x800018) / 2]] & 0xff) << 8 | 0xff);
+        const int port = ports[(address - 0x800018) / 2];
+        unsigned value = M.ports[port];
+        if (M.board.qsound) {                                /* the board's service switch is IN0 bit 6, active low */
+            if (port == CPS1_IN0 && !(M.ports[CPS1_DSWC] & SERVICE_SWITCH_BIT)) value &= ~0x40u;
+            if (port == CPS1_DSWC) value |= SERVICE_SWITCH_BIT;
+        }
+        return (uint16_t)((value & 0xff) << 8 | 0xff);
     }
     if (address >= 0x800140 && address < 0x800180) return cps_b_read((int)(address - 0x800140) / 2);
     return 0;

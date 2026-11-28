@@ -169,7 +169,8 @@ Commando, The King of Dragons, Knights of the Round, Mercs), as do the keys of
   choice is kept per game (section `CPS1.Dips.<set>` of the export's settings
   file, keys `DSWA`, `DSWB`, `DSWC`) and most boards read it at power-on
   (Shift+F1 restarts). Conversions always validate the default switches and
-  drive players 1 and 2 only.
+  drive players 1 and 2 only. On the CPS-1.5 sets the page also has the
+  [service switch of the test menu](#the-games-settings-the-test-menu).
 - **Help page**: the window title says **Native code** or **Interpreter
   fallback**; F1 also shows the sound CPU's state.
 - **Feedback**: with F12 enabled, interpreted instructions met while playing
@@ -444,6 +445,20 @@ again with MAME 0.289 on both routes (3,600 frames, a picture every 10th frame, 
 builds: pictures 3,599 of 3,600 (the `dino` frame 1,640 again), sound within 0.003 to 0.011 dB (median level, each channel). Started in the
 player's way (SDL dummy drivers, 900 frames) each executable wrote its EEPROM file at the first run (224 bytes) and left it unchanged at the second.
 
+### The game's settings: the test menu
+
+These boards have no DIP switches for the game: coinage, difficulty, number of players, continue and the like are kept in the EEPROM and
+changed in the game's own test menu, which the board's service switch opens (bit 6 of `IN0`, MAME's `PORT_SERVICE_NO_TOGGLE`). The F2 DIP
+page of an exported game has a setting **Service switch (the game's test menu)**: set it to *On*, restart with Shift+F1, and the test menu
+appears after the warning screens; move with player 1's joystick, choose with button 1, change a value with Left and Right, choose *Exit*,
+then set the switch back to *Off* and restart. The switch is kept per game like the other switches; the game's settings are kept in the save
+file.
+
+Measured on 28 November 2026 on `wof` (a conversion, then the delivered executable headless): with the switch off the game shows its title;
+with it on, the test menu; its *System configuration* page holds coin, continue, monitor flip, demo sound, sound, play mode, game
+difficulty, number of players, extend and factory setting. The other families' menus were not opened, and keeping a changed setting from one
+run to the next was not measured again (the EEPROM save itself is unchanged).
+
 **What the comparison with MAME is.** MAME 0.289 plays these boards with the same high-level model by default (`qsound.h` makes `QSOUND`
 an alias of `QSOUND_HLE`): the agreement above validates this port of the model against MAME's, not against the hardware, and not against
 a run of the DSP16 program. A run of the DSP16 (MAME's `qsound.cpp` and `dsp16.cpp`) is possible later and would make it a third counted
@@ -477,8 +492,8 @@ branch `spec/cps1-169`): `slammast`, the one set of the five that learns paths (
 **What is still not claimed.** The QSound chip's DSP16 is not run: the sound is a high-level model after MAME's, which MAME itself plays by
 default, so the agreement with MAME says nothing about the DSP16 program or the hardware; a run of the DSP16 (MAME's `qsound.cpp` and
 `dsp16.cpp`) is possible later and would be a third counted processor. Of the 18 sets only five were converted, the five of the test collection;
-the Linux witness of the CPS-1 was made on standard-board sets, and nobody has run a QSound game on Linux; the service and test buttons are not
-wired, so the settings kept in the EEPROM cannot be changed in play.
+the Linux witness of the CPS-1 was made on standard-board sets, and nobody has run a QSound game on Linux; the service *coin* button is not
+wired (the [service switch](#the-games-settings-the-test-menu) of the test menu is).
 
 ## Known limits
 

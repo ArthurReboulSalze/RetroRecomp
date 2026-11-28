@@ -92,6 +92,13 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## CPS-1.5: the test menu of the QSound boards (next release after 1.10.0)
+
+The F2 DIP page of the CPS-1.5 sets gains **Service switch (the game's test menu)**, so that coinage, difficulty and the number of players can
+be changed ([CPS1.md](CPS1.md#the-games-settings-the-test-menu)). The CPS-1 and CPS-2 game stamps move (the board source, the build and the
+generator, `GENERATOR_REVISION` 15 to 16): their exports are reconverted by the next batch, and their quick states of 1.10.0 are refused
+cleanly. Game saves are unchanged.
+
 ## Game Boy Advance: engine fixes, upstream and our own (next release after 1.10.0)
 
 As our patches on the pinned engine (`gba_patches.py`, `docs/UPSTREAMS.md`); the first three from the upstream tour of 27 November (`mstan/gbarecomp`, pin unchanged):
