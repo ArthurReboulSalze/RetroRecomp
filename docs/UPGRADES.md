@@ -177,7 +177,9 @@ two known stops of 14 November. Not done: a Linux run, a multiplayer run, a fram
 **Consequences.** The emulated GPU timing changed upstream, so a game's frames differ from 1.10.0's: routes run a slightly different
 number of instructions for the same frames, F12 hints and PlayStation shared paths of the earlier pin lapse
 ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md)), and **a PlayStation quick state of 1.10.0 is refused** (the state key hashes the
-adaptation, and upstream added GPU timing to the state). Memory cards are not touched.
+adaptation, and upstream added GPU timing to the state). Memory cards are not touched. An installation that holds Beetle at the 1.10.0 pin is brought to `b76bfc5` by its next PlayStation
+conversion (the shared move of `pinned_checkout`; proved 28 November 2026 on a clean partial clone left at `71ee81e`: the
+line « PlayStation: bringing Beetle PSX to its pinned revision. », then Ape Escape converted with 0 interpreted).
 
 **Stamps:** the PlayStation game stamp (`psx_beetle.py`, `psx_native.py`) and host stamp (its notice `licenses/beetle-psx.md`
 names the pin). The Nintendo 64's do not move.
