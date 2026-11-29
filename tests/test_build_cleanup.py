@@ -550,7 +550,8 @@ class BatchCleanupTests(unittest.TestCase):
                    side_effect=lambda *_: seen.append(self.projects['Authored'].is_dir())):
             result, = self.run_batch([item], emit=log.append)
         self.assertEqual(result['status'], 'success')
-        self.assertEqual(Path(result['executable']).read_bytes(), b'MZ authored game')
+        from retrorecomp.export_identity import split      # the published file is the build with its identity trailer
+        self.assertEqual(split(Path(result['executable']).read_bytes())[0], b'MZ authored game')
         # The Linux launcher still found the project's icon before removal.
         self.assertEqual(seen, [True])
         self.assertFalse(self.projects['Authored'].exists())
