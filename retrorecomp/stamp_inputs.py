@@ -64,7 +64,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Box art not found (Options): asks the player for a cover, applied by Reconvert.
                                'gui_covers',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
-                               'gui_front_end', 'front_end', 'front_end_view',
+                               'gui_front_end', 'front_end', 'front_end_view', 'front_end_menu',
                                # The toolbar's and the queue's own pictures (polylines registered in ICON_PATHS).
                                'gui_icons',
                                # Multiplayer: host or join a room, local or Internet (the lobby of retrorecomp/netplay); its

@@ -158,6 +158,49 @@ class Geometry(unittest.TestCase):
         self.assertEqual(fe.menu_window(21, 10, 20, 0), 11)
 
 
+    def test_menu_slots_are_odd_and_bounded(self):
+        self.assertEqual(fe.menu_slots(21, 740, 38), 15)            # the cap
+        self.assertEqual(fe.menu_slots(21, 400, 38), 9)             # 10 fit: odd, so 9
+        self.assertEqual(fe.menu_slots(3, 1000, 38), 5)             # 2 * 3 - 1: an end row still reaches the middle
+        self.assertEqual(fe.menu_slots(1, 1000, 38), 1)
+        for room in range(-40, 900, 7):
+            slots = fe.menu_slots(21, room, 38)
+            self.assertEqual(slots % 2, 1)
+            self.assertGreaterEqual(slots, 1)
+
+    def test_menu_fade_is_whole_in_the_middle_and_a_third_at_the_edge(self):
+        self.assertEqual(fe.menu_fade(0, 7), 1.0)
+        self.assertEqual(fe.menu_fade(3, 0), 1.0)
+        values = [fe.menu_fade(d / 4, 7) for d in range(0, 40)]
+        self.assertEqual(values, sorted(values, reverse=True))      # less and less away from the middle
+        self.assertAlmostEqual(fe.menu_fade(-2, 7), fe.menu_fade(2, 7))
+        self.assertGreater(fe.menu_fade(1, 7), 0.95)                # the near rows stay clear
+        self.assertAlmostEqual(fe.menu_fade(20, 7), 0.32)
+
+    def test_glide_eases_to_nothing_and_redraws_each_frame(self):
+        jobs, frames = [], []
+        glide = fe.Glide('g', lambda name, delay, callback: jobs.append(callback) or len(jobs), lambda: True,
+                         lambda: frames.append(glide.offset))
+        glide.start(100)
+        glide.start(-80)                         # a second start while it runs: the new distance, one timer
+        self.assertEqual(len(jobs), 1)
+        while jobs:
+            jobs.pop(0)()
+        self.assertEqual(glide.offset, 0.0)
+        self.assertEqual(frames[0], -44.0)
+        self.assertLess(len(frames), 12)         # a short slide: under 200 ms at 16 ms a frame
+        glide.start(0)
+        self.assertEqual(jobs, [])               # nothing to slide: no timer
+
+    def test_notches_count_plain_and_fine_wheels(self):
+        notches = fe.Notches()
+        self.assertEqual(notches.take(SimpleNamespace(num=5, delta=0)), 1)
+        self.assertEqual(notches.take(SimpleNamespace(num=4, delta=0)), -1)
+        self.assertEqual(notches.take(SimpleNamespace(num=0, delta=-240)), 2)
+        self.assertEqual([notches.take(SimpleNamespace(num=0, delta=-40)) for _ in range(3)], [0, 0, 1])
+        self.assertEqual(notches.take(SimpleNamespace(num=0, delta=120)), -1)
+
+
 class Keyboard(unittest.TestCase):
     def test_moves_wrap_and_wide_keys_are_one_stop(self):
         space = fe.KEYBOARD[3].index('space')
@@ -437,72 +480,92 @@ class HiddenView(unittest.TestCase):
         self.view.accept()                                  # Yes is chosen first
         self.owner.toggle_front_end.assert_called_once()
 
-    def test_a_menu_taller_than_the_wall_scrolls_and_every_row_stays_reachable(self):
+    def settle_menu(self):
+        """The menu's slide to its end, frame after frame (a withdrawn window runs no timers by itself)."""
+        while self.view.menu_glide.offset:
+            self.view.menu_glide.step()
+
+    def test_the_actions_menu_turns_with_the_choice_in_the_middle(self):
         self.view.select_shelf(self.view.index_of('sms'), slide=False)
-        # A tall wall first: every row shows, inside it.
-        self.view.wall.winfo_height = lambda: 900
-        self.view.open_menu()
-        left, top, width, height, line, labels, font, rows_top, first, visible = self.view.menu_geometry()
-        count = len(self.view.menu_items)
-        self.assertEqual(visible, count)
-        self.assertLessEqual(top + height, self.view.wall.canvasy(0) + 900)
-        self.view.close_menu()
-        # A short wall (a small window, 720p in full screen): the menu fits inside it and scrolls.
+        for height in (900, 300, 120):          # a tall wall, a short one (720p, a small window), a tiny one
+            self.view.wall.winfo_height = lambda height=height: height
+            self.view.open_menu()
+            box = self.view.menu_geometry()
+            count = len(self.view.menu_items)
+            self.assertEqual(box.visible % 2, 1)
+            self.assertEqual(box.half, box.visible // 2)
+            if height >= 300:                   # inside the wall (a tiny one keeps one row and overflows)
+                self.assertLessEqual(box.top + box.height, self.view.wall.canvasy(0) + height)
+            enabled = [index for index, (_, _, on) in enumerate(self.view.menu_items) if on]
+            # The stick to the last row: every enabled row comes to the middle slot once.
+            seen = []
+            for _ in range(len(enabled) - 1):
+                self.view.pad_event(('move', 0, 1))
+                self.assertTrue(self.view.menu_glide.offset)        # it slides...
+                self.settle_menu()                                   # ...and lands
+                box = self.view.menu_geometry()
+                self.assertEqual(box.first + box.half, self.view.menu_index)
+                seen.append(self.view.menu_index)
+            self.assertEqual(seen, enabled[1:], height)
+            self.assertEqual(self.view.menu_items[self.view.menu_index][0], 'front_end_quit')
+            box = self.view.menu_geometry()
+            self.assertEqual(box.hidden[1], 0)                     # the padded end: nothing below the last row
+            self.view.close_menu()
         self.view.wall.winfo_height = lambda: 300
         self.view.open_menu()
-        left, top, width, height, line, labels, font, rows_top, first, visible = self.view.menu_geometry()
-        self.assertLess(visible, count)
-        self.assertLessEqual(top + height, self.view.wall.canvasy(0) + 300)
-        self.assertGreaterEqual(font.metrics('linespace'), self.view.font_menu_small.metrics('linespace'))
-        keys = [key for key, _, _ in self.view.menu_items]
         enabled = [index for index, (_, _, on) in enumerate(self.view.menu_items) if on]
-
-        def shown():
-            geometry = self.view.menu_geometry()
-            first, visible = geometry[8], geometry[9]
-            self.assertTrue(first <= self.view.menu_index < first + visible)
-            return geometry
-
-        # The stick, down to the last row: every enabled row is chosen once, always in view.
-        seen = []
-        for _ in range(len(enabled) - 1):
-            self.view.pad_event(('move', 0, 1))
-            shown()
-            seen.append(self.view.menu_index)
-        self.assertEqual(seen, enabled[1:])
-        self.assertEqual(keys[self.view.menu_index], 'front_end_quit')
-        # Up from the first row wraps to the last; Home and End; LB / RB a page; the wheel moves the choice.
-        self.view.end(-1)
-        self.assertEqual(self.view.menu_index, enabled[0])
+        # Up from the first row goes round to the last; Home, End, LB / RB a page; the wheel a notch a row.
         self.view.step(0, -1)
         self.assertEqual(self.view.menu_index, enabled[-1])
-        shown()
+        self.assertLessEqual(abs(self.view.menu_glide.offset),
+                             (self.view.menu_visible // 2 + 1) * self.view.menu_line)   # a long jump stays short
         self.view.end(-1)
+        self.assertEqual(self.view.menu_index, enabled[0])
         self.view.pad_event('rb')
         self.assertGreater(self.view.menu_index, 1)
-        shown()
         self.view.pad_event('lb')
         self.assertEqual(self.view.menu_index, enabled[0])
-        self.view.page(1)
-        self.assertGreater(self.view.menu_index, 1)
         self.view.end(1)
         self.assertEqual(self.view.menu_index, enabled[-1])
         self.view.wheel(SimpleNamespace(delta=120, num=0))
         self.assertEqual(self.view.menu_index, enabled[-2])
-        self.assertEqual(self.view.shelf_id(), 'sms')          # LB / RB page the menu, the console stays
-        # A click on a row shown chooses that row (scrolled), on the mark below pages down.
-        left, top, width, height, line, labels, font, rows_top, first, visible = shown()
-        row = next(index for index in range(first, first + visible) if self.view.menu_items[index][2])
-        y = rows_top + (row - first) * line + line // 2 - self.view.wall.canvasy(0)
-        self.assertEqual(self.view.menu_hit(left + 20, y), row)
-        self.view.end(-1)
-        left, top, width, height, line, labels, font, rows_top, first, visible = shown()
-        below = rows_top + visible * line + self.view.px(8) - self.view.wall.canvasy(0)
-        self.assertEqual(self.view.menu_mark(left + 20, below), 1)
-        self.view.clicked(SimpleNamespace(x=left + 20, y=below, state=0))
+        self.view.wheel(SimpleNamespace(delta=-240, num=0))
+        self.assertEqual(self.view.menu_index, enabled[0])          # two notches down from Leave: round to the top
+        self.assertEqual(self.view.shelf_id(), 'sms')               # none of it moved the console
+        self.settle_menu()
+        # A click on another row chooses it (the wheel turns to it); on the chosen row it runs.
+        box = self.view.menu_geometry()
+        below = next(index for index in range(self.view.menu_index + 1, len(self.view.menu_items))
+                     if self.view.menu_items[index][2])
+        y = box.rows_top + (below - box.first) * box.line + box.line // 2 - self.view.wall.canvasy(0)
+        self.assertEqual(self.view.menu_hit(box.left + 20, y), below)
+        self.view.clicked(SimpleNamespace(x=box.left + 20, y=y, state=0))
+        self.assertEqual(self.view.menu_index, below)
         self.assertIsNotNone(self.view.menu_items)
-        self.assertGreater(self.view.menu_index, 1)
-        self.view.close_menu()
+        middle = box.rows_top + box.half * box.line + box.line // 2 - self.view.wall.canvasy(0)
+        self.assertEqual(self.view.menu_hit(box.left + 20, middle + round(self.view.menu_glide.offset)), below)
+        self.settle_menu()
+        self.view.clicked(SimpleNamespace(x=box.left + 20, y=middle, state=0))
+        self.owner.choose_compiled_covers.assert_called_once()     # row 1, « Choose a cover », ran
+        # A click in the panel off the rows keeps the menu; outside it, it closes.
+        self.view.open_menu()
+        box = self.view.menu_geometry()
+        self.view.clicked(SimpleNamespace(x=box.left + 4, y=box.top + 4 - self.view.wall.canvasy(0), state=0))
+        self.assertIsNotNone(self.view.menu_items)
+        self.view.clicked(SimpleNamespace(x=box.left - 20, y=box.top + 4 - self.view.wall.canvasy(0), state=0))
+        self.assertIsNone(self.view.menu_items)
+
+    def test_a_question_stays_a_plain_list_and_a_click_answers_at_once(self):
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        self.view.confirm_leave()
+        box = self.view.menu_geometry()
+        self.assertIsNone(box.half)
+        self.assertEqual(box.visible, 2)
+        self.view.step(0, 1)
+        self.assertEqual(self.view.menu_glide.offset, 0)            # a list does not slide
+        y = box.rows_top + box.line // 2 - self.view.wall.canvasy(0)
+        self.view.clicked(SimpleNamespace(x=box.left + 20, y=y, state=0))
+        self.owner.toggle_front_end.assert_called_once()           # Yes, at once
 
     def test_quit_sits_below_leave_in_every_menu_and_asks_on_the_pad(self):
         self.view.select_shelf(self.view.index_of('sms'), slide=False)

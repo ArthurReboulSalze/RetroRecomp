@@ -163,6 +163,68 @@ def menu_window(count, visible, index, first, context=1):
     return max(0, min(first, count - visible))
 
 
+MENU_SLOTS = 15     # the most rows a centred actions menu shows at once (seven each side of the chosen one)
+
+
+def menu_slots(count, room, line, most=MENU_SLOTS):
+    """The rows of a centred menu: an odd number, so the chosen row has its middle one, no more than `room` holds,
+    than `most`, or than `count` rows need with the chosen one at the centre at either end (2 * count - 1)."""
+    slots = max(1, min(max(0, room) // max(1, line), 2 * max(1, count) - 1, most))
+    return slots if slots % 2 else slots - 1
+
+
+def menu_fade(distance, half):
+    """How much of a row shows `distance` rows (fractional while it slides) from the centre of a menu with `half`
+    rows each side: whole at the centre, a third at the edge, easing out so the near rows stay clear."""
+    if half <= 0:
+        return 1.0
+    reach = min(1.0, abs(distance) / (half + 0.5))
+    return 1.0 - 0.68 * reach * reach
+
+
+class Glide:
+    """A distance that eases to nothing a frame at a time (every 16 ms, x0.55): the console strip's band and the
+    actions menu's rows slide under their fixed centre with it. `later(name, delay, callback)` schedules (the view's,
+    cancelled with it), `alive()` says the view still exists, `redraw()` draws one frame at `offset`."""
+
+    def __init__(self, name, later, alive, redraw):
+        self.name, self.later, self.alive, self.redraw = name, later, alive, redraw
+        self.offset, self.timer = 0.0, None
+
+    def start(self, distance):
+        self.offset = float(distance)
+        if self.timer is None and self.offset:
+            self.timer = self.later(self.name, 16, self.step)
+
+    def step(self):
+        self.timer = None
+        if not self.alive():
+            return
+        self.offset *= 0.55
+        if abs(self.offset) < 1.5:
+            self.offset = 0.0
+        else:
+            self.timer = self.later(self.name, 16, self.step)
+        self.redraw()
+
+
+class Notches:
+    """Wheel events counted in notches: a plain wheel gives one per event (or Button-4 / 5 on X11), a fine-grained
+    wheel or touchpad adds up to a notch of 120 first. The console strip and the actions menu each keep one."""
+
+    def __init__(self):
+        self.rest = 0
+
+    def take(self, event):
+        number = getattr(event, 'num', 0)
+        if number in (4, 5):
+            return -1 if number == 4 else 1
+        self.rest -= getattr(event, 'delta', 0) or 0
+        notches = int(self.rest / 120)
+        self.rest -= notches * 120
+        return notches
+
+
 @dataclass(frozen=True)
 class Grid:
     columns: int
@@ -370,3 +432,26 @@ class Memory:
             atomic_json(self.path, data)
         except OSError:
             pass
+
+
+def clamp_lines(font, text, width, lines):
+    """`text` broken into at most `lines` lines of `width` pixels, the last one cut with an ellipsis if needed."""
+    words, result, current = str(text).split(), [], ''
+    for word in words:
+        candidate = f'{current} {word}' if current else word
+        if font.measure(candidate) <= width or not current:
+            current = candidate
+        else:
+            result.append(current)
+            current = word
+    if current or not result:
+        result.append(current)
+    if len(result) > lines:
+        result = result[:lines]
+        result[-1] += ' ' + ' '.join(words[len(' '.join(result).split()):])
+    last = result[-1]
+    if font.measure(last) > width:
+        while last and font.measure(last + '…') > width:
+            last = last[:-1]
+        result[-1] = last.rstrip() + '…'
+    return result
