@@ -45,10 +45,16 @@ def _inside(path: Path, roots) -> bool:
 
 def _identity_of(executable: Path) -> str | None:
     from .batch import _embedded_export_identity
+    from .compiled_games import trailer_identity, trailer_record
     try:
-        return _embedded_export_identity(executable)
+        found = _embedded_export_identity(executable)
     except (OSError, ValueError):
         return None
+    if found is None:
+        # The identity record at the end of the file (from 1.11.0) names the dump too, like the marker.
+        named = trailer_identity(trailer_record(executable))
+        found = named[1] if named else None
+    return found
 
 
 def _receipt_proves(game, executable: Path) -> bool:

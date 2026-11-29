@@ -505,27 +505,49 @@ def _exe_facts(path):
     return digest.hexdigest(), versions.pop().decode('ascii') if len(versions) == 1 else ''
 
 
-def _trailer_fields(path, identity) -> dict:
-    """The lobby's fields from the identity record the executable embeds at its end, when it has one (the multiplayer
-    specialist's reader, export_identity.read_trailer, from 1.11.0); {} without it, or when that record names another dump."""
+def trailer_record(path):
+    """The identity record the executable embeds at its very end (from 1.11.0: `[Retro-Recomp-identity]`, the multiplayer
+    specialist's reader export_identity.read, which reads the last 64 KiB and never raises), or None: no record, a damaged
+    one, or a release without the reader."""
     try:
-        from .export_identity import read_trailer
+        from .export_identity import read
     except ImportError:
-        return {}
+        return None
     try:
-        record = read_trailer(path)
+        record = read(path)
     except (OSError, ValueError):
-        return {}
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def trailer_identity(record):
+    """(machine, dump SHA-256) an identity record names, or None: an exe that has one is identified even without the
+    older marker."""
     if not isinstance(record, dict):
-        return {}
-    rom = record.get('rom')
-    named = rom.get('sha256') if isinstance(rom, dict) else rom if isinstance(rom, str) else None
-    if named is not None and named != identity:
+        return None
+    system, rom = record.get('system'), record.get('rom')
+    machine = system.get('id') if isinstance(system, dict) else None
+    identity = rom.get('sha256') if isinstance(rom, dict) else None
+    if not isinstance(identity, str) or not SHA.fullmatch(identity) or not isinstance(machine, str):
+        return None
+    try:
+        get_profile(machine)
+    except (KeyError, ValueError):
+        return None
+    return machine, identity
+
+
+def _trailer_fields(path, system, identity, record=None) -> dict:
+    """The lobby's fields (TRAILER_FIELDS) from the executable's identity record; {} without one, or when it names another
+    dump or another machine than the scan found: then it is dropped whole."""
+    record = trailer_record(path) if record is None else record
+    named = trailer_identity(record)
+    if named is None or named != (system, identity):
         return {}
     return {key: record[key] for key in TRAILER_FIELDS if key in record}
 
 
-def rebuild_report(path, system, identity, title, *, root=None):
+def rebuild_report(path, system, identity, title, *, root=None, record=None):
     """Write the missing conversion report of the executable `path` (it embeds `identity`) beside it, from what the file
     says, and return its path; None when it cannot be written (read-only folder, a linked folder, outside `root`, or a
     report already there under that name: never overwritten).
@@ -550,7 +572,7 @@ def rebuild_report(path, system, identity, title, *, root=None):
         if target.exists():
             return None
         receipt, version = _exe_facts(path)
-        trailer = _trailer_fields(path, identity)
+        trailer = _trailer_fields(path, system, identity, record)
         report = {'tool': 'Retro-Recomp',
                   'rebuilt': {'schema': REBUILT_SCHEMA, 'from': 'executable+trailer' if trailer else 'executable',
                               'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'by': __version__},
@@ -661,12 +683,18 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 if not _platform(path):
                     continue
                 identity = _embedded_export_identity(path)
+                record = None
+                if not identity:
+                    record = trailer_record(path)
+                    named = trailer_identity(record)
+                    if named is not None and (console is None or named[0] == console):
+                        identity = named[1]
                 if not identity:
                     if unidentified is not None and console and branded(path):
                         unidentified.append(path)
                     continue
                 old = next((g for g in inventory.snapshot() if g.identity == identity), None)
-                system = old.system if old is not None else console
+                system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0]
                 if not system:
                     if unidentified is not None:
                         unidentified.append(path)      # ours (its marker), but no console folder names its machine
@@ -675,7 +703,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                 # that copy, so the level, version and interpreter share it gave are not carried over.
                 title = old.title if old is not None else path.stem if path.suffix.lower() == '.exe' else name
                 source = (old.source if old is not None else '') or sources.get((system, identity), '')
-                report = rebuild_report(path, system, identity, title, root=next(
+                report = rebuild_report(path, system, identity, title, record=record, root=next(
                     (root for root in roots if folder == root or folder.is_relative_to(root)), None)) if rebuild else None
                 if report is not None:
                     game = game_from_report(report, folder, source=source)

@@ -11,6 +11,7 @@ nowhere, and the multiplayer lobby told the guest to convert them). In scratch f
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -111,26 +112,50 @@ class Rebuild(Scratch):
         self.assertEqual(rows['Games/Mega Drive/Two.exe'].version, '')            # two labels: unknown
         self.assertNotIn('version', json.loads(Path(rows['Games/Mega Drive/Two.exe'].report).read_text(encoding='utf-8')))
 
+    def reader(self, record):
+        """The multiplayer specialist's reader (retrorecomp/export_identity.py, its branch), standing in: `read(path)`."""
+        module = types.ModuleType('retrorecomp.export_identity')
+        module.read = lambda path: None if record is None else dict(record)
+        return patch.dict(sys.modules, {'retrorecomp.export_identity': module})
+
     def test_an_identity_record_in_the_exe_fills_the_lobby_fields(self):
         exe = marked(self.games / 'Nintendo NES/Contra.exe', 'e' * 64)
-        record = {'rom': {'sha256': 'e' * 64}, 'version': '1.11.0', 'simulation_identity': {'schema': 2, 'rom': 'e' * 64},
-                  'zapper': False, 'system': {'id': 'snes'}, 'tool': 'x', 'export_receipt': {'sha256': '0' * 64}}
-        reader = types.ModuleType('retrorecomp.export_identity')
-        reader.read_trailer = lambda path: dict(record)
-        with patch.dict(sys.modules, {'retrorecomp.export_identity': reader}):
+        record = {'system': {'id': 'nes'}, 'rom': {'sha256': 'e' * 64}, 'version': '1.11.0',
+                  'simulation_identity': {'schema': 2, 'rom': 'e' * 64}, 'zapper': False,
+                  'tool': 'x', 'export_receipt': {'sha256': '0' * 64}, 'title': 'Not read'}
+        with self.reader(record):
             report = json.loads(rebuild_report(exe, 'nes', 'e' * 64, 'Contra').read_text(encoding='utf-8'))
-            self.assertEqual(report['rebuilt']['from'], 'executable+trailer')
-            self.assertEqual((report['version'], report['simulation_identity'], report['zapper']),
-                             ('1.11.0', record['simulation_identity'], False))
-            # What the scan proves itself is never taken from the record.
-            self.assertEqual((report['system'], report['tool'], report['export_receipt']['sha256']),
-                             ({'id': 'nes'}, 'Retro-Recomp', hashlib.sha256(exe.read_bytes()).hexdigest()))
-            # A record naming another dump gives nothing.
-            record['rom'] = {'sha256': 'f' * 64}
-            other = marked(self.games / 'Nintendo NES/Other.exe', 'e' * 64)
-            report = json.loads(rebuild_report(other, 'nes', 'e' * 64, 'Other').read_text(encoding='utf-8'))
+        self.assertEqual(report['rebuilt']['from'], 'executable+trailer')
+        self.assertEqual((report['version'], report['simulation_identity'], report['zapper']),
+                         ('1.11.0', record['simulation_identity'], False))
+        # What the scan proves itself is never taken from the record.
+        self.assertEqual((report['system'], report['tool'], report['title'], report['export_receipt']['sha256']),
+                         ({'id': 'nes'}, 'Retro-Recomp', 'Contra', hashlib.sha256(exe.read_bytes()).hexdigest()))
+        # A record naming another dump or another machine is dropped whole.
+        for wrong in ({'rom': {'sha256': 'f' * 64}}, {'system': {'id': 'snes'}}):
+            other = marked(self.games / f'Nintendo NES/Other {len(wrong)}{list(wrong)[0]}.exe', 'e' * 64)
+            with self.reader({**record, **wrong}):
+                report = json.loads(rebuild_report(other, 'nes', 'e' * 64, other.stem).read_text(encoding='utf-8'))
             self.assertEqual(report['rebuilt']['from'], 'executable')
             self.assertNotIn('simulation_identity', report)
+
+    def test_an_exe_with_only_an_identity_record_is_identified_by_it(self):
+        exe = unmarked(self.games / 'Master System/Operation Wolf.exe')
+        record = {'system': {'id': 'sms'}, 'rom': {'sha256': 'a' * 64}, 'version': '1.11.0'}
+        found = []
+        with self.reader(record):
+            scan(self.inventory, [self.games], {}, unidentified=found)
+            game = self.inventory.snapshot()[0]
+            self.assertEqual(game_removal.plan(game, [self.games]).files, [exe, Path(game.report).parent])
+        self.assertEqual(found, [])
+        self.assertEqual((game.system, game.identity, game.version, game.rebuilt), ('sms', 'a' * 64, '1.11.0', True))
+        # Without the reader (a release before it) the same exe is only named.
+        self.inventory = Inventory(self.root / 'converter/other.json')
+        shutil.rmtree(exe.parent / 'datas')
+        found = []
+        with self.reader(None):
+            scan(self.inventory, [self.games], {}, unidentified=found)
+        self.assertEqual(found, [exe])
 
     def test_a_copy_never_borrows_the_report_of_the_original(self):
         original = marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
