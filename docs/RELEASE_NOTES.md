@@ -49,6 +49,17 @@
   (ScummVM) reads it too.
 - **Delete game…** now removes the game's custom settings with it.
 
+### A game copied without its report folder
+
+- **Found again by itself:** the next « Scan games » recreates a minimal report from the executable, marked as rebuilt. Its
+  version and measures stay unknown, never invented; a reconversion replaces it.
+- **Still joins a match:** from 1.11.0 every export ends with the record the multiplayer lobby compares (Adventure (ScummVM)
+  excepted), so a game whose report was rebuilt plays together like any other. An older export, or one whose report cannot
+  be written, gets a message saying what to copy instead of « not found ».
+- **Delete game** accepts the Master System, Game Gear, Game Boy and Game Boy Color exports again: it refused them since 1.10.0
+  because their executables carried no marker. An executable without the marker is accepted when it is exactly the file its
+  report describes.
+
 ### The front-end
 
 - The Actions menu fits the screen: a wheel around the chosen row (the default) or the whole list, chosen in Options; Home/End,
@@ -89,8 +100,7 @@
   Machines); no bound on the RAM windows learned; Sega Card `.sc` dumps; Prince of Persia (Europe) taken as a Master System game.
   New exports carry the ROM identity marker, so Compiled Games, the multiplayer lobby and Delete game know them without
   their report folder.
-- **Game Boy and Game Boy Color:** Windows exports now carry the ROM identity marker too: Delete game, which refused
-  these games in 1.10.0, accepts them once they are converted or upgraded by this release.
+- **Game Boy and Game Boy Color:** new exports carry the ROM identity marker too, on Windows and Linux.
 - **NES:** code in cartridge RAM compiled on six more boards; MMC1 work RAM no longer split on large CHR ROMs (Zelda II).
 - **Mega Drive:** interleaved `.smd` files read; the Mega-CD boot ROM refused as firmware.
 - **Super Nintendo:** the SPC700's `ADDW` half-carry fixed (carried from snesrecomp).
