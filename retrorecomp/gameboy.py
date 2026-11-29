@@ -14,7 +14,8 @@ import zlib
 from typing import Callable
 
 from . import __version__, timings, core_budget
-from .conversion_common import check_run_budget, convert_single, prepare_game_icon, resolve_scan_level
+from .conversion_common import (check_run_budget, convert_single, export_identity_marker, prepare_game_icon,
+                                resolve_scan_level)
 from .core import ConversionError, dependencies, executable_name, run, serialized_setup, slug
 from .gameboy_runtime import adapt_generated_project
 from .gameboy_build import preserve_unchanged_sources, share_native_bodies, compact_generated_dispatch
@@ -333,7 +334,7 @@ def _embed_notices_and_identity(project: Path, sha256: str) -> None:
     """The licence page (102) and the ROM identity marker (104) of the program. The marker is how the converter knows an
     export without its report (Compiled Games, the multiplayer lobby, Delete game). Windows links the two through
     game_resources.rc, Linux through embed_resources: both must name both."""
-    (project / 'game_identity.bin').write_bytes(b'[Retro-Recomp]\0' + sha256.encode('ascii') + b'\0')
+    (project / 'game_identity.bin').write_bytes(export_identity_marker(sha256))
     from .resources import embed_resources
     embed_resources(project, {102: project / 'game_legal.md', 104: project / 'game_identity.bin'})
     with (project / 'game_resources.rc').open('a', encoding='utf-8') as resource:
