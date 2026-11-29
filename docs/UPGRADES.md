@@ -317,11 +317,25 @@ recorded or shared, and reported apart.
 **Measured** with the updated engine, on walks the conversions did not use: Gran Turismo 2's B-1 licence drive (9,500 frames)
 614.4 M interpreted without, 0.54 M with; Ape Escape's long route (18,000 frames) 924.1 M without, 36.2 M with. Frames identical to
 the interpreter on both walks and on the routes; the F8/F9 check passed with the option on (both games). Program without the disc
-38.6 to 117.1 MB and 40.5 to 96.9 MB; conversion 238 to 393 s and 237 to 329 s. The frame cost on against off is the performance
-specialist's to time; no figure here.
+38.6 to 117.1 MB and 40.5 to 96.9 MB; conversion 238 to 393 s and 237 to 329 s.
+
+**Frame cost: the option was slower, a choice of step is fixed.** The performance specialist timed the two Gran Turismo 2 builds of
+the B-1 walk (night of 28 to 29 November 2026, quiet PC, one core, best of 3, off and on interleaved): with the option the game
+was **slower**, 5.18 to 6.69 ms per frame while driving (+29 %), 4.22 to 5.19 over the whole walk (+23 %), although 614 M fewer
+instructions went to the interpreter. The cause, read in the generated code: the option places code images of the disc over the
+overlays the routes ran, so 74,177 addresses have several words (774 without it), and every entry into a step at such an address
+chose its word by a binary search of the whole variant table (about 190,000 rows); a step is entered at each taken branch. The
+table now keeps, per address of main RAM and the BIOS, where its rows start (filled at start-up): the choice is one read and at most
+four comparisons (`psx_native.py`, the generated `rr_psx_native_table.c`). It changes no frame and no count: both builds converted again
+(29 November 2026), 0 interpreted on their routes, F8/F9 passed, and on the B-1 walk the same counts as before (on: 2,414.6 M
+native, 0.54 M interpreted; off: 1,800.7 M and 614.4 M), frames identical to the interpreter's and to the earlier builds'.
+The frame cost after the fix is to be timed again; no figure here until then. Kept for Arthur: static candidates could also be
+kept off the addresses a route ran (fewer variants, fewer candidates), not done.
 
 **Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
-update of this version. No host or build stamp, no quick-state key from this change.
+update of this version; the variant choice moves it again (`psx_native.py`), for builds with or without the option. No host or
+build stamp, no quick-state key from this change, no shared-path revision (`psx_knowledge.GENERATOR_REVISION` stays 1: the
+recorded words are the same).
 **The same host upgrade also carries the cover search** (`artwork.py`, `cover_sources.py`: host files of every profile,
 measured with `tools/release_stamps.py` `tree_stamps()` against main `504e3748`: the host stamp of the 27 profiles, as above,
 and no game or build stamp but the PC Engine CD's, below). The image an export embeds changes only where a search now finds one.
