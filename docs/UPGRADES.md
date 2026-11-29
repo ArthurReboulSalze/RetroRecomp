@@ -92,6 +92,12 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Master System and Game Gear: the game file says which game it is (next release after 1.10.0)
+
+Their exports now embed the marker every other machine embeds (`[Retro-Recomp]` and the ROM's SHA-256), so that Compiled Games,
+the multiplayer lobby and Delete game know them even without their report folder; Delete game refused them, report or not. A game
+converted before has no marker until it is converted again. Nothing a game does changes.
+
 ## Super Nintendo: the Super Scope aims where the pointer is (next release after 1.10.0)
 
 A Super Scope game that does not calibrate drew its sight well left of the mouse pointer (T2 - The Arcade Game, about 30

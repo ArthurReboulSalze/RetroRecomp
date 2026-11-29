@@ -220,6 +220,16 @@ class ReportDeviceTests(unittest.TestCase):
         runtime = (core.ASSETS / 'native/banked_runtime.inc').read_text(encoding='utf-8')
         self.assertIn('rr_cart_mapped && g_z80.pc >= 0x7FFD && g_z80.pc < 0xC000 ? 0 :', core.cartridge_ram_dispatch(runtime))
 
+    def test_an_exported_file_carrying_the_marker_names_its_game(self):
+        import tempfile
+        from retrorecomp.batch import _embedded_export_identity
+        from retrorecomp.conversion_common import export_identity_marker
+        identity = 'ab' * 32
+        with tempfile.TemporaryDirectory() as folder:
+            export = Path(folder) / 'game.exe'
+            export.write_bytes(b'MZ' + bytes(64) + export_identity_marker(identity) + bytes(64))
+            self.assertEqual(_embedded_export_identity(export), identity)
+
     def test_a_codemasters_cartridge_takes_its_own_machine_and_bus(self):
         from types import SimpleNamespace
         from retrorecomp import core, z80_chain
