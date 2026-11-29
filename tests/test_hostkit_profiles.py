@@ -4,6 +4,7 @@ compiler and the pinned SDL2 build are available, skipped cleanly otherwise), an
 no visible window, no sound device."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import unittest
@@ -24,6 +25,8 @@ class ProfileLoopTests(unittest.TestCase):
         reason = selftest.ready()
         if reason:
             self.skipTest(reason)
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
+            self.skipTest('running as root: root can write to a read-only profile, so its "unwritable" checks prove nothing')
         code, output, seconds = selftest.run_checks(ROOT / '.build/hostkit-profiles-selftest')
         self.assertEqual(code, 0, output)
         self.assertIn('PASS', output)
