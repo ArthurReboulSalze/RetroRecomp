@@ -247,6 +247,9 @@ class SystemProfile(ABC):
     # game's own). `netplay_shared_only`: one set of controls (the handhelds): input sharing only.
     netplay_session: bool = False
     netplay_portable: bool = False
+    # `identity_trailer`: the batch appends the report fields the lobby compares to the published executable
+    # (retrorecomp/export_identity.py). False for a program that reads data of its own from the end of its file (ScummVM's pack).
+    identity_trailer: bool = True
     netplay_seats: int = 2
     netplay_seats_ceiling: bool = False
     netplay_shared_only: bool = False

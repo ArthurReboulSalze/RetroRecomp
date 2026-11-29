@@ -237,7 +237,8 @@ class FreshnessTests(unittest.TestCase):
         self.assertIn('converting the game in full instead',text);self.assertNotIn('more detail',text)
         report=json.loads(Path(result['report']).read_text())
         self.assertNotIn('upgrade',report)                       # a full conversion, not an inherited one
-        self.assertEqual(Path(result['executable']).read_bytes(),b'authored executable')
+        from retrorecomp.export_identity import split     # the published file is the build with its identity trailer
+        self.assertEqual(split(Path(result['executable']).read_bytes())[0],b'authored executable')
 
     def test_failed_legacy_upgrade_and_failed_full_conversion_keep_the_earlier_export(self):
         from retrorecomp.core import ConversionError

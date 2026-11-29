@@ -157,6 +157,34 @@ class ApplyTests(unittest.TestCase):
         digest = hashlib.sha256(self.exe.read_bytes()).hexdigest()
         return published_was_replayed(report, digest) and report['export_receipt']['sha256'] == digest
 
+    def test_the_identity_trailer_is_set_apart_and_put_back_byte_for_byte(self):
+        # Since 1.11.0 the published file is the replayed program with its identity trailer (export_identity) after it: a
+        # cover changes the program only, and what the lobby and a rebuilt report read stays exactly as it was.
+        from retrorecomp import export_identity
+        program = self.exe.read_bytes()
+        export_identity.append(self.exe, {'version': '1.11.0', 'system': {'id': 'gb'}, 'rom': {'sha256': 'a' * 64}})
+        published = self.exe.read_bytes()
+        kept = published[len(program):]
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        report['packed_candidate_sha256'] = hashlib.sha256(program).hexdigest()
+        report['identity_trailer'] = {'schema': 1, 'bytes': len(kept), 'program_sha256': report['packed_candidate_sha256'],
+                                      'sha256': hashlib.sha256(published).hexdigest()}
+        report['export_receipt']['sha256'] = report['identity_trailer']['sha256']
+        self.report.write_text(json.dumps(report), encoding='utf-8')
+        self.assertTrue(self.replayed())
+        seen = []
+        outcome = self.apply(start=lambda system, exe, folder: seen.append(exe.read_bytes()) or self.passed(system, exe, folder))
+        self.assertTrue(outcome.applied, outcome)
+        after = self.exe.read_bytes()
+        self.assertTrue(after.endswith(kept))
+        self.assertNotEqual(after[:-len(kept)], program)                     # the icon did change
+        self.assertEqual(export_identity.split(after)[1], export_identity.split(published)[1])
+        self.assertEqual(seen, [after])                                      # the start check ran the file as published
+        self.assertTrue(self.replayed())
+        self.assertTrue(ap.undo_cover(self.game).applied)
+        self.assertEqual(self.exe.read_bytes(), published)
+        self.assertTrue(self.replayed())
+
     def test_covers_over_covers_keep_the_chain_back_to_the_replayed_file_and_undo_gives_it_back(self):
         replayed_file = self.exe.read_bytes()
         candidate = hashlib.sha256(replayed_file).hexdigest()

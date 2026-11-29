@@ -90,7 +90,7 @@ REASONS = {R_CONVERTER: 'converter version', R_ENGINE: 'engine', R_OPTIONS: 'opt
            R_FIRMWARE: 'firmware', R_SCHEMA: 'identity rules', R_NO_IDENTITY: 'no simulation identity'}
 # Where a report names the firmware it was converted with: top-level keys holding a record with a `sha256` (Neo Geo and
 # PlayStation write `bios`). A machine whose report names none has its firmware, if any, inside the generated sources.
-FIRMWARE_KEYS = ('bios', 'firmware', 'bios_source', 'kickstart', 'tos')
+from ..export_identity import FIRMWARE_KEYS      # noqa: E402  the one list, also what the identity trailer carries
 ZERO = bytes(32)
 _HEX = re.compile(r'[0-9a-f]{64}')
 
