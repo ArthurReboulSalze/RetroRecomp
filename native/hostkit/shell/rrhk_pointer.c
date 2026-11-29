@@ -274,6 +274,24 @@ void rrhk_pointer_apply(int player, RrhkPointer in) {
     if (player < guns()) m->pointer_input(player, in);
 }
 
+/* What a reticle shows when it is not its gun's pointer: in a match, the gun this seat holds at this PC's own aim (G5 of the
+ * 28 Nov 2026 review), the other guns at the RUN's. Display only: the machine keeps the RUN's pointer (rrhk_pointer_apply),
+ * the shot lands where the RUN says, and nothing of it enters a state or a digest. It follows the hand without the input
+ * delay; no latency figure is drawn from it. A game that draws its own cursor keeps it where the machine has it. */
+static RrhkPointer shown[RRHK_GUNS];
+static bool shown_local[RRHK_GUNS];
+
+void rrhk_pointer_show(int player, const RrhkPointer *pointer) {
+    if (player < 0 || player >= RRHK_GUNS) return;
+    shown_local[player] = pointer != NULL;
+    if (pointer) shown[player] = *pointer;
+}
+
+RrhkPointer rrhk_pointer_reticle(int player) {
+    if (player < 0 || player >= RRHK_GUNS) return (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
+    return shown_local[player] ? shown[player] : rrhk.gun[player];
+}
+
 /* After this PC's guns were read: the platform's mice (again after each focus gain, for Raw Input) and the system cursor. Two
  * mice: hidden and kept in the window while the game has focus. One mouse: shown over the menus, and outside the picture while
  * the mouse aims. A session calls it too, after rrhk_pointer_local. */
@@ -288,6 +306,7 @@ void rrhk_pointer_cursor(SDL_Window *window) {
 }
 
 void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, uint64_t frame) {
+    for (int p = 0; p < RRHK_GUNS; ++p) shown_local[p] = false;        /* alone, each reticle is its gun's own pointer */
     for (int p = 0; p < guns(); ++p) rrhk_pointer_apply(p, local(window, renderer, p, pad, frame));
     rrhk_pointer_cursor(window);
 }
@@ -297,7 +316,7 @@ void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     const RrhkMachine *m = rrhk.machine;
     if (!m->pointer || rrhk.menu) return;
     for (int p = 0; p < guns(); ++p) {
-        const RrhkPointer *g = &rrhk.gun[p];
+        const RrhkPointer reticle = rrhk_pointer_reticle(p), *g = &reticle;
         if (g->offscreen) continue;
         const int color = (rrhk.pointer_color + p) % 3;
         int x = dst->x + (int)((g->x + 0.5) * dst->w / m->display_width());
@@ -423,7 +442,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         case ROW_SHAPE: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Shape", "Forme"), ui->pointer_shape ? rrhk_tr("Dot", "Point") : rrhk_tr("Cross", "Croix")); break;
         case ROW_SIZE: snprintf(line, sizeof line, "%s: %d", rrhk_tr("Size", "Taille"), ui->pointer_size); break;
         case ROW_COLOR: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Color", "Couleur"), colors[ui->pointer_color]); break;
-        case ROW_TURBO: snprintf(line, sizeof line, "Scope turbo: %s", ui->pointer_turbo ? "On" : "Off"); break;
+        case ROW_TURBO: snprintf(line, sizeof line, rr_tr("Scope turbo: %s"), rr_tr(ui->pointer_turbo ? "On" : "Off")); break;
         case ROW_SPEED:
             if (ui->pointer_speed > 0) snprintf(value, sizeof value, "%d", ui->pointer_speed);
             else snprintf(value, sizeof value, "%s", rr_tr("Off"));

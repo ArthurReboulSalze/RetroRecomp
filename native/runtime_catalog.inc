@@ -387,6 +387,7 @@ static const char *const rr_translations[][5] = {
     {"Save updated","Sauvegarde mise a jour","Salvataggio aggiornato","Partida guardada actualizada","Spielstand aktualisiert"},
     {"Saving fallback hints...","Enregistrement des recours...","Salvataggio indizi fallback...","Guardando pistas de fallback...","Fallback-Hinweise speichern..."},
     {"Scanlines","Scanlines","Scanline","Lineas de barrido","Scanlines"},
+    {"Scope turbo: %s","Turbo du Scope : %s","Turbo dello Scope: %s","Turbo del Scope: %s","Scope-Turbo: %s"},
     {"Screen format: %s","Format d'ecran : %s","Formato schermo: %s","Formato de pantalla: %s","Bildformat: %s"},
     {"Select","Select","Select","Select","Select"},
     {"Set by the host in multiplayer","Regle par l'hote en multijoueur","Impostato dall'host in multigiocatore","Lo decide el anfitrion en multijugador","Vom Host im Mehrspieler festgelegt"},

@@ -193,9 +193,13 @@ bool rrhk_gun_pad(int p);
 bool rrhk_gun_button(int p, int button);
 /* Two mice (rrhk_mice.inc): one report of one mouse the platform tells apart (motion in window pixels, buttons pressed and
  * released: 1 left, 2 right, 4 middle), and a mouse unplugged. The platform layers call them, and so does the self-test. */
-void rrhk_mice_event(uintptr_t device, const char *name, int dx, int dy, unsigned down, unsigned up);
+void rrhk_mice_event(uintptr_t device, const char *name, double dx, double dy, unsigned down, unsigned up);
 void rrhk_mice_removed(uintptr_t device);
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst);
+/* A match's reticles (display only): gun `player` drawn at `pointer` (this seat's own aim) until the next call, NULL: at the
+ * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
+void rrhk_pointer_show(int player, const RrhkPointer *pointer);
+RrhkPointer rrhk_pointer_reticle(int player);
 
 /* menu.c */
 int rrhk_page_rows(void);

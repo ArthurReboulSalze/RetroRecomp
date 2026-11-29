@@ -87,6 +87,8 @@ static struct {
     bool pointers_on;               /* the RUN being run carries the ports' pointers (RRHK_RUN_POINTER) */
     unsigned pointer_count;         /* how many: one per port of that RUN */
     RrhkPointer pointers[RRHK_MAX_PLAYERS];
+    RrhkPointer aim_shown;          /* this PC's aim as last sent, for its own reticle (display only, G5) */
+    bool aim_local;                 /* it is: a gun's aim, not the neutral one of a menu or the chat */
     Uint64 ending_until;            /* the session ended: the message stays on screen until then, then the game closes */
     uint16_t exit_reason;           /* what EXIT says then (RRHK_EXIT_*): stopped by Retro-Recomp, lost, refused */
     int32_t ppm;                    /* time sync: added to the frame period */
@@ -415,6 +417,7 @@ bool rrhk_session_open(RrhkRun *run) {
     s.pointers_on = false; s.pointer_count = 0;
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) s.pointers[p] = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
     pointer_pack((RrhkPointer){.x = -1, .y = -1, .offscreen = true}, s.pointer_sent);
+    s.aim_local = false;
     memset(s.slot_used, 0, sizeof s.slot_used);
     s.live = s.last_run = 0; s.local_sent = false; s.paused = false; s.restart_pending = false; s.ppm = 0; s.ending_until = 0; s.system_sent = 0; s.exit_reason = 0;
     s.state_pending = 0; s.state_used = false; s.state_len = 0;
@@ -572,15 +575,27 @@ bool rrhk_session_pointer(int port, RrhkPointer *pointer) {
     return known;
 }
 
-/* The guns of the frame about to run (session ABI 10), given to the machine and its reticles before every frame, silent ones
- * included (rrhk_pointer_apply); never this PC's aim. Gun g is port g's pointer (Arthur, 28 Nov 2026): one gun turn by turn,
- * the holder's (the RUN's one port); one gun and a pad, seat 1's; two guns, seat 1's and seat 2's. */
+/* The gun this seat holds, -1: none or not known yet. As seat_map.pointers maps them: one controller per player, gun g is
+ * seat g's; in turns, the holder's; with everyone on the shared controls (or not said yet), nobody's alone. */
+static int own_gun(const RrhkMachine *m) {
+    const int guns = m->pointer_players >= 2 ? 2 : 1;
+    if (s.link || s.seat < 0) return -1;
+    if (s.sharing == RRHK_SHARING_TURNS) return s.holder >= 0 && s.holder == s.seat ? 0 : -1;
+    return s.sharing == RRHK_SHARING_PER_PLAYER && s.seat < guns ? s.seat : -1;
+}
+
+/* The guns of the frame about to run (session ABI 10), given to the machine before every frame, silent ones included
+ * (rrhk_pointer_apply); never this PC's aim. Gun g is port g's pointer (Arthur, 28 Nov 2026): one gun turn by turn, the
+ * holder's (the RUN's one port); one gun and a pad, seat 1's; two guns, seat 1's and seat 2's. The reticle of the gun this
+ * seat holds is drawn at this PC's aim as last sent (G5 of the 28 Nov review): display only, the others' at the RUN's. */
 static void aim(const RrhkMachine *m) {
     if (!m->pointer) return;
+    const int own = own_gun(m);
     for (int gun = 0; gun < (m->pointer_players >= 2 ? 2 : 1); ++gun) {
         RrhkPointer pointer;
         rrhk_session_pointer(gun, &pointer);
         rrhk_pointer_apply(gun, pointer);
+        rrhk_pointer_show(gun, gun == own && s.aim_local ? &s.aim_shown : NULL);
     }
 }
 
@@ -739,6 +754,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                 const RrhkPointer read = rrhk_pointer_local(0, s.word_sent, input_frame);
                 if (run->win) rrhk_pointer_cursor(run->win);
                 if (!neutral) mine = read;
+                s.aim_shown = mine; s.aim_local = !neutral;
             } else if (m->session_mouse) {
                 RrhkPointer moved = {0};
                 if (m->session_mouse(&moved) && !neutral) { mine = moved; mine.offscreen = false; }

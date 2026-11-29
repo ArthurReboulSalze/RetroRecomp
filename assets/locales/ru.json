@@ -1689,6 +1689,7 @@
     "M  Mute": "M  Без звука",
     "Your game differs from the host's": "Ваша игра отличается от игры хоста",
     "Pad aim speed: %s": "Скорость прицела геймпада: %s",
+    "Scope turbo: %s": "Турбо Scope: %s",
     "Pad fire: %s": "Выстрел геймпада: %s",
     "Pad off-screen shot: %s": "Выстрел за экран геймпада: %s",
     "Pad right button: %s": "Правая кнопка геймпада: %s",
