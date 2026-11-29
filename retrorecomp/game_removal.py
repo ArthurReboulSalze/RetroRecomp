@@ -1,8 +1,9 @@
 """Delete a converted game from the player's disk: Compiled Games' « Delete game… » (the owner's request of 27 November 2026;
 never in the front-end, the couch view).
 
-What goes: the game's executable and its conversion report folder (`datas/reports/<game>/`), and, only when the player ticks
-it, its saves and quick states (`datas/games/<…>-<ROM identity>`). What never goes: the source ROM, the library's
+What goes: the game's executable, its conversion report folder (`datas/reports/<game>/`) and its custom settings
+(`datas/profiles/<game>.ini`, game_profiles; the owner, 29 November 2026: « quand on supprime le jeu, on supprime aussi ses
+réglages »), and, only when the player ticks it, its saves and quick states (`datas/games/<…>-<ROM identity>`). What never goes: the source ROM, the library's
 observations and the shared paths (knowledge, not the game), another game's files.
 
 Only what the converter itself made: the executable must carry the game's ROM identity (the identity every export embeds),
@@ -28,7 +29,7 @@ class Refused(Exception):
 @dataclass
 class Plan:
     game: object
-    files: list = field(default_factory=list)      # the executable and the report folder
+    files: list = field(default_factory=list)      # the executable, the report folder and the custom settings
     saves: list = field(default_factory=list)      # saves and quick states, deleted only when asked
     trash: bool = True                             # False: no Recycle Bin or trash for these files, the deletion is final
 
@@ -91,6 +92,10 @@ def plan(game, roots) -> Plan:
             result.files.append(folder)
     if not result.files:
         raise Refused('nothing of this game is left')
+    from .game_profiles import profile_path
+    profile = profile_path(executable)             # its custom settings go with it (never alone: the game must be shown first)
+    if profile.is_file() and _inside(profile, roots):
+        result.files.append(profile)
     result.saves = [entry for entry in save_entries(game) if _inside(entry, roots)]
     result.trash = all(trash_available(path) for path in result.files + result.saves)
     return result

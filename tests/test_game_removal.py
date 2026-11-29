@@ -89,6 +89,31 @@ class Plans(Scratch):
         trash.assert_called_once_with([self.alpha_exe, self.alpha_report.parent])
         self.assertTrue(self.alpha_exe.exists())                                     # the bin was not really called
 
+    def test_its_custom_settings_go_with_it_and_another_game_s_stay(self):
+        from retrorecomp.game_profiles import profile_path
+        alpha, beta = profile_path(self.alpha_exe), profile_path(self.beta_exe)
+        alpha.parent.mkdir(parents=True, exist_ok=True)
+        alpha.write_text('[rr]', encoding='utf-8')
+        beta.write_text('[rr]', encoding='utf-8')
+        plan = game_removal.plan(self.alpha, [self.games])
+        self.assertEqual(plan.files, [self.alpha_exe, self.alpha_report.parent, alpha])
+        plan.trash = False
+        game_removal.delete(plan, with_saves=False)
+        self.assertFalse(alpha.exists())
+        self.assertTrue(beta.exists())
+
+    def test_settings_alone_are_not_a_game(self):
+        from retrorecomp.game_profiles import profile_path
+        profile = profile_path(self.alpha_exe)
+        profile.parent.mkdir(parents=True, exist_ok=True)
+        profile.write_text('[rr]', encoding='utf-8')
+        self.alpha_exe.unlink()
+        import shutil
+        shutil.rmtree(self.alpha_report.parent)
+        with self.assertRaises(game_removal.Refused):
+            game_removal.plan(self.alpha, [self.games])
+        self.assertTrue(profile.exists())
+
     def test_refused_when_the_exe_is_not_this_game(self):
         self.alpha_exe.write_bytes(b'MZ another program with the same name')
         with self.assertRaises(game_removal.Refused):
