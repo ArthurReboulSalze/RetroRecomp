@@ -108,6 +108,14 @@ def mono_font(source):
     font['name'].names = [n for n in font['name'].names if n.nameID not in names]
     for nameid,name in names.items():
         font['name'].setName(name,nameid,3,1,0x409)
+    # Tk 8.6 (Xft) sizes a fixed-pitch face's cells by hhea.advanceWidthMax, and the subset kept two unmapped composite glyphs at twice
+    # the advance: every letter spread out on Debian. One advance everywhere, as the test of the font checks (tests/test_gui_pulse_logo.py).
+    advances = [advance for advance, _ in font['hmtx'].metrics.values()]
+    width = max(set(advances), key=advances.count)
+    for name, (advance, bearing) in list(font['hmtx'].metrics.items()):
+        if advance != width:
+            font['hmtx'].metrics[name] = (width, bearing)
+    font['hhea'].advanceWidthMax = width
     path = ROOT/'assets/RetroRecomp-Mono.ttf'
     font.save(path)
     coverage['font_sha256']['MONO'] = hashlib.sha256(path.read_bytes()).hexdigest()
