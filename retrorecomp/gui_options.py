@@ -80,6 +80,7 @@ class OptionsMixin:
         shown = tk.StringVar(value=names.get(self.theme.get(), names[themes.DEFAULT]))
         box = ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=24, state='readonly')
         box.pack(side='left')
+        self.wheel_guard(box)
         box.bind('<<ComboboxSelected>>', lambda _event: self.theme.set(
             next(name for name, text in names.items() if text == shown.get())))
         self.option_controls.append((box, 'readonly'))
@@ -93,6 +94,12 @@ class OptionsMixin:
         from .rounded_skin import set_rounded
         if set_rounded(self.app, bool(self.rounded_corners.get())):
             self.render_player()
+
+    def wheel_guard(self, control):
+        """Over a list or a number field, the wheel scrolls the page rather than changing the value under the pointer by accident.
+        Bound where the control is made (it was a walk of the whole notebook after the build)."""
+        for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+            control.bind(sequence, lambda event: (self.options_wheel(event), 'break')[1])
 
     def build_scan_options(self, page, console):
         """Scan level, pass limit and frame budget for one console, with a short
@@ -109,6 +116,7 @@ class OptionsMixin:
         ttk.Label(row, text=self.tr('scan_level')).grid(row=0, column=0, sticky='w', padx=(0, 22))
         level_box = ttk.Combobox(row, textvariable=shown, values=list(labels.values()), width=16, state='readonly')
         level_box.grid(row=1, column=0, sticky='w', padx=(0, 22), pady=(5, 0))
+        self.wheel_guard(level_box)
 
         # The time one game usually takes at the chosen level on the reference PC (gui_estimates.py).
         timing = tk.StringVar(value=self.level_estimate_text(console))
@@ -130,6 +138,7 @@ class OptionsMixin:
             ttk.Label(row, text=self.tr(key, default=shared)).grid(row=0, column=column, sticky='w', padx=(0, 22))
             control = ttk.Spinbox(row, textvariable=variables[console], from_=1, to=limit, width=8)
             control.grid(row=1, column=column, sticky='w', padx=(0, 22), pady=(5, 0))
+            self.wheel_guard(control)
             self.option_controls.append((control, 'normal'))
             self.hint(control, 'tip_' + key)
         ttk.Label(section, textvariable=timing, style='Muted.TLabel', wraplength=840,
@@ -257,6 +266,7 @@ class OptionsMixin:
             else:
                 control = ttk.Spinbox(limits, textvariable=variable, from_=1, to=limit, width=8)
             control.grid(row=1, column=column, sticky='w', padx=(0, 22), pady=(5, 0))
+            self.wheel_guard(control)
             self.option_controls.append((control, 'readonly' if kind in ('combo', 'jobs') else 'normal'))
             self.hint(control, hint)
 
@@ -280,20 +290,9 @@ class OptionsMixin:
         disk.grid(row=8, column=0, sticky='ew', pady=(14, 0))
         self.build_disk_options(disk)
 
-        # Over a list or a number field, the wheel scrolls the page rather
-        # than changing the value under the pointer by accident.
-        def guard(widget):
-            for child in widget.winfo_children():
-                if child.winfo_class() in ('TCombobox', 'TSpinbox'):
-                    for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
-                        child.bind(sequence, lambda event: (self.options_wheel(event), 'break')[1])
-                guard(child)
-        self.options_wheel_guard = guard          # also for the machine pages built later (build_console_page)
-
         # One page per machine, built from its profile (build_console_tab), all in a second tab: a list at the top picks
         # the machine whose page shows below (one tab per machine no longer fitted the window).
         self.build_console_pages(notebook, checkbox)
-        guard(notebook)
 
         buttons = ttk.Frame(panel)
         # Reserve the footer first: Tk otherwise gives a tall notebook all
@@ -327,9 +326,6 @@ class OptionsMixin:
             frame = pages[index][2]
             first = len(self.option_controls)
             self.build_console_tab(PROFILES[index], lambda key, frame=frame: self.scrolled_page(frame), checkbox)
-            guard = getattr(self, 'options_wheel_guard', None)
-            if guard is not None:
-                guard(frame)
             if self.busy or getattr(self, 'updating', False):      # what set_controls(False) did to the pages already built
                 for control, _ in self.option_controls[first:]:
                     control.configure(state='disabled')
@@ -337,11 +333,13 @@ class OptionsMixin:
         picker = ttk.Combobox(top, state='readonly', width=36, values=[self.tr(key) for _, key, _ in pages])
         picker._retro_value_keys = [key for _, key, _ in pages]   # retranslated by refresh_language
         picker.pack(side='left')
+        self.wheel_guard(picker)
         self.options_console_picker = picker
         self.options_console_pages = pages
 
-        def show(index):
-            build(index)
+        def show(index, build_page=True):
+            if build_page:
+                build(index)
             for position, (_, _, frame) in enumerate(pages):
                 if position == index:
                     frame.pack(fill='both', expand=True)
@@ -355,7 +353,16 @@ class OptionsMixin:
         ids = [system for system, _, _ in pages]
         chosen = getattr(self, 'system_mode', 'auto')
         index = ids.index(chosen) if chosen in ids else getattr(self, 'options_console_index', 0)
-        show(index if 0 <= index < len(pages) else 0)
+        # The Common tab is the one shown at opening: the chosen machine's page is built when the Consoles tab is first shown.
+        show(index if 0 <= index < len(pages) else 0, build_page=False)
+
+        def consoles_shown(_event=None):
+            try:
+                if notebook.select() == str(holder):
+                    build(self.options_console_index)
+            except tk.TclError:
+                pass
+        notebook.bind('<<NotebookTabChanged>>', consoles_shown, add='+')
 
     def build_console_tab(self, profile, tab, checkbox):
         """The options page of one machine, read from its profile: the scan level, the on/off options it declares
@@ -438,6 +445,7 @@ class OptionsMixin:
             tk_later.follow(control, variable, lambda *_: shown.set(names.get(variable.get(), str(variable.get()))))
             self.option_choice_views = getattr(self, 'option_choice_views', []) + [shown]
         control.pack(anchor='w')
+        self.wheel_guard(control)
         self.option_controls.append((control, 'readonly'))
 
     def build_action_row(self, page, profile, key):
@@ -699,7 +707,7 @@ class OptionsMixin:
         if getattr(self, 'disk_state', {}).get('phase') == 'working':
             self.render_disk_space()      # a removal started earlier is still running
         else:
-            self.measure_disk_space()
+            self.measure_disk_space(page)
         # The build tools and compiler caches of a packaged installation: the
         # documented way to leave nothing behind before removing Retro-Recomp
         # (or its Debian package, which cannot ask).
@@ -718,7 +726,7 @@ class OptionsMixin:
         if getattr(self, 'tools_state', {}).get('phase') == 'working':
             self.render_disk_space()
         else:
-            self.measure_tool_space()
+            self.measure_tool_space(page)
         # The count of each game's discoveries is cached; emptying it loses
         # nothing (the next count reads every game again).
         cache = ttk.Frame(page)
@@ -751,14 +759,24 @@ class OptionsMixin:
             return
         self.cache_status.set(self.tr('discoveries_cache_done' if removed else 'discoveries_cache_empty'))
 
-    def measure_tool_space(self):
+    MEASURE_DELAY = 300      # ms after the panel is drawn: the walk of the disk must not compete with Tk's thread for the interpreter
+
+    def measure_later(self, page, start):
+        """Start a measuring worker once `page` is drawn (idle, then MEASURE_DELAY ms), not while Options is being built."""
+        tk_later.later(page, 'idle', tk_later.later, page, self.MEASURE_DELAY, start)
+
+    def measure_tool_space(self, page=None):
         """Measure datas/tools, .deps and .build off Tk; the section only
-        exists for a packaged installation."""
+        exists for a packaged installation. With `page` (Options opening) the worker starts once the panel is drawn, and the
+        last result of this session stays shown meanwhile."""
         from . import build_cleanup
         root = build_cleanup.managed_root()
         self.tools_root = root
         cancel = self.tools_cancel = threading.Event()
-        self.tools_state = {'phase': 'measuring'} if root is not None else {'phase': 'unavailable'}
+        if root is None:
+            self.tools_state = {'phase': 'unavailable'}
+        elif page is None or getattr(self, 'tools_state', {}).get('phase') != 'measured':
+            self.tools_state = {'phase': 'measuring'}
         self.render_disk_space()
         if root is None:
             return
@@ -769,7 +787,10 @@ class OptionsMixin:
                 pass
             except Exception as exc:
                 self.messages.put(('tools_space_measured', cancel, None, str(exc)))
-        threading.Thread(target=worker, daemon=True).start()
+        if page is None:
+            threading.Thread(target=worker, daemon=True).start()
+        else:
+            self.measure_later(page, lambda: None if cancel.is_set() else threading.Thread(target=worker, daemon=True).start())
 
     def remove_tool_space(self):
         state = getattr(self, 'tools_state', {})
@@ -796,10 +817,12 @@ class OptionsMixin:
                 self.messages.put(('tools_space_removed', None, str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
-    def measure_disk_space(self):
-        """Measure off Tk: a long-used workspace holds thousands of folders."""
+    def measure_disk_space(self, page=None):
+        """Measure off Tk: a long-used workspace holds thousands of folders. With `page` (Options opening) the worker starts once
+        the panel is drawn, and the last result of this session is shown at once and replaced when the new one arrives."""
         cancel = self.disk_cancel = threading.Event()
-        self.disk_state = {'phase': 'measuring'}
+        if page is None or getattr(self, 'disk_state', {}).get('phase') != 'measured':
+            self.disk_state = {'phase': 'measuring'}
         self.render_disk_space()
         def worker():
             from .build_cleanup import leftover_projects
@@ -809,7 +832,10 @@ class OptionsMixin:
                 pass
             except Exception as exc:
                 self.messages.put(('disk_space_measured', cancel, None, str(exc)))
-        threading.Thread(target=worker, daemon=True).start()
+        if page is None:
+            threading.Thread(target=worker, daemon=True).start()
+        else:
+            self.measure_later(page, lambda: None if cancel.is_set() else threading.Thread(target=worker, daemon=True).start())
 
     def size_text(self, count):
         """Megabytes under a gigabyte, else gigabytes, as the language writes them."""
@@ -940,6 +966,7 @@ class OptionsMixin:
         selector = ttk.Combobox(page, textvariable=self.cover_source,
             values=[COVER_PROVIDERS[p][0] for p in providers], state='readonly', width=24)
         selector.pack(anchor='w', pady=(0, 8))
+        self.wheel_guard(selector)
         self.option_controls.append((selector, 'readonly'))
         host = ttk.Frame(page)
         host.pack(fill='both', expand=True)

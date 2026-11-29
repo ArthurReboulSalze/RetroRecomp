@@ -412,9 +412,9 @@ def smoke(window):
     assert [frame.winfo_manager() for _, _, frame in application.options_console_pages].count('pack') == 1
     assert application.options_console_pages[neo_geo][2].winfo_manager() == 'pack'
     # A machine's page is built when it is first shown (27 November 2026: building all of them made Options slow to open):
-    # the first page shown and the Neo Geo's are, the others are empty frames until then.
+    # the Neo Geo's (shown here) is, the others are empty frames until then, the first one too until the Consoles tab is shown.
     built = [index for index, (_, _, frame) in enumerate(application.options_console_pages) if frame.winfo_children()]
-    assert neo_geo in built and len(built) <= 2, built
+    assert neo_geo in built and len(built) <= 1, built       # the Common tab is shown at opening: no page until a machine is shown
     for index in range(len(application.options_console_pages)):
         application.build_console_page(index)      # the checks below reach every machine's page
     assert all(frame.winfo_children() for _, _, frame in application.options_console_pages)

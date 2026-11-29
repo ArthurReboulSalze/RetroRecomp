@@ -136,30 +136,17 @@ class WindowMixin:
         canvas._background_pending = tk_later.later(canvas, 20, lambda: self.paint_background(canvas))
 
     def protected_square_areas(self, canvas):
+        """The header's text boxes, where a shop theme leaves no motif. Other canvases (the body) have none: their hatch is the same
+        under every widget, so the old walk of every widget (its positions were only part of the cache key) is gone."""
+        if canvas is not self.header:
+            return ()
         padding = 10
         areas = []
-        if canvas is self.header:
-            for label in (self.player_name, self.player_title, self.player_score, 'player_extra'):
-                box = canvas.bbox(label)
-                if box:
-                    areas.append((box[0]-padding, box[1]-padding,
-                                  box[2]+padding, box[3]+padding))
-        else:
-            stack = list(canvas.winfo_children())
-            origin_x, origin_y = canvas.winfo_rootx(), canvas.winfo_rooty()
-            while stack:
-                widget = stack.pop()
-                stack.extend(widget.winfo_children())
-                if widget.winfo_class() not in ('TLabel', 'TCheckbutton', 'TButton',
-                                               'TCombobox', 'TSpinbox', 'TEntry'):
-                    continue
-                if widget.winfo_width() < 2 or widget.winfo_height() < 2:
-                    continue
-                left = widget.winfo_rootx() - origin_x
-                top = widget.winfo_rooty() - origin_y
-                areas.append((left-padding, top-padding,
-                              left+widget.winfo_width()+padding,
-                              top+widget.winfo_height()+padding))
+        for label in (self.player_name, self.player_title, self.player_score, 'player_extra'):
+            box = canvas.bbox(label)
+            if box:
+                areas.append((box[0]-padding, box[1]-padding,
+                              box[2]+padding, box[3]+padding))
         return tuple(areas)
 
     def paint_background(self, canvas):

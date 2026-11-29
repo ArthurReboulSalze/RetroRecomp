@@ -43,7 +43,8 @@ from .ui_fonts import ui_scale
 
 RADIUS = 8                   # Arthur's pick, in pixels at 96 dpi
 SS = 4                       # supersampling
-CENTER = 24                  # width of the stretched middle of a 9-slice picture (Tk tiles it: a narrow one means many draws)
+CENTER = 240                 # width of the stretched middle of a 9-slice picture (Tk TILES it: at 24 a 1044 px frame or field was hundreds of
+                             # draws per repaint; the middle is one flat colour, so the look is the same. 8 divides it: the dashed border's period)
 STATE_BITS = ('selected', 'pressed', 'active', 'focus')
 DEFAULT_SURFACE = '#232323'
 
