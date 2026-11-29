@@ -288,9 +288,10 @@ class RowsWithoutPortraits(OnACanvas):
     def test_the_name_starts_under_the_column_caption(self):
         self.app.draw_board_rows(self.canvas, rows(900), 760, None, {})
         name = self.canvas.find_withtag('board_name')[0]
-        player_left = self.app.board_columns(760)['player'][0]
-        self.assertEqual(self.canvas.coords(name)[0], player_left + 10)
-        chip_right = self.app.board_columns(760)['rank'][0] + 8 + 34
+        k = self.app.board_scale(self.canvas)                  # the board's own scaling (1.0 on Windows; Tk 9 on Linux may differ)
+        columns = self.app.board_columns(760, k)
+        self.assertEqual(self.canvas.coords(name)[0], columns['player'][0] + round(10 * k))
+        chip_right = columns['rank'][0] + round(8 * k) + round(34 * k)
         self.assertGreaterEqual(self.canvas.coords(name)[0] - chip_right, 12)       # a clear step after the chip
 
     def test_the_pinned_row_has_no_avatar_either_and_its_bar_lines_up_with_the_names(self):

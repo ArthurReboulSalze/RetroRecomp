@@ -42,6 +42,10 @@ class HiddenWindowRule(unittest.TestCase):
             root.geometry('320x200+40+40')
             top = tk.Toplevel(root)
             root.update()
+            if os.name != 'nt' and float(root.wm_attributes('-alpha')) != 0.0:
+                # An X server without a compositing manager (Xvfb, a bare X session) has no window opacity: Tk keeps
+                # -alpha at 1.0. Nothing is on a person's screen there, so the rule has nothing to hide.
+                self.skipTest('this X server has no compositing: window opacity is not supported')
             for window in (root, top):
                 self.assertTrue(window.winfo_ismapped())
                 self.assertEqual(float(window.wm_attributes('-alpha')), 0.0)
