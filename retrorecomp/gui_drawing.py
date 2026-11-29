@@ -580,7 +580,7 @@ def _toolbar_styles(style):
     # eleven-character minimum, so the bar fits every language.
     for name in ('Toolbar.TButton', 'Toolbar.Primary.TButton'):
         style.configure(name, width=-1)
-    # The toolbar's pictograms are 24 px pixel art (Arthur, 29 Nov 2026, as Add ROMs): the padding of the 18 px ones (6 5) cut by
+    # The toolbar's pictograms are 24 px (Arthur, 29 Nov 2026, as Add ROMs): the padding of the 18 px ones (6 5) cut by
     # 3 px a side, so the button stays 36 x 34.
     style.configure('Toolbar.TButton', padding=(3, 2))
     # The header's small controls: selectors and the account's two buttons.

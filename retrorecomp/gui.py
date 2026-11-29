@@ -430,7 +430,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.credits_button.configure(compound='image')
         self.credits_button.pack(side='right', padx=(0, 12))
         # Help: how Retro-Recomp works, left of the credits and information.
-        # A picture like the others of the row (pixel art, gui_icons); its text stays « ? » for the screen reader.
+        # A picture like the others of the row (smooth, gui_icons); its text stays « ? » for the screen reader.
         self.help_button = ttk.Button(toolbar, text='?', style='Toolbar.TButton', command=self.show_help)
         self.decorate_button(self.help_button, 'help')
         self.help_button.configure(compound='image')
@@ -487,7 +487,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.empty_art = tk.Canvas(self.empty_state, width=72, height=48,
                                    bg=COLORS['field'], highlightthickness=0)
         self.empty_art.pack()
-        # The outline of a gamepad, pixel art at its size (gui_icons.PICTURES), centred; kept: Tk drops an unheld picture.
+        # The outline of a gamepad, drawn at its size (gui_icons.PICTURES), centred; kept: Tk drops an unheld picture.
         self.empty_picture = gui_icons.pixel_picture(app, 'gamepad', COLORS['disabled'])
         self.empty_art.create_image(36, 24, image=self.empty_picture)
         ttk.Label(self.empty_state, text=self.tr('empty_title'), style='EmptyTitle.TLabel').pack(pady=(8, 2))

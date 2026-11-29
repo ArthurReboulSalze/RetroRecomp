@@ -111,7 +111,7 @@ class PicturesOnly(ToolbarWindow):
         self.assertGreater(app.front_end_button.winfo_rootx(), left + 20)
         self.assertLess(app.multiplayer_button.winfo_rootx() + app.multiplayer_button.winfo_width(), right - 20)
         self.assertLess(app.front_end_button.winfo_rootx(), app.multiplayer_button.winfo_rootx())   # Front-end first
-        # Front-end's picture is Arthur's « F3 » (four covers, one lit, a small pad), drawn at FEATURE_SIZE in pixel art
+        # Front-end's picture is Arthur's « F3 » (four covers, one lit, a small pad), drawn at FEATURE_SIZE by the smooth helper
         from retrorecomp.gui_drawing import FEATURE_SIZE
         from retrorecomp.gui_icons import GLYPHS
         self.assertIn('front_end', GLYPHS)
@@ -248,7 +248,7 @@ class PicturesOnly(ToolbarWindow):
             self.assertEqual(play.winfo_reqheight(), neighbour.winfo_reqheight())
         from retrorecomp.gui_icons import HERO_PLAY
         picture = app.button_images[(HERO_PLAY, 'hero')][0]
-        self.assertEqual(picture.width(), app.button_images[('refresh', False)][0].width())    # the same 24 px pixel art
+        self.assertEqual(picture.width(), app.button_images[('refresh', False)][0].width())    # the same 24 px picture
         # Convert (Arthur's pick of 29 Nov 2026): the face of its neighbours, about 25 % larger, set apart by its solid accent outline,
         # with a larger picture than theirs (a cartridge and a gear)
         start = app.start_button
@@ -269,7 +269,7 @@ class PicturesOnly(ToolbarWindow):
         self.assertGreater(normal.width(), small.width())                                      # a bigger picture
         self.assertEqual((normal.width(), normal.height()), (disabled.width(), disabled.height()))
 
-    def test_every_pictogram_of_the_window_is_the_same_24_px_pixel_art_and_the_buttons_keep_their_size(self):
+    def test_every_pictogram_of_the_window_is_one_24_px_set_and_the_buttons_keep_their_size(self):
         """Arthur, 29 Nov 2026: every pictogram drawn as Convert and Add ROMs are, 24 px in a 36 x 34 button."""
         from retrorecomp import gui_icons
         app = self.app
@@ -286,7 +286,7 @@ class PicturesOnly(ToolbarWindow):
             if symbol == 'discord':                 # Discord's own brand picture, never redrawn: the box of the set only
                 self.assertEqual((normal.width(), normal.height()), (24, 24))
                 continue
-            self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.PIXEL_DRAWERS, (symbol, 'is not pixel art'))
+            self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.HERO_DRAWERS, (symbol, 'is not of the set'))
             for picture in (normal, disabled):
                 self.assertEqual((picture.width(), picture.height()),
                                  (32, 32) if symbol == gui_icons.HERO_CONVERT else (24, 24), symbol)
@@ -501,7 +501,7 @@ class HeroPictures(unittest.TestCase):
     def test_every_drawing_fills_its_size_keeps_a_transparent_background_and_differs_from_the_others(self):
         from retrorecomp import gui_icons
         seen = []
-        for name in (*gui_icons.PIXEL_DRAWERS, *gui_icons.GLYPHS):
+        for name in (*gui_icons.HERO_DRAWERS, *gui_icons.GLYPHS):
             for size in (26, 39):                                       # 96 dpi and a 150 % screen
                 picture = gui_icons.draw_picture(name, '#191919', size)
                 self.assertEqual((picture.mode, picture.size), ('RGBA', (size, size)), name)
@@ -515,10 +515,11 @@ class HeroPictures(unittest.TestCase):
         for name in ('play_hollow_double',):
             dark = gui_icons.draw_picture(name, '#191919', 24)
             grey = gui_icons.draw_picture(name, '#777777', 24)
-            self.assertEqual(dark.getpixel((11, 12))[3], 0, name)           # the middle of the triangle is empty
+            for point in ((10, 11), (10, 12), (5, 12)):
+                self.assertEqual(dark.getpixel(point)[3], 0, (name, point))   # inside both outlines: empty
             self.assertEqual(dark.getchannel('A').tobytes(), grey.getchannel('A').tobytes(), name)
-            solid = {grey.getpixel((x, y))[:3] for x in range(24) for y in range(24) if grey.getpixel((x, y))[3] > 250}
-            self.assertEqual(solid, {(0x77, 0x77, 0x77)}, name)            # a readable grey, drawn solid
+            colours = {grey.getpixel((x, y))[:3] for x in range(24) for y in range(24) if grey.getpixel((x, y))[3]}
+            self.assertEqual(colours, {(0x77, 0x77, 0x77)}, name)          # one readable grey, its edges smoothed by alpha
 
     def test_convert_is_a_cartridge_and_a_gear_in_the_theme_accent(self):
         from retrorecomp import gui_icons, themes
@@ -527,8 +528,8 @@ class HeroPictures(unittest.TestCase):
             picture = gui_icons.draw_picture(gui_icons.HERO_CONVERT, colour, 32)
             left, top, right, bottom = picture.getchannel('A').point(lambda value: 255 if value >= 128 else 0).getbbox()
             self.assertGreaterEqual(min(right - left, bottom - top), 27, preset)                  # it fills the button
-            solid = {picture.getpixel((x, y))[:3] for x in range(32) for y in range(32) if picture.getpixel((x, y))[3] == 255}
-            self.assertEqual(solid, {tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))}, preset)
+            colours = {picture.getpixel((x, y))[:3] for x in range(32) for y in range(32) if picture.getpixel((x, y))[3]}
+            self.assertEqual(colours, {tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))}, preset)
             self.assertLess(picture.getpixel((11, 9))[3], 16, preset)          # the label window is hollow: the face shows
         self.assertFalse(hasattr(gui_icons, 'draw_convert'))                  # the wide picture is gone
 
@@ -544,9 +545,9 @@ class HeroPictures(unittest.TestCase):
                 left, top, right, bottom = alpha.getbbox()
                 boxes[variant] = (top, bottom)
                 self.assertGreaterEqual(bottom - top, 0.85 * picture.height, (preset, variant))     # it fills the button
-                solid = {picture.getpixel((x, y))[:3] for x in range(picture.width) for y in range(picture.height)
-                         if picture.getpixel((x, y))[3] == 255}
-                self.assertEqual(solid, {rgb}, (preset, variant))                                   # the accent, nothing baked
+                colours = {picture.getpixel((x, y))[:3] for x in range(picture.width) for y in range(picture.height)
+                           if picture.getpixel((x, y))[3]}
+                self.assertEqual(colours, {rgb}, (preset, variant))                                 # the accent, nothing baked
                 self.assertLess(picture.getpixel((picture.width // 2, picture.height // 2))[3], 255)  # a hole: the button shows
             self.assertEqual(boxes['games'], boxes['queue'], preset)                                # the same height
         self.assertNotIn('_switch_gear', vars(gui_icons))
@@ -558,24 +559,53 @@ class HeroPictures(unittest.TestCase):
         self.assertEqual(to_queue.getpixel((14, 10))[3], 0)
         self.assertEqual(to_queue.getpixel((14, 19))[3], 255)
 
-    def test_the_pixel_pictures_are_crisp_at_every_scale_and_drawn_at_their_own_size(self):
-        """Pixel art (Arthur, 29 Nov 2026): the pictures are never half-tones, and each scale is its own drawing."""
+    def assertSharpColumn(self, picture, x, y, width, label):
+        """A straight upright stroke `width` pixels wide from column `x`, at row `y`: whole pixels, clear on both sides."""
+        self.assertEqual([picture.getpixel((column, y))[3] for column in range(x - 1, x + width + 1)],
+                         [0] + [255] * width + [0], label)
+
+    def assertSharpRow(self, picture, x, y, height, label):
+        """The same for a straight level stroke `height` pixels tall from row `y`, at column `x`."""
+        self.assertEqual([picture.getpixel((x, row))[3] for row in range(y - 1, y + height + 1)],
+                         [0] + [255] * height + [0], label)
+
+    @staticmethod
+    def half_tones(picture):
+        return sum(1 for alpha in picture.getchannel('A').tobytes() if 0 < alpha < 255)
+
+    def test_the_pictures_are_smooth_with_knife_sharp_straight_edges_at_every_scale(self):
+        """Smooth (Arthur, 29 Nov 2026): curves and diagonals antialiased, straight strokes on whole pixels at every scale,
+        each scale drawn at its own size (never a resampled copy)."""
+        from PIL import Image
         from retrorecomp import gui_icons
-        pictures = [(name, size, gui_icons.draw_picture(name, '#d4a737', size))
-                    for name in (gui_icons.HERO_CONVERT, 'add_roms') for size in (24, 32, 40)]
-        pictures += [(variant, scale, gui_icons.draw_switch(variant, '#d4a737', scale))
-                     for variant in ('games', 'queue') for scale in (1.0, 1.25, 1.5)]
-        for name, size, picture in pictures:
-            self.assertEqual(set(picture.getchannel('A').tobytes()), {0, 255}, (name, size))      # no half-tone, ever
-            self.assertGreater(sum(picture.getchannel('A').tobytes()), 255 * 40, (name, size))
+        for size in (24, 32, 40):
+            convert = gui_icons.draw_picture(gui_icons.HERO_CONVERT, '#d4a737', size)
+            scale = size / gui_icons.CONVERT_BASE
+            left, stroke = int(3 * scale + 0.5), max(1, int(2 * scale + 0.5))
+            self.assertSharpColumn(convert, left, int(16 * scale), stroke, ('convert', size))     # the cartridge's left side
+            self.assertGreater(self.half_tones(convert), 20, size)                                 # the gear is antialiased
+            self.assertGreater(sum(convert.getchannel('A').tobytes()), 255 * 40, size)
+            add = gui_icons.draw_picture('add_roms', '#d4a737', size)
+            self.assertGreater(self.half_tones(add), 4, size)
+        for scale in (1.0, 1.25, 1.5):
+            for variant in ('games', 'queue'):
+                switch = gui_icons.draw_switch(variant, '#d4a737', scale)
+                side = switch.width
+                edge = int((2 if variant == 'games' else 4) * side / gui_icons.SWITCH_PIXELS + 0.5)
+                row = side * 2 // 3
+                self.assertEqual(switch.getpixel((edge - 1, row))[3], 0, (variant, scale))       # its left side: clear...
+                self.assertEqual(switch.getpixel((edge, row))[3], 255, (variant, scale))         # ...then whole
+                self.assertGreater(self.half_tones(switch), 4, (variant, scale))
         for name in (gui_icons.HERO_CONVERT, 'add_roms'):
             small, large = (gui_icons.draw_picture(name, '#d4a737', size) for size in (24, 32))
-            self.assertNotEqual(small.resize((32, 32), 0).tobytes(), large.tobytes(), name)         # not a resampled copy
+            for resample in (Image.Resampling.NEAREST, Image.Resampling.LANCZOS, Image.Resampling.BOX):
+                self.assertNotEqual(small.resize((32, 32), resample).tobytes(), large.tobytes(), name)   # not resampled
         self.assertEqual(gui_icons.draw_switch('games', '#d4a737', 1.0).size, (30, 30))
         self.assertEqual(gui_icons.draw_switch('games', '#d4a737', 1.25).size, (38, 38))
 
-    def test_the_pictograms_are_crisp_in_every_theme_and_state_and_differ_from_each_other(self):
-        """One set of pixel art: never a half-tone, the theme's colour only (and the red dot where it belongs), 24 px."""
+    def test_the_pictograms_are_smooth_in_every_theme_and_state_and_differ_from_each_other(self):
+        """One set, 24 px, the theme's colour only (its edges smoothed by alpha, never by a darker colour), the red dot where
+        it belongs, no dark fringe around it."""
         from retrorecomp import gui_icons, themes
         from retrorecomp.gui_drawing import BADGE_COLOR
         rgb = lambda colour: tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
@@ -585,71 +615,103 @@ class HeroPictures(unittest.TestCase):
                 for name in gui_icons.GLYPHS:
                     picture = gui_icons.draw_glyph(name, colour)
                     self.assertEqual(picture.size, (24, 24), name)
-                    self.assertEqual(set(picture.getchannel('A').tobytes()), {0, 255}, (preset, name))
-                    solid = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3]}
-                    self.assertEqual(solid, {rgb(colour)}, (preset, name))
+                    colours = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3]}
+                    self.assertEqual(colours, {rgb(colour)}, (preset, name))
+                    self.assertIn(255, picture.getchannel('A').tobytes(), name)
                     left, top, right, bottom = picture.getchannel('A').getbbox()
                     self.assertGreaterEqual(min(right - left, bottom - top), 14, name)      # it fills the 24 px box
         pictures = [gui_icons.draw_glyph(name, '#ffffff').tobytes() for name in gui_icons.GLYPHS]
         self.assertEqual(len(set(pictures)), len(pictures))
         for name in ('new_paths', 'download'):
             dotted = gui_icons.draw_glyph(name, '#e8e8e8', badge=BADGE_COLOR)
-            colours = {dotted.getpixel((x, y))[:3] for x in range(24) for y in range(24) if dotted.getpixel((x, y))[3]}
-            self.assertEqual(colours, {rgb('#e8e8e8'), rgb(BADGE_COLOR)}, name)
-            self.assertEqual(set(dotted.getchannel('A').tobytes()), {0, 255}, name)
+            solid = {dotted.getpixel((x, y))[:3] for x in range(24) for y in range(24) if dotted.getpixel((x, y))[3] == 255}
+            self.assertEqual(solid, {rgb('#e8e8e8'), rgb(BADGE_COLOR)}, name)
+            for x, y in ((x, y) for x in range(14, 24) for y in range(10)):            # around the dot: no dark fringe
+                red, green, blue, alpha = dotted.getpixel((x, y))
+                if alpha >= 64:
+                    for channel, value in enumerate((red, green, blue)):
+                        low, high = sorted((rgb('#e8e8e8')[channel], rgb(BADGE_COLOR)[channel]))
+                        self.assertTrue(low - 3 <= value <= high + 3, (name, x, y, dotted.getpixel((x, y))))
 
-    def test_the_toolbar_pictograms_stay_at_24_px_and_are_not_a_resampled_copy(self):
-        """The set is placed by hand for 24 px: a larger box shows the same pixels centred, never a resampled copy."""
+    def test_straight_strokes_are_whole_pixels_and_curves_are_antialiased(self):
+        """The recipe (29 Nov 2026): a straight horizontal or vertical stroke covers whole pixels exactly (sharp after the
+        reduction), a ring's flat sides too; curves and diagonals have half-tones; a picture of straight lines only (the
+        full-screen brackets) has none at all."""
+        from retrorecomp import gui_icons
+        draw = lambda name, size=24: gui_icons.draw_glyph(name, '#ffffff', size)
+        info = draw('info')
+        self.assertEqual([info.getpixel((x, 12))[3] for x in range(24)][:5], [0, 0, 255, 255, 0])   # the ring's flat side
+        self.assertSharpColumn(info, 11, 14, 2, 'info stem')
+        folder = draw('folder')
+        self.assertSharpRow(folder, 12, 20, 2, 'folder bottom')
+        self.assertSharpColumn(folder, 2, 14, 2, 'folder side')
+        self.assertSharpColumn(draw('memory_chip'), 6, 9, 2, 'chip side')
+        self.assertSharpRow(draw('clear'), 6, 3, 2, 'clear bar')
+        self.assertSharpColumn(draw('download'), 11, 6, 2, 'download shaft')
+        self.assertSharpColumn(draw('play_game'), 4, 12, 2, 'play game side')
+        for name in ('fullscreen_enter', 'fullscreen_exit'):
+            self.assertEqual(set(draw(name).getchannel('A').tobytes()), {0, 255}, name)
+        for name in ('info', 'help', 'options', 'refresh', 'network', 'players', 'play_hollow_double', 'clear', 'cover_auto'):
+            self.assertGreaterEqual(self.half_tones(draw(name)), 8, name)
+        big = draw('info', 36)                                    # 150 %: its own drawing, the stem still on whole pixels
+        self.assertSharpColumn(big, 17, 21, 3, 'info stem at 36 px')
+
+    def test_the_pictograms_are_drawn_at_each_size_of_their_own(self):
+        """A larger box draws the 24 px design at its own size, never a resampled copy of the 24 px picture."""
+        from PIL import Image
         from retrorecomp import gui_icons
         for name in ('refresh', 'info', 'options', 'network'):
             small = gui_icons.draw_glyph(name, '#ffffff')
             big = gui_icons.draw_glyph(name, '#ffffff', 36)
-            self.assertEqual(set(big.getchannel('A').tobytes()), {0, 255}, name)
-            self.assertNotEqual(small.resize((36, 36), 0).tobytes(), big.tobytes(), name)
-            self.assertEqual(big.crop((6, 6, 30, 30)).tobytes(), small.tobytes(), name)
+            self.assertEqual(big.size, (36, 36), name)
+            for resample in (Image.Resampling.NEAREST, Image.Resampling.LANCZOS, Image.Resampling.BOX):
+                self.assertNotEqual(small.resize((36, 36), resample).tobytes(), big.tobytes(), name)
+            left, top, right, bottom = big.getchannel('A').getbbox()
+            self.assertGreaterEqual(right - left, 27, name)                       # the design grown, not centred at 24
 
-    def test_the_hand_placed_set_keeps_its_symmetry_and_its_two_pixel_strokes(self):
-        """Pixel art by hand (29 Nov 2026): symmetric pictures are symmetric on the grid's own axis, every row is 24 pixels,
-        and the round ones share the ring of the set (20 px across, two pixels thick)."""
+    def test_the_set_keeps_its_symmetry(self):
+        """Symmetric pictures stay symmetric on the box's own axis (x = 12): the snapped circles and the mirrored shapes come
+        out alike on both sides (the same rule on both sides of every shape); the refresh arrows are the same turned half a turn."""
+        from PIL import ImageChops
         from retrorecomp import gui_icons
-        for name, (top, rows) in gui_icons.GLYPHS.items():
-            self.assertTrue(all(len(row) == 24 for row in rows), name)
-            self.assertLessEqual(top + len(rows), 24, name)
         for name in ('info', 'stop', 'memory_chip', 'fullscreen_enter', 'fullscreen_exit', 'options', 'network', 'download'):
-            top, rows = gui_icons.GLYPHS[name]
-            self.assertEqual(list(rows), [row[::-1] for row in rows], name)
-        top, rows = gui_icons.GLYPHS['refresh']                    # the two arrows: the same turned half a turn
-        self.assertEqual(top + len(rows), 24 - top)
-        self.assertEqual(list(rows), [row[::-1] for row in rows[::-1]])
-        for name in ('info', 'help'):
-            top, rows = gui_icons.GLYPHS[name]
-            self.assertEqual((top, rows[0].count('#'), rows[-1].count('#')), (2, 8, 8), name)       # the ring's flat ends
-            self.assertEqual(len(rows), 20, name)
-        picture = gui_icons.draw_glyph('info', '#ffffff')
-        self.assertEqual([picture.getpixel((x, 12))[3] for x in range(24)][:5], [0, 0, 255, 255, 0])  # a two-pixel wall
+            alpha = gui_icons.draw_glyph(name, '#ffffff').getchannel('A')
+            self.assertEqual(ImageChops.difference(alpha, alpha.transpose(0)).getextrema()[1], 0, name)
+        alpha = gui_icons.draw_glyph('refresh', '#ffffff').getchannel('A')
+        self.assertEqual(ImageChops.difference(alpha, alpha.rotate(180)).getextrema()[1], 0)
+        for name in ('info', 'help'):                                   # the ring of the set: 20 px across
+            alpha = gui_icons.draw_glyph(name, '#ffffff').getchannel('A')
+            self.assertEqual(alpha.getbbox(), (2, 2, 22, 22), name)
 
     def test_the_front_end_pad_buttons_are_round_with_centred_letters_and_readable(self):
-        """The footer's pad buttons (29 Nov 2026): crisp round faces, the letters in the middle, a lighter line under the top
-        edge, a darker bottom edge, white letters that read on every face."""
+        """The footer's pad buttons (29 Nov 2026, smooth the same day): round faces with antialiased edges, the letters in the
+        middle, a lighter line inside the top edge, a darker bottom edge, white letters that read on every face."""
+        from PIL import ImageChops
         from retrorecomp import gui_icons, themes
+        rgb = lambda colour: tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
         for height in (20, 22):
             for letter, face in gui_icons.PAD_FACES.items():
                 picture = gui_icons.pad_button(letter, face, gui_icons.PAD_INK, height)
                 self.assertEqual(picture.size, (height, height), letter)
-                self.assertEqual(set(picture.getchannel('A').tobytes()), {0, 255}, letter)      # no half-tone at the edge
                 alpha = picture.getchannel('A')
-                self.assertEqual(alpha.tobytes(), alpha.transpose(0).tobytes(), letter)         # round: left and right alike
-                ink = [(x, y) for x in range(height) for y in range(height) if picture.getpixel((x, y))[:3] == (255, 255, 255)]
+                self.assertGreater(self.half_tones(picture), 8, letter)                        # a smooth round edge
+                self.assertEqual(ImageChops.difference(alpha, alpha.transpose(0)).getextrema()[1], 0, letter)   # round
+                self.assertEqual((alpha.getpixel((height // 2, 0)), alpha.getpixel((height // 2, height - 1))), (255, 255),
+                                 letter)                                                       # top and bottom on the grid
+                ink = [(x, y) for x in range(height) for y in range(height) if min(picture.getpixel((x, y))[:3]) >= 235]
                 xs, ys = [x for x, _ in ink], [y for _, y in ink]
-                self.assertEqual(min(xs) + max(xs) + 1, height, letter)                         # centred across
+                self.assertLessEqual(abs(min(xs) + max(xs) + 1 - height), 1, letter)            # centred across
                 self.assertEqual(min(ys) + max(ys) + 1, height, letter)                         # and down
                 colours = {picture.getpixel((x, y))[:3] for x in range(height) for y in range(height)
-                           if picture.getpixel((x, y))[3]}
-                self.assertEqual(len(colours), 4, letter)                       # face, highlight, bottom edge, letter
+                           if picture.getpixel((x, y))[3] == 255}
+                light, dark = rgb(gui_icons._shade(face, '#ffffff', 0.38)), rgb(gui_icons._shade(face, '#000000', 0.32))
+                for wanted in (rgb(face), light, dark, (255, 255, 255)):                      # face, highlight, edge, letter
+                    self.assertIn(wanted, colours, letter)
                 self.assertGreaterEqual(themes.contrast_ratio(gui_icons.PAD_INK, face), 4.5, letter)
             pill = gui_icons.pad_button('L2', '#5a5a5a', '#ffffff', height)
             self.assertEqual(pill.size, (gui_icons.pad_button_width('L2', height), height))
             self.assertEqual(pill.width % 2, 0)
+            self.assertEqual([pill.getpixel((pill.width // 2, y))[3] for y in (0, height - 1)], [255, 255])
             self.assertIsNone(gui_icons.pad_label('Ctrl+F'))                     # a keyboard key stays text
         for preset in themes.PRESETS:
             palette = themes.palette_of(preset)

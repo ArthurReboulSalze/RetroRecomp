@@ -157,7 +157,7 @@ class FrontEndView(tk.Frame):
         self.jobs = {}                 # the view's own `after` jobs, cancelled when it is destroyed
         self.pad_seen = False
         self.force_pad_hints = False
-        self.pixel_pictures = {}       # the pixel-art pictures of the strip and the footer (pixel), kept for Tk
+        self.pixel_pictures = {}       # the drawn pictures of the strip and the footer (pixel), kept for Tk
         self.scale = self.wanted_scale()
         self.fonts()
 
@@ -701,7 +701,7 @@ class FrontEndView(tk.Frame):
         self.icon('loupe', self.cx(16), color, x, y, tags, canvas)
 
     def icon(self, kind, size, color, x, y, tags=(), canvas=None):
-        """The pixel-art picture of `kind` (gui_icons.PICTURES: star, star_outline, loupe, refresh) drawn for the size nearest
+        """The smooth picture of `kind` (gui_icons.PICTURES: star, star_outline, loupe, refresh) drawn for the size nearest
         `size`, in `color`, centred on (x, y)."""
         name = gui_icons.sized(kind, size)
         picture = self.pixel(('icon', name, color), lambda: gui_icons.pixel_picture(self, name, color))
@@ -824,7 +824,7 @@ class FrontEndView(tk.Frame):
         x0 = x1 - icon_w
         active = self.shelf_id() == FAVORITES
         color = chip(x0, x1, 'favorites', active)
-        # The star in pixels (29 Nov 2026): its outline, solid in the accent while the favourites are shown.
+        # The star (29 Nov 2026): its outline, solid in the accent while the favourites are shown.
         self.icon('star' if active else 'star_outline', self.cx(16), COLORS['gold'] if active else color, (x0 + x1) // 2,
                   middle, tags=('tool_favorites',))
         # Compiled Games' Scan (its ↻), the whole library and its covers read again; lit while it runs.
@@ -855,15 +855,15 @@ class FrontEndView(tk.Frame):
         return gui_icons.pad_button_width(text, height, measured), height
 
     def pixel(self, key, make):
-        """A pixel-art picture of the front-end, made once (`make()`) and kept: Tk drops a picture nobody holds."""
+        """A drawn picture of the front-end, made once (`make()`) and kept: Tk drops a picture nobody holds."""
         picture = self.pixel_pictures.get(key)
         if picture is None:
             picture = self.pixel_pictures[key] = make()
         return picture
 
     def pill(self, canvas, x, y, text, color=None):
-        """A gamepad button (gui_icons.pad_button, pixel art, 29 Nov 2026): A, B, X and Y round in their colours, the
-        shoulders, the triggers, View and Menu as pills with their letters or signs drawn in pixels; a keyboard key is the same
+        """A gamepad button (gui_icons.pad_button, smooth, 29 Nov 2026): A, B, X and Y round in their colours, the
+        shoulders, the triggers, View and Menu as pills with their letters or signs drawn as shapes; a keyboard key is the same
         pill with its (translated) name written over it. Its left edge at `x`, its middle at `y`; returns its width."""
         width, height = self.pill_size(text)
         fill = color or COLORS['border']
