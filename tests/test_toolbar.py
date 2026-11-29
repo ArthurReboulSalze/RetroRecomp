@@ -3,6 +3,7 @@ picture, the New paths button (its red dot and its list of games), the problem r
 Multiplayer stand apart. The real window is built withdrawn, its data in a temporary folder: no ROM, no game."""
 import os
 import tempfile
+import time
 import tkinter as tk
 import unittest
 from pathlib import Path
@@ -713,6 +714,10 @@ class OptionsPagesBuiltWhenShown(ToolbarWindow):
     def test_only_the_page_shown_is_built(self):
         self.app.show_options()
         self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
+        self.assertEqual(self.built(), [])               # the Common tab is shown: no machine page yet
+        holder = self.app.options_console_picker.master.master        # the Consoles tab: picker, its row, the tab
+        holder.master.select(holder)                                   # shown: its chosen page is built now
+        self.root.update()
         first = self.built()
         self.assertEqual(first, [self.app.options_console_index])
         other = (first[0] + 5) % len(self.app.options_console_pages)
@@ -769,6 +774,43 @@ class OptionsRestartButton(ToolbarWindow):
         close.assert_called_once_with()
         self.assertIsNone(self.app.options_panel)         # saved and closed like « Save and close the options »
         self.assertFalse(self.app.restart_after_close)    # the mocked close kept the window: no restart left pending
+
+
+class OptionsOpeningStaysLight(ToolbarWindow):
+    """Options opened slowly (29 November 2026): the disk measurement ran while the panel was built, the hatch walked every widget
+    before each repaint. The measurement now starts once the panel is drawn, and its last result stays for the session."""
+    def test_the_disk_measurement_starts_after_the_panel_is_drawn_and_its_result_stays(self):
+        from retrorecomp import build_cleanup
+        calls = []
+
+        def leftover(cancel=None):
+            calls.append(1)
+            return []
+        with patch.object(build_cleanup, 'leftover_projects', leftover):
+            self.app.show_options()
+            self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
+            self.root.update_idletasks()
+            self.assertEqual(calls, [])                                 # not during the build and the first draw
+            self.assertEqual(self.app.disk_state['phase'], 'measuring')
+            deadline = time.monotonic() + 5
+            while not calls and time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(0.02)
+            self.assertEqual(calls, [1])
+            self.assertTrue(self.app.options_panel.winfo_exists())
+            self.app.close_options()
+            self.app.disk_state = {'phase': 'measured', 'projects': []}      # what the first measurement left
+            self.app.show_options()
+            self.assertEqual(self.app.disk_state['phase'], 'measured')       # shown at once, replaced when the new one arrives
+
+    def test_the_body_hatch_does_not_walk_the_widgets(self):
+        self.app.show_options()
+        self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
+        self.root.update()
+        self.assertEqual(self.app.protected_square_areas(self.app.body), ())
+        self.app.body._background_extent = None
+        self.app.paint_background(self.app.body)
+        self.assertTrue(self.app.body.find_withtag('background_hatch'))
 
 
 class EveryMachinePageBuilds(ToolbarWindow):

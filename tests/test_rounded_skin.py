@@ -182,10 +182,10 @@ class TheCostsStayDown(SkinCase):
 
     def test_the_stretched_middle_is_one_wide_slice_and_the_minimum_size_is_the_corners(self):
         self.build_all()
-        self.assertEqual(CENTER, 24)
+        self.assertEqual(CENTER, 240)
         self.assertTrue(self.skin.sizes)
         for element, (side, minimum) in self.skin.sizes.items():
-            self.assertEqual(side - minimum, CENTER, element)      # corners + 24 px middle: Tk tiles it, few draws
+            self.assertEqual(side - minimum, CENTER, element)      # corners + 240 px middle: Tk tiles it, few draws
             self.assertLess(minimum, side, element)
             self.assertLessEqual(side, 2 * 14 + 2 + CENTER + 2, element)        # radius 8, never over 14 at 100 %
 
