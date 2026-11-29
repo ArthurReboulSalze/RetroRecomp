@@ -267,6 +267,24 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(row[3], tr('mp_check_other', 'fr', parts=tr('mp_reason_engine', 'fr')))
         self.assertEqual(view.action.texts()[1], tr('mp_launch_wait_guest', 'fr'))
 
+    def test_a_guest_with_the_exe_but_not_its_report_is_told_what_to_copy(self):
+        view = self.window()
+        view.show('host')
+        view.open_room()
+        host = {'seat': 0, 'guest': 0, 'name': 'Arthur', 'ready': False, 'in_match': False, 'check': 'none'}
+        guest = {'seat': 1, 'guest': 1, 'name': 'Karl', 'ready': False, 'in_match': False, 'check': 'no_report'}
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611},
+                  {'event': 'lobby_selection', 'selection': 1, 'game': {'title': 'Shooting Gallery', 'machine': 'sms'}},
+                  {'event': 'lobby_check', 'guest': 1, 'selection': 1, 'status': 'no_report', 'reasons': 0}, self.roster([host, guest]))
+        row = view.seat_values()[1]
+        self.assertEqual(row[3], tr('mp_check_no_report', 'fr'))
+        self.assertIn('datas/reports', row[3])
+        self.assertNotEqual(row[3], tr('mp_check_missing', 'fr'))
+        self.assertEqual(row[2], tr('mp_state_waiting', 'fr'))
+        guest['check'] = 'rebuilt'
+        self.feed(view, {'event': 'lobby_check', 'guest': 1, 'selection': 1, 'status': 'rebuilt', 'reasons': 0}, self.roster([host, guest]))
+        self.assertEqual(view.seat_values()[1][3], tr('mp_check_rebuilt', 'fr'))
+
     def test_guest_pastes_an_invitation_joins_and_is_told_when_the_host_closes(self):
         view = self.window()
         view.show('join')

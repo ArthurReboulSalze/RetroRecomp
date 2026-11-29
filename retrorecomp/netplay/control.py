@@ -35,17 +35,22 @@ READ_BUFFER = 2048
 WELCOME, REJECT, HELLO, LAUNCH, LAUNCHED, END, PING, PONG, BYE = range(1, 10)
 ROSTER, CHAT, SELECT, NOTICE, BACK, SAY, READY, ANSWER = range(10, 18)
 SAVE_HEAD, SAVE_DATA = 18, 19
-LOBBY_VERSION = 5                           # 2: the LAUNCH carries the tier byte (the rollback cap); 3: a chat line may be a phrase;
+LOBBY_VERSION = 6                           # 2: the LAUNCH carries the tier byte (the rollback cap); 3: a chat line may be a phrase;
                                             # 4: the host's save precedes every LAUNCH (SAVE_HEAD, SAVE_DATA); 5: the pick says how
-                                            # its light guns are played (Game.gun_mode, gun_modes.py)
+                                            # its light guns are played (Game.gun_mode, gun_modes.py); 6: a check may say "found
+                                            # without its report" (CHECK_NO_REPORT) or "its report was rebuilt" (CHECK_REBUILT)
 MAX_SAVE = 2 * 1024 * 1024                  # the largest save image a host sends (session_pipe.MAX_SAVE)
 SAVE_CHUNK = 1000                          # the bytes of one SAVE_DATA
 MAX_GUN_MODE = 3                            # gun_modes.TWO_GUNS
 MAX_PHRASE = 6                              # the in-game chat's ready-made phrases (session_pipe.PHRASES), sent by number
 PHASE_LOBBY, PHASE_LAUNCHING, PHASE_PLAYING = 0, 1, 2
 LOBBY_PHASES = range(3)
-CHECK_NONE, CHECK_ASKING, CHECK_SAME, CHECK_OTHER, CHECK_MISSING, CHECK_FAILED = range(6)
-ANSWER_STATUSES = (CHECK_SAME, CHECK_OTHER, CHECK_MISSING, CHECK_FAILED)
+# CHECK_NO_REPORT: this PC has an export of the dump (its executable carries the dump's marker) but no conversion report beside
+# it, and the collection could not recreate one. CHECK_REBUILT: the report beside it was rebuilt from the executable (its
+# `rebuilt` key), which does not say what the check compares (lobby_check). Neither can be compared: the player is told what
+# to copy or to reconvert.
+CHECK_NONE, CHECK_ASKING, CHECK_SAME, CHECK_OTHER, CHECK_MISSING, CHECK_FAILED, CHECK_NO_REPORT, CHECK_REBUILT = range(8)
+ANSWER_STATUSES = (CHECK_SAME, CHECK_OTHER, CHECK_MISSING, CHECK_FAILED, CHECK_NO_REPORT, CHECK_REBUILT)
 SHARINGS = (0, 1, 2, 3)                     # seat_map.SHARINGS: one controller per player, input sharing "everyone", "turns",
                                             # the handhelds' link cable
 MODE_PORTABLE, MODE_FULL = 0, 1             # what a guest compares: the identity without the learned paths, or the full one
@@ -477,7 +482,7 @@ def _decode_lobby(kind: int, payload: bytes):
         players = []
         for _ in range(count):
             guest, ready, in_match, check = cursor.unpack('<BBBB')
-            if guest >= MAX_SEATS or check > CHECK_FAILED:
+            if guest >= MAX_SEATS or check > CHECK_REBUILT:
                 raise FrameError('a seat the rules do not allow')
             players.append(Player(guest, cursor.text('<B', MAX_NAME_BYTES), _flag(ready), _flag(in_match), check))
         cursor.done()

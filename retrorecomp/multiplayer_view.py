@@ -47,7 +47,8 @@ SHARINGS = ('per_player', 'everyone', 'turns')
 GUN_MODES = ('turns', 'gun_and_pad', 'two_guns')         # gun_modes.NAMES but none: how a light-gun game is played
 LINK = 'link'                    # a handheld's link cable: one console per player (the room's value, LINK_CONTRACT)
 MODES = SHARINGS + (LINK,)
-CHECKS = ('none', 'asking', 'same', 'other', 'missing', 'failed')
+CHECKS = ('none', 'asking', 'same', 'other', 'missing', 'failed', 'no_report', 'rebuilt')
+BLOCKING_CHECKS = ('other', 'missing', 'failed', 'no_report', 'rebuilt')   # a guest with one of these cannot be ready
 BACKS = ('ended', 'game_closed', 'pipe_lost', 'left', 'seat_left', 'seat_silent', 'host_closed', 'desync', 'boot_mismatch',
          'error', 'launch_failed', 'relaunch')     # relaunch: the host changed an option, the match starts again (ABI 9)
 NOTICES = ('chat_too_fast', 'bad_text', 'busy', 'bad_pick', 'wrong_key_attempts', 'firewall_blocked')
@@ -1541,7 +1542,7 @@ class MultiplayerWindow:
                 state, kind = self.tr('mp_state_playing'), 'playing'
             elif seat == 0:
                 state, kind = self.tr('mp_state_host'), 'host'
-            elif player.get('check') in ('other', 'missing', 'failed'):
+            elif player.get('check') in BLOCKING_CHECKS:
                 state, kind = self.tr('mp_state_waiting'), 'other'
             elif player.get('ready'):
                 state, kind = self.tr('mp_state_ready'), 'ready'
@@ -1606,7 +1607,7 @@ class MultiplayerWindow:
     def draw_guest_action(self, *, phase, usable, check, detail=None):
         if phase in ('launching', 'playing'):
             self.action.set(look='grey', icon='play', text=self.tr('mp_state_playing'), caption=self.tr('mp_match_running'))
-        elif check in ('other', 'missing', 'failed'):
+        elif check in BLOCKING_CHECKS:
             self.action.set(look='refused', icon='stop', text=self.tr('mp_blocked'), caption=self.tr('mp_ready_blocked'))
         elif not usable:
             self.action.set(look='grey', icon='wait', text=self.tr('mp_ready_go'), caption=self.check_text(check, detail))

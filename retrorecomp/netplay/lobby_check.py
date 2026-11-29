@@ -23,18 +23,27 @@ mode), so a host that calls a machine portable when this converter does not, or 
 
 Answers: `CHECK_SAME` ("same game"), `CHECK_OTHER` ("same game, other version (reconvert: ...)", with the reason bits of
 `REASONS`) and `CHECK_MISSING` ("not found (needs <title>, SHA-256 ...)"); `CHECK_FAILED` is the guest's way of saying it could
-not look at all. The English lines (`CheckAnswer.text`) are for logs and tests: the window words each answer from its fields.
+not look at all.
+
+A player who copied only the executable to this PC: the collection finds it by the dump's marker it carries and recreates a
+minimal report beside it, marked `rebuilt`, with what the executable says. An executable of 1.11.0 says only the dump's SHA-256
+(and, on most machines, its converter version in its menu label): the converter version, the simulation identity (engine, run
+options, generated sources), the firmware, the gun modes and the seats are the original report's. So a rebuilt report with no
+simulation identity is never taken for the same game: `CHECK_REBUILT` tells the player to copy the original
+`datas/reports/<game>` folder or to reconvert. A rebuilt report that holds a whole identity (an executable that embeds one) is
+compared like any other. `CHECK_NO_REPORT` is the executable whose report is not there at all (the collection could not
+recreate it, a read-only folder for one): the player is told to copy that folder. A readable original report always decides. The English lines (`CheckAnswer.text`) are for logs and tests: the window words each answer from its fields.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 from pathlib import Path
 import re
 
 from . import control, gun_modes, seat_map
-from .control import CHECK_FAILED, CHECK_MISSING, CHECK_OTHER, CHECK_SAME, MODE_FULL, MODE_PORTABLE
+from .control import CHECK_FAILED, CHECK_MISSING, CHECK_NO_REPORT, CHECK_OTHER, CHECK_REBUILT, CHECK_SAME, MODE_FULL, MODE_PORTABLE
 
 # The per-machine facts live in the machine profiles (`SystemProfile.netplay_*`, moved there on 17 Nov 2026; the multiplayer
 # release moves every game stamp anyway):
@@ -154,12 +163,19 @@ def clean_title(title, machine: str) -> str:
     return line or machine
 
 
+def rebuilt(raw) -> bool:
+    """The report was rebuilt by the collection from an executable that had lost it (its `rebuilt` key), not written by a
+    conversion."""
+    return isinstance(raw, dict) and bool(raw.get('rebuilt'))
+
+
 @dataclass(frozen=True)
 class Candidate:
     """What one report says about its game: the comparable `game`, or None with `reason` (a sentence for a log)."""
     game: control.Game | None
     reason: str = ''
     version: tuple = (0, 0, 0)
+    rebuilt: bool = False           # the report was rebuilt from the executable (`rebuilt`), not written by its conversion
 
 
 def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game_options: str = '') -> Candidate:
@@ -234,34 +250,58 @@ class LocalLibrary:
         except (OSError, ValueError, TypeError):
             return None
 
+    @staticmethod
+    def _of(entry, machine: str, rom: str) -> bool:
+        # A row found by its executable's marker alone may not know its machine (''): the dump's SHA-256 then decides.
+        return entry.identity == rom and entry.system in (machine, '')
+
     def candidates(self, machine: str, rom: str) -> list:
-        """(inventory entry, Candidate) of every export of that dump on this machine whose executable is still there."""
+        """(inventory entry, Candidate) of every export of that dump on this machine whose executable and report are there."""
         found = []
         for entry in self.inventory.snapshot():
-            if entry.system != machine or entry.identity != rom:
+            if not self._of(entry, machine, rom):
                 continue
             raw = self._read(entry)
             if raw is not None:
-                found.append((entry, game_from_report(raw, entry.title)))
+                candidate = game_from_report(raw, entry.title)
+                found.append((entry, replace(candidate, rebuilt=True) if rebuilt(raw) else candidate))
         return sorted(found, key=lambda item: -item[0].modified)
+
+    def unreported(self, machine: str, rom: str) -> list:
+        """The inventory entries of that dump whose executable is there but whose conversion report is not (none named, or a
+        file that is gone or cannot be read): what the player copied without its `datas/reports` folder."""
+        found = []
+        for entry in self.inventory.snapshot():
+            try:
+                present = bool(entry.executable) and Path(entry.executable).is_file()
+            except (OSError, TypeError, ValueError):
+                present = False
+            if self._of(entry, machine, rom) and present and self._read(entry) is None:
+                found.append(entry)
+        return found
 
     def check(self, game: control.Game) -> CheckAnswer:
         """The answer to the host's pick, from this PC's own exports of the same dump."""
         from .lobby import check_text
         found = self.candidates(game.machine, game.rom.hex())
         if not found:
-            return CheckAnswer(CHECK_MISSING, text=check_text(game, CHECK_MISSING))
-        best = None
+            status = CHECK_NO_REPORT if self.unreported(game.machine, game.rom.hex()) else CHECK_MISSING
+            return CheckAnswer(status, text=check_text(game, status))
+        best, only_rebuilt = None, True
         for entry, candidate in found:
             if candidate.game is None:
                 outcome = (R_NO_IDENTITY, entry, candidate.version)
+                only_rebuilt &= candidate.rebuilt
             else:
                 outcome = (compare(game, candidate.game), entry, candidate.version)
+                only_rebuilt = False
             if best is None or bin(outcome[0]).count('1') < bin(best[0]).count('1'):
                 best = outcome            # the first of equals is the newest export
             if outcome[0] == 0:
                 break
         reasons, entry, version = best
+        if reasons and only_rebuilt:          # nothing but reports rebuilt from executables that do not say what to compare
+            return CheckAnswer(CHECK_REBUILT, 0, version, None, check_text(game, CHECK_REBUILT))
         status = CHECK_SAME if reasons == 0 else CHECK_OTHER
         return CheckAnswer(status, reasons, version, entry, check_text(game, status, reasons, version))
 
