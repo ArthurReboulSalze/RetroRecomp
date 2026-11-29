@@ -19,13 +19,13 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .paths import APP_NAME
 from .rounded_ui import Look, S, draw_icon, rgb
 from . import tk_later
 
 BG = COLORS['background']
-CARD, DEEP = '#2b2b2b', COLORS['field']
+CARD, DEEP = COLORS['card'], COLORS['field']
 GOLD, GOLD_HOVER, TEXT, MUTED = COLORS['gold'], COLORS['gold_hover'], COLORS['text'], COLORS['muted']
 
 W, H = 600, 120                  # the route's picture

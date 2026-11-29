@@ -20,7 +20,7 @@ from .paths import (
     APP_NAME, save_preferences, save_game_language, selected_bios_path, data_directory, console_options,
 )
 from .i18n import log_text
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .platforms import open_local
 from .gui_common import INTERFACE_PREFERENCES, SENDING_AVAILABLE, SEND_EVERY
@@ -69,7 +69,7 @@ class ConversionMixin:
             use_shared_base=self.use_shared_base.get(), send_after_batch=self.send_after_batch.get(),
             compress_games=self.compress_games.get(),
             low_priority_conversions=self.low_priority.get(),
-            rounded_corners=self.rounded_corners.get(),
+            rounded_corners=self.rounded_corners.get(), theme=self.theme.get(),
             startup_update_check=self.check_at_startup.get(), last_update_check=self.last_update_check,
             start_front_end=self.start_front_end.get(),
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),

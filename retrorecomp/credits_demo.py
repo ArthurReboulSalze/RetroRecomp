@@ -13,7 +13,7 @@ from tkinter import ttk
 import webbrowser
 
 from . import __version__
-from .branding import COLORS, wordmark_rectangles
+from .themes import PALETTE as COLORS, wordmark_rectangles
 from .credits_music import MusicSession
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled

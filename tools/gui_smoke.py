@@ -94,12 +94,15 @@ def smoke(window):
     assert application.system_field.cget('postcommand')
     assert len(application.style.lookup('Header.TCombobox', 'postoffset').split()) == 4
     assert application.banner.width() <= 600 and application.banner.height() < 175
-    banner_items = application.header.find_withtag('banner')
-    assert len(banner_items) == 1
-    # One side margin for the whole window (gui_common.EDGE, 12 px on Arthur's choice of 16 Nov 2026): the banner, every
+    # The header draws the wordmark itself (no badge): rectangles tagged 'wordmark', the first at the side margin; the tagline
+    # is left-aligned with it. The banner picture is only the head of the credits page now.
+    wordmark_items = application.header.find_withtag('wordmark')
+    assert wordmark_items and not application.header.find_withtag('banner')
+    # One side margin for the whole window (gui_common.EDGE, 12 px on Arthur's choice of 16 Nov 2026): the wordmark, every
     # row of the body and the status bar, whose green dot and gold squares sit flush in the two bottom corners.
     from retrorecomp.gui_common import EDGE
-    assert application.header.coords(banner_items[0]) == [float(EDGE), 0.0]
+    assert min(application.header.coords(item)[0] for item in wordmark_items) == float(EDGE)
+    assert application.header.coords(application.brand_tagline)[0] == float(EDGE)
     rows = {int(widget.grid_info()['row']): widget for widget in application.body.grid_slaves()}
     assert all(int(str(rows[row].grid_info()['padx'])) == EDGE for row in range(9)), \
         [(row, rows[row].grid_info()['padx']) for row in sorted(rows)]

@@ -9,7 +9,8 @@ import tkinter as tk
 
 from . import online
 from .rounded_skin import skin_of
-from .branding import COLORS, make_icon, icon_paths, ICON_PATHS
+from .branding import make_icon, icon_paths, ICON_PATHS
+from .themes import PALETTE as COLORS, mix as _tint   # one blend for the window (themes.mix)
 from . import tk_later
 
 
@@ -245,14 +246,6 @@ def _spin_ring(diameter, scale):
     ImageDraw.Draw(hole).ellipse((3 * scale, 3 * scale, side - 1 - 3 * scale, side - 1 - 3 * scale), fill=0)
     ring.putalpha(ImageChops.multiply(ring.getchannel('A'), hole))
     return ring
-
-
-def _tint(base: str, foreground: str, visibility: float = 0.50) -> str:
-    """Blend a procedural decoration over the canvas background."""
-    channel = lambda color, at: int(color[at:at + 2], 16)
-    values = [round(channel(base, at) * (1 - visibility) +
-                    channel(foreground, at) * visibility) for at in (1, 3, 5)]
-    return '#{:02x}{:02x}{:02x}'.format(*values)
 
 
 # --- RR coin shop: what the converter draws of the equipped items -----------

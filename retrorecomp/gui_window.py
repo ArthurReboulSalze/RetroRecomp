@@ -15,7 +15,8 @@ from .tooltips import Tooltip
 from .ui_fonts import family, scaled
 from .systems import get_profile
 from .console_menu import field_characters, popdown_extra
-from .branding import COLORS, apply_theme, make_icon
+from .branding import make_icon
+from .themes import PALETTE as COLORS, apply_theme
 from .rounded_skin import apply_rounded_theme
 from .rounded_skin import skin_of
 from .dialogs import center_dialog, fit_screen, screen_room, fit_size

@@ -8,7 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .compiled_games import read_json
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled

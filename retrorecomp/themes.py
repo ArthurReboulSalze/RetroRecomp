@@ -1,0 +1,154 @@
+"""Colour themes of the converter's window (converter only: no game, no stamp reads this module).
+
+`branding.COLORS` is hashed by the stamp of every machine, so it never changes. The window reads PALETTE instead: a dict that starts
+as a copy of COLORS and is overlaid, once, by the theme the player chose in Options (preference `theme`). The overlay is applied the
+first time this module is imported, which is before any interface module builds a module-level colour, so a change of theme takes
+effect at the next start. The interface modules do `from .themes import PALETTE as COLORS` and read it exactly as they read the
+branding dict before.
+
+A preset gives the 18 keys of branding.COLORS (`gold` is the accent whatever its hue: the hyphen of the wordmark, the primary button,
+the focus ring). Presets are checked by tests/test_themes.py: the text against the background and against the field is at least
+4.5:1 (WCAG 2.x). In-game menus and generated games are not themed here.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+
+from . import branding
+from .branding import COLORS as BRANDING_COLORS
+
+DEFAULT = 'retro'
+KEYS = tuple(BRANDING_COLORS)
+
+PRESETS = {
+    # Anthracite and gold: the look the converter always had (the branding dict itself, not a copy of its values).
+    'retro': BRANDING_COLORS,
+    # A light theme, warm paper tones with a dark gold accent.
+    'daylight': {
+        'background': '#f3f1ec', 'header': '#e4e0d6', 'field': '#ffffff',
+        'panel': '#ebe8e1', 'button': '#dcd8cd', 'hover': '#cfcabd',
+        'border': '#8a867a', 'subtle_border': '#c9c5b9', 'text': '#1c1c1c',
+        'muted': '#55524a', 'disabled': '#8c8a82', 'gold': '#9a6700',
+        'gold_hover': '#7a5200', 'gold_text': '#ffffff', 'selected': '#f1deaa',
+        'success': '#1f6f3a', 'error': '#b3261e', 'green': '#1f8a3c',
+    },
+    # Black and white with a yellow accent: the widest margins, for low vision.
+    'contrast': {
+        'background': '#000000', 'header': '#000000', 'field': '#000000',
+        'panel': '#0a0a0a', 'button': '#1a1a1a', 'hover': '#333333',
+        'border': '#ffffff', 'subtle_border': '#8c8c8c', 'text': '#ffffff',
+        'muted': '#e0e0e0', 'disabled': '#9a9a9a', 'gold': '#ffdd00',
+        'gold_hover': '#fff04d', 'gold_text': '#000000', 'selected': '#1f3f8f',
+        'success': '#5dff8a', 'error': '#ff8a85', 'green': '#3dff6b',
+    },
+    # A cool dark blue with a sky-blue accent.
+    'ocean': {
+        'background': '#0f1b2b', 'header': '#0a1420', 'field': '#0a1420',
+        'panel': '#14233a', 'button': '#1d3050', 'hover': '#2a4268',
+        'border': '#4f6d96', 'subtle_border': '#25395a', 'text': '#eef3fa',
+        'muted': '#a9b9d0', 'disabled': '#6a7c96', 'gold': '#4fa8ff',
+        'gold_hover': '#7bc0ff', 'gold_text': '#08121f', 'selected': '#1f4570',
+        'success': '#8fd6a6', 'error': '#f2a29f', 'green': '#45c58a',
+    },
+    # A dark green with a lime accent.
+    'forest': {
+        'background': '#17211b', 'header': '#0f1712', 'field': '#0f1712',
+        'panel': '#1c2a22', 'button': '#263a2e', 'hover': '#33503f',
+        'border': '#5e7d68', 'subtle_border': '#2d4234', 'text': '#f1f6f2',
+        'muted': '#aec4b5', 'disabled': '#6f8577', 'gold': '#c9d65a',
+        'gold_hover': '#dfe987', 'gold_text': '#121a0f', 'selected': '#3f5a2c',
+        'success': '#9bd7a8', 'error': '#f0a7a2', 'green': '#5ed07a',
+    },
+}
+# The words of the option (one i18n key per preset); the order is the one of the list in Options.
+NAME_KEYS = {name: 'theme_' + name for name in PRESETS}
+
+PALETTE = dict(BRANDING_COLORS)
+current = DEFAULT
+
+
+def mix(base: str, foreground: str, visibility: float = 0.50) -> str:
+    """`foreground` blended over `base` ('#rrggbb' each), `visibility` 0 to 1."""
+    channel = lambda color, at: int(color[at:at + 2], 16)
+    values = [round(channel(base, at) * (1 - visibility) +
+                    channel(foreground, at) * visibility) for at in (1, 3, 5)]
+    return '#{:02x}{:02x}{:02x}'.format(*values)
+
+
+def _luminance(colour: str) -> float:
+    def part(at):
+        value = int(colour[at:at + 2], 16) / 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    return 0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5)
+
+
+def contrast_ratio(first: str, second: str) -> float:
+    """The WCAG 2.x contrast ratio of two '#rrggbb' colours (1 to 21)."""
+    high, low = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def palette_of(name: str) -> dict:
+    """The full palette of a preset: its 18 keys, plus the shades the window derives from them (card, card2, odd_row), which
+    equal the grey literals the default look always used, so the default theme draws what it drew before."""
+    base = PRESETS.get(name, PRESETS[DEFAULT])
+    palette = {key: base[key] for key in KEYS}
+    palette['card'] = mix(palette['panel'], palette['button'], 0.2)
+    palette['card2'] = mix(palette['panel'], palette['button'], 0.8)
+    palette['odd_row'] = mix(palette['field'], palette['background'], 0.5)
+    return palette
+
+
+def select(name) -> str:
+    """Make `name` the window's palette (an unknown name is the default). PALETTE keeps its identity, so a module that already
+    holds it sees the change. Returns the name used."""
+    global current
+    current = name if name in PRESETS else DEFAULT
+    PALETTE.clear()
+    PALETTE.update(palette_of(current))
+    return current
+
+
+def saved_name() -> str:
+    """The theme the player chose (preference `theme`); the default when there is none or it is unknown."""
+    from .paths import load_preferences
+    name = load_preferences().get('theme')
+    return name if isinstance(name, str) and name in PRESETS else DEFAULT
+
+
+def star_greys() -> dict:
+    """The three greys of the welcome stars: the fixed greys of the default look, blends of the theme's text over its field elsewhere."""
+    if current == DEFAULT:
+        return {'star_dim': '#5c5c5c', 'star_mid': '#8c8c8c', 'star_light': '#cfcfcf'}
+    return {'star_dim': mix(PALETTE['field'], PALETTE['text'], 0.30),
+            'star_mid': mix(PALETTE['field'], PALETTE['text'], 0.55),
+            'star_light': mix(PALETTE['field'], PALETTE['text'], 0.80)}
+
+
+@contextmanager
+def _branding_shows_palette():
+    """branding.apply_theme reads branding.COLORS when it runs. branding.py is hashed by every game, so it is not edited: the dict
+    is overlaid for the length of that one call (start-up, one thread) and put back afterwards."""
+    saved = dict(BRANDING_COLORS)
+    BRANDING_COLORS.update({key: PALETTE[key] for key in KEYS})
+    try:
+        yield
+    finally:
+        BRANDING_COLORS.clear()
+        BRANDING_COLORS.update(saved)
+
+
+def apply_theme(app, font_family='Segoe UI'):
+    """branding.apply_theme (the ttk styles) painted with the window's palette."""
+    with _branding_shows_palette():
+        return branding.apply_theme(app, font_family)
+
+
+def wordmark_rectangles(x=0, y=0, scale=1):
+    """branding.wordmark_rectangles (the letter shapes) in the theme's colours: letters in the text colour, the hyphen in the accent."""
+    hyphen = BRANDING_COLORS['gold']
+    for box, colour in branding.wordmark_rectangles(x, y, scale):
+        yield box, PALETTE['gold'] if colour == hyphen else PALETTE['text']
+
+
+select(saved_name())

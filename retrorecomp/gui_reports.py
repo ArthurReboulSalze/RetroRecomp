@@ -11,7 +11,7 @@ from . import online
 from .batch import system_output
 from .paths import APP_NAME
 from .systems import get_profile
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .gui_common import SENDING_AVAILABLE
 

@@ -647,7 +647,7 @@ def apply_rounded_theme(app, font_family='Segoe UI', rounded=None):
     goes last; calling this again rebuilds it). The skin stays out of branding.py, a host module of every profile, so it
     moves no stamp: the games never draw these ttk widgets. `rounded` False: the plain skin (rounded corners off); None keeps
     what the window has (a second call when the font changes)."""
-    from .branding import apply_theme
+    from .themes import apply_theme
     style = apply_theme(app, font_family)
     install(app, plain=None if rounded is None else not rounded)
     return style

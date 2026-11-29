@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox
 from .dialogs import popup_menu
 from . import online, shared_batch
 from .paths import APP_NAME
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .gui_common import BUSY_SEND_RETRY, SENDING_AVAILABLE, SEND_EVERY
 from . import tk_later
 

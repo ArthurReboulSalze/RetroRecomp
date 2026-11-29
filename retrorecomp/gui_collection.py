@@ -12,7 +12,7 @@ from .batch import identify
 from .packing import set_compression
 from .paths import APP_NAME, save_preferences
 from .systems import get_profile
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .gui_common import INTERFACE_PREFERENCES
 from .tooltips import Tooltip

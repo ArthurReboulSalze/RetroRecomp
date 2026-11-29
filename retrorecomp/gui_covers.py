@@ -26,7 +26,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .ui_fonts import scaled
 from .paths import ROOT, save_preferences

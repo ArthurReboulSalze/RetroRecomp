@@ -17,7 +17,7 @@ from .cover_settings import (
 )
 from .cover_keyring import KeyringError
 from .cover_sources import PROVIDERS as COVER_PROVIDERS
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .gui_common import EDGE, PROFILES, SENDING_AVAILABLE
 
 # How each machine's options page is laid out. The page itself is built from the profile (build_console_tab);
@@ -69,6 +69,23 @@ FIRMWARE_ROWS = {
 
 class OptionsMixin:
     """The options window and its pages."""
+
+    def build_theme_row(self, parent):
+        """The colour theme: a list of the presets (themes.py) and, under it, the note that a change shows after a restart."""
+        from . import themes
+        row = ttk.Frame(parent)
+        row.pack(anchor='w', pady=(4, 2))
+        ttk.Label(row, text=self.tr('theme')).pack(side='left', padx=(0, 10))
+        names = {name: self.tr(themes.NAME_KEYS[name]) for name in themes.PRESETS}
+        shown = tk.StringVar(value=names.get(self.theme.get(), names[themes.DEFAULT]))
+        box = ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=24, state='readonly')
+        box.pack(side='left')
+        box.bind('<<ComboboxSelected>>', lambda _event: self.theme.set(
+            next(name for name, text in names.items() if text == shown.get())))
+        self.option_controls.append((box, 'readonly'))
+        self.hint(box, 'tip_theme')
+        ttk.Label(parent, text=self.tr('theme_note'), style='Muted.TLabel', wraplength=760,
+                  justify='left').pack(anchor='w', padx=(24, 0), pady=(0, 8))
 
     def apply_rounded_corners(self):
         """Options, « Rounded corners »: the styles and the cards of every open window change now, then what the converter draws
@@ -222,6 +239,8 @@ class OptionsMixin:
                 self.rounded_corners_note = ttk.Label(shared, text=self.tr('rounded_corners_note'), style='Muted.TLabel',
                                                       wraplength=760, justify='left')
                 self.rounded_corners_note.pack(anchor='w', padx=(24, 0), pady=(0, 8))
+
+        self.build_theme_row(shared)
 
         limits = ttk.Frame(common)
         limits.grid(row=4, column=0, sticky='w', pady=(12, 0))

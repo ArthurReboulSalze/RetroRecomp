@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 from .dialogs import center_dialog, popup_menu
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .gui_common import EDGE
 from .compiled_games import LEVEL_STARS, Game, default_roots, scan, refresh
 from .path_profiles import STABLE_SHARED
@@ -137,7 +137,7 @@ class CompiledGamesView(ttk.Frame):
                 ('changed','#332724',COLORS['error']),('unreadable','#332724',COLORS['error']),
                 ('covered','#202b23',COLORS['success'])):
             self.table.tag_configure(tag,background=background,foreground=color)
-        self.table.tag_configure('odd',background='#1e1e1e')
+        self.table.tag_configure('odd',background=COLORS['odd_row'])
         self.table.bind('<Button-3>',self.context_menu)
         self.table.bind('<Button-1>',self.star_clicked)
         self.table.bind('<Double-1>',lambda e:self.play())

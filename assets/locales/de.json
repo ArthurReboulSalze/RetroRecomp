@@ -1230,7 +1230,15 @@
     "custom_settings_old_hint": "Schnelles Upgrade nötig",
     "custom_settings_not_offered": "Für diese Konsole noch nicht verfügbar",
     "custom_settings_running": "Das Spiel läuft: schließe es zuerst.",
-    "custom_settings_failed": "Die eigenen Einstellungen konnten nicht gespeichert werden."
+    "custom_settings_failed": "Die eigenen Einstellungen konnten nicht gespeichert werden.",
+    "theme": "Farbthema",
+    "theme_note": "Die Farben des Fensters. Die Änderung wird nach einem Neustart von Retro-Recomp sichtbar.",
+    "tip_theme": "Wähle die Farben des Fensters. Die Änderung wird nach einem Neustart sichtbar.",
+    "theme_retro": "Anthrazit und Gold",
+    "theme_daylight": "Tageslicht",
+    "theme_contrast": "Hoher Kontrast",
+    "theme_ocean": "Ozeanblau",
+    "theme_forest": "Waldgrün"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
