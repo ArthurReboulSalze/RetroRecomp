@@ -138,6 +138,31 @@ def fit(size, box):
     return max(1, round(width * scale)), max(1, round(height * scale))
 
 
+def menu_rows(count, room, texts, pad, least_pad):
+    """How the actions menu's `count` rows use `room` pixels of height: (choice, line, visible). `texts` are the text
+    heights of the fonts to try, the comfortable one first and the smallest readable one last; `pad` is the space a
+    row adds around its text when there is room, `least_pad` the least it keeps. The space shrinks first, then the
+    text, never below its floor; what still does not fit scrolls (`visible` rows shown, the rest reached by moving)."""
+    count, room = max(1, count), max(0, room)
+    for choice, text in enumerate(texts):
+        line = min(text + pad, room // count)
+        if line >= text + least_pad:
+            return choice, line, count
+    line = texts[-1] + least_pad
+    return len(texts) - 1, line, max(1, min(count, room // line))
+
+
+def menu_window(count, visible, index, first, context=1):
+    """The first row shown of a menu scrolled to `visible` rows: the chosen row stays in view with `context` rows
+    around it where the menu has them, and the window moves no more than it must (from `first`, the one shown)."""
+    if visible >= count:
+        return 0
+    context = max(0, min(context, (visible - 1) // 2))
+    first = min(first, index - context)
+    first = max(first, index + context + 1 - visible)
+    return max(0, min(first, count - visible))
+
+
 @dataclass(frozen=True)
 class Grid:
     columns: int
