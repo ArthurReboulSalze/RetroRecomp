@@ -188,7 +188,7 @@
     "front_end_apply_cover": "Dieses Cover anwenden",
     "front_end_apply_selection": "Cover anwenden",
     "compiled_apply_front_end_covers": "Front-End-Cover auf die Spiele anwenden",
-    "front_end_apply_shelf": "Auf ganze Konsole anwenden",
+    "front_end_apply_shelf": "Für alle Spiele der Konsole",
     "front_end_undo_cover": "Cover zurücksetzen",
     "front_end_ok": "OK",
     "cover_apply_question": "{count} Spiele erhalten das Cover, das das Front-End zeigt: nur ihr Symbol wird neu geschrieben, nichts wird erneut konvertiert, und die alte Datei bleibt zum Rückgängigmachen. Unverändert bleiben: {without} ohne gefundenes Cover, {busy} in Konvertierung, {same} zeigen es schon. Fortfahren?",

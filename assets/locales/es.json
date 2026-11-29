@@ -188,7 +188,7 @@
     "front_end_apply_cover": "Aplicar esta carátula",
     "front_end_apply_selection": "Aplicar las carátulas",
     "compiled_apply_front_end_covers": "Aplicar las carátulas del front-end a los juegos",
-    "front_end_apply_shelf": "Aplicar a toda la consola",
+    "front_end_apply_shelf": "Aplicar a los juegos de la consola",
     "front_end_undo_cover": "Deshacer la carátula aplicada",
     "front_end_ok": "Aceptar",
     "cover_apply_question": "{count} juegos reciben la carátula que muestra el front-end: solo se reescribe su icono, no se vuelve a convertir nada y el archivo anterior se guarda para deshacer. Quedan igual: {without} sin carátula encontrada, {busy} en conversión, {same} que ya la muestran. ¿Continuar?",

@@ -188,7 +188,7 @@
     "front_end_apply_cover": "Applica questa copertina",
     "front_end_apply_selection": "Applica le copertine",
     "compiled_apply_front_end_covers": "Applica le copertine del front-end ai giochi",
-    "front_end_apply_shelf": "Applica a tutta la console",
+    "front_end_apply_shelf": "Applica ai giochi della console",
     "front_end_undo_cover": "Annulla la copertina applicata",
     "front_end_ok": "OK",
     "cover_apply_question": "{count} giochi ricevono la copertina mostrata dal front-end: viene riscritta solo la loro icona, nulla viene riconvertito e il file precedente resta per annullare. Restano come sono: {without} senza copertina trovata, {busy} in conversione, {same} che la mostrano già. Continuare?",

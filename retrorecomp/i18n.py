@@ -768,7 +768,7 @@ STRINGS = {
     'front_end_apply_selection': ('Apply the covers', 'Appliquer les jaquettes'),
     # Compiled Games' right-click menu keeps the full wording: no width limit there, and no front-end around it.
     'compiled_apply_front_end_covers': ('Apply the front-end covers to the games', 'Appliquer les jaquettes du front-end aux jeux'),
-    'front_end_apply_shelf': ('Apply to the whole console', 'Appliquer à toute la console'),
+    'front_end_apply_shelf': ('Apply to this console’s games', 'Appliquer aux jeux de la console'),
     'front_end_undo_cover': ('Undo the applied cover', 'Annuler la jaquette appliquée'),
     'front_end_ok': ('OK', 'OK'),
     'cover_apply_question': ('{count} games get the cover the front-end shows: only their icon is rewritten, nothing is converted again, and the previous file is kept for an undo. Left as they are: {without} without a cover found, {busy} converting, {same} already showing it. Go on?', '{count} jeux reçoivent la jaquette que montre le front-end : seule leur icône est réécrite, rien n’est reconverti, et l’ancien fichier est gardé pour annuler. Laissés tels quels : {without} sans jaquette trouvée, {busy} en conversion, {same} qui l’affichent déjà. Continuer ?'),
