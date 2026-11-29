@@ -202,6 +202,9 @@ class WindowMixin:
         header.itemconfigure(self.brand_tagline, fill=ink['text'])
         header.itemconfigure(self.player_title, fill=ink['gold'])
         header.itemconfigure(self.player_score, fill=ink['muted'])
+        # The pseudonym too (« Not signed in » before a sign-in), unless a name style hides the plain item behind its glyphs.
+        if header.itemcget(self.player_name, 'fill'):
+            header.itemconfigure(self.player_name, fill=ink['text'])
 
     @staticmethod
     def paint_header_theme(canvas, width, height, protected, kind, top, bottom, accent):
