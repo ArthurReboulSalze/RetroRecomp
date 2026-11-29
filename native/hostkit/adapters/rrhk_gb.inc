@@ -212,14 +212,15 @@ static bool rr_gb_state_file(const wchar_t *path, bool load) {
     sdl_get_savestate_path(slot, sizeof slot, ctx, 0);
     bool done;
     if (!strcmp(name, slot)) done = load ? load_savestate_slot(ctx, 0) : save_savestate_slot(ctx, 0);
-    else if (!load) done = gb_context_save_state_file(ctx, name);
-    else {
+    else if (!load) {
+        std::error_code error;          /* a game's first save: its folder of datas may not exist yet */
+        std::filesystem::create_directories(std::filesystem::path(name).parent_path(), error);
+        done = gb_context_save_state_file(ctx, name);
+    } else {
         done = gb_context_load_state_file(ctx, name);
-        if (done) {                     /* what load_savestate_slot does after a load */
-            reset_audio_output_buffer(true);
+        if (done) {                     /* what load_savestate_slot does after a load, as gameboy_host.py keeps it */
             g_last_guest_framebuffer_valid = false;
             g_present_count = ctx->completed_frames;
-            g_last_frame_time = SDL_GetTicks();
         }
     }
     if (done && load) { rr_gb_pcm_clear(); rrhk_autofire_reset(); }
