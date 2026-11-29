@@ -125,6 +125,23 @@ def star_greys() -> dict:
             'star_light': mix(PALETTE['field'], PALETTE['text'], 0.80)}
 
 
+def ink_on(background: str) -> dict:
+    """The header's text colours (text, muted, gold) over `background`: the theme's own while they read there (4.5:1), else the
+    default look's light ones. A shop header band is dark whatever the theme, so a light theme must not draw dark text on it."""
+    if contrast_ratio(PALETTE['text'], background) >= 4.5:
+        return {key: PALETTE[key] for key in ('text', 'muted', 'gold')}
+    return {key: BRANDING_COLORS[key] for key in ('text', 'muted', 'gold')}
+
+
+def status_tints() -> dict:
+    """The row backgrounds of the collection's table (new_hints, bad, covered). The default look keeps its literals; the other
+    themes blend the status colour (gold_hover, error, success) faintly into the field, so the row reads on a light field too."""
+    if current == DEFAULT:
+        return {'new_hints': '#382e1d', 'bad': '#332724', 'covered': '#202b23'}
+    return {name: mix(PALETTE['field'], PALETTE[key], 0.15)
+            for name, key in (('new_hints', 'gold_hover'), ('bad', 'error'), ('covered', 'success'))}
+
+
 @contextmanager
 def _branding_shows_palette():
     """branding.apply_theme reads branding.COLORS when it runs. branding.py is hashed by every game, so it is not edited: the dict

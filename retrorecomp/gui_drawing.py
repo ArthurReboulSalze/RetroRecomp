@@ -45,12 +45,19 @@ def compact_number(value, language='en', threshold=100_000):
     return f"{sign}{whole}{mark + str(tenth) if tenth else ''}{unit}"
 
 
-def _scaled_photo(path, master, scale=HEADER_SCALE):
-    """Header artwork at its displayed size, resampled smoothly."""
-    from PIL import Image, ImageTk
+def _scaled_photo(path, master, scale=HEADER_SCALE, accent=None):
+    """Header artwork at its displayed size, resampled smoothly. With an `accent` ('#rrggbb'), the picture's lights and darks are
+    re-coloured in that hue (its transparency kept): the trophy follows a theme's accent instead of staying gold."""
+    from PIL import Image, ImageOps, ImageTk
     with Image.open(path) as image:
         size = (round(image.width * scale), round(image.height * scale))
-        return ImageTk.PhotoImage(image.convert('RGBA').resize(size, Image.Resampling.LANCZOS), master=master)
+        picture = image.convert('RGBA').resize(size, Image.Resampling.LANCZOS)
+    if accent:
+        alpha = picture.getchannel('A')
+        picture = ImageOps.colorize(ImageOps.grayscale(picture), black=_tint(accent, '#000000', 0.6), mid=accent,
+                                    white=_tint(accent, '#ffffff', 0.45)).convert('RGBA')
+        picture.putalpha(alpha)
+    return ImageTk.PhotoImage(picture, master=master)
 
 
 def _portrait_photo(master, raw=None, initial='', frame=None):

@@ -96,6 +96,30 @@ class ThemeTests(unittest.TestCase):
         for key in ('theme', 'theme_note', 'tip_theme'):
             self.assertIn(key, STRINGS)
 
+    def test_collection_row_tints_read_in_every_preset(self):
+        for name in themes.PRESETS:
+            themes.select(name)
+            tints = themes.status_tints()
+            for tint, text in (('new_hints', 'gold_hover'), ('bad', 'error'), ('covered', 'success')):
+                ratio = themes.contrast_ratio(themes.PALETTE[text], tints[tint])
+                self.assertGreaterEqual(ratio, 4.5, (name, tint, round(ratio, 2)))
+        themes.select(themes.DEFAULT)
+        self.assertEqual(themes.status_tints(), {'new_hints': '#382e1d', 'bad': '#332724', 'covered': '#202b23'})
+
+    def test_header_ink_reads_on_a_dark_shop_band(self):
+        band = '#1a0b33'
+        for name in themes.PRESETS:
+            themes.select(name)
+            ink = themes.ink_on(band)
+            for key in ('text', 'muted', 'gold'):
+                self.assertGreaterEqual(themes.contrast_ratio(ink[key], band), 4.5, (name, key))
+        themes.select(themes.DEFAULT)
+        self.assertEqual(themes.ink_on(themes.PALETTE['header']),
+                         {key: branding.COLORS[key] for key in ('text', 'muted', 'gold')})
+        themes.select('daylight')
+        self.assertEqual(themes.ink_on(themes.PALETTE['header'])['text'], themes.PALETTE['text'])
+        self.assertEqual(themes.ink_on(band)['text'], branding.COLORS['text'])
+
     def test_star_greys_follow_the_theme(self):
         themes.select(themes.DEFAULT)
         self.assertEqual(themes.star_greys()['star_dim'], '#5c5c5c')

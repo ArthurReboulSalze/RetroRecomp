@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 from .dialogs import center_dialog, popup_menu
+from . import themes
 from .themes import PALETTE as COLORS
 from .gui_common import EDGE
 from .compiled_games import LEVEL_STARS, Game, default_roots, scan, refresh
@@ -132,10 +133,11 @@ class CompiledGamesView(ttk.Frame):
         self.table.configure(yscrollcommand=bar.set)
         bar.pack(side='right',fill='y')
         self.table.pack(fill='both',expand=True)
-        for tag,background,color in (('new_hints','#382e1d',COLORS['gold_hover']),
-                ('fallback','#332724',COLORS['error']),('missing',COLORS['field'],COLORS['disabled']),
-                ('changed','#332724',COLORS['error']),('unreadable','#332724',COLORS['error']),
-                ('covered','#202b23',COLORS['success'])):
+        tints = themes.status_tints()      # the default look's literals; blends of the status colour into the field elsewhere
+        for tag,background,color in (('new_hints',tints['new_hints'],COLORS['gold_hover']),
+                ('fallback',tints['bad'],COLORS['error']),('missing',COLORS['field'],COLORS['disabled']),
+                ('changed',tints['bad'],COLORS['error']),('unreadable',tints['bad'],COLORS['error']),
+                ('covered',tints['covered'],COLORS['success'])):
             self.table.tag_configure(tag,background=background,foreground=color)
         self.table.tag_configure('odd',background=COLORS['odd_row'])
         self.table.bind('<Button-3>',self.context_menu)

@@ -280,7 +280,10 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         cell = round(5 * HEADER_SCALE)
         top = (HEADER_HEIGHT - (8 * cell + 6 + 11)) // 2
         for box, colour in wordmark_rectangles(EDGE, top, cell):
-            header.create_rectangle(*box, fill=colour, outline='', tags='wordmark')
+            header.create_rectangle(*box, fill=colour, outline='',
+                                    tags=('wordmark', 'wordmark_hyphen' if colour == COLORS['gold'] else 'wordmark_text'))
+        self.wordmark_right = max(header.coords(item)[2] for item in header.find_withtag('wordmark'))
+        self.header_ink = {key: COLORS[key] for key in ('text', 'muted', 'gold')}
         self.brand_tagline = header.create_text(EDGE, top + 8 * cell + 6, text=self.tr('brand_tagline'),
             anchor='nw', fill=COLORS['text'], font=(self.ui_font, 8), tags='brand_tagline')
         if os.name != 'nt':
@@ -355,7 +358,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
                                                font=(self.ui_font, 8), justify='right', tags='player')
         self.player_actions = ttk.Frame(header)
         try:
-            self.trophy_icon = _scaled_photo(ASSETS / 'assets/board-trophy.png', app, 17 / 72)
+            self.trophy_icon = _scaled_photo(ASSETS / 'assets/board-trophy.png', app, 17 / 72,
+                                             accent=None if themes.current == themes.DEFAULT else COLORS['gold'])
         except (OSError, ValueError, tk.TclError):
             self.trophy_icon = ''
         self.board_button = ttk.Button(self.player_actions, text=self.tr('leaderboard'), style='Header.TButton',
@@ -372,7 +376,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         stripe.pack(fill='x')
         def gradient(event):
             stripe.delete('all')
-            stripe.create_rectangle(EDGE, 0, EDGE + 150, 2, fill=COLORS['gold'], outline='')
+            stripe.create_rectangle(EDGE, 0, self.wordmark_right, 2, fill=COLORS['gold'], outline='')
         stripe.bind('<Configure>', gradient)
 
         body = tk.Canvas(app, bg=COLORS['background'], highlightthickness=0, borderwidth=0)
