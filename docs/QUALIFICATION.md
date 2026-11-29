@@ -1770,6 +1770,79 @@ frames are 20 ms). Our four fast paths of vAmiga's display stay off under AGA fo
 | G15 | P | AMIGA.md section 7 and this section keep the five measures apart and name the failures | An exported A1200 game read in its window (the title naming the interpreter fallback), as on the Amiga 500 | ? |
 | G16 | P | Shares its paths from 1.7.9 as the experimental tier of the base, like the Amiga 500, on the owner's word of 16 November 2026: « Je préfère que tu mettes en place directement le partage de chemin pour l'Amiga 500 et 1200. Ça permettra à tous les joueurs d'utiliser les temps de jeu des autres utilisateurs, même si à la recompilation du jeu, on n'a rien découvert. Il y a certaines personnes qui peuvent lancer des recompilations très avancées et nous faire découvrir d'autres chemins. » The measure with and without received paths was cancelled with it. `retrorecomp/a1200_knowledge.py` binds the Amiga 1200's rules (its `a1200` section, the 68EC020's lengths, its Kickstart 3.x of 512 KiB at $F80000) on the Amiga 500's module; numbers only; the record holds the fresh reference runs of a conversion that passed and the instructions the player's game ran on the interpreter in play (F12) that it made native. Proof in [AMIGA.md](AMIGA.md#shared-paths-179) | No path qualified in the base yet; the gain beyond the routes is not measured; a Kickstart 1.3 on the A1200 keeps its Kickstart rows private | ? |
 
+## Spot check across machines: 21 games converted from main (29 November 2026)
+
+On 29 November 2026, 21 games were converted on one Windows PC, from the main branch of the next version's tree, with the
+converter's ordinary batch path. They are 15 proof games for the per-game « Resume last session » and 6 light-gun games. Every
+figure below was read from the game's own conversion report (`datas/reports/<game>/conversion-report.json`, report v2,
+`cpus[].scenarios`), not from a summary. Each row gives:
+- the commit converted from: the delivery note names it for the 15 proof games; for the light-gun games, it is where main stood
+  when their logs and reports were written;
+- the scan level;
+- the routes played, named and timed in frames as the report gives them;
+- what the main CPU and the sound CPU ran on the interpreter fallback, counted in the report's own unit.
+
+| Console | Game | Converted from | Level | Routes played (frames) | Main CPU on the interpreter | Sound CPU on the interpreter | Note |
+|---|---|---|---|---|---|---|---|
+| Master System | Alex Kidd in Miracle World | `1b8312fb` | quick | demo 1,800; play 1,800 | 0 calls, 0 cycles | no sound CPU | |
+| Master System | Phantasy Star | `1b8312fb` | standard | demo 3,600; play 3,600 | 0 calls, 0 cycles | no sound CPU | battery save |
+| Master System | Operation Wolf | `1b8312fb` | standard | demo 3,600; play 3,600 | 0 calls, 0 cycles | no sound CPU | Light Phaser |
+| Master System | Shooting Gallery | `1b8312fb` | standard | demo 3,600; play 3,600 | 0 calls, 0 cycles | no sound CPU | Light Phaser; the report warns « demo: the picture stopped changing at frame 12 of 3600 » |
+| NES | Super Mario Bros | `1b8312fb` | quick | boot 1,800; play_right 1,800 | 0 cycles (ROM, RAM and other) | no sound CPU | |
+| Game Boy | Super Mario Land | `1b8312fb` | quick | boot, play_r, play_l: 1,800 each | 0 instructions | no sound CPU | |
+| Game Boy Advance | Mario Kart: Super Circuit | `1b8312fb` | standard | boot 600; generic 3,600 | 0 opcodes | no sound CPU | |
+| Mega Drive | Sonic The Hedgehog | `1b8312fb` | thorough | demo 24,000; play 3,600; advanced 6,000; early-start 1,800; menu-confirm 6,000; long-1 18,000; long-2 18,000 | 0 opcodes | Z80: 0 opcodes, 0 cycles | |
+| Mega Drive | Menacer 6-Game Cartridge | `1b8312fb` | thorough | demo 24,000; play 3,600; advanced 6,000; early-start 1,800 | 0 opcodes | Z80: 0 opcodes, 0 cycles | Menacer |
+| Mega Drive | T2: The Arcade Game | `1b8312fb` | thorough | demo 24,000; play 3,600; advanced 6,000; early-start 1,800 | 0 opcodes | Z80: 0 opcodes, 0 cycles | Menacer |
+| Super Nintendo | The Legend of Zelda: A Link to the Past | `1b8312fb` | quick | demo 1,200; play 1,200 | 0 opcodes | SPC700: 0 opcodes | battery save |
+| Super Nintendo | Super Scope 6 | `1b8312fb` (*) | quick | demo 1,200; play 1,200 | 0 opcodes | SPC700: 0 opcodes (**) | Super Scope |
+| Super Nintendo | T2: The Arcade Game | `1b8312fb` (*) | quick | demo 1,200; play 1,200 | 0 opcodes | SPC700: 0 opcodes | Super Scope |
+| Amiga | Lotus 2 | `1b8312fb` | standard | main 3,600; explore 3,600 | 0 opcodes | no sound CPU | |
+| Atari ST | Bomb Jack | `1b8312fb` | quick | main 3,000 | **1 opcode** of 33,157,408; `interpreted_percent` 3.01591728762393e-06, about 0.000003 % | no sound CPU | the opcode `0xa00a` (a line-A opcode) at `0x00afdc`, run once; an upgrade (***) |
+| Sharp X68000 | Bubble Bobble | `1b8312fb` | standard | a first route of 4,000 (no name in the report); mouse 10,000; keyboard 4,000 | 0 opcodes | no sound CPU | |
+| ColecoVision | Donkey Kong | `1b8312fb` | standard | attract 3,600; play 3,600 | 0 opcodes | no sound CPU | |
+| SG-1000 | Bomb Jack | `1b8312fb` | standard | attract 3,600; play 3,600 | 0 opcodes | no sound CPU | |
+| MSX | Nemesis | `1b8312fb` | standard | attract 3,600; play 3,600 | 0 opcodes | no sound CPU | |
+| Amstrad CPC | Bomb Jack | `1b8312fb` | standard | boot 3,600; play 3,600 | 0 opcodes | no sound CPU | |
+| ZX Spectrum | Jetpac | `1b8312fb` | standard | attract 3,600; play 3,600 | 0 opcodes | no sound CPU | |
+
+« No sound CPU » means that the machine has no second processor for its sound. Its sound chips are C code in the runtime or the
+machine's engine, driven by the main CPU: the SN76489, Paula, the YM2149, the AY-3-8910, the Game Boy and
+GBA sound units, the NES APU. The units are those of each report's writer. The Master System counts calls into the interpreter
+and their cycles, the NES the interpreter's cycles split into ROM, RAM and other, the Game Boy instructions, and the other
+machines opcodes. Every report also records that the native run agreed with its reference on the routes (`native_validation.passed`)
+and that the packed executable replayed them identically (`packed_reference_match`).
+
+(*) The two Super Nintendo light-gun games were converted from `1b8312fb`: the main-branch log gives 0 interpreted main-CPU and
+SPC700 opcodes on demo and play, 1,200 frames each. Their export and report were then replaced by a build from the Super Nintendo
+branch `spec/snes-scope-aim` (`eadb6c8c`, main `b064a660` plus the Super Scope aim fix, not merged). Its reports were the ones read,
+with the same routes and the same zeros.
+
+(**) Super Scope 6's SPC700 ran 414,837 instructions of observed code natively on each route. It also ran 4,745,315 (demo) and
+4,696,977 (play) RAM instructions through the compiled body of their opcode, at addresses no earlier run had seen as code. The
+report counts these apart as `compiled_unobserved` ([SNES.md](SNES.md)): neither interpreted nor observed native code. The other
+two Super Nintendo games have none.
+
+(***) The Atari ST export was a 1.8.0 export whose game code is listed as equivalent: the report says it was « rebuilt from the
+paths already learned and checked on quick routes ». It is not a fresh discovery.
+
+**What this shows, measure by measure:**
+- **Native code.** On the routes played, every one of the 21 games ran its main CPU without the interpreter, except one Atari ST
+  opcode, and the Mega Drive and Super Nintendo games ran their sound CPUs without it too. That is « 0 interpreted on the tested
+  routes ». It is not « the whole game native »: code no route reached was not measured. The interpreter stays in every executable
+  and is still counted and shown whenever it runs.
+- **CPU fidelity.** Each report claims « agreement with the project's own reference on the tested scenarios; no independent CPU
+  oracle ». The reference is the same build or machine with every instruction interpreted. It is not real hardware, and not a
+  second emulator.
+- **Hardware fidelity.** « not validated » in all 21 reports. The video and sound chips and the other devices are emulated or C
+  models, compared with nothing outside the project here.
+- **Gameplay validation.** « tested routes only »: these are scripted routes of 600 to 24,000 frames, not a game played through, and
+  no owner acceptance is recorded in these reports.
+- **Physical latency.** « not measured ».
+
+The 21 games were chosen to prove two features; they are not a random sample. Seven of them report the quick level, the shortest of
+the converter's three levels of checks. Everything here was converted on one Windows PC; none of it was run on Linux.
+
 ## Running the verification campaign
 
 `tools/campaign.py` is a developer tool: it prepares and runs the pre-release
