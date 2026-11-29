@@ -19,6 +19,27 @@ from .tooltips import Tooltip
 from . import tk_later
 
 
+def retire_rebuilt(game, written: Path) -> bool:
+    """After a reconversion: the report the scan rebuilt for this executable (compiled_games.rebuild_report) leaves once the
+    conversion wrote its own in another folder, so that one report names the game. Only a rebuilt report that still names
+    this executable and dump goes."""
+    import shutil
+    from .compiled_games import read_json
+    if not game.rebuilt or not game.report:
+        return False
+    old = Path(game.report)
+    try:
+        data = read_json(old)
+        if (old.parent == written.parent or not data.get('rebuilt') or data.get('executable') != Path(game.executable).name
+                or (data.get('rom') or {}).get('sha256') != game.identity
+                or old.parent.parent != Path(game.executable).parent / 'datas' / 'reports'):
+            return False
+        shutil.rmtree(old.parent)
+        return True
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
 class CollectionMixin:
     """The collection of converted games: its view, new paths, going deeper and reconverting."""
 
@@ -492,6 +513,7 @@ class ReconvertSide:
                 self.results.append({**result,'system':item.system,'sha256':item.sha256})
             window.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
             if result['status'] in ('success','current'):
+                retire_rebuilt(game, Path(result['report']))
                 game = game_from_report(Path(result['report']),target.parent,source=str(source))
                 window.compiled_inventory.remember(refresh(game,{}))
                 window.note_conversion(result, game)

@@ -41,14 +41,20 @@ def attention(game) -> bool:
 
 
 def game_status(game) -> str:
-    """The catalogue key of the Conversion column."""
-    return 'game_reportless' if game.reportless and game.status in CALM else 'game_' + game.status
+    """The catalogue key of the Conversion column: « Report missing », « Report rebuilt » (what it shows is what the exe
+    said; nothing was measured), else the row's status."""
+    if game.status in CALM and (game.reportless or game.rebuilt):
+        return 'game_reportless' if game.reportless else 'game_rebuilt'
+    return 'game_' + game.status
 
 
-def reportless_note(tr, listed, unidentified) -> str:
-    """The status line's sentence about games found without their report: `listed` rows « Report missing », and the
-    files that could not be listed at all (no ROM identity or no console folder), named."""
+def reportless_note(tr, listed, unidentified, rebuilt=()) -> str:
+    """The status line's sentence about games found without their report: those whose report the last scan `rebuilt`,
+    `listed` rows « Report missing » (their folder could not be written), and the files that could not be listed at all
+    (no ROM identity or no console folder), named."""
     parts = []
+    if rebuilt:
+        parts.append(tr('reportless_rebuilt', count=len(rebuilt)))
     if listed:
         parts.append(tr('reportless_listed', count=listed, folder=REPORTS))
     if unidentified:
@@ -104,6 +110,7 @@ class CompiledGamesView(ttk.Frame):
         self.owner, self.tr, self.inventory = owner, owner.tr, owner.compiled_inventory
         self.events, self.running = queue.Queue(), False
         self.unidentified = []        # the last scan's executables that look like ours but could not be listed
+        self.rebuilt = []             # the last scan's executables whose missing report it rebuilt
         self.relocation_attempted = False
         self.render_token = 0
         self.sort_key, self.reverse = 'title', False
@@ -333,7 +340,7 @@ class CompiledGamesView(ttk.Frame):
             if start+60<len(games):tk_later.later(self,1,lambda:insert(start+60))
         insert()
         self.status.set(self.tr('games_count',count=len(games)) if games else self.tr('compiled_empty'))
-        note = reportless_note(self.tr,sum(g.reportless for g in all_games),self.unidentified)
+        note = reportless_note(self.tr,sum(g.reportless for g in all_games),self.unidentified,self.rebuilt)
         if note:self.status.set(f'{self.status.get()}  ·  {note}')
         if state==EXPLORE:
             self.ask_explored()
@@ -394,7 +401,8 @@ class CompiledGamesView(ttk.Frame):
         if len(games)==1:
             g = games[0]
             self.detail.set(f'{g.executable}  ·  {g.target or "—"}'
-                            +('\n'+self.tr('reportless_detail',folder=REPORTS) if g.reportless else ''))
+                            +('\n'+self.tr('reportless_detail',folder=REPORTS) if g.reportless else
+                              '\n'+self.tr('rebuilt_detail') if g.rebuilt else ''))
         else:self.detail.set(self.tr('compiled_hint'))
         self.card.select(games[0] if len(games)==1 else None)
 
@@ -645,10 +653,11 @@ class CompiledGamesView(ttk.Frame):
     def scan(self):
         preferences = self.owner.preferences()
         roots = [*default_roots(preferences),*map(Path,self.inventory.roots)]
-        found = []
+        found, rebuilt = [], []
         def worker():
-            count = scan(self.inventory,roots,preferences,progress=lambda n:self.events.put(('progress',n)),unidentified=found)
-            self.unidentified = found          # read by render() once the scan's 'done' is drained
+            count = scan(self.inventory,roots,preferences,progress=lambda n:self.events.put(('progress',n)),unidentified=found,
+                         rebuilt=rebuilt)
+            self.unidentified, self.rebuilt = found, rebuilt     # read by render() once the scan's 'done' is drained
             return count
         self.work(worker)
 

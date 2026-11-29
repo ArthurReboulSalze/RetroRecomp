@@ -76,6 +76,10 @@ class Game:
     # its profile. Per executable, kept with the favourite; written to the file only when True, so a library without it reads
     # in the release before.
     custom_settings: bool = False
+    # Its report was rebuilt by the scan from the executable alone (rebuild_report: the exe had been copied without its
+    # `datas/reports` folder): what was not read from the exe stays unknown. Written to the file only when True, like
+    # custom_settings.
+    rebuilt: bool = False
 
     @property
     def key(self):
@@ -116,6 +120,7 @@ class Inventory:
                     if (SHA.fullmatch(game.identity) and Path(game.executable).is_absolute()
                             and game.status in STATUSES and type(game.hints) is int and game.hints >= 0
                             and type(game.favorite) is bool and type(game.custom_settings) is bool
+                            and type(game.rebuilt) is bool
                             and all(isinstance(getattr(game,key),str) for key in
                                     ('title','report','version','target','source','digest','level','compatible'))):
                         if previous is not None:
@@ -138,7 +143,8 @@ class Inventory:
         with self.lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_json(self.path, {'schema': 1, 'base': str(self.base), 'roots': self.roots,
-                'games': [{key: value for key, value in asdict(game).items() if key != 'custom_settings' or value}
+                'games': [{key: value for key, value in asdict(game).items()
+                           if key not in ('custom_settings', 'rebuilt') or value}
                           for game in self.games.values()]})
 
     def snapshot(self):
@@ -313,7 +319,7 @@ def game_from_report(path, folder=None, *, source=''):
                     ('windows-x86_64' if name.lower().endswith('.exe') else '')),
                 source or str(data.get('source_rom','')),
                 status='fallback' if fallback else 'no_hints', tested_fallback=fallback,
-                level=report_level(data))
+                level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')))
 
 
 LEVEL_STARS = {'standard': 1, 'extended': 2, 'thorough': 3}
@@ -368,7 +374,7 @@ def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, bud
         # never wait the 5 ms switch interval behind it (the window was slow for 1-2 s after start, 27 November 2026).
         time.sleep(0)
         # A row saved before scan levels were shown is read once more for its level.
-        if watch_signature(game) == game.watch and (game.level or not game.report):
+        if watch_signature(game) == game.watch and (game.level or not game.report or game.rebuilt):
             continue
         try:
             fresh = refresh(Game(**asdict(game)), preferences)
@@ -417,7 +423,8 @@ def _refresh(game, preferences=None, *, verify_binary=False):
         except (OSError, ValueError, TypeError):
             pass
     if report:
-        game.level = report_level(report)
+        # A rebuilt report measured nothing: its level stays unknown, never « standard ».
+        game.level = '' if report.get('rebuilt') else report_level(report)
     receipt = report.get('export_receipt', {})
     expected = receipt.get('sha256', '')
     different = (game.size, game.modified) != (stat.st_size, stat.st_mtime_ns)
@@ -474,6 +481,91 @@ def _refresh(game, preferences=None, *, verify_binary=False):
 
 
 BRAND = b'RetroRecomp'
+# The record a rebuilt report says it is (its `rebuilt` key): its own schema, optional in the conversion report (report_schema
+# reads a report without it as before; a release that does not know the key ignores it).
+REBUILT_SCHEMA = 1
+# The plain build label of the in-game menu (native/retro_menu.c rr_menu_build_label). Packed executables keep it compressed,
+# so it is read only when it lies in plain bytes, and only when the file names one version.
+LABEL = re.compile(rb'Retro-Recomp v([0-9]+\.[0-9]+\.[0-9]+(?:[.+-][0-9A-Za-z.+-]*)?)\x00')
+# What an identity record embedded in the executable may give a rebuilt report (_trailer_fields): the lobby's fields.
+# Never what the scan proves itself (tool, rebuilt, rom, executable, system, export_receipt).
+TRAILER_FIELDS = ('version', 'simulation_identity', 'bios', 'firmware', 'bios_source', 'kickstart', 'tos', 'light_guns',
+                  'zapper', 'peripheral', 'qualification_scope', 'input_players')
+
+
+def _exe_facts(path):
+    """(sha256 of the file as it is, its plain build label's version or ''), in one read."""
+    digest, versions, carry = hashlib.sha256(), set(), b''
+    with Path(path).open('rb') as stream:
+        while data := stream.read(1 << 20):
+            digest.update(data)
+            window = carry + data
+            versions.update(match[1] for match in LABEL.finditer(window))
+            carry = window[-64:]
+    return digest.hexdigest(), versions.pop().decode('ascii') if len(versions) == 1 else ''
+
+
+def _trailer_fields(path, identity) -> dict:
+    """The lobby's fields from the identity record the executable embeds at its end, when it has one (the multiplayer
+    specialist's reader, export_identity.read_trailer, from 1.11.0); {} without it, or when that record names another dump."""
+    try:
+        from .export_identity import read_trailer
+    except ImportError:
+        return {}
+    try:
+        record = read_trailer(path)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(record, dict):
+        return {}
+    rom = record.get('rom')
+    named = rom.get('sha256') if isinstance(rom, dict) else rom if isinstance(rom, str) else None
+    if named is not None and named != identity:
+        return {}
+    return {key: record[key] for key in TRAILER_FIELDS if key in record}
+
+
+def rebuild_report(path, system, identity, title, *, root=None):
+    """Write the missing conversion report of the executable `path` (it embeds `identity`) beside it, from what the file
+    says, and return its path; None when it cannot be written (read-only folder, a linked folder, outside `root`, or a
+    report already there under that name: never overwritten).
+
+    The exe may come from another PC, another folder or another converter version: nothing is taken from this converter.
+    It holds the dump's identity (the marker), the machine (`system`: an earlier row of that dump, else the console folder),
+    the title, the file name, the platform of its header, its own SHA-256 as its receipt (only this file's: builds at
+    another folder path are other bytes), and the version only when the exe carries its build label in plain bytes. What a
+    conversion measured (coverage, interpreter share, final checks, scan level, the five measures) is not there, so it
+    reads as unknown, never as zero. The receipt has no schema and no request, game or host stamps, so freshness never
+    takes the game as current or upgradable, and Delete game proves the exe by its marker, never by this receipt."""
+    from .core import slug
+    path = Path(path)
+    folder = path.parent / 'datas' / 'reports' / f'{slug(title)}-{identity[:12]}'
+    target = folder / 'conversion-report.json'
+    try:
+        if root is not None and not path.resolve().is_relative_to(Path(root).resolve()):
+            return None
+        for part in (path.parent / 'datas', path.parent / 'datas' / 'reports', folder):
+            if part.exists() and (linked(part) or not part.is_dir()):
+                return None
+        if target.exists():
+            return None
+        receipt, version = _exe_facts(path)
+        trailer = _trailer_fields(path, identity)
+        report = {'tool': 'Retro-Recomp',
+                  'rebuilt': {'schema': REBUILT_SCHEMA, 'from': 'executable+trailer' if trailer else 'executable',
+                              'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'by': __version__},
+                  'system': {'id': system}, 'title': title, 'executable': path.name, 'target': _platform(path),
+                  'rom': {'sha256': identity}, 'export_receipt': {'sha256': receipt}}
+        if version:
+            report['version'] = version
+        report.update(trailer)
+        folder.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            return None
+        atomic_json(target, report)
+        return target
+    except OSError:
+        return None
 
 
 def folder_system(folder):
@@ -496,9 +588,11 @@ def branded(path, chunk=1 << 20):
     return False
 
 
-def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None, unidentified=None):
+def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None, unidentified=None, rebuilt=None,
+         rebuild=True):
     """Find the exports under `roots` and refresh the inventory; returns how many were listed. `unidentified`, a list, receives
-    the executables that look like ours but could not be listed (no ROM identity, or no console folder for it)."""
+    the executables that look like ours but could not be listed (no ROM identity, or no console folder for it); `rebuilt`
+    those whose missing report this scan rebuilt (`rebuild`: False lists them « Report missing » and writes nothing)."""
     from .batch import _embedded_export_identity
     cancel = cancel or Event()
     if not cancel.is_set():
@@ -535,7 +629,8 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     continue
                 game = matches[0]
             else:
-                game = max(games, key=lambda g: Path(g.report).stat().st_mtime_ns)
+                # A report the conversion wrote wins over one the scan rebuilt for the same executable.
+                game = max(games, key=lambda g: (not g.rebuilt, Path(g.report).stat().st_mtime_ns))
             game.source = game.source or sources.get((game.system, game.identity), '')
             cached = next((g for g in inventory.snapshot() if g.key==game.key and g.identity==game.identity),None)
             if cached:
@@ -548,9 +643,10 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             count += 1
             progress(count)
         # Recover moved or copied executables whose reports did not come with them (29 November 2026: six games copied
-        # to a second PC without `datas/reports` were listed nowhere): listed from the ROM identity they embed, « Report
-        # missing » (Game.reportless). Without that identity nothing can name a game: an exe of a console folder that
-        # carries our notice is only counted, for the status line (`unidentified`).
+        # to a second PC without `datas/reports` were listed nowhere). From the ROM identity they embed, the scan rebuilds
+        # their report beside them (rebuild_report, Arthur: « il faut les recréer à la volée »); where it cannot be written
+        # the row is listed « Report missing » (Game.reportless). Without that identity nothing can name a game: an exe of
+        # a console folder that carries our notice is only counted, for the status line (`unidentified`).
         console = folder_system(folder)
         for name in names:
             if cancel.is_set() or len(found) >= MAX_GAMES:
@@ -577,9 +673,16 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     continue
                 # Only what the file itself proves: a report of another copy (the folder it was moved from) describes
                 # that copy, so the level, version and interpreter share it gave are not carried over.
-                game = Game(str(path), system, identity,
-                            old.title if old is not None else path.stem if path.suffix.lower() == '.exe' else name,
-                            source=(old.source if old is not None else '') or sources.get((system, identity), ''))
+                title = old.title if old is not None else path.stem if path.suffix.lower() == '.exe' else name
+                source = (old.source if old is not None else '') or sources.get((system, identity), '')
+                report = rebuild_report(path, system, identity, title, root=next(
+                    (root for root in roots if folder == root or folder.is_relative_to(root)), None)) if rebuild else None
+                if report is not None:
+                    game = game_from_report(report, folder, source=source)
+                    if rebuilt is not None:
+                        rebuilt.append(path)
+                else:
+                    game = Game(str(path), system, identity, title, source=source)
                 inventory.remember(refresh(game, preferences))
                 found.add(game.key)
                 count += 1
