@@ -171,8 +171,15 @@ STRINGS = {
     'mp_check_same': ('Same game', 'Même jeu'),
     'mp_check_other': ('Other version: reconvert ({parts})', 'Autre version : reconvertir ({parts})'),
     'mp_check_other_plain': ('Other version: reconvert', 'Autre version : reconvertir'),
-    'mp_check_missing': ('Not found: this player must convert the game', 'Introuvable : ce joueur doit convertir le jeu'),
+    'mp_check_missing': ('Not found: this player must convert the game, or copy it with its datas/reports folder',
+                         'Introuvable : ce joueur doit convertir le jeu, ou le copier avec son dossier datas/reports'),
     'mp_check_failed': ('Could not be checked', 'Vérification impossible'),
+    'mp_check_no_report': ("Report missing and could not be recreated: this player must copy the game's datas/reports folder",
+                           'Rapport manquant, impossible à recréer : ce joueur doit copier le dossier datas/reports du jeu'),
+    'mp_check_rebuilt': ('Report rebuilt from the exe, which does not say its version: this player must copy the original '
+                         'datas/reports folder or reconvert',
+                         "Rapport recréé depuis l'exe, qui ne dit pas sa version : ce joueur doit copier le dossier "
+                         "datas/reports d'origine ou reconvertir"),
     'mp_reason_converter': ('converter', 'convertisseur'),
     'mp_reason_engine': ('engine', 'moteur'),
     'mp_reason_options': ('options', 'options'),

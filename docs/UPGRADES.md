@@ -528,6 +528,10 @@ adapters. No game or build stamp moves.** No conversion reads the netplay packag
 - `tools/hostkit_session_selftest.py`: one gun and two guns, a forged pointer, a correction, and a menu opened during a
   correction, with its positive control;
 - `tests/test_netplay_guns.py`: the pipe, the wire, the mapper, the rollback driver and the lobby.
+- gameplay, on two PCs (29 Nov 2026): Arthur hosted on his PC with a guest on a ThinkPad on the home network, with the
+  test executable of commit 2fa2e63f. He played Shooting Gallery on the Master System (turn by turn), then the other gun
+  games. His verdict: « fonctionnel en multi », « bien réactif ». That is his impression of the feel, not a latency figure;
+  no latency was measured.
 
 ### The gun modes a game can play, from one count (after the review of 28 Nov 2026, G3 and G4)
 
@@ -591,6 +595,50 @@ self-test now sends a port 2 word to its two-gun game and fails on the old rule.
 The same rule covers the other games that keep a gun on port 2: **Mega Drive** gun games and **PlayStation** games with two
 guns. Their replayed frames were given the second seat's word too; neither was converted or run again for this fix. A Mega
 Drive gun game had passed the rollback tier before it. Nothing was tried on two real PCs.
+
+## Multiplayer: a game copied without its report is named, not « not found » (next release after 1.10.0)
+
+On 29 Nov 2026, a guest's lobby said « Not found: this player must convert the game ». Yet the guest's PC had the game's
+executable, byte-identical to the host's. Only the executable had been copied, without its `datas/reports/<game>` folder.
+
+The collection now finds such an executable by the dump's marker it carries. It recreates a minimal report beside it,
+marked `rebuilt` (that is the interface's part). A 1.11.0 executable says only two things:
+- the dump's SHA-256;
+- on most machines, its converter version, in the menu label.
+
+The converter version as a field, the simulation identity (engine, run options, generated sources), the firmware, the gun
+modes and the seats are only in the original report. The lobby never rests on the executable's own hash: exes built at two
+folder paths differ, and the files a game reads beside it (firmware, discs) are not in it. So the lobby now says what is
+wrong instead of « not found »:
+- **A rebuilt report with no simulation identity** gets the new check « Report rebuilt from the exe, which does not say its
+  version: this player must copy the original datas/reports folder or reconvert » (`mp_check_rebuilt`). It is never « same
+  game ».
+- **A rebuilt report that holds a whole identity** is compared like any other. That needs an executable that embeds the
+  identity: none does yet.
+- **An executable whose report is not there at all**, because the collection could not recreate it (a read-only folder, for
+  example), gets « Report missing and could not be recreated: this player must copy the game's datas/reports folder »
+  (`mp_check_no_report`).
+- **A readable original report** beside them always decides.
+- **Master System, Game Gear, Game Boy and Game Boy Color exports carry no marker.** Without its report, such an
+  executable cannot be identified, so its row is not listed and the check stays « not found ». The not-found text now reads
+  « Not found: this player must convert the game, or copy it with its datas/reports folder ». The marker for those four
+  machines would move their game stamps: it is the lead's decision.
+
+Both new checks are in the eight interface languages. They block « I'm ready » like a missing game, and a launch is refused
+as not owned.
+
+- **The lobby goes to version 6:** the new statuses `CHECK_NO_REPORT` and `CHECK_REBUILT` of `retrorecomp/netplay/control.py`,
+  in an answer and in the roster. Version 5 was never published, but a converter built from a commit before this change
+  cannot join a room of one after it, either way: the version check refuses it.
+- **No game, build or host stamp moves.** The netplay package, `multiplayer_view.py`, `i18n.py` and the locales are
+  interface files.
+- **The checks:** `tests/test_netplay_lobby.py` and `tests/test_multiplayer_view.py`:
+  - a lone executable, a row with no machine and an unreadable report;
+  - a minimal rebuilt report, then an original one beside it;
+  - a rebuilt report with a whole identity (same game, then another converter version);
+  - the wire round trip, and a status out of range refused.
+
+  Their positive controls (the old answer) fail on `(4, 0, None) != (6, 0, None)` and `(3, 64, …) != (7, 0, None)`.
 
 ## Adventure (ScummVM): libmad's security fixes (next release)
 

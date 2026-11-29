@@ -55,7 +55,8 @@ NOTICE_EVERY = 0.5                         # a guest is told "no" at most this o
 MIN_PLAYERS = 2
 PHASE_NAMES = {PHASE_LOBBY: 'lobby', PHASE_LAUNCHING: 'launching', PHASE_PLAYING: 'playing'}
 CHECK_NAMES = {CHECK_NONE: 'none', CHECK_ASKING: 'asking', CHECK_SAME: 'same', control.CHECK_OTHER: 'other',
-               control.CHECK_MISSING: 'missing', CHECK_FAILED: 'failed'}
+               control.CHECK_MISSING: 'missing', CHECK_FAILED: 'failed', control.CHECK_NO_REPORT: 'no_report',
+               control.CHECK_REBUILT: 'rebuilt'}
 NOTICE_NAMES = {control.NOTICE_CHAT_FAST: 'chat_too_fast', control.NOTICE_BAD_TEXT: 'bad_text', control.NOTICE_BUSY: 'busy'}
 # Why a match ended, as the host saw it (the driver's outcomes, `lockstep.py`), as the number BACK carries.
 BACK_NAMES = {1: 'ended', 2: 'game_closed', 3: 'pipe_lost', 4: 'left', 5: 'seat_left', 6: 'seat_silent', 7: 'host_closed',
@@ -222,6 +223,10 @@ def check_text(game: control.Game | None, status: int, reasons: int = 0, version
     if status == control.CHECK_MISSING:
         title = game.title if game is not None else '?'
         return f'not found (needs {title}, SHA-256 {game.rom.hex() if game is not None else "?"})'
+    if status == control.CHECK_NO_REPORT:
+        return "found without its conversion report, which could not be recreated (copy the game's datas/reports folder too)"
+    if status == control.CHECK_REBUILT:
+        return 'found with a report rebuilt from its executable, which does not say its version (copy the original report or reconvert)'
     return {CHECK_ASKING: 'asking', CHECK_NONE: 'no game chosen'}.get(status, 'could not check')
 
 
@@ -624,5 +629,6 @@ class GuestLobby:
             return control.LAUNCHED_OTHER_STAMP
         if self.status == control.CHECK_SAME:
             return control.LAUNCHED_READY
-        return {control.CHECK_MISSING: control.LAUNCHED_NOT_OWNED, control.CHECK_OTHER: control.LAUNCHED_OTHER_STAMP}.get(
+        return {control.CHECK_MISSING: control.LAUNCHED_NOT_OWNED, control.CHECK_NO_REPORT: control.LAUNCHED_NOT_OWNED,
+                control.CHECK_REBUILT: control.LAUNCHED_NOT_OWNED, control.CHECK_OTHER: control.LAUNCHED_OTHER_STAMP}.get(
             self.status, control.LAUNCHED_FAILED)

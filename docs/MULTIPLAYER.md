@@ -14,6 +14,10 @@ which is not the same measure.
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a
   missing firmware).
+- To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
+  its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
+  says. That report does not say which version the game is, so the **Game** column asks you to copy the original folder or
+  to reconvert. It never says « same game ».
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The

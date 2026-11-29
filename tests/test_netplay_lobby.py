@@ -47,7 +47,11 @@ MESSAGES = (control.Roster(65535, control.PHASE_PLAYING, 4, 9, (control.Player(0
             control.Chat(2, 'Hélène', 'Salut à tous ' + chr(0x1f600)), control.Chat(0, 'a', 'x'),
             control.Select(9, game()), control.Select(65535, game(mode=control.MODE_FULL, title='T' * 96, game_options='')),
             control.Select(1, None), control.Notice(control.NOTICE_CHAT_FAST), control.Back(77, 8),
-            control.Say('ça va ?'), control.Ready(True), control.Ready(False), control.Answer(9, control.CHECK_OTHER, 0x7f, (1, 7, 3)))
+            control.Say('ça va ?'), control.Ready(True), control.Ready(False), control.Answer(9, control.CHECK_OTHER, 0x7f, (1, 7, 3)),
+            control.Answer(4, control.CHECK_NO_REPORT, 0, (0, 0, 0)), control.Answer(5, control.CHECK_REBUILT, 0, (1, 11, 0)),
+            control.Roster(5, control.PHASE_LOBBY, 3, 3, (control.Player(0, 'a', False, False, control.CHECK_SAME),
+                                                          control.Player(1, 'b', False, False, control.CHECK_NO_REPORT),
+                                                          control.Player(2, 'c', False, False, control.CHECK_REBUILT)), 0))
 FROM_GUEST = (control.Say, control.Ready, control.Answer)
 
 
@@ -102,7 +106,9 @@ class WireTests(unittest.TestCase):
                               (control.NOTICE, b'\x00'), (control.NOTICE, b'\x04'), (control.NOTICE, b''), (control.BACK, struct.pack('<IB', 1, 0)),
                               (control.BACK, struct.pack('<IB', 1, 13)), (control.SAY, b'\x00\x00'), (control.SAY, struct.pack('<H', 2) + b'a'),
                               (control.READY, b'\x02'), (control.READY, b''), (control.ANSWER, struct.pack('<HBB3H', 1, 1, 0, 0, 0, 0)),
-                              (control.ANSWER, struct.pack('<HBB3H', 1, 2, 0x80, 0, 0, 0)), (control.ANSWER, struct.pack('<HBB3H', 0, 2, 0, 0, 0, 0))]:
+                              (control.ANSWER, struct.pack('<HBB3H', 1, 2, 0x80, 0, 0, 0)), (control.ANSWER, struct.pack('<HBB3H', 0, 2, 0, 0, 0, 0)),
+                              (control.ANSWER, struct.pack('<HBB3H', 1, control.CHECK_REBUILT + 1, 0, 0, 0, 0)),
+                              (control.ROSTER, bytes(roster[:12]) + bytes([control.CHECK_REBUILT + 1]) + bytes(roster[13:]))]:
             with self.assertRaises(control.FrameError, msg=(kind, payload)):
                 control.decode(kind, payload)
         self.assertEqual(set(good), set(range(control.ROSTER, control.ANSWER + 1)))
@@ -454,7 +460,8 @@ class GuestLobbyTests(unittest.TestCase):
         guest.on_message(control.Select(1, game()), 0.0)
         self.assertEqual(guest.launch_status(launch), control.LAUNCHED_FAILED)          # not answered
         for answer, wanted in ((control.CHECK_SAME, control.LAUNCHED_READY), (control.CHECK_MISSING, control.LAUNCHED_NOT_OWNED),
-                               (control.CHECK_OTHER, control.LAUNCHED_OTHER_STAMP), (control.CHECK_FAILED, control.LAUNCHED_FAILED)):
+                               (control.CHECK_OTHER, control.LAUNCHED_OTHER_STAMP), (control.CHECK_FAILED, control.LAUNCHED_FAILED),
+                               (control.CHECK_NO_REPORT, control.LAUNCHED_NOT_OWNED), (control.CHECK_REBUILT, control.LAUNCHED_NOT_OWNED)):
             guest.answer(1, answer)
             self.assertEqual(guest.launch_status(launch), wanted, answer)
         guest.answer(1, control.CHECK_SAME)
@@ -598,6 +605,71 @@ class CheckTests(unittest.TestCase):
         same = mine.add(report(sources='33' * 32), modified=5)                           # the learned paths differ: the same game on the NES
         answer = mine.library().check(pick)
         self.assertEqual((answer.status, answer.reasons, answer.found, answer.text), (control.CHECK_SAME, 0, same, 'same game'))
+
+    def test_an_executable_copied_without_its_report_is_found_and_said_so_never_taken_for_the_same_game(self):
+        # Arthur's lobby of 29 Nov 2026: the guest's exe was byte-identical to the host's, but its datas/reports folder was not
+        # copied. Here the collection could not recreate the report (a read-only folder): the guest is told what to copy.
+        mine = Scratch(self)
+        pick = host_pick()
+        lone = mine.add(None)                                          # an executable, a report path that is not there
+        answer = mine.library().check(pick)
+        self.assertEqual((answer.status, answer.reasons, answer.found), (control.CHECK_NO_REPORT, 0, None))
+        self.assertIn('datas/reports', answer.text)
+        self.assertEqual(mine.library().unreported('nes', SHA), [lone])
+        alone = Scratch(self)                                          # the scan's own row of such an exe: no report, maybe no machine
+        executable = alone.root / 'Shooting Gallery.exe'
+        executable.write_bytes(b'MZ fake')
+        alone.inventory.remember(compiled_games.Game(str(executable), '', SHA, 'Shooting Gallery'))
+        self.assertEqual(alone.library().check(pick).status, control.CHECK_NO_REPORT)
+        self.assertEqual(alone.library().check(host_pick(rom='0f' * 32)).status, control.CHECK_MISSING)   # another dump
+        self.assertEqual(alone.library().hostable(), [])                                                # never a host's pick
+        (mine.root / 'game1' / 'conversion-report.json').write_text('{not json', encoding='utf-8')      # a report that cannot be read
+        self.assertEqual(mine.library().check(pick).status, control.CHECK_NO_REPORT)
+        same = mine.add(report())                                      # once a report is there, it decides
+        answer = mine.library().check(pick)
+        self.assertEqual((answer.status, answer.found), (control.CHECK_SAME, same))
+        # the guest's lobby answers it and refuses a launch of it, like a game it does not have
+        self.assertEqual(lobby.check_text(pick, control.CHECK_NO_REPORT),
+                         "found without its conversion report, which could not be recreated (copy the game's datas/reports folder too)")
+        self.assertEqual(lobby.CHECK_NAMES[control.CHECK_NO_REPORT], 'no_report')
+
+    def test_a_report_rebuilt_from_the_executable_is_compared_only_when_it_holds_a_whole_identity(self):
+        # The collection recreates a minimal report beside an exe that lost it, marked `rebuilt`, from what the exe says: a
+        # 1.11.0 exe says its dump (and its menu's version label), not its simulation identity, firmware or stamps.
+        pick = host_pick()
+        # The interface's rebuilt report exactly (spec/scan-reportless-games, agreed 29 Nov 2026): no `version` (a packed exe hides its
+        # label), `rebuilt.by` is the converter that rebuilt it, never the exe's version.
+        minimal = {'tool': 'Retro-Recomp', 'rebuilt': {'schema': 1, 'from': 'executable', 'date': '2026-11-29T05:00:00Z', 'by': '1.11.0'},
+                   'system': {'id': 'nes'}, 'title': 'Battletoads', 'executable': 'game.exe', 'target': 'windows-x86_64',
+                   'rom': {'sha256': SHA}, 'export_receipt': {'sha256': 'ef' * 32}}
+        mine = Scratch(self)
+        mine.add(minimal)
+        answer = mine.library().check(pick)
+        self.assertEqual((answer.status, answer.reasons, answer.found, answer.version), (control.CHECK_REBUILT, 0, None, (0, 0, 0)))
+        labelled = Scratch(self)                                       # an exe whose plain label gave a version: still not comparable
+        labelled.add(dict(minimal, version='1.7.9'))
+        self.assertEqual(labelled.library().check(pick).status, control.CHECK_REBUILT)
+        self.assertEqual(answer.text, lobby.check_text(pick, control.CHECK_REBUILT))
+        self.assertTrue(mine.library().candidates('nes', SHA)[0][1].rebuilt)
+        self.assertEqual(mine.library().hostable(), [])
+        self.assertEqual(lobby.CHECK_NAMES[control.CHECK_REBUILT], 'rebuilt')
+        self.assertEqual(mine.library().check(host_pick(rom='0f' * 32)).status, control.CHECK_MISSING)   # another dump
+        # an original report beside it decides: here one with no identity, which says "reconvert"
+        old = report()
+        del old['simulation_identity']
+        mine.add(old)
+        answer = mine.library().check(pick)
+        self.assertEqual((answer.status, answer.reasons), (control.CHECK_OTHER, lobby_check.R_NO_IDENTITY))
+        # a rebuilt report that holds a whole identity (an exe that embeds one) is compared like any other
+        whole = Scratch(self)
+        same = whole.add(dict(report(), rebuilt={'from': 'executable', 'schema': 1}))
+        answer = whole.library().check(pick)
+        self.assertEqual((answer.status, answer.found), (control.CHECK_SAME, same))
+        other = Scratch(self)
+        other.add(dict(report(version='1.7.3'), rebuilt=True), version='1.7.3')
+        answer = other.library().check(pick)
+        self.assertEqual((answer.status, answer.reasons), (control.CHECK_OTHER, lobby_check.R_CONVERTER))
+        self.assertFalse(lobby_check.rebuilt(report()) or lobby_check.rebuilt(None) or lobby_check.rebuilt(dict(report(), rebuilt=False)))
 
     def test_the_best_export_wins_and_the_newest_of_equals(self):
         mine = Scratch(self)
