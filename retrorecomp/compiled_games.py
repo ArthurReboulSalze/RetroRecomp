@@ -81,6 +81,14 @@ class Game:
     def key(self):
         return os.path.normcase(os.path.abspath(self.executable))
 
+    @property
+    def reportless(self):
+        """« Report missing »: an executable listed from the ROM identity it embeds, with no conversion report beside it
+        (only the exe was copied or moved, 29 November 2026). Its scan level, interpreter share, version and upgrade are
+        unknown and the multiplayer lobby cannot compare it; Delete game proves it from its marker alone. Read from
+        `report`, never saved: an inventory with such rows reads in the release before."""
+        return not self.report
+
 
 class Inventory:
     def __init__(self, path=None, *, base=None):
@@ -465,7 +473,32 @@ def _refresh(game, preferences=None, *, verify_binary=False):
     return game
 
 
-def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None):
+BRAND = b'RetroRecomp'
+
+
+def folder_system(folder):
+    """The machine a folder is the export folder of (its name, any case), when exactly one profile names it; else None."""
+    name = Path(folder).name.casefold()
+    found = [profile.id for profile in PROFILES if profile.export_folder.casefold() == name]
+    return found[0] if len(found) == 1 else None
+
+
+def branded(path, chunk=1 << 20):
+    """The executable carries Retro-Recomp's embedded notice (every export embeds the licence page that names the project),
+    read until the first one. Says « probably ours », never which game: for the status line only, never a row or a
+    deletion."""
+    carry = b''
+    with Path(path).open('rb') as stream:
+        while data := stream.read(chunk):
+            if BRAND in carry + data or b'[Retro-Recomp]' in carry + data:
+                return True
+            carry = data[-(len(b'[Retro-Recomp]') - 1):]
+    return False
+
+
+def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None, unidentified=None):
+    """Find the exports under `roots` and refresh the inventory; returns how many were listed. `unidentified`, a list, receives
+    the executables that look like ours but could not be listed (no ROM identity, or no console folder for it)."""
     from .batch import _embedded_export_identity
     cancel = cancel or Event()
     if not cancel.is_set():
@@ -514,7 +547,11 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
             found.add(game.key)
             count += 1
             progress(count)
-        # Recover moved standalone files even if their reports were not moved.
+        # Recover moved or copied executables whose reports did not come with them (29 November 2026: six games copied
+        # to a second PC without `datas/reports` were listed nowhere): listed from the ROM identity they embed, « Report
+        # missing » (Game.reportless). Without that identity nothing can name a game: an exe of a console folder that
+        # carries our notice is only counted, for the status line (`unidentified`).
+        console = folder_system(folder)
         for name in names:
             if cancel.is_set() or len(found) >= MAX_GAMES:
                 break
@@ -529,15 +566,20 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
                     continue
                 identity = _embedded_export_identity(path)
                 if not identity:
+                    if unidentified is not None and console and branded(path):
+                        unidentified.append(path)
                     continue
                 old = next((g for g in inventory.snapshot() if g.identity == identity), None)
-                system = next((p.id for p in PROFILES if folder.name == p.export_folder), None)
-                if old is not None:
-                    game = Game(**{**asdict(old), 'executable': str(path)})
-                elif system:
-                    game = Game(str(path), system, identity, path.stem if path.suffix.lower() == '.exe' else name)
-                else:
+                system = old.system if old is not None else console
+                if not system:
+                    if unidentified is not None:
+                        unidentified.append(path)      # ours (its marker), but no console folder names its machine
                     continue
+                # Only what the file itself proves: a report of another copy (the folder it was moved from) describes
+                # that copy, so the level, version and interpreter share it gave are not carried over.
+                game = Game(str(path), system, identity,
+                            old.title if old is not None else path.stem if path.suffix.lower() == '.exe' else name,
+                            source=(old.source if old is not None else '') or sources.get((system, identity), ''))
                 inventory.remember(refresh(game, preferences))
                 found.add(game.key)
                 count += 1
