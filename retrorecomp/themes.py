@@ -173,6 +173,28 @@ def scene_ink(*backgrounds: str) -> dict:
     return result
 
 
+def accent_wash(base: str, *inks: str, share: float = 0.14) -> str:
+    """`base` with a faint share of the theme's accent (gold) in it, for a box that must stand out from its panel (a warning):
+    the share is lowered until every one of `inks` reads on it (4.5:1); `base` itself when none does."""
+    while share > 0.005:
+        colour = mix(base, PALETTE['gold'], share)
+        if all(contrast_ratio(ink, colour) >= 4.5 for ink in inks):
+            return colour
+        share -= 0.02
+    return base
+
+
+def accent_share(literal: str, base: str) -> float:
+    """How much of the default look's gold over `base` the colour `literal` is (least squares over its channels, 0 to 1):
+    a dark gold of the default look becomes the same share of another theme's accent (credits_demo.scene_gold)."""
+    channel = lambda colour: [int(colour[at:at + 2], 16) for at in (1, 3, 5)]
+    low, high, value = channel(base), channel(BRANDING_COLORS['gold']), channel(literal)
+    span = sum((h - b) ** 2 for b, h in zip(low, high))
+    if not span:
+        return 0.0
+    return max(0.0, min(1.0, sum((v - b) * (h - b) for b, h, v in zip(low, high, value)) / span))
+
+
 def status_tints() -> dict:
     """The row backgrounds of the collection's table (new_hints, bad, covered). The default look keeps its literals; the other
     themes blend the status colour (gold_hover, error, success) faintly into the field, so the row reads on a light field too."""

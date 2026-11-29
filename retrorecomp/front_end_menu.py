@@ -1,10 +1,13 @@
 """The front-end's actions menu (Y, Space, a right click): how it is laid out, drawn, moved through and clicked.
 A mixin of front_end_view.FrontEndView, which builds the menu's rows (actions()) and its questions.
 
-The actions menu is a wheel like the console strip at the top: the chosen row stays in the middle of the panel and
-the list slides under it (front_end.Glide, the strip's own easing), the rows fading toward the edges. Its ends are
-padded, so the first and the last row reach the middle too. A question (« Leave the front-end? ») stays a plain
-list: two or three rows that always fit, chosen where they are."""
+Two styles, chosen in Options (`front_end_menu`), sharing the box, the note, the marks and the moves:
+- « Wheel » (the default), like the console strip at the top: the chosen row stays in the middle of the panel and the
+  list slides under it (front_end.Glide, the strip's own easing), the rows fading toward the edges. Its ends are
+  padded, so the first and the last row reach the middle too.
+- « Whole list »: every row at once, the spacing then the text shrinking to fit the wall (front_end.menu_rows); a list
+  still too long scrolls with the chosen row in view (front_end.menu_window).
+A question (« Leave the front-end? ») is always a plain list: two or three rows that always fit."""
 from __future__ import annotations
 
 from collections import namedtuple
@@ -29,8 +32,12 @@ class ActionsMenu:
         self.menu_notches = Notches()
 
     def menu_centred(self):
-        """The actions menu turns like a wheel; a question is a plain list."""
-        return self.menu_heading is None
+        """The actions menu turns like a wheel unless the player chose the whole list (Options, `front_end_menu`); a
+        question is always a plain list."""
+        if self.menu_heading is not None:
+            return False
+        style = getattr(self.owner, 'front_end_menu', None)
+        return getattr(style, 'get', lambda: style)() != 'list'
 
     # ---- layout
     def menu_geometry(self):

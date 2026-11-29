@@ -555,6 +555,47 @@ class HiddenView(unittest.TestCase):
         self.view.clicked(SimpleNamespace(x=box.left - 20, y=box.top + 4 - self.view.wall.canvasy(0), state=0))
         self.assertIsNone(self.view.menu_items)
 
+    def test_the_whole_list_style_fits_the_wall_then_scrolls(self):
+        """Options › « Whole list »: the actions menu as a plain list; the wheel is the default."""
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        self.view.open_menu()
+        self.assertIsNotNone(self.view.menu_geometry().half)             # the default: the wheel
+        self.view.close_menu()
+        self.owner.front_end_menu = SimpleNamespace(get=lambda: 'list')
+        self.view.wall.winfo_height = lambda: 900
+        self.view.open_menu()
+        box = self.view.menu_geometry()
+        count = len(self.view.menu_items)
+        self.assertIsNone(box.half)
+        self.assertEqual(box.visible, count)                             # every row, inside the wall
+        self.assertLessEqual(box.top + box.height, self.view.wall.canvasy(0) + 900)
+        self.view.close_menu()
+        self.view.wall.winfo_height = lambda: 300
+        self.view.open_menu()
+        box = self.view.menu_geometry()
+        self.assertLess(box.visible, count)                              # too short: it scrolls
+        self.assertLessEqual(box.top + box.height, self.view.wall.canvasy(0) + 300)
+        self.assertGreaterEqual(box.font.metrics('linespace'), self.view.font_menu_small.metrics('linespace'))
+        enabled = [index for index, (_, _, on) in enumerate(self.view.menu_items) if on]
+        seen = []
+        for _ in range(len(enabled) - 1):
+            self.view.pad_event(('move', 0, 1))
+            self.assertEqual(self.view.menu_glide.offset, 0)              # a list does not slide
+            box = self.view.menu_geometry()
+            self.assertTrue(box.first <= self.view.menu_index < box.first + box.visible)
+            seen.append(self.view.menu_index)
+        self.assertEqual(seen, enabled[1:])
+        self.assertEqual(box.hidden[1], 0)
+        self.assertGreater(box.hidden[0], 0)
+        # A click on the mark above pages up; a click on a row runs it at once.
+        above = box.rows_top - self.view.px(8) - self.view.wall.canvasy(0)
+        self.assertEqual(self.view.menu_mark(box.left + 20, above), -1)
+        self.view.end(-1)
+        box = self.view.menu_geometry()
+        y = box.rows_top + box.line + box.line // 2 - self.view.wall.canvasy(0)
+        self.view.clicked(SimpleNamespace(x=box.left + 20, y=y, state=0))
+        self.owner.choose_compiled_covers.assert_called_once()           # row 1 ran on the first click
+
     def test_a_question_stays_a_plain_list_and_a_click_answers_at_once(self):
         self.view.select_shelf(self.view.index_of('sms'), slide=False)
         self.view.confirm_leave()
@@ -1025,6 +1066,23 @@ class Window(unittest.TestCase):
         self.assertFalse(second.instate(['disabled']))
         first.invoke()                                       # unticked again: greyed
         self.assertTrue(second.instate(['disabled']))
+
+    def test_the_menu_style_row_sets_the_preference(self):
+        import tkinter as tk
+        owner = self.owner
+        owner.front_end_menu = tk.StringVar(master=self.root, value='wheel')
+        owner.option_controls = []
+        owner.wheel_guard = Mock()
+        box = owner.front_end_menu_row(tk.Frame(self.root))
+        self.assertEqual(box.get(), 'front_end_menu_wheel')
+        self.assertEqual(list(box['values']), ['front_end_menu_wheel', 'front_end_menu_list'])
+        box.set('front_end_menu_list')
+        box.event_generate('<<ComboboxSelected>>')
+        self.assertEqual(owner.front_end_menu.get(), 'list')
+        self.assertIn((box, 'readonly'), owner.option_controls)        # greyed with the others while a batch runs
+        owner.hint.assert_any_call(box, 'tip_front_end_menu_style')
+        from retrorecomp.gui_common import INTERFACE_PREFERENCES
+        self.assertIn('front_end_menu', INTERFACE_PREFERENCES)
 
     def test_the_start_options_are_window_preferences_never_given_to_a_converter(self):
         from retrorecomp.gui_common import INTERFACE_PREFERENCES

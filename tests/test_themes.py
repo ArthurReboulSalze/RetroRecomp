@@ -142,5 +142,46 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(themes.ink_on(band)['text'], branding.COLORS['text'])
 
 
+    def test_the_multiplayer_warning_box_follows_the_accent_and_reads(self):
+        for name in themes.PRESETS:
+            themes.select(name)
+            c = themes.PALETTE
+            inks = (c['gold_hover'], c['text'], c['muted'])
+            box = themes.accent_wash(c['card'], *inks)
+            self.assertTrue(HEX.match(box), (name, box))
+            for ink in inks:
+                self.assertGreaterEqual(themes.contrast_ratio(ink, box), 4.5, (name, ink, box))
+            self.assertNotEqual(box, c['card'], name)                  # a faint wash of the accent, not the card itself
+        # An ink that cannot read on any wash: the base itself.
+        themes.select('psyka')
+        self.assertEqual(themes.accent_wash('#25173a', '#25173a'), '#25173a')
+        source = (PACKAGE / 'multiplayer_view.py').read_text(encoding='utf-8')
+        self.assertIn("'#3a3122' if themes.current == themes.DEFAULT", source)     # the default look keeps its brown
+
+    def test_accent_share_maps_the_default_golds(self):
+        gold, base = branding.COLORS['gold'], '#141414'
+        self.assertAlmostEqual(themes.accent_share(gold, base), 1.0)
+        self.assertEqual(themes.accent_share(base, base), 0.0)
+        self.assertEqual(themes.accent_share('#000000', base), 0.0)
+        self.assertEqual(themes.accent_share('#ffffff', base), 1.0)
+        middle = themes.mix(base, gold, 0.3)
+        self.assertAlmostEqual(themes.accent_share(middle, base), 0.3, places=2)
+
+    def test_the_credits_scene_draws_no_fixed_gold(self):
+        """Every colour literal of the credits scene is the dark background, a neutral grey, or a dark gold handed to
+        scene_gold (which follows the theme's accent); the bright ones are the scene ink's."""
+        source = (PACKAGE / 'credits_demo.py').read_text(encoding='utf-8')
+        allowed = {'#141414', '#202020', '#777777', '#777269',
+                   "'#f2d887' if themes.current == themes.DEFAULT"}
+        for match in re.finditer(r"'#[0-9a-fA-F]{6}'", source):
+            literal = match.group(0)[1:-1]
+            before = source[max(0, match.start() - 11):match.start()]
+            after = source[match.start():match.start() + 45]
+            self.assertTrue(literal in allowed or before.endswith('scene_gold(') or any(a in after for a in allowed
+                                                                                      if len(a) > 7)
+                            or literal in ('#3e351f', '#6c5628', '#423a28'), literal)
+        self.assertIn("fill=scene_gold(color)", source)                # the three curves' literals go through it
+
+
 if __name__ == '__main__':
     unittest.main()
