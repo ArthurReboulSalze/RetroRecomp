@@ -374,8 +374,9 @@ class WindowMixin:
         Multiplayer and Front-end), light on the others; a hero button (the main one of a row) has a larger, thicker one."""
         key = (symbol, 'hero') if hero else (symbol, 'feature') if feature else (symbol, 'accent') if accent else (symbol, primary)
         if key not in self.button_images:
-            # Convert is gold line art on its dark face (Arthur's mock-up, 20 Nov 2026), the other heroes dark on the gold
-            colour = (COLORS['gold'] if accent or symbol == HERO_CONVERT else COLORS['gold_text'] if primary or hero
+            # Convert is gold line art on its dark face (Arthur's mock-up, 20 Nov 2026), the other heroes dark on the gold;
+            # Help keeps the accent its « ? » always had (29 Nov 2026).
+            colour = (COLORS['gold'] if accent or symbol in (HERO_CONVERT, 'help') else COLORS['gold_text'] if primary or hero
                       else COLORS['text'])
             if feature:
                 # Front-end and Multiplayer, in the middle of the bar (Arthur, 20 Nov 2026: « un peu plus grands »): their
@@ -384,9 +385,13 @@ class WindowMixin:
                 self.button_images[key] = (feature_picture(self.app, symbol, COLORS['gold']),
                                            feature_picture(self.app, symbol, COLORS['disabled']))
             elif symbol == 'discord':
-                # Discord's mark drawn in the same pixels as the rest of the row (gui_icons), never greyed: the button stays
-                # available. Its own colour is the text colour, as the row's.
-                picture = glyph_picture(self.app, symbol, colour)
+                # Discord's own white symbol (gui_icons.discord_picture), never redrawn and never greyed: the button stays
+                # available. White on a dark button; on a light theme's button it takes the text colour. In the 24 px box
+                # of the pixel pictograms, as wide as their round shapes.
+                from .gui_icons import DISCORD_WIDTH, GLYPH_BASE, discord_picture
+                light = themes.contrast_ratio('#ffffff', COLORS['button']) < 3
+                picture = (discord_picture(self.app, GLYPH_BASE, COLORS['text'] if light else None, DISCORD_WIDTH)
+                           or glyph_picture(self.app, 'network', colour))
                 self.button_images[key] = (picture, picture)
             elif hero:
                 # Pixel art (gui_icons.hero_picture): dark on the gold; grey when greyed.
@@ -451,7 +456,8 @@ class WindowMixin:
         """The counter: a small rounded pill with a stack picture and « 4 in queue » (gui_conversion.update_queue_pill
         writes it from the running line and the front-end's box-art searches). Hidden while it has nothing to say."""
         self.queue_pill_text = ''
-        self.queue_pill_icon = make_icon(self.app, 'queue_stack', COLORS['gold'], size=14)  # kept: Tk drops an unheld picture
+        # 14 px pixel art (gui_icons.PICTURES); kept: Tk drops an unheld picture
+        self.queue_pill_icon = gui_icons.pixel_picture(self.app, 'queue_stack', COLORS['gold'])
         self.queue_pill_font = tkfont.Font(family=self.ui_font, size=9)
         self.queue_pill = tk.Canvas(parent, height=1, width=1, bg=COLORS['background'], highlightthickness=0,
                                     borderwidth=0)

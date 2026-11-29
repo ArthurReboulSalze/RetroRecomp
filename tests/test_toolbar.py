@@ -283,6 +283,9 @@ class PicturesOnly(ToolbarWindow):
         for (symbol, flag), (normal, disabled) in app.button_images.items():
             if symbol == 'switch':
                 continue
+            if symbol == 'discord':                 # Discord's own brand picture, never redrawn: the box of the set only
+                self.assertEqual((normal.width(), normal.height()), (24, 24))
+                continue
             self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.PIXEL_DRAWERS, (symbol, 'is not pixel art'))
             for picture in (normal, disabled):
                 self.assertEqual((picture.width(), picture.height()),
@@ -596,11 +599,62 @@ class HeroPictures(unittest.TestCase):
             self.assertEqual(set(dotted.getchannel('A').tobytes()), {0, 255}, name)
 
     def test_the_toolbar_pictograms_stay_at_24_px_and_are_not_a_resampled_copy(self):
+        """The set is placed by hand for 24 px: a larger box shows the same pixels centred, never a resampled copy."""
         from retrorecomp import gui_icons
-        for name in ('refresh', 'info', 'options', 'discord'):
+        for name in ('refresh', 'info', 'options', 'network'):
+            small = gui_icons.draw_glyph(name, '#ffffff')
             big = gui_icons.draw_glyph(name, '#ffffff', 36)
-            self.assertEqual(set(big.getchannel('A').tobytes()), {0, 255}, name)             # drawn at its own size
-            self.assertNotEqual(gui_icons.draw_glyph(name, '#ffffff').resize((36, 36), 0).tobytes(), big.tobytes(), name)
+            self.assertEqual(set(big.getchannel('A').tobytes()), {0, 255}, name)
+            self.assertNotEqual(small.resize((36, 36), 0).tobytes(), big.tobytes(), name)
+            self.assertEqual(big.crop((6, 6, 30, 30)).tobytes(), small.tobytes(), name)
+
+    def test_the_hand_placed_set_keeps_its_symmetry_and_its_two_pixel_strokes(self):
+        """Pixel art by hand (29 Nov 2026): symmetric pictures are symmetric on the grid's own axis, every row is 24 pixels,
+        and the round ones share the ring of the set (20 px across, two pixels thick)."""
+        from retrorecomp import gui_icons
+        for name, (top, rows) in gui_icons.GLYPHS.items():
+            self.assertTrue(all(len(row) == 24 for row in rows), name)
+            self.assertLessEqual(top + len(rows), 24, name)
+        for name in ('info', 'stop', 'memory_chip', 'fullscreen_enter', 'fullscreen_exit', 'options', 'network', 'download'):
+            top, rows = gui_icons.GLYPHS[name]
+            self.assertEqual(list(rows), [row[::-1] for row in rows], name)
+        top, rows = gui_icons.GLYPHS['refresh']                    # the two arrows: the same turned half a turn
+        self.assertEqual(top + len(rows), 24 - top)
+        self.assertEqual(list(rows), [row[::-1] for row in rows[::-1]])
+        for name in ('info', 'help'):
+            top, rows = gui_icons.GLYPHS[name]
+            self.assertEqual((top, rows[0].count('#'), rows[-1].count('#')), (2, 8, 8), name)       # the ring's flat ends
+            self.assertEqual(len(rows), 20, name)
+        picture = gui_icons.draw_glyph('info', '#ffffff')
+        self.assertEqual([picture.getpixel((x, 12))[3] for x in range(24)][:5], [0, 0, 255, 255, 0])  # a two-pixel wall
+
+    def test_the_front_end_pad_buttons_are_round_with_centred_letters_and_readable(self):
+        """The footer's pad buttons (29 Nov 2026): crisp round faces, the letters in the middle, a lighter line under the top
+        edge, a darker bottom edge, white letters that read on every face."""
+        from retrorecomp import gui_icons, themes
+        for height in (20, 22):
+            for letter, face in gui_icons.PAD_FACES.items():
+                picture = gui_icons.pad_button(letter, face, gui_icons.PAD_INK, height)
+                self.assertEqual(picture.size, (height, height), letter)
+                self.assertEqual(set(picture.getchannel('A').tobytes()), {0, 255}, letter)      # no half-tone at the edge
+                alpha = picture.getchannel('A')
+                self.assertEqual(alpha.tobytes(), alpha.transpose(0).tobytes(), letter)         # round: left and right alike
+                ink = [(x, y) for x in range(height) for y in range(height) if picture.getpixel((x, y))[:3] == (255, 255, 255)]
+                xs, ys = [x for x, _ in ink], [y for _, y in ink]
+                self.assertEqual(min(xs) + max(xs) + 1, height, letter)                         # centred across
+                self.assertEqual(min(ys) + max(ys) + 1, height, letter)                         # and down
+                colours = {picture.getpixel((x, y))[:3] for x in range(height) for y in range(height)
+                           if picture.getpixel((x, y))[3]}
+                self.assertEqual(len(colours), 4, letter)                       # face, highlight, bottom edge, letter
+                self.assertGreaterEqual(themes.contrast_ratio(gui_icons.PAD_INK, face), 4.5, letter)
+            pill = gui_icons.pad_button('L2', '#5a5a5a', '#ffffff', height)
+            self.assertEqual(pill.size, (gui_icons.pad_button_width('L2', height), height))
+            self.assertEqual(pill.width % 2, 0)
+            self.assertIsNone(gui_icons.pad_label('Ctrl+F'))                     # a keyboard key stays text
+        for preset in themes.PRESETS:
+            palette = themes.palette_of(preset)
+            ink = max((palette['text'], palette['background']), key=lambda ink: themes.contrast_ratio(ink, palette['border']))
+            self.assertGreaterEqual(themes.contrast_ratio(ink, palette['border']), 3, preset)
 
     def test_the_default_play_picture_is_one_line_to_switch(self):
         from retrorecomp import gui_icons

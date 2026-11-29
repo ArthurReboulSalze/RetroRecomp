@@ -2,8 +2,10 @@
 branding.py, registered in ICON_PATHS when this module is imported) are the fallback and the names the older code looks up. The
 pictures the window shows are pixel art (Arthur, 29 Nov 2026), drawn on the integer grid of their real size by `_Pixels`: whole-pixel
 strokes, never a half-tone, no supersampling, no resampling, no image file. Convert, Add ROMs and the queue / Compiled Games switch
-come first; every other pictogram of the toolbars (GLYPHS, 24 px, strokes of two pixels) follows the same route. Interface only:
-branding.py, a compiler input, is not touched.
+follow the toolbar's scale; every other pictogram of the toolbars (GLYPHS, 24 px, strokes of two pixels) is placed pixel by pixel,
+as are the Front-end's round buttons and pad buttons, the queue's counter, the video timing's screen and the empty queue's gamepad
+(PICTURES). Discord's button keeps Discord's own symbol (a brand, never redrawn). Interface only: branding.py, a compiler input,
+is not touched.
 
 Each picture says what its button does without its text (the text stays set on the button, and the hover hint is translated): where
 the queue / Compiled Games switch leads, a cartridge with a plus to add ROMs, all the rows against the selected rows to convert,
@@ -91,7 +93,6 @@ for _name, _paths in ICONS.items():
     ICON_PATHS.setdefault(_name, _paths)
 
 
-
 # ---- The pictures drawn as pixel art ----------------------------------------------------------------------------------------
 # The hero buttons' pictures, the switch, the pictograms of the toolbars: all drawn on the integer grid of the real size (_Pixels),
 # no Pillow supersampling and no resampling, no image file: they are rebuilt at start, for the scaling of the screen.
@@ -102,21 +103,21 @@ HERO_PLAY = 'play_hollow_double'
 HERO_CONVERT = 'convert_all'
 PIXEL_DRAWERS = {}
 
-
 # ---- Pixel-perfect pictures ------------------------------------------------------------------------------------------
 class _Pixels:
     """A picture drawn on the integer pixel grid, as the older pictograms are (gui_drawing.hero_icon, branding.make_icon): every
     edge falls on a pixel boundary, every stroke is a whole number of pixels, every pixel is the colour or transparent (never a
     half-tone). Coordinates are written in `design` pixels, the picture at its design size; `scale` (the picture's real size over
     its design size, 1.0 at 100 %) snaps each edge to the grid of the real size, so every scale is drawn at its own size and none
-    is a resampled copy. Round shapes (discs, gears, rounded corners) are tested at the centre of each pixel, diagonals are the
-    staircase that test gives; nothing is smoothed."""
+    is a resampled copy. Round shapes (discs, gears, rounded corners) are tested at the centre of each pixel. The hand-placed
+    pictures (`art`, the 24 px set below) are placed pixel for pixel."""
 
-    def __init__(self, size, colour, scale=1.0):
+    def __init__(self, size, colour, scale=1.0, height=None):
         from PIL import Image
         self.scale, self.size = scale, size
-        self.rgb = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5))
-        self.image = Image.new('RGBA', (size, size), self.rgb + (0,))
+        self.width, self.height = size, height or size
+        self.rgb = _rgb(colour)
+        self.image = Image.new('RGBA', (self.width, self.height), self.rgb + (0,))
         self.pixels = self.image.load()
 
     def u(self, value):
@@ -127,9 +128,9 @@ class _Pixels:
         """A stroke or a length in whole pixels, at least one."""
         return max(1, self.u(value))
 
-    def put(self, x, y, erase=False):
-        if 0 <= x < self.size and 0 <= y < self.size:
-            self.pixels[x, y] = self.rgb + (0 if erase else 255,)
+    def put(self, x, y, erase=False, rgb=None):
+        if 0 <= x < self.width and 0 <= y < self.height:
+            self.pixels[x, y] = (rgb or self.rgb) + (0 if erase else 255,)
 
     def rect(self, x1, y1, x2, y2, erase=False):
         """The pixels from x1 to x2 (excluded), y1 to y2 (excluded), design coordinates."""
@@ -169,8 +170,8 @@ class _Pixels:
 
     def disc(self, cx, cy, radius, erase=False):
         centre_x, centre_y, r = self.u(cx), self.u(cy), radius * self.scale
-        for y in range(self.size):
-            for x in range(self.size):
+        for y in range(self.height):
+            for x in range(self.width):
                 if (x + 0.5 - centre_x) ** 2 + (y + 0.5 - centre_y) ** 2 <= r * r:
                     self.put(x, y, erase)
 
@@ -179,8 +180,8 @@ class _Pixels:
         corners = [(self.u(x), self.u(y)) if snap else (x * self.scale, y * self.scale) for x, y in points]
         pairs = list(zip(corners, corners[1:] + corners[:1]))
         sign = 1 if sum(a[0] * b[1] - b[0] * a[1] for a, b in pairs) > 0 else -1
-        for y in range(self.size):
-            for x in range(self.size):
+        for y in range(self.height):
+            for x in range(self.width):
                 px, py = x + 0.5, y + 0.5
                 if all(sign * ((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) >= 0 for a, b in pairs):
                     self.put(x, y, erase)
@@ -189,8 +190,8 @@ class _Pixels:
         """A gear: a disc of radius `body`, `teeth` square teeth out to `tip`, `half` wide each side of their axis, a hole."""
         centre_x, centre_y = self.u(cx), self.u(cy)
         body, tip, half, hole = (value * self.scale for value in (body, tip, half, hole))
-        for y in range(self.size):
-            for x in range(self.size):
+        for y in range(self.height):
+            for x in range(self.width):
                 dx, dy = x + 0.5 - centre_x, y + 0.5 - centre_y
                 radius = math.hypot(dx, dy)
                 if radius > tip + 1:
@@ -209,76 +210,16 @@ class _Pixels:
                 elif radius <= hole:
                     self.put(x, y, True)
 
-    # ---- Shapes for the 24 px pictograms (every test is made at the centre of the pixel, in design units) ----------------
-    def fill(self, inside, erase=False):
-        """Every pixel whose centre `inside(x, y)` accepts, the point in design units (half pixels allowed)."""
-        for y in range(self.size):
-            for x in range(self.size):
-                if inside((x + 0.5) / self.scale, (y + 0.5) / self.scale):
-                    self.put(x, y, erase)
-
-    def ellipse(self, cx, cy, rx, ry, erase=False, wall=None, keep=None):
-        """A filled ellipse, or an outline `wall` wide; `keep(x, y)` restricts it (a half ellipse, an arc)."""
-        def inside(x, y):
-            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1:
-                return False
-            if wall is not None and ((x - cx) / (rx - wall)) ** 2 + ((y - cy) / (ry - wall)) ** 2 <= 1:
-                return False
-            return keep is None or keep(x, y)
-        self.fill(inside, erase)
-
-    def ring(self, cx, cy, outer, inner, arc=None, erase=False):
-        """A ring of radii `outer` and `inner`; `arc` = (start, end) in degrees clockwise from east keeps that sweep only."""
-        def inside(x, y):
-            dx, dy = x - cx, y - cy
-            if not inner * inner <= dx * dx + dy * dy <= outer * outer:
-                return False
-            return arc is None or (math.degrees(math.atan2(dy, dx)) - arc[0]) % 360 <= (arc[1] - arc[0]) % 360
-        self.fill(inside, erase)
-
-    def line(self, x1, y1, x2, y2, width=2):
-        """A straight line of `width` whole pixels between two points (pixel corners), a square pen stepped along it."""
-        (ax, ay), (bx, by), pen = (self.u(x1), self.u(y1)), (self.u(x2), self.u(y2)), self.thick(width)
-        steps = max(abs(bx - ax), abs(by - ay), 1)
-        for step in range(steps + 1):
-            x, y = ax + round((bx - ax) * step / steps), ay + round((by - ay) * step / steps)
-            for dy in range(pen):
-                for dx in range(pen):
-                    self.put(x - pen // 2 + dx, y - pen // 2 + dy)
-
-    @staticmethod
-    def inset(points, distance):
-        """A triangle moved `distance` inwards on every side (the outer one scaled about its incentre)."""
-        a, b, c = points
-        sides = [math.dist(b, c), math.dist(a, c), math.dist(a, b)]
-        total = sum(sides)
-        centre = tuple(sum(side * vertex[axis] for side, vertex in zip(sides, points)) / total for axis in (0, 1))
-        area = abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2
-        radius = 2 * area / total
-        factor = (radius - distance) / radius
-        return [(centre[0] + (x - centre[0]) * factor, centre[1] + (y - centre[1]) * factor) for x, y in points]
-
-    def outline(self, points, width):
-        """The outline of a triangle, `width` thick inside it."""
-        self.polygon(points, snap=False)
-        self.polygon(self.inset(points, width), erase=True, snap=False)
-
-    def art(self, x, y, rows, erase=False):
-        """Hand-placed pixels: `rows` of text, '#' a pixel, from the pixel corner (x, y)."""
-        left, top = self.u(x), self.u(y)
+    def art(self, x, y, rows, erase=False, rgb=None):
+        """Hand-placed pixels: `rows` of text, '#' a pixel, from the real pixel (x, y), never scaled."""
         for row, text in enumerate(rows):
             for column, mark in enumerate(text):
                 if mark == '#':
-                    self.put(left + column, top + row, erase)
+                    self.put(x + column, y + row, erase, rgb)
 
-    def dot(self, cx, cy, radius, colour, ring=1):
-        """The red notification dot: a disc of `colour` in a clear ring of `ring` pixels (never a half-tone)."""
-        rgb = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5))
-        self.fill(lambda x, y: (x - cx) ** 2 + (y - cy) ** 2 <= (radius + ring) ** 2, erase=True)
-        for y in range(self.size):
-            for x in range(self.size):
-                if (x + 0.5 - cx * self.scale) ** 2 + (y + 0.5 - cy * self.scale) ** 2 <= (radius * self.scale) ** 2:
-                    self.pixels[x, y] = rgb + (255,)
+
+def _rgb(colour):
+    return tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5))
 
 
 # Convert / regenerate: 32 px at 100 % (CONVERT_BASE; 25 % more than its neighbours' 24 px picture, so the button is about 25 %
@@ -292,7 +233,30 @@ def _convert(pixels):
     for x in (6, 9, 12):
         pixels.rect(x, 19, x + 2, 24)
     pixels.disc(23, 23, 9.2, erase=True)                  # the ring between the gear and the outline it cuts
-    pixels.gear(23, 23, 5.5, 8, 1.5, 2)
+    if pixels.size == CONVERT_BASE:
+        pixels.art(15, 15, _CONVERT_GEAR)                 # at 100 %: placed by hand (29 Nov 2026), 8 teeth, no stray step
+    else:
+        pixels.gear(23, 23, 5.5, 8, 1.5, 2)
+
+
+# Convert's gear at 100 %, 16 px: four straight teeth, four square ones on the diagonals with a notch each side, a hole as wide
+# as the toolbar gear's (gui_icons 'options'), centred on the corner (23, 23) of the 32 px picture.
+_CONVERT_GEAR = ('......####......',
+                 '......####......',
+                 '..##.######.##..',
+                 '..############..',
+                 '...##########...',
+                 '..####....####..',
+                 '#####......#####',
+                 '#####......#####',
+                 '#####......#####',
+                 '#####......#####',
+                 '..####....####..',
+                 '...##########...',
+                 '..############..',
+                 '..##.######.##..',
+                 '......####......',
+                 '......####......')
 
 
 # Add ROMs: 24 px at 100 % (HERO_SIZE), the same cartridge with a plus in a clear ring at its top right corner.
@@ -311,319 +275,940 @@ def _add_roms(pixels):
 
 PIXEL_DRAWERS.update({HERO_CONVERT: (_convert, CONVERT_BASE), 'add_roms': (_add_roms, ADD_ROMS_BASE)})
 
-
-# ---- The pictograms of the toolbars: one set, 24 px, the same pixel art as the three above ----------------------------------
-# Arthur, 29 Nov 2026: every pictogram of the window drawn as Convert, Add ROMs and the switch are: the integer grid (_Pixels),
-# strokes of two whole pixels (one pixel for a fine detail inside a shape), no antialiasing, no supersampling, no resampling,
-# 24 px in the 36 x 34 button (Toolbar.TButton, padding 3 2), the colour of the theme. A picture is drawn once for the colour it
-# is asked in; the greyed look is the same drawing in the disabled colour. Fixed at 24 px like Add ROMs, whatever the scaling.
+# ---- The pictograms of the toolbars: one set, 24 px, placed by hand ----------------------------------------------------------
+# Arthur, 29 Nov 2026: every pictogram of the window is pixel art on the integer grid of its real size (_Pixels), no
+# antialiasing, no supersampling, no resampling, the colour of the theme. Third pass (the same day): each picture of the set is
+# placed pixel by pixel (the rows below, '#' a pixel), so that its curves and diagonals have the clean steps of pixel art (runs
+# that grow or shrink evenly, 45 degree diagonals one pixel a row, 2:1 slopes two pixels a row, no lone pixel, no dogleg) and
+# the whole set shares one design: a 24 px box, a live area of about 20 px (round shapes 20 across, square ones 18 or less, so
+# that both look the same size), strokes of two pixels (three across a 45 degree diagonal of an arrowhead), symmetric shapes on
+# the pixel grid's own axis (the line between pixels 11 and 12). A picture is drawn once for the colour it is asked in; the
+# greyed look is the same drawing in the disabled colour. The set is drawn for 24 px: at any scaling it stays 24 px (like Add
+# ROMs), and a larger box shows it centred at that size, never resampled.
 GLYPH_BASE = 24
-GLYPHS = {}
+GLYPHS = {}            # name -> (first row, rows of the 24 px picture)
+PICTURES = {}          # the other hand-placed pictures, any size: name -> rows
 
 
-def glyph(name):
-    def register(drawer):
-        GLYPHS[name] = drawer
-        return drawer
-    return register
+def _art(name, top, text, into=None):
+    """Register the hand-placed picture `name`: its rows ('#' a pixel, '.' clear), from row `top` of the 24 px box (GLYPHS),
+    or as a picture of its own size (`into` = PICTURES, `top` 0)."""
+    rows = tuple(text.strip('\n').split('\n'))
+    if into is None:
+        GLYPHS[name] = (top, rows)
+    else:
+        into[name] = rows
 
 
-def _folder(p, tab=True):
-    """A folder: the body in a 2 px outline and its tab at the top left."""
-    p.rect(2, 8, 22, 22)
-    p.rect(4, 10, 20, 20, erase=True)
-    if tab:
-        p.rect(2, 4, 10, 8)
-        p.rect(4, 6, 8, 10, erase=True)
+_art('folder', 4, '''
+...######...............
+..########..............
+..##.....###########....
+..##......############..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..####################..
+...##################...
+''')
+
+_art('add_rom_folder', 1, '''
+..................##....
+..................##....
+..................##....
+...######......########.
+..########.....########.
+..##.....#####....##....
+..##......####....##....
+..##..............##....
+..##....................
+..##...######.......##..
+..##...#######......##..
+..##...########.....##..
+..##...##....##.....##..
+..##...##....##.....##..
+..##...########.....##..
+..##...########.....##..
+..##................##..
+..##................##..
+..##................##..
+..####################..
+...##################...
+''')
+
+_art('add_exe_folder', 1, '''
+..................##....
+..................##....
+..................##....
+...######......########.
+..########.....########.
+..##.....#####....##....
+..##......####....##....
+..##..............##....
+..##....................
+..##.....##.........##..
+..##.....####.......##..
+..##.....######.....##..
+..##.....######.....##..
+..##.....####.......##..
+..##.....##.........##..
+..##................##..
+..##................##..
+..##................##..
+..##................##..
+..####################..
+...##################...
+''')
+
+_art('clear', 3, '''
+..####################..
+..####################..
+........................
+........................
+........................
+..###############.......
+..###############.......
+........................
+........................
+........................
+..##########..##....##..
+..##########...##..##...
+................####....
+.................##.....
+................####....
+..##########...##..##...
+..##########..##....##..
+.............##......##.
+''')
+
+_art('new_paths', 2, '''
+....##..................
+...####.................
+..######................
+....##..................
+....##..................
+....##..................
+....##..................
+....##............#.....
+....##............##....
+....##......#########...
+....###....##########...
+......##..##......##....
+.......####.......#.....
+........##........##....
+........##........##....
+........##......######..
+........##......######..
+........##........##....
+........##........##....
+........##..............
+''')
+
+_art('network', 3, '''
+.......####..####.......
+.....##############.....
+....##.....##.....##....
+...##......##......##...
+..##..##...##...##..##..
+..##...##..##..##...##..
+.##........##........##.
+.##.###....##....###.##.
+.##...##...##...##...##.
+.##........##........##.
+.##........##........##.
+..##..###..##..###..##..
+..##....##.##.##....##..
+...##......##......##...
+....##.....##.....##....
+.....##############.....
+.......####..####.......
+''')
+
+_art('options', 2, '''
+..........####..........
+..........####..........
+.....##..######..##.....
+....################....
+....#####......#####....
+.....###........###.....
+.....##..........##.....
+....##....####....##....
+..####...######...####..
+..####...##..##...####..
+..####...##..##...####..
+..####...######...####..
+....##....####....##....
+.....##..........##.....
+.....###........###.....
+....#####......#####....
+....################....
+.....##..######..##.....
+..........####..........
+..........####..........
+''')
+
+_art('info', 2, '''
+........########........
+......############......
+.....####......####.....
+....###..........###....
+...###.....##.....###...
+...##......##......##...
+..###..............###..
+..##................##..
+..##.......##.......##..
+..##.......##.......##..
+..##.......##.......##..
+..##.......##.......##..
+..##.......##.......##..
+..###......##......###..
+...##......##......##...
+...###.....##.....###...
+....###..........###....
+.....####......####.....
+......############......
+........########........
+''')
+
+_art('help', 2, '''
+........########........
+......############......
+.....####......####.....
+....###..........###....
+...###............###...
+...##.....####.....##...
+..###....##..##....###..
+..##.....##..##.....##..
+..##.........##.....##..
+..##........##......##..
+..##.......##.......##..
+..##.......##.......##..
+..##................##..
+..###......##......###..
+...##......##......##...
+...###............###...
+....###..........###....
+.....####......####.....
+......############......
+........########........
+''')
+
+_art('download', 3, '''
+...........##...........
+...........##...........
+...........##...........
+...........##...........
+...........##...........
+...........##...........
+.....###...##...###.....
+......###..##..###......
+.......###.##.###.......
+........########........
+.........######.........
+..........####..........
+...........##...........
+........................
+...##..............##...
+...##..............##...
+...##################...
+...##################...
+''')
+
+_art('report', 3, '''
+...##################...
+..####################..
+..##................##..
+..##.......##.......##..
+..##.......##.......##..
+..##.......##.......##..
+..##.......##.......##..
+..##.......##.......##..
+..##................##..
+..##.......##.......##..
+..##.......##.......##..
+..##................##..
+..####################..
+...##################...
+.....####...............
+.....###................
+.....##.................
+.....#..................
+''')
+
+_art('stop', 5, '''
+......############......
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+.....##############.....
+......############......
+''')
+
+_art('memory_chip', 2, '''
+.......##..##..##.......
+.......##..##..##.......
+.......##..##..##.......
+.......##..##..##.......
+......############......
+..####################..
+..######........######..
+......##........##......
+......##..####..##......
+..######..####..######..
+..######..####..######..
+......##..####..##......
+......##........##......
+..######........######..
+..####################..
+......############......
+.......##..##..##.......
+.......##..##..##.......
+.......##..##..##.......
+.......##..##..##.......
+''')
+
+_art('convert_selected', 1, '''
+..############..........
+..############..........
+..##........##..........
+..##........##..........
+..############..........
+..############..#.......
+................##......
+................###.....
+..############..####....
+..############..#####...
+..############..######..
+..############..######..
+..############..#####...
+..############..####....
+................###.....
+................##......
+..############..#.......
+..############..........
+..##........##..........
+..##........##..........
+..############..........
+..############..........
+''')
+
+_art('refresh', 3, '''
+.........######.........
+.......##########.......
+......###......###......
+.....###........###.....
+....###..........###....
+..................##....
+..................###...
+.................######.
+...##.............####..
+..####.............##...
+.######.................
+...###..................
+....##..................
+....###..........###....
+.....###........###.....
+......###......###......
+.......##########.......
+.........######.........
+''')
+
+_art('retry_failed', 3, '''
+.........######.........
+.......##########.......
+......###......###......
+.....###........###.....
+....###....##....###....
+...........##.....##....
+...........##.....###...
+...........##....######.
+...##......##.....####..
+..####.....##......##...
+.######.................
+...###..................
+....##.....##...........
+....###....##....###....
+.....###........###.....
+......###......###......
+.......##########.......
+.........######.........
+''')
+
+_art('cover_choose', 2, '''
+...##############.......
+..################......
+..##............##......
+..##............##......
+..##........##..##......
+..##........##..##......
+..##............##......
+..##...##.......##......
+..##..####......##......
+..##.######.##..##......
+..############..##......
+..################......
+..##############........
+..#############...##....
+..############....##....
+...###########....##....
+...............########.
+...............########.
+..................##....
+..................##....
+..................##....
+''')
+
+_art('cover_auto', 2, '''
+...##############.......
+..################......
+..##............##......
+..##............##......
+..##........##..##......
+..##........##..##......
+..##............##......
+..##...##.......##......
+..##..####......##......
+..##.######.##..##......
+..############..##......
+..################......
+..##############........
+..#############...##....
+..############....##....
+...###########...####...
+...............########.
+...............########.
+.................####...
+..................##....
+..................##....
+''')
+
+_art('play_game', 1, '''
+.....##############.....
+....################....
+....##............##....
+....##............##....
+....##............##....
+....##............##....
+....##............##....
+....##..##........##....
+....##..####......##....
+....##..######....##....
+....##..########..##....
+....##..########..##....
+....##..######....##....
+....##..####......##....
+....##..##........##....
+....##............##....
+....##............##....
+....##............##....
+....##............##....
+....##............##....
+....################....
+.....##############.....
+''')
+
+_art('fullscreen_enter', 3, '''
+...#######....#######...
+...#######....#######...
+...##..............##...
+...##..............##...
+...##..............##...
+...##..............##...
+...##..............##...
+........................
+........................
+........................
+........................
+...##..............##...
+...##..............##...
+...##..............##...
+...##..............##...
+...##..............##...
+...#######....#######...
+...#######....#######...
+''')
+
+_art('fullscreen_exit', 3, '''
+.......##......##.......
+.......##......##.......
+.......##......##.......
+.......##......##.......
+...######......######...
+...######......######...
+........................
+........................
+........................
+........................
+........................
+........................
+...######......######...
+...######......######...
+.......##......##.......
+.......##......##.......
+.......##......##.......
+.......##......##.......
+''')
+
+_art('front_end', 2, '''
+..####################..
+.######################.
+.##..................##.
+.##.#####.#####.#######.
+.##.#...#.#####.#...###.
+.##.#...#.#####.#...###.
+.##.#...#.#.###.#...###.
+.##.#...#.#..##.#...###.
+.##.#...#.#..##.#...###.
+.##.#...#.#.###.#...###.
+.##.#...#.#####.#...###.
+.##.#...#.#####.#...###.
+.##.#####.#####.#######.
+.##..................##.
+.######################.
+..####################..
+........................
+.........######.........
+.......##########.......
+.......##########.......
+''')
+
+_art('players', 2, '''
+...............####.....
+..............######....
+.............###..###...
+......####...##....##...
+.....######..##....##...
+....########.###..###...
+....########..######....
+....########...####.....
+....########............
+.....######...######....
+......####..##########..
+...................####.
+....########.........##.
+..############.......##.
+.##############......##.
+.##############......##.
+.##############......##.
+.##############......##.
+.##############.#######.
+.##############.#######.
+''')
+
+_art('play_hollow_double', 2, '''
+...##...................
+...####.................
+...######...............
+...##..####.............
+...##....####...........
+...##......####.........
+...##...##...####.......
+...##...#.##...####.....
+...##...#...##...####...
+...##...#.....##...####.
+...##...#.....##...####.
+...##...#...##...####...
+...##...#.##...####.....
+...##...##...####.......
+...##......####.........
+...##....####...........
+...##..####.............
+...######...............
+...####.................
+...##...................
+''')
 
 
-def _plus(p, cx, cy, arm=4):
-    """A plus of two pixel strokes in a clear ring, centred on the pixel corner (cx, cy)."""
-    p.disc(cx, cy, arm + 1.5, erase=True)
-    p.rect(cx - 1, cy - arm, cx + 1, cy + arm)
-    p.rect(cx - arm, cy - 1, cx + arm, cy + 1)
-
-
-@glyph('folder')
-def _g_folder(p):
-    _folder(p)
-
-
-@glyph('add_rom_folder')
-def _g_add_rom_folder(p):
-    """Add a folder of ROMs: a folder holding a cartridge, a plus at its top right corner."""
-    _folder(p)
-    p.rect(6, 13, 13, 19)
-    p.rect(8, 15, 11, 17, erase=True)
-    _plus(p, 18, 6)
-
-
-@glyph('add_exe_folder')
-def _g_add_exe_folder(p):
-    """Add a folder of converted games: a folder holding a play mark, a plus at its top right corner."""
-    _folder(p)
-    p.polygon([(7, 12), (14, 16), (7, 20)])
-    _plus(p, 18, 6)
-
-
-@glyph('clear')
-def _g_clear(p):
-    """Empty the list: rows of text and a cross at the foot."""
-    for y, end in ((3, 22), (8, 16), (13, 10), (18, 10)):
-        p.rect(2, y, end, y + 2)
-    p.disc(17, 17, 6.5, erase=True)
-    p.line(14, 14, 20, 20)
-    p.line(20, 14, 14, 20)
-
-
-@glyph('new_paths')
-def _g_new_paths(p):
-    """New paths: a route that forks, one branch going up and one going right with their arrowheads, and a plus for what is
-    new; the top right corner stays free for the red dot."""
-    p.rect(7, 15, 9, 23)
-    p.line(8, 15, 4, 11)
-    p.rect(3, 6, 5, 12)
-    p.polygon([(4, 1), (8, 6), (0, 6)])
-    p.line(8, 15, 12, 11)
-    p.rect(11, 11, 16, 13)
-    p.polygon([(21, 12), (16, 8), (16, 16)])
-    _plus(p, 19, 20, 3)
-
-
-@glyph('network')
-def _g_network(p):
-    """The shared base: a brain seen from above, two hemispheres either side of the fissure, each with its folds."""
-    for centre in (8.5, 15.5):
-        p.ellipse(centre, 12, 7.5, 10)
-    for centre in (8.5, 15.5):
-        p.ellipse(centre, 12, 5.5, 8, erase=True)
-    p.rect(11, 3, 13, 22)
-    for x, y, rows in ((6, 6, ('###.', '..##')), (6, 11, ('.###', '##..')), (6, 16, ('###.', '..##'))):
-        p.art(x, y, rows)
-        p.art(24 - x - len(rows[0]), y, [row[::-1] for row in rows])
-
-
-@glyph('options')
-def _g_options(p):
-    p.gear(12, 12, 7, 10.5, 2, 3.2)
-
-
-@glyph('info')
-def _g_info(p):
-    p.ring(12, 12, 11, 9)
-    p.rect(11, 10, 13, 17)
-    p.rect(11, 6, 13, 8)
-
-
-@glyph('help')
-def _g_help(p):
-    p.ring(12, 12, 11, 9)
-    p.art(8, 6, ('..####..',
-                 '.##..##.',
-                 '.##..##.',
-                 '.....##.',
-                 '....##..',
-                 '...##...',
-                 '...##...',
-                 '........',
-                 '...##...',
-                 '...##...'))
-
-
-@glyph('download')
-def _g_download(p):
-    p.rect(11, 2, 13, 14)
-    p.line(6, 10, 12, 16)
-    p.line(18, 10, 12, 16)
-    p.rect(3, 16, 5, 22)
-    p.rect(19, 16, 21, 22)
-    p.rect(3, 20, 21, 22)
-
-
-@glyph('discord')
-def _g_discord(p):
-    """Discord's mark in the same pixels: the face with its two pointed corners up, two eyes, the curve of its mouth."""
-    p.art(1, 3, ('..#####........#####..',
-                 '.#########..#########.',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '######################',
-                 '.####################.',
-                 '.####################.',
-                 '..##################..',
-                 '...################...'))
-    p.ellipse(12, 23.5, 7.5, 6, erase=True)
-    p.ellipse(8, 11.5, 2.4, 3.6, erase=True)
-    p.ellipse(16, 11.5, 2.4, 3.6, erase=True)
-
-
-@glyph('report')
-def _g_report(p):
-    """Report a problem: a speech bubble with an exclamation mark."""
-    p.frame(2, 3, 22, 17, 2)
-    p.polygon([(4, 16), (4, 22), (11, 16)])
-    p.rect(11, 6, 13, 11)
-    p.rect(11, 13, 13, 15)
-
-
-@glyph('stop')
-def _g_stop(p):
-    p.rect(5, 5, 19, 19)
-
-
-@glyph('memory_chip')
-def _g_memory_chip(p):
-    """Game memory: a chip with its pins."""
-    p.frame(6, 6, 18, 18, 2)
-    p.rect(10, 10, 14, 14)
-    for position in (7, 11, 15):
-        p.rect(2, position, 6, position + 2)
-        p.rect(18, position, 22, position + 2)
-        p.rect(position, 2, position + 2, 6)
-        p.rect(position, 18, position + 2, 22)
-
-
-@glyph('convert_selected')
-def _g_convert_selected(p):
-    """Convert the selection: three rows, the middle one solid, and the play mark that starts them."""
-    p.frame(2, 1, 14, 7, 2)
-    p.rect(2, 9, 14, 15)
-    p.frame(2, 17, 14, 23, 2)
-    p.polygon([(16, 6), (23, 12), (16, 18)])
-
-
-def _arrows(p, centre=12, outer=10, inner=8):
-    """Two arrows going round, each most of a half turn, the head of the one where the other starts."""
-    for start in (200, 20):
-        end = start + 130
-        p.ring(centre, centre, outer, inner, (start, end))
-        middle = (outer + inner) / 2
-        angle = math.radians(end)
-        ahead = math.radians(end + 36)
-        base = [(centre + radius * math.cos(angle), centre + radius * math.sin(angle)) for radius in (middle - 4.2, middle + 4.2)]
-        tip = (centre + middle * math.cos(ahead), centre + middle * math.sin(ahead))
-        p.polygon([base[0], tip, base[1]], snap=False)
-
-
-@glyph('refresh')
-def _g_refresh(p):
-    _arrows(p)
-
-
-@glyph('retry_failed')
-def _g_retry_failed(p):
-    """Retry the failures: the two arrows around an exclamation mark."""
-    _arrows(p)
-    p.rect(11, 7, 13, 13)
-    p.rect(11, 15, 13, 17)
-
-
-@glyph('cover_choose')
-def _g_cover_choose(p):
-    """Choose a box art: a picture, its mountain and sun, a plus."""
-    p.frame(2, 2, 17, 19, 2)
-    p.polygon([(4, 17), (9, 10), (14, 17)])
-    p.rect(5, 5, 7, 7)
-    _plus(p, 18, 18, 4)
-
-
-@glyph('cover_auto')
-def _g_cover_auto(p):
-    """The automatic box art: the same picture and a spark."""
-    p.frame(2, 2, 17, 19, 2)
-    p.polygon([(4, 17), (9, 10), (14, 17)])
-    p.rect(5, 5, 7, 7)
-    p.disc(18, 18, 6.5, erase=True)
-    p.polygon([(18, 12), (20, 18), (18, 24), (16, 18)])
-    p.polygon([(12, 18), (18, 16), (24, 18), (18, 20)])
-
-
-@glyph('play_game')
-def _g_play_game(p):
-    """Play the game: a cartridge, its play mark."""
-    p.frame(4, 1, 20, 23, 2, cut=3)
-    p.polygon([(9, 7), (16, 12), (9, 17)])
-    p.rect(8, 19, 10, 21)
-    p.rect(14, 19, 16, 21)
-
-
-def _expand(p, outwards):
-    """A frame and four arrows in its corners, going out to the corners (or in from them, to restore the window): the head's two
-    strokes go back from the tip along the axes."""
-    p.frame(1, 1, 23, 23, 2)
-    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
-        near, far = (12 + sx * 2, 12 + sy * 2), (12 + sx * 7, 12 + sy * 7)
-        p.line(*near, *far)
-        tip = far if outwards else near
-        back = -1 if outwards else 1
-        reach_x, reach_y = tip[0] + back * sx * 5, tip[1] + back * sy * 5
-        p.rect(min(tip[0], reach_x) - (1 if back * sx < 0 else 0), tip[1] - 1, max(tip[0], reach_x) + (1 if back * sx > 0 else 0), tip[1] + 1)
-        p.rect(tip[0] - 1, min(tip[1], reach_y) - (1 if back * sy < 0 else 0), tip[0] + 1, max(tip[1], reach_y) + (1 if back * sy > 0 else 0))
-
-
-@glyph('fullscreen_enter')
-def _g_fullscreen_enter(p):
-    _expand(p, True)
-
-
-@glyph('fullscreen_exit')
-def _g_fullscreen_exit(p):
-    _expand(p, False)
-
-
-@glyph('front_end')
-def _g_front_end(p):
-    """Front-end: a screen of four box arts, the chosen one lit with its play mark, and a small pad under it."""
-    p.frame(1, 1, 23, 16, 2)
-    p.frame(4, 4, 11, 9, 1)
-    p.rect(13, 4, 20, 9)
-    p.polygon([(15, 5), (18, 6.5), (15, 8)], erase=True, snap=False)
-    p.frame(4, 10, 11, 14, 1)
-    p.frame(13, 10, 20, 14, 1)
-    p.rect(6, 18, 18, 23)
-    p.round_corners(6, 18, 18, 23, 2)
-    p.rect(9, 19, 10, 22, erase=True)
-    p.rect(8, 20, 11, 21, erase=True)
-    p.rect(14, 20, 15, 21, erase=True)
-    p.rect(16, 21, 17, 22, erase=True)
-
-
-@glyph('players')
-def _g_players(p):
-    """Multiplayer: two players, the one in front on the left and solid, the one behind on the right in outline."""
-    p.ellipse(18, 7.5, 4.5, 4.5, wall=2)
-    p.ellipse(18, 23, 6, 9, wall=2, keep=lambda x, y: y <= 23)
-    # a clear gap round the one in front, then the one in front
-    p.ellipse(8, 8.5, 5.2, 5.2, erase=True)
-    p.ellipse(8, 24, 9, 10.7, erase=True, keep=lambda x, y: y <= 24)
-    p.ellipse(8, 8.5, 3.8, 3.8)
-    p.ellipse(8, 24, 7.5, 9.5, keep=lambda x, y: y <= 24)
-
-
-@glyph(HERO_PLAY)
-def _g_play_hollow(p):
-    """Play (Compiled Games): a big hollow play triangle, an outer outline and a thin inner one."""
-    points = [(4, 2), (22, 12), (4, 22)]
-    p.outline(points, 2)
-    p.outline(p.inset(points, 3), 1)
+# The red notification dot of the update and New paths buttons: a 6 px disc centred on the corner (19, 5) of the 24 px box,
+# in a clear ring one pixel wide (8 px), so that it never touches the drawing.
+_DOT = ('.####.', '######', '######', '######', '######', '.####.')
+_DOT_CLEAR = ('..####..', '.######.', '########', '########', '########', '########', '.######.', '..####..')
 
 
 def draw_glyph(name, colour, size=GLYPH_BASE, badge=None):
     """The pictogram `name` as a Pillow RGBA image of `size` px in `colour` (no half-tones: every pixel is the colour or
-    transparent, except the notification dot, in `badge`, when given)."""
-    pixels = _Pixels(size, colour, size / GLYPH_BASE)
-    GLYPHS[name](pixels)
+    transparent, except the notification dot, in `badge`, when given). Drawn for 24 px: a larger `size` centres it."""
+    pixels = _Pixels(size, colour)
+    margin = (size - GLYPH_BASE) // 2
+    top, rows = GLYPHS[name]
+    pixels.art(margin, margin + top, rows)
     if badge:
-        pixels.dot(19, 5, 3.5, badge)
+        pixels.art(margin + 15, margin + 1, _DOT_CLEAR, erase=True)
+        pixels.art(margin + 16, margin + 2, _DOT, rgb=_rgb(badge))
     return pixels.image
+
+
+# The Front-end's round buttons (favourites, search, scan): a solid star (the favourites shown) and its outline, a loupe
+# and two arrows going round, one drawing for the window's size and one for full screen; the queue's counter (a stack
+# of three cartridges, 14 px) and the video timing's small screen (18 px).
+_art('star13', 0, '''
+......#......
+.....###.....
+.....###.....
+....#####....
+#############
+.###########.
+..#########..
+...#######...
+...#######...
+..####.####..
+..###...###..
+.###.....###.
+.#.........#.
+''', PICTURES)
+
+_art('star15', 0, '''
+.......#.......
+.......#.......
+......###......
+......###......
+.....#####.....
+###############
+.#############.
+..###########..
+...#########...
+....#######....
+....#######....
+...####.####...
+...###...###...
+..###.....###..
+..#.........#..
+''', PICTURES)
+
+_art('star17', 0, '''
+........#........
+........#........
+.......###.......
+.......###.......
+......#####......
+......#####......
+#################
+.###############.
+..#############..
+...###########...
+....#########....
+....#########....
+....####.####....
+...####...####...
+...###.....###...
+..###.......###..
+..#...........#..
+''', PICTURES)
+
+_art('refresh16', 0, '''
+................
+................
+......####......
+....########....
+...###....###...
+...........##...
+..##........##..
+.####.....######
+######.....####.
+..##........##..
+...##...........
+...###....###...
+....########....
+......####......
+................
+................
+''', PICTURES)
+
+_art('refresh18', 0, '''
+..................
+..................
+.......####.......
+.....########.....
+....####..####....
+...###......###...
+.............##...
+..##.........###..
+.####.......######
+######.......####.
+..###.........##..
+...##.............
+...###......###...
+....####..####....
+.....########.....
+.......####.......
+..................
+..................
+''', PICTURES)
+
+_art('loupe16', 0, '''
+................
+....####........
+...######.......
+..###..###......
+.###....###.....
+.##......##.....
+.##......##.....
+.###....###.....
+..###..###......
+...########.....
+....####.###....
+..........###...
+...........###..
+............###.
+................
+................
+''', PICTURES)
+
+_art('loupe18', 0, '''
+..................
+.....####.........
+...########.......
+..###....###......
+..##......##......
+.##........##.....
+.##........##.....
+.##........##.....
+.##........##.....
+..##......##......
+..###....###......
+...##########.....
+.....####..###....
+............###...
+.............###..
+..............###.
+...............###
+..................
+''', PICTURES)
+
+_art('queue_stack', 0, '''
+..............
+.....#########
+.....#.......#
+...#########.#
+...#.......#.#
+.#########.#.#
+.#.......#.#.#
+.#.......#.#.#
+.#.......#.#.#
+.#.......#.###
+.#.......#.#..
+.#.......###..
+.#.......#....
+.#########....
+''', PICTURES)
+
+_art('screen', 0, '''
+..................
+..................
+..##############..
+.################.
+.##............##.
+.##............##.
+.##............##.
+.##............##.
+.##............##.
+.##............##.
+.##............##.
+.################.
+..##############..
+........##........
+........##........
+.....########.....
+..................
+..................
+''', PICTURES)
+
+
+def _outline(rows):
+    """The one-pixel outline of a solid picture: its pixels that touch the outside (left, right, above or below)."""
+    def solid(x, y):
+        return 0 <= y < len(rows) and 0 <= x < len(rows[y]) and rows[y][x] == '#'
+    return tuple(''.join('#' if solid(x, y) and not all(solid(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                         else '.' for x in range(len(row))) for y, row in enumerate(rows))
+
+
+for _size in (13, 15, 17):
+    PICTURES[f'star_outline{_size}'] = _outline(PICTURES[f'star{_size}'])
+
+
+def pixel_image(name, colour):
+    """The hand-placed picture `name` of PICTURES as a Pillow RGBA image of its own size, in `colour`."""
+    rows = PICTURES[name]
+    pixels = _Pixels(max(len(row) for row in rows), colour, height=len(rows))
+    pixels.art(0, 0, rows)
+    return pixels.image
+
+
+def pixel_picture(master, name, colour):
+    """The hand-placed picture `name` as a Tk image (see pixel_image)."""
+    from PIL import ImageTk
+    return ImageTk.PhotoImage(pixel_image(name, colour), master=master)
+
+
+def sized(kind, size):
+    """The name of the picture of `kind` ('star', 'star_outline', 'refresh', 'loupe') drawn for the size nearest `size` (each
+    size is its own drawing: the front-end's window and full-screen sizes)."""
+    sizes = sorted(int(name[len(kind):]) for name in PICTURES if name[len(kind):].isdigit() and name.startswith(kind))
+    return kind + str(min(sizes, key=lambda drawn: (abs(drawn - size), drawn)))
+
+
+# ---- The Front-end's pad buttons (its footer and its strip) --------------------------------------------------------------
+# The buttons of a gamepad as small pictures (Arthur's list, 29 Nov 2026): A green, B red, X blue, Y yellow as round buttons, the
+# shoulders and triggers (LB, RB, L2, R2), View and Menu as pills. Pixel art at the real size: the round ends follow the hand
+# tuned circles of CIRCLES, the letters are drawn in pixels (two-pixel strokes, ten rows, so they sit in the middle of the
+# button, never one pixel off as a font's letters may), and each button has a lighter line one pixel inside its top edge and a
+# darker bottom edge, so that it reads as a button and stays outlined on a light footer as on a dark one.
+PAD_FACES = {'A': '#3c7d4a', 'B': '#8a3b3b', 'X': '#365f8f', 'Y': '#84742a'}   # Y a shade darker: white reads at 4.5:1
+PAD_INK = '#ffffff'
+# Half widths of a disc, row by row from the top to the middle, for each even diameter: runs that grow evenly, so the curve
+# has no step out of turn.
+CIRCLES = {
+    16: (3, 5, 6, 7, 7, 8, 8, 8),
+    18: (3, 5, 6, 7, 8, 8, 9, 9, 9),
+    20: (4, 6, 7, 8, 9, 9, 10, 10, 10, 10),
+    22: (4, 6, 7, 8, 9, 10, 10, 11, 11, 11, 11),
+    24: (5, 7, 8, 9, 10, 10, 11, 11, 12, 12, 12, 12),
+    26: (5, 7, 9, 10, 10, 11, 12, 12, 12, 13, 13, 13, 13),
+}
+LETTERS = {
+    'A': ('...##...', '..####..', '..####..', '.##..##.', '.##..##.', '##....##', '########', '########', '##....##',
+          '##....##'),
+    'B': ('#######.', '########', '##....##', '##....##', '#######.', '#######.', '##....##', '##....##', '########',
+          '#######.'),
+    'X': ('##....##', '##....##', '.##..##.', '..####..', '...##...', '...##...', '..####..', '.##..##.', '##....##',
+          '##....##'),
+    'Y': ('##....##', '##....##', '.##..##.', '..####..', '...##...', '...##...', '...##...', '...##...', '...##...',
+          '...##...'),
+    'L': ('##......', '##......', '##......', '##......', '##......', '##......', '##......', '##......', '########',
+          '########'),
+    'R': ('#######.', '########', '##....##', '##....##', '########', '#######.', '##..##..', '##...##.', '##....##',
+          '##....##'),
+    '2': ('.######.', '########', '##....##', '......##', '....###.', '..###...', '.##.....', '##......', '########',
+          '########'),
+    # Menu (Start): three bars; View (Back): two small overlapping screens.
+    'MENU': ('##########', '##########', '..........', '..........', '##########', '##########', '..........', '..........',
+             '##########', '##########'),
+    'VIEW': ('...########', '...#......#', '...#......#', '########..#', '#......#..#', '#......#..#', '#......####',
+             '#......#...', '#......#...', '########...'),
+}
+
+
+def pad_label(text):
+    """The rows of the pixel letters of `text` side by side (two pixels apart), or None when a letter has no drawing (the
+    keyboard's keys: their names are translated, so they stay text)."""
+    if text in LETTERS:
+        return LETTERS[text]
+    if not text or any(char not in LETTERS for char in text):
+        return None
+    return tuple('..'.join(LETTERS[char][row] for char in text) for row in range(10))
+
+
+def pad_button_width(text, height, text_width=0):
+    """The width of the button for `text` at `height`: round for one letter (A, B, X, Y), a pill around the letters or the
+    measured text (`text_width`, the keyboard's keys) otherwise. Always even, like the height, so it is centred on the grid."""
+    label = pad_label(text)
+    if label is not None and len(text) == 1:
+        return height
+    inner = len(label[0]) if label is not None else text_width
+    return max(height, inner + height // 2 + 2) + (max(height, inner + height // 2 + 2) % 2)
+
+
+def _shade(colour, towards, amount):
+    rgb, target = _rgb(colour), _rgb(towards)
+    return '#%02x%02x%02x' % tuple(round(a + (b - a) * amount) for a, b in zip(rgb, target))
+
+
+def pad_button(text, fill, ink, height, width=None):
+    """The pad button `text` as a Pillow RGBA image `width` x `height` (even): its face in `fill`, its pixel letters in `ink`
+    (none for a keyboard key: the caller writes its name over it), a lighter line one pixel inside its top edge and a darker
+    bottom edge."""
+    height -= height % 2
+    width = width or pad_button_width(text, height)
+    half = CIRCLES.get(height) or tuple(max(1, round(math.sqrt(max(0.0, (height / 2) ** 2 - (height / 2 - row - 0.5) ** 2))))
+                                        for row in range(height // 2))
+    rows = half + half[::-1]
+    radius = height // 2
+
+    def inside(x, y):
+        if not 0 <= y < height:
+            return False
+        reach = rows[y]
+        return radius - reach <= x < width - radius + reach
+
+    pixels = _Pixels(width, fill, height=height)
+    light, dark = _rgb(_shade(fill, '#ffffff', 0.38)), _rgb(_shade(fill, '#000000', 0.32))
+    for y in range(height):
+        for x in range(width):
+            if not inside(x, y):
+                continue
+            edge = not all(inside(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if edge and y >= height // 2:
+                pixels.put(x, y, rgb=dark)
+            elif not edge and not inside(x, y - 2) and y < height // 2 and radius // 2 <= x < width - radius // 2:
+                pixels.put(x, y, rgb=light)        # the highlight: one pixel inside the top edge, on the front of the button
+            else:
+                pixels.put(x, y)
+    label = pad_label(text)
+    if label is not None:
+        pixels.art((width - len(label[0])) // 2, (height - len(label)) // 2, label, rgb=_rgb(ink))
+    return pixels.image
+
+
+def pad_picture(master, text, fill, ink, height, width=None):
+    """The pad button as a Tk image (see pad_button)."""
+    from PIL import ImageTk
+    return ImageTk.PhotoImage(pad_button(text, fill, ink, height, width), master=master)
+
+
+# ---- The empty queue's big gamepad -------------------------------------------------------------------------------------------
+# The outline of a controller (50 x 32 px, strokes of three pixels: the curve of its body and grips eroded evenly, then checked
+# by hand), its cross on the left and two round buttons on the right, in the greyed colour of the empty list.
+_art('gamepad', 0, '''
+.......####################################.......
+.....########################################.....
+....##########################################....
+...####....................................####...
+..####......................................####..
+..###............................####........###..
+.###.......###..................######........###.
+.###.......###..................######........###.
+.###.......###..................######........###.
+.###....#########...............######........###.
+.###....#########................####..####...###.
+.###....#########.....................######..###.
+.###.......###........................######..###.
+.###.......###........................######..###.
+..###......###........................######.###..
+..###..................................####..###..
+...###......................................###...
+...###..........##################..........###...
+..###.........######################.........###..
+.####.........######################.........####.
+####.........###..................###.........####
+###..........###..................###..........###
+###..........###..................###..........###
+###..........###..................###..........###
+###..........###..................###..........###
+###..........###..................###..........###
+###..........###..................###..........###
+####........####..................####........####
+.####......####....................####......####.
+..############......................############..
+...##########........................##########...
+....########..........................########....
+''', PICTURES)
 
 
 # ---- The switch between the queue and Compiled Games ------------------------------------------------------------------
@@ -662,7 +1247,6 @@ def draw_switch(variant, colour, scale=1.0):
     pixels = _Pixels(side, colour, side / SWITCH_PIXELS)
     (_switch_play if variant == 'games' else _switch_cartridge)(pixels)
     return pixels.image
-
 
 
 # ---- The pictures as Tk images ---------------------------------------------------------------------------------------------
@@ -716,22 +1300,24 @@ def hero_picture(master, symbol, colour):
 
 # The Discord button's picture (1.9.1): Discord's own symbol in white, as Discord's brand resources give it
 # (discord.com/branding, « Discord-Symbol-White.png », unmodified; Arthur's choice of 21 Nov 2026 over a drawing of ours),
-# only reduced to the toolbar's 18 px box with its proportions kept. It links to the Retro-Recomp server, as Discord's
-# guidelines allow; the notice is in THIRD_PARTY_NOTICES.md.
+# only reduced with its proportions kept. It links to the Retro-Recomp server, as Discord's guidelines allow; the notice is in
+# THIRD_PARTY_NOTICES.md. A third-party brand: it is never redrawn, not even in pixels (29 Nov 2026), it is the one picture of
+# the row that keeps its smooth edges. In the toolbar it is DISCORD_WIDTH px wide in the 24 px box of the pixel pictograms, the
+# width their round shapes have, so it looks the same size as its neighbours.
 DISCORD_SYMBOL = 'assets/discord-symbol-white.png'
+DISCORD_WIDTH = 20
 
 
-
-def discord_picture(master, size=18, tint=None):
-    """Discord's white symbol centred in a transparent `size` px square (the toolbar pictures' box), 16 px wide like
-    their drawings; None when the file cannot be read."""
+def discord_picture(master, size=18, tint=None, width=None):
+    """Discord's white symbol centred in a transparent `size` px square, `width` px wide (two pixels less than the box when
+    not given, as in the 18 px box of 1.9.1); None when the file cannot be read."""
     from PIL import Image, ImageTk
     try:
         with Image.open(ASSETS / DISCORD_SYMBOL) as image:
             symbol = image.convert('RGBA')
     except (OSError, ValueError):
         return None
-    width = size - 2
+    width = width or size - 2
     height = max(1, round(width * symbol.height / symbol.width))
     symbol = symbol.resize((width, height), Image.Resampling.LANCZOS)
     if tint:     # a light button: the same shape in the text colour (the white symbol would vanish)
