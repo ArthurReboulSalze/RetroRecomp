@@ -107,6 +107,23 @@ class CommonColumns(unittest.TestCase):
                 window.close_options()
                 self.destroy(root)
 
+    def test_every_list_of_common_shows_its_longest_value(self):
+        """« 自動（12 » was cut (29 November 2026): ttk counts a list's width in digits, a CJK character takes about two."""
+        from tkinter import font as tkfont
+        for language in LANGUAGES:
+            with self.subTest(language=language):
+                root, window = self.open(language)
+                page = self.page(window)
+                face = tkfont.Font(root=root, font=ttk.Style(root).lookup('TCombobox', 'font') or 'TkDefaultFont')
+                boxes = [w for w in walk(page) if isinstance(w, ttk.Combobox) and w.winfo_ismapped()
+                         and str(w.cget('state')) == 'readonly']
+                self.assertGreaterEqual(len(boxes), 4)          # theme, front-end menu, passes, jobs, box-art source
+                for box in boxes:
+                    longest = max(face.measure(str(value)) for value in box.cget('values'))
+                    self.assertLessEqual(longest, box.winfo_width() - 16, (language, box.get()))
+                window.close_options()
+                self.destroy(root)
+
     def test_passwords_are_masked_with_a_bullet(self):
         root, window = self.open()
         masks = {str(entry.cget('show')) for entry in walk(window.covers_frame) if isinstance(entry, ttk.Entry)}
