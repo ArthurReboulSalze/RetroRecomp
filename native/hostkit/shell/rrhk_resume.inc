@@ -158,8 +158,7 @@ static void resume_closing(RrhkRun *r) {
         return;
     }
     if (resume.inflight || !m->state_ready()) return;     /* a deferred save on its way, or no boundary yet: one more frame */
-    if (m->state_deferred) {
-        resume_trace("saving");
+    if (m->state_deferred) {          /* traced when the machine reports it written (resume_report): the frame it was taken at */
         if (m->state_file(resume.last, false)) resume.inflight = 1;
         else resume_stop(r);
         return;
@@ -178,6 +177,7 @@ static bool resume_report(bool load, int result) {
     resume.inflight = 0;
     if (asked == 1) {
         resume.saved = !load && result == 0;
+        if (resume.saved) resume_trace("saving");
         if (!resume.saved) fprintf(stderr, "[host] last session not saved (result %d)\n", result);
         resume_stop(&run);
         return true;

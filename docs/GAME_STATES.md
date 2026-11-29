@@ -76,6 +76,24 @@ fallback accounting still apply to any subsequently executed unknown code.
 The legacy function backend and reference interpreter do not support states.
 Existing game executables need regeneration to gain these shortcuts.
 
+## Resume last session (F2, next release after 1.10.0)
+
+Every machine on the host kit except the Nintendo 64 and the PlayStation has an F2 row « Resume last session », per game and off
+by default. With it on:
+
+- **When the game closes,** a quick state is written to its own file, beside the F8 one: the quick state's path with `.last`
+  (`<game>-quicksave.state.last` on the Master System and Game Gear, the slot-1 file with `.last` on the Game Boy). The F8
+  slot is never touched.
+- **At the next start** it is loaded after the first frames.
+- **A last session that does not load** (from another version, since quick states are refused between releases) is set aside
+  as `.last.old`, and the game starts fresh with one notice.
+- **On the X68000,** a last session is not loaded once the game's disks have changed since it was written (`.last.disks` holds
+  their hash), so that a resume never rolls back the disks' saves.
+- **What saves nothing:** a crash or a forced close. Multiplayer matches and the converter's own runs never resume and never
+  save.
+
+Details: [HOST_KIT.md, D38](HOST_KIT.md#d38).
+
 ## Storage and compatibility
 
 States remain local beside the game executables, in:

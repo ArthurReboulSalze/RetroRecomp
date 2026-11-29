@@ -894,6 +894,48 @@ X68000 too, without asking again**.
     * The F2 row « Mice » swaps the two mice (Enter) or forgets them (Delete). Their names are base-only keys
       (`[Mice] gun1`, `gun2`: this PC's devices).
 
+* <a id="d38"></a>**D38 — Resume last session** (a player's request, Arthur's go of 29 November 2026; study
+  `.build/next-version/autosave-study.md`). A per-game F2 row, « Resume last session », off by default. With it on, closing the
+  game writes a quick state of its own, and the next start loads it after its first frames. The shell's part is
+  `native/hostkit/shell/rrhk_resume.inc` (included in `rrhk_main.c`, like the session).
+  * **Its own file.** `<the game's quick state path>.last`, beside the F8 file, which is never touched. A machine that serves
+    states at once writes `<last>.tmp`, renamed over `.last` when it is complete. A deferred one (Master System, Game Gear)
+    writes `.last` itself, atomically, and reports with `rrhk_state_done`.
+  * **The tick** is `[Resume] g<16 hex>` in the preferences (a profile's, when the game runs on one): a hash of the state path,
+    which names the game. A copy of the game in another folder starts with the row off.
+  * **Saved on every normal stop.** Esc then Yes, the pad's Quit, the F2 Quit tile, the window's close box and a computer's own
+    quit key all stop the loop; with the row on, the stop first posts the save and the machine runs on, menus closed and
+    sound held, until it is done. Two seconds at most: a machine that never reaches a boundary closes without a save (the log
+    says so). A second close while saving does not cut the save. A crash or a kill saves nothing; the previous `.last`
+    stays intact.
+  * **Loaded at start** once, after the first two frames, outside menus, at the machine's boundary, with « Last session
+    resumed ». A `.last` that does not load (another version's: quick states are refused between releases, GAME_STATES.md)
+    or that the machine refuses is set aside as `.last.old` (one kept), and the game goes on from its own start with one
+    notice. Nothing else changes and nothing crashes. A stop before the load happened saves nothing, so the waiting
+    session is not replaced by a fresh start.
+  * **Never in** a hidden-window test run, a test process (`RETRO_RECOMP_TESTING`), a run with `RETRORECOMP_NO_RESUME`, a
+    converter's run the machine calls unattended (`RrhkMachine.unattended`: the computers' `--frames`, the X68000's state
+    options, the Game Boy's scripts and benchmarks), or a network match (opened after the session, which never reads or
+    writes the player's files). The converter's discovery runs of the Z80 machines are `--headless`, without the kit.
+  * **Offered by opt-in** (`RrhkMachine.resume`), on every machine on the kit but the Nintendo 64 and the PlayStation (too
+    large and slow a state for now, Arthur). There, and in Adventure (ScummVM), the row is absent, not greyed. No row on the
+    Master System's « functions » engine (no quick states), and no resume while two consoles are linked.
+  * **The special cases.**
+    * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) and reads and writes any other path
+      with the runtime's file functions, with the slot's resets after a load.
+    * **Master System and Game Gear:** `RR_LASTSAVE` / `RR_LASTLOAD` write `<game>-quicksave.state.last` (`gamestate.inc`, a
+      game input).
+    * **X68000:** the path the kit gives is used, and a resume is checked against the disks (`RrhkMachine.resume_allowed`).
+      Its states carry the writable disks, and a load writes them back. So when the game closes having written its last
+      session, the disks' hash is kept in `<last>.disks`, after the core's final flush. A resume is allowed only while the
+      disks on file still have it; otherwise « Disks changed since the last session: new start ».
+    * **Neo Geo:** a restart into the other mode (AES/MVS) saves no last session (`rrhk_resume_skip`).
+  * **The converter's resume check.** `RETRORECOMP_HOST_RESUME_QUIT=<frame>` stops a run as a player does, at that frame.
+    The log gives `last session saving` / `last session resumed` with the guest frame and the machine's digest, which must
+    match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM).
+  * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
+    A tick in the converter's per-game menus may come later.
+
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
 documented before the phase that moves the family), and they are tracked in
