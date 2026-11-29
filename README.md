@@ -88,6 +88,11 @@ Every PC checks that its game stays identical to the host's. Physical latency is
 </p>
 <p align="center"><sub><em>The converter: drop your games, press Convert. Front-end and Multiplayer are in the middle of the toolbar.</em></sub></p>
 
+**Linux got particular care.** The converter recognises Debian and Ubuntu, Fedora and its relatives (RHEL, Rocky, Alma) and
+image-based systems such as Bazzite, and checks or names the build packages each one needs. Release 1.11.0 passed the full
+test suite, graphical tests included, on Debian 13 and Fedora 45 (in WSL), with real conversions, and its window was opened
+by hand on Debian, Fedora and Ubuntu 26.04 ([LINUX.md](docs/LINUX.md)).
+
 The full guide, with portable downloads, updates and uninstalling, is
 [docs/INSTALLING.md](docs/INSTALLING.md); the keys of every game are in
 [docs/CONTROLS.md](docs/CONTROLS.md).
