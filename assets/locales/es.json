@@ -1243,7 +1243,12 @@
     "theme_daylight": "Luz de día",
     "theme_contrast": "Alto contraste",
     "theme_ocean": "Azul océano",
-    "theme_forest": "Verde bosque"
+    "theme_forest": "Verde bosque",
+    "theme_lava": "Lava",
+    "theme_polar": "Polar",
+    "theme_psyka": "Psicodélico",
+    "theme_phosphor": "Fósforo verde",
+    "theme_neon": "Noche neón"
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

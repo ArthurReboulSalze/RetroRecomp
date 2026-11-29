@@ -1243,7 +1243,12 @@
     "theme_daylight": "日光",
     "theme_contrast": "高对比度",
     "theme_ocean": "天空色",
-    "theme_forest": "深绿色"
+    "theme_forest": "深绿色",
+    "theme_lava": "火红",
+    "theme_polar": "白色",
+    "theme_psyka": "五彩",
+    "theme_phosphor": "绿色屏幕",
+    "theme_neon": "电光"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

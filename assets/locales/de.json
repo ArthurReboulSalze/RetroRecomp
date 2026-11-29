@@ -1243,7 +1243,12 @@
     "theme_daylight": "Tageslicht",
     "theme_contrast": "Hoher Kontrast",
     "theme_ocean": "Ozeanblau",
-    "theme_forest": "Waldgrün"
+    "theme_forest": "Waldgrün",
+    "theme_lava": "Lava",
+    "theme_polar": "Polar",
+    "theme_psyka": "Psychedelisch",
+    "theme_phosphor": "Grüner Phosphor",
+    "theme_neon": "Neonnacht"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

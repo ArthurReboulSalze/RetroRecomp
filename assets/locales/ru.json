@@ -1243,7 +1243,12 @@
     "theme_daylight": "Дневной свет",
     "theme_contrast": "Высокий контраст",
     "theme_ocean": "Синий океан",
-    "theme_forest": "Лесной зелёный"
+    "theme_forest": "Лесной зелёный",
+    "theme_lava": "Лава",
+    "theme_polar": "Полярная",
+    "theme_psyka": "Психоделика",
+    "theme_phosphor": "Зелёный люминофор",
+    "theme_neon": "Неоновая ночь"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",
