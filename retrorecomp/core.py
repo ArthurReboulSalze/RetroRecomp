@@ -20,8 +20,8 @@ from typing import Callable
 from .library import (GameMemory, entry_lock, library_root, read_observations, write_manifest,
                       write_code_patterns)
 from .report_schema import write_report
-from .conversion_common import (check_run_budget, convert_single, pinned_checkout, prepare_game_icon, probe_environment,
-                                replace_counted, resolve_scan_level, spawn)
+from .conversion_common import (check_run_budget, convert_single, export_identity_marker, pinned_checkout, prepare_game_icon,
+                                probe_environment, replace_counted, resolve_scan_level, spawn)
 from .paths import ROOT, ASSETS, games_directory, games_root, data_directory
 from . import __version__, hostkit, sega_dumps, timings
 from .i18n import log_text
@@ -972,7 +972,9 @@ def prepare_runtime(game: Path, rom: Rom, title: str, engine: Path, standard: st
     (game / 'embedded_icon.h').write_text('#include <stddef.h>\nextern const unsigned char rr_icon_data[];\nextern const size_t rr_icon_size;\nextern const char rr_game_legal[];\n', encoding='ascii')
     (game / 'embedded_icon.c').write_text('#include "embedded_icon.h"\nconst unsigned char rr_icon_data[]={' +
         ','.join(str(n) for n in icon_data or b'\0') + '};\nconst size_t rr_icon_size=' + str(len(icon_data)) +
-        ';\nconst char rr_game_legal[]={' + legal + '};\n', encoding='ascii')
+        ';\nconst char rr_game_legal[]={' + legal + '};\n'
+        '__attribute__((used)) const unsigned char rr_export_identity[]={' +
+        ','.join(str(n) for n in export_identity_marker(rom.sha256)) + '};\n', encoding='ascii')
     clocks = (engine / "runner/include/sms_clocks.h").read_text(encoding="utf-8")
     clocks = replace_once(clocks, "#define SMS_VBLANK_LINE       192", "#define SMS_VBLANK_LINE       193")
     clocks = clocks.replace("the frame (VBlank) interrupt latches at the start of line 192.",
@@ -1652,6 +1654,10 @@ def convert(rom_path: Path, *, title: str | None = None, output: Path | None = N
     windows_metadata = write_game_metadata(game, title, executable_name(title),
         light_phaser=system.id == "sms" and light_phaser_game(rom.crc32, rom.path.name) is not None,
         icon=artwork['embedded'], standard=standard, system_id=system.id)
+    # The file says which game it is even without its report folder (Compiled Games, the lobby, Delete game).
+    (game / "export-identity.bin").write_bytes(export_identity_marker(rom.sha256))
+    with (game / "game_resources.rc").open("a", encoding="utf-8") as resource:
+        resource.write('104 RCDATA "export-identity.bin"\n')
     (game / "game.toml").write_text(config, encoding="utf-8")
     # Rebuild seeds from byte-verified facts, never from stale .build contents.
     write_manifest(game / "dispatch_manifest.txt", memory.seeds())
