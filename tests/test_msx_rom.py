@@ -121,6 +121,29 @@ class ConfirmationTests(unittest.TestCase):
             self.assertIn(tr('msx_own_bios_hint', language), shown, language)
             self.assertTrue(shown.startswith('MSX: Eidolon: '), language)
 
+    def test_a_disk_game_with_c_bios_chosen_as_the_players_own_is_refused_with_the_folder_search_named(self):
+        import tempfile
+        from pathlib import Path
+        from retrorecomp.i18n import STRINGS, log_text, tr
+        from retrorecomp.msx_conversion import OWN_DISK_HINT, ConversionError, convert
+        self.assertEqual(OWN_DISK_HINT, STRINGS['msx_own_disk_hint'][0])
+        main = bytearray(0x8000)
+        main[0], main[1], main[0x2D] = 0xF3, 0xC3, 2
+        main[0x1000:0x1006] = b'C-BIOS'
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            for name, data in (('game.dsk', bytes(737280)), ('main.rom', bytes(main)), ('sub.rom', b'CD' + bytes(0x3FFE)),
+                               ('disk.rom', b'AB' + bytes(0x3FFE))):
+                (folder / name).write_bytes(data)
+            with self.assertRaises(ConversionError) as raised:
+                convert(folder / 'game.dsk', model='msx2plus', output=folder / 'out', msx2_bios=folder / 'main.rom',
+                        msx2_subrom=folder / 'sub.rom', msx2_diskrom=folder / 'disk.rom', emit=lambda line: None)
+        self.assertIn(OWN_DISK_HINT, str(raised.exception))
+        for language in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            shown = log_text(str(raised.exception), language)
+            self.assertIn(tr('msx_own_disk_hint', language), shown, language)
+            self.assertIn(tr('firmware_search', language), tr('msx_own_disk_hint', language), language)
+
     def test_the_conversion_refuses_a_run_into_empty_memory_or_a_game_that_never_starts(self):
         from retrorecomp.delivery_evidence import FrameRow
         from retrorecomp.msx_conversion import ConversionError, check_game_runs

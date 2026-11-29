@@ -599,6 +599,7 @@
     "a1200_kickstart_check": "Kickstartを確認",
     "browse_folder": "フォルダー…",
     "msx_own_bios_hint": "C-BIOS が起動できるのはカートリッジだけです。あなた自身の MSX BIOS なら起動できる場合があります。オプションで選ぶか、「フォルダーからファームウェアを探す…」を使ってください。",
+    "msx_own_disk_hint": "C-BIOS はディスクを起動できません。オプションの「フォルダーからファームウェアを探す…」で、Panasonic の MSX2+ のファイルを探せます。",
     "waiting_for_memory": "メモリ待ち（実行中 {log} 件）",
     "firmware_search": "フォルダーからファームウェアを探す…",
     "tip_firmware_search": "フォルダーとそのサブフォルダー（Batocera の bios フォルダーや、まとめて置いた BIOS ファイル）から各機種のファームウェアを探します。名前ではなく内容で認識します。確認するまで何も変わらず、ファイルは読み取るだけです。",

@@ -9,6 +9,9 @@ folder (Batocera's `bios`) or any pile of loose BIOS files.
   the Kickstart and TOS headers, the MSX ROM signatures, the ZX Spectrum ROMs' SHA-256, the CPC firmware's
   SHA-1). Where the converter only checks a size (the X68000), `KNOWN_DIGESTS`
   holds the public digests of the images (data, one table). A renamed file is found; an unknown or damaged one is left out.
+* An MSX BIOS is several files of one machine (main ROM, sub-ROM, disk ROM, MSX-MUSIC), and a frontend's folder holds many
+  machines' side by side: `MSX_SETS` says by digest which belong together, so the search proposes one machine's set. A field that
+  holds C-BIOS, which the converter uses by itself when the field is empty, is proposed for replacement like an empty one.
 * The registry is keyed by option name and every path option of every profile must appear in it
   (`tests/test_machine_registry.py`); a new machine adds its line here, and the search itself holds no list of machines.
 * The walk is bounded: files over `MAX_FILE_BYTES` are not read, links, junctions and other reparse points are never
@@ -41,6 +44,40 @@ KNOWN_DIGESTS = {
     '8d72c5b4d63bb14c5dbdac495244d659aa1498b6': ('x68_cgrom', 'CGROM (X68000)', 0),
 }
 
+# The MSX machine sets (data, by SHA-1): which sub-ROM, disk ROMs and MSX-MUSIC ROM belong to a main ROM, in the order of
+# preference. Source: MAME 0.289, `mame -listxml` of the MSX drivers, read on 29 Nov 2026 as facts (the disk controllers
+# checked against openMSX's machine descriptions). The set with the most of its files in the folder wins, the order settling a tie.
+# Japanese machines come first: most of the library is Japanese, and an MSX2's BIOS sets the game's 50 or 60 Hz. The converter's
+# disk interface is the TC8566AF's (the Panasonic and Sanyo MSX2+).
+MSX_SETS = {     # main ROM option: (machine, main, sub-ROM, disk ROMs, MSX-MUSIC ROM)
+    'msx_bios': (
+        ('Japanese MSX', '302afb5d8be26c758309ca3df611ae69cced2821', None, (), None),
+        ('European MSX, Philips VG-8020', 'e998f0c441f4f1800ef44e42cd1659150206cf79', None, (), None),
+    ),
+    'msx2_bios': (
+        ('Japanese MSX2, Sony HB-F1II', '0081ea0d25bc5cd8d70b60ad8cfdc7307812c0fd',
+         '0fbd45ef3dd7bb82d4c31f1947884f411f1ca344', (), None),
+        ('Japanese MSX2, Sony HB-F1', '0081ea0d25bc5cd8d70b60ad8cfdc7307812c0fd',
+         'b8e30d604d319d511cbfbc61e5d8c38fbb9c5a33', (), None),
+        ('European MSX2, Philips NMS 8250', '6103b39f1e38d1aa2d84b1c3219c44f1abb5436e',
+         '5c1f9c7fb655e43d38e5dd1fcc6b942b2ff68b02', (), None),
+    ),
+    'msx2plus_bios': (
+        ('Panasonic FS-A1WSX', 'f4433752d3bf876bfefb363c749d4d2e08a218b6', 'fe0254cbfc11405b79e7c86c7769bd6322b04995',
+         ('7ed7c55e0359737ac5e68d38cb6903f9e5d7c2b6',), 'aad42ba4289b33d8eed225d42cea930b7fc5c228'),
+        ('Panasonic FS-A1WX', 'e90f80a61d94c617850c415e12ad70ac41e66bb7', 'fe0254cbfc11405b79e7c86c7769bd6322b04995',
+         ('bb59c849898d46a23fdbd0cc04ab35088e74a18d', '2a0d228afde36ac7c5d3c2aac9c7c664dd071a8c'),
+         '6354ccc5c100b1c558c9395fa8c00784d2e9b0a3'),
+        ('Sanyo PHC-70FD2', 'e90f80a61d94c617850c415e12ad70ac41e66bb7', 'fe0254cbfc11405b79e7c86c7769bd6322b04995',
+         ('9efa744be8355675e7bfdd3976bbbfaf85d62e1d',), 'aad42ba4289b33d8eed225d42cea930b7fc5c228'),
+    ),
+}
+# Disk ROMs of another controller (WD2793: Philips NMS 8250, National FS-4700F), which the converter's disk interface cannot run.
+MSX_OTHER_DISKS = frozenset({'c3efedda7ab947a06d9345f7b8261076fa7ceeef', '78cd7f847e77fd8cd51a647efb2725ba93f4c471'})
+# Each other file of a set and the main ROM option of its machine.
+MSX_COMPANIONS = {'msx2_subrom': 'msx2_bios', 'msx2plus_subrom': 'msx2plus_bios', 'msx2plus_diskrom': 'msx2plus_bios',
+                  'msx2plus_fmbios': 'msx2plus_bios'}
+
 
 @dataclass(frozen=True)
 class Hit:
@@ -52,6 +89,8 @@ class Hit:
     role: str
     rank: tuple = ()
     digest: str = ''
+    ident: str = ''          # its SHA-1, where a table of sets reads it (the MSX ROMs)
+    known: bool = False      # a file of a known machine set, not only one that passes a check
 
 
 @dataclass(frozen=True)
@@ -148,48 +187,51 @@ def _cpc(path: Path) -> list:
     return [(found.option, found.label, (found.rank,), found.sha256)] if found else []
 
 
-# C-BIOS, which the converter fetches and pins itself, is never proposed as the player's own BIOS: the images of its pinned
-# release by digest, and any other release by the text its main, logo and music ROMs carry.
-CBIOS_MARKS = (b'C-BIOS', b'music: INIOPL')
-
-
-def _is_cbios(data: bytes) -> bool:
-    from .msx_cbios import MEMBERS
-    return (hashlib.sha256(data).hexdigest() in {digest for _, digest in MEMBERS.values()}
-            or any(mark in data for mark in CBIOS_MARKS))
-
-
 def _msx_main(path: Path) -> list:
+    from .msx_cbios import is_cbios
     from .msx_conversion import _main_rom
     data = path.read_bytes()
-    if _is_cbios(data):
+    if is_cbios(data):       # C-BIOS is never proposed as the player's own BIOS
         return []
-    digest = hashlib.sha256(data).hexdigest()
+    digest, ident = hashlib.sha256(data).hexdigest(), hashlib.sha1(data).hexdigest()
     for generation, option, role in ((0, 'msx_bios', 'MSX BIOS'), (1, 'msx2_bios', 'MSX2 BIOS'),
                                      (2, 'msx2plus_bios', 'MSX2+ BIOS')):
         try:
             _main_rom(path, generation)
         except ValueError:
             continue
-        return [(option, role, (0,), digest)]
+        return [(option, role, (0,), digest, ident)]
     return []
 
 
+def _disk_interface(data: bytes) -> bool:
+    """An MSX disk ROM's driver entries: jumps at 4010h, 4013h, 4016h, 4019h and 401Ch (DSKIO to DSKFMT). Another "AB" ROM of
+    16 KiB (a BASIC compiler, a kanji driver) has none."""
+    return all(data[at] == 0xC3 for at in (0x10, 0x13, 0x16, 0x19, 0x1C))
+
+
 def _msx_16k(path: Path) -> list:
-    """A 16 KiB MSX ROM: the MSX-MUSIC BIOS (signature), else a disk ROM (header only: a weak check), else a sub-ROM
-    candidate (verified with its main ROM once the walk is over)."""
+    """A 16 KiB MSX ROM: the MSX-MUSIC BIOS (signature), else a disk ROM (header and driver entries: still a weak check), else a
+    sub-ROM candidate (verified with its main ROM once the walk is over)."""
+    from .msx_cbios import is_cbios
     from .msx_conversion import own_diskrom, own_fmbios
     data = path.read_bytes()
-    if _is_cbios(data):
+    if is_cbios(data):
         return []
-    digest = hashlib.sha256(data).hexdigest()
+    digest, ident = hashlib.sha256(data).hexdigest(), hashlib.sha1(data).hexdigest()
+    if ident in MSX_OTHER_DISKS:
+        return []
     for option, role, check in (('msx2plus_fmbios', 'MSX-MUSIC BIOS', own_fmbios), ('msx2plus_diskrom', 'MSX disk ROM', own_diskrom)):
         try:
             check(path)
         except (ValueError, RuntimeError):
             continue
-        return [(option, role, (0,), digest)]
-    return [('msx2_subrom', 'MSX2 sub-ROM', (0,), digest), ('msx2plus_subrom', 'MSX2+ sub-ROM', (0,), digest)]
+        if option == 'msx2plus_diskrom' and not _disk_interface(data):
+            continue
+        return [(option, role, (0,), digest, ident)]
+    if data[:2] != b'CD':
+        return []
+    return [('msx2_subrom', 'MSX2 sub-ROM', (0,), digest, ident), ('msx2plus_subrom', 'MSX2+ sub-ROM', (0,), digest, ident)]
 
 
 def _msx_kanji(path: Path) -> list:
@@ -412,10 +454,11 @@ def search(root, cancel=None, progress=None) -> Search:
                 found = check.identify(path)
             except Exception:       # a damaged or foreign file is left out, whatever its reader raised
                 continue
-            for option, role, rank, digest in found:
-                raw.setdefault(option, []).append(Hit(option, path, role, rank, digest))
+            for option, role, rank, digest, *ident in found:
+                raw.setdefault(option, []).append(Hit(option, path, role, rank, digest, *ident))
     if result.cancelled:
         return result
+    chosen = _msx_mains(raw)
     strong = {hit.path for option, hits in raw.items() if RECOGNISERS[option].near is None for hit in hits}
     for option, recogniser in RECOGNISERS.items():
         hits = raw.get(option, [])
@@ -433,9 +476,78 @@ def search(root, cancel=None, progress=None) -> Search:
                 hits = _paired(hits, mains[0], recogniser.pair[1]) if mains else []
             hits = [Hit(h.option, h.path, h.role, (0 if h.path.parent == home else 1,), h.digest) for h in hits]
         hits = _by_folder(option, hits) if recogniser.target == 'folder' else _order(hits)
+        if option in MSX_COMPANIONS:
+            hits = _msx_companion(option, hits, raw, chosen)
         if hits:
             result.hits[option] = hits
     return result
+
+
+def _msx_wanted(machine: tuple) -> dict:
+    """{companion option: its digests, preferred first} of one machine set."""
+    _, _, sub, disks, music = machine
+    wanted = {'msx2_subrom': (sub,), 'msx2plus_subrom': (sub,), 'msx2plus_diskrom': disks, 'msx2plus_fmbios': (music,)}
+    return {option: tuple(d for d in digests if d) for option, digests in wanted.items()}
+
+
+def _msx_mains(raw: dict) -> dict:
+    """Rank the main ROMs found by their machine sets (changes `raw`): the set with the most of its files present wins, then the
+    table's order; the other known mains follow, then the unknown ones. Of several copies of the winning main ROM, the one with
+    the most of its machine's files in its folder comes first (that folder is the home of the rest). {main option: winning set}."""
+    chosen = {}
+    for option, sets in MSX_SETS.items():
+        mains = raw.get(option, [])
+        if not mains:
+            continue
+        companions = [name for name, main in MSX_COMPANIONS.items() if main == option]
+
+        def present(machine, folder=None):
+            wanted = _msx_wanted(machine)
+            return sum(1 for name in companions
+                       if any(hit.ident in wanted[name] and (folder is None or hit.path.parent == folder)
+                              for hit in raw.get(name, ())))
+        found = [(-present(machine), index, machine) for index, machine in enumerate(sets)
+                 if any(hit.ident == machine[1] for hit in mains)]
+        if not found:
+            continue
+        best = min(found, key=lambda entry: entry[:2])[2]
+        chosen[option] = best
+        ranked = []
+        for hit in mains:
+            places = [index for index, machine in enumerate(sets) if machine[1] == hit.ident]
+            if hit.ident == best[1]:
+                rank, name = (0, 0, -present(best, hit.path.parent)), best[0]
+            elif places:
+                rank, name = (0, 1 + places[0], 0), sets[places[0]][0]
+            else:
+                ranked.append(Hit(option, hit.path, hit.role, (1, 0, 0), hit.digest, hit.ident))
+                continue
+            ranked.append(Hit(option, hit.path, f'{hit.role} ({name})', rank, hit.digest, hit.ident, True))
+        raw[option] = ranked
+    return chosen
+
+
+def _msx_companion(option: str, hits: list, raw: dict, chosen: dict) -> list:
+    """The candidates of a set's other file: the chosen machine's own first (wherever it lies, the home folder before the
+    others), then, for the disk ROM, the other known TC8566AF ones, then what the general rules kept (`hits`)."""
+    anchor = MSX_COMPANIONS[option]
+    machine = chosen.get(anchor)
+    if machine is None:
+        return hits
+    home = _order(raw[anchor])[0].path.parent
+    own = _msx_wanted(machine)[option]
+    order = list(own)
+    if option == 'msx2plus_diskrom':
+        order += [digest for other in MSX_SETS[anchor] for digest in other[3] if digest not in own]
+    known = []
+    for hit in raw.get(option, ()):
+        if hit.ident in order:
+            role = f'{hit.role} ({machine[0]})' if hit.ident in own else hit.role
+            rank = (0, min(order.index(hit.ident), len(own)), 0 if hit.path.parent == home else 1)
+            known.append(Hit(option, hit.path, role, rank, hit.digest, hit.ident, True))
+    paths = {hit.path for hit in known}
+    rest = [Hit(h.option, h.path, h.role, (1, *h.rank), h.digest, h.ident) for h in hits if h.path not in paths]
+    return _order(known) + _order(rest)
 
 
 def _paired(hits: list, main: Hit, generation: int) -> list:
@@ -474,9 +586,30 @@ def _same_path(value: str, path: Path) -> bool:
     return os.path.normcase(str(chosen)) == os.path.normcase(str(Path(path).resolve()))
 
 
+def _file(value: str) -> bytes:
+    """The first 64 KiB of the file an option names, empty when there is none to read."""
+    if not value:
+        return b''
+    try:
+        with Path(value).open('rb') as stream:
+            return stream.read(0x10000)
+    except (OSError, ValueError):
+        return b''
+
+
+def _holds_cbios(option: str, current: dict) -> bool:
+    """An MSX field set to C-BIOS: the file itself, or the sub-ROM beside a C-BIOS main ROM (C-BIOS's carries no name)."""
+    if not option.startswith('msx') or not str(current.get(option) or '').strip():
+        return False
+    from .msx_cbios import is_cbios
+    names = [option] + ([MSX_COMPANIONS[option]] if option.endswith('_subrom') else [])
+    return any(is_cbios(_file(str(current.get(name) or '').strip())) for name in names)
+
+
 def review(result: Search, current: dict) -> tuple[list, list]:
     """The lines to show, machine by machine and option by option, and the (label, machines) of the options nothing was
-    found for. An option the player already set is never ticked by default; an ambiguous one neither."""
+    found for. An option the player already set is never ticked by default (C-BIOS in an MSX field is not a choice to keep);
+    an ambiguous one neither."""
     lines, missing = [], []
     for name, key, machines in path_options():
         candidates = tuple(result.hits.get(name, ()))
@@ -486,10 +619,20 @@ def review(result: Search, current: dict) -> tuple[list, list]:
         value = str(current.get(name) or '').strip()
         best = candidates[0].rank
         ambiguous = len({hit.digest for hit in candidates if hit.rank == best}) > 1
-        weak = RECOGNISERS[name].near is not None and len({hit.digest for hit in candidates}) > 1
+        weak = (RECOGNISERS[name].near is not None and not candidates[0].known
+                and len({hit.digest for hit in candidates}) > 1)
         same = bool(value) and _same_path(value, candidates[0].path)
+        free = not value or _holds_cbios(name, current)
+        main = MSX_COMPANIONS.get(name)
+        if free and main and name != 'msx2plus_fmbios':
+            # A sub-ROM or disk ROM goes with its main ROM: none is ticked when the player keeps a main ROM of their own that is
+            # not the one proposed.
+            kept = str(current.get(main) or '').strip()
+            if kept and not _holds_cbios(main, current):
+                proposed = result.hits.get(main)
+                free = bool(proposed) and hashlib.sha256(_file(kept)).hexdigest() == proposed[0].digest
         lines.append(Line(name, key.label or name, machines, candidates, value, same, ambiguous, weak,
-                          ticked=not value and not ambiguous and not weak))
+                          ticked=free and not ambiguous and not weak))
     return lines, missing
 
 

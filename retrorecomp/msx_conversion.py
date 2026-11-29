@@ -170,10 +170,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     if disks is not None:
         # A disk game needs the player's own MSX2+ BIOS (C-BIOS has no MSX-BASIC or DOS for the disk ROM to start) and the
         # player's own disk ROM (the TC8566AF interface of the Panasonic MSX2+); neither is ever shipped.
-        if own is None or not msx2_diskrom:
+        if own is None or not msx2_diskrom or msx_cbios.is_cbios(own[0][:0x8000]):
             raise ConversionError(f'{Path(path).name}: MSX2+ disks need your own MSX2+ BIOS (its main ROM and sub-ROM) and your '
                                   'own disk ROM (16 KiB, the Panasonic TC8566AF interface), chosen in Options > MSX2+. '
-                                  'Retro-Recomp ships neither.')
+                                  f'Retro-Recomp ships neither. {OWN_DISK_HINT}')
         diskrom = own_diskrom(msx2_diskrom)
     mapper_kib = int(msx2_ram or 256) if msx2 else 0
     if msx2 and mapper_kib not in MAPPER_KIB:
@@ -597,6 +597,10 @@ def _disk_game(disks):
 
 # The end of that refusal under C-BIOS (interface string `msx_own_bios_hint`, translated at display time).
 OWN_BIOS_HINT = 'C-BIOS starts cartridges only: your own MSX BIOS may start it. Choose it in Options, or use “Find firmware in a folder…”.'
+
+
+# The end of the refusal of a disk game without the player's own firmware (interface string `msx_own_disk_hint`).
+OWN_DISK_HINT = 'C-BIOS cannot start a disk: “Find firmware in a folder…” in Options looks for the files of a Panasonic MSX2+.'
 
 
 def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> None:
