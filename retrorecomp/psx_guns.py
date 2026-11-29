@@ -6,9 +6,10 @@ cannot be detected from a disc: a game asks the port what is plugged in. So the 
 game not in it gets the DualShock on both ports, as before.
 
 `evidence` says where a row comes from: `tested` (a conversion of that disc, scripted shots aimed at two targets reached the
-game as two different choices: docs/PLAYSTATION.md), or `listed` (the device the game's packaging names, not tested here). Only the
-US editions are listed so far: a European or Japanese edition has its own serial and is added when it is known. A wrong row only means the port holds the wrong
-device; the player then sees the game ask for its controller.
+game as two different choices: docs/PLAYSTATION.md), or `listed` (the device the game's packaging names, not tested here). Each
+edition has its own serial: the European and Japanese ones of the same games are listed with the US edition's devices (the
+Japanese Justifier is Konami's Hyper Blaster). A wrong row only means the port holds the wrong device; the player then sees the
+game ask for its controller.
 """
 from __future__ import annotations
 
@@ -31,6 +32,42 @@ GUNS: dict[str, tuple[int, int, str, str]] = {
     'SLUS-00293': (JUSTIFIER, PAD, 'listed', 'Lethal Enforcers I & II (USA)'),
     'SLUS-00335': (JUSTIFIER, PAD, 'listed', 'Crypt Killer (USA)'),
     'SLUS-00119': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (USA)'),
+    # Die Hard Trilogy 2 takes either gun in its rail-shooter part (its packaging and Wikipedia's GunCon page); the GunCon is
+    # plugged (the later and more common gun). Listed, not tested.
+    'SLUS-01015': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (USA)'),
+    # The other editions of the same games (serials and titles from Beetle's database/psx_games.inc at b76bfc5, Redump DAT 10974;
+    # where a row names two serials, both are listed). Japanese titles: GunBullet is Point Blank, Gunbarl Point Blank 2, Gunbalina
+    # Point Blank 3, Henry Explorers Crypt Killer.
+    'SLES-01001': (JUSTIFIER, PAD, 'listed', 'Maximum Force (Europe) (En,Fr,Es,It)'),
+    'SCES-00657': (GUNCON, PAD, 'listed', 'Time Crisis (Europe) (En,Fr,De)'),
+    'SLPS-00666': (GUNCON, PAD, 'listed', 'Time Crisis (Japan)'),
+    'SLPS-91087': (GUNCON, PAD, 'listed', 'Time Crisis (Japan)'),
+    'SLPS-00635': (GUNCON, PAD, 'listed', 'Time Crisis (Japan) (Time Crisis + GunCon)'),
+    'SCES-02776': (GUNCON, PAD, 'listed', 'Time Crisis - Project Titan (Europe) (En,Fr,De,Es,It)'),
+    'SCPS-45514': (GUNCON, PAD, 'listed', 'Time Crisis - Project Titan (Japan, Asia)'),
+    'SLPS-03188': (GUNCON, PAD, 'listed', 'Time Crisis - Project Titan (Japan, Asia)'),
+    'SCES-00886': (GUNCON, GUNCON, 'listed', 'Point Blank (Europe) (En,Fr,De)'),
+    'SLPS-00930': (GUNCON, GUNCON, 'listed', 'GunBullet (Japan)'),
+    'SLPS-91147': (GUNCON, GUNCON, 'listed', 'GunBullet (Japan) (Rev 1)'),
+    'SLPS-00929': (GUNCON, GUNCON, 'listed', 'GunBullet (Japan) (GunBullet + GunCon)'),
+    'SCES-02180': (GUNCON, GUNCON, 'listed', 'Point Blank 2 (Europe, Australia) (En,Fr,De,Es,It)'),
+    'SCPS-45299': (GUNCON, GUNCON, 'listed', 'Gunbarl (Japan, Asia)'),
+    'SLPS-01500': (GUNCON, GUNCON, 'listed', 'Gunbarl (Japan, Asia)'),
+    'SLPS-91195': (GUNCON, GUNCON, 'listed', 'Gunbarl (Japan) (Rev 1)'),
+    'SCES-03383': (GUNCON, GUNCON, 'listed', 'Point Blank 3 (Europe, Australia) (En,Fr,De,Es,It)'),
+    'SLPS-03100': (GUNCON, GUNCON, 'listed', 'Gunbalina (Japan)'),
+    'SCPS-10038': (GUNCON, PAD, 'listed', 'Gensei Kyokou Seirei Kidoudan - Elemental Gearbolt (Japan, Asia)'),
+    'SCPS-45181': (GUNCON, PAD, 'listed', 'Gensei Kyokou Seirei Kidoudan - Elemental Gearbolt (Japan, Asia)'),
+    'SLES-00542': (JUSTIFIER, PAD, 'listed', 'Lethal Enforcers (Europe)'),
+    'SLPM-86025': (JUSTIFIER, PAD, 'listed', 'Lethal Enforcers Deluxe Pack (Japan)'),
+    'SLES-00292': (JUSTIFIER, PAD, 'listed', 'Crypt Killer (Europe)'),
+    'SLPM-86021': (JUSTIFIER, PAD, 'listed', 'Henry Explorers (Japan)'),
+    'SLES-00445': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (Europe) (En,Fr,De,Es,It,Sv)'),
+    'SLPS-00585': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (Japan)'),
+    'SLES-02746': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Europe)'),
+    'SLES-02747': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (France)'),
+    'SLES-02748': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Germany)'),
+    'SLES-02749': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Italy)'),
 }
 
 
