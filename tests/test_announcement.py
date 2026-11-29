@@ -7,7 +7,6 @@ import json
 import os
 import threading
 import time
-from pathlib import Path
 import tkinter as tk
 import unittest
 from unittest.mock import patch
@@ -212,40 +211,6 @@ class Welcome(unittest.TestCase):
         self.assertEqual(len({len(row) for row in WELCOME_LOGO}), 1)
         self.assertTrue(all(row.isascii() and row.isprintable() for row in WELCOME_LOGO))
 
-    def test_the_sky_rows_match_the_logo_and_the_motto_counts_the_readme_machines(self):
-        import re
-        from retrorecomp import gui_welcome as welcome
-        width = len(welcome.WELCOME_LOGO[0]) + 2 * welcome.WELCOME_MARGIN
-        self.assertEqual((welcome.WELCOME_WIDTH, width), (77, 77))
-        picture = [''.join(c for c, _ in welcome.logo_cells(i)) for i in range(6)]
-        rows = list(welcome.WELCOME_SKY_TOP + welcome.WELCOME_SKY_BOTTOM) + picture
-        self.assertEqual(welcome.TYPED_ROWS, len(rows))
-        self.assertEqual({len(row) for row in rows}, {77})
-        self.assertTrue(all(row.isascii() and row.isprintable() for row in rows))
-        self.assertTrue(all(set(row) <= set(" .'`+*") for row in welcome.WELCOME_SKY_TOP + welcome.WELCOME_SKY_BOTTOM))
-        # taking the stars and the margins away gives the logo back exactly
-        margin = welcome.WELCOME_MARGIN
-        stars = {(line, column) for line, column, _ in welcome.WELCOME_STARS}
-        for index, logo in enumerate(welcome.WELCOME_LOGO):
-            back = ''.join(' ' if (index, column) in stars else character for column, character in enumerate(picture[index]))
-            self.assertEqual(back[margin:-margin], logo)
-            self.assertEqual(back[:margin] + back[-margin:], ' ' * 2 * margin)
-        self.assertEqual(picture[3][0], '*')
-        self.assertEqual(picture[3][76], '.')
-        self.assertEqual(picture[5][31], '+')
-        self.assertEqual(welcome.logo_cells(3)[0][1], 'welcome_star42')
-        self.assertEqual(welcome.logo_cells(3)[3], (welcome.WELCOME_LOGO[3][0], 'welcome_logo'))   # the logo's own bar stays gold
-        # a star never lands on a letter
-        with patch.object(welcome, 'WELCOME_STARS', ((1, 3, '*'),)):
-            self.assertEqual(welcome.logo_cells(1)[3], (welcome.WELCOME_LOGO[1][0], 'welcome_logo'))
-        motto = welcome.welcome_motto()
-        self.assertEqual(len(motto), 77)
-        self.assertEqual(motto.strip(), f'-=[  {welcome.machine_count()} machines  *  native code  *  play together  ]=-')
-        readme = (Path(__file__).resolve().parents[1] / 'README.md').read_text(encoding='utf-8')
-        self.assertEqual(welcome.machine_count(), int(re.search(r'recompiler for (\d+) retro', readme).group(1)))
-        from retrorecomp.systems import registry
-        self.assertEqual(welcome.machine_count(), len([p for p in registry.all_profiles() if p.id != 'scummvm']))
-
     def test_it_waits_for_the_panel_then_plays_in_english_in_about_a_second_and_a_half(self):
         self.root.update()
         self.assertEqual(self.panel.welcome['state'], 'waiting')
@@ -260,27 +225,12 @@ class Welcome(unittest.TestCase):
         self.assertTrue(self.still())
         self.assertLess(time.monotonic() - started, 2.0)
         lines = self.text().split('\n')
-        from retrorecomp.gui_welcome import (WELCOME_LOGO, WELCOME_SKY_BOTTOM, WELCOME_SKY_TOP, logo_cells,
-                                                welcome_motto)
-        top, bottom = len(WELCOME_SKY_TOP), len(WELCOME_SKY_BOTTOM)
-        rows = top + 6 + bottom
-        self.assertEqual(lines[:top], list(WELCOME_SKY_TOP))
-        self.assertEqual(lines[top + 6:rows], list(WELCOME_SKY_BOTTOM))
-        for index in range(6):
-            self.assertEqual(lines[top + index], ''.join(c for c, _ in logo_cells(index)))
-        self.assertEqual(lines[rows], '')
-        self.assertEqual(lines[rows + 1], welcome_motto())
+        from retrorecomp.gui_welcome import WELCOME_LOGO
+        self.assertEqual(lines[:6], list(WELCOME_LOGO))
         # English whatever the interface language (French here).
-        self.assertIn(tr('ready', 'en'), lines[rows + 2])
-        self.assertNotIn(tr('ready', 'fr'), lines[rows + 2])
-        self.assertIn('Test version', lines[rows + 2])
-        # the stars are in greys that never blink; only the logo's tag changes
-        from retrorecomp.branding import COLORS as palette
-        from retrorecomp.gui_welcome import STAR_GREYS
-        self.assertEqual(self.panel.log.tag_cget('welcome_star46', 'foreground'), STAR_GREYS['star_dim'])    # .
-        self.assertEqual(self.panel.log.tag_cget('welcome_star43', 'foreground'), STAR_GREYS['star_mid'])    # +
-        self.assertEqual(self.panel.log.tag_cget('welcome_star42', 'foreground'), STAR_GREYS['star_light'])  # *
-        self.assertEqual(self.panel.log.tag_cget('welcome_motto', 'foreground'), palette['muted'])
+        self.assertIn(tr('ready', 'en'), lines[6])
+        self.assertNotIn(tr('ready', 'fr'), lines[6])
+        self.assertIn('Test version', lines[6])
         self.assertEqual(self.panel.log.tag_ranges('welcome_hidden'), ())
         # once typed, no cursor: no step waits, and the cursor's cell has the log's own colour (Arthur, 20 Nov 2026)
         self.assertIsNone(self.panel.welcome['job'])

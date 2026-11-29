@@ -120,12 +120,6 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(themes.ink_on(themes.PALETTE['header'])['text'], themes.PALETTE['text'])
         self.assertEqual(themes.ink_on(band)['text'], branding.COLORS['text'])
 
-    def test_star_greys_follow_the_theme(self):
-        themes.select(themes.DEFAULT)
-        self.assertEqual(themes.star_greys()['star_dim'], '#5c5c5c')
-        themes.select('daylight')
-        self.assertNotEqual(themes.star_greys()['star_dim'], '#5c5c5c')
-
 
 if __name__ == '__main__':
     unittest.main()

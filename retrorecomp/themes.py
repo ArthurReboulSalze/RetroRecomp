@@ -116,15 +116,6 @@ def saved_name() -> str:
     return name if isinstance(name, str) and name in PRESETS else DEFAULT
 
 
-def star_greys() -> dict:
-    """The three greys of the welcome stars: the fixed greys of the default look, blends of the theme's text over its field elsewhere."""
-    if current == DEFAULT:
-        return {'star_dim': '#5c5c5c', 'star_mid': '#8c8c8c', 'star_light': '#cfcfcf'}
-    return {'star_dim': mix(PALETTE['field'], PALETTE['text'], 0.30),
-            'star_mid': mix(PALETTE['field'], PALETTE['text'], 0.55),
-            'star_light': mix(PALETTE['field'], PALETTE['text'], 0.80)}
-
-
 def ink_on(background: str) -> dict:
     """The header's text colours (text, muted, gold) over `background`: the theme's own while they read there (4.5:1), else the
     default look's light ones. A shop header band is dark whatever the theme, so a light theme must not draw dark text on it."""
