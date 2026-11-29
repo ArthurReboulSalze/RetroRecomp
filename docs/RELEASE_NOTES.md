@@ -89,6 +89,8 @@
   Machines); no bound on the RAM windows learned; Sega Card `.sc` dumps; Prince of Persia (Europe) taken as a Master System game.
   New exports carry the ROM identity marker, so Compiled Games, the multiplayer lobby and Delete game know them without
   their report folder.
+- **Game Boy and Game Boy Color:** Windows exports now carry the ROM identity marker too: Delete game, which refused
+  these games in 1.10.0, accepts them once they are converted or upgraded by this release.
 - **NES:** code in cartridge RAM compiled on six more boards; MMC1 work RAM no longer split on large CHR ROMs (Zelda II).
 - **Mega Drive:** interleaved `.smd` files read; the Mega-CD boot ROM refused as firmware.
 - **Super Nintendo:** the SPC700's `ADDW` half-carry fixed (carried from snesrecomp).
