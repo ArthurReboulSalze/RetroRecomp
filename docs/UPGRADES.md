@@ -329,8 +329,14 @@ table now keeps, per address of main RAM and the BIOS, where its rows start (fil
 four comparisons (`psx_native.py`, the generated `rr_psx_native_table.c`). It changes no frame and no count: both builds converted again
 (29 November 2026), 0 interpreted on their routes, F8/F9 passed, and on the B-1 walk the same counts as before (on: 2,414.6 M
 native, 0.54 M interpreted; off: 1,800.7 M and 614.4 M), frames identical to the interpreter's and to the earlier builds'.
-The frame cost after the fix is to be timed again; no figure here until then. Kept for Arthur: static candidates could also be
-kept off the addresses a route ran (fewer variants, fewer candidates), not done.
+**Timed again** (29 November 2026, the same method, the new and the old builds in one pass; ms per frame while driving / over the
+whole walk): new off 5.62 / 4.42, new on 6.47 / 4.92 (best of 2); old off 5.31 / 4.29, old on 7.06 / 5.39 (one run each). The
+constant-time choice takes 8 to 9 % off the option's frame cost, but **with the option the game is still slower than without**
+(+15 % driving, +11 % over the walk): the search was only part of the cost, the rest is not established (code three times the size,
+and overlaid code split into short steps at its variant ranks, are the leads, not measured). The new off build 3 % above the old one
+rests on one run of the old build: not established. The option stays off by default; [PLAYSTATION.md](PLAYSTATION.md#static-discovery-an-option-off-by-default) says it costs frame
+time (the Options page's tip does not yet).
+Kept for Arthur: static candidates could also be kept off the addresses a route ran (fewer variants, fewer candidates), not done.
 
 **Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
 update of this version; the variant choice moves it again (`psx_native.py`), for builds with or without the option. No host or
