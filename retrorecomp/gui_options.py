@@ -67,6 +67,29 @@ FIRMWARE_ROWS = {
 }
 
 
+def fit_combobox(box, values=None, least=6):
+    """Widen a list so that its longest value shows whole in every language: ttk counts its width in average digits of its
+    font, which a Japanese or Chinese text (each character about two digits wide) overran (« 自動（12 », 29 November 2026).
+    Measured with the list's own font; never narrower than `least` or than the width it was given."""
+    from tkinter import font as tkfont
+    values = [str(value) for value in (values if values is not None else box.cget('values'))]
+    if not values:
+        return box
+    try:
+        name = ttk.Style(box).lookup('TCombobox', 'font') or 'TkDefaultFont'
+        face = tkfont.Font(root=box, font=name)
+    except tk.TclError:
+        face = tkfont.nametofont('TkDefaultFont', root=box)
+    digit = max(1, face.measure('0'))
+    needed = max(-(-face.measure(value) // digit) for value in values) + 2
+    try:
+        given = int(str(box.cget('width')) or 0)
+    except ValueError:
+        given = 0
+    box.configure(width=max(least, given, needed))
+    return box
+
+
 class OptionsMixin:
     """The options window and its pages."""
 
@@ -78,7 +101,7 @@ class OptionsMixin:
         ttk.Label(row, text=self.tr('theme')).pack(side='left', padx=(0, 10))
         names = {name: self.tr(themes.NAME_KEYS[name]) for name in themes.PRESETS}
         shown = tk.StringVar(value=names.get(self.theme.get(), names[themes.DEFAULT]))
-        box = ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=24, state='readonly')
+        box = fit_combobox(ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=24, state='readonly'))
         box.pack(side='left')
         self.wheel_guard(box)
         box.bind('<<ComboboxSelected>>', lambda _event: self.theme.set(
@@ -114,7 +137,8 @@ class OptionsMixin:
         labels = {level: self.tr('scan_' + level) for level in LEVELS}
         shown = tk.StringVar(value=labels[self.scan_level[console].get()])
         ttk.Label(row, text=self.tr('scan_level')).grid(row=0, column=0, sticky='w', padx=(0, 22))
-        level_box = ttk.Combobox(row, textvariable=shown, values=list(labels.values()), width=16, state='readonly')
+        level_box = fit_combobox(ttk.Combobox(row, textvariable=shown, values=list(labels.values()), width=16,
+                                              state='readonly'))
         level_box.grid(row=1, column=0, sticky='w', padx=(0, 22), pady=(5, 0))
         self.wheel_guard(level_box)
 
@@ -560,8 +584,7 @@ class OptionsMixin:
         else:
             values = {name: value for value, name in names.items()}
             shown = tk.StringVar(value=names.get(variable.get(), str(variable.get())))
-            control = ttk.Combobox(page, textvariable=shown, values=list(values), width=max(8, max(len(name) for name in values) + 2),
-                                   state='readonly')
+            control = fit_combobox(ttk.Combobox(page, textvariable=shown, values=list(values), width=8, state='readonly'))
             control.bind('<<ComboboxSelected>>', lambda _event: variable.set(values[shown.get()]))
             # The option's variable outlives the page: the trace goes with the control (one per opening otherwise, each
             # setting a dead page's label).
@@ -1135,7 +1158,7 @@ class OptionsMixin:
         automatic = self.tr('jobs_automatic', count=core_budget.automatic_conversions())
         values = [automatic, *map(str, range(1, most + 1))]
         shown = tk.StringVar(parent, value=automatic if variable.get() <= 0 else str(min(variable.get(), most)))
-        box = ttk.Combobox(parent, textvariable=shown, values=values, width=max(8, len(automatic) + 1), state='readonly')
+        box = fit_combobox(ttk.Combobox(parent, textvariable=shown, values=values, width=8, state='readonly'))
         box.shown = shown       # the variable lives as long as its list
         box.bind('<<ComboboxSelected>>',
                  lambda _event: variable.set(0 if shown.get() == automatic else int(shown.get())))
