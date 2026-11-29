@@ -364,7 +364,8 @@ def restart_command(pid: int) -> tuple[list[str], Path]:
     if getattr(sys, "frozen", False):
         executable = Path(sys.executable).resolve()
         return [str(executable), "_restart", str(pid)], executable.parent
-    script = Path(__file__).resolve().parents[1] / "RetroRecomp.py"
+    from .paths import ROOT                 # the checkout this source run belongs to (never this module's own file)
+    script = ROOT / "RetroRecomp.py"
     return [sys.executable, str(script), "_restart", str(pid)], script.parent
 
 
