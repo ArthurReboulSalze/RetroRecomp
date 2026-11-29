@@ -258,7 +258,21 @@ converter reads `.dsk`); an MSX1 or MSX2 disk game therefore goes to the MSX2+ t
 The disks are embedded in the game, in order; the game boots from the first.
 
 **Firmware:** a disk game needs **your own** MSX2+ BIOS pair and **your own** disk ROM (16 KiB starting with "AB", chosen in Options > MSX2+
-disk ROM): C-BIOS has no disk ROM, and none is shipped. The panel used one machine's firmware (Panasonic FS-A1WSX: main ROM, sub-ROM, disk ROM).
+disk ROM): C-BIOS has no disk ROM and cannot start a disk, also when its files are chosen as your own BIOS, and none is shipped. The panel
+used one machine's firmware (Panasonic FS-A1WSX: main ROM, sub-ROM, disk ROM).
+
+**« Find firmware in a folder » (29 November 2026):** a frontend's BIOS folder holds the files of many MSX machines side by side, so the
+search proposes one machine's whole set, by the files' SHA-1 (`firmware_search.MSX_SETS`, from MAME 0.289's lists): for the MSX2+, a
+Panasonic FS-A1WSX, else an FS-A1WX or a Sanyo PHC-70FD2, the set with the most of its files first; for the MSX2 a Japanese MSX2, else a
+Philips NMS 8250 (a European BIOS runs its games at 50 Hz); for the MSX a Japanese BIOS, else a European one. A disk ROM must have a disk
+driver's entries, and the known disk ROMs of another controller (WD2793) are left out. A field that holds C-BIOS, which the converter uses
+by itself when the field is empty, is ticked for replacement; a BIOS of your own is kept, and no sub-ROM or disk ROM is ticked beside a
+main ROM that is not the proposed one. Machines the table does not know are listed after, for you to choose.
+
+Each field names the usual files and their size (a file is still read by its content, whatever its name): for the MSX2+,
+`fs-a1wsx_basic-bios2p.rom`, `fs-a1wsx_msx2psub.rom`, `fs-a1wsx_disk.rom`, `fs-a1wsx_fmbasic.rom` and `fs-a1wsx_kanjifont.rom`
+(openMSX's names), or blueMSX's `MSX2P.ROM`, `MSX2PEXT.ROM`, `PANASONICDISK.rom`, `MSX2PMUS.rom` and `KANJI.rom`; for the MSX and MSX2,
+`MSX.ROM`, `MSX2.ROM` and `MSX2EXT.ROM`.
 
 **The disk interface, our own code** (`native/msx_machine/msx_fdc.c`, MIT): the TC8566AF with the uPD765 command set, one drive, in slot 2
 page 1 with the disk ROM, registers at 7FF8h-7FFBh (mirrored at BFF8h). The addresses and the commands were read from MAME's MSX disk

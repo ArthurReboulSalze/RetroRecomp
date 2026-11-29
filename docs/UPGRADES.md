@@ -399,6 +399,16 @@ and no game or build stamp but the PC Engine CD's, below). The image an export e
 
 **Stamps**: the ZX Spectrum's game stamp; nothing else.
 
+## MSX family: the firmware search proposes one machine's set (next release after 1.10.0)
+
+- **« Find firmware in a folder »** picks the MSX, MSX2 and MSX2+ BIOS files that belong to one machine (by SHA-1, MAME 0.289's lists)
+  and ticks them, instead of leaving them all unticked when a folder holds several machines' files; a field that holds C-BIOS is replaced
+  like an empty one ([MSX.md](MSX.md)). With a real BIOS filled in, MSX and MSX2 cartridges boot it instead of C-BIOS: clear the field to
+  keep C-BIOS.
+- **The MSX, MSX2 and MSX2+ fields of Options** name the usual files and their size, in the eight languages.
+- **An MSX2+ disk game with C-BIOS chosen as your own BIOS** is refused before anything is built, and the refusal names the search.
+- Stamps: the MSX, MSX2 and MSX2+ game stamps move (the refusal and the C-BIOS check); their games need no reconversion for this.
+
 ## Linux: Fedora and containers (next release)
 
 Three things a Bazzite player met in a Fedora 45 Distrobox. `fontconfig` and the Xft library are in the package lists of the

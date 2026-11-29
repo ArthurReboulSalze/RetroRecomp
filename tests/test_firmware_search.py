@@ -44,6 +44,18 @@ def sixteen(head, fill=0, signature=b''):
     return bytes(blob)
 
 
+def disk_rom(fill=0):
+    """A synthetic MSX disk ROM: the "AB" header and the jumps of the driver's entries at 10h-1Ch."""
+    blob = bytearray(sixteen(b'AB', fill=fill))
+    for at in (0x10, 0x13, 0x16, 0x19, 0x1C):
+        blob[at] = 0xC3
+    return bytes(blob)
+
+
+def sha1(data):
+    return hashlib.sha1(data).hexdigest()
+
+
 class Folder:
     def __init__(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -140,21 +152,81 @@ class SearchTests(unittest.TestCase):
         f = self.folder
         f.write('plus/main.rom', msx_main(2))
         f.write('plus/sub.rom', sixteen(b'CD'))
-        f.write('plus/disk.rom', sixteen(b'AB', fill=1))
-        f.write('elsewhere/disk.rom', sixteen(b'AB', fill=2))       # an "AB" ROM far from any MSX BIOS: not proposed
+        f.write('plus/disk.rom', disk_rom(fill=1))
+        f.write('plus/basic.rom', sixteen(b'AB', fill=4))           # an "AB" ROM without the driver's entries: no disk ROM
+        f.write('elsewhere/disk.rom', disk_rom(fill=2))             # a disk ROM far from any MSX BIOS: not proposed
         result = fs.search(f.root)
         self.assertEqual([h.path for h in result.hits['msx2plus_subrom']], [f.root / 'plus/sub.rom'])
         self.assertEqual([h.path for h in result.hits['msx2plus_diskrom']], [f.root / 'plus/disk.rom'])
         self.assertNotIn('msx2_subrom', result.hits)                # no MSX2 main ROM: no MSX2 pair to check
         f.write('shared/main2.rom', msx_main(2, fill=3))             # a second MSX2+ BIOS, its sub-ROM beside it
         f.write('shared/sub2.rom', sixteen(b'CD', fill=3))
-        f.write('shared/disk2.rom', sixteen(b'AB', fill=3))
+        f.write('shared/disk2.rom', disk_rom(fill=3))
         result = fs.search(f.root)
         self.assertEqual([h.path for h in result.hits['msx2plus_diskrom']], [f.root / 'plus/disk.rom'])   # the home only
         (f.root / 'plus/sub.rom').unlink()
         result = fs.search(f.root)                                  # no sub-ROM at home: the other MSX2+ folder
         self.assertEqual([h.path for h in result.hits['msx2plus_subrom']], [f.root / 'shared/sub2.rom'])
         self.assertEqual(result.hits['msx2plus_subrom'][0].rank, (1,))
+
+    def mixed_machines(self):
+        """A folder laid out like a frontend's: two machines' files side by side, a third machine's main ROM and sub-ROM alone
+        elsewhere, and the table of sets patched to these synthetic files."""
+        f = self.folder
+        files = {'bios/a_main.rom': msx_main(2, fill=1), 'bios/a_sub.rom': sixteen(b'CD', fill=1),
+                 'bios/a_disk.rom': disk_rom(fill=1), 'bios/a_music.rom': sixteen(b'AB', fill=1, signature=b'APRLOPLL'),
+                 'bios/b_sub.rom': sixteen(b'CD', fill=2), 'bios/other_disk.rom': disk_rom(fill=9),
+                 'all/b_main.rom': msx_main(2, fill=2), 'all/c_main.rom': msx_main(2, fill=3),
+                 'all/music.rom': sixteen(b'AB', fill=5, signature=b'APRLOPLL')}
+        for name, data in files.items():
+            f.write(name, data)
+        sets = {'msx2plus_bios': (
+            ('Machine B', sha1(files['all/b_main.rom']), sha1(files['bios/b_sub.rom']), (), None),
+            ('Machine A', sha1(files['bios/a_main.rom']), sha1(files['bios/a_sub.rom']), (sha1(files['bios/a_disk.rom']),),
+             sha1(files['bios/a_music.rom'])))}
+        patched = patch.multiple(fs, MSX_SETS=sets, MSX_OTHER_DISKS=frozenset({sha1(files['bios/other_disk.rom'])}))
+        patched.start()
+        self.addCleanup(patched.stop)
+        return files
+
+    def msx_lines(self, current):
+        lines, _ = fs.review(fs.search(self.folder.root), current)
+        return {line.option: line for line in lines}
+
+    def test_the_most_complete_machine_set_is_proposed_whole_and_ticked(self):
+        self.mixed_machines()
+        lines = self.msx_lines({})
+        root = self.folder.root / 'bios'
+        for option, name in (('msx2plus_bios', 'a_main.rom'), ('msx2plus_subrom', 'a_sub.rom'),
+                             ('msx2plus_diskrom', 'a_disk.rom'), ('msx2plus_fmbios', 'a_music.rom')):
+            self.assertEqual(lines[option].candidates[0].path, root / name, option)
+            self.assertTrue(lines[option].ticked, option)
+            self.assertFalse(lines[option].ambiguous or lines[option].weak, option)
+        self.assertIn('Machine A', lines['msx2plus_bios'].candidates[0].role)
+        self.assertNotIn(root / 'other_disk.rom', [h.path for h in lines['msx2plus_diskrom'].candidates])
+
+    def test_c_bios_in_a_field_is_replaced_and_a_main_rom_of_the_player_keeps_its_own_files(self):
+        files = self.mixed_machines()
+        cbios = bytearray(msx_main(2, fill=7))
+        cbios[0x1000:0x1006] = b'C-BIOS'
+        with tempfile.TemporaryDirectory() as temp:
+            main, sub, mine = Path(temp) / 'main.rom', Path(temp) / 'sub.rom', Path(temp) / 'mine.rom'
+            main.write_bytes(cbios)
+            sub.write_bytes(sixteen(b'CD', fill=8))              # C-BIOS's sub-ROM carries no name: it goes with its main ROM
+            mine.write_bytes(files['all/c_main.rom'])
+            lines = self.msx_lines({'msx2plus_bios': str(main), 'msx2plus_subrom': str(sub)})
+            self.assertTrue(all(lines[o].ticked for o in ('msx2plus_bios', 'msx2plus_subrom', 'msx2plus_diskrom')))
+            lines = self.msx_lines({'msx2plus_bios': str(mine)})
+            self.assertFalse(any(lines[o].ticked for o in ('msx2plus_bios', 'msx2plus_subrom', 'msx2plus_diskrom')))
+
+    def test_the_sets_are_sha1_digests_and_name_no_disk_rom_of_another_controller(self):
+        for option, sets in fs.MSX_SETS.items():
+            self.assertIn(option, fs.RECOGNISERS)
+            for _, main, sub, disks, music in sets:
+                for digest in (main, sub, music, *disks):
+                    if digest:
+                        self.assertRegex(digest, '^[0-9a-f]{40}$')
+                self.assertFalse(set(disks) & fs.MSX_OTHER_DISKS)
 
     @unittest.skipUnless(hasattr(os, 'symlink'), 'no symbolic links here')
     def test_a_link_is_not_followed(self):

@@ -35,6 +35,14 @@ MEMBERS = {
     'cbios_logo_msx2+.rom': (16384, 'cc89b76cbf87ee87ab6c84dbd26e3bad014d8bd30a1f1bbe0629d2f39a1ab87b'),
 }
 LIMIT = 4 * 1024 * 1024
+# C-BIOS of any release, by the text its main, logo and music ROMs carry.
+MARKS = (b'C-BIOS', b'music: INIOPL')
+
+
+def is_cbios(data: bytes) -> bool:
+    """Whether a ROM is C-BIOS's: an image of the pinned release by digest, another release by its text."""
+    return (hashlib.sha256(data).hexdigest() in {digest for _, digest in MEMBERS.values()}
+            or any(mark in data for mark in MARKS))
 
 
 def directory() -> Path:
