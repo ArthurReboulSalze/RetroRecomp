@@ -501,11 +501,11 @@ TROPHY = ('..XXXXXXXX..', 'XXXoXXXXXXXX', 'X.XoXXXXXX.X', 'X.XoXXXXXX.X',
 
 BADGE_COLOR = '#e5484d'
 
-# The two main buttons of a row (Convert / regenerate, and Play game of Compiled Games) are larger than their neighbours:
-# a bigger picture, drawn two pixels thick, in a taller button (about 1.3 times the others) with a brighter border. The
-# picture fills its button as the neighbours' do (Arthur, 19 Nov 2026: « Play est trop grand et son picto trop petit »):
-# 30 px in a 46 x 44 button, was 26 px in 52 x 46.
-HERO_SIZE = 30
+# Play game of Compiled Games is the main button of its row: gold, as large as the gold Add ROMs of the queue (Arthur, 29 Nov 2026:
+# back to the size of the other toolbar buttons, it had grown to 46 x 44), with a larger picture than its neighbours' 18 px:
+# 24 px in the 40 x 34 button, its padding cut by the 6 px the picture gained (Hero.Toolbar.Primary.TButton). Fixed like the
+# neighbours' pictures, so it stays their size at any scaling. Convert / regenerate has its own wide picture (gui_icons).
+HERO_SIZE = 24
 # Front-end and Multiplayer, the two buttons in the middle of the bar: a bit larger than their neighbours, not as large as
 # the hero (Arthur, 20 Nov 2026): a 24 px picture in a 40 x 38 button (Centre.Feature.Toolbar.TButton).
 FEATURE_SIZE = 24
@@ -598,9 +598,10 @@ def _toolbar_styles(style):
     style.configure('Help.Toolbar.TButton', width=-1, padding=(11, 5), foreground=c['gold'],
                     font=('TkDefaultFont', 10, 'bold'))
     style.configure('Header.TCombobox', padding=(4, 1))
-    # The main button of a row, larger than its neighbours: taller padding and a brighter, thicker border on the gold
-    # (the colours of Primary.TButton, which it inherits, for the normal, hover and greyed looks).
-    style.configure('Hero.Toolbar.Primary.TButton', padding=(5, 4), borderwidth=2, bordercolor=c['gold_hover'],
+    # The main button of a row (Play game of Compiled Games): the size of Toolbar.Primary (8 5 around 18 px), the padding
+    # cut by 3 px a side for its 24 px picture (HERO_SIZE), and a brighter border on the gold (the colours of Primary.TButton,
+    # which it inherits, for the normal, hover and greyed looks).
+    style.configure('Hero.Toolbar.Primary.TButton', padding=(5, 2), borderwidth=2, bordercolor=c['gold_hover'],
                     lightcolor=c['gold_hover'], darkcolor=c['gold_hover'])
     style.map('Hero.Toolbar.Primary.TButton',
               bordercolor=[('disabled', c['border']), ('!disabled', c['gold_hover'])],
@@ -613,20 +614,14 @@ def _toolbar_styles(style):
     # picture, drawn by decorate_button), brighter under the pointer. There is one dark theme, so there is one set.
     style.configure('Feature.Toolbar.TButton', bordercolor=c['gold'], lightcolor=c['button'], darkcolor=c['button'])
     style.configure('Centre.Feature.Toolbar.TButton', padding=(5, 4))
-    # Convert, Arthur's final mock-up (20 Nov 2026): a dark face with a gold border two pixels thick (rounded_skin draws
-    # `rrline`) and its wide gold line art of the whole conversion; brighter under the pointer, grey when greyed. Play keeps
-    # the hero's gold look. A light focus ring, the gold one would not show on the gold border. 36 px tall at 100 %: a
-    # little taller than its neighbours, less than Play (Arthur: 15-20 % less tall than 44, as wide).
-    style.configure('Convert.Toolbar.TButton', background=c['field'], foreground=c['gold'], bordercolor=c['gold'],
-                    lightcolor=c['field'], darkcolor=c['field'], focuscolor=c['text'], relief='flat', rrline=2,
-                    padding=(8, 3))
+    # Convert / regenerate (Arthur's pick of 29 Nov 2026): a button of the same size and face as its neighbours (Toolbar.TButton,
+    # 36 x 34: its 24 px picture, HERO_SIZE, with the padding cut by 3 px a side), the one that stands out by its solid accent
+    # outline, two pixels thick where the rounded skin draws `rrline` (one pixel, the theme's border width, with square corners).
+    # Brighter under the pointer, the theme's border when greyed. A light focus ring: the accent one would not show on it.
+    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2))
     style.map('Convert.Toolbar.TButton',
-              background=[('disabled', c['panel']), ('pressed', c['selected']), ('active', c['button'])],
-              foreground=[('disabled', c['disabled']), ('!disabled', c['gold'])],
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
-                           ('!disabled', c['gold'])],
-              lightcolor=[('pressed', c['selected']), ('active', c['button'])],
-              darkcolor=[('pressed', c['selected']), ('active', c['button'])])
+                           ('!disabled', c['gold'])])
     style.map('Feature.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])],
