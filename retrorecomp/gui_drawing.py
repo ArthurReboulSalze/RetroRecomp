@@ -9,7 +9,8 @@ import tkinter as tk
 
 from . import online
 from .rounded_skin import skin_of
-from .branding import COLORS, make_icon, icon_paths, ICON_PATHS
+from .branding import make_icon, icon_paths, ICON_PATHS
+from .themes import PALETTE as COLORS, mix as _tint   # one blend for the window (themes.mix)
 from . import tk_later
 
 
@@ -44,12 +45,19 @@ def compact_number(value, language='en', threshold=100_000):
     return f"{sign}{whole}{mark + str(tenth) if tenth else ''}{unit}"
 
 
-def _scaled_photo(path, master, scale=HEADER_SCALE):
-    """Header artwork at its displayed size, resampled smoothly."""
-    from PIL import Image, ImageTk
+def _scaled_photo(path, master, scale=HEADER_SCALE, accent=None):
+    """Header artwork at its displayed size, resampled smoothly. With an `accent` ('#rrggbb'), the picture's lights and darks are
+    re-coloured in that hue (its transparency kept): the trophy follows a theme's accent instead of staying gold."""
+    from PIL import Image, ImageOps, ImageTk
     with Image.open(path) as image:
         size = (round(image.width * scale), round(image.height * scale))
-        return ImageTk.PhotoImage(image.convert('RGBA').resize(size, Image.Resampling.LANCZOS), master=master)
+        picture = image.convert('RGBA').resize(size, Image.Resampling.LANCZOS)
+    if accent:
+        alpha = picture.getchannel('A')
+        picture = ImageOps.colorize(ImageOps.grayscale(picture), black=_tint(accent, '#000000', 0.6), mid=accent,
+                                    white=_tint(accent, '#ffffff', 0.45)).convert('RGBA')
+        picture.putalpha(alpha)
+    return ImageTk.PhotoImage(picture, master=master)
 
 
 def _portrait_photo(master, raw=None, initial='', frame=None):
@@ -245,14 +253,6 @@ def _spin_ring(diameter, scale):
     ImageDraw.Draw(hole).ellipse((3 * scale, 3 * scale, side - 1 - 3 * scale, side - 1 - 3 * scale), fill=0)
     ring.putalpha(ImageChops.multiply(ring.getchannel('A'), hole))
     return ring
-
-
-def _tint(base: str, foreground: str, visibility: float = 0.50) -> str:
-    """Blend a procedural decoration over the canvas background."""
-    channel = lambda color, at: int(color[at:at + 2], 16)
-    values = [round(channel(base, at) * (1 - visibility) +
-                    channel(foreground, at) * visibility) for at in (1, 3, 5)]
-    return '#{:02x}{:02x}{:02x}'.format(*values)
 
 
 # --- RR coin shop: what the converter draws of the equipped items -----------

@@ -10,7 +10,7 @@ from tkinter import messagebox, ttk
 from .dialogs import popup_menu
 from . import __version__, online
 from .paths import APP_NAME
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .gui_common import DISCORD_URL, SENDING_AVAILABLE, typed_pseudonym
 from .gui_drawing import compact_number, _portrait_photo
 from . import tk_later

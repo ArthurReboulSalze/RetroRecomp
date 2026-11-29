@@ -1230,7 +1230,15 @@
     "custom_settings_old_hint": "Нужно быстрое обновление",
     "custom_settings_not_offered": "Для этой консоли пока недоступно",
     "custom_settings_running": "Игра запущена: сначала закрой её.",
-    "custom_settings_failed": "Не удалось сохранить свои настройки."
+    "custom_settings_failed": "Не удалось сохранить свои настройки.",
+    "theme": "Цветовая тема",
+    "theme_note": "Цвета окна. Изменение вступит в силу после перезапуска Retro-Recomp.",
+    "tip_theme": "Выбери цвета окна. Изменение вступит в силу после перезапуска.",
+    "theme_retro": "Антрацит и золото",
+    "theme_daylight": "Дневной свет",
+    "theme_contrast": "Высокий контраст",
+    "theme_ocean": "Синий океан",
+    "theme_forest": "Лесной зелёный"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",

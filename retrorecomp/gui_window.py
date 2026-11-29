@@ -15,7 +15,9 @@ from .tooltips import Tooltip
 from .ui_fonts import family, scaled
 from .systems import get_profile
 from .console_menu import field_characters, popdown_extra
-from .branding import COLORS, apply_theme, make_icon
+from .branding import make_icon
+from . import themes
+from .themes import PALETTE as COLORS, apply_theme
 from .rounded_skin import apply_rounded_theme
 from .rounded_skin import skin_of
 from .dialogs import center_dialog, fit_screen, screen_room, fit_size
@@ -74,7 +76,7 @@ class WindowMixin:
         text = account - PORTRAIT_SIZE - 12 - ring
         # Name, title (when one is chosen) and score, centred as one block
         # (a styled name is measured on its plain item, drawn again after).
-        self.header.itemconfigure(self.player_name, fill=COLORS['text'])
+        self.header.itemconfigure(self.player_name, fill=self.header_ink['text'])
         lines = [item for item in (self.player_name, self.player_title, self.player_score)
                  if self.header.itemcget(item, 'text')]
         heights = {item: (lambda box: box[3] - box[1])(self.header.bbox(item) or (0, 0, 0, 0)) for item in lines}
@@ -94,7 +96,7 @@ class WindowMixin:
         looks = getattr(self, 'looks', None) or {}
         name = header.itemcget(self.player_name, 'text')
         style = looks.get('name_style')
-        header.itemconfigure(self.player_name, fill=COLORS['text'])
+        header.itemconfigure(self.player_name, fill=self.header_ink['text'])
         target = self.player_title if header.itemcget(self.player_title, 'text') else self.player_name
         box = header.bbox(target)
         if name and name_colours(style, 1):
@@ -174,6 +176,7 @@ class WindowMixin:
         canvas.delete('background_motif')
         if canvas is self.header:
             canvas.configure(bg=theme[1] if theme else COLORS['header'])
+            self.apply_header_ink(theme[1] if theme else COLORS['header'])
             canvas.itemconfigure(self.header_divider_tip, fill=theme[3] if theme else COLORS['gold'])
             if theme:
                 self.paint_header_theme(canvas, width, height, protected, *theme)
@@ -188,6 +191,20 @@ class WindowMixin:
                                fill=hatch, width=1,
                                tags=('background_motif', 'background_hatch'))
         canvas.tag_lower('background_motif')
+
+    def apply_header_ink(self, band):
+        """The header's own text (wordmark, tagline, the account's lines) in colours that read on `band`: a shop band is dark, so a
+        light theme's dark text is replaced there by the default look's light one (themes.ink_on)."""
+        ink = self.header_ink = themes.ink_on(band)
+        header = self.header
+        header.itemconfigure('wordmark_text', fill=ink['text'])
+        header.itemconfigure('wordmark_hyphen', fill=ink['gold'])
+        header.itemconfigure(self.brand_tagline, fill=ink['text'])
+        header.itemconfigure(self.player_title, fill=ink['gold'])
+        header.itemconfigure(self.player_score, fill=ink['muted'])
+        # The pseudonym too (« Not signed in » before a sign-in), unless a name style hides the plain item behind its glyphs.
+        if header.itemcget(self.player_name, 'fill'):
+            header.itemconfigure(self.player_name, fill=ink['text'])
 
     @staticmethod
     def paint_header_theme(canvas, width, height, protected, kind, top, bottom, accent):
@@ -382,7 +399,10 @@ class WindowMixin:
             elif symbol == 'discord':
                 # Discord's own white symbol (gui_icons.discord_picture), never greyed: the button stays available.
                 from .gui_icons import discord_picture
-                picture = discord_picture(self.app) or make_icon(self.app, 'network', colour)
+                # White on a dark button; on a light theme's button it takes the text colour.
+                light = themes.contrast_ratio('#ffffff', COLORS['button']) < 3
+                picture = (discord_picture(self.app, tint=COLORS['text'] if light else None)
+                           or make_icon(self.app, 'network', colour))
                 self.button_images[key] = (picture, picture)
             elif hero:
                 # Drawn with Pillow when the picture has a drawing (gui_icons.hero_picture): dark on the gold, with a

@@ -1230,7 +1230,15 @@
     "custom_settings_old_hint": "需要先快速更新",
     "custom_settings_not_offered": "此主机暂不可用",
     "custom_settings_running": "游戏正在运行：请先关闭。",
-    "custom_settings_failed": "无法保存自定义设置。"
+    "custom_settings_failed": "无法保存自定义设置。",
+    "theme": "颜色主题",
+    "theme_note": "窗口的颜色。更改会在重新启动 Retro-Recomp 后生效。",
+    "tip_theme": "选择窗口的颜色。更改会在重新启动后生效。",
+    "theme_retro": "深色与金色",
+    "theme_daylight": "日光",
+    "theme_contrast": "高对比度",
+    "theme_ocean": "天空色",
+    "theme_forest": "深绿色"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

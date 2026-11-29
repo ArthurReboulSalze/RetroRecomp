@@ -28,7 +28,9 @@ from .dialogs import fit_screen, place_window, screen_room, watch_windows, work_
 from .windows import set_converter_identity
 from .artwork import ICON_SIZES
 from .systems import discover_roms
-from .branding import COLORS, apply_theme, make_icon, ICON_PATHS
+from .branding import make_icon, ICON_PATHS
+from . import themes
+from .themes import PALETTE as COLORS, apply_theme, wordmark_rectangles
 from .rounded_skin import apply_rounded_theme, rounded_default
 # The helpers and constants of gui_common and gui_drawing, re-exported under their old names.
 from .gui_common import (
@@ -137,6 +139,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Rounded corners (Options, read at start: the skin is made once per window): off draws the theme's plain rectangles.
         self.rounded_at_start = preferences.get('rounded_corners', rounded_default()) is not False
         self.rounded_corners = tk.BooleanVar(value=self.rounded_at_start)
+        # The colour theme (Options): themes.py applied it when the interface modules were imported, so what is saved now only
+        # shows at the next start; the variable holds the preset's name.
+        self.theme = tk.StringVar(value=themes.current)
         self.style = apply_rounded_theme(app, self.ui_font, rounded=self.rounded_at_start)
         _toolbar_styles(self.style)
         self.button_images = {}
@@ -265,15 +270,21 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
                            borderwidth=0)
         self.header = header
         header.pack(fill='x')
-        banner_path = ASSETS / 'assets/Retro-Recomp-banner.png'
+        # The picture of the banner is still the head of the credits page (gui_window); the header draws the name itself.
         try:
-            self.banner = _scaled_photo(banner_path, app)
-            header.create_image(EDGE, 0, image=self.banner, anchor='nw', tags='banner')
+            self.banner = _scaled_photo(ASSETS / 'assets/Retro-Recomp-banner.png', app)
         except (OSError, ValueError, tk.TclError):
             self.banner = None
-        # The wordmark starts at x=172 of the banner; the tagline sits under it.
-        self.brand_tagline = header.create_text(EDGE + round(172 * HEADER_SCALE), round(92 * HEADER_SCALE),
-            text=self.tr('brand_tagline'),
+        # The wordmark is drawn live in the theme's colours (themes.wordmark_rectangles: letters in the text colour, the hyphen in
+        # the accent), no badge; the tagline sits under it, left-aligned with it.
+        cell = round(5 * HEADER_SCALE)
+        top = (HEADER_HEIGHT - (8 * cell + 6 + 11)) // 2
+        for box, colour in wordmark_rectangles(EDGE, top, cell):
+            header.create_rectangle(*box, fill=colour, outline='',
+                                    tags=('wordmark', 'wordmark_hyphen' if colour == COLORS['gold'] else 'wordmark_text'))
+        self.wordmark_right = max(header.coords(item)[2] for item in header.find_withtag('wordmark'))
+        self.header_ink = {key: COLORS[key] for key in ('text', 'muted', 'gold')}
+        self.brand_tagline = header.create_text(EDGE, top + 8 * cell + 6, text=self.tr('brand_tagline'),
             anchor='nw', fill=COLORS['text'], font=(self.ui_font, 8), tags='brand_tagline')
         if os.name != 'nt':
             self.app_icon = tk.PhotoImage(master=app, file=str(ASSETS / 'assets/Retro-Recomp-icon-64.png'))
@@ -347,7 +358,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
                                                font=(self.ui_font, 8), justify='right', tags='player')
         self.player_actions = ttk.Frame(header)
         try:
-            self.trophy_icon = _scaled_photo(ASSETS / 'assets/board-trophy.png', app, 17 / 72)
+            self.trophy_icon = _scaled_photo(ASSETS / 'assets/board-trophy.png', app, 17 / 72,
+                                             accent=None if themes.current == themes.DEFAULT else COLORS['gold'])
         except (OSError, ValueError, tk.TclError):
             self.trophy_icon = ''
         self.board_button = ttk.Button(self.player_actions, text=self.tr('leaderboard'), style='Header.TButton',
@@ -364,7 +376,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         stripe.pack(fill='x')
         def gradient(event):
             stripe.delete('all')
-            stripe.create_rectangle(EDGE, 0, EDGE + 150, 2, fill=COLORS['gold'], outline='')
+            stripe.create_rectangle(EDGE, 0, self.wordmark_right, 2, fill=COLORS['gold'], outline='')
         stripe.bind('<Configure>', gradient)
 
         body = tk.Canvas(app, bg=COLORS['background'], highlightthickness=0, borderwidth=0)

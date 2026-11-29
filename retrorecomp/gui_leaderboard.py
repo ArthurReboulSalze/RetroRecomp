@@ -8,7 +8,7 @@ from tkinter import ttk
 
 from . import online
 from .paths import ASSETS, APP_NAME
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .gui_common import SENDING_AVAILABLE
 from .gui_drawing import (
@@ -21,7 +21,7 @@ from . import tk_later
 # Design « Marches » (Arthur's pick, 20 Nov 2026): the Multiplayer window's colours and the podium's three medals. The
 # podium shows its players' real portraits; the ranking rows show none (Arthur, 21 Nov 2026: the initial said nothing,
 # and portraits there would cost bandwidth).
-BOARD_BG, BOARD_CARD, BOARD_ROW_FILL, BOARD_DEEP = COLORS['background'], '#2b2b2b', '#323232', COLORS['field']
+BOARD_BG, BOARD_CARD, BOARD_ROW_FILL, BOARD_DEEP = COLORS['background'], COLORS['card'], COLORS['card2'], COLORS['field']
 MEDALS = {1: COLORS['gold'], 2: '#c9ced6', 3: '#c58a4a'}
 # The podium portraits' radius at 96 dpi, by place (Arthur, 21 Nov 2026: clearly larger than the old 20 px letter
 # circle; the first larger, as on the site's podium), and the room between a portrait and its step.

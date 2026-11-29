@@ -1312,6 +1312,14 @@ STRINGS = {
     'start_front_end_fullscreen': ('…in full screen', '…en plein écran'),
     'tip_start_front_end': ('At start, show your compiled games as a wall of box art instead of the conversion queue.', 'Au démarrage, affiche tes jeux compilés en mur de jaquettes au lieu de la file de conversion.'),
     'tip_start_front_end_fullscreen': ('The front-end opened at start fills the screen. X on the gamepad or F11 bring the window back.', 'Le front-end ouvert au démarrage occupe tout l’écran. X à la manette ou F11 ramènent la fenêtre.'),
+    'theme': ('Colour theme', 'Thème de couleurs'),
+    'theme_note': ('The window’s colours. The change shows after you restart Retro-Recomp.', 'Les couleurs de la fenêtre. Le changement s’affiche après le redémarrage de Retro-Recomp.'),
+    'tip_theme': ('Pick the window’s colours. The change shows after a restart.', 'Choisis les couleurs de la fenêtre. Le changement s’affiche après un redémarrage.'),
+    'theme_retro': ('Anthracite and gold', 'Anthracite et or'),
+    'theme_daylight': ('Daylight', 'Jour clair'),
+    'theme_contrast': ('High contrast', 'Contraste élevé'),
+    'theme_ocean': ('Ocean blue', 'Bleu océan'),
+    'theme_forest': ('Forest green', 'Vert forêt'),
 }
 
 

@@ -16,7 +16,7 @@ from .i18n import log_text
 from .dropfiles import enable_file_drop
 from .systems import find_profile, get_profile
 from .systems.registry import discover_games, folder_profiles
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .platforms import open_local
 from .gui_common import PROFILES
 from .console_menu import menu_label, profile_for_label

@@ -10,7 +10,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .ui_fonts import scaled
 from .gui_options import FIRMWARE_ROWS

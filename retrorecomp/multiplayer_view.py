@@ -32,7 +32,7 @@ import threading
 import tkinter as tk
 from tkinter import font as tkfont, messagebox, ttk
 
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled
 from .rounded_ui import Look, RoundButton, repaint
@@ -68,7 +68,7 @@ PATHS = ('lan', 'ipv4', 'ipv6')
 KEY_ERRORS = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
 
 WIDTH, HEIGHT = 900, 660
-CARD, CARD2, DEEP, WARN = '#2b2b2b', '#323232', COLORS['field'], '#3a3122'
+CARD, CARD2, DEEP, WARN = COLORS['card'], COLORS['card2'], COLORS['field'], '#3a3122'
 BG = COLORS['background']
 SEAT_COLOURS = ('#d4a737', '#5aa9e6', '#45c565', '#d77fd0')
 STATE_DOTS = {'host': COLORS['gold'], 'ready': COLORS['green'], 'waiting': COLORS['disabled'], 'other': COLORS['error'],

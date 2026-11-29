@@ -8,7 +8,7 @@ from tkinter import ttk, messagebox
 
 from PIL import Image, ImageTk
 
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .game_details import Cards
 from .systems import get_profile
 from . import tk_later

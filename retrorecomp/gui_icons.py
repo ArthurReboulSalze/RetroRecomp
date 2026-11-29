@@ -501,7 +501,7 @@ def hero_picture(master, symbol, colour, highlight=None):
 DISCORD_SYMBOL = 'assets/discord-symbol-white.png'
 
 
-def discord_picture(master, size=18):
+def discord_picture(master, size=18, tint=None):
     """Discord's white symbol centred in a transparent `size` px square (the toolbar pictures' box), 16 px wide like
     their drawings; None when the file cannot be read."""
     from PIL import Image, ImageTk
@@ -513,6 +513,10 @@ def discord_picture(master, size=18):
     width = size - 2
     height = max(1, round(width * symbol.height / symbol.width))
     symbol = symbol.resize((width, height), Image.Resampling.LANCZOS)
+    if tint:     # a light button: the same shape in the text colour (the white symbol would vanish)
+        solid = Image.new('RGBA', symbol.size, tint)
+        solid.putalpha(symbol.getchannel('A'))
+        symbol = solid
     square = Image.new('RGBA', (size, size), (0, 0, 0, 0))
     square.alpha_composite(symbol, ((size - width) // 2, (size - height) // 2))
     return ImageTk.PhotoImage(square, master=master)

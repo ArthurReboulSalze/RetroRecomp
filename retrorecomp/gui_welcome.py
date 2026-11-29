@@ -24,10 +24,10 @@ import time
 import tkinter as tk
 
 from . import __version__, announcement, online
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .gui_common import PLATFORMS, mono_family
 from .i18n import tr
-from . import tk_later
+from . import themes, tk_later
 
 # Hand-drawn in the figlet style, six rows of equal width, ASCII only.
 WELCOME_LOGO = (
@@ -53,7 +53,8 @@ WELCOME_SKY_BOTTOM = ()
 WELCOME_STARS = ((3, 0, '*'), (3, 76, '.'), (5, 31, '+'))
 # The colour of each star: dim for . ' ` , mid for + , light for * (STAR_GREYS).
 # Kept here, not in branding.COLORS: branding is hashed by every machine's stamp and these greys belong to the window only.
-STAR_GREYS = {'star_dim': '#5c5c5c', 'star_mid': '#8c8c8c', 'star_light': '#cfcfcf'}
+# (themes.star_greys: these same greys on the default look, blends of the theme's text over its field on the others.)
+STAR_GREYS = themes.star_greys()
 STAR_COLORS = {'.': 'star_dim', "'": 'star_dim', '`': 'star_dim', '+': 'star_mid', '*': 'star_light'}
 TYPED_ROWS = len(WELCOME_SKY_TOP) + len(WELCOME_LOGO) + len(WELCOME_SKY_BOTTOM)    # the rows typed together
 

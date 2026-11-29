@@ -12,7 +12,7 @@ from tkinter import messagebox, ttk
 from . import online
 from .paths import APP_NAME, save_preferences
 from .i18n import STRINGS, log_text
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .ui_fonts import scaled
 from .gui_common import UPDATE_CHECK_EVERY, base_is_newer, update_error_text

@@ -1,7 +1,7 @@
 """Non-blocking, bounded Tk hover hints; text is resolved when shown."""
 import tkinter as tk
 from tkinter import ttk
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from . import tk_later
 
 

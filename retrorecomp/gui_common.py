@@ -167,7 +167,9 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.
                          'multiplayer_auto_ready',
                          # Rounded corners of the window (Options), applied live by the window, never read by a converter.
-                         'rounded_corners')
+                         'rounded_corners',
+                         # The window's colour theme (Options, themes.py), read when the interface modules are imported.
+                         'theme')
 
 
 MONO_FAMILIES = ('RetroRecomp Mono', 'Consolas', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Cascadia Mono', 'Menlo',

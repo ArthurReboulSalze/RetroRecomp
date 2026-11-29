@@ -18,7 +18,7 @@ from tkinter import font as tkfont, ttk
 
 from PIL import Image, ImageTk
 
-from .branding import COLORS
+from .themes import PALETTE as COLORS
 from .compiled_games_view import stars
 from .front_end import (DEFAULT_ASPECT, FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SCALE_TV,
                         SCALE_WINDOW, GridPad, Memory, carousel, cell_aspect, favorites, fit, game_key, grid,

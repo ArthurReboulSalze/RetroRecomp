@@ -1230,7 +1230,15 @@
     "custom_settings_old_hint": "クイックアップグレードが必要",
     "custom_settings_not_offered": "この機種ではまだ利用できません",
     "custom_settings_running": "ゲームが実行中です。先に閉じてください。",
-    "custom_settings_failed": "ゲーム別設定を保存できませんでした。"
+    "custom_settings_failed": "ゲーム別設定を保存できませんでした。",
+    "theme": "カラーテーマ",
+    "theme_note": "ウィンドウの色です。変更はRetro-Recompを再起動すると反映されます。",
+    "tip_theme": "ウィンドウの色を選びます。変更は再起動後に反映されます。",
+    "theme_retro": "アンスラサイトとゴールド",
+    "theme_daylight": "デイライト",
+    "theme_contrast": "ハイコントラスト",
+    "theme_ocean": "オーシャンブルー",
+    "theme_forest": "フォレストグリーン"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

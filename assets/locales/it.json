@@ -1230,7 +1230,15 @@
     "custom_settings_old_hint": "Serve un aggiornamento rapido",
     "custom_settings_not_offered": "Non ancora disponibile per questa console",
     "custom_settings_running": "Il gioco è in esecuzione: chiudilo prima.",
-    "custom_settings_failed": "Impossibile salvare le impostazioni personalizzate."
+    "custom_settings_failed": "Impossibile salvare le impostazioni personalizzate.",
+    "theme": "Tema colori",
+    "theme_note": "I colori della finestra. La modifica si vede dopo il riavvio di Retro-Recomp.",
+    "tip_theme": "Scegli i colori della finestra. La modifica si vede dopo il riavvio.",
+    "theme_retro": "Antracite e oro",
+    "theme_daylight": "Luce del giorno",
+    "theme_contrast": "Alto contrasto",
+    "theme_ocean": "Blu oceano",
+    "theme_forest": "Verde foresta"
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",
