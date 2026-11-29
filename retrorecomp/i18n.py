@@ -1330,6 +1330,11 @@ STRINGS = {
     'theme_contrast': ('High contrast', 'Contraste élevé'),
     'theme_ocean': ('Ocean blue', 'Bleu océan'),
     'theme_forest': ('Forest green', 'Vert forêt'),
+    'theme_lava': ('Lava', 'Lave'),
+    'theme_polar': ('Polar', 'Polaire'),
+    'theme_psyka': ('Psychedelic', 'Psychédélique'),
+    'theme_phosphor': ('Green phosphor', 'Phosphore vert'),
+    'theme_neon': ('Neon night', 'Nuit néon'),
 }
 
 

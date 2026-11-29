@@ -59,6 +59,36 @@ PRESETS = {
         'gold_hover': '#dfe987', 'gold_text': '#121a0f', 'selected': '#3f5a2c',
         'success': '#9bd7a8', 'error': '#f0a7a2', 'green': '#5ed07a',
     },
+    # Volcanic charcoal with a molten orange accent.
+    'lava': {
+        'background': '#1d1513', 'header': '#140e0d', 'field': '#140e0d', 'panel': '#241a17', 'button': '#33231f', 'hover': '#47302a',
+        'border': '#7a5a50', 'subtle_border': '#3a2a25', 'text': '#f7efec', 'muted': '#c8b3ac', 'disabled': '#85706a', 'gold': '#ff6a1a',
+        'gold_hover': '#ff8c4a', 'gold_text': '#1a0d06', 'selected': '#5a2416', 'success': '#9fd3a3', 'error': '#ff9a8f', 'green': '#56c26f',
+    },
+    # A second light theme: ice white and pale blue with a deep blue accent.
+    'polar': {
+        'background': '#eef3f7', 'header': '#dde7ef', 'field': '#ffffff', 'panel': '#e4ecf2', 'button': '#d3dfe9', 'hover': '#c3d3e0',
+        'border': '#7d8fa0', 'subtle_border': '#c2cfdb', 'text': '#14202b', 'muted': '#4a5a69', 'disabled': '#8593a0', 'gold': '#1d5fa8',
+        'gold_hover': '#164b86', 'gold_text': '#ffffff', 'selected': '#cfe2f7', 'success': '#1d6b3c', 'error': '#b42318', 'green': '#1f8a4a',
+    },
+    # Deep purple with a magenta accent.
+    'psyka': {
+        'background': '#1a1029', 'header': '#120a1e', 'field': '#120a1e', 'panel': '#221536', 'button': '#301d4b', 'hover': '#432966',
+        'border': '#7a5ca3', 'subtle_border': '#34224f', 'text': '#f6f0ff', 'muted': '#c3b3dc', 'disabled': '#7f6e99', 'gold': '#ff4fd8',
+        'gold_hover': '#ff86e5', 'gold_text': '#1a0617', 'selected': '#4a2a7a', 'success': '#8ff0c0', 'error': '#ff9fb0', 'green': '#3de0a0',
+    },
+    # A green phosphor monitor: near-black with green text and a bright green accent.
+    'phosphor': {
+        'background': '#0b120c', 'header': '#070c08', 'field': '#070c08', 'panel': '#0f1a11', 'button': '#16261a', 'hover': '#213a27',
+        'border': '#3f7a4c', 'subtle_border': '#1c3122', 'text': '#c8ffd2', 'muted': '#86c895', 'disabled': '#4f7a59', 'gold': '#39ff6a',
+        'gold_hover': '#7dff9b', 'gold_text': '#031006', 'selected': '#1d4a28', 'success': '#9cffb3', 'error': '#ff9a8a', 'green': '#39ff6a',
+    },
+    # Night navy with a cyan neon accent.
+    'neon': {
+        'background': '#12122a', 'header': '#0b0b1e', 'field': '#0b0b1e', 'panel': '#18183a', 'button': '#22224f', 'hover': '#31316b',
+        'border': '#6a6ab0', 'subtle_border': '#2a2a55', 'text': '#f2f2ff', 'muted': '#b5b5e0', 'disabled': '#75759e', 'gold': '#00e5ff',
+        'gold_hover': '#6ff0ff', 'gold_text': '#06101f', 'selected': '#3a2470', 'success': '#8fe8b8', 'error': '#ff8fb0', 'green': '#3ee09a',
+    },
 }
 # The words of the option (one i18n key per preset); the order is the one of the list in Options.
 NAME_KEYS = {name: 'theme_' + name for name in PRESETS}

@@ -1243,7 +1243,12 @@
     "theme_daylight": "デイライト",
     "theme_contrast": "ハイコントラスト",
     "theme_ocean": "オーシャンブルー",
-    "theme_forest": "フォレストグリーン"
+    "theme_forest": "フォレストグリーン",
+    "theme_lava": "ラバ",
+    "theme_polar": "ポーラー",
+    "theme_psyka": "サイケ",
+    "theme_phosphor": "グリーンモニター",
+    "theme_neon": "ネオンナイト"
   },
   "runtime": {
     "Internal resolution": "内部解像度",
