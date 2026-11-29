@@ -101,7 +101,9 @@ The F8 quick state is never touched. A last session from another version is set 
   (ScummVM). Details: [GAME_STATES.md](GAME_STATES.md), [HOST_KIT.md D38](HOST_KIT.md#d38).
 - **Stamps:** every profile's host stamp moves (the shell, its catalogue strings, the adapters, the X68000's host); no game
   stamp moves. An upgrade of the host gives an export the row.
-- **Quick states:** nothing changes for F8/F9 files, and nothing is lost.
+- **Quick states:** nothing changes for F8/F9 files.
+- **Saves:** a state carries the cartridge RAM, an X68000's disks, a computer's files. A last session is therefore used once and
+  removed by any start that does not load it, so a resume never brings back older progress than the game's saves hold.
 
 ## Every machine: conversions share the PC, checks and packing (next release after 1.10.0)
 

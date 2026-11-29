@@ -89,8 +89,11 @@ by default. With it on:
   as `.last.old`, and the game starts fresh with one notice.
 - **On the X68000,** a last session is not loaded once the game's disks have changed since it was written (`.last.disks` holds
   their hash), so that a resume never rolls back the disks' saves.
-- **What saves nothing:** a crash or a forced close. Multiplayer matches and the converter's own runs never resume and never
-  save.
+- **A last session never rolls a save back.** It is used once: loading it removes it, and a start that does not load it (the
+  row off, a network match, a restart) removes it too. A session that ends without its own save (a crash, a forced close)
+  leaves nothing to resume: the next start begins from the game's saves as they are, battery saves and disks included.
+- **A restart** (the Restart combination or tile, a computer's restart, a Neo Geo changing mode) starts fresh.
+- Multiplayer matches and the converter's own runs never resume and never save.
 
 Details: [HOST_KIT.md, D38](HOST_KIT.md#d38).
 

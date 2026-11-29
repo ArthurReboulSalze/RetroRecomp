@@ -906,35 +906,50 @@ X68000 too, without asking again**.
   * **Saved on every normal stop.** Esc then Yes, the pad's Quit, the F2 Quit tile, the window's close box and a computer's own
     quit key all stop the loop; with the row on, the stop first posts the save and the machine runs on, menus closed and
     sound held, until it is done. Two seconds at most: a machine that never reaches a boundary closes without a save (the log
-    says so). A second close while saving does not cut the save. A crash or a kill saves nothing; the previous `.last`
-    stays intact.
+    says so). A second close while saving does not cut the save. A crash or a kill saves nothing.
   * **Loaded at start** once, after the first two frames, outside menus, at the machine's boundary, with « Last session
     resumed ». A `.last` that does not load (another version's: quick states are refused between releases, GAME_STATES.md)
     or that the machine refuses is set aside as `.last.old` (one kept), and the game goes on from its own start with one
     notice. Nothing else changes and nothing crashes. A stop before the load happened saves nothing, so the waiting
     session is not replaced by a fresh start.
+  * **A last session never rolls a save back** (Fable's review, B1). A state carries the cartridge RAM (Master System, Game
+    Gear, Mega Drive, Super Nintendo and others), an X68000's disks, a computer's files, and a load writes them. So `.last`
+    exists only while the session before ended with its own save: it is **consumed when it loads**, and **any start that does
+    not load it removes it** (the row off, for example in another profile; a network match, which commits the host's saves; a
+    restart). A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
+    the next start begins from the saves as they are.
+  * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
+    and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
+    changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start
+    removes any `.last` instead of loading it.
   * **Never in** a hidden-window test run, a test process (`RETRO_RECOMP_TESTING`), a run with `RETRORECOMP_NO_RESUME`, a
     converter's run the machine calls unattended (`RrhkMachine.unattended`: the computers' `--frames`, the X68000's state
-    options, the Game Boy's scripts and benchmarks), or a network match (opened after the session, which never reads or
-    writes the player's files). The converter's discovery runs of the Z80 machines are `--headless`, without the kit.
+    options, the Game Boy's scripts and benchmarks), or a network match. The converter's discovery runs of the Z80 machines
+    are `--headless`, without the kit, its other runs use their build folder (the tick is keyed by the state path, so a copy
+    elsewhere is never on), and `play --headless` sets `RETRORECOMP_NO_RESUME`.
   * **Offered by opt-in** (`RrhkMachine.resume`), on every machine on the kit but the Nintendo 64 and the PlayStation (too
-    large and slow a state for now, Arthur). There, and in Adventure (ScummVM), the row is absent, not greyed. No row on the
-    Master System's « functions » engine (no quick states), and no resume while two consoles are linked.
+    large and slow a state for now, Arthur). There, and in Adventure (ScummVM), the row is absent, not greyed. The Master
+    System and Game Gear offer it only where their runtime serves a state: the banked engine, not the « functions » one, not
+    the reference interpreter (`SMSRECOMP_REFERENCE`), not two Game Gears linked by the environment's switch.
   * **The special cases.**
     * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) and reads and writes any other path
       with the runtime's file functions, with the slot's resets after a load.
     * **Master System and Game Gear:** the runtime saves and loads one file (`gamestate.inc`, a game input of every machine,
-      unchanged). For a last-session request the adapter sets the F8 file aside as `.hold`, lets the runtime save or load,
-      makes the saved file `<game>-quicksave.state.last` (or removes the copy it loaded), and puts the F8 file back; a process
-      stopped in between puts `.hold` back at its next start.
+      unchanged). For a last-session request the adapter sets the F8 file aside with the kit's `rrhk_hold_begin` (the F8 file
+      becomes `.hold`; an empty `.hold` when there was none), lets the runtime save or load, and `rrhk_hold_finish` makes the
+      saved file `<game>-quicksave.state.last` (or removes the copy it loaded) and puts the F8 file back. `rrhk_hold_recover`
+      runs before any request and when the game closes: a process stopped anywhere in between gets its F8 file back, or no
+      file when it had none (never a phantom quick state), and a request is refused while a hold remains.
     * **X68000:** the path the kit gives is used, and a resume is checked against the disks (`RrhkMachine.resume_allowed`).
       Its states carry the writable disks, and a load writes them back. So when the game closes having written its last
       session, the disks' hash is kept in `<last>.disks`, after the core's final flush. A resume is allowed only while the
       disks on file still have it; otherwise « Disks changed since the last session: new start ».
-    * **Neo Geo:** a restart into the other mode (AES/MVS) saves no last session (`rrhk_resume_skip`).
+    * **Neo Geo:** a restart into the other mode (AES/MVS) is a restart: no last session saved, the other mode starts fresh.
   * **The converter's resume check.** `RETRORECOMP_HOST_RESUME_QUIT=<frame>` stops a run as a player does, at that frame.
     The log gives `last session saving` / `last session resumed` with the guest frame and the machine's digest, which must
-    match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM).
+    match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM): the save and the load, the runs that never
+    resume, a deferred machine, the bound, a crash after a resume, the row off, restarts, kills during the hold, a failed
+    rename, a close during a deferred load.
   * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
     A tick in the converter's per-game menus may come later.
 
