@@ -1,5 +1,23 @@
 # RetroRecomp v1.11.0 — Light guns on the pad and in multiplayer, your last session resumed, ten colour themes, conversions that use the whole PC
 
+### Faster conversions
+
+- **A conversion now uses the whole PC:** Sonic 2 (Mega Drive) converts in 142.9 s instead of 228.2 s (−37 %), Mega Man X2
+  (Super Nintendo) in 208.7 s instead of 284.8 s (−27 %), with the same generated code; a batch of 4 large games takes 16 % less
+  time, a batch of 12 small ones 11 %, Bomb Jack (Atari ST) 10 %. Each measured once on a quiet PC, before and after these
+  changes.
+- **No fixed ceiling of eight at once.** « Automatic » (the new default) runs one game per processor core, a game waits for free
+  memory by machine (the log says so), and one CPU budget shares the cores between the conversions running, read again at
+  each phase. A lone conversion gets the whole PC; the batch's time estimate counts the memory limit.
+- Super Nintendo and Mega Drive runs of a pass go side by side and reuse the reference runs of an earlier pass; most machines run
+  their routes side by side within the budget (Amiga, Atari ST, X68000, Game Boy Advance, Nintendo 64, NES, CPC, CPS, MSX family).
+- Options has « Convert at low priority » (off by default): processor priority only.
+- Games added while a conversion runs join it, with a counter; « Stop now » is no longer undone by games joining the queue.
+- After a batch, counting the discoveries costs only what changed, and the log says why games are counted again.
+- An upstream source that an earlier release downloaded is brought to this release's revision by itself instead of being
+  refused; one with local changes is still refused.
+- The delivered file is the replayed file: publication no longer compresses a second time.
+
 ### Light guns ([HOST_KIT D37](HOST_KIT.md#d37), [GUNS_16BIT.md](GUNS_16BIT.md))
 
 - **Aimed with the pad as well as the mouse**, on every gun (Light Phaser, Zapper, Menacer, Super Scope, Justifier, the
@@ -84,23 +102,6 @@
   and say when GitHub's hourly limit is reached; PC Engine CD games are looked up on IGDB too, and thumbnails.libretro.com,
   which answered « not found » to everything, is no longer asked.
 - Box-art searches asked one after another wait in a queue, one at a time, and the details line shows how many wait.
-
-### Conversions
-
-- **No fixed ceiling of eight at once.** « Automatic » (the new default) runs one game per processor core, a game waits for free
-  memory by machine (the log says so), and one CPU budget shares the cores between the conversions running, read again at
-  each phase. A lone conversion gets the whole PC; the batch's time estimate counts the memory limit.
-- Measured once each on a quiet PC, before and after these changes, the same generated code: Mega Man X2 (Super Nintendo) 284.8
-  to 208.7 s (−27 %), Sonic 2 (Mega Drive) 228.2 to 142.9 s (−37 %), a batch of 4 large games −16 %, of 12 small ones −11 %,
-  Bomb Jack (Atari ST) −10 %.
-- Super Nintendo and Mega Drive runs of a pass go side by side and reuse the reference runs of an earlier pass; most machines run
-  their routes side by side within the budget (Amiga, Atari ST, X68000, Game Boy Advance, Nintendo 64, NES, CPC, CPS, MSX family).
-- Options has « Convert at low priority » (off by default): processor priority only.
-- Games added while a conversion runs join it, with a counter; « Stop now » is no longer undone by games joining the queue.
-- After a batch, counting the discoveries costs only what changed, and the log says why games are counted again.
-- An upstream source that an earlier release downloaded is brought to this release's revision by itself instead of being
-  refused; one with local changes is still refused.
-- The delivered file is the replayed file: publication no longer compresses a second time.
 
 ### Command line ([COMMAND_LINE.md](COMMAND_LINE.md))
 
