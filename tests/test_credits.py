@@ -7,8 +7,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from retrorecomp.credits_demo import ScrollState, PercussionMotion, EffectsGovernor
-from retrorecomp.credits_music import TRACKS, MusicSession, MusicPlayer, choose_track, percussion_map
+from retrorecomp.credits_demo import ScrollState, EffectsGovernor
+from retrorecomp.credits_music import TRACKS, MusicSession, MusicPlayer, choose_track
 from retrorecomp.compilation_inputs import INTERFACE_MODULES
 
 
@@ -67,30 +67,6 @@ class CreditsTests(unittest.TestCase):
         self.assertEqual(governor.stage, 'light')  # one stage richer, not two
         self.assertEqual(EffectsGovernor('bogus').stage, 'full')
         self.assertEqual(EffectsGovernor(None).stage, 'full')
-
-    def test_percussion_roles_exclude_melodic_samples(self):
-        root = Path(__file__).resolve().parents[1]/'MEDIAS/trackers_chiploom'
-        for track in TRACKS:
-            roles = percussion_map((root/track).read_bytes())
-            expected = bytes((1,2,4)) if track.startswith('pocket') else bytes((1,2,4,5,6))
-            self.assertEqual(roles[:len(expected)],expected)
-            self.assertFalse(any(roles[len(expected):]))
-
-    def test_percussion_motion_uses_new_hits_and_mute_consumes_them(self):
-        motion = PercussionMotion()
-        motion.update(0)
-        motion.update(.03,(1,0,0,64,0,0),True)
-        self.assertGreater(motion.height[0],0)
-        self.assertEqual(motion.height[1],0)
-        for i in range(1,121): motion.update(.03+i/60,(1,0,0,64,0,0),True)
-        self.assertEqual(motion.height,[0.,0.]) # a held voice does not retrigger
-        motion.update(2.1,(2,2,3,64,64,64),False)
-        motion.update(2.13,(2,2,3,64,64,64),True)
-        self.assertEqual(motion.height,[0.,0.])
-        motion.update(2.16,(2,3,4,64,64,64),True)
-        self.assertEqual(motion.height[0],0.)
-        self.assertGreater(motion.height[1],0.)
-        self.assertEqual(motion.shimmer,1.)
 
     def test_random_choice_never_repeats_and_reaches_all_tracks(self):
         last = None
@@ -204,7 +180,6 @@ class CreditsTests(unittest.TestCase):
                 opened.append(len(active))
             def mute(self, value): pass
             def info(self): return (0,)*10
-            def beats(self): return (0,)*6
             def close(self):
                 time.sleep(.03)
                 if self in active: active.remove(self)

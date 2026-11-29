@@ -23,8 +23,8 @@ pinned libxmp-lite and miniaudio sources; packaged users need no compiler or
 separate audio player. Three original ChipLoom MODs and the player are embedded
 in the converter, never in generated games. See [credits](CREDITS.md).
 
-After building, `python tools/credits_selftest.py` checks the actual decoder and
-percussion events; `--device` also checks playback, mute and shutdown.
+After building, `python tools/credits_selftest.py` checks the actual decoder (the bundled tracks, PCM identical to the full
+libxmp); `--device` also checks playback, mute and shutdown.
 
 ## Linux x86-64
 

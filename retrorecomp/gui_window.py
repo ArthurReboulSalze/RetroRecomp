@@ -661,7 +661,7 @@ class WindowMixin:
         bar = ttk.Scrollbar(frame, orient='vertical', command=scroller.yview)
         scroller.configure(yscrollcommand=bar.set)
         scroller.pack(side='left', fill='both', expand=True)
-        body = tk.Frame(scroller, bg=background, padx=24, pady=18)
+        body = tk.Frame(scroller, bg=background, padx=24, pady=12)
         scroller.create_window(0, 0, window=body, anchor='nw')
         body.bind('<Configure>', lambda event: scroller.configure(scrollregion=scroller.bbox('all')))
         def wheel(event):
@@ -669,10 +669,15 @@ class WindowMixin:
                 scroller.yview_scroll(-1 if event.delta > 0 else 1, 'units')
         window.bind('<MouseWheel>', wheel)
         window.pictures = []
-        if self.banner is not None:
-            tk.Label(body, image=self.banner, bg=background).pack(anchor='w')
+        # The wordmark, drawn live as the main window's header draws it (no badge), in the ink that reads on this dark scene.
+        ink = themes.ink_on(background)
+        cell = 3
+        mark = tk.Canvas(body, width=70 * cell, height=8 * cell + 1, bg=background, highlightthickness=0, borderwidth=0)
+        for box, colour in themes.wordmark_rectangles(0, 0, cell):
+            mark.create_rectangle(*box, fill=ink['gold'] if colour == COLORS['gold'] else ink['text'], outline='')
+        mark.pack(anchor='w')
         tk.Label(body, text=self.tr('help_title').upper(), bg=background, fg=COLORS['gold'],
-                 font=(self.ui_font, 13, 'bold')).pack(anchor='w', pady=(10, 2))
+                 font=(self.ui_font, 13, 'bold')).pack(anchor='w', pady=(6, 2))
         tk.Label(body, text=self.tr('help_intro'), bg=background, fg=COLORS['text'], font=(self.ui_font, 10),
                  wraplength=600, justify='left').pack(anchor='w', pady=(0, 12))
         steps = tk.Frame(body, bg=background)

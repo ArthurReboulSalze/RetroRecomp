@@ -13,7 +13,7 @@ from tkinter import ttk
 import webbrowser
 
 from . import __version__
-from .themes import PALETTE as COLORS, wordmark_rectangles
+from .themes import PALETTE as COLORS, ink_on, wordmark_rectangles
 from .credits_music import MusicSession
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled
@@ -25,8 +25,8 @@ GOLD = COLORS['gold']
 WHITE = COLORS['text']
 MUTED = COLORS['muted']
 BACKGROUND_SPEED = 4.0
-HEADER_HEIGHT = 84  # a thin band: logo and name left, author credits right
-# Effects stages, richest first: 'light' drops the spheres and boxes, 'minimal'
+HEADER_HEIGHT = 84  # a thin band: name left, author credits right
+# Effects stages, richest first: 'light' drops the boxes, 'minimal'
 # also drops the stars and curves. Text, grid, beam, meter and music remain.
 STAGES = ('full', 'light', 'minimal')
 # The loop idles 33 ms after each frame, so fps = 1/(33 ms + drawing time):
@@ -89,51 +89,6 @@ class EffectsGovernor:
                 self.reset(now)
 
 
-class PercussionMotion:
-    """Consume hit counters, never infer a hit from a sustained voice level."""
-    def __init__(self):
-        self.previous = (0, 0, 0)
-        self.height = [0., 0.]
-        self.velocity = [0., 0.]
-        self.impact = [0., 0.]
-        self.last_hit = [None, None]
-        self.shimmer = 0.
-        self.last_time = None
-
-    def update(self, now, beats=(0,)*6, active=False):
-        delta = min(.1, max(0., now-(self.last_time if self.last_time is not None else now)))
-        self.last_time = now
-        # Continue physics while muted, but consume counters so unmuting never
-        # replays accumulated hits. A minimized window likewise gets one impulse.
-        hits = [active and beats[i] != self.previous[i] for i in range(3)]
-        self.previous = tuple(beats[:3])
-        for side in range(2):
-            if hits[side]:
-                strength = min(1., max(0., beats[3+side]/64))
-                interval = now-self.last_hit[side] if self.last_hit[side] is not None else .7
-                self.last_hit[side] = now
-                flight = min(.8,max(.13,interval*.88))
-                # Aim to land before the next hit; dense percussion makes
-                # shorter jumps rather than pinning the sphere at the ceiling.
-                self.velocity[side] = max(.5,(5.5*flight-self.height[side]/flight)*(.8+.2*strength))
-                self.impact[side] = .8 if self.height[side] < .08 else .2
-            # Bounded, small integration steps avoid tunnelling on slow frames.
-            remaining = delta
-            while remaining > 0:
-                dt = min(remaining, 1/120)
-                remaining -= dt
-                self.velocity[side] -= 11*dt
-                self.height[side] += self.velocity[side]*dt
-                if self.height[side] >= 1.25:
-                    self.height[side] = 1.25
-                    self.velocity[side] = min(0., self.velocity[side])
-                if self.height[side] <= 0:
-                    if self.velocity[side] < -1: self.impact[side] = .6
-                    self.height[side], self.velocity[side] = 0., 0.
-            self.impact[side] *= math.exp(-delta*13)
-        self.shimmer = 1. if hits[2] else self.shimmer*math.exp(-delta*19)
-
-
 class ScrollState:
     def __init__(self):
         self.position = 0.0
@@ -161,92 +116,6 @@ class ScrollState:
             self.wait = 2.5
 
 
-class BouncingSphere:
-    """Small shaded checker ball, projected onto the same floor as the grid.
-
-    The mesh is allocated once. Only front-facing cells are shown, and their
-    colors come from a cached light palette; no per-frame image allocations.
-    """
-    def __init__(self, canvas, side):
-        self.canvas, self.side = canvas, side
-        self.shadows = [canvas.create_oval(0, 0, 1, 1, fill=color, outline='', tags=('scene','ball'))
-                        for color in ('#181712', '#11110e', '#080808')]
-        rings, segments = 10, 20
-        self.vertices = []
-        for ring in range(rings+1):
-            latitude = -math.pi/2 + ring*math.pi/rings
-            for segment in range(segments):
-                longitude = segment*math.tau/segments
-                self.vertices.append((math.cos(latitude)*math.sin(longitude),
-                                      math.sin(latitude),
-                                      math.cos(latitude)*math.cos(longitude)))
-        self.faces = []
-        for ring in range(rings):
-            for segment in range(segments):
-                following = (segment+1) % segments
-                indices = (ring*segments+segment, ring*segments+following,
-                           (ring+1)*segments+following, (ring+1)*segments+segment)
-                item = canvas.create_polygon(0, 0, 1, 0, 0, 1, outline='',
-                                             state='hidden', tags=('scene','ball'))
-                self.faces.append((indices, (ring//2+segment//2) % 2, item))
-        # Low contrast, metallic gold/silver, leaving the foreground text clear.
-        bases = ((173, 138, 55), (64, 62, 54)) if side == 0 else ((150, 150, 141), (103, 84, 39))
-        self.palette = [[('#%02x%02x%02x' % tuple(min(255, int(v*(.34+i*.026))) for v in base))
-                         for i in range(32)] for base in bases]
-        self.styles = {}
-
-    def show(self, visible):
-        c = self.canvas
-        for item in self.shadows:
-            c.itemconfigure(item, state='normal' if visible else 'hidden')
-        if not visible:
-            for _, _, item in self.faces: c.itemconfigure(item, state='hidden')
-        # A shown ball restyles every face on its next draw: front faces get
-        # their shade back, back faces are hidden again instead of lingering.
-        self.styles = {item: '' for _, _, item in self.faces} if visible else {}
-
-    def draw(self, t, width, height, horizon, lift, impact, shimmer):
-        c, side = self.canvas, self.side
-        # Vary distance on the floor: size, travel and footprint all use the
-        # same perspective factor instead of making the ball grow arbitrarily.
-        depth = (.79 if side == 0 else .59) + .095*math.sin(t*.78+side*2.2)
-        cx = width*((.105 if side == 0 else .895) + .025*math.sin(t*.97+side*2.7))
-        floor_y = horizon + (height-horizon)*depth*depth
-        radius = min(43 if side == 0 else 35, width*.052, height*.13)*depth
-        bounce = min(height*.23, 105)*depth*lift
-        # Hats add a small, rapidly damped ripple, not another large jump.
-        cx += shimmer*math.sin(t*70)*1.8
-        rx, ry = radius*(1+.12*impact), radius*(1-.15*impact)
-        cy = floor_y-ry-bounce
-        footprint = radius*(.9-.25*lift)
-        for index, item in enumerate(self.shadows):
-            spread = 1-index*.24
-            sx, sy = footprint*spread, radius*.20*depth*spread
-            c.coords(item, cx-sx, floor_y-sy, cx+sx, floor_y+sy)
-
-        spin, tilt = t*(2.1 if side == 0 else -2.6), .27
-        sn, cs, st, ct = math.sin(spin), math.cos(spin), math.sin(tilt), math.cos(tilt)
-        rotated = []
-        for x,y,z in self.vertices:
-            xx, zz = x*cs+z*sn, z*cs-x*sn
-            rotated.append((xx, y*ct-zz*st, y*st+zz*ct))
-        for indices, checker, item in self.faces:
-            face = [rotated[i] for i in indices]
-            nx,ny,nz = (sum(vertex[axis] for vertex in face)/4 for axis in range(3))
-            if nz <= 0:
-                if self.styles.get(item) is not None:
-                    c.itemconfigure(item, state='hidden')
-                    self.styles[item] = None
-                continue
-            light = max(0, -nx*.40-ny*.55+nz*.73)
-            shade = min(31, int(light*31))
-            style = self.palette[checker][shade]
-            if self.styles.get(item) != style:
-                c.itemconfigure(item, state='normal', fill=style)
-                self.styles[item] = style
-            c.coords(item, *(coordinate for x,y,z in face for coordinate in (cx+x*rx,cy+y*ry)))
-
-
 class DemoBackground:
     """Fixed-size scene; items are reused rather than allocated every frame."""
     def __init__(self, canvas):
@@ -257,13 +126,11 @@ class DemoBackground:
             canvas.create_line(0, 0, 1, 1, fill='#777269', capstyle='round', tags=('scene','star')))
             for _ in range(64)]
         self.star_styles = {}
-        self.percussion = PercussionMotion()
         self.grid = [canvas.create_line(0, 0, 0, 0, fill='#332c1d', tags='scene') for _ in range(29)]
         self.waves = [canvas.create_line(0, 0, 0, 0, fill=color, width=1, tags=('scene','wave'))
                       for color in ('#3e351f', '#6c5628', '#423a28')]
         self.wire = [canvas.create_line(0, 0, 0, 0, fill='#5e5132', tags=('scene','cube')) for _ in range(24)]
         self.cube_shades = [None, None]
-        self.spheres = [BouncingSphere(canvas, side) for side in range(2)]
         self.stage = 'full'
 
     def set_stage(self, stage):
@@ -271,14 +138,11 @@ class DemoBackground:
         self.stage = stage
         for tag, shown in (('star', stage != 'minimal'), ('wave', stage != 'minimal'), ('cube', stage == 'full')):
             self.canvas.itemconfigure(tag, state='normal' if shown else 'hidden')
-        for sphere in self.spheres:
-            sphere.show(stage == 'full')
 
-    def draw(self, t, width, height, pulse, beats=(0,)*6, music_active=False):
+    def draw(self, t, width, height, pulse):
         c = self.canvas
         motion = t * BACKGROUND_SPEED
         horizon = height * .66
-        self.percussion.update(t, beats, music_active)
         # Perspective floor moving toward the viewer, restrained around text.
         for i in range(15):
             bottom = width * (i - 7) / 5 + width / 2
@@ -352,9 +216,6 @@ class DemoBackground:
             projected = [(cx+x, cy+y) for x,y in projected]
             for i,(a,b) in enumerate(CUBE_EDGES):
                 c.coords(self.wire[side*12+i], *projected[a], *projected[b])
-        for side,sphere in enumerate(self.spheres):
-            sphere.draw(t,width,height,horizon,self.percussion.height[side],
-                        self.percussion.impact[side],self.percussion.shimmer)
 
 
 class CreditsDemo:
@@ -450,17 +311,11 @@ class CreditsDemo:
         # Horizontal raster glow, with only the lower edge in strong gold.
         for y in range(0,h,4):
             c.create_rectangle(0,y,w,y+4,fill=self._glow(y),outline='')
-        try:
-            if not hasattr(self, 'logo'):
-                from PIL import Image, ImageTk
-                self.logo = ImageTk.PhotoImage(Image.open(ASSETS/'assets/Retro-Recomp-icon-128.png')
-                    .resize((58,58),Image.Resampling.LANCZOS), master=c)
-            c.create_image(47,(h-3)/2,image=self.logo)
-        except (OSError, tk.TclError):
-            pass
-        for bounds,color in wordmark_rectangles(90,21,3):
-            c.create_rectangle(*bounds,fill=color,outline='')
-        c.create_text(91,57,text=self.tr('brand_tagline'),anchor='w',fill=MUTED,font=(self.font,8))
+        # The scene is dark whatever the theme: the wordmark takes the ink that reads on it (a light theme's dark text would not).
+        ink = ink_on(BG)
+        for bounds,color in wordmark_rectangles(24,21,3):
+            c.create_rectangle(*bounds,fill=ink['gold'] if color == COLORS['gold'] else ink['text'],outline='')
+        c.create_text(25,57,text=self.tr('brand_tagline'),anchor='w',fill=MUTED,font=(self.font,8))
         # The music's credit, right-aligned, small and discreet on the tagline's
         # line (Arthur's own credit ends the 'Made by Retro-Recomp' part).
         for label,color,url in ((self.tr('credits_chiploom'),GOLD,'https://github.com/ArthurReboulSalze/ChipLoom'),):
@@ -661,8 +516,7 @@ class CreditsDemo:
             self._position()
             values = self.player.values
             pulse = max(values[8:])/32768 if self.player.status == 'playing' and not self.player.muted else 0
-            self.scene.draw(now-self.started,max(1,self.layout_width),max(1,self.layout_height),pulse,
-                            self.player.beats,self.player.status == 'playing' and not self.player.muted)
+            self.scene.draw(now-self.started,max(1,self.layout_width),max(1,self.layout_height),pulse)
             if self.beam:
                 width = self.header.winfo_width()
                 x = (math.sin((now-self.started)*.35)*.5+.5)*max(1,width-140)

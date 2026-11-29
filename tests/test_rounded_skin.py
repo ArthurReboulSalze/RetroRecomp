@@ -222,6 +222,20 @@ class TheCostsStayDown(SkinCase):
                 self.assertEqual(picture.width() - 2 * (radius + 1), middle)
         self.assertGreaterEqual(CARD_CENTER, 64)
 
+    def test_a_look_element_asks_for_its_two_corners_not_for_its_picture(self):
+        # An image element asks for its picture's size unless it is given a width and a height: the segment's 268 px square made
+        # the Multiplayer window's Local / Internet two huge squares (29 Nov 2026), a card's 64 px middle a 90 px minimum.
+        look = Look(self.root, COLORS, 'Segoe UI')
+        for style, kind in (('MinT1.TFrame', lambda: look.card('MinT1', '#222222', '#111111', 16)),
+                            ('MinT2.TRadiobutton', lambda: look.segment('MinT2', '#111111', '#d4a737', '#333333'))):
+            kind()
+            widget = (ttk.Frame if style.endswith('TFrame') else ttk.Radiobutton)(self.root, style=style)
+            widget.pack()
+            self.root.update_idletasks()
+            self.assertLess(widget.winfo_reqheight(), 60, style)
+            self.assertLess(widget.winfo_reqwidth(), 120, style)
+            widget.destroy()
+
     def test_one_picture_serves_every_style_that_looks_the_same(self):
         self.build_all()
         before = self.skin.pictures
