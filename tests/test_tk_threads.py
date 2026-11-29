@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 
 from retrorecomp import tk_threads
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 ROOT = Path(__file__).resolve().parents[1]
 

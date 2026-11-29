@@ -11,6 +11,8 @@ from retrorecomp.ui_fonts import MONO_FAMILY, MONO_FILE
 from retrorecomp.paths import ASSETS
 from retrorecomp.gui_conversion import PULSE_MAXIMUM, ConversionMixin
 from retrorecomp.gui_welcome import WELCOME_LOGO
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 class Holder(ConversionMixin):

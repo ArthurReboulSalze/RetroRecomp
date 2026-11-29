@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import importlib
+import os
 from pathlib import Path
 from unittest.mock import DEFAULT, patch
 
@@ -65,6 +66,46 @@ class patch_gui:
     def __exit__(self, *exc):
         self.stop()
         return False
+
+
+_INVISIBLE = []
+
+
+def _hide(window) -> None:
+    """Fully transparent at once, before Tk draws the window; on Windows also no taskbar button for a main window."""
+    try:
+        window.wm_attributes('-alpha', 0.0)
+        if os.name == 'nt' and window.master is None:
+            window.wm_attributes('-toolwindow', True)
+    except Exception:     # a window destroyed in its own constructor, a display without the attribute
+        pass
+
+
+def keep_windows_invisible() -> None:
+    """Every Tk window this process creates from now on is really mapped but never seen (lead, 28 November 2026).
+
+    A test or smoke that maps a window (deiconify, geometry, update) needs its geometry, winfo_* and events, so the
+    window is not withdrawn: each tk.Tk and tk.Toplevel is made fully transparent in its constructor, before the
+    event loop can draw it, and a main window gets no taskbar button on Windows. Arthur works at this PC while the
+    suites run. Idempotent; the module of every test that creates a window calls it at import
+    (tests/test_hidden_windows.py checks that). On X11 the transparency needs a compositor: run such tests without
+    a display or under Xvfb there."""
+    if _INVISIBLE:
+        return
+    import tkinter as tk
+
+    def wrap(cls):
+        original = cls.__init__
+
+        def __init__(self, *args, **kwargs):
+            original(self, *args, **kwargs)
+            _hide(self)
+        __init__.__wrapped__ = original
+        cls.__init__ = __init__
+
+    for cls in (tk.Tk, tk.Toplevel):
+        wrap(cls)
+    _INVISIBLE.append(True)
 
 
 def keep_window_data_in(test, folder: Path) -> None:

@@ -11,6 +11,8 @@ from unittest.mock import patch
 from retrorecomp.i18n import tr
 from retrorecomp.netplay import invitation
 from retrorecomp.netplay.lobby_client import LobbyModel
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 SECRET = bytes(range(16))
 INVITE = invitation.format_invitation('192.168.1.20', invitation.DEFAULT_PORT, SECRET)

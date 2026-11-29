@@ -13,6 +13,8 @@ from retrorecomp.gui_common import PROFILES
 from retrorecomp.i18n import tr
 from retrorecomp.languages import LANGUAGES, LANGUAGE_NAMES
 from retrorecomp.systems import ALL_PROFILES
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def entries(language='en'):

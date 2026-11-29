@@ -10,6 +10,8 @@ from tkinter import ttk
 
 from retrorecomp import tk_later
 from tests.tk_cleanup import release_tk
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 SOURCE = Path(__file__).resolve().parents[1] / 'retrorecomp'
 # Receivers that are the main window itself (it outlives every other widget): the Application's `app`, the `root` the

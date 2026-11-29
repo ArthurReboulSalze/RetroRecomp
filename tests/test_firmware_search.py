@@ -13,6 +13,8 @@ from unittest.mock import Mock, patch
 
 from retrorecomp import firmware_search as fs
 from retrorecomp.systems import get_profile
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def kickstart(size=256 * 1024, fill=0):

@@ -99,6 +99,10 @@ that converts a real game needs the player's own ROM, outside the repository.
 - **A test run never writes the real `Export/datas`.** `paths.data_directory()` gives a unittest, pytest, `tests/` script,
   self-test or `gui_smoke` process a scratch folder (and `RETRO_RECOMP_DATA_DIR` redirects any tool);
   `tests/test_data_directory_guard.py` checks it. A tool outside these still needs the variable.
+- **A test never shows a window.** A test or self-test that creates a Tk window calls
+  `tools.gui_patching.keep_windows_invisible()` at import: each window stays mapped (geometry, `winfo_*` and events
+  work) but fully transparent, without a taskbar button on Windows. `tests/test_hidden_windows.py` checks every such
+  module. The owner works at the PC while suites run.
 - Do not push, publish or release without being asked.
 
 ## Command line

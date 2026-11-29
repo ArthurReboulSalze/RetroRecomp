@@ -13,6 +13,8 @@ from unittest.mock import Mock
 from retrorecomp import front_end as fe
 from retrorecomp.compiled_games import Game
 from retrorecomp.systems import available_profiles
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def sha(text):

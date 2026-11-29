@@ -10,6 +10,8 @@ from unittest.mock import MagicMock, patch
 from retrorecomp import gui_conversion
 from retrorecomp.gui_conversion import ConversionMixin
 from tests.tk_cleanup import release_tk
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 class Panel(ConversionMixin):

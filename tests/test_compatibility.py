@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 from retrorecomp import compatibility
 from retrorecomp.compiled_games import Game, Inventory
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 STAMPS = {'md': ('g' * 64, 'h' * 64, 'b' * 64), 'gb': ('G' * 64, 'H' * 64, 'B' * 64)}
 TABLE = {'1.9.0': {'md': dict(zip(compatibility.ROLES, STAMPS['md'])), 'gb': dict(zip(compatibility.ROLES, STAMPS['gb']))}}

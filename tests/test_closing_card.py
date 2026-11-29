@@ -12,7 +12,8 @@ from retrorecomp import closing_card_view as view
 from retrorecomp.closing_card_view import ClosingCard
 from retrorecomp.compiled_games import Game
 from retrorecomp.gui import Application
-from tools.gui_patching import keep_window_data_in, patch_gui
+from tools.gui_patching import keep_window_data_in, patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def game(title, system='gb', index=0, hints=2):

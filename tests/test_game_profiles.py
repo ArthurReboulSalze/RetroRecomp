@@ -14,6 +14,8 @@ from unittest.mock import Mock, patch
 from retrorecomp import game_profiles
 from retrorecomp.compiled_games import Game, Inventory
 from retrorecomp.platforms import target_id
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ('[Interface]\nlanguage=fr\nstart_help=0\n\n'

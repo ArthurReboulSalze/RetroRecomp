@@ -14,7 +14,8 @@ from zipfile import ZipFile
 from retrorecomp.dropfiles import enable_file_drop, local_drop_paths
 from retrorecomp.gui import Application
 from retrorecomp.i18n import tr
-from tools.gui_patching import keep_window_data_in, patch_gui
+from tools.gui_patching import keep_window_data_in, patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 class DropQueueTests(unittest.TestCase):

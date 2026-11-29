@@ -15,6 +15,8 @@ from unittest.mock import patch
 from retrorecomp import announcement, online
 from retrorecomp.announcement import MESSAGE, NOTHING, OFFLINE
 from retrorecomp.i18n import tr
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 class QuietServer(ThreadingHTTPServer):

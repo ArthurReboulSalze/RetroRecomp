@@ -4,6 +4,8 @@ import tkinter as tk
 import unittest
 
 from retrorecomp.tooltips import Tooltip
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def _unmap_handlers(top) -> int:

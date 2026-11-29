@@ -14,7 +14,8 @@ from retrorecomp.dialogs import center_dialog, fit_screen
 from retrorecomp.gui import Application
 from retrorecomp.ui_fonts import scaled, ui_scale
 from tests import test_multiplayer_view as multiplayer_tests
-from tools.gui_patching import keep_window_data_in, patch_gui
+from tools.gui_patching import keep_window_data_in, patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 FACTORS = (1.0, 1.5, 2.0)
 

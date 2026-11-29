@@ -20,7 +20,8 @@ from retrorecomp.gui import Application, UPDATE_CHECK_EVERY, base_is_newer
 from retrorecomp.i18n import tr
 from retrorecomp.languages import LANGUAGES
 from retrorecomp.updater import Update, UpdateConnectionError
-from tools.gui_patching import patch_gui
+from tools.gui_patching import patch_gui, keep_windows_invisible
+keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 NOW = 1_800_000_000.0
 UPDATE = Update('1.5.5', 'https://example.test/Retro-Recomp.exe', 'https://example.test/tag', 'a' * 64, 1000)
