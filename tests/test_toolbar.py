@@ -111,15 +111,15 @@ class PicturesOnly(ToolbarWindow):
         self.assertGreater(app.front_end_button.winfo_rootx(), left + 20)
         self.assertLess(app.multiplayer_button.winfo_rootx() + app.multiplayer_button.winfo_width(), right - 20)
         self.assertLess(app.front_end_button.winfo_rootx(), app.multiplayer_button.winfo_rootx())   # Front-end first
-        # Front-end's picture is Arthur's « F3 » (four covers, one lit, a small pad), drawn at FEATURE_SIZE
+        # Front-end's picture is Arthur's « F3 » (four covers, one lit, a small pad), drawn at FEATURE_SIZE in pixel art
         from retrorecomp.gui_drawing import FEATURE_SIZE
-        from retrorecomp.gui_icons import FEATURE_DRAWERS
-        self.assertIn('front_end', FEATURE_DRAWERS)
+        from retrorecomp.gui_icons import GLYPHS
+        self.assertIn('front_end', GLYPHS)
         picture = app.button_images[('front_end', 'feature')][0]
         self.assertEqual((picture.width(), picture.height()), (FEATURE_SIZE, FEATURE_SIZE))
         self.assertEqual(app.front_end_button.cget('image')[0], str(picture))
         # Multiplayer's: two players, the one in front on the left (Arthur's « P2, inversé »)
-        self.assertIn('players', FEATURE_DRAWERS)
+        self.assertIn('players', GLYPHS)
         players = app.button_images[('players', 'feature')][0]
         self.assertEqual(app.multiplayer_button.cget('image')[0], str(players))
         # a bit larger than the small buttons (Arthur, 20 Nov 2026); Convert is larger still since 29 Nov 2026
@@ -248,7 +248,7 @@ class PicturesOnly(ToolbarWindow):
             self.assertEqual(play.winfo_reqheight(), neighbour.winfo_reqheight())
         from retrorecomp.gui_icons import HERO_PLAY
         picture = app.button_images[(HERO_PLAY, 'hero')][0]
-        self.assertGreater(picture.width(), app.button_images[('refresh', False)][0].width())
+        self.assertEqual(picture.width(), app.button_images[('refresh', False)][0].width())    # the same 24 px pixel art
         # Convert (Arthur's pick of 29 Nov 2026): the face of its neighbours, about 25 % larger, set apart by its solid accent outline,
         # with a larger picture than theirs (a cartridge and a gear)
         start = app.start_button
@@ -268,6 +268,35 @@ class PicturesOnly(ToolbarWindow):
         small = app.button_images[('stop', False)][0]
         self.assertGreater(normal.width(), small.width())                                      # a bigger picture
         self.assertEqual((normal.width(), normal.height()), (disabled.width(), disabled.height()))
+
+    def test_every_pictogram_of_the_window_is_the_same_24_px_pixel_art_and_the_buttons_keep_their_size(self):
+        """Arthur, 29 Nov 2026: every pictogram drawn as Convert and Add ROMs are, 24 px in a 36 x 34 button."""
+        from retrorecomp import gui_icons
+        app = self.app
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+            app.toggle_compiled_games()
+        app.update_new_paths()
+        app.update_news = {'software': object(), 'base': None}
+        app.refresh_update_badge()
+        self.root.update_idletasks()
+        for (symbol, flag), (normal, disabled) in app.button_images.items():
+            if symbol == 'switch':
+                continue
+            self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.PIXEL_DRAWERS, (symbol, 'is not pixel art'))
+            for picture in (normal, disabled):
+                self.assertEqual((picture.width(), picture.height()),
+                                 (32, 32) if symbol == gui_icons.HERO_CONVERT else (24, 24), symbol)
+        small = [app.new_paths_buttons[0], app.add_folder_button, app.options_button, app.knowledge_button, app.discord_button,
+                 app.update_button, app.credits_button, app.help_button, app.report_button, app.selected_button,
+                 app.stop_button, app.retry_button, app.cover_button, app.auto_cover_button, app.memory_button]
+        sizes = {(button.winfo_reqwidth(), button.winfo_reqheight()) for button in small}
+        self.assertEqual(len(sizes), 1, sizes)                       # one size for the whole set, as before (36 x 34)
+        width, height = sizes.pop()
+        self.assertLessEqual(height, 36)
+        self.assertEqual(app.add_roms_button.winfo_reqheight(), height)
+        self.assertEqual(str(app.help_button.cget('compound')), 'image')
+        self.assertEqual(app.help_button.cget('text'), '?')                                 # kept for the screen reader
 
     def test_the_video_word_is_a_small_screen_with_its_hint(self):
         app = self.app
@@ -356,11 +385,14 @@ class NewPathsButton(ToolbarWindow):
     def test_the_dot_is_really_drawn_in_the_badge_colour(self):
         from retrorecomp.gui_drawing import BADGE_COLOR
         self.with_games(GAMES)
-        image = self.app.button_images[('new_paths', 'badge')][0]
-        corner = image.get(14, 3)
-        self.assertEqual('#%02x%02x%02x' % tuple(corner), BADGE_COLOR)
-        plain = self.app.button_images[('new_paths', False)][0]
-        self.assertNotEqual('#%02x%02x%02x' % tuple(plain.get(14, 3)), BADGE_COLOR)
+        from retrorecomp import gui_icons
+        badge = gui_icons.draw_glyph('new_paths', '#e8e8e8', badge=BADGE_COLOR)
+        plain = gui_icons.draw_glyph('new_paths', '#e8e8e8')
+        self.assertEqual('#%02x%02x%02x' % badge.getpixel((19, 5))[:3], BADGE_COLOR)       # a solid dot, no half-tone
+        self.assertEqual(badge.getpixel((19, 5))[3], 255)
+        self.assertEqual(plain.getpixel((19, 5))[3], 0)                                   # the corner is free without it
+        self.assertNotEqual(badge.tobytes(), plain.tobytes())
+        self.assertEqual(self.app.button_images[('new_paths', 'badge')][0].width(), 24)
 
     def test_the_update_button_still_uses_the_same_dot(self):
         app = self.app
@@ -466,23 +498,23 @@ class HeroPictures(unittest.TestCase):
     def test_every_drawing_fills_its_size_keeps_a_transparent_background_and_differs_from_the_others(self):
         from retrorecomp import gui_icons
         seen = []
-        for name in gui_icons.DRAWERS:
+        for name in (*gui_icons.PIXEL_DRAWERS, *gui_icons.GLYPHS):
             for size in (26, 39):                                       # 96 dpi and a 150 % screen
                 picture = gui_icons.draw_picture(name, '#191919', size)
                 self.assertEqual((picture.mode, picture.size), ('RGBA', (size, size)), name)
-                self.assertEqual(picture.getpixel((0, 0))[3], 0, name)      # the button's gold shows through
+                self.assertEqual(picture.getpixel((0, 0))[3], 0, name)      # the button's face shows through
                 self.assertGreater(sum(1 for alpha in picture.getchannel('A').tobytes() if alpha > 200), size, name)
-            seen.append(gui_icons.draw_picture(name, '#191919', 26).tobytes())
+            seen.append(gui_icons.draw_picture(name, '#191919', 24).tobytes())
         self.assertEqual(len(set(seen)), len(seen))
 
     def test_a_hollow_triangle_is_hollow_and_the_greyed_look_is_the_same_drawing_in_grey(self):
         from retrorecomp import gui_icons
         for name in ('play_hollow_double',):
-            dark = gui_icons.draw_picture(name, '#191919', 26)
-            grey = gui_icons.draw_picture(name, '#777777', 26)
-            self.assertLess(dark.getpixel((11, 13))[3], 16, name)           # the middle of the triangle is empty
+            dark = gui_icons.draw_picture(name, '#191919', 24)
+            grey = gui_icons.draw_picture(name, '#777777', 24)
+            self.assertEqual(dark.getpixel((11, 12))[3], 0, name)           # the middle of the triangle is empty
             self.assertEqual(dark.getchannel('A').tobytes(), grey.getchannel('A').tobytes(), name)
-            solid = {grey.getpixel((x, y))[:3] for x in range(26) for y in range(26) if grey.getpixel((x, y))[3] > 250}
+            solid = {grey.getpixel((x, y))[:3] for x in range(24) for y in range(24) if grey.getpixel((x, y))[3] > 250}
             self.assertEqual(solid, {(0x77, 0x77, 0x77)}, name)            # a readable grey, drawn solid
 
     def test_convert_is_a_cartridge_and_a_gear_in_the_theme_accent(self):
@@ -539,9 +571,40 @@ class HeroPictures(unittest.TestCase):
         self.assertEqual(gui_icons.draw_switch('games', '#d4a737', 1.0).size, (30, 30))
         self.assertEqual(gui_icons.draw_switch('games', '#d4a737', 1.25).size, (38, 38))
 
+    def test_the_pictograms_are_crisp_in_every_theme_and_state_and_differ_from_each_other(self):
+        """One set of pixel art: never a half-tone, the theme's colour only (and the red dot where it belongs), 24 px."""
+        from retrorecomp import gui_icons, themes
+        from retrorecomp.gui_drawing import BADGE_COLOR
+        rgb = lambda colour: tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+        for preset in themes.PRESETS:
+            palette = themes.palette_of(preset)
+            for colour in (palette['text'], palette['gold'], palette['disabled']):
+                for name in gui_icons.GLYPHS:
+                    picture = gui_icons.draw_glyph(name, colour)
+                    self.assertEqual(picture.size, (24, 24), name)
+                    self.assertEqual(set(picture.getchannel('A').tobytes()), {0, 255}, (preset, name))
+                    solid = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3]}
+                    self.assertEqual(solid, {rgb(colour)}, (preset, name))
+                    left, top, right, bottom = picture.getchannel('A').getbbox()
+                    self.assertGreaterEqual(min(right - left, bottom - top), 14, name)      # it fills the 24 px box
+        pictures = [gui_icons.draw_glyph(name, '#ffffff').tobytes() for name in gui_icons.GLYPHS]
+        self.assertEqual(len(set(pictures)), len(pictures))
+        for name in ('new_paths', 'download'):
+            dotted = gui_icons.draw_glyph(name, '#e8e8e8', badge=BADGE_COLOR)
+            colours = {dotted.getpixel((x, y))[:3] for x in range(24) for y in range(24) if dotted.getpixel((x, y))[3]}
+            self.assertEqual(colours, {rgb('#e8e8e8'), rgb(BADGE_COLOR)}, name)
+            self.assertEqual(set(dotted.getchannel('A').tobytes()), {0, 255}, name)
+
+    def test_the_toolbar_pictograms_stay_at_24_px_and_are_not_a_resampled_copy(self):
+        from retrorecomp import gui_icons
+        for name in ('refresh', 'info', 'options', 'discord'):
+            big = gui_icons.draw_glyph(name, '#ffffff', 36)
+            self.assertEqual(set(big.getchannel('A').tobytes()), {0, 255}, name)             # drawn at its own size
+            self.assertNotEqual(gui_icons.draw_glyph(name, '#ffffff').resize((36, 36), 0).tobytes(), big.tobytes(), name)
+
     def test_the_default_play_picture_is_one_line_to_switch(self):
         from retrorecomp import gui_icons
-        self.assertIn(gui_icons.HERO_PLAY, gui_icons.DRAWERS)
+        self.assertIn(gui_icons.HERO_PLAY, gui_icons.GLYPHS)
         self.assertIn(gui_icons.HERO_PLAY, gui_icons.ICONS)                    # and a polyline fallback exists
 
 

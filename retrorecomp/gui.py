@@ -45,7 +45,7 @@ from .gui_drawing import (
     _portrait_photo, frame_side, _framed, _portrait_picture, _tint, _colour, NAME_GOLD, NAME_AMBER, NAME_LIGHT,
     SPARKLE_PERIOD, SPARKLE_FRAME, name_colours, _glyphs, _font, elide, draw_styled_text, sparkle_frame,
     start_sparkle, PIN, PIN_CELL, PIN_SIZE, PIN_COLOURS, draw_pin, _rounded, BADGE_HEIGHT, badges_width,
-    _badge_label, draw_badges, HEADER_THEMES, header_theme, TROPHY, BADGE_COLOR, badged_icon, CARTRIDGE, CLOUD,
+    _badge_label, draw_badges, HEADER_THEMES, header_theme, TROPHY, BADGE_COLOR, CARTRIDGE, CLOUD,
     _FOLDER_PLUS, _toolbar_styles,
 )
 from .gui_window import WindowMixin
@@ -429,7 +429,10 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.credits_button.configure(compound='image')
         self.credits_button.pack(side='right', padx=(0, 12))
         # Help: how Retro-Recomp works, left of the credits and information.
-        self.help_button = ttk.Button(toolbar, text='?', style='Help.Toolbar.TButton', command=self.show_help)
+        # A picture like the others of the row (pixel art, gui_icons); its text stays « ? » for the screen reader.
+        self.help_button = ttk.Button(toolbar, text='?', style='Toolbar.TButton', command=self.show_help)
+        self.decorate_button(self.help_button, 'help')
+        self.help_button.configure(compound='image')
         self.hint(self.help_button, 'tip_help')
         self.help_button.pack(side='right', padx=(0, 8))
         self.update_button = self.button(toolbar, self.tr('check_updates'), self.check_updates, 'tip_check_updates')

@@ -1,10 +1,13 @@
-"""The toolbar's and the queue's pictures that need more detail than the shared set of branding.py: our own drawings, as
-polylines on the same 16 x 16 grid (make_icon draws them at 18 px, one pixel wide), registered in ICON_PATHS when this
-module is imported. Interface only: branding.py, a compiler input, is not touched.
+"""The converter's pictograms: our own drawings, in two layers. The polylines of ICONS (on the same 16 x 16 grid as the shared set of
+branding.py, registered in ICON_PATHS when this module is imported) are the fallback and the names the older code looks up. The
+pictures the window shows are pixel art (Arthur, 29 Nov 2026), drawn on the integer grid of their real size by `_Pixels`: whole-pixel
+strokes, never a half-tone, no supersampling, no resampling, no image file. Convert, Add ROMs and the queue / Compiled Games switch
+come first; every other pictogram of the toolbars (GLYPHS, 24 px, strokes of two pixels) follows the same route. Interface only:
+branding.py, a compiler input, is not touched.
 
-Each picture says what its button does without its text (the text stays set on the button, and the hover hint is
-translated): where the queue / Compiled Games switch leads, a cartridge with a plus to add ROMs, all the rows against
-the selected rows to convert, a screen for the video timing, arrows going out or in for the full screen."""
+Each picture says what its button does without its text (the text stays set on the button, and the hover hint is translated): where
+the queue / Compiled Games switch leads, a cartridge with a plus to add ROMs, all the rows against the selected rows to convert,
+arrows going round to refresh or retry, arrows going out or in for the full screen."""
 from __future__ import annotations
 
 import math
@@ -27,17 +30,6 @@ def _cartridge(x, y, width, height, notch=2):
     return (x, y, x + width - notch, y, x + width, y + notch, x + width, y + height, x, y + height, x, y)
 
 
-def _gear(cx, cy, outer, inner, teeth):
-    points = []
-    for index in range(teeth * 2 + 1):
-        radius = outer if index % 2 == 0 else inner
-        angle = index * math.pi / teeth
-        points += [round(cx + radius * math.cos(angle), 2), round(cy + radius * math.sin(angle), 2)]
-    return tuple(points)
-
-
-# "Go there" badge of the queue / Compiled Games switch, at the bottom right.
-_GO = ((11, 13.5, 15.5, 13.5), (13, 11.5, 15.5, 13.5, 13, 15.5))
 # What the convert buttons start.
 _RUN = (11, 4.5, 15, 8, 11, 11.5, 11, 4.5)
 
@@ -99,70 +91,15 @@ for _name, _paths in ICONS.items():
     ICON_PATHS.setdefault(_name, _paths)
 
 
-# ---- The hero buttons' pictures: drawn with Pillow, at the size of the screen --------------------------------------
-# A polyline one pixel wide cannot carry a gear or a bevelled triangle at the size of the main buttons, so these are
-# drawn from our own shapes on a 26 x 26 grid, four times larger, then reduced (smooth edges, transparent background:
-# the button's gold or grey shows through). No image file: they are rebuilt at start, for the scaling of the screen.
-HERO_GRID = 26
-SUPERSAMPLE = 4
+
+# ---- The pictures drawn as pixel art ----------------------------------------------------------------------------------------
+# The hero buttons' pictures, the switch, the pictograms of the toolbars: all drawn on the integer grid of the real size (_Pixels),
+# no Pillow supersampling and no resampling, no image file: they are rebuilt at start, for the scaling of the screen.
 # The picture of the hero Play button of Compiled Games: a big hollow play triangle, an outer and a thin inner outline
-# with rounded corners (Arthur's pick of 19 Nov 2026, « a, double trait »; the bevel and pixel takes were dropped).
+# (Arthur's pick of 19 Nov 2026, « a, double trait »), in pixel art since 29 Nov 2026.
 HERO_PLAY = 'play_hollow_double'
 # The Convert / regenerate button: a cartridge and a gear (_convert; convert_all keeps its polylines as the fallback).
 HERO_CONVERT = 'convert_all'
-
-_TRIANGLE = ((5.0, 2.5), (23.0, 13.0), (5.0, 23.5))      # top left, tip, bottom left of the play triangle
-
-
-def _mix(colour, other, amount):
-    """`colour` moved `amount` of the way to `other` (both '#rrggbb')."""
-    a, b = (tuple(int(value[index:index + 2], 16) for index in (1, 3, 5)) for value in (colour, other))
-    return '#%02x%02x%02x' % tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
-
-
-def _scaled(points, factor, about=None):
-    centre = about or (sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points))
-    return tuple((centre[0] + (x - centre[0]) * factor, centre[1] + (y - centre[1]) * factor) for x, y in points)
-
-
-def _stroke(draw, points, width, colour, scale, closed=True):
-    """A polyline of `width` grid units with round corners (a disc at each vertex)."""
-    count = len(points)
-    for index in range(count if closed else count - 1):
-        a, b = points[index], points[(index + 1) % count]
-        draw.line([(a[0] * scale, a[1] * scale), (b[0] * scale, b[1] * scale)], fill=colour, width=round(width * scale))
-    radius = width * scale / 2
-    for x, y in points:
-        draw.ellipse([x * scale - radius, y * scale - radius, x * scale + radius, y * scale + radius], fill=colour)
-
-
-def _gear(draw, centre, scale, colour, clear, body=5.2, tip=7.6, teeth=8, hole=2.1):
-    import math
-    cx, cy = centre
-    draw.ellipse([(cx - body) * scale, (cy - body) * scale, (cx + body) * scale, (cy + body) * scale], fill=colour)
-    for index in range(teeth):
-        angle = index * 2 * math.pi / teeth
-        ux, uy = math.cos(angle), math.sin(angle)
-        vx, vy = -uy, ux
-        inner, outer = body - 0.6, tip
-        wide_in, wide_out = 1.8, 1.3
-        corners = [(cx + ux * inner + vx * wide_in, cy + uy * inner + vy * wide_in),
-                   (cx + ux * outer + vx * wide_out, cy + uy * outer + vy * wide_out),
-                   (cx + ux * outer - vx * wide_out, cy + uy * outer - vy * wide_out),
-                   (cx + ux * inner - vx * wide_in, cy + uy * inner - vy * wide_in)]
-        draw.polygon([(x * scale, y * scale) for x, y in corners], fill=colour)
-    draw.ellipse([(cx - hole) * scale, (cy - hole) * scale, (cx + hole) * scale, (cy + hole) * scale],
-                 fill=clear)
-
-
-def _play_double(draw, scale, colour, highlight, clear):
-    outer = _TRIANGLE
-    _stroke(draw, outer, 2.5, colour, scale)
-    _stroke(draw, _scaled(outer, 0.56, (9.5, 13.0)), 1.1, colour, scale)
-
-
-DRAWERS = {'play_hollow_double': _play_double}      # drawn at four times the size, then averaged (the older route)
-# The pictures of 29 Nov 2026 are pixel art: integer pixels, whole-pixel strokes, nearest neighbour, no averaging (see _Pixels).
 PIXEL_DRAWERS = {}
 
 
@@ -237,9 +174,9 @@ class _Pixels:
                 if (x + 0.5 - centre_x) ** 2 + (y + 0.5 - centre_y) ** 2 <= r * r:
                     self.put(x, y, erase)
 
-    def polygon(self, points, erase=False):
+    def polygon(self, points, erase=False, snap=True):
         """A convex polygon (design coordinates, any winding): the pixels whose centre is inside it."""
-        corners = [(self.u(x), self.u(y)) for x, y in points]
+        corners = [(self.u(x), self.u(y)) if snap else (x * self.scale, y * self.scale) for x, y in points]
         pairs = list(zip(corners, corners[1:] + corners[:1]))
         sign = 1 if sum(a[0] * b[1] - b[0] * a[1] for a, b in pairs) > 0 else -1
         for y in range(self.size):
@@ -272,6 +209,77 @@ class _Pixels:
                 elif radius <= hole:
                     self.put(x, y, True)
 
+    # ---- Shapes for the 24 px pictograms (every test is made at the centre of the pixel, in design units) ----------------
+    def fill(self, inside, erase=False):
+        """Every pixel whose centre `inside(x, y)` accepts, the point in design units (half pixels allowed)."""
+        for y in range(self.size):
+            for x in range(self.size):
+                if inside((x + 0.5) / self.scale, (y + 0.5) / self.scale):
+                    self.put(x, y, erase)
+
+    def ellipse(self, cx, cy, rx, ry, erase=False, wall=None, keep=None):
+        """A filled ellipse, or an outline `wall` wide; `keep(x, y)` restricts it (a half ellipse, an arc)."""
+        def inside(x, y):
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1:
+                return False
+            if wall is not None and ((x - cx) / (rx - wall)) ** 2 + ((y - cy) / (ry - wall)) ** 2 <= 1:
+                return False
+            return keep is None or keep(x, y)
+        self.fill(inside, erase)
+
+    def ring(self, cx, cy, outer, inner, arc=None, erase=False):
+        """A ring of radii `outer` and `inner`; `arc` = (start, end) in degrees clockwise from east keeps that sweep only."""
+        def inside(x, y):
+            dx, dy = x - cx, y - cy
+            if not inner * inner <= dx * dx + dy * dy <= outer * outer:
+                return False
+            return arc is None or (math.degrees(math.atan2(dy, dx)) - arc[0]) % 360 <= (arc[1] - arc[0]) % 360
+        self.fill(inside, erase)
+
+    def line(self, x1, y1, x2, y2, width=2):
+        """A straight line of `width` whole pixels between two points (pixel corners), a square pen stepped along it."""
+        (ax, ay), (bx, by), pen = (self.u(x1), self.u(y1)), (self.u(x2), self.u(y2)), self.thick(width)
+        steps = max(abs(bx - ax), abs(by - ay), 1)
+        for step in range(steps + 1):
+            x, y = ax + round((bx - ax) * step / steps), ay + round((by - ay) * step / steps)
+            for dy in range(pen):
+                for dx in range(pen):
+                    self.put(x - pen // 2 + dx, y - pen // 2 + dy)
+
+    @staticmethod
+    def inset(points, distance):
+        """A triangle moved `distance` inwards on every side (the outer one scaled about its incentre)."""
+        a, b, c = points
+        sides = [math.dist(b, c), math.dist(a, c), math.dist(a, b)]
+        total = sum(sides)
+        centre = tuple(sum(side * vertex[axis] for side, vertex in zip(sides, points)) / total for axis in (0, 1))
+        area = abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2
+        radius = 2 * area / total
+        factor = (radius - distance) / radius
+        return [(centre[0] + (x - centre[0]) * factor, centre[1] + (y - centre[1]) * factor) for x, y in points]
+
+    def outline(self, points, width):
+        """The outline of a triangle, `width` thick inside it."""
+        self.polygon(points, snap=False)
+        self.polygon(self.inset(points, width), erase=True, snap=False)
+
+    def art(self, x, y, rows, erase=False):
+        """Hand-placed pixels: `rows` of text, '#' a pixel, from the pixel corner (x, y)."""
+        left, top = self.u(x), self.u(y)
+        for row, text in enumerate(rows):
+            for column, mark in enumerate(text):
+                if mark == '#':
+                    self.put(left + column, top + row, erase)
+
+    def dot(self, cx, cy, radius, colour, ring=1):
+        """The red notification dot: a disc of `colour` in a clear ring of `ring` pixels (never a half-tone)."""
+        rgb = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5))
+        self.fill(lambda x, y: (x - cx) ** 2 + (y - cy) ** 2 <= (radius + ring) ** 2, erase=True)
+        for y in range(self.size):
+            for x in range(self.size):
+                if (x + 0.5 - cx * self.scale) ** 2 + (y + 0.5 - cy * self.scale) ** 2 <= (radius * self.scale) ** 2:
+                    self.pixels[x, y] = rgb + (255,)
+
 
 # Convert / regenerate: 32 px at 100 % (CONVERT_BASE; 25 % more than its neighbours' 24 px picture, so the button is about 25 %
 # larger), a cartridge in outline with its label window and three contacts, one gear over its bottom right corner in a clear ring.
@@ -302,7 +310,320 @@ def _add_roms(pixels):
 
 
 PIXEL_DRAWERS.update({HERO_CONVERT: (_convert, CONVERT_BASE), 'add_roms': (_add_roms, ADD_ROMS_BASE)})
-DRAWERS.update({name: None for name in PIXEL_DRAWERS})
+
+
+# ---- The pictograms of the toolbars: one set, 24 px, the same pixel art as the three above ----------------------------------
+# Arthur, 29 Nov 2026: every pictogram of the window drawn as Convert, Add ROMs and the switch are: the integer grid (_Pixels),
+# strokes of two whole pixels (one pixel for a fine detail inside a shape), no antialiasing, no supersampling, no resampling,
+# 24 px in the 36 x 34 button (Toolbar.TButton, padding 3 2), the colour of the theme. A picture is drawn once for the colour it
+# is asked in; the greyed look is the same drawing in the disabled colour. Fixed at 24 px like Add ROMs, whatever the scaling.
+GLYPH_BASE = 24
+GLYPHS = {}
+
+
+def glyph(name):
+    def register(drawer):
+        GLYPHS[name] = drawer
+        return drawer
+    return register
+
+
+def _folder(p, tab=True):
+    """A folder: the body in a 2 px outline and its tab at the top left."""
+    p.rect(2, 8, 22, 22)
+    p.rect(4, 10, 20, 20, erase=True)
+    if tab:
+        p.rect(2, 4, 10, 8)
+        p.rect(4, 6, 8, 10, erase=True)
+
+
+def _plus(p, cx, cy, arm=4):
+    """A plus of two pixel strokes in a clear ring, centred on the pixel corner (cx, cy)."""
+    p.disc(cx, cy, arm + 1.5, erase=True)
+    p.rect(cx - 1, cy - arm, cx + 1, cy + arm)
+    p.rect(cx - arm, cy - 1, cx + arm, cy + 1)
+
+
+@glyph('folder')
+def _g_folder(p):
+    _folder(p)
+
+
+@glyph('add_rom_folder')
+def _g_add_rom_folder(p):
+    """Add a folder of ROMs: a folder holding a cartridge, a plus at its top right corner."""
+    _folder(p)
+    p.rect(6, 13, 13, 19)
+    p.rect(8, 15, 11, 17, erase=True)
+    _plus(p, 18, 6)
+
+
+@glyph('add_exe_folder')
+def _g_add_exe_folder(p):
+    """Add a folder of converted games: a folder holding a play mark, a plus at its top right corner."""
+    _folder(p)
+    p.polygon([(7, 12), (14, 16), (7, 20)])
+    _plus(p, 18, 6)
+
+
+@glyph('clear')
+def _g_clear(p):
+    """Empty the list: rows of text and a cross at the foot."""
+    for y, end in ((3, 22), (8, 16), (13, 10), (18, 10)):
+        p.rect(2, y, end, y + 2)
+    p.disc(17, 17, 6.5, erase=True)
+    p.line(14, 14, 20, 20)
+    p.line(20, 14, 14, 20)
+
+
+@glyph('new_paths')
+def _g_new_paths(p):
+    """New paths: a route that forks, one branch going up and one going right with their arrowheads, and a plus for what is
+    new; the top right corner stays free for the red dot."""
+    p.rect(7, 15, 9, 23)
+    p.line(8, 15, 4, 11)
+    p.rect(3, 6, 5, 12)
+    p.polygon([(4, 1), (8, 6), (0, 6)])
+    p.line(8, 15, 12, 11)
+    p.rect(11, 11, 16, 13)
+    p.polygon([(21, 12), (16, 8), (16, 16)])
+    _plus(p, 19, 20, 3)
+
+
+@glyph('network')
+def _g_network(p):
+    """The shared base: a brain seen from above, two hemispheres either side of the fissure, each with its folds."""
+    for centre in (8.5, 15.5):
+        p.ellipse(centre, 12, 7.5, 10)
+    for centre in (8.5, 15.5):
+        p.ellipse(centre, 12, 5.5, 8, erase=True)
+    p.rect(11, 3, 13, 22)
+    for x, y, rows in ((6, 6, ('###.', '..##')), (6, 11, ('.###', '##..')), (6, 16, ('###.', '..##'))):
+        p.art(x, y, rows)
+        p.art(24 - x - len(rows[0]), y, [row[::-1] for row in rows])
+
+
+@glyph('options')
+def _g_options(p):
+    p.gear(12, 12, 7, 10.5, 2, 3.2)
+
+
+@glyph('info')
+def _g_info(p):
+    p.ring(12, 12, 11, 9)
+    p.rect(11, 10, 13, 17)
+    p.rect(11, 6, 13, 8)
+
+
+@glyph('help')
+def _g_help(p):
+    p.ring(12, 12, 11, 9)
+    p.art(8, 6, ('..####..',
+                 '.##..##.',
+                 '.##..##.',
+                 '.....##.',
+                 '....##..',
+                 '...##...',
+                 '...##...',
+                 '........',
+                 '...##...',
+                 '...##...'))
+
+
+@glyph('download')
+def _g_download(p):
+    p.rect(11, 2, 13, 14)
+    p.line(6, 10, 12, 16)
+    p.line(18, 10, 12, 16)
+    p.rect(3, 16, 5, 22)
+    p.rect(19, 16, 21, 22)
+    p.rect(3, 20, 21, 22)
+
+
+@glyph('discord')
+def _g_discord(p):
+    """Discord's mark in the same pixels: the face with its two pointed corners up, two eyes, the curve of its mouth."""
+    p.art(1, 3, ('..#####........#####..',
+                 '.#########..#########.',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '######################',
+                 '.####################.',
+                 '.####################.',
+                 '..##################..',
+                 '...################...'))
+    p.ellipse(12, 23.5, 7.5, 6, erase=True)
+    p.ellipse(8, 11.5, 2.4, 3.6, erase=True)
+    p.ellipse(16, 11.5, 2.4, 3.6, erase=True)
+
+
+@glyph('report')
+def _g_report(p):
+    """Report a problem: a speech bubble with an exclamation mark."""
+    p.frame(2, 3, 22, 17, 2)
+    p.polygon([(4, 16), (4, 22), (11, 16)])
+    p.rect(11, 6, 13, 11)
+    p.rect(11, 13, 13, 15)
+
+
+@glyph('stop')
+def _g_stop(p):
+    p.rect(5, 5, 19, 19)
+
+
+@glyph('memory_chip')
+def _g_memory_chip(p):
+    """Game memory: a chip with its pins."""
+    p.frame(6, 6, 18, 18, 2)
+    p.rect(10, 10, 14, 14)
+    for position in (7, 11, 15):
+        p.rect(2, position, 6, position + 2)
+        p.rect(18, position, 22, position + 2)
+        p.rect(position, 2, position + 2, 6)
+        p.rect(position, 18, position + 2, 22)
+
+
+@glyph('convert_selected')
+def _g_convert_selected(p):
+    """Convert the selection: three rows, the middle one solid, and the play mark that starts them."""
+    p.frame(2, 1, 14, 7, 2)
+    p.rect(2, 9, 14, 15)
+    p.frame(2, 17, 14, 23, 2)
+    p.polygon([(16, 6), (23, 12), (16, 18)])
+
+
+def _arrows(p, centre=12, outer=10, inner=8):
+    """Two arrows going round, each most of a half turn, the head of the one where the other starts."""
+    for start in (200, 20):
+        end = start + 130
+        p.ring(centre, centre, outer, inner, (start, end))
+        middle = (outer + inner) / 2
+        angle = math.radians(end)
+        ahead = math.radians(end + 36)
+        base = [(centre + radius * math.cos(angle), centre + radius * math.sin(angle)) for radius in (middle - 4.2, middle + 4.2)]
+        tip = (centre + middle * math.cos(ahead), centre + middle * math.sin(ahead))
+        p.polygon([base[0], tip, base[1]], snap=False)
+
+
+@glyph('refresh')
+def _g_refresh(p):
+    _arrows(p)
+
+
+@glyph('retry_failed')
+def _g_retry_failed(p):
+    """Retry the failures: the two arrows around an exclamation mark."""
+    _arrows(p)
+    p.rect(11, 7, 13, 13)
+    p.rect(11, 15, 13, 17)
+
+
+@glyph('cover_choose')
+def _g_cover_choose(p):
+    """Choose a box art: a picture, its mountain and sun, a plus."""
+    p.frame(2, 2, 17, 19, 2)
+    p.polygon([(4, 17), (9, 10), (14, 17)])
+    p.rect(5, 5, 7, 7)
+    _plus(p, 18, 18, 4)
+
+
+@glyph('cover_auto')
+def _g_cover_auto(p):
+    """The automatic box art: the same picture and a spark."""
+    p.frame(2, 2, 17, 19, 2)
+    p.polygon([(4, 17), (9, 10), (14, 17)])
+    p.rect(5, 5, 7, 7)
+    p.disc(18, 18, 6.5, erase=True)
+    p.polygon([(18, 12), (20, 18), (18, 24), (16, 18)])
+    p.polygon([(12, 18), (18, 16), (24, 18), (18, 20)])
+
+
+@glyph('play_game')
+def _g_play_game(p):
+    """Play the game: a cartridge, its play mark."""
+    p.frame(4, 1, 20, 23, 2, cut=3)
+    p.polygon([(9, 7), (16, 12), (9, 17)])
+    p.rect(8, 19, 10, 21)
+    p.rect(14, 19, 16, 21)
+
+
+def _expand(p, outwards):
+    """A frame and four arrows in its corners, going out to the corners (or in from them, to restore the window): the head's two
+    strokes go back from the tip along the axes."""
+    p.frame(1, 1, 23, 23, 2)
+    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+        near, far = (12 + sx * 2, 12 + sy * 2), (12 + sx * 7, 12 + sy * 7)
+        p.line(*near, *far)
+        tip = far if outwards else near
+        back = -1 if outwards else 1
+        reach_x, reach_y = tip[0] + back * sx * 5, tip[1] + back * sy * 5
+        p.rect(min(tip[0], reach_x) - (1 if back * sx < 0 else 0), tip[1] - 1, max(tip[0], reach_x) + (1 if back * sx > 0 else 0), tip[1] + 1)
+        p.rect(tip[0] - 1, min(tip[1], reach_y) - (1 if back * sy < 0 else 0), tip[0] + 1, max(tip[1], reach_y) + (1 if back * sy > 0 else 0))
+
+
+@glyph('fullscreen_enter')
+def _g_fullscreen_enter(p):
+    _expand(p, True)
+
+
+@glyph('fullscreen_exit')
+def _g_fullscreen_exit(p):
+    _expand(p, False)
+
+
+@glyph('front_end')
+def _g_front_end(p):
+    """Front-end: a screen of four box arts, the chosen one lit with its play mark, and a small pad under it."""
+    p.frame(1, 1, 23, 16, 2)
+    p.frame(4, 4, 11, 9, 1)
+    p.rect(13, 4, 20, 9)
+    p.polygon([(15, 5), (18, 6.5), (15, 8)], erase=True, snap=False)
+    p.frame(4, 10, 11, 14, 1)
+    p.frame(13, 10, 20, 14, 1)
+    p.rect(6, 18, 18, 23)
+    p.round_corners(6, 18, 18, 23, 2)
+    p.rect(9, 19, 10, 22, erase=True)
+    p.rect(8, 20, 11, 21, erase=True)
+    p.rect(14, 20, 15, 21, erase=True)
+    p.rect(16, 21, 17, 22, erase=True)
+
+
+@glyph('players')
+def _g_players(p):
+    """Multiplayer: two players, the one in front on the left and solid, the one behind on the right in outline."""
+    p.ellipse(18, 7.5, 4.5, 4.5, wall=2)
+    p.ellipse(18, 23, 6, 9, wall=2, keep=lambda x, y: y <= 23)
+    # a clear gap round the one in front, then the one in front
+    p.ellipse(8, 8.5, 5.2, 5.2, erase=True)
+    p.ellipse(8, 24, 9, 10.7, erase=True, keep=lambda x, y: y <= 24)
+    p.ellipse(8, 8.5, 3.8, 3.8)
+    p.ellipse(8, 24, 7.5, 9.5, keep=lambda x, y: y <= 24)
+
+
+@glyph(HERO_PLAY)
+def _g_play_hollow(p):
+    """Play (Compiled Games): a big hollow play triangle, an outer outline and a thin inner one."""
+    points = [(4, 2), (22, 12), (4, 22)]
+    p.outline(points, 2)
+    p.outline(p.inset(points, 3), 1)
+
+
+def draw_glyph(name, colour, size=GLYPH_BASE, badge=None):
+    """The pictogram `name` as a Pillow RGBA image of `size` px in `colour` (no half-tones: every pixel is the colour or
+    transparent, except the notification dot, in `badge`, when given)."""
+    pixels = _Pixels(size, colour, size / GLYPH_BASE)
+    GLYPHS[name](pixels)
+    if badge:
+        pixels.dot(19, 5, 3.5, badge)
+    return pixels.image
 
 
 # ---- The switch between the queue and Compiled Games ------------------------------------------------------------------
@@ -311,33 +632,6 @@ DRAWERS.update({name: None for name in PIXEL_DRAWERS})
 # and the hint name the same destination. Both fill the same box of a 30 x 30 px grid at 100 %, in the theme's accent on the dark
 # button with its dashed border (gui_drawing: Compiled.Toolbar.TButton); their holes are transparent, so the button's face shows
 # through them in every theme.
-SWITCH_DARK = '#191919'                        # the dark details of Front-end's picture (_feature_front_end)
-
-
-class _Pen:
-    """Shapes on the switch's grid, in pixels of the supersampled image (`k` pixels a grid unit)."""
-
-    def __init__(self, draw, k, clear=(0, 0, 0, 0)):
-        self.draw, self.k, self.clear = draw, k, clear
-
-    def p(self, points):
-        return [(x * self.k, y * self.k) for x, y in points]
-
-    def poly(self, points, colour):
-        """A filled polygon; colour None cuts a hole (the transparent colour)."""
-        self.draw.polygon(self.p(points), fill=self.clear if colour is None else colour)
-
-    def line(self, points, colour, width):
-        self.draw.line(self.p(points), fill=colour, width=max(1, round(width * self.k)))
-
-    def box(self, x1, y1, x2, y2, radius, fill=None, outline=None, width=1.0, hole=False):
-        if hole:
-            fill = self.clear
-        self.draw.rounded_rectangle(self.p([(x1, y1), (x2, y2)]), radius=radius * self.k, fill=fill, outline=outline,
-                                    width=round(width * self.k) if outline else 0)
-
-    def disc(self, cx, cy, r, colour):
-        self.draw.ellipse(self.p([(cx - r, cy - r), (cx + r, cy + r)]), fill=colour)
 
 
 # The switch's pictures on a 30 x 30 design grid (its size at 100 %), both filling the same box, their holes transparent.
@@ -370,97 +664,17 @@ def draw_switch(variant, colour, scale=1.0):
     return pixels.image
 
 
-# ---- The two buttons in the middle of the bar (FEATURE_SIZE, 24 px at 100 %): richer pictures (Arthur, 20 Nov 2026) ----
 
-def _feature_front_end(pen, colour):
-    """Front-end, Arthur's pick « F3 »: a frame of four covers, the chosen one lit with its play mark, a small pad under it
-    (the front-end played from the sofa)."""
-    pen.box(1, 0.8, 23, 16.8, 2.0, outline=colour, width=1.5)
-    for row in range(2):
-        for col in range(2):
-            x, y = 4.0 + col * 8.4, 3.6 + row * 6.4
-            if (row, col) == (0, 1):
-                pen.box(x - 0.3, y - 0.3, x + 7.5, y + 5.5, 0.9, fill=colour)
-                cx, cy, size = x + 3.7, y + 2.6, 3.4
-                pen.poly([(cx - size * 0.45, cy - size * 0.6), (cx + size * 0.6, cy), (cx - size * 0.45, cy + size * 0.6)],
-                         SWITCH_DARK)
-            else:
-                pen.box(x, y, x + 7.2, y + 5.2, 0.8, outline=colour, width=1.1)
-    pen.box(6.5, 18.6, 17.5, 23.4, 2.4, fill=colour)
-    pen.box(8.3, 20.6, 11.1, 21.4, 0, fill=SWITCH_DARK)
-    pen.box(9.3, 19.6, 10.1, 22.4, 0, fill=SWITCH_DARK)
-    pen.disc(14.6, 20.3, 0.75, SWITCH_DARK)
-    pen.disc(15.9, 21.8, 0.75, SWITCH_DARK)
-
-
-def _feature_player(draw, k, cx, top, size, colour, outline=None):
-    """A player: a round head over rounded shoulders (the top half of an ellipse), solid or in outline."""
-    head = 3.9 * size
-    hy = top + head
-    sy = hy + head + 1.0 * size
-    sw, sh = 7.6 * size, 14.0 * size
-    width = round(outline * k) if outline else 0
-    body = [(cx - sw) * k, sy * k, (cx + sw) * k, (sy + sh) * k]
-    disc = [(cx - head) * k, (hy - head) * k, (cx + head) * k, (hy + head) * k]
-    if outline:
-        draw.chord(body, 180, 360, outline=colour, width=width)
-        draw.ellipse(disc, outline=colour, width=width)
-    else:
-        draw.chord(body, 180, 360, fill=colour)
-        draw.ellipse(disc, fill=colour)
-    return head, hy, sy, sw, sh
-
-
-def _feature_players(image, k, colour):
-    """Multiplayer, Arthur's pick of 20 Nov 2026 (« P2, inversé »): two players, the one in front on the left and solid, the
-    one behind on the right in outline. A clear gap around the one in front (transparent: right on the button's grey, its
-    hover and its greyed look), a lighter rim on it from the top left."""
-    from PIL import Image, ImageChops, ImageDraw
-    behind = Image.new('RGBA', image.size, (0, 0, 0, 0))
-    _feature_player(ImageDraw.Draw(behind), k, 16.0, 1.2, 0.86, colour, outline=1.3)
-    gap = Image.new('L', image.size, 0)
-    gap_draw = ImageDraw.Draw(gap)
-    cx, top, size = 9.0, 5.2, 0.92
-    head = 3.9 * size
-    hy = top + head
-    sy = hy + head + 1.0 * size
-    sw, sh = 7.6 * size, 14.0 * size
-    gap_draw.ellipse([(cx - head - 1.4) * k, (hy - head - 1.4) * k, (cx + head + 1.4) * k, (hy + head + 1.4) * k], fill=255)
-    gap_draw.chord([(cx - sw - 1.4) * k, (sy - 1.4) * k, (cx + sw + 1.4) * k, (sy + sh + 1.4) * k], 180, 360, fill=255)
-    alpha = ImageChops.subtract(behind.getchannel('A'), gap)
-    behind.putalpha(alpha)
-    image.alpha_composite(behind)
-    draw = ImageDraw.Draw(image)
-    _feature_player(draw, k, cx, top, size, colour)
-    rim = _mix(colour, '#ffffff', 0.45)
-    draw.arc([(cx - head + 0.7) * k, (hy - head + 0.7) * k, (cx + head - 0.7) * k, (hy + head - 0.7) * k], 195, 285, fill=rim,
-             width=round(0.9 * k))
-    draw.arc([(cx - sw + 0.8) * k, (sy + 0.8) * k, (cx + sw - 0.8) * k, (sy + sh - 0.8) * k], 190, 245, fill=rim,
-             width=round(0.9 * k))
-
-
-# A drawer takes a _Pen and the colour, or (an `image` drawer, listed in FEATURE_IMAGE) the image itself, `k` and the colour.
-FEATURE_DRAWERS = {'front_end': _feature_front_end, 'players': _feature_players}
-FEATURE_IMAGE = {'players'}
+# ---- The pictures as Tk images ---------------------------------------------------------------------------------------------
+def glyph_picture(master, symbol, colour, badge=None):
+    """The pictogram `symbol` as a Tk image in `colour` (see draw_glyph); `badge` adds the red notification dot."""
+    from PIL import ImageTk
+    return ImageTk.PhotoImage(draw_glyph(symbol, colour, badge=badge), master=master)
 
 
 def feature_picture(master, symbol, colour):
-    """The picture of a button in the middle of the bar as a Tk image, at FEATURE_SIZE times the toolbar's scale: drawn with
-    Pillow when it has a drawing here, else its polylines two pixels thick (gui_drawing.hero_icon)."""
-    from .gui_drawing import FEATURE_SIZE, hero_icon
-    from .ui_fonts import toolbar_scale
-    size = round(FEATURE_SIZE * toolbar_scale(master))
-    if symbol not in FEATURE_DRAWERS:
-        return hero_icon(master, symbol, colour, size=size)
-    from PIL import Image, ImageDraw, ImageTk
-    k = size / FEATURE_SIZE * SUPERSAMPLE
-    clear = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5)) + (0,)
-    image = Image.new('RGBA', (size * SUPERSAMPLE, size * SUPERSAMPLE), clear)
-    if symbol in FEATURE_IMAGE:
-        FEATURE_DRAWERS[symbol](image, k, colour)
-    else:
-        FEATURE_DRAWERS[symbol](_Pen(ImageDraw.Draw(image), k), colour)
-    return ImageTk.PhotoImage(image.resize((size, size), Image.Resampling.LANCZOS), master=master)
+    """The picture of a button in the middle of the bar (Front-end, Multiplayer) as a Tk image: 24 px pixel art, FEATURE_SIZE."""
+    return glyph_picture(master, symbol, colour)
 
 
 def switch_picture(master, variant, greyed=False):
@@ -473,31 +687,23 @@ def switch_picture(master, variant, greyed=False):
                               master=master)
 
 
-def draw_picture(name, colour, size=HERO_GRID, highlight=None):
-    """The hero picture `name` as a Pillow RGBA image of `size` px: `colour` for the drawing, `highlight` for the lighter
-    edge of the bevelled take (a lighter shade of `colour` when not given). The pixel pictures (PIXEL_DRAWERS) are drawn on
-    the grid of `size` itself; the others at four times the size, then averaged."""
+def draw_picture(name, colour, size=GLYPH_BASE):
+    """The hero picture or pictogram `name` as a Pillow RGBA image of `size` px, drawn on the grid of `size` itself."""
     if name in PIXEL_DRAWERS:
         drawer, base = PIXEL_DRAWERS[name]
         pixels = _Pixels(size, colour, size / base)
         drawer(pixels)
         return pixels.image
-    from PIL import Image, ImageDraw
-    big = size * SUPERSAMPLE
-    # Transparent, but in the drawing's own colour: reducing the picture then leaves no dark fringe round it.
-    clear = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5)) + (0,)
-    image = Image.new('RGBA', (big, big), clear)
-    DRAWERS[name](ImageDraw.Draw(image), big / HERO_GRID, colour, highlight or _mix(colour, '#ffffff', 0.45), clear)
-    return image.reduce(SUPERSAMPLE)                    # an exact average of 4 x 4 samples: no ringing
+    return draw_glyph(name, colour, size)
 
 
-def hero_picture(master, symbol, colour, highlight=None):
+def hero_picture(master, symbol, colour):
     """The picture of `symbol` for a main button of a row (Add ROMs, Play game of Compiled Games, Convert / regenerate), as a
-    Tk image: drawn with Pillow when it has a drawing here, else its polylines drawn larger and thicker (gui_drawing.hero_icon).
-    HERO_SIZE (24 px), fixed like their neighbours' pictures; Convert / regenerate is CONVERT_BASE px (32) at 100 % and follows
-    the toolbar's scale, each size drawn on its own grid."""
+    Tk image: pixel art (draw_picture), else its polylines drawn larger and thicker (gui_drawing.hero_icon). HERO_SIZE (24 px),
+    fixed like their neighbours' pictures; Convert / regenerate is CONVERT_BASE px (32) at 100 % and follows the toolbar's
+    scale, each size drawn on its own grid."""
     from PIL import ImageTk
-    if symbol not in DRAWERS:
+    if symbol not in PIXEL_DRAWERS and symbol not in GLYPHS:
         from .gui_drawing import hero_icon
         return hero_icon(master, symbol, colour)
     from .gui_drawing import HERO_SIZE
@@ -505,8 +711,7 @@ def hero_picture(master, symbol, colour, highlight=None):
     if symbol == HERO_CONVERT:
         from .ui_fonts import toolbar_scale
         size = round(CONVERT_BASE * toolbar_scale(master))
-    return ImageTk.PhotoImage(draw_picture(symbol, colour, size, highlight), master=master)
-
+    return ImageTk.PhotoImage(draw_picture(symbol, colour, size), master=master)
 
 
 # The Discord button's picture (1.9.1): Discord's own symbol in white, as Discord's brand resources give it

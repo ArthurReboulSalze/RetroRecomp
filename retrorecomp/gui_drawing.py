@@ -529,19 +529,6 @@ def hero_icon(master, symbol, color, size=HERO_SIZE, weight=2):
     return image
 
 
-def badged_icon(master, symbol, color, size=18):
-    """The picture of `symbol` with a small dot at its top right corner: the
-    update button's way of saying that something is new."""
-    image = make_icon(master, symbol, color, size)
-    centre_x, centre_y = size - 4, 3
-    for dy in range(-3, 4):
-        reach = round((9.5 - dy * dy) ** 0.5 - 0.5)
-        left, right = max(0, centre_x - reach), min(size - 1, centre_x + reach)
-        if 0 <= centre_y + dy < size and left <= right:
-            image.put(BADGE_COLOR, to=(left, centre_y + dy, right + 1, centre_y + dy + 1))
-    return image
-
-
 # The closing card: a cartridge sends its discoveries to the shared base.
 CARTRIDGE = ('XXXXXXX.', 'X.....XX', 'X.ooo..X', 'X.ooo..X', 'X.ooo..X',
              'X......X', 'XXXXXXXX', 'X.X.X.XX')
@@ -593,10 +580,11 @@ def _toolbar_styles(style):
     # eleven-character minimum, so the bar fits every language.
     for name in ('Toolbar.TButton', 'Toolbar.Primary.TButton'):
         style.configure(name, width=-1)
+    # The toolbar's pictograms are 24 px pixel art (Arthur, 29 Nov 2026, as Add ROMs): the padding of the 18 px ones (6 5) cut by
+    # 3 px a side, so the button stays 36 x 34.
+    style.configure('Toolbar.TButton', padding=(3, 2))
     # The header's small controls: selectors and the account's two buttons.
     style.configure('Header.TButton', width=-1, padding=(7, 2))
-    style.configure('Help.Toolbar.TButton', width=-1, padding=(11, 5), foreground=c['gold'],
-                    font=('TkDefaultFont', 10, 'bold'))
     style.configure('Header.TCombobox', padding=(4, 1))
     # The main button of a row (Play game of Compiled Games): the size of Toolbar.Primary (8 5 around 18 px), the padding
     # cut by 3 px a side for its 24 px picture (HERO_SIZE), and a brighter border on the gold (the colours of Primary.TButton,

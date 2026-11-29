@@ -22,12 +22,12 @@ from .rounded_skin import apply_rounded_theme
 from .rounded_skin import skin_of
 from .dialogs import center_dialog, fit_screen, screen_room, fit_size
 from . import gui_icons   # registers the toolbar's and the queue's pictures in ICON_PATHS
-from .gui_icons import HERO_CONVERT, hero_picture
+from .gui_icons import GLYPHS, HERO_CONVERT, glyph_picture, hero_picture
 from .gui_common import (EDGE, HELP_URL, MULTIPLAYER_URL, PLATFORMS, PROFILES, SENDING_AVAILABLE, UPSTREAM_CREDITS,
                          UPSTREAM_CREDIT_NOTES, UPX_SOURCE_URL)
 from .gui_drawing import (
     HATCH_SPACING, HEADER_HEIGHT, PIN_SIZE, PORTRAIT_SIZE, badges_width, draw_badges, draw_pin, draw_styled_text,
-    badged_icon, header_theme, name_colours, _scaled_photo, _tint, _toolbar_styles,
+    BADGE_COLOR, header_theme, name_colours, _scaled_photo, _tint, _toolbar_styles,
 )
 from . import tk_later
 
@@ -384,18 +384,18 @@ class WindowMixin:
                 self.button_images[key] = (feature_picture(self.app, symbol, COLORS['gold']),
                                            feature_picture(self.app, symbol, COLORS['disabled']))
             elif symbol == 'discord':
-                # Discord's own white symbol (gui_icons.discord_picture), never greyed: the button stays available.
-                from .gui_icons import discord_picture
-                # White on a dark button; on a light theme's button it takes the text colour.
-                light = themes.contrast_ratio('#ffffff', COLORS['button']) < 3
-                picture = (discord_picture(self.app, tint=COLORS['text'] if light else None)
-                           or make_icon(self.app, 'network', colour))
+                # Discord's mark drawn in the same pixels as the rest of the row (gui_icons), never greyed: the button stays
+                # available. Its own colour is the text colour, as the row's.
+                picture = glyph_picture(self.app, symbol, colour)
                 self.button_images[key] = (picture, picture)
             elif hero:
-                # Drawn with Pillow when the picture has a drawing (gui_icons.hero_picture): dark on the gold, with a
-                # lighter gold for its bevelled edge; grey, with a lighter grey, when greyed.
-                self.button_images[key] = (hero_picture(self.app, symbol, colour, '#f2dc93'),
-                                           hero_picture(self.app, symbol, COLORS['disabled'], '#9a9a9a'))
+                # Pixel art (gui_icons.hero_picture): dark on the gold; grey when greyed.
+                self.button_images[key] = (hero_picture(self.app, symbol, colour),
+                                           hero_picture(self.app, symbol, COLORS['disabled']))
+            elif symbol in GLYPHS:
+                # The pictograms of the toolbars: one pixel-art set, 24 px (gui_icons.GLYPHS), in the text colour; grey when greyed.
+                self.button_images[key] = (glyph_picture(self.app, symbol, colour),
+                                           glyph_picture(self.app, symbol, COLORS['disabled']))
             else:
                 self.button_images[key] = (make_icon(self.app, symbol, colour),
                                            make_icon(self.app, symbol, COLORS['disabled']))
@@ -503,8 +503,8 @@ class WindowMixin:
         else:
             key = (symbol, 'badge')
             if key not in self.button_images:
-                self.button_images[key] = (badged_icon(self.app, symbol, COLORS['text']),
-                                           badged_icon(self.app, symbol, COLORS['disabled']))
+                self.button_images[key] = (glyph_picture(self.app, symbol, COLORS['text'], badge=BADGE_COLOR),
+                                           glyph_picture(self.app, symbol, COLORS['disabled'], badge=BADGE_COLOR))
             normal, disabled = self.button_images[key]
             button.configure(image=(normal, 'disabled', disabled))
         button.configure(compound=compound)
@@ -683,7 +683,7 @@ class WindowMixin:
         bar.configure(style='Help.Vertical.TScrollbar')
         if skin_of(bar):
             skin_of(bar).restyle(bar)     # a style set after the widget was built is skinned here
-        icons = ('add_rom_folder', 'refresh', 'play', 'new_paths', None)
+        icons = ('add_rom_folder', 'refresh', gui_icons.HERO_PLAY, 'new_paths', None)
         rows = []
         for index, icon in enumerate(icons, 1):
             row = tk.Frame(steps, bg=card, padx=10, pady=8, highlightthickness=1, highlightbackground=edge)
@@ -694,7 +694,8 @@ class WindowMixin:
             badge.create_rectangle(4, 4, 12, 12, fill=COLORS['gold'], outline='')
             badge.create_text(8, 8, text=str(index), fill=COLORS['gold_text'], font=(self.ui_font, 7, 'bold'))
             if icon:
-                picture = make_icon(window, icon, COLORS['gold'], size=22)
+                # The same pixel pictures as the buttons they describe (gui_icons).
+                picture = glyph_picture(window, icon, COLORS['gold']) if icon in GLYPHS else make_icon(window, icon, COLORS['gold'], size=22)
             else:
                 try:
                     picture = _scaled_photo(ASSETS / 'assets/board-trophy.png', window, 26 / 72)
