@@ -296,7 +296,10 @@ Arthur's wish of 28 November 2026 (every light-gun game playable with the mouse)
 player's pointer ([PLAYSTATION.md](PLAYSTATION.md#1-what-is-converted)): `psx_session.c` answers libretro's light-gun queries and
 plugs the device of each port, `psx_main.c` reads a gun from the window's pointer or a script's row (`frame p1 p2 x y buttons`),
 `rrhk_psx.c` declares the pointer (the kit's reticle and page) and checks a gun port as a gun, and the converter writes each port's
-device from a reviewed table by serial (`retrorecomp/psx_guns.py`). A game not in the table is converted as before.
+device from a reviewed table by serial (`retrorecomp/psx_guns.py`). A game not in the table is converted as before. The table
+holds 41 serials: the US editions, then (after the gun review of 29 November 2026, G7 a) the European and Japanese editions of the
+same games from Beetle's disc catalogue (`database/psx_games.inc`, Redump), with the same devices, and Die Hard Trilogy 2 (five
+editions, the GunCon; it takes either gun). All but Maximum Force (USA) are listed, not tested.
 
 **Measured** (Maximum Force USA, 28 November 2026): conversion 0 interpreted, every check passed; aimed shots pick the menu's
 Mission 1 or Mission 2 panel. Beetle's own cursor put at the aimed points lands on them to a pixel (five points of a 256 x 240

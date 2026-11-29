@@ -31,6 +31,23 @@ class GunTable(unittest.TestCase):
         self.assertEqual(psx_guns.describe('SLUS-00503')['evidence'], 'tested')
         self.assertEqual(psx_guns.devices('SLUS-00503'), (psx_guns.JUSTIFIER, psx_guns.PAD))
 
+    def test_the_other_editions_of_a_game_get_its_devices(self):
+        families = {'Maximum Force': ('SLUS-00503', 'SLES-01001'),
+                    'Time Crisis': ('SLUS-00405', 'SCES-00657', 'SLPS-00666', 'SLPS-91087', 'SLPS-00635'),
+                    'Point Blank': ('SLUS-00481', 'SCES-00886', 'SLPS-00930', 'SLPS-91147', 'SLPS-00929'),
+                    'Point Blank 2': ('SLUS-00796', 'SCES-02180', 'SCPS-45299', 'SLPS-01500', 'SLPS-91195'),
+                    'Point Blank 3': ('SLUS-01354', 'SCES-03383', 'SLPS-03100'),
+                    'Crypt Killer': ('SLUS-00335', 'SLES-00292', 'SLPM-86021'),
+                    'Die Hard Trilogy': ('SLUS-00119', 'SLES-00445', 'SLPS-00585'),
+                    'Die Hard Trilogy 2': ('SLUS-01015', 'SLES-02746', 'SLES-02747', 'SLES-02748', 'SLES-02749')}
+        for name, serials in families.items():
+            with self.subTest(name):
+                self.assertEqual(len({psx_guns.devices(s) for s in serials}), 1)
+                self.assertNotEqual(psx_guns.devices(serials[0]), (psx_guns.PAD, psx_guns.PAD))
+                self.assertTrue(all(psx_guns.GUNS[s][2] == 'listed' for s in serials[1:]))
+        self.assertEqual(psx_guns.devices('SCES-00886'), (psx_guns.GUNCON, psx_guns.GUNCON))
+        self.assertEqual(psx_guns.devices('SLES-02746'), (psx_guns.GUNCON, psx_guns.PAD))
+
     def test_the_numbers_are_the_sessions(self):
         header = (Path(__file__).resolve().parents[1] / 'native' / 'psx_machine' / 'psx_session.h').read_text(encoding='utf-8')
         found = dict(re.findall(r'(RR_PSX_(?:PAD|GUNCON|JUSTIFIER)) = (\d)', header))

@@ -39,8 +39,10 @@ compared with the figures of a machine whose game code is translated, and it say
   serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
   (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
   menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
-  selected: the game reads the Justifier). The other rows (Time Crisis, Point Blank 1 to 3, Elemental Gearbolt, Lethal Enforcers
-  I & II, Crypt Killer, Die Hard Trilogy; US editions) are **listed** from the games' packaging, not tested. The gun's state is in
+  selected: the game reads the Justifier). The other rows (Time Crisis 1 and Project Titan, Point Blank 1 to 3, Elemental
+  Gearbolt, Lethal Enforcers, Crypt Killer, Die Hard Trilogy 1 and 2) are **listed** from the games' packaging, not tested:
+  41 serials, the US, European and Japanese editions in Beetle's disc catalogue (Die Hard Trilogy 2 takes either gun, and gets the
+  GunCon). The gun's state is in
   the core's own quick state. The conversion's input check tests a gun port as a gun (each button, the middle of the picture, a
   shot off it). A two-gun game (Point Blank 1 to 3: a GunCon on each port) gives player 2 a gun aimed with pad 2's stick or a second
   mouse (the kit's per-player pointer). Not yet: the second Justifier (it plugs into the first), and a gun in a multiplayer match
