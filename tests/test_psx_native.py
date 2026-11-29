@@ -142,6 +142,13 @@ class NativeStepsTest(unittest.TestCase):
         self.assertIn('int rr_psx_step_00001008_1(RrPsxRegs *rr)\n{', text)
         self.assertIn('{0x00001008u, 0x00000000u, rr_psx_step_00001000},\n   {0x00001008u, 0x00431021u, '
                       'rr_psx_step_00001008_1},', text)
+        # the choice among them is one read of the address's first row and a few comparisons, never a search of the whole table
+        self.assertIn('static uint32_t rr_psx_ram_variant[0x200000 >> 2];', table)
+        self.assertIn('static uint32_t rr_psx_bios_variant[0x80000 >> 2];', table)
+        self.assertIn('if (a - 0x1fc00000u < 0x80000u)', table)
+        self.assertIn('*slot = (uint32_t)n + 1;', table)
+        self.assertIn('for (n = *slot - 1; rr_psx_variant_table[n].address == address; n++)', table)
+        self.assertNotIn('middle', table)
         # every line of a handler macro but its last continues
         macro = text[text.index('#define RR_OP_LUI'):].split('\n\n')[0].splitlines()
         self.assertTrue(all(line.endswith('\\') for line in macro))

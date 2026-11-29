@@ -327,26 +327,37 @@ static const struct { uint32_t address, count; RrPsxStep step; } rr_psx_step_tab
 };
 
 /* Addresses where several words were seen: the step is chosen by the word the interpreter has just fetched (sorted by
- * address, then word). */
+ * address, then word; the rows of one address are consecutive, at most MAX_VARIANTS of them). */
 static const struct { uint32_t address, word; RrPsxStep step; } rr_psx_variant_table[] = {
 %s   {0xFFFFFFFFu, 0, NULL}
 };
 
+/* Where each variant address's rows start in the table (row + 1; 0: not a variant address), filled at start-up: the choice
+ * costs one read and at most MAX_VARIANTS comparisons, whatever the size of the table. Until 1.10.0 it was a binary search of
+ * the whole table at every entry, which made a build with many overlaid words (static discovery on Gran Turismo 2: 74,177
+ * addresses) slower than its interpreter. */
+static uint32_t rr_psx_ram_variant[0x%x >> 2];
+static uint32_t rr_psx_bios_variant[0x%x >> 2];
+
+static uint32_t *rr_psx_variant_slot(uint32_t a)
+{
+   if (a < 0x%xu)
+      return &rr_psx_ram_variant[a >> 2];
+   if (a - 0x%08xu < 0x%xu)
+      return &rr_psx_bios_variant[(a - 0x%08xu) >> 2];
+   return NULL;
+}
+
 static int rr_psx_variant_step(RrPsxRegs *rr)
 {
    const uint32_t address = rr->PC & 0x1FFFFFFF;
-   size_t low = 0, high = sizeof rr_psx_variant_table / sizeof rr_psx_variant_table[0] - 1;
-   while (low < high)
-   {
-      const size_t middle = (low + high) / 2;
-      if (rr_psx_variant_table[middle].address < address
-          || (rr_psx_variant_table[middle].address == address && rr_psx_variant_table[middle].word < rr->instr))
-         low = middle + 1;
-      else
-         high = middle;
-   }
-   if (rr_psx_variant_table[low].address == address && rr_psx_variant_table[low].word == rr->instr)
-      return rr_psx_variant_table[low].step(rr);
+   const uint32_t *slot = rr_psx_variant_slot(address);
+   size_t n;
+   if (!slot || !*slot)
+      return 1;
+   for (n = *slot - 1; rr_psx_variant_table[n].address == address; n++)
+      if (rr_psx_variant_table[n].word == rr->instr)
+         return rr_psx_variant_table[n].step(rr);
    return 1;
 }
 
@@ -366,7 +377,12 @@ __attribute__((constructor)) static void rr_psx_steps_install(void)
       for (k = 0; k < rr_psx_step_table[n].count; k++)
          rr_psx_install(rr_psx_step_table[n].address + 4 * k, rr_psx_step_table[n].step);
    for (n = 0; rr_psx_variant_table[n].step; n++)
+   {
+      uint32_t *slot = rr_psx_variant_slot(rr_psx_variant_table[n].address);
+      if (slot && !*slot)
+         *slot = (uint32_t)n + 1;
       rr_psx_install(rr_psx_variant_table[n].address, rr_psx_variant_step);
+   }
 }
 """
 
@@ -420,7 +436,8 @@ def write(cpu_c: Path, pairs: dict, folder: Path) -> dict:
     prototypes = ''.join(f'int {_function_name(start, rank)}(RrPsxRegs *rr);\n' for start, rank, _ in p.steps)
     steps = ''.join(f'   {{0x{start:08x}u, {len(run)}, {_function_name(start, rank)}}},\n' for start, rank, run in p.steps)
     variants = ''.join(f'   {{0x{a:08x}u, 0x{word:08x}u, {name}}},\n' for a in sorted(shared) for word, name in shared[a])
-    text = TABLE % (RAM_BYTES, BIOS_BYTES, prototypes, steps, variants, RAM_BYTES, BIOS_BASE)
+    text = TABLE % (RAM_BYTES, BIOS_BYTES, prototypes, steps, variants, RAM_BYTES, BIOS_BYTES, RAM_BYTES, BIOS_BASE, BIOS_BYTES,
+                    BIOS_BASE, RAM_BYTES, BIOS_BASE)
     sources.append('rr_psx_native_table.c')
     _write_text(folder / sources[-1], text)
     digest.update(text.encode())
