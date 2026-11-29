@@ -4,7 +4,8 @@
 
 - **Aimed with the pad as well as the mouse**, on every gun (Light Phaser, Zapper, Menacer, Super Scope, Justifier, the
   PlayStation's GunCon and Justifier): the left stick or the d-pad moves the crosshair, A fires, B or Y shoots off the screen to
-  reload, L1 held aims slowly. One gun per player; with two mice (Windows, X11) each mouse aims its own gun.
+  reload, L1 held aims slowly. One gun per player; with two mice (Windows, X11) each mouse aims its own gun, and on X11 a slow
+  mouse movement is no longer cut to whole pixels.
 - A game where the gun is only an option (Operation Wolf and Bayou Billy on the NES, T2 and others) starts with pad aiming off,
   so the pad plays the game; F2 turns it on.
 - **Super Nintendo:** one or two Konami Justifiers (Lethal Enforcers, which stopped on « Unsupported console gun »); the Super
@@ -33,14 +34,22 @@
 - **« Save and restart Retro-Recomp »** in Options, offered once the theme changed.
 - The header draws the Retro-Recomp name live, without the RR badge; help and credits show it too, and the credits lose their
   bouncing balls.
+- Every scene follows the theme: dark scenes keep readable text on light themes, and the credits' decorations, the welcome logo
+  and the multiplayer Internet warning take the theme's colours.
 - Every pictogram redrawn smooth (drawn large, snapped to the pixel grid, then reduced); the toolbar's mode switch shows where
-  a click leads, and Convert is a cartridge with a gear.
+  a click leads, and Convert is a cartridge with a gear; Play and Add ROMs are drawn at their neighbours' size, and the
+  front-end's pad buttons (A, B, X, Y, LB, RB…) are drawn in their colours.
 - **Options › Common in two columns**, filling the window's width (one column again below 900 px); its lists are sized to
-  their longest value in every language.
+  their longest value in every language; the box-art password fields are masked with real bullets.
 - Options opens faster the first time (692 to 423 ms, one indicative measure on a loaded PC).
 - The log and the welcome logo use RetroRecomp Mono (Share Tech Mono, OFL), also spaced right on Debian's Tk 8.6.
 - Tooltips appear in one piece; the rounded-corner option applies at once to every open window.
-- Versions are sorted as numbers; the converter's bar moves during any conversion.
+- Versions are sorted as numbers (1.10.0 no longer lands under 1.8); the converter's bar moves during any conversion, a
+  reconversion from the games list included.
+- The Multiplayer window redraws its cards when it changes size, its Local / Internet row no longer stretches, and a closed
+  window is freed at once.
+- The Knowledge menu's first, highlighted entry syncs the shared base of paths.
+- The credits thank the AIs and agents in one general sentence, without model or company names.
 
 ### Custom settings per game ([HOST_KIT D36](HOST_KIT.md#d36))
 
@@ -65,18 +74,22 @@
 ### The front-end
 
 - The Actions menu fits the screen, with shorter labels in every language: a wheel around the chosen row (the default) or the whole list, chosen in Options; Home/End,
-  PgUp/PgDn, LB/RB and the mouse wheel move in it.
-- « Quit the application », below « Leave the front-end », with a Yes/No for the pad; Full screen sits left of Discord.
+  PgUp/PgDn, LB/RB, the mouse wheel and clicks on its arrows move in it; what does not fit scrolls, with the selection in view.
+- « Quit the application », below « Leave the front-end », with a Yes/No for the pad; the closing card and the stop question
+  are driven with the pad too; Full screen sits left of Discord.
+- « Open folder » leaves full screen first, so the file manager is not hidden behind it.
 - A cover chosen in the front-end is applied to the converted games by rewriting their icon only, with no reconversion, a start
   check, a backup and an undo (not for PlayStation and PC Engine CD games, whose disc follows the program).
 - Box-art searches ask as the game the dump is (its hashes, else its name), skip a server that stops answering for 10 minutes,
-  and say when GitHub's hourly limit is reached.
+  and say when GitHub's hourly limit is reached; PC Engine CD games are looked up on IGDB too, and thumbnails.libretro.com,
+  which answered « not found » to everything, is no longer asked.
+- Box-art searches asked one after another wait in a queue, one at a time, and the details line shows how many wait.
 
 ### Conversions
 
 - **No fixed ceiling of eight at once.** « Automatic » (the new default) runs one game per processor core, a game waits for free
   memory by machine (the log says so), and one CPU budget shares the cores between the conversions running, read again at
-  each phase. A lone conversion gets the whole PC.
+  each phase. A lone conversion gets the whole PC; the batch's time estimate counts the memory limit.
 - Measured once each on a quiet PC, before and after these changes, the same generated code: Mega Man X2 (Super Nintendo) 284.8
   to 208.7 s (−27 %), Sonic 2 (Mega Drive) 228.2 to 142.9 s (−37 %), a batch of 4 large games −16 %, of 12 small ones −11 %,
   Bomb Jack (Atari ST) −10 %.
@@ -84,7 +97,9 @@
   their routes side by side within the budget (Amiga, Atari ST, X68000, Game Boy Advance, Nintendo 64, NES, CPC, CPS, MSX family).
 - Options has « Convert at low priority » (off by default): processor priority only.
 - Games added while a conversion runs join it, with a counter; « Stop now » is no longer undone by games joining the queue.
-- After a batch, counting the discoveries costs only what changed.
+- After a batch, counting the discoveries costs only what changed, and the log says why games are counted again.
+- An upstream source that an earlier release downloaded is brought to this release's revision by itself instead of being
+  refused; one with local changes is still refused.
 - The delivered file is the replayed file: publication no longer compresses a second time.
 
 ### Command line ([COMMAND_LINE.md](COMMAND_LINE.md))
@@ -110,7 +125,9 @@
   interrupt; code without a generated function now makes its accesses through the bus (a CPU-fidelity fix).
 - **MSX family:** R-Type's mapper; MSX-MUSIC (FM) for cartridges that name it, on the MSX and MSX2 too (emu2413 1.6.4); the
   mapper choice confirmed over 1,800 frames (5 of 139 cartridges corrected, 5 refused with a sentence); the firmware search ticks
-  one machine's whole set; an MSX2+ disk game with C-BIOS is refused before the build.
+  one machine's whole set and replaces C-BIOS entries; the MSX options name the usual BIOS files and their sizes (openMSX and
+  blueMSX names; a file is still read by its content); an MSX2+ disk game with C-BIOS is refused before the build, and a
+  refusal under C-BIOS points to « Find firmware in a folder… ».
 - **ZX Spectrum:** `.tap` tapes.
 - **Amstrad CPC:** 13 more of the owner's 212 disks get a start command; the extended and thorough levels add long routes.
 - **CPS-1.5 and CPS-2:** the QSound boards' test menu (service switch, in F2); Eco Fighters, Puzz Loop 2 and `mvscjsing`
@@ -122,12 +139,16 @@
 - **Sharp X68000:** a blank disk for your saves (`user.xdf`), inserted by you only; the first byte of an ADPCM voice kept.
 - **Amiga, Atari ST and X68000 in a match:** the host's mouse moves the computer's mouse for everyone.
 - **Nintendo 64:** a Controller pak row per pad (memory pak, Rumble Pak, none).
-- **PlayStation:** Beetle PSX `b76bfc5` (our GTE fix now upstream); a **static discovery** option, off by default: on Gran
+- **PlayStation:** Beetle PSX `b76bfc5` (our GTE fix now upstream; GPU timing no longer depends on the renderer or the
+  resolution); a **static discovery** option, off by default: on Gran
   Turismo 2's B-1 licence drive, never run by the conversion, 614.4 million interpreted instructions drop to 0.54 million, but
   the game takes about 15 to 20 % more time per frame while driving, and its program is three times larger; the Options tip says so.
 - **Adventure (ScummVM):** games in a ZIP and PC CD images (ISO, BIN/CUE) convert; Ogg Vorbis, FLAC and MP3 sound (Sam & Max
   and Monkey Island CD now have theirs), libmad with Debian's security fixes; the CRT looks and their style; a pause while the
   window is not in use; a pad plugged in later; custom settings per game.
+- **Adventure (ScummVM) options:** a « Screen effect » row above « CRT style », in step with Ctrl+F3, and the scaling list
+  translated; a folder that is not a game, or a 7z or RAR archive, gets a clear message; Reconvert finds a game converted from
+  a folder; the Spanish menu-language label fits its column.
 
 ### Linux ([LINUX.md](LINUX.md))
 
@@ -138,6 +159,7 @@
   when `pkexec` is missing, and no endless « Prepare them now? ».
 - A game window that cannot be drawn says why in the game's log, falls back to the software renderer, and tries X11 once after
   Wayland.
+- The window's busy pulse no longer flickers on Tk 9; rounded corners start off under XWayland for a new install.
 
 ### Evidence ([QUALIFICATION.md](QUALIFICATION.md#spot-check-across-machines-21-games-converted-from-main-29-november-2026))
 
