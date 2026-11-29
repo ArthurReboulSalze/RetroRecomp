@@ -216,8 +216,8 @@ class CollectionMixin:
     def update_compiled_button(self):
         """The switch shows only a picture of the view it leads to (Compiled Games from the queue, the queue from
         Compiled Games), with its arrow badge, so it never changes size; the caption stays set on the button (the
-        screen reader reads it) and starts its hint. A wide picture of the whole way, « la chaîne » (Arthur's pick of 19 Nov
-        2026: cartridge -> gear -> game, the end it leads to lit), on its dark dashed toggle (gui_drawing: Compiled.Toolbar)."""
+        screen reader reads it) and starts its hint. One picture in the theme's accent, a game ready to play or a cartridge
+        (Arthur, 29 Nov 2026; « la chaîne » of 19 Nov lost its gear), on its dark dashed toggle (gui_drawing: Compiled.Toolbar)."""
         variant = 'queue' if self.collection_visible else 'games'
         key = ('switch', variant)
         if key not in self.button_images:

@@ -57,11 +57,11 @@ def _expand_arrows(inwards):
 
 
 ICONS = {
-    # Where the switch leads: from the queue to the Compiled Games (cartridges, one with a play mark), and back to the
-    # conversion queue (a list and a gear).
-    'switch_compiled': (_cartridge(1, 6, 8, 8, 2), (3, 3, 10, 3, 11, 4, 11, 9), (3, 3, 3, 6),
-                        (3.5, 8.5, 3.5, 12, 6.5, 10.2, 3.5, 8.5)) + _GO,
-    'switch_queue': ((1, 3, 7, 3), (1, 7, 7, 7), (1, 11, 7, 11), _gear(11.5, 5, 3.6, 2.6, 8), (11.5, 4.5, 11.5, 5.5)) + _GO,
+    # Where the switch leads, the polylines behind switch_picture's drawing (gui_icons.draw_switch): from the queue to
+    # Compiled Games (a game ready to play: a square with its play mark), and back to the queue (a cartridge).
+    'switch_compiled': (_rectangle(1, 1, 15, 15), (6, 4.5, 11.5, 8, 6, 11.5, 6, 4.5)),
+    'switch_queue': (_cartridge(2.5, 1, 11, 14, 2.5), _rectangle(4.5, 3, 10.5, 8), (5, 12, 5, 13.5), (7, 12, 7, 13.5),
+                     (9, 12, 9, 13.5), (11, 12, 11, 13.5)),
     # Add ROMs: a cartridge with a plus.
     'add_roms': (_cartridge(1, 4, 10, 11, 2), _rectangle(3, 6, 8, 9), (3, 12, 3, 14), (5, 12, 5, 14), (7, 12, 7, 14),
                  (9, 12, 9, 14), (13, 1, 13, 7), (10, 4, 16, 4)),
@@ -170,32 +170,37 @@ def _play_double(draw, scale, colour, highlight, clear):
 DRAWERS = {HERO_CONVERT: _convert, 'play_hollow_double': _play_double}
 
 
-# ---- The switch between the queue and Compiled Games: « la chaîne » (Arthur's pick of 19 Nov 2026, proposal A) ----
-# A wide picture that tells the whole way: a cartridge, an arrow into the converter's gear, an arrow out to a game ready to
-# play. The end the button leads to is lit and framed: the game in the queue (variant 'games'), the cartridge in Compiled
-# Games (variant 'queue'); the other end is dim. A 52 x 24 grid drawn at 65 x 30 px at 100 % (SWITCH_GROW), on the dark
-# button with its gold dashed border (gui_drawing: Compiled.Toolbar.TButton).
-SWITCH_GRID = (52, 24)
+# ---- The switch between the queue and Compiled Games ------------------------------------------------------------------
+# One picture, of the view the button leads to (Arthur, 29 Nov 2026; it was « la chaîne » of 19 Nov, cartridge -> gear ->
+# game, and the gear is gone): from the queue, a game ready to play (Compiled Games); from Compiled Games, a cartridge (the
+# queue). Both fill the same box of a 24 x 24 grid, drawn at 30 x 30 px at 100 % (SWITCH_GROW), in the theme's accent on the
+# dark button with its dashed border (gui_drawing: Compiled.Toolbar.TButton); their holes are transparent, so the button's
+# face shows through them in every theme.
+SWITCH_GRID = (24, 24)
 SWITCH_GROW = 1.25
-SWITCH_DIM, SWITCH_DARK = '#7d7d7d', '#191919'
+SWITCH_TOP, SWITCH_BOTTOM = 1.5, 22.5          # the height both pictures fill
+SWITCH_DARK = '#191919'                        # the dark details of Front-end's picture (_feature_front_end)
 
 
 class _Pen:
     """Shapes on the switch's grid, in pixels of the supersampled image (`k` pixels a grid unit)."""
 
-    def __init__(self, draw, k):
-        self.draw, self.k = draw, k
+    def __init__(self, draw, k, clear=(0, 0, 0, 0)):
+        self.draw, self.k, self.clear = draw, k, clear
 
     def p(self, points):
         return [(x * self.k, y * self.k) for x, y in points]
 
     def poly(self, points, colour):
-        self.draw.polygon(self.p(points), fill=colour)
+        """A filled polygon; colour None cuts a hole (the transparent colour)."""
+        self.draw.polygon(self.p(points), fill=self.clear if colour is None else colour)
 
     def line(self, points, colour, width):
         self.draw.line(self.p(points), fill=colour, width=max(1, round(width * self.k)))
 
-    def box(self, x1, y1, x2, y2, radius, fill=None, outline=None, width=1.0):
+    def box(self, x1, y1, x2, y2, radius, fill=None, outline=None, width=1.0, hole=False):
+        if hole:
+            fill = self.clear
         self.draw.rounded_rectangle(self.p([(x1, y1), (x2, y2)]), radius=radius * self.k, fill=fill, outline=outline,
                                     width=round(width * self.k) if outline else 0)
 
@@ -203,52 +208,36 @@ class _Pen:
         self.draw.ellipse(self.p([(cx - r, cy - r), (cx + r, cy + r)]), fill=colour)
 
 
-def _switch_cartridge(pen, x, y, colour, w=7, h=9):
-    pen.poly([(x, y), (x + w - 2, y), (x + w, y + 2), (x + w, y + h), (x, y + h)], colour)
-    pen.box(x + 1.3, y + 1.6, x + w - 1.6, y + h * 0.55, 0.4, fill=SWITCH_DARK)
-    for index in range(3):
-        pen.box(x + 1.2 + index * 1.8, y + h - 1.6, x + 2.2 + index * 1.8, y + h - 0.2, 0, fill=SWITCH_DARK)
+def _switch_play(pen, colour):
+    """A game ready to play: a rounded square with the play mark cut out of it."""
+    pen.box(1.5, SWITCH_TOP, 22.5, SWITCH_BOTTOM, 3.2, fill=colour)
+    pen.poly([(9.0, 6.8), (17.6, 12.0), (9.0, 17.2)], None)
 
 
-def _switch_gear(pen, cx, cy, colour, r=5.0, teeth=8):
-    pen.disc(cx, cy, r * 0.72, colour)
-    for index in range(teeth):
-        angle = index * 2 * math.pi / teeth
-        ux, uy = math.cos(angle), math.sin(angle)
-        vx, vy = -uy, ux
-        pen.poly([(cx + ux * r * 0.6 + vx * 1.1, cy + uy * r * 0.6 + vy * 1.1), (cx + ux * r + vx * 0.8, cy + uy * r + vy * 0.8),
-                  (cx + ux * r - vx * 0.8, cy + uy * r - vy * 0.8), (cx + ux * r * 0.6 - vx * 1.1, cy + uy * r * 0.6 - vy * 1.1)],
-                 colour)
-    pen.disc(cx, cy, r * 0.3, SWITCH_DARK)
+def _switch_cartridge(pen, colour):
+    """A cartridge: the top right corner cut, its label and four contacts at its foot cut out."""
+    left, right = 3.5, 20.5
+    pen.poly([(left, SWITCH_TOP), (right - 3.4, SWITCH_TOP), (right, SWITCH_TOP + 3.4), (right, SWITCH_BOTTOM),
+              (left, SWITCH_BOTTOM)], colour)
+    pen.box(left + 2.6, SWITCH_TOP + 3.0, right - 3.2, SWITCH_TOP + 11.5, 1.0, hole=True)
+    for index in range(4):
+        x = left + 2.9 + index * 3.0
+        pen.box(x, SWITCH_BOTTOM - 4.2, x + 1.5, SWITCH_BOTTOM - 1.2, 0, hole=True)
 
 
-def _switch_arrow(pen, x1, x2, y, colour, width=1.3, head=2.4):
-    pen.line([(x1, y), (x2 - head * 0.6, y)], colour, width)
-    pen.poly([(x2 - head, y - head * 0.8), (x2, y), (x2 - head, y + head * 0.8)], colour)
-
-
-def draw_switch(variant, scale=1.0, lit='#d4a737', frame='#f2d27a', dim=SWITCH_DIM):
+def draw_switch(variant, colour, scale=1.0):
     """The switch's picture for `variant` ('games': it leads to Compiled Games; 'queue': back to the queue) as a Pillow RGBA
-    image, `scale` times its 100 % size. A greyed button passes `lit` and `frame` grey."""
+    image in `colour` (the theme's accent, or its greyed colour), `scale` times its 100 % size."""
     from PIL import Image, ImageDraw
     k = scale * SWITCH_GROW * SUPERSAMPLE
     width, height = (round(side * k) for side in SWITCH_GRID)
-    clear = tuple(int(lit[index:index + 2], 16) for index in (1, 3, 5)) + (0,)
+    # Transparent, in the drawing's own colour: reducing the picture leaves no dark fringe round it or its holes.
+    clear = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5)) + (0,)
     image = Image.new('RGBA', (width, height), clear)
-    pen = _Pen(ImageDraw.Draw(image), k)
-    games = variant == 'games'
-    near, far = (dim, lit) if games else (lit, dim)
-    _switch_cartridge(pen, 1, 7.5, near)
-    _switch_arrow(pen, 9.2, 15.5, 12, near)
-    _switch_gear(pen, 21, 12, lit)
-    _switch_arrow(pen, 27.5, 34.5, 12, far)
-    pen.box(36.5, 6.5, 47.5, 17.5, 1.6, fill=far)
-    pen.poly([(42 - 1.8, 12 - 2.6), (42 + 2.6, 12), (42 - 1.8, 12 + 2.6)], SWITCH_DARK)
-    if games:
-        pen.box(35.5, 5.5, 48.5, 18.5, 2.2, outline=frame, width=0.8)
-    else:
-        pen.box(0, 6.5, 9, 17.5, 1.6, outline=frame, width=0.8)
-    return image.resize((round(width / SUPERSAMPLE), round(height / SUPERSAMPLE)), Image.Resampling.LANCZOS)
+    pen = _Pen(ImageDraw.Draw(image), k, clear)
+    (_switch_play if variant == 'games' else _switch_cartridge)(pen, colour)
+    # An average of the samples (no ringing): every solid pixel is the colour itself.
+    return image.resize((round(width / SUPERSAMPLE), round(height / SUPERSAMPLE)), Image.Resampling.BOX)
 
 
 # ---- The two buttons in the middle of the bar (FEATURE_SIZE, 24 px at 100 %): richer pictures (Arthur, 20 Nov 2026) ----
@@ -345,11 +334,13 @@ def feature_picture(master, symbol, colour):
 
 
 def switch_picture(master, variant, greyed=False):
-    """The switch's picture as a Tk image, sized for the screen's scaling up to 125 % (96 dpi: 65 x 30 px)."""
+    """The switch's picture as a Tk image in the theme's accent (its greyed colour when greyed), sized for the screen's
+    scaling up to 125 % (96 dpi: 30 x 30 px)."""
     from PIL import ImageTk
+    from .themes import PALETTE
     from .ui_fonts import toolbar_scale
-    colours = {'lit': '#6a6a6a', 'frame': '#7a7a7a', 'dim': '#4a4a4a'} if greyed else {}
-    return ImageTk.PhotoImage(draw_switch(variant, toolbar_scale(master), **colours), master=master)
+    return ImageTk.PhotoImage(draw_switch(variant, PALETTE['disabled' if greyed else 'gold'], toolbar_scale(master)),
+                              master=master)
 
 
 def draw_picture(name, colour, size=HERO_GRID, highlight=None):
@@ -482,7 +473,8 @@ def draw_convert(colour, scale=1.0):
 
 def hero_picture(master, symbol, colour, highlight=None):
     """The picture of `symbol` for a hero button, as a Tk image: drawn with Pillow when it has a drawing here, else its
-    polylines drawn larger and thicker (gui_drawing.hero_icon). Sized for the screen's scaling (96 dpi: HERO_SIZE, 30 px)."""
+    polylines drawn larger and thicker (gui_drawing.hero_icon). Convert's follows the screen's scaling; the others are HERO_SIZE
+    (24 px), fixed like their neighbours' pictures, so the button keeps their size."""
     from PIL import ImageTk
     from .ui_fonts import toolbar_scale
     if symbol == HERO_CONVERT:                      # Convert's wide line art, after Arthur's mock-up
@@ -491,7 +483,7 @@ def hero_picture(master, symbol, colour, highlight=None):
         from .gui_drawing import hero_icon
         return hero_icon(master, symbol, colour)
     from .gui_drawing import HERO_SIZE
-    return ImageTk.PhotoImage(draw_picture(symbol, colour, round(HERO_SIZE * toolbar_scale(master)), highlight), master=master)
+    return ImageTk.PhotoImage(draw_picture(symbol, colour, HERO_SIZE, highlight), master=master)
 
 
 # The Discord button's picture (1.9.1): Discord's own symbol in white, as Discord's brand resources give it
