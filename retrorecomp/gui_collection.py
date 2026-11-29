@@ -216,9 +216,9 @@ class CollectionMixin:
     def update_compiled_button(self):
         """The switch shows only a picture, so it never changes size; its caption, where a click leads (Compiled Games from
         the queue, the queue from Compiled Games), stays set on the button (the
-        screen reader reads it) and starts its hint. Its one picture, in the theme's accent, is the view you are in: a cartridge
-        in the queue, a game ready to play in Compiled Games (Arthur, 29 Nov 2026; « la chaîne » of 19 Nov lost its gear), on
-        its dark dashed toggle (gui_drawing: Compiled.Toolbar)."""
+        screen reader reads it) and starts its hint. Its one picture, in the theme's accent, is where a click leads: a game ready
+        to play in the queue (it leads to Compiled Games), a cartridge in Compiled Games (it leads back; Arthur, 29 Nov 2026,
+        pixel art), on its dark dashed toggle (gui_drawing: Compiled.Toolbar)."""
         variant = 'queue' if self.collection_visible else 'games'
         key = ('switch', variant)
         if key not in self.button_images:

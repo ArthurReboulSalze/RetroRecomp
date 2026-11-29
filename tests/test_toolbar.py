@@ -122,8 +122,8 @@ class PicturesOnly(ToolbarWindow):
         self.assertIn('players', FEATURE_DRAWERS)
         players = app.button_images[('players', 'feature')][0]
         self.assertEqual(app.multiplayer_button.cget('image')[0], str(players))
-        # a bit larger than the small buttons (Arthur, 20 Nov 2026), Convert among them since 29 Nov 2026
-        for small in (app.options_button, app.start_button):
+        # a bit larger than the small buttons (Arthur, 20 Nov 2026); Convert is larger still since 29 Nov 2026
+        for small in (app.options_button,):
             for button in (app.front_end_button, app.multiplayer_button):
                 self.assertGreater(button.winfo_reqheight(), small.winfo_reqheight())
 
@@ -138,7 +138,20 @@ class PicturesOnly(ToolbarWindow):
         finally:
             root.tk.call('tk', 'scaling', before)
 
-    def test_the_switch_shows_the_view_you_are_in_and_its_name_where_a_click_leads(self):
+    def test_convert_s_picture_is_drawn_at_each_scale_of_its_own(self):
+        """Each toolbar scale gets Convert's picture drawn at its own size (32 px at 100 %, 40 at 125 %), never a resampled one."""
+        from retrorecomp import gui_icons
+        root = self.root
+        before = float(root.tk.call('tk', 'scaling'))
+        try:
+            for factor, side in ((1.0, 32), (1.25, 40), (2.0, 40)):
+                root.tk.call('tk', 'scaling', 96 / 72 * factor)
+                picture = gui_icons.hero_picture(root, gui_icons.HERO_CONVERT, '#d4a737')
+                self.assertEqual((picture.width(), picture.height()), (side, side))
+        finally:
+            root.tk.call('tk', 'scaling', before)
+
+    def test_the_switch_shows_and_names_where_a_click_leads(self):
         from retrorecomp.branding import ICON_PATHS
         app = self.app
         for name in ('switch_compiled', 'switch_queue'):
@@ -152,8 +165,8 @@ class PicturesOnly(ToolbarWindow):
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
             app.toggle_compiled_games()
         self.assertEqual(button.cget('image')[0], str(app.button_images[('switch', 'queue')][0]))
-        # One picture of the view you are in (Arthur, 29 Nov 2026: the gear of « la chaîne » is gone): the cartridge in the
-        # queue, the game in Compiled Games, the same size, in the theme's accent; the button keeps one width in both views.
+        # One picture of where a click leads (Arthur, 29 Nov 2026): the game ready to play in the queue (it leads to Compiled
+        # Games), the cartridge in Compiled Games; the same size, in the theme's accent; the button keeps one width in both views.
         games, queue = (app.button_images[('switch', variant)][0] for variant in ('games', 'queue'))
         self.assertEqual((games.width(), games.height()), (queue.width(), queue.height()))
         self.assertEqual(queue.width(), queue.height())
@@ -236,12 +249,14 @@ class PicturesOnly(ToolbarWindow):
         from retrorecomp.gui_icons import HERO_PLAY
         picture = app.button_images[(HERO_PLAY, 'hero')][0]
         self.assertGreater(picture.width(), app.button_images[('refresh', False)][0].width())
-        # Convert (Arthur's pick of 29 Nov 2026): the size and face of its neighbours, set apart by its solid accent outline,
+        # Convert (Arthur's pick of 29 Nov 2026): the face of its neighbours, about 25 % larger, set apart by its solid accent outline,
         # with a larger picture than theirs (a cartridge and a gear)
         start = app.start_button
         for neighbour in (app.selected_button, app.stop_button, app.retry_button):
-            self.assertEqual((start.winfo_reqwidth(), start.winfo_reqheight()),
-                             (neighbour.winfo_reqwidth(), neighbour.winfo_reqheight()))
+            # about 25 % larger than its neighbours (36 x 34 -> 44 x 42), as it grew with its 32 px picture
+            self.assertGreaterEqual(start.winfo_reqwidth(), 1.2 * neighbour.winfo_reqwidth())
+            self.assertGreaterEqual(start.winfo_reqheight(), 1.2 * neighbour.winfo_reqheight())
+            self.assertLessEqual(start.winfo_reqheight(), 1.3 * neighbour.winfo_reqheight())
         style = app.style
         for option in ('background', 'lightcolor', 'darkcolor'):
             self.assertEqual(style.lookup('Convert.Toolbar.TButton', option), style.lookup('Toolbar.TButton', option), option)
@@ -474,12 +489,12 @@ class HeroPictures(unittest.TestCase):
         from retrorecomp import gui_icons, themes
         for preset in themes.PRESETS:
             colour = themes.palette_of(preset)['gold']
-            picture = gui_icons.draw_picture(gui_icons.HERO_CONVERT, colour, 24)
+            picture = gui_icons.draw_picture(gui_icons.HERO_CONVERT, colour, 32)
             left, top, right, bottom = picture.getchannel('A').point(lambda value: 255 if value >= 128 else 0).getbbox()
-            self.assertGreaterEqual(min(right - left, bottom - top), 21, preset)                  # it fills the button
-            solid = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3] == 255}
+            self.assertGreaterEqual(min(right - left, bottom - top), 27, preset)                  # it fills the button
+            solid = {picture.getpixel((x, y))[:3] for x in range(32) for y in range(32) if picture.getpixel((x, y))[3] == 255}
             self.assertEqual(solid, {tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))}, preset)
-            self.assertLess(picture.getpixel((9, 8))[3], 16, preset)          # the label window is hollow: the face shows
+            self.assertLess(picture.getpixel((11, 9))[3], 16, preset)          # the label window is hollow: the face shows
         self.assertFalse(hasattr(gui_icons, 'draw_convert'))                  # the wide picture is gone
 
     def test_the_switch_pictures_fill_one_box_in_the_theme_accent_with_no_gear(self):
@@ -500,10 +515,29 @@ class HeroPictures(unittest.TestCase):
                 self.assertLess(picture.getpixel((picture.width // 2, picture.height // 2))[3], 255)  # a hole: the button shows
             self.assertEqual(boxes['games'], boxes['queue'], preset)                                # the same height
         self.assertNotIn('_switch_gear', vars(gui_icons))
-        # In the queue a cartridge: its label window is a hole at the top; in Compiled Games a solid square around a play mark.
-        queue_view, collection_view = (gui_icons.draw_switch(variant, '#d4a737') for variant in ('games', 'queue'))
-        self.assertLess(queue_view.getpixel((15, 9))[3], 16)
-        self.assertEqual(collection_view.getpixel((15, 6))[3], 255)
+        # In the queue the switch shows a game ready to play (it leads to Compiled Games): a solid square around a play mark;
+        # in Compiled Games a cartridge (it leads to the queue): its label window is a hole at the top.
+        to_games, to_queue = (gui_icons.draw_switch(variant, '#d4a737') for variant in ('games', 'queue'))
+        self.assertEqual(to_games.getpixel((5, 5))[3], 255)
+        self.assertEqual(to_games.getpixel((15, 15))[3], 0)
+        self.assertEqual(to_queue.getpixel((14, 10))[3], 0)
+        self.assertEqual(to_queue.getpixel((14, 19))[3], 255)
+
+    def test_the_pixel_pictures_are_crisp_at_every_scale_and_drawn_at_their_own_size(self):
+        """Pixel art (Arthur, 29 Nov 2026): the pictures are never half-tones, and each scale is its own drawing."""
+        from retrorecomp import gui_icons
+        pictures = [(name, size, gui_icons.draw_picture(name, '#d4a737', size))
+                    for name in (gui_icons.HERO_CONVERT, 'add_roms') for size in (24, 32, 40)]
+        pictures += [(variant, scale, gui_icons.draw_switch(variant, '#d4a737', scale))
+                     for variant in ('games', 'queue') for scale in (1.0, 1.25, 1.5)]
+        for name, size, picture in pictures:
+            self.assertEqual(set(picture.getchannel('A').tobytes()), {0, 255}, (name, size))      # no half-tone, ever
+            self.assertGreater(sum(picture.getchannel('A').tobytes()), 255 * 40, (name, size))
+        for name in (gui_icons.HERO_CONVERT, 'add_roms'):
+            small, large = (gui_icons.draw_picture(name, '#d4a737', size) for size in (24, 32))
+            self.assertNotEqual(small.resize((32, 32), 0).tobytes(), large.tobytes(), name)         # not a resampled copy
+        self.assertEqual(gui_icons.draw_switch('games', '#d4a737', 1.0).size, (30, 30))
+        self.assertEqual(gui_icons.draw_switch('games', '#d4a737', 1.25).size, (38, 38))
 
     def test_the_default_play_picture_is_one_line_to_switch(self):
         from retrorecomp import gui_icons
