@@ -117,8 +117,8 @@ retro-recomp doctor [--output FILE.zip | FOLDER] [--logs N]
 
 Writes one bundle to attach to a bug report (default `datas/doctor/retro-recomp-doctor-<date>.zip`): `doctor.json` and `doctor.txt`
 (converter version and whether it is packaged, Python and Tk versions when run from sources, the operating system and Linux
-distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk and memory, the
-core budget's view) and the newest `N` (default 5) logs: the converter's own, the games', the shared-source setup log, and the last
+distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk, total and free memory, the
+core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC) and the newest `N` (default 5) logs: the converter's own, the games', the shared-source setup log, and the last
 batch record. **It redacts** the user name and the computer's name, the home folder and every absolute path (`<app>`, `<games>`,
 `<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
 reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.

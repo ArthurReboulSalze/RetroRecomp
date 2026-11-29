@@ -18,6 +18,7 @@ import json
 import math
 from pathlib import Path
 
+from . import core_budget
 from .paths import ASSETS
 
 RESOURCE = 'assets/conversion-times.json'
@@ -145,6 +146,13 @@ def batch_seconds(games, jobs: int, per_console: dict | None = None) -> float:
         return 0.0
     jobs = max(1, int(jobs))
     estimate = max(sum(seconds for _, seconds in games) / min(jobs, len(games)), max(seconds for _, seconds in games))
+    # The memory admission (core_budget) keeps a heavy machine below `jobs`: three PlayStation conversions at once on a 16 GB PC,
+    # whatever number was asked for. A machine's games are shared between the lesser of the two numbers.
+    for system in {name for name, _ in games}:
+        room = core_budget.admission_limit(system)
+        mine = [seconds for name, seconds in games if name == system]
+        if room < jobs:
+            estimate = max(estimate, sum(mine) / min(room, len(mine)))
     for console, value in (per_console or {}).items():
         own = max(1, min(int(value), jobs))
         mine = [seconds for system, seconds in games if system == console]

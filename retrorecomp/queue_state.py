@@ -263,8 +263,30 @@ def merge_records(items, results, groups, records, shared, elapsed, output):
             "elapsed_seconds": round(elapsed, 3)}
 
 
+def memory_wait_line(system_id: str, running: int) -> str:
+    """The log line of a conversion kept waiting for memory, in English: ``PlayStation: waiting for memory (3 running)``. The
+    window shows it in the player's language (i18n.LOG_SENTENCES, key ``waiting_for_memory``, the count in place of {log})."""
+    try:
+        from .systems import get_profile
+        name = get_profile(system_id).name
+    except (ValueError, ImportError):
+        name = system_id or 'Conversion'
+    return f'{name}: waiting for memory ({running} running)'
+
+
 def convert_in_groups(items, output, *, jobs, per_console=None, cancel=None, stop_now=None,
                       on_event=lambda kind, index, value: None, emit=print, convert=None, **options):
+    """convert_batch (see below) with the memory waits of core_budget.admission told to `emit`: when a conversion waits
+    more than a few seconds for memory, one line says so (waiting for memory, n running). This is done here, in the
+    interface, so that batch.py (hashed by the game stamps) stays as it is."""
+    from . import core_budget
+    with core_budget.wait_notices(lambda system_id, running: emit(memory_wait_line(system_id, running))):
+        return _convert_in_groups(items, output, jobs=jobs, per_console=per_console, cancel=cancel, stop_now=stop_now,
+                                  on_event=on_event, emit=emit, convert=convert, **options)
+
+
+def _convert_in_groups(items, output, *, jobs, per_console=None, cancel=None, stop_now=None,
+                       on_event=lambda kind, index, value: None, emit=print, convert=None, **options):
     """convert_batch for a queue whose consoles may have their own number of workers.
 
     With no console below the shared value this is one convert_batch call, as

@@ -36,6 +36,11 @@ The vocabulary, in the order a conversion meets it:
   one pool and cannot be told apart.
 * ``other`` and ``total``: see above. ``total`` is the wall time of the game from the start of its conversion
   to the last report written (before the cleanup of its build folder).
+
+Each phase also records the CPU budget it found when it started (``budget_snapshot``, written to the report as
+``timings_budget``): the ``share`` of logical CPUs, the conversions ``running``, and ``jobs`` (the compiler's -j) for
+``compile`` or ``workers`` (the most side-by-side processes the budget offered) for the phases that run several. With
+them a ``compile: 25 s`` can be read: it ran at -j 2 among twelve, or at -j 24 alone. The first start of a phase counts.
 """
 from __future__ import annotations
 
@@ -59,6 +64,9 @@ PACKED = 'packed_replays'
 RUNS = ('native_runs', 'reference_runs')
 PRECISION = 1   # decimals: 0.1 s
 # The order the figures are written and told in, the same for every console; a phase not listed follows them.
+# The phases that run several processes side by side: they record the workers the budget offered.
+WORKER_PHASES = ('native_runs', 'reference_runs', 'reference_and_native_runs', 'packed_replays', 'state_checks',
+                 'save_checks', DISCOVERY)
 ORDER = (FAILED_QUICK, 'code_generation', 'compile', 'profile_training', 'native_runs', 'reference_runs',
          'reference_and_native_runs', 'packed_replays', 'state_checks', 'save_checks', 'packing', 'publication',
          DISCOVERY)
@@ -80,6 +88,24 @@ class Recorder:
         self._seconds: dict[str, float] = {}
         self._stack: list[str] = []
         self._forced = False
+        self._budget: dict[str, dict[str, int]] = {}
+
+    def _note_budget(self) -> None:
+        """The CPU budget a phase found when it started (core_budget): the share of the PC, the conversions running, and
+        for a build the compiler jobs it was given, for the runs the most workers the budget offered. The first start of a
+        phase is kept. Read only, so what is built or checked never depends on it."""
+        label = self._label()
+        if label in self._budget:
+            return
+        note = {'share': core_budget.share(), 'running': core_budget.running()}
+        try:
+            if label == 'compile':
+                note['jobs'] = core_budget.compile_jobs()
+            elif label in WORKER_PHASES:
+                note['workers'] = core_budget.workers(note['share'])
+        except (ValueError, OSError):
+            pass            # a bad RETRO_RECOMP_BUILD_JOBS is the build's own error, not the recorder's
+        self._budget[label] = note
 
     def _label(self) -> str:
         if self._forced:
@@ -103,6 +129,7 @@ class Recorder:
             return
         self._flush()
         self._stack.append(name)
+        self._note_budget()
         try:
             yield
         finally:
@@ -117,6 +144,8 @@ class Recorder:
         self._flush()
         self._seconds.setdefault(DISCOVERY, 0.0)
         self._forced = number > 1
+        if self._forced:
+            self._note_budget()
 
     def end_passes(self) -> None:
         if threading.get_ident() != self._owner:
@@ -133,6 +162,10 @@ class Recorder:
         self._seconds = {name: spent}
         self._stack.clear()
         self._forced = False
+
+    def budget(self) -> dict[str, dict[str, int]]:
+        """``{phase: {'share', 'running'[, 'jobs' | 'workers']}}`` for the phases that started, a copy."""
+        return {name: dict(note) for name, note in self._budget.items()}
 
     def snapshot(self) -> dict[str, float]:
         """``{phase: seconds}`` at 0.1 s, in the order of ``ORDER``, then ``other`` and ``total``."""
@@ -212,6 +245,14 @@ def collapse(name: str) -> None:
 def snapshot() -> dict[str, float] | None:
     recorder = _CURRENT.get()
     return None if recorder is None else recorder.snapshot()
+
+
+def budget_snapshot() -> dict | None:
+    """The budget each phase of the running conversion found (see ``Recorder.budget``), None without a recorder or before
+    any phase started. ``report_schema.with_schema_v2`` writes it beside ``timings`` as ``timings_budget``."""
+    recorder = _CURRENT.get()
+    figures = None if recorder is None else recorder.budget()
+    return figures or None
 
 
 def describe(figures) -> str | None:

@@ -101,8 +101,10 @@ def system() -> dict:
 def resources() -> dict:
     from . import core_budget
     from .paths import data_directory, games_root
-    found = {'free_memory_mb': core_budget.free_memory_mb(), 'budget': {'running': core_budget.running(),
-             'share': core_budget.share(), 'compile_jobs': core_budget.compile_jobs()}}
+    found = {'free_memory_mb': core_budget.free_memory_mb(), 'total_memory_mb': core_budget.total_memory_mb(),
+             'budget': {'running': core_budget.running(), 'share': core_budget.share(),
+                        'compile_jobs': core_budget.compile_jobs(), 'max_conversions': core_budget.max_conversions(),
+                        'automatic_conversions': core_budget.automatic_conversions()}}
     for name, folder in (('games', games_root()), ('datas', data_directory())):
         probe = folder
         while not probe.exists() and probe.parent != probe:
@@ -194,9 +196,10 @@ def text_report(report: dict) -> str:
     c, s, r, d = report['converter'], report['system'], report['resources'], report['dependencies']
     lines = [f"Retro-Recomp {c['version']} ({'packaged' if c['packaged'] else 'from source, Python ' + c.get('python', '?')})",
              f"System: {s['platform']} ({s['machine']}, {s['cpus']} CPUs)",
-             f"Memory free: {r['free_memory_mb']} MB; disk free: games {r.get('free_disk_mb_games')} MB, datas {r.get('free_disk_mb_datas')} MB",
+             f"Memory: {r.get('total_memory_mb')} MB total, {r['free_memory_mb']} MB free; disk free: games {r.get('free_disk_mb_games')} MB, datas {r.get('free_disk_mb_datas')} MB",
              f"Core budget: running {r['budget']['running']}, share {r['budget']['share']}, "
-             f"compile jobs {r['budget']['compile_jobs']}",
+             f"compile jobs {r['budget']['compile_jobs']}; conversions at once: automatic "
+             f"{r['budget'].get('automatic_conversions')}, at most {r['budget'].get('max_conversions')}",
              f"Dependencies ready: {d['ready']}" + (f" (missing: {', '.join(d['unready'])})" if d['unready'] else ''),
              f"Toolchain: {d['toolchain']['cmake'] if d['toolchain'] else d['toolchain_error']}"]
     lines += [f"Pin {pin['name']}: {pin['state']}" for pin in d['pins']]

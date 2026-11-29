@@ -381,6 +381,11 @@ class Doctor(unittest.TestCase):
             report = json.loads(zipfile.ZipFile(output).read('doctor.json'))
             self.assertTrue(any('e-mail' in line for line in report['redacted']))
             self.assertEqual(report['schema'], 1)
+            budget = report['resources']['budget']       # what "Automatic" meant on this PC (docs/COMMAND_LINE.md)
+            self.assertGreaterEqual(budget['max_conversions'], budget['automatic_conversions'])
+            self.assertGreaterEqual(budget['automatic_conversions'], 1)
+            self.assertIn('total_memory_mb', report['resources'])
+            self.assertIn('conversions at once: automatic', zipfile.ZipFile(output).read('doctor.txt').decode('utf-8'))
 
     def test_a_folder_bundle_and_the_not_ready_code(self):
         with tempfile.TemporaryDirectory() as temp:

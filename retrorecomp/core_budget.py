@@ -16,7 +16,17 @@ joined by others keeps its running phase and takes its smaller share from the ne
 
 Memory bounds the answers: the free physical memory, divided between the conversions running, must hold every process
 asked for. The figures were measured on 28 November 2026 (Windows, llvm-mingw): clang's largest process 737 MB on the
-35 MB step index of a CPS-1 build and 326 MB on a 7 MB Game Boy Advance unit; a build's other units under 200 MB.
+35 MB step index of a CPS-1 build and 326 MB on a 7 MB Game Boy Advance unit; a build's other units under 200 MB. Only
+those two machines and one Nintendo 64 run were measured: the memory classes of ``LIGHT_MB``, ``MEDIUM_MB`` and ``HEAVY_MB``
+below are estimates for the others (the PlayStation is in the 4 GB class with no measured figure).
+
+Two edges of the share rule are accepted: a phase keeps the share it started with, so a lone conversion compiling at -j 24
+that eleven others join overlaps them until its phase ends (bounded by the free-memory read and the phase's length); and the
+divisor counts conversions, not demand, so twelve running with six in a one-thread stretch still give -j 2 to each compiler.
+
+``admission_limit(system_id)`` says how many conversions of a machine the memory (and the graphics card) let run at once
+(the time estimate divides by it); a conversion kept waiting for more than ``WAIT_NOTICE_SECONDS`` is told to the listeners
+of ``wait_notices`` (the queue's log line "waiting for memory").
 """
 from __future__ import annotations
 
@@ -24,15 +34,16 @@ import contextlib
 import ctypes
 import os
 import threading
+import time
 
 # Memory counted for one compiler job: typical large units fit; a build has at most a unit or two beyond it.
 COMPILE_JOB_MB = 512
 # A build cannot use more jobs than this from the environment variable.
 MAX_REQUESTED_JOBS = 64
 
-# Memory one whole conversion may hold at its largest moment, MB, by machine: the cartridges of the 8-bit machines are
-# light; the 16-bit machines and the computers hold larger builds and several game processes; the others (CPS, Neo Geo's
-# kind of sizes aside, 32 and 64 bits, discs) are heavy. See MEASURED below.
+# Memory one whole conversion may hold at its largest moment, MB, by machine (estimates, see the module docstring): the
+# cartridges of the 8-bit machines are light; the 16-bit machines, Neo Geo and the computers hold larger builds and several
+# game processes (medium); every other machine (CPS-1 and CPS-2, the 32- and 64-bit ones, the discs) is heavy.
 LIGHT_MB, MEDIUM_MB, HEAVY_MB = 1024, 2048, 4096
 LIGHT = ('sms', 'gg', 'gb', 'gbc', 'nes', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'scummvm')
 MEDIUM = ('md', 'snes', 'pce', 'x68', 'amiga', 'a1200', 'atarist', 'ng')
@@ -40,11 +51,14 @@ MEDIUM = ('md', 'snes', 'pce', 'x68', 'amiga', 'a1200', 'atarist', 'ng')
 GPU_BOUND = {'n64': 4}
 # Conversions together may count on this share of the physical memory.
 MEMORY_SHARE = 0.75
+# A conversion kept waiting by the admission for this long is told to the listeners of wait_notices (once).
+WAIT_NOTICE_SECONDS = 5.0
 
 _LOCK = threading.Lock()
 _RUNNING = 0
 _ADMITTED: list[str] = []
 _ADMISSION = threading.Condition()
+_LISTENERS: list = []
 
 
 def enter() -> None:
@@ -163,12 +177,52 @@ def _fits(system_id: str) -> bool:
     return total is None or sum(map(conversion_mb, _ADMITTED)) + conversion_mb(system_id) <= int(total * MEMORY_SHARE)
 
 
+def admission_limit(system_id: str) -> int:
+    """The most conversions of this machine the memory and the graphics card let run at once (at least 1): what the admission
+    allows when only this machine is converting. The time estimate divides by the lesser of this and the jobs."""
+    total = total_memory_mb()
+    limit = max_conversions() if total is None else max(1, int(total * MEMORY_SHARE) // conversion_mb(system_id))
+    cap = GPU_BOUND.get(system_id)
+    return max(1, limit if cap is None else min(limit, cap))
+
+
+@contextlib.contextmanager
+def wait_notices(listener):
+    """While inside, ``listener(system_id, running)`` is called once for each conversion that waits in the admission for more
+    than WAIT_NOTICE_SECONDS, from the thread that waits (it must be quick and thread-safe); ``running`` is the conversions
+    admitted now."""
+    with _LOCK:
+        _LISTENERS.append(listener)
+    try:
+        yield
+    finally:
+        with _LOCK:
+            if listener in _LISTENERS:
+                _LISTENERS.remove(listener)
+
+
+def _tell_waiting(system_id: str, running: int) -> None:
+    with _LOCK:
+        listeners = list(_LISTENERS)
+    for listener in listeners:
+        try:
+            listener(system_id, running)
+        except Exception:       # a log line must never stop a conversion
+            pass
+
+
 @contextlib.contextmanager
 def admission(system_id: str, stopped=lambda: False):
     """Hold one conversion of `system_id` until the memory (and the graphics card) have room for it beside the ones
-    running. `stopped()` true lets it through at once: the conversion then stops by itself."""
+    running. `stopped()` true lets it through at once: the conversion then stops by itself. A wait longer than
+    WAIT_NOTICE_SECONDS is told once to the wait_notices listeners. Nothing orders the waiters: a light game may pass a
+    heavy one that waits."""
     with _ADMISSION:
+        began, told = time.monotonic(), False
         while not stopped() and not _fits(system_id):
+            if not told and time.monotonic() - began >= WAIT_NOTICE_SECONDS:
+                told = True
+                _tell_waiting(system_id, len(_ADMITTED))
             _ADMISSION.wait(0.5)
         _ADMITTED.append(system_id)
     try:

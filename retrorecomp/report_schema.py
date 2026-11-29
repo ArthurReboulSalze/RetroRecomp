@@ -36,6 +36,13 @@ Rules the reader keeps (docs/STANDARDS.md, rules 6 to 8):
   It is the wall time of each phase of the conversion at 0.1 s (retrorecomp/timings.py names the phases;
   ``total`` is the whole conversion of the game and is not one of the phases); the batch writes it. It is
   a measure of this run on this machine, not of the game, and no claim of the report depends on it.
+* ``timings_budget`` was added to schema 2 in 1.11.0 without a new schema number, and without joining ``REQUIRED_KEYS`` (like
+  ``engine``): optional on disk, read only when it is there, and an older report simply has none. ``{phase: {'share',
+  'running'[, 'jobs' | 'workers']}}``: the CPU budget each phase of ``timings`` found when it started (retrorecomp/core_budget.py):
+  the logical CPUs of its share, the conversions running, the compiler's -j for ``compile`` or the most workers offered to the
+  phases that run several processes. It lets a ``compile: 25 s`` be read (-j 2 among twelve, or -j 24 alone). Whole numbers; a
+  phase with nothing valid is left out, and an object with no valid phase reads as absent. Written by ``with_schema_v2`` from
+  the running conversion's recorder (retrorecomp/timings.py), so the batch writer needs no change.
 * ``packed.method`` ('lzma' or 'nrv', UPX's compression method; ``None`` when the file is not packed) was added to schema 2
   in 1.6.7 without a new schema number, as ``timings`` was: the writer's ``packing`` record carries ``method``, a report
   from before it reads ``None``, and nothing else in the section changes.
@@ -763,6 +770,22 @@ def _timings(value):
     return figures if _count(figures.get('total')) is not None else None
 
 
+def _timings_budget(value):
+    """The ``{phase: {'share', 'running'[, 'jobs' | 'workers']}}`` object of a report, else None. Only whole numbers (a boolean is
+    not one) of at least 0 are kept; a phase with no valid number is left out."""
+    if not isinstance(value, dict):
+        return None
+    figures = {}
+    for phase, note in value.items():
+        if not isinstance(note, dict):
+            continue
+        kept = {str(key): number for key, number in note.items()
+                if isinstance(number, int) and not isinstance(number, bool) and number >= 0}
+        if kept:
+            figures[str(phase)] = kept
+    return figures or None
+
+
 def _simulation_identity(value):
     """The simulation identity record as written (retrorecomp/simulation_identity.py), else None: a value that is not
     a record with a schema number is not one, and its identity is a string or None, never anything else."""
@@ -803,6 +826,8 @@ def _validate_v2(data):
     report = {key: _copy(data.get(key)) for key in REQUIRED_KEYS}
     report['timings'] = _timings(data.get('timings'))
     report['simulation_identity'] = _simulation_identity(data.get('simulation_identity'))
+    if _timings_budget(data.get('timings_budget')) is not None:
+        report['timings_budget'] = _timings_budget(data.get('timings_budget'))
     if isinstance(data.get('engine'), dict):
         # The engine section of an emulated machine (see above); absent for every other machine.
         report['engine'] = _copy(data['engine'])
@@ -989,6 +1014,10 @@ def with_schema_v2(report) -> dict:
     for key in REQUIRED_KEYS:
         if key not in document and key not in OPTIONAL_ON_DISK:
             document[key] = parts[key]
+    from . import timings
+    budget = timings.budget_snapshot()      # the running conversion's own recorder, if there is one
+    if budget is not None:
+        document['timings_budget'] = budget
     return document
 
 

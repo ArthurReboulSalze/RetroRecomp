@@ -595,6 +595,7 @@
     "a1200_kickstart_check": "Comprobar Kickstart",
     "browse_folder": "Carpeta…",
     "msx_own_bios_hint": "C-BIOS solo arranca cartuchos: tu propia BIOS MSX puede iniciarlo. Elígela en Opciones o usa «Buscar firmwares en una carpeta…».",
+    "waiting_for_memory": "esperando memoria ({log} en curso)",
     "firmware_search": "Buscar firmwares en una carpeta…",
     "tip_firmware_search": "Recorre una carpeta y sus subcarpetas (una carpeta bios de Batocera, o archivos BIOS sueltos) en busca del firmware de cada máquina, reconocido por su contenido, no por su nombre. Nada cambia antes de que confirmes, y tus archivos solo se leen.",
     "firmware_search_choose": "Elige la carpeta que recorrer",

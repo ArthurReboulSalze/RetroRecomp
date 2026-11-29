@@ -858,6 +858,9 @@ STRINGS = {
     # it names the Options' search button as it reads there (`firmware_search`).
     'msx_own_bios_hint': ('C-BIOS starts cartridges only: your own MSX BIOS may start it. Choose it in Options, or use “Find firmware in a folder…”.',
         'C-BIOS ne démarre que des cartouches : ton propre BIOS MSX peut le lancer. Choisis-le dans les Options, ou utilise « Trouver les firmwares dans un dossier… ».'),
+    # A conversion kept waiting for memory by core_budget.admission (queue_state.memory_wait_line, translated at display time):
+    # `{log}` is the number of conversions running.
+    'waiting_for_memory': ('waiting for memory ({log} running)', 'en attente de mémoire ({log} en cours)'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
     'scummvm_build_failed': ("ScummVM could not be built on this computer, so nothing was converted. Try again; the details are in {log}",
@@ -1429,7 +1432,8 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint')
+LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint',
+                 'waiting_for_memory')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.
