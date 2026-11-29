@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from retrorecomp import time_estimates as te
 from retrorecomp.systems import ALL_PROFILES
@@ -87,12 +88,27 @@ class GameTimeTests(unittest.TestCase):
 
 
 class BatchTests(unittest.TestCase):
+    def setUp(self):
+        # The memory of the PC running the test must not change these figures: memory never holds anything back here.
+        patcher = patch('retrorecomp.time_estimates.core_budget.admission_limit', return_value=64)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_workers_share_the_work_but_never_beat_the_longest_game(self):
         self.assertEqual(te.batch_seconds([], 3), 0)
         self.assertEqual(te.batch_seconds([('aa', 100)] * 6, 3), 200)
         self.assertEqual(te.batch_seconds([('aa', 100)] * 2, 8), 100)
         self.assertEqual(te.batch_seconds([('aa', 100), ('bb', 900)], 3), 900)
         self.assertEqual(te.batch_seconds([('aa', 100)] * 4, 0), 400)
+
+    def test_memory_admission_holds_a_heavy_machine_below_the_jobs(self):
+        room = {'ps': 3, 'sm': 12}
+        with patch('retrorecomp.time_estimates.core_budget.admission_limit', side_effect=lambda system: room[system]):
+            self.assertEqual(te.batch_seconds([('ps', 100)] * 9, 12), 300)           # nine games, three at once
+            self.assertEqual(te.batch_seconds([('sm', 100)] * 9, 12), 100)           # the memory is no limit here
+            mixed = [('ps', 100)] * 6 + [('sm', 10)] * 6
+            self.assertEqual(te.batch_seconds(mixed, 12), 200)                       # the PlayStation games are the bound
+
 
     def test_a_machine_held_to_fewer_workers(self):
         games = [('bb', 600)] * 4 + [('aa', 60)] * 6

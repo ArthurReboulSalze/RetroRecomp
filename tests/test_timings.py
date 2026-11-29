@@ -139,6 +139,48 @@ class RecorderTests(unittest.TestCase):
             self.clock.advance(1.234)
         self.assertEqual(json.loads(json.dumps(self.recorder.snapshot()))['compile'], 1.2)
 
+    def test_each_phase_records_the_budget_it_found(self):
+        with patch('retrorecomp.core_budget.share', return_value=2), patch('retrorecomp.core_budget.running', return_value=12),                 patch('retrorecomp.core_budget.compile_jobs', return_value=2), patch('retrorecomp.core_budget.workers', return_value=2):
+            with self.recorder.phase('compile'):
+                self.clock.advance(1)
+            with self.recorder.phase('native_runs'):
+                self.clock.advance(1)
+            with self.recorder.phase('publication'):
+                self.clock.advance(1)
+        self.assertEqual(self.recorder.budget(), {
+            'compile': {'share': 2, 'running': 12, 'jobs': 2},
+            'native_runs': {'share': 2, 'running': 12, 'workers': 2},
+            'publication': {'share': 2, 'running': 12}})
+        self.assertNotIn('budget', self.recorder.snapshot())       # the figures of timings stay {phase: seconds}
+
+    def test_the_first_start_of_a_phase_is_the_one_kept(self):
+        with patch('retrorecomp.core_budget.share', return_value=8), patch('retrorecomp.core_budget.running', return_value=1):
+            with self.recorder.phase('packing'):
+                pass
+        with patch('retrorecomp.core_budget.share', return_value=1), patch('retrorecomp.core_budget.running', return_value=8):
+            with self.recorder.phase('packing'):
+                pass
+        self.assertEqual(self.recorder.budget()['packing'], {'share': 8, 'running': 1})
+
+    def test_the_report_carries_the_budget_beside_the_timings_and_old_reports_still_read(self):
+        recorder, token = timings.start(self.clock.perf_counter)
+        self.addCleanup(timings.stop, token)
+        with timings.phase('compile'):
+            self.clock.advance(3)
+        written = with_schema_v2(sms_report())
+        self.assertIn('compile', written['timings_budget'])
+        self.assertEqual(set(written['timings_budget']['compile']) - {'jobs'}, {'share', 'running'})
+        self.assertEqual(read_report(written)['timings_budget'], written['timings_budget'])
+        old = {key: value for key, value in written.items() if key != 'timings_budget'}
+        self.assertNotIn('timings_budget', read_report(old))
+        self.assertEqual(report_schema._timings_budget({'compile': {'share': 2, 'running': True, 'x': -1, 'jobs': 'a'}}), {'compile': {'share': 2}})
+        self.assertIsNone(report_schema._timings_budget({'compile': 3}))
+        self.assertIsNone(report_schema._timings_budget('compile'))
+
+    def test_without_a_recorder_the_report_has_no_budget(self):
+        self.assertIsNone(timings.budget_snapshot())
+        self.assertNotIn('timings_budget', with_schema_v2(sms_report()))
+
 
 class ModuleLevelTests(unittest.TestCase):
     def test_without_a_recorder_everything_does_nothing(self):

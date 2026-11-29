@@ -595,6 +595,7 @@
     "a1200_kickstart_check": "检查 Kickstart",
     "browse_folder": "文件夹…",
     "msx_own_bios_hint": "C-BIOS 只能启动卡带：你自己的 MSX BIOS 或许能启动它。请在选项中选择，或使用“在文件夹中查找固件…”。",
+    "waiting_for_memory": "等待内存（{log} 个正在运行）",
     "firmware_search": "在文件夹中查找固件…",
     "tip_firmware_search": "在一个文件夹及其子文件夹中（Batocera 的 bios 文件夹，或放在一起的 BIOS 文件）查找每台机器的固件，按内容而不是按名称识别。确认之前不会有任何改动，文件只会被读取。",
     "firmware_search_choose": "选择要查找的文件夹",

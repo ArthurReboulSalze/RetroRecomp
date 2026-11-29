@@ -142,5 +142,61 @@ class CoreBudgetTests(unittest.TestCase):
         self.assertEqual(core_budget._ADMITTED, [])
 
 
+class VisibilityTests(unittest.TestCase):
+    def test_the_admission_limit_follows_the_memory_class_and_the_graphics_card(self):
+        with patch('retrorecomp.core_budget.total_memory_mb', return_value=16384), cpus(24):
+            self.assertEqual(core_budget.admission_limit('psx'), 3)       # 12288 // 4096
+            self.assertEqual(core_budget.admission_limit('md'), 6)        # 12288 // 2048
+            self.assertEqual(core_budget.admission_limit('sms'), 12)      # 12288 // 1024
+        with patch('retrorecomp.core_budget.total_memory_mb', return_value=65536), cpus(24):
+            self.assertEqual(core_budget.admission_limit('n64'), 4)       # the graphics card bound
+        with patch('retrorecomp.core_budget.total_memory_mb', return_value=512):
+            self.assertEqual(core_budget.admission_limit('psx'), 1)       # never below one
+
+    def test_a_long_wait_is_told_once_with_the_conversions_running(self):
+        told = []
+        release = threading.Event()
+        with patch('retrorecomp.core_budget.total_memory_mb', return_value=8192),                 patch.object(core_budget, 'WAIT_NOTICE_SECONDS', 0.2), core_budget.wait_notices(lambda *a: told.append(a)):
+            def hold():
+                with core_budget.admission('psx'):
+                    release.wait(10)
+            holder = threading.Thread(target=hold)
+            holder.start()
+            while not core_budget._ADMITTED:
+                pass
+            def second():
+                with core_budget.admission('psx'):
+                    pass
+            waiter = threading.Thread(target=second)
+            waiter.start()
+            deadline = threading.Event()
+            deadline.wait(1.5)
+            release.set()
+            holder.join(5)
+            waiter.join(5)
+        self.assertEqual(told, [('psx', 1)])
+        self.assertEqual(core_budget._ADMITTED, [])
+        self.assertEqual(core_budget._LISTENERS, [])
+
+    def test_a_quick_admission_tells_nothing(self):
+        told = []
+        with core_budget.wait_notices(lambda *a: told.append(a)), core_budget.admission('sms'):
+            pass
+        self.assertEqual(told, [])
+
+    def test_the_log_line_reads_in_every_language(self):
+        from retrorecomp import i18n
+        from retrorecomp.queue_state import memory_wait_line
+        line = memory_wait_line('psx', 3)
+        self.assertTrue(line.endswith('waiting for memory (3 running)'))
+        prefix = line[:-len('waiting for memory (3 running)')]
+        for language in ('en', 'fr', 'de', 'es', 'it', 'ja', 'zh', 'ru'):
+            shown = i18n.log_text(line, language)
+            self.assertTrue(shown.startswith(prefix), language)
+            self.assertIn('3', shown)
+            if language != 'en':
+                self.assertNotEqual(shown, line, language)
+
+
 if __name__ == '__main__':
     unittest.main()
