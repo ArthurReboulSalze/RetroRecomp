@@ -225,7 +225,7 @@ MEDIAS/RetroRecomp_Queue_en.png MEDIAS/RetroRecomp_Collection_fr.png MEDIAS/Retr
 MEDIAS/RetroRecomp_Converter_en.png MEDIAS/RetroRecomp_Collection_en.png MEDIAS/RetroRecomp_FrontEnd_fr.jpg MEDIAS/RetroRecomp_Multiplayer_en.png MEDIAS/RetroRecomp_Multiplayer_ja.png
 MEDIAS/RetroRecomp_Credits_ja.png MEDIAS/RetroRecomp_Closing_it.gif
 MEDIAS/RetroRecomp_Help_it.png MEDIAS/RetroRecomp_Leaderboard_fr.png
-MEDIAS/RetroRecomp_FrontEnd_TV_ru.jpg MEDIAS/RetroRecomp_FrontEnd_Wheel_de.jpg MEDIAS/RetroRecomp_Options_ja.png MEDIAS/RetroRecomp_Options_ru.png MEDIAS/RetroRecomp_Credits_zh.png MEDIAS/RetroRecomp_Resume_en.png MEDIAS/RetroRecomp_Closing_es.gif
+MEDIAS/RetroRecomp_FrontEnd_TV_ru.jpg MEDIAS/RetroRecomp_FrontEnd_Wheel_de.jpg MEDIAS/RetroRecomp_Options_ja.png MEDIAS/RetroRecomp_Options_ru.png MEDIAS/RetroRecomp_Credits_zh.png MEDIAS/RetroRecomp_F2_Menu_en.png MEDIAS/RetroRecomp_Resume_en.png MEDIAS/RetroRecomp_Closing_es.gif
 MEDIAS/RetroRecomp_learning_cycle.png
 MEDIAS/TAG_SHOOTING.png assets/tag-shooting.png
 profiles/example.sms.toml

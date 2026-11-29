@@ -40,6 +40,13 @@ Full screen, in Russian: the Neo Geo shelf, read from the sofa.
 The Actions menu (Y on the gamepad), in German: the chosen action stays in the middle and the list turns
 around it. Options › Common can show the whole list instead.
 
+## In a game: the F2 menu
+
+![A converted game's F2 menu: five tiles, Controls selected](../MEDIAS/RetroRecomp_F2_Menu_en.png)
+
+F2 opens the same menu in every converted game: one tile each for the controls, the options, the graphics, restarting the
+game and quitting it.
+
 ## In a game: Resume last session
 
 ![A converted game's F2 Options page, with Resume last session ticked](../MEDIAS/RetroRecomp_Resume_en.png)
