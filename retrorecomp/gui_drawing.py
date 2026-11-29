@@ -614,20 +614,14 @@ def _toolbar_styles(style):
     # picture, drawn by decorate_button), brighter under the pointer. There is one dark theme, so there is one set.
     style.configure('Feature.Toolbar.TButton', bordercolor=c['gold'], lightcolor=c['button'], darkcolor=c['button'])
     style.configure('Centre.Feature.Toolbar.TButton', padding=(5, 4))
-    # Convert, Arthur's final mock-up (20 Nov 2026): a dark face with a gold border two pixels thick (rounded_skin draws
-    # `rrline`) and its wide gold line art of the whole conversion; brighter under the pointer, grey when greyed. Play keeps
-    # the hero's gold look. A light focus ring, the gold one would not show on the gold border. 36 px tall at 100 %: a
-    # little taller than its neighbours, less than Play (Arthur: 15-20 % less tall than 44, as wide).
-    style.configure('Convert.Toolbar.TButton', background=c['field'], foreground=c['gold'], bordercolor=c['gold'],
-                    lightcolor=c['field'], darkcolor=c['field'], focuscolor=c['text'], relief='flat', rrline=2,
-                    padding=(8, 3))
+    # Convert / regenerate (Arthur's pick of 29 Nov 2026): a button of the same size and face as its neighbours (Toolbar.TButton,
+    # 36 x 34: its 24 px picture, HERO_SIZE, with the padding cut by 3 px a side), the one that stands out by its solid accent
+    # outline, two pixels thick where the rounded skin draws `rrline` (one pixel, the theme's border width, with square corners).
+    # Brighter under the pointer, the theme's border when greyed. A light focus ring: the accent one would not show on it.
+    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2))
     style.map('Convert.Toolbar.TButton',
-              background=[('disabled', c['panel']), ('pressed', c['selected']), ('active', c['button'])],
-              foreground=[('disabled', c['disabled']), ('!disabled', c['gold'])],
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
-                           ('!disabled', c['gold'])],
-              lightcolor=[('pressed', c['selected']), ('active', c['button'])],
-              darkcolor=[('pressed', c['selected']), ('active', c['button'])])
+                           ('!disabled', c['gold'])])
     style.map('Feature.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])],

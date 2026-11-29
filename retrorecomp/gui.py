@@ -402,8 +402,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.queue_actions = ttk.Frame(toolbar)
         self.queue_actions.pack(side='left', padx=(12, 0))
         self.collection_actions = ttk.Frame(toolbar)
+        # The queue's main button, as Play is Compiled Games': gold, 40 x 34, its picture 24 px (Arthur, 29 Nov 2026).
         self.add_roms_button = self.icon_button(self.queue_actions, 'add_roms', 'tip_add_roms', self.choose_roms,
-                                                'add_roms', primary=True)
+                                                'add_roms', hero=True)
         self.add_roms_button.pack(side='left')
         # Pictures only, named by their hints, to leave room for New paths.
         self.add_folder_button = self.icon_button(self.queue_actions, 'add_folder', 'tip_add_folder',

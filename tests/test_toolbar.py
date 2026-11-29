@@ -121,11 +121,10 @@ class PicturesOnly(ToolbarWindow):
         self.assertIn('players', FEATURE_DRAWERS)
         players = app.button_images[('players', 'feature')][0]
         self.assertEqual(app.multiplayer_button.cget('image')[0], str(players))
-        # a bit larger than the small buttons (Arthur, 20 Nov 2026), about as tall as Convert since it lost 18 % of its height
-        small = app.options_button
-        for button in (app.front_end_button, app.multiplayer_button):
-            self.assertGreater(button.winfo_reqheight(), small.winfo_reqheight())
-            self.assertLessEqual(abs(button.winfo_reqheight() - app.start_button.winfo_reqheight()), 3)
+        # a bit larger than the small buttons (Arthur, 20 Nov 2026), Convert among them since 29 Nov 2026
+        for small in (app.options_button, app.start_button):
+            for button in (app.front_end_button, app.multiplayer_button):
+                self.assertGreater(button.winfo_reqheight(), small.winfo_reqheight())
 
     def test_the_toolbar_pictures_follow_the_screen_up_to_125_percent(self):
         from retrorecomp.ui_fonts import toolbar_scale
@@ -138,7 +137,7 @@ class PicturesOnly(ToolbarWindow):
         finally:
             root.tk.call('tk', 'scaling', before)
 
-    def test_the_switch_shows_a_picture_of_the_view_it_leads_to_in_both_views(self):
+    def test_the_switch_shows_the_view_you_are_in_and_its_name_where_a_click_leads(self):
         from retrorecomp.branding import ICON_PATHS
         app = self.app
         for name in ('switch_compiled', 'switch_queue'):
@@ -152,8 +151,8 @@ class PicturesOnly(ToolbarWindow):
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
             app.toggle_compiled_games()
         self.assertEqual(button.cget('image')[0], str(app.button_images[('switch', 'queue')][0]))
-        # One picture of the view it leads to (Arthur, 29 Nov 2026: the gear of « la chaîne » is gone), the cartridge and the
-        # game the same size, in the theme's accent; the button keeps one width in both views.
+        # One picture of the view you are in (Arthur, 29 Nov 2026: the gear of « la chaîne » is gone): the cartridge in the
+        # queue, the game in Compiled Games, the same size, in the theme's accent; the button keeps one width in both views.
         games, queue = (app.button_images[('switch', variant)][0] for variant in ('games', 'queue'))
         self.assertEqual((games.width(), games.height()), (queue.width(), queue.height()))
         self.assertEqual(queue.width(), queue.height())
@@ -187,8 +186,13 @@ class PicturesOnly(ToolbarWindow):
             pictures[name] = normal
         # Every item of the queue against the selected rows: two different pictures.
         self.assertNotEqual(pictures['start'], pictures['start_selected'])
-        self.assertEqual(str(app.start_button.cget('style')), 'Convert.Toolbar.TButton')   # dark, gold border, larger
-        self.assertEqual(str(app.add_roms_button.cget('style')), 'Toolbar.Primary.TButton')
+        self.assertEqual(str(app.start_button.cget('style')), 'Convert.Toolbar.TButton')   # the accent outline
+        # Add ROMs is the queue's main button as Play is Compiled Games': the same style, a 24 px picture (Arthur, 29 Nov 2026)
+        self.assertEqual(str(app.add_roms_button.cget('style')), 'Hero.Toolbar.Primary.TButton')
+        from retrorecomp.gui_drawing import HERO_SIZE
+        picture = app.button_images[('add_roms', 'hero')][0]
+        self.assertEqual((picture.width(), picture.height()), (HERO_SIZE, HERO_SIZE))
+        self.assertEqual(app.add_roms_button.winfo_reqheight(), app.add_folder_button.winfo_reqheight())
         self.assertEqual(str(app.play_button.cget('state')), 'disabled')
 
     def test_help_explains_multiplayer_with_the_window_s_own_mode_names_and_its_guide(self):
@@ -231,18 +235,23 @@ class PicturesOnly(ToolbarWindow):
         from retrorecomp.gui_icons import HERO_PLAY
         picture = app.button_images[(HERO_PLAY, 'hero')][0]
         self.assertGreater(picture.width(), app.button_images[('refresh', False)][0].width())
-        # Convert, Arthur's final mock-up (20 Nov 2026): the whole conversion from left to right, a wide dark button with a
-        # gold border two pixels thick; a little taller than its neighbours, less than Play (« 15-20 % less tall »)
+        # Convert (Arthur's pick of 29 Nov 2026): the size and face of its neighbours, set apart by its solid accent outline,
+        # with a larger picture than theirs (a cartridge and a gear)
         start = app.start_button
         for neighbour in (app.selected_button, app.stop_button, app.retry_button):
-            self.assertGreater(start.winfo_reqheight(), neighbour.winfo_reqheight())
-            self.assertLessEqual(start.winfo_reqheight(), 1.15 * neighbour.winfo_reqheight())
-        self.assertGreaterEqual(start.winfo_reqwidth(), 3.8 * start.winfo_reqheight())
-        self.assertEqual(str(app.style.lookup('Convert.Toolbar.TButton', 'rrline')), '2')
+            self.assertEqual((start.winfo_reqwidth(), start.winfo_reqheight()),
+                             (neighbour.winfo_reqwidth(), neighbour.winfo_reqheight()))
+        style = app.style
+        for option in ('background', 'lightcolor', 'darkcolor'):
+            self.assertEqual(style.lookup('Convert.Toolbar.TButton', option), style.lookup('Toolbar.TButton', option), option)
+        from retrorecomp.themes import PALETTE as COLORS
+        self.assertEqual(style.lookup('Convert.Toolbar.TButton', 'bordercolor'), COLORS['gold'])
+        self.assertNotEqual(style.lookup('Toolbar.TButton', 'bordercolor'), COLORS['gold'])
+        self.assertEqual(str(style.lookup('Convert.Toolbar.TButton', 'rrline')), '2')
         normal, disabled = app.button_images[('convert_all', 'hero')]
         small = app.button_images[('stop', False)][0]
         self.assertGreater(normal.width(), small.width())                                      # a bigger picture
-        self.assertEqual((normal.width(), disabled.width()), (disabled.width(), normal.width()))
+        self.assertEqual((normal.width(), normal.height()), (disabled.width(), disabled.height()))
 
     def test_the_video_word_is_a_small_screen_with_its_hint(self):
         app = self.app
@@ -460,6 +469,18 @@ class HeroPictures(unittest.TestCase):
             solid = {grey.getpixel((x, y))[:3] for x in range(26) for y in range(26) if grey.getpixel((x, y))[3] > 250}
             self.assertEqual(solid, {(0x77, 0x77, 0x77)}, name)            # a readable grey, drawn solid
 
+    def test_convert_is_a_cartridge_and_a_gear_in_the_theme_accent(self):
+        from retrorecomp import gui_icons, themes
+        for preset in themes.PRESETS:
+            colour = themes.palette_of(preset)['gold']
+            picture = gui_icons.draw_picture(gui_icons.HERO_CONVERT, colour, 24)
+            left, top, right, bottom = picture.getchannel('A').point(lambda value: 255 if value >= 128 else 0).getbbox()
+            self.assertGreaterEqual(min(right - left, bottom - top), 21, preset)                  # it fills the button
+            solid = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3] == 255}
+            self.assertEqual(solid, {tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))}, preset)
+            self.assertLess(picture.getpixel((9, 8))[3], 16, preset)          # the label window is hollow: the face shows
+        self.assertFalse(hasattr(gui_icons, 'draw_convert'))                  # the wide picture is gone
+
     def test_the_switch_pictures_fill_one_box_in_the_theme_accent_with_no_gear(self):
         from retrorecomp import gui_icons, themes
         for preset in themes.PRESETS:
@@ -478,6 +499,10 @@ class HeroPictures(unittest.TestCase):
                 self.assertLess(picture.getpixel((picture.width // 2, picture.height // 2))[3], 255)  # a hole: the button shows
             self.assertEqual(boxes['games'], boxes['queue'], preset)                                # the same height
         self.assertNotIn('_switch_gear', vars(gui_icons))
+        # In the queue a cartridge: its label window is a hole at the top; in Compiled Games a solid square around a play mark.
+        queue_view, collection_view = (gui_icons.draw_switch(variant, '#d4a737') for variant in ('games', 'queue'))
+        self.assertLess(queue_view.getpixel((15, 9))[3], 16)
+        self.assertEqual(collection_view.getpixel((15, 6))[3], 255)
 
     def test_the_default_play_picture_is_one_line_to_switch(self):
         from retrorecomp import gui_icons
