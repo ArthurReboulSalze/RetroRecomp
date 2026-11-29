@@ -55,7 +55,10 @@ class Look:
 
     def _element(self, name, *specs, border, padding=None):
         element = f'{name}.{self.tag}.bg'
-        options = {'border': border, 'sticky': 'nsew'}
+        # An image element asks for its picture's size unless told otherwise, and the pictures are wide (a 9-slice middle of CENTER or
+        # CARD_CENTER px, ttk tiles it): without these two options a segmented control's half asked for a 268 x 268 square and a card for
+        # at least 90 x 90. The minimum is the two corners, as in rounded_skin.Skin.element.
+        options = {'border': border, 'sticky': 'nsew', 'width': 2 * border, 'height': 2 * border}
         if padding is not None:
             options['padding'] = padding
         self.style.element_create(element, 'image', *specs, **options)

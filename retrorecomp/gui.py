@@ -271,11 +271,6 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
                            borderwidth=0)
         self.header = header
         header.pack(fill='x')
-        # The picture of the banner is still the head of the credits page (gui_window); the header draws the name itself.
-        try:
-            self.banner = _scaled_photo(ASSETS / 'assets/Retro-Recomp-banner.png', app)
-        except (OSError, ValueError, tk.TclError):
-            self.banner = None
         # The wordmark is drawn live in the theme's colours (themes.wordmark_rectangles: letters in the text colour, the hyphen in
         # the accent), no badge; the tagline sits under it, left-aligned with it.
         cell = round(5 * HEADER_SCALE)

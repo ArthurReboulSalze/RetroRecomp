@@ -31,15 +31,7 @@ approach and recede; projected corners remain within the stage after resizing.
 The 64 stars use one forward-facing perspective. They fade into view across a
 broad distant plane and approach along the camera's depth axis, keeping the
 field spread out without unrelated sideways directions or a dense central dot.
-Two small shaded checker spheres bounce on the music's percussion: gold for
-kick and silver for snare, with a small damped ripple for hats. Explicit sample
-roles cover all three supplied MODs, including Pocket Signals' catalog-named
-percussion. Native per-instrument hit counters follow decoded tracker ticks,
-including delayed notes, without guessing from held-note volumes. The animation
-adapts jump duration to recent hits; muting consumes hits without producing jumps.
-Perspective-scaled sizes, ground shadows and a slight squash on landing complete
-the effect. Canvas meshes are reused
-throughout the animation. Each console retains its own centered credit cell and links.
+Canvas items are reused throughout the animation. Each console retains its own centered credit cell and links.
 The automatic roll pauses on wheel, keyboard or scrollbar input and resumes
 after a short idle period. Holding the scrollbar or hovering a repository keeps
 the text still. At either end it pauses, reverses direction and continues, with
@@ -61,9 +53,8 @@ effects are decoded live at 48 kHz stereo, with spline interpolation. There is n
 WAV/MP3 conversion, FFmpeg process, web view, downloaded player or network access
 when opening credits. Music has its own native callback; Tk is never responsible
 for filling the audio buffer. An unavailable device leaves the credits usable.
-The frame-buffer assembly used to observe percussion is checked against the full
-reference decoder for identical PCM; synchronization is decorative, not a claim
-of sample-accurate alignment with physical audio output.
+The frame-buffer assembly used to read the levels is checked against the full
+reference decoder for identical PCM.
 
 Build the native player with `python tools/build_credits_audio.py`. The script
 downloads pinned sources and verifies their SHA-256 values. CMake and a native

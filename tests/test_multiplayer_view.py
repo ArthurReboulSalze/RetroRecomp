@@ -124,6 +124,17 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.settle(view)
         return view
 
+    def test_where_to_play_is_a_normal_height_segmented_control(self):
+        # 29 Nov 2026: the rounded skin's middle became 240 px wide and the segment's picture (a square of 268 px) was its minimum
+        # size, so Local and Internet were two 268 x 268 squares. The minimum is the two corners (rounded_ui.Look._element).
+        view = self.window()
+        view.window.update()
+        for mode, button in view.mode_buttons.items():
+            self.assertLessEqual(button.winfo_reqheight(), 48, mode)
+            self.assertLessEqual(button.winfo_height(), 48, mode)
+            self.assertGreater(button.winfo_reqwidth(), button.winfo_reqheight(), mode)     # a segment, not a square
+        self.assertLessEqual(view.where_row.winfo_height(), 64)
+
     def test_a_closed_window_is_freed_and_reopening_leaves_nothing_behind(self):
         # A session keeps one root: the window opened and closed again and again must not stay (its variables' traces
         # held it, with its pictures, until the converter closed: tk_later.follow).

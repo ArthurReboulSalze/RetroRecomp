@@ -29,33 +29,15 @@ typedef struct {
     ma_mutex mutex;
     int device_ready, muted, failed;
     int info[10]; /* order, pattern, row, bpm, four voice levels, L/R peaks */
-    unsigned char percussion[31]; /* kick/snare/hat bits, exact bundled samples */
-    uint32_t beats[6]; /* three monotonic hit counters, three last-hit volumes */
     const char *pcm;
     int pcm_size, pcm_used;
 } rr_music;
 
 static void observe_frame(rr_music *p, const struct xmp_frame_info *f) {
-    int i, kind;
+    int i;
     p->info[0] = f->pos; p->info[1] = f->pattern;
     p->info[2] = f->row; p->info[3] = f->bpm;
-    for (i = 0; i < 4; ++i) {
-        const struct xmp_channel_info *c = &f->channel_info[i];
-        const struct xmp_event *e = &c->event;
-        int trigger_tick = 0;
-        p->info[4+i] = c->volume;
-        if (e->fxt == 0x0e && (e->fxp >> 4) == 0x0d) trigger_tick = e->fxp & 15;
-        /* A held note/volume slide is not a new percussion hit. Portamento
-         * continues the old voice; note delay fires on its actual tick. */
-        if (f->frame != trigger_tick || !e->note || e->note > 120 ||
-            !c->volume || c->instrument >= 31 || e->fxt == 3 || e->fxt == 5) continue;
-        for (kind = 0; kind < 3; ++kind) {
-            if (p->percussion[c->instrument] & (1 << kind)) {
-                ++p->beats[kind];
-                p->beats[3+kind] = c->volume;
-            }
-        }
-    }
+    for (i = 0; i < 4; ++i) p->info[4+i] = f->channel_info[i].volume;
 }
 
 static int render(rr_music *p, short *out, int frames) {
@@ -158,18 +140,6 @@ API int rr_music_info(rr_music *p, int *info) {
     failed = p->failed;
     ma_mutex_unlock(&p->mutex);
     return failed ? -1 : 0;
-}
-
-API int rr_music_percussion(rr_music *p, const unsigned char *map) {
-    if (!p || !map || p->device_ready) return -1;
-    memcpy(p->percussion, map, sizeof(p->percussion));
-    return 0;
-}
-
-API void rr_music_beats(rr_music *p, uint32_t *beats) {
-    ma_mutex_lock(&p->mutex);
-    memcpy(beats, p->beats, sizeof(p->beats));
-    ma_mutex_unlock(&p->mutex);
 }
 
 /* Test hook: render the identical decoder without opening an audio device. */

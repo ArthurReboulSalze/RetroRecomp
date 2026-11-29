@@ -154,6 +154,25 @@ def ink_on(background: str) -> dict:
     return {key: BRANDING_COLORS[key] for key in ('text', 'muted', 'gold')}
 
 
+def scene_ink(*backgrounds: str) -> dict:
+    """The text colours (text, muted, gold, gold_hover, gold_text) for a scene that stays dark whatever the theme (the help, the
+    credits): `ink_on` decides for the text, as the header does on a shop band; then each other colour keeps the theme's own while it
+    reads on every background (4.5:1; gold_text on the gold, 3:1) and takes the default look's otherwise."""
+    base = ink_on(backgrounds[0])
+    own = base['text'] == PALETTE['text']
+    result = dict(base)
+    for key in ('gold_hover', 'gold_text'):
+        result[key] = PALETTE[key] if own else BRANDING_COLORS[key]
+    for key in ('muted', 'gold', 'gold_hover'):
+        if any(contrast_ratio(result[key], background) < 4.5 for background in backgrounds):
+            result[key] = BRANDING_COLORS[key]
+    if contrast_ratio(result['gold_text'], result['gold']) < 4.5:
+        result['gold_text'] = BRANDING_COLORS['gold_text']
+    if any(contrast_ratio(result['text'], background) < 4.5 for background in backgrounds):
+        result['text'] = BRANDING_COLORS['text']
+    return result
+
+
 def status_tints() -> dict:
     """The row backgrounds of the collection's table (new_hints, bad, covered). The default look keeps its literals; the other
     themes blend the status colour (gold_hover, error, success) faintly into the field, so the row reads on a light field too."""
