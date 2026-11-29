@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/ac2dff32-b23c-44a4-ab81-ef962833251d
 <p align="center"><sub><em>Under the hood, in under three minutes: how RetroRecomp is built and how it works.</em></sub></p>
 
 <p align="center">
-  <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games in the Daylight theme, filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
+  <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
 </p>
 <p align="center"><sub><em>Compiled Games: your converted games, their scan level and fallback status, and the chosen game's cover and card.</em></sub></p>
 
@@ -63,7 +63,7 @@ Every PC checks that its game stays identical to the host's. Physical latency is
 [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
 
 <p align="center">
-  <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="The Multiplayer window in the Neon night theme: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="640">
+  <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="The Multiplayer window: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="640">
 </p>
 
 ## Install in 3 steps
