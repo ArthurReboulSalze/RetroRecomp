@@ -234,6 +234,14 @@ def main() -> int:
             error = str(exc)
         launch(update_error=error)
         return 0
+    if len(sys.argv) == 3 and sys.argv[1] == '_restart' and sys.argv[2].isdigit():
+        # Options › « Save and restart Retro-Recomp » (updater.start_restart): the window opens once the previous one closed.
+        from retrorecomp.updater import wait_for_restart
+        from retrorecomp.gui import launch
+
+        wait_for_restart(int(sys.argv[2]))
+        launch()
+        return 0
     if len(sys.argv) == 4 and sys.argv[1] == '_install-pending':
         from retrorecomp.publishing import install_pending
         return install_pending(Path(sys.argv[2]), sys.argv[3])

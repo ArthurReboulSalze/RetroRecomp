@@ -338,16 +338,48 @@ def prepare_update(update: Update, executable: Path) -> tuple[Path, str]:
         raise
 
 
-def start_update_helper(job_dir: Path, token: str) -> None:
-    job, target = _read_job(job_dir, token)
-    helper = job_dir / ('updater-helper.exe' if _target_platform(target).startswith('windows') else 'updater-helper')
+def _start_detached(command: list[str], cwd: Path) -> None:
+    """Start a converter process that outlives this one: no console, no inherited handles, its own session on Linux.
+    PYINSTALLER_RESET_ENVIRONMENT makes a packaged (onefile) converter unpack its own bundle instead of reusing this
+    process's, which this process's bootloader removes when it exits."""
     environment = os.environ.copy()
     environment["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    subprocess.Popen([str(helper), "_apply-update", str(job_dir), token],
-                     cwd=job_dir, env=environment, stdin=subprocess.DEVNULL,
+    subprocess.Popen(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                      close_fds=True, start_new_session=os.name != 'nt')
+
+
+def start_update_helper(job_dir: Path, token: str) -> None:
+    job, target = _read_job(job_dir, token)
+    helper = job_dir / ('updater-helper.exe' if _target_platform(target).startswith('windows') else 'updater-helper')
+    _start_detached([str(helper), "_apply-update", str(job_dir), token], job_dir)
+
+
+def restart_command(pid: int) -> tuple[list[str], Path]:
+    """Options › « Save and restart Retro-Recomp »: the command (and its folder) that opens this converter again once
+    process `pid` has closed. The packaged converter starts its own executable; a source run starts this Python with
+    RetroRecomp.py. The new process waits for `pid` first (`wait_for_restart`), as `_finish-update` waits for the update
+    helper: the single-instance check (gui.claim_instance) would otherwise find the old window and leave."""
+    if getattr(sys, "frozen", False):
+        executable = Path(sys.executable).resolve()
+        return [str(executable), "_restart", str(pid)], executable.parent
+    script = Path(__file__).resolve().parents[1] / "RetroRecomp.py"
+    return [sys.executable, str(script), "_restart", str(pid)], script.parent
+
+
+def start_restart() -> None:
+    """Start the converter again; it opens its window once this process has exited. OSError when it cannot start."""
+    command, folder = restart_command(os.getpid())
+    _start_detached(command, folder)
+
+
+def wait_for_restart(pid: int) -> None:
+    """In the restarted converter: wait (two minutes at most) for the previous one to close, then let it open."""
+    try:
+        _wait_for_process(pid)
+    except (OSError, ValueError, TimeoutError):
+        pass
 
 
 def _read_job(job_dir: Path, token: str) -> tuple[dict, Path]:
@@ -443,14 +475,8 @@ def apply_update(job_dir: Path, token: str) -> int:
         (job_dir / "job.json").write_text(json.dumps(job), encoding="utf-8")
         if not target.is_file():
             return 1
-    environment = os.environ.copy()
-    environment["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     try:
-        subprocess.Popen([str(target), "_finish-update", str(job_dir), token, str(os.getpid())],
-                         cwd=target.parent, env=environment, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-                         close_fds=True, start_new_session=os.name != 'nt')
+        _start_detached([str(target), "_finish-update", str(job_dir), token, str(os.getpid())], target.parent)
     except OSError as error:
         if not job.get("error"):
             _rollback_files(job_dir, target, [(name, (job_dir / "backup" / name).exists())
