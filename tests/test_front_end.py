@@ -127,6 +127,37 @@ class Geometry(unittest.TestCase):
         self.assertEqual(fe.carousel(5, 0), ([4, 3], [1, 2]))
 
 
+    def test_menu_rows_shrink_the_space_then_the_text_then_scroll(self):
+        # Room for all at the comfortable spacing: kept.
+        self.assertEqual(fe.menu_rows(10, 1000, [32, 29], 19, 6), (0, 51, 10))
+        # Less room: the spacing shrinks, never below its floor, the text unchanged.
+        self.assertEqual(fe.menu_rows(21, 800, [32, 29], 19, 6), (0, 38, 21))
+        # Less again: the smaller text, still every row.
+        self.assertEqual(fe.menu_rows(21, 740, [32, 29], 19, 6), (1, 35, 21))
+        # Not even at the floor: the smallest text at its least spacing, the rows that fit shown, the rest scroll.
+        self.assertEqual(fe.menu_rows(21, 400, [32, 29], 19, 6), (1, 35, 11))
+        # Never zero rows, whatever the room.
+        self.assertEqual(fe.menu_rows(21, 0, [32, 29], 19, 6)[2], 1)
+        self.assertEqual(fe.menu_rows(21, -50, [32, 29], 19, 6)[2], 1)
+
+    def test_menu_window_keeps_the_choice_in_view_and_moves_no_more_than_it_must(self):
+        self.assertEqual(fe.menu_window(5, 10, 4, 3), 0)          # everything shows: no scrolling
+        for count, visible in ((21, 10), (21, 3), (8, 1), (8, 2)):
+            first = 0
+            for index in list(range(count)) + list(range(count - 1, -1, -1)) + [count - 1, 0]:
+                new = fe.menu_window(count, visible, index, first)
+                self.assertTrue(new <= index < new + visible, (count, visible, index, new))
+                self.assertTrue(0 <= new <= count - visible)
+                if 0 < index < count - 1 and visible >= 3:
+                    self.assertTrue(new < index < new + visible - 1, 'a row of context around the choice')
+                first = new
+        # Moving down inside the window keeps it still; only the edge moves it, by one.
+        self.assertEqual(fe.menu_window(21, 10, 5, 0), 0)
+        self.assertEqual(fe.menu_window(21, 10, 9, 0), 1)
+        # A wrap from the first row to the last shows the end of the menu.
+        self.assertEqual(fe.menu_window(21, 10, 20, 0), 11)
+
+
 class Keyboard(unittest.TestCase):
     def test_moves_wrap_and_wide_keys_are_one_stop(self):
         space = fe.KEYBOARD[3].index('space')
@@ -405,6 +436,73 @@ class HiddenView(unittest.TestCase):
         self.view.back()
         self.view.accept()                                  # Yes is chosen first
         self.owner.toggle_front_end.assert_called_once()
+
+    def test_a_menu_taller_than_the_wall_scrolls_and_every_row_stays_reachable(self):
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        # A tall wall first: every row shows, inside it.
+        self.view.wall.winfo_height = lambda: 900
+        self.view.open_menu()
+        left, top, width, height, line, labels, font, rows_top, first, visible = self.view.menu_geometry()
+        count = len(self.view.menu_items)
+        self.assertEqual(visible, count)
+        self.assertLessEqual(top + height, self.view.wall.canvasy(0) + 900)
+        self.view.close_menu()
+        # A short wall (a small window, 720p in full screen): the menu fits inside it and scrolls.
+        self.view.wall.winfo_height = lambda: 300
+        self.view.open_menu()
+        left, top, width, height, line, labels, font, rows_top, first, visible = self.view.menu_geometry()
+        self.assertLess(visible, count)
+        self.assertLessEqual(top + height, self.view.wall.canvasy(0) + 300)
+        self.assertGreaterEqual(font.metrics('linespace'), self.view.font_menu_small.metrics('linespace'))
+        keys = [key for key, _, _ in self.view.menu_items]
+        enabled = [index for index, (_, _, on) in enumerate(self.view.menu_items) if on]
+
+        def shown():
+            geometry = self.view.menu_geometry()
+            first, visible = geometry[8], geometry[9]
+            self.assertTrue(first <= self.view.menu_index < first + visible)
+            return geometry
+
+        # The stick, down to the last row: every enabled row is chosen once, always in view.
+        seen = []
+        for _ in range(len(enabled) - 1):
+            self.view.pad_event(('move', 0, 1))
+            shown()
+            seen.append(self.view.menu_index)
+        self.assertEqual(seen, enabled[1:])
+        self.assertEqual(keys[self.view.menu_index], 'front_end_quit')
+        # Up from the first row wraps to the last; Home and End; LB / RB a page; the wheel moves the choice.
+        self.view.end(-1)
+        self.assertEqual(self.view.menu_index, enabled[0])
+        self.view.step(0, -1)
+        self.assertEqual(self.view.menu_index, enabled[-1])
+        shown()
+        self.view.end(-1)
+        self.view.pad_event('rb')
+        self.assertGreater(self.view.menu_index, 1)
+        shown()
+        self.view.pad_event('lb')
+        self.assertEqual(self.view.menu_index, enabled[0])
+        self.view.page(1)
+        self.assertGreater(self.view.menu_index, 1)
+        self.view.end(1)
+        self.assertEqual(self.view.menu_index, enabled[-1])
+        self.view.wheel(SimpleNamespace(delta=120, num=0))
+        self.assertEqual(self.view.menu_index, enabled[-2])
+        self.assertEqual(self.view.shelf_id(), 'sms')          # LB / RB page the menu, the console stays
+        # A click on a row shown chooses that row (scrolled), on the mark below pages down.
+        left, top, width, height, line, labels, font, rows_top, first, visible = shown()
+        row = next(index for index in range(first, first + visible) if self.view.menu_items[index][2])
+        y = rows_top + (row - first) * line + line // 2 - self.view.wall.canvasy(0)
+        self.assertEqual(self.view.menu_hit(left + 20, y), row)
+        self.view.end(-1)
+        left, top, width, height, line, labels, font, rows_top, first, visible = shown()
+        below = rows_top + visible * line + self.view.px(8) - self.view.wall.canvasy(0)
+        self.assertEqual(self.view.menu_mark(left + 20, below), 1)
+        self.view.clicked(SimpleNamespace(x=left + 20, y=below, state=0))
+        self.assertIsNotNone(self.view.menu_items)
+        self.assertGreater(self.view.menu_index, 1)
+        self.view.close_menu()
 
     def test_quit_sits_below_leave_in_every_menu_and_asks_on_the_pad(self):
         self.view.select_shelf(self.view.index_of('sms'), slide=False)

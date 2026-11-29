@@ -23,7 +23,8 @@ from .themes import PALETTE as COLORS
 from .compiled_games_view import stars
 from .front_end import (DEFAULT_ASPECT, FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SCALE_TV,
                         SCALE_WINDOW, GridPad, Memory, carousel, cell_aspect, favorites, fit, game_key, grid,
-                        keyboard_move, move, search, shelves, sort_games, step_columns, type_key)
+                        keyboard_move, menu_rows, menu_window, move, search, shelves, sort_games, step_columns,
+                        type_key)
 from .platforms import open_local
 from .systems import available_profiles
 from . import tk_later
@@ -143,6 +144,7 @@ class FrontEndView(tk.Frame):
         self.photos = OrderedDict()       # (key, width, height) -> PhotoImage
         self.layout = None
         self.menu_items, self.menu_index = None, 0
+        self.menu_first, self.menu_visible = 0, 0     # the first row shown and how many show (a long menu scrolls)
         self.menu_heading = None   # a question in place of the game's title (« Leave the front-end? »)
         # Games chosen with Ctrl / Shift + click (or Ctrl+A) on the console shown: the menu then acts on all of them.
         self.selected, self.anchor = set(), 0
@@ -206,7 +208,7 @@ class FrontEndView(tk.Frame):
         for sequence, action in (('<Left>', lambda: self.step(-1, 0)), ('<Right>', lambda: self.step(1, 0)),
                                  ('<Up>', lambda: self.step(0, -1)), ('<Down>', lambda: self.step(0, 1)),
                                  ('<Prior>', lambda: self.page(-1)), ('<Next>', lambda: self.page(1)),
-                                 ('<Home>', lambda: self.go(0)), ('<End>', lambda: self.go(len(self.games) - 1)),
+                                 ('<Home>', lambda: self.end(-1)), ('<End>', lambda: self.end(1)),
                                  ('<Return>', self.accept), ('<KP_Enter>', self.accept),
                                  ('<Escape>', self.back), ('<BackSpace>', self.back),
                                  ('<Tab>', lambda: self.switch(1)), ('<Shift-Tab>', lambda: self.switch(-1)),
@@ -250,6 +252,8 @@ class FrontEndView(tk.Frame):
         self.font_focus = tkfont.Font(root=self, family=family, size=self.px(9), weight='bold')
         self.font_tab = tkfont.Font(root=self, family=family, size=self.px(11))
         self.font_tab_bold = tkfont.Font(root=self, family=family, size=self.px(11), weight='bold')
+        # The actions menu's text where its rows would not fit otherwise: its readable floor (menu_geometry()).
+        self.font_menu_small = tkfont.Font(root=self, family=family, size=self.px(10))
         self.font_small = tkfont.Font(root=self, family=family, size=self.px(8))
         self.font_strip = tkfont.Font(root=self, family=family, size=self.cx(10))
         self.font_strip_bold = tkfont.Font(root=self, family=family, size=self.cx(10), weight='bold')
@@ -981,9 +985,19 @@ class FrontEndView(tk.Frame):
             self.go(move(self.focus_index, len(self.games), self.layout.columns, dx, dy))
 
     def page(self, direction):
+        if self.menu_items is not None:
+            self.menu_page(direction)
+            return
         if self.layout and self.games:
             rows = max(1, self.wall.winfo_height() // self.layout.tile_height)
             self.go(min(len(self.games) - 1, max(0, self.focus_index + direction * rows * self.layout.columns)))
+
+    def end(self, direction):
+        """Home and End: the first or last game, or the first or last row of the menu while it is open."""
+        if self.menu_items is not None:
+            self.menu_select(0 if direction < 0 else len(self.menu_items) - 1, -direction)
+        else:
+            self.go(0 if direction < 0 else len(self.games) - 1)
 
     def go(self, index):
         if not self.games:
@@ -1075,9 +1089,10 @@ class FrontEndView(tk.Frame):
         return 'break'
 
     def wheel(self, event):
-        if self.menu_items is not None:
-            return 'break'
         delta = -1 if getattr(event, 'num', 0) == 4 or getattr(event, 'delta', 0) > 0 else 1
+        if self.menu_items is not None:
+            self.step(0, delta)          # the menu's choice, and a long menu scrolls with it
+            return 'break'
         self.wall.yview_scroll(delta * max(40, (self.layout.tile_height // 3) if self.layout else 60), 'units')
         return 'break'
 
@@ -1095,6 +1110,10 @@ class FrontEndView(tk.Frame):
             if self.shelf_id() != SEARCH:
                 return
         if self.menu_items is not None:
+            mark = self.menu_mark(event.x, event.y)
+            if mark:
+                self.menu_page(mark)     # a click on « more above / below »: a page of rows that way
+                return
             hit = self.menu_hit(event.x, event.y)
             if hit is None:
                 self.close_menu()
@@ -1345,7 +1364,7 @@ class FrontEndView(tk.Frame):
         if self.menu_items is not None:
             self.close_menu()
             return
-        self.menu_items, self.menu_index = self.actions(), 0
+        self.menu_items, self.menu_index, self.menu_first = self.actions(), 0, 0
         self.draw_wall()
 
     def close_menu(self, draw=True):
@@ -1356,21 +1375,38 @@ class FrontEndView(tk.Frame):
                 self.draw_wall()
 
     def menu_geometry(self):
+        """The menu's box and rows: (left, top, width, height, line, labels, font, rows_top, first, visible).
+        The rows follow the wall's height (front_end.menu_rows): their spacing shrinks first, then the text down to a
+        readable floor; a menu still too long scrolls, the chosen row in view with a row around it, a mark above and
+        below where rows are hidden. Every row stays reachable, by the arrows, the stick, the wheel or a click."""
         canvas = self.wall
-        line = self.font_tab.metrics('linespace') + self.px(12)
         labels = [self.menu_label(key) for key, _, _ in self.menu_items]
         heading = self.menu_heading or ''
         width = max(max(self.font_tab.measure(label) for label in labels), self.font_focus.measure(heading),
                     self.px(160)) + self.px(56)
-        height = line * len(labels) + self.px(56)
+        frame = self.px(56)           # the heading above the rows, the margin below them
         notes = [note for note in (self.menu_note(key) for key, _, _ in self.menu_items) if note]
         if notes:
             # The room of the longest note, wrapped to the menu's width, kept still while the choice moves.
             lines = max(len(clamp_lines(self.font_title, self.tr(note), width - self.px(40), 3)) for note in notes)
-            height += lines * self.font_title.metrics('linespace') + self.px(14)
+            frame += lines * self.font_title.metrics('linespace') + self.px(14)
+        margin = self.px(12)
+        room = canvas.winfo_height() - 2 * margin - frame
+        fonts = (self.font_tab, self.font_menu_small)
+        texts = [font.metrics('linespace') for font in fonts]
+        count = len(labels)
+        choice, line, visible = menu_rows(count, room, texts, self.px(12), self.px(4))
+        mark = 0
+        if visible < count:
+            mark = self.px(16)        # the strips of the marks, above and below the rows
+            choice, line, visible = menu_rows(count, room - 2 * mark, texts, self.px(12), self.px(4))
+        self.menu_first = menu_window(count, visible, self.menu_index, self.menu_first)
+        self.menu_visible = visible
+        height = line * visible + frame + 2 * mark
         left = (canvas.winfo_width() - width) // 2
-        top = canvas.canvasy(0) + max(self.px(12), (canvas.winfo_height() - height) // 2)
-        return left, top, width, height, line, labels
+        top = canvas.canvasy(0) + max(margin, (canvas.winfo_height() - height) // 2)
+        rows_top = top + self.px(40) + mark
+        return left, top, width, height, line, labels, fonts[choice], rows_top, self.menu_first, visible
 
     def menu_label(self, key):
         if key in ('front_end_find_covers', 'front_end_choose_covers'):
@@ -1386,7 +1422,7 @@ class FrontEndView(tk.Frame):
 
     def draw_menu(self):
         canvas = self.wall
-        left, top, width, height, line, labels = self.menu_geometry()
+        left, top, width, height, line, labels, font, y, first, visible = self.menu_geometry()
         canvas.create_rectangle(left + 6, top + 6, left + width + 6, top + height + 6, fill='#0f0f0f', outline='',
                                 tags='tile')
         canvas.create_rectangle(left, top, left + width, top + height, fill=COLORS['panel'], outline=COLORS['gold'],
@@ -1396,28 +1432,73 @@ class FrontEndView(tk.Frame):
         title = clamp_lines(self.font_focus, heading, width - self.px(32), 1)[0]
         canvas.create_text(left + self.px(20), top + self.px(18), text=title, anchor='w', font=self.font_focus,
                            fill=COLORS['gold_hover'], tags='tile')
-        y = top + self.px(40)
-        for index, ((key, _, enabled), label) in enumerate(zip(self.menu_items, labels)):
+        hidden_above, hidden_below = first, len(self.menu_items) - first - visible
+        if hidden_above or hidden_below:
+            self.draw_menu_mark(left + width // 2, y - self.px(8), -1, hidden_above)
+            self.draw_menu_mark(left + width // 2, y + line * visible + self.px(8), 1, hidden_below)
+        for index in range(first, first + visible):
+            key, _, enabled = self.menu_items[index]
             if index == self.menu_index:
                 canvas.create_rectangle(left + self.px(8), y, left + width - self.px(8), y + line,
                                         fill=COLORS['selected'], outline='', tags='tile')
-            canvas.create_text(left + self.px(20), y + line // 2, text=label, anchor='w', font=self.font_tab,
+            canvas.create_text(left + self.px(20), y + line // 2, text=labels[index], anchor='w', font=font,
                                fill=(COLORS['gold_hover'] if index == self.menu_index else COLORS['text'])
                                if enabled else COLORS['disabled'], tags='tile')
             y += line
+        if hidden_above or hidden_below:
+            y += self.px(16)
         note = self.menu_note(self.menu_items[self.menu_index][0])
         if note:
             canvas.create_text(left + self.px(20), y + self.px(8), anchor='nw', font=self.font_title,
                                text='\n'.join(clamp_lines(self.font_title, self.tr(note), width - self.px(40), 3)),
                                fill=COLORS['muted'], tags='tile')
 
+    def draw_menu_mark(self, x, y, direction, hidden):
+        """« More rows this way »: a small triangle and the number of rows hidden there; nothing when there are none."""
+        if not hidden:
+            return
+        half, tall = self.px(7), self.px(5)
+        tip, base = y + direction * tall, y - direction * tall
+        self.wall.create_polygon(x - half, base, x + half, base, x, tip, fill=COLORS['gold'], outline='', tags='tile')
+        self.wall.create_text(x + half + self.px(6), y, text=str(hidden), anchor='w', font=self.font_small,
+                              fill=COLORS['muted'], tags='tile')
+
+    def menu_mark(self, x, y):
+        """-1 or 1 for a click on the strip above or below the rows of a scrolled menu, else 0."""
+        left, top, width, height, line, labels, font, rows_top, first, visible = self.menu_geometry()
+        if visible >= len(self.menu_items) or not left <= x <= left + width:
+            return 0
+        y = self.wall.canvasy(y)
+        if rows_top - self.px(16) <= y < rows_top:
+            return -1
+        bottom = rows_top + line * visible
+        return 1 if bottom <= y < bottom + self.px(16) else 0
+
     def menu_hit(self, x, y):
-        left, top, width, height, line, labels = self.menu_geometry()
+        left, top, width, height, line, labels, font, rows_top, first, visible = self.menu_geometry()
         y = self.wall.canvasy(y)
         if not (left <= x <= left + width and top <= y <= top + height):
             return None
-        index = int((y - top - self.px(40)) // line)
-        return index if 0 <= index < len(self.menu_items) and self.menu_items[index][2] else None
+        row = int((y - rows_top) // line) if y >= rows_top else -1
+        index = first + row
+        return index if 0 <= row < visible and self.menu_items[index][2] else None
+
+    def menu_select(self, index, direction):
+        """Choose row `index`, or the nearest enabled one `direction` (1: down) from it, else the other way."""
+        count = len(self.menu_items)
+        index = min(max(index, 0), count - 1)
+        for way in (direction or 1, -(direction or 1)):
+            target = index
+            while 0 <= target < count and not self.menu_items[target][2]:
+                target += way
+            if 0 <= target < count:
+                self.menu_index = target
+                self.draw_wall()
+                return
+
+    def menu_page(self, direction):
+        """Page Up / Down, LB / RB: the rows shown less one, so the last row seen stays in view."""
+        self.menu_select(self.menu_index + direction * max(1, self.menu_visible - 1), direction)
 
     def favorite(self, game):
         self.favorites([game], not game.favorite)
@@ -1613,6 +1694,8 @@ class FrontEndView(tk.Frame):
         elif event == 'x' and self.menu_items is None:
             # X: full screen and back (Arthur: on one of the four main buttons, like the actions on Y).
             self.toggle_tv()
+        elif event in ('lb', 'rb') and self.menu_items is not None:
+            self.menu_page(-1 if event == 'lb' else 1)      # LB / RB: a page of the menu's rows
         elif event in ('lb', 'rb'):
             self.switch(-1 if event == 'lb' else 1)
         elif event == 'back' and self.menu_items is None:
