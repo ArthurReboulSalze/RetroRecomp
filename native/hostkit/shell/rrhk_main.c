@@ -361,6 +361,8 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     return false;
 }
 
+static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
+
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     RrhkRun *r = &run;
     memset(r, 0, sizeof *r);
@@ -463,10 +465,13 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     if (!r->test_frames && !start_shown) { start_shown = true; start_until = start_help ? SDL_GetTicks64() + 4500 : 0; }
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
     if (!rrhk_session_open(r)) { close_run(r); return false; }
+    resume_open(r);           /* after the session: never in a match */
     return true;
 }
 
 static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
+
+#include "rrhk_resume.inc"
 
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
@@ -570,8 +575,10 @@ static bool begin_frame(RrhkRun *r) {
      * watched every frame, so that a hold begun in a menu is never taken for a new one; they act in play only. */
     if (!rrhk_session_on) rrhk_speed_combos();      /* 1.7.6: Fast forward and Max speed, player 1's pad combinations */
     const bool quick_save = rrhk_options_quick_save(rrhk.menu), quick_load = rrhk_options_quick_load(rrhk.menu);
-    if (!rrhk.menu && !r->pending_state && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
-    if (!r->running) return false;
+    if (!rrhk.menu && !r->pending_state && !resume.closing && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
+    /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
+    resume_test_quit(r);
+    if (!r->running && !resume_hold_stop(r)) return false;
     /* Multiplayer: F8, F9 and their pad combinations are the host's, for every seat at the same frame, on the match's own
      * state in memory (rrhk_session_state; a guest is told only the host can); no fast loading, no speed key. */
     if (rrhk_session_on && r->pending_state) {
@@ -599,6 +606,9 @@ static bool begin_frame(RrhkRun *r) {
             if (ok && load) { rrhk_audio_pause_output(r); r->next = now_ticks(); }
         }
     }
+    resume_closing(r);
+    if (!r->running) return false;
+    resume_start(r);
     /* The speed (decision D12): Tab held 2.5x, max speed 5x, as the Game Boy host ran them. Only the pacing changes, and the
      * output stays silent meanwhile: the machine's sound is dropped by rrhk_audio_frame, the machine told to hold its own
      * output like a pause (its pause hook), the ring cleared at each change. */
@@ -950,6 +960,7 @@ void rrhk_notice(const char *text, Uint64 milliseconds) {
 /* The outcome of a deferred state request (RrhkMachine.state_deferred), from the machine's own safe boundary. */
 void rrhk_state_done(bool load, int result) {
     const RrhkMachine *m = run.machine;
+    if (resume_report(load, result)) return;     /* this game's .last: rrhk_resume.inc */
     if (result == 0) {
         rrhk_notice(load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee"), 1800);
         if (load) { rrhk_audio_pause_output(&run); run.next = now_ticks(); }

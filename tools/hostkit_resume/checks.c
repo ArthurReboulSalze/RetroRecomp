@@ -1,0 +1,293 @@
+/* « Resume last session » (docs/HOST_KIT.md D38) through the host kit's real loop, ROM-free: tools/hostkit_resume_selftest.py
+ * compiles the kit's shell around the fake machines below and runs this file once, under SDL's dummy video and audio drivers.
+ *
+ * The machine's whole state is a frame counter; its state file is "RRSTATE1 <counter>". Each scenario calls rrhk_main, which
+ * stops at the frame RETRORECOMP_HOST_RESUME_QUIT names, as a player's Esc then Yes does. Checked:
+ *   1. the row is offered, off by default, and a stop with the row off writes nothing;
+ *   2. the row turned on: a stop writes .last (through .last.tmp, never left behind), the F8 file untouched;
+ *   3. the next start loads it after its first frames (the counter goes on from the saved one), and writes it again at its stop;
+ *   4. a .last that does not load is set aside as .last.old, the game goes on from its own start, a new .last at its stop;
+ *   5. a machine that refuses the resume (resume_allowed: the X68000's disk guard) is not loaded, its file set aside;
+ *   6. never offered: a hidden-window test run, a test process (RETRO_RECOMP_TESTING), RETRORECOMP_NO_RESUME, a machine that
+ *      does not opt in, an unattended run, a machine without a state path; none of them reads or writes .last;
+ *   7. a deferred machine (the Master System's way): the save and the load are requests reported by rrhk_state_done, a second
+ *      close request while saving does not cut the save, and a missing file (result 1) is not set aside;
+ *   8. a machine that never reaches a boundary when closing: the stop comes after the 2 s bound, nothing written, no hang;
+ *   9. a Neo Geo mode restart (rrhk_resume_skip): no save.
+ * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include "platform_io.h"
+#include "hostkit/hostkit_internal.h"
+
+static int failures, checks;
+#define CHECK(condition) do { ++checks; if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
+
+int rr_feedback_toggle(void) { return 0; }
+const char *rr_feedback_label(void) { return "F12 Record fallback hints: OFF"; }
+int rr_feedback_pending(void) { return 0; }
+void rr_feedback_finish(void) {}
+#ifndef _WIN32
+const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return NULL; }
+#endif
+
+/* ---- the fake machine ---- */
+enum { A_UP, A_DOWN, A_LEFT, A_RIGHT, A_START, ACTIONS };
+#define NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
+#define ROW(name, key, bit, group, k1, b1) {name, key, bit, group, 0, {k1, SDL_SCANCODE_UNKNOWN}, {b1, NO_PAD}}
+static const RrhkAction actions[ACTIONS] = {
+    ROW("Up", L"Up", 1, RRHK_DIR, SDL_SCANCODE_UP, SDL_CONTROLLER_BUTTON_DPAD_UP),
+    ROW("Down", L"Down", 2, RRHK_DIR, SDL_SCANCODE_DOWN, SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+    ROW("Left", L"Left", 4, RRHK_DIR, SDL_SCANCODE_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT),
+    ROW("Right", L"Right", 8, RRHK_DIR, SDL_SCANCODE_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+    ROW("Start", L"Start", 16, RRHK_SYSTEM, SDL_SCANCODE_RETURN, SDL_CONTROLLER_BUTTON_START)};
+
+#define W 64
+#define H 48
+static uint32_t picture[W * H];
+static uint64_t counter;            /* the machine's whole state */
+static uint64_t loaded_from;        /* the counter a load restored (0: none this run) */
+static int loads, saves, frames;
+static bool ready_when_closing = true, unattended_now, allow_resume = true;
+static int deferred_op;             /* a deferred machine: 1 save, 2 load asked, served after `deferred_wait` frames */
+static int deferred_wait;
+static wchar_t deferred_path[1024];
+static bool push_quit_while_saving;
+static bool row_seen_offered, row_seen_on;
+static bool toggle_at_frame_1, skip_at_frame_1;
+static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
+
+static const wchar_t *const STATE = L"resume-test.rrstate";
+static const wchar_t *const LAST = L"resume-test.rrstate.last";
+static const wchar_t *const ASIDE = L"resume-test.rrstate.last.old";
+static const wchar_t *const TMP = L"resume-test.rrstate.last.tmp";
+
+static int players(void) { return 1; }
+static void reset(void) { counter = 0; }
+static void pause_machine(bool paused) { (void)paused; }
+static const uint32_t *pixels(void) { return picture; }
+static int width(void) { return W; }
+static int height(void) { return H; }
+static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
+static uint64_t zero(void) { return 0; }
+static uint64_t input_frame(void) { return counter; }
+static uint64_t digest(void) { return counter * 0x9e3779b97f4a7c15ull; }
+
+static bool write_state(const wchar_t *path, uint64_t value) {
+    FILE *f = rr_fopen(path, L"wb");
+    if (!f) return false;
+    const bool ok = fprintf(f, "RRSTATE1 %llu", (unsigned long long)value) > 0;
+    return fclose(f) == 0 && ok;
+}
+/* 0 done, 1 no file, 2 not a state of this machine (as rrhk_state_done's results). */
+static int read_state(const wchar_t *path, uint64_t *value) {
+    FILE *f = rr_fopen(path, L"rb");
+    if (!f) return 1;
+    unsigned long long v = 0;
+    const int n = fscanf(f, "RRSTATE1 %llu", &v);
+    fclose(f);
+    if (n != 1) return 2;
+    *value = v;
+    return 0;
+}
+
+static bool state_path(wchar_t *path, size_t capacity) { return rr_wide_copy(path, capacity, STATE) == 0; }
+static bool state_ready(void) { return ready_when_closing; }
+static bool state_file(const wchar_t *path, bool load) {
+    if (!load) { ++saves; return write_state(path, counter); }
+    uint64_t value = 0;
+    if (read_state(path, &value) != 0) return false;
+    counter = loaded_from = value; ++loads;
+    return true;
+}
+static bool deferred_file(const wchar_t *path, bool load) {
+    if (deferred_op) return false;
+    deferred_op = load ? 2 : 1;
+    deferred_wait = 3;                 /* a few frames, as an instruction boundary may take */
+    rr_wide_copy(deferred_path, 1024, path);
+    return true;
+}
+static bool resume_allowed(const wchar_t *last) { (void)last; return allow_resume; }
+static bool unattended(void) { return unattended_now; }
+
+static bool run_frame(uint16_t p1, uint16_t p2) {
+    (void)p1; (void)p2;
+    ++counter; ++frames;
+    if (stop_after && frames >= stop_after) return false;
+    if (frames == 1 && toggle_at_frame_1) rrhk_toggle_resume();
+    if (frames == 1 && skip_at_frame_1) rrhk_resume_skip();
+    if (rrhk_resume_offered()) row_seen_offered = true;
+    if (rrhk_resume_on()) row_seen_on = true;
+    if (deferred_op && --deferred_wait <= 0) {
+        const int op = deferred_op;
+        deferred_op = 0;
+        if (op == 1) { ++saves; rrhk_state_done(false, write_state(deferred_path, counter) ? 0 : 4); }
+        else {
+            uint64_t value = 0;
+            const int result = read_state(deferred_path, &value);
+            if (result == 0) { counter = loaded_from = value; ++loads; }
+            rrhk_state_done(true, result);
+        }
+    } else if (deferred_op == 1 && push_quit_while_saving) {
+        SDL_Event quit; SDL_zero(quit); quit.type = SDL_QUIT; SDL_PushEvent(&quit);   /* the close box again, while saving */
+        push_quit_while_saving = false;
+    }
+    return true;
+}
+
+static RrhkMachine machine = {
+    .ini_section = L"TestResume", .console_name = "Test resume", .table_players = 1, .players = players,
+    .actions = actions, .action_count = ACTIONS, .up = A_UP, .down = A_DOWN, .left = A_LEFT, .right = A_RIGHT, .start = A_START,
+    .max_width = W, .max_height = H, .frame_seconds = 1.0 / 60.0,
+    .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
+    .visible_width = width, .visible_height = height, .raster_height = height, .display_width = width,
+    .audio = audio, .interpreted = zero, .audio_interpreted = zero, .input_frame = input_frame, .digest = digest,
+    .state_path = state_path, .state_ready = state_ready, .state_file = state_file, .resume = true};
+static const RrhkMachine *current = &machine;
+const RrhkMachine *rrhk_adapter(void) { return current; }
+
+static void set_env(const char *name, const char *value) {
+#ifdef _WIN32
+    _putenv_s(name, value);
+#else
+    if (value[0]) setenv(name, value, 1); else unsetenv(name);
+#endif
+}
+
+static void fresh_run(void) {
+    counter = 0; loaded_from = 0; loads = saves = frames = 0;
+    row_seen_offered = row_seen_on = false; toggle_at_frame_1 = skip_at_frame_1 = false;
+}
+static int run(const RrhkMachine *m, const char *quit_at) {
+    fresh_run();
+    current = m;
+    set_env("RETRORECOMP_HOST_RESUME_QUIT", quit_at);
+    return rrhk_main(m, "Resume", 1);
+}
+static uint64_t file_value(const wchar_t *path) { uint64_t v = 0; return read_state(path, &v) == 0 ? v : (uint64_t)-1; }
+
+int main(int argc, char **argv) {
+    (void)argc; (void)argv;
+    SDL_SetMainReady();
+    rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
+
+    fprintf(stderr, "== scenario 1\n"); fflush(stderr);
+    /* 1. Offered, off by default: a stop writes nothing. */
+    CHECK(run(&machine, "30") == 0);
+    CHECK(row_seen_offered && !row_seen_on);
+    CHECK(!rr_exists(LAST) && saves == 0 && frames >= 30);
+
+    fprintf(stderr, "== scenario 2\n"); fflush(stderr);
+    /* 2. Turned on (the F2 row): the stop writes .last at the counter it stopped at; nothing else is left. */
+    CHECK(write_state(STATE, 777));                     /* the player's F8 file: never touched */
+    toggle_at_frame_1 = false;
+    fresh_run(); toggle_at_frame_1 = true; current = &machine;
+    set_env("RETRORECOMP_HOST_RESUME_QUIT", "40");
+    CHECK(rrhk_main(&machine, "Resume", 1) == 0);
+    CHECK(row_seen_on);
+    const uint64_t saved = file_value(LAST);
+    CHECK(rr_exists(LAST) && !rr_exists(TMP) && saves == 1);
+    CHECK(saved != (uint64_t)-1 && saved >= 40 && saved == counter);
+    CHECK(file_value(STATE) == 777);
+
+    fprintf(stderr, "== scenario 3\n"); fflush(stderr);
+    /* 3. The next start loads it after its first frames, goes on, and writes it again when it stops. */
+    CHECK(run(&machine, "50") == 0);
+    CHECK(loads == 1 && loaded_from == saved);
+    CHECK(file_value(LAST) == counter && counter >= saved + 40);
+    CHECK(file_value(STATE) == 777);
+
+    fprintf(stderr, "== scenario 4\n"); fflush(stderr);
+    /* 4. A .last that does not load: set aside, the game from its start, a new .last at its stop. */
+    {   FILE *f = rr_fopen(LAST, L"wb"); if (f) { fputs("another build's state", f); fclose(f); } }
+    CHECK(run(&machine, "20") == 0);
+    CHECK(loads == 0 && rr_exists(ASIDE));
+    CHECK(file_value(LAST) == counter && counter >= 20 && counter < saved);
+
+    fprintf(stderr, "== scenario 5\n"); fflush(stderr);
+    /* 5. The machine refuses the resume (the X68000's disks changed): not loaded, set aside. */
+    rr_remove(ASIDE);
+    const uint64_t before = file_value(LAST);
+    machine.resume_allowed = resume_allowed; allow_resume = false;
+    CHECK(run(&machine, "25") == 0);
+    CHECK(loads == 0 && file_value(ASIDE) == before);
+    allow_resume = true;
+    CHECK(run(&machine, "25") == 0);                    /* allowed again: the .last the last stop wrote loads */
+    CHECK(loads == 1);
+    machine.resume_allowed = NULL;
+
+    fprintf(stderr, "== scenario 6\n"); fflush(stderr);
+    /* 6. Never offered, never touching .last (the machine ends these runs). */
+    const uint64_t kept = file_value(LAST);
+    stop_after = 15;
+    set_env("RETRORECOMP_HOST_TEST_FRAMES", "15");
+    CHECK(run(&machine, "") == 0);
+    CHECK(!row_seen_offered && loads == 0 && file_value(LAST) == kept);
+    set_env("RETRORECOMP_HOST_TEST_FRAMES", "");
+    set_env("RETRO_RECOMP_TESTING", "1");
+    CHECK(run(&machine, "15") == 0);
+    CHECK(!row_seen_offered && loads == 0 && file_value(LAST) == kept);
+    set_env("RETRO_RECOMP_TESTING", "");
+    set_env("RETRORECOMP_NO_RESUME", "1");
+    CHECK(run(&machine, "15") == 0);
+    CHECK(!row_seen_offered && loads == 0 && file_value(LAST) == kept);
+    set_env("RETRORECOMP_NO_RESUME", "");
+    machine.resume = false;
+    CHECK(run(&machine, "15") == 0);
+    CHECK(!row_seen_offered && loads == 0 && file_value(LAST) == kept);
+    machine.resume = true;
+    machine.unattended = unattended; unattended_now = true;
+    CHECK(run(&machine, "15") == 0);
+    CHECK(!row_seen_offered && loads == 0 && file_value(LAST) == kept);
+    machine.unattended = NULL; unattended_now = false;
+    {   RrhkMachine pathless = machine; pathless.state_path = NULL;
+        CHECK(run(&pathless, "15") == 0);
+        CHECK(!row_seen_offered && loads == 0 && file_value(LAST) == kept); }
+    stop_after = 0;
+
+    fprintf(stderr, "== scenario 7\n"); fflush(stderr);
+    /* 7. A deferred machine: requests reported by rrhk_state_done; a second close while saving does not cut the save. */
+    {   RrhkMachine deferred = machine;
+        deferred.state_file = deferred_file; deferred.state_deferred = true;
+        CHECK(run(&deferred, "30") == 0);                 /* loads the .last of scenario 6's machine (kept) */
+        CHECK(loads == 1 && loaded_from == kept);
+        const uint64_t deferred_saved = file_value(LAST);
+        CHECK(deferred_saved == counter);
+        push_quit_while_saving = true;
+        CHECK(run(&deferred, "30") == 0);
+        CHECK(loads == 1 && loaded_from == deferred_saved && file_value(LAST) == counter && saves == 1);
+        rr_remove(LAST); rr_remove(ASIDE);
+        CHECK(run(&deferred, "20") == 0);                 /* nothing to load: no set-aside, a .last at the stop */
+        CHECK(loads == 0 && !rr_exists(ASIDE) && file_value(LAST) == counter); }
+
+    fprintf(stderr, "== scenario 8\n"); fflush(stderr);
+    /* 8. No boundary while closing: the stop after the bound, nothing written, no hang. */
+    {   rr_remove(LAST);                                 /* nothing waits: the stop asks for a save */
+        ready_when_closing = false;
+        const Uint64 started = SDL_GetTicks64();
+        CHECK(run(&machine, "200") == 0);
+        const Uint64 took = SDL_GetTicks64() - started;
+        ready_when_closing = true;
+        CHECK(loads == 0 && !rr_exists(LAST) && !rr_exists(TMP) && saves == 0);
+        CHECK(took >= 2000 && took < 200 * 1000 / 60 + 2000 + 3000); }    /* the bound held, then the stop; room for a busy PC */
+    CHECK(run(&machine, "30") == 0 && rr_exists(LAST));   /* a .last again for 9 */
+
+    fprintf(stderr, "== scenario 9\n"); fflush(stderr);
+    /* 9. A Neo Geo restarting itself in its other mode: no save (the .last it loaded stays as it was). */
+    {   const uint64_t last_before = file_value(LAST);
+        fresh_run(); skip_at_frame_1 = true; current = &machine;
+        set_env("RETRORECOMP_HOST_RESUME_QUIT", "30");
+        CHECK(rrhk_main(&machine, "Resume", 1) == 0);
+        CHECK(loads == 1 && file_value(LAST) == last_before); }
+
+    set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
+    rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

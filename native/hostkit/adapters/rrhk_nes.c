@@ -157,7 +157,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = cyc_frame_argb, .visible_width = width, .visible_height = height,
             .raster_height = height, .display_width = width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
-            .state_path = state_path, .state_ready = state_ready, .state_file = rr_nes_state_file,
+            .state_path = state_path, .state_ready = state_ready, .state_file = rr_nes_state_file, .resume = true,
             .pointer_input = pointer_input,
             .page = RR_NES_ZAPPER ? &rrhk_pointer_page : NULL,
             .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines,

@@ -123,7 +123,7 @@ static char source_identity[65],state_slot[PATH_CAP],player_config[PATH_CAP],med
 static char last_error[384];
 /* The frame loop's own state, shared by the headless loop and the kit's frame callback. */
 static unsigned frame_limit,completed,save_at=UINT32_MAX,load_at=UINT32_MAX;
-static bool load_start;
+static bool load_start,state_start_asked;     /* --state-load-start (state_start_asked stays set: D38's unattended run) */
 static uint64_t hardware[8];
 static FrameRecord *records;
 #ifdef RR_X68000_DEVCPU
@@ -455,7 +455,7 @@ static bool apply_auxiliary(void *context,const void *data,size_t size) {
    width=header.width;height=header.height;rrhk_ui()->autofire=header.autofire!=0;
    return true;
 }
-static RRStateResult snapshot(bool load) {
+static RRStateResult snapshot_file(const char *slot,bool load) {
    RRStateIO io;void *disks=NULL;size_t bytes=0;char error[192];RRStateResult result;
    if(!media_opened||strlen(source_identity)!=64){notify("Snapshot unavailable: regenerate this prototype folder");return RR_STATE_INVALID;}
    if(!load&&!video_frames){notify("Wait for the first frame before saving");return RR_STATE_INVALID;}
@@ -465,7 +465,7 @@ static RRStateResult snapshot(bool load) {
    io.save_core=save_core_state;io.load_core=load_core_state;io.capture_auxiliary=capture_auxiliary;
    io.validate_auxiliary=validate_auxiliary;io.apply_auxiliary=apply_auxiliary;
    notify(load?"Loading state...":"Saving state...");
-   result=load?rr_x68k_state_load(state_slot,&io,error,sizeof(error)):rr_x68k_state_save(state_slot,&io,error,sizeof(error));
+   result=load?rr_x68k_state_load(slot,&io,error,sizeof(error)):rr_x68k_state_save(slot,&io,error,sizeof(error));
    if(result==RR_STATE_OK){
       if(load){loaded_count++;automatic_loading=false;loading_holdoff=16;memset(&loading_detector,0,sizeof(loading_detector));
          video(core.framebuffer(),width,height,800*(pixel_format==RETRO_PIXEL_FORMAT_RGB565?2:4));}
@@ -474,6 +474,29 @@ static RRStateResult snapshot(bool load) {
    }else{rejected_count++;notify(error);if(result==RR_STATE_ROLLBACK_ERROR)fail("Snapshot rollback failed; stopping to preserve state");}
    return result;
 }
+static RRStateResult snapshot(bool load) { return snapshot_file(state_slot,load); }
+/* HOST_KIT.md D38, the last session's disk guard. An X68000 state carries the game's writable disks and a load writes them back:
+ * resuming an older last session (after a crash, or a play with the row off) would erase what the game wrote since. When the
+ * game closes having written its last session, the disks' hash is kept beside it (<last>.disks), after the core's final flush;
+ * a resume is allowed only while the disks on file still have that hash. */
+static bool disks_hash_path(const wchar_t *last,wchar_t *out,size_t cap){return !rr_wide_copy(out,cap,last)&&!rr_wide_append(out,cap,L".disks");}   /* 0: done */
+static bool resume_disks_unchanged(const wchar_t *last){
+   wchar_t side[PATH_CAP];char text[32]={0};uint64_t now=0;FILE *f;size_t n;
+   if(!media_opened||!disks_hash_path(last,side,PATH_CAP)||!rr_media_files_hash(&media,&now))return false;
+   if(!(f=rr_fopen(side,L"rb")))return false;
+   n=fread(text,1,sizeof(text)-1,f);fclose(f);text[n]=0;
+   return n>=16&&strtoull(text,NULL,16)==now;
+}
+static void resume_disks_record(void){
+   const wchar_t *last=rrhk_resume_last();wchar_t side[PATH_CAP],tmp[PATH_CAP];uint64_t now=0;FILE *f;bool ok;
+   if(!last||!rrhk_resume_saved()||!media_opened||!disks_hash_path(last,side,PATH_CAP)||rr_wide_copy(tmp,PATH_CAP,side)||
+      rr_wide_append(tmp,PATH_CAP,L".tmp")||!rr_media_files_hash(&media,&now))return;
+   if(!(f=rr_fopen(tmp,L"wb")))return;
+   ok=fprintf(f,"%016llx\n",(unsigned long long)now)>0&&rr_flush_file(f);
+   if(fclose(f)!=0)ok=false;
+   if(!ok||!rr_replace(tmp,side)){rr_remove(tmp);rr_remove(side);}     /* no hash: the next start does not resume */
+}
+static bool unattended_run(void){return headless||frame_limit||save_at!=UINT32_MAX||load_at!=UINT32_MAX||state_start_asked;}
 #include "hostkit/adapters/rrhk_x68k.inc"
 static bool capture(const char *path) {
    unsigned x,y,bpp=pixel_format==RETRO_PIXEL_FORMAT_RGB565?2:4;
@@ -693,7 +716,7 @@ static int player_main(int argc,char **argv) {
    for(i=1;i<(unsigned)argc;i++) {
       if(!strcmp(argv[i],"--headless")) headless=true;
       else if(!strcmp(argv[i],"--mute")) mute=true;
-      else if(!strcmp(argv[i],"--state-load-start")) load_start=true;
+      else if(!strcmp(argv[i],"--state-load-start")) load_start=state_start_asked=true;
       else if(!strcmp(argv[i],"--auto-disk")) auto_disk=true;
 #ifdef RR_X68000_DEVCPU
       else if(!strcmp(argv[i],"--reference-cpu")) reference_cpu=1;
@@ -910,7 +933,9 @@ cleanup:
 #ifdef RR_X68000_LINKED
    if(headless)rr_feedback_close_screen(NULL);
 #endif
-   if(loaded) core.unload_game(); if(initialized) core.deinit(); if(module) SDL_UnloadObject(module);
+   if(loaded) core.unload_game();
+   resume_disks_record();         /* after the core's final flush of the disks (D38) */
+   if(initialized) core.deinit(); if(module) SDL_UnloadObject(module);
    player_shutdown();
 #ifdef RR_X68000_LINKED
    rr_x68k_payload_release();

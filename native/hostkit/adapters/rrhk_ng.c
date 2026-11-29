@@ -111,7 +111,7 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
                 /* The host in a match: the session starts the match again in the other machine (a guest never gets here: the
                  * kit refuses the key). Alone: this game restarts itself in it. */
                 if (rrhk_session_active()) session_system = aes ? 0 : 1;
-                else { rr_ng_request_mode_restart(); *running = false; }
+                else { rr_ng_request_mode_restart(); rrhk_resume_skip(); *running = false; }   /* D38: no last session across modes */
             } else rrhk_notice("Config unavailable", 2500);
         } else rrhk_notice("AES requires neo-epo.bin in your BIOS archive. Regenerate this game.", 5000);
         return true;
@@ -178,7 +178,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = view_pixels, .visible_width = rr16_visible_width, .visible_height = rr16_visible_height,
             .raster_height = rr16_raster_height, .display_width = rr16_visible_width,
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
-            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
+            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = rr16_input_frame,
             .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines,
             .help_controls = help_controls, .key_event = key_event,

@@ -254,6 +254,9 @@ typedef struct RrhkMachine {
     bool minimum_window;              /* the window cannot be made smaller than the picture it opened with */
     int open_width, open_height;      /* the machine's usual picture when it only reports it after its first frame (Mega Drive: 320 x 240); 0: what it reports at open */
     bool state_deferred;              /* state_file only requests; the machine reports the outcome with rrhk_state_done */
+    /* « Resume last session » (D38): the machine offers the F2 row (its quick states load in a fresh process). Off: the row is
+     * absent (Nintendo 64, PlayStation). */
+    bool resume;
     const wchar_t *legacy_ini;        /* the machine's former preferences file name, beside the executable (read until the first write) */
     void (*window_icon)(SDL_Window *window);   /* NULL: the shared embedded icon */
 
@@ -273,6 +276,11 @@ typedef struct RrhkMachine {
     bool (*state_path)(wchar_t *path, size_t capacity);
     bool (*state_ready)(void);
     bool (*state_file)(const wchar_t *path, bool load);
+    /* D38, optional: false when this game's last session must not be loaded now (the X68000: its disks were written since). */
+    bool (*resume_allowed)(const wchar_t *last_path);
+    /* D38, optional: true in a run of the converter's own that has no hidden-window frame limit of the kit (a computer's
+     * --frames, a script): such a run never resumes and never writes a last session. */
+    bool (*unattended)(void);
     void (*pointer_input)(int player, RrhkPointer pointer);   /* player 0 or 1 (1 only when pointer_players is 2) */
     uint64_t (*input_frame)(void);          /* guest frame counter; NULL: the kit counts */
 
@@ -437,6 +445,11 @@ void rrhk_pointer_apply(int player, RrhkPointer pointer);
 void rrhk_pointer_cursor(SDL_Window *window);
 /* The outcome of a deferred quick-state request: 0 done, 1 nothing saved, 2 incompatible, 3 invalid, 4 input/output error. */
 void rrhk_state_done(bool load, int result);
+/* D38, « Resume last session »: this game's last-session file while the row is offered (NULL otherwise); whether this run wrote
+ * it when it closed; a stop that must not write it (a Neo Geo restarting itself in its other mode). */
+const wchar_t *rrhk_resume_last(void);
+bool rrhk_resume_saved(void);
+void rrhk_resume_skip(void);
 
 /* Services for machine adapters. */
 const char *rrhk_audio_device(void);               /* the output device asked for (the name SDL lists), NULL for the system default */

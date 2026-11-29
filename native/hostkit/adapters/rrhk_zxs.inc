@@ -272,7 +272,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.audio = z_no_audio; machine.interpreted = z_interpreted; machine.audio_interpreted = z_zero;
       machine.audio_reopen = host_audio_reopen; machine.audio_device_id = host_audio_device_id;
       machine.audio_ratio = host_audio_ratio;
-      machine.state_ready = z_state_ready; machine.state_file = z_state_file; machine.state_path = z_state_path;
+      machine.state_ready = z_state_ready; machine.state_file = z_state_file; machine.resume = true; machine.state_path = z_state_path;
       /* Multiplayer: the game's in-process snapshots, their digest (the picture and the sound box left out), its effects
        * (nothing to hold back), the match's start; the host's typing travels (x_session_keys). No save: session_save NULL. */
       machine.snap_bound = zxs_snap_bound; machine.snap_save = zxs_snap_save; machine.snap_load = zxs_snap_load;

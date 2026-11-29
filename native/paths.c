@@ -62,6 +62,8 @@ static int game_file_path(wchar_t *out, const wchar_t *suffix) {
     return 1;
 }
 
+int retro_game_file_path(wchar_t *out, const wchar_t *suffix) { return game_file_path(out, suffix); }
+
 FILE *retro_game_file(const wchar_t *suffix, const wchar_t *mode) {
     wchar_t path[RETRO_PATH_CAP];
     if (!game_file_path(path, suffix)) return NULL;

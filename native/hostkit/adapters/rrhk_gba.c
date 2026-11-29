@@ -70,7 +70,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = rrgba_pixels, .visible_width = width, .visible_height = height,
             .raster_height = height, .display_width = width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = no_count,
-            .state_path = rrgba_state_path, .state_ready = state_ready, .state_file = rrgba_state_file,
+            .state_path = rrgba_state_path, .state_ready = state_ready, .state_file = rrgba_state_file, .resume = true,
             .input_frame = input_frame,
             .digest = rrgba_digest, .side_effects = rrgba_side_effects,
             .session_save = rrgba_session_save, .session_save_put = rrgba_session_save_put,

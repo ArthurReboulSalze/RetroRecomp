@@ -191,12 +191,37 @@ static bool rr_gb_audio_enable(unsigned rate) { (void)rate; return true; }
 static uint64_t rr_gb_interpreted(void) { return has_interpreter_activity(g_registered_ctx) ? 1 : 0; }
 static uint64_t rr_gb_no_count(void) { return 0; }
 
-/* A quick state is taken between two frames (decision D6): the frame function of the kit runs after a completed frame. The
- * state is the runtime's own file of slot 1, under the game's folder of datas, as before the kit. */
+/* A quick state is taken between two frames (decision D6): the frame function of the kit runs after a completed frame. F8 / F9
+ * are the runtime's own file of slot 1 (its index 0), under the game's folder of datas, as before the kit; that file names the
+ * game's state for the kit (state_path), and any other path the kit gives (HOST_KIT.md D38, the last session) is a state file
+ * of its own, read and written by the runtime's file functions with the same resets after a load as the slot's. */
+static void sdl_get_savestate_path(char* buffer, size_t size, const GBContext* ctx, int slot);
 static bool rr_gb_state_ready(void) { return g_registered_ctx && g_registered_ctx->frame_done; }
+/* D38: a run that replays a script or measures (the converter's) never resumes and never writes a last session. */
+static bool rr_gb_unattended(void) { return g_benchmark_mode || g_script_count; }
+static bool rr_gb_state_path(wchar_t *path, size_t capacity) {
+    if (!g_registered_ctx) return false;
+    char name[512];
+    sdl_get_savestate_path(name, sizeof name, g_registered_ctx, 0);
+    return name[0] && rr_from_utf8(name, path, capacity) != 0;
+}
 static bool rr_gb_state_file(const wchar_t *path, bool load) {
-    (void)path;
-    const bool done = load ? load_savestate_slot(g_registered_ctx, 0) : save_savestate_slot(g_registered_ctx, 0);
+    GBContext *ctx = g_registered_ctx;
+    char name[1024], slot[512];
+    if (!ctx || !path || !path[0] || !rr_to_utf8(path, name, sizeof name)) return false;
+    sdl_get_savestate_path(slot, sizeof slot, ctx, 0);
+    bool done;
+    if (!strcmp(name, slot)) done = load ? load_savestate_slot(ctx, 0) : save_savestate_slot(ctx, 0);
+    else if (!load) done = gb_context_save_state_file(ctx, name);
+    else {
+        done = gb_context_load_state_file(ctx, name);
+        if (done) {                     /* what load_savestate_slot does after a load */
+            reset_audio_output_buffer(true);
+            g_last_guest_framebuffer_valid = false;
+            g_present_count = ctx->completed_frames;
+            g_last_frame_time = SDL_GetTicks();
+        }
+    }
     if (done && load) { rr_gb_pcm_clear(); rrhk_autofire_reset(); }
     return done;
 }
@@ -575,6 +600,8 @@ static const RrhkMachine *rr_gb_adapter(void) {
         rr_gb_machine.audio = rr_gb_audio;
         rr_gb_machine.interpreted = rr_gb_interpreted; rr_gb_machine.audio_interpreted = rr_gb_no_count;
         rr_gb_machine.state_ready = rr_gb_state_ready; rr_gb_machine.state_file = rr_gb_state_file;
+        rr_gb_machine.state_path = rr_gb_state_path; rr_gb_machine.resume = true;     /* D38 */
+        rr_gb_machine.unattended = rr_gb_unattended;
         rr_gb_machine.input_frame = rr_gb_input_frame;
         rr_gb_machine.snap_bound = rr_gb_snap_bound_adapter; rr_gb_machine.snap_save = rr_gb_snap_save_adapter;
         rr_gb_machine.snap_load = rr_gb_snap_load_adapter; rr_gb_machine.digest = rr_gb_digest_adapter;

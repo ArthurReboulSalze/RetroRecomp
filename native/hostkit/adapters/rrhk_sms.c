@@ -26,6 +26,7 @@
 #include "lightphaser.h"
 #include "gamestate.h"
 #include "platform_io.h"
+#include "paths.h"          /* retro_game_file_path: the quick state file that names the game for the kit (D38) */
 #include "cart_save.h"
 #include "display_settings.h"
 #include "retro_menu.h"
@@ -193,18 +194,28 @@ static uint64_t machine_digest(void) { return smsrecomp_digest(); }
 #endif
 static bool state_ready(void) { return true; }
 static bool frame_edge(void);
+/* The game's quick state file names it for the kit; the kit's last session (HOST_KIT.md D38) is that path with ".last". */
+static bool state_path(wchar_t *path, size_t capacity) {
+    wchar_t full[RETRO_PATH_CAP];
+    return retro_game_file_path(full, L"-quicksave.state") && rr_wide_copy(path, capacity, full) == 0;   /* 0: copied */
+}
+static bool last_session(const wchar_t *path) {
+    const size_t n = path ? wcslen(path) : 0;
+    return n > 5 && !wcscmp(path + n - 5, L".last");
+}
 /* The guest services the request after a completed banked CPU instruction and reports through state_completed. */
 static bool state_file(const wchar_t *path, bool load) {
-    (void)path;
     if (LINKED()) return false;      /* a quick state of one console would break the pair: not offered while linked */
-    return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
+    const bool last = last_session(path);
+    return smsrecomp_request_state(load ? (last ? RR_LASTLOAD : RR_QUICKLOAD) : (last ? RR_LASTSAVE : RR_QUICKSAVE));
 }
 static void state_completed(int operation, int result) {
-    if (operation == RR_QUICKLOAD) {
+    const bool load = operation == RR_QUICKLOAD || operation == RR_LASTLOAD;
+    if (load) {
         if (result == RR_STATE_OK) audio_output_clear();
         rrhk_autofire_reset();
     }
-    rrhk_state_done(operation == RR_QUICKLOAD, result);
+    rrhk_state_done(load, result);
 }
 
 /* ---- the Light Phaser: the aim in the picture and the trigger. The shot off the screen (the right button, the pad's) is the
@@ -473,7 +484,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = view_pixels, .visible_width = view_width, .visible_height = view_height,
             .raster_height = view_height, .display_width = view_width,
             .audio = no_audio, .interpreted = interpreted, .audio_interpreted = no_count,
-            .state_ready = state_ready, .state_file = state_file, .input_frame = input_frame,
+            .state_ready = state_ready, .state_file = state_file, .state_path = state_path, .resume = true, .input_frame = input_frame,
             .pointer_input = pointer_input,
             .snap_bound = snap_bound, .snap_save = snap_save, .snap_load = snap_load,
             .digest = machine_digest, .session_option = session_option, .session_options = session_options,
