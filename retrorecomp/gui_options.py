@@ -18,7 +18,7 @@ from .cover_settings import (
 from .cover_keyring import KeyringError
 from .cover_sources import PROVIDERS as COVER_PROVIDERS
 from .themes import PALETTE as COLORS
-from .gui_common import EDGE, PROFILES, SENDING_AVAILABLE
+from .gui_common import EDGE, PROFILES, RESTART_OPTIONS, SENDING_AVAILABLE, restart_needed
 
 # How each machine's options page is laid out. The page itself is built from the profile (build_console_tab);
 # only the look that differs between machines is listed here, and a machine missing from the table gets the
@@ -301,7 +301,61 @@ class OptionsMixin:
         buttons.pack(side='bottom',before=notebook,fill='x',padx=0,pady=(0,6))
         ttk.Button(buttons, text=self.tr('close_options'), width=-26,
                    command=self.close_options).pack(side='right', pady=(2, 0), ipady=2)
+        # To its left, « Save and restart Retro-Recomp »: enabled once an option that shows only at the next start changed.
+        self.restart_button = ttk.Button(buttons, text=self.tr('restart_options'), width=-26, command=self.save_and_restart)
+        self.restart_button.pack(side='right', padx=(0, 10), pady=(2, 0), ipady=2)
+        self.hint(self.restart_button, lambda: 'tip_restart_options' if self.restart_ready() else 'tip_restart_options_off')
+        for name in RESTART_OPTIONS:
+            tk_later.follow(self.restart_button, getattr(self, name), self.update_restart_button)
+        self.update_restart_button()
         self.queue_background(self.body)
+
+    def restart_option_values(self):
+        """The options of RESTART_OPTIONS as the window holds them now."""
+        return {name: getattr(self, name).get() for name in RESTART_OPTIONS}
+
+    def restart_ready(self):
+        """True once an option that shows only at the next start differs from the value the window started with."""
+        started = getattr(self, 'started_options', None)       # set at the end of Application.__init__
+        return started is not None and restart_needed(started, self.restart_option_values())
+
+    def update_restart_button(self, *_args):
+        button = getattr(self, 'restart_button', None)
+        try:
+            if button is not None and button.winfo_exists():
+                button.state(['!disabled'] if self.restart_ready() else ['disabled'])
+        except tk.TclError:
+            pass
+
+    def save_and_restart(self):
+        """Options › « Save and restart Retro-Recomp »: save like « Save and close the options », then close through the
+        normal quit path (Application.close: a running batch, an open multiplayer room and the closing card ask first, as
+        when quitting), which starts the converter again just before the window goes (start_restart_process)."""
+        if not self.restart_ready() or not self.close_options():
+            return
+        self.restart_after_close = True
+        self.close()
+        try:
+            open_still = bool(self.app.winfo_exists())
+        except tk.TclError:
+            open_still = False
+        # A question answered « stay » keeps the window and cancels the restart; a close left waiting (the batch stopping,
+        # the recompile or the send of the closing card) restarts when it happens.
+        if open_still and not (self.close_when_idle or self.closing_send
+                               or getattr(self, 'closing_send_deadline', None) is not None):
+            self.restart_after_close = False
+
+    def start_restart_process(self):
+        """The new converter, started just before this window closes; it opens once this process exited
+        (updater.start_restart). False when it could not start: the window then stays open."""
+        from .updater import start_restart
+        try:
+            start_restart()
+        except OSError as error:
+            self.restart_after_close = False
+            messagebox.showerror(APP_NAME, self.tr('restart_failed', error=error))
+            return False
+        return True
 
     def build_console_pages(self, notebook, checkbox):
         """The Consoles tab: a read-only list of the machines, then the options page of the one chosen. The list opens
@@ -992,9 +1046,10 @@ class OptionsMixin:
         return box
 
     def close_options(self):
+        """Save the options and close the panel; True once saved (an invalid field or a locked keyring keeps it open)."""
         panel = self.options_panel
         if panel is None or not panel.winfo_exists():
-            return
+            return False
         try:
             options = self.preferences()
             if (not 1 <= options['passes'] <= 10 or not 1 <= options['frames'] <= 10000
@@ -1010,10 +1065,10 @@ class OptionsMixin:
                 save_cover_settings(covers)
         except KeyringError:
             messagebox.showerror(APP_NAME, self.tr('cover_unlock_failed'), parent=panel)
-            return
+            return False
         except (ValueError, tk.TclError, OSError) as exc:
             messagebox.showerror(APP_NAME, str(exc), parent=panel)
-            return
+            return False
         for hint in self.tooltips[self.option_tooltips_start:]:
             hint.hide()
         del self.tooltips[self.option_tooltips_start:]
@@ -1028,7 +1083,7 @@ class OptionsMixin:
         self.option_scrollers = []
         if getattr(self, 'disk_cancel', None) is not None:
             self.disk_cancel.set()      # a measurement still running stops
-        self.disk_button = None
+        self.disk_button = self.restart_button = None
         panel.grid_remove()
         panel.destroy()
         self.options_panel = None
@@ -1045,6 +1100,7 @@ class OptionsMixin:
         except (AttributeError, tk.TclError):
             pass
         self.queue_background(self.body)
+        return True
 
     def scrolled_page(self, parent, padding=18):
         """A frame inside parent that scrolls vertically once its content is

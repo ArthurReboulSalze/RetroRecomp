@@ -171,6 +171,16 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.
                          'theme')
 
+# The options that show only once Retro-Recomp starts again: each is a key of `preferences()` and the window's Tk variable of
+# the same name. Options › « Save and restart Retro-Recomp » is enabled once one of them differs from the value the window
+# started with (restart_needed). Rounded corners are not here: they apply at once (gui_options.apply_rounded_corners).
+RESTART_OPTIONS = ('theme',)
+
+
+def restart_needed(started: dict, current: dict) -> bool:
+    """True when an option of RESTART_OPTIONS is not what the window started with."""
+    return any(started.get(name) != current.get(name) for name in RESTART_OPTIONS)
+
 
 MONO_FAMILIES = ('RetroRecomp Mono', 'Consolas', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Cascadia Mono', 'Menlo',
                  'Monaco', 'Courier New', 'Courier')

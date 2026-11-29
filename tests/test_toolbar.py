@@ -674,6 +674,53 @@ class OptionsPagesBuiltWhenShown(ToolbarWindow):
         self.assertEqual(len(self.app.options_console_pages[other][2].winfo_children()), children)
 
 
+class OptionsRestartButton(ToolbarWindow):
+    """Options › « Save and restart Retro-Recomp » (Arthur, 29 November 2026), to the left of « Save and close the options »:
+    greyed with a hint that says why until an option that shows only at the next start (the colour theme) changed. The
+    quit path is mocked here: tests/test_options_restart.py covers it and the relaunch, never started for real."""
+    def footer(self):
+        self.app.show_options()
+        self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
+        self.root.update_idletasks()
+        button = self.app.restart_button
+        close = next(w for w in button.master.winfo_children() if w.cget('text') == self.app.tr('close_options'))
+        hint = next(t for t in self.app.tooltips if t.widget is button)
+        return button, close, hint
+
+    def test_left_of_save_and_close_and_greyed_until_the_theme_changes(self):
+        button, close, hint = self.footer()
+        self.assertEqual(button.cget('text'), 'Save and restart Retro-Recomp')
+        self.assertLess(button.winfo_x() + button.winfo_width(), close.winfo_x() + 1)
+        self.assertEqual(button.winfo_y(), close.winfo_y())
+        self.assertTrue(button.instate(['disabled']))
+        self.assertEqual(hint.text(), self.app.tr('tip_restart_options_off'))
+        started = self.app.theme.get()
+        self.app.theme.set('daylight' if started != 'daylight' else 'ocean')
+        self.assertTrue(button.instate(['!disabled']))
+        self.assertEqual(hint.text(), self.app.tr('tip_restart_options'))
+        self.app.theme.set(started)                       # back to what the window started with: nothing to restart for
+        self.assertTrue(button.instate(['disabled']))
+
+    def test_still_enabled_when_options_open_again(self):
+        self.footer()
+        self.app.theme.set('daylight' if self.app.theme.get() != 'daylight' else 'ocean')
+        with patch_gui('save_preferences'):
+            self.assertTrue(self.app.close_options())
+        self.assertIsNone(self.app.restart_button)
+        button, _, _ = self.footer()                      # the window still shows the colours it started with
+        self.assertTrue(button.instate(['!disabled']))
+
+    def test_the_button_saves_then_quits_through_close(self):
+        button, _, _ = self.footer()
+        self.app.theme.set('daylight' if self.app.theme.get() != 'daylight' else 'ocean')
+        with patch_gui('save_preferences') as save, patch.object(self.app, 'close') as close:
+            button.invoke()
+        save.assert_called()
+        close.assert_called_once_with()
+        self.assertIsNone(self.app.options_panel)         # saved and closed like « Save and close the options »
+        self.assertFalse(self.app.restart_after_close)    # the mocked close kept the window: no restart left pending
+
+
 class EveryMachinePageBuilds(ToolbarWindow):
     """The pages are built when shown: every registered machine must still HAVE one, and it must build. Each page is built
     here, in a real window, and carries what build_console_tab makes for every machine (its scan section and the time a

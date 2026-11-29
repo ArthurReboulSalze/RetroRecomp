@@ -91,6 +91,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.results: dict[str, dict] = {}
         self.busy = False
         self.close_when_idle = False
+        self.restart_after_close = False     # Options › « Save and restart Retro-Recomp » (gui_options.save_and_restart)
         self.closing_checked = self.closing_after_recompile = self.closing_send = False
         # A batch of the queue or a reconversion of Compiled Games is running
         # (`busy` also covers imports, exports, manual sends and ROM searches).
@@ -610,6 +611,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.compiler_widgets = [w for w in body.grid_slaves() if 1 <= int(w.grid_info()['row']) <= 7]
         # The log panel's welcome (gui_welcome): the logo, then the developer's message, until a real line is written.
         self.start_welcome()
+        # What the options that show only at the next start are now (gui_common.RESTART_OPTIONS): « Save and restart » compares with it.
+        self.started_options = self.restart_option_values()
 
     def tr(self, key, **values):
         return tr(key, self.language, **values)
@@ -635,6 +638,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
             save_preferences(self.preferences())
         except (OSError, tk.TclError, ValueError):
             pass
+        if getattr(self, 'restart_after_close', False) and not self.start_restart_process():
+            return
         if self.recovered_batch is not None:self.recovered_batch.close()
         self.app.destroy()
 
