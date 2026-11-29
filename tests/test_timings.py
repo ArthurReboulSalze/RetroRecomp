@@ -401,8 +401,11 @@ class BatchPipelineTests(unittest.TestCase):
         return publish
 
     def run_batch(self, convert, **options):
+        # The identity trailer packs before publishing (batch.py). The fake export is no real program, so its packer is
+        # left out, as publish_executable's is (on Linux it refuses a file that is not an ELF).
         log = []
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=convert), \
+                patch('retrorecomp.publishing.compact_executable', return_value=None), \
                 patch('retrorecomp.batch.publish_executable', side_effect=self.publisher()):
             record = convert_batch([self.item()], self.games_root, emit=log.append, **options)
         self.assertEqual((record['succeeded'], record['failed']), (1, 0), log)
@@ -447,6 +450,7 @@ class BatchPipelineTests(unittest.TestCase):
         log = []
         with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=convert), \
+                patch('retrorecomp.publishing.compact_executable', return_value=None), \
                 patch('retrorecomp.batch.publish_executable', side_effect=self.publisher()):
             record = convert_batch([item], self.games_root, emit=log.append)
         self.assertEqual((record['succeeded'], scan_levels), (1, ['quick', None]))
@@ -458,6 +462,7 @@ class BatchPipelineTests(unittest.TestCase):
         self.assertIsNone(timings.current())
         second_item = self.item(2)
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.converter()), \
+                patch('retrorecomp.publishing.compact_executable', return_value=None), \
                 patch('retrorecomp.batch.publish_executable', side_effect=self.publisher()):
             record = convert_batch([second_item], self.games_root, emit=lambda text: None)
         second = json.loads(Path(record['games'][0]['report']).read_text(encoding='utf-8'))['timings']
