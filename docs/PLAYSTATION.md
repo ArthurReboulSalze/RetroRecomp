@@ -175,8 +175,9 @@ release) also makes native steps for code found on the disc before any route run
   117.1 MB, Ape Escape 40.5 to 96.9 MB; conversion 238 to 393 s and 237 to 329 s, one at a time on a PC in use). A disc the pass
   cannot read is said, and the conversion goes on without;
 - **fewer interpreted instructions is not a faster game here**: timed on Gran Turismo 2's B-1 walk (29 November 2026, quiet PC,
-  one core), the game with the option costs 11 % more per frame over the walk and 15 % more while driving than without it, after
-  the choice among overlaid words was made constant-time (it was 23 % and 29 % before). The cause of the rest is not established.
+  one core), the game with the option costs about 11 % more per frame over the walk and 15 to 20 % more while driving than
+  without it, after the choice among overlaid words was made constant-time (it was 23 % and 29 % before, in one pass). The cause
+  of the rest is not established.
 
 Measured on 28 November 2026 on walks their conversions did not use, every frame identical to the interpreter, the F8/F9 check
 passed: Gran Turismo 2's B-1 licence drive (9,500 frames) 614.4 M interpreted (25 %) without, 0.54 M with; Ape Escape's long
