@@ -198,17 +198,24 @@ class OptionsMixin:
                 self.hint(control, hint)
             return control
 
-        # Common holds the shared settings, the account and box art.
+        # Common holds the shared settings, the account and box art, in two columns that fill the window's width (Arthur,
+        # 29 November 2026: « qu'on remplisse l'espace vide sur la droite »). Left: where games go, what they carry and what
+        # is fetched or shown at start, then firmware, the account and disk space. Right: how conversions run and how the
+        # window looks, then box art. Below the width two columns need, the right one goes under the left (small screens,
+        # large fonts): place_common_columns.
         common = tab('options_common')
-        common.columnconfigure(0, weight=1)
-        ttk.Label(common, text=self.tr('output')).grid(row=0, column=0, sticky='w', pady=(0, 8))
-        self.custom_output_control = ttk.Checkbutton(common, text=self.tr('custom_output'),
+        # Four blocks: the settings of each column, then its sections, so that the sections of both columns start on one
+        # line (Arthur: « aligner BIOS et jaquette, quitte à laisser un petit peu de vide sous la sélection du thème »).
+        left, right, left_low, right_low = (ttk.Frame(common) for _ in range(4))
+        self.options_columns = (left, right, left_low, right_low)
+        ttk.Label(left, text=self.tr('output')).pack(anchor='w', pady=(0, 8))
+        self.custom_output_control = ttk.Checkbutton(left, text=self.tr('custom_output'),
             variable=self.custom_output, command=self.change_output_mode)
-        self.custom_output_control.grid(row=1, column=0, sticky='w', pady=(0, 8))
+        self.custom_output_control.pack(anchor='w', pady=(0, 8))
         self.option_controls.append((self.custom_output_control, 'normal'))
         self.hint(self.custom_output_control, 'tip_custom_output')
-        output_row = ttk.Frame(common)
-        output_row.grid(row=2, column=0, sticky='ew', pady=(0, 16))
+        output_row = ttk.Frame(left)
+        output_row.pack(fill='x', pady=(0, 16))
         output_row.columnconfigure(0, weight=1)
         self.output_field = ttk.Entry(output_row, textvariable=self.output)
         self.output_field.grid(row=0, column=0, sticky='ew')
@@ -219,41 +226,28 @@ class OptionsMixin:
         self.hint(self.output_browse, 'tip_output')
         self.update_output_controls()
 
-        shared = ttk.Frame(common)
-        shared.grid(row=3, column=0, sticky='w')
         self.icon_tags_control = None
         for key, variable, hint in (('icon', self.use_cover, 'tip_icon'),
                                      ('icon_tags', self.icon_tags, 'tip_icon_tags'),
                                      ('online', self.online, 'tip_online'),
                                      ('use_shared_base', self.use_shared_base, 'tip_use_shared_base'),
-                                     ('startup_update_check', self.check_at_startup, 'tip_startup_update_check'),
-                                     ('overwrite', self.overwrite, 'tip_overwrite'),
-                                     ('force', self.force, 'tip_force'),
-                                     ('low_priority', self.low_priority, 'tip_low_priority'),
-                                     ('compress_games', self.compress_games, 'compress_games_note'),
-                                     ('rounded_corners', self.rounded_corners, 'tip_rounded_corners')):
-            control = checkbox(shared, key, variable, hint)
+                                     ('startup_update_check', self.check_at_startup, 'tip_startup_update_check')):
+            control = checkbox(left, key, variable, hint)
             if key == 'icon_tags':
                 self.icon_tags_control = control
-            if key == 'startup_update_check':
-                self.front_end_start_options(shared, checkbox)
-                self.front_end_menu_row(shared)
-            if key == 'compress_games':
-                # Why the option exists, in plain sight (not only in the hint): Windows Defender.
-                ttk.Label(shared, text=self.tr('compress_games_note'), style='Muted.TLabel', wraplength=760,
-                          justify='left').pack(anchor='w', padx=(24, 0), pady=(0, 8))
-            if key == 'rounded_corners':
-                self.rounded_corners_control = control
-                # The choice applies at once to every open window (rounded_skin.set_rounded); the note says what the option is.
-                tk_later.follow(control, self.rounded_corners, lambda *args: self.apply_rounded_corners())
-                self.rounded_corners_note = ttk.Label(shared, text=self.tr('rounded_corners_note'), style='Muted.TLabel',
-                                                      wraplength=760, justify='left')
-                self.rounded_corners_note.pack(anchor='w', padx=(24, 0), pady=(0, 8))
+        self.front_end_start_options(left, checkbox)
+        self.front_end_menu_row(left)
 
-        self.build_theme_row(shared)
-
-        limits = ttk.Frame(common)
-        limits.grid(row=4, column=0, sticky='w', pady=(12, 0))
+        for key, variable, hint in (('overwrite', self.overwrite, 'tip_overwrite'),
+                                     ('force', self.force, 'tip_force'),
+                                     ('low_priority', self.low_priority, 'tip_low_priority'),
+                                     ('compress_games', self.compress_games, 'compress_games_note')):
+            checkbox(right, key, variable, hint)
+        # Why the option exists, in plain sight (not only in the hint): Windows Defender.
+        ttk.Label(right, text=self.tr('compress_games_note'), style='Muted.TLabel', wraplength=760,
+                  justify='left').pack(anchor='w', padx=(24, 0), pady=(0, 8))
+        limits = ttk.Frame(right)
+        limits.pack(anchor='w', pady=(4, 14))
         for column, (key, variable, hint, limit, kind) in enumerate((
                 ('passes', self.passes, 'tip_passes', 10, 'combo'),
                 ('frames', self.frames, 'tip_frames', 10000, 'spin'),
@@ -270,26 +264,38 @@ class OptionsMixin:
             self.wheel_guard(control)
             self.option_controls.append((control, 'readonly' if kind in ('combo', 'jobs') else 'normal'))
             self.hint(control, hint)
+        control = self.rounded_corners_control = checkbox(right, 'rounded_corners', self.rounded_corners,
+                                                          'tip_rounded_corners')
+        # The choice applies at once to every open window (rounded_skin.set_rounded); the note says what the option is.
+        tk_later.follow(control, self.rounded_corners, lambda *args: self.apply_rounded_corners())
+        self.rounded_corners_note = ttk.Label(right, text=self.tr('rounded_corners_note'), style='Muted.TLabel',
+                                              wraplength=760, justify='left')
+        self.rounded_corners_note.pack(anchor='w', padx=(24, 0), pady=(0, 8))
+        self.build_theme_row(right)
 
         # BIOS and firmware: one search that fills the firmware paths of every machine from a folder (gui_firmware.py),
         # after a review; the machines' pages keep only their own path fields.
-        firmware = self.firmware_frame = ttk.LabelFrame(common, text=self.tr('options_firmware'), padding=(12, 8))
-        firmware.grid(row=5, column=0, sticky='ew', pady=(18, 0))
+        firmware = self.firmware_frame = ttk.LabelFrame(left_low, text=self.tr('options_firmware'), padding=(12, 8))
+        firmware.pack(fill='x', pady=(10, 0))
         self.build_firmware_search_button(firmware).pack(anchor='w')
         self.firmware_explain = ttk.Label(firmware, text=self.tr('firmware_search_explain'), style='Muted.TLabel',
                                           wraplength=760, justify='left')
         self.firmware_explain.pack(anchor='w', pady=(8, 0))
-        # The Retro-Recomp account, then box art, below the shared settings.
-        account = self.account_frame = ttk.LabelFrame(common, text=self.tr('options_account'), padding=(12, 8))
-        account.grid(row=6, column=0, sticky='ew', pady=(14, 0))
+        # The Retro-Recomp account and disk space under the firmware; box art under the right column's settings.
+        account = self.account_frame = ttk.LabelFrame(left_low, text=self.tr('options_account'), padding=(12, 8))
+        account.pack(fill='x', pady=(14, 0))
         self.build_account_options(account)
-        covers = self.covers_frame = ttk.LabelFrame(common, text=self.tr('options_boxart'), padding=(12, 8))
-        covers.grid(row=7, column=0, sticky='ew', pady=(14, 0))
+        covers = self.covers_frame = ttk.LabelFrame(right_low, text=self.tr('options_boxart'), padding=(12, 8))
+        covers.pack(fill='x', pady=(10, 0))
         self.build_cover_options(covers, checkbox)
-        # Disk space: the build folders that earlier conversions left.
-        disk = self.disk_frame = ttk.LabelFrame(common, text=self.tr('options_disk_space'), padding=(12, 8))
-        disk.grid(row=8, column=0, sticky='ew', pady=(14, 0))
+        # Disk space: the build folders that earlier conversions left (left column, under the account: the box-art section is
+        # the tallest one).
+        disk = self.disk_frame = ttk.LabelFrame(left_low, text=self.tr('options_disk_space'), padding=(12, 8))
+        disk.pack(fill='x', pady=(14, 0))
         self.build_disk_options(disk)
+        self.place_common_columns(common)
+        for column in self.options_columns:
+            column.bind('<Configure>', lambda _event, column=column: column.after_idle(self.fit_notes, column), add='+')
 
         # One page per machine, built from its profile (build_console_tab), all in a second tab: a list at the top picks
         # the machine whose page shows below (one tab per machine no longer fitted the window).
@@ -309,6 +315,68 @@ class OptionsMixin:
             tk_later.follow(self.restart_button, getattr(self, name), self.update_restart_button)
         self.update_restart_button()
         self.queue_background(self.body)
+
+    # Options › Common: the width two columns need (at 96 dpi; ui_fonts.scaled follows the screen's scaling), and the room
+    # between them. Below it the right column goes under the left one.
+    TWO_COLUMNS = 900
+    COLUMN_GAP = 28
+
+    def place_common_columns(self, page):
+        """Grid Common's two columns side by side when the page is wide enough (each one's settings on the first row, its
+        sections on the second, so both columns' sections start on one line), else everything in one column: the left
+        settings, the right settings, then the sections. Again each time the page's width crosses that line."""
+        from .ui_fonts import scaled
+        left, right, left_low, right_low = self.options_columns
+
+        def place(_event=None):
+            wide = page.winfo_width() >= scaled(page, self.TWO_COLUMNS) or page.winfo_width() <= 1
+            if getattr(page, '_retro_wide', None) == wide:
+                return
+            page._retro_wide = wide
+            gap = scaled(page, self.COLUMN_GAP)
+            if wide:
+                page.columnconfigure(0, weight=1, uniform='common')
+                page.columnconfigure(1, weight=1, uniform='common')
+                for frame, row, column in ((left, 0, 0), (right, 0, 1), (left_low, 1, 0), (right_low, 1, 1)):
+                    frame.grid(row=row, column=column, sticky='new', pady=0,
+                               padx=(0, gap // 2) if column == 0 else (gap // 2, 0))
+            else:
+                page.columnconfigure(0, weight=1, uniform='')
+                page.columnconfigure(1, weight=0, uniform='', minsize=0)
+                for row, frame in enumerate((left, right, left_low, right_low)):
+                    frame.grid(row=row, column=0, sticky='new', padx=0, pady=(18, 0) if row == 1 else 0)
+        page.bind('<Configure>', place, add='+')
+        self.place_common = place          # the layout again (tests, a font change)
+        place()
+
+    def fit_notes(self, column):
+        """The explanatory notes of one Common column wrap at its width, not at a fixed one (the columns follow the window)."""
+        width = column.winfo_width()
+        if width <= 1:
+            return
+        stack = list(column.winfo_children())
+        while stack:
+            widget = stack.pop()
+            stack.extend(widget.winfo_children())
+            if widget.winfo_class() != 'TLabel':
+                continue
+            try:
+                wrap = int(str(widget.cget('wraplength')) or 0)
+            except (tk.TclError, ValueError):
+                continue
+            if wrap <= 0:
+                continue
+            # Its left edge inside the column (the managers' layout), and the right edge each frame it sits in leaves: a
+            # section's border and padding, as wide on the right as its first child stands from the left.
+            left, insets, parent = widget.winfo_x(), 0, widget.master
+            while parent is not None and parent is not column:
+                inner = [child.winfo_x() for child in parent.winfo_children() if child.winfo_manager()]
+                insets += min(inner, default=0)
+                left += parent.winfo_x()
+                parent = parent.master
+            room = max(160, width - left - insets - 6)
+            if abs(room - wrap) > 2:
+                widget.configure(wraplength=room)
 
     def restart_option_values(self):
         """The options of RESTART_OPTIONS as the window holds them now."""
@@ -1042,7 +1110,7 @@ class OptionsMixin:
                 ttk.Label(fields, text=self.tr('cover_field_' + field)).grid(
                     row=row, column=0, sticky='w', padx=(0, 14), pady=4)
                 entry = ttk.Entry(fields, textvariable=variable,
-                    show='' if field in ('devid', 'ssid', 'client_id') else 'â€¢')
+                    show='' if field in ('devid', 'ssid', 'client_id') else '•')
                 entry.grid(row=row, column=1, sticky='ew', pady=4)
                 self.option_controls.append((entry, 'normal'))
             link = ttk.Button(card, text=self.tr('cover_api_link'),
