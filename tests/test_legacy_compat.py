@@ -213,27 +213,31 @@ NINE = ('cps1', 'gb', 'gg', 'md', 'nes', 'ng', 'sms', 'snes', 'x68')
 
 
 class LegacyStampTests(unittest.TestCase):
-    def test_the_table_lists_the_stamps_of_1_9_1_for_twenty_consoles_and_none_is_current(self):
-        # 1.10.0 lists the game stamps of 1.9.1, Windows then Linux, for the twenty consoles whose changes leave a generated
-        # game as it was (docs/UPGRADES.md, "Exports of 1.9.1 in 1.10.0"); the X68000 and the six machines new in 1.10.0 have none.
-        listed = ('a1200', 'amiga', 'atarist', 'cps1', 'cps2', 'gb', 'gba', 'gg', 'md', 'msx', 'msx2', 'msx2plus', 'n64',
-                  'nes', 'ng', 'pce', 'psx', 'scummvm', 'sms', 'snes')
+    def test_the_table_lists_the_stamps_of_1_10_0_for_eight_consoles_and_none_is_current(self):
+        # 1.11.0 lists the game stamps of 1.10.0, Windows then Linux, for the eight consoles whose changes leave a game
+        # converted by 1.10.0 as it was (docs/UPGRADES.md, "Exports of 1.10.0 in 1.11.0"); the X68000 and the eighteen
+        # consoles whose game side changes what a game does or learns have none. The stamps of 1.9.1 are gone.
+        listed = ('coleco', 'gb', 'gbc', 'md', 'n64', 'ng', 'sg1000', 'zxs')
         self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), listed)
         for system in listed:
             stamps = inputs.legacy_game_stamps(system)
             self.assertEqual(len(stamps), 2, system)
+            self.assertNotEqual(stamps[0], stamps[1], system)
             for stamp in stamps:
                 self.assertRegex(stamp, r'^[0-9a-f]{64}$')
                 self.assertNotEqual(stamp, inputs.role_stamps(system)['game'], system)
-        for system in ('x68', 'zxs', 'sg1000', 'coleco', 'cpc', 'gbc', 'pcecd'):
+        for system in sorted(inputs.SYSTEMS - set(listed)):
             self.assertEqual(inputs.legacy_game_stamps(system), (), system)
         self.assertEqual(inputs.legacy_game_stamps('unknown'), ())
 
-    def test_the_windows_stamps_listed_are_those_the_release_of_1_9_1_recorded(self):
+    def test_the_windows_stamps_listed_are_those_the_release_of_1_10_0_recorded(self):
         from retrorecomp import compatibility
-        recorded = compatibility.load()['1.9.1']
+        recorded = compatibility.load()['1.10.0']
         for system, stamps in inputs.LEGACY_GAME_STAMPS.items():
             self.assertEqual(stamps[0], recorded[system]['game'], system)
+        # Nothing of 1.9.1 is listed any more (the previous release only).
+        older = {entry['game'] for entry in compatibility.load().get('1.9.1', {}).values()}
+        self.assertEqual(older & {stamp for stamps in inputs.LEGACY_GAME_STAMPS.values() for stamp in stamps}, set())
 
     def test_the_stamps_of_1_6_3_are_recorded_for_the_nine_consoles_and_none_is_current(self):
         for table in (GAME_STAMPS_163, HOST_STAMPS_163, BUILD_STAMPS_163, GAME_STAMPS_163_LINUX, HOST_STAMPS_163_LINUX,
@@ -372,7 +376,7 @@ class LegacyReceiptTests(unittest.TestCase):
                     self.assertIsNone(freshness.upgradable(item, target, path, parts, print))
 
     def test_a_1_6_3_receipt_of_any_console_is_converted_in_full(self):
-        # The table lists only the previous release (1.9.1): the game stamp a real 1.6.3 receipt carries (Windows or Linux
+        # The table lists only the previous release (1.10.0): the game stamp a real 1.6.3 receipt carries (Windows or Linux
         # converter) is not recognised, whatever the console, so every export of 1.6.3 is converted in full (the base of
         # qualified paths still applies). A machine added after 1.6.3 had no export then: only the consoles of that release are asked.
         from retrorecomp import freshness
@@ -401,7 +405,7 @@ class LegacyReceiptTests(unittest.TestCase):
                 with self.subTest(release=release, system=system), tempfile.TemporaryDirectory() as folder:
                     item, parts = self.parts(system)
                     old = self.parts(system, removed[system])[1]['game']
-                    # The table lists the stamps of 1.9.1 only: an older release's game part is never among them.
+                    # The table lists the stamps of 1.10.0 only: an older release's game part is never among them.
                     self.assertNotIn(old, parts['legacy_games'])
                     with patch('retrorecomp.freshness._no_new_hints', return_value=True):
                         for game in (old, 'f' * 64):
