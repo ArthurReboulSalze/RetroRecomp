@@ -18,6 +18,7 @@ typedef struct {
     uintptr_t id;                    /* the platform's device (HANDLE, XI source id); 0: a free slot */
     char name[MICE_NAME];            /* its identity: Raw Input device name, XI device name; "" unknown */
     int dx, dy;                      /* motion since the last sample, window pixels */
+    double rest_x, rest_y;           /* the fraction of a pixel not given yet (XInput2's raw values are fractional) */
     unsigned buttons;                /* 1 left, 2 right, 4 middle */
     int gun;                         /* the gun it aims, -1 none */
 } Mouse;
@@ -61,6 +62,7 @@ static void mice_save(void) {
 static void take_gun(Mouse *mouse, int gun) {
     mouse->gun = gun;
     mouse->dx = mouse->dy = 0;
+    mouse->rest_x = mouse->rest_y = 0;
     if (mouse->name[0] && strcmp(remembered[gun], mouse->name)) {
         snprintf(remembered[gun], MICE_NAME, "%s", mouse->name);
         for (int g = 0; g < RRHK_GUNS; ++g) if (g != gun && !strcmp(remembered[g], mouse->name)) remembered[g][0] = 0;
@@ -69,8 +71,10 @@ static void take_gun(Mouse *mouse, int gun) {
     fprintf(stderr, "[host] gun %d: mouse %s\n", gun + 1, mouse->name[0] ? mouse->name : "(no name)");
 }
 
-/* One report of one mouse: its motion (window pixels), the buttons pressed and released (1 left, 2 right, 4 middle). */
-void rrhk_mice_event(uintptr_t device, const char *name, int dx, int dy, unsigned down, unsigned up) {
+/* One report of one mouse: its motion (window pixels; a fraction is carried to the next report, G8 of the 28 Nov 2026 review:
+ * a slow high-DPI mouse under libinput reports less than a pixel per event), the buttons pressed and released (1 left, 2 right,
+ * 4 middle). */
+void rrhk_mice_event(uintptr_t device, const char *name, double dx, double dy, unsigned down, unsigned up) {
     if (!device || !mice_guns()) return;
     mice_load();
     Mouse *mouse = NULL, *free_slot = NULL;
@@ -90,7 +94,10 @@ void rrhk_mice_event(uintptr_t device, const char *name, int dx, int dy, unsigne
     if (mouse->gun < 0 && (down & 1) && !rrhk.menu) {
         for (int g = 0; g < mice_guns(); ++g) if (!mouse_of_gun(g)) { take_gun(mouse, g); break; }
     }
-    mouse->dx += dx; mouse->dy += dy;
+    mouse->rest_x += dx; mouse->rest_y += dy;
+    const int whole_x = (int)mouse->rest_x, whole_y = (int)mouse->rest_y;     /* toward zero: the rest keeps its sign */
+    mouse->dx += whole_x; mouse->dy += whole_y;
+    mouse->rest_x -= whole_x; mouse->rest_y -= whole_y;
     mouse->buttons = (mouse->buttons | down) & ~up;
 }
 
@@ -234,7 +241,7 @@ static int SDLCALL xi_watch(void *userdata, SDL_Event *event) {
         const double *values = raw->raw_values;      /* one value per valuator set in the mask, in order */
         for (int axis = 0; axis < 2 && axis < raw->valuators.mask_len * 8; ++axis)
             if (XIMaskIsSet(raw->valuators.mask, axis)) value[axis] = *values++;
-        rrhk_mice_event((uintptr_t)raw->sourceid, name, (int)value[0], (int)value[1], 0, 0);
+        rrhk_mice_event((uintptr_t)raw->sourceid, name, value[0], value[1], 0, 0);   /* fractions carried per mouse */
     } else if (cookie->evtype == XI_RawButtonPress || cookie->evtype == XI_RawButtonRelease) {
         const unsigned bit = raw->detail == 1 ? 1u : raw->detail == 3 ? 2u : raw->detail == 2 ? 4u : 0;
         if (bit) rrhk_mice_event((uintptr_t)raw->sourceid, name, 0, 0, cookie->evtype == XI_RawButtonPress ? bit : 0,

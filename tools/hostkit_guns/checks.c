@@ -12,9 +12,11 @@
  *     (rrhk_mice_event, as the Raw Input and XInput2 layers call it): the first click takes gun 1, the second gun 2, each
  *     mouse moves and fires its own gun only, the right button of a Justifier's mouse is the shot off the screen, a mouse
  *     pushed past the picture's edge aims off it; the names are kept in the base file; one mouse unplugged frees its gun.
+ *     Half-pixel reports (XInput2's raw values are fractional) move the gun as much as whole ones (their sum is carried).
  *   - "reload": a one-gun machine whose second button is its own (a GunCon, pointer_trigger_only false) and whose gun is only an
  *     option (pointer_optional): it starts with pad aiming Off and the stick in the pad word; aiming on, B is the gun's own
- *     button and Y the shot off the screen.
+ *     button and Y the shot off the screen. Then a match's reticle: drawn at this seat's own aim while the machine keeps the
+ *     RUN's pointer (display only), at the gun's pointer again when told, and at its own once a frame is played alone.
  * Each case prints one JSON line; the Python side reads it with the [host] lines of stderr. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -128,6 +130,7 @@ static int precise_moved, plain_moved, dpad_moved, hlatch = -1, offscreen_shot =
 static int gun2_x = -1, gun1_before = -1, mouse_moved = -1, other_moved = -1, mouse2_fire = -1, unplug_source = -1;
 static int mouse_right_shot = -1, mouse_past_edge = -1, mouse_back = -1, back_frames;
 static int optional_off = -1, stick_in_word = -1, aux_kept = -1, reload_shot = -1, reload_taken = -1, phaser_reload_free = -1;
+static int gun1_mid = -1, fraction_moved = -1000, shown_mine = -1, shown_back = -1, shown_dropped = -1;
 
 #define TARGET_X 200
 #define TARGET_Y 50
@@ -207,8 +210,12 @@ static void two_script(void) {
     case 3: gun1_before = ui->gun[0].x; gun2_x = ui->gun[1].x; rrhk_mice_event(101, NULL, 40, 0, 0, 0); ++step; break;
     case 4:
         mouse_moved = ui->gun[0].x - gun1_before; other_moved = ui->gun[1].x - gun2_x;
+        /* the same 40 counts in half-pixel reports, as libinput gives a slow high-DPI mouse (G8 of the 28 Nov review) */
+        gun1_mid = ui->gun[0].x;
+        for (int i = 0; i < 80; ++i) rrhk_mice_event(101, NULL, 0.5, 0, 0, 0);
         rrhk_mice_event(102, NULL, 0, 0, 1, 0); ++step; break;
     case 5:
+        fraction_moved = ui->gun[0].x - gun1_mid;
         mouse2_fire = ui->gun[1].fire && !ui->gun[0].fire;
         rrhk_mice_event(102, NULL, 0, 0, 0, 1);
         rrhk_mice_event(101, NULL, 0, 0, 2, 0); ++step; break;          /* the Justifier's right button: a shot off the screen */
@@ -247,6 +254,22 @@ static void reload_script(uint16_t p1) {
         reload_shot = seen[0].offscreen && seen[0].fire && seen[0].x == -1;
         reload_taken = rrhk_gun_button(0, SDL_CONTROLLER_BUTTON_Y);
         button(0, SDL_CONTROLLER_BUTTON_Y, false); ++step; break;
+    case 4: {   /* a match (G5 of the 28 Nov review): the reticle at this seat's own aim, the machine at the RUN's */
+        const RrhkPointer run = {.x = 10, .y = 20}, mine = {.x = 7, .y = 9};
+        rrhk_pointer_apply(0, run);
+        rrhk_pointer_show(0, &mine);
+        const RrhkPointer drawn = rrhk_pointer_reticle(0);
+        shown_mine = drawn.x == 7 && drawn.y == 9 && seen[0].x == 10 && seen[0].y == 20 && ui->gun[0].x == 10;
+        rrhk_pointer_show(0, NULL);
+        shown_back = rrhk_pointer_reticle(0).x == 10 && rrhk_pointer_reticle(0).y == 20;
+        rrhk_pointer_show(0, &mine); ++step; break;
+    }
+    case 5: {   /* the next frame is played alone: its sample shows the gun's own pointer again */
+        const RrhkPointer drawn = rrhk_pointer_reticle(0);
+        shown_dropped = drawn.x == ui->gun[0].x && drawn.y == ui->gun[0].y && drawn.offscreen == ui->gun[0].offscreen &&
+                        !(drawn.x == 7 && drawn.y == 9);
+        ++step; break;
+    }
     default: break;
     }
 }
@@ -282,6 +305,7 @@ int main(int argc, char **argv) {
     const int code = rrhk_main(&machine, "Gun game", 2);
     if (two) {
         CHECK(mouse_moved > 10);
+        CHECK(fraction_moved > 10 && fraction_moved - mouse_moved <= 1 && mouse_moved - fraction_moved <= 1);
         CHECK(other_moved == 0);
         CHECK(mouse2_fire == 1);
         CHECK(unplug_source == 1);
@@ -295,7 +319,10 @@ int main(int argc, char **argv) {
         CHECK(aux_kept == 1);
         CHECK(reload_shot == 1);
         CHECK(reload_taken == 1);
-        CHECK(step >= 4);
+        CHECK(shown_mine == 1);
+        CHECK(shown_back == 1);
+        CHECK(shown_dropped == 1);
+        CHECK(step >= 6);
     } else {
         CHECK(reached_frame > 0 && reached_frame < 120);
         CHECK(dir_bits_while_aiming == 0);
@@ -308,8 +335,8 @@ int main(int argc, char **argv) {
         CHECK(step >= 12);
     }
     printf("{\"case\":\"%s\",\"exit\":%d,\"frames\":%llu,\"checks\":%d,\"failures\":%d,\"failed\":\"%s\",\"reached\":%llu,"
-           "\"hlatch\":%d,\"plain\":%d,\"precise\":%d,\"dpad\":%d,\"mouse_moved\":%d,\"step\":%d}\n",
+           "\"hlatch\":%d,\"plain\":%d,\"precise\":%d,\"dpad\":%d,\"mouse_moved\":%d,\"fraction_moved\":%d,\"step\":%d}\n",
            two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
-           hlatch, plain_moved, precise_moved, dpad_moved, mouse_moved, step);
+           hlatch, plain_moved, precise_moved, dpad_moved, mouse_moved, fraction_moved, step);
     return 0;
 }

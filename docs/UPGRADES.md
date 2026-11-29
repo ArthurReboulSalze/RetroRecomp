@@ -515,6 +515,27 @@ adapters. No game or build stamp moves.** No conversion reads the netplay packag
   - `tests/test_multiplayer_view.py`: the host's choice shows only the modes offered, with its line, and a refusal says why.
   - `tools/hostkit_session_selftest.py`: `RRHK_CAP_GUN_PAD` with one gun, never with two, with its positive control.
 
+### Your own reticle, a slow mouse on Linux and the gun page's language (after the review of 28 Nov 2026, G5, G8 and G13)
+
+- **Your own reticle follows your hand (G5).** Before, in a match, the crosshair of the gun this seat holds was drawn where
+  the RUN put it, so it trailed the mouse by the input delay. Now it is drawn at this PC's aim as last sent, and the other
+  guns' reticles stay the RUN's. It is display only. The machine still gets the RUN's pointer, the shot lands where the RUN
+  says, and nothing of it enters a state or a digest. A game that draws its own cursor (the Scope and Menacer titles) keeps
+  it where the machine has it. This changes how the crosshair feels, not a measured latency: no figure is claimed.
+- **A slow mouse on X11 (G8, part 2).** XInput2's raw values are fractional under libinput. Before, each event was cut to a
+  whole pixel, so a slow high-DPI mouse could lose its movement in two-mice mode. Now each mouse carries the fraction to its
+  next report. This has not been tried on a real X11 desktop yet: the loop check sends half-pixel reports through the same
+  entry point the X11 layer calls. Parts 1 and 3 of G8 wait for Arthur's two-mice test.
+- **« Scope turbo » is translated (G13)** in the game menus' five languages; the locales of the other three have it too.
+- **Stamps.** The host stamp of every profile moves: `hostkit_internal.h`, `shell/rrhk_session.inc`, `shell/rrhk_pointer.c`,
+  `shell/rrhk_mice.inc` and `native/runtime_catalog.inc`. No game stamp moves, and the session ABI does not change.
+- **Checks.**
+  - `tools/hostkit_guns_selftest.py`: half-pixel reports move a gun as far as whole ones (case « two »). A match's reticle is
+    drawn at this seat's aim while the machine keeps the RUN's, and at the gun's own pointer again once a frame is played
+    alone (case « reload »). Both have a positive control.
+  - `tests/test_hostkit_guns.py`: the session draws only its own gun locally, the fraction is carried, and the gun page has
+    no untranslated line.
+
 **Fixed before the release: a gun match went out of step in the rollback tier.** A gun game never reads the pad word of port 2
 (the gun is plugged there), but a frame run again after a correction was given the second seat's word. The Super Nintendo keeps
 that word in its state, so the two PCs differed (Lethal Enforcers). A frame run live and a frame run again now follow one rule

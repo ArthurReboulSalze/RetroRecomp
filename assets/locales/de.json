@@ -1688,6 +1688,7 @@
     "M  Mute": "M  Stumm",
     "Your game differs from the host's": "Dein Spiel weicht von dem des Hosts ab",
     "Pad aim speed: %s": "Zielgeschwindigkeit Controller: %s",
+    "Scope turbo: %s": "Scope-Turbo: %s",
     "Pad fire: %s": "Feuer Controller: %s",
     "Pad off-screen shot: %s": "Schuss neben den Bildschirm: %s",
     "Pad right button: %s": "Rechte Taste Controller: %s",

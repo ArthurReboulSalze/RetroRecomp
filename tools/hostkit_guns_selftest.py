@@ -12,9 +12,11 @@ controllers as the players' pads:
     a speed of Off gives the stick back to the pad word;
   - two: a two-gun machine; pad 2 aims gun 2 alone; two injected mice take gun 1 and gun 2 by their clicks, each moves
     and fires its own gun only, a Justifier's right button shoots off the screen, a mouse pushed past the picture's edge
-    aims off it, the names are kept in the base file ([Mice]), an unplugged mouse frees its gun;
+    aims off it, the names are kept in the base file ([Mice]), an unplugged mouse frees its gun; half-pixel reports
+    move it as much as whole ones (the fraction is carried, as XInput2's raw values need);
   - reload: a gun whose second button is its own (GunCon) in a game where the gun is an option: pad aiming starts Off,
-    then B stays the gun's button and Y shoots off the screen.
+    then B stays the gun's button and Y shoots off the screen; a match's reticle is drawn at this seat's own aim while
+    the machine keeps the RUN's pointer, and at the gun's own again once a frame is played alone.
 Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is written outside DIR (default
 .build/hostkit-guns-selftest). A few seconds.
 """

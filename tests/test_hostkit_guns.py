@@ -45,6 +45,38 @@ class GunSourceTests(unittest.TestCase):
                 continue
             self.assertRegex(text, r'if \(player(\)| \|\|)', path.name)
 
+    def test_a_match_draws_this_seat_s_reticle_at_its_own_aim_and_the_machine_gets_the_run_s(self):
+        """G5 of the 28 Nov 2026 review: in a match the gun this seat holds is drawn at this PC's aim as last sent (no input
+        delay on the crosshair), the machine still gets the RUN's pointer and the others' reticles are the RUN's. Display only:
+        nothing enters a state or a digest, and no latency figure is drawn from it."""
+        session = read(KIT / 'shell/rrhk_session.inc')
+        self.assertIn('rrhk_pointer_apply(gun, pointer);\n        rrhk_pointer_show(gun, gun == own && s.aim_local ? '
+                      '&s.aim_shown : NULL);', session)
+        self.assertIn('s.aim_shown = mine; s.aim_local = !neutral;', session)
+        self.assertIn('if (s.sharing == RRHK_SHARING_TURNS) return s.holder >= 0 && s.holder == s.seat ? 0 : -1;', session)
+        pointer = read(KIT / 'shell/rrhk_pointer.c')
+        self.assertIn('const RrhkPointer reticle = rrhk_pointer_reticle(p), *g = &reticle;', pointer)
+        self.assertIn('for (int p = 0; p < RRHK_GUNS; ++p) shown_local[p] = false;', pointer)
+        draw = pointer[pointer.index('void rrhk_pointer_draw('):pointer.index('/* ---- the gun page of F2 ---- */')]
+        self.assertNotIn('rrhk.gun[', draw)
+
+    def test_a_mouse_s_fractional_motion_is_carried_not_truncated(self):
+        """G8 (2) of the 28 Nov 2026 review: XInput2's raw values are fractional under libinput; each event cut to an int lost
+        a slow high-DPI mouse's movement. The fraction is carried per mouse (the loop check sends half-pixel reports)."""
+        mice = read(KIT / 'shell/rrhk_mice.inc')
+        self.assertNotIn('(int)value[', mice)
+        self.assertIn('name, value[0], value[1], 0, 0);', mice)
+        self.assertIn('mouse->rest_x -= whole_x; mouse->rest_y -= whole_y;', mice)
+        self.assertIn('double dx, double dy, unsigned down, unsigned up);', read(KIT / 'hostkit_internal.h'))
+
+    def test_the_gun_page_lines_are_translated(self):
+        """G13 of the 28 Nov 2026 review: « Scope turbo: On/Off » was the gun page's one English line."""
+        pointer = read(KIT / 'shell/rrhk_pointer.c')
+        self.assertIn('rr_tr("Scope turbo: %s"), rr_tr(ui->pointer_turbo ? "On" : "Off")', pointer)
+        page = pointer[pointer.index('/* ---- the gun page of F2 ---- */'):]
+        self.assertNotRegex(page, r'snprintf\(line, sizeof line, "[A-Z][a-z]+ [a-z]')    # no bare English sentence left
+        self.assertIn('"Scope turbo: %s"', read(ROOT / 'native/runtime_catalog.inc'))
+
     def test_the_stick_threshold_is_one_constant(self):
         self.assertIn('#define RRHK_STICK_THRESHOLD 16000', read(KIT / 'hostkit.h'))
         for name in ('shell/rrhk_input.c', 'adapters/rrhk_computer.inc', 'shell/rrhk_pointer.c'):

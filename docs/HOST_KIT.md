@@ -881,9 +881,12 @@ X68000 too, without asking again**.
     * The reticles are drawn in the colour chosen and the next one.
     * `rrhk_pointer_local(player, pad, frame)` gives a gun's aim whatever its source, and `rrhk_pointer_apply(player, aim)`
       gives an aim to the machine. They are what a multiplayer session carries.
+    * In a session, the machine gets the RUN's aims. The reticle of the gun this seat holds is drawn at this PC's own aim
+      (`rrhk_pointer_show`, display only: no state, no digest), and the other guns' reticles at the RUN's.
   * **Two mice, one gun each** (games with two guns; study `.build/next-version/two-mice.md`).
     * The mice are told apart by Windows Raw Input, read through SDL's Windows message hook, and by X11 XInput2 raw events,
-      read through a SysWM event watcher. XWayland and native Wayland give one mouse.
+      read through a SysWM event watcher. XWayland and native Wayland give one mouse. XInput2's fractional raw values
+      are carried per mouse, not cut at each event.
     * The first mouse to click takes gun 1 and the next one gun 2. Until a second mouse has a gun, gun 1 keeps the system
       mouse's absolute aim.
     * With two, each crosshair moves by its own mouse's motion, and the system cursor is hidden and kept in the window.
