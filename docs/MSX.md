@@ -269,6 +269,11 @@ driver's entries, and the known disk ROMs of another controller (WD2793) are lef
 by itself when the field is empty, is ticked for replacement; a BIOS of your own is kept, and no sub-ROM or disk ROM is ticked beside a
 main ROM that is not the proposed one. Machines the table does not know are listed after, for you to choose.
 
+Each field names the usual files and their size (a file is still read by its content, whatever its name): for the MSX2+,
+`fs-a1wsx_basic-bios2p.rom`, `fs-a1wsx_msx2psub.rom`, `fs-a1wsx_disk.rom`, `fs-a1wsx_fmbasic.rom` and `fs-a1wsx_kanjifont.rom`
+(openMSX's names), or blueMSX's `MSX2P.ROM`, `MSX2PEXT.ROM`, `PANASONICDISK.rom`, `MSX2PMUS.rom` and `KANJI.rom`; for the MSX and MSX2,
+`MSX.ROM`, `MSX2.ROM` and `MSX2EXT.ROM`.
+
 **The disk interface, our own code** (`native/msx_machine/msx_fdc.c`, MIT): the TC8566AF with the uPD765 command set, one drive, in slot 2
 page 1 with the disk ROM, registers at 7FF8h-7FFBh (mirrored at BFF8h). The addresses and the commands were read from MAME's MSX disk
 interface (BSD-3) as documentation only; no line is copied. There are no rotation or seek delays: a command ends when the program reads its

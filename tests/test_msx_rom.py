@@ -144,6 +144,21 @@ class ConfirmationTests(unittest.TestCase):
             self.assertIn(tr('msx_own_disk_hint', language), shown, language)
             self.assertIn(tr('firmware_search', language), tr('msx_own_disk_hint', language), language)
 
+    def test_every_msx_firmware_field_names_its_expected_file_and_size_in_every_language(self):
+        from retrorecomp.i18n import tr
+        names = {'msx_bios': ('MSX.ROM',), 'msx2_bios': ('MSX2.ROM',), 'msx2_subrom': ('MSX2EXT.ROM',),
+                 'msx2plus_bios': ('fs-a1wsx_basic-bios2p.rom', 'MSX2P.ROM'),
+                 'msx2plus_subrom': ('fs-a1wsx_msx2psub.rom', 'MSX2PEXT.ROM'),
+                 'msx2plus_diskrom': ('fs-a1wsx_disk.rom', 'PANASONICDISK.rom'),
+                 'msx2plus_fmbios': ('fs-a1wsx_fmbasic.rom', 'MSX2PMUS.rom'),
+                 'msx2plus_kanji': ('fs-a1wsx_kanjifont.rom', 'KANJI.rom')}
+        for language in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            for option, files in names.items():
+                shown = tr(f'{option}_label', language)
+                for name in files:
+                    self.assertIn(name, shown, (language, option))
+                self.assertRegex(shown, '(32|16|256) (KiB|Kio|КиБ)', (language, option))
+
     def test_the_conversion_refuses_a_run_into_empty_memory_or_a_game_that_never_starts(self):
         from retrorecomp.delivery_evidence import FrameRow
         from retrorecomp.msx_conversion import ConversionError, check_game_runs

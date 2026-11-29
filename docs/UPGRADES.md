@@ -393,6 +393,7 @@ and no game or build stamp but the PC Engine CD's, below). The image an export e
   and ticks them, instead of leaving them all unticked when a folder holds several machines' files; a field that holds C-BIOS is replaced
   like an empty one ([MSX.md](MSX.md)). With a real BIOS filled in, MSX and MSX2 cartridges boot it instead of C-BIOS: clear the field to
   keep C-BIOS.
+- **The MSX, MSX2 and MSX2+ fields of Options** name the usual files and their size, in the eight languages.
 - **An MSX2+ disk game with C-BIOS chosen as your own BIOS** is refused before anything is built, and the refusal names the search.
 - Stamps: the MSX, MSX2 and MSX2+ game stamps move (the refusal and the C-BIOS check); their games need no reconversion for this.
 
