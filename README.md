@@ -145,12 +145,9 @@ and the Game Boy Advance (their BIOS), the Sharp X68000 (its IPL and font ROM), 
 CPS-2 the key file of the romset). The Atari ST (a TOS), the PlayStation (a BIOS) and the MSX, MSX2 and MSX2+ cartridges (an MSX, MSX2 or MSX2+ BIOS) take your own as an option and have a free fallback; MSX2+ disks need your own MSX2+ BIOS and disk ROM. The Commodore Amiga takes your own Kickstart image, needed only by the installs that ask for one. What each machine converts, its options
 and its limits are on its page.
 
-### In development
+### Status
 
-No machine is in development at the moment: the six of November 2026 left the experimental status in 1.10.0, after the owner's
-play test of 27 November 2026.
-
-Per-machine plans are in the [roadmap](docs/ROADMAP.md).
+Every machine of the converter is supported; none is in development. Earlier versions are described in the [release notes](docs/RELEASE_NOTES.md), and ideas for later in the [roadmap](docs/ROADMAP.md).
 
 Compatibility depends on the game and the revision; there is no fixed game list. See the
 [compatibility guide](docs/COMPATIBILITY.md). Interpreter fallback is always reported: native
@@ -158,12 +155,6 @@ code, CPU fidelity, hardware fidelity, gameplay validation and physical latency 
 measures, and native execution alone guarantees neither complete compatibility nor zero latency.
 
 **New in 1.11.0.** Light guns aim with the pad as well as the mouse and play in multiplayer, with the Justifier on the Super Nintendo and the Mega Drive and the GunCon on the PlayStation. A game can resume its last session and keep custom settings of its own. The window gains ten colour themes and smooth pictograms, the front-end a fitted Actions menu, and conversions share the whole PC instead of a fixed eight at once. New engine versions for the PC Engine, the Amiga, the Atari ST and the PlayStation, and Linux was tested in WSL on Debian 13 and Fedora 45 ([release notes](docs/RELEASE_NOTES.md)). Every export of 1.10.0 is rebuilt once ([UPGRADES.md](docs/UPGRADES.md#exports-of-1100-in-1110)).
-
-**New in 1.10.0.** Six machines join the supported ones, each with multiplayer: the ZX Spectrum, the SG-1000, the ColecoVision, the Amstrad CPC, the Game Boy Color and the PC Engine CD. F3 gains CRT and LCD looks with their styles, a pad plugged in during play reaches the game, the converter's window answers faster and can delete a game, Linux works on Fedora and Bazzite, and a player without a local base reads the full shared base again ([release notes](docs/RELEASE_NOTES.md)). Most exports of 1.9.1 are upgraded from the paths they already learned; the X68000's are converted again once, and the MSX family's are upgraded too (the A/B of v1.9.1 against the release head gave the same generated code on Nemesis, Aleste and Family Stadium Professional Baseball).
-
-**New in 1.9.1.** The automatic sending of discoveries works again after a Game Boy Advance conversion, the leaderboard's podium shows the frames and portrait animations its players equipped, and a Discord button joins the toolbar.
-
-**New in 1.9.0.** Multiplayer on every machine, on the local network or over the Internet, up to four players, with rollback on most machines and the link cable on every handheld ([above](#play-together-new-in-190)). A new F2 menu, sound that no longer crackles on six machines, a faster player's path on several machines, and a new toolbar in the converter. Every export of 1.8.0 is converted again once. Details in the [release notes](docs/RELEASE_NOTES.md).
 
 ## Community
 
