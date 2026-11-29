@@ -3,12 +3,30 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from retrorecomp.batch import _embedded_export_identity
+from retrorecomp.gameboy import _embed_notices_and_identity
 from retrorecomp.gameboy_build import compact_dispatch, preserve_unchanged_sources, share_native_bodies, safe_body_entries
 from retrorecomp.gameboy_boundary import repair_bank_boundaries, repair_empty_bodies
 from unittest.mock import patch
 
 
 class GameBoyBuildTests(unittest.TestCase):
+    def test_export_resources_name_the_rom_identity_on_both_systems(self):
+        # Without it an export whose report is gone is nobody's: Compiled Games, the lobby and Delete game read this marker.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'game_legal.md').write_text('notices', encoding='utf-8')
+            (root / 'game_resources.rc').write_text('1 VERSIONINFO\n', encoding='utf-8')
+            _embed_notices_and_identity(root, 'a' * 64)
+            marker = b'[Retro-Recomp]\0' + b'a' * 64 + b'\0'
+            self.assertEqual((root / 'game_identity.bin').read_bytes(), marker)
+            lines = (root / 'game_resources.rc').read_text(encoding='utf-8').splitlines()
+            self.assertEqual(lines[1:], ['102 RCDATA "game_legal.md"', '104 RCDATA "game_identity.bin"'])
+            if os.name != 'nt':
+                self.assertIn('rr_resource_104', (root / 'embedded_resources.S').read_text(encoding='utf-8'))
+            (root / 'game.exe').write_bytes(b'MZ' + (root / 'game_identity.bin').read_bytes())
+            self.assertEqual(_embedded_export_identity(root / 'game.exe'), 'a' * 64)
+
     def test_large_incremental_sources_are_hashed_without_loading_whole_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);source=root/'game.c';source.write_bytes(b'// generated\n'*100000)

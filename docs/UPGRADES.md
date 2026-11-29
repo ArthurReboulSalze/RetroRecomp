@@ -107,7 +107,8 @@ No compatibility key is written for any release ([the rule](#the-rule-the-previo
 where its key did not move. The quick-state lines below are read from each machine's key and its inputs against the `v1.10.0` tag; no
 state was loaded.
 
-- **Game Boy, Game Boy Color:** upgraded (listed): only the cores a conversion takes changed. A 1.10.0 quick state is expected to
+- **Game Boy, Game Boy Color:** upgraded (listed): only the cores a conversion takes changed and the Windows export gains its
+  ROM identity marker. A 1.10.0 quick state is expected to
   load (its format, engine and state files did not change; not tested).
 - **SG-1000, ColecoVision:** upgraded (listed): only how a conversion runs its checks changed. A 1.10.0 quick state is expected to
   load (layouts `sg1000-state-2`, `coleco-state-1` unchanged; not tested).
@@ -272,6 +273,16 @@ What moves: the Game Boy Advance **game** stamp only (`728412e7602d` to `3b16b9d
 conversion builds its recompiler again once. An export made before keeps its behaviour: a `SRAM_F_V` game needs a new conversion to save. Checked without
 a ROM by `tools/gba_upstream_fixes_selftest.py` (the engine's own hardware code compiled with the patches: pass; without them it fails on the three points).
 Not checked: the HALT change through a converted game (only the predicate the runtime asks); hardware fidelity beyond these points.
+
+## Game Boy and Game Boy Color: the export carries its ROM identity (1.11.0)
+
+A Windows export of these two consoles did not hold the ROM identity every other export embeds: one resource line was
+missing from the build (Linux exports already had it). So **Compiled Games' « Delete game… » refused them**, and an export
+whose conversion report was gone was nobody's: not listed, not found by the multiplayer lobby.
+
+- A game converted or upgraded by this release carries it. A 1.10.0 export holds none until then.
+- The change is a data resource of the program; the game's code and behaviour are the same.
+- **Stamps:** `retrorecomp/gameboy.py` moves the `gb` and `gbc` game stamps; the 1.10.0 ones stay listed for the upgrade.
 
 ## Amstrad CPC: disks that did not start, and checks side by side (1.11.0)
 

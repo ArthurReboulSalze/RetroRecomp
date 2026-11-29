@@ -329,6 +329,17 @@ def _known_entries(rom: GameBoyRom, *, imported: bool = True) -> set[tuple[int, 
         if bank < len(rom.data) // 0x4000 and address < 0x8000}
 
 
+def _embed_notices_and_identity(project: Path, sha256: str) -> None:
+    """The licence page (102) and the ROM identity marker (104) of the program. The marker is how the converter knows an
+    export without its report (Compiled Games, the multiplayer lobby, Delete game). Windows links the two through
+    game_resources.rc, Linux through embed_resources: both must name both."""
+    (project / 'game_identity.bin').write_bytes(b'[Retro-Recomp]\0' + sha256.encode('ascii') + b'\0')
+    from .resources import embed_resources
+    embed_resources(project, {102: project / 'game_legal.md', 104: project / 'game_identity.bin'})
+    with (project / 'game_resources.rc').open('a', encoding='utf-8') as resource:
+        resource.write('102 RCDATA "game_legal.md"\n104 RCDATA "game_identity.bin"\n')
+
+
 def memory_summary(rom: GameBoyRom) -> dict:
     trace = _verified_trace(rom)
     return {"sha256": rom.sha256, "directory": str(library_root(rom.system_id) / rom.sha256),
@@ -414,11 +425,7 @@ def convert_game_boy(rom_path: Path, *, title: str | None = None, output: Path |
                                    standard=variant.model, system_id=variant.system_id)
     from .notices import notice_text
     (project / "game_legal.md").write_text(notice_text(variant.system_id), encoding="utf-8")
-    (project / 'game_identity.bin').write_bytes(b'[Retro-Recomp]\0' + rom.sha256.encode('ascii') + b'\0')
-    from .resources import embed_resources
-    embed_resources(project, {102:project/'game_legal.md',104:project/'game_identity.bin'})
-    with (project / "game_resources.rc").open("a", encoding="utf-8") as resource:
-        resource.write('102 RCDATA "game_legal.md"\n')
+    _embed_notices_and_identity(project, rom.sha256)
     stage_seconds['setup'] = time.perf_counter() - started
     stage_started = time.perf_counter()
     trace_input = _verified_trace(rom)
