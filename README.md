@@ -147,7 +147,7 @@ and its limits are on its page.
 
 ### Status
 
-Every machine of the converter is supported; none is in development. Earlier versions are described in the [release notes](docs/RELEASE_NOTES.md), and ideas for later in the [roadmap](docs/ROADMAP.md).
+With 1.11.0, Retro-Recomp reaches the goals set for this stage of the project: its 26 machines are supported, each with multiplayer, and none is in development (the ScummVM adventures stay a category of their own). It is the version to convert a whole collection with; the next versions should mainly bring fixes from players' reports. Earlier versions are described in the [release notes](docs/RELEASE_NOTES.md), and ideas for later in the [roadmap](docs/ROADMAP.md).
 
 Compatibility depends on the game and the revision; there is no fixed game list. See the
 [compatibility guide](docs/COMPATIBILITY.md). Interpreter fallback is always reported: native
