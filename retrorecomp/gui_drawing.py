@@ -614,10 +614,11 @@ def _toolbar_styles(style):
     # picture, drawn by decorate_button), brighter under the pointer. There is one dark theme, so there is one set.
     style.configure('Feature.Toolbar.TButton', bordercolor=c['gold'], lightcolor=c['button'], darkcolor=c['button'])
     style.configure('Centre.Feature.Toolbar.TButton', padding=(5, 4))
-    # Convert / regenerate (Arthur's pick of 29 Nov 2026): a button of the same size and face as its neighbours (Toolbar.TButton,
-    # 36 x 34: its 24 px picture, HERO_SIZE, with the padding cut by 3 px a side), the one that stands out by its solid accent
-    # outline, two pixels thick where the rounded skin draws `rrline` (one pixel, the theme's border width, with square corners).
-    # Brighter under the pointer, the theme's border when greyed. A light focus ring: the accent one would not show on it.
+    # Convert / regenerate (Arthur's pick of 29 Nov 2026): the face of its neighbours (Toolbar.TButton), about 25 % larger (44 x 42
+    # at 100 % against their 36 x 34: its 32 px pixel picture, gui_icons.CONVERT_BASE, with the padding cut by 3 px a side), set
+    # apart by its solid accent outline, two pixels thick where the rounded skin draws `rrline` (one pixel, the theme's border
+    # width, with square corners). Brighter under the pointer, the theme's border when greyed. A light focus ring: the accent one
+    # would not show on it.
     style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2))
     style.map('Convert.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),

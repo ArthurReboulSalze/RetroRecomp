@@ -58,7 +58,7 @@ def _expand_arrows(inwards):
 
 ICONS = {
     # The switch, the polylines behind switch_picture's drawing (gui_icons.draw_switch), named by where a click leads and
-    # showing the view you are in: in the queue a cartridge, in Compiled Games a game ready to play.
+    # showing where a click leads: in the queue a game ready to play, in Compiled Games a cartridge.
     'switch_compiled': (_cartridge(2.5, 1, 11, 14, 2.5), _rectangle(4.5, 3, 10.5, 8), (5, 12, 5, 13.5), (7, 12, 7, 13.5),
                         (9, 12, 9, 13.5), (11, 12, 11, 13.5)),
     'switch_queue': (_rectangle(1, 1, 15, 15), (6, 4.5, 11.5, 8, 6, 11.5, 6, 4.5)),
@@ -155,54 +155,162 @@ def _gear(draw, centre, scale, colour, clear, body=5.2, tip=7.6, teeth=8, hole=2
                  fill=clear)
 
 
-def _convert(draw, scale, colour, highlight, clear):
-    """Convert / regenerate (Arthur's pick of 29 Nov 2026, proposal D): a cartridge in outline (rounded, its label window and
-    three contacts) with one gear over its bottom right corner. The gear stands in a transparent ring that cuts the outline
-    cleanly, so the button's face shows between them in every theme and state."""
-    def box(x1, y1, x2, y2):
-        return [x1 * scale, y1 * scale, x2 * scale, y2 * scale]
-    draw.rounded_rectangle(box(2.2, 1.6, 17.6, 22.4), radius=2.4 * scale, outline=colour, width=round(2.0 * scale))
-    draw.rounded_rectangle(box(5.4, 4.8, 14.4, 11.6), radius=1.0 * scale, outline=colour, width=round(1.5 * scale))
-    for x in (5.4, 7.8, 10.2):
-        draw.rectangle(box(x - 0.5, 16.0, x + 0.5, 19.4), fill=colour)
-    centre, tip, ring = (18.8, 18.8), 6.7, 1.1          # the ring: the gap between the gear and the outline it cuts
-    draw.ellipse(box(centre[0] - tip - ring, centre[1] - tip - ring, centre[0] + tip + ring, centre[1] + tip + ring), fill=clear)
-    _gear(draw, centre, scale, colour, clear, body=4.6, tip=tip, teeth=8, hole=1.8)
-
-
 def _play_double(draw, scale, colour, highlight, clear):
     outer = _TRIANGLE
     _stroke(draw, outer, 2.5, colour, scale)
     _stroke(draw, _scaled(outer, 0.56, (9.5, 13.0)), 1.1, colour, scale)
 
 
-def _add_roms(draw, scale, colour, highlight, clear):
-    """Add ROMs, the queue's gold main button (Arthur, 29 Nov 2026: the 18 px polyline looked small in its button): the
-    cartridge of Convert's picture with a plus at its top right, standing in a transparent ring that cuts the outline."""
-    def box(x1, y1, x2, y2):
-        return [x1 * scale, y1 * scale, x2 * scale, y2 * scale]
-    draw.rounded_rectangle(box(2.0, 3.6, 17.4, 24.4), radius=2.4 * scale, outline=colour, width=round(2.0 * scale))
-    draw.rounded_rectangle(box(5.2, 8.0, 14.2, 14.6), radius=1.0 * scale, outline=colour, width=round(1.5 * scale))
-    for x in (6.4, 9.7, 13.0):
-        draw.rectangle(box(x - 0.5, 18.2, x + 0.5, 21.6), fill=colour)
-    cx, cy, arm, ring = 19.6, 6.4, 4.6, 1.3
-    draw.ellipse(box(cx - arm - ring, cy - arm - ring, cx + arm + ring, cy + arm + ring), fill=clear)
-    draw.rounded_rectangle(box(cx - arm, cy - 1.2, cx + arm, cy + 1.2), radius=0.6 * scale, fill=colour)
-    draw.rounded_rectangle(box(cx - 1.2, cy - arm, cx + 1.2, cy + arm), radius=0.6 * scale, fill=colour)
+DRAWERS = {'play_hollow_double': _play_double}      # drawn at four times the size, then averaged (the older route)
+# The pictures of 29 Nov 2026 are pixel art: integer pixels, whole-pixel strokes, nearest neighbour, no averaging (see _Pixels).
+PIXEL_DRAWERS = {}
 
 
-DRAWERS = {HERO_CONVERT: _convert, 'play_hollow_double': _play_double, 'add_roms': _add_roms}
+# ---- Pixel-perfect pictures ------------------------------------------------------------------------------------------
+class _Pixels:
+    """A picture drawn on the integer pixel grid, as the older pictograms are (gui_drawing.hero_icon, branding.make_icon): every
+    edge falls on a pixel boundary, every stroke is a whole number of pixels, every pixel is the colour or transparent (never a
+    half-tone). Coordinates are written in `design` pixels, the picture at its design size; `scale` (the picture's real size over
+    its design size, 1.0 at 100 %) snaps each edge to the grid of the real size, so every scale is drawn at its own size and none
+    is a resampled copy. Round shapes (discs, gears, rounded corners) are tested at the centre of each pixel, diagonals are the
+    staircase that test gives; nothing is smoothed."""
+
+    def __init__(self, size, colour, scale=1.0):
+        from PIL import Image
+        self.scale, self.size = scale, size
+        self.rgb = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5))
+        self.image = Image.new('RGBA', (size, size), self.rgb + (0,))
+        self.pixels = self.image.load()
+
+    def u(self, value):
+        """A design coordinate on the real grid."""
+        return math.floor(value * self.scale + 0.5)
+
+    def thick(self, value):
+        """A stroke or a length in whole pixels, at least one."""
+        return max(1, self.u(value))
+
+    def put(self, x, y, erase=False):
+        if 0 <= x < self.size and 0 <= y < self.size:
+            self.pixels[x, y] = self.rgb + (0 if erase else 255,)
+
+    def rect(self, x1, y1, x2, y2, erase=False):
+        """The pixels from x1 to x2 (excluded), y1 to y2 (excluded), design coordinates."""
+        left, top = self.u(x1), self.u(y1)
+        right, bottom = max(left + 1, self.u(x2)), max(top + 1, self.u(y2))
+        for y in range(top, bottom):
+            for x in range(left, right):
+                self.put(x, y, erase)
+
+    def frame(self, x1, y1, x2, y2, width, cut=0):
+        """An outline `width` thick inside the rectangle; `cut` pixels (design) taken off each corner as a staircase."""
+        left, top = self.u(x1), self.u(y1)
+        right, bottom = max(left + 1, self.u(x2)), max(top + 1, self.u(y2))
+        thick = self.thick(width)
+        for y in range(top, bottom):
+            for x in range(left, right):
+                if y < top + thick or y >= bottom - thick or x < left + thick or x >= right - thick:
+                    self.put(x, y)
+        count = self.u(cut)
+        for step in range(count):
+            for index in range(count - step):
+                for x, y in ((left + index, top + step), (right - 1 - index, top + step),
+                             (left + index, bottom - 1 - step), (right - 1 - index, bottom - 1 - step)):
+                    self.put(x, y, True)
+
+    def round_corners(self, x1, y1, x2, y2, radius):
+        """Erase what falls outside a circle of `radius` at each corner of the box (pixel centres): rounded corners."""
+        left, top, right, bottom = self.u(x1), self.u(y1), self.u(x2), self.u(y2)
+        r = radius * self.scale
+        for y in range(top, bottom):
+            for x in range(left, right):
+                px, py = x + 0.5, y + 0.5
+                cx = left + r if px < left + r else right - r if px > right - r else px
+                cy = top + r if py < top + r else bottom - r if py > bottom - r else py
+                if (px - cx) ** 2 + (py - cy) ** 2 > r * r:
+                    self.put(x, y, True)
+
+    def disc(self, cx, cy, radius, erase=False):
+        centre_x, centre_y, r = self.u(cx), self.u(cy), radius * self.scale
+        for y in range(self.size):
+            for x in range(self.size):
+                if (x + 0.5 - centre_x) ** 2 + (y + 0.5 - centre_y) ** 2 <= r * r:
+                    self.put(x, y, erase)
+
+    def polygon(self, points, erase=False):
+        """A convex polygon (design coordinates, any winding): the pixels whose centre is inside it."""
+        corners = [(self.u(x), self.u(y)) for x, y in points]
+        pairs = list(zip(corners, corners[1:] + corners[:1]))
+        sign = 1 if sum(a[0] * b[1] - b[0] * a[1] for a, b in pairs) > 0 else -1
+        for y in range(self.size):
+            for x in range(self.size):
+                px, py = x + 0.5, y + 0.5
+                if all(sign * ((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) >= 0 for a, b in pairs):
+                    self.put(x, y, erase)
+
+    def gear(self, cx, cy, body, tip, half, hole, teeth=8):
+        """A gear: a disc of radius `body`, `teeth` square teeth out to `tip`, `half` wide each side of their axis, a hole."""
+        centre_x, centre_y = self.u(cx), self.u(cy)
+        body, tip, half, hole = (value * self.scale for value in (body, tip, half, hole))
+        for y in range(self.size):
+            for x in range(self.size):
+                dx, dy = x + 0.5 - centre_x, y + 0.5 - centre_y
+                radius = math.hypot(dx, dy)
+                if radius > tip + 1:
+                    continue
+                solid = radius <= body
+                for index in range(teeth):
+                    angle = index * 2 * math.pi / teeth
+                    along = dx * math.cos(angle) + dy * math.sin(angle)
+                    across = abs(-dx * math.sin(angle) + dy * math.cos(angle))
+                    if 0 <= along <= tip and across <= half:
+                        solid = True
+                if radius <= hole:
+                    solid = False
+                if solid:
+                    self.put(x, y)
+                elif radius <= hole:
+                    self.put(x, y, True)
+
+
+# Convert / regenerate: 32 px at 100 % (CONVERT_BASE; 25 % more than its neighbours' 24 px picture, so the button is about 25 %
+# larger), a cartridge in outline with its label window and three contacts, one gear over its bottom right corner in a clear ring.
+CONVERT_BASE = 32
+
+
+def _convert(pixels):
+    pixels.frame(3, 2, 22, 28, 2, cut=2)
+    pixels.frame(7, 6, 18, 14, 2)
+    for x in (6, 9, 12):
+        pixels.rect(x, 19, x + 2, 24)
+    pixels.disc(23, 23, 9.2, erase=True)                  # the ring between the gear and the outline it cuts
+    pixels.gear(23, 23, 5.5, 8, 1.5, 2)
+
+
+# Add ROMs: 24 px at 100 % (HERO_SIZE), the same cartridge with a plus in a clear ring at its top right corner.
+ADD_ROMS_BASE = 24
+
+
+def _add_roms(pixels):
+    pixels.frame(2, 4, 16, 23, 2, cut=1)
+    pixels.frame(5, 8, 13, 14, 1)
+    for x in (5, 8, 11):
+        pixels.rect(x, 17, x + 2, 20)
+    pixels.disc(18, 6, 5.5, erase=True)
+    pixels.rect(17, 2, 19, 10)
+    pixels.rect(14, 5, 22, 7)
+
+
+PIXEL_DRAWERS.update({HERO_CONVERT: (_convert, CONVERT_BASE), 'add_roms': (_add_roms, ADD_ROMS_BASE)})
+DRAWERS.update({name: None for name in PIXEL_DRAWERS})
 
 
 # ---- The switch between the queue and Compiled Games ------------------------------------------------------------------
-# One picture, of the view you are in (Arthur, 29 Nov 2026; it was « la chaîne » of 19 Nov, cartridge -> gear -> game, and the
-# gear is gone): in the queue a cartridge, in Compiled Games a game ready to play (a square with its play mark). The caption
-# and the hint still name where a click leads. Both fill the same box of a 24 x 24 grid, drawn at 30 x 30 px at 100 %
-# (SWITCH_GROW), in the theme's accent on the dark button with its dashed border (gui_drawing: Compiled.Toolbar.TButton);
-# their holes are transparent, so the button's face shows through them in every theme.
-SWITCH_GRID = (24, 24)
-SWITCH_GROW = 1.25
-SWITCH_TOP, SWITCH_BOTTOM = 1.5, 22.5          # the height both pictures fill
+# One picture, of where a click leads (Arthur, 29 Nov 2026, flipped back the same day): in the queue a game ready to play (a
+# square with its play mark: it leads to Compiled Games), in Compiled Games a cartridge (it leads back to the queue). The caption
+# and the hint name the same destination. Both fill the same box of a 30 x 30 px grid at 100 %, in the theme's accent on the dark
+# button with its dashed border (gui_drawing: Compiled.Toolbar.TButton); their holes are transparent, so the button's face shows
+# through them in every theme.
 SWITCH_DARK = '#191919'                        # the dark details of Front-end's picture (_feature_front_end)
 
 
@@ -232,37 +340,34 @@ class _Pen:
         self.draw.ellipse(self.p([(cx - r, cy - r), (cx + r, cy + r)]), fill=colour)
 
 
-def _switch_play(pen, colour):
+# The switch's pictures on a 30 x 30 design grid (its size at 100 %), both filling the same box, their holes transparent.
+SWITCH_PIXELS = 30
+
+
+def _switch_play(pixels):
     """A game ready to play: a rounded square with the play mark cut out of it."""
-    pen.box(1.5, SWITCH_TOP, 22.5, SWITCH_BOTTOM, 3.2, fill=colour)
-    pen.poly([(9.0, 6.8), (17.6, 12.0), (9.0, 17.2)], None)
+    pixels.rect(2, 2, 28, 28)
+    pixels.round_corners(2, 2, 28, 28, 4)
+    pixels.polygon([(11, 9), (23, 15), (11, 21)], erase=True)
 
 
-def _switch_cartridge(pen, colour):
-    """A cartridge: the top right corner cut, its label and four contacts at its foot cut out."""
-    left, right = 3.5, 20.5
-    pen.poly([(left, SWITCH_TOP), (right - 3.4, SWITCH_TOP), (right, SWITCH_TOP + 3.4), (right, SWITCH_BOTTOM),
-              (left, SWITCH_BOTTOM)], colour)
-    pen.box(left + 2.6, SWITCH_TOP + 3.0, right - 3.2, SWITCH_TOP + 11.5, 1.0, hole=True)
-    for index in range(4):
-        x = left + 2.9 + index * 3.0
-        pen.box(x, SWITCH_BOTTOM - 4.2, x + 1.5, SWITCH_BOTTOM - 1.2, 0, hole=True)
+def _switch_cartridge(pixels):
+    """A cartridge: the top right corner cut at 45 degrees, its label and four contacts at its foot cut out."""
+    pixels.polygon([(4, 2), (21, 2), (26, 7), (26, 28), (4, 28)])
+    pixels.rect(8, 6, 22, 16, erase=True)
+    for x in (8, 12, 16, 20):
+        pixels.rect(x, 22, x + 2, 26, erase=True)
 
 
 def draw_switch(variant, colour, scale=1.0):
-    """The switch's picture for `variant` ('games': shown in the queue, it leads to Compiled Games: a cartridge; 'queue': shown
-    in Compiled Games, it leads back to the queue: a game ready to play) as a Pillow RGBA image in `colour` (the theme's
-    accent, or its greyed colour), `scale` times its 100 % size."""
-    from PIL import Image, ImageDraw
-    k = scale * SWITCH_GROW * SUPERSAMPLE
-    width, height = (round(side * k) for side in SWITCH_GRID)
-    # Transparent, in the drawing's own colour: reducing the picture leaves no dark fringe round it or its holes.
-    clear = tuple(int(colour[index:index + 2], 16) for index in (1, 3, 5)) + (0,)
-    image = Image.new('RGBA', (width, height), clear)
-    pen = _Pen(ImageDraw.Draw(image), k, clear)
-    (_switch_cartridge if variant == 'games' else _switch_play)(pen, colour)
-    # An average of the samples (no ringing): every solid pixel is the colour itself.
-    return image.resize((round(width / SUPERSAMPLE), round(height / SUPERSAMPLE)), Image.Resampling.BOX)
+    """The switch's picture for `variant`, named by where a click leads and showing it ('games': in the queue, it leads to
+    Compiled Games: a game ready to play; 'queue': in Compiled Games, it leads back to the queue: a cartridge) as a Pillow RGBA
+    image in `colour` (the theme's accent, or its greyed colour), `scale` times its 100 % size (30 x 30 px): pixel art drawn at
+    that size (_Pixels)."""
+    side = round(SWITCH_PIXELS * scale)
+    pixels = _Pixels(side, colour, side / SWITCH_PIXELS)
+    (_switch_play if variant == 'games' else _switch_cartridge)(pixels)
+    return pixels.image
 
 
 # ---- The two buttons in the middle of the bar (FEATURE_SIZE, 24 px at 100 %): richer pictures (Arthur, 20 Nov 2026) ----
@@ -370,7 +475,13 @@ def switch_picture(master, variant, greyed=False):
 
 def draw_picture(name, colour, size=HERO_GRID, highlight=None):
     """The hero picture `name` as a Pillow RGBA image of `size` px: `colour` for the drawing, `highlight` for the lighter
-    edge of the bevelled take (a lighter shade of `colour` when not given)."""
+    edge of the bevelled take (a lighter shade of `colour` when not given). The pixel pictures (PIXEL_DRAWERS) are drawn on
+    the grid of `size` itself; the others at four times the size, then averaged."""
+    if name in PIXEL_DRAWERS:
+        drawer, base = PIXEL_DRAWERS[name]
+        pixels = _Pixels(size, colour, size / base)
+        drawer(pixels)
+        return pixels.image
     from PIL import Image, ImageDraw
     big = size * SUPERSAMPLE
     # Transparent, but in the drawing's own colour: reducing the picture then leaves no dark fringe round it.
@@ -381,15 +492,20 @@ def draw_picture(name, colour, size=HERO_GRID, highlight=None):
 
 
 def hero_picture(master, symbol, colour, highlight=None):
-    """The picture of `symbol` for a main button of a row (Play game of Compiled Games, Convert / regenerate), as a Tk image:
-    drawn with Pillow when it has a drawing here, else its polylines drawn larger and thicker (gui_drawing.hero_icon).
-    HERO_SIZE (24 px), fixed like their neighbours' pictures, so the button keeps their size."""
+    """The picture of `symbol` for a main button of a row (Add ROMs, Play game of Compiled Games, Convert / regenerate), as a
+    Tk image: drawn with Pillow when it has a drawing here, else its polylines drawn larger and thicker (gui_drawing.hero_icon).
+    HERO_SIZE (24 px), fixed like their neighbours' pictures; Convert / regenerate is CONVERT_BASE px (32) at 100 % and follows
+    the toolbar's scale, each size drawn on its own grid."""
     from PIL import ImageTk
     if symbol not in DRAWERS:
         from .gui_drawing import hero_icon
         return hero_icon(master, symbol, colour)
     from .gui_drawing import HERO_SIZE
-    return ImageTk.PhotoImage(draw_picture(symbol, colour, HERO_SIZE, highlight), master=master)
+    size = HERO_SIZE
+    if symbol == HERO_CONVERT:
+        from .ui_fonts import toolbar_scale
+        size = round(CONVERT_BASE * toolbar_scale(master))
+    return ImageTk.PhotoImage(draw_picture(symbol, colour, size, highlight), master=master)
 
 
 
