@@ -1815,8 +1815,8 @@ and that the packed executable replayed them identically (`packed_reference_matc
 
 (*) The two Super Nintendo light-gun games were converted from `1b8312fb`: the main-branch log gives 0 interpreted main-CPU and
 SPC700 opcodes on demo and play, 1,200 frames each. Their export and report were then replaced by a build from the Super Nintendo
-branch `spec/snes-scope-aim` (`eadb6c8c`, main `b064a660` plus the Super Scope aim fix, not merged). Its reports were the ones read,
-with the same routes and the same zeros.
+branch `spec/snes-scope-aim` (`eadb6c8c`, main `b064a660` plus the Super Scope aim fix, merged into main afterwards as `8251e7cc`).
+Its reports were the ones read, with the same routes and the same zeros.
 
 (**) Super Scope 6's SPC700 ran 414,837 instructions of observed code natively on each route. It also ran 4,745,315 (demo) and
 4,696,977 (play) RAM instructions through the compiled body of their opcode, at addresses no earlier run had seen as code. The
@@ -1841,7 +1841,50 @@ paths already learned and checked on quick routes ». It is not a fresh discover
 - **Physical latency.** « not measured ».
 
 The 21 games were chosen to prove two features; they are not a random sample. Seven of them report the quick level, the shortest of
-the converter's three levels of checks. Everything here was converted on one Windows PC; none of it was run on Linux.
+the converter's three levels of checks. These 21 were converted on one Windows PC; the Linux tests of the same day follow.
+
+### Linux in WSL (29 November 2026)
+
+The next version's tree was tested in WSL2 on the owner's Windows PC, on Debian 13 (Python 3.13, Tk 8.6) and Fedora 45 (Python
+3.15, Tk 9.0):
+- **The test suite.** It ran in full under a virtual X server (Xvfb, 96 dpi) on main `9ddfd989`:
+
+  | Distribution | Tests | Failures | Skipped |
+  |---|---|---|---|
+  | Debian 13 | 5,603 | 1 | 119 |
+  | Fedora 45 | 5,590 | 2 | 163 |
+
+  The failures came from the tests on Linux, not from the converter. Xvfb has no window opacity, and the leaderboard test assumed
+  a scale of 1.0, which Tk 9 does not keep. Both were fixed in `b474e962`, and the modules involved were run again on both
+  distributions: OK. The full suite was not run again after that commit.
+- **An earlier pass** found five Linux-only problems in the tests and their tools, fixed in `3b1ae5a7`:
+  - the CRT probe's link;
+  - the X68000 ADPCM harness without libm;
+  - the toolbar tests' scaling and timers;
+  - the apt test on Fedora;
+  - read-only checks run as root.
+- **`gui_smoke`:** both PASS lines on both distributions.
+- **Real conversions** (main `12f24733`), all exit 0:
+  - on Debian 13: Gangster Town (Master System) and Sonic The Hedgehog (Mega Drive);
+  - on Fedora 45: Duck Hunt (NES) and Super Mario Land (Game Boy).
+
+  Gangster Town and Duck Hunt used no interpreter on the routes played. Sonic's 68000 used none either; its sound Z80 used none
+  after its learning pass.
+
+  **Super Mario Land on Fedora reported 76 fallback cycles at 1 site in its tested frames, where the Windows export in the table
+  above has 0.** That conversion ran with its own scratch library, so without the paths already learned. The cause of the
+  difference is not established.
+- **« Resume last session »:** proven headless on both distributions, Gangster Town on Debian and Duck Hunt on Fedora: the same
+  state digest after the resume. « Save and restart »: the restart command was checked on both, with no real relaunch.
+- **By hand:** the owner opened the converter's window in WSL on Debian 13, Fedora 45 and Ubuntu 26.04 and found it working. That
+  is his own look, not a test.
+- **Not covered:**
+  - real GPU drivers: WSL draws through Direct3D 12 on the Windows card, and the window tests ran on Xvfb, a software X server, so
+    nothing here is a result for a Linux graphics driver;
+  - audio devices and controllers;
+  - the installers (`.deb`, `.run`);
+  - Python 3.14 on Linux;
+  - gameplay, hardware fidelity and latency.
 
 ## Running the verification campaign
 
