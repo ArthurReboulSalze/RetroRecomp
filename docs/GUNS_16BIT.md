@@ -131,9 +131,20 @@ Super Scope has serial and automatic controller reads, signature bits,
 one-shot buttons, turbo and offscreen state. Sensor hits update the PPU H/V
 counters on the beam timeline through WRIO's latch gate. WRIO powers up high;
 SLHV and STAT78 respect its gate. Counter read phase is retained on a light
-hit. The input model uses the established x+10/y-3 coordinate convention and
-leaves calibration to the game. Brightness sensitivity, infrared interference
-and real CRT sensor delays are not simulated.
+hit. Brightness sensitivity and infrared interference are not simulated.
+
+**Where the Super Scope latches** (29 November 2026): for an aim (x, y) in the picture, dot x + 40 of line y + 1. The picture
+starts at dot 22 of line 1 and the scope answers about 18 dots late (fullsnes gives X = OPHCT - 40, Y = OPVCT - 1, and snes9x
+latches the same; other emulators differ). Until then it was dot x + 10 of line y - 3, and a game that does not calibrate drew
+its sight about 30 pixels left of the pointer. A game that calibrates absorbs either. A cartridge whose own sight sits
+elsewhere takes reviewed offsets keyed by its dump (`retrorecomp/guns16.py`, `SNES_SCOPE`): today **T2 - The Arcade Game
+(USA)**, -3 dots and -8 lines.
+
+Measured headless with a scripted aim: T2's sight sits on the aim at five positions (before: 27 pixels left, 4 below);
+Battle Clash, calibrated on its bull's-eye, marks three test shots within about a pixel; Yoshi's Safari, Tin Star,
+Lamborghini American Challenge, Battle Clash and Bazooka Blitzkrieg (USA dumps) all ask the player to calibrate (Bazooka with
+the Cursor button held while firing), and the T2 run found no calibration screen. T2's offsets place its **sight**; where its
+shots count was not measured apart from it. Not compared with a real console.
 
 Authored fixtures check pins, output ownership, identification, counter
 boundaries, serial/automatic reads, button edges, offscreen input and PPU
@@ -170,8 +181,9 @@ facts; no external emulator gun implementation was copied:
   Scope serial data, auto-read, one-shot buttons and latch line.
 - [Super Famicom register documentation](https://wiki.superfamicom.org/registers):
   WRIO power-up, SLHV, counter phase and STAT78 latch clearing.
-- [Mesen2 Super Scope implementation](https://github.com/SourMesen/Mesen2/blob/master/Core/SNES/Input/SuperScope.h):
-  existing mouse-coordinate convention, used as a compatibility reference.
+- [fullsnes, SNES controllers](https://problemkaputt.de/fullsnes.htm) (lightgun coordinates) and
+  [snes9x](https://github.com/snes9xgit/snes9x), consulted for the dot and line a Super Scope latches; no code copied.
+  [bsnes](https://github.com/bsnes-emu/bsnes) and [Mesen2](https://github.com/SourMesen/Mesen2) latch other positions.
 
 Run `python tools/gun16_selftest.py` with the pinned engines already available
 for the ROM-free native fixtures, and `python -m unittest discover -s tests`

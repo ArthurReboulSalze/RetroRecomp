@@ -38,6 +38,16 @@ SNES_JUSTIFIER = {
 }
 
 
+# Super Scope cartridges whose own sight does not sit on the aim with the gun's usual latch (H = x + 40, V = y + 1), as
+# reviewed data keyed by the dump: the offsets put the cartridge's sight on the pointer. Measured by shooting known positions
+# and reading where the cartridge draws its sight. A cartridge that calibrates itself needs none.
+SNES_SCOPE = {
+    # T2 - The Arcade Game (USA): no calibration of its own; without these its sight sat 3 dots right of and 8 lines below.
+    '365f10f9d9f68cc59e769eeb451c417e1ff7415022a625de9976a3b924c0bd61':
+        GunGame('snes', 'T2 - The Arcade Game', 'super_scope', x_offset=-3, y_offset=-8, optional=True),
+}
+
+
 GAMES = (
     GunGame('md', 'Menacer 6-Game Cartridge', 'menacer', (0x936B85F7,), 0x52),
     GunGame('md', 'T2 - The Arcade Game', 'menacer', (0xA1264F17,), 0x84, 8, optional=True),
@@ -61,8 +71,10 @@ GAMES = (
 
 
 def gun_game(system: str, crc32: int, filename: str, sha256: str = '') -> GunGame | None:
-    if system == 'snes' and sha256 in SNES_JUSTIFIER:
-        return SNES_JUSTIFIER[sha256]
+    if system == 'snes':
+        by_dump = SNES_JUSTIFIER.get(sha256) or SNES_SCOPE.get(sha256)
+        if by_dump:
+            return by_dump
     games = [game for game in GAMES if game.system == system]
     for game in games:
         if crc32 in game.crcs:

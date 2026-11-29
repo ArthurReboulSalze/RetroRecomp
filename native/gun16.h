@@ -64,6 +64,18 @@ static uint8_t rr_md_gun_hcounter(int x, int width, int offset, bool menacer) {
                      index + (width == 320 ? 46 : 85));
 }
 
+/* The dot and line a Super Scope's sensor latches for the aim: the picture starts at dot 22 of line 1 and the scope answers
+ * about 18 dots late, so H = x + 40 and V = y + 1 (fullsnes: X = OPHCT - 40, Y = OPVCT - 1; snes9x latches the same). A
+ * cartridge whose own sight does not sit there takes reviewed offsets keyed by its dump (retrorecomp/guns16.py SNES_SCOPE).
+ * Nothing is latched for a gun aimed off the picture. */
+static inline bool rr_scope_target(const Rr16GunInput *in, int x_offset, int y_offset, unsigned *h, unsigned *v) {
+    if (in->offscreen) return false;
+    const int dot = in->x + 40 + x_offset, line = in->y + 1 + y_offset;
+    if (dot < 0 || dot > 339) return false;
+    *h = (unsigned)dot; *v = (unsigned)(line > 0 ? line : 0);
+    return true;
+}
+
 typedef struct RrScope {
     Rr16GunInput input;
     bool pending_fire, pending_pause, previous_fire, previous_pause, strobe;

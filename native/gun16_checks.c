@@ -238,18 +238,28 @@ int main(void) {
     CHECK(joypad_auto_read_reg_addr(g_snes,0x421b)==0x80);
     CHECK(joypad_read_port(g_snes,1)==1);
     joypad_auto_read(g_snes); CHECK(joypad_auto_read_reg_addr(g_snes,0x421b)==0);
-    g_snes->ppuLatch=false; rr16_scope_beam(439,77,8); CHECK(!g_ppu->countersLatched);
-    g_snes->ppuLatch=true; rr16_scope_beam(439,76,8); CHECK(!g_ppu->countersLatched);
-    rr16_scope_beam(431,77,8); CHECK(!g_ppu->countersLatched);
+    /* The counters a known aim latches, pinned: (100, 80) is dot 140 of line 81. */
+    g_snes->ppuLatch=false; rr16_scope_beam(559,81,8); CHECK(!g_ppu->countersLatched);
+    g_snes->ppuLatch=true; rr16_scope_beam(559,80,8); CHECK(!g_ppu->countersLatched);
+    rr16_scope_beam(551,81,8); CHECK(!g_ppu->countersLatched);
     g_ppu->hCountSecond=g_ppu->vCountSecond=true;
-    rr16_scope_beam(439,77,8); CHECK(g_ppu->countersLatched);
-    CHECK(g_ppu->hCount==110 && g_ppu->vCount==77);
+    rr16_scope_beam(559,81,8); CHECK(g_ppu->countersLatched);
+    CHECK(g_ppu->hCount==140 && g_ppu->vCount==81);
     CHECK(g_ppu->hCountSecond && g_ppu->vCountSecond);
-    g_snes->vPos=77; g_snes->hPos=440;
+    g_snes->vPos=81; g_snes->hPos=560;
     CHECK(joypad_read_iobit()==0x40);
-    g_snes->hPos=448; CHECK(joypad_read_iobit()==0xc0);
-    rr16_gun_input((Rr16GunInput){.x=-1,.y=80,.fire=true,.aux=true}); g_ppu->countersLatched=false;
-    rr16_scope_beam(0,77,1024); CHECK(!g_ppu->countersLatched);
+    g_snes->hPos=568; CHECK(joypad_read_iobit()==0xc0);
+    /* A cartridge's offsets (T2: -3, -8), the top lines clamped to line 0, the right edge, and a gun off the picture. */
+    {
+        unsigned h = 0, v = 0;
+        const Rr16GunInput aim = {.x=100,.y=80}, top = {.x=0,.y=3}, edge = {.x=255,.y=223}, away = {.x=-1,.y=80,.offscreen=true};
+        CHECK(rr_scope_target(&aim,-3,-8,&h,&v) && h==137 && v==73);
+        CHECK(rr_scope_target(&top,-3,-8,&h,&v) && h==37 && v==0);
+        CHECK(rr_scope_target(&edge,0,0,&h,&v) && h==295 && v==224);
+        CHECK(!rr_scope_target(&away,0,0,&h,&v));
+    }
+    rr16_gun_input((Rr16GunInput){.x=-1,.y=80,.fire=true,.aux=true,.offscreen=true}); g_ppu->countersLatched=false;
+    rr16_scope_beam(0,81,1360); CHECK(!g_ppu->countersLatched);
     joypad_auto_read(g_snes); CHECK(joypad_auto_read_reg_addr(g_snes,0x421b)==0x42);
 #endif
     printf("{\"kind\":%d,\"checks\":%u,\"passed\":true}\n",RR16_GUN,checks);

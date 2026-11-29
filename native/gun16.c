@@ -195,17 +195,20 @@ void rr16_scope_write_strobe(unsigned value) { if (RR16_GUN == RR_GUN_SCOPE) rr_
 uint8_t rr16_scope_read(void) { ++button_reads; return rr_scope_serial(&scope); }
 void rr16_scope_auto(void) { rr_scope_latch(&scope); scope.index = 16; ++button_reads; }
 uint8_t rr16_scope_auto_reg(unsigned reg) { ++button_reads; return (uint8_t)(scope.packet >> ((reg & 1) ? 8 : 0)); }
+/* Where the Super Scope sees the beam while its trigger or cursor button is held. */
+static bool scope_target(unsigned *h, unsigned *v) {
+    return RR16_GUN == RR_GUN_SCOPE && (input.fire || input.aux) &&
+        rr_scope_target(&input, RR16_GUN_X_OFFSET, RR16_GUN_Y_OFFSET, h, v);
+}
 uint8_t rr16_scope_iobit(uint8_t fallback) {
-    if (RR16_GUN != RR_GUN_SCOPE || input.offscreen || !(input.fire || input.aux)) return fallback;
-    unsigned target = (unsigned)(input.x + 10) * 4;
-    unsigned y = input.y >= 3 ? (unsigned)input.y - 3 : 0;
-    return g_snes->vPos == y && g_snes->hPos >= target && g_snes->hPos < target + 4 ?
+    unsigned h, v;
+    if (!scope_target(&h, &v)) return fallback;
+    return g_snes->vPos == v && g_snes->hPos >= h * 4 && g_snes->hPos < h * 4 + 4 ?
         (uint8_t)(fallback & ~0x80) : fallback;
 }
 void rr16_scope_beam(unsigned h, unsigned v, unsigned span) {
-    if (RR16_GUN != RR_GUN_SCOPE || input.offscreen || !(input.fire || input.aux) || !g_snes->ppuLatch) return;
-    unsigned x = (unsigned)(input.x + 10);
-    unsigned y = input.y >= 3 ? (unsigned)input.y - 3 : 0;
+    unsigned x, y;
+    if (!scope_target(&x, &y) || !g_snes->ppuLatch) return;
     if (v != y || x * 4 < h || x * 4 >= h + span) return;
     g_ppu->hCount = (uint16_t)x; g_ppu->vCount = (uint16_t)y;
     g_ppu->countersLatched = true;
