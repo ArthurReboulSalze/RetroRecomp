@@ -35,6 +35,8 @@
   bouncing balls.
 - Every pictogram redrawn smooth (drawn large, snapped to the pixel grid, then reduced); the toolbar's mode switch shows where
   a click leads, and Convert is a cartridge with a gear.
+- **Options › Common in two columns**, filling the window's width (one column again below 900 px); its lists are sized to
+  their longest value in every language.
 - Options opens faster the first time (692 to 423 ms, one indicative measure on a loaded PC).
 - The log and the welcome logo use RetroRecomp Mono (Share Tech Mono, OFL), also spaced right on Debian's Tk 8.6.
 - Tooltips appear in one piece; the rounded-corner option applies at once to every open window.
@@ -62,7 +64,7 @@
 
 ### The front-end
 
-- The Actions menu fits the screen: a wheel around the chosen row (the default) or the whole list, chosen in Options; Home/End,
+- The Actions menu fits the screen, with shorter labels in every language: a wheel around the chosen row (the default) or the whole list, chosen in Options; Home/End,
   PgUp/PgDn, LB/RB and the mouse wheel move in it.
 - « Quit the application », below « Leave the front-end », with a Yes/No for the pad; Full screen sits left of Discord.
 - A cover chosen in the front-end is applied to the converted games by rewriting their icon only, with no reconversion, a start
