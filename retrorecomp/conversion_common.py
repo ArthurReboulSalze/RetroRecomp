@@ -209,6 +209,13 @@ def replace_counted(source: str, old: str, new: str, *, count: int | None = 1,
     return source.replace(old, new)
 
 
+def export_identity_marker(sha256: str) -> bytes:
+    """The marker an export carries so that the file itself says which game it is, even without its report folder:
+    `[Retro-Recomp]\\0<64 hex of the ROM's SHA-256>\\0`, read back by batch._embedded_export_identity (Compiled Games, the
+    multiplayer lobby, Delete game). Embedded as a resource: the Windows packing keeps resources uncompressed."""
+    return b'[Retro-Recomp]\0' + sha256.encode('ascii') + b'\0'
+
+
 def write_if_changed(path: Path, data: bytes) -> bool:
     """Write `data` to `path` unless the file already holds exactly these bytes. True when it was written.
 
