@@ -123,7 +123,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height,
             .raster_height = raster_height, .display_width = display_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
-            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
+            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = input_frame, .help_controls = help_controls,
             .snap_bound = rr_pce_snap_bound, .snap_save = rr_pce_snap_save, .snap_load = rr_pce_snap_load, .digest = rr_pce_digest,
             .side_effects = rr_pce_side_effects, .session_begin = session_begin,

@@ -21,7 +21,8 @@ SHELL = tuple(f'shell/rrhk_{name}.c' for name in
 # build list, so the machines that compile the kit from their own CMake file need no change.
 SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_session.inc includes the chat
                   'shell/rrhk_crt_shader.inc', 'shell/rrhk_crts.inc',   # rrhk_video.c: the CRT looks' GPU pass (D35)
-                  'shell/rrhk_mice.inc')   # rrhk_pointer.c: two mice, one gun each (28 November 2026)
+                  'shell/rrhk_mice.inc',   # rrhk_pointer.c: two mice, one gun each (28 November 2026)
+                  'shell/rrhk_resume.inc')   # rrhk_main.c: « Resume last session » (D38, 29 November 2026)
 # The adapter file of each machine on the kit, below native/hostkit: the profile's `host_adapter` (the Master
 # System and the Game Gear share one; an adapter an engine's own platform file includes, `.inc`, is staged but
 # not compiled by itself). A new machine adds no line here.

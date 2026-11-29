@@ -72,6 +72,8 @@ int rr_media_load_session(RRMediaSession *); /* Missing saved session is success
 /* Allocated opaque portable aux payload; caller frees it. Captures private file
  * bytes plus drive choices. In-memory dirty sectors/cursors are core state. */
 int rr_media_capture(RRMediaSession *, void **data, size_t *size);
+/* One hash of the private disk files as they are on disk now (HOST_KIT.md D38: the last session's disk guard). */
+int rr_media_files_hash(RRMediaSession *, uint64_t *out);
 int rr_media_validate(RRMediaSession *, const void *data, size_t size);
 int rr_media_apply(RRMediaSession *, const void *data, size_t size);
 const char *rr_media_error(const RRMediaSession *);

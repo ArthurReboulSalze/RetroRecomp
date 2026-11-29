@@ -431,7 +431,13 @@ static uint64_t x_zero(void) { return 0; }
 static uint64_t x_input_frame(void) { return input_frame; }
 static bool x_state_ready(void) { return true; }
 static bool x_state_path(wchar_t *path, size_t capacity) { return rr_from_utf8(state_slot, path, capacity) != 0; }
-static bool x_state_file(const wchar_t *path, bool load) { (void)path; return snapshot(load) == RR_STATE_OK; }
+/* F8 / F9 on the game's quick state, and D38's last session on its own file: the path the kit gives. */
+static bool x_state_file(const wchar_t *path, bool load) {
+   char utf8[PATH_CAP];
+   if (!rr_to_utf8(path, utf8, sizeof utf8)) return false;
+   return snapshot_file(utf8, load) == RR_STATE_OK;
+}
+static bool x_unattended(void) { return unattended_run(); }
 
 
 
@@ -453,7 +459,7 @@ const RrhkMachine *rrhk_adapter(void) {
          .reset = x_reset, .run_frame = x_run_frame, .pause = x_pause,
          .pixels = x_pixels, .visible_width = x_width, .visible_height = x_height, .raster_height = x_height, .display_width = x_width,
          .audio = x_audio, .interpreted = x_interpreted, .audio_interpreted = x_zero,
-         .state_path = x_state_path, .state_ready = x_state_ready, .state_file = x_state_file, .input_frame = x_input_frame,
+         .state_path = x_state_path, .state_ready = x_state_ready, .state_file = x_state_file, .resume = true, .resume_allowed = resume_disks_unchanged, .unattended = x_unattended, .input_frame = x_input_frame,
          .settings_loaded = x_settings_loaded, .option_rows = x_option_rows, .key_event = x_key_event,
          .help_lines = x_help_lines, .help_controls = x_help_controls,
          .frame_start = x_frame_start, .finished = x_finished,

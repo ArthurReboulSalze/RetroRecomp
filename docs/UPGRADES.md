@@ -92,6 +92,19 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Every machine on the kit: « Resume last session » (next release after 1.10.0)
+
+A per-game F2 row, off by default: closing the game writes its last session to a file of its own, and the next start loads it.
+The F8 quick state is never touched. A last session from another version is set aside and the game starts fresh.
+
+- **Where the row is:** every machine on the host kit. It is absent on the Nintendo 64 and the PlayStation, and in Adventure
+  (ScummVM). Details: [GAME_STATES.md](GAME_STATES.md), [HOST_KIT.md D38](HOST_KIT.md#d38).
+- **Stamps:** every profile's host stamp moves (the shell, its catalogue strings, the adapters, the X68000's host); no game
+  stamp moves. An upgrade of the host gives an export the row.
+- **Quick states:** nothing changes for F8/F9 files.
+- **Saves:** a state carries the cartridge RAM, an X68000's disks, a computer's files. A last session is therefore used once and
+  removed by any start that does not load it, so a resume never brings back older progress than the game's saves hold.
+
 ## Every machine: conversions share the PC, checks and packing (next release after 1.10.0)
 
 - No ceiling of eight conversions at once any more. « Automatic » (the new default) takes one game per processor core, a game

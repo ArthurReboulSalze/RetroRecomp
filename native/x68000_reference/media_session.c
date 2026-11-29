@@ -280,6 +280,13 @@ static void unpack_request(RRMediaRequest*r,uint32_t v){
     r->base=(signed char)((int)((v>>25)&15u)-1);r->inserted=(signed char)((int)((v>>21)&15u)-1);
     r->polled=(unsigned char)((v>>19)&3u);r->window=(unsigned short)((v>>10)&511u);r->refused=(unsigned short)(v&1023u);
 }
+int rr_media_files_hash(RRMediaSession*s,uint64_t*out){
+    uint64_t all=14695981039346656037ull;unsigned i;
+    for(i=0;i<s->count;i++){char name[RR_MEDIA_PATH];unsigned char*data=NULL;size_t length=0;
+        if(!path(s,i,name,sizeof(name),NULL)||!read_file(s,name,&data,&length))return 0;
+        all=(all^hash(data,length))*1099511628211ull;all=(all^(uint64_t)length)*1099511628211ull;free(data);}
+    *out=all;return 1;
+}
 int rr_media_capture(RRMediaSession*s,void**data,size_t*size){
     unsigned char*files[RR_MEDIA_MAX]={0},*out=NULL;size_t lengths[RR_MEDIA_MAX]={0},total=HEADER_BYTES,at;unsigned i;
     *data=NULL;*size=0;

@@ -128,7 +128,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .raster_height = rr16_raster_height, .display_width = display_width,
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .device_interpreted = rr16_device_interpreted,
-            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
+            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_players = RR16_GUNS, .pointer_input = pointer_input,
             .digest = rr16_snes_digest, .side_effects = rr16_snes_side_effects, .session_begin = session_begin,
             .session_save = rr16_snes_session_save, .session_save_put = rr16_snes_session_save_put,

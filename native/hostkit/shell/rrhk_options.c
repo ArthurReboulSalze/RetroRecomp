@@ -200,6 +200,9 @@ static RrhkOptionRows option_rows(void) {
     if (m->option_rows) m->option_rows(1, &d);
     /* The shared Vibration row, on a machine that vibrates (1.7.0): [Manettes] rumble. */
     if (m->rumble) rrhk_option_row(&d, RRHK_KEY_RUMBLE, "Vibration: %s", rr_tr(rrhk.rumble ? "ON" : "OFF"));
+    /* D38: this game's last session, written when it closes and loaded when it starts; absent where the machine does not offer
+     * it, in a match and in the converter's own runs. */
+    if (rrhk_resume_offered()) rrhk_option_row_icon(&d, RRHK_KEY_RESUME, RR_ICON_ROW_SAVE, "Resume last session: %s", rr_tr(rrhk_resume_on() ? "ON" : "OFF"));
     rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));
     RrOptionRows shared; shared.count = 0;
     rr_option_shared_rows(&shared);

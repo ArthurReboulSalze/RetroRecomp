@@ -418,6 +418,8 @@ void rrhk_poll_events(RrhkRun *run) {
             save_filter();
         } else if (key == RRHK_KEY_RUMBLE && from_row) {
             rrhk_toggle_rumble();
+        } else if (key == RRHK_KEY_RESUME && from_row) {
+            rrhk_toggle_resume();
         } else if (key == RRHK_KEY_WIDESCREEN && from_row) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {

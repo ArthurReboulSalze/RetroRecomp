@@ -116,6 +116,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_TURN_BADGE (SDL_NUM_SCANCODES + 21)   /* the "Turn badge" row (1.9.0, in a session) */
 #define RRHK_KEY_CRT_STYLE (SDL_NUM_SCANCODES + 22)    /* the "CRT style" row (D35) */
 #define RRHK_KEY_LCD_STYLE (SDL_NUM_SCANCODES + 23)    /* the "LCD style" row (D35, a handheld) */
+#define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
 
 /* menu.c: the row icons (1.7.5) */
 int rrhk_action_icon(const char *name, char letters[4]);   /* the icon of a control by its English name; a face button's letters */
@@ -339,6 +340,9 @@ bool rrhk_chat_holds_word(void);               /* open, or closed with a key or 
 void rrhk_give_key(SDL_Scancode key);         /* a key on « Give the controller » (the host, in turns) */
 bool rrhk_turn_badge(void);                    /* the turn badge shown ([Interface] turn_badge, the options row) */
 void rrhk_toggle_turn_badge(void);
+bool rrhk_resume_offered(void);                /* D38: this game offers « Resume last session » (rrhk_resume.inc) */
+bool rrhk_resume_on(void);
+void rrhk_toggle_resume(void);
 bool rrhk_relaunch_ask(SDL_Scancode key);     /* the host's « Change this option? » (session): true while asked, the key held */
 bool rrhk_relaunch_asking(void);
 bool rrhk_hub_take_restart(void);              /* the F2 Restart tile was chosen (once): the loop restarts as the combination does */

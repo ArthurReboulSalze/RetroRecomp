@@ -166,7 +166,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = rr16_pixels, .visible_width = rr16_visible_width, .visible_height = rr16_visible_height,
             .raster_height = rr16_raster_height, .display_width = rr16_visible_width,
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
-            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
+            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_input = pointer_input,
             .digest = rr16_md_digest, .side_effects = rr16_md_side_effects,
             .snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,

@@ -26,6 +26,7 @@
 #include "lightphaser.h"
 #include "gamestate.h"
 #include "platform_io.h"
+#include "paths.h"          /* retro_game_directory: the quick state file that names the game for the kit (D38) */
 #include "cart_save.h"
 #include "display_settings.h"
 #include "retro_menu.h"
@@ -193,18 +194,72 @@ static uint64_t machine_digest(void) { return smsrecomp_digest(); }
 #endif
 static bool state_ready(void) { return true; }
 static bool frame_edge(void);
+/* The game's quick state file names it for the kit (state_path); the kit's last session (HOST_KIT.md D38) is that path with
+ * ".last". The runtime saves and loads one file only (gamestate.inc, a game input of every machine, left as it is), so a request for
+ * the last session sets the F8 file aside with the kit's hold helpers (rrhk_hold_begin / rrhk_hold_finish), and any hold a stopped
+ * process left is recovered when the path is first asked and when the game closes. */
+static wchar_t quick_file[RETRO_PATH_CAP], hold_file[RETRO_PATH_CAP], last_file[RETRO_PATH_CAP];
+static int last_request;             /* RR_QUICKSAVE or RR_QUICKLOAD while one is served for the last session, else 0 */
+static bool last_paths(void) {
+    if (quick_file[0]) return true;
+    wchar_t directory[RETRO_PATH_CAP], slug[128];
+    if (!retro_game_directory(directory) || !rr_from_utf8(sms_game_slug, slug, 128)) return false;
+    if (swprintf(quick_file, RETRO_PATH_CAP, L"%ls" RR_SLASH_W L"%ls-quicksave.state", directory, slug) <= 0 ||
+        rr_wide_copy(hold_file, RETRO_PATH_CAP, quick_file) || rr_wide_append(hold_file, RETRO_PATH_CAP, L".hold") ||
+        rr_wide_copy(last_file, RETRO_PATH_CAP, quick_file) || rr_wide_append(last_file, RETRO_PATH_CAP, L".last")) {
+        quick_file[0] = 0;
+        return false;
+    }
+    rrhk_hold_recover(quick_file, hold_file);     /* before any request: a hold a stopped process left */
+    return true;
+}
+static bool state_path(wchar_t *path, size_t capacity) {
+    return last_paths() && rr_wide_copy(path, capacity, quick_file) == 0;     /* 0: copied */
+}
+static bool last_session(const wchar_t *path) {
+    const size_t n = path ? wcslen(path) : 0;
+    return n > 5 && !wcscmp(path + n - 5, L".last");
+}
+/* D38: the row only where the runtime serves a state: the banked engine (not the « functions » one), not the reference
+ * interpreter (SMSRECOMP_REFERENCE), not two Game Gears linked by the environment's switch. */
+static bool resume_possible(void) {
+#ifdef SMSRECOMP_BANKED_AOT
+    if (getenv("SMSRECOMP_REFERENCE")) return false;
+#ifdef RETRO_GAME_GEAR
+    if (smsrecomp_link_enabled()) return false;
+#endif
+    return true;
+#else
+    return false;
+#endif
+}
 /* The guest services the request after a completed banked CPU instruction and reports through state_completed. */
 static bool state_file(const wchar_t *path, bool load) {
-    (void)path;
     if (LINKED()) return false;      /* a quick state of one console would break the pair: not offered while linked */
-    return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
+    if (!last_session(path)) return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
+    if (last_request || !last_paths()) return false;
+    {   /* the game's folder of datas, as the runtime makes it before a write: a first close finds none */
+        wchar_t directory[RETRO_PATH_CAP];
+        if (!retro_game_directory(directory) || !retro_make_directories(directory)) return false;
+    }
+    if (!rrhk_hold_begin(quick_file, hold_file, last_file, load)) return false;
+    last_request = load ? RR_QUICKLOAD : RR_QUICKSAVE;
+    if (smsrecomp_request_state(last_request)) return true;
+    rrhk_hold_finish(quick_file, hold_file, last_file, false);
+    last_request = 0;
+    return false;
 }
 static void state_completed(int operation, int result) {
-    if (operation == RR_QUICKLOAD) {
+    const bool load = operation == RR_QUICKLOAD;
+    if (last_request) {
+        if (!rrhk_hold_finish(quick_file, hold_file, last_file, !load && result == RR_STATE_OK)) result = RR_STATE_IO_ERROR;
+        last_request = 0;
+    }
+    if (load) {
         if (result == RR_STATE_OK) audio_output_clear();
         rrhk_autofire_reset();
     }
-    rrhk_state_done(operation == RR_QUICKLOAD, result);
+    rrhk_state_done(load, result);
 }
 
 /* ---- the Light Phaser: the aim in the picture and the trigger. The shot off the screen (the right button, the pad's) is the
@@ -473,7 +528,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = view_pixels, .visible_width = view_width, .visible_height = view_height,
             .raster_height = view_height, .display_width = view_width,
             .audio = no_audio, .interpreted = interpreted, .audio_interpreted = no_count,
-            .state_ready = state_ready, .state_file = state_file, .input_frame = input_frame,
+            .state_ready = state_ready, .state_file = state_file, .state_path = state_path, .resume = false, .input_frame = input_frame,
             .pointer_input = pointer_input,
             .snap_bound = snap_bound, .snap_save = snap_save, .snap_load = snap_load,
             .digest = machine_digest, .session_option = session_option, .session_options = session_options,
@@ -489,6 +544,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .help_controls = help_controls, .key_event = key_event, .game_rect = game_rect, .pause_page = pause_page,
         };
     }
+    machine.resume = resume_possible();      /* D38 */
     return &machine;
 }
 
@@ -597,5 +653,6 @@ void host_shutdown(void) {
     input_sample_counter = 0;
     cart_flush(true);
     rrhk_close();
+    if (quick_file[0]) rrhk_hold_recover(quick_file, hold_file);   /* D38: a request the close cut short */
     SDL_Quit();
 }

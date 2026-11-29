@@ -229,11 +229,14 @@ static void s_reset(void) {
       return;
    }
    restart_requested = true; quit_requested = true;
+   rrhk_resume_fresh_child();      /* D38: the process this one starts again begins fresh, and this stop saves nothing */
 }
 static uint64_t s_zero(void) { return 0; }
 static uint64_t s_interpreted(void) { return rr_st_interpreted_count(session); }
 static uint64_t s_input_frame(void) { return frame_number; }
 static bool s_state_ready(void) { return true; }
+/* D38: a windowed run of the converter's (--frames) never resumes and never writes a last session. */
+static bool s_unattended(void) { return frame_limit != 0; }
 static bool s_state_path(wchar_t *path, size_t capacity) { return rr_from_utf8(state_slot, path, capacity) != 0; }
 static bool s_state_file(const wchar_t *path, bool load) {
    char utf8[PATH_CAP];
@@ -338,7 +341,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.display_width = s_width;
       machine.audio = s_audio; machine.interpreted = s_interpreted; machine.audio_interpreted = s_zero;
       machine.native_caption = RRHK_CORE_CAPTION;
-      machine.state_path = s_state_path; machine.state_ready = s_state_ready; machine.state_file = s_state_file; machine.input_frame = s_input_frame;
+      machine.state_path = s_state_path; machine.state_ready = s_state_ready; machine.state_file = s_state_file; machine.resume = true; machine.unattended = s_unattended; machine.input_frame = s_input_frame;
       machine.settings_loaded = x_settings_loaded; machine.help_lines = x_help_lines; machine.help_controls = x_help_controls;
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;

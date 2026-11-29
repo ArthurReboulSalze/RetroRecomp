@@ -173,6 +173,7 @@ class Play(Fixture):
         _, popen, _ = self.started('Tetris', ('headless', True))
         env = popen.call_args.kwargs['env']
         self.assertEqual((env['SDL_VIDEODRIVER'], env['SDL_AUDIODRIVER']), ('offscreen', 'dummy'))
+        self.assertEqual(env['RETRORECOMP_NO_RESUME'], '1')    # never the game's last session (HOST_KIT D38)
 
     def test_a_timeout_stops_the_game_and_says_so(self):
         process = Mock()
