@@ -218,7 +218,7 @@ class CollectionMixin:
         the queue, the queue from Compiled Games), stays set on the button (the
         screen reader reads it) and starts its hint. Its one picture, in the theme's accent, is where a click leads: a game ready
         to play in the queue (it leads to Compiled Games), a cartridge in Compiled Games (it leads back; Arthur, 29 Nov 2026,
-        pixel art), on its dark dashed toggle (gui_drawing: Compiled.Toolbar)."""
+        smooth), on its dark dashed toggle (gui_drawing: Compiled.Toolbar)."""
         variant = 'queue' if self.collection_visible else 'games'
         key = ('switch', variant)
         if key not in self.button_images:
