@@ -237,7 +237,12 @@ static bool resume_possible(void) {
 static bool state_file(const wchar_t *path, bool load) {
     if (LINKED()) return false;      /* a quick state of one console would break the pair: not offered while linked */
     if (!last_session(path)) return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
-    if (last_request || !last_paths() || !rrhk_hold_begin(quick_file, hold_file, last_file, load)) return false;
+    if (last_request || !last_paths()) return false;
+    {   /* the game's folder of datas, as the runtime makes it before a write: a first close finds none */
+        wchar_t directory[RETRO_PATH_CAP];
+        if (!retro_game_directory(directory) || !retro_make_directories(directory)) return false;
+    }
+    if (!rrhk_hold_begin(quick_file, hold_file, last_file, load)) return false;
     last_request = load ? RR_QUICKLOAD : RR_QUICKSAVE;
     if (smsrecomp_request_state(last_request)) return true;
     rrhk_hold_finish(quick_file, hold_file, last_file, false);
