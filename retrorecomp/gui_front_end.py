@@ -64,6 +64,24 @@ class FrontEndMixin:
         self.start_front_end_controls = (first, second)
         return first, second
 
+    def front_end_menu_row(self, parent):
+        """Options › Common: the actions menu's style, « Wheel » or « Whole list ». It applies the next time the menu
+        opens: no restart."""
+        row = ttk.Frame(parent)
+        row.pack(anchor='w', pady=(0, 8))
+        ttk.Label(row, text=self.tr('front_end_menu_style')).pack(side='left', padx=(0, 10))
+        names = {style: self.tr('front_end_menu_' + style) for style in ('wheel', 'list')}
+        shown = tk.StringVar(value=names.get(self.front_end_menu.get(), names['wheel']))
+        box = ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=18, state='readonly')
+        box.pack(side='left')
+        self.wheel_guard(box)
+        box.bind('<<ComboboxSelected>>', lambda _event: self.front_end_menu.set(
+            next(style for style, text in names.items() if text == shown.get())))
+        self.option_controls.append((box, 'readonly'))
+        self.hint(box, 'tip_front_end_menu_style')
+        self.front_end_menu_control = box
+        return box
+
     def played_memory(self):
         if getattr(self, 'front_end_memory', None) is None:
             from .front_end import Memory

@@ -260,7 +260,7 @@ tests/test_leaderboard.py
 retrorecomp/gui_estimates.py retrorecomp/time_estimates.py assets/conversion-times.json tools/conversion_times.py tests/test_time_estimates.py
 retrorecomp/gui_firmware.py retrorecomp/firmware_search.py tests/test_firmware_search.py
 retrorecomp/gui_covers.py tests/test_gui_covers.py
-retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py tests/test_front_end.py retrorecomp/gui_icons.py
+retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py retrorecomp/front_end_menu.py tests/test_front_end.py retrorecomp/gui_icons.py
 retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py tests/test_multiplayer_view.py tests/test_toolbar.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/pinned_sources.py tests/test_data_directory_guard.py
 retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md

@@ -32,6 +32,7 @@ import threading
 import tkinter as tk
 from tkinter import font as tkfont, messagebox, ttk
 
+from . import themes
 from .themes import PALETTE as COLORS
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled
@@ -68,8 +69,12 @@ PATHS = ('lan', 'ipv4', 'ipv6')
 KEY_ERRORS = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
 
 WIDTH, HEIGHT = 900, 660
-CARD, CARD2, DEEP, WARN = COLORS['card'], COLORS['card2'], COLORS['field'], '#3a3122'
+CARD, CARD2, DEEP = COLORS['card'], COLORS['card2'], COLORS['field']
 BG = COLORS['background']
+# The Internet warnings' box: the default look keeps its warm brown; another theme washes its own accent faintly into the
+# card, as far as its title, text and muted button still read (4.5:1).
+WARN = ('#3a3122' if themes.current == themes.DEFAULT
+        else themes.accent_wash(CARD, COLORS['gold_hover'], COLORS['text'], COLORS['muted']))
 SEAT_COLOURS = ('#d4a737', '#5aa9e6', '#45c565', '#d77fd0')
 STATE_DOTS = {'host': COLORS['gold'], 'ready': COLORS['green'], 'waiting': COLORS['disabled'], 'other': COLORS['error'],
               'playing': COLORS['gold_hover']}

@@ -239,6 +239,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Start in the front-end, and then in full screen (gui_front_end); the second only counts with the first.
         self.start_front_end = tk.BooleanVar(value=preferences.get('start_front_end') is True)
         self.start_front_end_fullscreen = tk.BooleanVar(value=preferences.get('start_front_end_fullscreen') is True)
+        # The front-end's actions menu: a wheel around the chosen row (the default) or the whole list (front_end_menu.py).
+        self.front_end_menu = tk.StringVar(value='list' if preferences.get('front_end_menu') == 'list' else 'wheel')
         saved_check = preferences.get('last_update_check')
         self.last_update_check = (saved_check if isinstance(saved_check, (int, float))
                                   and not isinstance(saved_check, bool) else None)

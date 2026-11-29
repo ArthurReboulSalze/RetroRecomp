@@ -13,6 +13,9 @@ from tkinter import ttk
 import webbrowser
 
 from . import __version__
+from functools import lru_cache
+
+from . import themes
 from .themes import PALETTE as COLORS, scene_ink, wordmark_rectangles
 from .credits_music import MusicSession
 from .dialogs import center_dialog, fit_size
@@ -26,6 +29,17 @@ INK = scene_ink(BG, '#202020')
 GOLD = INK['gold']
 WHITE = INK['text']
 MUTED = INK['muted']
+# The meter's top steps: a light gold in the default look, the scene's light accent otherwise.
+BRIGHT = '#f2d887' if themes.current == themes.DEFAULT else INK['gold_hover']
+
+
+@lru_cache(maxsize=256)
+def scene_gold(literal):
+    """A dark gold of the scene (grid, curves, boxes, rules, the meter at rest). The default look keeps its own; another
+    theme takes the same share of the scene's accent over the dark background, so the decoration follows the links."""
+    if themes.current == themes.DEFAULT:
+        return literal
+    return themes.mix(BG, GOLD, themes.accent_share(literal, BG))
 BACKGROUND_SPEED = 4.0
 HEADER_HEIGHT = 84  # a thin band: name left, author credits right
 # Effects stages, richest first: 'light' drops the boxes, 'minimal'
@@ -128,10 +142,10 @@ class DemoBackground:
             canvas.create_line(0, 0, 1, 1, fill='#777269', capstyle='round', tags=('scene','star')))
             for _ in range(64)]
         self.star_styles = {}
-        self.grid = [canvas.create_line(0, 0, 0, 0, fill='#332c1d', tags='scene') for _ in range(29)]
-        self.waves = [canvas.create_line(0, 0, 0, 0, fill=color, width=1, tags=('scene','wave'))
+        self.grid = [canvas.create_line(0, 0, 0, 0, fill=scene_gold('#332c1d'), tags='scene') for _ in range(29)]
+        self.waves = [canvas.create_line(0, 0, 0, 0, fill=scene_gold(color), width=1, tags=('scene','wave'))
                       for color in ('#3e351f', '#6c5628', '#423a28')]
-        self.wire = [canvas.create_line(0, 0, 0, 0, fill='#5e5132', tags=('scene','cube')) for _ in range(24)]
+        self.wire = [canvas.create_line(0, 0, 0, 0, fill=scene_gold('#5e5132'), tags=('scene','cube')) for _ in range(24)]
         self.cube_shades = [None, None]
         self.stage = 'full'
 
@@ -212,7 +226,7 @@ class DemoBackground:
             shade = int(near*20)
             if self.cube_shades[side] != shade:
                 self.cube_shades[side] = shade
-                color = '#%02x%02x%02x' % (58+shade*4, 49+shade*3, 31+shade)
+                color = scene_gold('#%02x%02x%02x' % (58+shade*4, 49+shade*3, 31+shade))
                 for item in self.wire[side*12:side*12+12]:
                     c.itemconfigure(item, fill=color)
             projected = [(cx+x, cy+y) for x,y in projected]
@@ -328,7 +342,7 @@ class CreditsDemo:
         # The sound button sits on the wordmark's line, its right edge on the
         # ChipLoom credit's below it.
         c.create_window(w-15,33,window=self.mute_button,anchor='e')
-        c.create_line(0,h-2,w,h-2,fill='#574925')
+        c.create_line(0,h-2,w,h-2,fill=scene_gold('#574925'))
         self.beam = c.create_line(0,h-2,130,h-2,fill=GOLD,width=2)
 
     def _credit_hover(self, item, color, value):
@@ -358,10 +372,10 @@ class CreditsDemo:
         self.meter = tk.Canvas(footer,width=36,height=18,bg=bg,highlightthickness=0)
         self.meter.pack(side='left',padx=(0,9))
         self.meter_items = []
-        self.meter_colors = [['#39352b']*8 for _ in range(4)]
+        self.meter_colors = [[scene_gold('#39352b')]*8 for _ in range(4)]
         for ch in range(4):
             self.meter_items.append([self.meter.create_rectangle(1+ch*9,16-step*2,7+ch*9,17-step*2,
-                                                                 fill='#39352b',outline='')
+                                                                 fill=scene_gold('#39352b'),outline='')
                                      for step in range(8)])
         track = tk.Frame(footer,bg=bg)
         track.pack(side='left',fill='x',expand=True)
@@ -393,7 +407,7 @@ class CreditsDemo:
         y += used+26
         for index,(system,repositories) in enumerate(self.repositories):
             top = y
-            c.create_line(left,top,right,top,fill='#584b2a',tags='credit')
+            c.create_line(left,top,right,top,fill=scene_gold('#584b2a'),tags='credit')
             c.create_line(left,top,left+44,top,fill=GOLD,width=2,tags='credit')
             c.create_text(left+8,top+15,text=f'{index+1:02d}',anchor='nw',fill=GOLD,
                           font=('Consolas',10),tags='credit')
@@ -411,11 +425,11 @@ class CreditsDemo:
                 _,used = text(self.tr(role),y,9)
                 y += used+13
             y += 5
-            c.create_line(left,top,left,y,right,y,right,top,fill='#33302a',tags='credit')
+            c.create_line(left,top,left,y,right,y,right,top,fill=scene_gold('#33302a'),tags='credit')
             y += 25
         # What Retro-Recomp itself brings, after the projects it builds on.
         top = y
-        c.create_line(left,top,right,top,fill='#584b2a',tags='credit')
+        c.create_line(left,top,right,top,fill=scene_gold('#584b2a'),tags='credit')
         c.create_line(left,top,left+44,top,fill=GOLD,width=2,tags='credit')
         _,used = text(self.tr('credits_own_title'),y+16,15,WHITE,True)
         y += used+30
@@ -446,7 +460,7 @@ class CreditsDemo:
             y += used+2
             _,used = text(rest[:1].upper()+rest[1:],y,8)
         y += used+14
-        c.create_line(left,top,left,y,right,y,right,top,fill='#33302a',tags='credit')
+        c.create_line(left,top,left,y,right,y,right,top,fill=scene_gold('#33302a'),tags='credit')
         y += 25
         _,used = text(self.tr('credits_thanks'),y,17,WHITE,True)
         y += used+18
@@ -526,7 +540,7 @@ class CreditsDemo:
                 target = values[4+channel]/64 if pulse else 0
                 self.levels[channel] = max(target,self.levels[channel]-delta*1.8)
                 for step,item in enumerate(self.meter_items[channel]):
-                    color = (GOLD if step<6 else '#f2d887') if step/8<self.levels[channel] else '#39352b'
+                    color = (GOLD if step<6 else BRIGHT) if step/8<self.levels[channel] else scene_gold('#39352b')
                     if self.meter_colors[channel][step] != color:
                         self.meter_colors[channel][step] = color
                         self.meter.itemconfigure(item,fill=color)
