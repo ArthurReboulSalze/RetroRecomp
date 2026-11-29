@@ -92,6 +92,18 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Super Nintendo: the Super Scope aims where the pointer is (next release after 1.10.0)
+
+A Super Scope game that does not calibrate drew its sight well left of the mouse pointer (T2 - The Arcade Game, about 30
+picture pixels): the gun latched dot x + 10 of line y - 3. It now latches dot x + 40 of line y + 1, as the hardware references
+give, and T2 (USA) takes offsets of its own so that its sight sits on the pointer ([GUNS_16BIT.md](GUNS_16BIT.md)).
+
+- **Games that calibrate** (most of them) absorb either value; they ask again at each start as before.
+- **To get it, convert the game again**: the latch is part of the machine, not of the host shell, so an upgrade of the host is
+  not enough.
+- **Stamps:** the game stamps of md, snes, ng, cps1, cps2, pce, pcecd and psx move (`native/gun16.c`, `gun16.h` and
+  `guns16.py` are among their shared inputs); no host or build stamp moves. Only the Super Nintendo behaves differently.
+
 ## Every machine on the kit: « Resume last session » (next release after 1.10.0)
 
 A per-game F2 row, off by default: closing the game writes its last session to a file of its own, and the next start loads it.

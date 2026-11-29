@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from retrorecomp.core import ConversionError
-from retrorecomp.guns16 import SNES_JUSTIFIER, gun_game, write_header
+from retrorecomp.guns16 import SNES_JUSTIFIER, SNES_SCOPE, gun_game, write_header
 from retrorecomp.gun16_runtime import replace
 from retrorecomp.metadata import game_metadata
 from retrorecomp.supernintendo import profile_for, write_profile
@@ -41,6 +41,28 @@ class Gun16Tests(unittest.TestCase):
             header = (root / 'retro_gun_game.h').read_text()
             self.assertIn('#define RR16_GUN 0\n', header)
             self.assertIn('#define RR16_GUNS 1\n', header)
+
+    def test_super_scope_offsets_are_reviewed_data_keyed_by_the_dump(self):
+        t2 = '365f10f9d9f68cc59e769eeb451c417e1ff7415022a625de9976a3b924c0bd61'
+        self.assertEqual((SNES_SCOPE[t2].x_offset, SNES_SCOPE[t2].y_offset), (-3, -8))
+        for sha, game in SNES_SCOPE.items():
+            self.assertRegex(sha, '^[0-9a-f]{64}$')
+            self.assertEqual((game.system, game.device), ('snes', 'super_scope'))
+            self.assertIs(gun_game('snes', 0, 'any name.sfc', sha), game)
+            self.assertNotIn(sha, SNES_JUSTIFIER)
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            rom = SimpleNamespace(system_id='snes', crc32=0, path=Path('x.sfc'), sha256=t2)
+            write_header(root, rom)
+            header = (root / 'retro_gun_game.h').read_text()
+            for line in ('RR16_GUN 3', 'RR16_GUN_OPTIONAL 1', 'RR16_GUN_X_OFFSET -3', 'RR16_GUN_Y_OFFSET -8'):
+                self.assertIn(f'#define {line}\n', header)
+            # Another dump of the same title keeps the gun's usual latch.
+            rom.sha256, rom.path = '0' * 64, Path('T2 - The Arcade Game (Europe).sfc')
+            write_header(root, rom)
+            header = (root / 'retro_gun_game.h').read_text()
+            for line in ('RR16_GUN 3', 'RR16_GUN_X_OFFSET 0', 'RR16_GUN_Y_OFFSET 0'):
+                self.assertIn(f'#define {line}\n', header)
 
     def test_gun_title_does_not_authorize_a_foreign_cpu_profile(self):
         rom = SimpleNamespace(sha256='0' * 64, path=Path('Super Scope 6.sfc'),
