@@ -637,12 +637,18 @@ class CheckTests(unittest.TestCase):
         # The collection recreates a minimal report beside an exe that lost it, marked `rebuilt`, from what the exe says: a
         # 1.11.0 exe says its dump (and its menu's version label), not its simulation identity, firmware or stamps.
         pick = host_pick()
-        minimal = {'tool': 'Retro-Recomp', 'system': {'id': 'nes'}, 'rom': {'sha256': SHA}, 'executable': 'game.exe',
-                   'title': 'Battletoads', 'version': '1.7.9', 'rebuilt': {'from': 'executable', 'schema': 1}}
+        # The interface's rebuilt report exactly (spec/scan-reportless-games, agreed 29 Nov 2026): no `version` (a packed exe hides its
+        # label), `rebuilt.by` is the converter that rebuilt it, never the exe's version.
+        minimal = {'tool': 'Retro-Recomp', 'rebuilt': {'schema': 1, 'from': 'executable', 'date': '2026-11-29T05:00:00Z', 'by': '1.11.0'},
+                   'system': {'id': 'nes'}, 'title': 'Battletoads', 'executable': 'game.exe', 'target': 'windows-x86_64',
+                   'rom': {'sha256': SHA}, 'export_receipt': {'sha256': 'ef' * 32}}
         mine = Scratch(self)
         mine.add(minimal)
         answer = mine.library().check(pick)
-        self.assertEqual((answer.status, answer.reasons, answer.found), (control.CHECK_REBUILT, 0, None))
+        self.assertEqual((answer.status, answer.reasons, answer.found, answer.version), (control.CHECK_REBUILT, 0, None, (0, 0, 0)))
+        labelled = Scratch(self)                                       # an exe whose plain label gave a version: still not comparable
+        labelled.add(dict(minimal, version='1.7.9'))
+        self.assertEqual(labelled.library().check(pick).status, control.CHECK_REBUILT)
         self.assertEqual(answer.text, lobby.check_text(pick, control.CHECK_REBUILT))
         self.assertTrue(mine.library().candidates('nes', SHA)[0][1].rebuilt)
         self.assertEqual(mine.library().hostable(), [])
