@@ -6,7 +6,8 @@ What goes: the game's executable, its conversion report folder (`datas/reports/<
 réglages »), and, only when the player ticks it, its saves and quick states (`datas/games/<…>-<ROM identity>`). What never goes: the source ROM, the library's
 observations and the shared paths (knowledge, not the game), another game's files.
 
-Only what the converter itself made: the executable must carry the game's ROM identity (the identity every export embeds),
+Only what the converter itself made: the executable must carry the game's ROM identity (the identity every export embeds;
+an older Master System, Game Gear or Game Boy export without it is proved by the receipt its own report holds),
 the report must name that executable and that identity, and everything must lie inside the configured output folders.
 Files go to the Recycle Bin on a fixed Windows drive, to the trash on Linux (`gio trash`, else the freedesktop trash of the
 home's file system); where there is none (a network or removable drive, no trash), the dialog says the deletion is final.
@@ -44,10 +45,45 @@ def _inside(path: Path, roots) -> bool:
 
 def _identity_of(executable: Path) -> str | None:
     from .batch import _embedded_export_identity
+    from .compiled_games import trailer_identity, trailer_record
     try:
-        return _embedded_export_identity(executable)
+        found = _embedded_export_identity(executable)
     except (OSError, ValueError):
         return None
+    if found is None:
+        # The identity record at the end of the file (from 1.11.0) names the dump too, like the marker.
+        named = trailer_identity(trailer_record(executable))
+        found = named[1] if named else None
+    return found
+
+
+def _receipt_proves(game, executable: Path) -> bool:
+    """An executable that embeds no ROM identity (the Master System, Game Gear, Game Boy and Game Boy Color exports before
+    1.11.0) is ours when the conversion's report beside it names it and this ROM, and the file's SHA-256 is the receipt that
+    conversion wrote (`export_receipt.sha256`): the converter hashed the file it had just built, so the same bytes are its
+    export. A report the scan rebuilt never proves anything this way: its receipt was taken from the file itself."""
+    import hashlib
+    if not game.report:
+        return False
+    report = Path(game.report)
+    try:
+        data = json.loads(report.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    receipt = data.get('export_receipt') if isinstance(data, dict) else None
+    if (not isinstance(receipt, dict) or not isinstance(receipt.get('sha256'), str) or data.get('rebuilt')
+            or not isinstance(data.get('rom'), dict) or data['rom'].get('sha256') != game.identity
+            or data.get('executable') != executable.name
+            or report.parent.parent != executable.parent / 'datas' / 'reports'):
+        return False
+    digest = hashlib.sha256()
+    try:
+        with executable.open('rb') as stream:
+            while chunk := stream.read(1 << 20):
+                digest.update(chunk)
+    except OSError:
+        return False
+    return digest.hexdigest() == receipt['sha256']
 
 
 def save_entries(game) -> list:
@@ -75,7 +111,10 @@ def plan(game, roots) -> Plan:
         raise Refused('outside the output folders')
     result = Plan(game)
     if executable.exists():
-        if executable.is_dir() or _identity_of(executable) != game.identity:
+        if executable.is_dir():
+            raise Refused('the executable does not carry this game')
+        found = _identity_of(executable)
+        if found != game.identity and (found is not None or not _receipt_proves(game, executable)):
             raise Refused('the executable does not carry this game')
         result.files.append(executable)
     if game.report:

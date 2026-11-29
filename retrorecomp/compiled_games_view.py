@@ -26,6 +26,43 @@ PROFILES = available_profiles()
 import subprocess
 
 ATTENTION = {'new_hints', 'fallback', 'changed', 'unreadable'}
+# Statuses a « Report missing » row shows as that instead (game_status): calm ones; a greyed, changed or new-hints row keeps
+# its own word.
+CALM = {'no_hints', 'covered'}
+# How many file names the status line gives for games found without their report (then « … »).
+NAMED = 3
+# The folder to copy with the executable, as the player's system writes it.
+REPORTS = str(Path('datas', 'reports'))
+
+
+def attention(game) -> bool:
+    """The row is one to review: its status, or no report beside it (Game.reportless)."""
+    return game.status in ATTENTION or game.reportless and game.status in CALM
+
+
+def game_status(game) -> str:
+    """The catalogue key of the Conversion column: « Report missing », « Report rebuilt » (what it shows is what the exe
+    said; nothing was measured), else the row's status."""
+    if game.status in CALM and (game.reportless or game.rebuilt):
+        return 'game_reportless' if game.reportless else 'game_rebuilt'
+    return 'game_' + game.status
+
+
+def reportless_note(tr, listed, unidentified, rebuilt=()) -> str:
+    """The status line's sentence about games found without their report: those whose report the last scan `rebuilt`,
+    `listed` rows « Report missing » (their folder could not be written), and the files that could not be listed at all
+    (no ROM identity or no console folder), named."""
+    parts = []
+    if rebuilt:
+        parts.append(tr('reportless_rebuilt', count=len(rebuilt)))
+    if listed:
+        parts.append(tr('reportless_listed', count=listed, folder=REPORTS))
+    if unidentified:
+        names = ', '.join(Path(path).name for path in unidentified[:NAMED]) + (', …' if len(unidentified) > NAMED else '')
+        parts.append(tr('reportless_unlisted', count=len(unidentified), names=names, folder=REPORTS))
+    return '  ·  '.join(parts)
+
+
 # The consoles whose games the online service takes (conversion rewards): the stable tier of the shared
 # knowledge, read from the profiles (path_profiles.STABLE_SHARED).
 SHARED_CONSOLES = STABLE_SHARED
@@ -72,6 +109,8 @@ class CompiledGamesView(ttk.Frame):
         super().__init__(parent, padding=(EDGE, 0, EDGE, 0))   # the window's side margin (gui_common.EDGE)
         self.owner, self.tr, self.inventory = owner, owner.tr, owner.compiled_inventory
         self.events, self.running = queue.Queue(), False
+        self.unidentified = []        # the last scan's executables that look like ours but could not be listed
+        self.rebuilt = []             # the last scan's executables whose missing report it rebuilt
         self.relocation_attempted = False
         self.render_token = 0
         self.sort_key, self.reverse = 'title', False
@@ -137,7 +176,7 @@ class CompiledGamesView(ttk.Frame):
         for tag,background,color in (('new_hints',tints['new_hints'],COLORS['gold_hover']),
                 ('fallback',tints['bad'],COLORS['error']),('missing',COLORS['field'],COLORS['disabled']),
                 ('changed',tints['bad'],COLORS['error']),('unreadable',tints['bad'],COLORS['error']),
-                ('covered',tints['covered'],COLORS['success'])):
+                ('covered',tints['covered'],COLORS['success']),('reportless',tints['new_hints'],COLORS['gold_hover'])):
             self.table.tag_configure(tag,background=background,foreground=color)
         self.table.tag_configure('odd',background=COLORS['odd_row'])
         self.table.bind('<Button-3>',self.context_menu)
@@ -272,7 +311,7 @@ class CompiledGamesView(ttk.Frame):
         self.table.delete(*self.table.get_children())
         all_games = self.inventory.snapshot()
         self.summary.set(self.tr('compiled_summary',count=len(all_games),
-            attention=sum(g.status in ATTENTION for g in all_games),
+            attention=sum(attention(g) for g in all_games),
             hints=sum(g.hints for g in all_games)))
         self.owner.update_new_paths()
         system = self.consoles.current()-1
@@ -281,24 +320,28 @@ class CompiledGamesView(ttk.Frame):
         explored = (self.explored or {}).get('games') or {}
         games = [g for g in all_games if (system<0 or g.system==PROFILES[system].id)
             and (not self.favorites.get() or g.favorite)
-            and (state!=1 or g.status in ATTENTION) and (state!=2 or g.hints)
+            and (state!=1 or attention(g)) and (state!=2 or g.hints)
             and (state!=3 or g.status=='missing')
             and (state!=EXPLORE or self.to_explore(g, explored)) and (not text or text in
                 (g.title+' '+get_profile(g.system).name+' '+g.identity).casefold())]
         key = lambda g:((not g.favorite,g.title.casefold()) if self.sort_key=='favorite' else get_profile(g.system).name if self.sort_key=='system' else
-                       self.tr('game_'+g.status) if self.sort_key=='status' else LEVEL_STARS.get(g.level,0) if self.sort_key=='level'
+                       self.tr(game_status(g)) if self.sort_key=='status' else LEVEL_STARS.get(g.level,0) if self.sort_key=='level'
                        else version_sort_key(g.compatible or g.version) if self.sort_key=='version' else getattr(g,self.sort_key))
         games.sort(key=key,reverse=self.reverse)
+        tag = lambda g:'reportless' if game_status(g)=='game_reportless' else g.status
         def insert(start=0):
             if token != self.render_token or not self.winfo_exists():return
             for index,g in enumerate(games[start:start+60],start):
                 row = self.table.insert('','end',values=('★' if g.favorite else '☆',g.title,get_profile(g.system).name,
-                    stars(g.level),g.compatible or g.version or '—',g.hints,self.tr('game_'+g.status)),tags=('odd',g.status) if index%2 else (g.status,))
+                    stars(g.level),g.compatible or g.version or '—',g.hints,self.tr(game_status(g))),
+                    tags=('odd',tag(g)) if index%2 else (tag(g),))
                 self.rows[row] = g
                 if g.key in selected:self.table.selection_add(row)
             if start+60<len(games):tk_later.later(self,1,lambda:insert(start+60))
         insert()
         self.status.set(self.tr('games_count',count=len(games)) if games else self.tr('compiled_empty'))
+        note = reportless_note(self.tr,sum(g.reportless for g in all_games),self.unidentified,self.rebuilt)
+        if note:self.status.set(f'{self.status.get()}  ·  {note}')
         if state==EXPLORE:
             self.ask_explored()
             # What the first one to finish a game at the Thorough level earns (the server's figure).
@@ -357,7 +400,9 @@ class CompiledGamesView(ttk.Frame):
         games = self.chosen()
         if len(games)==1:
             g = games[0]
-            self.detail.set(f'{g.executable}  ·  {g.target or "—"}')
+            self.detail.set(f'{g.executable}  ·  {g.target or "—"}'
+                            +('\n'+self.tr('reportless_detail',folder=REPORTS) if g.reportless else
+                              '\n'+self.tr('rebuilt_detail') if g.rebuilt else ''))
         else:self.detail.set(self.tr('compiled_hint'))
         self.card.select(games[0] if len(games)==1 else None)
 
@@ -608,8 +653,13 @@ class CompiledGamesView(ttk.Frame):
     def scan(self):
         preferences = self.owner.preferences()
         roots = [*default_roots(preferences),*map(Path,self.inventory.roots)]
-        self.work(lambda:scan(self.inventory,roots,preferences,
-            progress=lambda n:self.events.put(('progress',n))))
+        found, rebuilt = [], []
+        def worker():
+            count = scan(self.inventory,roots,preferences,progress=lambda n:self.events.put(('progress',n)),unidentified=found,
+                         rebuilt=rebuilt)
+            self.unidentified, self.rebuilt = found, rebuilt     # read by render() once the scan's 'done' is drained
+            return count
+        self.work(worker)
 
     def rescan(self):
         games, preferences = self.chosen(), self.owner.preferences()

@@ -282,6 +282,8 @@ class QueueMixin:
             filename = report['executable']
             if Path(filename).name != filename:
                 raise ValueError('Invalid executable filename in report')
+            if report.get('rebuilt'):
+                raise ValueError('Rebuilt from the executable: no conversion result to show')
             target = folder / filename
             if target.is_file() and report.get('rom', {}).get('sha256') == item.sha256:
                 pending = is_pending(target)
