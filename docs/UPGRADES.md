@@ -740,9 +740,13 @@ them back, and the lobby then compares the rebuilt report like the original (the
   - `tests/test_cover_apply.py`: the trailer kept by a cover and by its undo.
 
   Three positive controls fail as they should, each with its part undone: freshness ignoring the trailer, Apply cover
-  dropping it, and the batch appending nothing. The proofs on real conversions (Windows packed and unpacked, a Mega Drive
-  packed replay, a Game Boy legacy upgrade, Linux in WSL) are in the next-version notes and are summed up in the release
-  notes.
+  dropping it, and the batch appending nothing.
+- **Real conversions** (29 Nov 2026), each with its trailer, its receipt equal to the final file's hash, and a hidden start of
+  300 frames:
+  - an NES game on Windows, packed and with « Compress games » off;
+  - a Mega Drive game packed, with its packed replay; the next batch finds it current;
+  - a Game Boy game, then the same export given the 1.10.0 game stamp, which takes the quick upgrade and ends with the trailer;
+  - an NES game on Linux (WSL Debian 13), packed.
 
 ## Adventure (ScummVM): libmad's security fixes (1.11.0)
 
