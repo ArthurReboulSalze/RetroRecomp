@@ -83,6 +83,26 @@ class PulseAndLogoTests(unittest.TestCase):
         self.assertEqual(len({font.measure(char) for char in 'iW@ .#|_/'}), 1)
         self.assertEqual(len({font.measure(row) for row in WELCOME_LOGO}), 1)
 
+    def test_the_mono_file_has_one_advance_in_every_glyph_and_in_hhea(self):
+        # Tk 8.6 on Linux (Xft) sizes the cells of a fixed-pitch face by hhea.advanceWidthMax: two unmapped glyphs at twice the advance
+        # made every letter twice as wide on Debian (Windows and Tk 9 ignore it). Read straight from the file, so it fails on any platform.
+        import struct
+        data = (ASSETS / 'assets' / MONO_FILE).read_bytes()
+        count = struct.unpack('>H', data[4:6])[0]
+        tables = {data[12 + 16 * i:16 + 16 * i][:4]: struct.unpack('>II', data[20 + 16 * i:28 + 16 * i]) for i in range(count)}
+        hhea = data[tables[b'hhea'][0]:][:36]
+        advance_max, metrics = struct.unpack('>H', hhea[10:12])[0], struct.unpack('>H', hhea[34:36])[0]
+        offset = tables[b'hmtx'][0]
+        advances = {struct.unpack('>H', data[offset + 4 * i:offset + 4 * i + 2])[0] for i in range(metrics)}
+        self.assertEqual(advances, {advance_max}, (advances, advance_max))
+
+    def test_the_mono_cell_is_about_half_an_em_not_a_double_one(self):
+        # What Tk really draws on this platform: the advance of 'M' is near 0.54 em (the file's 540/1000), equal to 'i', and it is our face.
+        font = tkfont.Font(root=self.root, family=MONO_FAMILY, size=-100)
+        self.assertEqual(font.actual('family'), MONO_FAMILY)
+        self.assertEqual(font.measure('M'), font.measure('i'))
+        self.assertLess(abs(font.measure('M') - 54), 6, font.measure('M'))
+
     def test_the_mono_font_ships_with_its_licence(self):
         from tools.prepare_publication import PUBLIC_FILES
         self.assertIn(f'assets/{MONO_FILE}', PUBLIC_FILES)
