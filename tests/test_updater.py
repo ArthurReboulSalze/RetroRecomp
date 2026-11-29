@@ -197,7 +197,8 @@ class UpdaterTests(unittest.TestCase):
         process.stdout = iter(lines)
         process.wait.return_value = 0
         seen = []
-        with patch('retrorecomp.updater.shutil.which', return_value='/usr/bin/pkexec'), \
+        with patch('retrorecomp.updater.linux_family', return_value='debian'), \
+                patch('retrorecomp.updater.shutil.which', return_value='/usr/bin/pkexec'), \
                 patch('retrorecomp.updater._linux_missing_packages', return_value=[]), \
                 patch('retrorecomp.updater.subprocess.Popen', return_value=process) as popen:
             updater.install_linux_packages(['cmake'], lambda label, done, total: seen.append((label, done, total)))

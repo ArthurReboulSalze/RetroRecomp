@@ -58,6 +58,9 @@ def build_and_run(harness, adapted, extra=()):
         'target_compile_definitions(base-test PRIVATE NO_MERCURY HAVE_MUSASHI _CRT_SECURE_NO_WARNINGS)\n'
         'if(NOT MSVC)\n'
         'target_compile_options(base-test PRIVATE -w)\n'
+        'endif()\n'
+        'if(NOT MSVC)\n'
+        'target_link_libraries(base-test PRIVATE m)\n'
         'endif()\n', encoding='utf-8')
     for command in (
         [str(cmake), '-S', str(project), '-B', str(project / 'build'), '-G', generator, *cmake_target_args()],

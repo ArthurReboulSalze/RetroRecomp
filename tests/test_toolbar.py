@@ -272,7 +272,9 @@ class PicturesOnly(ToolbarWindow):
     def test_every_pictogram_of_the_window_is_one_24_px_set_and_the_buttons_keep_their_size(self):
         """Arthur, 29 Nov 2026: every pictogram drawn as Convert and Add ROMs are, 24 px in a 36 x 34 button."""
         from retrorecomp import gui_icons
+        from retrorecomp.ui_fonts import toolbar_scale
         app = self.app
+        convert_side = round(gui_icons.CONVERT_BASE * toolbar_scale(self.root))      # 32 at 96 dpi, the screen's scale otherwise
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
             app.toggle_compiled_games()
             app.toggle_compiled_games()
@@ -289,7 +291,7 @@ class PicturesOnly(ToolbarWindow):
             self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.HERO_DRAWERS, (symbol, 'is not of the set'))
             for picture in (normal, disabled):
                 self.assertEqual((picture.width(), picture.height()),
-                                 (32, 32) if symbol == gui_icons.HERO_CONVERT else (24, 24), symbol)
+                                 (convert_side, convert_side) if symbol == gui_icons.HERO_CONVERT else (24, 24), symbol)
         small = [app.new_paths_buttons[0], app.add_folder_button, app.options_button, app.knowledge_button, app.discord_button,
                  app.update_button, app.credits_button, app.help_button, app.report_button, app.selected_button,
                  app.stop_button, app.retry_button, app.cover_button, app.auto_cover_button, app.memory_button]
@@ -830,7 +832,12 @@ class ReopenedWindowsLeaveNothing(ToolbarWindow):
         import re
         gc.collect()
         tcl = self.root.tk
-        commands = sum(1 for name in tcl.splitlist(tcl.call('info', 'commands')) if re.match(r'^[0-9]', name))
+        # A timer that is pending right now (the 20 ms repaint a closed page queues, the conversion queue's 100 ms drain) owns
+        # a command until it fires; whether one is in flight at this very moment depends on the clock (on Linux the count read
+        # 296 then 297 by timing alone), so only the commands NO pending timer owns are counted: those are the leaked ones.
+        pending = {str(tcl.splitlist(tcl.call('after', 'info', job))[0]) for job in tcl.splitlist(tcl.call('after', 'info'))}
+        commands = sum(1 for name in tcl.splitlist(tcl.call('info', 'commands'))
+                       if re.match(r'^[0-9]', name) and str(name) not in pending)
         traces = sum(len(tcl.splitlist(tcl.call('trace', 'info', 'variable', name))) for name in tcl.splitlist(tcl.call('info', 'globals')))
         return commands, traces
 

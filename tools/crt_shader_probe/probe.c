@@ -19,6 +19,10 @@ int rr_feedback_toggle(void) { return 0; }
 const char *rr_feedback_label(void) { return "F12"; }
 int rr_feedback_pending(void) { return 0; }
 void rr_feedback_finish(void) {}
+#ifndef _WIN32
+/* On Windows the shell reads its icon from the exe resources; elsewhere it links a symbol the games provide. */
+const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return NULL; }
+#endif
 
 enum { W = 256, H = 224 };
 static uint32_t picture[W * H], black[W * H];

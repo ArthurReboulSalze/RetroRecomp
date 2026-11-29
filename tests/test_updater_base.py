@@ -109,6 +109,8 @@ class BaseAssetTests(unittest.TestCase):
 
     # --- staging ----------------------------------------------------------
 
+    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0,
+                     'running as root: root can write to a read-only file, so the read-only check proves nothing')
     def test_both_files_are_downloaded_checked_and_staged_read_only(self):
         (job_dir, _), downloads = self.prepare()
         self.assertEqual(downloads, ['https://example.test/Retro-Recomp.exe', 'https://example.test/' + BASE_ASSET])
