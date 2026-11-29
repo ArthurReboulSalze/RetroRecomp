@@ -39,13 +39,14 @@ from .gui_common import (
     typed_pseudonym, SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
     INTERFACE_PREFERENCES, EDGE, STATUS_MARK,
 )
+from . import gui_icons
 from .gui_icons import HERO_CONVERT
 from .gui_drawing import (
     HATCH_SPACING, HEADER_SCALE, HEADER_HEIGHT, PORTRAIT_SIZE, NUMBER_MARKS, compact_number, _scaled_photo,
     _portrait_photo, frame_side, _framed, _portrait_picture, _tint, _colour, NAME_GOLD, NAME_AMBER, NAME_LIGHT,
     SPARKLE_PERIOD, SPARKLE_FRAME, name_colours, _glyphs, _font, elide, draw_styled_text, sparkle_frame,
     start_sparkle, PIN, PIN_CELL, PIN_SIZE, PIN_COLOURS, draw_pin, _rounded, BADGE_HEIGHT, badges_width,
-    _badge_label, draw_badges, HEADER_THEMES, header_theme, TROPHY, BADGE_COLOR, badged_icon, CARTRIDGE, CLOUD,
+    _badge_label, draw_badges, HEADER_THEMES, header_theme, TROPHY, BADGE_COLOR, CARTRIDGE, CLOUD,
     _FOLDER_PLUS, _toolbar_styles,
 )
 from .gui_window import WindowMixin
@@ -424,7 +425,10 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.credits_button.configure(compound='image')
         self.credits_button.pack(side='right', padx=(0, 12))
         # Help: how Retro-Recomp works, left of the credits and information.
-        self.help_button = ttk.Button(toolbar, text='?', style='Help.Toolbar.TButton', command=self.show_help)
+        # A picture like the others of the row (pixel art, gui_icons); its text stays « ? » for the screen reader.
+        self.help_button = ttk.Button(toolbar, text='?', style='Toolbar.TButton', command=self.show_help)
+        self.decorate_button(self.help_button, 'help')
+        self.help_button.configure(compound='image')
         self.hint(self.help_button, 'tip_help')
         self.help_button.pack(side='right', padx=(0, 8))
         self.update_button = self.button(toolbar, self.tr('check_updates'), self.check_updates, 'tip_check_updates')
@@ -478,9 +482,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.empty_art = tk.Canvas(self.empty_state, width=72, height=48,
                                    bg=COLORS['field'], highlightthickness=0)
         self.empty_art.pack()
-        for path in ICON_PATHS['gamepad']:
-            self.empty_art.create_line(*(6+v*4 if i % 2 == 0 else 1+v*3 for i,v in enumerate(path)),
-                                       fill=COLORS['disabled'], width=3)
+        # The outline of a gamepad, pixel art at its size (gui_icons.PICTURES), centred; kept: Tk drops an unheld picture.
+        self.empty_picture = gui_icons.pixel_picture(app, 'gamepad', COLORS['disabled'])
+        self.empty_art.create_image(36, 24, image=self.empty_picture)
         ttk.Label(self.empty_state, text=self.tr('empty_title'), style='EmptyTitle.TLabel').pack(pady=(8, 2))
         ttk.Label(self.empty_state, text=self.tr('empty_hint'), style='Empty.TLabel').pack()
         for widget in (self.empty_state, *self.empty_state.winfo_children()):
@@ -501,7 +505,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.play_button.configure(state='disabled')
         self.play_button.pack(side='left')
         # The video timing: a small screen in front of its list, carrying the hint the word used to.
-        self.video_icon = make_icon(app, 'screen', COLORS['muted'])      # kept: Tk drops a picture nobody holds
+        self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
         self.video_label = ttk.Label(selection, text=self.tr('video_timing'), compound='image', image=self.video_icon)
         self.name_picture(self.video_label, 'video_timing')
         self.video_label.pack(side='left', padx=(18, 6))

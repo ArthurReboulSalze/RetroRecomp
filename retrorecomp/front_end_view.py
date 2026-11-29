@@ -18,6 +18,7 @@ from tkinter import font as tkfont, ttk
 
 from PIL import Image, ImageTk
 
+from . import gui_icons, themes
 from .themes import PALETTE as COLORS
 from .compiled_games_view import stars
 from .front_end import (DEFAULT_ASPECT, FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SCALE_TV,
@@ -117,16 +118,6 @@ def rounded(canvas, x0, y0, x1, y1, radius, **options):
     return canvas.create_polygon(points, smooth=True, **options)
 
 
-def star_points(x, y, radius):
-    import math
-    points = []
-    for step in range(10):
-        angle = math.radians(-90 + step * 36)
-        r = radius if step % 2 == 0 else radius * 0.45
-        points += [x + r * math.cos(angle), y + r * math.sin(angle)]
-    return points
-
-
 class FrontEndView(tk.Frame):
     def __init__(self, owner, parent, *, memory=None, cards=None):
         super().__init__(parent, bg=COLORS['background'])
@@ -166,6 +157,7 @@ class FrontEndView(tk.Frame):
         self.jobs = {}                 # the view's own `after` jobs, cancelled when it is destroyed
         self.pad_seen = False
         self.force_pad_hints = False
+        self.pixel_pictures = {}       # the pixel-art pictures of the strip and the footer (pixel), kept for Tk
         self.scale = self.wanted_scale()
         self.fonts()
 
@@ -690,7 +682,7 @@ class FrontEndView(tk.Frame):
         color = (COLORS['gold_hover'] if chosen else COLORS['muted'] if distance == 1 else '#8f8f8f' if distance == 2
                  else COLORS['disabled'])
         if entry.id == FAVORITES:
-            canvas.create_polygon(star_points(x + self.cx(7), middle, self.cx(7)), fill=color, outline='')
+            self.icon('star', self.cx(14), color, x + self.cx(7), middle)
             x += self.cx(20)
         elif entry.id == SEARCH:
             self.draw_loupe(x + self.cx(7), middle, color)
@@ -706,11 +698,14 @@ class FrontEndView(tk.Frame):
                            fill=COLORS['gold'] if chosen else COLORS['disabled'])
 
     def draw_loupe(self, x, y, color, canvas=None, tags=()):
-        canvas = canvas or self.tabs
-        r = self.cx(5)
-        canvas.create_oval(x - r - 1, y - r - 2, x + r - 1, y + r - 2, outline=color, width=self.cx(2), tags=tags)
-        canvas.create_line(x + r - 2, y + r - 3, x + r + self.cx(3), y + r + self.cx(2), fill=color, width=self.cx(2),
-                           tags=tags)
+        self.icon('loupe', self.cx(16), color, x, y, tags, canvas)
+
+    def icon(self, kind, size, color, x, y, tags=(), canvas=None):
+        """The pixel-art picture of `kind` (gui_icons.PICTURES: star, star_outline, loupe, refresh) drawn for the size nearest
+        `size`, in `color`, centred on (x, y)."""
+        name = gui_icons.sized(kind, size)
+        picture = self.pixel(('icon', name, color), lambda: gui_icons.pixel_picture(self, name, color))
+        (canvas or self.tabs).create_image(x, y, image=picture, anchor='center', tags=tags)
 
     def draw_tabs(self):
         """The strip: the chosen entry stays in the middle and the band of consoles slides under it (LB / RB, a
@@ -824,23 +819,20 @@ class FrontEndView(tk.Frame):
         x1 = x0 - gap
         x0 = x1 - icon_w
         color = chip(x0, x1, 'search', self.search_open)
-        self.draw_loupe((x0 + x1) // 2, middle + 1, color, tags=('tool_search',))
+        self.draw_loupe((x0 + x1) // 2, middle, color, tags=('tool_search',))
         x1 = x0 - gap
         x0 = x1 - icon_w
         active = self.shelf_id() == FAVORITES
         color = chip(x0, x1, 'favorites', active)
-        canvas.create_polygon(star_points((x0 + x1) // 2, middle, self.cx(8)), tags=('tool_favorites',),
-                              fill=COLORS['gold'] if active else '', outline=color, width=self.cx(1.5))
+        # The star in pixels (29 Nov 2026): its outline, solid in the accent while the favourites are shown.
+        self.icon('star' if active else 'star_outline', self.cx(16), COLORS['gold'] if active else color, (x0 + x1) // 2,
+                  middle, tags=('tool_favorites',))
         # Compiled Games' Scan (its ↻), the whole library and its covers read again; lit while it runs.
         x1 = x0 - gap
         x0 = x1 - icon_w
         view = getattr(self.owner, 'compiled_view', None)
         color = chip(x0, x1, 'scan', bool(getattr(view, 'running', False)))
-        from .branding import ICON_PATHS
-        unit, ox, oy = self.cx(16) / 16, (x0 + x1) / 2 - self.cx(8), middle - self.cx(8)
-        for path in ICON_PATHS['refresh']:
-            canvas.create_line(*[ox + v * unit if i % 2 == 0 else oy + v * unit for i, v in enumerate(path)],
-                               fill=color, width=self.cx(1.6), capstyle='round', joinstyle='round', tags=('tool_scan',))
+        self.icon('refresh', self.cx(16), color, (x0 + x1) // 2, middle, tags=('tool_scan',))
         return x0 - self.cx(4)
 
     def tool_at(self, x):
@@ -856,29 +848,33 @@ class FrontEndView(tk.Frame):
             self.hover_tool = tool
             self.draw_tabs()
 
+    def pill_size(self, text):
+        """The width and height of the button `text` (see pill): the height even, so the button sits on the pixel grid."""
+        height = self.cx(20) - self.cx(20) % 2
+        measured = 0 if gui_icons.pad_label(text) is not None else self.font_glyph.measure(text)
+        return gui_icons.pad_button_width(text, height, measured), height
+
+    def pixel(self, key, make):
+        """A pixel-art picture of the front-end, made once (`make()`) and kept: Tk drops a picture nobody holds."""
+        picture = self.pixel_pictures.get(key)
+        if picture is None:
+            picture = self.pixel_pictures[key] = make()
+        return picture
+
     def pill(self, canvas, x, y, text, color=None):
-        """A gamepad button drawn as a small rounded label (letters only: every interface font has them)."""
-        font = self.font_glyph
-        width = self.cx(26) if text in ('MENU', 'VIEW') else max(font.measure(text) + self.cx(12), self.cx(22))
-        height = self.cx(20)
-        color = color or COLORS['border']
-        r = height // 2
-        canvas.create_oval(x, y - r, x + height, y + r, fill=color, outline='')
-        canvas.create_oval(x + width - height, y - r, x + width, y + r, fill=color, outline='')
-        canvas.create_rectangle(x + r, y - r, x + width - r, y + r, fill=color, outline='')
-        if text == 'MENU':
-            # The Start / Menu button: three short lines rather than a glyph some fonts lack.
-            for dy in (-4, 0, 4):
-                canvas.create_line(x + width // 2 - self.cx(5), y + self.cx(dy), x + width // 2 + self.cx(5),
-                                   y + self.cx(dy), fill=COLORS['text'], width=max(1, self.cx(1.5)))
-        elif text == 'VIEW':
-            # The Back / View button: two small frames.
-            mid, unit = x + width // 2, self.cx(3)
-            canvas.create_rectangle(mid - unit - 2, y - unit, mid + unit - 2, y + unit + 1, outline=COLORS['text'])
-            canvas.create_rectangle(mid - unit + 2, y - unit - 2, mid + unit + 2, y + unit - 1, outline=COLORS['text'],
-                                    fill=color)
-        else:
-            canvas.create_text(x + width // 2, y, text=text, font=font, fill=COLORS['text'])
+        """A gamepad button (gui_icons.pad_button, pixel art, 29 Nov 2026): A, B, X and Y round in their colours, the
+        shoulders, the triggers, View and Menu as pills with their letters or signs drawn in pixels; a keyboard key is the same
+        pill with its (translated) name written over it. Its left edge at `x`, its middle at `y`; returns its width."""
+        width, height = self.pill_size(text)
+        fill = color or COLORS['border']
+        # The letters: white on the coloured faces; on the plain pill the theme's text or background, whichever reads better.
+        ink = gui_icons.PAD_INK if color else max((COLORS['text'], COLORS['background']),
+                                                  key=lambda ink: themes.contrast_ratio(ink, fill))
+        picture = self.pixel(('pad', text if gui_icons.pad_label(text) is not None else '', fill, ink, width, height),
+                             lambda: gui_icons.pad_picture(self, text, fill, ink, height, width))
+        canvas.create_image(x, y - height // 2, image=picture, anchor='nw')
+        if gui_icons.pad_label(text) is None:
+            canvas.create_text(x + width // 2, y, text=text, font=self.font_glyph, fill=ink)
         return width
 
     def draw_details(self):
@@ -902,7 +898,7 @@ class FrontEndView(tk.Frame):
             hints = [((self.tr('front_end_key_enter'),), 'play'), ((self.tr('front_end_key_escape'),), 'front_end_back'),
                      (('F11',), screen), ((self.tr('front_end_key_space'),), 'front_end_actions'),
                      (('-', '+'), 'front_end_density'), (('Ctrl+F',), 'front_end_search')]
-        colors = {'A': '#3c7d4a', 'B': '#8a3b3b', 'X': '#365f8f', 'Y': '#8a7a2e'}
+        colors = gui_icons.PAD_FACES
         x = width - self.cx(14)
         for glyphs, key in reversed(hints):
             label = self.tr(key)
@@ -910,8 +906,7 @@ class FrontEndView(tk.Frame):
             canvas.create_text(x, height // 2, text=label, anchor='w', font=self.font_hint, fill=COLORS['muted'])
             x -= self.cx(6)
             for glyph in reversed(glyphs):
-                size = (self.cx(26) if glyph in ('MENU', 'VIEW')
-                        else max(self.font_glyph.measure(glyph) + self.cx(12), self.cx(22)))
+                size = self.pill_size(glyph)[0]
                 self.pill(canvas, x - size, height // 2, glyph, colors.get(glyph))
                 x -= size + self.cx(3)
             x -= self.cx(13)
