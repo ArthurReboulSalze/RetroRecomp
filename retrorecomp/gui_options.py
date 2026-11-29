@@ -319,7 +319,8 @@ class OptionsMixin:
         self.build_disk_options(disk)
         self.place_common_columns(common)
         for column in self.options_columns:
-            column.bind('<Configure>', lambda _event, column=column: column.after_idle(self.fit_notes, column), add='+')
+            column.bind('<Configure>', lambda _event, column=column: tk_later.later(column, 'idle', self.fit_notes, column),
+                        add='+')
 
         # One page per machine, built from its profile (build_console_tab), all in a second tab: a list at the top picks
         # the machine whose page shows below (one tab per machine no longer fitted the window).
