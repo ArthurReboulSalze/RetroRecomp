@@ -4,6 +4,16 @@ This first native package targets **Linux x86-64, built on Debian 13
 (glibc 2.41)**. Older distributions and ARM64 are not qualified yet. It uses the
 same console implementations and verified compilation knowledge as Windows.
 
+**Tested on** (29 November 2026, the 1.11.0 tree): Debian 13 (Python 3.13, Tk 8.6) and Fedora 45 (Python 3.15, Tk 9.0), both in
+WSL2 on one Windows 11 PC (kernel 6.18.58.1-microsoft-standard-WSL2). On each: the full test suite under a virtual X server (Xvfb,
+96 dpi), so the window tests ran too, with one test failure on Debian and two on Fedora, all in the tests themselves and fixed since
+(the full suite was not run again after the fix); the window's smoke test, both checks passed; two real conversions, all exit 0
+(Master System and Mega Drive on Debian, NES and Game Boy on Fedora); « Resume last session » saved and resumed on a converted game,
+without a window. The owner also opened the converter's window by hand in WSL on Debian 13, Fedora 45 and Ubuntu 26.04. Not tested:
+a Linux graphics driver (WSL draws through the Windows graphics card, so the CRT and LCD looks on a Linux graphics card are not
+measured yet), sound, gamepads, physical latency, the installers, and Python 3.14 on Linux. Details:
+[QUALIFICATION.md](QUALIFICATION.md#linux-in-wsl-29-november-2026).
+
 On Debian and Ubuntu, double-click the `.deb` package of the release (see
 [installation](INSTALLING.md)). Elsewhere, use the per-user `.run` installer to
 add Retro-Recomp to your applications menu:

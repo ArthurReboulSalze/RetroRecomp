@@ -19,7 +19,7 @@ compared with the figures of a machine whose game code is translated, and it say
   only, so a game's XA sound and CD audio are missing from it, and the report says so). A multi-disc game is one EBOOT holding its discs (playlists, `.m3u`, are not read
   yet: that extension is the X68000's disk sets). A signed EBOOT from the PlayStation Store is refused (decrypting it would
   circumvent its protection).
-- **CHD images** (next release): MAME's compressed CD images, versions 4 and 5, with any of their codecs (LZMA, Deflate, FLAC for
+- **CHD images** (since 1.10.0): MAME's compressed CD images, versions 4 and 5, with any of their codecs (LZMA, Deflate, FLAC for
   the audio tracks, Zstandard). The track table and the identity are read by the pure-Python CHD reader shared with the PC Engine CD
   (`retrorecomp/cd_chd.py`); the whole disc is decoded by libchdr (BSD-3-Clause, the PC Engine CD's pinned revision), built once with
   the converter's own toolchain (`native/chd_sectors/chd_sectors.c`, `retrorecomp/chd_native.py`). The raw sectors go into the
@@ -32,7 +32,7 @@ compared with the figures of a machine whose game code is translated, and it say
   disc: a multi-disc set of CHDs waits for playlists, like CUE sheets. Sub-channel data a CHD may hold is not read (LibCrypt stays
   out of scope).
 - **NTSC-U, NTSC-J and PAL discs**, two players, the first memory card (kept beside the game; the second port is off).
-- **Light guns** (next release): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
+- **Light guns** (1.11.0): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
   mouse. The left button is the trigger, the right one the gun's A (the Justifier's Aux), the middle one its B (the Justifier's
   Start); a shot off the picture is an off-screen shot, the reload of most games. The host kit draws the reticle (F2's pointer
   page: shape, size, colour); the core's own cursor is off. Which device each port holds is a reviewed table keyed by the disc's
@@ -315,7 +315,7 @@ zeros give the R3000A's NOP, which real code holds too).
 ## 7. Not in this first scope
 
 Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
-images were here until the next release: section 1.)
+images were here until 1.10.0: section 1.)
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

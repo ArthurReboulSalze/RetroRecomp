@@ -12,7 +12,7 @@ for the MSX most of them are not known yet.
 | Converted | Not yet |
 | --- | --- |
 | MSX1 cartridges, read from a `.rom`, a `.mx1` or a ZIP holding one (a `.rom` or `.bin` is the MSX's when its bytes hold an MSX cartridge header; a `.mx1` always is) | The turbo R; disk games (a `.dsk` is the MSX2+'s, section 9; the MSX2 is the `msx2` profile, section 8) |
-| Plain cartridges of 8 KiB to 64 KiB, and the Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, with the battery SRAM of an ASCII cartridge (since 1.7.4, section 4); R-Type's own board (next release after 1.10.0: 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, where its header sits, 8000h-BFFFh switched by writes to 7000h-7FFFh) | The other mappers (the rare ones), FM-PAC and its SRAM, the MSX2 clock's memory between runs |
+| Plain cartridges of 8 KiB to 64 KiB, and the Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, with the battery SRAM of an ASCII cartridge (since 1.7.4, section 4); R-Type's own board (1.11.0: 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, where its header sits, 8000h-BFFFh switched by writes to 7000h-7FFFh) | The other mappers (the rare ones), FM-PAC and its SRAM, the MSX2 clock's memory between runs |
 | C-BIOS 0.29a (BSD-2-Clause), fetched by the converter from its official release on first use and pinned by SHA-256; or the player's own MSX1 BIOS (a 32 KiB main ROM; an MSX2 or later BIOS is refused), chosen in Options > MSX | Disks, cassettes, MSX-BASIC under C-BIOS |
 | The keyboard, joysticks 1 and 2 (the keyboard's arrows and keys or a gamepad, and a second gamepad), the TMS9918A picture and sprites, the AY-3-8910 sound, the key click, the Konami SCC sound and MSX-MUSIC for a cartridge that looks for it (section 2); quick states (F8/F9) | The FM-PAC cartridge's own ROM and its SRAM |
 | Windows; Linux: one MSX1 and one MSX2 game converted headless on a Debian 13 PC, with the same results as on Windows | Windowed play on Linux |
@@ -28,7 +28,7 @@ that BIOS and code translated from it, as on the other machines that take your o
    guesses the mapper from the cartridge's own bytes; for a mapper cartridge, when that guess is not enough, short probe runs of the reference under each mapper settle it (the share of the program's cartridge writes that land on that mapper's registers, among runs that do not fall into empty memory; Aleste was guessed Konami SCC and is ASCII 16; a MegaROM whose bytes show no store to a mapper register at all, as Bubble Bobble's, is not refused but probed the same way, and refused only when no mapper's run is credible). `retrorecomp/msx_cbios.py` fetches C-BIOS 0.29a from its official release on first use and checks
    its SHA-256 against the pin. A BIOS of your own (a 32 KiB main ROM) is checked by its content and its SHA-256 is the identity of the firmware, in the
    request, instead of the pin of C-BIOS.
-   The probe's choice is then played longer (1,800 frames of keys and joystick, next release after 1.10.0): a run that reads empty
+   The probe's choice is then played longer (1,800 frames of keys and joystick, 1.11.0): a run that reads empty
    memory more than the probe allows, or that never gets past the BIOS's start-up (silent, on a picture the start-up already showed),
    gives way to another mapper whose run works. A conversion whose routes show either of these is refused, the native bodies and the
    reference being equal on a broken run too. On 139 mapper cartridges of a player's two folders: five changed mapper, each checked on its
@@ -50,7 +50,7 @@ that BIOS and code translated from it, as on the other machines that take your o
    on every route and must give the same rows. An external emulator (openMSX) is used privately for comparisons during development and is never
    shipped.
 
-**MSX-MUSIC (FM) on the MSX and MSX2 (next release after 1.10.0).** A program that plays the YM2413 first looks for its signature,
+**MSX-MUSIC (FM) on the MSX and MSX2 (1.11.0).** A program that plays the YM2413 first looks for its signature,
 "OPLL" at 401Ch of a slot. A cartridge whose bytes name it gets the internal MSX-MUSIC: the YM2413 on ports 7Ch-7Dh and its BIOS in a
 free slot (slot 2 on the MSX board, 3-1 on the MSX2's), C-BIOS's music ROM by default or your own 16 KiB MSX-MUSIC ROM (Options; the
 « Find firmware in a folder » search recognises it). Every other cartridge converts as before. On a player's library of 28 November 2026,

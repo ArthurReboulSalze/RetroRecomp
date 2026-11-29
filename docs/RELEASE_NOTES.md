@@ -1,3 +1,161 @@
+# RetroRecomp v1.11.0 — Light guns on the pad and in multiplayer, your last session resumed, ten colour themes, conversions that use the whole PC
+
+### Light guns ([HOST_KIT D37](HOST_KIT.md#d37), [GUNS_16BIT.md](GUNS_16BIT.md))
+
+- **Aimed with the pad as well as the mouse**, on every gun (Light Phaser, Zapper, Menacer, Super Scope, Justifier, the
+  PlayStation's GunCon and Justifier): the left stick or the d-pad moves the crosshair, A fires, B or Y shoots off the screen to
+  reload, L1 held aims slowly. One gun per player; with two mice (Windows, X11) each mouse aims its own gun.
+- A game where the gun is only an option (Operation Wolf and Bayou Billy on the NES, T2 and others) starts with pad aiming off,
+  so the pad plays the game; F2 turns it on.
+- **Super Nintendo:** one or two Konami Justifiers (Lethal Enforcers, which stopped on « Unsupported console gun »); the Super
+  Scope's sight now sits on the pointer in a game that does not calibrate (T2 - The Arcade Game, checked by the owner by hand).
+- **Mega Drive:** a second Justifier, on the second pad's stick or a second mouse.
+- **PlayStation:** Beetle's GunCon and Justifier on the mouse or the pad, from a reviewed table of 41 serials (US, European and
+  Japanese editions); Maximum Force (USA) tested, 0 interpreted on its conversion, the others listed, not tested.
+- **In a multiplayer match:** one gun turn by turn (the default), a gun and a pad (Duck Hunt), or two guns (Lethal Enforcers);
+  the lobby offers only the modes the game can play and says why. Your own crosshair is drawn at your own aim (display only;
+  no latency figure is claimed). The owner played the gun games between two PCs on 29 November 2026 and found them working:
+  a play impression, not a measure.
+
+### Resume last session ([HOST_KIT D38](HOST_KIT.md#d38))
+
+- A per-game row of F2, off by default: closing the game normally writes its last session, and the next start loads it once.
+  Not a periodic save: a crash or a kill saves nothing, and the F8 slot is never touched.
+- Never in a multiplayer match or a restart; a last session from another version is set aside and the game starts fresh.
+- On every machine of the host kit, the Sharp X68000 included (its disks are checked first); not on the Nintendo 64, the
+  PlayStation or Adventure (ScummVM). Checked by the converter's resume check on real conversions (saved, then resumed on the
+  same state digest).
+
+### The converter's window
+
+- **Ten colour themes** in Options › Common (Retro, Daylight, High contrast, Ocean, Forest, Lava, Polar, Psychedelic, Green
+  phosphor, Neon night), applied at restart, each kept at a contrast of at least 4.5:1; the games' own menus keep their colours.
+- **« Save and restart Retro-Recomp »** in Options, offered once the theme changed.
+- The header draws the Retro-Recomp name live, without the RR badge; help and credits show it too, and the credits lose their
+  bouncing balls.
+- Every pictogram redrawn smooth (drawn large, snapped to the pixel grid, then reduced); the toolbar's mode switch shows where
+  a click leads, and Convert is a cartridge with a gear.
+- Options opens faster the first time (692 to 423 ms, one indicative measure on a loaded PC).
+- The log and the welcome logo use RetroRecomp Mono (Share Tech Mono, OFL), also spaced right on Debian's Tk 8.6.
+- Tooltips appear in one piece; the rounded-corner option applies at once to every open window.
+- Versions are sorted as numbers; the converter's bar moves during any conversion.
+
+### Custom settings per game ([HOST_KIT D36](HOST_KIT.md#d36))
+
+- Right-click a game in the front-end or Compiled Games: « Custom settings » gives it its own settings file, copied from the
+  console's; « Reset custom settings » makes the copy again. Interface language, which pad is which player, the audio device,
+  F12 and the Neo Geo AES/MVS key stay common to the console.
+- Used for every start by Retro-Recomp, never in a multiplayer match; a double-click keeps the console's settings. Adventure
+  (ScummVM) reads it too.
+- **Delete game…** now removes the game's custom settings with it.
+
+### The front-end
+
+- The Actions menu fits the screen: a wheel around the chosen row (the default) or the whole list, chosen in Options; Home/End,
+  PgUp/PgDn, LB/RB and the mouse wheel move in it.
+- « Quit the application », below « Leave the front-end », with a Yes/No for the pad; Full screen sits left of Discord.
+- A cover chosen in the front-end is applied to the converted games by rewriting their icon only, with no reconversion, a start
+  check, a backup and an undo (not for PlayStation and PC Engine CD games, whose disc follows the program).
+- Box-art searches ask as the game the dump is (its hashes, else its name), skip a server that stops answering for 10 minutes,
+  and say when GitHub's hourly limit is reached.
+
+### Conversions
+
+- **No fixed ceiling of eight at once.** « Automatic » (the new default) runs one game per processor core, a game waits for free
+  memory by machine (the log says so), and one CPU budget shares the cores between the conversions running, read again at
+  each phase. A lone conversion gets the whole PC.
+- Measured once each on a quiet PC, before and after these changes, the same generated code: Mega Man X2 (Super Nintendo) 284.8
+  to 208.7 s (−27 %), Sonic 2 (Mega Drive) 228.2 to 142.9 s (−37 %), a batch of 4 large games −16 %, of 12 small ones −11 %,
+  Bomb Jack (Atari ST) −10 %.
+- Super Nintendo and Mega Drive runs of a pass go side by side and reuse the reference runs of an earlier pass; most machines run
+  their routes side by side within the budget (Amiga, Atari ST, X68000, Game Boy Advance, Nintendo 64, NES, CPC, CPS, MSX family).
+- Options has « Convert at low priority » (off by default): processor priority only.
+- Games added while a conversion runs join it, with a counter; « Stop now » is no longer undone by games joining the queue.
+- After a batch, counting the discoveries costs only what changed.
+- The delivered file is the replayed file: publication no longer compresses a second time.
+
+### Command line ([COMMAND_LINE.md](COMMAND_LINE.md))
+
+- `games`, `play`, `covers`, `sync`, `profile` and `doctor`, with `--json`, `--low-priority` and documented exit codes, on the
+  window's own code paths; a section on driving it with an AI agent. `doctor` shows the memory and the conversions run at once.
+
+### Machines
+
+- **PC Engine and PC Engine CD:** Carl's current pcenginerecomp (`14098c9`) with our patch; its shared layout builds Street
+  Fighter II's board in 48 s instead of 688 s (17.6 MB instead of 88.3 MB unpacked); its static discovery on standard HuCards
+  (Blazing Lazers: 733,921 interpreted instructions to 150,675 on the same walk). Panel re-qualified: 7 discs and 15 HuCards,
+  0 interpreted on their routes.
+- **Master System and Game Gear:** cartridge RAM and its saves (Shining Force II starts); the Codemasters mapper (Micro
+  Machines); no bound on the RAM windows learned; Sega Card `.sc` dumps; Prince of Persia (Europe) taken as a Master System game.
+  New exports carry the ROM identity marker, so Compiled Games, the multiplayer lobby and Delete game know them without
+  their report folder.
+- **NES:** code in cartridge RAM compiled on six more boards; MMC1 work RAM no longer split on large CHR ROMs (Zelda II).
+- **Mega Drive:** interleaved `.smd` files read; the Mega-CD boot ROM refused as firmware.
+- **Super Nintendo:** the SPC700's `ADDW` half-carry fixed (carried from snesrecomp).
+- **Game Boy Advance:** `SRAM_F_V` cartridges save, semi-transparent sprites stay blended in windows, HALT wakes on a masked
+  interrupt; code without a generated function now makes its accesses through the bus (a CPU-fidelity fix).
+- **MSX family:** R-Type's mapper; MSX-MUSIC (FM) for cartridges that name it, on the MSX and MSX2 too (emu2413 1.6.4); the
+  mapper choice confirmed over 1,800 frames (5 of 139 cartridges corrected, 5 refused with a sentence); the firmware search ticks
+  one machine's whole set; an MSX2+ disk game with C-BIOS is refused before the build.
+- **ZX Spectrum:** `.tap` tapes.
+- **Amstrad CPC:** 13 more of the owner's 212 disks get a start command; the extended and thorough levels add long routes.
+- **CPS-1.5 and CPS-2:** the QSound boards' test menu (service switch, in F2); Eco Fighters, Puzz Loop 2 and `mvscjsing`
+  (spinner and paddle) convert, and their mouse travels in a match.
+- **Amiga 500 and 1200:** vAmiga v5.1 (our four fixes upstream); its Core built once and linked into each game; five games give
+  the same replay files byte for byte.
+- **Atari ST:** Hatari `36a8acf`; a blank save disk beside each game (The Lurking Horror saves and restores); the mouse's state
+  under rollback.
+- **Sharp X68000:** a blank disk for your saves (`user.xdf`), inserted by you only; the first byte of an ADPCM voice kept.
+- **Amiga, Atari ST and X68000 in a match:** the host's mouse moves the computer's mouse for everyone.
+- **Nintendo 64:** a Controller pak row per pad (memory pak, Rumble Pak, none).
+- **PlayStation:** Beetle PSX `b76bfc5` (our GTE fix now upstream); a **static discovery** option, off by default: on Gran
+  Turismo 2's B-1 licence drive, never run by the conversion, 614.4 million interpreted instructions drop to 0.54 million, but
+  the game takes about 15 to 20 % more time per frame while driving, and its program is three times larger; the Options tip says so.
+- **Adventure (ScummVM):** games in a ZIP and PC CD images (ISO, BIN/CUE) convert; Ogg Vorbis, FLAC and MP3 sound (Sam & Max
+  and Monkey Island CD now have theirs), libmad with Debian's security fixes; the CRT looks and their style; a pause while the
+  window is not in use; a pad plugged in later; custom settings per game.
+
+### Linux ([LINUX.md](LINUX.md))
+
+- Tested in WSL2 on Debian 13 and Fedora 45 on 29 November 2026: the full test suite under a virtual X server, graphical tests
+  included, the window's smoke test, two real conversions on each, the last session resumed headless
+  ([QUALIFICATION.md](QUALIFICATION.md#linux-in-wsl-29-november-2026)). No Linux graphics driver, sound or gamepad proof there.
+- Fedora containers (Distrobox): fontconfig and Xft in the package lists, the OpenGL ES check by its headers, the `sudo` command
+  when `pkexec` is missing, and no endless « Prepare them now? ».
+- A game window that cannot be drawn says why in the game's log, falls back to the software renderer, and tries X11 once after
+  Wayland.
+
+### Evidence ([QUALIFICATION.md](QUALIFICATION.md#spot-check-across-machines-21-games-converted-from-main-29-november-2026))
+
+- 21 games of 21 machines converted from main on 29 November 2026: 20 report 0 interpreted on the routes played, Bomb Jack on
+  the Atari ST 1 opcode of 33,157,408. Not a random sample, and not a measure of hardware fidelity or gameplay.
+
+**Your exports and quick states.** 1.11.0 moves the game, host and build stamps of all 27 profiles of 1.10.0, so no export of
+1.10.0 stays current. On the first batch after you update, the exports of the Game Boy, Game Boy Color, SG-1000, ColecoVision,
+ZX Spectrum, Mega Drive, Neo Geo and Nintendo 64 are **upgraded** from the paths they already learned; every other machine's
+are **converted again in full once**, because this release changes what their games do or learn (the Sharp X68000's as in every
+release, Adventure games for their new runtime). An F8 / F9 quick state of 1.10.0 is refused cleanly, with a message, except on
+the Game Boy, Game Boy Color, SG-1000, ColecoVision, ZX Spectrum and Amstrad CPC, where its key did not move and it is expected to
+load (read from the code, not tested); on the Game Boy Advance it was not established. Cartridge saves, disk copies, backup
+memory, memory cards and the saves of adventure games are kept ([UPGRADES.md](UPGRADES.md#exports-of-1100-in-1110)).
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted
+and shown per CPU and per device wherever it is used, in a match as alone.
+
+**Windows security warning.** RetroRecomp is not signed with a paid
+code-signing certificate yet. On first launch Windows may show "Windows
+protected your PC": it means *unknown publisher*, not *virus found*; choose
+**More info → Run anyway**. The source is public and `SHA256SUMS.txt` lists
+every file of the release. Converted games are built on your PC and cannot be
+signed: with Smart App Control on (Windows 11), Windows may block them. An
+antivirus alert on RetroRecomp files is a false positive: please report it. A
+converted game is compressed to save space; if an antivirus removes the
+compressor's temporary file, the compression is retried once and, if it fails
+again, the game is delivered unpacked: larger, and the same program (and
+**Options → Common → Compress games** turns the compression off).
+
+---
+
 # RetroRecomp v1.10.0 — Six new machines, CRT and LCD looks, and a faster window
 
 ### Six new machines, each with multiplayer

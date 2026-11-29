@@ -76,7 +76,7 @@ fallback accounting still apply to any subsequently executed unknown code.
 The legacy function backend and reference interpreter do not support states.
 Existing game executables need regeneration to gain these shortcuts.
 
-## Resume last session (F2, next release after 1.10.0)
+## Resume last session (F2, 1.11.0)
 
 Every machine on the host kit except the Nintendo 64 and the PlayStation has an F2 row « Resume last session », per game and off
 by default. With it on:
