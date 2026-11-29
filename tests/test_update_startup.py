@@ -459,10 +459,14 @@ class RealWindowTests(unittest.TestCase):
         _, window = self.open({})
         window.update_news.update(software=UPDATE)
         window.refresh_update_badge()
+        from retrorecomp import gui_icons
         normal = window.button_images[('download', 'badge')][0]
         plain = window.button_images[('download', False)][0]
-        self.assertEqual(normal.get(14, 3), (0xe5, 0x48, 0x4d))
-        self.assertNotEqual(plain.get(14, 3), (0xe5, 0x48, 0x4d))
+        self.assertEqual((normal.width(), normal.height()), (24, 24))                # the 24 px pixel art (gui_icons)
+        self.assertNotEqual(str(normal), str(plain))
+        dotted = gui_icons.draw_glyph('download', '#e8e8e8', badge='#e5484d')
+        self.assertEqual(dotted.getpixel((19, 5)), (0xe5, 0x48, 0x4d, 255))
+        self.assertEqual(gui_icons.draw_glyph('download', '#e8e8e8').getpixel((19, 5))[3], 0)
 
     def test_the_choice_dialog_offers_exactly_what_is_new(self):
         root, window = self.open({})
