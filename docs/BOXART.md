@@ -235,7 +235,7 @@ says until when, and the front-end says « search again after HH:MM ».
 Every search of the converter (the conversions and the front-end's) shares each
 host's health: a host that does not answer twice in a row (a timeout, a refused
 connection, a server error; never a plain « not found ») is skipped for 10 minutes.
-A search made after the conversion (the front-end's « Search the missing box art »,
+A search made after the conversion (the front-end's « Find missing covers »,
 a game card) asks as the game it was converted from: its source, else the file its
 report names, when still on disk, else that file's name (an arcade set's MAME name);
 it takes boxes only, never a title screen or a game image. An Amiga install's WHDLoad

@@ -43,7 +43,7 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | | Ctrl+F or F3 | Search a title |
 
 The star shows your favourites and the magnifier searches a title, over every console; an on-screen keyboard lets you type with
-the gamepad. A game whose box art is not saved yet shows its name on a plain card; **Search the missing box art online** fetches
+the gamepad. A game whose box art is not saved yet shows its name on a plain card; **Find missing covers** (Actions menu) fetches
 covers for the front-end only (the games and their icons do not change). **Options › Common** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
 front-end is another view of this list.
