@@ -13,7 +13,7 @@ from tkinter import ttk
 import webbrowser
 
 from . import __version__
-from .themes import PALETTE as COLORS, ink_on, wordmark_rectangles
+from .themes import PALETTE as COLORS, scene_ink, wordmark_rectangles
 from .credits_music import MusicSession
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled
@@ -21,9 +21,11 @@ from .paths import ASSETS, APP_NAME
 from . import tk_later
 
 BG = '#141414'
-GOLD = COLORS['gold']
-WHITE = COLORS['text']
-MUTED = COLORS['muted']
+# The scene is dark whatever the theme (BG, the hint bar '#202020'): its text takes the ink that reads there.
+INK = scene_ink(BG, '#202020')
+GOLD = INK['gold']
+WHITE = INK['text']
+MUTED = INK['muted']
 BACKGROUND_SPEED = 4.0
 HEADER_HEIGHT = 84  # a thin band: name left, author credits right
 # Effects stages, richest first: 'light' drops the boxes, 'minimal'
@@ -311,8 +313,7 @@ class CreditsDemo:
         # Horizontal raster glow, with only the lower edge in strong gold.
         for y in range(0,h,4):
             c.create_rectangle(0,y,w,y+4,fill=self._glow(y),outline='')
-        # The scene is dark whatever the theme: the wordmark takes the ink that reads on it (a light theme's dark text would not).
-        ink = ink_on(BG)
+        ink = INK
         for bounds,color in wordmark_rectangles(24,21,3):
             c.create_rectangle(*bounds,fill=ink['gold'] if color == COLORS['gold'] else ink['text'],outline='')
         c.create_text(25,57,text=self.tr('brand_tagline'),anchor='w',fill=MUTED,font=(self.font,8))
@@ -332,7 +333,7 @@ class CreditsDemo:
 
     def _credit_hover(self, item, color, value):
         self.header.configure(cursor='hand2' if value else '')
-        self.header.itemconfigure(item,fill=COLORS['gold_hover'] if value and color == GOLD else
+        self.header.itemconfigure(item,fill=INK['gold_hover'] if value and color == GOLD else
                                   WHITE if value else color)
 
     def _sound(self):
@@ -463,7 +464,7 @@ class CreditsDemo:
     def _hover(self, value, item):
         self.hovering = value
         self.canvas.configure(cursor='hand2' if value else '')
-        self.canvas.itemconfigure(item,fill=COLORS['gold_hover'] if value else GOLD)
+        self.canvas.itemconfigure(item,fill=INK['gold_hover'] if value else GOLD)
 
     def _position(self):
         if self.offset_drawn != self.scroll.position:
