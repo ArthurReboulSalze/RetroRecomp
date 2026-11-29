@@ -63,7 +63,8 @@ The same window in Japanese, for a room on the local network.
 
 ![Options in Japanese, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
 
-Options › Common, in Japanese: the colour theme list, and the front-end's Actions menu style above it.
+Options › Common, in Japanese, in two columns: the colour theme list open on the right, the folders and the front-end's
+start and Actions menu on the left, the sections below side by side.
 
 ![Options in Russian, on the Mega Drive page: scan level and folders](../MEDIAS/RetroRecomp_Options_ru.png)
 
