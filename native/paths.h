@@ -11,6 +11,4 @@ int retro_game_directory(wchar_t *out);
 FILE *retro_game_file(const wchar_t *suffix, const wchar_t *mode);
 void retro_game_file_reset(const wchar_t *suffix);
 int retro_game_file_replace(const wchar_t *temporary, const wchar_t *destination);
-/* The path of the game's file `suffix` (read only: nothing is created). */
-int retro_game_file_path(wchar_t *out, const wchar_t *suffix);
 #endif

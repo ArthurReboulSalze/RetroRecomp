@@ -99,8 +99,8 @@ The F8 quick state is never touched. A last session from another version is set 
 
 - **Where the row is:** every machine on the host kit. It is absent on the Nintendo 64 and the PlayStation, and in Adventure
   (ScummVM). Details: [GAME_STATES.md](GAME_STATES.md), [HOST_KIT.md D38](HOST_KIT.md#d38).
-- **Stamps:** every profile's host stamp moves (the shell, its catalogue strings, the adapters, the X68000's host). The
-  Master System and Game Gear game stamp moves too (`gamestate.inc`, `paths.c`). Convert a game again to get the row.
+- **Stamps:** every profile's host stamp moves (the shell, its catalogue strings, the adapters, the X68000's host); no game
+  stamp moves. An upgrade of the host gives an export the row.
 - **Quick states:** nothing changes for F8/F9 files, and nothing is lost.
 
 ## Every machine: conversions share the PC, checks and packing (next release after 1.10.0)

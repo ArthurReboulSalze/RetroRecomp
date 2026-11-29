@@ -25,7 +25,6 @@ static int file_path(wchar_t *out,const wchar_t *suffix) {
     if(!retro_game_directory(dir)||!rr_from_utf8(sms_game_slug,label,128))return 0;
     return swprintf(out,RETRO_PATH_CAP,L"%ls/%ls%ls",dir,label,suffix)>0;
 }
-int retro_game_file_path(wchar_t *out,const wchar_t *suffix) {return file_path(out,suffix);}
 FILE *retro_game_file(const wchar_t *suffix,const wchar_t *mode) {
     wchar_t p[RETRO_PATH_CAP],dir[RETRO_PATH_CAP];if(!file_path(p,suffix))return NULL;
     if((mode[0]==L'w'||mode[0]==L'a')&&(!retro_game_directory(dir)||!retro_make_directories(dir)))return NULL;

@@ -923,8 +923,10 @@ X68000 too, without asking again**.
   * **The special cases.**
     * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) and reads and writes any other path
       with the runtime's file functions, with the slot's resets after a load.
-    * **Master System and Game Gear:** `RR_LASTSAVE` / `RR_LASTLOAD` write `<game>-quicksave.state.last` (`gamestate.inc`, a
-      game input).
+    * **Master System and Game Gear:** the runtime saves and loads one file (`gamestate.inc`, a game input of every machine,
+      unchanged). For a last-session request the adapter sets the F8 file aside as `.hold`, lets the runtime save or load,
+      makes the saved file `<game>-quicksave.state.last` (or removes the copy it loaded), and puts the F8 file back; a process
+      stopped in between puts `.hold` back at its next start.
     * **X68000:** the path the kit gives is used, and a resume is checked against the disks (`RrhkMachine.resume_allowed`).
       Its states carry the writable disks, and a load writes them back. So when the game closes having written its last
       session, the disks' hash is kept in `<last>.disks`, after the core's final flush. A resume is allowed only while the

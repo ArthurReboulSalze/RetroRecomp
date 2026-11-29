@@ -26,7 +26,7 @@
 #include "lightphaser.h"
 #include "gamestate.h"
 #include "platform_io.h"
-#include "paths.h"          /* retro_game_file_path: the quick state file that names the game for the kit (D38) */
+#include "paths.h"          /* retro_game_directory: the quick state file that names the game for the kit (D38) */
 #include "cart_save.h"
 #include "display_settings.h"
 #include "retro_menu.h"
@@ -194,23 +194,62 @@ static uint64_t machine_digest(void) { return smsrecomp_digest(); }
 #endif
 static bool state_ready(void) { return true; }
 static bool frame_edge(void);
-/* The game's quick state file names it for the kit; the kit's last session (HOST_KIT.md D38) is that path with ".last". */
+/* The game's quick state file names it for the kit (state_path); the kit's last session (HOST_KIT.md D38) is that path with
+ * ".last". The runtime saves and loads one file only (gamestate.inc, a game input of every machine, left as it is): a request for
+ * the last session sets the player's F8 file aside as ".hold", lets the runtime save or load its own file, makes the saved file
+ * the ".last" (a save) or removes the copy it loaded (a load), then puts the F8 file back. A process stopped in between finds
+ * ".hold" at its next start and puts it back before anything else (last_paths). */
+static wchar_t quick_file[RETRO_PATH_CAP], hold_file[RETRO_PATH_CAP], last_file[RETRO_PATH_CAP];
+static int last_request;             /* RR_QUICKSAVE or RR_QUICKLOAD while one is served for the last session, else 0 */
+static bool last_paths(void) {
+    if (quick_file[0]) return true;
+    wchar_t directory[RETRO_PATH_CAP], slug[128];
+    if (!retro_game_directory(directory) || !rr_from_utf8(sms_game_slug, slug, 128)) return false;
+    if (swprintf(quick_file, RETRO_PATH_CAP, L"%ls" RR_SLASH_W L"%ls-quicksave.state", directory, slug) <= 0 ||
+        rr_wide_copy(hold_file, RETRO_PATH_CAP, quick_file) || rr_wide_append(hold_file, RETRO_PATH_CAP, L".hold") ||
+        rr_wide_copy(last_file, RETRO_PATH_CAP, quick_file) || rr_wide_append(last_file, RETRO_PATH_CAP, L".last")) {
+        quick_file[0] = 0;
+        return false;
+    }
+    if (rr_exists(hold_file)) rr_replace(hold_file, quick_file);      /* a request a stopped process left: the F8 file back */
+    return true;
+}
 static bool state_path(wchar_t *path, size_t capacity) {
-    wchar_t full[RETRO_PATH_CAP];
-    return retro_game_file_path(full, L"-quicksave.state") && rr_wide_copy(path, capacity, full) == 0;   /* 0: copied */
+    return last_paths() && rr_wide_copy(path, capacity, quick_file) == 0;     /* 0: copied */
 }
 static bool last_session(const wchar_t *path) {
     const size_t n = path ? wcslen(path) : 0;
     return n > 5 && !wcscmp(path + n - 5, L".last");
 }
+/* The end of a last-session request: the saved file becomes the last session, or the loaded copy goes; the F8 file comes back.
+ * false: a save whose file could not be moved (the result says so). */
+static bool last_finish(bool saved) {
+    bool moved = true;
+    if (saved) moved = rr_replace(quick_file, last_file) != 0;
+    if (!saved || !moved) rr_remove(quick_file);
+    if (rr_exists(hold_file)) rr_replace(hold_file, quick_file);
+    last_request = 0;
+    return moved;
+}
 /* The guest services the request after a completed banked CPU instruction and reports through state_completed. */
 static bool state_file(const wchar_t *path, bool load) {
     if (LINKED()) return false;      /* a quick state of one console would break the pair: not offered while linked */
-    const bool last = last_session(path);
-    return smsrecomp_request_state(load ? (last ? RR_LASTLOAD : RR_QUICKLOAD) : (last ? RR_LASTSAVE : RR_QUICKSAVE));
+    if (!last_session(path)) return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
+    if (last_request || !last_paths()) return false;
+    const bool had_quick = rr_exists(quick_file) != 0;
+    if (had_quick && !rr_replace(quick_file, hold_file)) return false;
+    if (load && !rr_copy_new(last_file, quick_file)) {
+        if (had_quick) rr_replace(hold_file, quick_file);
+        return false;
+    }
+    last_request = load ? RR_QUICKLOAD : RR_QUICKSAVE;
+    if (smsrecomp_request_state(last_request)) return true;
+    last_finish(false);
+    return false;
 }
 static void state_completed(int operation, int result) {
-    const bool load = operation == RR_QUICKLOAD || operation == RR_LASTLOAD;
+    const bool load = operation == RR_QUICKLOAD;
+    if (last_request && !last_finish(!load && result == RR_STATE_OK)) result = RR_STATE_IO_ERROR;
     if (load) {
         if (result == RR_STATE_OK) audio_output_clear();
         rrhk_autofire_reset();

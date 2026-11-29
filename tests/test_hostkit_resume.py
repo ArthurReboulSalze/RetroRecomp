@@ -64,8 +64,12 @@ class WhoOffersIt(unittest.TestCase):
         self.assertIn('rr_gb_machine.state_path = rr_gb_state_path', gb)
         self.assertIn('gb_context_save_state_file(ctx, name)', gb)
         sms = (ADAPTERS / 'rrhk_sms.c').read_text(encoding='utf-8')
-        self.assertIn('RR_LASTSAVE', sms)
-        self.assertIn('L"-quicksave.state.last"', (ROOT / 'native/gamestate.inc').read_text(encoding='utf-8'))
+        self.assertIn('L".hold"', sms)                  # the F8 file set aside around a last-session request
+        self.assertIn('last_finish', sms)
+        # gamestate.inc and paths.c are game inputs of every machine: the last session leaves them as they are
+        for name in ('native/gamestate.inc', 'native/gamestate.h', 'native/paths.c', 'native/paths.h'):
+            self.assertNotIn('.last', (ROOT / name).read_text(encoding='utf-8'), name)
+            self.assertNotIn('RR_LAST', (ROOT / name).read_text(encoding='utf-8'), name)
         self.assertIn('rrhk_resume_skip();', (ADAPTERS / 'rrhk_ng.c').read_text(encoding='utf-8'))
         for name, hook in (('rrhk_amiga.inc', 'a_unattended'), ('rrhk_atarist.inc', 's_unattended'), ('rrhk_gb.inc', 'rr_gb_unattended'),
                            ('rrhk_x68k.inc', 'x_unattended')):

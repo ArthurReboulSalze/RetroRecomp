@@ -13,8 +13,7 @@
 void smsrecomp_set_state_callback(void (*callback)(int, int)) { smsrecomp_state_callback = callback; }
 bool smsrecomp_request_state(int operation) {
 #ifdef SMSRECOMP_BANKED_AOT
-    if ((operation == RR_QUICKSAVE || operation == RR_QUICKLOAD || operation == RR_LASTSAVE || operation == RR_LASTLOAD) &&
-        !getenv("SMSRECOMP_REFERENCE")) {
+    if ((operation == RR_QUICKSAVE || operation == RR_QUICKLOAD) && !getenv("SMSRECOMP_REFERENCE")) {
         smsrecomp_state_pending = operation; return true;
     }
 #endif
@@ -191,8 +190,7 @@ static RetroStateEnvelope smsrecomp_state_envelope(void) {
     RetroStateEnvelope e = {"RRSTATE\0", RR_STATE_SCHEMA, RR_STATE_MACHINE, sms_rom_sha256, smsrecomp_machine_state};
     return e;
 }
-/* `name`: the game's quick state file, or its last session's (HOST_KIT.md D38): the same state, written the same atomic way. */
-static int smsrecomp_state_save_to(const wchar_t *name) {
+static int smsrecomp_state_save(void) {
     uint8_t *data = (uint8_t *)malloc(RR_STATE_CAPACITY);
     if (!data) return RR_STATE_IO_ERROR;
     RetroStateEnvelope envelope = smsrecomp_state_envelope();
@@ -204,12 +202,12 @@ static int smsrecomp_state_save_to(const wchar_t *name) {
     if (ok) ok = rr_flush_file(f);
     if (f && fclose(f) != 0) ok = false;
     free(data);
-    if (ok) ok = retro_game_file_replace(temporary, name) != 0;
+    if (ok) ok = retro_game_file_replace(temporary, L"-quicksave.state") != 0;
     if (!ok) retro_game_file_reset(temporary);
     return ok ? RR_STATE_OK : RR_STATE_IO_ERROR;
 }
-static int smsrecomp_state_load_from(const wchar_t *name) {
-    FILE *f = retro_game_file(name, L"rb");
+static int smsrecomp_state_load(void) {
+    FILE *f = retro_game_file(L"-quicksave.state", L"rb");
     if (!f) return errno == ENOENT ? RR_STATE_MISSING : RR_STATE_IO_ERROR;
     uint8_t *data = (uint8_t *)malloc(RR_STATE_CAPACITY);
     if (!data) { fclose(f); return RR_STATE_IO_ERROR; }
@@ -222,8 +220,6 @@ static int smsrecomp_state_load_from(const wchar_t *name) {
     }
     free(data); return result;
 }
-static inline int smsrecomp_state_save(void) { return smsrecomp_state_save_to(L"-quicksave.state"); }
-static inline int smsrecomp_state_load(void) { return smsrecomp_state_load_from(L"-quicksave.state"); }
 static void smsrecomp_state_service(void) {
     int operation = smsrecomp_state_pending;
     if (!operation) return;
@@ -232,11 +228,8 @@ static void smsrecomp_state_service(void) {
         if (smsrecomp_frame_edge && !smsrecomp_frame_edge()) smsrecomp_stop_pending = true;
         return;
     }
-    const bool last = operation == RR_LASTSAVE || operation == RR_LASTLOAD;
-    const bool save = operation == RR_QUICKSAVE || operation == RR_LASTSAVE;
-    const wchar_t *name = last ? L"-quicksave.state.last" : L"-quicksave.state";
-    int result = save ? smsrecomp_state_save_to(name) : smsrecomp_state_load_from(name);
-    fprintf(stderr, "[gamestate] %s%s result=%d guest_frame=%llu guest_pc=%04X\n", save ? "save" : "load",
-        last ? " (last session)" : "", result, (unsigned long long)g_frame, g_z80.pc);
+    int result = operation == RR_QUICKSAVE ? smsrecomp_state_save() : smsrecomp_state_load();
+    fprintf(stderr, "[gamestate] %s result=%d guest_frame=%llu guest_pc=%04X\n",
+        operation == RR_QUICKSAVE ? "save" : "load", result, (unsigned long long)g_frame, g_z80.pc);
     if (smsrecomp_state_callback) smsrecomp_state_callback(operation, result);
 }
