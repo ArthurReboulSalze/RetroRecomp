@@ -214,7 +214,7 @@ static bool rr_gb_state_file(const wchar_t *path, bool load) {
     if (!strcmp(name, slot)) done = load ? load_savestate_slot(ctx, 0) : save_savestate_slot(ctx, 0);
     else if (!load) {
         std::error_code error;          /* a game's first save: its folder of datas may not exist yet */
-        std::filesystem::create_directories(std::filesystem::path(name).parent_path(), error);
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);   /* the wide path */
         done = gb_context_save_state_file(ctx, name);
     } else {
         done = gb_context_load_state_file(ctx, name);

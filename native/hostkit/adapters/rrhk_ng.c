@@ -111,7 +111,7 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
                 /* The host in a match: the session starts the match again in the other machine (a guest never gets here: the
                  * kit refuses the key). Alone: this game restarts itself in it. */
                 if (rrhk_session_active()) session_system = aes ? 0 : 1;
-                else { rr_ng_request_mode_restart(); rrhk_resume_skip(); *running = false; }   /* D38: no last session across modes */
+                else { rr_ng_request_mode_restart(); rrhk_resume_fresh_child(); *running = false; }   /* D38: the other mode starts fresh */
             } else rrhk_notice("Config unavailable", 2500);
         } else rrhk_notice("AES requires neo-epo.bin in your BIOS archive. Regenerate this game.", 5000);
         return true;

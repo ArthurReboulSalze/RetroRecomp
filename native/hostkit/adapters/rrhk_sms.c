@@ -195,10 +195,9 @@ static uint64_t machine_digest(void) { return smsrecomp_digest(); }
 static bool state_ready(void) { return true; }
 static bool frame_edge(void);
 /* The game's quick state file names it for the kit (state_path); the kit's last session (HOST_KIT.md D38) is that path with
- * ".last". The runtime saves and loads one file only (gamestate.inc, a game input of every machine, left as it is): a request for
- * the last session sets the player's F8 file aside as ".hold", lets the runtime save or load its own file, makes the saved file
- * the ".last" (a save) or removes the copy it loaded (a load), then puts the F8 file back. A process stopped in between finds
- * ".hold" at its next start and puts it back before anything else (last_paths). */
+ * ".last". The runtime saves and loads one file only (gamestate.inc, a game input of every machine, left as it is), so a request for
+ * the last session sets the F8 file aside with the kit's hold helpers (rrhk_hold_begin / rrhk_hold_finish), and any hold a stopped
+ * process left is recovered when the path is first asked and when the game closes. */
 static wchar_t quick_file[RETRO_PATH_CAP], hold_file[RETRO_PATH_CAP], last_file[RETRO_PATH_CAP];
 static int last_request;             /* RR_QUICKSAVE or RR_QUICKLOAD while one is served for the last session, else 0 */
 static bool last_paths(void) {
@@ -211,7 +210,7 @@ static bool last_paths(void) {
         quick_file[0] = 0;
         return false;
     }
-    if (rr_exists(hold_file)) rr_replace(hold_file, quick_file);      /* a request a stopped process left: the F8 file back */
+    rrhk_hold_recover(quick_file, hold_file);     /* before any request: a hold a stopped process left */
     return true;
 }
 static bool state_path(wchar_t *path, size_t capacity) {
@@ -221,35 +220,36 @@ static bool last_session(const wchar_t *path) {
     const size_t n = path ? wcslen(path) : 0;
     return n > 5 && !wcscmp(path + n - 5, L".last");
 }
-/* The end of a last-session request: the saved file becomes the last session, or the loaded copy goes; the F8 file comes back.
- * false: a save whose file could not be moved (the result says so). */
-static bool last_finish(bool saved) {
-    bool moved = true;
-    if (saved) moved = rr_replace(quick_file, last_file) != 0;
-    if (!saved || !moved) rr_remove(quick_file);
-    if (rr_exists(hold_file)) rr_replace(hold_file, quick_file);
-    last_request = 0;
-    return moved;
+/* D38: the row only where the runtime serves a state: the banked engine (not the « functions » one), not the reference
+ * interpreter (SMSRECOMP_REFERENCE), not two Game Gears linked by the environment's switch. */
+static bool resume_possible(void) {
+#ifdef SMSRECOMP_BANKED_AOT
+    if (getenv("SMSRECOMP_REFERENCE")) return false;
+#ifdef RETRO_GAME_GEAR
+    if (smsrecomp_link_enabled()) return false;
+#endif
+    return true;
+#else
+    return false;
+#endif
 }
 /* The guest services the request after a completed banked CPU instruction and reports through state_completed. */
 static bool state_file(const wchar_t *path, bool load) {
     if (LINKED()) return false;      /* a quick state of one console would break the pair: not offered while linked */
     if (!last_session(path)) return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
-    if (last_request || !last_paths()) return false;
-    const bool had_quick = rr_exists(quick_file) != 0;
-    if (had_quick && !rr_replace(quick_file, hold_file)) return false;
-    if (load && !rr_copy_new(last_file, quick_file)) {
-        if (had_quick) rr_replace(hold_file, quick_file);
-        return false;
-    }
+    if (last_request || !last_paths() || !rrhk_hold_begin(quick_file, hold_file, last_file, load)) return false;
     last_request = load ? RR_QUICKLOAD : RR_QUICKSAVE;
     if (smsrecomp_request_state(last_request)) return true;
-    last_finish(false);
+    rrhk_hold_finish(quick_file, hold_file, last_file, false);
+    last_request = 0;
     return false;
 }
 static void state_completed(int operation, int result) {
     const bool load = operation == RR_QUICKLOAD;
-    if (last_request && !last_finish(!load && result == RR_STATE_OK)) result = RR_STATE_IO_ERROR;
+    if (last_request) {
+        if (!rrhk_hold_finish(quick_file, hold_file, last_file, !load && result == RR_STATE_OK)) result = RR_STATE_IO_ERROR;
+        last_request = 0;
+    }
     if (load) {
         if (result == RR_STATE_OK) audio_output_clear();
         rrhk_autofire_reset();
@@ -523,7 +523,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = view_pixels, .visible_width = view_width, .visible_height = view_height,
             .raster_height = view_height, .display_width = view_width,
             .audio = no_audio, .interpreted = interpreted, .audio_interpreted = no_count,
-            .state_ready = state_ready, .state_file = state_file, .state_path = state_path, .resume = true, .input_frame = input_frame,
+            .state_ready = state_ready, .state_file = state_file, .state_path = state_path, .resume = false, .input_frame = input_frame,
             .pointer_input = pointer_input,
             .snap_bound = snap_bound, .snap_save = snap_save, .snap_load = snap_load,
             .digest = machine_digest, .session_option = session_option, .session_options = session_options,
@@ -539,6 +539,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .help_controls = help_controls, .key_event = key_event, .game_rect = game_rect, .pause_page = pause_page,
         };
     }
+    machine.resume = resume_possible();      /* D38 */
     return &machine;
 }
 
@@ -647,5 +648,6 @@ void host_shutdown(void) {
     input_sample_counter = 0;
     cart_flush(true);
     rrhk_close();
+    if (quick_file[0]) rrhk_hold_recover(quick_file, hold_file);   /* D38: a request the close cut short */
     SDL_Quit();
 }

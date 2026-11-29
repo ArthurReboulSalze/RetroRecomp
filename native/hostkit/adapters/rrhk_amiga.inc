@@ -442,6 +442,7 @@ static void a_reset(void) {
       return;
    }
    restart_requested = true; quit_requested = true;
+   rrhk_resume_fresh_child();      /* D38: the process this one starts again begins fresh, and this stop saves nothing */
 }
 /* The reference CPU runs no hook, so nothing is counted: the run is the interpreter's all the same. */
 static uint64_t a_interpreted(void) { return interpreter_only ? 1 : rr_amiga_interpreted_count(session); }

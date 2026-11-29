@@ -229,6 +229,7 @@ static void s_reset(void) {
       return;
    }
    restart_requested = true; quit_requested = true;
+   rrhk_resume_fresh_child();      /* D38: the process this one starts again begins fresh, and this stop saves nothing */
 }
 static uint64_t s_zero(void) { return 0; }
 static uint64_t s_interpreted(void) { return rr_st_interpreted_count(session); }

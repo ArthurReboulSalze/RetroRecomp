@@ -9,7 +9,14 @@
  * machine that serves states at once writes <last>.tmp, renamed over .last when complete; a deferred one (Master System, Game
  * Gear) writes .last itself, atomically, and reports with rrhk_state_done. A .last that does not load (another version's, a
  * damaged file) or that the machine refuses to resume (RrhkMachine.resume_allowed: the X68000's disks changed since) is set
- * aside as .last.old and the game starts fresh, with one notice. */
+ * aside as .last.old and the game starts fresh, with one notice.
+ *
+ * A last session never rolls a save back (Fable's review B1): a state carries the cartridge RAM, an X68000's disks, a computer's
+ * files, and a load writes them. So .last exists only while the session before ended with its own save: it is consumed when it
+ * loads, and any start that does not load it removes it (the row off, a network match, a restart). A session that ends without
+ * its save (a crash, a kill, the bound) therefore leaves nothing to resume, and the game starts from its saves as they are.
+ * A restart starts fresh and writes nothing (review B2): the kit's own reopen (rrhk_stop, the Master System's reset) and a
+ * machine that runs itself again (rrhk_resume_fresh_child: the Amiga, the Atari ST, a Neo Geo changing mode). */
 
 #include <wctype.h>
 
@@ -39,6 +46,21 @@ static void resume_trace(const char *what) {
             (unsigned long long)(m->input_frame ? m->input_frame() : run.frame), (unsigned long long)(m->digest ? m->digest() : 0));
 }
 
+/* A restart asked in this process (rrhk_stop) or by the process that started this one (RETRORECOMP_RESUME_FRESH): the next
+ * open starts fresh. Outside `resume`, which every open clears. */
+static bool resume_restart_pending;
+#define RESUME_FRESH_ENV "RETRORECOMP_RESUME_FRESH"
+
+static void resume_env(const char *value) {     /* "" removes it */
+#ifdef _WIN32
+    char text[64];
+    snprintf(text, sizeof text, "%s=%s", RESUME_FRESH_ENV, value);
+    _putenv(text);
+#else
+    if (value[0]) setenv(RESUME_FRESH_ENV, value, 1); else unsetenv(RESUME_FRESH_ENV);
+#endif
+}
+
 static bool resume_path(wchar_t *out, const wchar_t *suffix) {
     return rr_wide_copy(out, 32768, resume.last) == 0 && (!suffix || rr_wide_append(out, 32768, suffix) == 0);   /* 0: done */
 }
@@ -60,14 +82,30 @@ static void resume_setup(RrhkRun *r) {
     const char *testing = getenv("RETRO_RECOMP_TESTING"), *refused = getenv("RETRORECOMP_NO_RESUME");
     const bool may = m->resume && m->state_file && !r->test_frames && !rrhk_session_on && !(testing && *testing) &&
                      !(refused && *refused) && !(m->unattended && m->unattended());
+    const char *fresh_env = getenv(RESUME_FRESH_ENV);
+    const bool fresh = resume_restart_pending || (fresh_env && *fresh_env);
+    resume_restart_pending = false;
+    if (fresh_env && *fresh_env) resume_env("");        /* this run only: a game it starts in turn resumes as usual */
     resume.retry = may && !r->state_path[0] && m->state_path;
     resume.offered = may && r->state_path[0];
-    if (!resume.offered) return;
+    /* A network match commits the host's saves when it ends: a last session from before it would roll them back. */
+    const bool match = m->resume && m->state_file && r->state_path[0] && rrhk_session_on;
+    if (!resume.offered && !match) return;
     if (rr_wide_copy(resume.last, 32768, r->state_path) != 0 || rr_wide_append(resume.last, 32768, L".last") != 0 ||
         !resume_path(resume.aside, L".old") || !resume_path(resume.tmp, L".tmp")) { resume.offered = false; return; }
+    if (match) {
+        if (rr_exists(resume.last)) { rr_remove(resume.last); fprintf(stderr, "[host] last session removed: a network match\n"); }
+        resume.offered = false;
+        return;
+    }
     resume_key(r->state_path);
     resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
-    resume.load_due = resume.on && rr_exists(resume.last);
+    /* Only the session just before, ended with its own save, may be resumed: any other start removes it. */
+    if (rr_exists(resume.last) && (!resume.on || fresh)) {
+        rr_remove(resume.last);
+        fprintf(stderr, "[host] last session removed: %s\n", fresh ? "a restart starts fresh" : "the row is off");
+    }
+    resume.load_due = resume.on && !fresh && rr_exists(resume.last);
     const char *quit_at = getenv("RETRORECOMP_HOST_RESUME_QUIT");
     resume.quit_at = quit_at ? strtoull(quit_at, NULL, 10) : 0;
     fprintf(stderr, "[host] last session: [Resume] %ls %s in %ls%s\n", resume.key, resume.on ? "on" : "off", rrhk.ini_file,
@@ -84,6 +122,43 @@ bool rrhk_resume_on(void) { return resume.offered && resume.on; }
 bool rrhk_resume_saved(void) { return resume.saved; }
 const wchar_t *rrhk_resume_last(void) { return resume.offered ? resume.last : NULL; }
 void rrhk_resume_skip(void) { resume.skip = true; }
+void rrhk_resume_fresh_child(void) { resume.skip = true; resume_env("1"); }
+/* The kit's own reopen (rrhk_stop: the Master System's reset): no save at this stop, a fresh start at the next open. */
+static void resume_restart_in_process(void) { resume.skip = true; resume_restart_pending = true; }
+
+/* ---- The F8 file set aside around a last-session request, for a machine whose runtime saves and loads one file only (the
+ * Master System's gamestate.inc, a game input of every machine, left as it is). `hold` keeps the F8 file while the runtime works
+ * on `quick`; an empty `hold` says there was no F8 file. Recovery first, and a request is refused while a hold remains, so a hold
+ * is never overwritten; a process stopped anywhere in between gets the F8 file back (or no file, as it was) at the next call. */
+static bool hold_empty(const wchar_t *hold) {
+    FILE *f = rr_fopen(hold, L"rb");
+    if (!f) return false;
+    const int c = fgetc(f);
+    fclose(f);
+    return c == EOF;
+}
+bool rrhk_hold_recover(const wchar_t *quick, const wchar_t *hold) {
+    if (!rr_exists(hold)) return true;
+    if (hold_empty(hold)) { rr_remove(quick); rr_remove(hold); }     /* no F8 file before: none after (never a phantom) */
+    else rr_replace(hold, quick);
+    return !rr_exists(hold);
+}
+bool rrhk_hold_begin(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool load) {
+    if (!rrhk_hold_recover(quick, hold)) return false;
+    if (rr_exists(quick)) {
+        if (!rr_replace(quick, hold)) return false;
+    } else {
+        FILE *f = rr_fopen(hold, L"wb");                               /* the marker: there was no F8 file */
+        if (!f || fclose(f) != 0) { rr_remove(hold); return false; }
+    }
+    if (load && !rr_copy_new(last, quick)) { rrhk_hold_recover(quick, hold); return false; }
+    return true;
+}
+bool rrhk_hold_finish(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool saved) {
+    const bool moved = saved && rr_replace(quick, last) != 0;
+    rrhk_hold_recover(quick, hold);
+    return !saved || moved;
+}
 
 void rrhk_toggle_resume(void) {
     if (!resume.offered) return;
@@ -103,6 +178,7 @@ static void resume_set_aside(const char *why) {
 
 static void resume_loaded(RrhkRun *r) {
     resume_trace("resumed");
+    rr_remove(resume.last);            /* consumed: only this session's own close writes the next one */
     rrhk_notice(rr_tr("Last session resumed"), 2500);
     rrhk_audio_pause_output(r);
     r->next = now_ticks();

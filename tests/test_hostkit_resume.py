@@ -39,7 +39,7 @@ class ResumeLoop(unittest.TestCase):
 class WhoOffersIt(unittest.TestCase):
     def test_the_machines_that_offer_the_row(self):
         declaring = {path.name for path in ADAPTERS.iterdir()
-                     if re.search(r'\.resume = true|resume = true;', path.read_text(encoding='utf-8'))}
+                     if re.search(r'\.resume = true|resume = true;|machine\.resume = resume_possible\(\);', path.read_text(encoding='utf-8'))}
         self.assertEqual(declaring, OFFERING)
         for name in ('rrhk_n64.inc', 'rrhk_psx.c'):      # too complicated for now (Arthur): the row is absent, not greyed
             self.assertNotIn('resume', (ADAPTERS / name).read_text(encoding='utf-8'))
@@ -65,12 +65,15 @@ class WhoOffersIt(unittest.TestCase):
         self.assertIn('gb_context_save_state_file(ctx, name)', gb)
         sms = (ADAPTERS / 'rrhk_sms.c').read_text(encoding='utf-8')
         self.assertIn('L".hold"', sms)                  # the F8 file set aside around a last-session request
-        self.assertIn('last_finish', sms)
+        self.assertIn('rrhk_hold_begin(quick_file, hold_file, last_file, load)', sms)
+        self.assertIn('machine.resume = resume_possible();', sms)      # not on the « functions » engine, nor linked
         # gamestate.inc and paths.c are game inputs of every machine: the last session leaves them as they are
         for name in ('native/gamestate.inc', 'native/gamestate.h', 'native/paths.c', 'native/paths.h'):
             self.assertNotIn('.last', (ROOT / name).read_text(encoding='utf-8'), name)
             self.assertNotIn('RR_LAST', (ROOT / name).read_text(encoding='utf-8'), name)
-        self.assertIn('rrhk_resume_skip();', (ADAPTERS / 'rrhk_ng.c').read_text(encoding='utf-8'))
+        # a restart starts fresh (Fable's review B2): the Neo Geo's mode restart, the Amiga's and the Atari ST's
+        for name in ('rrhk_ng.c', 'rrhk_amiga.inc', 'rrhk_atarist.inc'):
+            self.assertIn('rrhk_resume_fresh_child();', (ADAPTERS / name).read_text(encoding='utf-8'), name)
         for name, hook in (('rrhk_amiga.inc', 'a_unattended'), ('rrhk_atarist.inc', 's_unattended'), ('rrhk_gb.inc', 'rr_gb_unattended'),
                            ('rrhk_x68k.inc', 'x_unattended')):
             self.assertIn(hook, (ADAPTERS / name).read_text(encoding='utf-8'), name)

@@ -915,7 +915,7 @@ bool rrhk_frame_done(void) {
     return false;
 }
 
-void rrhk_stop(void) { run.running = false; }
+void rrhk_stop(void) { resume_restart_in_process(); run.running = false; }     /* a reset: no last session saved, a fresh reopen */
 
 void rrhk_pointer_poll(uint16_t pad1) {
     /* In a session the frame's guns came with its RUN (rrhk_session.inc aim): a read in the middle of a frame changes nothing. */

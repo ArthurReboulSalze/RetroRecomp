@@ -21,7 +21,8 @@ from .compiled_games import STATUSES
 from .cli_support import Ambiguous
 
 PLAY_TIMEOUT_CODE = 124       # the code of `play --timeout` when the game had to be stopped (the one of coreutils' timeout)
-HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy'}
+# A headless play (an agent's) never reads or writes the game's last session (docs/HOST_KIT.md D38).
+HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_NO_RESUME': '1'}
 
 
 # ---- the collection ----------------------------------------------------------------------------------------------------

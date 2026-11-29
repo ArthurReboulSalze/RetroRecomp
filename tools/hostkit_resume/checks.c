@@ -13,7 +13,15 @@
  *   7. a deferred machine (the Master System's way): the save and the load are requests reported by rrhk_state_done, a second
  *      close request while saving does not cut the save, and a missing file (result 1) is not set aside;
  *   8. a machine that never reaches a boundary when closing: the stop comes after the 2 s bound, nothing written, no hang;
- *   9. a Neo Geo mode restart (rrhk_resume_skip): no save.
+ *   9. a Neo Geo mode restart (rrhk_resume_skip): no save;
+ *  10. a last session is consumed by its load: a session that ends without its own save (a crash) leaves nothing to resume, so
+ *      the saves it wrote are never rolled back; a start with the row off removes a waiting one (Fable's review B1);
+ *  11. a restart starts fresh and saves nothing: the kit's own reopen (rrhk_stop, the Master System's reset) and a process that
+ *      starts itself again (rrhk_resume_fresh_child, RETRORECOMP_RESUME_FRESH for that process only) (review B2);
+ *  12. the F8 file around a last-session request of a one-file runtime (rrhk_hold_*): a kill at every step gives it back, or
+ *      no file when there was none (never a phantom quick state), and a hold that cannot be recovered refuses the request;
+ *  13. a rename that fails at the close (.last is a folder): nothing saved, nothing left, the game closes;
+ *  14. a close while a deferred load is on its way: no save, the waiting session kept.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -25,6 +33,9 @@
 #include <wchar.h>
 #include "platform_io.h"
 #include "hostkit/hostkit_internal.h"
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 static int failures, checks;
 #define CHECK(condition) do { ++checks; if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
@@ -62,6 +73,7 @@ static bool push_quit_while_saving;
 static bool row_seen_offered, row_seen_on;
 static bool toggle_at_frame_1, skip_at_frame_1;
 static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
+static int crash_at, restart_at, fresh_child_at;   /* the machine stops by itself (a crash), resets (rrhk_stop), restarts its process */
 
 static const wchar_t *const STATE = L"resume-test.rrstate";
 static const wchar_t *const LAST = L"resume-test.rrstate.last";
@@ -120,6 +132,9 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p1; (void)p2;
     ++counter; ++frames;
     if (stop_after && frames >= stop_after) return false;
+    if (crash_at && frames >= crash_at) return false;                       /* the run ends with no save, as a crash does */
+    if (restart_at && frames == restart_at) rrhk_stop();                     /* the Master System's reset: the kit reopens */
+    if (fresh_child_at && frames == fresh_child_at) { rrhk_resume_fresh_child(); return false; }   /* the Amiga's restart */
     if (frames == 1 && toggle_at_frame_1) rrhk_toggle_resume();
     if (frames == 1 && skip_at_frame_1) rrhk_resume_skip();
     if (rrhk_resume_offered()) row_seen_offered = true;
@@ -151,6 +166,15 @@ static RrhkMachine machine = {
     .state_path = state_path, .state_ready = state_ready, .state_file = state_file, .resume = true};
 static const RrhkMachine *current = &machine;
 const RrhkMachine *rrhk_adapter(void) { return current; }
+
+static void remove_folder(const wchar_t *path) {
+#ifdef _WIN32
+    RemoveDirectoryW(path);
+#else
+    char utf8[1024];
+    if (rr_to_utf8(path, utf8, sizeof utf8)) rmdir(utf8);
+#endif
+}
 
 static void set_env(const char *name, const char *value) {
 #ifdef _WIN32
@@ -284,8 +308,97 @@ int main(int argc, char **argv) {
         fresh_run(); skip_at_frame_1 = true; current = &machine;
         set_env("RETRORECOMP_HOST_RESUME_QUIT", "30");
         CHECK(rrhk_main(&machine, "Resume", 1) == 0);
-        CHECK(loads == 1 && file_value(LAST) == last_before); }
+        CHECK(loads == 1 && !rr_exists(LAST) && last_before != (uint64_t)-1); }   /* consumed by its load, none written */
 
+
+    fprintf(stderr, "== scenario 10\n"); fflush(stderr);
+    /* 10. Consumed by its load: a crash after a resume leaves nothing; the row off removes a waiting one. */
+    CHECK(run(&machine, "40") == 0 && rr_exists(LAST));               /* a session ended with its save */
+    {   const uint64_t saved_value = file_value(LAST);
+        fresh_run(); crash_at = 30; current = &machine;
+        set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
+        CHECK(rrhk_main(&machine, "Resume", 1) == 0);
+        crash_at = 0;
+        CHECK(loads == 1 && loaded_from == saved_value && !rr_exists(LAST) && !rr_exists(TMP));   /* resumed, then a crash */
+        CHECK(run(&machine, "20") == 0);
+        CHECK(loads == 0); }                                            /* the next start: from the saves as they are */
+    CHECK(rr_exists(LAST));                                             /* that start ended with its own save */
+    fresh_run(); toggle_at_frame_1 = true; current = &machine;          /* turn the row off... */
+    set_env("RETRORECOMP_HOST_RESUME_QUIT", "20");
+    CHECK(rrhk_main(&machine, "Resume", 1) == 0);
+    CHECK(loads == 1 && !rr_exists(LAST));                              /* (this start had it on: loaded, consumed; off: no save) */
+    CHECK(run(&machine, "20") == 0 && !rr_exists(LAST) && loads == 0);  /* off: nothing written */
+    CHECK(write_state(LAST, 4242));                                     /* a session left by another profile, the row off here */
+    CHECK(run(&machine, "20") == 0 && loads == 0 && !rr_exists(LAST));  /* removed at the start */
+    fresh_run(); toggle_at_frame_1 = true; current = &machine;          /* the row on again for what follows */
+    CHECK(rrhk_main(&machine, "Resume", 1) == 0 && rr_exists(LAST));
+
+    fprintf(stderr, "== scenario 11\n"); fflush(stderr);
+    /* 11. A restart starts fresh and saves nothing. */
+    {   fresh_run(); restart_at = 30; current = &machine;               /* the kit's own reopen (rrhk_stop) */
+        set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
+        CHECK(rrhk_main(&machine, "Resume", 1) == 0);
+        restart_at = 0;
+        CHECK(loads == 1 && !rr_exists(LAST));                          /* resumed, then reset: nothing saved */
+        CHECK(write_state(LAST, 5151));                                 /* even a .last on the disk is not resumed by the reopen */
+        CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(LAST) == counter);   /* fresh, then its own close */
+        fresh_run(); fresh_child_at = 25; current = &machine;           /* a process that starts itself again */
+        set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
+        CHECK(rrhk_main(&machine, "Resume", 1) == 0);
+        fresh_child_at = 0;
+        const char *fresh = getenv("RETRORECOMP_RESUME_FRESH");
+        CHECK(fresh && !strcmp(fresh, "1") && loads == 1 && !rr_exists(LAST));
+        CHECK(write_state(LAST, 6161));
+        CHECK(run(&machine, "20") == 0 && loads == 0);                  /* the started process: fresh */
+        fresh = getenv("RETRORECOMP_RESUME_FRESH");
+        CHECK(!fresh || !*fresh);                                       /* for that process only */
+        CHECK(file_value(LAST) == counter);
+        CHECK(run(&machine, "20") == 0 && loads == 1); }                /* the one after resumes again */
+
+    fprintf(stderr, "== scenario 12\n"); fflush(stderr);
+    /* 12. The F8 file around a last-session request (rrhk_hold_*), a kill at every step. */
+    {   static const wchar_t *const HOLD_Q = L"hold-test.state", *const HOLD_H = L"hold-test.state.hold", *const HOLD_L = L"hold-test.state.last";
+        rr_remove(HOLD_Q); rr_remove(HOLD_H); rr_remove(HOLD_L);
+        CHECK(write_state(HOLD_Q, 808));                                     /* the player's F8 state */
+        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && !rr_exists(HOLD_Q) && file_value(HOLD_H) == 808);
+        CHECK(write_state(HOLD_Q, 909));                                     /* the runtime wrote the session... then a kill */
+        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808 && !rr_exists(HOLD_H));   /* the F8 state back */
+        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && write_state(HOLD_Q, 910));
+        CHECK(rrhk_hold_finish(HOLD_Q, HOLD_H, HOLD_L, true) && file_value(HOLD_L) == 910 && file_value(HOLD_Q) == 808 && !rr_exists(HOLD_H));
+        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, true) && file_value(HOLD_Q) == 910);  /* a load: the session copied in its place */
+        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808 && file_value(HOLD_L) == 910);   /* a kill: F8 back, .last kept */
+        rr_remove(HOLD_Q);                                                   /* no F8 state */
+        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && rr_exists(HOLD_H) && !rr_exists(HOLD_Q));
+        CHECK(write_state(HOLD_Q, 911));                                     /* written, then a kill: never a phantom F8 state */
+        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && !rr_exists(HOLD_Q) && !rr_exists(HOLD_H));
+        CHECK(write_state(HOLD_Q, 808) && rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false));  /* a hold that cannot be recovered */
+        rr_remove(HOLD_Q);
+        CHECK(rr_mkdir(HOLD_Q));                                             /* (a folder in the F8 file's place, never replaced) */
+        {   wchar_t inner[64]; swprintf(inner, 64, L"%ls" RR_SLASH_W L"x", HOLD_Q); write_state(inner, 1); }
+        CHECK(!rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && file_value(HOLD_H) == 808);   /* refused, the held F8 state untouched */
+        {   wchar_t inner[64]; swprintf(inner, 64, L"%ls" RR_SLASH_W L"x", HOLD_Q); rr_remove(inner); }
+        remove_folder(HOLD_Q);
+        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808);
+        rr_remove(HOLD_Q); rr_remove(HOLD_H); rr_remove(HOLD_L); }
+
+    fprintf(stderr, "== scenario 13\n"); fflush(stderr);
+    /* 13. A rename that fails at the close: nothing saved, nothing left, the game closes. */
+    {   rr_remove(LAST);
+        CHECK(rr_mkdir(LAST));
+        wchar_t inner[128]; swprintf(inner, 128, L"%ls" RR_SLASH_W L"x", LAST); write_state(inner, 1);
+        set_env("RETRORECOMP_RESUME_FRESH", "1");                         /* no load of it: only the close's rename is tried */
+        CHECK(run(&machine, "20") == 0 && !rr_exists(TMP) && saves == 1);
+        rr_remove(inner); remove_folder(LAST);
+        CHECK(!rr_exists(LAST)); }
+
+    fprintf(stderr, "== scenario 14\n"); fflush(stderr);
+    /* 14. A close while a deferred load is on its way: no save, the waiting session kept. */
+    {   RrhkMachine deferred = machine;
+        deferred.state_file = deferred_file; deferred.state_deferred = true;
+        CHECK(write_state(LAST, 7373));
+        CHECK(run(&deferred, "3") == 0);                                /* the load asked at frame 2, served at frame 5 */
+        CHECK(loads == 0 && saves == 0 && file_value(LAST) == 7373);
+        deferred_op = 0; }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
     printf("%d checks, %d failures\n", checks, failures);
