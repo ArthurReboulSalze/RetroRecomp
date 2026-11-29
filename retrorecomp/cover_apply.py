@@ -331,7 +331,12 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
     stage = Path(tempfile.mkdtemp(prefix='apply-', dir=work))
     try:
         ico, square = icon_files(image, report, game.system, stage / 'icon')
-        original = published.read_bytes()
+        whole = published.read_bytes()
+        # The identity trailer (export_identity) is set apart first and put back last, byte for byte: what the lobby and a
+        # rebuilt report read does not change with a cover.
+        from .export_identity import split as split_identity
+        original = split_identity(whole)[0]
+        kept_trailer = whole[len(original):]
         program, members = split_pack(original)
         before_members = members_digest(original, members) if members is not None else None
         packing = report.get('packing') if isinstance(report.get('packing'), dict) else {}
@@ -374,6 +379,8 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
                            'payload_sha256_after': payload_after, 'members_sha256': before_members,
                            'index_offsets_moved_by': len(rebuilt) - len(original)}
             staged.write_bytes(rebuilt)
+        if kept_trailer:
+            staged.write_bytes(staged.read_bytes() + kept_trailer)
         new_sha = sha256_file(staged)
         check = (start or start_check)(game.system, staged, stage / 'start')
         if not check.get('passed'):

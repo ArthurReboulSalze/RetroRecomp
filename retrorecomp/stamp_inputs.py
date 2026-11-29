@@ -579,6 +579,7 @@ INPUTS = _resolve({
         'retrorecomp.cover_settings',
         'retrorecomp.cover_sources',
         'retrorecomp.cover_titles',
+        'retrorecomp.export_identity',
         'retrorecomp.feedback',
         'retrorecomp.freshness',
         'retrorecomp.knowledge',

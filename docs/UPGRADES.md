@@ -674,27 +674,28 @@ On 29 Nov 2026, a guest's lobby said « Not found: this player must convert the 
 executable, byte-identical to the host's. Only the executable had been copied, without its `datas/reports/<game>` folder.
 
 The collection now finds such an executable by the dump's marker it carries. It recreates a minimal report beside it,
-marked `rebuilt` (that is the interface's part). A 1.11.0 executable says only two things:
+marked `rebuilt` (that is the interface's part). An executable without the identity trailer (the next section), which means
+any export made before it, says only two things:
 - the dump's SHA-256;
 - on most machines, its converter version, in the menu label.
 
-The converter version as a field, the simulation identity (engine, run options, generated sources), the firmware, the gun
-modes and the seats are only in the original report. The lobby never rests on the executable's own hash: exes built at two
+For such an executable, the converter version as a field, the simulation identity (engine, run options, generated sources),
+the firmware, the gun modes and the seats are only in the original report. The lobby never rests on the executable's own hash: exes built at two
 folder paths differ, and the files a game reads beside it (firmware, discs) are not in it. So the lobby now says what is
 wrong instead of « not found »:
 - **A rebuilt report with no simulation identity** gets the new check « Report rebuilt from the exe, which does not say its
   version: this player must copy the original datas/reports folder or reconvert » (`mp_check_rebuilt`). It is never « same
   game ».
-- **A rebuilt report that holds a whole identity** is compared like any other. That needs an executable that embeds the
-  identity: none does yet.
+- **A rebuilt report that holds a whole identity** is compared like any other. Every 1.11.0 export embeds that identity in
+  its trailer (next section), and the rebuild copies it.
 - **An executable whose report is not there at all**, because the collection could not recreate it (a read-only folder, for
   example), gets « Report missing and could not be recreated: this player must copy the game's datas/reports folder »
   (`mp_check_no_report`).
 - **A readable original report** beside them always decides.
-- **Master System, Game Gear, Game Boy and Game Boy Color exports carry no marker.** Without its report, such an
-  executable cannot be identified, so its row is not listed and the check stays « not found ». The not-found text now reads
-  « Not found: this player must convert the game, or copy it with its datas/reports folder ». The marker for those four
-  machines would move their game stamps: it is the lead's decision.
+- **Master System and Game Gear exports carry the marker since 45109af2; Game Boy and Game Boy Color exports are being given
+  it.** An older export of those machines, without its report, cannot be identified, so its row is not listed and the check
+  stays « not found ». The not-found text now reads « Not found: this player must convert the game, or copy it with its
+  datas/reports folder ». Every export with an identity trailer also carries the dump's SHA-256 there.
 
 Both new checks are in the eight interface languages. They block « I'm ready » like a missing game, and a launch is refused
 as not owned.
@@ -711,6 +712,52 @@ as not owned.
   - the wire round trip, and a status out of range refused.
 
   Their positive controls (the old answer) fail on `(4, 0, None) != (6, 0, None)` and `(3, 64, …) != (7, 0, None)`.
+
+## Every machine: an export carries its own identity (1.11.0)
+
+A datas folder that was not copied must repair itself (Arthur, 29 Nov 2026). Since 1.11.0, the batch appends to every published
+executable the report fields the lobby compares: its **identity trailer**. The collection's rebuild of a lost report copies
+them back, and the lobby then compares the rebuilt report like the original (the section above).
+
+- **What it holds** (`retrorecomp/export_identity.py`): the report's own `version`, `system.id`, `rom.sha256`,
+  `simulation_identity`, the firmware records (their SHA-256 only), the light-gun fields (`light_guns`, `zapper`,
+  `peripheral` type, device and guns) and the player fields (`input_players`, `qualification_scope.controls`). Nothing else:
+  no title, cover, path, date or stamp. The lobby compares the simulation identity, and a game stamp could not replace it,
+  since it also hashes the cover and the title.
+- **Where:** at the very end of the file, as `[Retro-Recomp-identity]`, NUL, the JSON's length, NUL, the JSON
+  (`{"schema": 1, "report": {...}}`), NUL. The reader reads the last 64 KiB only, and a damaged or unknown trailer counts as
+  none.
+- **When:** after packing, so the bytes the conversion replayed stay exactly as they were, and before the receipt and the
+  hashes are taken. The receipt and `packing.published` are the final file's. The report's `identity_trailer` gives the
+  trailer's size, the hash of the file and the hash of the program without the trailer (`program_sha256`). The freshness
+  check takes « the replayed file with its trailer » as the replayed file (`freshness.published_was_replayed`).
+- **What else keeps it:**
+  - Apply cover sets the trailer aside like ScummVM's pack, changes the program only, and puts the trailer back byte for byte.
+  - The dump's marker is still found: the trailer's magic does not contain the byte string `[Retro-Recomp]`.
+  - Delete game and the collection's checks accept such a file.
+- **ScummVM gets no trailer** (profile `identity_trailer = False`). Its Game.exe ends with the pack of the game's files, which
+  ScummVM finds from the file's last 24 bytes, so nothing may follow it. It is not a multiplayer machine either.
+- **Exports made before it** carry no trailer. A report rebuilt for one of them stays « rebuilt, which does not say its
+  version » (`CHECK_REBUILT`) until the game is upgraded or converted again.
+- **Stamps:** the game stamp of every console moves (`batch.py`, `freshness.py`, `systems/__init__.py`, the new
+  `export_identity.py`; `systems/scummvm.py` for ScummVM). Those stamps already move in 1.11.0, so it costs nothing more. No
+  host or build stamp moves: the packer still runs through `publishing.compact_executable`, and `publishing.py` and
+  `packing.py` are unchanged. Exports listed in `LEGACY_GAME_STAMPS` are upgraded as before, and the upgrade ends with the
+  trailer. `cover_apply.py` and the netplay package are interface files.
+- **The checks:**
+  - `tests/test_export_identity.py`: the record and nothing more, read, split and the program's hash, damaged trailers, a
+    report rebuilt from the trailer compared like the original, the freshness check, and the batch's publication (receipt,
+    current at the next batch, a machine without a trailer);
+  - `tests/test_cover_apply.py`: the trailer kept by a cover and by its undo.
+
+  Three positive controls fail as they should, each with its part undone: freshness ignoring the trailer, Apply cover
+  dropping it, and the batch appending nothing.
+- **Real conversions** (29 Nov 2026), each with its trailer, its receipt equal to the final file's hash, and a hidden start of
+  300 frames:
+  - an NES game on Windows, packed and with « Compress games » off;
+  - a Mega Drive game packed, with its packed replay; the next batch finds it current;
+  - a Game Boy game, then the same export given the 1.10.0 game stamp, which takes the quick upgrade and ends with the trailer;
+  - an NES game on Linux (WSL Debian 13), packed.
 
 ## Adventure (ScummVM): libmad's security fixes (1.11.0)
 

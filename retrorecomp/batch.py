@@ -508,7 +508,18 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         unpacked_identity = file_identity(temporary)
         try:
             with timings.phase('publication'):
-                pending = publish_executable(temporary, target, compact=True, emit=publish_emit)
+                if system.identity_trailer:
+                    # The report fields the lobby compares go at the end of the file, after packing (the replayed bytes stay
+                    # as they were) and before the receipt and the hashes are taken (export_identity).
+                    from . import export_identity, publishing
+                    publishing.compact_executable(temporary, publish_emit)      # the publication's packer, as below
+                    program = export_identity.program_sha256(temporary)
+                    appended = export_identity.append(temporary, report)
+                    report['identity_trailer'] = {'schema': export_identity.SCHEMA, 'bytes': appended, 'program_sha256': program,
+                                                  'sha256': file_identity(temporary)['sha256']}
+                    pending = publish_executable(temporary, target, compact=False, emit=publish_emit)
+                else:
+                    pending = publish_executable(temporary, target, compact=True, emit=publish_emit)
         finally:
             temporary.unlink(missing_ok=True)
         # Record what was published (a pending installation waits as a staged copy).
