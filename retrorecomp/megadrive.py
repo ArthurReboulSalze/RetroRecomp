@@ -13,6 +13,7 @@ import shutil
 
 from .core import ConversionError, run, module_fingerprint
 from .cartridge16 import megadrive_regions
+from .megadrive_cartridges import HEADERLESS
 from .library import atomic_json, entry_lock, library_root
 from .knowledge import record_for, ram_variants as shared_ram_variants
 from .megadrive_hardware import eeprom_device, bank_mapper
@@ -84,6 +85,9 @@ PROFILES = {
     '3802900c87d0c62cfd0f75f9922f16713f30c7616843af6c946995451040234c':
         {'id': 'shining-force-2-pal', 'title': 'Shining Force II', 'prefix': 'game', 'sonic': False,
          'standards': ('pal',)},
+    # Listed headerless dumps: their title and region come with their entry (megadrive_cartridges).
+    **{sha: {'id': entry['id'], 'title': entry['title'], 'prefix': 'game', 'sonic': False,
+             'legacy_region_mask': entry['regions']} for sha, entry in HEADERLESS.items()},
 }
 
 

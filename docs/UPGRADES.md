@@ -92,6 +92,14 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Mega Drive: more cartridges recognised (1.11.1)
+
+The Mega Drive now takes a header that starts after one space (` SEGA`: Phelios, Target Earth) and two headerless
+Accolade dumps listed by SHA-256 (Ishido, Onslaught), and refuses Realtec cartridges and two headerless prototypes with
+their reason. The reader that changes (`retrorecomp/cartridge16.py`) is shared, so every console's game stamp moves
+although only the Mega Drive behaves differently: the release lists the 1.11.0 game stamps of the unchanged consoles
+(`LEGACY_GAME_STAMPS`), whose exports then take the quick upgrade instead of a full conversion.
+
 ## Exports of 1.10.0 in 1.11.0
 
 1.11.0 is the release of the light guns on the pad and in multiplayer, « Resume last session », custom settings per game, the colour

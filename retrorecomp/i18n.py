@@ -881,6 +881,10 @@ STRINGS = {
     # The end of the MSX2+ refusal of a disk game (msx_conversion.OWN_DISK_HINT), translated at display time.
     'msx_own_disk_hint': ('C-BIOS cannot start a disk: “Find firmware in a folder…” in Options looks for the files of a Panasonic MSX2+.',
         'C-BIOS ne démarre pas de disquette : « Trouver les firmwares dans un dossier… », dans les Options, cherche les fichiers d’un MSX2+ Panasonic.'),
+    # Mega Drive refusals (cartridge16.megadrive_unsupported): said in English there, translated at display time.
+    'md_realtec_mapper': ('Realtec mapper, not supported.', 'Mapper Realtec, non pris en charge.'),
+    'md_prototype_no_header': ('Prototype without a Mega Drive header, not supported.',
+                               'Prototype sans en-tête Mega Drive, non pris en charge.'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
     'scummvm_build_failed': ("ScummVM could not be built on this computer, so nothing was converted. Try again; the details are in {log}",
@@ -1469,7 +1473,7 @@ LOG_PATTERNS = [
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
-                 'waiting_for_memory')
+                 'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.
