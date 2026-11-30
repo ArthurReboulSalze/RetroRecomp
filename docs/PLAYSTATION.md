@@ -110,6 +110,10 @@ compared with the figures of a machine whose game code is translated, and it say
   (measured on Ape Escape: at 2x, RAM and CPU differ from frame 96 on); on the card it does not (the comparison above). The
   conversion's checks use the CPU at 1x and the core's own settings. Since 1.7.6 there is no deinterlacing row: the picture is
   always progressive.
+- **Looks** (1.11.1, [VIDEO.md](VIDEO.md#crt-and-lcd-looks)): the Filter row offers sharp pixels, scanlines, CRT flat and CRT
+  curved; Scale2x and xBR smooth, pixel-art filters, are no longer offered (a saved one reads as sharp pixels). Scanlines draw no
+  dark lines on a 480-line picture. On the card, the CRT looks keep the internal resolution, and the **CRT picture** row
+  chooses Internal resolution (the default) or Console resolution, the picture first reduced to the console's lines.
 - **Screen format: 4:3 / 16:9** on the options page (since 1.7.6, kept per game): for a game that has its own widescreen option and
   draws a squeezed picture for a 16:9 television, 16:9 shows that picture 16 wide for 9 high. It changes only the rectangle the
   picture is shown in (the Aspect ratio row of F3 is not read then); a game without such an option is simply stretched. Checked
@@ -148,7 +152,10 @@ compared with the figures of a machine whose game code is translated, and it say
 - **The BIOS** is the player's own, identified by its hash (a file or a folder in the options; the image of the disc's region is
   chosen) and embedded in the game. Without one, the game runs on OpenBIOS (PCSX-Redux, MIT), and the report says "free BIOS"
   under hardware fidelity. No BIOS is downloaded or supplied, and none is reimplemented by high-level emulation.
-- **The disc** is appended to the game executable and read in place, as the adventure games are packed.
+- **The disc** is appended to the game executable and read in place, as the adventure games are packed. The runtime finds it
+  from the file's last bytes, so nothing may follow it: since 1.11.1 a PlayStation export carries no identity trailer (1.11.0
+  appended one, and its exports stopped on « holds no PlayStation pack »), and a chosen cover is applied by setting the disc
+  apart and appending it again byte for byte ([BOXART.md](BOXART.md#applying-a-cover-to-an-exported-game)).
 - **Native code**: the conversion first plays its routes on an observing build of the machine (the interpreter alone, recording
   each instruction word it runs in main RAM or the BIOS). Each run of consecutive instructions becomes a native step: C code in
   which each instruction is the core's own handler with its word fixed, so it is decoded once, at conversion time. The core's

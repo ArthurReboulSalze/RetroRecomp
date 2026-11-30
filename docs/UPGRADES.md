@@ -92,6 +92,39 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Exports of 1.11.0 in 1.11.1
+
+1.11.1 is a fix release. Its changes and the stamps each moves are in the sections below: the PlayStation and PC Engine CD
+exports start again, the Mega Drive recognises more cartridges (every console's game stamp moves through the shared reader),
+the looks of the 3D machines change (every machine's host stamp moves, the ScummVM runtimes are built again), and the Game
+Boy Advance's interrupt return is fixed.
+
+PLACEHOLDER (lead): which consoles' 1.11.0 exports are upgraded (listed in `LEGACY_GAME_STAMPS`) and which are converted again
+in full once, measured with `tools/release_stamps.py` against the 1.11.0 entry of `assets/release-stamps.json`; and which
+1.11.0 quick states load. Until then, nothing is claimed here.
+
+**Kept beside the game on every console:** cartridge saves, the copies of written disks, backup memory, memory cards and
+ScummVM's saves. A « Resume last session » file that the new version does not load is set aside as `.last.old`, and the
+game starts fresh ([HOST_KIT D38](HOST_KIT.md#d38)).
+
+## PlayStation and PC Engine CD: their exports start again (1.11.1)
+
+A PlayStation or PC Engine CD export ends with its disc, which the runtime finds from the file's last bytes (`psx_pack`,
+`psx_session.c`; `pcecd_build`, `pcecd_pack.c`). 1.11.0 appended the identity trailer after it (the section « an export
+carries its own identity »), and these exports stopped at start with « holds no PlayStation pack » (Arthur, 30 November
+2026). Their profiles now say `identity_trailer = False`, as ScummVM's: nothing follows the disc.
+
+- A copy of such a game without its report folder is still found again by the scan, but its rebuilt report does not say its
+  version, so the multiplayer lobby asks for the original report folder (`CHECK_REBUILT`).
+- Apply cover now works on these games (the section on the identity trailer); a 1.11.0 export, with a trailer after its
+  disc, is refused with that reason until it is upgraded or converted again.
+
+## Game Boy Advance: the interrupt return (1.11.1)
+
+PLACEHOLDER (lead): the GBA fix of `spec/gba-final-replay` - the generated IRQ return took a pending interrupt one
+instruction late, which failed the final replay on several commercial games (the cause is in the engine's own code); its
+stamps and the games it was proven on.
+
 ## Mega Drive: more cartridges recognised (1.11.1)
 
 The Mega Drive now takes a header that starts after one space (` SEGA`: Phelios, Target Earth) and two headerless
