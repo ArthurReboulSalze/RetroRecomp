@@ -572,7 +572,9 @@ X68000 too, without asking again**.
   displayed rectangle changes: the machine, its picture, the menus and the notices are untouched, and the filters and scanlines
   follow the rectangle; a letterboxed "16:9" (black bands drawn by the game) needs nothing and gains nothing. The scanlines are
   drawn one per line of the console (`raster_height`), no longer one per row of a raised internal resolution (`visible_height`):
-  a 240-line game shown at 2x or 4x keeps 240 visible dark lines (the PlayStation specialist's finding).
+  a 240-line game shown at 2x or 4x keeps 240 visible dark lines (the PlayStation specialist's finding). Since 1.11.1 (the
+  owner's decision of 30 November 2026, D35 « The 3D machines ») a picture of more than 300 lines gets no dark lines, as the
+  CRT looks' beams: interlaced and high-resolution modes had bands too fine for the screen, beating against its rows.
 * <a id="d28"></a>**D28 — Any binding can be cleared; each control page can be restored** (owner's request of 15 November 2026,
   1.7.6: « pouvoir enlever un binding sans forcément en mettre un », on every machine). On every control page of every machine,
   Delete, Backspace or the pad's X on a binding row or a combination row (the speed controls included) clears it without a
@@ -786,6 +788,11 @@ X68000 too, without asking again**.
     * **Filters offered** (`rrhk_filter_offered`): sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth
       are pixel-art filters and are not offered there; a saved one reads as sharp pixels, the file untouched until the
       Filter row changes. The LCD screen stays a handheld's. The 2D machines' F3 cycle is unchanged.
+    * **Scanlines above 300 lines** (every machine): no dark lines on a picture of more than 300 lines a frame
+      (`rr_scanline_alpha`, `RR_CRT_FINE_LINES`, the CRT beams' rule since D35), so 480-line PlayStation and Nintendo 64
+      pictures, the X68000's high resolution, Amiga interlace, the Atari ST's mono screen and ScummVM's 640 x 480 games are
+      shown plain with that filter; the graphics page's Filter row says « (not at this size) ». Up to 300 lines every row is
+      as before (`crt_look_checks.c` keeps the old values).
 
 * <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
   A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base

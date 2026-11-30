@@ -14,6 +14,30 @@
 static int passed, failed;
 #define CHECK(c) do { if (c) ++passed; else { ++failed; fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
+/* The scanlines (30 Nov 2026): no bands above 300 lines a frame; up to 300 every row as before the change (the rows' alphas
+ * folded into one number, recorded with the code of 15b8019e). */
+static void scanline_checks(void) {
+    static const struct { int lines, height; unsigned sum, nonzero; } before[] = {
+        {192, 1080, 1113808128u, 528}, {192, 2160, 2119108096u, 864}, {224, 1080, 3747907840u, 576},
+        {224, 2160, 2794843648u, 928}, {240, 1080, 1687257088u, 480}, {240, 2160, 2536198912u, 720},
+        {300, 1080, 2070582912u, 600}, {300, 2160, 877564160u, 960}};
+    for (size_t i = 0; i < sizeof before / sizeof before[0]; ++i) {
+        unsigned sum = 0, nonzero = 0;
+        for (int y = 0; y < before[i].height; ++y) {
+            const unsigned a = rr_scanline_alpha(y, before[i].height, before[i].lines);
+            sum = sum * 31u + a; nonzero += a != 0;
+        }
+        CHECK(sum == before[i].sum && nonzero == before[i].nonzero);
+    }
+    const int fine[] = {301, 400, 448, 480, 512};
+    for (size_t i = 0; i < sizeof fine / sizeof fine[0]; ++i)
+        for (int height = 1080; height <= 2160; height += 1080) {
+            int lit = 0;
+            for (int y = 0; y < height; ++y) lit += rr_scanline_alpha(y, height, fine[i]) != 0;
+            CHECK(lit == 0);
+        }
+}
+
 static void overlay_checks(void) {
     /* beams: dark gaps at 2x and more, none below 2x, none above 300 lines; light at the line's centre, dark between lines */
     CHECK(rr_crt_beam_alpha(0, 191, 192) == 0 && rr_crt_beam_alpha(0, 448, 448) == 0);
@@ -230,6 +254,7 @@ static void draw_checks(void) {
 }
 
 int main(void) {
+    scanline_checks();
     overlay_checks();
     style_checks();
     cycle_checks();

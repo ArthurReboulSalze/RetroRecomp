@@ -5,17 +5,22 @@
 #include <stdint.h>
 #include <math.h>
 
+/* No dark gaps between lines above 300 lines a frame (interlaced TV modes, 31 kHz monitors, the ST's mono screen: their lines
+ * were too fine to show gaps): the scanlines (30 Nov 2026, the owner's decision) and the CRT looks' beams alike. */
+#define RR_CRT_FINE_LINES 300
+
 /* Coverage below the last third of each source row, integrated over one
  * output pixel. Fractional zooms keep partial alpha instead of rounding
  * whole bands to different thicknesses. At less than 2x, gaps cannot be
- * resolved; leave the image intact rather than darkening guest rows. */
+ * resolved; leave the image intact rather than darkening guest rows; above
+ * 300 lines a frame the lines are too fine for gaps (RR_CRT_FINE_LINES). */
 static uint64_t rr_scanline_coverage(uint64_t position, uint64_t height) {
     uint64_t remainder = position % (3 * height);
     return position / (3 * height) * height +
         (remainder > 2 * height ? remainder - 2 * height : 0);
 }
 static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
-    if (source_rows <= 0 || height <= 0 || y < 0 || y >= height ||
+    if (source_rows <= 0 || source_rows > RR_CRT_FINE_LINES || height <= 0 || y < 0 || y >= height ||
         (uint64_t)height < 2 * (uint64_t)source_rows) return 0;
     uint64_t step = 3 * (uint64_t)source_rows;
     uint64_t begin = rr_scanline_coverage((uint64_t)y * step, (uint64_t)height);
@@ -59,8 +64,7 @@ static int rr_crt_mask_scale(const RrCrtStyle *style, int height) {
 
 /* One bright beam per console line, a Gaussian across the line (sigma: 0.24 of a line in the soft style), averaged over the
  * output row: the alpha of a black overlay. No dark gaps below two output rows a line (they cannot be resolved) or above 300
- * lines a frame (interlaced TV modes, 31 kHz monitors, the ST's mono screen: their lines were too fine to show gaps). */
-#define RR_CRT_FINE_LINES 300
+ * lines a frame (RR_CRT_FINE_LINES, above). */
 static uint8_t rr_crt_beam_alpha_style(int y, int height, int lines, double sigma, double depth) {
     if (lines <= 0 || lines > RR_CRT_FINE_LINES || height < 2 * lines || y < 0 || y >= height) return 0;
     double lit = 0.0;

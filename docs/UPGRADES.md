@@ -107,9 +107,15 @@ drawn at an internal resolution (the owner's decisions of 30 November 2026, `HOS
 
 - Scale2x and xBR smooth are no longer offered there: they are pixel-art filters. A saved one reads as sharp pixels and the
   file keeps its value until the player changes the row. The 2D machines' F3 cycle is unchanged.
+- **Every machine:** the Scanlines filter draws no dark lines on a picture of more than 300 lines, as the CRT looks' beams
+  already did. Pictures that change: the PlayStation's and the Nintendo 64's 480-line pictures, the X68000's high
+  resolution (512 lines), Amiga interlace, the Atari ST's mono screen (400) and ScummVM's 640 x 480 games. Up to 300 lines
+  (every other machine and mode, the MSX2's 228 and the CPC's 272 included; the Mega Drive and the Super Nintendo count
+  their interlaced modes as 224 or 240 lines) the scanlines are unchanged.
 
-The shell changes (`rrhk_input.c`, `rrhk_events.c`, `rrhk_menu.c`, `hostkit_internal.h`), so the host stamps of every machine
-on the kit move; no game stamp moves.
+The shell changes (`rrhk_input.c`, `rrhk_events.c`, `rrhk_menu.c`, `hostkit_internal.h`) and `native/scanlines.h`, so the host
+stamps of every machine on the kit move; `scanlines.h` is also an input of the ScummVM runtime (`scummvm_build.KIT_FILES`),
+whose runtimes are built again. No game stamp moves.
 
 ## Exports of 1.10.0 in 1.11.0
 

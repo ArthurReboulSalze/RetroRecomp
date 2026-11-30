@@ -236,8 +236,8 @@ first). No console of this release declares any of them, so nothing below appear
 - **More options**: the options page of F2 shows fourteen rows at a time and scrolls the same way when a machine adds more.
 - **Filter on the graphics page**: sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth are pixel-art
   filters and are not offered on a 3D machine (since 1.11.1; a saved one reads as sharp pixels). Scanlines need a window at
-  least twice as tall as the picture's rows; below that the Filter row says "(not at this size)" and the picture is shown
-  without the filter.
+  least twice as tall as the picture's rows and a picture of 300 lines or fewer (since 1.11.1, every machine: a 480-line
+  picture has no dark lines); otherwise the Filter row says "(not at this size)" and the picture is shown without the filter.
 - **Vibration**: a row **Vibration: ON/OFF** of the options page, on by default, the same setting for every such machine
   (`[Manettes] rumble`).
 - **F3, the graphics page**: one row per option of the machine's renderer (internal resolution and the like; Left/Right or
