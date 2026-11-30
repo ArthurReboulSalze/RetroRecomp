@@ -737,6 +737,11 @@ them back, and the lobby then compares the rebuilt report like the original (the
   - Delete game and the collection's checks accept such a file.
 - **ScummVM gets no trailer** (profile `identity_trailer = False`). Its Game.exe ends with the pack of the game's files, which
   ScummVM finds from the file's last 24 bytes, so nothing may follow it. It is not a multiplayer machine either.
+- **Apply cover on a disc game (1.11.1).** A PlayStation or PC Engine CD game holds its disc the same way (its runtime reads
+  the file's last bytes) and now takes a cover: the disc is set apart and appended byte for byte after the rewritten program,
+  its offsets moved, every disc file checked identical ([BOXART.md](BOXART.md#applying-a-cover-to-an-exported-game)).
+  Exports of 1.11.0 of these two machines, with a trailer after their disc, are refused with that reason (they do not start);
+  the upgrade publishes them again. `cover_apply.py` is an interface module: no stamp moves.
 - **Exports made before it** carry no trailer. A report rebuilt for one of them stays « rebuilt, which does not say its
   version » (`CHECK_REBUILT`) until the game is upgraded or converted again.
 - **Stamps:** the game stamp of every console moves (`batch.py`, `freshness.py`, `systems/__init__.py`, the new

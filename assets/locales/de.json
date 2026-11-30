@@ -205,6 +205,7 @@
     "cover_apply_pack_failed": "UPX konnte es nicht erneut packen",
     "cover_apply_pack_changed": "seine Spieldaten blieben nicht gleich",
     "cover_apply_overlay": "es trägt seine Spieldaten hinter dem Programm (eine Disc), die ein Neuschreiben verlieren könnte",
+    "cover_apply_disc_trailer": "eine von 1.11.0 hinter seine Disc geschriebene Markierung verhindert den Start; das Update veröffentlicht es neu",
     "cover_apply_image_unusable": "das Bild ist nicht verwendbar",
     "cover_apply_missing": "seine ausführbare Datei fehlt",
     "cover_apply_busy": "es wird konvertiert oder läuft",

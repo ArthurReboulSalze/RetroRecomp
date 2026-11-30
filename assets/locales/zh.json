@@ -205,6 +205,7 @@
     "cover_apply_pack_failed": "UPX 无法重新压缩它",
     "cover_apply_pack_changed": "它的游戏数据无法保持不变",
     "cover_apply_overlay": "它的游戏数据（光盘）在程序之后，改写可能会丢失这些数据",
+    "cover_apply_disc_trailer": "1.11.0 在其光盘之后写入的标记使它无法启动；更新会重新发布它",
     "cover_apply_image_unusable": "图片无法使用",
     "cover_apply_missing": "缺少它的可执行文件",
     "cover_apply_busy": "它正在转换或运行",
