@@ -232,6 +232,110 @@ class ApplyTests(unittest.TestCase):
             self.assertEqual(self.apply().reason, 'cover_apply_overlay')
         self.assertEqual(self.exe.read_bytes(), before)
 
+    # --- a disc held after the program -----------------------------------------------------------------------------------
+
+    def hold_psx_disc(self):
+        """The authored program followed by a PlayStation pack as psx_pack.write_embedded lays it out: a sheet, a raw track
+        and an EBOOT disc (its header, block table and two blocks), then the manifest and its trailer."""
+        from retrorecomp import psx_pack
+        out = bytearray(self.exe.read_bytes())
+        lines = []
+        cue = b'FILE "disc1-1.bin" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n'
+        lines.append(f'file disc1.cue raw 0 {len(out)} {len(cue)}')
+        out += cue
+        track = bytes(range(256)) * 40
+        lines.append(f'file disc1-1.bin raw 0 {len(out)} {len(track)}')
+        out += track
+        base = len(out)
+        image = base + 0x28                                        # the EBOOT's own header comes first
+        out += b'\0PBP' + b'h' * 0x24 + b'\0' * 0x4000
+        out += struct.pack('<IH26x', 0, 100) + struct.pack('<IH26x', 100, 50)
+        data = len(out)
+        out += b'b' * 100 + b'c' * 50 + b'tail of the EBOOT'
+        lines.append(f'file disc2-1.bin pbp 0 {image} {data} 2 {2 * 16 * 2352}')
+        lines += ['disc disc1.cue', 'disc disc2-1.bin']
+        manifest = psx_pack._manifest(lines)
+        offset = len(out)
+        out += manifest + psx_pack._trailer(offset, len(manifest))
+        self.exe.write_bytes(bytes(out))
+        self.receipt_names_the_file()
+
+    def hold_pcecd_disc(self):
+        out = bytearray(self.exe.read_bytes())
+        offset, disc = len(out), b'CHD disc bytes' * 500
+        out += disc + b'd' * 64 + struct.pack('<QQ', offset, len(disc)) + b'RRPCECD1'
+        self.exe.write_bytes(bytes(out))
+        self.receipt_names_the_file()
+
+    def receipt_names_the_file(self):
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        digest = hashlib.sha256(self.exe.read_bytes()).hexdigest()
+        report['packed_candidate_sha256'] = report['export_receipt']['sha256'] = digest
+        self.report.write_text(json.dumps(report), encoding='utf-8')
+
+    def members(self, path):
+        """Each disc file's name and the bytes the runtime reads for it, read as the runtime finds them."""
+        disc = ap.held_disc(path)
+        with open(path, 'rb') as stream:
+            return [(name, ap._read_at(stream, start, end - start)) for name, start, end in ap._member_ranges(stream, disc)]
+
+    def test_a_held_disc_keeps_every_file_when_the_program_changes_length(self):
+        for hold, kind, count in ((self.hold_psx_disc, 'psx', 3), (self.hold_pcecd_disc, 'pcecd', 1)):
+            with self.subTest(kind):
+                self.setUp()
+                hold()
+                disc = ap.held_disc(self.exe)
+                self.assertEqual((disc.kind, len(disc.files)), (kind, count))
+                program = self.exe.read_bytes()[:disc.program_end]
+                self.assertTrue(program.endswith(b'end of program'))
+                grown = self.work / 'grown'
+                grown.write_bytes(program + b'grown' * 33)
+                record = ap.append_disc(grown, self.exe, disc)
+                self.assertEqual(record['index_offsets_moved_by'], 165)
+                self.assertEqual(record['members_sha256'], record['members_sha256_after'])
+                self.assertEqual(record['payload_sha256_before'], record['payload_sha256_after'])
+                self.assertEqual(self.members(grown), self.members(self.exe))      # the same bytes where the runtime reads
+                moved = ap.held_disc(grown)
+                self.assertEqual(moved.program, program + b'grown' * 33)
+                self.assertEqual([f[2][0] for f in moved.files], [f[2][0] + 165 for f in disc.files])
+                if kind == 'pcecd':
+                    self.assertEqual(grown.read_bytes()[-88:-24], b'd' * 64)        # the disc's digest travels as it was
+
+    def test_a_playstation_game_gets_its_cover_and_keeps_its_disc_and_undo_gives_the_file_back(self):
+        self.game = Game(executable=str(self.exe), system='psx', identity='a' * 64, title='Game', report=str(self.report))
+        self.hold_psx_disc()
+        before = self.exe.read_bytes()
+        seen = []
+        outcome = self.apply(start=lambda system, exe, folder: seen.append(exe.read_bytes()) or self.passed(system, exe, folder))
+        self.assertTrue(outcome.applied, outcome)
+        after = self.exe.read_bytes()
+        self.assertEqual(seen, [after])                                    # the start check ran the file as published
+        self.assertNotEqual(after, before)
+        self.assertEqual(self.members(self.exe), self.members(Path(str(self.exe) + ap.BACKUP)))
+        record = outcome.record['appended_pack']
+        self.assertEqual((record['kind'], record['members'], record['index_offsets_moved_by']), ('psx', 3, 0))
+        self.assertEqual(after[-24:-16], b'RRPSXPK1')                       # the runtime's last 24 bytes: its pack
+        self.assertTrue(ap.undo_cover(self.game).applied)
+        self.assertEqual(self.exe.read_bytes(), before)
+
+    def test_a_disc_game_with_a_trailer_after_its_disc_or_a_pack_we_do_not_write_is_left_as_it_is(self):
+        from retrorecomp import export_identity
+        self.game = Game(executable=str(self.exe), system='psx', identity='a' * 64, title='Game', report=str(self.report))
+        self.hold_psx_disc()
+        export_identity.append(self.exe, {'version': '1.11.0', 'system': {'id': 'psx'}, 'rom': {'sha256': 'a' * 64}})
+        self.receipt_names_the_file()
+        before = self.exe.read_bytes()
+        self.assertEqual(self.apply().reason, 'cover_apply_disc_trailer')    # 1.11.0's export: it does not start anyway
+        self.assertEqual(self.exe.read_bytes(), before)
+        self.assertFalse(Path(str(self.exe) + ap.BACKUP).exists())
+        # A pack that names the player's files (a reference run's) is not an export's: never rewritten.
+        from retrorecomp import psx_pack
+        program = before[:ap.held_disc(self.exe, len(export_identity.split(before)[0])).program_end]
+        manifest = psx_pack._manifest(['source 1 C:/disc.bin', 'file disc1-1.bin raw 1 0 2352', 'disc disc1-1.bin'])
+        self.exe.write_bytes(program + manifest + psx_pack._trailer(len(program), len(manifest)))
+        self.receipt_names_the_file()
+        self.assertEqual(self.apply().reason, 'cover_apply_overlay')
+
     def test_the_report_names_the_published_file_after_the_apply_and_after_the_undo(self):
         report = json.loads(self.report.read_text(encoding='utf-8'))
         size = self.exe.stat().st_size

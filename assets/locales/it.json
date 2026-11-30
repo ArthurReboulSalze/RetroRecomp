@@ -205,6 +205,7 @@
     "cover_apply_pack_failed": "UPX non è riuscito a ricomprimerlo",
     "cover_apply_pack_changed": "i suoi dati di gioco non resterebbero identici",
     "cover_apply_overlay": "porta i suoi dati di gioco dopo il programma (un disco), che una riscrittura potrebbe perdere",
+    "cover_apply_disc_trailer": "un marcatore scritto dopo il suo disco dalla 1.11.0 ne impedisce l’avvio; l’aggiornamento lo ripubblica",
     "cover_apply_image_unusable": "l’immagine non è utilizzabile",
     "cover_apply_missing": "manca il suo eseguibile",
     "cover_apply_busy": "è in conversione o in esecuzione",

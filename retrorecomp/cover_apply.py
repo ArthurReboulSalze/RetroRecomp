@@ -11,8 +11,8 @@ both systems), a 256 x 256 BMP linked into the program for the window icon. Both
    the previous icon's (never a guess: two candidates, or one that is not the previous icon, and the game is skipped);
 5. the copy is packed again with the converter's own packing (packing.compact_windows / compact_linux, the same method,
    level and call filter) and tested by UPX;
-6. an adventure (ScummVM) keeps its appended game pack: every member is the same bytes before and after (checked), only
-   the index's offsets follow the program's new length;
+6. an adventure (ScummVM) keeps its appended game pack, a PlayStation or PC Engine CD game the disc it holds: every member is
+   the same bytes before and after (checked), only the index's or trailer's offsets follow the program's new length;
 7. the copy starts headless for a few hundred frames (cover_start.start_check: the hidden, silent runner of its machine),
    exit code 0 and the game's own output;
 8. the published file is replaced; the previous one is kept beside it as `<name>.cover-backup` (one level: undo_cover);
@@ -248,6 +248,199 @@ def join_pack(program: bytes, old: bytes, entries: list[tuple[str, int, int]]) -
     return bytes(out)
 
 
+# --- a disc held after the program (PlayStation, PC Engine CD) ----------------------------------------------------------
+
+PSX_MAGIC, PCECD_MAGIC = b'RRPSXPK1', b'RRPCECD1'
+PSX_TRAILER, PCECD_TRAILER = 24, 88
+PBP_TABLE = 0x4000                     # an EBOOT disc's block table, from its image offset (psx_session.c, load_pbp_table)
+
+
+@dataclass
+class HeldDisc:
+    """The disc a PlayStation game (psx_pack.write_embedded) or a PC Engine CD game (pcecd_build.append_disc) holds after its
+    program: [program][disc data][psx: manifest + trailer | pcecd: trailer]. Every offset the runtime reads is absolute in the
+    file, so a program of another length moves them all by the same amount; the data between them is never rewritten."""
+    kind: str                     # 'psx' or 'pcecd'
+    program: bytes                # the program's own bytes (image_end): the disc's data starts right after them
+    body_end: int                 # where the disc's data ends (psx: the manifest's offset; pcecd: the trailer's)
+    files: list                   # psx: (name, kind, offsets, size, blocks) per `file` line; pcecd: one ('disc', ...)
+    lines: list                   # psx: the manifest's lines after its format line, `file` lines as None
+    sha256: bytes = b''           # pcecd: the 64 hex digits the trailer carries
+
+    @property
+    def program_end(self) -> int:
+        return len(self.program)
+
+
+def _read_at(stream, offset: int, size: int) -> bytes:
+    stream.seek(offset)
+    data = stream.read(size)
+    if len(data) != size:
+        raise ApplyRefused('cover_apply_overlay', 'the disc is shorter than its trailer says')
+    return data
+
+
+def _psx_manifest(lines: list, files: list, moved: int) -> bytes:
+    """The manifest as psx_pack._manifest writes it, every `file` line's offsets moved by `moved`."""
+    from .psx_pack import FORMAT_LINE
+    rows, entries = [], iter(files)
+    for line in lines:
+        if line is not None:
+            rows.append(line)
+            continue
+        name, kind, offsets, size, blocks = next(entries)
+        at = ' '.join(str(offset + moved) for offset in offsets)
+        rows.append(f'file {name} raw 0 {at} {size}' if kind == 'raw' else f'file {name} pbp 0 {at} {blocks} {size}')
+    return ('\n'.join([FORMAT_LINE, *rows]) + '\n').encode('utf-8')
+
+
+def held_disc(path: Path, end: int | None = None) -> HeldDisc | None:
+    """The disc the file at `path` holds when its bytes up to `end` (its length by default) end with a PlayStation pack or a PC
+    Engine CD trailer; None when they end with neither. A trailer whose pack is not exactly what an export writes (another
+    layout, files outside the game, a program that does not end where the disc starts) refuses: nothing is guessed."""
+    with open(path, 'rb') as stream:
+        if end is None:
+            end = stream.seek(0, os.SEEK_END)
+        if end >= PSX_TRAILER and _read_at(stream, end - PSX_TRAILER, 8) == PSX_MAGIC:
+            offset, size = struct.unpack('<QQ', _read_at(stream, end - 16, 16))
+            if not 0 < size <= 1 << 20 or offset + size + PSX_TRAILER != end:
+                raise ApplyRefused('cover_apply_overlay', 'a PlayStation pack whose manifest is not right before its trailer')
+            text = _read_at(stream, offset, size)
+            try:
+                rows = text.decode('utf-8').split('\n')
+            except UnicodeDecodeError:
+                raise ApplyRefused('cover_apply_overlay', 'an unreadable PlayStation pack manifest') from None
+            from .psx_pack import FORMAT_LINE
+            if rows[0] != FORMAT_LINE or rows[-1] != '':
+                raise ApplyRefused('cover_apply_overlay', 'not a PlayStation pack manifest')
+            files, lines = [], []
+            for row in rows[1:-1]:
+                field = row.split(' ')
+                if field[0] == 'disc' and len(field) == 2:
+                    lines.append(row)
+                elif field[0] == 'file' and len(field) in (6, 8) and field[3] == '0' and all(f.isdigit() for f in field[4:]):
+                    numbers = [int(f) for f in field[4:]]
+                    if field[2] == 'raw' and len(field) == 6:
+                        files.append((field[1], 'raw', numbers[:1], numbers[1], 0))
+                    elif field[2] == 'pbp' and len(field) == 8:
+                        files.append((field[1], 'pbp', numbers[:2], numbers[3], numbers[2]))
+                    else:
+                        raise ApplyRefused('cover_apply_overlay', f'an unknown pack line: {row[:60]}')
+                    lines.append(None)
+                else:       # `source` (a reference run's pack, naming the player's files) or anything we do not write
+                    raise ApplyRefused('cover_apply_overlay', f'an unknown pack line: {row[:60]}')
+            if not files or _psx_manifest(lines, files, 0) != text:
+                raise ApplyRefused('cover_apply_overlay', 'a PlayStation pack manifest not in the form an export writes')
+            first, body_end, kind = min(offset for f in files for offset in f[2]), offset, 'psx'
+            sha = b''
+        elif end >= PCECD_TRAILER and _read_at(stream, end - 8, 8) == PCECD_MAGIC:
+            tail = _read_at(stream, end - PCECD_TRAILER, PCECD_TRAILER)
+            first, length = struct.unpack_from('<QQ', tail, 64)
+            sha, body_end, kind = tail[:64], first + length, 'pcecd'
+            if not length or body_end + PCECD_TRAILER != end:
+                raise ApplyRefused('cover_apply_overlay', 'a PC Engine CD disc that does not end at its trailer')
+            files, lines = [('disc', 'raw', [first], length, 0)], []
+        else:
+            return None
+        head = _read_at(stream, 0, first)
+    program_end = image_end(head)
+    if program_end is None or program_end > first:
+        raise ApplyRefused('cover_apply_overlay', 'the program does not end before its disc')
+    # Bytes between the program's own end and the disc's first file (an EBOOT's header, say) travel with the disc.
+    return HeldDisc(kind, head[:program_end], body_end, files, lines, sha)
+
+
+def _member_ranges(stream, disc: HeldDisc, moved: int = 0) -> list[tuple[str, int, int]]:
+    """(name, start, end) of the bytes the runtime reads for each file: a raw file's own bytes; an EBOOT disc's header and block
+    table, through to the end of its last block."""
+    ranges = []
+    for name, kind, offsets, size, blocks in disc.files:
+        start = offsets[0] + moved
+        if kind == 'raw':
+            ranges.append((name, start, start + size))
+            continue
+        table = _read_at(stream, start + PBP_TABLE, blocks * 32)
+        last = max(struct.unpack_from('<I', table, 32 * n)[0] + struct.unpack_from('<H', table, 32 * n + 4)[0]
+                   for n in range(blocks))
+        ranges.append((name, start, offsets[1] + moved + last))
+    return ranges
+
+
+def _hash_range(stream, start: int, end: int, digest=None):
+    digest = digest or hashlib.sha256()
+    stream.seek(start)
+    left = end - start
+    while left:
+        block = stream.read(min(CHUNK * 8, left))
+        if not block:
+            raise ApplyRefused('cover_apply_pack_changed', 'a disc file runs past the end of the executable')
+        digest.update(block)
+        left -= len(block)
+    return digest
+
+
+def disc_members_digest(path: Path, disc: HeldDisc, moved: int = 0) -> str:
+    """One digest of every disc file's name and the bytes the runtime reads for it, in the pack's order, with the offsets moved
+    by `moved`: equal before and after = every file kept."""
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for name, start, end in _member_ranges(stream, disc, moved):
+            digest.update(name.encode('utf-8') + b'\0' + struct.pack('<Q', end - start))
+            _hash_range(stream, start, end, digest)
+    return digest.hexdigest()
+
+
+def append_disc(staged: Path, published: Path, disc: HeldDisc) -> dict:
+    """The disc of `published` appended to the new program at `staged`, byte for byte, its offsets moved by the program's change
+    of length; then read back as the runtime reads it: every file the same bytes, or refused. The pack record of the report."""
+    moved = staged.stat().st_size - disc.program_end
+    with open(published, 'rb') as source, open(staged, 'ab') as out:
+        before = hashlib.sha256()
+        source.seek(disc.program_end)
+        left = disc.body_end - disc.program_end
+        while left:
+            block = source.read(min(CHUNK * 8, left))
+            if not block:
+                raise ApplyRefused('cover_apply_pack_changed', 'the disc is shorter than its trailer says')
+            before.update(block)
+            out.write(block)
+            left -= len(block)
+        if disc.kind == 'psx':
+            manifest = _psx_manifest(disc.lines, disc.files, moved)
+            out.write(manifest + PSX_MAGIC + struct.pack('<QQ', disc.body_end + moved, len(manifest)))
+        else:
+            (name, _, (offset,), length, _), = disc.files
+            out.write(disc.sha256 + struct.pack('<QQ', offset + moved, length) + PCECD_MAGIC)
+    again = held_disc(staged)
+    shifted = [(name, kind, [offset + moved for offset in offsets], size, blocks)
+               for name, kind, offsets, size, blocks in disc.files]
+    if again is None or again.kind != disc.kind or again.files != shifted or again.program_end != disc.program_end + moved:
+        raise ApplyRefused('cover_apply_pack_changed', 'the rewritten disc trailer does not name the same files')
+    members_before, members_after = disc_members_digest(published, disc), disc_members_digest(staged, disc, moved)
+    with open(staged, 'rb') as stream:
+        after = _hash_range(stream, again.program_end, again.body_end).hexdigest()
+    if members_before != members_after or before.hexdigest() != after:
+        raise ApplyRefused('cover_apply_pack_changed')
+    return {'kind': disc.kind, 'members': len(disc.files), 'payload_sha256_before': before.hexdigest(),
+            'payload_sha256_after': after, 'members_sha256': members_before, 'members_sha256_after': members_after,
+            'index_offsets_moved_by': moved}
+
+
+def disc_behind_identity(path: Path) -> bool:
+    """True for a PlayStation or PC Engine CD game whose disc trailer is followed by an identity trailer (1.11.0 appended one
+    there, and its runtime, which reads the file's last bytes, then finds no disc): it does not start, the upgrade publishes it
+    again, and a cover is applied to that one."""
+    from .export_identity import TAIL, split
+    with open(path, 'rb') as stream:
+        length = stream.seek(0, os.SEEK_END)
+        tail = _read_at(stream, max(0, length - TAIL), min(length, TAIL))
+    identity = len(tail) - len(split(tail)[0])
+    try:
+        return bool(identity) and held_disc(path, length - identity) is not None
+    except ApplyRefused:
+        return True
+
+
 # --- data after the program ---------------------------------------------------------------------------------------------
 
 def image_end(data: bytes) -> int | None:
@@ -331,13 +524,22 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
     stage = Path(tempfile.mkdtemp(prefix='apply-', dir=work))
     try:
         ico, square = icon_files(image, report, game.system, stage / 'icon')
-        whole = published.read_bytes()
-        # The identity trailer (export_identity) is set apart first and put back last, byte for byte: what the lobby and a
-        # rebuilt report read does not change with a cover.
-        from .export_identity import split as split_identity
-        original = split_identity(whole)[0]
-        kept_trailer = whole[len(original):]
-        program, members = split_pack(original)
+        # A PlayStation or PC Engine CD game holds its disc after the program (and no identity trailer: its runtime reads the
+        # file's last bytes). The disc is set apart, read from the file rather than held in memory (several GB for a set of
+        # discs), and appended to the new program byte for byte, its offsets moved (append_disc).
+        if disc_behind_identity(published):
+            raise ApplyRefused('cover_apply_disc_trailer')
+        disc = held_disc(published)
+        if disc is not None:
+            program, members, kept_trailer = disc.program, None, b''
+        else:
+            whole = published.read_bytes()
+            # The identity trailer (export_identity) is set apart first and put back last, byte for byte: what the lobby and a
+            # rebuilt report read does not change with a cover.
+            from .export_identity import split as split_identity
+            original = split_identity(whole)[0]
+            kept_trailer = whole[len(original):]
+            program, members = split_pack(original)
         before_members = members_digest(original, members) if members is not None else None
         packing = report.get('packing') if isinstance(report.get('packing'), dict) else {}
         staged = stage / published.name
@@ -350,9 +552,8 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
         if packed:
             unpack(staged)
         data = bytearray(staged.read_bytes())
-        # Data after the program (read on the unpacked file) other than an adventure's pack, which was set apart above: a PC
-        # Engine CD's disc, say. Its reader's offsets are not ours to move and rewriting the program could lose it: left as
-        # it is, and said why.
+        # Data after the program (read on the unpacked file) other than an adventure's pack or a disc, which were set apart
+        # above: its reader's offsets are not ours to move and rewriting the program could lose it: left as it is, and said why.
         end = image_end(bytes(data))
         if end is None or end < len(data):
             raise ApplyRefused('cover_apply_overlay')
@@ -369,7 +570,9 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
         if packed:
             pack(staged)
         pack_record = None
-        if members is not None:
+        if disc is not None:
+            pack_record = append_disc(staged, published, disc)
+        elif members is not None:
             rebuilt = join_pack(staged.read_bytes(), original, members)
             moved = split_pack(rebuilt)[1]
             payload_before, payload_after = pack_payload_sha256(original, members), pack_payload_sha256(rebuilt, moved)
@@ -418,7 +621,7 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
         if receipt:
             receipt['sha256'] = new_sha            # « the exact executable we published »: freshness and the library read it
         if packing.get('published'):
-            new_size = len(staged.read_bytes())
+            new_size = staged.stat().st_size
             packing['published'] = {'bytes': new_size, 'sha256': new_sha}
             unpacked = packing.get('unpacked') if isinstance(packing.get('unpacked'), dict) else {}
             if unpacked.get('bytes'):

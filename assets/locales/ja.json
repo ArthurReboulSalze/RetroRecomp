@@ -205,6 +205,7 @@
     "cover_apply_pack_failed": "UPX で再びまとめられませんでした",
     "cover_apply_pack_changed": "ゲームデータが同じままになりません",
     "cover_apply_overlay": "プログラムの後にゲームデータ（ディスク）があり、書き換えると失われるおそれがあります",
+    "cover_apply_disc_trailer": "1.11.0 がディスクの後に書いた印のため起動しません。アップデートで再び公開されます",
     "cover_apply_image_unusable": "画像を使えません",
     "cover_apply_missing": "実行ファイルがありません",
     "cover_apply_busy": "変換中または実行中です",

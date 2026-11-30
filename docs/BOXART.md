@@ -260,7 +260,13 @@ an interface module: no stamp moves). On a scratch copy of the executable:
    call filter, `upx -t`);
 6. an adventure (ScummVM) keeps its appended game files byte for byte (checked
    before and after: every member, and the data's SHA-256); only the index's
-   offsets follow the program's new length;
+   offsets follow the program's new length. A PlayStation or PC Engine CD game
+   keeps the disc it holds the same way (1.11.1): the disc is set apart, read from
+   the file rather than held in memory, and appended byte for byte to the new
+   program; the PlayStation manifest's offsets (or the PC Engine CD trailer's) move
+   by the program's change of length, and the result is read back as the runtime
+   reads it: every disc file's bytes, an EBOOT disc's header, block table and blocks
+   included, and the SHA-256 of the disc data, identical before and after;
 7. the copy starts once, hidden and silent (`retrorecomp/cover_start.py`): 300
    frames headless with its machine's own command, exit code 0 and the game's own
    output saying it ran those frames. An adventure has no frame-limited run: its
@@ -281,9 +287,10 @@ replayed against its reference. The rewritten file is never called replayed: its
 start check is not a replay and says nothing about native code, CPU or hardware
 fidelity, gameplay or latency.
 
-Nothing is applied to a program that carries other data after itself (a
-PlayStation or PC Engine CD disc: its reader's offsets are not the converter's to
-move), to a game that is converting or that the converter started and still runs, to a game whose executable changed since its conversion, or to a
+Nothing is applied to a program that carries other data after itself (data
+whose reader's offsets are not the converter's to move), to a PlayStation or PC
+Engine CD export of 1.11.0 (an identity trailer after its disc keeps it from
+starting; the upgrade publishes it again), to a game that is converting or that the converter started and still runs, to a game whose executable changed since its conversion, or to a
 game without a cover found; the confirmation counts each. A game the start check
 or UPX refuses is left as it was, with the reason in the log.
 
