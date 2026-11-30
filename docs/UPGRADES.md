@@ -110,12 +110,16 @@ failed on `generic` and no game was built. Four of them on the owner's shelf, an
   interrupts were still masked, then restored the CPSR. An interrupt already pending at that moment (a second source raised during the handler) was
   taken one instruction of the interrupted code later than on the ARM7TDMI and in the interpreter, which take it at once. From there the two runs stayed a
   cycle apart. The defect is in our native code, not in the reference; the engine's code involved is the same at the pin since the Game Boy Advance
-  came in, so exports before 1.11.0 have it too.
-- **Fix:** the pending interrupt is taken right after the CPSR is restored (three anchored patches, `gba_patches.py`; `docs/UPSTREAMS.md`).
-- **Checked:** `tools/gba_irq_return_selftest.py`, without a ROM (an authored handler with two pending sources: equal to the interpreter instruction
-  for instruction; without the fix the loop runs one instruction between the two interrupts and the check fails); Aero the Acro-Bat and Zapper now
-  convert with the final check passing (see below). Not checked: the other reported games one by one, by choice (same cause shown, see
-  `.build/next-version/gba-final-replay.md`); Zidane, whose Game Boy Advance dump was not available.
+  came in, so exports before 1.11.0 have it too. The return of a BIOS call (`movs pc, lr`) had the same delay; it runs as the same generated code in
+  the reference replay, so it never failed the check, but it was late against the console too.
+- **Fix:** a pending interrupt is taken right after the CPSR is restored, after an IRQ handler and after a BIOS call (eight anchored patches,
+  `gba_patches.py`; `docs/UPSTREAMS.md`). After a handler it is taken in a loop at the same level, never a nested call, so an interrupt source that
+  stays raised does not grow the host stack (the interpreter's own IRQ return nested a level per return before; it uses the loop too now).
+- **Checked:** `tools/gba_irq_return_selftest.py`, without a ROM: authored handlers with a second pending source, a source raised for 4096 returns
+  (one host level) and a BIOS call's return, each equal to the interpreter instruction for instruction; without the fix all three fail. Aero the
+  Acro-Bat and Zapper now convert with the final check passing. Not checked: the three other reported games one by one, by choice (same cause shown
+  on the four, `.build/next-version/gba-final-replay.md`); Zidane, whose Game Boy Advance dump was not available; a real game's BIOS-call return
+  against the console.
 - **What moves:** the Game Boy Advance **game** stamp (`gba_patches.py`), which moves in 1.11.1 anyway (`cartridge16.py`); host and build stamps equal.
   Every GBA export is converted in full once, as already planned for 1.11.1.
 

@@ -15,7 +15,7 @@ SPEC.loader.exec_module(tool)
 
 class PatchSetTests(unittest.TestCase):
     def test_the_irq_return_patches_are_carried(self):
-        self.assertEqual(sum(note.startswith(tool.FIX_MARK) for *_, note in gba_patches.PATCHES), 3)
+        self.assertEqual(sum(note.startswith(tool.FIX_MARK) for *_, note in gba_patches.PATCHES), 8)
 
 
 class EngineTests(unittest.TestCase):

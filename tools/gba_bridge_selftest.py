@@ -189,14 +189,10 @@ def compare(bridged, stepped) -> tuple[int, str]:
     return (0 if all(ok for ok, _ in checks) else 1), '\n'.join(lines)
 
 
-def build_and_run(work: Path, with_fix: bool, *, program: str = PROGRAM, mark: str = FIX_MARK, target: str = 'gba_bridge',
-                  modes: tuple[str, str] = ('bridge', 'interp'), judge=compare) -> tuple[int, str]:
-    """Stage the engine (without the patches whose note starts with `mark` when `with_fix` is false), build `program` and run it once per mode, each in
-    a process of its own; `judge` compares the two runs (`(cycles, memory, audio)` and the fingerprint file of each)."""
-    import subprocess
-
+def build(work: Path, with_fix: bool, *, program: str = PROGRAM, mark: str = FIX_MARK, target: str = 'gba_bridge') -> tuple[Path, Path]:
+    """Stage the engine (without the patches whose note starts with `mark` when `with_fix` is false) and build `program` against its runtime.
+    Returns the folder the runs work in and the program."""
     from retrorecomp import gba_engine, gba_patches
-    from retrorecomp.conversion_common import spawn
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, build_jobs
     checkout = gba_engine.checkout_path()
@@ -216,18 +212,34 @@ def build_and_run(work: Path, with_fix: bool, *, program: str = PROGRAM, mark: s
     (project / 'main.cpp').write_text(program, encoding='utf-8', newline='')
     (project / 'CMakeLists.txt').write_text(CMAKE.replace('@ENGINE@', engine.as_posix()).replace('@TARGET@', target), encoding='utf-8', newline='')
     cmake, generator = toolchain()
-    build = folder / 'build'
-    run([cmake, '-S', project, '-B', build, '-G', generator, '-DCMAKE_BUILD_TYPE=Release'], log=folder / 'configure.log', timeout=900)
-    run([cmake, '--build', build, '--target', target, '--parallel', build_jobs()], log=folder / 'build.log', timeout=2400)
+    out = folder / 'build'
+    run([cmake, '-S', project, '-B', out, '-G', generator, '-DCMAKE_BUILD_TYPE=Release'], log=folder / 'configure.log', timeout=900)
+    run([cmake, '--build', out, '--target', target, '--parallel', build_jobs()], log=folder / 'build.log', timeout=2400)
+    return folder, build_executable(out, target)
+
+
+def run_modes(folder: Path, program: Path, modes) -> dict | str:
+    """Run the program once per mode, each in a process of its own (the runtime's counters are global): `{mode: ((cycles, memory, audio), fingerprint
+    file)}`, or the reason a run failed."""
+    import subprocess
+
+    from retrorecomp.conversion_common import spawn
     runs = {}
     for mode in modes:
-        result = spawn([build_executable(build, target), mode], cwd=folder, phase='native_runs', stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       text=True, timeout=300)
+        result = spawn([program, mode], cwd=folder, phase='native_runs', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
         found = re.search(r'cycles (\d+) memory ([0-9a-f]+) audio ([0-9a-f]+)', result.stdout)
         if result.returncode or not found:
-            return 1, f'FAIL the {mode} run ended with code {result.returncode}: {result.stdout[-2000:]}'
+            return f'FAIL the {mode} run ended with code {result.returncode}: {result.stdout[-2000:]}'
         runs[mode] = (found.groups(), (folder / f'{mode}.fp').read_bytes())
-    return judge(runs[modes[0]], runs[modes[1]])
+    return runs
+
+
+def build_and_run(work: Path, with_fix: bool) -> tuple[int, str]:
+    folder, program = build(work, with_fix)
+    runs = run_modes(folder, program, ('bridge', 'interp'))
+    if isinstance(runs, str):
+        return 1, runs
+    return compare(runs['bridge'], runs['interp'])
 
 
 def main(argv=None) -> int:
