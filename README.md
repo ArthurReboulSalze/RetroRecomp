@@ -26,14 +26,14 @@
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
 <p align="center">
-  <a href="https://retro-recomp.com/#video"><img src="MEDIAS/RetroRecomp_Video_Explainer.jpg" alt="Play the video: RetroRecomp in under two minutes, on the website" width="640"></a>
+  <a href="https://retro-recomp.com/#video-explainer"><img src="MEDIAS/RetroRecomp_Video_Explainer.jpg" alt="Play the video: RetroRecomp in under two minutes, on the website" width="640"></a>
 </p>
-<p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video">English</a> · <a href="https://retro-recomp.com/fr/#video">Français</a> · <a href="https://retro-recomp.com/de/#video">Deutsch</a> · <a href="https://retro-recomp.com/es/#video">Español</a> · <a href="https://retro-recomp.com/it/#video">Italiano</a> · <a href="https://retro-recomp.com/ja/#video">日本語</a> · <a href="https://retro-recomp.com/zh/#video">中文</a> · <a href="https://retro-recomp.com/ru/#video">Русский</a></sub></p>
+<p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-explainer">English</a> · <a href="https://retro-recomp.com/fr/#video-explainer">Français</a> · <a href="https://retro-recomp.com/de/#video-explainer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-explainer">Español</a> · <a href="https://retro-recomp.com/it/#video-explainer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-explainer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-explainer">中文</a> · <a href="https://retro-recomp.com/ru/#video-explainer">Русский</a></sub></p>
 
 <p align="center">
-  <a href="https://retro-recomp.com/#video"><img src="MEDIAS/RetroRecomp_Video_Architecture.jpg" alt="Play the video: under the hood of RetroRecomp, on the website" width="640"></a>
+  <a href="https://retro-recomp.com/#video-architecture"><img src="MEDIAS/RetroRecomp_Video_Architecture.jpg" alt="Play the video: under the hood of RetroRecomp, on the website" width="640"></a>
 </p>
-<p align="center"><sub><em>Under the hood, in under three minutes: how RetroRecomp is built and how it works.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video">English</a> · <a href="https://retro-recomp.com/fr/#video">Français</a> · <a href="https://retro-recomp.com/de/#video">Deutsch</a> · <a href="https://retro-recomp.com/es/#video">Español</a> · <a href="https://retro-recomp.com/it/#video">Italiano</a> · <a href="https://retro-recomp.com/ja/#video">日本語</a> · <a href="https://retro-recomp.com/zh/#video">中文</a> · <a href="https://retro-recomp.com/ru/#video">Русский</a></sub></p>
+<p align="center"><sub><em>Under the hood, in under three minutes: how RetroRecomp is built and how it works.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-architecture">English</a> · <a href="https://retro-recomp.com/fr/#video-architecture">Français</a> · <a href="https://retro-recomp.com/de/#video-architecture">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-architecture">Español</a> · <a href="https://retro-recomp.com/it/#video-architecture">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-architecture">日本語</a> · <a href="https://retro-recomp.com/zh/#video-architecture">中文</a> · <a href="https://retro-recomp.com/ru/#video-architecture">Русский</a></sub></p>
 
 <p align="center">
   <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
@@ -72,6 +72,11 @@ Every PC checks that its game stays identical to the host's. Physical latency is
 <p align="center">
   <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="The Multiplayer window: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="640">
 </p>
+
+<p align="center">
+  <a href="https://retro-recomp.com/#video-multiplayer"><img src="MEDIAS/RetroRecomp_Video_Multiplayer.jpg" alt="Play the video: multiplayer in RetroRecomp, on the website" width="640"></a>
+</p>
+<p align="center"><sub><em>Multiplayer in RetroRecomp: a room, an invitation key, and every machine played together.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-multiplayer">English</a> · <a href="https://retro-recomp.com/fr/#video-multiplayer">Français</a> · <a href="https://retro-recomp.com/de/#video-multiplayer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-multiplayer">Español</a> · <a href="https://retro-recomp.com/it/#video-multiplayer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-multiplayer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-multiplayer">中文</a> · <a href="https://retro-recomp.com/ru/#video-multiplayer">Русский</a></sub></p>
 
 ## Install in 3 steps
 
