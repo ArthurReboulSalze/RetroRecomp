@@ -24,6 +24,9 @@ from .console_menu import menu_label, profile_for_label
 
 # Shapes a dump can come in besides a machine's own extension (an archive, a raw dump, a Game Boy Color cartridge).
 GENERIC_ROM_EXTENSIONS = ('.zip', '.bin', '.rom', '.gbc', '.sc')
+# The queue's columns and the keys of their captions (None: « ROM », the same in every language).
+QUEUE_CAPTIONS = (('title', 'game'), ('system', 'console'), ('video', 'video_timing'), ('size', None),
+                  ('cover', 'cover'), ('status', 'conversion'))
 
 
 def rom_patterns() -> str:
@@ -53,7 +56,7 @@ class QueueMixin:
                 self.tr('auto'),self.tr(status)))
             self.items[row]=item;self.row_status[row]=status
         self.count.set(f'{len(self.items)} ROM'+('s' if len(self.items)!=1 else ''))
-        self.update_empty_state();self.update_output_controls()
+        self.update_empty_state();self.update_output_controls();self.apply_queue_sort()
         self.set_status('queue_restored',count=len(self.items))
         return True
 
@@ -137,6 +140,7 @@ class QueueMixin:
             self.table.set(row, 'video', self.video_display(item, self.results.get(row)))
             if item.path in selected:
                 self.table.selection_add(row)
+        self.apply_queue_sort()
         self.selection_changed()
 
     def video_display(self, item: BatchItem, result: dict | None = None) -> str:
@@ -321,6 +325,7 @@ class QueueMixin:
     def _finish_adding(self):
         self.count.set(f'{len(self.items)} ROM' + ('s' if len(self.items) != 1 else ''))
         self.update_empty_state()
+        self.apply_queue_sort()      # added rows take their place in a sorted list
         self.selection_changed()     # the queue's estimate follows what was added
         self.app.after_idle(self.fit_minimum_width)
 
@@ -592,6 +597,40 @@ class QueueMixin:
         else:
             estimate = self.queue_estimate_text()
             self.detail.set(self.tr('shared') + ('\n' + estimate if estimate else ''))
+
+    # --- sorting the list by a column (Arthur, 30 November 2026: « trier les ROM par catégorie, par console ») ----------
+    # A click on a caption sorts by that column, a second click reverses it; equal values keep the titles' order. The
+    # conversion follows the list as it is shown when Convert is pressed (start reads the rows in this order); rows
+    # that join a running line go behind it whatever their place here.
+
+    def label_queue_headings(self):
+        key, reverse = getattr(self, 'queue_sort_key', None), getattr(self, 'queue_sort_reverse', False)
+        for column, caption in QUEUE_CAPTIONS:
+            text = self.tr(caption) if caption else 'ROM'
+            self.table.heading(column, text=text + ('  ▼' if reverse else '  ▲') if column == key else text)
+
+    def sort_queue(self, column):
+        self.queue_sort_reverse = (not getattr(self, 'queue_sort_reverse', False)
+                                   if column == getattr(self, 'queue_sort_key', None) else False)
+        self.queue_sort_key = column
+        self.apply_queue_sort()
+
+    def apply_queue_sort(self):
+        """Put the rows in the chosen order (nothing when no column was clicked); the selection stays."""
+        column = getattr(self, 'queue_sort_key', None)
+        if column is None:
+            return
+        rows = [row for row in self.table.get_children() if row in self.items]
+        rows.sort(key=lambda row: self.items[row].title.casefold())
+        if column != 'title':
+            value = ((lambda row: self.items[row].size or 0) if column == 'size'
+                     else lambda row: str(self.table.set(row, column)).casefold())
+            rows.sort(key=value, reverse=self.queue_sort_reverse)     # stable: equal values keep the titles' order
+        elif self.queue_sort_reverse:
+            rows.reverse()
+        for index, row in enumerate(rows):
+            self.table.move(row, '', index)
+        self.label_queue_headings()
 
     def failed_rows(self):
         return [row for row in self.table.get_children() if self.row_status.get(row) in ('error', 'stopped')]

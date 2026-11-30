@@ -343,6 +343,7 @@ class WindowMixin:
             self.table.set(row, 'status', self.same_rom_text(row, result)
                 if self.row_status[row] == 'duplicate' and result.get('duplicate_of')
                 else self.tr(self.row_status[row]))
+        self.label_queue_headings()      # the sorted column's caption keeps its arrow
         self.render_status()
         self.selection_changed()
         self.queue_background(self.header)
