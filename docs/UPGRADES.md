@@ -125,6 +125,29 @@ The shell changes (`rrhk_input.c`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c
 `rrhk_crts.inc`, `rrhk_crt_shader.inc`) and `native/scanlines.h`, so the host stamps of every machine on the kit move; `scanlines.h`, `rrhk_crts.inc` and `rrhk_crt_shader.inc` are also inputs of the ScummVM runtime (`scummvm_build.KIT_FILES`),
 whose runtimes are built again. No game stamp moves.
 
+## Game Boy Advance: an interrupt pending at the return of another (1.11.1)
+
+Five player reports of 30 November 2026 (Yu-Gi-Oh! The Eternal Duelist Soul, Zapper, Zatchbell! Electric Arena, Zidane Football Generation, Zoids
+Legacy, good dumps by their No-Intro CRC32): every pass reached zero interpreted instructions, then the final check against the engine's interpreter
+failed on `generic` and no game was built. Four of them on the owner's shelf, and Aero the Acro-Bat, fail the same way from 1.11.0.
+
+- **Cause (CPU fidelity of generated code, every Game Boy Advance game):** the generated return from an interrupt charged its cycles while
+  interrupts were still masked, then restored the CPSR. An interrupt already pending at that moment (a second source raised during the handler) was
+  taken one instruction of the interrupted code later than on the ARM7TDMI and in the interpreter, which take it at once. From there the two runs stayed a
+  cycle apart. The defect is in our native code, not in the reference; the engine's code involved is the same at the pin since the Game Boy Advance
+  came in, so exports before 1.11.0 have it too. The return of a BIOS call (`movs pc, lr`) had the same delay; it runs as the same generated code in
+  the reference replay, so it never failed the check, but it was late against the console too.
+- **Fix:** a pending interrupt is taken right after the CPSR is restored, after an IRQ handler and after a BIOS call (eight anchored patches,
+  `gba_patches.py`; `docs/UPSTREAMS.md`). After a handler it is taken in a loop at the same level, never a nested call, so an interrupt source that
+  stays raised does not grow the host stack (the interpreter's own IRQ return nested a level per return before; it uses the loop too now).
+- **Checked:** `tools/gba_irq_return_selftest.py`, without a ROM: authored handlers with a second pending source, a source raised for 4096 returns
+  (one host level) and a BIOS call's return, each equal to the interpreter instruction for instruction; without the fix all three fail. Zapper,
+  Zatchbell!, Yu-Gi-Oh! and Zoids Legacy (four of the five reports) and Aero the Acro-Bat now convert with the final check passing, the native
+  run ending where the reference already ended before the fix. Not checked: Zidane, whose Game Boy Advance dump was not available; a real game's
+  BIOS-call return against the console.
+- **What moves:** the Game Boy Advance **game** stamp (`gba_patches.py`), which moves in 1.11.1 anyway (`cartridge16.py`); host and build stamps equal.
+  Every GBA export is converted in full once, as already planned for 1.11.1.
+
 ## Exports of 1.10.0 in 1.11.0
 
 1.11.0 is the release of the light guns on the pad and in multiplayer, « Resume last session », custom settings per game, the colour

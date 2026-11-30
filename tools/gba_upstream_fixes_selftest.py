@@ -41,6 +41,7 @@ void overlay_try_dispatch() {}
 void runtime_bridge_interpret() {}
 void runtime_dispatch_miss() {}
 void runtime_force_interp_step() {}
+void runtime_irq_pending_now() {}
 void runtime_tick() {}
 void runtime_unimplemented_op() {}
 }
