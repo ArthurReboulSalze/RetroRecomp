@@ -27,6 +27,10 @@ RAW_EXTENSIONS = ('.bin',)
 
 class PlayStationProfile(SystemProfile):
     id = 'psx'
+    # The game's exe ends with its disc pack, which the runtime finds from the file's last 24 bytes (psx_pack, psx_session.c):
+    # nothing may follow it, so no identity trailer (export_identity). 1.11.0 appended one and its PlayStation exports
+    # could not start (« holds no PlayStation pack »; Arthur, 30 Nov 2026).
+    identity_trailer = False
     # The per-game generated files of the simulation identity (retrorecomp/simulation_identity.py), below the build project.
     # The BIOS is not in these files, but for the words of it the steps hold: the firmware identity is compared apart.
     simulation_sources = (SimulationSource('g/rr_psx_steps_*.c'),
