@@ -116,10 +116,10 @@ failed on `generic` and no game was built. Four of them on the owner's shelf, an
   `gba_patches.py`; `docs/UPSTREAMS.md`). After a handler it is taken in a loop at the same level, never a nested call, so an interrupt source that
   stays raised does not grow the host stack (the interpreter's own IRQ return nested a level per return before; it uses the loop too now).
 - **Checked:** `tools/gba_irq_return_selftest.py`, without a ROM: authored handlers with a second pending source, a source raised for 4096 returns
-  (one host level) and a BIOS call's return, each equal to the interpreter instruction for instruction; without the fix all three fail. Aero the
-  Acro-Bat and Zapper now convert with the final check passing. Not checked: the three other reported games one by one, by choice (same cause shown
-  on the four, `.build/next-version/gba-final-replay.md`); Zidane, whose Game Boy Advance dump was not available; a real game's BIOS-call return
-  against the console.
+  (one host level) and a BIOS call's return, each equal to the interpreter instruction for instruction; without the fix all three fail. Zapper,
+  Zatchbell!, Yu-Gi-Oh! and Zoids Legacy (four of the five reports) and Aero the Acro-Bat now convert with the final check passing, the native
+  run ending where the reference already ended before the fix. Not checked: Zidane, whose Game Boy Advance dump was not available; a real game's
+  BIOS-call return against the console.
 - **What moves:** the Game Boy Advance **game** stamp (`gba_patches.py`), which moves in 1.11.1 anyway (`cartridge16.py`); host and build stamps equal.
   Every GBA export is converted in full once, as already planned for 1.11.1.
 
