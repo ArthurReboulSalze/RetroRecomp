@@ -500,6 +500,72 @@ class LiveQueueWindow(unittest.TestCase):
         self.assertEqual(self.pill(), '')
         self.assertFalse(app.queue_pill.winfo_manager())
 
+    # --- sorting by a column (Arthur, 30 November 2026): what the list shows at Convert is what converts -------------
+
+    def mixed_rows(self):
+        """Five rows of three machines, added out of title order, sizes in another order still."""
+        systems = {'A': 'sms', 'B': 'md', 'C': 'sms', 'D': 'gb', 'E': 'md', 'F': 'gb'}
+        sizes = {'A': 512, 'B': 64, 'C': 2048, 'D': 256, 'E': 128, 'F': 32}
+        self.app._prepare_path = lambda path, mode, output: {
+            'item': BatchItem(Path(path).resolve(), Path(path).stem, system=systems[Path(path).stem],
+                              sha256=sha(Path(path).stem), size=sizes[Path(path).stem] * 1024),
+            'status': 'waiting', 'result': None}
+        self.add('E', 'C', 'A', 'D', 'B')
+
+    def shown(self):
+        return [self.app.items[row].title for row in self.app.table.get_children()]
+
+    def caption(self, column):
+        return str(self.app.table.heading(column, 'text'))
+
+    def click(self, column):
+        self.assertTrue(self.app.table.heading(column, 'command'))      # the caption is clickable
+        self.app.sort_queue(column)
+        self.root.update()
+
+    def test_a_click_on_a_caption_sorts_by_it_a_second_reverses_and_ties_keep_the_titles_order(self):
+        self.mixed_rows()
+        self.assertEqual(self.shown(), ['E', 'C', 'A', 'D', 'B'])     # nothing clicked: the order they came in
+        self.assertEqual(self.caption('system'), 'Console')
+        self.app.table.selection_set([self.row('A')])
+        self.click('system')
+        # Game Boy, then Master System (A, C), then Mega Drive (B, E): machines together, titles in order within.
+        self.assertEqual(self.shown(), ['D', 'A', 'C', 'B', 'E'])
+        self.assertEqual(self.caption('system'), 'Console  ▲')
+        self.assertEqual(self.caption('title'), 'Game')
+        self.assertEqual(self.app.table.selection(), (self.row('A'),))   # the selection follows its row
+        self.click('system')
+        self.assertEqual(self.shown(), ['B', 'E', 'A', 'C', 'D'])      # reversed; equal machines still A before C
+        self.assertEqual(self.caption('system'), 'Console  ▼')
+        self.click('size')                                              # numbers, not their text
+        self.assertEqual(self.shown(), ['B', 'E', 'D', 'A', 'C'])
+        self.assertEqual((self.caption('size'), self.caption('system')), ('ROM  ▲', 'Console'))
+        self.click('title')
+        self.assertEqual(self.shown(), ['A', 'B', 'C', 'D', 'E'])
+        self.click('title')
+        self.assertEqual(self.shown(), ['E', 'D', 'C', 'B', 'A'])
+        # A language change keeps the arrow on the translated caption.
+        self.app.language = 'fr'
+        self.app.refresh_language()
+        self.assertEqual(self.caption('title'), self.app.tr('game') + '  ▼')
+        self.assertEqual(self.caption('system'), self.app.tr('console'))
+
+    def test_convert_follows_the_sorted_list_and_a_sort_while_converting_only_moves_rows(self):
+        self.mixed_rows()
+        self.click('system')
+        self.app.start()
+        self.pump(self.started('D', 'A'))
+        self.assertEqual(self.converter.calls[0][0], ['D', 'A', 'C', 'B', 'E'])     # as shown at Convert
+        self.click('title')                                                        # while the line runs
+        self.assertEqual(self.shown(), ['A', 'B', 'C', 'D', 'E'])
+        self.add('F')                                    # joins the line behind it, shown at its sorted place
+        self.assertEqual(self.shown(), ['A', 'B', 'C', 'D', 'E', 'F'])
+        self.click('title')
+        self.assertEqual(self.shown()[0], 'F')
+        self.converter.release(*'ABCDEF')
+        self.pump(self.finished)
+        self.assertEqual([call[0] for call in self.converter.calls], [['D', 'A', 'C', 'B', 'E'], ['F']])
+
 
 class TakenRowsOnly(unittest.TestCase):
     """The recovery journal holds only the rows the line took; the Neo Geo source covers the whole line."""

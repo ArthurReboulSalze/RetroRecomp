@@ -462,11 +462,10 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         table_frame = ttk.Frame(body)
         table_frame.grid(row=1, column=0, sticky='nsew', padx=EDGE)
         self.table = ttk.Treeview(table_frame, columns=('title', 'system', 'video', 'size', 'cover', 'status'), show='headings', selectmode='extended', height=3)
-        for key, caption, width in [('title', self.tr('game'), 350), ('system', self.tr('console'), 125),
-                                    ('video', self.tr('video_timing'), 115), ('size', 'ROM', 70),
-                                    ('cover', self.tr('cover'), 100), ('status', self.tr('conversion'), 210)]:
-            self.table.heading(key, text=caption)
+        for key, width in (('title', 350), ('system', 125), ('video', 115), ('size', 70), ('cover', 100), ('status', 210)):
+            self.table.heading(key, command=lambda column=key: self.sort_queue(column))    # gui_queue: click to sort
             self.table.column(key, width=width, minwidth=60, stretch=key in ('title', 'status'))
+        self.label_queue_headings()
         self.table.tag_configure('error', foreground=COLORS['error'])
         self.table.tag_configure('success', foreground=COLORS['success'])
         self.table.tag_configure('stopped', foreground=COLORS['muted'])
