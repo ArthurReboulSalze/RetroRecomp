@@ -17,6 +17,14 @@ other.
 Every CRT check runs in the three styles (RETRORECOMP_HOST_TEST_CRT_STYLE: soft, sharp, arcade), in both stages: the sharp
 style keeps more of a fine black and white pattern than the soft one, the arcade style's mask is stronger (read flat). The LCD's real screen
 is read on a black frame after a lit one: its slow response leaves the last picture there, the grid none.
+
+The 3D machines (D35, 30 November 2026): the probe's picture drawn four times larger for its 224 lines, with a graphics page
+(CRT_PROBE_SCALE=4), its stripes one pixel of that larger picture wide. The pass keeps the internal resolution: in every style,
+flat and curved, the picture is there, the stripes keep some contrast (none before: the pass rebuilt the picture on the
+console's grid), the sharp style keeps more than the soft one, and the brightness is the 1x run's within 5 %. With
+« CRT picture: Console resolution » (RETRORECOMP_HOST_TEST_CRT_PICTURE=1) the 4x picture is reduced to the console's lines by
+a true average (mip levels on the card, halvings in stage 1): a band lit one pixel in four comes out a quarter lit (picking
+one texel would show it black), the one-pixel stripes lose their contrast, the brightness stays; at 1x the row changes nothing.
 """
 from __future__ import annotations
 import json
@@ -63,15 +71,18 @@ STYLES = ('soft', 'sharp', 'arcade')
 
 
 def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False, crt_style: int = 0, lcd_style: int = 0,
-              flicker: bool = False) -> tuple[dict | None, str]:
+              flicker: bool = False, scale: int = 1, crt_picture: int = 0) -> tuple[dict | None, str]:
     shutil.rmtree(box / 'datas', ignore_errors=True)
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER=driver, RETRORECOMP_HOST_TEST_FRAMES='1000',
                SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
     env.pop('SDL_VIDEODRIVER', None)
-    for name in ('RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_HOST_TEST_CRT_PASS', 'CRT_PROBE_FLICKER'):
+    for name in ('RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_HOST_TEST_CRT_PASS', 'CRT_PROBE_FLICKER', 'CRT_PROBE_SCALE'):
         env.pop(name, None)
+    if scale > 1:
+        env['CRT_PROBE_SCALE'] = str(scale)
     env['RETRORECOMP_HOST_TEST_CRT_STYLE'] = str(crt_style)
     env['RETRORECOMP_HOST_TEST_LCD_STYLE'] = str(lcd_style)
+    env['RETRORECOMP_HOST_TEST_CRT_PICTURE'] = str(crt_picture)
     if look:
         env['RETRORECOMP_HOST_TEST_FILTER'] = str(look)
     if stage1:
@@ -111,6 +122,29 @@ def run_checks(project: Path | None = None) -> dict:
         result['metrics'][label] = {'mean': run_['mean'], 'detail': run_['detail'], 'mask': run_['mask']}
         return True
 
+    def console_checks(label: str, plain4: dict, internal: dict, stage1: bool = False) -> None:
+        """« CRT picture: Console resolution » on a 4x picture: averaged to the console's lines, not picked."""
+        inner = internal.get('soft')
+        for look, name in ((4, 'flat'), (5, 'curved')):
+            what = f'{label} {name} soft 4x console resolution'
+            run_, log = probe_run(exe, box, driver, look, stage1=stage1, scale=4, crt_picture=1)
+            check(('drawn by the graphics card' in log) != stage1, f'{what}: drawn by {"stage 1" if stage1 else "the card"}')
+            if not look_checks(what, run_, plain4, 0.3 if stage1 else 0.6, name == 'curved') or name == 'curved':
+                continue
+            check(run_['band'] > 10.0, f'{what}: the one-in-four band is averaged, not picked ({run_["band"]:.1f})')
+            if inner:
+                check(run_['band'] > 0.5 * inner['band'], f'{what}: the band keeps its light ({run_["band"]:.1f} vs {inner["band"]:.1f})')
+                check(run_['detail'] < inner['detail'], f'{what}: the one-pixel stripes averaged ({run_["detail"]:.4f} vs {inner["detail"]:.4f})')
+                check(abs(run_['mean'] - inner['mean']) <= 0.1 * inner['mean'],
+                      f'{what}: the brightness of the internal resolution ({run_["mean"]:.1f} vs {inner["mean"]:.1f})')
+        # at 1x the row changes nothing: the same picture to the byte
+        same, _ = probe_run(exe, box, driver, 4, stage1=stage1, crt_picture=1)
+        before, _ = probe_run(exe, box, driver, 4, stage1=stage1)
+        if same and before and same.get('read') and before.get('read'):
+            check(same['block'] == before['block'] and same['mean'] == before['mean'], f'{label} flat soft 1x: the row changes nothing')
+        else:
+            check(False, f'{label} flat soft 1x: read back')
+
     def style_checks(label: str, runs: dict) -> None:
         soft, sharp, arcade = (runs.get(name) for name in STYLES)
         if soft and sharp:
@@ -140,6 +174,28 @@ def run_checks(project: Path | None = None) -> dict:
                     runs[style] = run_
                     result['blocks'][f'{driver}-{name}-{style}'] = run_['block']
             style_checks(f'{driver} {name}', runs)
+    # the 3D machines: a picture drawn at 4x keeps its internal resolution under the pass
+    for driver in result['drawn']:
+        plain4, _ = probe_run(exe, box, driver, 0, scale=4)
+        if not plain4 or not plain4.get('read'):
+            check(False, f'{driver} 4x: the plain picture reads back')
+            continue
+        for look, name in ((4, 'flat'), (5, 'curved')):
+            runs = {}
+            for index, style in enumerate(STYLES):
+                label = f'{driver} {name} {style} 4x'
+                run_, log = probe_run(exe, box, driver, look, crt_style=index, scale=4)
+                check('drawn by the graphics card' in log, f'{label}: drawn by the graphics card')
+                if not look_checks(label, run_, plain4, 0.6, name == 'curved'):
+                    continue
+                runs[style] = run_
+                check(run_['detail'] > 0.03, f'{label}: the stripes keep their contrast ({run_["detail"]:.4f})')
+                at_1x = result['metrics'].get(f'{driver} {name} {style}')
+                if at_1x:
+                    check(abs(run_['mean'] - at_1x['mean']) <= 0.05 * at_1x['mean'],
+                          f'{label}: the brightness of 1x ({run_["mean"]:.1f} vs {at_1x["mean"]:.1f})')
+            style_checks(f'{driver} {name} 4x', runs)
+        console_checks(f'{driver}', plain4, runs)
     # stage 1 on the real renderers
     result['stage1'] = []
     stage1_blocks: dict[str, dict[str, int]] = {}
@@ -149,6 +205,14 @@ def run_checks(project: Path | None = None) -> dict:
             result['fallback'][f'{driver} (stage 1)'] = 'no window or renderer here'
             continue
         result['stage1'].append(driver)
+        # the 3D machines in stage 1: a 4x picture, its internal resolution kept, then Console resolution (halvings)
+        os_plain4, _ = probe_run(exe, box, driver, 0, stage1=True, scale=4)
+        if os_plain4 and os_plain4.get('read'):
+            inner, _ = probe_run(exe, box, driver, 4, stage1=True, scale=4)
+            if look_checks(f'{driver} stage 1 flat soft 4x', inner, os_plain4, 0.4, False):
+                console_checks(f'{driver} stage 1', os_plain4, {'soft': inner}, stage1=True)
+        else:
+            check(False, f'{driver} stage 1 4x: the plain picture reads back')
         for look, name, floor in ((4, 'flat', 0.4), (5, 'curved', 0.3)):
             runs = {}
             for index, style in enumerate(STYLES):

@@ -207,12 +207,19 @@ int rrhk_page_rows(void);
 bool rrhk_device_row(void);          /* the selected row is the Gamepad row of a gamepad page */
 bool rrhk_deadzone_row(void);        /* the selected row is the Stick dead zone row (a machine with analog sticks) */
 int rrhk_page_scroll(void);          /* the first row an F2 control page shows (0 up to fifteen rows; past them it scrolls) */
-int rrhk_graphics_rows(void);        /* the graphics page: the machine's options, Filter, CRT style, Restore defaults */
+int rrhk_graphics_rows(void);        /* the graphics page: the machine's options, Filter, CRT style, CRT picture, Restore defaults */
 /* D35: the looks' styles. The names are translated; next: the following style (step 1) or the one before (-1), kept and named. */
 const char *rrhk_crt_style_name(int style);
 const char *rrhk_lcd_style_name(int style);
+/* D35, the 3D machines (the owner's row of 30 November 2026, « Image CRT »): the CRT looks over the picture as drawn at the
+ * internal resolution (the default), or over the picture reduced to the console's resolution. [<Console>.Video] crt_picture. */
+enum { RRHK_CRT_PICTURE_INTERNAL, RRHK_CRT_PICTURE_CONSOLE, RRHK_CRT_PICTURES };
+const char *rrhk_crt_picture_name(int picture);
+void rrhk_crt_picture_next(int step);
 void rrhk_look_style_next(bool lcd, int step);
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
+bool rrhk_filter_offered(int filter);
+void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
 void rrhk_crt_pass_prepare(SDL_Renderer *ren);   /* a run opening on a CRT look compiles the card's pass before its first frame */
 void rrhk_graphics_draw(SDL_Renderer *renderer);
 void rrhk_turn_page(int step);

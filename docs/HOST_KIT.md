@@ -572,7 +572,9 @@ X68000 too, without asking again**.
   displayed rectangle changes: the machine, its picture, the menus and the notices are untouched, and the filters and scanlines
   follow the rectangle; a letterboxed "16:9" (black bands drawn by the game) needs nothing and gains nothing. The scanlines are
   drawn one per line of the console (`raster_height`), no longer one per row of a raised internal resolution (`visible_height`):
-  a 240-line game shown at 2x or 4x keeps 240 visible dark lines (the PlayStation specialist's finding).
+  a 240-line game shown at 2x or 4x keeps 240 visible dark lines (the PlayStation specialist's finding). Since 1.11.1 (the
+  owner's decision of 30 November 2026, D35 « The 3D machines ») a picture of more than 300 lines gets no dark lines, as the
+  CRT looks' beams: interlaced and high-resolution modes had bands too fine for the screen, beating against its rows.
 * <a id="d28"></a>**D28 — Any binding can be cleared; each control page can be restored** (owner's request of 15 November 2026,
   1.7.6: « pouvoir enlever un binding sans forcément en mettre un », on every machine). On every control page of every machine,
   Delete, Backspace or the pad's X on a binding row or a combination row (the speed controls included) clears it without a
@@ -780,6 +782,42 @@ X68000 too, without asking again**.
       mask and grid, the open item above). No look adds a queued frame: the pass and stage 1 draw inside
       `rrhk_present_picture`, into SDL's back buffer or the kit's own targets, before the frame's single
       `SDL_RenderPresent`; none presents, swaps or flushes the GPU. Frame cost only; physical latency is not measured.
+  * **The 3D machines** (owner's decisions of 30 November 2026, after a player's remark that the looks did not suit the
+    PlayStation and the Nintendo 64; study `.build/next-version/looks-3d-study.md`, not public). A machine with a graphics
+    page (D14) draws its picture at an internal resolution (1x to 8x the console's rows):
+    * **Filters offered** (`rrhk_filter_offered`): sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth
+      are pixel-art filters and are not offered there; a saved one reads as sharp pixels, the file untouched until the
+      Filter row changes. The LCD screen stays a handheld's. The 2D machines' F3 cycle is unchanged.
+    * **Scanlines above 300 lines** (every machine): no dark lines on a picture of more than 300 lines a frame
+      (`rr_scanline_alpha`, `RR_CRT_FINE_LINES`, the CRT beams' rule since D35), so 480-line PlayStation and Nintendo 64
+      pictures, the X68000's high resolution, Amiga interlace, the Atari ST's mono screen and ScummVM's 640 x 480 games are
+      shown plain with that filter; the graphics page's Filter row says « (not at this size) ». Up to 300 lines every row is
+      as before (`crt_look_checks.c` keeps the old values).
+    * **The CRT pass keeps the internal resolution.** Until 1.11.0 the pass rebuilt every picture on the console's grid (its
+      lines, and the columns each line's share of the rows gave) and read the texture once per grid cell: at 4x it showed one
+      drawn pixel in sixteen, at 8x one in sixty-four, so a raised resolution looked worse than 1x under the look, and stage 1
+      (which keeps the picture) did not match it. Now, on a machine with a graphics page whose picture has two rows a line or
+      more (`rrhk_crt_pass_detail`, set by `rrhk_video.c`), the pass reads the picture at each output pixel's own position
+      with the picture's own columns (never more than the output has), and lays CRTS' beam profile (one beam per console
+      line), the mask, the tone map and the curve over it (`rr_more.w`, the detail switch). At 1x, and on every 2D machine
+      (their interlaced or high-resolution modes included: the rule is the graphics page's), the pass is unchanged, the same
+      picture to the byte. ScummVM's `rr-crt.c` never sets the switch. Check (`crt_shader_selftest`, `CRT_PROBE_SCALE=4`):
+      one-pixel stripes of a 4x picture kept a contrast of 0.0000 before and keep 0.07 (soft), 0.23 (sharp) and 0.07 (arcade)
+      now, flat; the brightness is the 1x run's within 1 %. CRTS' horizontal blur now acts per column of the picture drawn,
+      so the soft and arcade styles still soften one-pixel detail (stage 1 keeps 0.30 of it); the sharp style keeps most.
+    * **« CRT picture »**, a row of the graphics page after « CRT style » (the owner's yes of 30 November 2026, « Oui, avec
+      ce nom »; French « Image CRT »): **Internal resolution** (the default, the paragraph above) or **Console resolution**:
+      the picture is first reduced to the console's lines by halvings, each pixel the mean of four (Direct3D 11: a mipmapped
+      texture of exactly the picture's size, `GenerateMips`, `SampleLevel` at level n; OpenGL: `GL_GENERATE_MIPMAP`, the LOD
+      pinned at n; stage 1: `rr_look_reduce`, render targets halved with linear scaling), then drawn by CRTS on the console's
+      grid as a 2D machine's picture: a television picture, the internal resolution acting as anti-aliasing. Kept in
+      `[<Console>.Video] crt_picture` (0, 1; an unknown value is 0); Restore defaults puts 0; a game's profile keeps its own
+      (D36). At 1x both values are the same picture to the byte. A driver that makes no mip levels keeps the internal
+      resolution for the run and says so once on stderr. Test switch `RETRORECOMP_HOST_TEST_CRT_PICTURE`. Check
+      (`crt_shader_selftest`, 4x, flat soft): a band lit one pixel in four of the drawn picture comes out a quarter lit
+      (59.3 on the card, 58.5 in stage 1, on Direct3D 11, OpenGL and Direct3D 12; picking one texel per console pixel would
+      show it black), the one-pixel stripes are averaged (contrast 0.0000 on the card, 0.009 in stage 1), the brightness
+      stays within 10 % of the internal resolution's; at 1x the row changes no byte.
 
 * <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
   A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base

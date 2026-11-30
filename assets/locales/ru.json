@@ -1440,6 +1440,8 @@
     "CRT flat": "ЭЛТ плоский",
     "LCD screen": "ЖК-экран",
     "CRT style: %s": "Стиль ЭЛТ: %s",
+    "CRT picture: %s": "Изображение ЭЛТ: %s",
+    "Console resolution": "Разрешение консоли",
     "LCD style: %s": "Стиль ЖК: %s",
     "Sharp": "Чёткий",
     "Arcade": "Аркадный",

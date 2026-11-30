@@ -384,7 +384,7 @@ static void full_script(void) {
         break;
     case 23:
         CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->gfx_row == 0);
-        CHECK(rrhk_graphics_rows() == 5);      /* two options, Filter, CRT style (D35), Restore defaults */
+        CHECK(rrhk_graphics_rows() == 6);      /* two options, Filter, CRT style and CRT picture (D35), Restore defaults */
         frames_mark = frames;
         key(SDL_SCANCODE_RIGHT);
         break;
@@ -395,27 +395,35 @@ static void full_script(void) {
         break;
     case 25:
         CHECK(apply_count == 4 && applied[3].option == 1 && applied[3].value == 1 && ini(L"Test3D.Video", L"dither") == 1);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT);   /* the kit's Filter row, in the order of F3: sharp -> Scale2x */
+        /* the kit's Filter row, in the order of F3 without the pixel-art filters (a 3D machine, 30 Nov 2026): sharp -> scanlines */
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT);
         break;
     case 26:
-        CHECK(ui->filter == 2 && ini(L"Test3D.Video", L"filter") == 2);
+        CHECK(ui->filter == 3 && ini(L"Test3D.Video", L"filter") == 3);
         key(SDL_SCANCODE_LEFT);
         break;
     case 27:
         CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 0);
-        /* Scale2x; the CRT style row: soft -> sharp (D35); then Restore defaults (the machine's style again) */
-        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        /* scanlines; the CRT style row: soft -> sharp (D35); the CRT picture row: Console resolution (D35, 30 Nov 2026) */
+        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT);
         break;
     case 28:
+        CHECK(ui->crt_style == 1 && ini(L"Test3D.Video", L"crt_style") == 1);
+        CHECK(ui->crt_picture == 1 && ini(L"Test3D.Video", L"crt_picture") == 1);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);     /* Restore defaults: the machine's style, the internal resolution */
+        break;
+    case 29:
         CHECK(ui->gfx[0] == 0 && ui->gfx[1] == 0 && ui->filter == 0);
         CHECK(ui->crt_style == 0 && ini(L"Test3D.Video", L"crt_style") == 0);   /* changed, then put back and kept */
+        CHECK(ui->crt_picture == 0 && ini(L"Test3D.Video", L"crt_picture") == 0);
         CHECK(ini(L"Test3D.Video", L"resolution") == 0 && ini(L"Test3D.Video", L"dither") == 0 && ini(L"Test3D.Video", L"filter") == 0);
         CHECK(apply_count == 6 && applied[4].option == 0 && applied[4].value == 0 && applied[5].option == 1 && applied[5].value == 0);
         CHECK(frames == frames_mark);      /* the machine did not run while the page was open */
-        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RIGHT);   /* back to row 0: 2x */
+        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP);
+        key(SDL_SCANCODE_RIGHT);           /* back to row 0: 2x */
         key(SDL_SCANCODE_F3);              /* F3 closes it */
         break;
-    case 29:
+    case 30:
         CHECK(ui->menu == 0 && ui->gfx[0] == 1 && scale == 2);
         want_picture = true;
         break;
@@ -424,11 +432,15 @@ static void full_script(void) {
         CHECK(frames > frames_mark);
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE);
         break;
-    case 33:
-        CHECK(ui->menu == 0 && ui->filter == 2);
+    case 33:    /* 30 Nov 2026: a 3D machine is offered no Scale2x: the row went from sharp pixels to scanlines; back to sharp */
+        CHECK(ui->menu == 0 && ui->filter == 3);
+        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_ESCAPE);
+        break;
+    case 34:
+        CHECK(ui->menu == 0 && ui->filter == 0);
         want_picture = true;
         break;
-    case 36:    /* the same with Scale2x on the grown store */
+    case 36:    /* the grown store again, sharp pixels */
         CHECK(picture_checks == 2 && picture_ok && picture_scale_seen == 2);
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE);    /* 4x */
         break;
@@ -438,9 +450,11 @@ static void full_script(void) {
         break;
     case 40:
         CHECK(picture_checks == 3 && picture_ok && picture_scale_seen == 4);
-        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_ESCAPE);
+        /* backwards, four steps make the whole cycle: sharp -> CRT curved -> CRT flat -> scanlines -> sharp (no xBR, no Scale2x) */
+        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_ESCAPE);
         break;
-    case 41:    /* 4x without Scale2x */
+    case 41:    /* 4x, sharp pixels */
         CHECK(ui->filter == 0);
         want_picture = true;
         break;
@@ -1300,7 +1314,8 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
 /* 1.7.7: a machine with no picture (pixels() NULL), then a 0 x 0 one, under each filter (D35: the CRT looks too; this machine has no
  * LCD screen, so six): no crash (xBR and Scale2x
  * read the picture), a black game area, then the picture again once the machine has one. `graphics_page`: the filter changed on the F3 page (a
- * machine with graphics options and a growing picture), otherwise F3 cycles it. */
+ * machine with graphics options and a growing picture: four filters since 30 Nov 2026, no xBR nor Scale2x; it starts with a saved
+ * xBR, which reads as sharp pixels and stays in the file), otherwise F3 cycles it. */
 static bool graphics_page;
 static int null_filter, null_checks;
 static void next_filter(void) {
@@ -1313,14 +1328,16 @@ static void null_picture_script(void) {
     if (s == 0) {
         memset(black_seen, 0, sizeof black_seen); black_wrong = 0;
         null_filter = ui->filter; no_picture = true;
+        if (graphics_page) CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 1);
         return;
     }
-    /* every filter of the cycle (RR_FILTERS - 1: no LCD grid here), three presents or more each: NULL, then 0 x 0 */
-    enum { CYCLE = RR_FILTERS - 1, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2 };
+    /* every filter of the cycle (RR_FILTERS - 1: no LCD grid here; on the F3 page sharp, scanlines and the two CRT looks), three
+     * presents or more each: NULL, then 0 x 0 */
+    const int CYCLE = graphics_page ? 4 : RR_FILTERS - 1, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
     if ((s >= 1 && s < FIRST) || (s > FIRST && s < SECOND)) { if ((s - (s > FIRST)) % 4 == 0) next_filter(); return; }
     if (s == FIRST || s == SECOND) {
         CHECK(ui->filter == null_filter);                       /* back to the first one */
-        for (int f = 0; f < CYCLE; ++f) CHECK(black_seen[f] > 0);
+        for (int f = 0; f < RR_FILTERS - 1; ++f) CHECK(graphics_page && (f == 1 || f == 2) ? black_seen[f] == 0 : black_seen[f] > 0);
         CHECK(black_wrong == 0);
         memset(black_seen, 0, sizeof black_seen); black_wrong = 0;
         no_picture = false; zero_size = s == FIRST;
@@ -1761,9 +1778,10 @@ int main(int argc, char **argv) {
     CHECK(step >= 38);
     current = &full;
     graphics_page = true;
+    CHECK(rr_ini_set(L"Test3D.Video", L"filter", L"1", rrhk_ui()->ini_file));   /* a saved xBR: sharp pixels on a 3D machine */
     begin(null_picture_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
-    CHECK(step >= 38);
+    CHECK(step >= 8 * 4 + 2 + 3);      /* the four filters of the F3 page twice, then the picture again */
     graphics_page = false;
     /* 15. 1.7.7 (HOST_KIT D30): Sync to display (the checks set SDL_RENDER_VSYNC=0, which keeps the kit's vsync as the
      * conversion's runs have it; this run lifts it and stands in for the measured refresh). */

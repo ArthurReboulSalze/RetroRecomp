@@ -135,7 +135,7 @@ static void toggle_graphics(void) {
  * it between two frames: the loop is in its menu), Enter on the last row restores the defaults. Each change is kept. */
 static void graphics_key(RrhkRun *run, SDL_Scancode key) {
     const RrhkMachine *m = run->machine;
-    const int rows = rrhk_graphics_rows(), options = rows - 3;
+    const int rows = rrhk_graphics_rows(), options = rows - 4;
     int *row = &rrhk.gfx_row;
     if (*row < 0 || *row >= rows) *row = 0;
     if (key == SDL_SCANCODE_UP) { *row = (*row + rows - 1) % rows; return; }
@@ -149,16 +149,24 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
         const RrhkGfxOption *option = &m->gfx_options[*row];
         if (option->count > 0) rrhk_gfx_set(*row, (rrhk.gfx[*row] + (back ? option->count - 1 : 1)) % option->count);
     } else if (*row == options) {
-        const int filter = rrhk.filter >= 0 && rrhk.filter < RR_FILTERS ? rrhk.filter : 0;
+        /* the next filter this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine) */
+        int filter = rrhk.filter >= 0 && rrhk.filter < RR_FILTERS ? rrhk.filter : 0;
         const int lcd = m->lcd_screen;
-        if (!rrhk_set_filter(run, back ? rr_menu_previous_filter(filter, lcd) : rr_menu_next_filter(filter, lcd))) run->running = false;
+        for (int turn = 0; turn < RR_FILTERS; ++turn) {
+            filter = back ? rr_menu_previous_filter(filter, lcd) : rr_menu_next_filter(filter, lcd);
+            if (rrhk_filter_offered(filter)) break;
+        }
+        if (!rrhk_set_filter(run, filter)) run->running = false;
     } else if (*row == options + 1) {
         rrhk_look_style_next(false, back ? -1 : 1);       /* D35: the CRT style */
+    } else if (*row == options + 2) {
+        rrhk_crt_picture_next(back ? -1 : 1);             /* D35, the 3D machines: the CRT picture */
     } else if (enter) {
         rrhk_gfx_defaults();
         if (rrhk.filter != 0 && !rrhk_set_filter(run, 0)) run->running = false;
         const int style = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
         if (rrhk.crt_style != style) rrhk_look_style_next(false, style - rrhk.crt_style);
+        if (rrhk.crt_picture != RRHK_CRT_PICTURE_INTERNAL) rrhk_crt_picture_next(-rrhk.crt_picture);
     }
 }
 

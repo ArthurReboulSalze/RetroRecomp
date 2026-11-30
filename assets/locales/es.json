@@ -1440,6 +1440,8 @@
     "CRT flat": "CRT plano",
     "LCD screen": "Pantalla LCD",
     "CRT style: %s": "Estilo CRT: %s",
+    "CRT picture: %s": "Imagen CRT: %s",
+    "Console resolution": "Resolución de consola",
     "LCD style: %s": "Estilo LCD: %s",
     "Sharp": "Nítido",
     "Arcade": "Arcade",

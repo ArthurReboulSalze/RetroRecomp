@@ -171,6 +171,8 @@
     "CRT flat": "CRT plat",
     "LCD screen": "Écran LCD",
     "CRT style: %s": "Style CRT : %s",
+    "CRT picture: %s": "Image CRT : %s",
+    "Console resolution": "Résolution console",
     "LCD style: %s": "Style LCD : %s",
     "Sharp": "Net",
     "Arcade": "Arcade",

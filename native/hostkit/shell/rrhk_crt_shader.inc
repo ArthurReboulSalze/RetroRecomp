@@ -16,6 +16,7 @@ typedef struct RrhkCrtPass {
     int state;                     /* 0 not tried, 1 ready, -1 unavailable for this run */
     const char *backend;           /* "direct3d11" or "opengl" once ready */
     int tex_w, tex_h;              /* the pass's own texture */
+    bool mipmapped, mips_checked;  /* D35, Console resolution: the texture has its mip chain (exactly the picture's size) */
     void *device;                  /* the D3D11 device the resources belong to (SDL may make a new one after a device loss) */
 #ifdef _WIN32
     struct ID3D11VertexShader *vs;
@@ -36,6 +37,21 @@ static void crt_unavailable(const char *why) {
     fprintf(stderr, "[host] CRT look: the graphics card's pass is unavailable (%s): the look is drawn without it\n", why);
 }
 
+/* D35, the 3D machines (30 Nov 2026): the picture is drawn at an internal resolution. 1: the pass keeps it, laying CRTS' beams
+ * over it, instead of rebuilding it on the console's grid (which read one texel in sixteen at 4x). -n (the « CRT picture »
+ * row's Console resolution): the console's grid again, read from the picture reduced n times by two (mip level n, each a true
+ * 2 x 2 average). 0: a 2D machine's picture. Set by the shell before each draw (rrhk_video.c); ScummVM's rr-crt.c never sets
+ * it, so its pictures are drawn as a 2D machine's. A driver without mip generation keeps the internal resolution (said once). */
+static int crt_detail;
+static bool crt_mips_refused;
+void rrhk_crt_pass_detail(int detail) { crt_detail = detail; }
+static int crt_effective_detail(void) { return crt_detail < 0 && crt_mips_refused ? 1 : crt_detail; }
+static int crt_mip_level(void) { const int detail = crt_effective_detail(); return detail < 0 ? -detail : 0; }
+static void crt_mips_unavailable(const char *why) {
+    if (!crt_mips_refused) fprintf(stderr, "[host] CRT look: %s: the picture keeps the internal resolution\n", why);
+    crt_mips_refused = true;
+}
+
 /* The constants both backends hand the shader (rrhk_crts.inc). lines: the console's lines; curved: the warp; style: the CRT
  * style (scanlines.h rr_crt_styles). Twenty floats: rr_in, rr_out, rr_map, rr_look, rr_more. */
 #define CRT_CONSTANTS 20
@@ -44,8 +60,11 @@ static void crt_constants(float out[CRT_CONSTANTS], int width, int height, int t
     const RrCrtStyle *style = rr_crt_style(style_id);
     if (lines <= 0 || lines > height * 4) lines = height;
     /* the input grid: the console's lines, and as many columns as the picture has for each line's share of its rows (a game
-     * drawn at 2x keeps its 320 columns and 240 lines) */
-    const float in_w = (float)width * (float)lines / (float)height, in_h = (float)lines;
+     * drawn at 2x keeps its 320 columns and 240 lines); a 3D machine's picture (crt_detail) keeps its own columns, never more
+     * than the output has */
+    const int detail = crt_effective_detail();
+    const float in_w = detail > 0 ? (float)(width < dst->w ? width : dst->w) : (float)width * (float)lines / (float)height;
+    const float in_h = (float)lines;
     /* no dark gaps above 300 lines a frame nor below two output rows a line, as stage 1 (thin 0.5: the beams sum to one) */
     const bool gaps = lines <= RR_CRT_FINE_LINES && dst->h >= 2 * lines;
     const float values[CRT_CONSTANTS] = {
@@ -53,7 +72,7 @@ static void crt_constants(float out[CRT_CONSTANTS], int width, int height, int t
         (float)dst->w, (float)dst->h, 1.0f / (float)dst->w, 1.0f / (float)dst->h,
         (float)width / (float)tex_w, (float)height / (float)tex_h, curved ? (float)style->warp_x : 0.0f, curved ? (float)style->warp_y : 0.0f,
         gaps ? style->thin : 0.5f, style->blur, style->mask, curved ? style->kind_curved : style->kind_flat,
-        style->saturation, (float)rr_crt_mask_scale(style, dst->h), style->gain, 0.0f};
+        style->saturation, (float)rr_crt_mask_scale(style, dst->h), style->gain, detail > 0 ? 1.0f : -(float)crt_mip_level()};
     memcpy(out, values, sizeof values);
 }
 
@@ -152,24 +171,46 @@ static bool crt_d3d_create(ID3D11Device *device) {
 }
 
 static bool crt_d3d_upload(ID3D11Device *device, ID3D11DeviceContext *context, const uint32_t *pixels, int width, int height, int pitch) {
-    if (!crt_pass.texture || width > crt_pass.tex_w || height > crt_pass.tex_h) {
+    /* Console resolution (D35): the format must make its mips on the card; asked once a run */
+    if (crt_mip_level() > 0 && !crt_pass.mips_checked) {
+        UINT support = 0;
+        crt_pass.mips_checked = true;
+        if (FAILED(ID3D11Device_CheckFormatSupport(device, DXGI_FORMAT_B8G8R8A8_UNORM, &support)) ||
+            !(support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) || !(support & D3D11_FORMAT_SUPPORT_RENDER_TARGET))
+            crt_mips_unavailable("this driver makes no mip levels");
+    }
+    const bool mips = crt_mip_level() > 0;
+    /* mips: exactly the picture's size, so no unused border reaches the smaller levels; otherwise one texture that grows */
+    const bool remake = !crt_pass.texture || crt_pass.mipmapped != mips ||
+                        (mips ? width != crt_pass.tex_w || height != crt_pass.tex_h : width > crt_pass.tex_w || height > crt_pass.tex_h);
+    if (remake) {
         if (crt_pass.view) { ID3D11ShaderResourceView_Release(crt_pass.view); crt_pass.view = NULL; }
         if (crt_pass.texture) { ID3D11Texture2D_Release(crt_pass.texture); crt_pass.texture = NULL; }
-        const int w = SDL_max(width, crt_pass.tex_w), h = SDL_max(height, crt_pass.tex_h);
+        const int w = mips ? width : SDL_max(width, crt_pass.tex_w), h = mips ? height : SDL_max(height, crt_pass.tex_h);
         D3D11_TEXTURE2D_DESC td;
         memset(&td, 0, sizeof td);
-        td.Width = (UINT)w; td.Height = (UINT)h; td.MipLevels = 1; td.ArraySize = 1;
+        td.Width = (UINT)w; td.Height = (UINT)h; td.MipLevels = mips ? 0 : 1; td.ArraySize = 1;
         td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;                 /* the kit's ARGB8888 in memory order */
-        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE | (mips ? D3D11_BIND_RENDER_TARGET : 0);
+        td.MiscFlags = mips ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
         if (FAILED(ID3D11Device_CreateTexture2D(device, &td, NULL, &crt_pass.texture)) ||
             FAILED(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)crt_pass.texture, NULL, &crt_pass.view))) {
+            if (mips) {                 /* the internal resolution this run, from the next frame */
+                if (crt_pass.view) { ID3D11ShaderResourceView_Release(crt_pass.view); crt_pass.view = NULL; }
+                if (crt_pass.texture) { ID3D11Texture2D_Release(crt_pass.texture); crt_pass.texture = NULL; }
+                crt_pass.tex_w = crt_pass.tex_h = 0;
+                crt_mips_unavailable("the mipmapped texture was refused");
+                return crt_d3d_upload(device, context, pixels, width, height, pitch);
+            }
             crt_d3d_release();
             return false;
         }
-        crt_pass.tex_w = w; crt_pass.tex_h = h;
+        crt_pass.tex_w = w; crt_pass.tex_h = h; crt_pass.mipmapped = mips;
     }
     const D3D11_BOX box = {0, 0, 0, (UINT)width, (UINT)height, 1};
     ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)crt_pass.texture, 0, &box, pixels, (UINT)pitch * 4, 0);
+    if (mips) ID3D11DeviceContext_GenerateMips(context, crt_pass.view);
     return true;
 }
 
@@ -286,6 +327,10 @@ static bool crt_d3d_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, i
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_ARRAY_BUFFER_BINDING 0x8894
 #endif
+/* OpenGL 1.2 and 1.4, under our own names (some headers stop at 1.1) */
+#define CRT_GL_TEXTURE_MIN_LOD 0x813A
+#define CRT_GL_TEXTURE_MAX_LOD 0x813B
+#define CRT_GL_GENERATE_MIPMAP 0x8191
 
 typedef struct {
     void (APIENTRY *GetIntegerv)(GLenum, GLint *);
@@ -322,6 +367,7 @@ typedef struct {
     GLint (APIENTRY *GetUniformLocation)(GLuint, const char *);
     void (APIENTRY *Uniform1i)(GLint, GLint);
     void (APIENTRY *Uniform4fv)(GLint, GLsizei, const GLfloat *);
+    GLenum (APIENTRY *GetError)(void);
 } CrtGl;
 static CrtGl gl;
 
@@ -341,7 +387,7 @@ static bool crt_gl_load(void) {
         "glEnableClientState", "glDisableClientState", "glVertexPointer", "glDrawArrays", "glActiveTexture", "glBindBuffer",
         "glCreateShader", "glShaderSource", "glCompileShader", "glGetShaderiv", "glGetShaderInfoLog", "glCreateProgram",
         "glAttachShader", "glLinkProgram", "glGetProgramiv", "glDeleteShader", "glDeleteProgram", "glUseProgram",
-        "glGetUniformLocation", "glUniform1i", "glUniform4fv"};
+        "glGetUniformLocation", "glUniform1i", "glUniform4fv", "glGetError"};
     for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i)
         if (!(slots[i] = SDL_GL_GetProcAddress(names[i]))) return false;
     return true;
@@ -422,22 +468,38 @@ static bool crt_gl_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, in
     const GLboolean blend = gl.IsEnabled(GL_BLEND), scissor = gl.IsEnabled(GL_SCISSOR_TEST);
     const GLboolean vertex_array = gl.IsEnabled(GL_VERTEX_ARRAY), color_array = gl.IsEnabled(GL_COLOR_ARRAY);
     const GLboolean coord_array = gl.IsEnabled(GL_TEXTURE_COORD_ARRAY);
-    /* the picture into the pass's texture */
+    /* the picture into the pass's texture; Console resolution (D35): exactly the picture's size, its mips made by the driver
+     * on each upload (GL_GENERATE_MIPMAP) and the one level read (its LOD pinned) */
     bool ok = true;
-    if (!crt_pass.gl_texture || width > crt_pass.tex_w || height > crt_pass.tex_h) {
+    const bool mips = crt_mip_level() > 0;
+    for (int i = 0; i < 16 && gl.GetError() != GL_NO_ERROR; ++i) {}     /* earlier errors are SDL's, not ours */
+    if (!crt_pass.gl_texture || crt_pass.mipmapped != mips ||
+        (mips ? width != crt_pass.tex_w || height != crt_pass.tex_h : width > crt_pass.tex_w || height > crt_pass.tex_h)) {
         if (!crt_pass.gl_texture) gl.GenTextures(1, &crt_pass.gl_texture);
-        crt_pass.tex_w = SDL_max(width, crt_pass.tex_w); crt_pass.tex_h = SDL_max(height, crt_pass.tex_h);
+        crt_pass.tex_w = mips ? width : SDL_max(width, crt_pass.tex_w); crt_pass.tex_h = mips ? height : SDL_max(height, crt_pass.tex_h);
         gl.BindTexture(GL_TEXTURE_2D, crt_pass.gl_texture);
-        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl.TexParameteri(GL_TEXTURE_2D, CRT_GL_GENERATE_MIPMAP, mips ? GL_TRUE : GL_FALSE);
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
         gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, crt_pass.tex_w, crt_pass.tex_h, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, NULL);
+        crt_pass.mipmapped = mips;
     }
     gl.BindTexture(GL_TEXTURE_2D, crt_pass.gl_texture);
+    gl.TexParameteri(GL_TEXTURE_2D, CRT_GL_TEXTURE_MIN_LOD, mips ? crt_mip_level() : -1000);
+    gl.TexParameteri(GL_TEXTURE_2D, CRT_GL_TEXTURE_MAX_LOD, mips ? crt_mip_level() : 1000);
     gl.PixelStorei(GL_UNPACK_ROW_LENGTH, pitch);
     gl.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
     gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, pixels);
+    if (mips && gl.GetError() != GL_NO_ERROR) {        /* no mips here: the internal resolution, from this frame */
+        crt_mips_unavailable("this driver made no mip levels");
+        gl.TexParameteri(GL_TEXTURE_2D, CRT_GL_GENERATE_MIPMAP, GL_FALSE);
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl.TexParameteri(GL_TEXTURE_2D, CRT_GL_TEXTURE_MIN_LOD, -1000);
+        gl.TexParameteri(GL_TEXTURE_2D, CRT_GL_TEXTURE_MAX_LOD, 1000);
+        crt_pass.mipmapped = false;
+    }
     /* draw: one triangle over the game's rectangle (window coordinates are bottom-up) */
     const GLuint chosen = crt_pass.program[curved ? 1 : 0];
     float constants[CRT_CONSTANTS];
