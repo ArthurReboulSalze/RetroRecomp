@@ -100,6 +100,25 @@ their reason. The reader that changes (`retrorecomp/cartridge16.py`) is shared, 
 although only the Mega Drive behaves differently: the release lists the 1.11.0 game stamps of the unchanged consoles
 (`LEGACY_GAME_STAMPS`), whose exports then take the quick upgrade instead of a full conversion.
 
+## Game Boy Advance: an interrupt pending at the return of another (1.11.1)
+
+Five player reports of 30 November 2026 (Yu-Gi-Oh! The Eternal Duelist Soul, Zapper, Zatchbell! Electric Arena, Zidane Football Generation, Zoids
+Legacy, good dumps by their No-Intro CRC32): every pass reached zero interpreted instructions, then the final check against the engine's interpreter
+failed on `generic` and no game was built. Four of them on the owner's shelf, and Aero the Acro-Bat, fail the same way from 1.11.0.
+
+- **Cause (CPU fidelity of generated code, every Game Boy Advance game):** the generated return from an interrupt charged its cycles while
+  interrupts were still masked, then restored the CPSR. An interrupt already pending at that moment (a second source raised during the handler) was
+  taken one instruction of the interrupted code later than on the ARM7TDMI and in the interpreter, which take it at once. From there the two runs stayed a
+  cycle apart. The defect is in our native code, not in the reference; the engine's code involved is the same at the pin since the Game Boy Advance
+  came in, so exports before 1.11.0 have it too.
+- **Fix:** the pending interrupt is taken right after the CPSR is restored (three anchored patches, `gba_patches.py`; `docs/UPSTREAMS.md`).
+- **Checked:** `tools/gba_irq_return_selftest.py`, without a ROM (an authored handler with two pending sources: equal to the interpreter instruction
+  for instruction; without the fix the loop runs one instruction between the two interrupts and the check fails); Aero the Acro-Bat and Zapper now
+  convert with the final check passing (see below). Not checked: the other reported games one by one, by choice (same cause shown, see
+  `.build/next-version/gba-final-replay.md`); Zidane, whose Game Boy Advance dump was not available.
+- **What moves:** the Game Boy Advance **game** stamp (`gba_patches.py`), which moves in 1.11.1 anyway (`cartridge16.py`); host and build stamps equal.
+  Every GBA export is converted in full once, as already planned for 1.11.1.
+
 ## Exports of 1.10.0 in 1.11.0
 
 1.11.0 is the release of the light guns on the pad and in multiplayer, « Resume last session », custom settings per game, the colour

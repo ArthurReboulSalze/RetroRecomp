@@ -159,14 +159,15 @@ int main(int argc, char** argv) {
 }
 '''
 
+# The project of one self-test program linked to the staged engine's runtime (tools/gba_irq_return_selftest.py builds its own with it).
 CMAKE = '''cmake_minimum_required(VERSION 3.20)
-project(gba_bridge C CXX)
+project(@TARGET@ C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(GBARECOMP_COMPILER_CACHE OFF CACHE STRING "")
 add_subdirectory("@ENGINE@" engine EXCLUDE_FROM_ALL)
-add_executable(gba_bridge main.cpp "@ENGINE@/tools/bios_smoke/dispatch_stub.cpp")
-target_include_directories(gba_bridge PRIVATE "@ENGINE@/src/debug")
-target_link_gbarecomp_runtime_stack(gba_bridge)
+add_executable(@TARGET@ main.cpp "@ENGINE@/tools/bios_smoke/dispatch_stub.cpp")
+target_include_directories(@TARGET@ PRIVATE "@ENGINE@/src/debug")
+target_link_gbarecomp_runtime_stack(@TARGET@)
 '''
 
 
@@ -188,7 +189,10 @@ def compare(bridged, stepped) -> tuple[int, str]:
     return (0 if all(ok for ok, _ in checks) else 1), '\n'.join(lines)
 
 
-def build_and_run(work: Path, with_fix: bool) -> tuple[int, str]:
+def build_and_run(work: Path, with_fix: bool, *, program: str = PROGRAM, mark: str = FIX_MARK, target: str = 'gba_bridge',
+                  modes: tuple[str, str] = ('bridge', 'interp'), judge=compare) -> tuple[int, str]:
+    """Stage the engine (without the patches whose note starts with `mark` when `with_fix` is false), build `program` and run it once per mode, each in
+    a process of its own; `judge` compares the two runs (`(cycles, memory, audio)` and the fingerprint file of each)."""
     import subprocess
 
     from retrorecomp import gba_engine, gba_patches
@@ -199,7 +203,7 @@ def build_and_run(work: Path, with_fix: bool) -> tuple[int, str]:
     if not (checkout / 'CMakeLists.txt').is_file():
         raise SystemExit('the pinned engine is not in .deps (convert one Game Boy Advance game first)')
     folder = work / ('fixed' if with_fix else 'without')
-    patches = gba_patches.PATCHES if with_fix else tuple(p for p in gba_patches.PATCHES if not p[3].startswith(FIX_MARK))
+    patches = gba_patches.PATCHES if with_fix else tuple(p for p in gba_patches.PATCHES if not p[3].startswith(mark))
     stage = folder / 'stage'
     gba_engine.stage(stage, checkout, patches, gba_patches.ADDED_FILES)
     engine = stage / 'engine'
@@ -209,21 +213,21 @@ def build_and_run(work: Path, with_fix: bool) -> tuple[int, str]:
         shutil.copyfile(checkout / 'tools' / 'bios_smoke' / 'dispatch_stub.cpp', stub)
     project = folder / 'project'
     project.mkdir(parents=True, exist_ok=True)
-    (project / 'main.cpp').write_text(PROGRAM, encoding='utf-8', newline='')
-    (project / 'CMakeLists.txt').write_text(CMAKE.replace('@ENGINE@', engine.as_posix()), encoding='utf-8', newline='')
+    (project / 'main.cpp').write_text(program, encoding='utf-8', newline='')
+    (project / 'CMakeLists.txt').write_text(CMAKE.replace('@ENGINE@', engine.as_posix()).replace('@TARGET@', target), encoding='utf-8', newline='')
     cmake, generator = toolchain()
     build = folder / 'build'
     run([cmake, '-S', project, '-B', build, '-G', generator, '-DCMAKE_BUILD_TYPE=Release'], log=folder / 'configure.log', timeout=900)
-    run([cmake, '--build', build, '--target', 'gba_bridge', '--parallel', build_jobs()], log=folder / 'build.log', timeout=2400)
+    run([cmake, '--build', build, '--target', target, '--parallel', build_jobs()], log=folder / 'build.log', timeout=2400)
     runs = {}
-    for mode in ('bridge', 'interp'):
-        result = spawn([build_executable(build, 'gba_bridge'), mode], cwd=folder, phase='native_runs', stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    for mode in modes:
+        result = spawn([build_executable(build, target), mode], cwd=folder, phase='native_runs', stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        text=True, timeout=300)
         found = re.search(r'cycles (\d+) memory ([0-9a-f]+) audio ([0-9a-f]+)', result.stdout)
         if result.returncode or not found:
             return 1, f'FAIL the {mode} run ended with code {result.returncode}: {result.stdout[-2000:]}'
         runs[mode] = (found.groups(), (folder / f'{mode}.fp').read_bytes())
-    return compare(runs['bridge'], runs['interp'])
+    return judge(runs[modes[0]], runs[modes[1]])
 
 
 def main(argv=None) -> int:

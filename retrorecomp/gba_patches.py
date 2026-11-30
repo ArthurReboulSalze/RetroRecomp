@@ -340,4 +340,39 @@ PATCHES: tuple[tuple[str, str, str, str], ...] = (
      '        armv4t::Interpreter::Result r =\n            armv4t::Interpreter::step(cpu, *bus, insn, &cyc);\n        ++bridged_insns;\n',
      '        ForceInterpBus data(bus);          // data accesses as the generated code and the interpreter make them (the fetch above stays on the raw bus)\n        armv4t::Interpreter::Result r =\n            armv4t::Interpreter::step(cpu, data, insn, &cyc);\n        ++bridged_insns;\n',
      'bridge data accesses go through the runtime bridge like generated code'),
+    # The return from an interrupt (the BIOS's `subs pc, lr, #4`) restores the CPSR after the instruction's tick, so the generated code saw
+    # an interrupt that was already pending (a second source raised while the first handler ran) only after one more instruction of the
+    # interrupted code; the ARM7TDMI, and the engine's interpreter, take it at once. The interrupted loop then ran one instruction
+    # more and the two runs stayed a cycle apart: the conversion's final check failed on games with several interrupt sources (player
+    # reports of 30 Nov 2026). The pending interrupt is now taken right after the CPSR is restored, as the interpreter does.
+    ('src/armv4t/runtime_arm.cpp',
+     'extern "C" void runtime_exception_return(uint32_t new_pc) {\n',
+     '// Retro-Recomp: takes an interrupt that is pending and unmasked once an IRQ handler has returned (runtime_bus_bridge.cpp).\n'
+     'extern "C" void runtime_irq_after_return(void);\n\n'
+     'extern "C" void runtime_exception_return(uint32_t new_pc) {\n',
+     'IRQ return: declare the pending-interrupt check'),
+    ('src/armv4t/runtime_arm.cpp',
+     '            gbarecomp::runtime_suspend_dispatch();\n            return;\n        }\n    }\n}\n\n'
+     'extern "C" void runtime_note_interpreted_exception_return',
+     '            gbarecomp::runtime_suspend_dispatch();\n            return;\n        }\n'
+     '        // The CPSR of the interrupted code is back: an interrupt already pending is taken before its next instruction, as the\n'
+     '        // ARM7TDMI and the interpreter do (the generated return ticked its cycles while IRQs were still masked).\n'
+     '        runtime_irq_after_return();\n    }\n}\n\n'
+     'extern "C" void runtime_note_interpreted_exception_return',
+     'IRQ return: a pending interrupt is taken before the next instruction'),
+    ('src/runtime/runtime_bus_bridge.cpp',
+     '// ── Stage 2: idle-loop elision prover',
+     '// Retro-Recomp: the interrupt check of runtime_tick, made once more right after an IRQ handler\'s exception return has restored the\n'
+     '// interrupted CPSR (runtime_arm.cpp). The tick of that return ran while IRQs were masked; the interpreter ticks after the restore.\n'
+     'extern "C" void runtime_irq_after_return(void) {\n'
+     '    if (g_session_execution || g_runtime_shadow_tick) return;\n'
+     '    auto* bus = gbarecomp::g_active_bus;\n'
+     '    if (!bus || !gbarecomp::g_active_ppu || bus->io().halted()) return;\n'
+     '    if (bus->io().irq_pending() && (g_cpu.cpsr & CPSR_I_BIT) == 0) {\n'
+     '        g_runtime_irq_from_halt = 0u;\n'
+     '        runtime_irq(g_cpu.R[15]);\n'
+     '    }\n'
+     '}\n\n'
+     '// ── Stage 2: idle-loop elision prover',
+     'IRQ return: the pending-interrupt check'),
 )
