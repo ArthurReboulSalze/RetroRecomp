@@ -29,6 +29,9 @@ from .platforms import open_local
 from .systems import available_profiles
 from . import tk_later
 
+# The recompilations' ring of the strip (badge_tick): how often it turns and looks, the turn of each step, the tick's time.
+BADGE_SPIN_MS, BADGE_IDLE_MS, BADGE_STEP, BADGE_DONE_S = 50, 400, 12, 3.0
+
 
 def search_limit_returns() -> float | None:
     """When GitHub's hourly API limit, spent by the box-art searches, returns (epoch seconds), or None (cover_sources)."""
@@ -192,6 +195,7 @@ class FrontEndView(ActionsMenu, tk.Frame):
         self.menu_setup()
         from .tooltips import Tooltip
         self.hints = [Tooltip(self.tabs, text, item=tag) for tag, text in (
+            ('tool_badge', lambda: self.tr('queue_pill', count=self.badge_count)),
             ('tool_favorites', lambda: self.tr('front_end_tip_favorites')),
             ('tool_search', lambda: self.tr('front_end_tip_search')),
             ('tool_fewer', lambda: self.tr('front_end_fewer_covers')),
@@ -240,6 +244,10 @@ class FrontEndView(ActionsMenu, tk.Frame):
             widget.bind('<Control-Left>', self.previous_console)
             widget.bind('<Control-Right>', self.next_console)
         self.later('drain', 30, self.drain)
+        # The recompilations running (the converter's counter, queue_counts): a ring that turns with their number at the
+        # top right, a green tick for 3 s once they are all done, nothing otherwise (Arthur, 30 Nov 2026).
+        self.badge_count, self.badge_done_until, self.badge_angle = 0, 0.0, 90
+        self.later('badge', BADGE_IDLE_MS, self.badge_tick)
 
     # ---- sizes and fonts
     def px(self, value):
@@ -824,7 +832,53 @@ class FrontEndView(ActionsMenu, tk.Frame):
         view = getattr(self.owner, 'compiled_view', None)
         color = chip(x0, x1, 'scan', bool(getattr(view, 'running', False)))
         self.icon('refresh', self.cx(16), color, (x0 + x1) // 2, middle, tags=('tool_scan',))
+        done = getattr(self, 'badge_count', 0) == 0 and time.monotonic() < getattr(self, 'badge_done_until', 0.0)
+        if getattr(self, 'badge_count', 0) or done:
+            x0 = self.draw_badge(x0 - gap, middle, height, done)
         return x0 - self.cx(4)
+
+    def draw_badge(self, right, middle, size, done):
+        """The recompilations' ring left of the tools: a gold arc that turns round their number, or a green tick once
+        they are done. Returns its left edge."""
+        canvas = self.tabs
+        left, top = right - size, middle - size // 2
+        box, width = (left + self.cx(2), top + self.cx(2), right - self.cx(2), top + size - self.cx(2)), self.cx(2)
+        canvas.create_oval(*box, outline=COLORS['green'] if done else COLORS['subtle_border'], width=width,
+                           tags=('tool_badge',))
+        if done:
+            cx, unit = (left + right) // 2, self.cx(1)
+            canvas.create_line(cx - 5 * unit, middle, cx - unit, middle + 4 * unit, cx + 5 * unit, middle - 4 * unit,
+                               fill=COLORS['green'], width=width, tags=('tool_badge',))
+        else:
+            canvas.create_arc(*box, start=self.badge_angle, extent=-100, style='arc', outline=COLORS['gold'],
+                              width=width, tags=('tool_badge', 'badge_arc'))
+            canvas.create_text((left + right) // 2, middle, text=str(self.badge_count), font=self.font_strip_bold,
+                               fill=COLORS['text'], tags=('tool_badge',))
+        return left
+
+    def badge_tick(self):
+        """Read the counter; redraw the strip when the ring appears, changes number or goes, and turn it meanwhile."""
+        if not self.winfo_exists():
+            return
+        try:
+            games = int(self.owner.queue_counts()[0])
+        except Exception:
+            games = 0
+        now = time.monotonic()
+        if games != self.badge_count:
+            if games == 0 and self.badge_count:
+                self.badge_done_until = now + BADGE_DONE_S
+            elif games:
+                self.badge_done_until = 0.0
+            self.badge_count = games
+            self.draw_tabs()
+        elif self.badge_done_until and now >= self.badge_done_until:
+            self.badge_done_until = 0.0
+            self.draw_tabs()
+        if games:
+            self.badge_angle = (self.badge_angle - BADGE_STEP) % 360
+            self.tabs.itemconfigure('badge_arc', start=self.badge_angle)
+        self.later('badge', BADGE_SPIN_MS if games or self.badge_done_until else BADGE_IDLE_MS, self.badge_tick)
 
     def tool_at(self, x):
         return next((name for x0, x1, name in getattr(self, 'tool_boxes', []) if x0 <= x <= x1), None)
