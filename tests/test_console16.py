@@ -1301,6 +1301,21 @@ class Console16Tests(unittest.TestCase):
             profile = megadrive.PROFILES[sha]
             self.assertEqual((profile['title'], profile['legacy_region_mask']), (entry['title'], entry['regions']))
 
+    def test_upstream_discovery_gets_the_letters_it_demands_and_the_cartridge_keeps_its_bytes(self):
+        data = bytearray(md())
+        self.assertEqual(megadrive.discovery_image(read_megadrive_rom(self.source('Plain.md', bytes(data)))), data)
+        data[0x100:0x110] = b' SEGA MEGA DRIVE'
+        rom = read_megadrive_rom(self.source('Spaced.md', bytes(data)))
+        seen = megadrive.discovery_image(rom)
+        self.assertEqual((seen[0x100:0x104], seen[:0x100], seen[0x104:]), (b'SEGA', rom.data[:0x100], rom.data[0x104:]))
+        self.assertEqual(rom.data, data)
+        # A banked cartridge still gives the pass its first 4 MiB only.
+        banked = bytearray(0x500000)
+        banked[:len(md())] = md()
+        banked[0x100:0x110] = b'SEGA SSF        '
+        rom = read_megadrive_rom(self.source('Banked.md', bytes(banked)))
+        self.assertEqual(megadrive.discovery_image(rom), banked[:0x400000])
+
     def test_realtec_and_headerless_prototypes_are_refused_with_their_reason(self):
         realtec = bytearray(0x80000)
         realtec[:len(md())] = md()

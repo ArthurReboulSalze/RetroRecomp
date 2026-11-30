@@ -49,6 +49,10 @@ def _decoder_tool_locked(engine: Path,project: Path,md_rules: bool = False) -> P
     parser=replace((engine/'recompiler/src/rom_parser.c').read_text(encoding='utf-8'),
                    '#include "rom_parser.h"',
                    '#include "rom_parser.h"\n#undef GENESIS_ROM_MAX_SIZE\n#define GENESIS_ROM_MAX_SIZE 0x800000')
+    if md_rules:
+        # The converter has already identified a Mega Drive cartridge (cartridge16): some have no "SEGA" exactly at $100.
+        # The other 68000 machines keep the upstream test.
+        parser=replace(parser,'if (memcmp(out->rom_data + HDR_SYSTEM_TYPE, "SEGA", 4) != 0) {','if (0) {')
     write_changed(project/'md_rom_parser.c',parser)
     write_changed(project/'CMakeLists.txt',f'''cmake_minimum_required(VERSION 3.20)
 project(RetroMdDecode LANGUAGES C)
