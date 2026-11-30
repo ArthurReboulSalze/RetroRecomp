@@ -354,6 +354,28 @@ class HiddenView(unittest.TestCase):
         self.view.show()
         self.root.update()
 
+    def test_the_ring_counts_the_recompilations_turns_then_ticks_and_goes(self):
+        # Arthur, 30 Nov 2026: in the front-end, a small turning ring with the number of recompilations running.
+        canvas = self.view.tabs
+        badge = lambda: canvas.find_withtag('tool_badge')
+        texts = lambda: [canvas.itemcget(item, 'text') for item in badge() if canvas.type(item) == 'text']
+        self.assertEqual(badge(), ())                         # nothing running: nothing drawn
+        self.owner.queue_counts = Mock(return_value=(2, 0))
+        self.view.badge_tick()
+        self.assertEqual(texts(), ['2'])
+        arc = canvas.find_withtag('badge_arc')[0]
+        before = float(canvas.itemcget(arc, 'start'))
+        self.view.badge_tick()
+        self.assertNotEqual(float(canvas.itemcget(arc, 'start')), before)     # it turns
+        self.owner.queue_counts = Mock(return_value=(0, 3))   # covers alone are not recompilations
+        self.view.badge_tick()
+        self.assertEqual(texts(), [])
+        self.assertEqual(canvas.find_withtag('badge_arc'), ())
+        self.assertTrue(badge())                              # the green tick, for a moment
+        self.view.badge_done_until = 1.0                      # its 3 s are over
+        self.view.badge_tick()
+        self.assertEqual(badge(), ())
+
     def test_strip_has_the_favourites_then_the_consoles_and_opens_on_a_console(self):
         ids = [entry.id for entry, _ in self.view.shelves]
         self.assertEqual(ids[0], 'favorites')
