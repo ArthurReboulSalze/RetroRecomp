@@ -156,6 +156,46 @@ class ReconversionSettings(unittest.TestCase):
         app.begin_reconvert.assert_not_called()
 
 
+class ReconvertFromTheFrontEnd(unittest.TestCase):
+    """1.11.1, Arthur's report of 30 November 2026: a window that opened on the front-end has no Compiled Games view yet;
+    Reconvert from the front-end's Actions locked the window, then stopped on that missing view and never unlocked it."""
+
+    def test_a_reconversion_without_compiled_games_finds_its_rom_and_unlocks(self):
+        game = Game(str(Path('X:/Games/F-Zero X.exe')), 'n64', SHA, 'F-Zero X')
+        app = application(ensure_build_tools=Mock(return_value=True), compiled_inventory=Mock(snapshot=Mock(return_value=[])),
+                          items={}, preferences=Mock(return_value={}), begin_reconvert=Mock(),
+                          start_deferred_reconversions=Mock())
+        self.assertIsNone(app.compiled_view)
+        threads = Threads()
+        with patch('threading.Thread', threads), patch('retrorecomp.rom_sources.RomSources') as sources:
+            sources.return_value.resolve.return_value = [(game, Path('X:/ROMs/F-Zero X.n64'))]
+            app.reconvert_games([game])
+            self.assertTrue(app.busy)
+            threads.started.pop()()
+        event = app.messages.get_nowait()
+        self.assertEqual(event[0], 'sources_ready')
+        app.finish_source_lookup(*event[1:])
+        self.assertFalse(app.busy)
+        app.set_controls.assert_called_with(True)
+        self.assertEqual(app.begin_reconvert.call_args.args[0], [(game, Path('X:/ROMs/F-Zero X.n64'))])
+
+    def test_a_missing_rom_searched_in_a_folder_without_compiled_games(self):
+        game = Game(str(Path('X:/Games/F-Zero X.exe')), 'n64', SHA, 'F-Zero X')
+        app = application(begin_reconvert=Mock(), start_deferred_reconversions=Mock(), rom_paths={},
+                          preferences=Mock(return_value={}))
+        threads = Threads()
+        state = {'pairs': [(game, None)], 'level': None, 'asked': {}}
+        with patch('threading.Thread', threads), patch('retrorecomp.rom_sources.RomSources') as sources:
+            sources.return_value.resolve.return_value = [(game, Path('X:/ROMs/F-Zero X.n64'))]
+            app.search_rom_folder(state, 'n64', [game], Path('X:/ROMs'))
+            threads.started.pop()()
+        event = app.messages.get_nowait()
+        self.assertEqual(event[0], 'rom_folder_searched')
+        app.finish_folder_search(*event[1:])
+        self.assertFalse(app.busy)
+        app.begin_reconvert.assert_called_once()
+
+
 class SendsByHand(unittest.TestCase):
     """Point 3: a send made by hand is the window's send; closing never sends a second time."""
 
