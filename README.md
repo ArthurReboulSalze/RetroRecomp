@@ -43,6 +43,11 @@ https://github.com/user-attachments/assets/ac2dff32-b23c-44a4-ab81-ef962833251d
 </p>
 <p align="center"><sub><em>The front-end: a wall of covers per machine, played with a gamepad or the mouse, full screen or in the window.</em></sub></p>
 
+<p align="center">
+  <img src="MEDIAS/RetroRecomp_Looks.jpg" alt="F3 looks on five converted games, each with a zoom on its pixels: curved CRT, flat sharp CRT, and the LCD screens of the Game Boy, Game Gear and Game Boy Advance" width="640">
+</p>
+<p align="center"><sub><em>F3 looks in every game: CRT curved or flat, and the handhelds' LCD screens (zooms on the pixels).</em></sub></p>
+
 RetroRecomp brings several recompilers together in one application. It turns
 your own game dumps into standalone Windows or Linux executables, with as much
 native code as possible: no emulator to configure, no dedicated FPGA hardware.

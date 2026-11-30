@@ -40,6 +40,12 @@ Full screen, in Russian: the Neo Geo shelf, read from the sofa.
 The Actions menu (Y on the gamepad), in German: the chosen action stays in the middle and the list turns
 around it. Options › Common can show the whole list instead.
 
+## In a game: CRT and LCD looks (F3)
+
+![F3 looks on five converted games, each with a zoom on its pixels: Final Fight (Capcom CPS-1) in a curved CRT, Arcade style; Sonic The Hedgehog 2 (Mega Drive) in a flat CRT, Sharp style; Kirby's Dream Land (Game Boy), Sonic The Hedgehog (Game Gear) and Mario Kart: Super Circuit (Game Boy Advance) on their LCD screen, Real screen style](../MEDIAS/RetroRecomp_Looks.jpg)
+
+F3 looks, captured from the real window of converted games (the CRT looks drawn by the graphics card). The gold frame on each picture marks the zoomed area. Presentation only: no latency figure.
+
 ## In a game: the F2 menu
 
 ![A converted game's F2 menu: five tiles, Controls selected](../MEDIAS/RetroRecomp_F2_Menu_en.png)
