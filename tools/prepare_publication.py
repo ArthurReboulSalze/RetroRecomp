@@ -217,7 +217,7 @@ docs/CONTROLS.md docs/MULTIPLAYER.md docs/ROADMAP.md docs/RELEASE_NOTES.md docs/
 docs/MASTER_SYSTEM.md docs/MEGADRIVE.md docs/CPU_68000.md docs/CPU_Z80.md docs/CPU_6502.md docs/CPU_SM83.md docs/CPU_65816_SPC700.md
 docs/NES_LOG.md docs/GAME_BOY_LOG.md docs/NEOGEO_LOG.md docs/SNES_LOG.md docs/MEGADRIVE_LOG.md docs/CPS1_LOG.md docs/SCREENSHOTS.md
 MEDIAS/RetroRecomp_logo.png MEDIAS/RetroRecomp_ban.png
-MEDIAS/RetroRecomp_logo_outlined.png MEDIAS/RetroRecomp_cartridge_rr.png MEDIAS/RetroRecomp_consoles.png
+MEDIAS/RetroRecomp_logo_outlined.png MEDIAS/RetroRecomp_cartridge_rr.png MEDIAS/RetroRecomp_header_dark.png MEDIAS/RetroRecomp_header_light.png MEDIAS/RetroRecomp_consoles.png
 MEDIAS/RetroRecomp_UI_1.1.3.png
 MEDIAS/RetroRecomp_Master_System_Collection.png
 MEDIAS/RetroRecomp_Compiled_Games.png MEDIAS/RetroRecomp_Credits.png

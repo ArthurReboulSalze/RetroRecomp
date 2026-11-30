@@ -1,6 +1,8 @@
 <h1 align="center">
-  <img src="MEDIAS/RetroRecomp_cartridge_rr.png?v=6c27780690cc" alt="RetroRecomp: the RR cartridge" width="240"><br>
-  RetroRecomp
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="MEDIAS/RetroRecomp_header_dark.png?v=53948e3aeef2">
+    <img src="MEDIAS/RetroRecomp_header_light.png?v=2b2c99e819e9" alt="RetroRecomp: rediscover your games" width="720">
+  </picture>
 </h1>
 <p align="center"><strong>Static recompiler for 26 retro consoles and computers. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
 <p align="center">Amstrad CPC · Atari ST · Capcom CPS-1 · Capcom CPS-2 · ColecoVision · Commodore Amiga · Commodore Amiga 1200 · Game Boy · Game Boy Advance · Game Boy Color · Game Gear · Master System · Mega Drive · MSX · MSX2 · MSX2+ · Neo Geo · NES · Nintendo 64 · PC Engine / TurboGrafx-16 · PC Engine CD · SG-1000 · Sharp X68000 · Sony PlayStation · Super Nintendo · ZX Spectrum · and Adventure (ScummVM)</p>
