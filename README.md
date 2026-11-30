@@ -9,7 +9,7 @@
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-1.11.0-d4a737" alt="Release version 1.11.0">
+  <img src="https://img.shields.io/badge/release-1.11.1-d4a737" alt="Release version 1.11.1">
   <img src="https://img.shields.io/badge/machines-26_%2B_Adventure-626262" alt="Twenty-six machines, and Adventure (ScummVM) as a category of its own">
   <a href="#play-together-new-in-190"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
@@ -172,6 +172,8 @@ Compatibility depends on the game and the revision; there is no fixed game list.
 [compatibility guide](docs/COMPATIBILITY.md). Interpreter fallback is always reported: native
 code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate
 measures, and native execution alone guarantees neither complete compatibility nor zero latency.
+
+**New in 1.11.1.** A fix release: PlayStation and PC Engine CD games converted by 1.11.0 start again, four Game Boy Advance games reported by players now convert (an interrupt was taken one instruction late; the fix was offered upstream), the Mega Drive recognises more cartridges, the PlayStation and the Nintendo 64 get looks made for 3D pictures, the queue sorts by any column, and covers apply to disc games ([release notes](docs/RELEASE_NOTES.md), [UPGRADES.md](docs/UPGRADES.md#exports-of-1110-in-1111)).
 
 **New in 1.11.0.** **Faster conversions:** a conversion now uses the whole PC, so Sonic 2 (Mega Drive) converts in 143 s instead of 228 s (−37 %) and Mega Man X2 (Super Nintendo) in 209 s instead of 285 s (−27 %), with the same generated code (each measured once on a quiet PC); a batch of 4 large games takes 16 % less time. **A complete command line** (`games`, `play`, `covers`, `sync`, `profile`, `doctor`, with `--json` answers and documented exit codes) drives Retro-Recomp without its window, from scripts or an AI assistant ([COMMAND_LINE.md](docs/COMMAND_LINE.md)). Light guns aim with the pad as well as the mouse and play in multiplayer, with the Justifier on the Super Nintendo and the Mega Drive and the GunCon on the PlayStation. A game can resume its last session and keep custom settings of its own. The window gains ten colour themes and smooth pictograms, the front-end a fitted Actions menu, and conversions share the whole PC instead of a fixed eight at once. New engine versions for the PC Engine, the Amiga, the Atari ST and the PlayStation, and Linux was tested in WSL on Debian 13 and Fedora 45 ([release notes](docs/RELEASE_NOTES.md)). Every export of 1.10.0 is rebuilt once ([UPGRADES.md](docs/UPGRADES.md#exports-of-1100-in-1110)).
 

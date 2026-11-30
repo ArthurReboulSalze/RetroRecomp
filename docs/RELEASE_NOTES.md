@@ -1,4 +1,4 @@
-# RetroRecomp v1.11.1 — PlayStation and PC Engine CD games start again, more Mega Drive cartridges, cleaner looks on the 3D machines
+# RetroRecomp v1.11.1 — PlayStation and PC Engine CD games start again, Game Boy Advance games convert, more Mega Drive cartridges, cleaner looks on the 3D machines
 
 ### Fixes
 
@@ -6,7 +6,12 @@
   wrote its identity record after the disc the game reads from the end of its file. These exports no longer carry it, and
   the update publishes them again. Without that record, a copy made without its report folder needs that folder again for a
   multiplayer match.
-- **Game Boy Advance:** PLACEHOLDER (lead): the interrupt-return fix of `spec/gba-final-replay`, in its final wording.
+- **Game Boy Advance:** several commercial games (four of five player reports: Zapper, Zatchbell! Electric Arena,
+  Yu-Gi-Oh! The Eternal Duelist Soul, Zoids Legacy) reached zero interpreted instructions, then failed the final check and
+  were not built. The generated return from an interrupt, and from a BIOS call, took an interrupt already pending one
+  instruction late; the ARM7TDMI and the reference take it at once. It is now taken right after the return, in a loop that
+  never nests. Those four games and Aero the Acro-Bat now pass the final check (CPU fidelity of the generated code, against
+  the reference). The defect is in the engine's code and was offered upstream.
 
 ### Mega Drive ([MEGADRIVE.md](MEGADRIVE.md))
 
@@ -37,8 +42,11 @@
 
 - The three videos open on the website, in the chosen language.
 
-**Your exports and quick states.** PLACEHOLDER (lead): which 1.11.0 exports are upgraded and which are converted again in full
-once, and which quick states load ([UPGRADES.md](UPGRADES.md#exports-of-1110-in-1111)). Cartridge saves, disk copies, backup
+**Your exports and quick states.** 1.11.0 exports of twenty-two machines are upgraded without a new discovery (their game
+side does not change; the new host, with the 3D looks on the Nintendo 64, comes with it). The Mega Drive, the PlayStation, the
+PC Engine CD and the Game Boy Advance are converted again in full once, and the X68000 as in every release. Which 1.11.0 quick
+states still load was not established for each machine: one the new export does not accept is refused cleanly
+([UPGRADES.md](UPGRADES.md#exports-of-1110-in-1111)). Cartridge saves, disk copies, backup
 memory, memory cards and the saves of adventure games are kept.
 
 None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted

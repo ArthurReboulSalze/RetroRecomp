@@ -99,9 +99,18 @@ exports start again, the Mega Drive recognises more cartridges (every console's 
 the looks of the 3D machines change (every machine's host stamp moves, the ScummVM runtimes are built again), and the Game
 Boy Advance's interrupt return is fixed.
 
-PLACEHOLDER (lead): which consoles' 1.11.0 exports are upgraded (listed in `LEGACY_GAME_STAMPS`) and which are converted again
-in full once, measured with `tools/release_stamps.py` against the 1.11.0 entry of `assets/release-stamps.json`; and which
-1.11.0 quick states load. Until then, nothing is claimed here.
+- **Upgraded (listed in `LEGACY_GAME_STAMPS`, the 1.11.0 game stamps, Windows and Linux):** Amiga 500, Amiga 1200, Atari ST,
+  ColecoVision, Amstrad CPC, CPS-1, CPS-2, Game Boy, Game Boy Color, Game Gear, MSX, MSX2, MSX2+, Nintendo 64, NES, Neo Geo,
+  PC Engine, Adventure (ScummVM), SG-1000, Master System, Super Nintendo, ZX Spectrum. Their only changed game inputs are
+  `cartridge16` (what another machine than the Mega Drive reads is unchanged) and `megadrive_codegen` (its new step runs with
+  the Mega Drive rules only): a game converted by 1.11.0 does what it did. The export is rebuilt with the new host (the 3D
+  looks, the scanline rule) from the paths it already learned. Measured with the stamps of `git archive v1.11.0` (Windows equal
+  to the 1.11.0 entry of `assets/release-stamps.json`; Linux equal to the fingerprints of the published Linux converter).
+- **Converted again in full once:** the Mega Drive (header cases), the PlayStation and the PC Engine CD (their 1.11.0 exports
+  did not start), the Game Boy Advance (interrupt returns) and the Sharp X68000 (never listed).
+- **Quick states:** no compatibility key is written ([the rule](#the-rule-the-previous-release-only)). Which 1.11.0 quick states
+  load in 1.11.1 was not established machine by machine; a state the new export does not accept is refused cleanly, never
+  loaded wrong.
 
 **Kept beside the game on every console:** cartridge saves, the copies of written disks, backup memory, memory cards and
 ScummVM's saves. A « Resume last session » file that the new version does not load is set aside as `.last.old`, and the
@@ -121,9 +130,11 @@ carries its own identity »), and these exports stopped at start with « holds n
 
 ## Game Boy Advance: the interrupt return (1.11.1)
 
-PLACEHOLDER (lead): the GBA fix of `spec/gba-final-replay` - the generated IRQ return took a pending interrupt one
-instruction late, which failed the final replay on several commercial games (the cause is in the engine's own code); its
-stamps and the games it was proven on.
+Player reports of 30 November 2026: Zapper, Zatchbell! Electric Arena, Yu-Gi-Oh! The Eternal Duelist Soul and Zoids Legacy
+(good dumps) reached zero interpreted instructions, then failed the final check and were not built; the generated return
+from an interrupt took a pending interrupt one instruction late (the details are in the section on the interrupt pending at
+the return of another, below). Fixed by eight anchored patches (`gba_patches.py`); the Game Boy Advance game stamp moves and
+its exports are converted again in full once. The fix was offered upstream (mstan/gbarecomp#133).
 
 ## Mega Drive: more cartridges recognised (1.11.1)
 
