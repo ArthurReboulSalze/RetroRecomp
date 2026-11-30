@@ -92,6 +92,18 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Exports of 1.11.1 and 1.11.0 in 1.11.2
+
+1.11.2 changes only the converter's window (`gui_collection`, `front_end_view`): the game, host and build stamps of every
+machine equal those of 1.11.1 (`assets/release-stamps.json`).
+
+- **1.11.1 exports:** compatible with 1.11.2 (`compatibility.compatible_version`), on every machine; nothing is rebuilt.
+- **1.11.0 exports:** `LEGACY_GAME_STAMPS` keeps the 1.11.0 game stamps of the twenty-two machines of 1.11.1 (the previous
+  release's game stamps are the current ones, so they are kept one release longer rather than listed again): those exports
+  take the quick upgrade, as in 1.11.1. The Mega Drive, the PlayStation, the PC Engine CD and the Game Boy Advance convert
+  again in full once, unless 1.11.1 did it; the X68000 is never listed.
+- **Quick states:** a 1.11.1 quick state loads, since nothing of a game changes; for 1.11.0, see the section below.
+
 ## Exports of 1.11.0 in 1.11.1
 
 1.11.1 is a fix release. Its changes and the stamps each moves are in the sections below: the PlayStation and PC Engine CD

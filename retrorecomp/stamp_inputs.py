@@ -182,7 +182,8 @@ BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build'))
 # unlisted. Evidence and limits: docs/UPGRADES_HISTORY.md, "Exports of 1.6.3 in 1.6.4". The X68000 would have no entry in any
 # case: its request carries an SDK stamp (`x68_sdk`) derived from the game stamp, which this mechanism does not recompute.
 # The tree of 1.10.0 listed the game stamps of 1.9.1 for twenty consoles (docs/UPGRADES.md, "Exports of 1.9.1 in 1.10.0").
-# The tree of 1.11.1 lists the game stamps of 1.11.0 (tag v1.11.0) for twenty-two consoles, and drops those of 1.10.0.
+# The trees of 1.11.1 and 1.11.2 list the game stamps of 1.11.0 (tag v1.11.0) for twenty-two consoles, and drop those of
+# 1.10.0 (1.11.2 moves no stamp, so the 1.11.1 stamps are the current ones and 1.11.0's stay listed one release longer).
 # Their only changed game inputs are `cartridge16` (Mega Drive header cases: what another console reads is unchanged)
 # and `megadrive_codegen` (its new step runs with the Mega Drive rules only), so a game converted by 1.11.0 does what it
 # did (docs/UPGRADES.md, "Exports of 1.11.0 in 1.11.1"). None for the Mega Drive (header cases), the PlayStation and the

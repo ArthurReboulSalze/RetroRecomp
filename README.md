@@ -9,7 +9,7 @@
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-1.11.1-d4a737" alt="Release version 1.11.1">
+  <img src="https://img.shields.io/badge/release-1.11.2-d4a737" alt="Release version 1.11.2">
   <img src="https://img.shields.io/badge/machines-26_%2B_Adventure-626262" alt="Twenty-six machines, and Adventure (ScummVM) as a category of its own">
   <a href="#play-together-new-in-190"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
@@ -172,6 +172,8 @@ Compatibility depends on the game and the revision; there is no fixed game list.
 [compatibility guide](docs/COMPATIBILITY.md). Interpreter fallback is always reported: native
 code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate
 measures, and native execution alone guarantees neither complete compatibility nor zero latency.
+
+**New in 1.11.2.** Reconvert from the front-end no longer locks the converter, and a small ring in the front-end shows the recompilations running. Games made by 1.11.1 are compatible as they are ([release notes](docs/RELEASE_NOTES.md)).
 
 **New in 1.11.1.** A fix release: PlayStation and PC Engine CD games converted by 1.11.0 start again, four Game Boy Advance games reported by players now convert (an interrupt was taken one instruction late; the fix was offered upstream), the Mega Drive recognises more cartridges, the PlayStation and the Nintendo 64 get looks made for 3D pictures, the queue sorts by any column, and covers apply to disc games ([release notes](docs/RELEASE_NOTES.md), [UPGRADES.md](docs/UPGRADES.md#exports-of-1110-in-1111)).
 

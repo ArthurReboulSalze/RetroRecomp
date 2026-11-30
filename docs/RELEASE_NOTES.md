@@ -1,3 +1,29 @@
+# RetroRecomp v1.11.2 — Reconvert from the front-end works again, a ring shows the recompilations running
+
+### Fixes
+
+- **Reconvert from the front-end:** in a window that opened straight on the front-end, Actions › Reconvert locked the whole
+  converter (greyed buttons, no Stop, the window would not close) and converted nothing. The ROM search now runs and the
+  window unlocks as from Compiled Games.
+
+### The front-end
+
+- **A ring at the top right** turns round the number of recompilations running (the converter's own counter); a green tick
+  shows for 3 s once they are all done, and nothing is drawn otherwise.
+
+**Your exports.** 1.11.2 changes only the converter's window: no game, host or build stamp moves.
+
+- **Games made by 1.11.1**, on every machine, are shown as compatible with 1.11.2 at once; nothing is rebuilt.
+- **Games made by 1.11.0** of twenty-two machines take the quick upgrade, as from 1.11.1: rebuilt from the paths they
+  already learned, with no new discovery. Those of the Mega Drive, the PlayStation, the PC Engine CD and the Game Boy
+  Advance are converted again in full once, unless 1.11.1 did it already; the X68000 as in every release
+  ([UPGRADES.md](UPGRADES.md#exports-of-1111-and-1110-in-1112)).
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted
+and shown per CPU and per device wherever it is used.
+
+---
+
 # RetroRecomp v1.11.1 — PlayStation and PC Engine CD games start again, Game Boy Advance games convert, more Mega Drive cartridges, cleaner looks on the 3D machines
 
 ### Fixes
