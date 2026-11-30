@@ -3,8 +3,9 @@
  * few frames and summed up on one JSON line. CRT_PROBE_FLICKER=1: every other frame is black, and the window is read on a
  * black one (the LCD's slow response leaves the last picture in it). CRT_PROBE_SCALE=2, 4 or 8: a 3D machine's picture (D35
  * « The 3D machines »): a graphics page, the test picture drawn that many times larger (an internal resolution) for its 224
- * lines, and its stripes one pixel of that larger picture wide. Never visible: test runs open their window hidden. Not part of
- * any game. */
+ * lines, and its stripes one pixel of that larger picture wide. Rows 168 to 183 light one pixel in four (of the picture drawn):
+ * a look that rebuilds a 4x picture by picking a texel per console pixel shows them black, one that averages (Console
+ * resolution) a quarter lit. Never visible: test runs open their window hidden. Not part of any game. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <stdbool.h>
@@ -92,8 +93,12 @@ static void before_present(SDL_Renderer *r) {
      * columns averaged out (a sharper style keeps more); mask, how much each row of the white bar (rows 16..96, the left
      * eighth) varies across, on average (a stronger mask varies more) */
     double *profile = (double *)malloc(sizeof(double) * (size_t)dst.w * 2), *smooth = profile + dst.w;
-    double detail = 0, mask = 0;
+    double detail = 0, mask = 0, band = 0;
     if (profile) {
+        /* the one-in-four band (rows 170..181), its mean across the middle half */
+        profile_of(px, w, &dst, 170, 182, profile);
+        for (int x = dst.w / 4; x < dst.w * 3 / 4; ++x) band += profile[x];
+        band /= dst.w / 2 > 0 ? dst.w / 2 : 1;
         profile_of(px, w, &dst, 121, 151, profile);
         double lo = 1e9, hi = 0;
         for (int x = 1; x + 1 < dst.w; ++x) smooth[x] = (profile[x - 1] + profile[x] + profile[x + 1]) / 3.0;
@@ -115,9 +120,10 @@ static void before_present(SDL_Renderer *r) {
     SDL_RendererInfo info; SDL_GetRendererInfo(r, &info);
     printf("{\"read\": true, \"renderer\": \"%s\", \"filter\": %d, \"crt_style\": %d, \"lcd_style\": %d, \"w\": %d, \"h\": %d, "
            "\"dst\": [%d, %d, %d, %d], \"mean\": %.3f, \"lit\": %ld, \"outside\": %ld, \"corner\": %u, \"centre\": %u, "
-           "\"block\": %llu, \"detail\": %.4f, \"mask\": %.4f}\n",
+           "\"block\": %llu, \"detail\": %.4f, \"mask\": %.4f, \"band\": %.3f, \"crt_picture\": %d}\n",
            info.name, rrhk_ui()->filter, rrhk_ui()->crt_style, rrhk_ui()->lcd_style, w, h, dst.x, dst.y, dst.w, dst.h,
-           sum / ((double)dst.w * dst.h), lit, outside, (unsigned)corner, (unsigned)centre, block, detail, mask);
+           sum / ((double)dst.w * dst.h), lit, outside, (unsigned)corner, (unsigned)centre, block, detail, mask, band,
+           rrhk_ui()->crt_picture);
     fflush(stdout);
     free(px);
 }
@@ -153,6 +159,7 @@ int main(void) {
                            c = 0xff000000u | bars[x * 8 / W]; }
             if (y % 8 == 0 && y >= 112) c = 0xffffffffu;
             if (y >= 120 && y < 152) c = xx % 2 ? 0xff000000u : 0xffffffffu;   /* one pixel of the drawn picture */
+            if (y >= 168 && y < 184) c = xx % 4 ? 0xff000000u : 0xffffffffu;   /* one pixel in four lit */
             picture[(size_t)yy * W * scale + xx] = c;
             black[(size_t)yy * W * scale + xx] = 0xff000000u;
         }

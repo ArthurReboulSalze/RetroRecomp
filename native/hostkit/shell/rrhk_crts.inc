@@ -12,13 +12,14 @@
  *   rr_more = the colour ratio's exponent (CRTS' saturation: 1 = none), the mask's cell size in output pixels, the light's
  *             gain after the mask (1 = none; ours), detail: 0 the picture rebuilt on the input grid of the console's lines
  *             (2D machines), 1 the picture read at each output pixel's own row (a 3D machine's internal resolution, D35:
- *             the input grid then has the picture's own columns, and CRTS' beams are laid over the picture)
+ *             the input grid then has the picture's own columns, and CRTS' beams are laid over the picture), -n the
+ *             console's grid read from mip level n (a 3D machine's « Console resolution »: the picture reduced n times by two)
  * The numbers come from the CRT style (scanlines.h rr_crt_styles): soft, sharp, arcade. */
 static const char rrhk_crts_hlsl_head[] =
     "cbuffer RrLook : register(b0) { float4 rr_in; float4 rr_out; float4 rr_map; float4 rr_look; float4 rr_more; };\n"
     "Texture2D rr_picture : register(t0);\n"
     "SamplerState rr_sampler : register(s0);\n"
-    "#define RR_FETCH(uv) rr_picture.SampleLevel(rr_sampler, (uv) * rr_map.xy, 0).rgb\n";
+    "#define RR_FETCH(uv) rr_picture.SampleLevel(rr_sampler, (uv) * rr_map.xy, max(0.0, -rr_more.w)).rgb\n";
 
 static const char rrhk_crts_glsl_head[] =
     "#version 120\n"
@@ -76,11 +77,12 @@ static const char rrhk_crts_body[] =
     "#endif\n"
     "  float y0 = floor(pos.y - 0.5) + 0.5;\n"
     "  float x0 = floor(pos.x - 1.5) + 0.5;\n"
-    "  float2 p = float2(x0 * rcpIn.x, (y0 + (pos.y - y0) * rr_more.w) * rcpIn.y);\n"
+    "  float detail = max(rr_more.w, 0.0);\n"
+    "  float2 p = float2(x0 * rcpIn.x, (y0 + (pos.y - y0) * detail) * rcpIn.y);\n"
     "  float3 colA0 = rr_fetch(p); p.x += rcpIn.x;\n"
     "  float3 colA1 = rr_fetch(p); p.x += rcpIn.x;\n"
     "  float3 colA2 = rr_fetch(p); p.x += rcpIn.x;\n"
-    "  float3 colA3 = rr_fetch(p); p.y += rcpIn.y * (1.0 - rr_more.w);\n"
+    "  float3 colA3 = rr_fetch(p); p.y += rcpIn.y * (1.0 - detail);\n"
     "  float3 colB3 = rr_fetch(p); p.x -= rcpIn.x;\n"
     "  float3 colB2 = rr_fetch(p); p.x -= rcpIn.x;\n"
     "  float3 colB1 = rr_fetch(p); p.x -= rcpIn.x;\n"

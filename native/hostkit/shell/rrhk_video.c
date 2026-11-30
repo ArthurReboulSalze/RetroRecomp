@@ -150,6 +150,14 @@ void rrhk_present_picture(RrhkRun *run) {
     /* D35: the style of the look (the CRT style; the LCD's panel, -1 for its grid), and the real screen's slow response */
     const int style = rrhk_look_style();
     const int keep = rrhk.filter == RR_FILTER_LCD && style >= 0 ? rr_lcd_panel(style)->ghost : 0;
+    /* D35, the 3D machines: a picture drawn at an internal resolution (a graphics page, two rows a line or more) keeps it under
+     * the CRT looks, or with « CRT picture: Console resolution » is reduced to the console's lines by halvings (mip levels);
+     * a 2D machine's interlaced or high-resolution mode is drawn as before */
+    const int lines = m->raster_height();
+    const bool raised = m->gfx_option_count > 0 && lines > 0 && height >= 2 * lines;
+    int halvings = 0;
+    if (raised && rrhk.crt_picture == RRHK_CRT_PICTURE_CONSOLE)
+        for (int ratio = height / lines; ratio >= 2 && halvings < 3; ratio /= 2) ++halvings;
     if (keep) pixels = lcd_response(run, pixels, width, height, m->pixel_pitch ? m->pixel_pitch() : m->max_width, keep);
     else run->ghost_valid = false;
     /* D35 stage 2: a CRT look on Direct3D 11 or OpenGL is drawn by the graphics card from the machine's own picture (its
@@ -157,9 +165,7 @@ void rrhk_present_picture(RrhkRun *run) {
     if ((rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED) && !run->software && !run->crt_pass_off) {
         const SDL_Rect dst = rrhk_game_rect(ren);
         const int rows = m->pixel_pitch ? m->pixel_pitch() : m->max_width;     /* the picture's row pitch, in pixels */
-        /* D35, the 3D machines: a picture drawn at an internal resolution (two rows a line or more) keeps it under the look;
-         * tied to the graphics page, so a 2D machine's interlaced or high-resolution mode is drawn as before */
-        rrhk_crt_pass_detail(m->gfx_option_count > 0 && height >= 2 * m->raster_height());
+        rrhk_crt_pass_detail(!raised ? 0 : halvings ? -halvings : 1);
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
             rrhk_pointer_draw(ren, &dst);
             return;
@@ -194,8 +200,15 @@ void rrhk_present_picture(RrhkRun *run) {
      * leaves it to the plain copy */
     const int look = rrhk.filter == RR_FILTER_CRT_FLAT ? RR_LOOK_CRT_FLAT : rrhk.filter == RR_FILTER_CRT_CURVED ? RR_LOOK_CRT_CURVED :
                      rrhk.filter == RR_FILTER_LCD ? (style < 0 ? RR_LOOK_LCD : RR_LOOK_LCD_REAL) : -1;
+    SDL_Texture *look_texture = run->tex;
+    SDL_Rect look_source = source;
+    if (halvings && (look == RR_LOOK_CRT_FLAT || look == RR_LOOK_CRT_CURVED)) {
+        SDL_Rect reduced;
+        SDL_Texture *half = rr_look_reduce(ren, &run->look, run->tex, &source, halvings, &reduced);
+        if (half) { look_texture = half; look_source = reduced; }
+    }
     if (smooth) SDL_RenderCopy(ren, smooth, NULL, &dst);
-    else if (look < 0 || !rr_look_draw(ren, &run->look, run->tex, &source, &dst, m->raster_height(), look, run->software, style))
+    else if (look < 0 || !rr_look_draw(ren, &run->look, look_texture, &look_source, &dst, m->raster_height(), look, run->software, style))
         SDL_RenderCopy(ren, run->tex, &source, &dst);
     /* 1.7.6: one scanline per line of the console (raster_height), not per row of a raised internal resolution (visible_height):
      * a 240-line game drawn at 2x or 4x keeps its 240 dark lines, which show on any screen of 480 rows or more */

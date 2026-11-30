@@ -241,7 +241,9 @@ first). No console of this release declares any of them, so nothing below appear
 - **Vibration**: a row **Vibration: ON/OFF** of the options page, on by default, the same setting for every such machine
   (`[Manettes] rumble`).
 - **F3, the graphics page**: one row per option of the machine's renderer (internal resolution and the like; Left/Right or
-  Enter/A change it at once), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row, and **Restore defaults**.
+  Enter/A change it at once), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
+  the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
+  the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore defaults**.
   Esc, B or F3 closes it; the game waits meanwhile. Kept under `[<Console>.Video]`.
 - **Change disc**: a control of the F2 pages like the others (its default key is the machine's); in play it takes the next
   disc, after the last the first, and shows "Disc 2/3".

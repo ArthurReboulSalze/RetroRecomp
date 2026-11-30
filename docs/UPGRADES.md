@@ -116,6 +116,10 @@ drawn at an internal resolution (the owner's decisions of 30 November 2026, `HOS
 - **The CRT looks keep the internal resolution** of the PlayStation and the Nintendo 64 (2x, 4x, 8x) on the graphics card:
   before, the pass rebuilt the picture at the console's size and showed one drawn pixel in sixteen at 4x. At 1x and on every
   2D machine the picture is unchanged, byte for byte.
+- **A « CRT picture » row** on the graphics page of the PlayStation and the Nintendo 64: Internal resolution (the default,
+  above) or Console resolution (the picture reduced to the console's lines by a true average first). New key
+  `[<Console>.Video] crt_picture`; an export of the previous release ignores it. Two new strings in the game languages
+  (« CRT picture: %s », « Console resolution »).
 
 The shell changes (`rrhk_input.c`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c`, `hostkit_internal.h`,
 `rrhk_crts.inc`, `rrhk_crt_shader.inc`) and `native/scanlines.h`, so the host stamps of every machine on the kit move; `scanlines.h`, `rrhk_crts.inc` and `rrhk_crt_shader.inc` are also inputs of the ScummVM runtime (`scummvm_build.KIT_FILES`),

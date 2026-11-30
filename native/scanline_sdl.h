@@ -46,10 +46,13 @@ typedef struct RrLook {
     SDL_Texture *rows, *picture, *glow, *beams, *frame, *mask, *grid;
     int rows_w, rows_h, picture_w, picture_h, glow_w, glow_h, beams_h, beams_lines, beams_style, frame_w, frame_h, frame_kind;
     int mask_w, mask_h, mask_kind, grid_w, grid_h, grid_sw, grid_sh, grid_kind;
+    SDL_Texture *half[3];              /* D35, a 3D machine's Console resolution: the picture halved one, two, three times */
+    int half_w[3], half_h[3];
 } RrLook;
 
 static void rr_look_destroy(RrLook *look) {
-    SDL_Texture *all[] = {look->rows, look->picture, look->glow, look->beams, look->frame, look->mask, look->grid};
+    SDL_Texture *all[] = {look->rows, look->picture, look->glow, look->beams, look->frame, look->mask, look->grid,
+                          look->half[0], look->half[1], look->half[2]};
     for (size_t i = 0; i < sizeof all / sizeof all[0]; ++i) if (all[i]) SDL_DestroyTexture(all[i]);
     SDL_memset(look, 0, sizeof *look);
 }
@@ -61,6 +64,42 @@ static SDL_Texture *rr_look_target(SDL_Renderer *renderer, SDL_Texture **slot, i
     *slot = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
     *sw = *slot ? w : 0; *sh = *slot ? h : 0;
     return *slot;
+}
+
+/* D35, a 3D machine's « Console resolution »: the picture (source of texture) halved `levels` times (1 to 3) into render
+ * targets, each copy an exact half drawn linear, so each pixel is the mean of four; *out gets the halved rectangle. NULL (the
+ * caller keeps the picture): no render targets (SDL's software renderer), or one could not be made. */
+static SDL_Texture *rr_look_reduce(SDL_Renderer *renderer, RrLook *look, SDL_Texture *texture, const SDL_Rect *source, int levels,
+                                   SDL_Rect *out) {
+    SDL_RendererInfo info;
+    if (levels <= 0 || levels > 3 || SDL_GetRendererInfo(renderer, &info) != 0 || !(info.flags & SDL_RENDERER_TARGETTEXTURE))
+        return NULL;
+    SDL_Texture *const previous = SDL_GetRenderTarget(renderer);
+    SDL_ScaleMode kept_scale = SDL_ScaleModeNearest;
+    SDL_BlendMode kept_blend = SDL_BLENDMODE_NONE;
+    SDL_GetTextureScaleMode(texture, &kept_scale);
+    SDL_GetTextureBlendMode(texture, &kept_blend);
+    SDL_Texture *from = texture;
+    SDL_Rect area = *source;
+    for (int i = 0; i < levels && from; ++i) {
+        const int w = SDL_max(area.w / 2, 1), h = SDL_max(area.h / 2, 1);
+        SDL_Texture *to = rr_look_target(renderer, &look->half[i], &look->half_w[i], &look->half_h[i], w, h);
+        if (to) {
+            SDL_SetTextureScaleMode(from, SDL_ScaleModeLinear);
+            SDL_SetTextureBlendMode(from, SDL_BLENDMODE_NONE);
+            SDL_SetRenderTarget(renderer, to);
+            SDL_RenderCopy(renderer, from, &area, NULL);
+            area = (SDL_Rect){0, 0, w, h};
+        }
+        from = to;
+    }
+    SDL_SetRenderTarget(renderer, previous);
+    SDL_SetTextureScaleMode(texture, kept_scale);
+    SDL_SetTextureBlendMode(texture, kept_blend);
+    if (!from) return NULL;
+    SDL_SetTextureScaleMode(from, SDL_ScaleModeNearest);     /* read as the kit's own picture texture is */
+    *out = area;
+    return from;
 }
 
 /* A static overlay filled by a texel function, made again when its key changes. */

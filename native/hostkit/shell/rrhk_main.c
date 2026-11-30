@@ -452,6 +452,10 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     const char *lcd_style = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_LCD_STYLE") : NULL;
     if (crt_style && crt_style[0] >= '0' && crt_style[0] < '0' + RR_CRT_STYLES && !crt_style[1]) rrhk.crt_style = crt_style[0] - '0';
     if (lcd_style && lcd_style[0] >= '0' && lcd_style[0] < '0' + RR_LCD_STYLES && !lcd_style[1]) rrhk.lcd_style = lcd_style[0] - '0';
+    /* D35, a 3D machine's « CRT picture » of a test run: 0 the internal resolution, 1 the console's */
+    const char *crt_picture = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_PICTURE") : NULL;
+    if (crt_picture && crt_picture[0] >= '0' && crt_picture[0] < '0' + RRHK_CRT_PICTURES && !crt_picture[1])
+        rrhk.crt_picture = crt_picture[0] - '0';
     const char *crt_pass = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_PASS") : NULL;   /* "0": stage 1 on the card too */
     r->crt_pass_off = crt_pass && !strcmp(crt_pass, "0");
     /* D35: a run opening on a CRT look compiles the graphics card's pass now rather than in its first frame */

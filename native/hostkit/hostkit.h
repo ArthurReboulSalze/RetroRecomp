@@ -142,6 +142,7 @@ typedef struct RrhkUi {
     wchar_t video_section[64], pointer_section[64];
     int menu, parent_menu, player, row, gamepad_page, capturing, filter, fullscreen, language, autofire;
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
+    int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
     /* parent_menu: the menu a menu opened from the Pause menu returns to (Help or F2 from Pause, then back to Pause) */
     int paused;                /* F11 (X68000): the machine does not run, the picture stays, "Paused" is drawn */
     /* The sound and speed controls of every console (decision D12). The sound values are those read at start, from the

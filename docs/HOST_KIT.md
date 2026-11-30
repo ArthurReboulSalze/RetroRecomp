@@ -805,6 +805,19 @@ X68000 too, without asking again**.
       one-pixel stripes of a 4x picture kept a contrast of 0.0000 before and keep 0.07 (soft), 0.23 (sharp) and 0.07 (arcade)
       now, flat; the brightness is the 1x run's within 1 %. CRTS' horizontal blur now acts per column of the picture drawn,
       so the soft and arcade styles still soften one-pixel detail (stage 1 keeps 0.30 of it); the sharp style keeps most.
+    * **« CRT picture »**, a row of the graphics page after « CRT style » (the owner's yes of 30 November 2026, « Oui, avec
+      ce nom »; French « Image CRT »): **Internal resolution** (the default, the paragraph above) or **Console resolution**:
+      the picture is first reduced to the console's lines by halvings, each pixel the mean of four (Direct3D 11: a mipmapped
+      texture of exactly the picture's size, `GenerateMips`, `SampleLevel` at level n; OpenGL: `GL_GENERATE_MIPMAP`, the LOD
+      pinned at n; stage 1: `rr_look_reduce`, render targets halved with linear scaling), then drawn by CRTS on the console's
+      grid as a 2D machine's picture: a television picture, the internal resolution acting as anti-aliasing. Kept in
+      `[<Console>.Video] crt_picture` (0, 1; an unknown value is 0); Restore defaults puts 0; a game's profile keeps its own
+      (D36). At 1x both values are the same picture to the byte. A driver that makes no mip levels keeps the internal
+      resolution for the run and says so once on stderr. Test switch `RETRORECOMP_HOST_TEST_CRT_PICTURE`. Check
+      (`crt_shader_selftest`, 4x, flat soft): a band lit one pixel in four of the drawn picture comes out a quarter lit
+      (59.3 on the card, 58.5 in stage 1, on Direct3D 11, OpenGL and Direct3D 12; picking one texel per console pixel would
+      show it black), the one-pixel stripes are averaged (contrast 0.0000 on the card, 0.009 in stage 1), the brightness
+      stays within 10 % of the internal resolution's; at 1x the row changes no byte.
 
 * <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
   A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base

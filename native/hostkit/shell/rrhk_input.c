@@ -316,7 +316,7 @@ void rrhk_load_bindings(void) {
     rrhk_settings_path();
     /* D35: the looks' styles start from the machine's (an arcade board's monitor) and the real screen */
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
-    rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL;
+    rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
     rr_display_load(rrhk.read_file, rrhk.video_section, &rrhk.filter, &rrhk.fullscreen);
     {   /* an unknown value is the default */
@@ -324,6 +324,8 @@ void rrhk_load_bindings(void) {
         const int lcd = rr_ini_int(rrhk.video_section, L"lcd_style", RR_LCD_REAL, rrhk.read_file);
         rrhk.crt_style = crt >= 0 && crt < RR_CRT_STYLES ? crt : crt_default;
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
+        const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
+        rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
     }
     if (m->settings_loaded) m->settings_loaded(&rrhk);
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
@@ -927,6 +929,14 @@ void rrhk_look_style_next(bool lcd, int step) {
     *value = ((*value + step) % count + count) % count;
     rrhk_notice(lcd ? rrhk_lcd_style_name(*value) : rrhk_crt_style_name(*value), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, lcd ? L"lcd_style" : L"crt_style", *value))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+
+/* D35, a 3D machine's « CRT picture »: the next value, named and kept in [<Console>.Video] crt_picture. */
+void rrhk_crt_picture_next(int step) {
+    rrhk.crt_picture = ((rrhk.crt_picture + step) % RRHK_CRT_PICTURES + RRHK_CRT_PICTURES) % RRHK_CRT_PICTURES;
+    rrhk_notice(rrhk_crt_picture_name(rrhk.crt_picture), 1800);
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_picture", rrhk.crt_picture))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 

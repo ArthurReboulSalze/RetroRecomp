@@ -384,7 +384,7 @@ static void full_script(void) {
         break;
     case 23:
         CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->gfx_row == 0);
-        CHECK(rrhk_graphics_rows() == 5);      /* two options, Filter, CRT style (D35), Restore defaults */
+        CHECK(rrhk_graphics_rows() == 6);      /* two options, Filter, CRT style and CRT picture (D35), Restore defaults */
         frames_mark = frames;
         key(SDL_SCANCODE_RIGHT);
         break;
@@ -404,19 +404,26 @@ static void full_script(void) {
         break;
     case 27:
         CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 0);
-        /* scanlines; the CRT style row: soft -> sharp (D35); then Restore defaults (the machine's style again) */
-        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        /* scanlines; the CRT style row: soft -> sharp (D35); the CRT picture row: Console resolution (D35, 30 Nov 2026) */
+        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT);
         break;
     case 28:
+        CHECK(ui->crt_style == 1 && ini(L"Test3D.Video", L"crt_style") == 1);
+        CHECK(ui->crt_picture == 1 && ini(L"Test3D.Video", L"crt_picture") == 1);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);     /* Restore defaults: the machine's style, the internal resolution */
+        break;
+    case 29:
         CHECK(ui->gfx[0] == 0 && ui->gfx[1] == 0 && ui->filter == 0);
         CHECK(ui->crt_style == 0 && ini(L"Test3D.Video", L"crt_style") == 0);   /* changed, then put back and kept */
+        CHECK(ui->crt_picture == 0 && ini(L"Test3D.Video", L"crt_picture") == 0);
         CHECK(ini(L"Test3D.Video", L"resolution") == 0 && ini(L"Test3D.Video", L"dither") == 0 && ini(L"Test3D.Video", L"filter") == 0);
         CHECK(apply_count == 6 && applied[4].option == 0 && applied[4].value == 0 && applied[5].option == 1 && applied[5].value == 0);
         CHECK(frames == frames_mark);      /* the machine did not run while the page was open */
-        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RIGHT);   /* back to row 0: 2x */
+        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP);
+        key(SDL_SCANCODE_RIGHT);           /* back to row 0: 2x */
         key(SDL_SCANCODE_F3);              /* F3 closes it */
         break;
-    case 29:
+    case 30:
         CHECK(ui->menu == 0 && ui->gfx[0] == 1 && scale == 2);
         want_picture = true;
         break;
