@@ -213,11 +213,13 @@ NINE = ('cps1', 'gb', 'gg', 'md', 'nes', 'ng', 'sms', 'snes', 'x68')
 
 
 class LegacyStampTests(unittest.TestCase):
-    def test_the_table_lists_the_stamps_of_1_10_0_for_eight_consoles_and_none_is_current(self):
-        # 1.11.0 lists the game stamps of 1.10.0, Windows then Linux, for the eight consoles whose changes leave a game
-        # converted by 1.10.0 as it was (docs/UPGRADES.md, "Exports of 1.10.0 in 1.11.0"); the X68000 and the eighteen
-        # consoles whose game side changes what a game does or learns have none. The stamps of 1.9.1 are gone.
-        listed = ('coleco', 'gb', 'gbc', 'md', 'n64', 'ng', 'sg1000', 'zxs')
+    def test_the_table_lists_the_stamps_of_1_11_0_for_twenty_two_consoles_and_none_is_current(self):
+        # 1.11.1 lists the game stamps of 1.11.0, Windows then Linux, for the twenty-two consoles whose changes leave a
+        # game converted by 1.11.0 as it was (docs/UPGRADES.md, "Exports of 1.11.0 in 1.11.1"); the Mega Drive, the
+        # PlayStation, the PC Engine CD, the Game Boy Advance and the X68000 have none. The stamps of 1.10.0 are gone.
+        unlisted = {'md', 'psx', 'pcecd', 'gba', 'x68'}
+        listed = tuple(sorted(inputs.SYSTEMS - unlisted))
+        self.assertEqual(len(listed), 22)
         self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), listed)
         for system in listed:
             stamps = inputs.legacy_game_stamps(system)
@@ -226,17 +228,17 @@ class LegacyStampTests(unittest.TestCase):
             for stamp in stamps:
                 self.assertRegex(stamp, r'^[0-9a-f]{64}$')
                 self.assertNotEqual(stamp, inputs.role_stamps(system)['game'], system)
-        for system in sorted(inputs.SYSTEMS - set(listed)):
+        for system in sorted(unlisted):
             self.assertEqual(inputs.legacy_game_stamps(system), (), system)
         self.assertEqual(inputs.legacy_game_stamps('unknown'), ())
 
-    def test_the_windows_stamps_listed_are_those_the_release_of_1_10_0_recorded(self):
+    def test_the_windows_stamps_listed_are_those_the_release_of_1_11_0_recorded(self):
         from retrorecomp import compatibility
-        recorded = compatibility.load()['1.10.0']
+        recorded = compatibility.load()['1.11.0']
         for system, stamps in inputs.LEGACY_GAME_STAMPS.items():
             self.assertEqual(stamps[0], recorded[system]['game'], system)
-        # Nothing of 1.9.1 is listed any more (the previous release only).
-        older = {entry['game'] for entry in compatibility.load().get('1.9.1', {}).values()}
+        # Nothing of 1.10.0 is listed any more (the previous release only).
+        older = {entry['game'] for entry in compatibility.load().get('1.10.0', {}).values()}
         self.assertEqual(older & {stamp for stamps in inputs.LEGACY_GAME_STAMPS.values() for stamp in stamps}, set())
 
     def test_the_stamps_of_1_6_3_are_recorded_for_the_nine_consoles_and_none_is_current(self):

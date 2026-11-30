@@ -182,31 +182,59 @@ BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build'))
 # unlisted. Evidence and limits: docs/UPGRADES_HISTORY.md, "Exports of 1.6.3 in 1.6.4". The X68000 would have no entry in any
 # case: its request carries an SDK stamp (`x68_sdk`) derived from the game stamp, which this mechanism does not recompute.
 # The tree of 1.10.0 listed the game stamps of 1.9.1 for twenty consoles (docs/UPGRADES.md, "Exports of 1.9.1 in 1.10.0").
-# The tree of 1.11.0 lists the game stamps of 1.10.0 (tag v1.10.0) for eight consoles, and drops those of 1.9.1: every
-# changed game input of those eight changes how a conversion is run (its checks side by side on the common CPU budget, its
-# timing phases, the pinned checkouts) or adds what no 1.10.0 export could use (a second Justifier, `.smd` files, `.tap`
-# tapes, the Nintendo 64's Controller pak row, whose default is the pak 1.10.0 had), never what a game converted by 1.10.0
-# does (docs/UPGRADES.md, "Exports of 1.10.0 in 1.11.0"). The nineteen others have none: their game side changes what a
-# game does or learns, and the X68000 never has one (above). Each entry: the Windows converter of 1.10.0 (Python 3.14),
-# then the Linux one (Python 3.13.5); both computed from `git archive v1.10.0` and equal to the fingerprints the two
-# published converters of 1.10.0 give with `_compilation-inputs`.
+# The tree of 1.11.1 lists the game stamps of 1.11.0 (tag v1.11.0) for twenty-two consoles, and drops those of 1.10.0.
+# Their only changed game inputs are `cartridge16` (Mega Drive header cases: what another console reads is unchanged)
+# and `megadrive_codegen` (its new step runs with the Mega Drive rules only), so a game converted by 1.11.0 does what it
+# did (docs/UPGRADES.md, "Exports of 1.11.0 in 1.11.1"). None for the Mega Drive (header cases), the PlayStation and the
+# PC Engine CD (1.11.0 exports did not start), the Game Boy Advance (interrupt returns), and never for the X68000
+# (above). Each entry: the Windows converter of 1.11.0 (Python 3.14, equal to assets/release-stamps.json), then the
+# Linux one (Python 3.13.5); both computed from `git archive v1.11.0`, the Linux fingerprints equal to those the
+# published Linux converter of 1.11.0 gives with `_compilation-inputs`.
 LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
-    'coleco': ('ebc2937411315a88b6d7269b39e653982b88485bcf5dc934d7810acff6b55f14',
-        'a3246154609481a028e557221c57cf3e68d3677b8bba5f02b626cfda962e4e76'),
-    'gb': ('2772f0c5cf497cccf78339bd64ed5beb1f048e980b2e2dba06923b38094d6834',
-        '79919b4cf19ef2f62dc2c3d576dbea982cb11fb580b026db3e281e14bc9d8706'),
-    'gbc': ('7fce54ff7de4628a68d5fc0c45effb0128d542ed5e926b7ad3e80a44dd1f8e93',
-        '185e0f2ec29560df90c1945b1d00b9787d855497c7fc8eec33653b0c89a1da6e'),
-    'md': ('c9ea9f0606ef0ca580b569ad68a4981ccf0c020f9c73313374afe57779f5f558',
-        'ded371d8302426be6cb10f5328080b3b82ba652471885f0cb584700a3dbbc3e0'),
-    'n64': ('cc96051f68191ec03d30637906e7cdd76b25249f68b4b5c5f302c22f95095d4c',
-        'a1bfd084918362d6209f645b8a09d6b2c97cb2373abee25fa638612fad676d16'),
-    'ng': ('75dc6f812899fcdc79b70654ffb8a21475e9be1b757153e3f2e70bbbee0c4a04',
-        '1ab5a2da75cdd2087f09cf16eee46efd27c4f7bad66e0651032b82d365d726ca'),
-    'sg1000': ('bc973d8cb3529a2466e09dbeecf9d16ac5c37c20a38bcee8a3440595fccebe8c',
-        'b38e04434a7152588a36d68a199281551e26025b4a8d95fd1699f04e618dc586'),
-    'zxs': ('cc5f91b075ff561f4dbf15b1548a9a75b5230f312a9abede9ea1a7566029c1cf',
-        'caf97d167d96c0944309bb5de6cb18ed8253c2f452a9b28a06353e4fbd2d8d1a'),
+    'a1200': ('f95c1af7c720d95e2fd0ce9b0ddb50acaad4c8860557d630d0bfdea1c2e8fc55',
+        'b5fbb19045863357668e6a32218367eca23afdc71e8de46fae1d53dd3f05d652'),
+    'amiga': ('0b62fd22e05edc7df2822e26b4d5100eab2aac4732961deb7cb8c2c70ee8884a',
+        '53e47d75efe18878c0d93ff9dad591151570332b14fab4aa3f1e5967fcc5c69e'),
+    'atarist': ('12ee9abf7a49bc83972bedc704f93cb9fca87555df9d729bae4f47d04f025298',
+        'b2b032f6f9e7c3822ef25f3b053b40090fd0c2dcf496066de5b6233d8ed3c39c'),
+    'coleco': ('acb9e9e50942c0cb28bed3350c05fd04c6dc2fe4a8328d5ee290859f67ba452f',
+        '17a806212e7256b28989461027a2d680d5c0af3de47190e75303cef579b59848'),
+    'cpc': ('dd7f51952ee2a7514a1ebec46ce6c491b8aa22900d9f95fd4fd7c402929161d8',
+        '52ca2b1b9305e2b194ad81a4bf5ab985c0c5596e5ad3ec1b373af0ca2d4087fc'),
+    'cps1': ('d43e9fc56f67b930c82f86fa6a6153306380f87e2637b6a2677c74ef7436cf8c',
+        '08b127719a98a96ff9324ae67b2d9f1f7184f13f4abc99678caf646447d3f2fc'),
+    'cps2': ('30afe4892306f6d402e07cabea39f1f503cef83982171dfef330b6e0fc1f5896',
+        '1788fab52025c6fec541c97055200268d1404936a77db0fa3a63b50caeff1b02'),
+    'gb': ('6d27e5f88d20888f7eaeb1d42786c2a4ae8476cd198c2d465e73ff8bfa826bef',
+        '97d1eb153eb482a16ec6035a0beae8075f224a001b8f13d346d90f01dd13a549'),
+    'gbc': ('78b1547a70d25d05171aec09a97919cd9c6a39936e7bb765f754372a7df9e4e8',
+        'eb22b1de59e48859b971e3ee1bdcb87590f71a93be83331a0d180cad7730e908'),
+    'gg': ('64078cd67fbda92b0140b69912d3265e16db0203bd9ff83bd89eb3187d302075',
+        '94025abb86b5199e2b8fcf79df8a80e1d384e33cef6b9d07911edbd85f3befbb'),
+    'msx': ('97f473a8be240842e1f85e9b44ace04fe02c0b0f3e3d1d8c45ee1ea467a8ca1a',
+        '8c9f7fcce312aab272855458a48082e071b93dcc7e5b177191f9878cf6a6c167'),
+    'msx2': ('be93a98d7b09d4d9ec753e9f622582d9c9c1efd6c76a459062c2fb6ed60c8ce7',
+        '7aa481939619ffe0dbd16c6f76bd2460f078ae58f5bb4a7a26ae518c71b842bf'),
+    'msx2plus': ('c3bce62c492699d841467f1b85621e054a42751077cd1daafbbed58b4d7feb0d',
+        '296049f87916b9ecd3ab1b3a2a82219c3503926a0ab1232cfe051691dda66b40'),
+    'n64': ('67af918ebb990399ced0263985a1f9b15f24740b2032688bba0c3be1835da4e6',
+        '0cb9f9721a24faae1008fa60f174a9c1bd53c8750940defdd0b553fe70dc0074'),
+    'nes': ('db40458d2a9b9115c9e3994f5f9c6b6663dd6c418f4df357b83eba45a22e4e74',
+        '83745c734a693dca474b9dddf32fb21da374cb389b69ba63c28d28812da1c677'),
+    'ng': ('ea59cad0a467bcaf0802710eded76769e49c7a15b00af9c6f86c33ddd2cc30d4',
+        '38257d9c62b7e9e4c95498f7f35c3e09603de7d5dd32db953eed92718803bcbb'),
+    'pce': ('5fc2013031fb6c4278741901301b025ffe2b9d5af80ae621f9390b4e942e1aed',
+        '6d1ab7691b76d3b95f74c795d3e73f1cb00cec72354c04832c377fed378f4ff6'),
+    'scummvm': ('b8b7e19d6089a4b4331ddf46bcb4b478ede778bc50f084fe627ac38d6562f082',
+        '3101173689bce0ddfd471fb7e15722e6381b2ac387f9f624ea55b5d7f9ebd872'),
+    'sg1000': ('8c0b949b5eaadc57f4aea50dd6fb7acaa2a62b54f0b9fa0710356a1c24f6df25',
+        'f510f2fa9c213409c481c74527d630bb8319730c543e84144c0496e3291ebd30'),
+    'sms': ('9ef0520465cb6d91e26303facf29ce392a6c53c09517a0635758e2b0e87442ae',
+        'cfd091fbc5d181701248924f3526319881171a7cf637c96afd1bfbd2c34970b0'),
+    'snes': ('15bd0afefce4d2d9688e8d0ebb3bf0f2b2fc289c4ac2049c96ebf7f987f9d33e',
+        'e1d0afddeebee52a287702af883dfaf343587cdcc94b5dff55fac729a51601b9'),
+    'zxs': ('8be89a5229da57a17b852ce2cdcd2f092fc5c195a88253eba49901a60920c550',
+        'ef46b48133896646b5bff8a129b4c126cb1608766523d77e0cb52bc201dffaa6'),
 }
 
 # Host (the player shell) versus game: see docs/UPGRADES.md. Host inputs draw
