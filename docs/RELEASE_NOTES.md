@@ -1,3 +1,56 @@
+# RetroRecomp v1.11.1 — PlayStation and PC Engine CD games start again, more Mega Drive cartridges, cleaner looks on the 3D machines
+
+### Fixes
+
+- **PlayStation and PC Engine CD:** the games converted by 1.11.0 stopped at start (« holds no PlayStation pack »): 1.11.0
+  wrote its identity record after the disc the game reads from the end of its file. These exports no longer carry it, and
+  the update publishes them again. Without that record, a copy made without its report folder needs that folder again for a
+  multiplayer match.
+- **Game Boy Advance:** PLACEHOLDER (lead): the interrupt-return fix of `spec/gba-final-replay`, in its final wording.
+
+### Mega Drive ([MEGADRIVE.md](MEGADRIVE.md))
+
+- A header that starts after one space (` SEGA`, as the console's boot check allows) is recognised: Phelios and Target Earth
+  convert. Two headerless Accolade dumps listed by their SHA-256 convert too (Ishido, Onslaught).
+- Realtec cartridges (their mapper is not emulated) and two headerless prototypes (Frog Dude, Zombie High) are refused with
+  their own message instead of a generic one.
+
+### Looks on the 3D machines ([VIDEO.md](VIDEO.md#crt-and-lcd-looks))
+
+- **PlayStation and Nintendo 64:** Scale2x and xBR smooth, pixel-art filters, are no longer offered on the graphics page; a
+  saved one reads as sharp pixels.
+- **Every machine:** Scanlines draw no dark lines on a picture of more than 300 lines (the 480-line pictures of the
+  PlayStation and the Nintendo 64, the X68000's high resolution, Amiga interlace, the Atari ST's mono screen, ScummVM's
+  640 x 480 games), as the CRT looks already did. Up to 300 lines nothing changes.
+- **The CRT looks keep the internal resolution** of the PlayStation and the Nintendo 64 (2x, 4x, 8x) instead of a picture
+  rebuilt at the console's size; a new **CRT picture** row chooses Internal resolution (the default) or Console resolution,
+  a television picture. At 1x and on every 2D machine the picture is unchanged.
+
+### The converter
+
+- **The queue sorts by any column:** click a caption to sort, again to reverse; Console groups the machines. Convert follows
+  the order shown; games that join a running conversion go behind it.
+- **A chosen cover is applied to PlayStation and PC Engine CD games too:** the disc is set apart and appended again byte for
+  byte, every disc file read back identical ([BOXART.md](BOXART.md#applying-a-cover-to-an-exported-game)).
+
+### README
+
+- The three videos open on the website, in the chosen language.
+
+**Your exports and quick states.** PLACEHOLDER (lead): which 1.11.0 exports are upgraded and which are converted again in full
+once, and which quick states load ([UPGRADES.md](UPGRADES.md#exports-of-1110-in-1111)). Cartridge saves, disk copies, backup
+memory, memory cards and the saves of adventure games are kept.
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted
+and shown per CPU and per device wherever it is used.
+
+**Windows security warning.** RetroRecomp is not signed with a paid code-signing certificate yet: "Windows protected your PC"
+means *unknown publisher*, not *virus found* (**More info → Run anyway**). `SHA256SUMS.txt` lists every file of the release.
+Converted games are built on your PC and cannot be signed: with Smart App Control on, Windows may block them. An antivirus
+alert on RetroRecomp files is a false positive: please report it.
+
+---
+
 # RetroRecomp v1.11.0 — Light guns on the pad and in multiplayer, your last session resumed, ten colour themes, conversions that use the whole PC
 
 ### Faster conversions
