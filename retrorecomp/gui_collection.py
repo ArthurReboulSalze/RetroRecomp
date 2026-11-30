@@ -274,14 +274,26 @@ class CollectionMixin:
         known=[*self.compiled_inventory.snapshot(),*(Game('',i.system,i.sha256,i.title,source=str(i.path))
                for i in self.items.values() if i.system and i.sha256)]
         self.lookup_begin(fresh=not joining)
-        self.compiled_view.progress.start(15)
-        self.compiled_view.status.set(self.tr('rom_searching'))
+        self.collection_status(self.tr('rom_searching'), spin=True)
         def worker():
             from .rom_sources import RomSources
             try:pairs=RomSources().resolve(games,options,known=known,cancel=self.cancel)
             except Exception:pairs=[(game,None) for game in games]
             self.messages.put(('sources_ready',pairs,level,skip_missing))
         threading.Thread(target=worker,daemon=True).start()
+
+    def collection_status(self, text=None, spin=None):
+        """Compiled Games' status line and spinner, when that view exists: a reconversion asked from the front-end of a
+        window that opened on it has none yet (1.11.1: the lookup then stopped there and left the window locked)."""
+        view = self.compiled_view
+        if view is None:
+            return
+        if spin is True:
+            view.progress.start(15)
+        elif spin is False:
+            view.progress.stop()
+        if text is not None:
+            view.status.set(text)
 
     def lookup_begin(self, fresh=True):
         """A ROM lookup of a reconversion starts. Idle, it holds the window as before (`busy`, a fresh cancel); while a
@@ -297,7 +309,7 @@ class CollectionMixin:
     def lookup_end(self):
         """The ROM lookup ended: the window unlocks unless a line still runs (it unlocks at its own end)."""
         self.looking_up = False
-        self.compiled_view.progress.stop()
+        self.collection_status(spin=False)
         if getattr(self, 'line', None) is None:
             self.busy = False
             self.set_controls(True)
@@ -358,8 +370,7 @@ class CollectionMixin:
         """Search a folder, off Tk, for every missing ROM of one console (the
         exact identity, subfolders and ZIPs included; nothing is written)."""
         self.lookup_begin(fresh=False)
-        self.compiled_view.progress.start(15)
-        self.compiled_view.status.set(self.tr('rom_searching'))
+        self.collection_status(self.tr('rom_searching'), spin=True)
         def worker():
             from .rom_sources import RomSources
             try:found=RomSources().resolve(games,{'rom_paths':{system:str(folder)}},cancel=self.cancel)
@@ -387,7 +398,7 @@ class CollectionMixin:
         text=self.tr('rom_folder_found',console=get_profile(system).name,found=len(sources),
                      total=len(found),folder=str(folder))
         self.messages.put(('log',text))
-        self.compiled_view.status.set(text)
+        self.collection_status(text)
         self.locate_missing(state)
 
     def begin_reconvert(self, chosen, level=None):
