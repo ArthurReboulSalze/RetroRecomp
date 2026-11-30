@@ -209,8 +209,19 @@ class BatchTrailerTests(unittest.TestCase):
         self.assertNotIn('identity_trailer', json.loads(Path(result['report']).read_text()))
         from retrorecomp.systems import find_profile
         self.assertFalse(find_profile('scummvm').identity_trailer)
-        self.assertTrue(all(find_profile(machine).identity_trailer for machine in ('nes', 'sms', 'gb', 'md', 'psx', 'cps1', 'x68')))
+        self.assertTrue(all(find_profile(machine).identity_trailer for machine in ('nes', 'sms', 'gb', 'md', 'cps1', 'x68')))
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AppendedPacksTakeNoTrailer(unittest.TestCase):
+    """A machine whose executable ends with a pack found from its last bytes must not get the identity trailer after it:
+    1.11.0 appended one to PlayStation exports, which then refused to start (« holds no PlayStation pack »)."""
+
+    def test_disc_and_adventure_exports_end_with_their_pack(self):
+        from retrorecomp.systems import ALL_PROFILES
+        by_id = {profile.id: profile for profile in ALL_PROFILES}
+        for machine in ('psx', 'pcecd', 'scummvm'):
+            self.assertFalse(by_id[machine].identity_trailer, machine)

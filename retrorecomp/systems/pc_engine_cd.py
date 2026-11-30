@@ -19,6 +19,9 @@ CONTEXT_WINDOW = (0, 4096 << 16)
 
 class PcEngineCdProfile(SystemProfile):
     id = 'pcecd'
+    # The game's exe ends with its disc and a trailer the runtime reads from the file's last bytes (pcecd_build, pcecd_pack.c):
+    # nothing may follow it, so no identity trailer (export_identity), as for the PlayStation (30 Nov 2026).
+    identity_trailer = False
     # The per-game generated files of the simulation identity, below the build project: as the PC Engine's.
     simulation_sources = (SimulationSource('n/pce_game.h', drop=('RR_PCE_TITLE', 'RR_PCE_VERSION')),)
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
