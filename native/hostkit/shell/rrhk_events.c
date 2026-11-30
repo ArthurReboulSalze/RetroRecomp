@@ -149,9 +149,14 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
         const RrhkGfxOption *option = &m->gfx_options[*row];
         if (option->count > 0) rrhk_gfx_set(*row, (rrhk.gfx[*row] + (back ? option->count - 1 : 1)) % option->count);
     } else if (*row == options) {
-        const int filter = rrhk.filter >= 0 && rrhk.filter < RR_FILTERS ? rrhk.filter : 0;
+        /* the next filter this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine) */
+        int filter = rrhk.filter >= 0 && rrhk.filter < RR_FILTERS ? rrhk.filter : 0;
         const int lcd = m->lcd_screen;
-        if (!rrhk_set_filter(run, back ? rr_menu_previous_filter(filter, lcd) : rr_menu_next_filter(filter, lcd))) run->running = false;
+        for (int turn = 0; turn < RR_FILTERS; ++turn) {
+            filter = back ? rr_menu_previous_filter(filter, lcd) : rr_menu_next_filter(filter, lcd);
+            if (rrhk_filter_offered(filter)) break;
+        }
+        if (!rrhk_set_filter(run, filter)) run->running = false;
     } else if (*row == options + 1) {
         rrhk_look_style_next(false, back ? -1 : 1);       /* D35: the CRT style */
     } else if (enter) {

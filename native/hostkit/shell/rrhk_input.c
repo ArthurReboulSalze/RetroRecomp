@@ -329,8 +329,9 @@ void rrhk_load_bindings(void) {
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
      * and knows three modes (Master System, Game Gear, Game Boy) keeps it all the same. */
     if (rr_ini_int(rrhk.video_section, L"display_mode", -1, rrhk.read_file) == 3) rrhk.fullscreen = 3;
-    /* D35: the LCD look is a handheld's; a machine without an LCD screen shows sharp pixels for it */
-    if (rrhk.filter == RR_FILTER_LCD && !m->lcd_screen) rrhk.filter = 0;
+    /* D35: the LCD look is a handheld's; a machine without an LCD screen shows sharp pixels for it. A 3D machine (a graphics
+     * page) offers no xBR nor Scale2x (30 Nov 2026): a saved one is sharp pixels too, the file untouched until the row changes. */
+    if (!rrhk_filter_offered(rrhk.filter)) rrhk.filter = 0;
     wchar_t sec[64], entry[48];
     /* A stored key 0 or button -1 is "no binding" on every machine: F2 writes it when a swap leaves an action without its key
      * (rrhk_assign), and the Delete of a clearable machine (X68000) writes it too. A missing entry keeps the default. */
@@ -927,6 +928,16 @@ void rrhk_look_style_next(bool lcd, int step) {
     rrhk_notice(lcd ? rrhk_lcd_style_name(*value) : rrhk_crt_style_name(*value), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, lcd ? L"lcd_style" : L"crt_style", *value))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+
+/* The filters a machine offers. The LCD look is a handheld's. xBR and Scale2x are pixel-art filters: a machine with a graphics
+ * page (D14: the 3D machines, whose picture is drawn at an internal resolution) does not offer them (the owner, 30 November
+ * 2026: « on enlève le Scale2x et xBR de la PlayStation et de la Nintendo 64 »). The 2D machines' F3 cycle is unchanged. */
+bool rrhk_filter_offered(int filter) {
+    const RrhkMachine *m = rrhk.machine;
+    if (filter == RR_FILTER_LCD) return m && m->lcd_screen;
+    if (filter == 1 || filter == 2) return !m || m->gfx_option_count <= 0;
+    return true;
 }
 
 /* The style of the look the filter shows (rrhk_video.c): the CRT style, the panel of the LCD's real screen, -1 for the grid. */

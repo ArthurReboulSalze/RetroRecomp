@@ -780,6 +780,12 @@ X68000 too, without asking again**.
       mask and grid, the open item above). No look adds a queued frame: the pass and stage 1 draw inside
       `rrhk_present_picture`, into SDL's back buffer or the kit's own targets, before the frame's single
       `SDL_RenderPresent`; none presents, swaps or flushes the GPU. Frame cost only; physical latency is not measured.
+  * **The 3D machines** (owner's decisions of 30 November 2026, after a player's remark that the looks did not suit the
+    PlayStation and the Nintendo 64; study `.build/next-version/looks-3d-study.md`, not public). A machine with a graphics
+    page (D14) draws its picture at an internal resolution (1x to 8x the console's rows):
+    * **Filters offered** (`rrhk_filter_offered`): sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth
+      are pixel-art filters and are not offered there; a saved one reads as sharp pixels, the file untouched until the
+      Filter row changes. The LCD screen stays a handheld's. The 2D machines' F3 cycle is unchanged.
 
 * <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
   A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base

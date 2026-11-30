@@ -100,6 +100,17 @@ their reason. The reader that changes (`retrorecomp/cartridge16.py`) is shared, 
 although only the Mega Drive behaves differently: the release lists the 1.11.0 game stamps of the unchanged consoles
 (`LEGACY_GAME_STAMPS`), whose exports then take the quick upgrade instead of a full conversion.
 
+## Every machine on the kit: the looks on the 3D machines (1.11.1)
+
+The F3 filters of the PlayStation and the Nintendo 64 (their graphics page) are pruned to the looks that suit a picture
+drawn at an internal resolution (the owner's decisions of 30 November 2026, `HOST_KIT.md` D35):
+
+- Scale2x and xBR smooth are no longer offered there: they are pixel-art filters. A saved one reads as sharp pixels and the
+  file keeps its value until the player changes the row. The 2D machines' F3 cycle is unchanged.
+
+The shell changes (`rrhk_input.c`, `rrhk_events.c`, `rrhk_menu.c`, `hostkit_internal.h`), so the host stamps of every machine
+on the kit move; no game stamp moves.
+
 ## Exports of 1.10.0 in 1.11.0
 
 1.11.0 is the release of the light guns on the pad and in multiplayer, « Resume last session », custom settings per game, the colour
