@@ -25,13 +25,15 @@
 </p>
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
-https://github.com/user-attachments/assets/ac82a7b7-56d3-4ba2-a49c-c0a8ca068e2e
+<p align="center">
+  <a href="https://retro-recomp.com/#video"><img src="MEDIAS/RetroRecomp_Video_Explainer.jpg" alt="Play the video: RetroRecomp in under two minutes, on the website" width="640"></a>
+</p>
+<p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video">English</a> · <a href="https://retro-recomp.com/fr/#video">Français</a> · <a href="https://retro-recomp.com/de/#video">Deutsch</a> · <a href="https://retro-recomp.com/es/#video">Español</a> · <a href="https://retro-recomp.com/it/#video">Italiano</a> · <a href="https://retro-recomp.com/ja/#video">日本語</a> · <a href="https://retro-recomp.com/zh/#video">中文</a> · <a href="https://retro-recomp.com/ru/#video">Русский</a></sub></p>
 
-<p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em></sub></p>
-
-https://github.com/user-attachments/assets/ac2dff32-b23c-44a4-ab81-ef962833251d
-
-<p align="center"><sub><em>Under the hood, in under three minutes: how RetroRecomp is built and how it works.</em></sub></p>
+<p align="center">
+  <a href="https://retro-recomp.com/#video"><img src="MEDIAS/RetroRecomp_Video_Architecture.jpg" alt="Play the video: under the hood of RetroRecomp, on the website" width="640"></a>
+</p>
+<p align="center"><sub><em>Under the hood, in under three minutes: how RetroRecomp is built and how it works.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video">English</a> · <a href="https://retro-recomp.com/fr/#video">Français</a> · <a href="https://retro-recomp.com/de/#video">Deutsch</a> · <a href="https://retro-recomp.com/es/#video">Español</a> · <a href="https://retro-recomp.com/it/#video">Italiano</a> · <a href="https://retro-recomp.com/ja/#video">日本語</a> · <a href="https://retro-recomp.com/zh/#video">中文</a> · <a href="https://retro-recomp.com/ru/#video">Русский</a></sub></p>
 
 <p align="center">
   <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
