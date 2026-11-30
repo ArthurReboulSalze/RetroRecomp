@@ -793,6 +793,18 @@ X68000 too, without asking again**.
       pictures, the X68000's high resolution, Amiga interlace, the Atari ST's mono screen and ScummVM's 640 x 480 games are
       shown plain with that filter; the graphics page's Filter row says « (not at this size) ». Up to 300 lines every row is
       as before (`crt_look_checks.c` keeps the old values).
+    * **The CRT pass keeps the internal resolution.** Until 1.11.0 the pass rebuilt every picture on the console's grid (its
+      lines, and the columns each line's share of the rows gave) and read the texture once per grid cell: at 4x it showed one
+      drawn pixel in sixteen, at 8x one in sixty-four, so a raised resolution looked worse than 1x under the look, and stage 1
+      (which keeps the picture) did not match it. Now, on a machine with a graphics page whose picture has two rows a line or
+      more (`rrhk_crt_pass_detail`, set by `rrhk_video.c`), the pass reads the picture at each output pixel's own position
+      with the picture's own columns (never more than the output has), and lays CRTS' beam profile (one beam per console
+      line), the mask, the tone map and the curve over it (`rr_more.w`, the detail switch). At 1x, and on every 2D machine
+      (their interlaced or high-resolution modes included: the rule is the graphics page's), the pass is unchanged, the same
+      picture to the byte. ScummVM's `rr-crt.c` never sets the switch. Check (`crt_shader_selftest`, `CRT_PROBE_SCALE=4`):
+      one-pixel stripes of a 4x picture kept a contrast of 0.0000 before and keep 0.07 (soft), 0.23 (sharp) and 0.07 (arcade)
+      now, flat; the brightness is the 1x run's within 1 %. CRTS' horizontal blur now acts per column of the picture drawn,
+      so the soft and arcade styles still soften one-pixel detail (stage 1 keeps 0.30 of it); the sharp style keeps most.
 
 * <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
   A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base

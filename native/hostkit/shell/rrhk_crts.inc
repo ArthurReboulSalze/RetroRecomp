@@ -10,7 +10,9 @@
  *   rr_map  = the picture's share of its texture (x, y), warp (x, y)
  *   rr_look = thin (0.5: no gaps), blur (negative), mask dark level, mask kind (1 grille, 3 shadow)
  *   rr_more = the colour ratio's exponent (CRTS' saturation: 1 = none), the mask's cell size in output pixels, the light's
- *             gain after the mask (1 = none; ours), unused
+ *             gain after the mask (1 = none; ours), detail: 0 the picture rebuilt on the input grid of the console's lines
+ *             (2D machines), 1 the picture read at each output pixel's own row (a 3D machine's internal resolution, D35:
+ *             the input grid then has the picture's own columns, and CRTS' beams are laid over the picture)
  * The numbers come from the CRT style (scanlines.h rr_crt_styles): soft, sharp, arcade. */
 static const char rrhk_crts_hlsl_head[] =
     "cbuffer RrLook : register(b0) { float4 rr_in; float4 rr_out; float4 rr_map; float4 rr_look; float4 rr_more; };\n"
@@ -74,11 +76,11 @@ static const char rrhk_crts_body[] =
     "#endif\n"
     "  float y0 = floor(pos.y - 0.5) + 0.5;\n"
     "  float x0 = floor(pos.x - 1.5) + 0.5;\n"
-    "  float2 p = float2(x0 * rcpIn.x, y0 * rcpIn.y);\n"
+    "  float2 p = float2(x0 * rcpIn.x, (y0 + (pos.y - y0) * rr_more.w) * rcpIn.y);\n"
     "  float3 colA0 = rr_fetch(p); p.x += rcpIn.x;\n"
     "  float3 colA1 = rr_fetch(p); p.x += rcpIn.x;\n"
     "  float3 colA2 = rr_fetch(p); p.x += rcpIn.x;\n"
-    "  float3 colA3 = rr_fetch(p); p.y += rcpIn.y;\n"
+    "  float3 colA3 = rr_fetch(p); p.y += rcpIn.y * (1.0 - rr_more.w);\n"
     "  float3 colB3 = rr_fetch(p); p.x -= rcpIn.x;\n"
     "  float3 colB2 = rr_fetch(p); p.x -= rcpIn.x;\n"
     "  float3 colB1 = rr_fetch(p); p.x -= rcpIn.x;\n"

@@ -113,8 +113,12 @@ drawn at an internal resolution (the owner's decisions of 30 November 2026, `HOS
   (every other machine and mode, the MSX2's 228 and the CPC's 272 included; the Mega Drive and the Super Nintendo count
   their interlaced modes as 224 or 240 lines) the scanlines are unchanged.
 
-The shell changes (`rrhk_input.c`, `rrhk_events.c`, `rrhk_menu.c`, `hostkit_internal.h`) and `native/scanlines.h`, so the host
-stamps of every machine on the kit move; `scanlines.h` is also an input of the ScummVM runtime (`scummvm_build.KIT_FILES`),
+- **The CRT looks keep the internal resolution** of the PlayStation and the Nintendo 64 (2x, 4x, 8x) on the graphics card:
+  before, the pass rebuilt the picture at the console's size and showed one drawn pixel in sixteen at 4x. At 1x and on every
+  2D machine the picture is unchanged, byte for byte.
+
+The shell changes (`rrhk_input.c`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c`, `hostkit_internal.h`,
+`rrhk_crts.inc`, `rrhk_crt_shader.inc`) and `native/scanlines.h`, so the host stamps of every machine on the kit move; `scanlines.h`, `rrhk_crts.inc` and `rrhk_crt_shader.inc` are also inputs of the ScummVM runtime (`scummvm_build.KIT_FILES`),
 whose runtimes are built again. No game stamp moves.
 
 ## Exports of 1.10.0 in 1.11.0

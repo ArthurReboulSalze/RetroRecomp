@@ -157,6 +157,9 @@ void rrhk_present_picture(RrhkRun *run) {
     if ((rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED) && !run->software && !run->crt_pass_off) {
         const SDL_Rect dst = rrhk_game_rect(ren);
         const int rows = m->pixel_pitch ? m->pixel_pitch() : m->max_width;     /* the picture's row pitch, in pixels */
+        /* D35, the 3D machines: a picture drawn at an internal resolution (two rows a line or more) keeps it under the look;
+         * tied to the graphics page, so a 2D machine's interlaced or high-resolution mode is drawn as before */
+        rrhk_crt_pass_detail(m->gfx_option_count > 0 && height >= 2 * m->raster_height());
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
             rrhk_pointer_draw(ren, &dst);
             return;

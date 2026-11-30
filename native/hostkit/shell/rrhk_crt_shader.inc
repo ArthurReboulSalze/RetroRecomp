@@ -36,6 +36,12 @@ static void crt_unavailable(const char *why) {
     fprintf(stderr, "[host] CRT look: the graphics card's pass is unavailable (%s): the look is drawn without it\n", why);
 }
 
+/* D35, the 3D machines (30 Nov 2026): the picture is drawn at an internal resolution; the pass then keeps it, laying CRTS'
+ * beams over it, instead of rebuilding it on the console's grid (which read one texel in sixteen at 4x). Set by the shell
+ * before each draw (rrhk_video.c); ScummVM's rr-crt.c never sets it, so its pictures are drawn as a 2D machine's. */
+static bool crt_detail;
+void rrhk_crt_pass_detail(bool on) { crt_detail = on; }
+
 /* The constants both backends hand the shader (rrhk_crts.inc). lines: the console's lines; curved: the warp; style: the CRT
  * style (scanlines.h rr_crt_styles). Twenty floats: rr_in, rr_out, rr_map, rr_look, rr_more. */
 #define CRT_CONSTANTS 20
@@ -44,8 +50,10 @@ static void crt_constants(float out[CRT_CONSTANTS], int width, int height, int t
     const RrCrtStyle *style = rr_crt_style(style_id);
     if (lines <= 0 || lines > height * 4) lines = height;
     /* the input grid: the console's lines, and as many columns as the picture has for each line's share of its rows (a game
-     * drawn at 2x keeps its 320 columns and 240 lines) */
-    const float in_w = (float)width * (float)lines / (float)height, in_h = (float)lines;
+     * drawn at 2x keeps its 320 columns and 240 lines); a 3D machine's picture (crt_detail) keeps its own columns, never more
+     * than the output has */
+    const float in_w = crt_detail ? (float)(width < dst->w ? width : dst->w) : (float)width * (float)lines / (float)height;
+    const float in_h = (float)lines;
     /* no dark gaps above 300 lines a frame nor below two output rows a line, as stage 1 (thin 0.5: the beams sum to one) */
     const bool gaps = lines <= RR_CRT_FINE_LINES && dst->h >= 2 * lines;
     const float values[CRT_CONSTANTS] = {
@@ -53,7 +61,7 @@ static void crt_constants(float out[CRT_CONSTANTS], int width, int height, int t
         (float)dst->w, (float)dst->h, 1.0f / (float)dst->w, 1.0f / (float)dst->h,
         (float)width / (float)tex_w, (float)height / (float)tex_h, curved ? (float)style->warp_x : 0.0f, curved ? (float)style->warp_y : 0.0f,
         gaps ? style->thin : 0.5f, style->blur, style->mask, curved ? style->kind_curved : style->kind_flat,
-        style->saturation, (float)rr_crt_mask_scale(style, dst->h), style->gain, 0.0f};
+        style->saturation, (float)rr_crt_mask_scale(style, dst->h), style->gain, crt_detail ? 1.0f : 0.0f};
     memcpy(out, values, sizeof values);
 }
 

@@ -17,6 +17,11 @@ other.
 Every CRT check runs in the three styles (RETRORECOMP_HOST_TEST_CRT_STYLE: soft, sharp, arcade), in both stages: the sharp
 style keeps more of a fine black and white pattern than the soft one, the arcade style's mask is stronger (read flat). The LCD's real screen
 is read on a black frame after a lit one: its slow response leaves the last picture there, the grid none.
+
+The 3D machines (D35, 30 November 2026): the probe's picture drawn four times larger for its 224 lines, with a graphics page
+(CRT_PROBE_SCALE=4), its stripes one pixel of that larger picture wide. The pass keeps the internal resolution: in every style,
+flat and curved, the picture is there, the stripes keep some contrast (none before: the pass rebuilt the picture on the
+console's grid), the sharp style keeps more than the soft one, and the brightness is the 1x run's within 5 %.
 """
 from __future__ import annotations
 import json
@@ -63,13 +68,15 @@ STYLES = ('soft', 'sharp', 'arcade')
 
 
 def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False, crt_style: int = 0, lcd_style: int = 0,
-              flicker: bool = False) -> tuple[dict | None, str]:
+              flicker: bool = False, scale: int = 1) -> tuple[dict | None, str]:
     shutil.rmtree(box / 'datas', ignore_errors=True)
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER=driver, RETRORECOMP_HOST_TEST_FRAMES='1000',
                SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
     env.pop('SDL_VIDEODRIVER', None)
-    for name in ('RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_HOST_TEST_CRT_PASS', 'CRT_PROBE_FLICKER'):
+    for name in ('RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_HOST_TEST_CRT_PASS', 'CRT_PROBE_FLICKER', 'CRT_PROBE_SCALE'):
         env.pop(name, None)
+    if scale > 1:
+        env['CRT_PROBE_SCALE'] = str(scale)
     env['RETRORECOMP_HOST_TEST_CRT_STYLE'] = str(crt_style)
     env['RETRORECOMP_HOST_TEST_LCD_STYLE'] = str(lcd_style)
     if look:
@@ -140,6 +147,27 @@ def run_checks(project: Path | None = None) -> dict:
                     runs[style] = run_
                     result['blocks'][f'{driver}-{name}-{style}'] = run_['block']
             style_checks(f'{driver} {name}', runs)
+    # the 3D machines: a picture drawn at 4x keeps its internal resolution under the pass
+    for driver in result['drawn']:
+        plain4, _ = probe_run(exe, box, driver, 0, scale=4)
+        if not plain4 or not plain4.get('read'):
+            check(False, f'{driver} 4x: the plain picture reads back')
+            continue
+        for look, name in ((4, 'flat'), (5, 'curved')):
+            runs = {}
+            for index, style in enumerate(STYLES):
+                label = f'{driver} {name} {style} 4x'
+                run_, log = probe_run(exe, box, driver, look, crt_style=index, scale=4)
+                check('drawn by the graphics card' in log, f'{label}: drawn by the graphics card')
+                if not look_checks(label, run_, plain4, 0.6, name == 'curved'):
+                    continue
+                runs[style] = run_
+                check(run_['detail'] > 0.03, f'{label}: the stripes keep their contrast ({run_["detail"]:.4f})')
+                at_1x = result['metrics'].get(f'{driver} {name} {style}')
+                if at_1x:
+                    check(abs(run_['mean'] - at_1x['mean']) <= 0.05 * at_1x['mean'],
+                          f'{label}: the brightness of 1x ({run_["mean"]:.1f} vs {at_1x["mean"]:.1f})')
+            style_checks(f'{driver} {name} 4x', runs)
     # stage 1 on the real renderers
     result['stage1'] = []
     stage1_blocks: dict[str, dict[str, int]] = {}
