@@ -1,6 +1,7 @@
 """Synthetic cartridge checks; no commercial ROM is required."""
 from pathlib import Path
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 import tempfile
@@ -18,6 +19,9 @@ from retrorecomp.snes_chips import device_summary, main_interpreted
 from retrorecomp.systems import profile_for_path, discover_roms
 from retrorecomp.batch import identify, system_output
 from retrorecomp.metadata import game_metadata
+from retrorecomp import cartridge16, megadrive
+from retrorecomp.i18n import STRINGS, log_text, tr
+from retrorecomp.languages import LANGUAGES
 
 
 def md(region=b'JUE'):
@@ -1264,6 +1268,76 @@ class Console16Tests(unittest.TestCase):
         # An SMD file cut inside a block is refused, not read short.
         with self.assertRaises(ConversionError):
             read_megadrive_rom(self.source('Cut.smd', smd[:-0x100]))
+
+    def test_header_after_one_space_is_a_cartridge(self):
+        data = bytearray(md())
+        data[0x100:0x105] = b' SEGA'
+        data = bytes(data)
+        for path in (self.source('Spaced.md', data), self.source('Spaced.bin', data),
+                     self.source('Spaced.smd', self.smd_file(data + bytes(0x8000)))):
+            with self.subTest(path.name):
+                self.assertEqual(profile_for_path(path).id, 'md')
+                self.assertEqual(read_megadrive_rom(path).standard, 'multi')
+        data = bytearray(md())
+        data[0x100:0x106] = b'  SEGA'               # two spaces: the console's boot check does not take it either
+        with self.assertRaisesRegex(ConversionError, 'SEGA header'):
+            read_megadrive_rom(self.source('Other.md', bytes(data)))
+
+    def test_listed_headerless_dump_takes_title_and_timing_from_its_entry(self):
+        data = bytearray(md(b''))
+        data[0x100:0x200] = bytes.fromhex('6000fffe') * 64
+        data = bytes(data)
+        path = self.source('Stubs.md', data)
+        with self.assertRaisesRegex(ConversionError, 'SEGA header'):
+            read_megadrive_rom(path)
+        sha = hashlib.sha256(data).hexdigest()
+        entry = {'id': 'authored', 'title': 'Authored Stubs', 'regions': 4}
+        with patch.dict(cartridge16.HEADERLESS, {sha: entry}):
+            self.assertEqual(profile_for_path(self.source('Stubs.bin', data)).id, 'md')
+            rom = read_megadrive_rom(path)
+        self.assertEqual((rom.title, rom.standard, rom.data), ('Authored Stubs', 'ntsc', data))
+        # The shipped entries reach the cartridge profiles with their title and region.
+        for sha, entry in cartridge16.HEADERLESS.items():
+            profile = megadrive.PROFILES[sha]
+            self.assertEqual((profile['title'], profile['legacy_region_mask']), (entry['title'], entry['regions']))
+
+    def test_upstream_discovery_gets_the_letters_it_demands_and_the_cartridge_keeps_its_bytes(self):
+        data = bytearray(md())
+        self.assertEqual(megadrive.discovery_image(read_megadrive_rom(self.source('Plain.md', bytes(data)))), data)
+        data[0x100:0x110] = b' SEGA MEGA DRIVE'
+        rom = read_megadrive_rom(self.source('Spaced.md', bytes(data)))
+        seen = megadrive.discovery_image(rom)
+        self.assertEqual((seen[0x100:0x104], seen[:0x100], seen[0x104:]), (b'SEGA', rom.data[:0x100], rom.data[0x104:]))
+        self.assertEqual(rom.data, data)
+        # A banked cartridge still gives the pass its first 4 MiB only.
+        banked = bytearray(0x500000)
+        banked[:len(md())] = md()
+        banked[0x100:0x110] = b'SEGA SSF        '
+        rom = read_megadrive_rom(self.source('Banked.md', bytes(banked)))
+        self.assertEqual(megadrive.discovery_image(rom), banked[:0x400000])
+
+    def test_realtec_and_headerless_prototypes_are_refused_with_their_reason(self):
+        realtec = bytearray(0x80000)
+        realtec[:len(md())] = md()
+        ordinary = bytes(realtec[:0x7e100]) + b'SEGA' + bytes(realtec[0x7e104:])
+        self.assertEqual(read_megadrive_rom(self.source('Ordinary.md', ordinary)).data, ordinary)    # no boot block
+        realtec[0x7e000:0x7e004] = (0x00ffff00).to_bytes(4, 'big')
+        realtec[0x7e100:0x7e104] = b'SEGA'
+        proto = bytes(range(256)) * 391             # no header, an odd size is possible too
+        proto += b'x'
+        sha = hashlib.sha256(proto).hexdigest()
+        with patch.object(cartridge16, 'PROTOTYPES_WITHOUT_HEADER', frozenset((sha,))):
+            for payload, key in ((bytes(realtec), 'md_realtec_mapper'), (proto, 'md_prototype_no_header')):
+                sentence = STRINGS[key][0]
+                for name in ('Refused.md', 'Refused.bin'):
+                    with self.subTest(key=key, name=name):
+                        item = identify(self.source(name, payload))
+                        self.assertEqual(item.error, sentence)
+                for language in LANGUAGES:
+                    with self.subTest(key=key, language=language):
+                        shown = log_text(item.error, language)
+                        self.assertEqual(shown, tr(key, language))
+                        self.assertEqual(shown != sentence, language != 'en')
 
     def test_mixed_folder_scans_roms_and_ignores_markdown(self):
         self.source('README.md', b'Documentation')

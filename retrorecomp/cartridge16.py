@@ -6,6 +6,8 @@ import hashlib
 from pathlib import Path
 import zlib
 
+from .megadrive_cartridges import HEADERLESS, PROTOTYPES_WITHOUT_HEADER
+
 
 @dataclass(frozen=True)
 class Cartridge16:
@@ -56,7 +58,8 @@ def cartridge_bytes(path: Path, extensions: tuple[str, ...], copier_only: tuple[
 
 
 def is_megadrive(data: bytes) -> bool:
-    return len(data) >= 0x400 and data[0x100:0x104] == b'SEGA'
+    """A Mega Drive header at $100: "SEGA", or "SEGA" after one space, which the console's own boot check takes too."""
+    return len(data) >= 0x400 and (data[0x100:0x104] == b'SEGA' or data[0x100:0x105] == b' SEGA')
 
 
 def smd_interleaved(data: bytes) -> bool:
@@ -75,14 +78,38 @@ def smd_linear(data: bytes) -> bytes:
     return bytes(out)
 
 
+def megadrive_realtec(data: bytes) -> bool:
+    """A Realtec cartridge: 512 KiB with a boot block of its own at $7E000 (a stack in work RAM, then a second "SEGA"
+    mark at $7E100). The header at $100 may be missing or look ordinary."""
+    return len(data) == 0x80000 and data[0x7e000:0x7e002] == b'\x00\xff' and data[0x7e100:0x7e104] == b'SEGA'
+
+
+def megadrive_unsupported(data: bytes) -> str | None:
+    """Why a recognised Mega Drive image is not converted, as the sentence the player reads (translated for the window
+    by i18n: md_realtec_mapper, md_prototype_no_header); None when nothing is against it."""
+    if megadrive_realtec(data):
+        return 'Realtec mapper, not supported.'
+    if hashlib.sha256(data).hexdigest() in PROTOTYPES_WITHOUT_HEADER:
+        return 'Prototype without a Mega Drive header, not supported.'
+    return None
+
+
+def _megadrive_cartridge(data: bytes) -> bool:
+    """By its header, by its boot block, or by being a listed dump (megadrive_cartridges)."""
+    if is_megadrive(data) or megadrive_realtec(data):
+        return True
+    digest = hashlib.sha256(data).hexdigest()
+    return digest in HEADERLESS or digest in PROTOTYPES_WITHOUT_HEADER
+
+
 def megadrive_image(data: bytes) -> tuple[bytes, bool] | None:
     """A Mega Drive cartridge in a plain dump or in an interleaved SMD file: the plain image and whether it came from
     an SMD file, or None when the bytes are neither. A plain dump wins, so a linear file named .smd stays as it is."""
-    if is_megadrive(data):
+    if _megadrive_cartridge(data):
         return data, False
     if smd_interleaved(data):
         linear = smd_linear(data)
-        if is_megadrive(linear):
+        if _megadrive_cartridge(linear):
             return linear, True
     return None
 
@@ -116,8 +143,8 @@ def megadrive_regions(data: bytes) -> int:
     return 0
 
 
-def megadrive_standard(data: bytes) -> str:
-    mask = megadrive_regions(data)
+def megadrive_standard(data: bytes, mask: int | None = None) -> str:
+    mask = megadrive_regions(data) if mask is None else mask
     ntsc, pal = bool(mask & 5), bool(mask & 10)
     return 'multi' if ntsc and pal else 'pal' if pal else 'ntsc' if ntsc else 'unknown'
 
@@ -127,14 +154,19 @@ def read_megadrive_rom(path: Path) -> Cartridge16:
     path = path.resolve()
     image = megadrive_image(cartridge_bytes(path, ('.md', '.gen', '.smd', '.bin', '.rom')))
     data, interleaved = image if image else (b'', False)
+    refusal = megadrive_unsupported(data)    # before the size test: a refused prototype may have an odd size
+    if refusal:
+        raise ConversionError(refusal)
     if len(data) < 0x8000 or len(data) > 8 * 1024 * 1024 or len(data) % 2:
         raise ConversionError('Expected a Mega Drive cartridge with a SEGA header (a plain dump, or an interleaved SMD '
                               'file of whole 16 KiB blocks after its 512-byte header).')
     firmware = megadrive_firmware(data)
     if firmware:
         raise ConversionError(f'{path.name} is {firmware}')
-    standard = megadrive_standard(data)
-    title = data[0x150:0x180].decode('ascii', errors='replace').strip('\0 ') or path.stem
+    listed = HEADERLESS.get(hashlib.sha256(data).hexdigest())    # a dump whose header cannot say title and region
+    standard = megadrive_standard(data, listed['regions'] if listed else None)
+    title = (listed['title'] if listed
+             else data[0x150:0x180].decode('ascii', errors='replace').strip('\0 ') or path.stem)
     return Cartridge16(path, data, 'md', ' '.join(title.split()), standard, 'linear', interleaved)
 
 

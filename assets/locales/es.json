@@ -1240,6 +1240,8 @@
     "zxs_rom48_label": "ZX Spectrum: tu propia ROM 48K (16 KiB, opcional)",
     "coleco_bios_label": "ColecoVision: tu propia BIOS (8 KiB, obligatoria)",
     "zxs_rom128_label": "ZX Spectrum: tu propia ROM 128K (32 KiB, o sus dos mitades de 16 KiB juntas, opcional)",
+    "md_realtec_mapper": "Mapper Realtec, no compatible.",
+    "md_prototype_no_header": "Prototipo sin cabecera de Mega Drive, no compatible.",
     "amiga_several_slaves": "contiene varios slaves de WHDLoad ({log}): se espera una sola instalación por archivo.",
     "queue_pill": "{count} en cola",
     "queue_pill_covers": "Carátulas: {count}",

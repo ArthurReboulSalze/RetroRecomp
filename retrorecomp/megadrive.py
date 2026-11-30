@@ -13,6 +13,7 @@ import shutil
 
 from .core import ConversionError, run, module_fingerprint
 from .cartridge16 import megadrive_regions
+from .megadrive_cartridges import HEADERLESS
 from .library import atomic_json, entry_lock, library_root
 from .knowledge import record_for, ram_variants as shared_ram_variants
 from .megadrive_hardware import eeprom_device, bank_mapper
@@ -84,6 +85,9 @@ PROFILES = {
     '3802900c87d0c62cfd0f75f9922f16713f30c7616843af6c946995451040234c':
         {'id': 'shining-force-2-pal', 'title': 'Shining Force II', 'prefix': 'game', 'sonic': False,
          'standards': ('pal',)},
+    # Listed headerless dumps: their title and region come with their entry (megadrive_cartridges).
+    **{sha: {'id': entry['id'], 'title': entry['title'], 'prefix': 'game', 'sonic': False,
+             'legacy_region_mask': entry['regions']} for sha, entry in HEADERLESS.items()},
 }
 
 
@@ -303,6 +307,20 @@ def write_profile(project: Path, engine: Path, rom, entries: set[int]) -> str:
     return profile['prefix']
 
 
+def discovery_image(rom) -> bytes:
+    """What the upstream discovery pass reads. It only seeds addresses: the AOT decoder consumes the whole immutable
+    cartridge, and learned banked roots never become legacy function bodies.
+
+    A banked cartridge gives it the initial mapped window. It refuses an image without "SEGA" exactly at $100 (a header
+    after one space, a listed headerless dump): its copy then carries the four letters there."""
+    data = rom.data
+    if bank_mapper(rom) and len(data) > 0x400000:
+        data = data[:0x400000]
+    if data[0x100:0x104] != b'SEGA':
+        data = data[:0x100] + b'SEGA' + data[0x104:]
+    return data
+
+
 def generate(compiler: Path, project: Path, rom_file: Path, *, instruction_map=False) -> None:
     """Reject unsupported translation. Retry only false mid-instruction roots.
 
@@ -321,12 +339,10 @@ def generate(compiler: Path, project: Path, rom_file: Path, *, instruction_map=F
         discovery = rom_file
         from .cartridge16 import read_megadrive_rom
         rom = read_megadrive_rom(rom_file)
-        if bank_mapper(rom) and len(rom.data)>0x400000:
-            # This legacy pass only seeds the initial mapped window. The AOT
-            # decoder below consumes the entire immutable physical cartridge;
-            # learned banked roots never become legacy function bodies.
-            discovery=project/'cartridge-discovery.bin'
-            discovery.write_bytes(rom.data[:0x400000])
+        data = discovery_image(rom)
+        if data != rom.data:
+            discovery = project / 'cartridge-discovery.bin'
+            discovery.write_bytes(data)
         run([compiler, discovery.name, '--game', 'game.toml', '--output-dir', project / 'generated'],
             cwd=project, log=log, timeout=600)
         atomic_json(project / 'discovery-audit.json', {'schema': 2,

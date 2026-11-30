@@ -452,7 +452,7 @@ native/md_backend.c native/md_decode_dump.c native/md_native_steps.h native/md_e
 native/md_battery.c native/md_battery.h retrorecomp/megadrive_sram.py retrorecomp/megadrive_memory.py
 native/md_cart.h native/md_cart.inc native/md_eeprom.h native/md_eeprom_checks.c
 native/md_cart_checks.c native/md_mapper_checks.c
-retrorecomp/megadrive_cart.py tools/megadrive_eeprom_selftest.py tools/megadrive_mapper_selftest.py
+retrorecomp/megadrive_cart.py retrorecomp/megadrive_cartridges.py tools/megadrive_eeprom_selftest.py tools/megadrive_mapper_selftest.py
 tools/megadrive_eeprom_state_selftest.py tools/megadrive_irq_collision_selftest.py tests/test_setup_lock.py
 native/md_sram_checks.c tools/megadrive_sram_selftest.py tests/test_megadrive_sram.py
 tools/megadrive_save_selftest.py
