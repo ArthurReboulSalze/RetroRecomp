@@ -224,16 +224,19 @@ BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build',
 # counting, the X68000 payload paths), and the release procedure lists no console in that case. The game stamps of
 # release 1.6.3 (tag v1.6.3, commit bb2aa95; Windows with Python 3.14.5, Linux with Python 3.13.5), computed for all nine
 # consoles, are kept as evidence in docs/COMPILATION_LIBRARY.md ("Release 1.6.3 entries") and tests/test_legacy_compat.py,
-# unlisted. Evidence and limits: docs/UPGRADES_HISTORY.md, "Exports of 1.6.3 in 1.6.4". The X68000 would have no entry in any
-# case: its request carries an SDK stamp (`x68_sdk`) derived from the game stamp, which this mechanism does not recompute.
+# unlisted. Evidence and limits: docs/UPGRADES_HISTORY.md, "Exports of 1.6.3 in 1.6.4". Until 1.11.2 the X68000 could have
+# no entry: its request carries an SDK stamp (`x68_sdk`) derived from the game stamp, which this mechanism did not recompute.
+# Since the next release after 1.11.2 it derives it from the listed stamp (`legacy_identity` of its profile, used by
+# `freshness.request_parts`), so an X68000 entry works like any other; none is listed yet (docs/UPGRADES.md, "Sharp X68000:
+# the quick upgrade of an earlier release").
 # The tree of 1.10.0 listed the game stamps of 1.9.1 for twenty consoles (docs/UPGRADES.md, "Exports of 1.9.1 in 1.10.0").
 # The trees of 1.11.1 and 1.11.2 list the game stamps of 1.11.0 (tag v1.11.0) for twenty-two consoles, and drop those of
 # 1.10.0 (1.11.2 moves no stamp, so the 1.11.1 stamps are the current ones and 1.11.0's stay listed one release longer).
 # Their only changed game inputs are `cartridge16` (Mega Drive header cases: what another console reads is unchanged)
 # and `megadrive_codegen` (its new step runs with the Mega Drive rules only), so a game converted by 1.11.0 does what it
 # did (docs/UPGRADES.md, "Exports of 1.11.0 in 1.11.1"). None for the Mega Drive (header cases), the PlayStation and the
-# PC Engine CD (1.11.0 exports did not start), the Game Boy Advance (interrupt returns), and never for the X68000
-# (above). Each entry: the Windows converter of 1.11.0 (Python 3.14, equal to assets/release-stamps.json), then the
+# PC Engine CD (1.11.0 exports did not start), the Game Boy Advance (interrupt returns), and none for the X68000
+# (above: its SDK stamp was not derived from a listed stamp before the next release after 1.11.2). Each entry: the Windows converter of 1.11.0 (Python 3.14, equal to assets/release-stamps.json), then the
 # Linux one (Python 3.13.5); both computed from `git archive v1.11.0`, the Linux fingerprints equal to those the
 # published Linux converter of 1.11.0 gives with `_compilation-inputs`.
 LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {

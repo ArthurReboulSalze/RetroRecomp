@@ -101,11 +101,25 @@ def request_parts(item, options):
                     title=item.title, system=item.system, rom=item.sha256,
                     cover=digest(item.cover) if item.cover else None)
     game = {k: v for k, v in settings.items() if k not in HOST_SETTINGS}
+
+    # A profile that derives part of its request from today's game stamp (the X68000's SDK stamp) says how to derive it from a
+    # listed one: `legacy_identity(settings, game_stamp)`. An optional method of the machine's own profile, not a base hook,
+    # so that it moves only that machine's game stamp (systems/hooks.py is a game input of every machine).
+    derive = getattr(profile, 'legacy_identity', None)
+
+    def legacy(stamp, shape):
+        # One earlier form of the game part: `shape` (legacy_shapes) with that release's game stamp, and what the console
+        # derives from it.
+        earlier = {**shape, 'engine': stamp}
+        if derive:
+            derive(earlier, stamp)
+        return _hash(earlier)
     return {'request': _hash(settings), 'game': _hash(game),
             'host': _hash({k: v for k, v in settings.items() if k in HOST_SETTINGS}),
-            # The game part an earlier release would have written for this same request: its listed game stamp, and the keys
-            # that release wrote (GAME_KEYS_ADDED). Only a listed stamp is ever accepted, so each form belongs to one release.
-            'legacy_games': list(dict.fromkeys(_hash({**shape, 'engine': stamp}) for stamp in legacy_game_stamps(item.system)
+            # The game part an earlier release would have written for this same request: its listed game stamp, what the console
+            # derives from it (legacy, above) and the keys that release wrote (GAME_KEYS_ADDED). Only a listed stamp is ever
+            # accepted, so each form belongs to one release.
+            'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in legacy_game_stamps(item.system)
                                                for shape in legacy_shapes(game)))}
 
 

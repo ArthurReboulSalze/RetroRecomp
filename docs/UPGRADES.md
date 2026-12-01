@@ -189,6 +189,26 @@ fullscreen, shows again at the first movement and stays shown over the kit's men
 The shell changes (`rrhk_pointer.c`, `rrhk_main.c`, `hostkit_internal.h`), so the host stamps of every machine on the kit move
 and their exports take the quick upgrade. No game stamp moves; ScummVM's runtimes are not rebuilt (none of these files is in
 `scummvm_build.KIT_FILES`).
+## Sharp X68000: the quick upgrade of an earlier release (next release)
+
+Until 1.11.2 an X68000 export was converted again in full at every release that moved its game stamp, even when only
+equivalent game code moved. Its request carries an SDK stamp (`x68_sdk`) derived from the game stamp of the tree that wrote
+it, and `LEGACY_GAME_STAMPS` only replaced the game stamp, so the request of an earlier release never matched.
+
+Now the profile rebuilds that SDK stamp from the listed stamp too (`legacy_identity`, an optional method of the X68000 profile, called
+by `freshness.request_parts` for each listed stamp; `x68000_conversion.sdk_stamp('game', game=...)`). An X68000 export whose
+game stamp is listed takes the quick upgrade, like the other machines. It is rebuilt with today's SDK and player from the paths
+it learned, then checked on the quick routes; a full conversion follows if those checks fail. No X68000 stamp is listed in
+this tree: the maintainer lists one at a release whose X68000 game code is equivalent- **Stamps:** only the X68000's game stamp moves (`systems/x68000.py`, `x68000_conversion.py`). `freshness.py` is a judge, in
+  no stamp, and the method is the X68000 profile's own rather than a base hook of `systems/hooks.py`, a game input of every
+  machine. No host or build stamp moves. What a game does is unchanged: `sdk_stamp` gives the same value for today's stamp.
+y.
+- **Proof:** `tests/test_legacy_compat.py` (synthetic, no ROM). An X68000 export of a listed release is upgraded; one of an
+  unlisted release is converted in full. The test fails without the hook. The X68000 also joins the test that drives every
+  machine's listed stamp. On a real game (Bubble Bobble, one disk, scratch library), the game was first converted by the
+  1.11.2 tree. The new tree, with that tree's X68000 game stamp listed, said « exported by Retro-Recomp 1.11.2; its game code is
+  listed as equivalent ». It rebuilt the export at scan level quick and passed the checks (0 interpreted opcodes), in 88 s
+  against 183 s for the full conversion. The published executable is byte for byte the 1.11.2 one: the game code is the same.
 
 ## Exports of 1.11.1 and 1.11.0 in 1.11.2
 

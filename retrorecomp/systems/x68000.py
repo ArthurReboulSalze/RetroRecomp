@@ -123,5 +123,10 @@ class X68000Profile(SystemProfile):
         settings['x68_sdk'] = sdk_stamp('game')
         settings.pop('x68_ipl', None); settings.pop('x68_cgrom', None)
 
+    def legacy_identity(self, settings: dict, game_stamp: str) -> None:
+        """The SDK stamp the tree of that listed game stamp wrote into its request."""
+        from ..x68000_conversion import sdk_stamp
+        settings['x68_sdk'] = sdk_stamp('game', game=game_stamp)
+
 
 X68000 = X68000Profile()
