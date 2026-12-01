@@ -1,5 +1,6 @@
 // Retro-Recomp's copy of the pinned pcenginerecomp runtime/src/block.cpp (MIT, licenses/pcenginerecomp.md), made from the file whose SHA-256 is
-// retrorecomp/pce_build.PATCHED_ENGINE_FILES. One edit, marked "Retro-Recomp patch": patch 8 (the disc-origin observer is not asked at every byte of a block transfer). Nothing else differs
+// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Edits marked "Retro-Recomp patch": patch 8 (the disc-origin observer is not asked at every byte of a block transfer) and patch 13 (the
+// bus-trace observer called only when a tool of ours asks for it, see runtime.cpp). Nothing else differs
 // (docs/UPSTREAMS.md, "Our patches of the PC Engine engine").
 #include "pce/runtime.hpp"
 #include "pce/bus_trace.hpp"
@@ -7,6 +8,7 @@
 #include <limits>
 
 namespace pce {
+extern bool rr_bus_observer; // Retro-Recomp patch 13 (runtime.cpp)
 void Bus::clock_cpu(Cpu& cpu,unsigned cycles) {
     if(!cpu.clock_divisor || cycles>std::numeric_limits<std::uint64_t>::max()/cpu.clock_divisor ||
        cpu.cycles>std::numeric_limits<std::uint64_t>::max()-cycles ||
@@ -24,12 +26,12 @@ std::uint8_t Bus::read_block(Cpu& cpu,std::uint16_t address) {
         wait_vdc(cpu,offset&3,false);
         const auto value=vdc.read(offset);
         // Retro-Recomp patch 8: no disc-origin observer in a game (see runtime.cpp).
-        observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,address,pa,value);
+        if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,address,pa,value);
         return value;
     }
     if((pa>>13)==255 && kind[255]==BankKind::io && offset>=0x800 && offset<0x1800) {
         sync(cpu); // Block reads do not poll PSG/timer/input/IRQ registers.
-        observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,address,pa,0);
+        if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,address,pa,0);
         return 0;
     }
     const auto value=[&]() {
@@ -38,7 +40,7 @@ std::uint8_t Bus::read_block(Cpu& cpu,std::uint16_t address) {
     }();
     if((pa>>13)==255 && kind[255]==BankKind::io && offset<0x400 && vdc.enabled)
         clock_cpu(cpu,1); // Ordinary access already charged one; blocks charge two.
-    observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,address,pa,value);
+    if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,address,pa,value);
     return value;
 }
 void Bus::wait_vdc(Cpu& cpu,unsigned port,bool writing) {
@@ -66,7 +68,7 @@ unsigned Bus::write_vdc(Cpu& cpu,unsigned port,std::uint8_t value) {
     if(!vdc.enabled)throw Fault("VDC profile is disabled");
     if(!vdc.raster.enabled || !vdc.queued_cpu_accesses) {
         write_vdc(port,value);
-        observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::fixed_vdc,
+        if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::fixed_vdc,
                            std::nullopt,port&3,value);
         return 5;
     }
@@ -74,7 +76,7 @@ unsigned Bus::write_vdc(Cpu& cpu,unsigned port,std::uint8_t value) {
     wait_vdc(cpu,port,true);
     vdc.write(port,value);
     clock_cpu(cpu,1);
-    observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::fixed_vdc,
+    if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::fixed_vdc,
                        std::nullopt,port&3,value);
     return 2;
 }
@@ -86,7 +88,7 @@ void Bus::write_block(Cpu& cpu,std::uint16_t address,std::uint8_t value) {
     }
     if((pa>>13)==255 && kind[255]==BankKind::io && (pa&8191)<0x400 && vdc.enabled)
         clock_cpu(cpu,1);
-    observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::mapped,address,pa,value);
+    if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::mapped,address,pa,value);
 }
 unsigned Bus::write_block_timed(Cpu& cpu,std::uint16_t address,std::uint8_t value,
                                 unsigned remaining_base) {
@@ -97,7 +99,7 @@ unsigned Bus::write_block_timed(Cpu& cpu,std::uint16_t address,std::uint8_t valu
     }
     if((pa>>13)==255 && kind[255]==BankKind::io && (pa&8191)<0x400 && vdc.enabled)
         clock_cpu(cpu,1); // read/write adds the first fixed cycle; blocks need two.
-    observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::mapped,address,pa,value);
+    if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::mapped,address,pa,value);
     return remaining_base;
 }
 void interpret_block(Bus& bus,Cpu& cpu,std::uint8_t opcode) {
