@@ -38,6 +38,7 @@ class HardwareOptimizationTests(unittest.TestCase):
                 modes.append(mode)
                 self.assertEqual('-DRR16_CLANG_PGO=ON' in args, clang and mode != '')   # the fallback build is ordinary
                 self.assertIn(f'-DRR16_PROFILE_DATA={(project / "hardware-profile.profdata").as_posix()}', args)
+                cache.parent.mkdir(parents=True, exist_ok=True)          # CMake makes the build folder
                 cache.write_text(f'RR16_PGO_AVAILABLE:INTERNAL={"TRUE" if available else "FALSE"}\n'
                                  f'RR16_PROFILE_MODE:STRING={mode}\n')
             elif '--build' in args:
@@ -154,10 +155,12 @@ class HardwareOptimizationTests(unittest.TestCase):
 
             again, built, modes, invoke = self.exercise(clang=True, frames=1800)
             (again / 'game.c').write_text('int game;', encoding='utf-8')
+            (again / 'build/stale.obj').write_bytes(b'an object of another profile')   # an earlier pass's build
             (again / 'hostkit').mkdir()
             (again / 'hostkit/rrhk_menu.c').write_text('a new menu', encoding='utf-8')     # the host changed: same key
             invoke()
             self.assertEqual(modes, ['use'])
+            self.assertFalse((again / 'build/stale.obj').exists())          # built afresh: never two profiles in one link
             self.assertEqual((again / 'hardware-profile.profdata').read_bytes(), b'merged profile')
             record = json.loads((again / 'hardware-optimization.json').read_text())
             self.assertEqual((record['profile_source'], record['training_frames'], record['compiler_profile']),

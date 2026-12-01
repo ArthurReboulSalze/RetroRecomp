@@ -186,6 +186,10 @@ def build_game(project: Path, cmake: Path, generator: str, sdl: Path, emit, syst
         seconds = 0.0
         source = 'trained'
         if recorded:
+            # A fresh build folder: Ninja does not follow the profile's content, only its path, and a later pass of the same
+            # conversion brings another profile to the same path; objects of two profiles do not link under ThinLTO
+            # (« ProfileSummary: IDs have conflicting values »). The objects come back from the cache (object_store).
+            shutil.rmtree(project / 'build', ignore_errors=True)
             shutil.copyfile(recorded, profile_data)
             build('use')
             cache = (project / 'build/CMakeCache.txt').read_text(encoding='utf-8')
