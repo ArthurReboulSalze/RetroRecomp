@@ -151,10 +151,33 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'compilation_inputs', 'stamp_inputs'))
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
-# organise conversions, say where files live, or record what happened, and put nothing into a game's generated code, build,
-# embedded resources or runtime. No stamp hashes them, like the interface modules: a change to one moves no stamp. A module
-# whose change could alter what a built game is or does is never listed here (fail closed).
-JUDGE_MODULES: frozenset = frozenset()
+# organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into
+# a game's generated code, build, embedded resources or runtime. No stamp hashes them, like the interface modules: a change
+# to one moves no stamp. A module whose change could alter what a built game is or does is never listed here (fail closed);
+# a module that did both was split first (batch's publication step is in `publishing`, a host module). Discovery-only logic
+# (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
+# change reaches existing exports at their next reconversion, not through a stamp.
+JUDGE_MODULES = frozenset((
+    # Compares a receipt with the running converter's request and stamps: decides between current, upgrade and full
+    # conversion. It is the judge itself; what it compares (the stamps, the request's values) is hashed elsewhere.
+    'freshness',
+    # The queue: identifies each file, resolves its options, asks freshness, calls the machine's converter, writes the
+    # report and the receipt. Every value it hands a converter is part of the request it hashes (passes, frames, scan level,
+    # options, title, cover); which file is published and how is `publishing.stage_build` and `publish_build` (host).
+    'batch',
+    # The four scan levels and each machine's discovery budget (routes, passes, frames): how long discovery runs. The passes
+    # and frames the batch resolves from them are request values.
+    'scan_levels',
+    # Reproducible pseudo-random controller routes for the long discovery scans (extended, thorough): which routes are
+    # tried. Host inputs only; no guest memory or game code is patched.
+    'random_routes',
+    # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
+    # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
+    'paths',
+    # The identity trailer appended to a published executable after it is built and packed: a copy of report fields for
+    # the lobby and the collection, read by the converter, never by the game (like report_schema, an interface module).
+    'export_identity',
+))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
 # (tests/test_stamp_isolation.py checks their shape). 'profile': the module that declares `SystemProfile`; each machine's
@@ -171,7 +194,11 @@ VALUE_MODULES = {'retrorecomp.systems': 'profile', 'retrorecomp.systems.specs': 
 # game runs. A change limited to build inputs rebuilds an export from the paths
 # already learned, like a host change, because the executable is recompiled and
 # rechecked on the quick routes.
-BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build'))
+BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build',
+                           # The local build target, the CMake target arguments, where a CMake build leaves its program,
+                           # how the static SDL2 is built (its flags and install key) and how many compiler jobs run:
+                           # how a game is compiled, never which guest code it runs.
+                           'platforms'))
 
 # Game stamps of the PREVIOUS release only, whose exports stay upgradable: the code that
 # differed from today's was only how the game is built, and the exports were
@@ -612,7 +639,6 @@ INPUTS = _resolve({
         'native/xbr_filter.h',
         'native/xbr_sdl.h',
         'retrorecomp.artwork',
-        'retrorecomp.batch',
         'retrorecomp.branding',
         'retrorecomp.conversion_common',
         'retrorecomp.core',
@@ -621,9 +647,7 @@ INPUTS = _resolve({
         'retrorecomp.cover_settings',
         'retrorecomp.cover_sources',
         'retrorecomp.cover_titles',
-        'retrorecomp.export_identity',
         'retrorecomp.feedback',
-        'retrorecomp.freshness',
         'retrorecomp.knowledge',
         'retrorecomp.languages',
         'retrorecomp.library',
@@ -631,14 +655,11 @@ INPUTS = _resolve({
         'retrorecomp.notices',
         'retrorecomp.packing',
         'retrorecomp.path_profiles',
-        'retrorecomp.paths',
         'retrorecomp.peripherals',
         'retrorecomp.platforms',
         'retrorecomp.player_gamepad',
         'retrorecomp.publishing',
-        'retrorecomp.random_routes',
         'retrorecomp.resources',
-        'retrorecomp.scan_levels',
         'retrorecomp.systems',
         'retrorecomp.systems.hooks',
         'retrorecomp.systems.lookup',

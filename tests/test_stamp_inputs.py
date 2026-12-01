@@ -69,9 +69,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(stray, [], 'add each file to INPUTS (with its owners) or to NOT_INPUTS in retrorecomp/stamp_inputs.py')
         modules = [module_name(name) for name in tracked if name.startswith('retrorecomp/') and name.endswith('.py')
                    and name != 'retrorecomp/__init__.py']
-        unlisted = [name for name in modules
-                    if name not in listed and name.rsplit('.', 1)[-1] not in stamp_inputs.INTERFACE_MODULES]
-        self.assertEqual(unlisted, [], 'add each module to INPUTS or to INTERFACE_MODULES in retrorecomp/stamp_inputs.py')
+        unhashed = stamp_inputs.INTERFACE_MODULES | stamp_inputs.JUDGE_MODULES
+        unlisted = [name for name in modules if name not in listed and name.rsplit('.', 1)[-1] not in unhashed]
+        self.assertEqual(unlisted, [], 'add each module to INPUTS, INTERFACE_MODULES or JUDGE_MODULES in retrorecomp/stamp_inputs.py')
         # The complete public list is embedded in no game: each game embeds its own components' notices (test_game_notices.py).
         self.assertNotIn('THIRD_PARTY_NOTICES.md', listed)
         for name in listed:
@@ -88,6 +88,10 @@ class ManifestTests(unittest.TestCase):
         interface = {name for name in listed if name.rsplit('.', 1)[-1] in stamp_inputs.INTERFACE_MODULES
                      and name.startswith('retrorecomp')}
         self.assertEqual(interface, set(), 'a module cannot be both listed and an interface module')
+        judges = {name for name in listed if name.rsplit('.', 1)[-1] in stamp_inputs.JUDGE_MODULES and name.startswith('retrorecomp')}
+        self.assertEqual(judges, set(), 'a module cannot be both listed and a judge module')
+        self.assertFalse(stamp_inputs.JUDGE_MODULES & stamp_inputs.INTERFACE_MODULES)
+        self.assertFalse(stamp_inputs.JUDGE_MODULES & (stamp_inputs.HOST_MODULES | stamp_inputs.BUILD_MODULES))
         for module in stamp_inputs.HOST_MODULES | stamp_inputs.BUILD_MODULES:
             self.assertTrue(any(name.endswith('.' + module) for name in listed), module)
         for name in stamp_inputs.HOST_NATIVE:

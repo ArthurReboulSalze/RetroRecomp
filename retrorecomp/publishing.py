@@ -220,3 +220,28 @@ def install_pending(marker: Path, token: str, *, wait=True) -> int:
         if not wait:
             return 1
         time.sleep(1)
+
+
+# What the batch publishes, moved here from batch.py (which now only judges and schedules, stamp_inputs.JUDGE_MODULES): which
+# file of a finished conversion becomes the export, and what goes into it on the way (the packer, the identity trailer). A
+# change here changes the delivered file, so it stays in this host module: every export is rebuilt, never rediscovered.
+def stage_build(report: dict, executable: Path, temporary: Path) -> None:
+    """Copy the program a conversion built (its report's `build_executable`, else the executable it returned) to `temporary`."""
+    shutil.copy2(Path(report.get('build_executable', executable)), temporary)
+
+
+def publish_build(temporary: Path, target: Path, report: dict, *, trailer: bool, emit=None):
+    """Pack `temporary`, add the identity trailer when the machine has one, and publish it as `target` (publish_executable's
+    result: True when the installation waits for the game to close). `report['identity_trailer']` records the trailer."""
+    if trailer:
+        # The report fields the lobby compares go at the end of the file, after packing (the replayed bytes stay
+        # as they were) and before the receipt and the hashes are taken (export_identity).
+        from . import export_identity
+        from .packing import file_identity
+        compact_executable(temporary, emit)      # the publication's packer, as below
+        program = export_identity.program_sha256(temporary)
+        appended = export_identity.append(temporary, report)
+        report['identity_trailer'] = {'schema': export_identity.SCHEMA, 'bytes': appended, 'program_sha256': program,
+                                      'sha256': file_identity(temporary)['sha256']}
+        return publish_executable(temporary, target, compact=False, emit=emit)
+    return publish_executable(temporary, target, compact=True, emit=emit)
