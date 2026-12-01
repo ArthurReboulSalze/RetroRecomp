@@ -6,6 +6,7 @@ every conversion; a quick check replaces discovery only when the shared
 level covers the level asked for the console.
 """
 from http.server import ThreadingHTTPServer
+import gzip
 import json
 import os
 from pathlib import Path
@@ -111,6 +112,71 @@ class SharedBaseTests(unittest.TestCase):
         self.assertEqual([done for stage, done, _ in heard if stage == 'merge'], [0, 1])
         # Without a listener nothing changes (the earlier calls).
         self.assertEqual(online.sync_shared(keys)['roms'], 0)
+
+    def test_a_full_bank_takes_the_first_games_in_queue_order_and_the_next_batch_asks_for_the_rest(self):
+        """1 December 2026: past MAX_BYTES `write_packed` refused the whole import, no cursor moved, and every batch
+        fetched and failed again. Now the games are taken in the batch's order while the banks fit; the others keep
+        their cursors and are asked for again."""
+        from retrorecomp.knowledge_exchange import _BankRoom, _packed_length
+        keys = [f'sms:{number:064x}' for number in (5, 1, 4, 2, 3)]          # the queue's order, not the sorted one
+        self.server.store = {key: [{'id': 10 + n, 'record': sms_record(0x100 + 0x40 * n), 'level': 'standard'}]
+                             for n, key in enumerate(keys)}
+        entry = _BankRoom.entry(keys[0].split(':')[1], sms_record(0x100))
+        cap = _packed_length({'schema': 1, 'consoles': {}}) + 32 + 3 * entry + entry // 2      # three games fit, not four
+        with patch('retrorecomp.knowledge.MAX_BYTES', cap), patch('retrorecomp.knowledge_exchange.MAX_BYTES', cap), \
+                patch.object(_BankRoom, 'MARGIN', 32):
+            summary = online.sync_shared(keys)
+            self.assertEqual((summary['served'], summary['roms'], summary['deferred']), (5, 3, 2))
+            bank = json.loads(gzip.decompress(self.bank.read_bytes()))['consoles']['sms']
+            self.assertEqual(sorted(bank), sorted(key.split(':')[1] for key in keys[:3]), 'the first three in queue order')
+            # The taken games moved their cursors, the others did not: the next batch asks for them from the start.
+            self.server.calls.clear()
+            again = online.sync_shared(keys)
+            sent = {key: cursor for call in calls_to(self.server, '/knowledge/fetch')
+                    for key, cursor in json.loads(call[3])['roms'].items()}
+            self.assertEqual([sent[key] for key in keys], [10, 11, 12, 0, 0])
+            self.assertEqual((again['served'], again['roms'], again['deferred']), (2, 0, 2))      # still full
+        # Room again (a larger bound): the next batch takes them in.
+        self.assertEqual(online.sync_shared(keys)['roms'], 2)
+        bank = json.loads(gzip.decompress(self.bank.read_bytes()))['consoles']['sms']
+        self.assertEqual(len(bank), 5)
+
+    def test_a_fetch_stops_asking_once_what_came_cannot_fit(self):
+        """What would not fit is not even asked for (1,300 SNES ROMs held about 1.5 GB of answer before an import that
+        could keep half): the calls go in the batch's order and stop once the room is used; the ROMs not asked keep
+        their cursors."""
+        from retrorecomp.knowledge_exchange import _BankRoom, _packed_length
+        keys = [f'sms:{number:064x}' for number in (9, 3, 7, 1, 8, 2)]
+        self.server.store = {key: [{'id': 20 + n, 'record': sms_record(0x100 + 0x40 * n), 'level': 'standard'}]
+                             for n, key in enumerate(keys)}
+        entry = _BankRoom.entry(keys[0].split(':')[1], sms_record(0x100))
+        cap = _packed_length({'schema': 1, 'consoles': {}}) + 32 + 3 * entry + entry // 2      # three games fit
+        with patch('retrorecomp.knowledge.MAX_BYTES', cap), patch('retrorecomp.knowledge_exchange.MAX_BYTES', cap), \
+                patch.object(_BankRoom, 'MARGIN', 32), patch.object(online, 'FETCH_BATCH', 2):
+            summary = online.sync_shared(keys)
+            asked = [list(json.loads(call[3])['roms']) for call in calls_to(self.server, '/knowledge/fetch')]
+            self.assertEqual(asked, [keys[0:2], keys[2:4]], 'in queue order, and no third call')
+            self.assertEqual((summary['served'], summary['roms'], summary['deferred']), (6, 3, 3))
+            self.assertEqual(online.shared_paths(keys).keys(), set(keys[:3]))
+        self.server.calls.clear()
+        self.assertEqual(online.sync_shared(keys)['roms'], 3)                    # room again: the other three come in
+        sent = {key: cursor for call in calls_to(self.server, '/knowledge/fetch')
+                for key, cursor in json.loads(call[3])['roms'].items()}
+        self.assertEqual([sent[key] for key in keys], [20, 21, 22, 0, 0, 0])
+
+    def test_the_window_says_when_the_shared_base_is_full(self):
+        from retrorecomp import gui
+        owner = gui.Application.__new__(gui.Application)
+        owner.messages, owner.language = Queue(), 'fr'
+        outcome = {'paths': {}, 'error': None, 'base': None,
+                   'summary': {'asked': 1300, 'roms': 640, 'records': 640, 'observations': 0, 'new': 640, 'enriched': 0,
+                               'served': 1300, 'deferred': 660, 'dropped': {}}}
+        with patch('retrorecomp.shared_batch.prepare', return_value=outcome):
+            owner.prepare_shared_paths(['sms:' + 'ef' * 32], True, quiet=True)
+        lines = []
+        while not owner.messages.empty():
+            lines.append(owner.messages.get_nowait()[1])
+        self.assertIn('Base commune pleine : 640 jeux sur 1300 intégrés ; les autres au prochain lot.', lines)
 
     def test_fetch_goes_by_128_roms_and_each_rom_keeps_its_cursor(self):
         keys = [f'sms:{number:064x}' for number in range(300)]

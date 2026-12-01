@@ -107,6 +107,9 @@ def base_lines(base, summary, error, tr, problem, quiet=False) -> list[tuple[str
     elif (base.get('version') is not None and base.get('error') is None and summary is None and base.get('asked')
             and not quiet):
         lines.append(('log', tr('shared_base_nothing', version=base['version'])))
+    if base.get('deferred'):
+        # The imported banks are full (1 December 2026): the games after these come in at a later batch.
+        lines.append(('log', tr('shared_full', taken=base.get('games', 0), total=base.get('games', 0) + base['deferred'])))
     if base.get('error') is not None and not (base.get('offline') or base.get('note') == 'format'):
         named = problem(base['error'])
         # Offline, the signed-in sync reports the same problem right after.

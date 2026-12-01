@@ -821,6 +821,7 @@
     "shared_received": "Base común: caminos de otros jugadores para {games} de estos juegos ({records} contribuciones, {observations} observaciones). Cada conversión los vuelve a comprobar.",
     "knowledge_left_out": "No se ha guardado todo lo recibido: {lost} filas superan un límite de tu base local, {invalid} filas se han rechazado por no ser válidas. Las conversiones siguen verificando todo lo que usan frente a la referencia.",
     "shared_nothing": "Base común: nada nuevo para estos juegos.",
+    "shared_full": "Base común llena: {taken} de {total} juegos integrados; los demás en el próximo lote.",
     "prep_base_update": "Base común: descargando su actualización…",
     "prep_base": "Base común: leyendo la base local {done} / {total}",
     "prep_base_import": "Base común: integrando sus caminos {done} / {total}",

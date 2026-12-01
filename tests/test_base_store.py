@@ -15,7 +15,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from retrorecomp import knowledge, knowledge_exchange, online
+from retrorecomp import knowledge, knowledge_exchange, online, shared_batch
 from tests.test_shared_base import (ENGINE, IDENTITY, KEY, OTHER_ENGINE, OTHER_KEY, BaseHarness, base_archive, entry,
                                     part, qualified)
 from tests.test_shared_ng import GAME_KEY as NG_KEY, IDENTITY as NG_IDENTITY, ng_record
@@ -423,6 +423,28 @@ class SplitTests(BaseHarness):
     def games(self, *entries_, version=1):
         games = {key: (value[0], sources) for (key, sources), value in entries_}
         self.publish(version, games, entries=[value for _, value in entries_])
+
+    def test_a_full_bank_takes_the_base_in_queue_order_and_the_rest_at_a_later_batch(self):
+        """1 December 2026: past MAX_BYTES the whole import was refused. The local base's games go in the batch's order
+        while the bank fits; a game left out is not marked as imported, so a later batch brings it in."""
+        from retrorecomp.knowledge_exchange import _BankRoom, _packed_length
+        first = entry(part(5, 'standard', (0x100,)), identity='cd' * 32)
+        second = entry(part(6, 'standard', (0x140,)))
+        self.games(((OTHER_KEY, [5]), first), ((KEY, [6]), second))
+        size = _BankRoom.entry(IDENTITY, {**sms_record(0x100), 'engine': ENGINE})
+        cap = _packed_length({'schema': 1, 'consoles': {}}) + 32 + size + size // 2       # one game fits, not two
+        with patch('retrorecomp.knowledge.MAX_BYTES', cap), patch('retrorecomp.knowledge_exchange.MAX_BYTES', cap), \
+                patch.object(_BankRoom, 'MARGIN', 32):
+            base = online.prepare_batch([KEY, OTHER_KEY])['base']      # KEY first in the queue
+        self.assertEqual((base['games'], base['deferred'], base['error']), (1, 1, None))
+        self.assertTrue(knowledge.imported_record('sms', IDENTITY))
+        self.assertFalse(knowledge.imported_record('sms', 'cd' * 32))
+        lines = shared_batch.base_lines(base, None, None, lambda key, **values: (key, values), str)
+        self.assertIn(('log', ('shared_full', {'taken': 1, 'total': 2})), lines)
+        # Room again: the game left out comes in, the other is not imported twice.
+        base = online.prepare_batch([KEY, OTHER_KEY])['base']
+        self.assertEqual((base['games'], base['deferred']), (1, 0))
+        self.assertTrue(knowledge.imported_record('sms', 'cd' * 32))
 
     def test_the_qualified_elements_of_the_engine_go_to_the_qualified_bank_and_the_rest_to_the_imported_ones(self):
         built = entry(part(47, 'extended', (0x100,), [[1, 0x300, 0, 2, 0x10]]),

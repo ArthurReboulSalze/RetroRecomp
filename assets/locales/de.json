@@ -821,6 +821,7 @@
     "shared_received": "Gemeinsame Basis: Pfade anderer Spieler für {games} dieser Spiele ({records} Beiträge, {observations} Beobachtungen). Jede Konvertierung prüft sie erneut.",
     "knowledge_left_out": "Nicht alles Empfangene wurde behalten: {lost} Zeilen über einer Grenze deiner lokalen Datenbank, {invalid} Zeilen als ungültig abgelehnt. Die Konvertierungen prüfen weiterhin alles, was sie verwenden, gegen die Referenz.",
     "shared_nothing": "Gemeinsame Basis: nichts Neues für diese Spiele.",
+    "shared_full": "Gemeinsame Basis voll: {taken} von {total} Spielen übernommen; die übrigen beim nächsten Stapel.",
     "prep_base_update": "Gemeinsame Basis: Aktualisierung wird geladen…",
     "prep_base": "Gemeinsame Basis: lokale Basis wird gelesen {done} / {total}",
     "prep_base_import": "Gemeinsame Basis: Pfade werden übernommen {done} / {total}",

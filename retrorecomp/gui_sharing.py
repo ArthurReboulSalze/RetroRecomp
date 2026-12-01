@@ -175,6 +175,10 @@ class SharingMixin:
         elif summary and summary['roms']:
             self.messages.put(('log', self.tr('shared_received', games=summary['roms'], records=summary['records'],
                                               observations=summary['observations'])))
+        if error is None and summary and summary.get('deferred'):
+            # The imported banks are full: what fitted, in the batch's order; the others keep their cursors.
+            self.messages.put(('log', self.tr('shared_full', taken=summary['served'] - summary['deferred'],
+                                              total=summary['served'])))
         if error is None and summary:
             self.log_left_out(summary.get('dropped'))
         elif summary and summary['asked'] and not quiet:

@@ -727,6 +727,7 @@ STRINGS = {
     'knowledge_left_out': ("Not everything received was kept: {lost} rows past a limit of your local base, {invalid} rows refused as invalid. Conversions still check everything they use against the reference.",
         "Tout ce qui a été reçu n’a pas été gardé : {lost} lignes au-delà d’une limite de ta base locale, {invalid} lignes refusées car invalides. Les conversions vérifient toujours tout ce qu’elles utilisent face à la référence."),
     'shared_nothing': ('Shared base: nothing new for these games.', 'Base commune : rien de nouveau pour ces jeux.'),
+    'shared_full': ('Shared base full: {taken} of {total} games taken in; the others at the next batch.', 'Base commune pleine : {taken} jeux sur {total} intégrés ; les autres au prochain lot.'),
     'prep_base_update': ('Shared base: downloading its update…', 'Base commune : téléchargement de sa mise à jour…'),
     'prep_base': ('Shared base: reading the local base {done} / {total}', 'Base commune : lecture de la base locale {done} / {total}'),
     'prep_base_import': ('Shared base: adding its paths {done} / {total}', 'Base commune : intégration de ses chemins {done} / {total}'),
