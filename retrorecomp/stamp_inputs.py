@@ -150,6 +150,20 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # The definition of the stamps: see the docstring above.
                                'compilation_inputs', 'stamp_inputs'))
 
+# Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
+# organise conversions, say where files live, or record what happened, and put nothing into a game's generated code, build,
+# embedded resources or runtime. No stamp hashes them, like the interface modules: a change to one moves no stamp. A module
+# whose change could alter what a built game is or does is never listed here (fail closed).
+JUDGE_MODULES: frozenset = frozenset()
+
+# Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
+# (tests/test_stamp_isolation.py checks their shape). 'profile': the module that declares `SystemProfile`; each machine's
+# stamp hashes the values its own profile resolves (a field at its own empty default is left out), so adding a field with
+# an empty default moves no stamp, and a value one machine sets moves that machine's only. 'constants': the plain-data
+# constants of the module only (its data types are hashed through the profile values that use them). Their behaviour
+# lives in `systems/hooks.py` and `systems/lookup.py`, hashed as code.
+VALUE_MODULES = {'retrorecomp.systems': 'profile', 'retrorecomp.systems.specs': 'constants'}
+
 # Build (how a game is compiled) versus game: see docs/COMPILATION_LIBRARY.md.
 # A build input chooses and drives the C toolchain (portable llvm-mingw or Visual
 # Studio), or packs the finished executable (packing: UPX, which restores the
@@ -626,6 +640,8 @@ INPUTS = _resolve({
         'retrorecomp.resources',
         'retrorecomp.scan_levels',
         'retrorecomp.systems',
+        'retrorecomp.systems.hooks',
+        'retrorecomp.systems.lookup',
         'retrorecomp.systems.specs',
         'retrorecomp.toolchain',
         'retrorecomp.windows',

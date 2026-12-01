@@ -10,7 +10,7 @@ The order of the registration is the one of the documents and settings (X68000 b
 detection is not this one: each profile declares its own `identify` orders.
 
 Two optional capabilities of a profile are read here and by the registry and report checks with `getattr`, so that
-declaring them in a profile module moves no stamp of another console (the profile base class is a stamp input of all):
+declaring them in a profile module moves no stamp of another console (the profile base class is hashed by the values each machine resolves, stamp_inputs.VALUE_MODULES):
 * `emulated` (str): the machine runs its games in an emulator instead of recompiling them, and says why in one sentence.
   It declares no CPU; its report has no CPU section, a native share of 0 and an `engine` section (report_schema).
 * `accepts_folders` (bool): the machine takes a game folder as its input. `discover_folders` offers a folder to the

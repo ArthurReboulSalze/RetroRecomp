@@ -8,14 +8,16 @@ machine that declines a registry says so by leaving its field empty (docs/NEW_MA
 
 The values are copied from those registries as they were in 1.6.2 and the tests pin that they are still equal
 to them (tests/test_system_profiles.py). Later, the registries read these fields instead of holding a copy.
-This module holds data definitions and, in `ObservedCode`, the two small functions that read them (`load_bodies`, `check_sample`); it imports no module of the converter.
-It is an input of the game stamp of every console: any edit here moves the nine stamps (docs/UPGRADES.md).
+This module holds data definitions only (what `ObservedCode` does with its data is in `hooks.ObservedCodeHooks`); it imports
+no module of the converter but `hooks`. A stamp hashes it by value, not by code (`stamp_inputs.VALUE_MODULES`): each
+machine's stamp hashes the values its own profile resolves, so a field added here with an empty default moves no stamp
+(docs/UPGRADES.md, "Roles"); tests/test_stamp_isolation.py keeps the module free of logic.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-import importlib
-import re
+
+from .hooks import ObservedCodeHooks
 
 # (minimum, maximum) bytes of a standard cartridge image as the paths schema bounds it.
 CARTRIDGE_BOUNDS = (8192, 128 * 1024 * 1024 + 528)
@@ -117,7 +119,7 @@ class SharedKnowledge:
 
 
 @dataclass(frozen=True)
-class ObservedCode:
+class ObservedCode(ObservedCodeHooks):
     """What a 68000 computer declares to use the shared generator of guarded native code for the instructions it runs from RAM
     (retrorecomp/m68k_observed.py): where the bodies of the instructions come from, the prefix of its C symbols and the apertures where code
     may be observed."""
@@ -135,20 +137,6 @@ class ObservedCode:
     # The extension of `steps/index` when it differs from the steps' (None: the same). The index the generator writes is C (array designators):
     # a machine whose steps are C++ keeps its index in C with ".c".
     index_extension: str | None = None
-
-    def load_bodies(self, engine):
-        module, _, function = self.bodies.partition(':')
-        return getattr(importlib.import_module('retrorecomp.' + module), function)(engine, self.prefix)
-
-    def check_sample(self, pc, words) -> None:
-        """ValueError for an observed instruction that no aperture of the machine can hold."""
-        if type(pc) is not int or pc & 1 or not any(low <= pc < last for low, last, _ in self.apertures):
-            raise ValueError('Unsupported observed code aperture.')
-        if not isinstance(words, str) or not re.fullmatch('[0-9a-f]{4,32}', words) or len(words) % 4:
-            raise ValueError('Invalid bounded CPU words.')
-        end = next(end for low, last, end in self.apertures if low <= pc < last)
-        if pc + len(words) // 2 > end:
-            raise ValueError('CPU sample crosses a mapping boundary.')
 
 
 @dataclass(frozen=True)
