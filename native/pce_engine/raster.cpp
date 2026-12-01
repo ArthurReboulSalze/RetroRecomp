@@ -1,6 +1,7 @@
 // Retro-Recomp's copy of the pinned pcenginerecomp runtime/src/raster.cpp (MIT, licenses/pcenginerecomp.md), made from the file whose SHA-256 is
-// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Edits marked "Retro-Recomp patch": patch 6 (the distance to the next dot without a division by a variable) and patch 10
-// (the sync at the start of an instruction is not repeated when the end of the last one synced at that very time). Nothing else differs
+// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Edits marked "Retro-Recomp patch": patch 6 (the distance to the next dot without a division by a variable) patch 10
+// (the sync at the start of an instruction is not repeated when the end of the last one synced at that very time) and patch 11 (the timer's clock moved in
+// place when no timer edge is due). Nothing else differs
 // (docs/UPSTREAMS.md, "Our patches of the PC Engine engine").
 #include "pce/runtime.hpp"
 #include <algorithm>
@@ -184,7 +185,12 @@ void Bus::sync(const Cpu& cpu) {
         vdc.advance(cpu.ticks-vdc.raster.master_ticks,&vce);
     }
     pcm.advance_to(*this,cpu.ticks);
-    irq.advance_to(cpu.ticks);
+    // Retro-Recomp patch 11: Interrupts::advance_to is a call into another file twice per instruction, and almost always it only stores the time. When the
+    // interrupts are on, the clock does not go back and no timer edge is due (the same three tests it makes), store the time here; otherwise call it, which
+    // also keeps its faults.
+    if(irq.enabled && cpu.ticks>=irq.master_ticks && !(irq.timer_enabled && irq.timer_deadline && cpu.ticks>=irq.timer_deadline))
+        irq.master_ticks=cpu.ticks;
+    else irq.advance_to(cpu.ticks);
 }
 // Retro-Recomp patch 10: Bus::retire brings every device to the CPU's time, and the next instruction's begin_instruction did it again at the same time with
 // nothing run in between: a sync to the time the devices were just synced to finds no work. retire leaves a mark (this bus, that time) when its interrupt
