@@ -65,6 +65,7 @@ from .gui_estimates import EstimatesMixin
 from .gui_welcome import WelcomeMixin
 from .gui_front_end import FrontEndMixin
 from .gui_multiplayer import MultiplayerMixin
+from .gui_object_store import ObjectStoreMixin
 
 
 # The .ico read once per process (Application.__init__): Tk keeps every icon it reads from a file.
@@ -83,7 +84,7 @@ def warm_modules():
 
 class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, UpdatesMixin, OptionsMixin,
                  SharingMixin, ReportsMixin, AccountMixin, LeaderboardMixin, FirmwareSearchMixin, MissingCoversMixin,
-                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin):
+                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin):
     """The window. Its methods live in the mixins above, one responsibility each; no name is
     defined twice, so the order of the bases decides nothing."""
     def __init__(self, app: tk.Tk):
@@ -233,6 +234,10 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Games are compressed with UPX unless the player turns it off (Windows Defender sometimes flags a
         # freshly built compressed game: packing.py). It applies to the conversions started afterwards.
         self.compress_games = tk.BooleanVar(value=compression_from_preferences(preferences))
+        # The compiled-code cache (object_store.py): on, 5 GB, unless the player chose otherwise; read by each conversion.
+        from . import object_store
+        self.object_store = tk.BooleanVar(value=preferences.get(object_store.PREFERENCE_ENABLED, True) is not False)
+        self.object_store_gb = tk.StringVar(value=str(object_store.settings(preferences)['gb']))
         # Look for a new version of the software and of the base when the window
         # opens (on unless turned off); `last_update_check` spaces the looks.
         self.check_at_startup = tk.BooleanVar(value=preferences.get('startup_update_check', True) is not False)

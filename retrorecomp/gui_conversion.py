@@ -10,7 +10,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import core_budget
+from . import core_budget, object_store
 from . import online
 from . import run_priority
 from .batch import convert_batch
@@ -69,6 +69,7 @@ class ConversionMixin:
             use_shared_base=self.use_shared_base.get(), send_after_batch=self.send_after_batch.get(),
             compress_games=self.compress_games.get(),
             low_priority_conversions=self.low_priority.get(),
+            object_store=self.object_store.get(), object_store_gb=self.object_store_gb_value() or object_store.DEFAULT_GB,
             rounded_corners=self.rounded_corners.get(), theme=self.theme.get(),
             startup_update_check=self.check_at_startup.get(), last_update_check=self.last_update_check,
             start_front_end=self.start_front_end.get(),

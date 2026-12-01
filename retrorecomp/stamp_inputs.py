@@ -52,6 +52,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
+                               # The compiled-code cache (ccache objects, recorded compiler profiles) and its Options line: it
+                               # gives back what the compiler made from the same inputs, so it changes how long a build takes,
+                               # never what it builds (a build with it is byte for byte one without it, docs/BUILDING.md).
+                               'object_store', 'gui_object_store',
                                # The window, split by responsibility (gui.py assembles the Application).
                                'gui_common', 'gui_drawing', 'gui_window', 'gui_queue', 'gui_conversion',
                                'gui_collection', 'gui_updates', 'gui_options', 'gui_sharing', 'gui_reports',

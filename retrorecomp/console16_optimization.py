@@ -6,6 +6,7 @@ instrumentation profile, `clang_profile()`; RETRO_RECOMP_PGO=0 turns it off.
 """
 from pathlib import Path
 import json
+import re
 import os
 import shutil
 import tempfile
@@ -92,9 +93,58 @@ def clang_profile(system_id=None):
     return tool if tool.is_file() else None
 
 
+# What a recorded clang profile depends on (profile_key): the game-side files of the project that its build compiles or
+# embeds. The host's files are left out on purpose: a profile only chooses code layout and inlining, clang compiles a function
+# the profile does not describe (or describes another body of) without profile data, and so a game whose host alone changed
+# (an upgrade) builds with the profile its game code was measured with instead of training again.
+PROFILE_KEY_LABEL = 'rr16-clang-profile-v1'
+PROFILE_KEY_SUFFIXES = ('.c', '.cpp', '.h', '.hpp', '.inc', '.s', '.sfc', '.smc', '.bin', '.cmake')
+# CMake lines that do not change what the profile measures: the version label and title (presentation), the job count.
+PROFILE_KEY_DROPPED = re.compile(r'^.*(RR_RECOMP_VERSION|RR_GAME_TITLE).*$|/MP\d+', re.MULTILINE)
+
+
+def _host_names() -> tuple[frozenset, tuple]:
+    """The project paths of host files: the copies of the host inputs below native/ (stamp_inputs.HOST_NATIVE) that a
+    project keeps at its top (retro_menu.c, the filters, fonts and audio output), and the host kit's folder."""
+    from .stamp_inputs import HOST_NATIVE
+    return frozenset(name for name in HOST_NATIVE if '/' not in name), ('hostkit/',)
+
+
+def profile_key(project: Path, system_id: str, frames: int) -> str:
+    """The key a clang profile of this project is recorded under (object_store): the label, the machine, the training
+    length, the pinned toolchain, and every game-side source, header, cartridge and CMake file of the project by its
+    relative path and bytes (CMakeLists.txt without PROFILE_KEY_DROPPED). The build folder, the checks and the earlier
+    profile are not sources."""
+    from . import toolchain
+    from .object_store import file_key
+    top_level, prefixes = _host_names()
+    parts = [PROFILE_KEY_LABEL, system_id, frames, json.dumps(toolchain.describe(), sort_keys=True)]
+    for folder, folders, names in os.walk(project):
+        relative_folder = Path(folder).relative_to(project).as_posix()
+        if relative_folder == '.':
+            folders[:] = [name for name in folders if name not in ('build', 'checks') and not name.startswith('hardware-profile')]
+        folders.sort()
+        for name in sorted(names):
+            path = Path(folder) / name
+            relative = path.relative_to(project).as_posix()
+            if name != 'CMakeLists.txt' and path.suffix.lower() not in PROFILE_KEY_SUFFIXES:
+                continue
+            if relative.startswith(prefixes) or (relative_folder == '.' and name in top_level):
+                continue
+            data = path.read_bytes()
+            if name == 'CMakeLists.txt':
+                data = PROFILE_KEY_DROPPED.sub('', data.decode('utf-8')).encode('utf-8')
+            parts += [relative, data]
+    return file_key(*parts)
+
+
 def build_game(project: Path, cmake: Path, generator: str, sdl: Path, emit, system_id=None) -> None:
     clang = clang_profile(system_id)
     frames = CLANG_TRAINING_FRAMES if clang else TRAINING_FRAMES
+    # A profile this game code was measured with before (object_store): the build uses it and does not train.
+    from . import object_store
+    key = profile_key(project, system_id, frames) if clang else None
+    recorded = object_store.recorded_profile(key) if key else None
     # Outside the temporary folder: later rebuilds in this build folder (the checks tools edit and
     # recompile a source) must still find it, and clang refuses a missing profile.
     profile_data = project / 'hardware-profile.profdata'
@@ -133,11 +183,23 @@ def build_game(project: Path, cmake: Path, generator: str, sdl: Path, emit, syst
                 if not profile_data.is_file():
                     raise ConversionError('Hardware profiling produced no profile. The training executable will not be exported.')
 
-        build('generate')
-        cache = (project / 'build/CMakeCache.txt').read_text(encoding='utf-8')
-        enabled = 'RR16_PGO_AVAILABLE:INTERNAL=TRUE' in cache
         seconds = 0.0
-        if enabled:
+        source = 'trained'
+        if recorded:
+            shutil.copyfile(recorded, profile_data)
+            build('use')
+            cache = (project / 'build/CMakeCache.txt').read_text(encoding='utf-8')
+            enabled = 'RR16_PGO_AVAILABLE:INTERNAL=TRUE' in cache
+            if not enabled or 'RR16_PROFILE_MODE:STRING=use' not in cache:
+                raise ConversionError('The recorded hardware profile could not be used by this build.')
+            source = 'recorded'
+            emit('Windows: the hardware code is optimized with the profile measured on this same game code before; '
+                 'no training run. The route checks follow.')
+        else:
+            build('generate')
+            cache = (project / 'build/CMakeCache.txt').read_text(encoding='utf-8')
+            enabled = 'RR16_PGO_AVAILABLE:INTERNAL=TRUE' in cache
+        if enabled and not recorded:
             emit(('Windows: optimizing the hardware code on a short native run; the route checks follow.' if clang else
                   'Linux: optimizing hardware helpers on a short native run; the route checks follow.'))
             start = time.perf_counter()
@@ -161,7 +223,13 @@ def build_game(project: Path, cmake: Path, generator: str, sdl: Path, emit, syst
                 cache = (project / 'build/CMakeCache.txt').read_text(encoding='utf-8')
                 if 'RR16_PROFILE_MODE:STRING=use' not in cache:
                     raise ConversionError('Refusing to export an instrumented training executable.')
+                if clang and key:
+                    try:
+                        object_store.record_profile(key, profile_data)
+                    except OSError:
+                        pass                 # a full disk or a removed cache: the next conversion trains again
         (project / 'hardware-optimization.json').write_text(json.dumps({
-            'profile_guided': enabled, 'training_frames': frames if enabled else 0,
+            'profile_guided': enabled, 'training_frames': frames if enabled and source == 'trained' else 0,
             'training_seconds': seconds, **({'compiler_profile': 'clang-thinlto'} if enabled and clang else {}),
+            **({'profile_source': source, 'profile_key': key} if enabled and clang else {}),
         }, indent=2), encoding='utf-8')

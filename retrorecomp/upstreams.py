@@ -275,6 +275,11 @@ NINJA = Upstream(
     'Ninja', 'ninja-build/ninja', 'master', 'build tool downloaded with the portable toolchain', 'Apache-2.0',
     'the Windows release archive, checked by SHA-256',
     _py('retrorecomp/toolchain.py', 'NINJA_VERSION'), tag='v{}', shared_by=('*',))
+CCACHE = Upstream(
+    'ccache', 'ccache/ccache', 'master', 'compiler cache of the compiled-code cache (object_store), downloaded by the converter',
+    'GPL-3.0-or-later (a separate program the converter runs; nothing of it is linked into a game)',
+    'the Windows release archive, checked by size and SHA-256 (its minisign signature checked when pinned)',
+    _py('retrorecomp/object_store.py', 'CCACHE_VERSION'), tag='v{}', shared_by=('*',))
 UPX = Upstream(
     'UPX', 'upx/upx', 'devel', 'executable packer for the finished games', 'GPL with special exception for packed executables',
     'the official 5.3.0 binaries (Windows and Linux) and the corresponding source archive in licenses/',
@@ -339,7 +344,7 @@ LIBMAD = Upstream(
     _py('retrorecomp/scummvm_build.py', 'LIBMAD_VERSION'), tag='{}',
     home='https://sourceforge.net/projects/mad/')
 
-COMMON: tuple[Upstream, ...] = (SDL, LLVM_MINGW, CMAKE, NINJA, UPX, SST_Z80, SST_SM83, SST_HUC6280, SST_M68000, SST_65816, SST_SPC700)
+COMMON: tuple[Upstream, ...] = (SDL, LLVM_MINGW, CMAKE, NINJA, CCACHE, UPX, SST_Z80, SST_SM83, SST_HUC6280, SST_M68000, SST_65816, SST_SPC700)
 
 # --- the machines ------------------------------------------------------------------------------------------------
 # A new machine adds its key here, in the same change as its profile (tests/test_upstreams.py fails otherwise),

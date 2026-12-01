@@ -102,6 +102,22 @@ The shell changes (`rrhk_pointer.c`, `rrhk_main.c`, `hostkit_internal.h`), so th
 and their exports take the quick upgrade. No game stamp moves; ScummVM's runtimes are not rebuilt (none of these files is in
 `scummvm_build.KIT_FILES`).
 
+## Every machine: the compiled-code cache (after 1.11.2)
+
+- An upgrade or a Reconvert takes back the C objects compiled the time before wherever their inputs did not change
+  (ccache 4.14.3, pinned beside the portable compiler; [BUILDING.md](BUILDING.md#compiled-code-cache)). Options ›
+  Common › Disk space: on, one size for the whole cache (5 GB by default, the player's choice), « Clear the cache ».
+  Measured 1 December 2026 (PC in use, an order of size): a PlayStation game's compile phase 88 s → 15 s, an X68000
+  game's 28 s → 8 s; the games built are byte for byte those built without the cache.
+- Mega Drive and Super Nintendo: the clang profile a training run measured is kept under the key of the game code; a
+  build of the same game code (an upgrade whose host alone changed) uses it and skips the instrumented build and the
+  1,800-frame training run.
+- The cache is hashed by no stamp. `console16_optimization` (the recorded profile) is a game input of the 16-bit family:
+  the game stamps of the CPS-1, CPS-2, Mega Drive, Neo Geo, PC Engine, PC Engine CD, PlayStation and Super Nintendo
+  move; no host or build stamp. The game code generated is unchanged (only the Mega Drive's and Super Nintendo's
+  training is skipped when a profile of the same game code is kept), so these stamps can be listed as equivalent.
+- Windows only for now; Linux builds go without the cache.
+
 ## Exports of 1.11.1 and 1.11.0 in 1.11.2
 
 1.11.2 changes only the converter's window (`gui_collection`, `front_end_view`): the game, host and build stamps of every

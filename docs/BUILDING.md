@@ -445,6 +445,40 @@ last hour, or locked by a running CPS-1 or X68000 conversion, is kept.
 `--keep-build` on `convert` and `batch` (or `RETRO_RECOMP_KEEP_BUILD=1`) keeps
 the folder for the developer checks below.
 
+## Compiled-code cache
+
+Since the build project is removed after publication, the next conversion of a game (an upgrade after a release, a
+Reconvert) used to compile everything again. The compiled-code cache (`retrorecomp/object_store.py`) keeps what the
+compiler made and gives it back only when every input is the same:
+
+- **Objects**, through [ccache](https://ccache.dev) 4.14.3 (GPL-3.0-or-later; a separate program the converter starts
+  like the compiler, nothing of it linked into a game). The converter downloads the pinned Windows archive beside the
+  portable compiler (`datas/tools/ccache`, checked by size and SHA-256; its minisign signature was checked when it was
+  pinned), with the build tools or, for an installation that has them already, in the background at the next
+  conversion. Every CMake build of a conversion inherits the launcher (`CMAKE_C_COMPILER_LAUNCHER`, set when the
+  conversion starts, `core_budget.enter`). ccache runs in preprocessor mode only: the key of an object is the
+  preprocessed text of its file, the options that shape code, the compiler's bytes and, when there is one, the
+  profile's bytes. A header that changes always changes the key; a definition the file does not use (the version
+  label every game carries, the title) does not, so a new release recompiles `retro_menu.c` and the files it changed.
+  The project's folder is in the preprocessed text, so two folders never share an object.
+- **Compiler profiles** of the Mega Drive and the Super Nintendo (`console16_optimization`): the profile a training
+  run measured is kept under the key of the game-side files it was measured on (`profile_key`: the project's sources,
+  cartridge and CMake file without the version, title and job count, the host kit and the host files left out, the
+  machine, the training length and the pinned toolchain). A build of the same game code (an upgrade whose host alone
+  changed) uses it and does not train: a profile only chooses code layout and inlining, and clang compiles a function
+  it does not describe without profile data.
+
+A build with the cache gives the same bytes as one without it, cold or warm (measured 1 December 2026 on one game of the
+Master System, Mega Drive, PlayStation and X68000; the Super Nintendo build is not reproducible by itself yet, cache or
+not). **Options › Common › Disk space** sets it: on by default, one size for the whole cache, 5 GB by default and the
+player's choice with no low upper limit (a size larger than the free disk space is said, never refused); the oldest
+objects and profiles go first so that `.build/object-store` stays under that size (ccache keeps its objects under 90 %
+of it, the profiles under 5 %); « Clear the cache » empties it. Turned off, the launcher stays and `CCACHE_DISABLE` is
+set: CMake records the launcher in every folder it configures, shared helpers included, so a folder never points at a
+missing program. `RETRO_RECOMP_OBJECT_STORE=0` turns it off for one process; a test run has it off unless its test sets
+`RETRO_RECOMP_OBJECT_STORE=1`. Linux builds go without it for now (no pinned Linux archive yet). The cache changes how
+long a build takes, never what it builds: like `core_budget`, `object_store` is hashed by no stamp.
+
 ## Pinned game dependencies
 
 | Dependency | Revision |

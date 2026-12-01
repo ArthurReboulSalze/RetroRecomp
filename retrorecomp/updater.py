@@ -848,6 +848,45 @@ def install_toolchain(progress) -> None:
                 shutil.rmtree(target)
             shutil.move(str(staged / folder), str(target))
     use_installed_tools()
+    # The compiled-code cache comes with the tools; without it the builds simply go without the cache.
+    try:
+        install_object_store(progress)
+    except ToolInstallError:
+        pass
+
+
+def install_object_store(progress) -> Path:
+    """The pinned ccache of the compiled-code cache (object_store), checked by size and SHA-256, in datas/tools/ccache.
+    It is moved into place only once it has run; an installation already current is left as it is."""
+    from . import object_store as pins
+    current = pins.executable()
+    if current is not None:
+        return current
+    tools = tools_directory()
+    tools.mkdir(parents=True, exist_ok=True)
+    label = 'ccache'
+    with tempfile.TemporaryDirectory(dir=tools) as temp:
+        archive = Path(temp) / 'ccache.zip'
+        _download(pins.CCACHE_URL, archive, progress, limit=pins.CCACHE_BYTES + 1, label=label)
+        if archive.stat().st_size != pins.CCACHE_BYTES or hashlib.sha256(archive.read_bytes()).hexdigest() != pins.CCACHE_SHA256:
+            raise ToolInstallError(f'{label}: the download does not match its expected checksum.')
+        staged = Path(temp) / 'ccache'
+        _unpack(archive, staged, lambda name: name.lower() in ('ccache.exe', 'license.md', 'license.html'), label)
+        try:
+            ran = subprocess.run([str(staged / 'ccache.exe'), '--version'], stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, timeout=60,
+                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ToolInstallError(f'{label}: does not run ({error}).') from error
+        if ran.returncode or f'ccache version {pins.CCACHE_VERSION}' not in ran.stdout:
+            raise ToolInstallError(f'{label}: unexpected program ({ran.stdout.strip()[:120]}).')
+        (staged / pins.STAMP).write_text(json.dumps({'version': pins.CCACHE_VERSION, 'sha256': pins.CCACHE_SHA256}),
+                                         encoding='utf-8')
+        target = pins.tool_folder()
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(staged), str(target))
+    return target / 'ccache.exe'
 
 
 def linux_install_command(packages, family: str | None = None) -> list[str]:
