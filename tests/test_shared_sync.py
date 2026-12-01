@@ -20,6 +20,7 @@ from unittest.mock import ANY, Mock, patch
 from retrorecomp import knowledge, knowledge_exchange, online
 from retrorecomp.batch import convert_batch, identify
 from retrorecomp.core import ConversionError
+from retrorecomp import imported_store
 from tests.test_online import OTHER, SHA, FakeService, collected
 from tools.gui_patching import patch_gui
 
@@ -104,12 +105,10 @@ class SharedBaseTests(unittest.TestCase):
         summary = online.sync_shared(keys, lambda stage, done, total: heard.append((stage, done, total)))
         self.assertEqual(summary['roms'], 2)
         steps = [stage for index, (stage, _, _) in enumerate(heard) if index == 0 or heard[index - 1][0] != stage]
-        self.assertEqual(steps, ['fetch', 'import', 'merge', 'save'])
+        # Each call's answer is taken in as it comes (the per-game store): one step, the fetch, whose counts include it.
+        self.assertEqual(steps, ['fetch'])
         fetch = [(done, total) for stage, done, total in heard if stage == 'fetch']
         self.assertEqual(fetch, [(0, 300), (128, 300), (256, 300), (300, 300)])     # one call in 128 ROMs, then the end
-        imported = [(done, total) for stage, done, total in heard if stage == 'import']
-        self.assertEqual(imported, [(0, 2), (1, 2), (2, 2)])                          # the ROMs that came back
-        self.assertEqual([done for stage, done, _ in heard if stage == 'merge'], [0, 1])
         # Without a listener nothing changes (the earlier calls).
         self.assertEqual(online.sync_shared(keys)['roms'], 0)
 
@@ -117,17 +116,15 @@ class SharedBaseTests(unittest.TestCase):
         """1 December 2026: past MAX_BYTES `write_packed` refused the whole import, no cursor moved, and every batch
         fetched and failed again. Now the games are taken in the batch's order while the banks fit; the others keep
         their cursors and are asked for again."""
-        from retrorecomp.knowledge_exchange import _BankRoom, _packed_length
         keys = [f'sms:{number:064x}' for number in (5, 1, 4, 2, 3)]          # the queue's order, not the sorted one
         self.server.store = {key: [{'id': 10 + n, 'record': sms_record(0x100 + 0x40 * n), 'level': 'standard'}]
                              for n, key in enumerate(keys)}
-        entry = _BankRoom.entry(keys[0].split(':')[1], sms_record(0x100))
-        cap = _packed_length({'schema': 1, 'consoles': {}}) + 32 + 3 * entry + entry // 2      # three games fit, not four
-        with patch('retrorecomp.knowledge.MAX_BYTES', cap), patch('retrorecomp.knowledge_exchange.MAX_BYTES', cap), \
-                patch.object(_BankRoom, 'MARGIN', 32):
+        entry = imported_store.packed_length({'format': imported_store.FORMAT, 'record': sms_record(0x100)})
+        cap = 3 * entry + entry // 2                                          # three games fit, not four
+        with patch.object(imported_store, 'STORE_LIMIT', cap):
             summary = online.sync_shared(keys)
             self.assertEqual((summary['served'], summary['roms'], summary['deferred']), (5, 3, 2))
-            bank = json.loads(gzip.decompress(self.bank.read_bytes()))['consoles']['sms']
+            bank = imported_store.whole_bank()['consoles']['sms']
             self.assertEqual(sorted(bank), sorted(key.split(':')[1] for key in keys[:3]), 'the first three in queue order')
             # The taken games moved their cursors, the others did not: the next batch asks for them from the start.
             self.server.calls.clear()
@@ -138,21 +135,19 @@ class SharedBaseTests(unittest.TestCase):
             self.assertEqual((again['served'], again['roms'], again['deferred']), (2, 0, 2))      # still full
         # Room again (a larger bound): the next batch takes them in.
         self.assertEqual(online.sync_shared(keys)['roms'], 2)
-        bank = json.loads(gzip.decompress(self.bank.read_bytes()))['consoles']['sms']
+        bank = imported_store.whole_bank()['consoles']['sms']
         self.assertEqual(len(bank), 5)
 
     def test_a_fetch_stops_asking_once_what_came_cannot_fit(self):
         """What would not fit is not even asked for (1,300 SNES ROMs held about 1.5 GB of answer before an import that
         could keep half): the calls go in the batch's order and stop once the room is used; the ROMs not asked keep
         their cursors."""
-        from retrorecomp.knowledge_exchange import _BankRoom, _packed_length
         keys = [f'sms:{number:064x}' for number in (9, 3, 7, 1, 8, 2)]
         self.server.store = {key: [{'id': 20 + n, 'record': sms_record(0x100 + 0x40 * n), 'level': 'standard'}]
                              for n, key in enumerate(keys)}
-        entry = _BankRoom.entry(keys[0].split(':')[1], sms_record(0x100))
-        cap = _packed_length({'schema': 1, 'consoles': {}}) + 32 + 3 * entry + entry // 2      # three games fit
-        with patch('retrorecomp.knowledge.MAX_BYTES', cap), patch('retrorecomp.knowledge_exchange.MAX_BYTES', cap), \
-                patch.object(_BankRoom, 'MARGIN', 32), patch.object(online, 'FETCH_BATCH', 2):
+        entry = imported_store.packed_length({'format': imported_store.FORMAT, 'record': sms_record(0x100)})
+        cap = 3 * entry + entry // 2                                          # three games fit
+        with patch.object(imported_store, 'STORE_LIMIT', cap), patch.object(online, 'FETCH_BATCH', 2):
             summary = online.sync_shared(keys)
             asked = [list(json.loads(call[3])['roms']) for call in calls_to(self.server, '/knowledge/fetch')]
             self.assertEqual(asked, [keys[0:2], keys[2:4]], 'in queue order, and no third call')
@@ -204,7 +199,7 @@ class SharedBaseTests(unittest.TestCase):
         self.assertEqual(knowledge.imported_record('sms', identity)['rom_entries'], [[0x100, 0, 0, 0, 1], [0x180, 0, 0, 0, 1]])
         self.assertEqual(online.shared_paths(keys[:1] + keys[200:201]), {
             keys[0]: {'level': 'thorough', 'records': 2}, keys[200]: {'level': 'quick', 'records': 0}})
-        state = json.loads(self.bank.with_name('shared-cursors.json').read_text(encoding='utf-8'))
+        state = json.loads(imported_store.cursors_path().read_text(encoding='utf-8'))
         self.assertEqual((state['service'], state['email'], state['roms'][keys[0]]['cursor']),
                          (self.url, 'p@example.test', 12))
 
@@ -222,7 +217,7 @@ class SharedBaseTests(unittest.TestCase):
         self.assertEqual(len(knowledge.imported_record('sms', identity)['rom_entries']), 150)
         # The best level of every round is kept with the last cursor.
         self.assertEqual(online.shared_paths([key]), {key: {'level': 'thorough', 'records': 150}})
-        state = json.loads(self.bank.with_name('shared-cursors.json').read_text(encoding='utf-8'))
+        state = json.loads(imported_store.cursors_path().read_text(encoding='utf-8'))
         self.assertEqual(state['roms'][key]['cursor'], 150)
 
     def test_large_claims_leave_in_parts_and_gzipped(self):

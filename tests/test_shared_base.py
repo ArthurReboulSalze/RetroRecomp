@@ -11,6 +11,7 @@ import hashlib
 import io
 from http.server import ThreadingHTTPServer
 import json
+import shutil
 import os
 from pathlib import Path
 import tempfile
@@ -21,6 +22,7 @@ from unittest.mock import patch
 import zipfile
 
 from retrorecomp import knowledge, knowledge_exchange, online
+from retrorecomp import imported_store
 from tests.test_online import SHA, FakeService, collected
 from tests.test_shared_sync import ENGINE, calls_to, sms_record
 from tools.gui_patching import keep_windows_invisible
@@ -227,7 +229,9 @@ class BaseHarness(unittest.TestCase):
         return time.time() + steps * (online.BASE_UPDATE_EVERY + 1)
 
     def state(self, name):
-        return json.loads((self.folder / name).read_text(encoding='utf-8'))
+        # The per-account cursors live in the imported banks' store (imported_store), the base's files beside it.
+        path = imported_store.cursors_path() if name == 'shared-cursors.json' else self.folder / name
+        return json.loads(path.read_text(encoding='utf-8'))
 
     def gets(self):
         """The GET requests made so far, as 'base', 'base3/files/<file>', 'dl/<file>'."""
@@ -446,8 +450,7 @@ class PublishedBaseTests(BaseHarness):
         built = entry(part(1, 'standard', (0x100,)))
         self.publish(1, {KEY: (built[0], [1])}, entries=[built])
         online.sync_base([KEY])
-        for path in self.folder.glob('imported*.json.gz'):
-            path.unlink()
+        shutil.rmtree(imported_store.folder())          # the store of the imported banks (imported_store)
         self.assertEqual(online.shared_paths([KEY]), {})
         self.assertEqual(online.sync_base([KEY], now=self.later())['games'], 1)
         self.assertEqual(len(knowledge.imported_record('sms', IDENTITY)['rom_entries']), 1)

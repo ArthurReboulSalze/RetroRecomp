@@ -2,6 +2,7 @@
 
 Synthetic data only: no ROM, no network, no real data directory.
 """
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -16,6 +17,7 @@ import unittest
 from retrorecomp import compilation_inputs as inputs
 from retrorecomp import gameboy, knowledge, knowledge_exchange, megadrive, nes, supernintendo
 from retrorecomp.console16 import REPOSITORIES
+from retrorecomp import imported_store
 
 DISABLING = ('RETRO_RECOMP_LIBRARY_DIR', 'SMSRECOMP_LIBRARY_DIR', 'RETRO_RECOMP_BUNDLED_KNOWLEDGE')
 
@@ -182,7 +184,7 @@ class QualifiedBankTests(unittest.TestCase):
         pack(self.imported, {'gb': {sha: self.record('8' * 40, rom_entries=[[3, 0x7000]])}})
         self.assertNotEqual(inputs.knowledge_stamp('gb', sha), second)
         self.path.unlink()
-        self.imported.unlink()
+        shutil.rmtree(imported_store.folder())        # the imported banks' store (imported_store)
         self.assertEqual(inputs.knowledge_stamp('gb', sha), empty, 'a missing bank is the same as an empty one')
 
     def test_the_stamp_reads_the_qualified_bank_only(self):

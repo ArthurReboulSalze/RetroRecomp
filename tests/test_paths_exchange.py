@@ -20,6 +20,7 @@ from unittest.mock import patch
 import zipfile
 
 from retrorecomp import knowledge, knowledge_exchange as kx, online, path_profiles as pp
+from retrorecomp import imported_store
 from tests.test_paths_schema import ENGINE, FIXTURES, SHA
 from tests.test_shared_base import (BaseHarness, IDENTITY, KEY, base_archive, entry, grouped_entry, part,
                                     qualified)
@@ -146,7 +147,7 @@ class ExchangeFileTests(unittest.TestCase):
                     kx.write_knowledge(gathered, path, channel=None, version=version)
                     preview = kx.preview_import(path)
                     outcome = kx.import_knowledge(path)
-                    banks.append((preview, outcome, knowledge.read(bank), kx._observation_bank()))
+                    banks.append((preview, outcome, imported_store.whole_bank(), kx._observation_bank()))
         self.assertGreater(banks[0][0]['discoveries'], 0)
         self.assertEqual(banks[0][0], banks[1][0])
         self.assertEqual({k: banks[0][1][k] for k in ('games', 'consoles', 'new', 'enriched')},

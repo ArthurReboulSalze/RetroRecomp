@@ -2045,8 +2045,8 @@ whole file: unknown keys, paths, non-numeric values, unknown consoles,
 oversized files or unprintable titles reject it. It then counts the hints and
 observations that are neither bundled, local nor already imported. With none,
 nothing is imported; otherwise the same card shows the count and asks before
-importing. Accepted records go to `datas/knowledge/imported.json.gz`,
-observations to `imported-observations.json.gz`, titles to
+importing. Accepted records and observations go to the imported banks'
+store, `datas/knowledge/imported/` (one file per game, see below), titles to
 `imported-titles.json`. A conversion reads imported observations back from
 the player's own ROM, only for that exact cartridge, and gives them the same
 byte guards and checks as local gameplay hints. The import is additive: records of every compiler
@@ -2109,14 +2109,51 @@ in one request per 128 ROMs, for the paths other players sent for the batch's
 exact ROMs (Master System, Game Gear, Game Boy, NES, Mega Drive and Super
 Nintendo). The player's own uploads are not served back. Each ROM keeps the
 cursor of what it already received, with the best scan level received, in
-`datas/knowledge/shared-cursors.json`, beside the imported banks (removing
-that folder starts the sync over). Only newer contributions come back; a ROM
+`datas/knowledge/imported/shared-cursors.json`, in the imported banks' store
+(removing that folder starts the sync over). Only newer contributions come back; a ROM
 whose answer is full is asked again from its new cursor, ten times at most.
 What arrives is the same ROM-free numbers as a shared file: every record and
-observation row is validated like an imported file and joins
-`imported.json.gz` and `imported-observations.json.gz` (an invalid one is
-skipped; the banks keep their bounds). The log says how many games received
-paths, or that nothing new came.
+observation row is validated like an imported file and joins the store (an
+invalid one is skipped; the banks keep their bounds). Each request's answer is
+taken in as soon as it comes and its cursors are saved, so a batch holds one
+request's answer at a time. The ROMs are asked in the queue's order; when the
+store is full the first games are kept and the others keep their cursors for
+a later batch (« Base commune pleine… » in the log). The log says how many
+games received paths, or that nothing new came.
+
+*The imported banks, one file per game.* From the release after 1.12.0 (Arthur's
+go of 1 December 2026) other players' paths live in `datas/knowledge/imported/`:
+`store.json` (`{"format": 1, "games": {"<system>:<identity>": bytes}}`, the
+index) and one `<system>/<identity>.json.gz` per game holding its record and
+its observation rows. An import reads and writes only its own games. Before,
+`imported.json.gz` and `imported-observations.json.gz` held every game and
+were read, validated and rewritten whole at every import: 1,300 SNES
+cartridges held over a gigabyte in memory, and past 128 MiB the whole import
+was refused. Measured on 1,300 synthetic SNES keys (stubbed service): a
+1.5 to 1.7 GB peak before, 314 MB now, for the same 98 to 104 s. The store's
+bound is `imported_store.STORE_LIMIT` (1 GiB of record and row data, about
+5,000 SNES cartridges).
+
+- **What a game reads does not change.** `knowledge.imported_record`,
+  `imported_observations` and `discard_imported` are served from the store
+  (`retrorecomp/imported_store.py`) with the same checks. knowledge.py is a
+  stamped module, so it is left byte for byte as it was: the package binds the
+  store's readers in its place when it is loaded (`retrorecomp/__init__.py`).
+  No game, host or build stamp moves (the 27 machines' stamps equal those of
+  1.12.0). `tests/test_imported_store.py` compares every record, every row, the
+  merged hints and the knowledge stamp read by knowledge.py's own code on the
+  former files with those read from the store after the migration.
+- **Migration.** The first use finds the former files and moves their games
+  into the store. Each former file is then renamed `<name>.migrated` (kept one
+  release), and so is `shared-cursors.json`, whose cursors move into the
+  store. A converter of the release before, on the same folder, finds no bank
+  and no cursor: its base use starts again and its sync fetches from the
+  start. A bank it writes later joins the store at the next use. A damaged
+  former file is renamed `<name>.unreadable` and its cursors are not carried
+  over, so its paths come again from the service. A schema 3 bank holding
+  games without a schema 1 form is not moved (a schema 1 writer refuses it,
+  as before) and is read as before. Measured on a copy of a full former bank
+  (665 SNES games, 32 MB): 27 s and a 1.7 GB peak, once.
 
 These paths are then checked exactly like imported hints. Every conversion
 still compares native code with the reference CPU. A conversion that fails
@@ -2293,8 +2330,8 @@ when the site cannot be reached one calm line says the computer is not connected
 The qualified paths of this converter's engine are merged, game by game and
 validated, into the qualified bank (`datas/knowledge/qualified.json.gz`); the
 other games' records stay. Everything else (pending parts and qualified paths
-of another engine, with their level) joins `imported.json.gz` and
-`imported-observations.json.gz`, exactly as paths fetched for a signed-in
+of another engine, with their level) joins the imported banks' store
+(`datas/knowledge/imported/`), exactly as paths fetched for a signed-in
 account do, and `base-use.json` remembers per game the base version, the
 entry, the engine revision and the parts applied. Without the option, only the
 qualified paths of the local base apply and nothing is downloaded or imported.

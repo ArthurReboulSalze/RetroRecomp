@@ -147,6 +147,23 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine: other players' paths kept one file per game (after 1.12.0)
+
+The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
+file per game, `datas/knowledge/imported/` ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md), « The imported banks, one
+file per game »). It is the converter's own storage, not the games':
+
+- **No stamp moves.** The new module `imported_store` is a judge, the package's binding lives in `__init__` (an
+  interface module), and knowledge.py is unchanged, byte for byte. The game, host and build stamps of the 27 machines
+  equal those of 1.12.0 (`assets/release-stamps.json`): no export is upgraded or reconverted for it.
+- **The same paths.** Every game reads the same record and rows from the store as from the former files.
+  `tests/test_imported_store.py` compares them through knowledge.py's own code, along with the merged hints and the
+  knowledge stamp; copies of real former banks (up to 665 SNES games) compared identically.
+- **Migration, once.** At the first use the former files' games move into the store. The files are renamed
+  `.migrated` (`.unreadable` for a damaged one), and the per-account cursors move with them.
+- **The release before, on the same folder,** finds no imported bank and no cursor: it fetches its paths again. A
+  bank it writes joins the store at this release's next use.
+
 ## Every machine: stamp algorithm v3, one machine moves its own stamps (1.12.0)
 
 The stamps are computed differently (`STAMP_LABEL` v3, see "Roles" above): **every game stamp moves once**. No game changes:

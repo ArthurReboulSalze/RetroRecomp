@@ -165,6 +165,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
 # (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
 # change reaches existing exports at their next reconversion, not through a stamp.
 JUDGE_MODULES = frozenset((
+    # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
+    # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
+    # compares them before and after the migration). It locates and records; it puts nothing into a game.
+    'imported_store',
     # Compares a receipt with the running converter's request and stamps: decides between current, upgrade and full
     # conversion. It is the judge itself; what it compares (the stamps, the request's values) is hashed elsewhere.
     'freshness',
