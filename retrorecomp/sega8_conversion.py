@@ -22,7 +22,10 @@ from pathlib import Path
 from typing import Callable
 
 from . import core
+from .cpu import prepare_cpu_headers, prepare_reference
+from .peripherals import game_tags, light_phaser_game
 from .report_schema import write_report
+from .validation import compare_execution, vdp_states
 
 
 @core.serialized_setup
@@ -282,12 +285,12 @@ uint64_t smsrecomp_interpreter_cycles(void);\n'''
         out.write(f"const char sms_game_title[] = {json.dumps(title, ensure_ascii=True)};\n")
         out.write(f'const char sms_rom_sha256[] = "{rom.sha256}";\n')
         out.write(f'const char sms_game_slug[] = "{core.slug(title)}";\n')
-        phaser = core.light_phaser_game(rom.crc32, rom.path.name) if rom.system_id == "sms" else None
+        phaser = light_phaser_game(rom.crc32, rom.path.name) if rom.system_id == "sms" else None
         out.write(f'const int sms_light_phaser = {int(phaser is not None)};\n')
         out.write(f'const int sms_light_phaser_hcounter_offset = {phaser.hcounter_offset if phaser else 20};\n')
         out.write(f'const int sms_light_phaser_trigger_p2 = {int(bool(phaser and phaser.trigger_on_p2))};\n')
-    core.prepare_cpu_headers(game, engine)
-    core.prepare_reference(game, engine, m1_counter=sega_machine(rom).counts_m1)
+    prepare_cpu_headers(game, engine)
+    prepare_reference(game, engine, m1_counter=sega_machine(rom).counts_m1)
     glue = (engine / "runner/glue.c").read_text(encoding="utf-8")
     glue = '#include "video_frame.h"\n#include "lightphaser.h"\n#include "embedded_rom.h"\n' + glue
     glue = core.replace_once(glue, '#include "include/sms_clocks.h"', '#include "sms_clocks.h"')
@@ -784,7 +787,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     from .paths import boxart_cache_directory
     artwork = core.prepare_game_icon(game, rom.path, title, boxart_dir or default_art,
         explicit=cover, online=online_cover, enabled=use_cover, cache_directory=boxart_cache_directory(system.id),
-        tags=core.game_tags(rom.crc32, rom.path.name) if icon_tags and system.id == "sms" else (),
+        tags=game_tags(rom.crc32, rom.path.name) if icon_tags and system.id == "sms" else (),
         system_id=system.id, emit=emit)
     machine = sega_machine(rom) if banked else None       # the functions engine keeps the one translator
     engine, sdl, cmake, generator = core.dependencies(emit, machine)
@@ -852,7 +855,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
         emit("Game Gear display: original LCD 160x144.")
     from .metadata import write_game_metadata
     windows_metadata = write_game_metadata(game, title, core.executable_name(title),
-        light_phaser=system.id == "sms" and core.light_phaser_game(rom.crc32, rom.path.name) is not None,
+        light_phaser=system.id == "sms" and light_phaser_game(rom.crc32, rom.path.name) is not None,
         icon=artwork['embedded'], standard=standard, system_id=system.id)
     # The file says which game it is even without its report folder (Compiled Games, the lobby, Delete game).
     (game / "export-identity.bin").write_bytes(core.export_identity_marker(rom.sha256))
@@ -989,8 +992,8 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     # The upstream CSV also appends RAM and SP columns despite its shorter
     # header. Compare the VDP columns explicitly: an interpreter does not update
     # the generated-code register file, so its SP column cannot be compared.
-    a = core.vdp_states(final_demo)
-    b = core.vdp_states(reference_trace)
+    a = vdp_states(final_demo)
+    b = vdp_states(reference_trace)
     mismatched_frames = [int(x[0]) for x, y in zip(a, b) if x != y]
     matched = reference["passed"] and len(a) == len(b) and not mismatched_frames
     ram_path = game / "checks" / f"pass{len(history) // len(scenarios)}_demo/frame.png.ram"
@@ -1009,7 +1012,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
         comparisons = []
         for index, (ref, ref_dir) in enumerate(reference_runs):
             scenario = scenarios[index][0]
-            result = core.compare_execution(final_checks[index], ref,
+            result = compare_execution(final_checks[index], ref,
                 game / f'checks/pass{len(history) // len(scenarios)}_{scenario}', ref_dir)
             result.update(scenario=scenario, reference=ref)
             # A zero-fallback claim is valid only if the very same scenario
@@ -1044,7 +1047,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
         return core.probe(candidate, directory, check['frames'], press=check['press'])
 
     def route_differences(result, reference):
-        checks = core.compare_execution(result, reference, Path(result['directory']), Path(reference['directory']))['checks']
+        checks = compare_execution(result, reference, Path(result['directory']), Path(reference['directory']))['checks']
         if not reference.get('final_cpu'):
             checks.pop('final_cpu')   # the "functions" engine keeps no final register file to compare
         return [key for key, ok in checks.items() if not ok]
@@ -1096,8 +1099,8 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
         "ui_languages": list(core.GAME_LANGUAGES), "default_language": "en",
         "artwork": artwork,
         "windows_metadata": windows_metadata,
-        "game_tags": list(core.game_tags(rom.crc32, rom.path.name)) if system.id == "sms" else [],
-        "peripheral": {"type": "light_phaser" if system.id == "sms" and core.light_phaser_game(rom.crc32, rom.path.name) else "joypad",
+        "game_tags": list(game_tags(rom.crc32, rom.path.name)) if system.id == "sms" else [],
+        "peripheral": {"type": "light_phaser" if system.id == "sms" and light_phaser_game(rom.crc32, rom.path.name) else "joypad",
             "selection": "explicit_game_catalogue" if system.id == "sms" else "console_profile",
             "mouse_player": 1 if system.id == "sms" else None, "hardware_accuracy_validated": False},
         "conversion_wall_seconds": round(time.perf_counter() - compilation_started, 6),

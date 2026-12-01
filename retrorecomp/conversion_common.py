@@ -247,3 +247,10 @@ def preserve_unchanged(files: Callable[[], Iterable[Path]]):
                 current = hashlib.file_digest(stream, 'sha256').digest()
             if current == digest:
                 os.utime(path, ns=(path.stat().st_atime_ns, mtime))
+
+
+def text_digest(name: str, root: Path | None = None) -> str:
+    """SHA-256 of a text file below the bundle root with CR LF read as LF (the checkout and the package differ only there)."""
+    from .paths import ASSETS
+    data = ((root or ASSETS) / name).read_bytes().replace(b'\r\n', b'\n')
+    return hashlib.sha256(data).hexdigest()

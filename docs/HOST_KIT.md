@@ -1175,8 +1175,9 @@ are paid for once in the planned phase 6 campaign (`hosts.md:391`).
 
 Phase 4 (1.6.3) adds the Master System and the Game Gear to the owners of the shell files, of `console16_video.h` and of
 `retrorecomp.hostkit`; `rrhk_sms.c` is a host file owned by both (one adapter, `RETRO_GAME_GEAR` chooses the console). They
-compile the kit from the common runtime folder: `core.prepare_native_source` stages it beside `native/CMakeLists.txt`
-(`hostkit.stage(native_source, "sms")`), the one converter edit, game role, owned by every console like the rest of
+compile the kit from the common runtime folder: `core.prepare_native_source` (`sega8_conversion.prepare_native_source` since
+stamp algorithm v3, owned by the Master System and the Game Gear only) stages it beside `native/CMakeLists.txt`
+(`hostkit.stage(native_source, "sms")`), the one converter edit, game role, owned then by every console like the rest of
 `core.py`. `native/host.c`, `controls.c/.h` and `ui.c/.h` are removed from the host stamp of every console (they were owned
 by all of them). See [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#master-system-and-game-gear-exports-in-163-host-kit-phase-4).
 

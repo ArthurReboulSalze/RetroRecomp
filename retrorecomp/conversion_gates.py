@@ -130,3 +130,21 @@ def damaged_cart_saves(good: bytes) -> dict[str, bytes]:
     return {'empty': b'', 'header-cut': good[:40], 'one-byte-short': good[:-1], 'one-byte-long': good + b'\0',
             'raw-memory': good[CART_SAVE_HEADER:], 'magic': flipped(0), 'version': flipped(8), 'size': flipped(12),
             'hash': flipped(16), 'other-card': flipped(40), 'memory': flipped(len(good) - 1)}
+
+
+STALLED_SHARE = 0.10    # a route whose picture last changed in the first tenth of its frames is reported as stalled
+
+
+def route_warnings(final_checks: list) -> list:
+    """Words about the routes whose picture stopped changing early (the game may never have started on them).
+
+    The conversion refuses a main route whose picture never changes; a route that changes a few times and then stays still is
+    accepted and compared with the reference like any other, and this list says so instead of leaving it to be read from the
+    numbers. A threshold on the last change, not a verdict on the game: a title waiting for a button is still a start."""
+    warnings = []
+    for row in final_checks:
+        live = row.get('liveness') or {}
+        frames, last = live.get('frames'), live.get('last_picture_change_frame')
+        if frames and last is not None and last < frames * STALLED_SHARE:
+            warnings.append(f"{row.get('scenario')}: the picture stopped changing at frame {last} of {frames}")
+    return warnings

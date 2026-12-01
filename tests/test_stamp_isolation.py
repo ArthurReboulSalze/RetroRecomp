@@ -33,14 +33,63 @@ UNNAMED_ROOTS = {'native/CMakeLists.txt': ('sms', 'gg')}
 # too rarely) until the machine's specialist reviews them. Each is a (file, machine) pair; a new pair fails the test.
 TO_REVIEW = {
     # The 68000 family (`family:m68000`, every machine whose profile declares a 68000) owns the Neo Geo build's 68000 backend;
-    # the scan sees it compiled by the Neo Geo build only (Neo Geo, CPS-1, CPS-2), and by the family's own check harness.
-    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md', 'x68')},
-    # The X68000 shares the Neo Geo's native 68000 steps (`shares:neogeo_native`); its code generator writes the include of
-    # neogeo_native.h into generated text, which no literal names.
-    **{(name, 'x68'): 'shares:neogeo_native' for name in ('native/neogeo_native.c', 'native/neogeo_native.h',
-                                                          'native/neogeo_reference.h')},
+    # the scan sees it compiled by the Neo Geo build only (Neo Geo, CPS-1, CPS-2, and the X68000 which runs that module), and by
+    # the family's own check harness.
+    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md')},
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
+}
+# Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
+# (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).
+BRANCHING_MODULES = {
+    'retrorecomp.console16': 'the Mega Drive / Super Nintendo converter; the other 16-bit machines and the computers take its '
+                             'setup and pins (dependencies16, REPOSITORIES), never its Mega Drive or Super Nintendo branch',
+    'retrorecomp.neogeo_build': 'the Neo Geo build; CPS-1, CPS-2 and the X68000 take its build helpers and Geolith pin',
+    'retrorecomp.megadrive_codegen': 'the Mega Drive code generator; the others take its helpers (write_changed, the decoder '
+                                     'tool, _masked), never its Mega Drive branch',
+}
+# (module, native file) -> the machines that run the module without its branch for that file.
+BRANCH_FILES = {
+    ('retrorecomp.feedback', name): {'scummvm'} for name in (
+        'native/platform_io.c', 'native/platform_io.h', 'native/runtime_feedback.c', 'native/runtime_feedback.h',
+        'native/runtime_feedback_sdl.h')     # stage() runs for the machines built on the player shell only
+}
+BRANCH_FILES.update({
+    ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
+    ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
+    # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes'},
+    # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
+    ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
+    # The PlayStation and ScummVM take only the libchdr pin and its CMake lines (chd_native), not the CD build.
+    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm'} for name in (
+        'native/pcecd_disc.cpp', 'native/pcecd_disc.h', 'native/pcecd_pack.c', 'native/pcecd_pack.h')},
+})
+# Import edges a machine's conversion follows into a module it does not own, each on another machine's branch (reviewed).
+ALLOWED_IMPORTS = {
+    ('retrorecomp.core', 'retrorecomp.console16'): 'core.convert dispatches each machine to its own converter',
+    ('retrorecomp.core', 'retrorecomp.gameboy'): 'core.convert dispatch',
+    ('retrorecomp.core', 'retrorecomp.nes'): 'core.convert dispatch',
+    ('retrorecomp.core', 'retrorecomp.sega8_conversion'): 'core.convert dispatch',
+    ('retrorecomp.core', 'retrorecomp.sega_dumps'): 'core._read_rom, the Master System and Game Gear cartridge reader',
+    ('retrorecomp.core', 'retrorecomp.z80_chain'): 'core.dependencies builds the Z80 translator as every conversion\'s setup; '
+                                                   'its output enters only the Z80 chain\'s games',
+    ('retrorecomp.feedback', 'retrorecomp.nes'): 'the NES records only (nes_sites)',
+    ('retrorecomp.knowledge', 'retrorecomp.snes_knowledge'): 'the Super Nintendo records only',
+    ('retrorecomp.path_profiles', 'retrorecomp.neogeo_knowledge'): 'the Neo Geo records only',
+    ('retrorecomp.path_profiles', 'retrorecomp.snes_knowledge'): 'the Super Nintendo records only',
+    ('retrorecomp.megadrive_z80', 'retrorecomp.megadrive'): 'read_variants, the Mega Drive\'s own bundled record',
+    ('retrorecomp.neogeo_codegen', 'retrorecomp.neogeo'): 'parse_neo, Neo Geo cartridges only',
+    ('retrorecomp.neogeo_z80', 'retrorecomp.neogeo'): 'parse_neo, Neo Geo cartridges only',
+    ('retrorecomp.pce_build', 'retrorecomp.pcecd_build'): 'the PC Engine CD branch of the shared build',
+    ('retrorecomp.pce_rom', 'retrorecomp.pcecd_card'): 'the PC Engine CD system card branch',
+    ('retrorecomp.pcecd_build', 'retrorecomp.pce_build'): 'the CD build; the PlayStation and ScummVM take only its libchdr pin',
+    ('retrorecomp.systems.console16', 'retrorecomp.megadrive'): 'identification of a Mega Drive file',
+    ('retrorecomp.systems.console16', 'retrorecomp.megadrive_rom'): 'identification of a Mega Drive file',
+    ('retrorecomp.systems.console16', 'retrorecomp.snes_rom'): 'identification of a Super Nintendo file',
+    ('retrorecomp.systems.game_boy', 'retrorecomp.systems.game_boy_color'): 'each profile names the other to tell them apart',
+    ('retrorecomp.systems.game_boy_color', 'retrorecomp.systems.game_boy'): 'each profile names the other to tell them apart',
+    ('retrorecomp.systems.scummvm', 'retrorecomp.psx'): 'identification: a cue sheet that describes a PlayStation disc',
 }
 # Files declared out of the stamps that a converter module names without building them into a game: the Amiga's bus model
 # in shadow is hashed into the paths' engine identity (amiga_knowledge.NATIVE_INPUTS), not compiled.
@@ -173,12 +222,18 @@ def reached(system: str, listed: set) -> set:
     for name in inputs.manifest_names(system):
         if name.startswith('retrorecomp.') and name not in stamp_inputs.VALUE_MODULES:
             roots |= module_references(name, listed)
-    if profile.shell_notices:
-        roots |= {'native/hostkit/' + name for name in (*hostkit.HEADERS, *hostkit.SHELL, *hostkit.SHELL_INCLUDED)}
     if profile.host_adapter:
         roots.add('native/hostkit/' + profile.host_adapter)
     # Its check harnesses are built by its self-tests: what only they include is still this machine's.
     roots |= {name for name in inputs.manifest_names(system) if name in listed and '_checks.' in name}
+    seen = _closure(roots, listed)
+    if compiles_the_shell(system, seen):
+        seen = _closure(seen | {'native/hostkit/' + name for name in (*hostkit.HEADERS, *hostkit.SHELL, *hostkit.SHELL_INCLUDED)},
+                        listed)
+    return seen
+
+
+def _closure(roots, listed) -> set:
     seen, stack = set(), [name for name in roots if name in listed]
     while stack:
         name = stack.pop()
@@ -186,6 +241,15 @@ def reached(system: str, listed: set) -> set:
             seen.add(name)
             stack.extend(native_references(name, listed) - seen)
     return seen
+
+
+def compiles_the_shell(system: str, seen: set) -> bool:
+    """From the build, not from a profile flag: the machine's adapter is staged with the shell (`hostkit.stage`, which every
+    adapter-carrying machine's build calls), or a CMake file its build runs compiles the shell's files."""
+    if get_profile(system).host_adapter:
+        return True
+    return any(name.endswith('CMakeLists.txt') and 'hostkit/shell/rrhk_' in (ASSETS / name).read_text(encoding='utf-8')
+               for name in seen)
 
 
 class NativeOwnershipTests(unittest.TestCase):
@@ -208,15 +272,26 @@ class NativeOwnershipTests(unittest.TestCase):
                     missing.append((name, include, sorted(lacking)))
         self.assertEqual(missing, [], 'a machine that owns a file must own what it includes (stamp_inputs.INPUTS)')
 
-    def test_every_native_file_a_converter_module_names_is_owned_by_a_machine_that_runs_it(self):
+    def test_every_machine_that_runs_a_module_owns_the_native_files_it_names(self):
         gaps = []
         for module in sorted(name for name in inputs.manifest_names()
                              if name.startswith('retrorecomp.') and name not in stamp_inputs.VALUE_MODULES):
+            if module in BRANCHING_MODULES:
+                continue
             runners = self.owners[module]
             for name in sorted(module_references(module, self.listed)):
-                if not (self.owners.get(name, set()) & runners):
-                    gaps.append((module, name))
-        self.assertEqual(gaps, [], 'a build names a native file none of its machines owns: list it with its owners')
+                if inputs.role(name) != 'game':
+                    continue
+                lacking = runners - self.owners.get(name, set()) - BRANCH_FILES.get((module, name), set())
+                if lacking:
+                    gaps.append((module, name, sorted(lacking)))
+        self.assertEqual(gaps, [], 'a machine runs a module that names a native file the machine does not own')
+        for module in BRANCHING_MODULES:
+            self.assertIn(module, self.owners, module)
+            # Still, someone who runs it owns each file it names.
+            for name in module_references(module, self.listed):
+                if inputs.role(name) == 'game':
+                    self.assertTrue(self.owners.get(name, set()) & self.owners[module], (module, name))
 
     def test_no_file_declared_out_of_the_stamps_is_staged_by_a_converter_module(self):
         # banked_reference_state.inc was declared out while five machines of the Z80 chain pasted it into their step loop.
@@ -252,7 +327,10 @@ class NativeOwnershipTests(unittest.TestCase):
         self.assertEqual(sorted({key for key in keys if keys.count(key) > 1}), [])
 
     def test_the_former_shared_runtime_has_its_real_owners(self):
-        shell = {profile.id for profile in ALL_PROFILES if profile.shell_notices}
+        # The shell family (profiles: every machine but a `standalone_player`) is the set of machines whose build compiles the
+        # player shell, derived from the builds (compiles_the_shell), not from a profile flag.
+        shell = {profile.id for profile in ALL_PROFILES if compiles_the_shell(profile.id, reached(profile.id, self.listed))}
+        self.assertEqual(set(stamp_inputs.SHELL_FAMILY), shell)
         self.assertEqual(self.owners['native/platform_io.c'], shell)
         self.assertNotIn('scummvm', shell)
         self.assertEqual(self.owners['native/banked_runtime.inc'], set(stamp_inputs.sharing('z80_main')))
@@ -261,6 +339,77 @@ class NativeOwnershipTests(unittest.TestCase):
         self.assertEqual(self.owners['native/banked_reference_state.inc'], set(stamp_inputs.sharing('z80_chain_glue')))
         self.assertEqual(self.owners['retrorecomp.cartridge16'], {'md', 'snes'})
         self.assertEqual(self.owners['retrorecomp.sega8_conversion'], {'sms', 'gg'})
+
+
+def module_imports(module: str) -> set:
+    """The converter modules a module imports, at its top or inside a function (static, from its source)."""
+    spec = importlib.util.find_spec(module)
+    if spec is None or not spec.origin or not spec.origin.endswith('.py'):
+        return set()
+    tree = ast.parse(Path(spec.origin).read_text(encoding='utf-8'))
+    package = module if spec.origin.endswith('__init__.py') else module.rpartition('.')[0]
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {alias.name for alias in node.names if alias.name.startswith('retrorecomp')}
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ''
+            if node.level:
+                parts = package.split('.')
+                base = '.'.join(parts[:len(parts) - node.level + 1] + ([node.module] if node.module else []))
+            if not base.startswith('retrorecomp'):
+                continue
+            out.add(base)
+            for alias in node.names:
+                if importlib.util.find_spec(base) and importlib.util.find_spec(base).submodule_search_locations \
+                        and importlib.util.find_spec(base + '.' + alias.name):
+                    out.add(base + '.' + alias.name)
+    return out
+
+
+def conversion_entry(profile) -> set:
+    """The modules a profile's convert hook imports, and the profile module itself."""
+    import inspect
+    import textwrap
+    owner = next(cls for cls in type(profile).__mro__ if 'convert' in cls.__dict__)
+    tree = ast.parse(textwrap.dedent(inspect.getsource(owner.__dict__['convert'])))
+    parts = owner.__module__.split('.')[:-1]
+    out = {owner.__module__}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            out.add('.'.join(parts[:len(parts) - node.level + 1] + ([node.module] if node.module else [])))
+    return out
+
+
+class ImportOwnershipTests(unittest.TestCase):
+    """A machine owns every converter module its conversion entry imports, transitively (reviewed exceptions aside)."""
+
+    def test_a_machine_owns_the_modules_its_conversion_imports(self):
+        listed = {name for name in inputs.manifest_names() if name.startswith('retrorecomp.')}
+        unhashed = stamp_inputs.INTERFACE_MODULES | stamp_inputs.JUDGE_MODULES | stamp_inputs.HOST_MODULES | stamp_inputs.BUILD_MODULES
+        owners = {name: owners_of(name) for name in listed}
+        imports = {}
+        gaps = set()
+        for profile in ALL_PROFILES:
+            seen, stack = set(), list(conversion_entry(profile))
+            while stack:
+                module = stack.pop()
+                if module in seen:
+                    continue
+                seen.add(module)
+                if module not in listed or module.rsplit('.', 1)[-1] in unhashed or profile.id not in owners[module]:
+                    continue
+                if module not in imports:
+                    imports[module] = module_imports(module)
+                for imported in imports[module]:
+                    if (imported in listed and imported.rsplit('.', 1)[-1] not in unhashed and inputs.role(imported) == 'game'
+                            and profile.id not in owners[imported] and module not in BRANCHING_MODULES
+                            and (module, imported) not in ALLOWED_IMPORTS):
+                        gaps.add((module, imported, profile.id))
+                    stack.append(imported)
+        self.assertEqual(sorted(gaps), [], 'a conversion imports a module its machine does not own (stamp_inputs.INPUTS)')
+        for importer, imported in ALLOWED_IMPORTS:
+            self.assertIn(imported, module_imports(importer), 'stale entry: ' + importer + ' -> ' + imported)
 
 
 class OneMachineMovesOneStampTests(unittest.TestCase):
@@ -356,14 +505,43 @@ class ProfileFieldTests(unittest.TestCase):
                     if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
                         continue                                    # the docstring
                     if isinstance(node, (ast.Assign, ast.AnnAssign)):
-                        continue                                    # a constant: hashed by value (`_module_constants`)
+                        # A constant, hashed by value (`_module_constants`): literal data, never a call or a lambda.
+                        self.assertTrue(literal(node.value), f'line {node.lineno}: a module value must be literal data')
+                        continue
                     self.assertIsInstance(node, ast.ClassDef, 'only declarations: logic goes to systems/hooks.py or lookup.py')
+                    declared = {item.name for item in tree.body if isinstance(item, ast.ClassDef)}
                     for item in node.body:
                         self.assertTrue(isinstance(item, ast.AnnAssign)
                                         or (isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant)),
                                         f'{node.name}: fields and a docstring only (line {item.lineno})')
+                        if isinstance(item, ast.AnnAssign) and item.value is not None:
+                            # A default: literal data, or an empty value type declared in these modules (Capabilities()).
+                            self.assertTrue(literal(item.value, types=declared | VALUE_TYPES),
+                                            f'{node.name}.{ast.unparse(item.target)}: a default must be literal data')
                     for decorator in node.decorator_list:
                         self.assertIn(ast.unparse(decorator), ('dataclass(frozen=True)', 'dataclass'))
+
+
+# The value types whose empty instance a field may default to (declared in the value-hashed modules, or a built-in collection).
+VALUE_TYPES = {'Capabilities', 'Identify', 'frozenset', 'tuple'}
+
+
+def literal(node, types=frozenset()) -> bool:
+    """Literal data: constants, containers of literal data, arithmetic on numbers, and a call without arguments of one of
+    `types` (an empty value). No name, attribute, lambda, comprehension or other call."""
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return all(literal(item, types) for item in node.elts)
+    if isinstance(node, ast.Dict):
+        return all(key is not None and literal(key, types) and literal(value, types) for key, value in zip(node.keys, node.values))
+    if isinstance(node, ast.BinOp):
+        return literal(node.left, types) and literal(node.right, types)
+    if isinstance(node, ast.UnaryOp):
+        return literal(node.operand, types)
+    if isinstance(node, ast.Call):
+        return (isinstance(node.func, ast.Name) and node.func.id in types and not node.args and not node.keywords)
+    return False
 
 
 class NewMachineTests(unittest.TestCase):
@@ -427,14 +605,59 @@ class JudgeModuleTests(unittest.TestCase):
             self.assertEqual({system: inputs.role_stamps(system) for system in before}, before)
 
     def test_the_judges_are_the_reviewed_ones(self):
-        self.assertEqual(stamp_inputs.JUDGE_MODULES,
-                         {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths', 'export_identity'})
+        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths'})
+        # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
+        self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
+        for system in inputs.SYSTEMS:
+            self.assertIn('retrorecomp.export_identity', inputs.manifest_names(system))
         self.assertIn('platforms', stamp_inputs.BUILD_MODULES)
         self.assertEqual(inputs.role('retrorecomp.platforms'), 'build')
         # What the batch publishes, and how, stayed on a stamped side: the host's publication.
         self.assertEqual(inputs.role('retrorecomp.publishing'), 'host')
         from retrorecomp import publishing
         self.assertTrue(callable(publishing.publish_build) and callable(publishing.stage_build))
+
+
+class JudgeRequestTests(unittest.TestCase):
+    """What a judge decides that shapes a conversion is in the request (the review of 1 December 2026)."""
+
+    def parts(self, system, options):
+        from types import SimpleNamespace
+        from retrorecomp import freshness
+        item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
+        return freshness.request_parts(item, {'use_cover': False, 'passes': 3, 'frames': 1200, **options})
+
+    def test_a_budget_change_reconverts_that_machine_at_that_level_only(self):
+        from retrorecomp import scan_levels
+        before = {(system, level): self.parts(system, {'scan_level': level} if level != 'standard' else {})['game']
+                  for system in ('md', 'snes', 'nes', 'sms') for level in ('standard', 'extended')}
+        real = scan_levels.console16_budget
+
+        def changed(level, frames):
+            value = real(level, frames)
+            return {**value, 'demo_frames': value['demo_frames'] + 1} if level == 'extended' else value
+
+        with patch.object(scan_levels, 'console16_budget', changed):
+            after = {key: self.parts(key[0], {'scan_level': key[1]} if key[1] != 'standard' else {})['game'] for key in before}
+        moved = {key for key in before if before[key] != after[key]}
+        self.assertEqual(moved, {('md', 'extended'), ('snes', 'extended')})
+
+    def test_every_budget_function_is_named_by_a_profile_and_every_name_exists(self):
+        from retrorecomp import scan_levels
+        functions = {name[:-len('_budget')] for name in vars(scan_levels) if name.endswith('_budget') and callable(getattr(scan_levels, name))}
+        named = {profile.scan_budget for profile in ALL_PROFILES if profile.scan_budget}
+        self.assertEqual(named, functions)
+        for profile in ALL_PROFILES:
+            for level in scan_levels.LEVELS:
+                self.assertIn('long_routes', scan_levels.budget(profile.id, level))
+
+    def test_the_judge_revision_is_in_the_game_part(self):
+        from retrorecomp import freshness
+        before = self.parts('gb', {})
+        with patch.object(freshness, 'JUDGE_REVISION', freshness.JUDGE_REVISION + 1):
+            after = self.parts('gb', {})
+        self.assertNotEqual(before['game'], after['game'])
+        self.assertEqual(before['host'], after['host'])
 
 
 class SharedByAllTests(unittest.TestCase):

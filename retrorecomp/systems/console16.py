@@ -55,6 +55,7 @@ class MegaDriveProfile(SystemProfile):
     input_layout = InputLayout(('a', 'b', 'c'), ('x', 'y', 'z'), None, 240, script_format='console16')
     shared_knowledge = SharedKnowledge('stable', site_builder=True)
     host_adapter = 'adapters/rrhk_md.c'
+    scan_budget = 'console16'        # scan_levels.console16_budget
     stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'md_prefetch', 'guns16', 'conversion_gates')
     identify = Identify(content_order=2)
 
@@ -128,7 +129,9 @@ class SnesProfile(SystemProfile):
     input_layout = InputLayout(('a', 'b', 'x', 'y'), ('l', 'r'), 'select', 240, script_format='console16')
     shared_knowledge = SharedKnowledge('stable', site_builder=True)
     host_adapter = 'adapters/rrhk_snes.c'
-    stamp_groups = ('guns16',)
+    scan_budget = 'console16'        # scan_levels.console16_budget
+    # megadrive_codegen: snes_codegen and snes_spc call its helpers; conversion_gates: snes_evidence calls delivery_evidence.
+    stamp_groups = ('guns16', 'megadrive_codegen', 'conversion_gates')
     identify = Identify(content_order=4)
 
     def identify_content(self, data: bytes):

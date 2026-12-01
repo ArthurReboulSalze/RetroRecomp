@@ -108,7 +108,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # number is part of what it hashes.
                                'simulation_identity',
                                # The multiplayer recipe: makes and checks a ROM-free document and starts a conversion in
-                               # recipe mode (the mode itself is in knowledge, feedback, core and batch, which are hashed).
+                               # recipe mode (the mode itself is in knowledge, feedback and core, which are hashed, and in
+                               # batch, a judge module in no stamp: see JUDGE_MODULES and freshness.JUDGE_REVISION).
                                'netplay_recipe',
                                # The netplay worker on the delay tier (the package retrorecomp/netplay): it starts
                                # finished games in a session and drives them through their pipes; no conversion
@@ -164,11 +165,15 @@ JUDGE_MODULES = frozenset((
     # conversion. It is the judge itself; what it compares (the stamps, the request's values) is hashed elsewhere.
     'freshness',
     # The queue: identifies each file, resolves its options, asks freshness, calls the machine's converter, writes the
-    # report and the receipt. Every value it hands a converter is part of the request it hashes (passes, frames, scan level,
-    # options, title, cover); which file is published and how is `publishing.stage_build` and `publish_build` (host).
+    # report and the receipt. The values it resolves before the signature are part of the request (passes, frames, scan level
+    # and the machine's budget at that level, options, title, cover). For an upgrade, or a quick check from shared or qualified
+    # paths, it then replaces passes, frames and the level by the quick ones after the signature is computed: those runs only
+    # recheck an export rebuilt from paths already learned, and their outcome is the judge's (a failure converts in full).
+    # Which file is published and how is `publishing.stage_build` and `publish_build` (host).
     'batch',
     # The four scan levels and each machine's discovery budget (routes, passes, frames): how long discovery runs. The passes
-    # and frames the batch resolves from them are request values.
+    # and frames the batch resolves from them, and the machine's budget at the level converted (scan_levels.budget), are
+    # request values: a budget change reconverts that machine's exports at that level.
     'scan_levels',
     # Reproducible pseudo-random controller routes for the long discovery scans (extended, thorough): which routes are
     # tried. Host inputs only; no guest memory or game code is patched.
@@ -176,9 +181,6 @@ JUDGE_MODULES = frozenset((
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
-    # The identity trailer appended to a published executable after it is built and packed: a copy of report fields for
-    # the lobby and the collection, read by the converter, never by the game (like report_schema, an interface module).
-    'export_identity',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
@@ -292,8 +294,9 @@ HOST_MODULES = frozenset((
     # Embedded artwork, box icons and Windows executable information.
     'artwork', 'cover_keyring', 'cover_references', 'cover_settings', 'cover_sources',
     'cover_titles', 'metadata', 'languages',
-    # Placing the finished EXE beside the others.
-    'publishing', 'windows',
+    # Placing the finished EXE beside the others, and the identity trailer appended to it (its bytes are part of the
+    # published file: a change of its layout or SCHEMA rebuilds every export).
+    'publishing', 'windows', 'export_identity',
     # Converter-only shells.
     'branding', 'player_gamepad',
     # Player shells written as patches: the Game Boy platform layer on the host kit (1.6.3);
@@ -370,8 +373,8 @@ from .stamp_exclusions import NOT_INPUTS  # noqa: E402,F401
 # whose build compiles, includes or reads it (tests/test_stamp_isolation.py derives that from the build lists and the
 # includes and checks both ways). A machine joins a
 # shared group by saying so in its profile, not by an edit here; its own files are one more tuple key.
-# The machines built on the common player shell: the profile says so (`shell_notices`, False for a program that is not).
-SHELL_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.shell_notices)
+# The machines built on the common player shell: every machine but a standalone player (`standalone_player`, ScummVM).
+SHELL_FAMILY = tuple(profile.id for profile in ALL_PROFILES if not profile.standalone_player)
 _FAMILIES = {'family:rr16': RR16_FAMILY, 'family:host_kit': HOST_KIT_FAMILY, 'family:m68000': M68000_FAMILY,
              'family:shell': SHELL_FAMILY}
 # The names of the shared groups the manifest defines (a profile's `stamp_groups` must name some of them).
@@ -507,6 +510,7 @@ INPUTS = _resolve({
         'retrorecomp.path_profiles',
         'retrorecomp.platforms',
         'retrorecomp.player_gamepad',
+        'retrorecomp.export_identity',
         'retrorecomp.publishing',
         'retrorecomp.resources',
         'retrorecomp.systems',
@@ -518,8 +522,8 @@ INPUTS = _resolve({
     ),
     # The runtime pieces every game built on the common player shell links (the shell's own files include them: rrhk_video.c
     # console16_video.h, rrhk_main.c embedded_resources.h and runtime_feedback_sdl.h; feedback.stage copies the recorder and
-    # platform_io). Owned by the machines whose profile says they are built on the shell (`shell_notices`), not by a program
-    # that is not (Adventure, ScummVM). Game role.
+    # platform_io). Owned by every machine but a standalone player (`standalone_player`: Adventure, ScummVM), which compiles
+    # no player shell. Game role.
     'family:shell': (
         'native/console16_video.h',
         'native/embedded_resources.h',
@@ -543,6 +547,7 @@ INPUTS = _resolve({
     ),
     # The engine, the runtime parts and the tools of the two Game Boy machines (the Color is a variant of the same modules).
     'shares:gameboy': (
+        'retrorecomp.gameboy_color_hardware',
         'native/gb_audio_checks.c',
         'native/gb_boundary_checks.c',
         'native/gb_digest.h',
@@ -574,7 +579,6 @@ INPUTS = _resolve({
     ),
     ('gbc',): (
         'native/gbc_link_checks.c',
-        'retrorecomp.gameboy_color_hardware',
         'retrorecomp.gbc_knowledge',
     ),
     ('nes',): (
@@ -631,7 +635,6 @@ INPUTS = _resolve({
         'native/md_cart.inc',
         'native/md_cart_checks.c',
         'native/md_cycle_checks.c',
-        'native/md_decode_dump.c',
         'native/md_dma_checks.c',
         'native/md_eeprom.h',
         'native/md_eeprom_checks.c',
@@ -683,7 +686,6 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_sram',
         'retrorecomp.megadrive_static',
         'retrorecomp.megadrive_video',
-        'retrorecomp.megadrive_z80_timing',
     ),
     # What the two cartridge readers of the 16-bit family share (the identity record, reading a file or a ZIP); each one's header
     # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
@@ -743,7 +745,6 @@ INPUTS = _resolve({
         'native/neogeo_board_checks.c',
         'native/neogeo_code_view.inc',
         'native/neogeo_controls_checks.c',
-        'native/neogeo_decode.c',
         'native/neogeo_fixmask.h',
         'native/neogeo_fixmask_checks.c',
         'native/neogeo_host.c',
@@ -799,7 +800,6 @@ INPUTS = _resolve({
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_translate',
-        'retrorecomp.computer_routes',
         'retrorecomp.amiga_conversion',
         'retrorecomp.a1200_knowledge',
         'retrorecomp.amiga_kickstart',
@@ -976,7 +976,6 @@ INPUTS = _resolve({
         'retrorecomp.cpc_roms',
         'retrorecomp.cpc_routes',
         'retrorecomp.cpc_timing',
-        'retrorecomp.state_envelope',     # the envelope's damaged states: the CPC its first user, the others move onto it later
     ),
     # The Nintendo 64 (experimental): its converter modules, the machine on Mupen64Plus-Next (GPL-2.0-or-later core, MIT ParaLLEl,
     # adapted at build time by n64_core), our MIT glue in place of the unmarked upstream files, the VR4300 hooks, the session and
@@ -1111,7 +1110,6 @@ INPUTS = _resolve({
         'native/x68000_native/decode.c',
     ),
     ('amiga', 'atarist'): (
-        'retrorecomp.m68k_record_walk',
     ),
     # The libretro frontend's Vulkan side (1.7.7): moved out of the Nintendo 64's session, shared with the PlayStation's Vulkan
     # renderer.
@@ -1121,6 +1119,10 @@ INPUTS = _resolve({
     ),
     # The CPS-1 family: the CPS-2 is built from the same board model, host and pipeline, so both own these files.
     ('cps1', 'cps2'): (
+        'retrorecomp.cps2',
+        'retrorecomp.cps2_catalogue',
+        'retrorecomp.cps2_crypt',
+        'retrorecomp.cps2_tables',
         'assets/cps1-catalogue.json',
         'native/cps1_cps2_board.inc',
         'native/cps1_eeprom.c',
@@ -1158,11 +1160,7 @@ INPUTS = _resolve({
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (
         'assets/cps2-catalogue.json',
-        'retrorecomp.cps2',
-        'retrorecomp.cps2_catalogue',
-        'retrorecomp.cps2_crypt',
         'retrorecomp.cps2_knowledge',
-        'retrorecomp.cps2_tables',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
@@ -1184,6 +1182,11 @@ INPUTS = _resolve({
     # The machine of the PC Engine and of the PC Engine CD (docs/PC_ENGINE_CD.md): the bridge to the pinned engine, its snapshot, the
     # backup memory, our copies of six engine files and the build module. One machine, two kinds of media: no second copy.
     ('pce', 'pcecd'): (
+        'retrorecomp.pce_knowledge',
+        'retrorecomp.systems.pc_engine',
+        'native/pce_main.c',
+        'retrorecomp.pce_conversion',
+        'retrorecomp.pce_rom',
         'native/hostkit/adapters/rrhk_pce.c',
         'native/pce_backup.c',
         'native/pce_backup.h',
@@ -1201,10 +1204,6 @@ INPUTS = _resolve({
         'retrorecomp.pce_build',
     ),
     ('pce',): (
-        'native/pce_main.c',
-        'retrorecomp.pce_conversion',
-        'retrorecomp.pce_knowledge',
-        'retrorecomp.pce_rom',
     ),
     # The PC Engine CD (docs/PC_ENGINE_CD.md): its disc and System Card readers, the CHD reader, its input module and
     # its report writer. The disc reader of the CUE and ISO containers is the PlayStation's (shared below).
@@ -1214,7 +1213,6 @@ INPUTS = _resolve({
         'native/pcecd_pack.c',
         'native/pcecd_pack.h',
         'retrorecomp.pcecd',
-        'retrorecomp.pcecd_build',
         'retrorecomp.pcecd_card',
         'retrorecomp.pcecd_conversion',
         'retrorecomp.pcecd_disc',
@@ -1222,16 +1220,17 @@ INPUTS = _resolve({
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD and the CD images of adventure games use too.
     ('psx', 'pcecd', 'scummvm'): (
+        'retrorecomp.pcecd_build',
+        'retrorecomp.cd_chd',
+        'retrorecomp.chd_native',
         'retrorecomp.psx_disc',
     ),
     ('psx', 'pcecd'): (
         # the pure-Python CHD reader and its numbering of sectors (moved from pcecd_chd for the PlayStation's CHD discs)
-        'retrorecomp.cd_chd',
     ),
     # The start chosen among variants played on the reference (route_start, lifted from pce_conversion on 12 November 2026):
     # the PC Engine and the MSX family call it.
     ('pce', 'pcecd', 'msx', 'msx2', 'msx2plus'): (
-        'retrorecomp.route_start',
     ),
     # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
     # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
@@ -1263,13 +1262,11 @@ INPUTS = _resolve({
         # static candidates of the disc's code (trial of 28 November 2026; no conversion calls it yet)
         'retrorecomp.psx_static',
         # the converter's CHD reader (libchdr, the PC Engine CD's pin): a CHD's sectors for the game key and the disc pack
-        'retrorecomp.chd_native',
     ),
     # The text of the three state rules of the MC68000 steps (LINK A7, UNLK A7, NEGX) is the Mega Drive's own: it is an input of the four
     # machines that apply it. It is listed with owners by id because the Mega Drive cannot join a shared group without editing its
     # profile, which would move its stamp; the three others take the module that applies it through `shares:m68000_state_rules`.
     ('cps1', 'md', 'ng', 'x68'): (
-        'retrorecomp.megadrive_rules',
     ),
     # The Game Gear's Gear-to-Gear cable (docs/GAME_GEAR.md): the EXT port and its serial link, the checks of its model, and the
     # scheduler that runs two consoles in one process. Game role; the Master System does not own them.
@@ -1336,6 +1333,7 @@ INPUTS = _resolve({
         'native/md_prefetch.inc',
     ),
     'shares:megadrive_z80': (
+        'retrorecomp.megadrive_z80_timing',
         'retrorecomp.megadrive_z80',
     ),
     'shares:neogeo_native': (
@@ -1344,7 +1342,6 @@ INPUTS = _resolve({
         'native/neogeo_native.h',
     ),
     'shares:neogeo_build': (
-        'retrorecomp.neogeo_build',
         'retrorecomp.neogeo_z80',
         'retrorecomp.zip_sets',
     ),
@@ -1472,6 +1469,56 @@ INPUTS = _resolve({
         # Its evaluator: the delay a machine's contention rule adds, rendered into the bodies and the reference (z80_timed.py).
         'retrorecomp.z80_timed',
     ),
+    # The Mega Drive's rules text the shared state-rule module reads (m68000_state_rules), for the Mega Drive and every
+    # machine whose steps apply it. Game role.
+    ('shares:m68000_state_rules', 'md'): (
+        'retrorecomp.megadrive_rules',
+    ),
+    # The 68000's instruction semantics and the decoder's exception table: the 68000 family and the Amiga 1200, whose
+    # 68EC020 path generates through m68k_observed. Game role.
+    ('family:m68000', 'a1200'): (
+        'retrorecomp.m68000',
+        'native/md_exception_decode.h',
+    ),
+    # The guns' runtime helpers of the 16-bit host (the 68000 core's adaptation reuses its `replace`). Game role.
+    ('family:rr16', 'family:m68000', 'a1200'): (
+        'retrorecomp.gun16_runtime',
+    ),
+    # The drivers of the qualified 68000 decoder tools (megadrive_codegen.decoder_tool, neogeo_codegen.decoder_tool): every
+    # machine whose build runs them, through neogeo_codegen or m68k_observed. Game role.
+    ('md', 'shares:neogeo_codegen', 'shares:m68k_observed'): (
+        'native/md_decode_dump.c',
+    ),
+    # The Neo Geo's decoder driver, built by neogeo_codegen.decoder_tool for every machine that runs it. Game role.
+    ('shares:neogeo_codegen', 'shares:m68k_observed'): (
+        'native/neogeo_decode.c',
+    ),
+    # The 16-bit converter: the machines of the 16-bit family, and the computers whose setup and pins it gives
+    # (dependencies16, REPOSITORIES). Game role.
+    ('family:rr16', 'amiga', 'a1200', 'atarist', 'x68'): (
+        'retrorecomp.console16',
+    ),
+    # The Neo Geo build: the machines that build with it, and the X68000, which takes its Geolith pin (GEOLITH_REV,
+    # pinned_dependency). Game role.
+    ('shares:neogeo_build', 'x68'): (
+        'retrorecomp.neogeo_build',
+    ),
+    # The start of a route on a computer or console with a boot sequence (route_start) and the computers' long-route events. Game role.
+    ('msx', 'msx2', 'msx2plus', 'pce', 'pcecd', 'coleco', 'sg1000', 'zxs'): (
+        'retrorecomp.route_start',
+    ),
+    # The long-route events the computers and the Z80 chain's machines share. Game role.
+    ('amiga', 'a1200', 'msx', 'msx2', 'msx2plus', 'coleco', 'sg1000', 'zxs'): (
+        'retrorecomp.computer_routes',
+    ),
+    # The quick-state envelope seen from the converter (the damaged copies a game must refuse). Game role.
+    ('cpc', 'zxs'): (
+        'retrorecomp.state_envelope',
+    ),
+    # The walk of observed RAM code (the Amiga 500 and 1200, the Atari ST). Game role.
+    ('amiga', 'a1200', 'atarist'): (
+        'retrorecomp.m68k_record_walk',
+    ),
     'family:rr16': (
         'native/console16_main.c',
         'native/console16_state.c',
@@ -1480,10 +1527,8 @@ INPUTS = _resolve({
         'native/gun16.h',
         'native/gun16_checks.c',
         'native/retro_console16.h',
-        'retrorecomp.console16',
         'retrorecomp.console16_optimization',
         'retrorecomp.console16_state',
-        'retrorecomp.gun16_runtime',
         'retrorecomp.systems.console16',
     ),
     # Its staging module: the machines on the kit get a copy of it in their project (the X68000 compiles it from the tree).
@@ -1498,7 +1543,5 @@ INPUTS = _resolve({
         'native/m68000_backend_checks.c',
         'native/m68000_decode_rules_checks.c',
         'native/m68000_state_helpers.h',
-        'native/md_exception_decode.h',
-        'retrorecomp.m68000',
     ),
 })

@@ -24,6 +24,7 @@ class ScummvmProfile(SystemProfile):
     notice_files = ('licenses/scummvm.md', 'native/scummvm/LICENSE', 'licenses/freetype.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md',
                     'licenses/crt-lottes.md', 'licenses/audio-decoders.md')
     shell_notices = False
+    standalone_player = True        # ScummVM's own player, no common player shell
     name = 'Adventure (ScummVM)'
     extensions = ()
     export_folder = 'ScummVM'

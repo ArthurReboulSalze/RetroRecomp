@@ -66,6 +66,9 @@ that converts a real game needs the player's own ROM, outside the repository.
   `tests/test_stamp_inputs.py` fails. Editing a host or game file moves the
   stamps of the consoles that own it and affects existing exports: say so in
   the change notes ([UPGRADES.md](UPGRADES.md)).
+  A module that only decides, schedules, locates or records (freshness, batch, scan levels, paths) is a **judge**:
+  in no stamp (`JUDGE_MODULES`); to overturn its earlier verdicts, raise `freshness.JUDGE_REVISION`. Owners follow
+  the builds and imports: `tests/test_stamp_isolation.py` fails when one machine's change would move another's stamp.
 - **The public file list is explicit.** A file ships only if it is in
   `PUBLIC_FILES` in `tools/prepare_publication.py` and, for `docs/`, is
   un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`.

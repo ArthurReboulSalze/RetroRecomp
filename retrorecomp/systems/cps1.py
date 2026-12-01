@@ -61,6 +61,7 @@ class Cps1Profile(SystemProfile):
     # Still the experimental tier of the shared base (schema 3 only, no schema 1 form, no site builder); see docs/CPS1.md.
     shared_knowledge = SharedKnowledge('experimental', withdrawable=True, module='cps1_knowledge')
     host_adapter = 'adapters/rrhk_cps1.c'
+    scan_budget = 'cps1'        # scan_levels.cps1_budget
     # md_prefetch: the generated cps1_arithmetic.c is cut from native/md_prefetch.inc (cps1_codegen).
     stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')

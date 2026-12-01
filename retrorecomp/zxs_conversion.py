@@ -334,7 +334,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
 
 def route_warnings(final_checks: list) -> list:
     """The routes whose picture stopped changing early, in words (the Master System's rule, shared by import)."""
-    from .sega_evidence import route_warnings as words
+    from .conversion_gates import route_warnings as words
     return words(final_checks)
 
 
@@ -416,7 +416,7 @@ def check_states(game: Path, folder: Path, name: str, frames: int, route_rest: l
     from . import zxs_build
     from .conversion_gates import check_quick_states
     # The envelope is the one the Z80 machines share (native/state_envelope.h, the build binding at 88): the MSX's offsets.
-    from .msx_conversion import damaged_states
+    from .state_envelope import damaged_states
     folder.mkdir(parents=True, exist_ok=True)
     at = max(60, frames - STATE_SETTLE - 60)
     state = folder / 'quick.rrstate'

@@ -125,6 +125,9 @@ class SystemProfile(ProfileHooks):
     # (extension, most bytes) of the cartridges this machine reads from a ZIP (systems.archived_rom_limits).
     archived_rom_limits: tuple[tuple[str, int], ...] = ()
     default_frames: int = 3600
+    # The discovery budget function of scan_levels this machine's converter reads (`<name>_budget`); None when it reads only
+    # the shared long routes. Its value for the level converted is part of the request (freshness, scan_levels.budget).
+    scan_budget: str | None = None
     quick_frames: int = 1800
     # How the result summary counts the fallback: 'cycles' or 'opcodes'.
     fallback_display: str = 'cycles'
@@ -172,6 +175,9 @@ class SystemProfile(ProfileHooks):
     optional_notice_files: tuple[str, ...] = ()
     # False for a program that is not built on the common player shell: it then names every notice itself.
     shell_notices: bool = True
+    # True for a program whose build does not compile the common player shell (native/hostkit/shell): ScummVM is its own player.
+    # The runtime the shell links (stamp_inputs, `family:shell`) is owned by every other machine.
+    standalone_player: bool = False
     # Multiplayer (retrorecomp/netplay, the multiplayer branch). `netplay_session`: the export answers a session (its host-kit
     # adapter gives a digest, so two copies can be compared): the converter offers it in the Multiplayer window and the
     # Compiled Games right-click. `netplay_portable`: its mixed-build gate passed (two exports of one dump differing only by

@@ -29,7 +29,7 @@ import json
 
 from . import m68k_media_knowledge as media
 from . import path_profiles as pp
-from .x68_knowledge import text_digest
+from .conversion_common import text_digest
 
 SYSTEM = 'atarist'
 # The record carries no format number: its layout is empty, as the Amiga's and the Game Boy Advance's (a format of its own would be a layout key that `path_profiles` reads for every

@@ -27,9 +27,6 @@ from . import __version__, hostkit, sega_dumps, timings
 from .i18n import log_text
 from .languages import GAME_LANGUAGES
 from .publishing import publish_executable
-from .cpu import prepare_cpu_headers, prepare_reference
-from .peripherals import light_phaser_game, game_tags
-from .validation import compare_execution, vdp_states
 from .systems import MASTER_SYSTEM, archive_rom, find_profile, profile_for_path
 from .z80_chain import CODEMASTERS_MAPPER, banked_emitter, banked_runtime, generator_main
 from .platforms import (build_executable, cmake_target_args, build_jobs, target_id, claim_cache, sdl_install, sdl_library,

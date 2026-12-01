@@ -503,7 +503,8 @@ revisions and, for the Super Nintendo, the fingerprints of the `snes_*` modules.
   alone, but the table stayed in the builds of 1.7.6 to 1.9.1, which therefore still accepted a 1.7.4 state although the layout
   had changed since. It is removed in the next release, with the loader's list of accepted keys.
 - The other consoles' keys are not affected: the CPS-1, Neo Geo, PC Engine and PlayStation keys hash explicit lists of their own, and the
-  Master System / Game Gear build signature (`core.compiler_signature`) keeps the full owned list, as before.
+  Master System / Game Gear build signature (`sega8_conversion.compiler_signature` since stamp algorithm v3, `core.compiler_signature`
+  before) keeps the full owned list, as before.
 
 ## States written by release 1.6.3
 

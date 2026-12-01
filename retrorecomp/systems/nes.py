@@ -46,6 +46,7 @@ class NesProfile(SystemProfile):
     input_layout = InputLayout(("a", "b"), (), "select", 180, script_format="nes", script_suffix=".input")
     shared_knowledge = SharedKnowledge("stable", site_builder=True)
     host_adapter = "adapters/rrhk_nes.c"
+    scan_budget = 'nes'        # scan_levels.nes_budget
     # The iNES signature wins over every other header in a headerless dump.
     identify = Identify(content_order=1)
 

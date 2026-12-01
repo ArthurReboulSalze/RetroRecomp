@@ -15,6 +15,13 @@ from .systems import get_profile, unsigned_option_keys
 digest = file_sha256
 
 
+# The revision of the judgment (Arthur's review, 1 December 2026). The judge modules (stamp_inputs.JUDGE_MODULES: this one,
+# batch, scan_levels, random_routes, paths) are in no stamp, so a fix to one of them changes no stamp and leaves every earlier
+# « current » verdict standing. Raising this number on purpose puts it in every request's game part: every export is then
+# converted again in full at its next batch or Reconvert (docs/UPGRADES.md, "Roles"). Raise it only for a fix whose earlier
+# verdicts must not stand (an export judged current that was not); a plain change of a judge leaves it.
+JUDGE_REVISION = 1
+
 # Request settings that only shape the player shell or the published file.
 HOST_SETTINGS = frozenset(('language', 'icon_tags', 'online_cover', 'use_cover', 'prefer_3d',
                            'cover_reference', 'cover', 'title', 'host_inputs', 'build_inputs'))
@@ -32,6 +39,13 @@ def request_parts(item, options):
     unsigned = unsigned_option_keys() | {'bios'}
     settings = {key: value for key, value in options.items() if key not in unsigned}
     settings['target'] = target_id()
+    # What discovery ran with: the machine's budget at the level converted (scan_levels.budget). The batch resolves the level,
+    # passes and frames before it asks for the request; a budget change reconverts the exports of that machine and level only.
+    from .scan_levels import LEVELS, budget
+    level = settings.get('scan_level') or 'standard'
+    if level in LEVELS:
+        settings['scan_budget'] = budget(item.system, level, settings.get('frames'))
+    settings['judge'] = JUDGE_REVISION
     # The console's own identity (X68000 machine, Neo Geo BIOS), if it has one.
     profile = get_profile(item.system)
     profile.request_identity(item, options, settings)

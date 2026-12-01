@@ -77,7 +77,7 @@ class MsxProfile(SystemProfile):
     notice_files = ('licenses/smsggrecomp.md', 'licenses/z80-recomp-core.md', 'licenses/superzazu-z80.md')
     optional_notice_files = ('licenses/cbios.md', 'licenses/emu2413.md')     # emu2413: a game with MSX-MUSIC
     stamp_groups = ('z80_main', 'z80_chain_glue', 'tms9918', 'ay38910', 'hostkit_computer', 'hostkit_text', 'hostkit_sprite_option',
-                    'conversion_gates')  # the chain's glue; the TMS9918A; the AY-3-8910; the F2 sprite option's row and text; the gates: packed replay, liveness, quick states
+                    'conversion_gates', 'path_records')  # path_records: msx_knowledge stands on it; the chain's glue; the TMS9918A; the AY-3-8910; the F2 sprite option's row and text; the gates: packed replay, liveness, quick states
     z80_machine = MSX_MACHINE
     path_spec = PathSpec(order=16, sections=(('z80', 'msx'),),
                          source_bounds=(('rom', CARTRIDGE_BOUNDS), ('bios', BIOS_BOUNDS)),
@@ -274,7 +274,7 @@ class Msx2PlusProfile(Msx2Profile):
     # or a disk record, retrorecomp/msx_knowledge.py; the record's own rules check that it has one or the other and their hashes). The
     # routes are replayed whatever was received.
     shared_knowledge = SharedKnowledge('experimental', withdrawable=True, quick_check_from_shared=False, module='msx2plus_knowledge')
-    stamp_groups = (*MsxProfile.stamp_groups, 'path_records')   # the record handling its shared paths stand on
+    stamp_groups = MsxProfile.stamp_groups   # path_records is in every MSX's list: msx_knowledge stands on it
     identify = Identify(path_order=7)        # before the X68000, which takes every other M3U
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
