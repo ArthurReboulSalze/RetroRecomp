@@ -210,6 +210,25 @@ y.
   listed as equivalent ». It rebuilt the export at scan level quick and passed the checks (0 interpreted opcodes), in 88 s
   against 183 s for the full conversion. The published executable is byte for byte the 1.11.2 one: the game code is the same.
 
+## Every machine: the compiled-code cache (after 1.11.2)
+
+- An upgrade or a Reconvert takes back the C objects compiled the time before wherever their inputs did not change
+  (ccache 4.14.3, pinned beside the portable compiler; [BUILDING.md](BUILDING.md#compiled-code-cache)). Options ›
+  Common › Disk space: on, one size for the whole cache (5 GB by default, the player's choice), « Clear the cache ».
+  Measured 1 December 2026 with a second conversion of the same game (a PC otherwise idle; two conversions side by side,
+  below-normal priority, -j 4, one run each, not the quiet single-run timings of PERFORMANCE.md): compile phase of a
+  PlayStation game 86 s → 14 s, of an X68000 game 13 s → 8 s, of a Mega Drive game 35 s → 11 s with its 12 s training
+  run skipped (the whole conversion 168 s → 117 s); the games built are byte for byte those built without the cache
+  (Master System, Mega Drive, PlayStation, X68000; the Super Nintendo build is not reproducible by itself yet).
+- Mega Drive and Super Nintendo: the clang profile a training run measured is kept under the key of the game code; a
+  build of the same game code (an upgrade whose host alone changed) uses it and skips the instrumented build and the
+  1,800-frame training run.
+- The cache is hashed by no stamp. `console16_optimization` (the recorded profile) is a game input of the 16-bit family:
+  the game stamps of the CPS-1, CPS-2, Mega Drive, Neo Geo, PC Engine, PC Engine CD, PlayStation and Super Nintendo
+  move; no host or build stamp. The game code generated is unchanged (only the Mega Drive's and Super Nintendo's
+  training is skipped when a profile of the same game code is kept), so these stamps can be listed as equivalent.
+- Windows only for now; Linux builds go without the cache.
+
 ## Exports of 1.11.1 and 1.11.0 in 1.11.2
 
 1.11.2 changes only the converter's window (`gui_collection`, `front_end_view`): the game, host and build stamps of every

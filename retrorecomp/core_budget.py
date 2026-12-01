@@ -62,10 +62,17 @@ _LISTENERS: list = []
 
 
 def enter() -> None:
-    """A conversion starts."""
+    """A conversion starts. Its builds go through the compiled-code cache as Options says (object_store.activate: the
+    variables every CMake build of the conversion inherits; like this budget, it changes how long a build takes, never
+    what it builds)."""
     global _RUNNING
     with _LOCK:
         _RUNNING += 1
+    from . import object_store
+    try:
+        object_store.activate()
+    except (OSError, ValueError):
+        pass                             # an unreadable preferences file or tools folder: builds go on without the cache
 
 
 def leave() -> None:

@@ -164,6 +164,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'ask_missing_cover',
                          # « Convert at low priority » (run_priority): the window lowers the process while its line runs.
                          'low_priority_conversions',
+                         # The compiled-code cache (object_store): read from the preferences file when a conversion starts.
+                         'object_store', 'object_store_gb',
                          # Games converted at once per console: the window cuts the queue by it.
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.

@@ -58,6 +58,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [mstorsjo/llvm-mingw](https://github.com/mstorsjo/llvm-mingw) | all (Windows build) | `20261006` | `20261006` | `toolchain.LLVM_MINGW_VERSION` |
 | [Kitware/CMake](https://github.com/Kitware/CMake) | all (Windows build) | `4.4.4` | `4.4.4` | `toolchain.CMAKE_VERSION` |
 | [ninja-build/ninja](https://github.com/ninja-build/ninja) | all (Windows build) | `1.13.2` | `1.13.2` | `toolchain.NINJA_VERSION` |
+| [ccache/ccache](https://github.com/ccache/ccache) | all (Windows build) | `4.14.3` | `4.14.3` | `object_store.CCACHE_VERSION` |
 | [upx/upx](https://github.com/upx/upx) | all | `5.3.0` | `5.3.0` | `packing.UPX_VERSION` |
 | [SingleStepTests/z80](https://github.com/SingleStepTests/z80) | sms, gg, md, msx, msx2, msx2plus, sg1000, coleco | `ebe1875` | `ebe1875d48f374bcfd4b505d8eb8ee751568b5f7` | `tools/fetch_z80_vectors.REVISION` |
 | [SingleStepTests/65816](https://github.com/SingleStepTests/65816) | snes | `307c63f` | `307c63f5673c8c6b861c52f71ddb89212a227480` | `tools/fetch_snes_vectors.REVISION_65816` |
@@ -116,6 +117,7 @@ Licence summaries are those of [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.m
 | [mstorsjo/llvm-mingw](https://github.com/mstorsjo/llvm-mingw) | Portable Windows C toolchain | Apache-2.0 with LLVM exceptions; permissive runtime licences | Release archive checked by SHA-256 | `20261020` (LLVM 23.1.4) exists. Corrective. Keep. |
 | [Kitware/CMake](https://github.com/Kitware/CMake) | Build generator | BSD-3-Clause | Release archive checked by SHA-256 | 4.4.5 exists. Corrective. Keep. |
 | [ninja-build/ninja](https://github.com/ninja-build/ninja) | Build tool | Apache-2.0 | Release archive checked by SHA-256 | Current. |
+| [ccache/ccache](https://github.com/ccache/ccache) | Compiler cache of the compiled-code cache (`object_store`) | GPL-3.0-or-later; a separate program the converter runs, nothing of it linked into a game | Release archive checked by size and SHA-256 (minisign signature checked when pinned, 1 Dec 2026) | Pinned 1 December 2026. Keep. |
 | [upx/upx](https://github.com/upx/upx) | Executable packer | GPL with special exception for packed executables | Official 5.3.0 binaries and the source archive in `licenses/` | Current. |
 | [SingleStepTests/z80](https://github.com/SingleStepTests/z80) | Independent Z80 vectors, development tests only | MIT | Fetched on demand into `.deps`; not shipped | Identical. Keep. |
 | [SingleStepTests/sm83](https://github.com/SingleStepTests/sm83) | Independent SM83 vectors, development tests only | MIT | Fetched on demand into `.deps` and checked against a pinned corpus digest; not shipped | Last pushed 10 May 2024. Keep. |

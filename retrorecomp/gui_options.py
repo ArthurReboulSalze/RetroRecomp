@@ -876,6 +876,8 @@ class OptionsMixin:
             self.measure_tool_space(page)
         # The count of each game's discoveries is cached; emptying it loses
         # nothing (the next count reads every game again).
+        # The compiled-code cache (gui_object_store.py): its size, what it takes, « Clear the cache ».
+        self.build_object_store_options(page)
         cache = ttk.Frame(page)
         cache.pack(anchor='w', fill='x', pady=(14, 0))
         ttk.Label(cache, text=self.tr('discoveries_cache_note'), style='Muted.TLabel',
