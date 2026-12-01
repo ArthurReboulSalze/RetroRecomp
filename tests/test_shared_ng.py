@@ -23,8 +23,8 @@ from retrorecomp import knowledge, knowledge_exchange, neogeo_knowledge, online
 from retrorecomp.core import ConversionError, StopRequested
 from retrorecomp.neogeo_build import GEOLITH_REV, LITHOGEN_REV
 from retrorecomp.neogeo_knowledge import (compact_record, entry_set, expanded_record, key, merged_record,
-from retrorecomp import imported_store
                                           salvaged_record, validate_record)
+from retrorecomp import imported_store
 from tests import test_shared_base as shared_base
 from tools.gui_patching import patch_gui
 

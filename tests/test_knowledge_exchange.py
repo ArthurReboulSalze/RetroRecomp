@@ -817,7 +817,9 @@ class DroppedCountTests(unittest.TestCase):
         answer = {'roms': {f'md:{ROM_ID}': {'cursor': 1, 'level': 'standard', 'records': [],
                                             'observations': [watch_row(1), 'a row']}}}
         with patch.object(online, 'account', return_value={'service': 'x', 'email': 'a'}), \
-                patch.object(online, 'fetch_knowledge', return_value=answer), \
+                patch.object(online, 'fetch_knowledge',      # each call's answer is handed over as it comes
+                             side_effect=lambda *args, on_served=None, **kwargs:
+                             (on_served(answer['roms']), {'roms': {}, 'unasked': []})[1]), \
                 patch.object(online, '_shared_state', return_value={}), \
                 patch.object(online, '_save_shared_state'):
             summary = online.sync_shared([f'md:{ROM_ID}'])
