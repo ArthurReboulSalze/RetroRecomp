@@ -8,7 +8,7 @@ Everything the engine does is driven from here, through its own documented inter
 * the game itself (native/pce_main.c, pce_machine.cpp and the host kit) is built with the pinned engine as a CMake
   subproject (`pce-runtime` and `pce_add_native_module`), in the game's project folder.
 
-Six engine files are patched (`PATCHED_ENGINE_FILES`, our own patches, docs/UPSTREAMS.md): the game compiles our copies under `native/pce_engine/` in place of
+Eight engine files are patched (`PATCHED_ENGINE_FILES`, our own patches, docs/UPSTREAMS.md): the game compiles our copies under `native/pce_engine/` in place of
 the pinned `runtime/src/` files of the same names. Each pinned original is checked by its SHA-256 whenever the engine is fetched, so a bump of the pin cannot
 pass unnoticed.
 The engine names the object library of a module after a 64-digit hash, and Visual Studio
@@ -55,6 +55,8 @@ PATCHED_ENGINE_FILES = {
     # patch 8 (28 November 2026): the developer's disc-origin observer is not asked at every access (+1 to +3 % of the frame without it)
     'runtime/src/runtime.cpp': ('pce_engine/runtime.cpp', '7d5656a680f3d990a07f6d98b148dd36d4e530a8d612928e4fea791604dbcebf'),
     'runtime/src/block.cpp': ('pce_engine/block.cpp', '5ff04a28cba88fd411ea7004ab30f71fa8cbe7e06839495db7ae929102e07833'),
+    'runtime/src/scsi.cpp': ('pce_engine/scsi.cpp', '4dc7870354ed34a576b9faa4800e2fcedb3016c7d65b40a091440675c2e6dfc0'),
+    'runtime/src/adpcm.cpp': ('pce_engine/adpcm.cpp', '6721dd3d2169e149060b039cfe79a72f1a4377c7a2663bffe6b84a3d26b1dd29'),
 }
 # The layout of every game's native module: the engine's `shared` one (identical guarded ranges of different bank contexts share one function): the
 # Street Fighter II board's module builds in under a minute instead of eleven (28 November 2026), the same instructions.

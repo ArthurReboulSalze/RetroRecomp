@@ -1,5 +1,6 @@
 // Retro-Recomp's copy of the pinned pcenginerecomp runtime/src/runtime.cpp (MIT, licenses/pcenginerecomp.md), made from the file whose SHA-256 is
-// retrorecomp/pce_build.PATCHED_ENGINE_FILES. One edit, marked "Retro-Recomp patch": patch 8 (the disc-origin observer, a developer tool no game can attach, is not asked at every access). Nothing else differs
+// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Edits marked "Retro-Recomp patch": patch 8 (the disc-origin observer, a developer tool no game can attach, is not asked at every access) and patch 13
+// (the bus-trace observer called only when a tool of ours asks for it). Nothing else differs
 // (docs/UPSTREAMS.md, "Our patches of the PC Engine engine").
 #include "pce/runtime.hpp"
 #include "pce/bus_trace.hpp"
@@ -8,6 +9,10 @@
 #include <limits>
 
 namespace pce {
+// Retro-Recomp patch 13: observe_bus_access (bus_trace.cpp) is called at every bus read and write and returns at once unless a pce::BusTrace is attached
+// to the thread, and no game attaches one. Its test reads a variable private to bus_trace.cpp, so the call itself was paid at every access. The calls
+// are made only when this flag is set: false in a game, set by our CD comparison probe (native/pcecd_mame_probe.cpp), which hooks that observer.
+bool rr_bus_observer=false;
 void Bus::configure_system_card(SystemCardProfile profile,std::span<const std::uint8_t> rom,
                                 std::uint8_t ram_fill) {
     if(profile!=SystemCardProfile::standard && profile!=SystemCardProfile::super)
@@ -181,7 +186,7 @@ std::uint8_t Bus::read(Cpu& cpu, std::uint16_t address) {
     if(!result) throw Fault("unimplemented I/O or unmapped read at logical " + std::to_string(address));
     return *result;
     }();
-    observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,
+    if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::read,BusTraceSpace::mapped,
                        address,physical(cpu,address),observed_value);
     return observed_value;
 }
@@ -340,7 +345,7 @@ void Bus::write(Cpu& cpu, std::uint16_t address, std::uint8_t value) {
         else ++generation[pa>>13];
     }
     }();
-    observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::mapped,
+    if(rr_bus_observer) observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::mapped,
                        address,physical(cpu,address),value);
 }
 void Bus::load(std::uint32_t address, const std::uint8_t* source, std::size_t count) {

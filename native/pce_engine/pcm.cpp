@@ -1,6 +1,7 @@
 // Retro-Recomp's copy of the pinned pcenginerecomp runtime/src/pcm.cpp (MIT, licenses/pcenginerecomp.md), made from the file whose SHA-256 is
-// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Three small edits, each marked "Retro-Recomp patch": a HuCard has no CD, so the CD audio clock fields
-// are not brought up to date after every retired instruction (docs/UPSTREAMS.md, "Our patches of the PC Engine engine"). Nothing else differs.
+// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Small edits, each marked "Retro-Recomp patch": a HuCard has no CD, so the CD audio clock fields
+// are not brought up to date after every retired instruction (patches 1-3), the CD digest (patch 7), and the CD audio cursor's no-change test made
+// before calling it (patch 12) (docs/UPSTREAMS.md, "Our patches of the PC Engine engine"). Nothing else differs.
 #include "pce/runtime.hpp"
 #include "pce/cdda_pcm.hpp"
 #include "pce/audio_dsp.hpp"
@@ -18,6 +19,15 @@ void validate_profile(AudioProfile profile,unsigned rate) {
     if((profile!=AudioProfile::raw && profile!=AudioProfile::filtered) ||
        (rate!=44100 && rate!=48000) || (profile==AudioProfile::raw && rate!=44100))
         throw Fault("unsupported audio profile or output rate");
+}
+// Retro-Recomp patch 12: CdAudio::Cursor::observe (below) runs after every sync of a disc machine and nearly always returns at its first test: no reset
+// request, the same sector provider, and the five drive fields it last saw unchanged. The same test, made here before the call, so the call happens only
+// when observe has something to do; when it holds, observe would change nothing.
+bool cursor_unchanged(const CdAudio::Cursor& cursor,const CdControl& cd) {
+    const auto& audio=cd.audio;
+    return !(cd.reset&2) && !cursor.source.owner_before(cd.provider) && !cd.provider.owner_before(cursor.source) &&
+           cursor.was_enabled==cd.audio_enabled && cursor.last_state==audio.state && cursor.commands_seen==audio.commands &&
+           cursor.sectors_seen==audio.sectors_played && cursor.seek_seen==audio.seek_deadline;
 }
 void devices(Bus& bus,std::uint64_t ticks,bool psg=false) {
     if(bus.adpcm.enabled)bus.adpcm.advance_to(ticks,&bus.cd);
@@ -246,7 +256,7 @@ void AudioOutput::advance_to(Bus& bus,std::uint64_t ticks) {
         return;
     }
     if(!bus.cd.audio_enabled)silent_source_to(audio,ticks);
-    audio.source_cursor.observe(bus.cd);
+    if(!cursor_unchanged(audio.source_cursor,bus.cd))audio.source_cursor.observe(bus.cd); // Retro-Recomp patch 12
     if(enabled && timing()==AudioTiming::legacy)cd_cache_->legacy_cursor.observe(bus.cd);
     audio.sample_clock_ticks=ticks;
     if(enabled)master_ticks=ticks;

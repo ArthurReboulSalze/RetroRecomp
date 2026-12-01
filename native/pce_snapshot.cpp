@@ -313,6 +313,7 @@ int pce_snapshot_load(const void *buffer, size_t size) {
     if (core_length > size - kHeader || checksum(base, size) != get64(base + 24)) return 0;
     try {
         const uint8_t old_latch = bus->hucard_mapper_latch;
+        pce::rr_forget_sync();
         In in(base + kHeader, size - kHeader);
         core(in, *bus, *cpu);
         if (!in.ok() || in.position() != core_length) return 0;

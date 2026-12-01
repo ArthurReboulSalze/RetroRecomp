@@ -626,6 +626,37 @@ One more patch, with the new pin (28 November 2026, patch 8):
 |---|---|---|---|
 | The new `pce::DiscOrigin` observer (disc byte ancestry, attached only by the engine's own developer hosts) is asked for at every bus read, write and code fetch, in every build: `disc_origin()` lives in another translation unit and a game is built without link-time optimisation. | trial of 27-28 November 2026, Windows, quiet PC, engine figure: Blazing Lazers +3.0 % and Lords of Thunder +1.0 % (+1.8 % in the player's loop) with the calls; +0.35 % and -0.3 % without them. Host CPU time only. | `native/pce_engine/runtime.cpp`, `block.cpp` | patch 8: the two observer calls of `Bus::read` and `Bus::write`, the `DiscOriginFetch` of `Bus::fetch_code`, the disc-offset computation of the CD data port and the two calls of the block transfers are removed. The scope in `step()` stays (our loop calls the generated and interpreter entries directly). |
 
+Five more patches from the frame-cost study of 1 December 2026 (a sampling profile of Blazing Lazers, Lords of Thunder and Akumajō Dracula X: on a disc machine the drive's
+and the ADPCM unit's clocks were about 31 % of the frame, the per-instruction bookkeeping 11 to 17 %). The owner's go for all five the same day. Each changes
+the cost, never the output: see the proof below the table.
+
+| Fix | Measure | Our file | Edit |
+|---|---|---|---|
+| `CdControl::advance_to` runs at every sync of a disc machine, three times through `Adpcm::advance_to`, and almost never has an event due | the drive's clock was 17 % of a disc frame (profile) | `native/pce_engine/scsi.cpp`, `adpcm.cpp` (new copies) | patch 9: when none of the four deadlines its loop reads is due, it only moves the clock (the loop's own test); `Adpcm::advance_to` does not advance the drive again to the time its previous pass just advanced it to, unless the DMA read the drive in between |
+| `begin_instruction` synced every device to the time `retire` had just synced them to | half of the 11 to 17 % of bookkeeping | `native/pce_engine/raster.cpp` | patch 10: `retire` marks (this bus, this time) when its interrupt service did not move the clock; `begin_instruction` skips its sync only for that mark, and the host forgets it whenever it replaces the state (`rr_forget_sync`: a new machine, a reset, a quick state, a rollback snapshot) |
+| `Interrupts::advance_to`, an out-of-line call twice per instruction, almost always only stores the time | 3 to 6 % | `native/pce_engine/raster.cpp` | patch 11: `Bus::sync` stores the time in place when the interrupts are on, the clock does not go back and no timer edge is due (the function's own three tests); otherwise it calls the function |
+| `CdAudio::Cursor::observe` runs at every sync of a disc machine and nearly always returns at its first test | 4 % of a disc frame | `native/pce_engine/pcm.cpp` | patch 12: the same test (no reset request, the same provider, five drive fields unchanged) is made before the call |
+| `observe_bus_access` is called at every bus read and write and returns at once unless a `pce::BusTrace` is attached, which no game does; its test reads a variable private to `bus_trace.cpp` | about 1 % | `native/pce_engine/runtime.cpp`, `block.cpp` | patch 13: the calls are made only while `pce::rr_bus_observer` is set: false in a game, set by our CD comparison probe (`native/pcecd_mame_probe.cpp`), which hooks that observer |
+
+**Proof of identity.** (1) A synthetic comparison with no ROM (a private study tool): six seeds each write their own HuC6280 program (random writes and
+reads of the VDC, VCE, PSG, timer and interrupt ports and, on a System Card board with the CD transport and ADPCM, of the drive's and ADPCM ports; interrupts,
+speed switches, block transfers) and run 1.5 million interpreted instructions on a HuCard and on a disc machine. Between instructions the disc machine also gets
+what a drive does and the program cannot ask for: audio commands between two CD audio source edges, and data phases with a waiting sector that the ADPCM's DMA
+reads. The hash covers every instruction's CPU and device clocks and flags, every frame, every PCM sample and the engine's whole checkpoint every 200,000
+instructions. Without the patches, with each one alone and with all five: the same hashes (2,650 frames, 3.9 million samples, about 8,000 interrupt entries,
+28,000 drive signal changes, 1,820 audio commands and 688 data phases set, no fault). A `BusTrace` attached through `pce::step()` records the same 12,224 events
+once our probe flag is set, and none with it clear, as patch 13 intends. Deliberate breaks make it differ: the drive's command events left out of the early
+return (9), the drive not advanced at the end of an ADPCM pass (9), no sync at instruction boundaries (10), the timer edge test dropped (11), the cursor never
+observed after a sync (12). Two guards are defensive and no break of them shows: a drive read by the DMA schedules nothing at the current time (9), and nothing
+moves the CPU's clock between `retire` and the next `begin_instruction` (10). (2) The three games of the study, converted with the patches (0 instructions
+interpreted on every route, equal to the all-interpreted reference): each game's project rebuilt with the copies of one variant only, its three routes replayed
+(25,200 frames on the card, 25,200 of the discs' 28,800), the per-frame trace (CPU, RAM, picture and sound hashes), the final report and the saved quick state
+(the engine's checkpoint) byte-equal without the patches, with each alone and with all five. Blazing Lazers' hashes are also those of its 1.10.0 report.
+
+Patches 9, 11 and 13 are prepared for upstream in their upstream form (the same edits in his files; for 13 an
+inline `bus_trace_attached()` in `bus_trace.hpp` instead of our flag), checked with the same synthetic comparison on his tree alone (`14098c9` with and without
+them: the same hashes, the same trace); nothing is posted without the owner's word. Patches 10 and 12 stay ours: 10 needs the host to forget the mark, 12 touches a file we carry anyway.
+
 Nothing to propose upstream before the first measure; if any of it is offered later, it is these files (and the added function of patch 7) against the head of that day with the digests below as the proof.
 
 ## PC Engine CD: our own disc provider beside the engine's reader (stage 1 of its profile)

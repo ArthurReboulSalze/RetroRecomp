@@ -12,6 +12,11 @@ namespace pce {
 // after every instruction. Call it before reading the engine's whole state (a checkpoint, the audio side of a snapshot): the state is then what it was
 // when every instruction updated them.
 void settle_silent_cd_source(Bus &bus);
+// Patch 10 of raster.cpp (native/pce_engine/raster.cpp): forget the mark that lets the next instruction skip a sync already made at its time. Called whenever the
+// machine's state is replaced (a new machine, a reset, a quick state, a rollback snapshot), so the mark never applies to a state it was not made on.
+void rr_forget_sync() noexcept;
+// Patch 13 of runtime.cpp: the engine's bus-trace observer is called only while this is true. A game leaves it false; the CD comparison probe sets it.
+extern bool rr_bus_observer;
 namespace checkpoint {
 // Patch 7 of the same file: the CD drive and the ADPCM unit as the engine's checkpoint writes them, for the digest of a disc machine (pce_snapshot.cpp).
 void write_cd_digest(Writer &ar, const Bus &bus);

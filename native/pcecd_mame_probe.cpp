@@ -82,6 +82,7 @@ extern "C" void rr_pcecd_probe_access(int write, std::uint32_t physical, std::ui
 }
 
 int main(int argc, char **argv) {
+    pce::rr_bus_observer = true;   // patch 13 of runtime.cpp: the engine calls its bus-trace observer only when asked, and this probe hooks it
     if (argc < 6) {
         std::fprintf(stderr, "usage: pcecd_mame_probe CARD DISC SHA256 SCRIPT FRAMES [--bram-in IN] [--bram OUT] [--dump DIR]\n");
         return 2;

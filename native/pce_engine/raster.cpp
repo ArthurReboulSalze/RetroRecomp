@@ -1,5 +1,7 @@
 // Retro-Recomp's copy of the pinned pcenginerecomp runtime/src/raster.cpp (MIT, licenses/pcenginerecomp.md), made from the file whose SHA-256 is
-// retrorecomp/pce_build.PATCHED_ENGINE_FILES. One edit, marked "Retro-Recomp patch": patch 6 (the distance to the next dot without a division by a variable). Nothing else differs
+// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Edits marked "Retro-Recomp patch": patch 6 (the distance to the next dot without a division by a variable) patch 10
+// (the sync at the start of an instruction is not repeated when the end of the last one synced at that very time) and patch 11 (the timer's clock moved in
+// place when no timer edge is due). Nothing else differs
 // (docs/UPSTREAMS.md, "Our patches of the PC Engine engine").
 #include "pce/runtime.hpp"
 #include <algorithm>
@@ -183,14 +185,38 @@ void Bus::sync(const Cpu& cpu) {
         vdc.advance(cpu.ticks-vdc.raster.master_ticks,&vce);
     }
     pcm.advance_to(*this,cpu.ticks);
-    irq.advance_to(cpu.ticks);
+    // Retro-Recomp patch 11: Interrupts::advance_to is a call into another file twice per instruction, and almost always it only stores the time. When the
+    // interrupts are on, the clock does not go back and no timer edge is due (the same three tests it makes), store the time here; otherwise call it, which
+    // also keeps its faults.
+    if(irq.enabled && cpu.ticks>=irq.master_ticks && !(irq.timer_enabled && irq.timer_deadline && cpu.ticks>=irq.timer_deadline))
+        irq.master_ticks=cpu.ticks;
+    else irq.advance_to(cpu.ticks);
 }
+// Retro-Recomp patch 10: Bus::retire brings every device to the CPU's time, and the next instruction's begin_instruction did it again at the same time with
+// nothing run in between: a sync to the time the devices were just synced to finds no work. retire leaves a mark (this bus, that time) when its interrupt
+// service did not move the clock; begin_instruction skips the sync only for that bus at that exact time, and every use clears the mark. The host clears it too
+// whenever it replaces the machine's state (rr_forget_sync: start, reset, quick state, rollback snapshot), so a mark never outlives the state it was made on.
+namespace {
+thread_local const Bus* synced_bus=nullptr;
+thread_local std::uint64_t synced_ticks=0;
+void mark_synced(const Bus* bus,const Cpu& cpu,std::uint64_t at) {
+    synced_bus=cpu.ticks==at ? bus:nullptr;
+    synced_ticks=at;
+}
+}
+void rr_forget_sync() noexcept { synced_bus=nullptr; }
 void Bus::begin_instruction(Cpu& cpu) {
-    sync(cpu);
+    const bool synced=synced_bus==this && synced_ticks==cpu.ticks;
+    synced_bus=nullptr;
+    if(!synced) sync(cpu);
     if(irq.enabled) { sample_interrupt(cpu); return; }
     if(vdc.raster.enabled && vdc.irq1 && !(cpu.p&I)) throw Fault("unmasked IRQ1 delivery is not implemented");
     if(cd.scsi.enabled && cd.irq2() && !(cpu.p&I)) throw Fault("unmasked IRQ2 delivery is not implemented");
 }
-void Bus::retire(Cpu& cpu,unsigned cycles,bool native) { cpu.retire(cycles,native); sync(cpu); service_interrupt(cpu); }
-void Bus::retire_speed(Cpu& cpu,unsigned divisor,bool native) { cpu.retire_speed(divisor,native); sync(cpu); service_interrupt(cpu); }
+void Bus::retire(Cpu& cpu,unsigned cycles,bool native) {
+    cpu.retire(cycles,native); sync(cpu); const auto at=cpu.ticks; service_interrupt(cpu); mark_synced(this,cpu,at);
+}
+void Bus::retire_speed(Cpu& cpu,unsigned divisor,bool native) {
+    cpu.retire_speed(divisor,native); sync(cpu); const auto at=cpu.ticks; service_interrupt(cpu); mark_synced(this,cpu,at);
+}
 } // namespace pce

@@ -1,7 +1,7 @@
 // PC Engine machine: a bridge from the C host of a Retro-Recomp game to the pinned pcenginerecomp runtime.
 // It sets up the HuCard reset recipe the engine's own headless host uses (continuous video, interrupts, PSG,
 // pads, queued VDC accesses, deterministic power-on), runs whole frames under one execution policy, and hands
-// out the picture, the PCM, the counters and in-memory checkpoints. Six engine files are our own copies (native/pce_engine/, docs/UPSTREAMS.md); nothing else of the engine is patched.
+// out the picture, the PCM, the counters and in-memory checkpoints. Eight engine files are our own copies (native/pce_engine/, docs/UPSTREAMS.md); nothing else of the engine is patched.
 // Original RetroRecomp code: MIT. The engine keeps its own MIT terms (licenses/pcenginerecomp.md).
 #include "pce_machine.h"
 #include "pce_machine_internal.hpp"
@@ -162,6 +162,7 @@ std::unique_ptr<Machine> build_disc() {
 #endif
 
 std::unique_ptr<Machine> build() {
+    pce::rr_forget_sync();
 #ifdef RR_PCE_DISC
     if (recipe.disc) return build_disc();
 #endif
@@ -448,6 +449,7 @@ uint8_t *pce_machine_state_save(size_t *size) {
 int pce_machine_state_load(const uint8_t *data, size_t size) {
     if (!machine || !data || !size) return 0;
     try {
+        pce::rr_forget_sync();
         pce::restore_checkpoint(machine->bus, machine->cpu, std::span<const std::uint8_t>(data, size));
         last_sequence = machine->bus.vdc.video.sequence();
         audio.clear();

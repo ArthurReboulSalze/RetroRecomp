@@ -89,8 +89,10 @@ is built from the engine's runtime plus the machine bridge and the host kit's ad
 | `licenses/pcenginerecomp.md` | The engine's notices |
 | `retrorecomp/stamp_inputs.py` | Roles and owners of these files ([AGENTS_GUIDE.md](AGENTS_GUIDE.md)) |
 
-**Six engine files are our own copies** (`native/pce_engine/`, [UPSTREAMS.md](UPSTREAMS.md)): four cheaper-frame patches and, since 28 November 2026, the
-removal of the engine's developer disc-origin observer from the bus (with it, the frame cost 1 to 3 % more on the two games timed). Modules are emitted in
+**Eight engine files are our own copies** (`native/pce_engine/`, [UPSTREAMS.md](UPSTREAMS.md)): four cheaper-frame patches, since 28 November 2026 the
+removal of the engine's developer disc-origin observer from the bus (with it, the frame cost 1 to 3 % more on the two games timed), and since 1 December 2026
+five more cheaper-frame patches (patches 9 to 13: the CD drive's and the timer's clocks, the instruction-start sync, the CD audio cursor, the bus-trace
+observer), each byte-equal in its results. Modules are emitted in
 the engine's `shared` layout: identical guarded ranges of different bank contexts share one function (the Street Fighter II board's module: 48 s to build instead
 of 688 s, 17.6 MB instead of 88.3 MB unpacked, the same instructions and the same results on its routes).
 
