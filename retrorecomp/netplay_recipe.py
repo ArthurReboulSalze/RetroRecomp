@@ -22,7 +22,7 @@ dump has the recipe's SHA-256), then one conversion in recipe mode, in a process
 * a library of its own (RETRO_RECOMP_LIBRARY_DIR), which switches the guest's qualified and imported banks off;
 * the recipe's paths imported by the ordinary import into banks of its own (`knowledge.RECIPE_VARIABLE`), read in
   place of the guest's;
-* nothing read from the guest's earlier exports or gameplay records (`core.import_previous`, `feedback.ingest`);
+* nothing read from the guest's earlier exports or gameplay records (`sega8_conversion.import_previous`, `feedback.ingest`);
 * one pass on the quick routes, from the paths given (the plan of an upgrade without rediscovery): what is
   compiled is what the recipe says, not what this conversion could learn; its checks against the reference still
   run, and a conversion that fails them is not retried without the paths;

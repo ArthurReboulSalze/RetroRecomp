@@ -1328,7 +1328,7 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         'physical_latency_measured': False, 'artwork': artwork, 'windows_metadata': metadata,
         'executable': executable_name(title), 'build_executable': str(executable), 'toolchain': toolchain_description(),
         # The SDL revision this build links (core.SDL_REV, the pin of the static SDL2). No compiler signature is computed for
-        # the 16-bit machines (core.compiler_signature is the Master System's and Game Gear's), so none is stored.
+        # the 16-bit machines (sega8_conversion.compiler_signature is the Master System's and Game Gear's), so none is stored.
         **({'sdl_revision': SDL_REV} if system_id == 'md' else {}),
         'build_directory': str(executable.parents[2 if os.name == 'nt' and executable.parent.name == 'Release' else 1]),
         'conversion_wall_seconds': round(time.perf_counter() - started, 3)}

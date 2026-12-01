@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from retrorecomp import core, sega_evidence
+from retrorecomp import core, sega8_conversion, sega_evidence
 from retrorecomp.core import ConversionError
 from retrorecomp.delivery_evidence import DeliveredFile
 
@@ -145,7 +145,7 @@ class ConvertWiringTests(unittest.TestCase):
 
     def test_convert_uses_the_adapter_for_liveness_and_the_banked_replay(self):
         import inspect
-        text = inspect.getsource(core.convert)
+        text = inspect.getsource(sega8_conversion.convert_sega8)
         self.assertIn('route_liveness(trace / "vdp.csv")', text)
         self.assertIn('require_main_route_moving(scenario, check["liveness"], trace)', text)
         self.assertIn('# The file the player receives is a compressed copy of this build: replay it on every route', text)
@@ -155,7 +155,7 @@ class ConvertWiringTests(unittest.TestCase):
         self.assertIn('**(delivered.report_fields() if delivered else {})', text)
 
     def test_the_runner_trace_carries_the_sound_columns(self):
-        from retrorecomp.core import prepare_runtime
+        from retrorecomp.sega8_conversion import prepare_runtime
         engine = core.ROOT / '.deps/smsggrecomp'
         if not (engine / 'runner/glue.c').is_file():
             self.skipTest('pinned smsggrecomp sources are not downloaded')
@@ -213,12 +213,12 @@ class ReportDeviceTests(unittest.TestCase):
         if not glue.is_file():
             self.skipTest('the pinned engine is not downloaded')
         model = (core.ASSETS / 'native/sms_cart_ram.inc').read_text(encoding='utf-8')
-        patched = core.cartridge_ram_bus(glue.read_text(encoding='utf-8'), model)
+        patched = sega8_conversion.cartridge_ram_bus(glue.read_text(encoding='utf-8'), model)
         self.assertIn('rr_cart_mapped ? rr_cart_ram[rr_cart_at(a)]', patched)
         self.assertIn('case 0xFFFC: rr_cart_set_control(v); break;', patched)
-        self.assertIn('rr_cart_set_control(0);', core.codemasters_bus(patched))
+        self.assertIn('rr_cart_set_control(0);', sega8_conversion.codemasters_bus(patched))
         runtime = (core.ASSETS / 'native/banked_runtime.inc').read_text(encoding='utf-8')
-        self.assertIn('rr_cart_mapped && g_z80.pc >= 0x7FFD && g_z80.pc < 0xC000 ? 0 :', core.cartridge_ram_dispatch(runtime))
+        self.assertIn('rr_cart_mapped && g_z80.pc >= 0x7FFD && g_z80.pc < 0xC000 ? 0 :', sega8_conversion.cartridge_ram_dispatch(runtime))
 
     def test_an_exported_file_carrying_the_marker_names_its_game(self):
         import tempfile
@@ -234,14 +234,14 @@ class ReportDeviceTests(unittest.TestCase):
         from types import SimpleNamespace
         from retrorecomp import core, z80_chain
         rom = SimpleNamespace(data=self.codemasters_rom(), system_id='sms')
-        self.assertIs(core.sega_machine(rom), z80_chain.CODEMASTERS_MAPPER)
-        self.assertIs(core.sega_machine(SimpleNamespace(data=bytes(0x20000), system_id='gg')), z80_chain.SEGA_MAPPER)
+        self.assertIs(sega8_conversion.sega_machine(rom), z80_chain.CODEMASTERS_MAPPER)
+        self.assertIs(sega8_conversion.sega_machine(SimpleNamespace(data=bytes(0x20000), system_id='gg')), z80_chain.SEGA_MAPPER)
         self.assertEqual(z80_chain.CODEMASTERS_MAPPER.regions.fixed_bytes, 0)
         self.assertNotEqual(z80_chain.CODEMASTERS_MAPPER.generator_build, z80_chain.SEGA_MAPPER.generator_build)
         glue = core.ROOT / '.deps/smsggrecomp/runner/glue.c'
         if not glue.is_file():
             self.skipTest('the pinned engine is not downloaded')
-        patched = core.codemasters_bus(glue.read_text(encoding='utf-8'))
+        patched = sega8_conversion.codemasters_bus(glue.read_text(encoding='utf-8'))
         self.assertIn('g_mapper_cm = true', patched)
         self.assertIn('g_bank[2]=g_mapper_cm ? 0 : 2;', patched)
 

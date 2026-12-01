@@ -7,7 +7,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from retrorecomp.core import ROOT, ASSETS, dependencies, read_rom, default_config, prepare_runtime, run, prepare_native_source
+from retrorecomp.core import ROOT, ASSETS, dependencies, read_rom, run
+from retrorecomp.sega8_conversion import default_config, prepare_runtime, prepare_native_source
 
 from retrorecomp.platforms import cmake_target_args, build_executable, build_jobs, recompiler_build
 

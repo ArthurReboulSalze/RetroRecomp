@@ -248,7 +248,7 @@ class ModuleLevelTests(unittest.TestCase):
 
 class VocabularyTests(unittest.TestCase):
     PACKAGE = Path(timings.__file__).parent
-    CONVERTERS = {'core.py': 'sms and gg', 'gameboy.py': 'gb', 'nes.py': 'nes', 'console16.py': 'md and snes',
+    CONVERTERS = {'sega8_conversion.py': 'sms and gg', 'gameboy.py': 'gb', 'nes.py': 'nes', 'console16.py': 'md and snes',
                   'neogeo_conversion.py': 'ng', 'cps1_conversion.py': 'cps1', 'x68000_conversion.py': 'x68'}
 
     def used_names(self):
@@ -406,7 +406,7 @@ class BatchPipelineTests(unittest.TestCase):
         log = []
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=convert), \
                 patch('retrorecomp.publishing.compact_executable', return_value=None), \
-                patch('retrorecomp.batch.publish_executable', side_effect=self.publisher()):
+                patch('retrorecomp.publishing.publish_executable', side_effect=self.publisher()):
             record = convert_batch([self.item()], self.games_root, emit=log.append, **options)
         self.assertEqual((record['succeeded'], record['failed']), (1, 0), log)
         report_path = Path(record['games'][0]['report'])
@@ -451,7 +451,7 @@ class BatchPipelineTests(unittest.TestCase):
         with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=convert), \
                 patch('retrorecomp.publishing.compact_executable', return_value=None), \
-                patch('retrorecomp.batch.publish_executable', side_effect=self.publisher()):
+                patch('retrorecomp.publishing.publish_executable', side_effect=self.publisher()):
             record = convert_batch([item], self.games_root, emit=log.append)
         self.assertEqual((record['succeeded'], scan_levels), (1, ['quick', None]))
         figures = json.loads(Path(record['games'][0]['report']).read_text(encoding='utf-8'))['timings']
@@ -463,7 +463,7 @@ class BatchPipelineTests(unittest.TestCase):
         second_item = self.item(2)
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.converter()), \
                 patch('retrorecomp.publishing.compact_executable', return_value=None), \
-                patch('retrorecomp.batch.publish_executable', side_effect=self.publisher()):
+                patch('retrorecomp.publishing.publish_executable', side_effect=self.publisher()):
             record = convert_batch([second_item], self.games_root, emit=lambda text: None)
         second = json.loads(Path(record['games'][0]['report']).read_text(encoding='utf-8'))['timings']
         self.assertEqual(second['total'], first['timings']['total'])

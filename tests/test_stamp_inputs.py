@@ -289,7 +289,7 @@ class ReproducibleTests(WorkTree, unittest.TestCase):
                 self.assertEqual(before[system], after[system], system)
 
     def test_save_state_and_compiler_signatures_follow_the_listed_files_only(self):
-        from retrorecomp import console16_state, core
+        from retrorecomp import console16_state, sega8_conversion
         self.setUpTree()
         game = self.root / 'game'
         game.mkdir()
@@ -302,23 +302,23 @@ class ReproducibleTests(WorkTree, unittest.TestCase):
             console16_state.write_config(project, rom, 'md', 'Test', {})
             return (project / 'retro16_state_config.h').read_text(encoding='ascii')
 
-        before = (abi(), core.compiler_signature(game))
+        before = (abi(), sega8_conversion.compiler_signature(game))
         for stray in ('native/dummy_untracked.c', 'native/dummy_untracked.h'):
             (self.root / stray).write_text('stray', encoding='utf-8')
-        self.assertEqual((abi(), core.compiler_signature(game)), before)
+        self.assertEqual((abi(), sega8_conversion.compiler_signature(game)), before)
         # Another console's file moves neither; a shared or own file moves them.
         (self.root / 'native/hostkit/adapters/rrhk_gb.inc').write_text('new Game Boy menu', encoding='utf-8')
-        self.assertEqual((abi(), core.compiler_signature(game)), before)
+        self.assertEqual((abi(), sega8_conversion.compiler_signature(game)), before)
         (self.root / 'native/md_prefetch.inc').write_text('new pipeline', encoding='utf-8')
         self.assertNotEqual(abi(), before[0])
-        self.assertEqual(core.compiler_signature(game), before[1])
+        self.assertEqual(sega8_conversion.compiler_signature(game), before[1])
         (self.root / 'native/CMakeLists.txt').write_text('new shared build file', encoding='utf-8')
-        self.assertNotEqual(core.compiler_signature(game), before[1])
+        self.assertNotEqual(sega8_conversion.compiler_signature(game), before[1])
         # The same text with CRLF line ends is the same input.
         text = (self.root / 'native/CMakeLists.txt').read_bytes()
-        signature, state = core.compiler_signature(game), abi()
+        signature, state = sega8_conversion.compiler_signature(game), abi()
         (self.root / 'native/CMakeLists.txt').write_bytes(text.replace(b'\n', b'\r\n'))
-        self.assertEqual((abi(), core.compiler_signature(game)), (state, signature))
+        self.assertEqual((abi(), sega8_conversion.compiler_signature(game)), (state, signature))
 
 
 class InterfaceListTests(unittest.TestCase):

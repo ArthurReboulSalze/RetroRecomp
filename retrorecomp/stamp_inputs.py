@@ -655,7 +655,6 @@ INPUTS = _resolve({
         'retrorecomp.notices',
         'retrorecomp.packing',
         'retrorecomp.path_profiles',
-        'retrorecomp.peripherals',
         'retrorecomp.platforms',
         'retrorecomp.player_gamepad',
         'retrorecomp.publishing',
@@ -1402,6 +1401,11 @@ INPUTS = _resolve({
         'native/gg_ext_checks.c',
         'native/gg_link.inc',
     ),
+    # The Light Phaser catalogue of the Master System (`light_phaser_game`, `game_tags`); the 16-bit guns (`guns16`) reuse its
+    # title normaliser. Game role.
+    ('sms', 'gg', 'md', 'snes'): (
+        'retrorecomp.peripherals',
+    ),
     ('sms', 'gg'): (
         'native/video_checks.c',
         'native/sms_cart_ram.inc',
@@ -1409,6 +1413,8 @@ INPUTS = _resolve({
         'profiles/example.sms.toml',
         'retrorecomp.sega_dumps',
         'retrorecomp.sega_evidence',
+        # Their converter (moved out of core, which keeps what every machine shares).
+        'retrorecomp.sega8_conversion',
         'retrorecomp.systems.game_gear',
         'retrorecomp.systems.master_system',
         'retrorecomp.validation',

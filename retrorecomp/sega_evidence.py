@@ -121,7 +121,7 @@ def codemasters_header(rom: bytes) -> bool:
     """Whether the cartridge carries a Codemasters header: the checksum word at $7FE6 and its complement at $7FE8 add up to $10000.
 
     A header-based reading of the dump (the Master System has no mapper register to read back); an all-zero or all-one pair does not
-    count. It chooses the cartridge's mapper (core.sega_machine, core.codemasters_bus) and names it in the report."""
+    count. It chooses the cartridge's mapper (sega8_conversion.sega_machine, sega8_conversion.codemasters_bus) and names it in the report."""
     if len(rom) < 0x8000:
         return False
     checksum = int.from_bytes(rom[0x7FE6:0x7FE8], 'little')

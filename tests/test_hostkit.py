@@ -101,8 +101,8 @@ class ContentTests(unittest.TestCase):
 
     def test_the_master_system_and_game_gear_share_one_adapter_staged_beside_the_common_runtime(self):
         self.assertEqual(hostkit.sources('sms'), hostkit.sources('gg'))
-        core = (ROOT / 'retrorecomp/core.py').read_text(encoding='utf-8')
-        self.assertIn('hostkit.stage(native_source, "sms")', core)
+        converter = (ROOT / 'retrorecomp/sega8_conversion.py').read_text(encoding='utf-8')
+        self.assertIn('hostkit.stage(native_source, "sms")', converter)
         cmake = (ROOT / 'native/CMakeLists.txt').read_text(encoding='utf-8')
         for name in hostkit.sources('sms'):
             self.assertIn(name, cmake, name)

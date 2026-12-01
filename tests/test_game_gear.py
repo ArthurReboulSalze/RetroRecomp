@@ -9,7 +9,8 @@ from PIL import Image
 
 from retrorecomp.artwork import prepare_icon
 from retrorecomp.batch import identify
-from retrorecomp.core import ROOT, patched_generator_source, prepare_runtime, read_game_gear_rom, read_rom
+from retrorecomp.core import ROOT, patched_generator_source, read_game_gear_rom, read_rom
+from retrorecomp.sega8_conversion import prepare_runtime
 from retrorecomp.systems import profile_for_path
 
 

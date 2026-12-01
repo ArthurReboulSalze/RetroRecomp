@@ -311,11 +311,11 @@ class RecipeModeTest(Environment):
         self.assertEqual(feedback.records('sms', SHA), [])
 
     def test_no_earlier_export_is_read(self):
-        from retrorecomp import core
+        from retrorecomp import core, sega8_conversion
         self.mode()
         with mock.patch.object(core, 'GameMemory', side_effect=AssertionError('an earlier export was looked for')), \
                 mock.patch.object(core, 'games_directory', side_effect=AssertionError('the games folder was read')):
-            self.assertEqual(core.import_previous(self.rom, self.root / 'games', None), 0)
+            self.assertEqual(sega8_conversion.import_previous(self.rom, self.root / 'games', None), 0)
 
     def test_a_failed_recipe_conversion_is_not_retried_without_the_paths(self):
         from retrorecomp import batch

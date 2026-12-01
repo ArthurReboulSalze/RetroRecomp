@@ -88,7 +88,7 @@ def read_report(game) -> tuple[Path, dict]:
 
 
 def window_bitmap(png: bytes) -> bytes:
-    """The window icon as the conversion links it (resources.write_embedding, core.prepare_runtime): the 256-pixel square
+    """The window icon as the conversion links it (resources.write_embedding, sega8_conversion.prepare_runtime): the 256-pixel square
     in RGBA, saved as a BMP by the same library."""
     with Image.open(BytesIO(png)) as image:
         buffer = BytesIO()

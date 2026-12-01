@@ -7,7 +7,8 @@ import shutil
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from retrorecomp.core import ROOT, ASSETS, dependencies, read_rom, default_config, prepare_runtime, run, prepare_native_source
+from retrorecomp.core import ROOT, ASSETS, dependencies, read_rom, run
+from retrorecomp.sega8_conversion import default_config, prepare_runtime, prepare_native_source
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tools/, also when imported as tools.<name>
 from state_checks import run_captured
