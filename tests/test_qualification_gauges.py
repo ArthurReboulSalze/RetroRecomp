@@ -146,7 +146,8 @@ class ReadmeTests(unittest.TestCase):
             self.assertNotIn('░', line)
 
     def test_the_multiplayer_column_comes_from_the_profiles(self):
-        # Arthur, 20 Nov 2026: the README says per machine whether multiplayer is supported, and in rollback or delay.
+        # Arthur, 20 Nov 2026, then 1 Dec 2026: the README names each machine's multiplayer mode in the site's words, without
+        # « supported » (every machine has it); a machine without multiplayer says « not offered ».
         block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
         self.assertIn('| Console | Status | Qualification | Multiplayer | CPU per frame |', block)
         facts = qg.multiplayer_facts()
@@ -155,11 +156,13 @@ class ReadmeTests(unittest.TestCase):
             if not profile.netplay_session:
                 self.assertEqual(cell, 'not offered')
                 continue
-            self.assertTrue(cell.startswith('supported · '), cell)
-            self.assertIn('rollback' if profile.netplay_rollback else 'delay', cell)
+            self.assertTrue(cell.startswith(qg.ADVANCED if profile.netplay_rollback else qg.STANDARD), cell)
+            self.assertNotIn('supported', cell)
             self.assertEqual('link cable' in cell, bool(profile.netplay_link_seats))
-        self.assertIn('delay', facts['psx'])
-        self.assertIn('rollback', facts['md'])
+        self.assertEqual(facts['psx'], 'Standard (synchronised mode)')
+        self.assertEqual(facts['md'], 'Advanced (rollback mode)')
+        self.assertNotIn('delay', block)
+        self.assertIn(qg.MULTIPLAYER_NOTE, block)
 
     def test_the_cpu_per_frame_column_comes_from_the_performance_page(self):
         # Arthur, 20 Nov 2026: a CPU time per frame per machine and system, its change against the previous version, never a latency.

@@ -51,6 +51,13 @@ EMULATOR_CORE_NOTE = (
     "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).")
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
 EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
+# The two multiplayer modes, worded as on the site's machine and Multiplayer pages.
+ADVANCED = 'Advanced (rollback mode)'
+STANDARD = 'Standard (synchronised mode)'
+MULTIPLAYER_NOTE = (
+    "**Multiplayer**: every machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
+    "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
+    "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
 # The machines in study, not yet machines of the converter (no profile, no column in the matrix), in the owner's order of
 # 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « study »:
 # no gauge, no multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry.
@@ -107,8 +114,9 @@ def profile_facts() -> dict[str, tuple[str, str]]:
 
 
 def multiplayer_facts() -> dict[str, str]:
-    """{console id: the README's Multiplayer cell} from the profile registry: supported or not, smooth (rollback) or delay, and the
-    handhelds' link cable (Arthur, 20 Nov 2026: « tu indiques Supported et le type de Multiplayer avec Rollback ou avec Delay »)."""
+    """{console id: the README's Multiplayer cell} from the profile registry: the mode, in the site's words, and the handhelds' link
+    cable. Every machine has multiplayer, so the cell names only the mode; « not offered » where there is none (Arthur, 1 Dec 2026:
+    « Advanced (rollback mode) » and « Standard (synchronised mode) », as on the site; « delay » alone read as lag)."""
     sys.path.insert(0, str(REPO))
     from retrorecomp.systems import ALL_PROFILES
     out = {}
@@ -116,7 +124,7 @@ def multiplayer_facts() -> dict[str, str]:
         if not getattr(profile, 'netplay_session', False):
             out[profile.id] = 'not offered'
             continue
-        cell = 'supported · ' + ('rollback' if getattr(profile, 'netplay_rollback', True) else 'delay')
+        cell = ADVANCED if getattr(profile, 'netplay_rollback', True) else STANDARD
         if getattr(profile, 'netplay_link_seats', 0):
             cell += ' · link cable'
         out[profile.id] = cell
@@ -267,6 +275,8 @@ def short(text: str) -> str:
         lines.append(f"| [{name}]({STUDY_ANCHOR}) | study | not started | — | — |")
     lines += ['',
               EMULATOR_CORE_NOTE,
+              '',
+              MULTIPLAYER_NOTE,
               '',
               f'**Study**: a machine the project plans to support, in the order of the [roadmap]({STUDY_ANCHOR}). It is not a machine of the',
               'converter yet and nothing of it can be converted; no date is promised.',
