@@ -213,13 +213,12 @@ NINE = ('cps1', 'gb', 'gg', 'md', 'nes', 'ng', 'sms', 'snes', 'x68')
 
 
 class LegacyStampTests(unittest.TestCase):
-    def test_the_table_lists_the_stamps_of_1_11_0_for_twenty_two_consoles_and_none_is_current(self):
-        # 1.11.1 lists the game stamps of 1.11.0, Windows then Linux, for the twenty-two consoles whose changes leave a
-        # game converted by 1.11.0 as it was (docs/UPGRADES.md, "Exports of 1.11.0 in 1.11.1"); the Mega Drive, the
-        # PlayStation, the PC Engine CD, the Game Boy Advance and the X68000 have none. The stamps of 1.10.0 are gone.
-        unlisted = {'md', 'psx', 'pcecd', 'gba', 'x68'}
-        listed = tuple(sorted(inputs.SYSTEMS - unlisted))
-        self.assertEqual(len(listed), 22)
+    def test_the_table_lists_the_stamps_of_1_11_2_for_every_console_and_none_is_current(self):
+        # 1.12.0 lists the game stamps of 1.11.2, Windows then Linux, for all twenty-seven consoles, the X68000 included:
+        # 1.12.0 moves every game stamp without changing what a game does (docs/UPGRADES.md, "Exports of 1.11.2 in 1.12.0").
+        # The stamps of 1.11.0 are gone.
+        listed = tuple(sorted(inputs.SYSTEMS))
+        self.assertEqual(len(listed), 27)
         self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), listed)
         for system in listed:
             stamps = inputs.legacy_game_stamps(system)
@@ -228,17 +227,15 @@ class LegacyStampTests(unittest.TestCase):
             for stamp in stamps:
                 self.assertRegex(stamp, r'^[0-9a-f]{64}$')
                 self.assertNotEqual(stamp, inputs.role_stamps(system)['game'], system)
-        for system in sorted(unlisted):
-            self.assertEqual(inputs.legacy_game_stamps(system), (), system)
         self.assertEqual(inputs.legacy_game_stamps('unknown'), ())
 
-    def test_the_windows_stamps_listed_are_those_the_release_of_1_11_0_recorded(self):
+    def test_the_windows_stamps_listed_are_those_the_release_of_1_11_2_recorded(self):
         from retrorecomp import compatibility
-        recorded = compatibility.load()['1.11.0']
+        recorded = compatibility.load()['1.11.2']
         for system, stamps in inputs.LEGACY_GAME_STAMPS.items():
             self.assertEqual(stamps[0], recorded[system]['game'], system)
-        # Nothing of 1.10.0 is listed any more (the previous release only).
-        older = {entry['game'] for entry in compatibility.load().get('1.10.0', {}).values()}
+        # Nothing of 1.11.0 is listed any more (the previous release only; 1.11.1 has the same stamps as 1.11.2).
+        older = {entry['game'] for entry in compatibility.load().get('1.11.0', {}).values()}
         self.assertEqual(older & {stamp for stamps in inputs.LEGACY_GAME_STAMPS.values() for stamp in stamps}, set())
 
     def test_the_stamps_of_1_6_3_are_recorded_for_the_nine_consoles_and_none_is_current(self):
@@ -264,16 +261,16 @@ class LegacyStampTests(unittest.TestCase):
             recorded |= set(table.values())
         self.assertEqual(listed & recorded, set())
 
-    def test_the_x68000_has_no_entry_in_this_tree(self):
-        # Its request holds `x68_sdk`, derived from the game stamp of the tree that wrote it; since the next release after
-        # 1.11.2 the mechanism derives it from a listed stamp too (UpgradeMechanismTests), but no X68000 stamp is listed yet:
-        # the maintainer lists them at a release whose X68000 game code is equivalent.
-        self.assertEqual(inputs.legacy_game_stamps('x68'), ())
-        self.assertNotIn('x68', inputs.LEGACY_GAME_STAMPS)
+    def test_the_x68000_is_listed_since_its_sdk_stamp_derives_from_the_listed_one(self):
+        # Its request holds `x68_sdk`, derived from the game stamp of the tree that wrote it; since 1.12.0 the mechanism derives
+        # it from a listed stamp too (x68000_conversion's legacy_identity), so 1.12.0 lists the X68000's 1.11.2 stamps. The
+        # stamps of earlier releases stay recorded here as evidence, never listed.
+        self.assertEqual(len(inputs.legacy_game_stamps('x68')), 2)
         for stamp in (GAME_STAMPS_163['x68'], GAME_STAMPS_163_LINUX['x68'], GAME_STAMPS_162_REMOVED['x68'],
                       GAME_STAMPS_162_LINUX_REMOVED['x68'], X68_GAME_STAMP_161_NOT_LISTED,
                       X68_GAME_STAMP_161_LINUX_NOT_LISTED, X68_GAME_STAMP_160_NOT_LISTED):
             self.assertRegex(stamp, r'^[0-9a-f]{64}$')
+            self.assertNotIn(stamp, inputs.legacy_game_stamps('x68'))
 
     def test_entries_of_the_previous_release_are_wellformed_and_never_the_current_stamp(self):
         # What a later release adds: a 64-digit game stamp per listed console, never today's.
