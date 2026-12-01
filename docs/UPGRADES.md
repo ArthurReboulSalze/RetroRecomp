@@ -92,6 +92,16 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Every machine on the kit: the mouse cursor hides while playing (after 1.11.2)
+
+In a game without a gun the system cursor hides after 2 seconds without a mouse movement over the game, in a window and in
+fullscreen, shows again at the first movement and stays shown over the kit's menus and the chat (`HOST_KIT.md`
+[D39](HOST_KIT.md#d39)). Gun games and captured computer mice keep their rule. No option and no new string.
+
+The shell changes (`rrhk_pointer.c`, `rrhk_main.c`, `hostkit_internal.h`), so the host stamps of every machine on the kit move
+and their exports take the quick upgrade. No game stamp moves; ScummVM's runtimes are not rebuilt (none of these files is in
+`scummvm_build.KIT_FILES`).
+
 ## Exports of 1.11.1 and 1.11.0 in 1.11.2
 
 1.11.2 changes only the converter's window (`gui_collection`, `front_end_view`): the game, host and build stamps of every

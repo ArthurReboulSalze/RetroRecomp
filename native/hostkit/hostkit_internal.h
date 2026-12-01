@@ -189,6 +189,8 @@ void rrhk_present_picture(RrhkRun *run);
 
 /* pointer.c */
 void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, uint64_t frame);
+/* A game without a gun: the system cursor hides after 2 s without a movement, shown again by one, and over a menu or the chat. */
+void rrhk_cursor_idle(void);
 /* Player p's pad aims a gun of this game: its directions, stick and gun buttons are the gun's, not the pad word's. */
 bool rrhk_gun_pad(int p);
 bool rrhk_gun_button(int p, int button);
