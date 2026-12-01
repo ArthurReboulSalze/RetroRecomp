@@ -116,6 +116,16 @@ its role only:
   it is in every request's game part, so every export converts again in full at its next batch or Reconvert. A plain
   change of a judge leaves it as it is.
 
+  **A key added to the request.** A receipt of the previous release carries the game part as that release wrote it. When a
+  release adds a key to the game part (`scan_budget` and `judge` after 1.11.2), the key is recorded in
+  `freshness.GAME_KEYS_ADDED` with the last release that did not write it: a receipt whose game stamp `LEGACY_GAME_STAMPS`
+  lists is then compared without that key (`freshness.legacy_shapes`), and still takes the quick upgrade. The comparison
+  with a receipt of the running release stays strict. A key whose absence stood for a value (`judge`: revision 1) is left
+  out only while today's value is that one, so raising `JUDGE_REVISION` still overturns the older receipts.
+  `tests/test_legacy_request_shape.py` proves it against the real releases (`git archive v1.11.2` and `v1.11.0`, their own
+  code computing their stamps and requests) and fails for a new key that is not recorded. Without this record, the receipts
+  of 1.11.2, and those of 1.11.0 the table lists today, would all have been converted again in full.
+
 **Owners.** An input is owned by the machines whose build compiles, includes, reads or runs it, and by no other: adding or
 changing one machine moves that machine's stamps only (Arthur, 1 December 2026). A native file shared by several machines is
 listed under the group or family that uses it (`family:shell` for the runtime every game on the common player shell links,

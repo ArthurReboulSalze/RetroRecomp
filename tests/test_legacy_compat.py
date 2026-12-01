@@ -363,7 +363,8 @@ class LegacyReceiptTests(unittest.TestCase):
             with self.subTest(system=system), tempfile.TemporaryDirectory() as folder, \
                     patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}):
                 item, parts = self.parts(system)
-                self.assertEqual(len(parts['legacy_games']), 1)
+                # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part.
+                self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes({'judge': freshness.JUDGE_REVISION})))
                 self.assertNotIn(parts['game'], parts['legacy_games'])
                 # Independent of today's game stamp: the listed stamp is the frozen one.
                 self.assertEqual(self.parts(system, 'game-stamp-of-another-day')[1]['legacy_games'],

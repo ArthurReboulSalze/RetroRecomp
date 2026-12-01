@@ -22,6 +22,20 @@ digest = file_sha256
 # verdicts must not stand (an export judged current that was not); a plain change of a judge leaves it.
 JUDGE_REVISION = 1
 
+# The keys a request's game part gained after a release, each with the last release that wrote requests without it, and the
+# value an older request stood for (None: none). A receipt of that release or an earlier one, whose game stamp
+# LEGACY_GAME_STAMPS lists, is compared with the game part as that release wrote it: the key left out (`legacy_shapes`).
+# A key with a value is left out only while today's value is that one: raising JUDGE_REVISION still overturns the older
+# receipts. The comparison with a receipt of the running release stays strict (every key). A change that adds a key to the
+# game part records it here in the same change, with the release before it; tests/test_legacy_request_shape.py fails
+# otherwise, against the request the real previous release wrote.
+GAME_KEYS_ADDED = {
+    # The machine's discovery budget at the level converted (scan_levels.budget), first written after 1.11.2.
+    'scan_budget': ('1.11.2', None),
+    # The judge revision, first written after 1.11.2: the receipts of 1.11.2 and before stand for revision 1.
+    'judge': ('1.11.2', 1),
+}
+
 # Request settings that only shape the player shell or the published file.
 HOST_SETTINGS = frozenset(('language', 'icon_tags', 'online_cover', 'use_cover', 'prefer_3d',
                            'cover_reference', 'cover', 'title', 'host_inputs', 'build_inputs'))
@@ -29,6 +43,29 @@ HOST_SETTINGS = frozenset(('language', 'icon_tags', 'online_cover', 'use_cover',
 
 def _hash(settings):
     return hashlib.sha256(json.dumps(settings, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _release(version: str) -> tuple:
+    return tuple(int(part) for part in version.split('.'))
+
+
+def legacy_shapes(game: dict) -> list:
+    """The game part as each earlier release wrote it: today's form (a listed release that writes every key), then, for each
+    release of GAME_KEYS_ADDED, the form without the keys added after it. None of the older forms when today's value of a key
+    differs from the value its absence stood for."""
+    shapes = [game]
+    for release in sorted({since for since, _ in GAME_KEYS_ADDED.values()}, key=_release):
+        shape = dict(game)
+        for key, (since, implied) in GAME_KEYS_ADDED.items():
+            if _release(since) < _release(release):
+                continue
+            if implied is not None and game.get(key) != implied:
+                shape = None
+                break
+            shape.pop(key, None)
+        if shape is not None and shape not in shapes:
+            shapes.append(shape)
+    return shapes
 
 
 def request_parts(item, options):
@@ -66,8 +103,10 @@ def request_parts(item, options):
     game = {k: v for k, v in settings.items() if k not in HOST_SETTINGS}
     return {'request': _hash(settings), 'game': _hash(game),
             'host': _hash({k: v for k, v in settings.items() if k in HOST_SETTINGS}),
-            # The game part an earlier release would have written for this same request.
-            'legacy_games': [_hash({**game, 'engine': stamp}) for stamp in legacy_game_stamps(item.system)]}
+            # The game part an earlier release would have written for this same request: its listed game stamp, and the keys
+            # that release wrote (GAME_KEYS_ADDED). Only a listed stamp is ever accepted, so each form belongs to one release.
+            'legacy_games': list(dict.fromkeys(_hash({**shape, 'engine': stamp}) for stamp in legacy_game_stamps(item.system)
+                                               for shape in legacy_shapes(game)))}
 
 
 def request(item, options):
