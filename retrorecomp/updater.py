@@ -848,10 +848,11 @@ def install_toolchain(progress) -> None:
                 shutil.rmtree(target)
             shutil.move(str(staged / folder), str(target))
     use_installed_tools()
-    # The compiled-code cache comes with the tools; without it the builds simply go without the cache.
+    # The compiled-code cache comes with the tools; without it the builds simply go without the cache, so nothing that goes
+    # wrong with it (offline, a refused download) fails the tools' installation.
     try:
         install_object_store(progress)
-    except ToolInstallError:
+    except Exception:
         pass
 
 
