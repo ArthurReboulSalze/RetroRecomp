@@ -162,6 +162,7 @@ std::unique_ptr<Machine> build_disc() {
 #endif
 
 std::unique_ptr<Machine> build() {
+    pce::rr_forget_sync();
 #ifdef RR_PCE_DISC
     if (recipe.disc) return build_disc();
 #endif
@@ -448,6 +449,7 @@ uint8_t *pce_machine_state_save(size_t *size) {
 int pce_machine_state_load(const uint8_t *data, size_t size) {
     if (!machine || !data || !size) return 0;
     try {
+        pce::rr_forget_sync();
         pce::restore_checkpoint(machine->bus, machine->cpu, std::span<const std::uint8_t>(data, size));
         last_sequence = machine->bus.vdc.video.sequence();
         audio.clear();
