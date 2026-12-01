@@ -1187,7 +1187,7 @@ INPUTS = _resolve({
         'retrorecomp.scummvm_export',
     ),
     # The machine of the PC Engine and of the PC Engine CD (docs/PC_ENGINE_CD.md): the bridge to the pinned engine, its snapshot, the
-    # backup memory, our copies of six engine files and the build module. One machine, two kinds of media: no second copy.
+    # backup memory, our copies of eight engine files and the build module. One machine, two kinds of media: no second copy.
     ('pce', 'pcecd'): (
         'retrorecomp.pce_knowledge',
         'retrorecomp.systems.pc_engine',
@@ -1197,11 +1197,13 @@ INPUTS = _resolve({
         'native/hostkit/adapters/rrhk_pce.c',
         'native/pce_backup.c',
         'native/pce_backup.h',
+        'native/pce_engine/adpcm.cpp',
         'native/pce_engine/block.cpp',
         'native/pce_engine/pcm.cpp',
         'native/pce_engine/raster.cpp',
         'native/pce_engine/runtime.cpp',
         'native/pce_engine/scanline.cpp',
+        'native/pce_engine/scsi.cpp',
         'native/pce_engine/video.cpp',
         'native/pce_machine.cpp',
         'native/pce_machine.h',
