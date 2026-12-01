@@ -229,11 +229,20 @@ y.
 - An upgrade or a Reconvert takes back the C objects compiled the time before wherever their inputs did not change
   (ccache 4.14.3, pinned beside the portable compiler; [BUILDING.md](BUILDING.md#compiled-code-cache)). Options ›
   Common › Disk space: on, one size for the whole cache (5 GB by default, the player's choice), « Clear the cache ».
-  Measured 1 December 2026 with a second conversion of the same game (a PC otherwise idle; two conversions side by side,
-  below-normal priority, -j 4, one run each, not the quiet single-run timings of PERFORMANCE.md): compile phase of a
-  PlayStation game 86 s → 14 s, of an X68000 game 13 s → 8 s, of a Mega Drive game 35 s → 11 s with its 12 s training
-  run skipped (the whole conversion 168 s → 117 s); the games built are byte for byte those built without the cache
-  (Master System, Mega Drive, PlayStation, X68000; the Super Nintendo build is not reproducible by itself yet).
+  Measured 1 December 2026 on main `ba7270f8`, quiet PC, one conversion at a time, normal priority, the converter's own
+  -j (24), standard level, one run each: the whole conversion without the cache, then with it the first time (empty) and
+  the second time (an upgrade of the same game):
+
+  | Game | Without | First time | Second time | Compile phase (first pass), without → second time |
+  |---|---|---|---|---|
+  | Mega Drive, Sonic 2 | 118.0 s | 122.0 s | **84.0 s** (−29 %) | 14.8 s → 6.2 s, and the 11.2 s training run skipped |
+  | PlayStation, R4 | 219.9 s | 221.2 s | **159.3 s** (−28 %) | 58.6 s → 7.4 s |
+  | Super Nintendo, Zelda ALttP | 157.3 s | 180.6 s | **119.1 s** (−24 %) | 18.0 s → 7.8 s, and the 18.7 s training run skipped |
+
+  The second learning pass of the Mega Drive and the Super Nintendo (its build and training) is in their `discovery`
+  phase: 39.6 s → 25.3 s and 53.3 s → 32.4 s. Filling an empty cache costs 1 to 15 %. The games built are byte for byte
+  those built without the cache, in all three runs of each game (and on the Master System and X68000, measured earlier
+  the same day).
 - Mega Drive and Super Nintendo: the clang profile a training run measured is kept under the key of the game code; a
   build of the same game code (an upgrade whose host alone changed) uses it and skips the instrumented build and the
   1,800-frame training run.
