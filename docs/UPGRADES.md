@@ -107,7 +107,8 @@ and their exports take the quick upgrade. No game stamp moves; ScummVM's runtime
 - An upgrade or a Reconvert takes back the C objects compiled the time before wherever their inputs did not change
   (ccache 4.14.3, pinned beside the portable compiler; [BUILDING.md](BUILDING.md#compiled-code-cache)). Options ›
   Common › Disk space: on, one size for the whole cache (5 GB by default, the player's choice), « Clear the cache ».
-  Measured 1 December 2026 with a second conversion of the same game (PC in use, an order of size): compile phase of a
+  Measured 1 December 2026 with a second conversion of the same game (a PC otherwise idle; two conversions side by side,
+  below-normal priority, -j 4, one run each, not the quiet single-run timings of PERFORMANCE.md): compile phase of a
   PlayStation game 86 s → 14 s, of an X68000 game 13 s → 8 s, of a Mega Drive game 35 s → 11 s with its 12 s training
   run skipped (the whole conversion 168 s → 117 s); the games built are byte for byte those built without the cache
   (Master System, Mega Drive, PlayStation, X68000; the Super Nintendo build is not reproducible by itself yet).
