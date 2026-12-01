@@ -1,3 +1,43 @@
+# RetroRecomp v1.12.0 — Faster conversions with a compiled-code cache, a cheaper PC Engine frame, one machine's change moves only its own games
+
+### Faster conversions
+
+- **A compiled-code cache** (ccache, pinned): a game converted again, or upgraded, reuses the code it already compiled. On a
+  quiet PC, one conversion at a time, the second conversion of the same game took Sonic 2 (Mega Drive) 118 → 84 s (−29 %),
+  R4 (PlayStation) 220 → 159 s (−28 %) and Zelda: A Link to the Past (Super Nintendo) 157 → 119 s (−24 %); the Mega Drive
+  and Super Nintendo also skip their profile training. Each game gave the same executable, byte for byte, with the cache off,
+  empty or full. Options › Common › Disk space: on or off, its size (5 GB by default, the player's choice, no upper limit),
+  what it holds, « Clear the cache ».
+- **Super Nintendo builds are reproducible:** the same game converted twice gives the same executable (the linker no longer
+  reorders functions from the profile); frame time within noise on Zelda and Mega Man X2.
+
+### PC Engine and PC Engine CD ([PERFORMANCE.md](PERFORMANCE.md))
+
+- **A cheaper frame:** five patches to the engine's per-instruction bookkeeping (CD drive clock, synchronisation, timer, CD
+  audio cursor, bus trace), with every output byte-equal (CPU state, picture, sound, quick states). Host CPU time per frame on
+  a quiet PC: Blazing Lazers 3.75 → 3.31 ms (−12 %), Dracula X 5.70 → 4.63 ms (−19 %), Lords of Thunder 6.02 → 4.62 ms
+  (−23 %). Not a latency figure. Three of them were offered upstream.
+
+### Upgrades
+
+- **One machine's change now moves only its own games:** each converter file counts only for the machines that use it, the
+  code that decides and schedules is kept out of the games' fingerprints, and a machine's own code lives in its own files
+  (inputs shared by every machine: 64 → 11). Four old gaps were closed on the way (files a machine used without them
+  counting for it).
+- **The X68000 takes the quick upgrade** like the other machines.
+- **In a game, the mouse cursor hides** after 2 s without movement, and comes back at the first move and over the menus (not
+  in light-gun games, which keep their crosshair).
+
+**Your exports and quick states.** 1.12.0 changes every machine's fingerprint once, without changing what a game does: every
+export of 1.11.2 (and 1.11.1), on all 27 machines, the X68000 included, takes the quick upgrade from the paths it already
+learned. Quick states of 1.11.2 are refused cleanly on most machines (one key per machine changed with the fingerprints);
+cartridge saves, disk copies, backup memory, memory cards and adventure saves are kept ([UPGRADES.md](UPGRADES.md#exports-of-1112-in-1120)).
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted
+and shown per CPU and per device wherever it is used.
+
+---
+
 # RetroRecomp v1.11.2 — Reconvert from the front-end works again, a ring shows the recompilations running
 
 ### Fixes

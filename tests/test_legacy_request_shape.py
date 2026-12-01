@@ -46,7 +46,7 @@ for system in samples:
         with patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}), \
                 patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')), \
                 patch('retrorecomp.neogeo_knowledge.library_root', return_value=Path(scratch)), \
-                patch.dict(compilation_inputs.LEGACY_GAME_STAMPS, table if table is not None else {}):
+                patch.dict(compilation_inputs.LEGACY_GAME_STAMPS, table or {}, clear=table is not None):
             for options in option_sets:
                 parts = freshness.request_parts(item, dict(options))
                 entry['games'].append(parts['game'])
@@ -107,7 +107,7 @@ class RealPreviousReleaseTests(unittest.TestCase):
         old = self.requests('v1.11.2')
         self.assertGreaterEqual(set(old), {'sms', 'gb', 'nes', 'md', 'snes', 'pce', 'msx', 'ng'})
         listed = self.current({system: [entry['stamp']] for system, entry in old.items()})
-        unlisted = self.current(None)
+        unlisted = self.current({})          # an empty table: nothing listed
         for system, entry in old.items():
             with self.subTest(system=system):
                 for index, game in enumerate(entry['games']):
@@ -117,11 +117,11 @@ class RealPreviousReleaseTests(unittest.TestCase):
                     self.assertIn(game, now['legacy_games'][index], 'a receipt of 1.11.2 would convert in full')
                     self.assertNotIn(game, unlisted[system]['legacy_games'][index])
 
-    def test_the_listed_stamps_of_1_11_0_still_match_its_receipts(self):
-        # The table of this tree lists 1.11.0 (Windows, then Linux): when this interpreter computes one of the listed stamps, the
+    def test_the_listed_stamps_of_1_11_2_still_match_its_receipts(self):
+        # The table of this tree lists 1.11.2 (Windows, then Linux): when this interpreter computes one of the listed stamps, the
         # receipt that release wrote is accepted with the tree's own table, not a patched one.
         from retrorecomp import compilation_inputs
-        old = self.requests('v1.11.0')
+        old = self.requests('v1.11.2')
         now = self.current(None)
         checked = 0
         for system, entry in old.items():
@@ -132,7 +132,7 @@ class RealPreviousReleaseTests(unittest.TestCase):
                 for index, game in enumerate(entry['games']):
                     self.assertIn(game, now[system]['legacy_games'][index])
         if not checked:
-            self.skipTest('this interpreter computes none of the 1.11.0 stamps the table records')
+            self.skipTest('this interpreter computes none of the 1.11.2 stamps the table records')
 
     def test_the_receipt_of_1_11_2_is_upgraded_by_the_batch_rule(self):
         # The decision itself (freshness.upgradable) on a receipt carrying the game part the real 1.11.2 wrote.
@@ -158,8 +158,9 @@ class RealPreviousReleaseTests(unittest.TestCase):
                     previous = freshness.upgradable(item, target, path, parts, print)
                     self.assertIsNotNone(previous, 'the listed 1.11.2 receipt must take the quick upgrade')
                     self.assertEqual(freshness.upgrade_record(previous)['from_release'], '1.11.2')
-                parts = freshness.request_parts(item, dict(OPTION_SETS[0]))
-                self.assertIsNone(freshness.upgradable(item, target, path, parts, print), 'unlisted: a full conversion')
+                with patch.dict(compilation_inputs.LEGACY_GAME_STAMPS, {}, clear=True):
+                    parts = freshness.request_parts(item, dict(OPTION_SETS[0]))
+                    self.assertIsNone(freshness.upgradable(item, target, path, parts, print), 'unlisted: a full conversion')
 
 
 # The game-part keys the real 1.11.2 wrote for the sample machines and option sets above (read from `git archive v1.11.2` with that

@@ -9,7 +9,7 @@
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-1.11.2-d4a737" alt="Release version 1.11.2">
+  <img src="https://img.shields.io/badge/release-1.12.0-d4a737" alt="Release version 1.12.0">
   <img src="https://img.shields.io/badge/machines-26_%2B_Adventure-626262" alt="Twenty-six machines, and Adventure (ScummVM) as a category of its own">
   <a href="#play-together-new-in-190"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
@@ -172,6 +172,8 @@ Compatibility depends on the game and the revision; there is no fixed game list.
 [compatibility guide](docs/COMPATIBILITY.md). Interpreter fallback is always reported: native
 code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate
 measures, and native execution alone guarantees neither complete compatibility nor zero latency.
+
+**New in 1.12.0.** A compiled-code cache makes a game's next conversion or upgrade faster (Sonic 2 118 → 84 s, R4 on the PlayStation 220 → 159 s, Zelda: A Link to the Past 157 → 119 s, the same executable byte for byte); the PC Engine and PC Engine CD draw a frame up to 23 % cheaper; a change to one machine now moves only its own games; the X68000 takes the quick upgrade; the mouse cursor hides while playing ([release notes](docs/RELEASE_NOTES.md)).
 
 **New in 1.11.2.** Reconvert from the front-end no longer locks the converter, and a small ring in the front-end shows the recompilations running. Games made by 1.11.1 are compatible as they are ([release notes](docs/RELEASE_NOTES.md)).
 

@@ -80,6 +80,7 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | pce | PC Engine | Windows | Blazing Lazers | 5.2231 | 0.6 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | pce | PC Engine | Windows | Blazing Lazers | 3.6844 | 0.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
 | pce | PC Engine | Windows | Blazing Lazers | 3.7108 | 1.9 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| pce | PC Engine | Windows | Blazing Lazers | 3.3079 | 1.3 % | 3 x 240 | 1.12.0 (main b28d7d93) | 2026-12-01 |
 | snes | Super Nintendo | Windows | Mega Man X2 | 4.2649 | 2.8 % | 3 x 240 | 1.8.0 | 2026-11-20 |
 | snes | Super Nintendo | Windows | Mega Man X2 | 4.2113 | 0.5 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-20 |
 | snes | Super Nintendo | Linux | Mega Man X2 | 4.5580 | 2.1 % | 3 x 240 | 1.9.0 (main 4aafb3fd) | 2026-11-21 |
@@ -154,6 +155,7 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | gbc | Game Boy Color | Linux | Wario Land 3 | 0.9244 | 4.1 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | pcecd | PC Engine CD | Windows | Akumajō Dracula X | 5.9127 | 2.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | pcecd | PC Engine CD | Linux | Akumajō Dracula X | 5.3169 | 1.2 % | 3 x 240 | 1.10.0 | 2026-11-28 |
+| pcecd | PC Engine CD | Windows | Akumajō Dracula X | 4.6262 | 1.3 % | 3 x 240 | 1.12.0 (main b28d7d93) | 2026-12-01 |
 
 1.8.0 is the published release (tag `v1.8.0`), 1.9.0 the release line before its tag (main `d8dba7b2` for the first five
 machines, main `4aafb3fd` for the others); both sides of a machine were converted from source with the same tools and timed

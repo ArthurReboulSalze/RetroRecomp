@@ -147,7 +147,7 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## Every machine: stamp algorithm v3, one machine moves its own stamps (next release)
+## Every machine: stamp algorithm v3, one machine moves its own stamps (1.12.0)
 
 The stamps are computed differently (`STAMP_LABEL` v3, see "Roles" above): **every game stamp moves once**. No game changes:
 the generated sources, builds and runtime of every machine are the same (moved code is byte for byte the same; a photograph
@@ -179,7 +179,7 @@ game stamps in `LEGACY_GAME_STAMPS` as usual, so the exports take the quick upgr
   gates; the Amiga and the Atari ST the 68000 code generators they run; the CPS-1 the CPS-2 modules its converter imports;
   the Game Boy the Color's hardware module; the MSX and MSX2 the path records; the ColecoVision, SG-1000 and ZX Spectrum
   the shared route modules. A change to one of them now moves these machines' stamps too.
-## Super Nintendo and Mega Drive: the same build gives the same executable (after 1.11.2)
+## Super Nintendo and Mega Drive: the same build gives the same executable (1.12.0)
 
 On Windows the Super Nintendo and the Mega Drive are built with ThinLTO and a clang profile. The linker then ordered the
 functions by the profile's call graph, and that order changed from one link to the next: Zelda (A Link to the Past), linked six
@@ -194,7 +194,7 @@ The project's build text (`console16_optimization.py`) is in the game stamp of t
 CPS-1, CPS-2, PC Engine, PC Engine CD and PlayStation, so those move and their exports are reconverted. Only the Super
 Nintendo and the Mega Drive build differently, and the code is the same: only the place of the functions changes.
 
-## Every machine on the kit: the mouse cursor hides while playing (after 1.11.2)
+## Every machine on the kit: the mouse cursor hides while playing (1.12.0)
 
 In a game without a gun the system cursor hides after 2 seconds without a mouse movement over the game, in a window and in
 fullscreen, shows again at the first movement and stays shown over the kit's menus and the chat (`HOST_KIT.md`
@@ -203,7 +203,7 @@ fullscreen, shows again at the first movement and stays shown over the kit's men
 The shell changes (`rrhk_pointer.c`, `rrhk_main.c`, `hostkit_internal.h`), so the host stamps of every machine on the kit move
 and their exports take the quick upgrade. No game stamp moves; ScummVM's runtimes are not rebuilt (none of these files is in
 `scummvm_build.KIT_FILES`).
-## Sharp X68000: the quick upgrade of an earlier release (next release)
+## Sharp X68000: the quick upgrade of an earlier release (1.12.0)
 
 Until 1.11.2 an X68000 export was converted again in full at every release that moved its game stamp, even when only
 equivalent game code moved. Its request carries an SDK stamp (`x68_sdk`) derived from the game stamp of the tree that wrote
@@ -224,7 +224,7 @@ y.
   listed as equivalent ». It rebuilt the export at scan level quick and passed the checks (0 interpreted opcodes), in 88 s
   against 183 s for the full conversion. The published executable is byte for byte the 1.11.2 one: the game code is the same.
 
-## Every machine: the compiled-code cache (after 1.11.2)
+## Every machine: the compiled-code cache (1.12.0)
 
 - An upgrade or a Reconvert takes back the C objects compiled the time before wherever their inputs did not change
   (ccache 4.14.3, pinned beside the portable compiler; [BUILDING.md](BUILDING.md#compiled-code-cache)). Options ›
@@ -252,7 +252,7 @@ y.
   training is skipped when a profile of the same game code is kept), so these stamps can be listed as equivalent.
 - Windows only for now; Linux builds go without the cache.
 
-## PC Engine and PC Engine CD: a cheaper frame (next release after 1.11.2)
+## PC Engine and PC Engine CD: a cheaper frame (1.12.0)
 
 Five more of our patches of the pinned engine (`14098c9`, unchanged), from the frame-cost study of 1 December 2026: the CD drive's clock returns at once when
 nothing is due and is not advanced twice to one time (patch 9, two new copies, `native/pce_engine/scsi.cpp` and `adpcm.cpp`), the sync at the start of an
@@ -268,6 +268,22 @@ So **the game stamps of `pce` and `pcecd` move, and no other stamp does** (check
 - Cartridge backup memory and disc saves in `datas/saves` are kept. Quick states of older exports are refused cleanly, as at every change of the game.
 - **Shared base:** nothing moves. The PC Engine's qualification key is the engine revision, which does not change; the PC Engine CD shares no path.
 - **Site side:** nothing.
+
+## Exports of 1.11.2 in 1.12.0
+
+1.12.0 moves every machine's game stamp once (stamp algorithm v3, the sections above) and every host stamp (the identity
+record and the cursor); no change alters what a converted game does. `LEGACY_GAME_STAMPS` lists the game stamps of 1.11.2
+(Windows and Linux) for all 27 machines, the X68000 included (its SDK stamp is derived from the listed stamp): every 1.11.2
+export, and every 1.11.1 export (the same stamps), takes the quick upgrade from the paths it already learned. Measured with
+`git archive v1.11.2`, the Windows stamps equal to the 1.11.2 entry of `assets/release-stamps.json`, the Linux fingerprints
+equal to those of the published Linux converter; the request shape 1.11.2 wrote is accepted (`GAME_KEYS_ADDED`,
+`tests/test_legacy_request_shape.py`, which reads the real 1.11.2 tree).
+
+- **Quick states:** no compatibility key is written ([the rule](#the-rule-the-previous-release-only)). The keys that hash a
+  machine's game inputs or engine stamp move with the fingerprints, so a 1.11.2 quick state is refused cleanly on most
+  machines; which ones still load was not established machine by machine.
+- **Kept beside every game:** cartridge saves, written disk copies, backup memory, memory cards and ScummVM saves.
+- Exports of 1.11.0 are no longer listed: they convert again in full.
 
 ## Exports of 1.11.1 and 1.11.0 in 1.11.2
 
