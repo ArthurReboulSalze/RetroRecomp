@@ -990,6 +990,17 @@ X68000 too, without asking again**.
     rename, a close during a deferred load.
   * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
     A tick in the converter's per-game menus may come later.
+* <a id="d39"></a>**D39 — The mouse cursor hides while playing** (players' feedback relayed by Arthur, 1 December 2026). In a
+  game without a gun, the system cursor hides after 2 seconds without a mouse movement over the game, in a window and in every
+  fullscreen mode, and shows again at the first movement. It stays shown while a menu of the kit (F2, F3, the pause and help
+  pages, Quit) or the chat is open. One rule for every machine on the kit: `rrhk_cursor_idle` in `rrhk_pointer.c`, called at
+  every iteration from `begin_frame` (`rrhk_main.c`), on the kit's clock. No option: a movement brings it back at once.
+  * **Gun games** (Zapper, Light Phaser, Menacer, Justifier, Super Scope, GunCon) keep D37's rule (`rrhk_pointer_cursor`):
+    hidden over the picture while the mouse aims, shown outside it and over a menu, hidden with two mice.
+  * **Computers with a captured mouse** (Amiga, Atari ST, X68000, the CPS-1 spinner): relative mode hides the cursor as
+    before. Once released (Ctrl+Alt+M or a middle click), the cursor follows this rule.
+  * **ScummVM** is not on the kit: its own backend draws the game's cursor and hides the system one, unchanged.
+
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

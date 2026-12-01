@@ -305,6 +305,23 @@ void rrhk_pointer_cursor(SDL_Window *window) {
     else SDL_ShowCursor((mouse_off && aim[0].source != SOURCE_PAD) || rrhk.menu ? SDL_ENABLE : SDL_DISABLE);
 }
 
+/* A game without a gun (players' feedback, 1 December 2026): the system cursor hides after RRHK_CURSOR_IDLE_MS without a movement
+ * over the game, in a window and in every fullscreen, shows again at the first movement and stays shown while a menu of the kit or
+ * the chat is open. A gun game keeps rrhk_pointer_cursor's rule; a computer's captured mouse (relative mode) is hidden by SDL as
+ * before. Called every iteration, menus included, on the kit's clock (the A/B harness's virtual one). */
+#define RRHK_CURSOR_IDLE_MS 2000
+void rrhk_cursor_idle(void) {
+    static int last_x = -1, last_y = -1;
+    static Uint64 moved;
+    static bool seen;
+    int x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
+    const Uint64 now = SDL_GetTicks64();
+    if (!seen || x != last_x || y != last_y) { last_x = x; last_y = y; moved = now; seen = true; }
+    const bool show = rrhk.menu || rrhk_chat_open() || now - moved < RRHK_CURSOR_IDLE_MS;
+    SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
+}
+
 void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, uint64_t frame) {
     for (int p = 0; p < RRHK_GUNS; ++p) shown_local[p] = false;        /* alone, each reticle is its gun's own pointer */
     for (int p = 0; p < guns(); ++p) rrhk_pointer_apply(p, local(window, renderer, p, pad, frame));
