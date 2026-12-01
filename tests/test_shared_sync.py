@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 from retrorecomp import knowledge, knowledge_exchange, online
 from retrorecomp.batch import convert_batch, identify
@@ -92,6 +92,25 @@ class SharedBaseTests(unittest.TestCase):
         return record, profile, json.loads(report.read_text(encoding='utf-8')) if report.is_file() else {}, messages
 
     # --- Before a batch ------------------------------------------------------
+
+    def test_a_batch_preparation_says_each_step_with_its_counts(self):
+        """Arthur, 1 December 2026: 1,300 cartridges showed only « Conversion des ROM » for ten minutes. The worker hears
+        each long step (online.prepare_batch's `progress`), in order, with counts that only grow and end at their total."""
+        keys = [f'sms:{number:064x}' for number in range(300)]
+        self.server.store = {keys[0]: [{'id': 5, 'record': sms_record(0x100), 'level': 'standard'}],
+                             keys[7]: [{'id': 6, 'record': sms_record(0x140), 'level': 'standard'}]}
+        heard = []
+        summary = online.sync_shared(keys, lambda stage, done, total: heard.append((stage, done, total)))
+        self.assertEqual(summary['roms'], 2)
+        steps = [stage for index, (stage, _, _) in enumerate(heard) if index == 0 or heard[index - 1][0] != stage]
+        self.assertEqual(steps, ['fetch', 'import', 'merge', 'save'])
+        fetch = [(done, total) for stage, done, total in heard if stage == 'fetch']
+        self.assertEqual(fetch, [(0, 300), (128, 300), (256, 300), (300, 300)])     # one call in 128 ROMs, then the end
+        imported = [(done, total) for stage, done, total in heard if stage == 'import']
+        self.assertEqual(imported, [(0, 2), (1, 2), (2, 2)])                          # the ROMs that came back
+        self.assertEqual([done for stage, done, _ in heard if stage == 'merge'], [0, 1])
+        # Without a listener nothing changes (the earlier calls).
+        self.assertEqual(online.sync_shared(keys)['roms'], 0)
 
     def test_fetch_goes_by_128_roms_and_each_rom_keeps_its_cursor(self):
         keys = [f'sms:{number:064x}' for number in range(300)]
@@ -341,7 +360,8 @@ class SharedBaseTests(unittest.TestCase):
             # Without the option the local base still applies (its qualified paths), but nothing is fetched.
             prepare.return_value = {'paths': {}, 'summary': None, 'error': None, 'base': None}
             self.assertEqual(owner.prepare_shared_paths(['sms:' + 'ef' * 32], False), {})
-            prepare.assert_called_once_with(['sms:' + 'ef' * 32], False)
+            # A batch's own preparation says where it stands (gui_sharing.preparation_progress).
+            prepare.assert_called_once_with(['sms:' + 'ef' * 32], False, progress=ANY)
             prepare.reset_mock()
             owner.send_new_discoveries()
             prepare.assert_not_called()

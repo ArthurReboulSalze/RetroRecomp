@@ -159,8 +159,15 @@ class SharingMixin:
         the option on it is first brought up to date, at most once a day, and
         a signed-in player also fetches the paths found since. Said in a few
         log lines. A failure leaves the conversions as they would be offline.
-        `quiet` leaves out the lines that say nothing came."""
-        outcome = shared_batch.prepare(keys, enabled)
+        `quiet` leaves out the lines that say nothing came. A batch's own
+        preparation (not quiet) says where its long steps stand
+        (preparation_progress)."""
+        progress = None if quiet else self.preparation_progress()
+        try:
+            outcome = shared_batch.prepare(keys, enabled, progress)
+        finally:
+            if progress is not None and progress.told:
+                self.messages.put(('prep_progress', None, 0, 0))     # the end: the step's log line, the status back
         summary, error = outcome['summary'], outcome['error']
         self.log_published_base(outcome.get('base'), summary, error, quiet)
         if error is not None:
@@ -173,6 +180,60 @@ class SharingMixin:
         elif summary and summary['asked'] and not quiet:
             self.messages.put(('log', self.tr('shared_nothing')))
         return outcome['paths']
+
+    # --- Where a batch's preparation stands (Arthur, 1 December 2026: 1,300 cartridges showed only « Conversion des
+    # ROM » for ten minutes) ------------------------------------------------------------------------------------------
+    # The worker calls the returned function at each step (online.prepare_batch): at most one message every
+    # PREP_EVERY seconds reaches the window, plus every change of step and every step's end; the window's thread shows
+    # it in the status line (prep_<step>, with its counts) and writes one log line for each step that took a second
+    # or more, with its time. No thread of its own.
+
+    PREP_EVERY = 0.2
+    PREP_LOGGED = 1.0
+    PREP_STEPS = ('base_update', 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
+
+    def preparation_progress(self):
+        last = {'stage': None, 'at': 0.0}
+
+        def progress(stage, done, total):
+            now = time.monotonic()
+            if stage == last['stage'] and done < total and now - last['at'] < self.PREP_EVERY:
+                return
+            last.update(stage=stage, at=now)
+            progress.told = True
+            self.messages.put(('prep_progress', stage, done, total))
+        progress.told = False
+        return progress
+
+    def show_preparation(self, stage, done, total):
+        """Tk's thread: one preparation message (stage None: the preparation is over)."""
+        now = time.monotonic()
+        current = getattr(self, 'prep_step', None)
+        if current is not None and current[0] != stage:
+            step, started, step_done, step_total = current
+            seconds = now - started
+            if seconds >= self.PREP_LOGGED:
+                self.write_log([self.tr('prep_took', step=self.tr('prep_' + step, done=step_total, total=step_total),
+                                        seconds=round(seconds))])
+            self.prep_step = None
+        if stage is None:
+            # The status the batch had before: unless something else has replaced it meanwhile.
+            saved = getattr(self, 'prep_saved_status', None)
+            if saved is not None and str(self.status_key).startswith('prep_'):
+                self.set_status(saved[0], **saved[1])
+            self.prep_saved_status = None
+            return
+        if stage not in self.PREP_STEPS:
+            return
+        if getattr(self, 'prep_step', None) is None:
+            self.prep_step = (stage, now, done, total)
+        else:
+            self.prep_step = (stage, self.prep_step[1], done, total)
+        if self.cancel.is_set():
+            return                          # « Stopping » stays
+        if getattr(self, 'prep_saved_status', None) is None and not str(self.status_key).startswith('prep_'):
+            self.prep_saved_status = (self.status_key, dict(self.status_values))
+        self.set_status('prep_' + stage, done=done, total=total)
 
     def shared_rom_keys(self, entries, options):
         """The shared base's names for the ROMs of a batch (shared_batch.rom_keys)."""

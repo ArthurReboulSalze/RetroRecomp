@@ -1353,21 +1353,25 @@ def _rom_keys(values, live: bool = False) -> list:
                    and not (live and key.split(':', 1)[0] in path_profiles.SCHEMA3_ONLY)})
 
 
-def fetch_knowledge(rom_keys, cursors: dict | None = None) -> dict:
+def fetch_knowledge(rom_keys, cursors: dict | None = None, progress=None) -> dict:
     """POST knowledge/fetch for `rom_keys` ('system:sha256'), FETCH_BATCH ROMs
     per call, each with the last cursor received for it (0 at first). Returns
     {'roms': {key: {'cursor', 'level', 'records', 'observations'}}} for the
-    ROMs with something newer than their cursor."""
+    ROMs with something newer than their cursor. `progress(stage, done, total)`
+    hears ('fetch', ROMs asked so far, ROMs) around each call of the first round
+    (the later rounds, for ROMs whose answer was full, say 'fetch_more')."""
     current = account()
     if not current:
         raise ServiceError(401, 'unauthorized')
     keys = _rom_keys(rom_keys, live=True)
     cursors = {key: _cursor_value((cursors or {}).get(key)) for key in keys}
     served, asked = {}, keys
-    for _ in range(FETCH_ROUNDS):
+    for round_number in range(FETCH_ROUNDS):
+        stage = 'fetch' if round_number == 0 else 'fetch_more'
         full = []
         for start in range(0, len(asked), FETCH_BATCH):
             chunk = asked[start:start + FETCH_BATCH]
+            _told(progress, stage, start, len(asked))
             try:
                 answer = _call('POST', 'knowledge/fetch', token=current['token'], timeout=120, limit=FETCH_LIMIT,
                                compressed=True, payload={'roms': {key: cursors[key] for key in chunk}})[1]
@@ -1391,10 +1395,18 @@ def fetch_knowledge(rom_keys, cursors: dict | None = None) -> dict:
                         and len(records) >= FETCH_ROM_RECORDS):
                     cursors[key] = cursor
                     full.append(key)
+        _told(progress, stage, len(asked), len(asked))
         if not full:
             break
         asked = sorted(full)
     return {'roms': served}
+
+
+def _told(progress, stage: str, done: int, total: int) -> None:
+    """Where a long step of a batch's preparation stands, for the window (gui_sharing.preparation_progress):
+    `progress(stage, done, total)`, called on the worker's thread; None hears nothing."""
+    if progress is not None:
+        progress(stage, done, total)
 
 
 def _served_together(earlier: dict | None, later: dict) -> dict:
@@ -1436,7 +1448,7 @@ def _save_shared_state(current: dict, state: dict) -> None:
     _write_bytes(_cursors_path(), (json.dumps(data, indent=1, sort_keys=True) + '\n').encode('utf-8'))
 
 
-def sync_shared(rom_keys) -> dict:
+def sync_shared(rom_keys, progress=None) -> dict:
     """One fetch for these ROMs: what arrives joins the imported banks (as an
     imported file would), then each ROM's cursor moves on and the best scan
     level received with valid paths is kept. Counts for the log."""
@@ -1450,10 +1462,10 @@ def sync_shared(rom_keys) -> dict:
     if not keys:
         return summary
     state = _shared_state(current)
-    answer = fetch_knowledge(keys, {key: state.get(key, {}).get('cursor') for key in keys})
+    answer = fetch_knowledge(keys, {key: state.get(key, {}).get('cursor') for key in keys}, progress)
     if not answer['roms']:
         return summary
-    outcome = import_fetched(answer['roms'])
+    outcome = import_fetched(answer['roms'], progress)
     for key, value in answer['roms'].items():
         entry = state.setdefault(key, {})
         cursor = value.get('cursor')
@@ -1960,7 +1972,7 @@ def _save_base_use(use: dict) -> None:
     _write_bytes(_base_file(BASE_USE_NAME), (json.dumps(kept, indent=1, sort_keys=True) + '\n').encode('utf-8'))
 
 
-def sync_base(rom_keys, now: float | None = None, enabled: bool = True) -> dict:
+def sync_base(rom_keys, now: float | None = None, enabled: bool = True, progress=None) -> dict:
     """The base for these ROMs ('system:sha256'), needing no account. With
     `enabled` (the shared-base option) and a service, the base is first brought
     up to date when that was not done in the last BASE_UPDATE_EVERY seconds
@@ -1983,6 +1995,7 @@ def sync_base(rom_keys, now: float | None = None, enabled: bool = True) -> dict:
     try:
         if enabled and service_url() and _update_due(now):
             update = {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': None}
+            _told(progress, 'base_update', 0, 0)
             caught = _run_update(update, None, now)
             update['error'] = _error_code(caught)
             summary['update'] = {name: update[name] for name in ('version', 'previous', 'downloaded_bytes', 'source', 'error')}
@@ -2005,13 +2018,13 @@ def sync_base(rom_keys, now: float | None = None, enabled: bool = True) -> dict:
         return summary
     summary.update(version=base['version'], built_utc=base['built_utc'], origin=base['origin'])
     try:
-        _apply_base(keys, base, summary, enabled)
+        _apply_base(keys, base, summary, enabled, progress)
     except (OSError, ValueError) as caught:
         summary['error'] = summary['error'] or caught
     return summary
 
 
-def _apply_base(keys, base: dict, summary: dict, enabled: bool) -> None:
+def _apply_base(keys, base: dict, summary: dict, enabled: bool, progress=None) -> None:
     """Bring the qualified bank and the imported banks in line with the local
     base for these ROMs. Needs no network: every entry is read from the store.
     Without `enabled` only the qualified paths and the withdrawals apply."""
@@ -2044,7 +2057,8 @@ def _apply_base(keys, base: dict, summary: dict, enabled: bool) -> None:
             bank_changed = True
     reset, wanted, failed, touched = set(), {}, set(), set()
     with exchange.BaseEntries() as entries:
-        for key in keys:
+        for done, key in enumerate(keys):
+            _told(progress, 'base', done, len(keys))
             system, _, identity = key.partition(':')
             listed = index['games'].get(key)
             record = use.get(key)
@@ -2119,6 +2133,7 @@ def _apply_base(keys, base: dict, summary: dict, enabled: bool) -> None:
         pending = sorted(wanted)
         for start in range(0, len(pending), BASE_IMPORT_BATCH):
             chunk = pending[start:start + BASE_IMPORT_BATCH]
+            _told(progress, 'base_import', start, len(pending))
             exchange.import_fetched({
                 key: {'records': [part['record'] for part in wanted[key][1] if part['record'] is not None]
                                  + [item['record'] for item in wanted[key][3]],
@@ -2221,7 +2236,7 @@ def forget_shared(rom_keys) -> None:
         _save_shared_state(current, state)
 
 
-def prepare_batch(rom_keys, enabled: bool = True, now: float | None = None) -> dict:
+def prepare_batch(rom_keys, enabled: bool = True, now: float | None = None, progress=None) -> dict:
     """Before a batch. The local base is applied for these ROMs (`sync_base`;
     it needs no account and, without the option, no network and no paths other
     than the qualified ones), after an update at most once a day when the option
@@ -2230,13 +2245,15 @@ def prepare_batch(rom_keys, enabled: bool = True, now: float | None = None) -> d
     'paths' tells each conversion what the shared base holds for its ROM. A
     failure keeps the earlier paths and never stops the batch: the base's is
     in base['error'], the fetch's in 'error'. 'base' is None when there is no
-    base and nothing was asked of it."""
+    base and nothing was asked of it. `progress(stage, done, total)` hears the
+    long steps on this thread (_told): 'base_update', 'base', 'base_import',
+    'fetch', 'fetch_more', 'import', 'merge' and 'save'."""
     keys = _rom_keys(rom_keys)
     if not keys:
         return {'paths': {}, 'summary': None, 'error': None, 'base': None}
     summary = error = None
     try:
-        base = sync_base(keys, now, enabled)
+        base = sync_base(keys, now, enabled, progress)
     except _NETWORK_ERRORS as caught:
         base = {'version': None, 'built_utc': None, 'origin': None, 'asked': len(keys), 'games': 0, 'qualified': 0,
                 'discarded': 0, 'note': None, 'format': None, 'update': None, 'offline': False, 'error': caught}
@@ -2244,7 +2261,7 @@ def prepare_batch(rom_keys, enabled: bool = True, now: float | None = None) -> d
         base = None
     if enabled and sending_available() and account():
         try:
-            summary = sync_shared(keys)
+            summary = sync_shared(keys, progress)
         except _NETWORK_ERRORS as caught:
             error = caught
     return {'paths': shared_paths(keys), 'summary': summary, 'error': error, 'base': base}

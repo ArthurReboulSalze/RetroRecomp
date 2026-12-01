@@ -572,7 +572,7 @@ class WindowTests(unittest.TestCase):
     def test_a_neo_geo_conversion_asks_the_base_once_per_game_and_quietly(self):
         calls = []
         with patch_gui('SENDING_AVAILABLE', True), \
-                patch.object(online, 'prepare_batch', side_effect=lambda keys, enabled=True:
+                patch.object(online, 'prepare_batch', side_effect=lambda keys, enabled=True, **_:
                              calls.append(keys) or {'paths': {}, 'summary': None, 'error': None, 'base': None}):
             self.owner.start_shared_source(True, [GAME_KEY], {'ng'})
             source = neogeo_knowledge.SHARED_SOURCE

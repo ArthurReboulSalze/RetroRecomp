@@ -485,6 +485,48 @@ class LiveQueueWindow(unittest.TestCase):
         self.assertEqual(app.status_key, 'fatal')
         self.assertEqual(self.converter.calls, [])
 
+    def test_the_status_line_says_where_the_shared_paths_preparation_stands(self):
+        """Arthur, 1 December 2026: a big batch showed only « Converting » while its shared paths came. The worker's steps
+        reach the status line with their counts, on Tk's thread; each step that took long enough gets one log line; then
+        the batch's own status comes back and the games start."""
+        from retrorecomp import gui_sharing, shared_batch
+        app, gate, reached = self.app, threading.Event(), threading.Event()
+
+        def prepare(keys, enabled, progress=None):
+            progress('fetch', 0, 1300)
+            for done in range(1, 640):
+                progress('fetch', done, 1300)          # throttled: most never reach the window
+            progress('fetch', 640, 1300)
+            time.sleep(gui_sharing.SharingMixin.PREP_EVERY + 0.05)
+            progress('fetch', 640, 1300)
+            reached.set()
+            gate.wait(WAIT)
+            progress('fetch', 1300, 1300)
+            progress('import', 300, 1300)
+            return {'paths': {}, 'summary': None, 'error': None, 'base': None}
+        app.prepare_shared_paths = gui_sharing.SharingMixin.prepare_shared_paths.__get__(app)
+        log = lambda: app.log.get('1.0', 'end')
+        with patch.object(shared_batch, 'prepare', prepare), \
+                patch.object(gui_sharing.SharingMixin, 'PREP_LOGGED', 0.0):
+            self.add('A', 'B')
+            app.start()
+            self.pump(reached.is_set)
+            self.pump(lambda: '640 / 1300' in app.status.get())
+            self.assertEqual(app.status.get().splitlines()[0], app.tr('prep_fetch', done=640, total=1300))
+            self.assertEqual(self.converter.started, [])                  # nothing converts before its paths
+            gate.set()
+            self.pump(self.started('A', 'B'))
+            self.pump(lambda: getattr(app, 'prep_saved_status', None) is None
+                      and not str(app.status_key).startswith('prep_'))    # the end drained: the batch's status is back
+        self.converter.release('A', 'B')
+        self.pump(self.finished)
+        # One line for each step, at its total, with its time; never one line per count.
+        lines = [line for line in log().splitlines() if 'Shared paths' in line]
+        self.assertEqual(len(lines), 2, lines)
+        self.assertTrue(lines[0].startswith(app.tr('prep_fetch', done=1300, total=1300) + ' ('), lines)
+        self.assertTrue(lines[1].startswith(app.tr('prep_import', done=1300, total=1300) + ' ('), lines)
+        self.assertFalse(str(app.status_key).startswith('prep_'))
+
     def test_the_counter_shows_the_box_art_searches_of_the_front_end(self):
         app = self.app
         app.front_end_view = Mock(searching=(2, 5, 1), search_queue=[(('a',), [1, 2, 3])])

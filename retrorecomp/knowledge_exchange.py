@@ -997,7 +997,7 @@ def salvaged_record(system: str, identity: str, record) -> dict | None:
     return _salvaged_record(system, identity, record)
 
 
-def import_fetched(roms: dict) -> dict:
+def import_fetched(roms: dict, progress=None) -> dict:
     """Add what the shared base served before a batch (`online.fetch_knowledge`:
     {'system:sha256': {'records': [...], 'observations': [...]}}) to the
     imported banks, exactly like an imported file. Each record and row is
@@ -1005,9 +1005,13 @@ def import_fetched(roms: dict) -> dict:
     and an invalid record not the ROM.
     `accepted` counts, per ROM, the valid records and distinct rows received;
     `dropped` counts, for the whole call, what was left out (DROPPED_KEYS):
-    the valid rows lost to a bound and the invalid or duplicate rows refused."""
+    the valid rows lost to a bound and the invalid or duplicate rows refused.
+    `progress(stage, done, total)` hears ('import', ROMs checked, ROMs), then
+    _import_document's ('merge', ...) and ('save', 0, 0)."""
     consoles, observations, accepted, dropped = {}, {}, {}, new_dropped()
-    for key, value in roms.items():
+    for done, (key, value) in enumerate(roms.items()):
+        if progress is not None:
+            progress('import', done, len(roms))
         system, _, identity = key.partition(':') if isinstance(key, str) else ('', '', '')
         if system not in SYSTEMS or len(identity) != 64 or set(identity) - set('0123456789abcdef') \
                 or not isinstance(value, dict):
@@ -1053,8 +1057,10 @@ def import_fetched(roms: dict) -> dict:
         if rows:
             observations.setdefault(system, {})[identity] = rows
         accepted[key] = {'records': count, 'observations': len(rows)}
+    if progress is not None:
+        progress('import', len(roms), len(roms))
     outcome = (_import_document({'knowledge': {'schema': 1, 'consoles': consoles}, 'observations': observations,
-                                 'titles': {}, 'converter': ''})
+                                 'titles': {}, 'converter': ''}, progress)
                if consoles or observations else {'games': 0, 'consoles': {}, 'converter': '',
                                                   'new': 0, 'enriched': 0, 'unchanged': 0})
     return {**outcome, 'accepted': accepted, 'dropped': add_dropped(dropped, outcome.get('dropped'))}
@@ -1712,14 +1718,19 @@ def write_qualified_bank(consoles: dict) -> None:
         write_side_bank(qualified_v3_path(), side)
 
 
-def _import_document(document: dict) -> dict:
-    """The additive merge behind `import_knowledge` and `import_fetched`."""
+def _import_document(document: dict, progress=None) -> dict:
+    """The additive merge behind `import_knowledge` and `import_fetched`; `progress` hears ('merge', records merged,
+    records), then ('save', 0, 0) before the banks are checked and written."""
     target = imported_path()
     bank, observed = _imported_bank(), _observation_bank()
     outcome, dropped = {}, new_dropped()
+    total, merged_count = sum(len(records) for records in document['knowledge']['consoles'].values()), 0
     for system, records in document['knowledge']['consoles'].items():
         games = bank.setdefault(system, {})
         for identity, record in records.items():
+            if progress is not None:
+                progress('merge', merged_count, total)
+            merged_count += 1
             known = games.get(identity, {})
             existed = bool(known) or bool(observed.get(system, {}).get(identity))
             # The bank keeps the bundled catalogue's bound of games per console.
@@ -1755,6 +1766,8 @@ def _import_document(document: dict) -> dict:
             observed[system][identity] = valid_observation_rows(system, (current + added)[:OBSERVATION_LIMIT])
             if outcome.get((system, identity)) not in ('new', 'enriched'):
                 outcome[(system, identity)] = 'enriched' if existed else 'new'
+    if progress is not None:
+        progress('save', 0, 0)
     refuse_to_drop_games(target)
     refuse_to_overwrite_side_bank(imported_v3_path())
     legacy, only = split_payload({'schema': 1, 'consoles': {k: v for k, v in bank.items() if v}})

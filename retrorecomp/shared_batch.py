@@ -46,12 +46,13 @@ def rom_keys(entries, ng_bios=None) -> list[str]:
     return keys
 
 
-def prepare(keys, enabled: bool) -> dict:
+def prepare(keys, enabled: bool, progress=None) -> dict:
     """`online.prepare_batch` for these keys, whatever happens: an error
-    lands in 'error' and the batch goes on with no shared paths."""
+    lands in 'error' and the batch goes on with no shared paths. `progress`
+    hears its long steps (online.prepare_batch)."""
     from . import online
     try:
-        return online.prepare_batch(keys, bool(enabled))
+        return online.prepare_batch(keys, bool(enabled), progress=progress)
     except Exception as exc:   # the batch goes on whatever happens here
         return {'paths': {}, 'summary': None, 'error': exc, 'base': None}
 
