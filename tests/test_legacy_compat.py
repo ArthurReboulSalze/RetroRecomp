@@ -264,8 +264,10 @@ class LegacyStampTests(unittest.TestCase):
             recorded |= set(table.values())
         self.assertEqual(listed & recorded, set())
 
-    def test_the_x68000_has_no_entry_in_any_release(self):
-        # Its request holds `x68_sdk`, hash of the game stamp of the tree that wrote it: not covered by the table.
+    def test_the_x68000_has_no_entry_in_this_tree(self):
+        # Its request holds `x68_sdk`, derived from the game stamp of the tree that wrote it; since the next release after
+        # 1.11.2 the mechanism derives it from a listed stamp too (UpgradeMechanismTests), but no X68000 stamp is listed yet:
+        # the maintainer lists them at a release whose X68000 game code is equivalent.
         self.assertEqual(inputs.legacy_game_stamps('x68'), ())
         self.assertNotIn('x68', inputs.LEGACY_GAME_STAMPS)
         for stamp in (GAME_STAMPS_163['x68'], GAME_STAMPS_163_LINUX['x68'], GAME_STAMPS_162_REMOVED['x68'],
@@ -339,8 +341,11 @@ class LegacyReceiptTests(unittest.TestCase):
         item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
         real = inputs.role_stamps
         stamps = (lambda name: {**real(name), 'game': game_stamp}) if game_stamp else real
+        # The X68000 reads its disk set and firmware for its machine identity: a synthetic one stands in for them.
+        machine = (None, SimpleNamespace(sha256='d' * 64))
         with patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}), \
                 patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')), \
+                patch('retrorecomp.x68000.machine', return_value=machine), \
                 patch('retrorecomp.compilation_inputs.role_stamps', side_effect=stamps):
             return item, freshness.request_parts(item, {'use_cover': False})
 
@@ -358,8 +363,7 @@ class LegacyReceiptTests(unittest.TestCase):
 
     def test_a_listed_game_part_is_upgraded_not_reconverted_and_an_unlisted_one_is_converted_in_full(self):
         from retrorecomp import freshness
-        # The X68000 request needs real disks and firmware: its mechanism is the same one.
-        for system in sorted(inputs.SYSTEMS - {'x68', 'cps2'}):
+        for system in sorted(inputs.SYSTEMS - {'cps2'}):
             with self.subTest(system=system), tempfile.TemporaryDirectory() as folder, \
                     patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}):
                 item, parts = self.parts(system)
@@ -377,6 +381,32 @@ class LegacyReceiptTests(unittest.TestCase):
                     # Any other game part (an older release, other code) is converted in full.
                     target, path = self.receipt(folder, item, 'f' * 64)
                     self.assertIsNone(freshness.upgradable(item, target, path, parts, print))
+
+    def test_an_x68000_export_of_a_listed_release_is_upgraded_and_one_of_an_unlisted_release_is_not(self):
+        # Its request carries `x68_sdk`, derived from the game stamp of the tree that wrote it: the game part an earlier tree
+        # wrote is found again only when that stamp is listed, the SDK stamp derived from it (systems/x68000.py legacy_identity).
+        from retrorecomp import freshness
+        from retrorecomp.x68000_conversion import sdk_stamp
+        listed, unlisted = 'a' * 64, 'c' * 64
+        item, written = self.parts('x68', listed)            # the request the tree of the listed stamp wrote
+        _, other = self.parts('x68', unlisted)               # the request of a tree whose stamp is not listed
+        self.assertNotEqual(written['game'], other['game'])
+        # Substituting the game stamp alone would not give it back: the SDK stamp derives from it.
+        self.assertNotEqual(sdk_stamp('game', game=listed), sdk_stamp('game'))
+        with patch.dict(inputs.LEGACY_GAME_STAMPS, {'x68': (listed,)}):
+            _, today = self.parts('x68')
+            self.assertEqual(today['legacy_games'], [written['game']])
+            self.assertNotIn(other['game'], today['legacy_games'])
+            with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.freshness._no_new_hints', return_value=True):
+                target, path = self.receipt(folder, item, written['game'], '1.11.2')
+                self.assertIsNone(freshness.current(item, target, path, today['request'], print))
+                previous = freshness.upgradable(item, target, path, today, print)
+                self.assertEqual(previous['legacy_release'], '1.11.2')
+                self.assertEqual(freshness.upgrade_record(previous)['from_release'], '1.11.2')
+                target, path = self.receipt(folder, item, other['game'], '1.11.1')
+                self.assertIsNone(freshness.upgradable(item, target, path, today, print))
+        # The SDK stamp of today's tree is the one of its own game stamp, as before.
+        self.assertEqual(sdk_stamp('game', game=inputs.role_stamps('x68')['game']), sdk_stamp('game'))
 
     def test_a_1_6_3_receipt_of_any_console_is_converted_in_full(self):
         # The table lists only the previous release (1.10.0): the game stamp a real 1.6.3 receipt carries (Windows or Linux

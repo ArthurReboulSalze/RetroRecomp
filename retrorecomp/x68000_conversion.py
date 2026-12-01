@@ -182,17 +182,19 @@ SDK_TOOLS=('x68000_native.py','x68000_reference.py','x68000_reference_check.py',
            'x68000_state_hardware.py')
 
 
-def sdk_stamp(part=None):
+def sdk_stamp(part=None, game=None):
     """The SDK build identity; part='game' leaves out the player shell
     (rrhk_x68k.inc and host inputs), for upgrades without rediscovery.
 
     Every file of the SDK comes from the listed X68000 inputs (one explicit manifest, text with normalised
     line ends): nothing is globbed from native/x68000_* and a missing file is an error. The machine base
-    (RR_X68000_MACHINE_BASE, checked to be hissorii or current) is the only other input."""
+    (RR_X68000_MACHINE_BASE, checked to be hissorii or current) is the only other input. With part='game',
+    `game` is the game stamp it derives from: today's when None, else one listed in LEGACY_GAME_STAMPS
+    (the request an earlier release wrote, systems/x68000.py legacy_identity)."""
     from .compilation_inputs import engine_stamp, role_stamps
     from tools.x68000_native import MACHINE_BASE
     value=hashlib.sha256(b'x68000-sdk-v2\0')
-    value.update((role_stamps('x68')['game'] if part=='game' else engine_stamp('x68')).encode())
+    value.update(((game or role_stamps('x68')['game']) if part=='game' else engine_stamp('x68')).encode())
     value.update(b'\0machine-base\0'+MACHINE_BASE.encode())
     return value.hexdigest()
 
