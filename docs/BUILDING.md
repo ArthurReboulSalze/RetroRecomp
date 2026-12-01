@@ -460,7 +460,12 @@ compiler made and gives it back only when every input is the same:
   preprocessed text of its file, the options that shape code, the compiler's bytes and, when there is one, the
   profile's bytes. A header that changes always changes the key; a definition the file does not use (the version
   label every game carries, the title) does not, so a new release recompiles `retro_menu.c` and the files it changed.
-  The project's folder is in the preprocessed text, so two folders never share an object.
+  The project's folder is in the preprocessed text, so two folders never share an object. The X68000 and the Nintendo 64
+  build in folders named after a stamp that includes the host's inputs (`x68000_conversion`, `n64_conversion`): an
+  upgrade whose host changed moves their folder and finds none of their objects (measured on the X68000: 60 of 188
+  compiles hit). Mapping the folder away in the compiler's arguments would change the games' bytes and make builds with
+  and without the cache differ; naming those folders by the game-side inputs instead is the clean way, left to those
+  machines' own changes.
 - **Compiler profiles** of the Mega Drive and the Super Nintendo (`console16_optimization`): the profile a training
   run measured is kept under the key of the game-side files it was measured on (`profile_key`: the project's sources,
   cartridge and CMake file without the version, title and job count, the host kit and the host files left out, the
