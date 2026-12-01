@@ -117,32 +117,32 @@ The full guide, with portable downloads, updates and uninstalling, is
 
 | Console | Status | Qualification | Multiplayer | CPU per frame |
 | --- | --- | --- | --- | --- |
-| [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced (rollback mode) | [Win 0.74 ms · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
-| [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 91 % | Advanced (rollback mode) | [Win 0.99 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 90 % | Advanced (rollback mode) | [Win 1.01 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
-| [Capcom CPS-2](docs/CPS2.md) | supported | `█████` 94 % | Advanced (rollback mode) | [Win 1.10 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
-| [ColecoVision](docs/COLECOVISION.md) | supported | `█████` 96 % | Advanced (rollback mode) | [Win 0.32 ms · Linux 0.31 ms](docs/PERFORMANCE.md#the-figures) |
-| [Commodore Amiga](docs/AMIGA.md)\* | supported | `█████` 91 % | Advanced (rollback mode) | [Win 0.96 ms (+1 %) · Linux 1.07 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Commodore Amiga 1200](docs/AMIGA.md)\* | supported | `████░` 84 % | Advanced (rollback mode) | [Win 2.00 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced (rollback mode) · link cable | [Win 0.24 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | Standard (synchronised mode) · link cable | [Win 1.44 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
-| [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `████░` 84 % | Advanced (rollback mode) · link cable | [Win 1.02 ms · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
-| [Game Gear](docs/GAME_GEAR.md) | supported | `█████` 93 % | Advanced (rollback mode) · link cable | [Win 0.37 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [Master System](docs/MASTER_SYSTEM.md) | supported | `█████` 97 % | Advanced (rollback mode) | [Win 0.31 ms (−4 %) · Linux 0.31 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Mega Drive](docs/MEGADRIVE.md) | supported | `█████` 97 % | Advanced (rollback mode) | [Win 1.66 ms (±0 %) · Linux 1.58 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
-| [MSX](docs/MSX.md) | supported | `█████` 93 % | Advanced (rollback mode) | [Win 0.27 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
-| [MSX2](docs/MSX.md) | supported | `█████` 90 % | Advanced (rollback mode) | [Win 0.37 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
-| [MSX2+](docs/MSX.md) | supported | `█████` 91 % | Advanced (rollback mode) | [Win 0.52 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Neo Geo](docs/NEOGEO.md) | supported | `█████` 94 % | Advanced (rollback mode) | [Win 3.00 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
-| [Nintendo 64](docs/NINTENDO_64.md)\* | supported | `█████` 90 % | Standard (synchronised mode) | [Win 4.16 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
-| [Nintendo NES](docs/NES.md) | supported | `█████` 91 % | Advanced (rollback mode) | [Win 1.68 ms (−3 %)](docs/PERFORMANCE.md#the-figures) |
-| [PC Engine / TurboGrafx-16](docs/PC_ENGINE.md) | supported | `█████` 94 % | Advanced (rollback mode) | [Win 3.31 ms (−11 %)](docs/PERFORMANCE.md#the-figures) |
-| [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | Advanced (rollback mode) | [Win 4.63 ms (−22 %) · Linux 5.32 ms](docs/PERFORMANCE.md#the-figures) |
-| [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced (rollback mode) | [Win 0.33 ms · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | Advanced (rollback mode) | [Win 0.97 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard (synchronised mode) | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced (rollback mode) | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced (rollback mode) | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
+| [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.74 ms · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
+| [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 0.99 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
+| [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 90 % | Advanced rollback | [Win 1.01 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
+| [Capcom CPS-2](docs/CPS2.md) | supported | `█████` 94 % | Advanced rollback | [Win 1.10 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
+| [ColecoVision](docs/COLECOVISION.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.32 ms · Linux 0.31 ms](docs/PERFORMANCE.md#the-figures) |
+| [Commodore Amiga](docs/AMIGA.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 0.96 ms (+1 %) · Linux 1.07 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
+| [Commodore Amiga 1200](docs/AMIGA.md)\* | supported | `████░` 84 % | Advanced rollback | [Win 2.00 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
+| [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced rollback · link cable | [Win 0.24 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
+| [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | Standard synchronised · link cable | [Win 1.44 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
+| [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `████░` 84 % | Advanced rollback · link cable | [Win 1.02 ms · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
+| [Game Gear](docs/GAME_GEAR.md) | supported | `█████` 93 % | Advanced rollback · link cable | [Win 0.37 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
+| [Master System](docs/MASTER_SYSTEM.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.31 ms (−4 %) · Linux 0.31 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
+| [Mega Drive](docs/MEGADRIVE.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.66 ms (±0 %) · Linux 1.58 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
+| [MSX](docs/MSX.md) | supported | `█████` 93 % | Advanced rollback | [Win 0.27 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
+| [MSX2](docs/MSX.md) | supported | `█████` 90 % | Advanced rollback | [Win 0.37 ms (−1 %)](docs/PERFORMANCE.md#the-figures) |
+| [MSX2+](docs/MSX.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.52 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
+| [Neo Geo](docs/NEOGEO.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.00 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
+| [Nintendo 64](docs/NINTENDO_64.md)\* | supported | `█████` 90 % | Standard synchronised | [Win 4.16 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
+| [Nintendo NES](docs/NES.md) | supported | `█████` 91 % | Advanced rollback | [Win 1.68 ms (−3 %)](docs/PERFORMANCE.md#the-figures) |
+| [PC Engine / TurboGrafx-16](docs/PC_ENGINE.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.31 ms (−11 %)](docs/PERFORMANCE.md#the-figures) |
+| [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | Advanced rollback | [Win 4.63 ms (−22 %) · Linux 5.32 ms](docs/PERFORMANCE.md#the-figures) |
+| [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.33 ms · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.97 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
+| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
+| [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
+| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | [Sega System 16 / 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
 | [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |

@@ -51,9 +51,9 @@ EMULATOR_CORE_NOTE = (
     "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).")
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
 EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
-# The two multiplayer modes, worded as on the site's machine and Multiplayer pages.
-ADVANCED = 'Advanced (rollback mode)'
-STANDARD = 'Standard (synchronised mode)'
+# The two multiplayer modes, short (Arthur, 2 Dec 2026: « Advanced rollback », « Standard synchronised », no parentheses).
+ADVANCED = 'Advanced rollback'
+STANDARD = 'Standard synchronised'
 MULTIPLAYER_NOTE = (
     "**Multiplayer**: every machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
     "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
@@ -116,7 +116,7 @@ def profile_facts() -> dict[str, tuple[str, str]]:
 def multiplayer_facts() -> dict[str, str]:
     """{console id: the README's Multiplayer cell} from the profile registry: the mode, in the site's words, and the handhelds' link
     cable. Every machine has multiplayer, so the cell names only the mode; « not offered » where there is none (Arthur, 1 Dec 2026:
-    « Advanced (rollback mode) » and « Standard (synchronised mode) », as on the site; « delay » alone read as lag)."""
+    « Advanced rollback » and « Standard synchronised », short forms of the site's modes; « delay » alone read as lag)."""
     sys.path.insert(0, str(REPO))
     from retrorecomp.systems import ALL_PROFILES
     out = {}

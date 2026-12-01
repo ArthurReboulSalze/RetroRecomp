@@ -159,8 +159,8 @@ class ReadmeTests(unittest.TestCase):
             self.assertTrue(cell.startswith(qg.ADVANCED if profile.netplay_rollback else qg.STANDARD), cell)
             self.assertNotIn('supported', cell)
             self.assertEqual('link cable' in cell, bool(profile.netplay_link_seats))
-        self.assertEqual(facts['psx'], 'Standard (synchronised mode)')
-        self.assertEqual(facts['md'], 'Advanced (rollback mode)')
+        self.assertEqual(facts['psx'], 'Standard synchronised')
+        self.assertEqual(facts['md'], 'Advanced rollback')
         self.assertNotIn('delay', block)
         self.assertIn(qg.MULTIPLAYER_NOTE, block)
 
