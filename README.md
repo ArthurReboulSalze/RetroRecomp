@@ -136,8 +136,8 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Neo Geo](docs/NEOGEO.md) | supported | `█████` 94 % | supported · rollback | [Win 3.00 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
 | [Nintendo 64](docs/NINTENDO_64.md)\* | supported | `█████` 90 % | supported · delay | [Win 4.16 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
 | [Nintendo NES](docs/NES.md) | supported | `█████` 91 % | supported · rollback | [Win 1.68 ms (−3 %)](docs/PERFORMANCE.md#the-figures) |
-| [PC Engine / TurboGrafx-16](docs/PC_ENGINE.md) | supported | `█████` 94 % | supported · rollback | [Win 3.71 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | supported · rollback | [Win 5.91 ms · Linux 5.32 ms](docs/PERFORMANCE.md#the-figures) |
+| [PC Engine / TurboGrafx-16](docs/PC_ENGINE.md) | supported | `█████` 94 % | supported · rollback | [Win 3.31 ms (−11 %)](docs/PERFORMANCE.md#the-figures) |
+| [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | supported · rollback | [Win 4.63 ms (−22 %) · Linux 5.32 ms](docs/PERFORMANCE.md#the-figures) |
 | [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | supported · rollback | [Win 0.33 ms · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | supported · rollback | [Win 0.97 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | supported · delay | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
@@ -151,7 +151,7 @@ The full guide, with portable downloads, updates and uninstalling, is
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five
 measures, and it never decides a status: leaving the experimental status is the owner's own decision.
 
-**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In parentheses, the change from the previous version measured (1.10.0 against 1.9.1 here); a minus sign means faster. A 60 Hz frame lasts 16.7 ms, and other PCs differ.
+**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In parentheses, the change from the previous version measured; a minus sign means faster. A 60 Hz frame lasts 16.7 ms, and other PCs differ.
 
 <!-- qualification-gauges:end -->
 
