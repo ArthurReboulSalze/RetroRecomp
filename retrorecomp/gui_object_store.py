@@ -39,8 +39,9 @@ class ObjectStoreMixin:
         self.object_store_button = ttk.Button(line, text=self.tr('object_store_clear'), command=self.clear_object_store)
         self.object_store_button.pack(side='left', padx=(18, 0))
         self.object_store_status = tk.StringVar()
-        ttk.Label(block, textvariable=self.object_store_status, style='Muted.TLabel', wraplength=600,
-                  justify='left').pack(anchor='w', pady=(6, 0))
+        self.object_store_label = ttk.Label(block, textvariable=self.object_store_status, style='Muted.TLabel', wraplength=600,
+                                            justify='left')
+        self.object_store_label.pack(anchor='w', pady=(6, 0))
         tk_later.follow(size, self.object_store_gb, lambda *args: self.object_store_size_changed())
         self.measure_object_store(page)
 
@@ -95,11 +96,20 @@ class ObjectStoreMixin:
         self.poll_object_store(state)
 
     def poll_object_store(self, state):
-        """Read the worker's result on Tk's thread; stop once it is there or the panel is gone."""
+        """Read the worker's result on Tk's thread; stop once it is there or the panel is gone. The job belongs to the panel's
+        status line: closing Options cancels it, so a measure that never started (Options closed before its page was drawn)
+        leaves no timer behind for the rest of the session."""
         if state is not getattr(self, 'object_store_state', None):
             return
+        label = getattr(self, 'object_store_label', None)
+        try:
+            alive = label is not None and bool(label.winfo_exists())
+        except tk.TclError:
+            alive = False
+        if not alive:
+            return
         if state['phase'] in ('measuring', 'clearing'):
-            tk_later.later(self.app, POLL_MS, self.poll_object_store, state)
+            tk_later.later(label, POLL_MS, self.poll_object_store, state)
         self.render_object_store()
 
     def render_object_store(self):

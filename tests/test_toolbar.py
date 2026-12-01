@@ -925,6 +925,27 @@ class LongUseStaysFlat(ToolbarWindow):
         self.assertEqual(self.app.session_log[-1], 'line 999')
 
 
+class CacheMeasureStopsWithOptions(ToolbarWindow):
+    """1.12.0 CI (1 December 2026): Options closed before its Common page was drawn left the compiled-code cache's measure
+    unstarted, and its poll ran every 200 ms for the rest of the session. The poll belongs to the panel now."""
+    def polls(self):
+        tcl = self.root.tk
+        return [job for job in tcl.splitlist(tcl.call('after', 'info'))
+                if 'poll_object_store' in str(tcl.call('after', 'info', job))]
+
+    def test_options_closed_at_once_leave_no_cache_poll(self):
+        app = self.app
+        for _ in range(3):
+            app.show_options()                  # no update: the page is never drawn, so the measure never starts
+            with patch_gui('save_preferences'):
+                app.close_options()
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(0.02)
+        self.assertEqual(self.polls(), [])
+
+
 class OptionsPagesBuiltWhenShown(ToolbarWindow):
     """Options built the 27 machine pages at each opening (1.2 s of 1.5 s on the owner's PC, 27 November 2026): a page is
     built the first time it is shown, once."""
