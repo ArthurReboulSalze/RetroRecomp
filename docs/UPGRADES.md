@@ -179,6 +179,20 @@ game stamps in `LEGACY_GAME_STAMPS` as usual, so the exports take the quick upgr
   gates; the Amiga and the Atari ST the 68000 code generators they run; the CPS-1 the CPS-2 modules its converter imports;
   the Game Boy the Color's hardware module; the MSX and MSX2 the path records; the ColecoVision, SG-1000 and ZX Spectrum
   the shared route modules. A change to one of them now moves these machines' stamps too.
+## Super Nintendo and Mega Drive: the same build gives the same executable (after 1.11.2)
+
+On Windows the Super Nintendo and the Mega Drive are built with ThinLTO and a clang profile. The linker then ordered the
+functions by the profile's call graph, and that order changed from one link to the next: Zelda (A Link to the Past), linked six
+times from the same objects, gave four different executables of the same size, the same functions in another order. The
+build now turns that ordering off (`/call-graph-profile-sort:no`); the functions stay grouped by the profile's hot and unlikely
+sections. Ordinary objects (the cartridge translation) no longer carry their compile time in their header either. Three builds
+of the same project from scratch now give one executable. Two whole conversions are not promised equal yet: each one measures
+its own profile, and whether that profile repeats was not checked (the « about 152,000 bytes » of the Super Nintendo control
+below mixed both causes).
+
+The project's build text (`console16_optimization.py`) is in the game stamp of the Mega Drive, Super Nintendo, Neo Geo,
+CPS-1, CPS-2, PC Engine, PC Engine CD and PlayStation, so those move and their exports are reconverted. Only the Super
+Nintendo and the Mega Drive build differently, and the code is the same: only the place of the functions changes.
 
 ## Every machine on the kit: the mouse cursor hides while playing (after 1.11.2)
 
