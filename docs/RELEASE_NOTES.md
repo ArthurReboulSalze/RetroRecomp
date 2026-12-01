@@ -28,6 +28,12 @@
 - **In a game, the mouse cursor hides** after 2 s without movement, and comes back at the first move and over the menus (not
   in light-gun games, which keep their crosshair).
 
+**A word about this upgrade.** Sorry for one more round of upgrades: this release changes the fingerprint of every machine at
+once. It is the price of the rework that ends this for good: until now, a fix to one console could touch the fingerprints of
+all the others, so a small correction somewhere meant every game in your library got checked again. That came from how the
+project grew, one machine after another on shared code. From 1.12.0 on, a change to one machine only touches that machine's
+games. This time your games just take the quick upgrade, from what they already learned. Thanks for your patience!
+
 **Your exports and quick states.** 1.12.0 changes every machine's fingerprint once, without changing what a game does: every
 export of 1.11.2 (and 1.11.1), on all 27 machines, the X68000 included, takes the quick upgrade from the paths it already
 learned. Quick states of 1.11.2 are refused cleanly on most machines (one key per machine changed with the fingerprints);
