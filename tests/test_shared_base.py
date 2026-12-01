@@ -173,8 +173,8 @@ class BaseHarness(unittest.TestCase):
                            side_effect=lambda: dict(self.engines))):
             item.start()
             self.addCleanup(item.stop)
-        self.addCleanup(knowledge._imported_bank.cache_clear)
-        self.addCleanup(knowledge._observation_bank.cache_clear)
+        self.addCleanup(imported_store._checked.cache_clear)
+        self.addCleanup(imported_store._read_file.cache_clear)
         self.addCleanup(knowledge_exchange._installer_head.cache_clear)
 
     def stop_server(self):

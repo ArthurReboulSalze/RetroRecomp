@@ -34,7 +34,7 @@ class KnowledgeExchangeTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
+        imported_store._checked.cache_clear()
         self.temp.cleanup()
 
     def document(self, consoles, titles=None, **header):
@@ -262,7 +262,7 @@ class SchemaOneWritersTests(unittest.TestCase):
                      patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.imported)):
             item.start()
             self.addCleanup(item.stop)
-        self.addCleanup(knowledge._imported_bank.cache_clear)
+        self.addCleanup(imported_store._checked.cache_clear)
 
     def bank(self, path, with_cps1):
         from tests.test_paths_schema import FIXTURES, cps1_document
@@ -325,8 +325,8 @@ class RawObservationTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
-        knowledge._observation_bank.cache_clear()
+        imported_store._checked.cache_clear()
+        imported_store._read_file.cache_clear()
         self.temp.cleanup()
 
     def game(self, watch='', status='new_hints'):
@@ -466,7 +466,7 @@ class DiscoveryCountCacheTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
+        imported_store._checked.cache_clear()
         self.temp.cleanup()
 
     def game(self, rom, source, watch, status='no_hints'):
@@ -718,8 +718,8 @@ class DroppedCountTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
-        knowledge._observation_bank.cache_clear()
+        imported_store._checked.cache_clear()
+        imported_store._read_file.cache_clear()
         self.temp.cleanup()
 
     def counted(self, outcome, **expected):

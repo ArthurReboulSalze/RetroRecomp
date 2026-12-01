@@ -14,13 +14,11 @@ import was refused. Here each game has its own file, written alone:
 (STORE_LIMIT) and the room a fetch is given; the files are the truth (a missing or damaged index is rebuilt from
 them). The schema 3 side bank (`imported-v3.json.gz`) and the qualified bank are not part of it.
 
-What a game reads does not change: `knowledge.imported_record` and `knowledge.imported_observations` give the same
-record and rows for the same paths, with the same checks (`path_profiles.validate_legacy_record`,
-`knowledge.valid_observation_rows`) and the same switches (`_SET_ASIDE`, `_imports_off`); `discard_imported` sets a
-game aside the same way. knowledge.py is a stamped module (every machine's game stamp fingerprints its code), so it
-is left as it is: `install` binds these readers in its place, and the package binds them as soon as
-retrorecomp.knowledge is imported (`retrorecomp/__init__.py`), in every process. This module is a judge: it says
-where the converter keeps what it learned from others, never what a game is or does.
+What a game reads does not change: `knowledge.imported_record` and `knowledge.imported_observations` keep their
+switches (`_SET_ASIDE`, `_imports_off`) and read each game here (`read_game`), with the checks the former banks' reader
+made (`path_profiles.validate_legacy_record`, `knowledge.valid_observation_rows`); `knowledge.discard_imported` removes
+a game here (`discard_game`). This module is a judge: it says where the converter keeps what it learned from others,
+never what a game is or does, so a change of it alone moves no stamp; knowledge.py, which calls it, is stamped.
 
 Migration (`ensure`): the first use in a process finds the former files beside the store; their games are written
 into it (added to a game already there, as an import would), then each former file is renamed `<name>.migrated`
@@ -250,29 +248,12 @@ def games(index: dict, system: str) -> int:
     return sum(key.startswith(prefix) for key in index['games'])
 
 
-# --- The readers knowledge.py's callers use (bound by `install`) -------------------------------------------------
+# --- Discarding a game (knowledge.discard_imported) ---------------------------------------------------------------
 
-def imported_record(system: str, identity: str) -> dict:
-    """The imported bank's record; a changed file is read again. (knowledge.imported_record, read from the store.)"""
-    if (system, identity) in _knowledge()._SET_ASIDE:
-        return {}
-    return read_game(system, identity)[0]
-
-
-def imported_observations(system: str, identity: str) -> list:
-    """Imported ROM-free rows of one cartridge (none while set aside). (knowledge.imported_observations.)"""
-    knowledge = _knowledge()
-    if (system, identity) in knowledge._SET_ASIDE or knowledge._imports_off():
-        return []
-    return read_game(system, identity)[1]
-
-
-def discard_imported(system: str, identity: str, reason: str) -> bool:
+def discard_game(system: str, identity: str, reason: str) -> bool:
     """Remove one cartridge's imported hints and observations after they broke a conversion that succeeded without
-    them; the rejection is logged (knowledge.discard_imported, on the store)."""
+    them; the rejection is logged (imported-rejected.json, as before). False when the store held nothing for it."""
     knowledge = _knowledge()
-    if knowledge.schema3_module(system) is not None:
-        return knowledge._discard_side(system, identity, reason)
     with _LOCK:
         record, observations = read_game(system, identity)
         if not record and not observations:
@@ -315,13 +296,6 @@ def whole_observations() -> dict:
         if rows:
             banks.setdefault(system, {})[identity] = rows
     return banks
-
-
-def install(module) -> None:
-    """Bind the store's readers in knowledge.py's place (its code, and so every stamp, stays as it is)."""
-    module.imported_record = imported_record
-    module.imported_observations = imported_observations
-    module.discard_imported = discard_imported
 
 
 # --- The migration from the former files --------------------------------------------------------------------------

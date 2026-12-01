@@ -19,7 +19,7 @@ import re
 import tempfile
 import threading
 import zlib
-from . import path_profiles
+from . import imported_store, path_profiles
 from .paths import ASSETS
 
 # The maintainer campaigns' source file (tools/build_compilation_knowledge.py).
@@ -114,11 +114,6 @@ def imported_path() -> Path:
         return recipe / 'imported.json.gz'
     from .paths import data_directory
     return data_directory() / 'knowledge' / 'imported.json.gz'
-
-
-@lru_cache(maxsize=2)
-def _imported_bank(path: str, size: int, modified: int) -> dict:
-    return read(Path(path))['consoles']
 
 
 def qualified_path() -> Path:
@@ -371,65 +366,20 @@ def read_observations(path: Path) -> dict:
     return banks
 
 
-@lru_cache(maxsize=2)
-def _observation_bank(path: str, size: int, modified: int) -> dict:
-    return read_observations(Path(path))
-
-
 def imported_observations(system: str, identity: str) -> list:
-    """Imported ROM-free rows of one cartridge (none while set aside)."""
+    """Imported ROM-free rows of one cartridge (none while set aside), from the imported banks' store (one file per
+    game: imported_store)."""
     if (system, identity) in _SET_ASIDE or _imports_off():
         return []
-    path = imported_observations_path()
-    try:
-        stat = path.stat()
-        return _observation_bank(str(path), stat.st_size, stat.st_mtime_ns).get(system, {}).get(identity, [])
-    except (OSError, ValueError, TypeError, KeyError, EOFError, zlib.error):
-        return []
-
-
-def write_observations(banks: dict) -> None:
-    write_packed(imported_observations_path(),
-                 {'schema': 1, 'consoles': {system: games for system, games in sorted(banks.items()) if games}})
+    return imported_store.read_game(system, identity)[1]
 
 
 def discard_imported(system: str, identity: str, reason: str) -> bool:
     """Remove one cartridge's imported hints and observations after they broke
     a conversion that succeeded without them; the rejection is logged."""
-    path = imported_path()
     if schema3_module(system) is not None:
         return _discard_side(system, identity, reason)
-    record = observations = None
-    try:
-        consoles = read(path)['consoles'] if path.is_file() else {}
-        record = consoles.get(system, {}).pop(identity, None)
-    except (OSError, ValueError, TypeError, KeyError, EOFError, zlib.error):
-        consoles = None
-    try:
-        banks = read_observations(imported_observations_path()) if imported_observations_path().is_file() else {}
-        observations = banks.get(system, {}).pop(identity, None)
-    except (OSError, ValueError, TypeError, KeyError, EOFError, zlib.error):
-        banks = None
-    if record is None and observations is None:
-        return False
-    if record is not None:
-        refuse_to_drop_games(path)
-        write_packed(path, validate_payload({'schema': 1, 'consoles': {k: v for k, v in consoles.items() if v}}))
-    if observations is not None:
-        write_observations(banks)
-    record = record or {}
-    log = path.with_name('imported-rejected.json')
-    try:
-        entries = json.loads(log.read_text(encoding='utf-8'))
-        entries = entries if isinstance(entries, list) else []
-    except (OSError, ValueError):
-        entries = []
-    entries.append({'system': system, 'rom_sha256': identity, 'engine': record.get('engine', ''),
-                    'observations': len(observations or []),
-                    'reason': str(reason)[:300],
-                    'rejected_utc': datetime.now(timezone.utc).isoformat(timespec='seconds')})
-    log.write_text(json.dumps(entries[-500:], indent=2) + '\n', encoding='utf-8')
-    return True
+    return imported_store.discard_game(system, identity, reason)
 
 
 def _discard_side(system: str, identity: str, reason: str) -> bool:
@@ -457,15 +407,11 @@ def _discard_side(system: str, identity: str, reason: str) -> bool:
 
 
 def imported_record(system: str, identity: str) -> dict:
-    """The imported bank's record; a changed file is read again."""
+    """The imported bank's record, from the imported banks' store (one file per game: imported_store); a changed
+    file is read again."""
     if (system, identity) in _SET_ASIDE:
         return {}
-    path = imported_path()
-    try:
-        stat = path.stat()
-        return _imported_bank(str(path), stat.st_size, stat.st_mtime_ns).get(system, {}).get(identity, {})
-    except (OSError, ValueError, TypeError, KeyError, EOFError, zlib.error):
-        return {}
+    return imported_store.read_game(system, identity)[0]
 
 
 def imported_game(system: str, identity: str) -> dict:

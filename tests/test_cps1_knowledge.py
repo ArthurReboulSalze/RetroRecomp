@@ -297,8 +297,10 @@ class Library:
                      patch('retrorecomp.knowledge_exchange.imported_path', return_value=test.imported)):
             item.start()
             test.addCleanup(item.stop)
-        for name in ('_imported_bank', '_qualified_bank', '_side_games', '_observation_bank'):
+        for name in ('_qualified_bank', '_side_games'):
             test.addCleanup(getattr(knowledge, name).cache_clear)
+        for cache in (imported_store._checked, imported_store._read_file):
+            test.addCleanup(cache.cache_clear)
 
     def keep(self, test, record, **flags):
         directory = test.library / IDENTITY

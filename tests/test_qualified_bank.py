@@ -40,7 +40,7 @@ class QualifiedBankTests(unittest.TestCase):
                      patch('retrorecomp.knowledge.imported_path', return_value=self.imported)):
             item.start()
             self.addCleanup(item.stop)
-        for cache in (knowledge._qualified_bank, knowledge._imported_bank):
+        for cache in (knowledge._qualified_bank, imported_store._checked):
             cache.cache_clear()
             self.addCleanup(cache.cache_clear)
         data = bytes(range(256)) * 256
@@ -218,7 +218,7 @@ class GameStampTests(unittest.TestCase):
                            return_value=self.root / 'datas' / 'knowledge' / 'imported-v3.json.gz')):
             item.start()
             self.addCleanup(item.stop)
-        self.caches = (knowledge._qualified_bank, knowledge._imported_bank, knowledge._side_games)
+        self.caches = (knowledge._qualified_bank, imported_store._checked, knowledge._side_games)
         for cache in self.caches:
             cache.cache_clear()
             self.addCleanup(cache.cache_clear)

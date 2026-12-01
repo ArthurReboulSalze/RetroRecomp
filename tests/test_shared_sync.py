@@ -58,8 +58,8 @@ class SharedBaseTests(unittest.TestCase):
                      patch('retrorecomp.publishing.compact_executable')):
             item.start()
             self.addCleanup(item.stop)
-        self.addCleanup(knowledge._imported_bank.cache_clear)
-        self.addCleanup(knowledge._observation_bank.cache_clear)
+        self.addCleanup(imported_store._checked.cache_clear)
+        self.addCleanup(imported_store._read_file.cache_clear)
         online.request_code('p@example.test', 'en')
         online.sign_in('p@example.test', '123456', 'Retro-Recomp test')
 

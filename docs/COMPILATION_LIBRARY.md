@@ -2121,8 +2121,8 @@ store is full the first games are kept and the others keep their cursors for
 a later batch (« Base commune pleine… » in the log). The log says how many
 games received paths, or that nothing new came.
 
-*The imported banks, one file per game.* From the release after 1.12.0 (Arthur's
-go of 1 December 2026) other players' paths live in `datas/knowledge/imported/`:
+*The imported banks, one file per game.* From 1.12.1 (Arthur's go of 1 December
+2026) other players' paths live in `datas/knowledge/imported/`:
 `store.json` (`{"format": 1, "games": {"<system>:<identity>": bytes}}`, the
 index) and one `<system>/<identity>.json.gz` per game holding its record and
 its observation rows. An import reads and writes only its own games. Before,
@@ -2134,15 +2134,25 @@ was refused. Measured on 1,300 synthetic SNES keys (stubbed service): a
 bound is `imported_store.STORE_LIMIT` (1 GiB of record and row data, about
 5,000 SNES cartridges).
 
+- **Only the converter's local store changes.** What the player downloads stays
+  one file and keeps its format: `Retro-Recomp-base.zip` (the published base,
+  attached to the releases, fetched by the update and laid by the installers)
+  and the service's `knowledge/fetch` answer are untouched. The split exists
+  only on the player's PC, inside `datas/knowledge/imported/`, and is never
+  shown or sent.
 - **What a game reads does not change.** `knowledge.imported_record`,
-  `imported_observations` and `discard_imported` are served from the store
-  (`retrorecomp/imported_store.py`) with the same checks. knowledge.py is a
-  stamped module, so it is left byte for byte as it was: the package binds the
-  store's readers in its place when it is loaded (`retrorecomp/__init__.py`).
-  No game, host or build stamp moves (the 27 machines' stamps equal those of
-  1.12.0). `tests/test_imported_store.py` compares every record, every row, the
-  merged hints and the knowledge stamp read by knowledge.py's own code on the
-  former files with those read from the store after the migration.
+  `imported_observations` and `discard_imported` keep their switches and call
+  the store (`retrorecomp/imported_store.py`, a judge module) with a plain
+  import, which reads one game with the checks the former reader made.
+  `tests/test_imported_store.py` compares every record, every row, the merged
+  hints (`record_for`) and the knowledge stamp read by the 1.12.0 readers on
+  the former files with those read from the store after the migration. Copies
+  of real former banks, read by 1.12.0's own knowledge.py, compared identically.
+- **Stamps.** knowledge.py is a game input of every machine: its edit moves
+  every game stamp once, in 1.12.1, and nothing else (no host or build stamp,
+  no other input; the store itself is a judge, so a later change of it alone
+  moves no stamp). The 1.12.0 game stamps are listed as legacy, so a 1.12.0
+  export takes the quick upgrade.
 - **Migration.** The first use finds the former files and moves their games
   into the store. Each former file is then renamed `<name>.migrated` (kept one
   release), and so is `shared-cursors.json`, whose cursors move into the

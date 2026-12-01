@@ -27,7 +27,7 @@ from . import __version__, path_profiles
 from .knowledge import (ASSETS, FIELDS, MAX_BYTES, OBSERVATION_LIMIT, RESOURCE, imported_observations_path,
                         imported_path, imported_v3_path, load, merge_records, qualified_v3_path, read, read_observations,
                         read_side_bank, refuse_to_drop_games, refuse_to_overwrite_side_bank, schema3_module, valid_observation_rows,
-                        validate_payload, write_observations, write_packed, write_side_bank)
+                        validate_payload, write_packed, write_side_bank)
 from .knowledge_build import SYSTEMS as CARTRIDGE_SYSTEMS, build_record, compact_snes, engines, qualified_reports
 from .systems import profile_for_path
 

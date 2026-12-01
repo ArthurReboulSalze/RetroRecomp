@@ -1,22 +1,20 @@
 """The imported banks, one file per game (retrorecomp/imported_store.py, Arthur's go of 1 December 2026).
 
 What a conversion reads must not change: the same record and rows for every game, the same merged hints, the same
-knowledge stamp, before and after the former whole-bank files are moved into the store. The « before » side is
-knowledge.py itself, loaded a second time from its own file without the store's binding: the stamped code, reading
-the former files as the release before did. Records are real ones (the maintainer's snapshot,
-assets/compilation-knowledge.json.gz); no ROM is read.
+knowledge stamp, before and after the former whole-bank files are moved into the store. The « before » side is the
+readers of release 1.12.0, kept here word for word (`former_record`, `former_rows`: they read the former files through
+`knowledge.read` and `knowledge.read_observations`, which did not change). Records are real ones (the maintainer's
+snapshot, assets/compilation-knowledge.json.gz); no ROM is read.
 """
 import gzip
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zlib
 
 from retrorecomp import compilation_inputs, imported_store, knowledge, knowledge_exchange
 from retrorecomp.feedback import KINDS
@@ -26,13 +24,28 @@ ROOT = Path(__file__).resolve().parents[1]
 ENGINE = 'c' * 40
 
 
-def former_knowledge():
-    """knowledge.py as its own file has it, without the store's binding: the readers of the release before."""
-    spec = importlib.util.spec_from_file_location('retrorecomp._former_knowledge', ROOT / 'retrorecomp' / 'knowledge.py')
-    module = importlib.util.module_from_spec(spec)
-    module.__package__ = 'retrorecomp'
-    spec.loader.exec_module(module)
-    return module
+def former_record(system, identity):
+    """knowledge.imported_record of release 1.12.0, word for word: the whole bank file, read and validated."""
+    if (system, identity) in knowledge._SET_ASIDE:
+        return {}
+    path = knowledge.imported_path()
+    try:
+        path.stat()
+        return knowledge.read(path)['consoles'].get(system, {}).get(identity, {})
+    except (OSError, ValueError, TypeError, KeyError, EOFError, zlib.error):
+        return {}
+
+
+def former_rows(system, identity):
+    """knowledge.imported_observations of release 1.12.0, word for word."""
+    if (system, identity) in knowledge._SET_ASIDE or knowledge._imports_off():
+        return []
+    path = knowledge.imported_observations_path()
+    try:
+        path.stat()
+        return knowledge.read_observations(path).get(system, {}).get(identity, [])
+    except (OSError, ValueError, TypeError, KeyError, EOFError, zlib.error):
+        return []
 
 
 def snapshot_records(per_console=2):
@@ -76,20 +89,18 @@ class SameReads(Store):
         observations = {system: {identity: rows_for(system, seed=n) for n, identity in enumerate(games)}
                         for system, games in consoles.items() if system != 'ng' and KINDS.get(system)}
         self.former_files(consoles, observations)
-        former = former_knowledge()
-        before = {game: (former.imported_record(*game), former.imported_observations(*game))
-                  for game in self.games(consoles, observations)}
+        before = {game: (former_record(*game), former_rows(*game)) for game in self.games(consoles, observations)}
         self.assertTrue(all(record for record, _ in before.values()))
         after = {game: (knowledge.imported_record(*game), knowledge.imported_observations(*game)) for game in before}
         self.assertEqual(after, before)
         self.assertFalse(self.bank.exists())
         self.assertTrue(self.bank.with_name(self.bank.name + imported_store.MIGRATED).is_file())
         # The former readers, on the same folder, now find nothing (a converter of the release before fetches again).
-        self.assertEqual(former_knowledge().imported_record(*next(iter(before))), {})
+        self.assertEqual(former_record(*next(iter(before))), {})
 
     def test_the_merged_hints_and_the_knowledge_stamp_of_a_game_do_not_change(self):
         """record_for (what a conversion's discovery starts from) and knowledge_stamp (what freshness compares) with the
-        stamped code's own readers on the former files, then with the store's after the migration."""
+        readers of 1.12.0 on the former files, then with the store's after the migration."""
         games = []
         for n in range(4):
             data = bytes([n + 1]) * 8192
@@ -99,9 +110,8 @@ class SameReads(Store):
                             for n, (_, rom) in enumerate(games)}}
         observations = {'sms': {rom.sha256: rows_for('sms', seed=n) for n, (_, rom) in enumerate(games[:2])}}
         self.former_files(consoles, observations)
-        former = former_knowledge()
-        with patch.object(knowledge, 'imported_record', former.imported_record), \
-                patch.object(knowledge, 'imported_observations', former.imported_observations):
+        with patch.object(knowledge, 'imported_record', former_record), \
+                patch.object(knowledge, 'imported_observations', former_rows):
             before = [(knowledge.record_for(system, rom, ENGINE), compilation_inputs.knowledge_stamp(system, rom.sha256))
                       for system, rom in games]
         self.assertTrue(self.bank.is_file(), 'nothing migrated while the former readers were used')
@@ -191,30 +201,15 @@ class Migration(Store):
         self.assertEqual(imported_store.load_index(), index)
 
 
-class Binding(unittest.TestCase):
-    def test_every_process_reads_through_the_store_and_knowledge_py_is_hashed_as_it_is(self):
-        """The package binds the store's readers when knowledge is loaded (retrorecomp/__init__.py), in a process that
-        never imported the store itself; the stamps still fingerprint knowledge.py's own code."""
-        code = ('import importlib.util, retrorecomp.knowledge as k, sys\n'
-                'from retrorecomp import compilation_inputs as c\n'
-                'print(k.imported_record.__module__, k.imported_observations.__module__, k.discard_imported.__module__)\n'
-                'spec = importlib.util.find_spec("retrorecomp.knowledge")\n'
-                'print(c.code_fingerprint(spec.loader.get_code("retrorecomp.knowledge")) == '
-                'c.code_fingerprint(compile(open(spec.origin, "rb").read(), "", "exec", dont_inherit=True, optimize=0)))\n')
-        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT, capture_output=True, text=True,
-                                timeout=120, env={**os.environ, 'PYTHONPATH': str(ROOT)})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.split(), ['retrorecomp.imported_store'] * 3 + ['True'])
-
-    def test_no_stamp_reads_the_store_or_the_binding(self):
-        """Whatever imported_store's and the package's code becomes, no machine's game, host or build stamp moves."""
+class Stamps(unittest.TestCase):
+    def test_no_stamp_reads_the_store(self):
+        """imported_store is a judge: whatever its code becomes, no machine's game, host or build stamp moves (knowledge.py,
+        which calls it with a plain import, is the stamped side)."""
         from retrorecomp import stamp_inputs
         self.assertIn('imported_store', stamp_inputs.JUDGE_MODULES)
-        self.assertIn('__init__', stamp_inputs.INTERFACE_MODULES)
         before = {system: compilation_inputs.role_stamps(system) for system in compilation_inputs.SYSTEMS}
         real = compilation_inputs._code_digest
-        edited = lambda name, *rest: 'edited' if name in ('retrorecomp.imported_store', 'retrorecomp') else real(name, *rest)
-        compilation_inputs._code_digest.cache_clear()
+        edited = lambda name, *rest: 'edited' if name == 'retrorecomp.imported_store' else real(name, *rest)
         with patch.object(compilation_inputs, '_code_digest', side_effect=edited):
             self.assertEqual({system: compilation_inputs.role_stamps(system) for system in compilation_inputs.SYSTEMS},
                              before)
