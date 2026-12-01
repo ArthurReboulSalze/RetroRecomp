@@ -111,6 +111,12 @@ class SettingsAndEnvironment(Scratch):
         with patch.object(object_store, 'free_bytes', return_value=None):
             self.assertFalse(object_store.larger_than_disk(30))
 
+    def test_disk_space_never_takes_the_cache_for_a_game_project(self):
+        from retrorecomp.build_cleanup import classify
+        for parts in (('object-store',), ('object-store', 'objects'), ('object-store', 'profiles'),
+                      ('object-store', 'objects', 'a', 'b')):
+            self.assertIsNone(classify(parts), parts)
+
     def test_the_modules_are_hashed_by_no_stamp(self):
         self.assertLessEqual({'object_store', 'gui_object_store'}, INTERFACE_MODULES)
 
