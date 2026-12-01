@@ -92,6 +92,62 @@ inherited discovery met it.
 An upgrade does not claim more than it checked. It does not replay long or
 pseudo-random routes, and it is not a fidelity or latency measurement.
 
+## Roles
+
+Every listed input has one role (`retrorecomp/stamp_inputs.py`, `compilation_inputs.role`), and a stamp hashes the inputs of
+its role only:
+
+- **game**: what a game's generated code, build, embedded data or runtime is made of. A change upgrades or reconverts the
+  exports of the machines that own the input.
+- **host**: the player shell (menus, text, fonts, filters, icons, notices, publication). A change rebuilds the exports,
+  never rediscovers them.
+- **build**: how a game is compiled (`toolchain`, `packing`, `platforms`: the local target, the CMake target arguments, the
+  static SDL2's build). A change rebuilds the exports from the paths already learned.
+- **judge** (since stamp algorithm v3): modules that decide, schedule, locate or record and put nothing into a game
+  (`freshness`, `batch`, `scan_levels`, `random_routes`, `paths`, `export_identity`; `stamp_inputs.JUDGE_MODULES` says why
+  for each). Like the interface modules, no stamp hashes them. Discovery-only logic (which routes are tried, for how long)
+  reaches existing exports at their next reconversion, never through a stamp. A module that did both was split first: what
+  the batch publishes, and how, is in `publishing` (host).
+
+**Owners.** An input is owned by the machines whose build compiles, includes, reads or runs it, and by no other: adding or
+changing one machine moves that machine's stamps only (Arthur, 1 December 2026). A native file shared by several machines is
+listed under the group or family that uses it (`family:shell` for the runtime every game on the common player shell links,
+`shares:z80_main` for the banked Z80 chain, `('sms', 'gg')` for the Master System and Game Gear build...); the Master System
+and Game Gear converter is its own module (`sega8_conversion`), the Mega Drive's and Super Nintendo's cartridge rules too
+(`megadrive_rom`, `snes_rom`). `tests/test_stamp_isolation.py` derives each machine's use from its build lists, its
+converter modules' file names and the includes, and fails both ways: a file a build uses that its machine does not own, a
+shared file owned by a machine whose build never uses it.
+
+**Profiles by value.** `retrorecomp/systems/__init__.py` and `systems/specs.py` declare data only; a stamp hashes, for each
+machine, the values its own profile resolves (`stamp_inputs.VALUE_MODULES`): a field added to the base class with an empty
+default (None, False, 0, an empty text or collection) moves no stamp, a value one machine sets moves that machine's only, a
+default changed on the base class moves the machines that keep it. What a profile does is in `systems/hooks.py` and the
+generic lookups in `systems/lookup.py`, both hashed as code. One limit, by construction: changing a default from one empty
+value to another (None to an empty tuple) moves no stamp; the code that reads the field is where behaviour changes.
+
+Eleven game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
+`path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before).
+
+## Every machine: stamp algorithm v3, one machine moves its own stamps (next release)
+
+The stamps are computed differently (`STAMP_LABEL` v3, see "Roles" above): **every game stamp moves once**. No game changes:
+the generated sources, builds and runtime of every machine are the same (moved code is byte for byte the same; a photograph
+of the ROM-free outputs before and after differs only as listed below). The release procedure lists the previous release's
+game stamps in `LEGACY_GAME_STAMPS` as usual, so the exports take the quick upgrade.
+
+- **Mega Drive and Super Nintendo quick states:** their key hashes the top-level native files the machine owns
+  (`console16_state.state_layout_files`); those no longer include the Master System's and the Z80 chain's files, so the key
+  changes once and a quick state made before is refused cleanly ([GAME_STATES.md](GAME_STATES.md#the-rule-the-previous-release-only)).
+  Battery saves are not affected.
+- **Master System and Game Gear:** the compiler signature in the report (`compiler_signature`) no longer hashes four
+  developer harnesses no game builds (now out of the stamps): it changes once. It is a record, not part of the game.
+- **Owners that were missing** (an input a build used that its machine's stamp did not hash): `native/banked_reference_state.inc`
+  (pasted into the step loop of the MSX family, the SG-1000, the ColecoVision, the ZX Spectrum and the CPC, it was declared
+  out of the stamps), `native/md_prefetch.inc` and `md_prefetch.h` for the CPS-1 and CPS-2 (their `cps1_arithmetic.c` is cut
+  from it), `native/x68000_native/decode.c` for the Atari ST (its decoder tool is built from it) and
+  `native/neogeo_reference.h` for the X68000 (`neogeo_native.c` includes it). A change to one of them now moves these
+  machines' stamps too.
+
 ## Exports of 1.11.1 and 1.11.0 in 1.11.2
 
 1.11.2 changes only the converter's window (`gui_collection`, `front_end_view`): the game, host and build stamps of every

@@ -29,7 +29,8 @@ SYSTEMS = frozenset(system_ids())
 
 # Names the algorithm in the seed of every stamp. A change of what a stamp
 # hashes, or of how, must bump it (a test pins the output on a synthetic input).
-STAMP_LABEL = 'v2'
+# v3 (1 December 2026): judge modules leave the stamps, the profile modules are hashed by value, owners follow the builds.
+STAMP_LABEL = 'v3'
 
 
 def legacy_game_stamps(system):
