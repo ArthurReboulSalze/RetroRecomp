@@ -600,7 +600,6 @@ INPUTS = _resolve({
         'retrorecomp.artwork',
         'retrorecomp.batch',
         'retrorecomp.branding',
-        'retrorecomp.cartridge16',
         'retrorecomp.conversion_common',
         'retrorecomp.core',
         'retrorecomp.cover_keyring',
@@ -769,11 +768,17 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_multitap',
         'retrorecomp.megadrive_read',
         'retrorecomp.megadrive_rollback',
+        'retrorecomp.megadrive_rom',
         'retrorecomp.megadrive_runtime',
         'retrorecomp.megadrive_sram',
         'retrorecomp.megadrive_static',
         'retrorecomp.megadrive_video',
         'retrorecomp.megadrive_z80_timing',
+    ),
+    # What the two cartridge readers of the 16-bit family share (the identity record, reading a file or a ZIP); each one's header
+    # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
+    ('md', 'snes'): (
+        'retrorecomp.cartridge16',
     ),
     ('snes',): (
         'native/snes_backend.c',
@@ -816,6 +821,7 @@ INPUTS = _resolve({
         'retrorecomp.snes_gsu',
         'retrorecomp.snes_knowledge',
         'retrorecomp.snes_ppu_bus',
+        'retrorecomp.snes_rom',
         'retrorecomp.snes_routes',
         'retrorecomp.snes_spc',
         'retrorecomp.snes_timing',

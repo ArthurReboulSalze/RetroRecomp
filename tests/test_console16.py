@@ -10,7 +10,8 @@ import time
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
-from retrorecomp.cartridge16 import read_megadrive_rom, read_snes_rom
+from retrorecomp.megadrive_rom import read_megadrive_rom
+from retrorecomp.snes_rom import read_snes_rom
 from retrorecomp.console16 import identity_gaps, probe_workers, reference_identity, reference_key, stop_after_failure, conversion_rom, reference_differences, convert16, MD_AUDIO_FIELDS, MD_SRAM_FIELDS, SNES_AUDIO_FIELDS, _md_scan_script, _md_early_start_script, _md_menu_confirm_script
 from retrorecomp.core import SDL_REV, ConversionError, StopRequested, module_fingerprint
 from retrorecomp.delivery_evidence import replay_routes
@@ -19,7 +20,7 @@ from retrorecomp.snes_chips import device_summary, main_interpreted
 from retrorecomp.systems import profile_for_path, discover_roms
 from retrorecomp.batch import identify, system_output
 from retrorecomp.metadata import game_metadata
-from retrorecomp import cartridge16, megadrive
+from retrorecomp import megadrive, megadrive_rom
 from retrorecomp.i18n import STRINGS, log_text, tr
 from retrorecomp.languages import LANGUAGES
 
@@ -1292,12 +1293,12 @@ class Console16Tests(unittest.TestCase):
             read_megadrive_rom(path)
         sha = hashlib.sha256(data).hexdigest()
         entry = {'id': 'authored', 'title': 'Authored Stubs', 'regions': 4}
-        with patch.dict(cartridge16.HEADERLESS, {sha: entry}):
+        with patch.dict(megadrive_rom.HEADERLESS, {sha: entry}):
             self.assertEqual(profile_for_path(self.source('Stubs.bin', data)).id, 'md')
             rom = read_megadrive_rom(path)
         self.assertEqual((rom.title, rom.standard, rom.data), ('Authored Stubs', 'ntsc', data))
         # The shipped entries reach the cartridge profiles with their title and region.
-        for sha, entry in cartridge16.HEADERLESS.items():
+        for sha, entry in megadrive_rom.HEADERLESS.items():
             profile = megadrive.PROFILES[sha]
             self.assertEqual((profile['title'], profile['legacy_region_mask']), (entry['title'], entry['regions']))
 
@@ -1326,7 +1327,7 @@ class Console16Tests(unittest.TestCase):
         proto = bytes(range(256)) * 391             # no header, an odd size is possible too
         proto += b'x'
         sha = hashlib.sha256(proto).hexdigest()
-        with patch.object(cartridge16, 'PROTOTYPES_WITHOUT_HEADER', frozenset((sha,))):
+        with patch.object(megadrive_rom, 'PROTOTYPES_WITHOUT_HEADER', frozenset((sha,))):
             for payload, key in ((bytes(realtec), 'md_realtec_mapper'), (proto, 'md_prototype_no_header')):
                 sentence = STRINGS[key][0]
                 for name in ('Refused.md', 'Refused.bin'):

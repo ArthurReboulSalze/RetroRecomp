@@ -1,5 +1,5 @@
 """Ordinary SNES cartridge RAM, separate from player data and quick states."""
-from .cartridge16 import snes_header
+from .snes_rom import snes_header
 from .core import ConversionError
 from .gun16_runtime import replace
 

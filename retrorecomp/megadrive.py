@@ -12,7 +12,7 @@ import re
 import shutil
 
 from .core import ConversionError, run, module_fingerprint
-from .cartridge16 import megadrive_regions
+from .megadrive_rom import megadrive_regions
 from .megadrive_cartridges import HEADERLESS
 from .library import atomic_json, entry_lock, library_root
 from .knowledge import record_for, ram_variants as shared_ram_variants
@@ -337,7 +337,7 @@ def generate(compiler: Path, project: Path, rom_file: Path, *, instruction_map=F
         # bodies, fallback accounting, and the mandatory reference gate.
         log = project / 'discovery.log'
         discovery = rom_file
-        from .cartridge16 import read_megadrive_rom
+        from .megadrive_rom import read_megadrive_rom
         rom = read_megadrive_rom(rom_file)
         data = discovery_image(rom)
         if data != rom.data:

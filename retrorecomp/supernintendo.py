@@ -100,7 +100,7 @@ def project_path(root: Path, rom, profile) -> Path:
 def validate_cartridge(rom):
     """Validate supported maps and explicitly identified enhancement circuits."""
     from .core import ConversionError
-    from .cartridge16 import snes_header
+    from .snes_rom import snes_header
     header = snes_header(rom.data)
     if not header:
         raise ConversionError('SNES cartridge header could not be validated.')

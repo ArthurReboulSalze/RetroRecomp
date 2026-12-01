@@ -8,7 +8,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp import supernintendo
-from retrorecomp.cartridge16 import read_snes_rom
+from retrorecomp.snes_rom import read_snes_rom
 from retrorecomp.console16 import prepare16, probe16, reference_differences
 from retrorecomp.library import atomic_json
 

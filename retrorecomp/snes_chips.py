@@ -1,5 +1,5 @@
 """Explicit DSP-1, CX4 and Super FX integration; other cartridge circuits remain gated."""
-from .cartridge16 import snes_header
+from .snes_rom import snes_header
 from .core import ConversionError
 from .snes_timing import replace
 

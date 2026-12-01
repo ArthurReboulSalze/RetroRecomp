@@ -15,7 +15,8 @@ from .toolchain import active as active_toolchain, describe as toolchain_descrip
 from .conversion_common import (check_exit, check_run_budget, convert_single, pinned_checkout, probe_environment,
                                 resolve_scan_level, spawn)
 from .core import SDL_REV, ConversionError, run, serialized_setup, toolchain
-from .cartridge16 import read_megadrive_rom, read_snes_rom
+from .megadrive_rom import read_megadrive_rom
+from .snes_rom import read_snes_rom
 from . import __version__, core_budget, timings
 from .library import atomic_json, file_sha256
 from .report_schema import write_report
@@ -342,7 +343,7 @@ endif()
 '''
     else:
         from .snes_codegen import generate, read_core, adapt_core, adapt_bridge, adapt_frame_driver
-        from .cartridge16 import read_snes_rom
+        from .snes_rom import read_snes_rom
         rom = read_snes_rom(project / 'cartridge.sfc')
         generate(engine, project, rom)
         shutil.copy2(ASSETS / 'native/snes_native_steps.h', project / 'snes_native_steps.h')
