@@ -88,8 +88,8 @@ Next: the report contract and the Linux witness on more games, a first MAME comp
 (the colour level table, a WAV recording option). The 22 decimal-arithmetic vectors left (`ABCD`, `SBCD`,
 `NBCD` on operands that are not digits) are undefined in the manual; Moira (MIT), the 68000 core of the Amiga's reference
 machine, agrees with all 22, so its results are a candidate rule for a later release, once for the four 68000 machines
-(Mega Drive, Neo Geo, CPS, X68000) in the shared state rules. Later: the SVP coprocessor (Virtua Racing) as its own stage; Pico, Mega-CD, 32X and lock-on cartridges
-stay out of scope.
+(Mega Drive, Neo Geo, CPS, X68000) in the shared state rules. Later: the SVP coprocessor (Virtua Racing) as its own stage. The Mega-CD and the 32X will be machines of their own
+([next machines](#next-machines-order-of-1-december-2026)); the Pico and lock-on cartridges stay out of scope.
 
 ### Super Nintendo
 
@@ -206,6 +206,29 @@ list, multiplayer and an optimisation pass. All six have left that path and are 
 
 This list states intentions, not dates or compatibility promises. Earlier delivery notes are in
 [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+## Next machines (order of 1 December 2026)
+
+The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
+playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
+list, multiplayer and an optimisation pass. The first three are independent of each other and may advance side by side.
+The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
+hardware).
+
+| Order | Machine | Processors | Difficulty | What is reused | What is new |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Sega System 16 A/B and System 18 | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
+| 2 | Mega-CD | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS |
+| 3 | Konami arcade boards (68000 + Z80) | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family first, then GX400 and X-Men |
+| 4 | Sega System 24, then X Board and Y Board | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes |
+| 5 | Sega 32X | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory; the chain serves the Saturn later |
+| 6 | Sega System 32 and Multi 32 | NEC V60 (V70 on the Multi 32) + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
+| 7 | Sega Saturn | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
+| 8 | Philips CD-i | SCC68070 (68000 family) | 3 | the 68000 | the player, its discs; started when test discs are at hand |
+
+The Saturn is back on the list (it had been set aside in November 2026). Every engine taken in keeps a licence that our
+rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
+([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
 ## Improvement loop
 
