@@ -6,7 +6,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from retrorecomp import supernintendo, snes_timing
-from retrorecomp.cartridge16 import read_snes_rom
+from retrorecomp.snes_rom import read_snes_rom
 from retrorecomp.console16 import conversion_rom, reference_differences
 from retrorecomp.core import ConversionError
 from retrorecomp.systems import profile_for_path

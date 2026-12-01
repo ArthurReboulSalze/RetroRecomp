@@ -5,7 +5,7 @@ import json,os,subprocess,sys,uuid
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from retrorecomp.console16 import prepare16,probe16,reference_differences
-from retrorecomp.cartridge16 import read_snes_rom
+from retrorecomp.snes_rom import read_snes_rom
 from retrorecomp import supernintendo
 from tools.snes_scheduler_selftest import cartridge
 from tools.console16_state_selftest import check

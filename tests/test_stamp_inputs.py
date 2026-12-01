@@ -17,9 +17,9 @@ CONSOLES = ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1')
 # Output of the algorithm on the synthetic input of AlgorithmTests. If it changes, the stamps of every
 # game change: bump compilation_inputs.STAMP_LABEL on purpose, then update these values.
 PINNED_SYNTHETIC = {
-    'game': '6e9a637ab9893f98c164950e4d26f8aa73366a3fffd3fd311836f3a5bd8a3998',
-    'host': '22b9a0cd6a175586c6728612f54328cc8a2767f4167b9c6fb2165fd2aac37d00',
-    'build': '63faac6a87479301cabff7accb4124c14cf9a9116cf1eaada3b58286c8b431e0',
+    'game': 'c28e85c1a849433969cafc2ac1bbf9c48a143458c979250475879ab64c3d4c34',
+    'host': '7f5dc712f15fe12d761a74a768971c8659100883861e66592f9d58a76bdd6f9d',
+    'build': '454774802a6ae6e416f21f2dd553f0f0bfbd0d80100a40254742cf28264d2f09',
 }
 
 
@@ -69,9 +69,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(stray, [], 'add each file to INPUTS (with its owners) or to NOT_INPUTS in retrorecomp/stamp_inputs.py')
         modules = [module_name(name) for name in tracked if name.startswith('retrorecomp/') and name.endswith('.py')
                    and name != 'retrorecomp/__init__.py']
-        unlisted = [name for name in modules
-                    if name not in listed and name.rsplit('.', 1)[-1] not in stamp_inputs.INTERFACE_MODULES]
-        self.assertEqual(unlisted, [], 'add each module to INPUTS or to INTERFACE_MODULES in retrorecomp/stamp_inputs.py')
+        unhashed = stamp_inputs.INTERFACE_MODULES | stamp_inputs.JUDGE_MODULES
+        unlisted = [name for name in modules if name not in listed and name.rsplit('.', 1)[-1] not in unhashed]
+        self.assertEqual(unlisted, [], 'add each module to INPUTS, INTERFACE_MODULES or JUDGE_MODULES in retrorecomp/stamp_inputs.py')
         # The complete public list is embedded in no game: each game embeds its own components' notices (test_game_notices.py).
         self.assertNotIn('THIRD_PARTY_NOTICES.md', listed)
         for name in listed:
@@ -88,6 +88,10 @@ class ManifestTests(unittest.TestCase):
         interface = {name for name in listed if name.rsplit('.', 1)[-1] in stamp_inputs.INTERFACE_MODULES
                      and name.startswith('retrorecomp')}
         self.assertEqual(interface, set(), 'a module cannot be both listed and an interface module')
+        judges = {name for name in listed if name.rsplit('.', 1)[-1] in stamp_inputs.JUDGE_MODULES and name.startswith('retrorecomp')}
+        self.assertEqual(judges, set(), 'a module cannot be both listed and a judge module')
+        self.assertFalse(stamp_inputs.JUDGE_MODULES & stamp_inputs.INTERFACE_MODULES)
+        self.assertFalse(stamp_inputs.JUDGE_MODULES & (stamp_inputs.HOST_MODULES | stamp_inputs.BUILD_MODULES))
         for module in stamp_inputs.HOST_MODULES | stamp_inputs.BUILD_MODULES:
             self.assertTrue(any(name.endswith('.' + module) for name in listed), module)
         for name in stamp_inputs.HOST_NATIVE:
@@ -133,9 +137,10 @@ class ManifestTests(unittest.TestCase):
         used = {group for profile in ALL_PROFILES for group in profile.stamp_groups}
         self.assertEqual(used, stamp_inputs.SHARED_GROUPS, 'a profile names a group nobody defines, or a group has no machine')
         # The reuse chains of the nine consoles of 1.6.2, now stated by the profiles.
-        self.assertEqual(stamp_inputs.sharing('megadrive_codegen')[:3], ('md', 'x68', 'cps1'))
+        # Stamp algorithm v3: the machines whose builds call its helpers joined (the Super Nintendo, the Neo Geo, the computers).
+        self.assertEqual(stamp_inputs.sharing('megadrive_codegen'), ('md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'amiga', 'a1200', 'atarist'))
         self.assertEqual(sorted(stamp_inputs.sharing('conversion_gates')),
-                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
+                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
         self.assertEqual(stamp_inputs.sharing('guns16')[:2], ('md', 'snes'))
         self.assertEqual(stamp_inputs.RR16_FAMILY[:4], ('md', 'snes', 'ng', 'cps1'))
         self.assertEqual(stamp_inputs.HOST_KIT_FAMILY[:8], ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'))
@@ -285,7 +290,7 @@ class ReproducibleTests(WorkTree, unittest.TestCase):
                 self.assertEqual(before[system], after[system], system)
 
     def test_save_state_and_compiler_signatures_follow_the_listed_files_only(self):
-        from retrorecomp import console16_state, core
+        from retrorecomp import console16_state, sega8_conversion
         self.setUpTree()
         game = self.root / 'game'
         game.mkdir()
@@ -298,23 +303,23 @@ class ReproducibleTests(WorkTree, unittest.TestCase):
             console16_state.write_config(project, rom, 'md', 'Test', {})
             return (project / 'retro16_state_config.h').read_text(encoding='ascii')
 
-        before = (abi(), core.compiler_signature(game))
+        before = (abi(), sega8_conversion.compiler_signature(game))
         for stray in ('native/dummy_untracked.c', 'native/dummy_untracked.h'):
             (self.root / stray).write_text('stray', encoding='utf-8')
-        self.assertEqual((abi(), core.compiler_signature(game)), before)
+        self.assertEqual((abi(), sega8_conversion.compiler_signature(game)), before)
         # Another console's file moves neither; a shared or own file moves them.
         (self.root / 'native/hostkit/adapters/rrhk_gb.inc').write_text('new Game Boy menu', encoding='utf-8')
-        self.assertEqual((abi(), core.compiler_signature(game)), before)
+        self.assertEqual((abi(), sega8_conversion.compiler_signature(game)), before)
         (self.root / 'native/md_prefetch.inc').write_text('new pipeline', encoding='utf-8')
         self.assertNotEqual(abi(), before[0])
-        self.assertEqual(core.compiler_signature(game), before[1])
+        self.assertEqual(sega8_conversion.compiler_signature(game), before[1])
         (self.root / 'native/CMakeLists.txt').write_text('new shared build file', encoding='utf-8')
-        self.assertNotEqual(core.compiler_signature(game), before[1])
+        self.assertNotEqual(sega8_conversion.compiler_signature(game), before[1])
         # The same text with CRLF line ends is the same input.
         text = (self.root / 'native/CMakeLists.txt').read_bytes()
-        signature, state = core.compiler_signature(game), abi()
+        signature, state = sega8_conversion.compiler_signature(game), abi()
         (self.root / 'native/CMakeLists.txt').write_bytes(text.replace(b'\n', b'\r\n'))
-        self.assertEqual((abi(), core.compiler_signature(game)), (state, signature))
+        self.assertEqual((abi(), sega8_conversion.compiler_signature(game)), (state, signature))
 
 
 class InterfaceListTests(unittest.TestCase):
@@ -353,7 +358,7 @@ class AlgorithmTests(unittest.TestCase):
             (root / 'assets/neogeo-catalogue.json').write_bytes(b'{"a":1}\n')
             self.assertNotEqual(inputs.role_stamps('sms')['game'], stamps['game'])
             (root / 'assets/neogeo-catalogue.json').write_bytes(b'{"a":1}\r\n')
-        self.assertEqual(inputs.STAMP_LABEL, 'v2')
+        self.assertEqual(inputs.STAMP_LABEL, 'v3')
         self.assertEqual(stamps, PINNED_SYNTHETIC, 'the algorithm changed: bump STAMP_LABEL and update the pinned values')
 
 

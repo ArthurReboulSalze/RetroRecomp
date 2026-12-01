@@ -9,7 +9,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from retrorecomp.platforms import build_executable, cmake_target_args, recompiler_build
-from retrorecomp.core import ROOT, ASSETS, dependencies, read_rom, default_config, prepare_runtime, run, video_standard
+from retrorecomp.core import ROOT, ASSETS, dependencies, read_rom, run, video_standard
+from retrorecomp.sega8_conversion import default_config, prepare_runtime
 from retrorecomp.metadata import write_game_metadata
 
 

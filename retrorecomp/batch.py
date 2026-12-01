@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 from threading import Event, Lock
 import time
@@ -17,7 +16,7 @@ from .library import atomic_json
 from .build_cleanup import release_build
 from . import core_budget
 from . import __version__, timings
-from .publishing import publish_executable
+from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
 from .systems import (ALL_PROFILES, profile_for_path, get_profile, drop_foreign_options,
                       UnsupportedConsoleError, ConsoleMismatchError)
@@ -498,7 +497,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         # while the build project is still there; never from the cover, the title or the folder.
         from . import simulation_identity
         report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(system, item.sha256, settings, report)
-        shutil.copy2(Path(report.get('build_executable', executable)), temporary)
+        stage_build(report, executable, temporary)
         report.setdefault('rom', {})['sha256'] = item.sha256
         report.update(executable=target.name, published_directory=str(game_output),
                       source_rom=str(item.path.resolve()))
@@ -508,18 +507,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         unpacked_identity = file_identity(temporary)
         try:
             with timings.phase('publication'):
-                if system.identity_trailer:
-                    # The report fields the lobby compares go at the end of the file, after packing (the replayed bytes stay
-                    # as they were) and before the receipt and the hashes are taken (export_identity).
-                    from . import export_identity, publishing
-                    publishing.compact_executable(temporary, publish_emit)      # the publication's packer, as below
-                    program = export_identity.program_sha256(temporary)
-                    appended = export_identity.append(temporary, report)
-                    report['identity_trailer'] = {'schema': export_identity.SCHEMA, 'bytes': appended, 'program_sha256': program,
-                                                  'sha256': file_identity(temporary)['sha256']}
-                    pending = publish_executable(temporary, target, compact=False, emit=publish_emit)
-                else:
-                    pending = publish_executable(temporary, target, compact=True, emit=publish_emit)
+                pending = publish_build(temporary, target, report, trailer=system.identity_trailer, emit=publish_emit)
         finally:
             temporary.unlink(missing_ok=True)
         # Record what was published (a pending installation waits as a staged copy).

@@ -50,6 +50,8 @@ class GameBoyAdvanceProfile(SystemProfile):
     firmware = ('bios',)
     quick_state_family = 'gba'
     host_adapter = "adapters/rrhk_gba.c"
+    # delivery_evidence (packed replay, liveness) calls the gates; route_warnings is one of them.
+    stamp_groups = ('conversion_gates',)
     capabilities = Capabilities(battery=True)
     # Witnessed on a Debian 13 PC (six cartridges on 6 November 2026, four converted and run on their routes on 13 November 2026, docs/GAME_BOY_ADVANCE.md); the player there is not played by a person.
     linux = 'witnessed'

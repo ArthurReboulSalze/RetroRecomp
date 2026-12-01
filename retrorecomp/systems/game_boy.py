@@ -32,6 +32,7 @@ class GameBoyProfile(SystemProfile):
     cpus = (Cpu("sm83", "main", "cycles"),)
     quick_state_family = "gb"
     host_adapter = "adapters/rrhk_gb.inc"
+    scan_budget = 'gameboy'        # scan_levels.gameboy_budget
     capabilities = Capabilities(battery=True)
     stamp_groups = ('conversion_gates', 'gameboy')
     feedback_kinds = frozenset({2})

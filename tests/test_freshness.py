@@ -183,7 +183,7 @@ class FreshnessTests(unittest.TestCase):
     def test_build_inputs_are_a_third_role_beside_game_and_host(self):
         from retrorecomp import compilation_inputs as inputs
         self.assertEqual(inputs.role('retrorecomp.toolchain'),'build')
-        self.assertEqual(inputs.role('retrorecomp.platforms'),'game')
+        self.assertEqual(inputs.role('retrorecomp.platforms'),'build')
         self.assertEqual(inputs.role('retrorecomp.metadata'),'host')
         self.assertEqual(set(inputs.role_stamps('sms')),{'game','host','build'})
 

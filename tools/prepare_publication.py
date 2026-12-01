@@ -187,7 +187,7 @@ assets/RetroRecomp-UI-JP.otf assets/RetroRecomp-UI-SC.otf assets/font-coverage.j
 assets/RetroRecomp-Mono.ttf licenses/ShareTechMono.md
 native/paths_posix.inc native/learning_posix.c native/font6x10.h native/font10x20.h
 native/platform_posix_checks.c tools/linux_sms_selftest.py
-retrorecomp/freshness.py retrorecomp/compilation_inputs.py retrorecomp/stamp_inputs.py tests/test_stamp_inputs.py tests/test_compilation_inputs.py tools/std_baseline.py tests/test_std_baseline.py tests/test_system_profiles.py
+retrorecomp/freshness.py retrorecomp/compilation_inputs.py retrorecomp/stamp_inputs.py retrorecomp/stamp_exclusions.py tests/test_stamp_inputs.py tests/test_stamp_isolation.py tests/test_compilation_inputs.py tools/std_baseline.py tests/test_std_baseline.py tests/test_system_profiles.py
 retrorecomp/snes_knowledge.py tests/test_snes_knowledge.py
 tests/test_build_budget.py
 tests/test_compiler_durability.py
@@ -253,7 +253,7 @@ retrorecomp/cover_settings.py retrorecomp/cover_sources.py tests/test_cover_sour
 retrorecomp/cover_titles.py tests/test_cover_titles.py
 retrorecomp/export_identity.py tests/test_export_identity.py
 retrorecomp/cover_references.py assets/cover-references.json tests/test_cover_references.py
-retrorecomp/core.py retrorecomp/conversion_common.py retrorecomp/conversion_gates.py retrorecomp/delivery_evidence.py retrorecomp/sega_dumps.py tests/test_sega_dumps.py retrorecomp/sega_evidence.py retrorecomp/cpu.py retrorecomp/z80_chain.py tests/test_z80_chain.py retrorecomp/gui.py retrorecomp/branding.py
+retrorecomp/core.py retrorecomp/sega8_conversion.py retrorecomp/conversion_common.py retrorecomp/conversion_gates.py retrorecomp/delivery_evidence.py retrorecomp/sega_dumps.py tests/test_sega_dumps.py retrorecomp/sega_evidence.py retrorecomp/cpu.py retrorecomp/z80_chain.py tests/test_z80_chain.py retrorecomp/gui.py retrorecomp/branding.py
 tests/test_conversion_common.py tests/test_conversion_gates.py tests/test_delivery_evidence.py tests/test_packed_fallback.py tests/test_x68000_common.py tests/x68000_common_golden.json tests/conversion_gates_golden.json tests/test_path_tables_snapshot.py tests/conversion_common_golden.json tools/ab_conversion.py tests/test_ab_conversion_guard.py tools/startup_cost.py tests/test_startup_cost.py tools/gba_frame_cost.py tests/test_gba_frame_cost.py tests/test_sdl_install.py tests/test_dependency_pins.py tests/test_pinned_checkout_move.py
 retrorecomp/gui_common.py retrorecomp/gui_drawing.py retrorecomp/gui_window.py retrorecomp/gui_queue.py
 retrorecomp/gui_conversion.py retrorecomp/gui_collection.py retrorecomp/gui_updates.py retrorecomp/gui_options.py
@@ -306,7 +306,7 @@ tools/snes_hdma_selftest.py
 retrorecomp/peripherals.py
 retrorecomp/metadata.py tests/test_metadata.py
 retrorecomp/systems/__init__.py retrorecomp/systems/master_system.py
-retrorecomp/systems/registry.py retrorecomp/systems/specs.py tests/test_registration_surface.py
+retrorecomp/systems/registry.py retrorecomp/systems/specs.py retrorecomp/systems/hooks.py retrorecomp/systems/lookup.py tests/test_registration_surface.py
 retrorecomp/systems/game_gear.py retrorecomp/systems/game_boy.py retrorecomp/systems/game_boy_color.py
 retrorecomp/gameboy.py retrorecomp/gameboy_runtime.py
 retrorecomp/gameboy_build.py retrorecomp/gameboy_boundary.py tests/test_gameboy_build.py
@@ -361,7 +361,7 @@ native/nes_machine_checks.c tools/nes_machine_selftest.py
 native/nes_ppu_fast.inc native/nes_ppu_lazy.inc native/nes_apu_batch.inc native/nes_ppu_checks.c tools/nes_ppu_selftest.py native/nes_mmc1_checks.c tools/nes_mmc1_selftest.py native/nes_ram_sweep_checks.c tools/nes_ram_sweep_selftest.py tools/nes_static_mapper_selftest.py
 tools/nes_state_selftest.py
 retrorecomp/nes_machine.py retrorecomp/nes_catalog.py retrorecomp/nes_optimization.py
-retrorecomp/cartridge16.py retrorecomp/console16.py retrorecomp/megadrive.py retrorecomp/megadrive_codegen.py retrorecomp/megadrive_evidence.py retrorecomp/megadrive_bus_rules.py retrorecomp/megadrive_rules.py retrorecomp/systems/console16.py
+retrorecomp/cartridge16.py retrorecomp/megadrive_rom.py retrorecomp/snes_rom.py retrorecomp/console16.py retrorecomp/megadrive.py retrorecomp/megadrive_codegen.py retrorecomp/megadrive_evidence.py retrorecomp/megadrive_bus_rules.py retrorecomp/megadrive_rules.py retrorecomp/systems/console16.py
 retrorecomp/m68000.py native/m68000_state_helpers.h native/m68000_backend.h native/m68000_backend.c
 native/m68000_backend_checks.c tools/m68000_backend_selftest.py
 native/m68000_decode_rules_checks.c tools/m68000_decode_rules_selftest.py

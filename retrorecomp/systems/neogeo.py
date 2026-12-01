@@ -63,7 +63,11 @@ class NeoGeoProfile(SystemProfile):
     # Multiplayer: the export answers a session (digest, in-memory snapshot, rollback). Not portable: no mixed-build gate has passed.
     netplay_session = True
     host_adapter = 'adapters/rrhk_ng.c'
-    stamp_groups = ('conversion_gates', 'neogeo_codegen', 'neogeo_build', 'neogeo_native', 'musashi_fixes', 'm68000_state_rules')
+    scan_budget = 'neogeo'        # scan_levels.neogeo_budget
+    # megadrive_codegen, megadrive_z80, md_prefetch: its builds call their helpers (write_changed, the decoder tool, opcode_key) and
+    # its ng_arithmetic.c is cut from native/md_prefetch.inc (neogeo_codegen).
+    stamp_groups = ('conversion_gates', 'neogeo_codegen', 'neogeo_build', 'neogeo_native', 'musashi_fixes', 'm68000_state_rules',
+                    'megadrive_codegen', 'megadrive_z80', 'md_prefetch')
     # A .neo container, or a ZIP whose members are named like a cartridge set (program, sprites, sound).
     identify = Identify(path_order=30)
 

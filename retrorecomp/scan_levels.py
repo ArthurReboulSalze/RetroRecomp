@@ -154,3 +154,20 @@ def neogeo_budget(level: str) -> dict:
     """Neo Geo: the qualification routes are the minimum (quick equals
     standard); extended and thorough add credited pseudo-random routes."""
     return {'route_count': LONG_ROUTES[level], 'route_frames': LONG_ROUTE_FRAMES}
+
+
+def budget(console: str, level: str, frames: int | None = None) -> dict:
+    """What a conversion of `console` at `level` discovers with, as its request records it (freshness.request_parts): the shared
+    long routes (their number, and their length when there are some) and the machine's own budget (its profile's `scan_budget`,
+    the function `<name>_budget` here). A budget changed for one machine and level reconverts the exports made at that level of
+    that machine only; every other request is unchanged."""
+    import inspect
+    from .systems import get_profile
+    routes = LONG_ROUTES[level]
+    result = {'long_routes': routes, 'long_route_frames': LONG_ROUTE_FRAMES if routes else None}
+    name = get_profile(console).scan_budget
+    if name:
+        function = globals()[name + '_budget']
+        arguments = (level, int(frames or DEFAULT_FRAMES[console])) if 'frames' in inspect.signature(function).parameters else (level,)
+        result['machine'] = function(*arguments)
+    return result

@@ -881,7 +881,7 @@ STRINGS = {
     # The end of the MSX2+ refusal of a disk game (msx_conversion.OWN_DISK_HINT), translated at display time.
     'msx_own_disk_hint': ('C-BIOS cannot start a disk: “Find firmware in a folder…” in Options looks for the files of a Panasonic MSX2+.',
         'C-BIOS ne démarre pas de disquette : « Trouver les firmwares dans un dossier… », dans les Options, cherche les fichiers d’un MSX2+ Panasonic.'),
-    # Mega Drive refusals (cartridge16.megadrive_unsupported): said in English there, translated at display time.
+    # Mega Drive refusals (megadrive_rom.megadrive_unsupported): said in English there, translated at display time.
     'md_realtec_mapper': ('Realtec mapper, not supported.', 'Mapper Realtec, non pris en charge.'),
     'md_prototype_no_header': ('Prototype without a Mega Drive header, not supported.',
                                'Prototype sans en-tête Mega Drive, non pris en charge.'),

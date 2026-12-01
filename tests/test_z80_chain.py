@@ -187,7 +187,16 @@ class Z80ChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             z80_chain.runtime_source(STANDALONE, RUNTIME)                      # asked for, not given
         self.assertEqual(z80_chain.runtime_source(MAPPED, RUNTIME, STATE), z80_chain.runtime_source(MAPPED, RUNTIME))
-        self.assertIn('native/banked_reference_state.inc', stamp_inputs.NOT_INPUTS)
+        # The machines that ask for the copies own the file (stamp algorithm v3: it was declared out of the stamps while five
+        # machines of the chain pasted it into their step loop).
+        from retrorecomp import compilation_inputs
+        from retrorecomp.systems import ALL_PROFILES
+        asking = {profile.id for profile in ALL_PROFILES
+                  if getattr(getattr(profile, 'z80_machine', None), 'reference_state', False)}
+        self.assertTrue(asking)
+        self.assertEqual({system for system in compilation_inputs.SYSTEMS
+                          if 'native/banked_reference_state.inc' in compilation_inputs.manifest_names(system)}, asking)
+        self.assertNotIn('native/banked_reference_state.inc', stamp_inputs.NOT_INPUTS)
 
     @needs_smsgg_engine
     def test_the_state_copies_are_the_pinned_runners_statement_by_statement(self):

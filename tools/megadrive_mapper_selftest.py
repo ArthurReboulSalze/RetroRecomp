@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from retrorecomp.console16 import prepare16
 from retrorecomp.core import run,toolchain
-from retrorecomp.cartridge16 import read_megadrive_rom
+from retrorecomp.megadrive_rom import read_megadrive_rom
 from retrorecomp.megadrive_codegen import generate_steps
 from retrorecomp.platforms import build_jobs
 from tools.megadrive_bus_selftest import executable

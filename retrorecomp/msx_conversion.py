@@ -669,7 +669,7 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, m
 
 def route_warnings(final_checks: list) -> list:
     """The routes whose picture stopped changing early, in words (the Master System's rule, shared by import)."""
-    from .sega_evidence import route_warnings as words
+    from .conversion_gates import route_warnings as words
     return words(final_checks)
 
 

@@ -596,8 +596,9 @@ class HelperTests(unittest.TestCase):
 
     def test_the_converters_adopted_the_helpers_instead_of_keeping_copies(self):
         """No console keeps its own copy: the sources name the helper, and the old names are gone."""
-        for module, names in (('core', ('convert_single(', 'check_run_budget(', 'resolve_scan_level(', 'prepare_game_icon(',
-                                        'replace_counted(', 'spawn(')),
+        for module, names in (('core', ('replace_counted(', 'spawn(')),
+                              ('sega8_conversion', ('convert_single(', 'check_run_budget(', 'resolve_scan_level(',
+                                                    'prepare_game_icon(')),
                               ('gameboy', ('convert_single(', 'check_run_budget(', 'resolve_scan_level(', 'prepare_game_icon(')),
                               ('nes', ('convert_single(', 'check_run_budget(', 'resolve_scan_level(', 'prepare_game_icon(',
                                        'write_if_changed(')),

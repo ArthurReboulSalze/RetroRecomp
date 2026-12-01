@@ -8,8 +8,11 @@ line ends. This module and `stamp_inputs` define the stamps and are themselves
 interface modules that no stamp hashes (see the docstring of `stamp_inputs`).
 The application version is presentation metadata, not a runtime ABI version.
 """
+import dataclasses
 import hashlib
+import importlib
 import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -18,7 +21,7 @@ from functools import lru_cache
 
 from .stamp_inputs import (  # noqa: F401  (re-exported: the tables used to live here)
     ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_PREFIXES,
-    INPUTS, INTERFACE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES)
+    INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES, VALUE_MODULES)
 from .systems import system_ids
 
 # Every console the converter knows: the profiles' list.
@@ -26,7 +29,8 @@ SYSTEMS = frozenset(system_ids())
 
 # Names the algorithm in the seed of every stamp. A change of what a stamp
 # hashes, or of how, must bump it (a test pins the output on a synthetic input).
-STAMP_LABEL = 'v2'
+# v3 (1 December 2026): judge modules leave the stamps, the profile modules are hashed by value, owners follow the builds.
+STAMP_LABEL = 'v3'
 
 
 def legacy_game_stamps(system):
@@ -106,11 +110,103 @@ def manifest_names(system=None):
     return sorted(names)
 
 
+def _inert(value) -> bool:
+    """An empty default: None, False, 0, an empty text or collection (a field that says « not used »)."""
+    return value is None or (type(value) in (bool, int, str, tuple, list, frozenset, set, dict) and not value)
+
+
+def _value_key(value):
+    """Canonical form of one declared value (a profile field, a field of its data types, a module constant).
+
+    A field of a dataclass whose value is its own empty default is left out, so that a field added with an empty
+    default changes no machine's form. Anything that is not plain data is refused (no stamp is computed)."""
+    if value is None or type(value) in (bool, int, str):
+        return [type(value).__name__, value]
+    if isinstance(value, float):
+        return ['float', value.hex()]
+    if isinstance(value, bytes):
+        return ['bytes', value.hex()]
+    if isinstance(value, (tuple, list)):
+        return [type(value).__name__, [_value_key(item) for item in value]]
+    if isinstance(value, (frozenset, set)):
+        entries = [_value_key(item) for item in value]
+        return ['set', sorted(entries, key=lambda item: json.dumps(item, ensure_ascii=True))]
+    if isinstance(value, dict):
+        entries = [[_value_key(key), _value_key(item)] for key, item in value.items()]
+        return ['dict', sorted(entries, key=lambda item: json.dumps(item, ensure_ascii=True))]
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        fields = []
+        for field in dataclasses.fields(value):
+            item = getattr(value, field.name)
+            if (field.default is not dataclasses.MISSING and _inert(field.default) and type(item) is type(field.default)
+                    and item == field.default):
+                continue
+            fields.append([field.name, _value_key(item)])
+        return ['dataclass', type(value).__qualname__, fields]
+    raise ValueError('Unsupported declared value in a value-hashed module: ' + type(value).__name__)
+
+
+def _annotated_names(cls) -> list:
+    try:
+        return list(inspect.get_annotations(cls))
+    except (NameError, AttributeError, TypeError):   # an annotation that cannot be evaluated: its names only
+        return list(cls.__dict__.get('__annotations__', {}))
+
+
+def profile_values(profile) -> list:
+    """The canonical form of one machine's resolved profile: every annotated field of its class and of its base classes,
+    with the value the machine resolves, except a field left at its own empty default."""
+    declared = {}
+    for cls in reversed(type(profile).__mro__):
+        for name in _annotated_names(cls):
+            declared[name] = cls
+    out = []
+    for name in sorted(declared):
+        default = declared[name].__dict__.get(name, dataclasses.MISSING)
+        try:
+            value = getattr(profile, name)
+        except AttributeError:
+            out.append([name, ['missing']])
+            continue
+        if default is not dataclasses.MISSING and _inert(default) and type(value) is type(default) and value == default:
+            continue
+        out.append([name, _value_key(value)])
+    return out
+
+
+def _module_constants(module) -> list:
+    """The plain-data names of a value-hashed module (its constants, and the ones it re-exports)."""
+    out = []
+    for name, value in sorted(vars(module).items()):
+        if name.startswith('_'):
+            continue
+        try:
+            out.append([name, _value_key(value)])
+        except ValueError:
+            continue                    # a class, a function, a module: code, hashed where it is defined
+    return out
+
+
+def value_fingerprint(name: str, system: str) -> str:
+    """The fingerprint of a module hashed by value (`stamp_inputs.VALUE_MODULES`) for one machine: its plain-data constants
+    and, for the module that declares the profile, the values this machine's profile resolves."""
+    module = importlib.import_module(name)
+    content = {'constants': _module_constants(module)}
+    if VALUE_MODULES[name] == 'profile':
+        from .systems import get_profile
+        content['profile'] = profile_values(get_profile(system))
+    return hashlib.sha256(json.dumps(content, ensure_ascii=True, sort_keys=True,
+                                     separators=(',', ':')).encode('ascii')).hexdigest()
+
+
 def _module_inputs(system):
     for name in manifest_names(system):
         if not name.startswith('retrorecomp'):
             continue
-        if name.rsplit('.', 1)[-1] in INTERFACE_MODULES:
+        if name.rsplit('.', 1)[-1] in INTERFACE_MODULES | JUDGE_MODULES:
+            continue
+        if name in VALUE_MODULES:
+            yield name, value_fingerprint(name, system)
             continue
         module = importlib.util.find_spec(name)
         if module is None:

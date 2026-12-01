@@ -323,7 +323,7 @@ class SnesCopierFileTests(unittest.TestCase):
         return path
 
     def test_a_fig_file_reads_like_the_same_image_in_a_smc_and_leaves_the_file_alone(self):
-        from retrorecomp.cartridge16 import read_snes_rom
+        from retrorecomp.snes_rom import read_snes_rom
         header = bytes(range(256)) * 2
         fig = self.write('game.fig', header + self.plain)
         smc = self.write('game.smc', header + self.plain)
@@ -339,7 +339,7 @@ class SnesCopierFileTests(unittest.TestCase):
         self.assertEqual(read_snes_rom(zipped).mapping, 'hirom')
 
     def test_a_fig_file_that_is_not_blocks_of_32_kib_after_512_bytes_is_refused(self):
-        from retrorecomp.cartridge16 import read_snes_rom
+        from retrorecomp.snes_rom import read_snes_rom
         for name, data in (('bare.fig', self.plain), ('short.fig', bytes(512) + self.plain[:-1]),
                            ('long.fig', bytes(513) + self.plain)):
             with self.subTest(name=name):
@@ -349,7 +349,7 @@ class SnesCopierFileTests(unittest.TestCase):
         self.assertEqual(read_snes_rom(self.write('bare.sfc', self.plain)).copier_header, False)
 
     def test_an_interleaved_hirom_image_is_refused_with_its_own_message(self):
-        from retrorecomp.cartridge16 import read_snes_rom, interleaved_hirom
+        from retrorecomp.snes_rom import read_snes_rom, interleaved_hirom
         self.assertTrue(interleaved_hirom(self.interleaved))
         self.assertFalse(interleaved_hirom(self.plain))
         self.assertFalse(interleaved_hirom(self.hirom))

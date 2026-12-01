@@ -73,6 +73,7 @@ class MasterSystemProfile(SystemProfile):
     converter_publishes = True
     options_tab = "options_master_system"
     host_adapter = "adapters/rrhk_sms.c"
+    scan_budget = 'sega'        # scan_levels.sega_budget
     # delivery_evidence (G5 and G8, retrorecomp/sega_evidence.py); the banked Z80 chain (retrorecomp/z80_chain.py, cpu.py)
     stamp_groups = ('conversion_gates', 'z80_main', 'hostkit_sprite_option')
     # What the banked Z80 chain reads instead of constants: the Sega mapper's slots, its RAM cut and its cycle table.

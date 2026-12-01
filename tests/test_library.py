@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 import os
 
-from retrorecomp.core import default_config, read_rom, set_video_standard
+from retrorecomp.core import read_rom, set_video_standard
+from retrorecomp.sega8_conversion import default_config
 from retrorecomp.library import GameMemory, atomic_json, classify, read_observations, read_code_patterns
 
 

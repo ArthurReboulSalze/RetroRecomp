@@ -54,7 +54,7 @@ def cartridge(words: int) -> bytes:
 
 def run(words: int, work: Path) -> dict:
     from retrorecomp import megadrive
-    from retrorecomp.cartridge16 import read_megadrive_rom
+    from retrorecomp.megadrive_rom import read_megadrive_rom
     from retrorecomp.console16 import prepare16, probe16, reference_differences
     path = work / f'authored-{words}.bin'
     path.write_bytes(cartridge(words))

@@ -789,7 +789,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                          nonblack_frames=result['nonblack_frames'], audible_frames=result['audible_frames'])
                     for (name, folder, _, _, _), result in zip(packed_runs, packed_results)]
         require_moving_picture(liveness[0], lambda: ConversionError('Atari ST main route: the picture never changed.'))
-        from .sega_evidence import route_warnings
+        from .conversion_gates import route_warnings
         from .atarist_notes import route_stops
         warnings = route_warnings([{'scenario': entry['route'], 'liveness': entry} for entry in liveness]) + route_stops(source.sha256)
         hint = None if tos.player_supplied else EMUTOS_NOTE

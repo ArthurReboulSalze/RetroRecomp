@@ -565,7 +565,7 @@ class BatchCleanupTests(unittest.TestCase):
         result, = self.run_batch([item])
         self.assertEqual(result['status'], 'error')
         self.assertTrue(self.projects['Authored'].is_dir())
-        with patch('retrorecomp.batch.publish_executable', side_effect=OSError('disk full')):
+        with patch('retrorecomp.publishing.publish_executable', side_effect=OSError('disk full')):
             result, = self.run_batch([item], force=True)
         self.assertEqual(result['status'], 'error')
         self.assertTrue((self.projects['Authored'] / 'build-native/Release/game.exe').is_file())

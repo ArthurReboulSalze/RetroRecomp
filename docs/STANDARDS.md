@@ -35,9 +35,13 @@ today is described in [ARCHITECTURE.md](ARCHITECTURE.md).
 4. **Every file has a declared role.** `retrorecomp/compilation_inputs.py`
    classifies inputs as **host** (the player shell: an export is rebuilt, never
    rediscovered), **build** (toolchain) or **game** (discovery and generated
-   code: exports need the upgrade path or a reconversion). A new file gets its
-   role and its owners when it is created, and the change notes say which
-   exports it affects. See [UPGRADES.md](UPGRADES.md).
+   code: exports need the upgrade path or a reconversion). A module that only
+   decides, schedules, locates or records and puts nothing into a game is a
+   **judge** (`stamp_inputs.JUDGE_MODULES`): no stamp hashes it, and a fix that
+   must overturn its earlier verdicts raises `freshness.JUDGE_REVISION`. A new
+   file gets its role and its owners (the machines whose build uses it) when it
+   is created, and the change notes say which exports it affects. See
+   [UPGRADES.md](UPGRADES.md#roles).
 5. **Stamps hash explicit lists, never what is on disk.** A fingerprint, ABI key
    or SDK stamp names its files: the manifest in `retrorecomp/stamp_inputs.py`
    lists every module and file with the consoles that own it; a file that is

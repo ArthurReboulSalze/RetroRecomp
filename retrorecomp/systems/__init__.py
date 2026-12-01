@@ -3,8 +3,12 @@
 Each future console registers its own reader, converter and timing vocabulary.
 No timing rule or cartridge format is shared implicitly between systems.
 
-This module holds the types (`SystemProfile` and its data), the generic functions that read the registered
-profiles (identification, option filtering, lookups) and nothing that names a console. The registration list
+This module declares the types (`SystemProfile` and its data, each field with its default) and holds no behaviour: the
+hooks a profile inherits are in `hooks.py`, the generic functions that read the registered profiles (identification,
+option filtering, lookups) in `lookup.py`, and their names are re-exported here. A stamp hashes this module by the values
+each machine resolves, not by its code (`stamp_inputs.VALUE_MODULES`): a field added with an empty default (None, False,
+0, an empty text or collection) moves no machine's stamp, and tests/test_stamp_isolation.py keeps this module free of
+logic. Nothing here names a console. The registration list
 is `systems/registry.py`, which is not an input of any stamp: a new machine adds its profile module and one
 line there. The lists (`ALL_PROFILES`, `PROFILES`, `EXPERIMENTAL_PROFILES`, `ROM_CANDIDATE_EXTENSIONS`) and
 the profile constants (`MASTER_SYSTEM`...) are read from it on access (module `__getattr__`), so every
@@ -12,78 +16,17 @@ existing `from retrorecomp.systems import ...` keeps working.
 """
 from __future__ import annotations
 
-import importlib
-from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from pathlib import Path
-from zipfile import ZipFile, BadZipFile
 
 from .specs import (Catalogues, Identify, InputLayout, LibraryLayout, ObservedCode, PathSpec, ReportShape,  # noqa: F401
                     SharedKnowledge)
-
-# The cartridge names a ZIP may hold and the most bytes each may have. Every machine declares its own on its profile
-# (`SystemProfile.archived_rom_limits`); the headerless names below belong to no machine. `MAX_ARCHIVED_ROM_BYTES` (read
-# on access) is the union, so a new machine adds its limits on its own profile and moves no other machine's stamp.
-GENERIC_ARCHIVED_ROM_BYTES = {'.bin': 8 * 1024 * 1024,
-                              '.rom': 8 * 1024 * 1024,
-                              # Sega Card dumps, and the same name for SC-3000 programs: the header or the player says which.
-                              '.sc': 4 * 1024 * 1024 + 512}
-
-
-def archived_rom_limits() -> dict[str, int]:
-    """Extension -> most bytes of a cartridge read from a ZIP: every registered profile's, then the generic names."""
-    limits: dict[str, int] = {}
-    for profile in _registry().all_profiles():
-        for extension, size in profile.archived_rom_limits:
-            if extension in limits and limits[extension] != size:
-                raise ValueError(f'{extension} has two archive limits')
-            limits[extension] = size
-    return {**limits, **GENERIC_ARCHIVED_ROM_BYTES}
-
-
-class UnsupportedConsoleError(ValueError):
-    """The source may be a ROM, but no safe console choice was established."""
-
-
-class ConsoleMismatchError(UnsupportedConsoleError):
-    def __init__(self, message: str, detected_system: str):
-        super().__init__(message)
-        self.detected_system = detected_system
-
-
-def discover_roms(folder: Path) -> list[Path]:
-    """Scan without writing beside source ROMs, including foreign systems."""
-    candidates = _registry().ROM_CANDIDATE_EXTENSIONS
-    return sorted((path for path in folder.rglob('*')
-                   if path.is_file() and path.suffix.casefold() in candidates
-                   and (path.suffix.casefold() != '.md' or path.stat().st_size >= 0x8000)),
-                  key=lambda path: str(path).casefold())
-
-
-def archive_rom(path: Path) -> tuple[str, bytes]:
-    """Read one cartridge from a ZIP without extracting beside the source."""
-    limits = archived_rom_limits()
-    try:
-        with ZipFile(path) as archive:
-            candidates = [entry for entry in archive.infolist()
-                          if not entry.is_dir() and Path(entry.filename).suffix.casefold() in limits]
-            if not candidates:
-                raise UnsupportedConsoleError(
-                    'Unknown console in ZIP: no supported cartridge extension found.')
-            if len(candidates) != 1:
-                raise ValueError('ZIP must contain exactly one supported cartridge.')
-            entry = candidates[0]
-            suffix = Path(entry.filename).suffix.casefold()
-            maximum = limits[suffix]
-            if entry.file_size > maximum:
-                raise ValueError('Archived ROM exceeds the cartridge size limit.')
-            with archive.open(entry) as source:
-                data = source.read(maximum + 1)
-            if len(data) > maximum:
-                raise ValueError('Archived ROM exceeds the cartridge size limit.')
-            return suffix, data
-    except (BadZipFile, OSError, RuntimeError) as exc:
-        raise ValueError(f'Cannot read cartridge ZIP: {exc}') from exc
+from .hooks import SHELL_NOTICE_FILES, STATUSES, ProfileHooks  # noqa: F401
+from .lookup import (GENERIC_ARCHIVED_ROM_BYTES, ConsoleMismatchError, UnsupportedConsoleError,  # noqa: F401
+                     archive_rom, archived_rom_limits, available_profiles, console_option_keys, convertible_profiles,
+                     discover_roms, drop_foreign_options, find_profile, get_profile, profile_for_path, system_ids,
+                     unsigned_option_keys)
+# The lists and the profile constants are read from the registry when asked for (PEP 562).
+from .lookup import module_getattr as __getattr__  # noqa: F401
 
 
 @dataclass(frozen=True)
@@ -148,16 +91,7 @@ class Capabilities:
     disks: bool = False
 
 
-STATUSES = ('experimental', 'supported')
-
-# The notices of the player shell every game on the common host is built with (retrorecomp/notices.py): SDL2, the xBR filter,
-# the menu fonts, the portable compiler's runtime and the packer. A machine adds its own components on its profile
-# (`notice_files`); a program that is not built on the shell (Adventure) sets `shell_notices` to False and lists everything.
-SHELL_NOTICE_FILES = ('licenses/SDL2.md', 'licenses/xbr.md', 'licenses/misc-fixed.md', 'licenses/llvm-mingw.md', 'licenses/UPX.md',
-                      'licenses/crt-lottes.md')
-
-
-class SystemProfile(ABC):
+class SystemProfile(ProfileHooks):
     """One console, described by data first (every attribute below has a
     default) and by a few hooks where the behaviour differs.
 
@@ -191,6 +125,9 @@ class SystemProfile(ABC):
     # (extension, most bytes) of the cartridges this machine reads from a ZIP (systems.archived_rom_limits).
     archived_rom_limits: tuple[tuple[str, int], ...] = ()
     default_frames: int = 3600
+    # The discovery budget function of scan_levels this machine's converter reads (`<name>_budget`); None when it reads only
+    # the shared long routes. Its value for the level converted is part of the request (freshness, scan_levels.budget).
+    scan_budget: str | None = None
     quick_frames: int = 1800
     # How the result summary counts the fallback: 'cycles' or 'opcodes'.
     fallback_display: str = 'cycles'
@@ -238,6 +175,9 @@ class SystemProfile(ABC):
     optional_notice_files: tuple[str, ...] = ()
     # False for a program that is not built on the common player shell: it then names every notice itself.
     shell_notices: bool = True
+    # True for a program whose build does not compile the common player shell (native/hostkit/shell): ScummVM is its own player.
+    # The runtime the shell links (stamp_inputs, `family:shell`) is owned by every other machine.
+    standalone_player: bool = False
     # Multiplayer (retrorecomp/netplay, the multiplayer branch). `netplay_session`: the export answers a session (its host-kit
     # adapter gives a digest, so two copies can be compared): the converter offers it in the Multiplayer window and the
     # Compiled Games right-click. `netplay_portable`: its mixed-build gate passed (two exports of one dump differing only by
@@ -262,178 +202,3 @@ class SystemProfile(ABC):
     # `netplay_rollback`: the multiplayer mode its exports play in, smooth (rollback: the export saves and loads its state in
     # memory, HELLO's snapshot capability) or the delay tier (False). The README's machine table and docs/MULTIPLAYER.md read it.
     netplay_rollback: bool = True
-
-    @property
-    def declared_notice_files(self) -> tuple[str, ...]:
-        """Every notice file a game of this machine may embed: its own, the optional ones, then the shell's."""
-        names = (*self.notice_files, *self.optional_notice_files, *(SHELL_NOTICE_FILES if self.shell_notices else ()))
-        return tuple(dict.fromkeys(names))
-
-    @property
-    def options_tab(self) -> str:
-        """The interface string key of the machine's options tab."""
-        return 'options_' + self.id
-
-    @property
-    def experimental(self) -> bool:
-        """Read-only compatibility with the former ad-hoc attribute."""
-        return self.status != 'supported'
-
-    @property
-    def option_key_names(self) -> frozenset:
-        return frozenset(key.name for key in self.option_keys)
-
-    def request_identity(self, item, options: dict, settings: dict) -> None:
-        """Add the console's own identity (firmware, machine) to the request
-        settings that are about to be hashed. Most consoles have none."""
-
-    def simulation_files(self, project: Path) -> tuple[SimulationSource, ...]:
-        """The simulation sources of one finished conversion, given its build project: ``simulation_sources``, unless
-        the machine must read the project to know which generated folder was compiled (PC Engine)."""
-        return self.simulation_sources
-
-    def available(self) -> bool:
-        """True when this installation can convert the machine (True unless ``developer_only``)."""
-        return True
-
-    def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        """Claim a file from its path before a ZIP is opened: return this profile, or None when the file is not
-        this machine's. May raise ``UnsupportedConsoleError`` or ``ConsoleMismatchError``."""
-        return None
-
-    def refine_match(self, path: Path, data: bytes | None):
-        """The profile that finally owns a file whose extension named this one (two machines may share a
-        cartridge format and tell each other apart by header). ``data`` is the bytes of a ZIP member, else None."""
-        return self
-
-    def identify_content(self, data: bytes):
-        """Sniff the bytes of a ``.bin`` or ``.rom``: return the profile that owns them, or None."""
-        return None
-
-    def knowledge_identity(self, item, settings: dict) -> str:
-        """The key of this game in the paths banks: the ROM's hash, unless the console names its
-        games otherwise (Neo Geo: its prepared cartridge and BIOS). `settings` is what
-        `request_identity` filled in."""
-        return item.sha256
-
-    @abstractmethod
-    def read_rom(self, path: Path):
-        """Validate and identify one cartridge without changing it."""
-
-    @abstractmethod
-    def default_video_mode(self, path: Path) -> str:
-        """Return this console's default timing, with no fidelity claim."""
-
-    @abstractmethod
-    def convert(self, path: Path, **options) -> Path:
-        """Build the console-specific runtime and executable."""
-
-
-def _registry():
-    # importlib, not ``from . import registry``: that form asks this module for the attribute first.
-    return importlib.import_module('.registry', __name__)
-
-
-def __getattr__(name: str):
-    """The lists and the profile constants are read from the registry when asked for."""
-    if name.startswith('__') or name == 'registry':
-        raise AttributeError(name)
-    if name == 'MAX_ARCHIVED_ROM_BYTES':
-        return archived_rom_limits()
-    try:
-        return _registry().exported(name)
-    except KeyError:
-        raise AttributeError(f'module {__name__!r} has no attribute {name!r}') from None
-
-
-def convertible_profiles() -> tuple[SystemProfile, ...]:
-    """The profiles this installation can convert: a developer-only machine (X68000) only with its files."""
-    return _registry().convertible_profiles()
-
-
-def available_profiles():
-    return convertible_profiles()
-
-
-def find_profile(system_id: str) -> SystemProfile | None:
-    """The profile of one console id, or None for an id nobody registered."""
-    return next((profile for profile in _registry().all_profiles() if profile.id == system_id), None)
-
-
-def system_ids() -> tuple[str, ...]:
-    """The ids of every console, in registration order."""
-    return tuple(profile.id for profile in _registry().all_profiles())
-
-
-def get_profile(system_id: str) -> SystemProfile:
-    # Metadata, cache and saved-feedback paths remain readable for an existing
-    # X68000 export even when this installation cannot compile that prototype.
-    # Conversion availability is checked by profile_for_path and convert.
-    for profile in _registry().all_profiles():
-        if profile.id == system_id:
-            return profile
-    raise ValueError(f"Unsupported console profile: {system_id}")
-
-
-def console_option_keys() -> frozenset:
-    """Every console-specific option name, whichever console accepts it."""
-    return frozenset(name for profile in _registry().all_profiles() for name in profile.option_key_names)
-
-
-def unsigned_option_keys() -> frozenset:
-    """Options that never enter a request signature (they only size the work)."""
-    return frozenset(key.name for profile in _registry().all_profiles() for key in profile.option_keys
-                     if not key.signature)
-
-
-def drop_foreign_options(system_id: str, settings: dict) -> None:
-    """Remove, in place, the console-specific options another console owns."""
-    own = get_profile(system_id).option_key_names
-    for name in console_option_keys() - own:
-        settings.pop(name, None)
-
-
-def profile_for_path(path: Path, selected_system: str | None = None) -> SystemProfile:
-    """Recognise a file: each registered profile's hooks in their declared order (the file itself, before a ZIP
-    is opened), then the extension, then the bytes of a headerless ``.bin`` or ``.rom``. An explicit choice
-    settles only a headerless dump."""
-    registry = _registry()
-    suffix = path.suffix.casefold()
-    data = None
-    for profile in registry.path_stage():
-        found = profile.identify_path(path, suffix, selected_system)
-        if found is not None:
-            return found
-    if suffix == '.zip':
-        suffix, data = archive_rom(path)
-    matches = [profile for profile in registry.listed_profiles() if suffix in profile.extensions]
-    if len(matches) == 1:
-        profile = matches[0].refine_match(path, data)
-        if selected_system and selected_system != profile.id:
-            raise ConsoleMismatchError(
-                f'Detected {profile.name}; selected {get_profile(selected_system).name}. '
-                'Choose Automatic or the matching console.', profile.id)
-        return profile
-    if suffix not in ('.bin', '.rom', '.sc'):
-        raise UnsupportedConsoleError(f'Unknown console for {path.name} ({suffix or "no extension"}).')
-    if data is None:
-        with path.open('rb') as source:
-            data = source.read(8 * 1024 * 1024 + 513)
-    detected = None
-    for profile in registry.content_stage():
-        detected = profile.identify_content(data)
-        if detected is not None:
-            break
-    if selected_system:
-        if detected is not None and detected.id != selected_system:
-            raise ConsoleMismatchError(
-                f'Detected {detected.name}; selected {get_profile(selected_system).name}. '
-                'Choose Automatic or the matching console.', detected.id)
-        # Explicit choice resolves a headerless dump; readers still validate
-        # cartridge size and reject unsupported formats.
-        return get_profile(selected_system)
-    if detected is not None:
-        return detected
-    raise UnsupportedConsoleError(
-        f'Unknown console for {path.name}: no recognized cartridge header. '
-        'Choose the console manually if this is a headerless ROM.')

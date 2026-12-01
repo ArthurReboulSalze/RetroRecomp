@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from .core import ConversionError
+from .conversion_gates import STALLED_SHARE, route_warnings  # noqa: F401  (moved there: every converter uses it)
 from .delivery_evidence import (FrameRow, deliver_packed, liveness_summary, replay_packed, report_fields,
                                 require_moving_picture)
 
@@ -121,7 +122,7 @@ def codemasters_header(rom: bytes) -> bool:
     """Whether the cartridge carries a Codemasters header: the checksum word at $7FE6 and its complement at $7FE8 add up to $10000.
 
     A header-based reading of the dump (the Master System has no mapper register to read back); an all-zero or all-one pair does not
-    count. It chooses the cartridge's mapper (core.sega_machine, core.codemasters_bus) and names it in the report."""
+    count. It chooses the cartridge's mapper (sega8_conversion.sega_machine, sega8_conversion.codemasters_bus) and names it in the report."""
     if len(rom) < 0x8000:
         return False
     checksum = int.from_bytes(rom[0x7FE6:0x7FE8], 'little')
@@ -182,24 +183,6 @@ def step_counters(log: str) -> dict:
     if guarded:
         result['guarded_native_instructions'] = int(guarded[1])
     return result
-
-
-STALLED_SHARE = 0.10    # a route whose picture last changed in the first tenth of its frames is reported as stalled
-
-
-def route_warnings(final_checks: list) -> list:
-    """Words about the routes whose picture stopped changing early (the game may never have started on them).
-
-    The conversion refuses a main route whose picture never changes; a route that changes a few times and then stays still is
-    accepted and compared with the reference like any other, and this list says so instead of leaving it to be read from the
-    numbers. A threshold on the last change, not a verdict on the game: a title waiting for a button is still a start."""
-    warnings = []
-    for row in final_checks:
-        live = row.get('liveness') or {}
-        frames, last = live.get('frames'), live.get('last_picture_change_frame')
-        if frames and last is not None and last < frames * STALLED_SHARE:
-            warnings.append(f"{row.get('scenario')}: the picture stopped changing at frame {last} of {frames}")
-    return warnings
 
 
 def enrich_report(report_path: Path, system_id: str, rom: bytes) -> dict:

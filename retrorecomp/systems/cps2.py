@@ -67,7 +67,10 @@ class Cps2Profile(SystemProfile):
     # Shares its paths in the experimental tier of the base, like the CPS-1 and the X68000 (docs/CPS2.md).
     shared_knowledge = SharedKnowledge('experimental', withdrawable=True, module='cps2_knowledge')
     host_adapter = 'adapters/rrhk_cps1.c'
-    stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes', 'm68000_state_rules')
+    scan_budget = 'cps1'        # scan_levels.cps1_budget
+    # md_prefetch: the generated cps1_arithmetic.c is cut from native/md_prefetch.inc (cps1_codegen).
+    stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
+                    'm68000_state_rules', 'md_prefetch')
     # A romset ZIP whose program ROMs are in the CPS-2 catalogue (by CRC, never by name), or any ZIP when chosen.
     identify = Identify(path_order=25)
 

@@ -146,7 +146,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .library import entry_lock
     from .notices import notice_files
     from .report_schema import write_report
-    from .sega_evidence import route_warnings
+    from .conversion_gates import route_warnings
     from .coleco_bios import own_bios
     from .coleco_rom import read_cartridge
     from .toolchain import describe as toolchain_description

@@ -26,7 +26,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp import supernintendo  # noqa: E402
-from retrorecomp.cartridge16 import read_snes_rom  # noqa: E402
+from retrorecomp.snes_rom import read_snes_rom  # noqa: E402
 from retrorecomp.console16 import prepare16, probe16, reference_differences  # noqa: E402
 from retrorecomp.library import atomic_json  # noqa: E402
 from tools.console16_state_selftest import check as state_check  # noqa: E402

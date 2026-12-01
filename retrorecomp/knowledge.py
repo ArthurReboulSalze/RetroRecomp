@@ -88,7 +88,7 @@ def load(path: Path) -> dict:
 # this variable naming a folder that holds the host's record, written there by the ordinary import of a version 3
 # document (`knowledge_exchange`). The imported banks are then read from that folder and from nowhere else, so the
 # conversion sees the host's record whole and nothing of this player's banks, library, earlier exports or gameplay
-# records (`feedback.ingest`, `core.import_previous`), and writes nothing into them.
+# records (`feedback.ingest`, `sega8_conversion.import_previous`), and writes nothing into them.
 RECIPE_VARIABLE = 'RETRO_RECOMP_RECIPE_DIR'
 
 

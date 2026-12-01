@@ -29,7 +29,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp.platforms import build_executable, cmake_target_args, recompiler_build
-from retrorecomp.core import dependencies, default_config, read_rom, run
+from retrorecomp.core import dependencies, read_rom, run
+from retrorecomp.sega8_conversion import default_config
 from retrorecomp.cpu import prepare_cpu_headers, prepare_reference
 from fetch_z80_vectors import fetch
 

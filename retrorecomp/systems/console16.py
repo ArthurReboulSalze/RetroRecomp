@@ -25,7 +25,7 @@ class MegaDriveProfile(SystemProfile):
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/segagenesisrecomp.md',)
     name = 'Mega Drive'
-    # .smd is the Super Magic Drive copier's interleaved file (cartridge16.smd_linear reads it back to the plain image).
+    # .smd is the Super Magic Drive copier's interleaved file (megadrive_rom.smd_linear reads it back to the plain image).
     extensions = ('.md', '.gen', '.smd')
     archived_rom_limits = (('.md', 8 * 1024 * 1024), ('.gen', 8 * 1024 * 1024), ('.smd', 8 * 1024 * 1024 + 512))
     export_folder = 'Mega Drive'
@@ -55,15 +55,16 @@ class MegaDriveProfile(SystemProfile):
     input_layout = InputLayout(('a', 'b', 'c'), ('x', 'y', 'z'), None, 240, script_format='console16')
     shared_knowledge = SharedKnowledge('stable', site_builder=True)
     host_adapter = 'adapters/rrhk_md.c'
+    scan_budget = 'console16'        # scan_levels.console16_budget
     stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'md_prefetch', 'guns16', 'conversion_gates')
     identify = Identify(content_order=2)
 
     def identify_content(self, data: bytes):
-        from ..cartridge16 import megadrive_image
+        from ..megadrive_rom import megadrive_image
         return self if megadrive_image(data) else None
 
     def read_rom(self, path: Path):
-        from ..cartridge16 import read_megadrive_rom
+        from ..megadrive_rom import read_megadrive_rom
         return read_megadrive_rom(path)
 
     def default_video_mode(self, path: Path) -> str:
@@ -128,17 +129,19 @@ class SnesProfile(SystemProfile):
     input_layout = InputLayout(('a', 'b', 'x', 'y'), ('l', 'r'), 'select', 240, script_format='console16')
     shared_knowledge = SharedKnowledge('stable', site_builder=True)
     host_adapter = 'adapters/rrhk_snes.c'
-    stamp_groups = ('guns16',)
+    scan_budget = 'console16'        # scan_levels.console16_budget
+    # megadrive_codegen: snes_codegen and snes_spc call its helpers; conversion_gates: snes_evidence calls delivery_evidence.
+    stamp_groups = ('guns16', 'megadrive_codegen', 'conversion_gates')
     identify = Identify(content_order=4)
 
     def identify_content(self, data: bytes):
-        from ..cartridge16 import snes_header
+        from ..snes_rom import snes_header
         # A copier header of 512 bytes may precede the image.
         offset = 512 if len(data) % 16384 == 512 else 0
         return self if snes_header(data[offset:]) is not None else None
 
     def read_rom(self, path: Path):
-        from ..cartridge16 import read_snes_rom
+        from ..snes_rom import read_snes_rom
         return read_snes_rom(path)
 
     def default_video_mode(self, path: Path) -> str:

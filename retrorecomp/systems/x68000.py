@@ -6,6 +6,7 @@ from .specs import Catalogues, Identify, LibraryLayout, ObservedCode, PathSpec, 
 
 class X68000Profile(SystemProfile):
     id = 'x68'
+    scan_budget = 'x68000'        # scan_levels.x68000_budget
     # The per-game generated files of the simulation identity (retrorecomp/simulation_identity.py), below the build project.
     simulation_sources = (SimulationSource('native/steps/*.c'),
                           SimulationSource('native/step_semantics.h'),

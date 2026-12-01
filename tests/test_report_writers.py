@@ -23,7 +23,7 @@ from tests.test_report_schema import (FIXTURES, SHA, console16_report, decided, 
                                       neogeo_report, nes_report, published, sms_report, x68_report)
 
 PACKAGE = Path(retrorecomp.__file__).parent
-WRITERS = {'core.py': 'sms and gg', 'gameboy.py': 'gb', 'nes.py': 'nes', 'console16.py': 'md and snes',
+WRITERS = {'sega8_conversion.py': 'sms and gg', 'gameboy.py': 'gb', 'nes.py': 'nes', 'console16.py': 'md and snes',
            'neogeo_conversion.py': 'ng', 'cps1_conversion.py': 'cps1', 'x68000_conversion.py': 'x68'}
 # What batch.py adds to a report after the conversion (published() in test_report_schema reproduces it).
 BATCH_KEYS = {'ui_languages', 'language_switch_key', 'language_scope', 'upgrade', 'shared_paths', 'bundled_paths',
@@ -81,7 +81,7 @@ class Writers(unittest.TestCase):
                 self.assertIn('scan_level', report_keys(module))
 
     def test_the_fixtures_do_not_invent_keys_the_writers_never_write(self):
-        by_fixture = {'sms': 'core.py', 'gg': 'core.py', 'gb': 'gameboy.py', 'nes': 'nes.py', 'md': 'console16.py',
+        by_fixture = {'sms': 'sega8_conversion.py', 'gg': 'sega8_conversion.py', 'gb': 'gameboy.py', 'nes': 'nes.py', 'md': 'console16.py',
                       'snes': 'console16.py', 'ng': 'neogeo_conversion.py', 'cps1': 'cps1_conversion.py',
                       'x68': 'x68000_conversion.py'}
         for label, make in FIXTURES.items():

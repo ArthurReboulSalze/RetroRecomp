@@ -150,7 +150,7 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     from .conversion_common import check_run_budget, resolve_scan_level, write_if_changed
     from .core import slug, toolchain
     from .delivery_evidence import report_fields
-    from .sega_evidence import route_warnings
+    from .conversion_gates import route_warnings
     from .gba import bios_status, read_bytes
     from .library import atomic_json, library_root
     from .paths import ROOT, selected_bios_path

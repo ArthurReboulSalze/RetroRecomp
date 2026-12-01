@@ -15,7 +15,8 @@ from .toolchain import active as active_toolchain, describe as toolchain_descrip
 from .conversion_common import (check_exit, check_run_budget, convert_single, pinned_checkout, probe_environment,
                                 resolve_scan_level, spawn)
 from .core import SDL_REV, ConversionError, run, serialized_setup, toolchain
-from .cartridge16 import read_megadrive_rom, read_snes_rom
+from .megadrive_rom import read_megadrive_rom
+from .snes_rom import read_snes_rom
 from . import __version__, core_budget, timings
 from .library import atomic_json, file_sha256
 from .report_schema import write_report
@@ -342,7 +343,7 @@ endif()
 '''
     else:
         from .snes_codegen import generate, read_core, adapt_core, adapt_bridge, adapt_frame_driver
-        from .cartridge16 import read_snes_rom
+        from .snes_rom import read_snes_rom
         rom = read_snes_rom(project / 'cartridge.sfc')
         generate(engine, project, rom)
         shutil.copy2(ASSETS / 'native/snes_native_steps.h', project / 'snes_native_steps.h')
@@ -1327,7 +1328,7 @@ def convert16(rom_path: Path, *, system_id: str, title=None, output=None, profil
         'physical_latency_measured': False, 'artwork': artwork, 'windows_metadata': metadata,
         'executable': executable_name(title), 'build_executable': str(executable), 'toolchain': toolchain_description(),
         # The SDL revision this build links (core.SDL_REV, the pin of the static SDL2). No compiler signature is computed for
-        # the 16-bit machines (core.compiler_signature is the Master System's and Game Gear's), so none is stored.
+        # the 16-bit machines (sega8_conversion.compiler_signature is the Master System's and Game Gear's), so none is stored.
         **({'sdl_revision': SDL_REV} if system_id == 'md' else {}),
         'build_directory': str(executable.parents[2 if os.name == 'nt' and executable.parent.name == 'Release' else 1]),
         'conversion_wall_seconds': round(time.perf_counter() - started, 3)}

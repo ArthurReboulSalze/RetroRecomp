@@ -1,11 +1,11 @@
-"""What is known of a few Mega Drive dumps whose header cannot say it, as data (cartridge16 reads it).
+"""What is known of a few Mega Drive dumps whose header cannot say it, as data (megadrive_rom reads it).
 
 Each entry is a number or a name about one exact dump, by the SHA-256 of its plain image; never ROM bytes. The header
-stays the rule (cartridge16.is_megadrive): a dump enters here only when no rule of the header can recognise it.
+stays the rule (megadrive_rom.is_megadrive): a dump enters here only when no rule of the header can recognise it.
 """
 
 # Commercial dumps without a header at $100: converted with this title and these regions (the mask of
-# cartridge16.megadrive_regions; 4: the Americas, NTSC).
+# megadrive_rom.megadrive_regions; 4: the Americas, NTSC).
 HEADERLESS = {
     # Accolade, unlicensed (1990): exception stubs where the header would be. Made for consoles without TMSS.
     'b9c2618d70beb245a10b4f90852be3c8d88f265a6b830a202a3dfedb571782f3':
