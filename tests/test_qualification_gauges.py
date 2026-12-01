@@ -87,9 +87,20 @@ class PageTests(unittest.TestCase):
     def test_the_compact_form_has_one_line_per_console_and_says_what_it_is(self):
         text = qg.short(_page())
         rows = [line for line in text.splitlines() if line.startswith('| ')]
-        self.assertEqual(len(rows), 2 + len(ALL_PROFILES))
+        # One line per profile, then one per machine in study (no profile yet), after the header and its rule.
+        self.assertEqual(len(rows), 2 + len(ALL_PROFILES) + len(qg.STUDY_MACHINES))
         self.assertIn('not a quality score', text)
         self.assertIn(qg.ANCHOR, text)
+
+    def test_the_machines_in_study_are_named_as_such_and_none_is_a_profile(self):
+        text = qg.short(_page())
+        names = {profile.name.casefold() for profile in ALL_PROFILES}
+        for name in qg.STUDY_MACHINES:
+            line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
+            self.assertIn(' | study | not started | ', line)
+            self.assertIn(qg.STUDY_ANCHOR, line)
+            self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves STUDY_MACHINES')
+        self.assertIn('nothing of it can be converted', text)
 
 
 class ReadmeTests(unittest.TestCase):

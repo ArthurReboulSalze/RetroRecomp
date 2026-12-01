@@ -51,6 +51,12 @@ EMULATOR_CORE_NOTE = (
     "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).")
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
 EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
+# The machines in study, not yet machines of the converter (no profile, no column in the matrix), in the owner's order of
+# 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « study »:
+# no gauge, no multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry.
+STUDY_MACHINES = ('Sega System 16 / 18', 'Mega-CD', 'Konami arcade (68000 + Z80)', 'Sega System 24, X Board and Y Board',
+                  'Sega 32X', 'Sega System 32 / Multi 32', 'Sega Saturn', 'Philips CD-i')
+STUDY_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 
 
 def _rows(text: str, header_start: str):
@@ -257,8 +263,13 @@ def short(text: str) -> str:
     for console, name, status in emulated_categories():
         lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
                      f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
+    for name in STUDY_MACHINES:
+        lines.append(f"| [{name}]({STUDY_ANCHOR}) | study | not started | — | — |")
     lines += ['',
               EMULATOR_CORE_NOTE,
+              '',
+              f'**Study**: a machine the project plans to support, in the order of the [roadmap]({STUDY_ANCHOR}). It is not a machine of the',
+              'converter yet and nothing of it can be converted; no date is promised.',
               '',
               '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a',
               f'partial one), drawn from the matrix of [QUALIFICATION.md]({ANCHOR}). It is not a quality score, it mixes none of the five',
