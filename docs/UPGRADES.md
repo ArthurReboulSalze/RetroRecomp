@@ -288,6 +288,20 @@ So **the game stamps of `pce` and `pcecd` move, and no other stamp does** (check
 - **Shared base:** nothing moves. The PC Engine's qualification key is the engine revision, which does not change; the PC Engine CD shares no path.
 - **Site side:** nothing.
 
+## Exports of 1.12.0 in 1.12.1
+
+1.12.1 moves every machine's game stamp once (knowledge.py now imports the store of the imported banks, the section
+above); no host or build stamp moves, and no change alters what a converted game does. `LEGACY_GAME_STAMPS` lists the
+game stamps of 1.12.0 (Windows and Linux) for all 27 machines, the X68000 included: every 1.12.0 export takes the quick
+upgrade from the paths it already learned. Measured with `git archive v1.12.0`, the Windows stamps equal to the 1.12.0
+entry of `assets/release-stamps.json`, the Linux fingerprints equal to those of the published Linux converter of 1.12.0;
+1.12.0 already wrote every game-part key of today (`tests/test_legacy_request_shape.py` reads the real 1.12.0 tree).
+
+- **Quick states:** no compatibility key is written ([the rule](#the-rule-the-previous-release-only)); the keys that hash
+  a machine's game inputs move with the fingerprints, so a 1.12.0 quick state is refused cleanly on most machines.
+- **Kept beside every game:** cartridge saves, written disk copies, backup memory, memory cards and ScummVM saves.
+- Exports of 1.11.2 (and 1.11.1) are no longer listed: they convert again in full.
+
 ## Exports of 1.11.2 in 1.12.0
 
 1.12.0 moves every machine's game stamp once (stamp algorithm v3, the sections above) and every host stamp (the identity

@@ -79,14 +79,14 @@ def probe(tree: Path, scratch: Path, legacy=None) -> dict:
 
 
 class RealPreviousReleaseTests(unittest.TestCase):
-    """The receipts the real releases 1.11.2 and 1.11.0 wrote, against the running tree."""
+    """The receipts the real releases 1.12.0 (listed by this tree) and 1.11.2 (the first with added keys) wrote, against the running tree."""
 
     @classmethod
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         cls.scratch = Path(cls.folder.name)
         cls.old = {}
-        for tag in ('v1.11.2', 'v1.11.0'):
+        for tag in ('v1.12.0', 'v1.11.2'):
             tree = tree_of(tag, cls.scratch / tag)
             if tree is not None:
                 cls.old[tag] = probe(tree, cls.scratch / (tag + '-work'))
@@ -103,25 +103,29 @@ class RealPreviousReleaseTests(unittest.TestCase):
     def current(self, legacy):
         return probe(ROOT, self.scratch / 'now', legacy)
 
-    def test_a_listed_1_11_2_game_stamp_takes_the_quick_upgrade_and_an_unlisted_one_does_not(self):
-        old = self.requests('v1.11.2')
+    def test_a_listed_game_stamp_of_1_12_0_or_1_11_2_takes_the_quick_upgrade_and_an_unlisted_one_does_not(self):
+        for tag in ('v1.12.0', 'v1.11.2'):
+            self.listed_or_not(tag)
+
+    def listed_or_not(self, tag):
+        old = self.requests(tag)
         self.assertGreaterEqual(set(old), {'sms', 'gb', 'nes', 'md', 'snes', 'pce', 'msx', 'ng'})
         listed = self.current({system: [entry['stamp']] for system, entry in old.items()})
         unlisted = self.current({})          # an empty table: nothing listed
         for system, entry in old.items():
-            with self.subTest(system=system):
+            with self.subTest(tag=tag, system=system):
                 for index, game in enumerate(entry['games']):
                     now = listed[system]
                     # The running release's own comparison stays strict: today's game part is another one.
                     self.assertNotEqual(game, now['games'][index])
-                    self.assertIn(game, now['legacy_games'][index], 'a receipt of 1.11.2 would convert in full')
+                    self.assertIn(game, now['legacy_games'][index], f'a receipt of {tag} would convert in full')
                     self.assertNotIn(game, unlisted[system]['legacy_games'][index])
 
-    def test_the_listed_stamps_of_1_11_2_still_match_its_receipts(self):
-        # The table of this tree lists 1.11.2 (Windows, then Linux): when this interpreter computes one of the listed stamps, the
+    def test_the_listed_stamps_of_1_12_0_still_match_its_receipts(self):
+        # The table of this tree lists 1.12.0 (Windows, then Linux): when this interpreter computes one of the listed stamps, the
         # receipt that release wrote is accepted with the tree's own table, not a patched one.
         from retrorecomp import compilation_inputs
-        old = self.requests('v1.11.2')
+        old = self.requests('v1.12.0')
         now = self.current(None)
         checked = 0
         for system, entry in old.items():
@@ -132,12 +136,12 @@ class RealPreviousReleaseTests(unittest.TestCase):
                 for index, game in enumerate(entry['games']):
                     self.assertIn(game, now[system]['legacy_games'][index])
         if not checked:
-            self.skipTest('this interpreter computes none of the 1.11.2 stamps the table records')
+            self.skipTest('this interpreter computes none of the 1.12.0 stamps the table records')
 
-    def test_the_receipt_of_1_11_2_is_upgraded_by_the_batch_rule(self):
-        # The decision itself (freshness.upgradable) on a receipt carrying the game part the real 1.11.2 wrote.
+    def test_the_receipt_of_1_12_0_is_upgraded_by_the_batch_rule(self):
+        # The decision itself (freshness.upgradable) on a receipt carrying the game part the real 1.12.0 wrote.
         from retrorecomp import compilation_inputs, freshness
-        old = self.requests('v1.11.2')
+        old = self.requests('v1.12.0')
         for system in ('sms', 'md', 'gb'):
             entry = old[system]
             item = SimpleNamespace(system=system, path=Path('game.bin'), sha256='e' * 64, title='Game', cover=None)
@@ -145,19 +149,19 @@ class RealPreviousReleaseTests(unittest.TestCase):
                     patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(self.scratch / 'library')}), \
                     patch('retrorecomp.freshness._no_new_hints', return_value=True):
                 target = Path(folder) / 'Game'
-                target.write_bytes(b'export written by 1.11.2')
-                report = {'version': '1.11.2', 'rom': {'sha256': item.sha256}, 'executable': target.name,
+                target.write_bytes(b'export written by 1.12.0')
+                report = {'version': '1.12.0', 'rom': {'sha256': item.sha256}, 'executable': target.name,
                           'native_validation': {'passed': True},
-                          'export_receipt': {'schema': 3, 'request': 'request-1.11.2', 'game': entry['games'][0],
-                                             'host': 'host-1.11.2', 'sha256': freshness.digest(target)}}
+                          'export_receipt': {'schema': 3, 'request': 'request-1.12.0', 'game': entry['games'][0],
+                                             'host': 'host-1.12.0', 'sha256': freshness.digest(target)}}
                 path = Path(folder) / 'conversion-report.json'
                 path.write_text(json.dumps(report), encoding='utf-8')
                 with patch.dict(compilation_inputs.LEGACY_GAME_STAMPS, {system: (entry['stamp'],)}):
                     parts = freshness.request_parts(item, dict(OPTION_SETS[0]))
                     self.assertIsNone(freshness.current(item, target, path, parts['request'], print))
                     previous = freshness.upgradable(item, target, path, parts, print)
-                    self.assertIsNotNone(previous, 'the listed 1.11.2 receipt must take the quick upgrade')
-                    self.assertEqual(freshness.upgrade_record(previous)['from_release'], '1.11.2')
+                    self.assertIsNotNone(previous, 'the listed 1.12.0 receipt must take the quick upgrade')
+                    self.assertEqual(freshness.upgrade_record(previous)['from_release'], '1.12.0')
                 with patch.dict(compilation_inputs.LEGACY_GAME_STAMPS, {}, clear=True):
                     parts = freshness.request_parts(item, dict(OPTION_SETS[0]))
                     self.assertIsNone(freshness.upgradable(item, target, path, parts, print), 'unlisted: a full conversion')
@@ -169,10 +173,13 @@ class RealPreviousReleaseTests(unittest.TestCase):
 # to a newer release, record that release's keys here in the same way.
 KEYS_WRITTEN_BY_1_11_2 = frozenset(('bios', 'coleco_bios', 'engine', 'frames', 'knowledge', 'msx_bios', 'passes', 'rom',
                                     'scan_level', 'system', 'target', 'zx_rom'))
+# The same for 1.12.0 (git archive v1.12.0, 1 December 2026), the release LEGACY_GAME_STAMPS lists in 1.12.1: it writes the keys
+# recorded as added after 1.11.2 too.
+KEYS_WRITTEN_BY_1_12_0 = KEYS_WRITTEN_BY_1_11_2 | frozenset(('judge', 'scan_budget'))
 
 
 class AddedKeyTests(unittest.TestCase):
-    def test_every_game_key_of_today_was_written_by_1_11_2_or_is_recorded_as_added(self):
+    def test_every_game_key_of_today_was_written_by_1_12_0_or_is_recorded_as_added(self):
         from retrorecomp import freshness
         written = []
         real = freshness._hash
@@ -190,7 +197,7 @@ class AddedKeyTests(unittest.TestCase):
                     with patch.object(freshness, '_hash', side_effect=capture),                             patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(Path(scratch) / 'library')}),                             patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}),                             patch('retrorecomp.paths.selected_bios_path', return_value=Path('neogeo.zip')),                             patch('retrorecomp.neogeo_knowledge.library_root', return_value=Path(scratch)):
                         freshness.request_parts(item, dict(options))
                     keys |= set(written[1])          # request, then the game part
-        self.assertEqual(keys - KEYS_WRITTEN_BY_1_11_2 - set(freshness.GAME_KEYS_ADDED), set(),
+        self.assertEqual(keys - KEYS_WRITTEN_BY_1_12_0 - set(freshness.GAME_KEYS_ADDED), set(),
                          'a new game-part key: record it in freshness.GAME_KEYS_ADDED with the release before it')
         self.assertTrue(set(freshness.GAME_KEYS_ADDED) <= keys)
 
