@@ -46,12 +46,13 @@ def rom_keys(entries, ng_bios=None) -> list[str]:
     return keys
 
 
-def prepare(keys, enabled: bool) -> dict:
+def prepare(keys, enabled: bool, progress=None) -> dict:
     """`online.prepare_batch` for these keys, whatever happens: an error
-    lands in 'error' and the batch goes on with no shared paths."""
+    lands in 'error' and the batch goes on with no shared paths. `progress`
+    hears its long steps (online.prepare_batch)."""
     from . import online
     try:
-        return online.prepare_batch(keys, bool(enabled))
+        return online.prepare_batch(keys, bool(enabled), progress=progress)
     except Exception as exc:   # the batch goes on whatever happens here
         return {'paths': {}, 'summary': None, 'error': exc, 'base': None}
 
@@ -106,6 +107,9 @@ def base_lines(base, summary, error, tr, problem, quiet=False) -> list[tuple[str
     elif (base.get('version') is not None and base.get('error') is None and summary is None and base.get('asked')
             and not quiet):
         lines.append(('log', tr('shared_base_nothing', version=base['version'])))
+    if base.get('deferred'):
+        # The imported banks are full (1 December 2026): the games after these come in at a later batch.
+        lines.append(('log', tr('shared_full', taken=base.get('games', 0), total=base.get('games', 0) + base['deferred'])))
     if base.get('error') is not None and not (base.get('offline') or base.get('note') == 'format'):
         named = problem(base['error'])
         # Offline, the signed-in sync reports the same problem right after.

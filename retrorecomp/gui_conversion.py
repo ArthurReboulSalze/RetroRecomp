@@ -650,6 +650,8 @@ class ConversionMixin:
                         self.footer_label.configure(text=event[1])
                 elif kind == 'notice':
                     messagebox.showinfo(APP_NAME, event[1], parent=self.app)
+                elif kind == 'prep_progress':
+                    self.show_preparation(*event[1:])
                 elif kind == 'drop':
                     self.drop_paths(event[1])
                 elif kind == 'drop_blocked':
