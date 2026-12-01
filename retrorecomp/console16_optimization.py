@@ -77,6 +77,12 @@ elseif(WIN32 AND RR16_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
   if(RR16_PROFILE_MODE STREQUAL "generate")
     target_link_options(game PRIVATE "-fprofile-instr-generate=${RR16_PROFILE_DIR}/rr-%p.profraw")
   endif()
+  # Same inputs, same bytes. lld's call-graph ordering (fed by the profile's call counts) placed
+  # the functions in another order from one link to the next, with the same objects; without it
+  # the functions stay grouped by the profile's hot and unlikely sections. Ordinary objects (the
+  # translation) carry no compile time in their COFF header.
+  target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)
+  target_compile_options(game PRIVATE -mno-incremental-linker-compatible)
 endif()
 '''
 

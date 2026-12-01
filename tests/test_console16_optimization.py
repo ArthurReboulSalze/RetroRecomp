@@ -177,6 +177,15 @@ class HardwareOptimizationTests(unittest.TestCase):
         again, built, modes, invoke = self.exercise(clang=True, frames=1800)
         invoke()
         self.assertEqual(modes, ['generate', 'use'])            # a test run has the cache off
+    def test_clang_profile_build_is_reproducible(self):
+        # Two links of the same objects gave different executables while lld ordered functions by the
+        # profile's call graph (SNES, Zelda: four exes in six links); plain objects carried a compile time.
+        from retrorecomp.console16_optimization import CMAKE
+        clang = CMAKE.split('elseif(WIN32 AND RR16_CLANG_PGO')[1]
+        self.assertIn('target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)', clang)
+        self.assertIn('target_compile_options(game PRIVATE -mno-incremental-linker-compatible)', clang)
+        # Outside the profile's mode tests: it holds for the instrumented link too.
+        self.assertNotIn('call-graph', clang.split('if(RR16_PROFILE_MODE STREQUAL "generate")\n    target_link_options')[1].split('endif()')[0])
 
     def test_unsupported_compiler_keeps_ordinary_build(self):
         project, built, modes, invoke = self.exercise(available=False)
