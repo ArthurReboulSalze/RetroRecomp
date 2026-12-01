@@ -1,3 +1,30 @@
+# RetroRecomp v1.12.1 — Big batches: clear progress while the shared paths load, and a fraction of the memory
+
+### Big batches
+
+- **Progress while a batch prepares:** the status line and the log say where the shared paths stand, with counts (« Shared
+  paths: asking the server 640 / 1300 », then the import and the save), and the log keeps one line with its time for each
+  step that took a second or more. Before, one unchanged line stayed for minutes on a large batch.
+- **Other players' paths kept one file per game** on the player's PC (`datas/knowledge/imported/`), taken in as the server
+  sends them: a batch of 1,300 Super Nintendo games takes all of them at a 315 MB memory peak (1.1 to 1.7 GB before).
+  A full bank keeps what fits in queue order and takes the rest at the next batch, instead of dropping the whole fetch.
+- **What the player downloads does not change:** one Retro-Recomp-base.zip, in the same format. The first launch moves the
+  existing bank into the new layout once (about 30 s for a full bank; the former files are kept as `.migrated`).
+
+### Your exports and quick states
+
+1.12.1 changes every machine's game fingerprint once, because the file that reads the shared paths is a game input of every
+machine; host and build fingerprints do not move, and no game changes what it does: each game reads the same paths, hints
+and knowledge stamp as before (compared on 967 real games). Every export of 1.12.0, on all 27 machines, takes the quick
+upgrade from the paths it already learned. Quick states of 1.12.0 are refused cleanly on most machines; cartridge saves,
+disk copies, backup memory, memory cards and adventure saves are kept. Exports of 1.11.2 convert again in full
+([UPGRADES.md](UPGRADES.md#exports-of-1120-in-1121)).
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still
+counted and shown per CPU and per device.
+
+---
+
 # RetroRecomp v1.12.0 — Faster conversions with a compiled-code cache, a cheaper PC Engine frame, one machine's change moves only its own games
 
 ### Faster conversions
