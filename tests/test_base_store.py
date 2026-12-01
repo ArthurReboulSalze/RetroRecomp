@@ -16,6 +16,7 @@ import zipfile
 from unittest.mock import patch
 
 from retrorecomp import knowledge, knowledge_exchange, online, shared_batch
+from retrorecomp import imported_store
 from tests.test_shared_base import (ENGINE, IDENTITY, KEY, OTHER_ENGINE, OTHER_KEY, BaseHarness, base_archive, entry,
                                     part, qualified)
 from tests.test_shared_ng import GAME_KEY as NG_KEY, IDENTITY as NG_IDENTITY, ng_record
@@ -427,14 +428,11 @@ class SplitTests(BaseHarness):
     def test_a_full_bank_takes_the_base_in_queue_order_and_the_rest_at_a_later_batch(self):
         """1 December 2026: past MAX_BYTES the whole import was refused. The local base's games go in the batch's order
         while the bank fits; a game left out is not marked as imported, so a later batch brings it in."""
-        from retrorecomp.knowledge_exchange import _BankRoom, _packed_length
         first = entry(part(5, 'standard', (0x100,)), identity='cd' * 32)
         second = entry(part(6, 'standard', (0x140,)))
         self.games(((OTHER_KEY, [5]), first), ((KEY, [6]), second))
-        size = _BankRoom.entry(IDENTITY, {**sms_record(0x100), 'engine': ENGINE})
-        cap = _packed_length({'schema': 1, 'consoles': {}}) + 32 + size + size // 2       # one game fits, not two
-        with patch('retrorecomp.knowledge.MAX_BYTES', cap), patch('retrorecomp.knowledge_exchange.MAX_BYTES', cap), \
-                patch.object(_BankRoom, 'MARGIN', 32):
+        size = imported_store.packed_length({'format': imported_store.FORMAT, 'record': {**sms_record(0x100), 'engine': ENGINE}})
+        with patch.object(imported_store, 'STORE_LIMIT', size + size // 2):    # one game fits, not two
             base = online.prepare_batch([KEY, OTHER_KEY])['base']      # KEY first in the queue
         self.assertEqual((base['games'], base['deferred'], base['error']), (1, 1, None))
         self.assertTrue(knowledge.imported_record('sms', IDENTITY))

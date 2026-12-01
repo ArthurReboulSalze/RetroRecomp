@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from retrorecomp import knowledge, knowledge_exchange
+from retrorecomp import imported_store
 
 ENGINE = 'a' * 40
 OTHER = 'b' * 40
@@ -33,7 +34,7 @@ class KnowledgeExchangeTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
+        imported_store._checked.cache_clear()
         self.temp.cleanup()
 
     def document(self, consoles, titles=None, **header):
@@ -105,7 +106,7 @@ class KnowledgeExchangeTests(unittest.TestCase):
         self.assertEqual({k: summary[k] for k in ('new', 'enriched', 'unchanged')},
                          {'new': 1, 'enriched': 2, 'unchanged': 1})
         self.assertEqual(knowledge_exchange.preview_import(second)['discoveries'], 0)
-        bank = knowledge.read(self.bank)['consoles']['md']
+        bank = imported_store.whole_bank()['consoles']['md']
         self.assertEqual(bank[sha[0]]['rom_entries'], [[0x200], [0x300]])
         # Another compiler's hints are merged, not dropped.
         self.assertEqual(bank[sha[2]]['rom_entries'], [[0x200], [0x500]])
@@ -124,6 +125,7 @@ class KnowledgeExchangeTests(unittest.TestCase):
             with self.subTest(index=index), self.assertRaises(ValueError):
                 knowledge_exchange.read_exchange(self.write(f'bad{index}.rrknowledge', document))
         self.assertFalse(self.bank.exists())
+        self.assertFalse(imported_store.folder().exists())
 
     def test_imported_hints_merge_with_bundled_ones_at_use(self):
         data = bytes(range(256)) * 256
@@ -260,7 +262,7 @@ class SchemaOneWritersTests(unittest.TestCase):
                      patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.imported)):
             item.start()
             self.addCleanup(item.stop)
-        self.addCleanup(knowledge._imported_bank.cache_clear)
+        self.addCleanup(imported_store._checked.cache_clear)
 
     def bank(self, path, with_cps1):
         from tests.test_paths_schema import FIXTURES, cps1_document
@@ -292,7 +294,7 @@ class SchemaOneWritersTests(unittest.TestCase):
         self.assertEqual(knowledge.read(self.qualified), {'schema': 1, 'consoles': {system: {identity: record}}})
         self.bank(self.imported, with_cps1=False)
         self.assertTrue(knowledge.discard_imported(system, identity, 'failed'))
-        self.assertEqual(knowledge.read(self.imported), {'schema': 1, 'consoles': {}})
+        self.assertEqual(imported_store.whole_bank(), {'schema': 1, 'consoles': {}})
 
 
 class RawObservationTests(unittest.TestCase):
@@ -323,8 +325,8 @@ class RawObservationTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
-        knowledge._observation_bank.cache_clear()
+        imported_store._checked.cache_clear()
+        imported_store._read_file.cache_clear()
         self.temp.cleanup()
 
     def game(self, watch='', status='new_hints'):
@@ -464,7 +466,7 @@ class DiscoveryCountCacheTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
+        imported_store._checked.cache_clear()
         self.temp.cleanup()
 
     def game(self, rom, source, watch, status='no_hints'):
@@ -716,8 +718,8 @@ class DroppedCountTests(unittest.TestCase):
     def tearDown(self):
         for item in self.patches:
             item.stop()
-        knowledge._imported_bank.cache_clear()
-        knowledge._observation_bank.cache_clear()
+        imported_store._checked.cache_clear()
+        imported_store._read_file.cache_clear()
         self.temp.cleanup()
 
     def counted(self, outcome, **expected):
@@ -742,7 +744,7 @@ class DroppedCountTests(unittest.TestCase):
             outcome = self.fetched([record])
         self.assertEqual(outcome['accepted'][f'md:{ROM_ID}']['records'], 1)
         self.counted(outcome, record_rows_over_limit=3, record_rows_invalid=1)
-        self.assertEqual(len(knowledge.read(self.bank)['consoles']['md'][ROM_ID]['rom_entries']), 5)
+        self.assertEqual(len(imported_store.whole_bank()['consoles']['md'][ROM_ID]['rom_entries']), 5)
 
     def test_rows_dropped_from_a_rejected_record_are_not_counted_twice(self):
         outcome = self.fetched([{'engine': 5, 'rom_bytes': 0x10000, 'rom_entries': [[0x200]]}, 'a record', None])
@@ -754,7 +756,7 @@ class DroppedCountTests(unittest.TestCase):
         outcome = self.fetched([big(0x200, 40000), big(0x200 + 2 * 50000, 40000)])
         self.assertEqual(outcome['accepted'][f'md:{ROM_ID}']['records'], 2)
         self.counted(outcome, records_over_bounds=1)
-        self.assertEqual(len(knowledge.read(self.bank)['consoles']['md'][ROM_ID]['rom_entries']), 40000)
+        self.assertEqual(len(imported_store.whole_bank()['consoles']['md'][ROM_ID]['rom_entries']), 40000)
 
     def test_observations_invalid_duplicate_and_over_the_limit_are_counted(self):
         limit = knowledge_exchange.OBSERVATION_LIMIT
@@ -790,7 +792,7 @@ class DroppedCountTests(unittest.TestCase):
         outcome = knowledge_exchange._import_document(document({ROM_ID: big(0x200 + 2 * 50000, 40000)}))
         self.assertEqual(outcome['unchanged'], 1)
         self.counted(outcome, records_over_bounds=1)
-        self.assertEqual(len(knowledge.read(self.bank)['consoles']['md'][ROM_ID]['rom_entries']), 40000)
+        self.assertEqual(len(imported_store.whole_bank()['consoles']['md'][ROM_ID]['rom_entries']), 40000)
 
     def test_observations_past_the_banks_bound_for_a_game_are_counted(self):
         limit = knowledge_exchange.OBSERVATION_LIMIT
@@ -800,7 +802,7 @@ class DroppedCountTests(unittest.TestCase):
         outcome = knowledge_exchange._import_document(document(observations={ROM_ID: more}))
         self.assertEqual(outcome['enriched'], 1)
         self.counted(outcome, observations_over_limit=50)
-        self.assertEqual(len(knowledge.read_observations(knowledge.imported_observations_path())['md'][ROM_ID]), limit)
+        self.assertEqual(len(imported_store.whole_observations()['md'][ROM_ID]), limit)
 
     def test_the_document_stage_drops_join_the_fetched_ones(self):
         limit = knowledge_exchange.OBSERVATION_LIMIT
@@ -815,7 +817,9 @@ class DroppedCountTests(unittest.TestCase):
         answer = {'roms': {f'md:{ROM_ID}': {'cursor': 1, 'level': 'standard', 'records': [],
                                             'observations': [watch_row(1), 'a row']}}}
         with patch.object(online, 'account', return_value={'service': 'x', 'email': 'a'}), \
-                patch.object(online, 'fetch_knowledge', return_value=answer), \
+                patch.object(online, 'fetch_knowledge',      # each call's answer is handed over as it comes
+                             side_effect=lambda *args, on_served=None, **kwargs:
+                             (on_served(answer['roms']), {'roms': {}, 'unasked': []})[1]), \
                 patch.object(online, '_shared_state', return_value={}), \
                 patch.object(online, '_save_shared_state'):
             summary = online.sync_shared([f'md:{ROM_ID}'])

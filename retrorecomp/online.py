@@ -1353,19 +1353,20 @@ def _rom_keys(values, live: bool = False) -> list:
                    and not (live and key.split(':', 1)[0] in path_profiles.SCHEMA3_ONLY)})
 
 
-def fetch_knowledge(rom_keys, cursors: dict | None = None, progress=None, room: dict | None = None) -> dict:
+def fetch_knowledge(rom_keys, cursors: dict | None = None, progress=None, on_served=None) -> dict:
     """POST knowledge/fetch for `rom_keys` ('system:sha256'), FETCH_BATCH ROMs
     per call, each with the last cursor received for it (0 at first). Returns
     {'roms': {key: {'cursor', 'level', 'records', 'observations'}}} for the
     ROMs with something newer than their cursor. `progress(stage, done, total)`
     hears ('fetch', ROMs asked so far, ROMs) around each call of the first round
     (the later rounds, for ROMs whose answer was full, say 'fetch_more').
-    The ROMs are asked in the order given (the batch's). With `room`
-    (knowledge_exchange.import_room) the fetch stops asking once what came
-    would not fit in the banks: 'unasked' lists the ROMs not asked, which
-    keep their cursors for a later batch (1 December 2026: 1,300 SNES ROMs
-    were fetched whole, about 1.5 GB, past what the bank can hold)."""
-    from .knowledge_exchange import _packed_length
+    The ROMs are asked in the order given (the batch's). With
+    `on_served(part)` each call's answer ({key: value}, in the order asked)
+    is handed over at once and not kept: the caller takes it in and frees it
+    (sync_shared, on the per-game store; 1 December 2026: 1,300 SNES ROMs
+    were held whole, about 1.5 GB). A true return means the imported banks are
+    full: nothing more is asked, and 'unasked' lists the ROMs not asked yet,
+    which keep their cursors for a later batch."""
     current = account()
     if not current:
         raise ServiceError(401, 'unauthorized')
@@ -1373,7 +1374,6 @@ def fetch_knowledge(rom_keys, cursors: dict | None = None, progress=None, room: 
     keys = [key for key in dict.fromkeys(rom_keys) if key in valid]
     cursors = {key: _cursor_value((cursors or {}).get(key)) for key in keys}
     served, asked, unasked = {}, keys, []
-    came = {'record': 0, 'rows': 0}
     for round_number in range(FETCH_ROUNDS):
         stage = 'fetch' if round_number == 0 else 'fetch_more'
         full = []
@@ -1396,18 +1396,20 @@ def fetch_knowledge(rom_keys, cursors: dict | None = None, progress=None, room: 
                 value = roms[key]
                 if not isinstance(value, dict):
                     continue
-                served[key] = _served_together(served.get(key), value)
-                if room is not None:
-                    for kind, name in (('record', 'records'), ('rows', 'observations')):
-                        rows = value.get(name) if isinstance(value.get(name), list) else ()
-                        came[kind] += sum(_packed_length(row) + 2 for row in rows) + (70 if rows else 0)
+                if on_served is None:
+                    served[key] = _served_together(served.get(key), value)
                 cursor, records = value.get('cursor'), value.get('records')
                 # A full answer for this ROM: newer records may wait behind it.
                 if (type(cursor) is int and cursor > cursors[key] and isinstance(records, list)
                         and len(records) >= FETCH_ROM_RECORDS):
                     cursors[key] = cursor
                     full.append(key)
-            if room is not None and any(came[kind] > room[kind] for kind in came):
+            stop = False
+            if on_served is not None:
+                part = {key: roms[key] for key in chunk if isinstance(roms.get(key), dict)}
+                del answer, roms
+                stop = bool(on_served(part))
+            if stop:
                 unasked = asked[start + len(chunk):] if round_number == 0 else []
                 full = []             # the banks are full: no later call, no later round
                 break
@@ -1441,9 +1443,11 @@ def _served_together(earlier: dict | None, later: dict) -> dict:
 
 
 def _cursors_path() -> Path:
-    # Beside the imported banks: removing them also restarts the sync.
-    from .knowledge import imported_path
-    return imported_path().with_name(CURSORS_NAME)
+    # In the imported banks' store (imported_store): removing it also restarts the sync. The former banks, and the
+    # cursors beside them, move into it first (imported_store.ensure).
+    from . import imported_store
+    imported_store.ensure()
+    return imported_store.cursors_path()
 
 
 def _shared_state(current: dict) -> dict:
@@ -1467,8 +1471,14 @@ def _save_shared_state(current: dict, state: dict) -> None:
 def sync_shared(rom_keys, progress=None) -> dict:
     """One fetch for these ROMs: what arrives joins the imported banks (as an
     imported file would), then each ROM's cursor moves on and the best scan
-    level received with valid paths is kept. Counts for the log."""
-    from .knowledge_exchange import import_fetched, import_room
+    level received with valid paths is kept. Counts for the log.
+    Each call's answer is taken in as soon as it comes (fetch_knowledge
+    `on_served`) and the cursors are saved after it: on the per-game store an
+    import costs only its own games, so a batch holds one call's answer at a
+    time, not the whole fetch (1 December 2026: 1,300 SNES ROMs, 1.5 GB). The
+    ROMs are asked and taken in the batch's order: when the store is full the
+    first games are the ones kept, and the others keep their cursors."""
+    from .knowledge_exchange import add_dropped, import_fetched, new_dropped
     from .scan_levels import LEVELS
     current = account()
     if not current:
@@ -1480,40 +1490,45 @@ def sync_shared(rom_keys, progress=None) -> dict:
     if not keys:
         return summary
     state = _shared_state(current)
-    # Asked and taken in the batch's order (the queue's): when the banks are full, the first games are the ones kept.
     place = {key: number for number, key in reversed(list(enumerate(rom_keys)))}
     keys = sorted(keys, key=lambda key: place.get(key, len(place)))
+    served, taken, deferred, dropped = set(), set(), set(), new_dropped()
+
+    def take(part):
+        outcome = import_fetched(dict(sorted(part.items(), key=lambda item: place.get(item[0], len(place)))))
+        left = set(outcome.get('deferred', ()))
+        served.update(part)
+        deferred.update(left)
+        for key, value in part.items():
+            if key in left:
+                continue          # the store is full: its cursor stays, the next batch asks for it again
+            entry = state.setdefault(key, {})
+            cursor = value.get('cursor')
+            if type(cursor) is int and cursor > _cursor_value(entry.get('cursor')):
+                entry['cursor'] = cursor
+            accepted = outcome['accepted'].get(key) or {}
+            if not (accepted.get('records') or accepted.get('observations')):
+                continue
+            entry['records'] = _cursor_value(entry.get('records')) + accepted.get('records', 0)
+            level = value.get('level')
+            if level in LEVELS and (entry.get('level') not in LEVELS
+                                    or LEVELS.index(level) > LEVELS.index(entry['level'])):
+                entry['level'] = level
+            taken.add(key)
+            summary['records'] += accepted.get('records', 0)
+            summary['observations'] += accepted.get('observations', 0)
+        summary['new'] += outcome.get('new', 0)
+        summary['enriched'] += outcome.get('enriched', 0)
+        add_dropped(dropped, outcome.get('dropped'))
+        _save_shared_state(current, state)       # after each call: what was taken in keeps its cursor
+        return bool(left)
+
     answer = fetch_knowledge(keys, {key: state.get(key, {}).get('cursor') for key in keys}, progress,
-                             room=import_room())
-    if not answer['roms']:
-        return summary
-    served = dict(sorted(answer['roms'].items(), key=lambda item: place.get(item[0], len(place))))
-    outcome = import_fetched(served, progress)
-    # A game left out (the banks are full: not asked, or not taken) keeps its cursor: the next batch asks for it again.
-    deferred = set(outcome.get('deferred', ()))
+                             on_served=take)
     unasked = answer.get('unasked', [])
-    summary.update(served=len(served) + len(unasked), deferred=len(deferred) + len(unasked))
-    for key, value in served.items():
-        if key in deferred:
-            continue
-        entry = state.setdefault(key, {})
-        cursor = value.get('cursor')
-        if type(cursor) is int and cursor > _cursor_value(entry.get('cursor')):
-            entry['cursor'] = cursor
-        accepted = outcome['accepted'].get(key) or {}
-        if not (accepted.get('records') or accepted.get('observations')):
-            continue
-        entry['records'] = _cursor_value(entry.get('records')) + accepted.get('records', 0)
-        level = value.get('level')
-        if level in LEVELS and (entry.get('level') not in LEVELS
-                                or LEVELS.index(level) > LEVELS.index(entry['level'])):
-            entry['level'] = level
-        summary['roms'] += 1
-        summary['records'] += accepted.get('records', 0)
-        summary['observations'] += accepted.get('observations', 0)
-    _save_shared_state(current, state)
-    # `dropped`: what the import left out, counted (knowledge_exchange.DROPPED_KEYS); no line says it yet.
-    summary.update(new=outcome['new'], enriched=outcome['enriched'], dropped=outcome.get('dropped', {}))
+    # A game left out (the store is full: not asked, or not taken) keeps its cursor: the next batch asks for it again.
+    summary.update(roms=len(taken), served=len(served) + len(unasked), deferred=len(deferred) + len(unasked),
+                   dropped=dropped)   # `dropped`: what the imports left out (knowledge_exchange.DROPPED_KEYS)
     return summary
 
 
@@ -1954,7 +1969,7 @@ def _base_use() -> dict:
     qualified element went to the qualified bank, else None)}}. Without the
     imported banks nothing is imported any more, and without the qualified
     bank nothing is qualified: the rejections alone stay."""
-    from .knowledge import imported_observations_path, imported_path
+    from . import imported_store
     from .knowledge_exchange import QUALIFIED_BY, qualified_bank_path
     try:
         data = json.loads(_base_file(BASE_USE_NAME).read_text(encoding='utf-8'))
@@ -1963,7 +1978,8 @@ def _base_use() -> dict:
     if not isinstance(data, dict):
         return {}
     from .scan_levels import LEVELS
-    banks = imported_path().is_file() or imported_observations_path().is_file()
+    imported_store.ensure()
+    banks = imported_store.present()
     qualified_bank = qualified_bank_path().is_file()
     use = {}
     for key, value in data.items():

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from retrorecomp import knowledge, knowledge_exchange as kx, online, path_profiles as pp, x68_knowledge
+from retrorecomp import imported_store
 from tests import test_shared_base as shared_base
 
 IDENTITY = '6' * 64
@@ -371,8 +372,10 @@ class Library:
                      patch('retrorecomp.knowledge_exchange.imported_path', return_value=test.imported)):
             item.start()
             test.addCleanup(item.stop)
-        for name in ('_imported_bank', '_qualified_bank', '_side_games', '_observation_bank'):
+        for name in ('_qualified_bank', '_side_games'):
             test.addCleanup(getattr(knowledge, name).cache_clear)
+        for cache in (imported_store._checked, imported_store._read_file):
+            test.addCleanup(cache.cache_clear)
 
     def keep(self, test, record, **flags):
         directory = test.library / IDENTITY
@@ -522,7 +525,7 @@ class ExchangeTests(unittest.TestCase):
         outcome = kx.import_knowledge(shared)
         self.assertEqual((outcome['new'], outcome['consoles']), (1, {'x68': 1}))
         self.assertEqual(knowledge.imported_game('x68', IDENTITY), record)
-        self.assertEqual(knowledge.read(self.imported), {'schema': 1, 'consoles': {}}, 'the schema 1 bank is untouched')
+        self.assertEqual(imported_store.whole_bank(), {'schema': 1, 'consoles': {}}, 'the schema 1 bank is untouched')
         self.assertEqual(kx.import_knowledge(shared)['unchanged'], 1)
         richer = a_record(extra={('x68_span', (0x7000, 0x400, 4))})
         found['payload']['consoles']['x68'][IDENTITY] = richer
@@ -573,7 +576,7 @@ class BaseTests(shared_base.BaseHarness):
         self.assertTrue(x68_knowledge.entry_set(imported) >= x68_knowledge.entry_set(mine))
         self.assertIn(('x68_span', (0x7200, 0x400, 4)), x68_knowledge.entry_set(imported))
         self.assertEqual(knowledge.imported_observations('x68', IDENTITY), [], 'no raw rows for the X68000')
-        self.assertEqual(knowledge.read(self.imported), {'schema': 1, 'consoles': {}}, 'schema 1 banks untouched')
+        self.assertEqual(imported_store.whole_bank(), {'schema': 1, 'consoles': {}}, 'schema 1 banks untouched')
         use = self.state('base-use.json')[KEY]
         self.assertEqual((use['sources'], use['qualified']['by'], use['qualified']['engine']), ([47], 'players', x68_knowledge.engine()))
 

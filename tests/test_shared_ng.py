@@ -24,6 +24,7 @@ from retrorecomp.core import ConversionError, StopRequested
 from retrorecomp.neogeo_build import GEOLITH_REV, LITHOGEN_REV
 from retrorecomp.neogeo_knowledge import (compact_record, entry_set, expanded_record, key, merged_record,
                                           salvaged_record, validate_record)
+from retrorecomp import imported_store
 from tests import test_shared_base as shared_base
 from tools.gui_patching import patch_gui
 
@@ -65,8 +66,8 @@ class Library:
                      patch('retrorecomp.knowledge.qualified_bank', return_value=replaced['consoles'])):
             item.start()
             test.addCleanup(item.stop)
-        test.addCleanup(knowledge._imported_bank.cache_clear)
-        test.addCleanup(knowledge._observation_bank.cache_clear)
+        test.addCleanup(imported_store._checked.cache_clear)
+        test.addCleanup(imported_store._read_file.cache_clear)
         test.addCleanup(setattr, neogeo_knowledge, 'SHARED_SOURCE', None)
 
     def keep(self, test, record, source=SET):
@@ -163,7 +164,7 @@ class GuidanceTests(unittest.TestCase):
                       ng_record(rom=((1, 10),), rom_bytes=300000)):
             with self.subTest(other['engine'] + other['loader'] + str(other['rom_bytes'])):
                 import_bank(other)
-                knowledge._imported_bank.cache_clear()
+                imported_store._checked.cache_clear()
                 physical, _, _, usage = hints_of(self.project)
                 self.assertEqual((physical['p'], usage['imported']), (set(), 0))
                 self.assertIsNone(neogeo_knowledge.imported_in_use())

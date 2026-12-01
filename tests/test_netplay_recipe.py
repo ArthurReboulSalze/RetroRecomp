@@ -18,6 +18,7 @@ from retrorecomp.core import ENGINE_REV, dependencies_ready
 from retrorecomp.knowledge_exchange import game_document, import_document
 from retrorecomp.simulation_identity import SCHEMA
 from retrorecomp.systems import ALL_PROFILES
+from retrorecomp import imported_store
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -279,8 +280,9 @@ class RecipeModeTest(Environment):
         self.assertEqual((counted['new'], counted['games']), (1, 1))
         bank = self.root / 'knowledge'
         self.assertEqual(knowledge.imported_path(), bank / 'imported.json.gz')
-        self.assertTrue((bank / 'imported.json.gz').is_file())
-        self.assertTrue((bank / 'imported-observations.json.gz').is_file())
+        # The recipe's own store of imported banks (imported_store), one file per game.
+        self.assertTrue((bank / 'imported' / 'store.json').is_file())
+        self.assertTrue(any((bank / 'imported').rglob('*.json.gz')))
         self.assertFalse(str(knowledge.imported_path()).startswith(str(data_directory())))
         # The record the conversion reads: the recipe's, whole; the player's qualified bank stays off.
         record = knowledge.record_for('sms', self.rom, ENGINE_REV)

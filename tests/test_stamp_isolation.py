@@ -605,7 +605,10 @@ class JudgeModuleTests(unittest.TestCase):
             self.assertEqual({system: inputs.role_stamps(system) for system in before}, before)
 
     def test_the_judges_are_the_reviewed_ones(self):
-        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths'})
+        # imported_store (1 December 2026): where other players' paths are kept, one file per game; the readers it binds
+        # in knowledge.py's place give the same records (tests/test_imported_store.py).
+        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
+                                                     'imported_store'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:

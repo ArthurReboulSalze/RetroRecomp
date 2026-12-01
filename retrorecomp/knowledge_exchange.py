@@ -27,7 +27,7 @@ from . import __version__, path_profiles
 from .knowledge import (ASSETS, FIELDS, MAX_BYTES, OBSERVATION_LIMIT, RESOURCE, imported_observations_path,
                         imported_path, imported_v3_path, load, merge_records, qualified_v3_path, read, read_observations,
                         read_side_bank, refuse_to_drop_games, refuse_to_overwrite_side_bank, schema3_module, valid_observation_rows,
-                        validate_payload, write_observations, write_packed, write_side_bank)
+                        validate_payload, write_packed, write_side_bank)
 from .knowledge_build import SYSTEMS as CARTRIDGE_SYSTEMS, build_record, compact_snes, engines, qualified_reports
 from .systems import profile_for_path
 
@@ -184,29 +184,28 @@ def adds_to(system: str, record: dict, known: dict) -> bool:
     return unknown_hints(system, record, known) > 0
 
 
-def _imported_bank() -> dict:
-    """{system: {identity: record}} of the imported banks: the schema 1 bank and the schema 3 side bank."""
-    target = imported_path()
+def _side_bank() -> dict:
+    """{game key: record} of the schema 3 side bank ({} when absent or unreadable)."""
     try:
-        bank = read(target)['consoles'] if target.is_file() else {}
-    except (OSError, ValueError, EOFError):
-        bank = {}
-    try:
-        side = read_side_bank(imported_v3_path()) if imported_v3_path().is_file() else {}
+        return read_side_bank(imported_v3_path()) if imported_v3_path().is_file() else {}
     except (OSError, ValueError, EOFError, zlib.error):
-        side = {}
-    for key, record in side.items():
+        return {}
+
+
+def _imported_bank() -> dict:
+    """{system: {identity: record}} of the imported banks: the per-game store (imported_store) and the schema 3
+    side bank. Every game is read: for a whole-bank use (an export, a test), never for one batch's games."""
+    from . import imported_store
+    bank = imported_store.whole_bank()['consoles']
+    for key, record in _side_bank().items():
         system, _, identity = key.partition(':')
         bank.setdefault(system, {})[identity] = record
     return bank
 
 
 def _observation_bank() -> dict:
-    target = imported_observations_path()
-    try:
-        return read_observations(target) if target.is_file() else {}
-    except (OSError, ValueError, EOFError):
-        return {}
+    from . import imported_store
+    return imported_store.whole_observations()
 
 
 def _merge(system: str, identity: str, first: dict, second: dict):
@@ -907,18 +906,16 @@ def preview_import(path: Path) -> dict:
     observations are unknown here (neither bundled, local nor already
     imported), whatever compiler revision found them."""
     document = read_exchange(Path(path))
-    bank, observed = _imported_bank(), _observation_bank()
+    side = _side_bank()
     found = {}
     for system, records in document['knowledge']['consoles'].items():
         for identity, record in records.items():
-            count = unknown_hints(system, record, _bundled(system, identity),
-                                  bank.get(system, {}).get(identity, {}))
+            count = unknown_hints(system, record, _bundled(system, identity), _stored(system, identity, side)[0])
             if count:
                 found[(system, identity)] = found.get((system, identity), 0) + count
     for system, games in document['observations'].items():
         for identity, rows in games.items():
-            count = len(_unknown_observations(system, identity, rows,
-                                              observed.get(system, {}).get(identity, [])))
+            count = len(_unknown_observations(system, identity, rows, _stored(system, identity, side)[1]))
             if count:
                 found[(system, identity)] = found.get((system, identity), 0) + count
     consoles = {}
@@ -1078,53 +1075,33 @@ def import_fetched(roms: dict, progress=None) -> dict:
             'dropped': add_dropped(dropped, outcome.get('dropped'))}
 
 
-def _packed_length(value) -> int:
-    """The length `knowledge.write_packed` measures against MAX_BYTES, for one value of a bank."""
-    return len(json.dumps(value, separators=(',', ':'), sort_keys=True, ensure_ascii=True))
+def _stored(system: str, identity: str, side: dict) -> tuple[dict, list]:
+    """(record, rows) imported for one game, as the writers see them (set-aside games included): the store's for a
+    schema 1 machine, the side bank's record for a schema 3 one."""
+    if system in path_profiles.SCHEMA3_ONLY:
+        return side.get(f'{system}:{identity}', {}), []
+    from . import imported_store
+    return imported_store.read_game(system, identity)
 
 
-def import_room() -> dict:
-    """What is left under MAX_BYTES in the imported bank (its schema 1 file) and the observation bank, from each
-    file's own uncompressed length (the gzip trailer: `write_packed` writes one member), without reading them:
-    {'record': bytes, 'rows': bytes}. A batch's fetch stops asking once what came would not fit
-    (online.fetch_knowledge `room`); the import then takes exactly what fits (_BankRoom)."""
-    room = {}
-    for kind, path in (('record', imported_path()), ('rows', imported_observations_path())):
-        try:
-            with open(path, 'rb') as stream:
-                stream.seek(-4, os.SEEK_END)
-                used = int.from_bytes(stream.read(4), 'little')
-        except OSError:               # no bank yet (or a file too short to hold a trailer)
-            used = 0
-        room[kind] = MAX_BYTES - _BankRoom.MARGIN - used
-    return room
-
-
-class _BankRoom:
-    """What is left under MAX_BYTES in the imported bank (its schema 1 part) and the observation bank, counted as
-    `write_packed` counts them: the whole bank once, then each game's change by the length of its entry. A small
-    margin covers the commas and console names this count leaves out."""
-
-    MARGIN = 64 * 1024
-
-    def __init__(self, bank: dict, observed: dict):
-        legacy = {system: games for system, games in bank.items() if games and system not in path_profiles.SCHEMA3_ONLY}
-        self.used = {'record': _packed_length({'schema': 1, 'consoles': legacy}),
-                     'rows': _packed_length({'schema': 1, 'consoles': {s: g for s, g in observed.items() if g}})}
-
-    @staticmethod
-    def entry(identity: str, value) -> int:
-        return 0 if not value else len(identity) + 4 + _packed_length(value)
-
-    def take(self, kind: str, system: str, identity: str, before, after) -> bool:
-        """Count `after` in place of `before` for this game when it fits; False (nothing counted) when it does not."""
-        if kind == 'record' and system in path_profiles.SCHEMA3_ONLY:
-            return True                   # the side bank of the schema 3 machines is written apart (write_side_bank)
-        grown = self.used[kind] + self.entry(identity, after) - self.entry(identity, before)
-        if grown > MAX_BYTES - self.MARGIN:
-            return False
-        self.used[kind] = grown
-        return True
+def merge_into(system: str, identity: str, record, rows) -> tuple[dict | None, list | None]:
+    """A game of a former bank file joined to what the store holds for it (imported_store.migrate): the store's
+    record merged with the file's, as an import merges (a union past a field's bound keeps the store's), and the
+    store's rows followed by the file's that it lacks. With nothing stored, the file's own record and rows."""
+    from . import imported_store
+    known, current = imported_store.read_game(system, identity)
+    if record and known:
+        merged = _merge(system, identity, known, record)
+        if merged is not None and system == 'snes':
+            compact_snes(merged)
+        record = (_valid_record(system, identity, merged) if merged is not None else None) or known
+    else:
+        record = record or known or None
+    if rows and current:
+        rows = (current + [row for row in rows if row not in current])[:OBSERVATION_LIMIT]
+    else:
+        rows = rows or current or None
+    return record, rows
 
 
 # --- The shared base's game entries (online.sync_base) ------------------------
@@ -1780,94 +1757,119 @@ def write_qualified_bank(consoles: dict) -> None:
 
 
 def _import_document(document: dict, progress=None, order=None) -> dict:
-    """The additive merge behind `import_knowledge` and `import_fetched`; `progress` hears ('merge', records merged,
-    records), then ('save', 0, 0) before the banks are checked and written.
-    With `order` (import_fetched: the batch's games as (system, identity)) the games are taken in that order while
-    each bank stays within MAX_BYTES: the first that would pass it and every game after it are left out, named in
-    'deferred' (1 December 2026: past the bound `write_packed` refused the whole import, and every batch fetched it
-    all again). Without it, an import that does not fit is refused whole, as before (a file the player imports)."""
+    """The additive merge behind `import_knowledge` and `import_fetched`; `progress` hears ('merge', games merged,
+    games), then ('save', 0, 0) before the index and the side bank are written.
+    Each game is merged with what the store holds for it and written alone (imported_store): the other games are
+    neither read nor written (1 December 2026: the former whole-bank files held over a gigabyte for 1,300 SNES
+    cartridges and refused everything past `MAX_BYTES`). The schema 3 machines' records go to the side bank, as
+    before. With `order` (import_fetched: the batch's games as (system, identity)) the games are taken in that
+    order while the store stays within its bound (imported_store.STORE_LIMIT): the first that would pass it and
+    every game after it are left out, named in 'deferred'. Without it a file the player imports is taken whole."""
+    from . import imported_store
     target = imported_path()
-    bank, observed = _imported_bank(), _observation_bank()
+    imported_store.ensure()
+    index = imported_store.load_index()
+    side_path = imported_v3_path()
+    records = document['knowledge']['consoles']
+    if any(system in path_profiles.SCHEMA3_ONLY for system in records):
+        refuse_to_overwrite_side_bank(side_path)
+    side = _side_bank()
+    side_changed = False
     outcome, dropped = {}, new_dropped()
     rank = None if order is None else {game: number for number, game in reversed(list(enumerate(order)))}
-    room = None if order is None else _BankRoom(bank, observed)
+    left = None if order is None else imported_store.STORE_LIMIT - imported_store.used(index)
     cut = None                                      # the rank of the first game left out
-    later = lambda game: cut is not None and rank.get(game, len(rank)) >= cut
-    flat = [(system, identity, record) for system, records in document['knowledge']['consoles'].items()
-            for identity, record in records.items()]
+    games_in = {}
+    for system, values in records.items():
+        for identity, record in values.items():
+            games_in.setdefault((system, identity), [None, None])[0] = record
+    for system, values in document['observations'].items():
+        for identity, rows in values.items():
+            games_in.setdefault((system, identity), [None, None])[1] = rows
+    flat = list(games_in)
     if rank is not None:
-        flat.sort(key=lambda item: rank.get(item[:2], len(rank)))
-    total, merged_count = len(flat), 0
-    for system, identity, record in flat:
+        flat.sort(key=lambda game: rank.get(game, len(rank)))
+    counts = {}
+
+    def console_games(system):
+        if system not in counts:
+            counts[system] = (sum(key.split(':', 1)[0] == system for key in side) if system in path_profiles.SCHEMA3_ONLY
+                              else imported_store.games(index, system))
+        return counts[system]
+
+    for merged_count, (system, identity) in enumerate(flat):
         if progress is not None:
-            progress('merge', merged_count, total)
-        merged_count += 1
-        if later((system, identity)):
+            progress('merge', merged_count, len(flat))
+        if cut is not None:
             continue
-        games = bank.setdefault(system, {})
-        known = games.get(identity, {})
-        existed = bool(known) or bool(observed.get(system, {}).get(identity))
-        # The bank keeps the bundled catalogue's bound of games per console.
-        full = not known and len(games) >= CONSOLE_LIMIT
-        unknown = unknown_hints(system, record, _bundled(system, identity), known)
-        if full or not unknown:
-            if full and unknown:
-                dropped['games_over_limit'] += 1   # loss: a game with new hints the bank has no room for
-            outcome.setdefault((system, identity), 'unchanged')   # nothing new here: filtering
-            continue
-        if known:
-            merged = _merge(system, identity, known, record)
-            if system == 'snes':
-                compact_snes(merged)
-            record = _valid_record(system, identity, merged)
-            if record is None:
-                # The union would exceed a field's bound: keep what is there.
-                dropped['records_over_bounds'] += 1
-                outcome.setdefault((system, identity), 'unchanged')
-                continue
-        if room is not None and not room.take('record', system, identity, known, record):
-            cut = rank.get((system, identity), len(rank))   # the bank is full from this game on
-            continue
-        games[identity] = record
-        outcome[(system, identity)] = 'enriched' if existed else 'new'
-    sightings = [(system, identity, rows) for system, games in document['observations'].items()
-                 for identity, rows in games.items()]
-    if rank is not None:
-        sightings.sort(key=lambda item: rank.get(item[:2], len(rank)))
-    for system, identity, rows in sightings:
-        if later((system, identity)):
-            continue
-        current = observed.setdefault(system, {}).get(identity, [])
-        existed = bool(current) or bool(bank.get(system, {}).get(identity)) or (system, identity) in outcome
-        added = _unknown_observations(system, identity, rows, current)
-        if not added:
-            outcome.setdefault((system, identity), 'unchanged')
-            continue
-        kept = valid_observation_rows(system, (current + added)[:OBSERVATION_LIMIT])
-        if room is not None and not room.take('rows', system, identity, current, kept):
-            # The observation bank is full from this game on (its record, taken above, stays; its cursor does not
-            # move, so the next batch asks for it again and only its rows are new then).
-            place = rank.get((system, identity), len(rank))
-            cut = place if cut is None else min(cut, place)
-            continue
-        # The bank keeps OBSERVATION_LIMIT rows per game: the valid rows past it are a loss, counted.
-        dropped['observations_over_limit'] += max(0, len(current) + len(added) - OBSERVATION_LIMIT)
-        observed[system][identity] = kept
-        if outcome.get((system, identity)) not in ('new', 'enriched'):
-            outcome[(system, identity)] = 'enriched' if existed else 'new'
-    deferred = [] if cut is None else [game for game in dict.fromkeys(order) if rank[game] >= cut]
+        record, rows = games_in[(system, identity)]
+        known, current = _stored(system, identity, side)
+        stored_record, stored_rows, decided = known, current, {}
+        if record is not None:
+            existed = bool(known) or bool(current)
+            # The bank keeps the bundled catalogue's bound of games per console.
+            full = not known and console_games(system) >= CONSOLE_LIMIT
+            unknown = unknown_hints(system, record, _bundled(system, identity), known)
+            if full or not unknown:
+                if full and unknown:
+                    dropped['games_over_limit'] += 1   # loss: a game with new hints the bank has no room for
+                decided.setdefault('state', 'unchanged')   # nothing new here: filtering
+            else:
+                new_record = record
+                if known:
+                    merged = _merge(system, identity, known, record)
+                    if system == 'snes':
+                        compact_snes(merged)
+                    new_record = _valid_record(system, identity, merged)
+                if new_record is None:
+                    # The union would exceed a field's bound: keep what is there.
+                    dropped['records_over_bounds'] += 1
+                    decided.setdefault('state', 'unchanged')
+                else:
+                    stored_record = new_record
+                    decided['state'] = 'enriched' if existed else 'new'
+        if rows is not None and system not in path_profiles.SCHEMA3_ONLY:
+            existed = bool(current) or bool(stored_record) or 'state' in decided
+            added = _unknown_observations(system, identity, rows, current)
+            if not added:
+                decided.setdefault('state', 'unchanged')
+            else:
+                # The bank keeps OBSERVATION_LIMIT rows per game: the valid rows past it are a loss, counted.
+                lost = max(0, len(current) + len(added) - OBSERVATION_LIMIT)
+                stored_rows = valid_observation_rows(system, (current + added)[:OBSERVATION_LIMIT])
+                dropped['observations_over_limit'] += lost
+                if decided.get('state') not in ('new', 'enriched'):
+                    decided['state'] = 'enriched' if existed else 'new'
+        if decided.get('state') in ('new', 'enriched'):
+            if system in path_profiles.SCHEMA3_ONLY:
+                if not known:
+                    counts[system] = console_games(system) + 1
+                side[f'{system}:{identity}'] = stored_record
+                side_changed = True
+            else:
+                key = f'{system}:{identity}'
+                if left is not None:
+                    size = imported_store.packed_length({'format': imported_store.FORMAT, **(
+                        {'record': stored_record} if stored_record else {}), **(
+                        {'observations': stored_rows} if stored_rows else {})})
+                    grown = size - index['games'].get(key, 0)
+                    if grown > left:
+                        cut = rank.get((system, identity), len(rank))   # the store is full from this game on
+                        continue
+                    left -= grown
+                if not known:
+                    counts[system] = console_games(system) + 1
+                imported_store.write_game(system, identity, stored_record, stored_rows, index, checked=True)
+        if 'state' in decided:
+            outcome[(system, identity)] = decided['state']
+    deferred = [] if cut is None else [game for game in dict.fromkeys(order) if rank.get(game, len(rank)) >= cut]
     for game in deferred:
         outcome.pop(game, None)
     if progress is not None:
         progress('save', 0, 0)
-    refuse_to_drop_games(target)
-    refuse_to_overwrite_side_bank(imported_v3_path())
-    legacy, only = split_payload({'schema': 1, 'consoles': {k: v for k, v in bank.items() if v}})
-    write_packed(target, validate_payload(legacy))
-    side = {record['game']: record for games in only.values() for record in games.values()}
-    if side or imported_v3_path().is_file():
-        write_side_bank(imported_v3_path(), side)
-    write_observations(observed)
+    imported_store.save_index(index)
+    if side_changed:
+        write_side_bank(side_path, side)
     titles_path = target.with_name('imported-titles.json')
     try:
         names = json.loads(titles_path.read_text(encoding='utf-8'))

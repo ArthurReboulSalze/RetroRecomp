@@ -297,8 +297,10 @@ class Library:
                      patch('retrorecomp.knowledge_exchange.imported_path', return_value=test.imported)):
             item.start()
             test.addCleanup(item.stop)
-        for name in ('_imported_bank', '_qualified_bank', '_side_games', '_observation_bank'):
+        for name in ('_qualified_bank', '_side_games'):
             test.addCleanup(getattr(knowledge, name).cache_clear)
+        for cache in (imported_store._checked, imported_store._read_file):
+            test.addCleanup(cache.cache_clear)
 
     def keep(self, test, record, **flags):
         directory = test.library / IDENTITY
@@ -751,7 +753,7 @@ class ExchangeTests(unittest.TestCase):
         outcome = kx.import_knowledge(shared)
         self.assertEqual((outcome['new'], outcome['consoles']), (1, {'cps1': 1}))
         self.assertEqual(knowledge.imported_game('cps1', IDENTITY), record)
-        self.assertEqual(knowledge.read(self.imported), {'schema': 1, 'consoles': {}}, 'the schema 1 bank is untouched')
+        self.assertEqual(imported_store.whole_bank(), {'schema': 1, 'consoles': {}}, 'the schema 1 bank is untouched')
         self.assertEqual(kx.import_knowledge(shared)['unchanged'], 1)
         # More paths for the same romset join the same record.
         richer = a_record(extra={('m68k_ram', (0xff0100, 0x10, 2))})
@@ -813,7 +815,7 @@ class BaseTests(shared_base.BaseHarness):
         self.assertEqual(cps1_knowledge.entry_set(imported) >= cps1_knowledge.entry_set(mine), True)
         self.assertIn(('m68k_ram', (0xff0300, 0x30, 2)), cps1_knowledge.entry_set(imported))
         self.assertEqual(knowledge.imported_observations('cps1', IDENTITY), [], 'no raw rows for CPS-1')
-        self.assertEqual(knowledge.read(self.imported), {'schema': 1, 'consoles': {}}, 'schema 1 banks untouched')
+        self.assertEqual(imported_store.whole_bank(), {'schema': 1, 'consoles': {}}, 'schema 1 banks untouched')
         use = self.state('base-use.json')[KEY]
         self.assertEqual((use['sources'], use['qualified']['by'], use['qualified']['engine']),
                          ([47], 'players', cps1_knowledge.engine()))
@@ -927,6 +929,7 @@ class LabelTests(unittest.TestCase):
 
 
 from retrorecomp.systems.cps1 import CPS1 as _CPS1  # noqa: E402
+from retrorecomp import imported_store
 CPS1_KINDS = set(_CPS1.feedback_kinds)
 
 
