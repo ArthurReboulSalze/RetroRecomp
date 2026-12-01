@@ -229,6 +229,23 @@ y.
   training is skipped when a profile of the same game code is kept), so these stamps can be listed as equivalent.
 - Windows only for now; Linux builds go without the cache.
 
+## PC Engine and PC Engine CD: a cheaper frame (next release after 1.11.2)
+
+Five more of our patches of the pinned engine (`14098c9`, unchanged), from the frame-cost study of 1 December 2026: the CD drive's clock returns at once when
+nothing is due and is not advanced twice to one time (patch 9, two new copies, `native/pce_engine/scsi.cpp` and `adpcm.cpp`), the sync at the start of an
+instruction is not repeated when the last one ended at that time (patch 10), the timer's clock is moved in place when no timer edge is due (patch 11), the CD
+audio cursor's no-change test is made before calling it (patch 12) and the engine's bus-trace observer is called only when a tool of ours asks for it
+(patch 13). Each changes the cost of a frame, never what it computes: CPU state, picture, PSG, ADPCM and CD audio output and checkpoints are byte-equal with and
+without each patch ([UPSTREAMS.md](UPSTREAMS.md#pc-engine-our-patches-of-the-pinned-engine-190)). Game files: `native/pce_engine/` (two new files, three edited),
+`native/pce_machine.cpp`, `native/pce_machine_internal.hpp`, `native/pce_snapshot.cpp`, `retrorecomp/pce_build.py`.
+
+So **the game stamps of `pce` and `pcecd` move, and no other stamp does** (checked with `compilation_inputs.role_stamps` against main `b6cbce02`).
+**PC Engine and PC Engine CD exports are converted again once.**
+
+- Cartridge backup memory and disc saves in `datas/saves` are kept. Quick states of older exports are refused cleanly, as at every change of the game.
+- **Shared base:** nothing moves. The PC Engine's qualification key is the engine revision, which does not change; the PC Engine CD shares no path.
+- **Site side:** nothing.
+
 ## Exports of 1.11.1 and 1.11.0 in 1.11.2
 
 1.11.2 changes only the converter's window (`gui_collection`, `front_end_view`): the game, host and build stamps of every
