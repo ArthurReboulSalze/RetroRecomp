@@ -209,8 +209,9 @@ class Z80ChainTests(unittest.TestCase):
                          statements('state_from_hz', glue) | {'g_z80.q=g_hz.q', 'g_z80.p=g_hz.p'})
         for ours, theirs in (('banked_pack_f', 'pack_f'), ('banked_unpack_f', 'unpack_f')):
             self.assertEqual(statements(ours, STATE), statements(theirs, glue))
-        from retrorecomp import core
-        source = Path(core.__file__).read_text(encoding='utf-8')
+        # The Master System / Game Gear runner patches moved from core.py to sega8_conversion.py with the stamp isolation.
+        from retrorecomp import sega8_conversion
+        source = Path(sega8_conversion.__file__).read_text(encoding='utf-8')
         self.assertEqual(source.count('    g_hz.q = g_z80.q; g_hz.p = g_z80.p;'), 1)
         self.assertEqual(source.count('    g_z80.q = g_hz.q; g_z80.p = g_hz.p;'), 1)
 
