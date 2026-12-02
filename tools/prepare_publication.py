@@ -29,6 +29,7 @@ tools/fetch_psx_vectors.py tools/psx_vector_selftest.py tests/test_psx_vector_se
 native/gba_vector_checks/ss_common.h native/gba_vector_checks/ss_gen.cpp native/gba_vector_checks/ss_run.cpp
 native/gba_vector_checks/ss_interp.cpp
 retrorecomp/pce_rom.py retrorecomp/pce_conversion.py retrorecomp/route_start.py retrorecomp/pce_knowledge.py retrorecomp/systems/pc_engine.py
+retrorecomp/disc_pack.py native/disc_pack.c native/disc_pack.h native/disc_pack_checks.c tests/test_disc_pack.py tools/disc_pack_selftest.py
 retrorecomp/cdi.py retrorecomp/cdi_conversion.py retrorecomp/cdi_disc.py retrorecomp/cdi_rom.py retrorecomp/systems/philips_cdi.py tests/test_cdi_disc.py docs/CDI.md
 retrorecomp/cdi_engine.py tests/test_cdi_engine.py licenses/cdipc.md native/cdi_machine/cdi_access.inc native/cdi_machine/cdi_disc.c native/cdi_machine/cdi_dvc_absent.c native/cdi_machine/cdi_machine.c native/cdi_machine/cdi_machine.h native/cdi_machine/cdi_probe.c
 retrorecomp/pcecd.py retrorecomp/pcecd_build.py retrorecomp/pcecd_card.py retrorecomp/cd_chd.py retrorecomp/pcecd_conversion.py retrorecomp/pcecd_disc.py retrorecomp/systems/pc_engine_cd.py
