@@ -83,8 +83,10 @@ compressed file replays it, a quick state continues in a fresh process, and the 
 again on the player that has the window's side; the German version was not.
 
 **The window's loop, without a screen** (2 December 2026, SDL's offscreen driver, software renderer, real pads hidden, 300 frames each): both games end normally. Thunder Blade
-writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal;
-that the game keeps its scores from it was not checked. **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
+writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal.
+**Neither game was seen to keep its scores**, here or in MAME 0.289: a table edited in the save comes back as the default one. Thunder Blade clears `$8100` to `$FFFF` and copies
+its table from the ROM at every start, without a condition, so it keeps none. For After Burner II the program was not read, and a checksum that refuses the edit is not excluded; 1,982
+bytes of its RAM do survive a start. No game of the board was found yet that uses the battery. **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
 climbs, the throttle pushed up flies faster, given what the player's core sends for these movements. No real pad was used.
 
 The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
