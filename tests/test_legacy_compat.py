@@ -223,7 +223,6 @@ class LegacyStampTests(unittest.TestCase):
         self.assertEqual(len(listed), 27)
         self.assertLessEqual(set(listed), set(inputs.SYSTEMS))
         self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), listed)
-        self.assertLessEqual(set(listed), set(inputs.SYSTEMS))
         for system in listed:
             stamps = inputs.legacy_game_stamps(system)
             self.assertEqual(len(stamps), 2, system)
