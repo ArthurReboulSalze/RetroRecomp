@@ -33,6 +33,7 @@ PLAY_FRAMES = 1800          # the shortest play route
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 STATE_SETTLE = 600
+STOPPED_FIELDS = 100
 NVRAM_BYTES, NVRAM_MAGIC, NVRAM_FRAMES = 0x1ff8, b'RRCDINV1', 60
 LIVENESS_FIELDS = {key: key for key in ('frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame', 'audible_frames', 'last_audible_frame')}
 
@@ -117,6 +118,14 @@ def trace_rows(trace: Path):
 def route_liveness(trace: Path) -> dict:
     from .delivery_evidence import liveness_summary, report_fields
     return report_fields(liveness_summary(trace_rows(trace)), LIVENESS_FIELDS)
+
+
+def stopped_at(trace: Path) -> int | None:
+    """The field from which memory no longer changes until the end of the route, when that lasts two seconds: CD-RTOS counts its ticks in memory a hundred times a
+    second, waiting or not, so the machine has stopped. The comparison with the reference cannot see it: both stop at the same place."""
+    rows = [row.ram for row in trace_rows(trace)]
+    still = next((count for count, ram in enumerate(reversed(rows)) if ram != rows[-1]), len(rows))
+    return len(rows) - still + 1 if still > STOPPED_FIELDS else None
 
 
 def damaged_states(state: bytes) -> dict[str, bytes]:
@@ -273,6 +282,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             require(reference[name]['nonuniform_frames'] > 0, lambda: ConversionError(f'Philips CD-i {name}: no picture was produced.'))
             require_moving_picture(route_liveness(reference[name]['trace']), lambda: ConversionError(
                 f'Philips CD-i {name}: the picture never changed during the route; the game is stuck.'))
+            stopped = stopped_at(reference[name]['trace'])
+            require(stopped is None, lambda: ConversionError(f'Philips CD-i {name}: the machine stopped for good at field {stopped} of the route.'))
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
         with stages.phase('code_generation'):
             candidates, static = cdi_static.candidates(rom.data(), pack, disc_pack.find(pack).discs[0][0], names)

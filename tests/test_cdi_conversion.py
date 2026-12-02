@@ -59,6 +59,22 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(len(damaged), 13)
         self.assertNotIn(state, damaged.values())
 
+    def test_a_machine_whose_memory_no_longer_changes_has_stopped(self):
+        """CD-RTOS counts its ticks in memory: both the game and its reference stop at the same place, so only the trace of one can tell."""
+        def trace(memory) -> Path:
+            lines = [f'{frame},0,{ram:016x},1,2,1764' for frame, ram in enumerate(memory, 1)]
+            path = Path(self.folder.name) / 'trace.csv'
+            path.write_text('frame,cpu,ram,image,pcm,samples\n' + '\n'.join(lines) + '\n', encoding='ascii')
+            return path
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        alive = list(range(300))
+        self.assertIsNone(cdi_conversion.stopped_at(trace(alive)))
+        self.assertIsNone(cdi_conversion.stopped_at(trace(alive + [299] * 50)))            # a second is not for good
+        self.assertIsNone(cdi_conversion.stopped_at(trace([7] * 200 + alive)))             # it came back
+        self.assertEqual(cdi_conversion.stopped_at(trace(alive + [299] * 200)), 300)
+        self.assertEqual(cdi_conversion.stopped_at(trace([7] * 200)), 1)
+
 
 class StaticTests(unittest.TestCase):
     def test_a_module_is_known_by_its_parity_and_its_code_is_followed(self):

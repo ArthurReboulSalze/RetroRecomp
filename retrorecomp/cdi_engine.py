@@ -72,6 +72,13 @@ EDITS = (
      '\tint moved;                  /* the player set the position */\n\tint reset;                  /* the system asked for the reset of the player */\n', 1),
     ('slave.c', '\t\telse if (c[0] == 0xf0)\n\t\t\ts->nlcd = 0;\n', '\t\telse if (c[0] == 0x8a)\n\t\t\ts->reset = 1;\n\t\telse if (c[0] == 0xf0)\n\t\t\ts->nlcd = 0;\n', 1),
     ('cdi.c', '\t\tm->cpu.ipl = scc_level(&m->scc);\n\t\tm->pc_ring', '\t\tif (m->io.reset)\n\t\t\tcdi_reset(m);\n\t\tm->cpu.ipl = scc_level(&m->scc);\n\t\tm->pc_ring', 1),
+    # Bit 0 of the audio control register: the decoder is idle. A start asked of an idle decoder (bit 11 without bit 13) answers it at once, a sound that ends on
+    # coding FF sets it, reading clears it. The engine never set it, so the CD driver started every sound map through its fallback: a cyclic alarm, deleted by the first
+    # interrupt. CD-RTOS puts a cyclic alarm back in its list after running it, interrupts open; deleted in between, it ended in the list twice and the player stopped
+    # (Zelda's Adventure, Pinball). The bit is a fact of MAME's cdicdic.cpp and of the driver itself (42b448 to 42b464 in the 220 F2 ROM).
+    ('cdic.c', "\t\tif (c->play == PLAY_DISC)\n\t\t\tc->zbuf &= (uint16_t)~0x0800;\n", "\t\tif (c->play == PLAY_DISC)\n\t\t\tc->zbuf &= (uint16_t)~0x0800;\n\t\tc->zbuf |= 1;\n", 1),
+    ('cdic.c', '\tcase 0x3fa: return c->zbuf;\n', '\tcase 0x3fa: v = c->zbuf; c->zbuf &= 0xfffe; return v;\n', 1),
+    ('cdic.c', '\t\tc->zbuf = v;\n', '\t\tc->zbuf = (v & 0x2800) == 0x0800 && c->out_ready >= c->out_count ? v | 1 : v;\n', 1),
     # The sound: integers only.
     ('cdic.c', '#include <math.h>\n', '#include "cdi_machine.h"\n', 1),
     ('cdic.c', '\tdouble g[4];\n', '\tint64_t g[4];\n', 1),
