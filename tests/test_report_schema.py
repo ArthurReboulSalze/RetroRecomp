@@ -662,6 +662,8 @@ class OtherProcessorsTests(unittest.TestCase):
         self.assertEqual([device['id'] for device in report['devices'] if device['kind'] == 'emulated_processor'], ['i8751'])
         self.assertEqual(report_schema.fallback_summary(report)['emulated_processors'], {'i8751': 40})
         self.assertNotIn('emulated_processors', report_schema.fallback_summary(without))
+        from tools.campaign import fallback_figures, fallback_text
+        self.assertIn('i8751: emulated (40 i8751 instructions)', fallback_text(fallback_figures(report)))
 
     def test_a_released_machine_has_no_such_section(self):
         from retrorecomp.systems import ALL_PROFILES

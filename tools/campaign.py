@@ -574,6 +574,7 @@ def fallback_figures(report: dict) -> dict:
             sections.append({'kind': kind, 'id': item.get('id'), 'arch': item.get('arch'), 'unit': item.get('unit'),
                              'original_unit': item.get('original_unit'),
                              'fallback_present': item.get('fallback_present'),
+                             **({'emulated': True} if item.get('kind') == 'emulated_processor' else {}),
                              'max_interpreted': _max(s.get('interpreted') for s in scenarios),
                              'max_cycles': _max((s.get('cycles') or {}).get('interpreted') for s in scenarios)})
     return {'sections': sections, 'summary': fallback_summary(report)}
@@ -597,7 +598,10 @@ def fallback_text(figures: dict | None) -> str:
     for section in figures['sections']:
         label = section['id'] if section['kind'] == 'device' else f"{section['id']} {section['arch']}"
         present = section['fallback_present']
-        if present is None:
+        if section.get('emulated'):             # a microcontroller emulated on purpose: its count, never a fallback
+            count = section['max_interpreted']
+            parts.append(f'{label}: emulated ({"not counted" if count is None else f"{count:,} " + section["unit"]})')
+        elif present is None:
             parts.append(f'{label}: not measured')
         elif not present:
             parts.append(f'{label}: none')
