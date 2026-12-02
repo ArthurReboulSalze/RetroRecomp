@@ -39,7 +39,39 @@ MAME. Neither was measured on a board.
 | 2. The board model, compared with MAME | begun: five games run, see below |
 | 3. Conversions through the shared arcade player and loop | begun, see below |
 
-<!-- YBOARD-MEASURES -->
+### What was measured (2 December 2026, Windows)
+
+**The board against MAME 0.289**, attract mode without inputs, 1,800 frames, pixel for pixel. MAME needs the drive board's ROM to start G-LOC and Power Drift and never runs
+it: a file of zeros took its place there.
+
+| Game | pictures equal at the same frame | equal to MAME's, up to 3 frames before |
+|---|---|---|
+| Galaxy Force 2 | 1,798 | |
+| G-LOC Air Battle | 1,747 | 1,747 |
+| Strike Fighter | 1,714 | 1,714 |
+| Rail Chase | 778 | 1,370 |
+| Power Drift | 341 | 1,141 |
+
+Two things differ on purpose. MAME lets each 68000 run ahead of the others; here the three follow the exact order of their clocks. And MAME runs this board on its older 68000 core
+(« lock up issues » of Power Drift with the newer one, says its source), whose figures are not the manual's: a checksum loop of 56 turns takes 2,460 clocks there and 2,572 here, where the
+68000 manual's figures make 2,464 the least it can take. The X processor of Power Drift ends its self-test about 1,800 clocks apart in the two, and the game then runs one frame later
+here. Rail Chase is one frame apart on every second picture; its cause was not traced to the end. Power Drift did not lock up here in 3,600 frames. The sound was not compared.
+
+**The board against itself** (Galaxy Force 2 and Power Drift, attract mode, 1,800 frames: picture, the four RAMs, sound, two PCs): native equals interpreted, and equals a run whose state is
+saved and loaded at every frame. No instruction of the three 68000 or of the Z80 was without a native step in the five games.
+
+**Conversions through the shared loop** (scan level quick, one scripted route of 3,600 frames): Galaxy Force 2 and Power Drift. No instruction was interpreted on that route, a quick state
+continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). The window's loop of Galaxy Force 2 ran 300 frames on SDL's offscreen driver. G-LOC, Rail Chase
+and Strike Fighter were not converted yet.
+
+**The directions**, read from pictures with one control held by a script: Galaxy Force 2, the stick moves the ship the right way on both axes; its throttle is fast at the LOW value, unlike
+After Burner II's, so the player's row is turned for that cabinet (`yboard_board.FAST_IS_LOW`). Power Drift: the wheel, the accelerator, the brake and the gear. No real pad was used, and the
+throttles of G-LOC and Strike Fighter were not read.
+
+**Matches on one PC** (`tools/netplay_game_smoke.py`, two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every 60 frames): Galaxy Force 2
+on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), and in turns with a restart. No two PCs, no person, no Internet.
+
+The battery RAM goes to the save file of the shared player; that a game keeps its scores from it was not checked.
 
 ## 4. Controls
 

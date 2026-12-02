@@ -94,9 +94,21 @@ target_link_libraries(yboard PUBLIC m68000_cpu0 m68000_cpu1 m68000_cpu2 m68000_s
 
 # ---------------------------------------------------------------- the shared arcade player
 
+# The throttles whose LOW value is the fast one, by MAME's input block: read from pictures of the running game (docs/SEGA_YBOARD.md). MAME's description says nothing of it.
+FAST_IS_LOW = frozenset(('gforce2',))
+
+
+def controls(game: dict) -> dict:
+    """The set's controls for the player; a throttle pushed up flies faster on every cabinet."""
+    found = sega_cabinets.controls(game)
+    if game['input'] in FAST_IS_LOW:
+        found['analogs'] = [(*row[:3], 1 - row[3], *row[4:]) if row[0] == 'ARCADE_THROTTLE' else row for row in found['analogs']]
+    return found
+
+
 def board_region(game: dict) -> bytes:
     """What yboard_board.c reads of the set: the guns, the analogue inputs a control moves, the resting value of the seven."""
-    described = sega_cabinets.controls(game)
+    described = controls(game)
     return bytes((described['guns'], sum(1 << row[2] for row in described['analogs']))) + resting_channels(game)
 
 
@@ -125,4 +137,4 @@ MACHINE = ArcadeMachine(
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62922, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 60.0, 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
     board_text='Retro-Recomp Y Board model adapted from MAME (BSD-3-Clause)', revisions=revisions,
-    routes=lambda *given: sega_cabinets.routes('yboard', *given), controls=sega_cabinets.controls)
+    routes=lambda *given: sega_cabinets.routes('yboard', *given), controls=controls)
