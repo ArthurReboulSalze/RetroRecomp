@@ -413,7 +413,7 @@
     "base_update_error": "No se pudo actualizar la base común. Se conserva tu base actual.\n{error}",
     "update_service_failed": "GitHub no puede proporcionar la actualización ahora. Inténtalo más tarde.",
     "update_failed": "No se pudo instalar la actualización. Se conserva la versión anterior.\n{error}",
-    "wait_update": "Espera a que termine la descarga.",
+    "close_during_update": "Hay una actualización en curso. ¿Cerrar de todos modos? Se detiene, y lo instalado queda como está.",
     "shared": "Los juegos de cada consola comparten ajustes en datas, junto a los ejecutables.",
     "waiting": "En espera",
     "invalid": "ROM no válida",

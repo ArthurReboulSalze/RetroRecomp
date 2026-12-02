@@ -1240,7 +1240,7 @@ STRINGS = {
     'base_update_error': ('The shared base could not be updated. Your current base is kept.\n{error}', 'La base commune n’a pas pu être mise à jour. Ta base actuelle est conservée.\n{error}'),
     'update_service_failed': ('GitHub could not provide the update right now. Please try again later.', 'GitHub ne peut pas fournir la mise à jour pour le moment. Réessaie plus tard.'),
     'update_failed': ('The update could not be installed. Your previous converter is preserved.\n{error}', 'La mise à jour n’a pas pu être installée. L’ancien convertisseur est conservé.\n{error}'),
-    'wait_update': ('Wait for the update download to finish.', 'Attends la fin du téléchargement de la mise à jour.'),
+    'close_during_update': ('An update is running. Close anyway? It stops, and what is installed stays as it is.', 'Une mise à jour est en cours. Fermer quand même ? Elle s’arrête, et ce qui est installé reste tel quel.'),
     'shared': ('Games of each console share settings in datas beside their executables.', 'Les jeux d’une même console partagent leurs réglages dans datas, à côté des exécutables.'),
     'waiting': ('Waiting', 'En attente'),
     'invalid': ('Invalid ROM', 'ROM invalide'),

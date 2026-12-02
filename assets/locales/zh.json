@@ -413,7 +413,7 @@
     "base_update_error": "无法更新共享库，当前的共享库保持不变。\n{error}",
     "update_service_failed": "GitHub 暂时无法提供更新，请稍后重试。",
     "update_failed": "无法安装更新，已保留原来的转换器。\n{error}",
-    "wait_update": "请等待更新下载完成。",
+    "close_during_update": "正在更新。仍要关闭吗？更新会停止，已安装的内容保持不变。",
     "shared": "每种主机的游戏共享其可执行文件旁 datas 中的设置。",
     "waiting": "等待中",
     "invalid": "无效 ROM",

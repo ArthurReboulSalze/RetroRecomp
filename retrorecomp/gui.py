@@ -101,6 +101,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.collection_refreshing, self.collection_refreshed_at = False, 0.0
         self.updating = False
         self.cancel = threading.Event()
+        self.stop_update = threading.Event()  # closing was confirmed during an update: its worker stops at its next step
+        self.closing_update = None            # then, until when the window waits for that worker
+        self.closing_timer = None
         self.stop_now = threading.Event()   # "Stop now" was chosen (not "wait for the running games")
         self.messages = queue.Queue()
         self.controls = []
@@ -624,8 +627,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         return tr(key, self.language, **values)
 
     def close(self):
-        if self.updating:
-            messagebox.showinfo(APP_NAME, self.tr('wait_update'))
+        if not self.update_may_close():
             return
         if self.busy:
             # A recompile chosen on the closing card runs to its end first;

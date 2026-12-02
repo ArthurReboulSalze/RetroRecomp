@@ -1453,6 +1453,11 @@ def fetch_knowledge(rom_keys, cursors: dict | None = None, progress=None, on_ser
     return {'roms': served, 'unasked': unasked}
 
 
+class UpdateStopped(Exception):
+    """Raised by a `progress` of the base's update to stop it there (the window closes, « Stop now »): nothing is
+    applied and the downloaded file is removed. It passes through every function of the update."""
+
+
 def _told(progress, stage: str, done: int, total: int) -> None:
     """Where a long step of a batch's preparation stands, for the window (gui_sharing.preparation_progress):
     `progress(stage, done, total)`, called on the worker's thread; None hears nothing."""

@@ -127,6 +127,8 @@ class UpdatesMixin:
         """The result of a click on the button with nothing known: what was found
         is remembered, then offered, or "up to date"."""
         self.updating = False
+        if self.closing_anyway():
+            return
         self.update_button.configure(state='normal')
         self.set_status('ready')
         self.apply_update_news(True, update, base is not None, base)
@@ -194,6 +196,46 @@ class UpdatesMixin:
         self.app.wait_window(window)
         return chosen.get() or None
 
+    # --- Closing during an update (GitHub issue 3, 2 December 2026: the window refused) ---
+
+    CLOSING_UPDATE = 5.0      # seconds the window waits for the worker to undo what it had begun
+
+    def update_may_close(self):
+        """True when no update is running. During one the player is asked; on yes its worker stops at its next step and
+        removes what it had downloaded, and the window closes as soon as it has, or after CLOSING_UPDATE seconds (a
+        connection that no longer answers: the worker ends with the process). What is installed stays as it was: a base
+        is in use only once its state file is written, and a converter is replaced only after its download is whole."""
+        if not self.update_running():
+            return True
+        if not self.closing_anyway():
+            if self.status_key != 'checking_updates' and not messagebox.askyesno(APP_NAME, self.tr('close_during_update'),
+                                                                                  parent=self.app):
+                return False
+            try:
+                if not self.app.winfo_exists():
+                    return False                # the new converter was ready meanwhile and has taken over
+            except tk.TclError:
+                return False
+            if not self.update_running():
+                return True                     # it ended while the question was open
+            self.stop_update.set()
+            self.closing_update = time.monotonic() + self.CLOSING_UPDATE
+        if time.monotonic() >= self.closing_update:
+            self.updating = self.syncing = self.busy = False
+            return True
+        if self.closing_timer is not None:
+            self.app.after_cancel(self.closing_timer)
+        self.closing_timer = self.app.after(100, self.close)
+        return False
+
+    def update_running(self):
+        """An update of the software or of the base, from its button or from Knowledge › Sync."""
+        return bool(self.updating) or getattr(self, 'syncing', False) is True
+
+    def closing_anyway(self):
+        """Closing was confirmed during the update: its result is not shown, the next step not taken."""
+        return getattr(self, 'closing_update', None) is not None
+
     def update_base_now(self, then=None):
         """Bring the base up to date in a worker (online.update_base). `then` is
         the software Update to install straight after, when both were chosen."""
@@ -212,6 +254,8 @@ class UpdatesMixin:
 
     def base_update_done(self, result, then=None):
         self.updating = False
+        if self.closing_anyway():
+            return
         self.update_button.configure(state='normal')
         self.start_button.configure(state='normal')
         self.set_status('ready')
@@ -243,6 +287,8 @@ class UpdatesMixin:
 
     def _offer_update(self, update):
         self.updating = False
+        if self.closing_anyway():
+            return
         self.update_button.configure(state='normal')
         self.set_status('ready')
         if update is None:
@@ -271,7 +317,7 @@ class UpdatesMixin:
         def worker():
             try:
                 from .updater import prepare_update
-                self.messages.put(('update_ready', *prepare_update(update, Path(sys.executable))))
+                self.messages.put(('update_ready', *prepare_update(update, Path(sys.executable), self.stop_update.is_set)))
             except Exception as exc:
                 self.messages.put(('update_error', exc))
         threading.Thread(target=worker, daemon=True).start()
@@ -324,6 +370,13 @@ class UpdatesMixin:
 
     def _start_prepared_update(self, job_dir: Path, token: str):
         from .updater import discard_update, start_update_helper
+        if self.closing_anyway():
+            self.updating = False
+            try:
+                discard_update(job_dir, Path(sys.executable))
+            except OSError:
+                pass
+            return
         try:
             start_update_helper(job_dir, token)
         except Exception as exc:
@@ -342,6 +395,8 @@ class UpdatesMixin:
 
     def _update_error(self, error: Exception | str):
         self.updating = False
+        if self.closing_anyway():
+            return
         self.update_button.configure(state='normal')
         self.start_button.configure(state='normal')
         self.set_status('ready')

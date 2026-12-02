@@ -248,6 +248,66 @@ class ClickTests(unittest.TestCase):
         boxes.showinfo.assert_called_once()
 
 
+class ClosingDuringAnUpdateTests(unittest.TestCase):
+    """The window closes at any point (GitHub issue 3): one question, the worker stopped, nothing shown afterwards."""
+
+    def closing(self, yes=True, status='updating_base', **state):
+        import threading
+        window = application()
+        window.updating, window.syncing = True, False
+        window.stop_update, window.closing_update, window.closing_timer = threading.Event(), None, None
+        window.status_key = status
+        window.close = Mock()
+        vars(window).update(state)
+        with patch_gui('messagebox') as boxes:
+            boxes.askyesno.return_value = yes
+            answer = window.update_may_close()
+        return window, boxes, answer
+
+    def test_no_update_no_question(self):
+        _, boxes, answer = self.closing(updating=False)
+        self.assertTrue(answer)
+        boxes.askyesno.assert_not_called()
+
+    def test_no_leaves_the_update_running(self):
+        window, _, answer = self.closing(yes=False)
+        self.assertFalse(answer)
+        self.assertFalse(window.stop_update.is_set())
+        self.assertFalse(window.closing_anyway())
+        window.app.after.assert_not_called()
+
+    def test_yes_stops_the_worker_then_the_window_closes_without_a_word(self):
+        window, boxes, answer = self.closing()
+        self.assertIn('update is running', boxes.askyesno.call_args.args[1])
+        self.assertFalse(answer)
+        self.assertTrue(window.stop_update.is_set())
+        self.assertIs(window.app.after.call_args.args[1], window.close)
+        with patch_gui('messagebox') as boxes, patch.object(Application, 'download_update') as download:
+            window.base_update_done({'error': 'stopped'}, then=UPDATE)
+            self.assertTrue(window.update_may_close())
+        self.assertEqual(boxes.mock_calls, [])
+        download.assert_not_called()
+
+    def test_a_worker_that_does_not_answer_holds_the_window_five_seconds_at_most(self):
+        window, _, _ = self.closing(updating=False, syncing=True, busy=True)          # Knowledge > Sync is « busy » too
+        self.assertFalse(window.update_may_close())
+        window.closing_update = time.monotonic() - 0.1
+        self.assertTrue(window.update_may_close())
+        self.assertFalse(window.busy or window.syncing or window.updating)
+
+    def test_a_check_is_left_without_a_question(self):
+        window, boxes, _ = self.closing(status='checking_updates')
+        boxes.askyesno.assert_not_called()
+        self.assertTrue(window.stop_update.is_set())
+
+    def test_a_converter_ready_after_the_yes_is_not_installed(self):
+        window, _, _ = self.closing()
+        with patch('retrorecomp.updater.discard_update') as discard, patch('retrorecomp.updater.start_update_helper') as start:
+            window._start_prepared_update(Path('job'), 'token')
+        discard.assert_called_once()
+        start.assert_not_called()
+
+
 class BaseUpdateTests(unittest.TestCase):
     def test_the_worker_updates_the_base_and_reports_the_short_result(self):
         window = application()

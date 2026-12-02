@@ -413,7 +413,7 @@
     "base_update_error": "共有ベースを更新できませんでした。現在のベースは保持されます。\n{error}",
     "update_service_failed": "現在GitHubから更新を取得できません。後ほど再試行してください。",
     "update_failed": "更新できませんでした。以前のアプリは保持されています。\n{error}",
-    "wait_update": "ダウンロードの完了をお待ちください。",
+    "close_during_update": "更新を実行中です。それでも閉じますか？更新は中止され、インストール済みのものはそのまま残ります。",
     "shared": "同じ機種のゲームは実行ファイルの隣のdatas内の設定を共有します。",
     "waiting": "待機中",
     "invalid": "無効なROM",

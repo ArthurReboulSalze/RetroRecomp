@@ -240,6 +240,31 @@ class StoreTests(BaseHarness):
         self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
         self.assertEqual(owner.status_key, 'base_updated')
 
+    def test_closing_stops_the_update_at_any_step_and_the_base_in_use_stays_whole(self):
+        from retrorecomp.knowledge_exchange import base_directory, local_base
+        import threading
+        self.two_bases()
+        for step in ('base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install'):
+            with self.subTest(step=step):
+                owner, _, _ = self.window()
+                owner.stop_update = threading.Event()
+                plain = owner.preparation_progress
+
+                def closing_at(step=step):
+                    inner = plain()
+
+                    def progress(stage, done, total):
+                        if stage == step:
+                            owner.stop_update.set()
+                        inner(stage, done, total)
+                    progress.told = False
+                    return progress
+                owner.preparation_progress = closing_at
+                self.assertEqual(owner.update_base_told()['error'], 'stopped')
+                self.assertEqual(local_base()['version'], 1)
+                self.assertEqual([path.name for path in base_directory().rglob('*') if path.suffix in ('.part', '.tmp')], [])
+        self.assertEqual(online.update_base()['version'], 2, 'the next update goes through')
+
     def test_a_flag_left_by_a_stopped_batch_hides_nothing_and_a_batch_being_stopped_keeps_its_status(self):
         self.two_bases()
         owner, shown, _ = self.window()

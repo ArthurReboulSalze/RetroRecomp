@@ -413,7 +413,7 @@
     "base_update_error": "Die gemeinsame Basis konnte nicht aktualisiert werden. Deine aktuelle Basis bleibt erhalten.\n{error}",
     "update_service_failed": "GitHub kann das Update gerade nicht bereitstellen. Versuche es später erneut.",
     "update_failed": "Update konnte nicht installiert werden. Die vorige Version bleibt erhalten.\n{error}",
-    "wait_update": "Warte, bis der Download fertig ist.",
+    "close_during_update": "Ein Update läuft. Trotzdem schließen? Es wird abgebrochen, und was installiert ist, bleibt unverändert.",
     "shared": "Spiele einer Konsole teilen ihre Einstellungen in datas neben den Programmen.",
     "waiting": "Wartet",
     "invalid": "Ungültige ROM",

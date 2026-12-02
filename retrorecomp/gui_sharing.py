@@ -169,6 +169,8 @@ class SharingMixin:
             if progress is not None and progress.told:
                 self.messages.put(('prep_progress', None, 0, 0))     # the end: the step's log line, the status back
         summary, error = outcome['summary'], outcome['error']
+        if isinstance(error, online.UpdateStopped):
+            return outcome['paths']            # « Stop now »: the batch ends here, nothing failed
         self.log_published_base(outcome.get('base'), summary, error, quiet)
         if error is not None:
             self.messages.put(('log', self.tr('shared_unavailable', error=self.service_problem(error))))
@@ -198,10 +200,21 @@ class SharingMixin:
     # 2 December 2026: 30 silent seconds) come first.
     PREP_STEPS = (*shared_batch.BASE_STEPS, 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
 
+    # Where the base's update may stop: all its steps but its end, when the new base is already in use.
+    STOPPING_STEPS = frozenset(shared_batch.BASE_STEPS) - {'base_done'}
+
+    def base_stop_asked(self):
+        """Worker side: the window is closing during an update, or « Stop now » was chosen in a batch's preparation."""
+        closing, now = getattr(self, 'stop_update', None), getattr(self, 'stop_now', None)
+        return bool(closing is not None and closing.is_set()
+                    or getattr(self, 'converting', False) and now is not None and now.is_set())
+
     def preparation_progress(self):
         last = {'stage': None, 'at': 0.0}
 
         def progress(stage, done, total):
+            if stage in self.STOPPING_STEPS and self.base_stop_asked():
+                raise online.UpdateStopped()
             now = time.monotonic()
             if stage == last['stage'] and done < total and now - last['at'] < self.PREP_EVERY:
                 return
@@ -216,6 +229,8 @@ class SharingMixin:
         progress = self.preparation_progress()
         try:
             return online.update_base(progress)
+        except online.UpdateStopped:
+            return {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': 'stopped'}
         finally:
             if progress.told:
                 self.messages.put(('prep_progress', None, 0, 0))
@@ -488,6 +503,9 @@ class SharingMixin:
             self.manual_sending = False
             self.sending_finished()
         if self.compiled_view is not None:self.compiled_view.progress.stop()
+        if self.closing_anyway():
+            self.syncing = False
+            return
         if error:
             text = self.tr('knowledge_failed', error=error)
             self.messages.put(('log', text))
