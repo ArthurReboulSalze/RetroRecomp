@@ -1273,7 +1273,7 @@ INPUTS = _resolve({
         'native/upd7759/upd7759.h',
     ),
     # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
-    ('konami', 'sys16', 'sys18', 'sys32'): (
+    ('konami', 'sys16', 'sys18', 'sys32', 'xboard'): (
         'retrorecomp.ym_opm',
     ),
     ('sys18', 'sys32'): (
@@ -1285,11 +1285,10 @@ INPUTS = _resolve({
         'native/ym_opn/ym_opn.h',
         'retrorecomp.ym_opn',
     ),
-    # The tilemaps, the sprites and the palette of the 16-bit boards, and the staging of the YM2151: the System 16 and 18's; the X Board reads its layers and its palette.
+    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
     ('sys16', 'sys18', 'xboard'): (
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
-        'retrorecomp.ym_opm',
     ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
     # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group

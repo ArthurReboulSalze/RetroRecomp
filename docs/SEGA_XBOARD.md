@@ -96,4 +96,4 @@ names, sizes, hashes, layouts, switches and the description of the controls.
 
 In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
 Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
-height or Buttons 5 and 6 move the throttle, which stays where it is put. Last Survivor's eight-position knob is not there yet.
+height moves the throttle, which stays where it is put, and so do the first two buttons of the pad that the game does not read. Last Survivor's eight-position knob is not there yet.

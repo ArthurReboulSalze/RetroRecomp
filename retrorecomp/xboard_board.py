@@ -158,7 +158,7 @@ def revisions() -> dict:
 
 
 MACHINE = ArcadeMachine(
-    system='xboard', label='X Board', state_number=9, read_set=xboard.read_set, game=lambda found: xboard_catalogue.by_set()[found.set_name], refusal=convertible,
+    system='xboard', label='X Board', state_number=11, read_set=xboard.read_set, game=lambda found: xboard_catalogue.by_set()[found.set_name], refusal=convertible,
     cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sound', 'Z80')), prepare=prepare, merge=merge, ports=PORTS, dips=xboard_catalogue.dips,
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 12500000 / (800 * 262), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
