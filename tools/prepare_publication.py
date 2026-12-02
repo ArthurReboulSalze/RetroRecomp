@@ -410,8 +410,9 @@ native/arcade_player/arcade_board.h native/arcade_player/arcade_core.h native/ar
 native/arcade_player/arcade_dip_page.h native/arcade_player/arcade_dip_page.c native/arcade_player/arcade_saves.h native/arcade_player/arcade_saves.c
 native/arcade_player/arcade_saves_checks.c tools/arcade_saves_selftest.py tests/test_arcade_saves.py
 native/hostkit/adapters/rrhk_arcade.c native/arcade_player_checks.c retrorecomp/arcade_machine.py retrorecomp/arcade_regions.py retrorecomp/arcade_game.py retrorecomp/arcade_conversion.py
-tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16b_board.c
-native/sys16b_machine.h native/sys16b_machine.c native/sys16b_probe.c retrorecomp/sys16_board.py tools/sys16b_probe.py tools/sys16b_mame_compare.py tools/sega16_selftest.py
+tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16_board.c
+native/mcs48/mcs48.c native/mcs48/mcs48.h native/sys16_core.inc native/sys16a_machine.c
+native/sys16_machine.h native/sys16b_machine.c native/sys18_machine.c native/sega_arcade/sega_vdp18.c native/sega_arcade/sega_vdp18.h native/sys16_probe.c retrorecomp/sys16_board.py retrorecomp/sys16_project.py retrorecomp/sys18_board.py tools/sys16_probe.py tools/sys16_mame_compare.py tools/sega16_selftest.py
 native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py
 retrorecomp/konami_board.py tests/test_konami_board.py tools/konami_mame_compare.py tests/test_konami_mame_compare.py tools/konami_chips_selftest.py
 native/konami_machine/k007232.c native/konami_machine/k007232.h native/konami_machine/k051960.c native/konami_machine/k051960.h native/konami_machine/k052109.c native/konami_machine/k052109.h native/konami_machine/konami_board.c native/konami_machine/konami_board.h native/konami_machine/konami_probe.c native/konami_machine/konami_chip_checks.c
@@ -445,6 +446,8 @@ native/sega_arcade/sega_ysprite.c native/sega_arcade/sega_ysprite.h
 retrorecomp/systems/sega_xboard.py retrorecomp/xboard.py retrorecomp/xboard_catalogue.py assets/xboard-catalogue.json tools/build_xboard_catalogue.py
 licenses/sega-xboard.md docs/SEGA_XBOARD.md tests/test_xboard.py tools/xboard_chips_selftest.py native/sega_xboard_chip_checks.c
 retrorecomp/xboard_board.py retrorecomp/sega_cabinets.py native/xboard_board.c native/xboard_machine.c native/xboard_machine.h native/sega_cabinet_probe.c tools/sega_cabinet_probe.py
+native/mcs51/mcs51.c native/mcs51/mcs51.h native/sega_arcade/decrypt_tool.c native/sega_arcade/fd1089.c native/sega_arcade/fd1089.h native/sega_arcade/fd1094.c
+native/sega_arcade/fd1094.h native/sega_arcade/sega_encrypted_68000.h native/sega_arcade/mc8123.c native/sega_arcade/mc8123.h native/sega_protection_checks.c tools/sega_protection_selftest.py retrorecomp/sega_decrypt.py
 native/sega_arcade/sega_math.c native/sega_arcade/sega_math.h native/sega_math_checks.c tools/sega_math_selftest.py
 native/segapcm/segapcm.c native/segapcm/segapcm.h native/sega_arcade/sega_road.c native/sega_arcade/sega_road.h native/sega_arcade/sega_xsprite.c native/sega_arcade/sega_xsprite.h
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py

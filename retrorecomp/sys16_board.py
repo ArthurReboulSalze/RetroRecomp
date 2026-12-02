@@ -1,136 +1,49 @@
-"""The System 16B board of one set: its ROM regions from the player's own archive, the project that compiles it, its reference program.
-
-The 68000 comes from `m68000_boards`, the sound Z80 from `z80_boards`, the YM2151 from the CPS-1's ymfm text. This module names the parts of the
-board and holds no processor text of its own. ROM data only goes to the private build folder.
-"""
+"""The System 16A and 16B boards for the conversion: their files, their ROM boards, their sound processors. What both share with the System 18 is `sys16_project`."""
 from __future__ import annotations
 
-from pathlib import Path
+from . import sys16_catalogue, sys16_project, ym_opm, z80_boards
+from .sys16_project import Board
 
-from . import arcade_regions, m68000_boards, sys16, sys16_catalogue, ym_opm, z80_boards
-from .arcade_machine import ArcadeMachine, Build, CpuRow
-from .conversion_common import write_if_changed
-from .neogeo_build import GEOLITH_REV, pinned_dependency
-from .paths import ASSETS
+PORTS = ('SERVICE', 'P1', 'P2', 'DSW1', 'DSW2', 'P3', 'P4')         # sys16_board.c
 
-# sys16b_machine.h, by the ROM board's name in the catalogue.
-ROM_BOARDS = {'171-5358-small': 0, '171-5358': 1, '171-5521': 2, '171-5704': 3}
-REGION_ROM, REGION_WORK = 1, 2                          # sys16b_machine.c
-NATIVE_FILES = ('sys16b_machine.c', 'sys16b_machine.h', 'upd7759/upd7759.c', 'upd7759/upd7759.h',
-                'sega_arcade/sega_315_5195.c', 'sega_arcade/sega_315_5195.h', 'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h')
-PORTS = ('SERVICE', 'P1', 'P2', 'DSW1', 'DSW2')         # sys16b_board.c
-IMAGES = ('maincpu', 'soundcpu', 'tiles', 'sprites')
+
+def _images_16a(built: dict) -> dict:
+    """A fixed map: the Z80 reads its first 32 KiB, and the tiles have another name."""
+    images = {'maincpu': built['maincpu'], 'soundcpu': built['soundcpu'][:0x8000], 'tiles': built['gfx1'], 'sprites': built['sprites']}
+    if 'upd7751' in built:
+        images.update(speech_program=built['upd7751'], speech_data=built['upd7751data'])
+    return images
+
+
+SYSTEM_16A = Board(
+    'SYS16_A', sys16_catalogue.unsupported_reason, ('sys16a_machine.c', 'mcs48/mcs48.c', 'mcs48/mcs48.h'), lambda size, encrypted: z80_boards.BoardZ80(0, swept=((0, 0x8000),), ram=((0xf800, 0x10000),)),
+    ym_opm.stage, 'cps1_opm.cpp', 'cps1_opm.cpp ymfm/ymfm_opm.cpp', starts=frozenset(('init_generic', 'init_passsht16a')),
+    mappers=frozenset(('none', 'fd1094', 'fd1089a', 'fd1089b', 'i8751')), four_players=frozenset(('init_passsht16a',)), images=_images_16a)
+SYSTEM_16B = Board(
+    'SYS16_B', sys16_catalogue.unsupported_reason, ('sys16b_machine.c', 'upd7759/upd7759.c', 'upd7759/upd7759.h', 'sega_arcade/sega_math.c', 'sega_arcade/sega_math.h'),
+    lambda size, encrypted: z80_boards.BoardZ80(0, swept=((0, 0x8000),), observed=((0x10000, size),) if size > 0x10000 else (), ram=((0xf800, 0x10000),), opcodes=encrypted),
+    ym_opm.stage, 'cps1_opm.cpp', 'cps1_opm.cpp ymfm/ymfm_opm.cpp',
+    rom_boards={'171-5358-small': 0, '171-5358': 1, '171-5521': 2, '171-5704': 3, '171-5797': 4},        # sys16_machine.h
+    starts=frozenset(('init_timescan_5358_small', 'init_passshtj_5358', 'init_cencourt_5358', 'init_shinobi3_5358', 'init_shinobi4_5521', 'init_aliensyn7_5358_small',
+                      'init_altbeas4_5521')),
+    mappers=frozenset(('none', 'fd1094', 'fd1089a', 'fd1089b', 'mc8123', 'i8751')), four_players=frozenset(('init_passshtj_5358', 'init_cencourt_5358')))
+
+
+def board(game: dict) -> Board:
+    return SYSTEM_16A if game['driver'] == 'segas16a' else SYSTEM_16B
 
 
 def convertible(game: dict) -> str:
-    """Why this stage cannot convert the set, or nothing. The catalogue's own reasons come first."""
-    if (reason := sys16_catalogue.unsupported_reason(game)):
-        return reason
-    if game['board'] not in ROM_BOARDS:
-        return 'This set uses a board the converter does not model yet (the System 16A, or the maths chips of the 171-5797).'
-    if game['mapper'] != 'none':
-        return 'This set has an encrypted processor or a microcontroller, which the converter does not support yet.'
-    if not game['init'].startswith('init_generic_'):
-        return 'This set has controls or a start state of its own that the converter does not support yet.'
-    return ''
+    return sys16_project.refusal(board(game), game)
 
 
-def regions(found) -> dict[str, bytes]:
-    """The four images of a set (sys16.read_set), read again from the player's archive and checked again."""
-    game = sys16_catalogue.by_set()[found.set_name]
-    built = arcade_regions.assemble(game, arcade_regions.members(found, 'System 16'), 'System 16')
-    return {name: built[name] for name in IMAGES}
+def audio_model(game: dict) -> dict:
+    if board(game) is SYSTEM_16A:
+        return {'chips': ['YM2151 (ymfm)'] + ['uPD7751 (8048 after MAME, 8-bit converter)'] * game['speech'], 'rate': 62500, 'channels': 1,
+                'analogue_stage': 'none: the gains of MAME\'s mixer'}
+    return {'chips': ['YM2151 (ymfm)', 'uPD7759 (after MAME)'], 'rate': 62500, 'channels': 1,
+            'analogue_stage': 'linear filters from the component values of MAME\'s netlist; amplifiers never saturate'}
 
 
-def sources() -> tuple[Path, Path]:
-    """The pinned checkouts: Geolith (the two processor cores) and ymfm."""
-    return (pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV),
-            pinned_dependency('ymfm', ym_opm.REPOSITORY, ym_opm.REVISION))
-
-
-def cpus(images: dict[str, bytes]) -> tuple[tuple, tuple]:
-    """(68000, Z80) as the two shared modules want them. The 68000's ROM is swept whole; its work RAM and the Z80's sample banks follow what a run saw."""
-    regions_68k = (m68000_boards.CodeRegion('rom', REGION_ROM, len(images['maincpu']), swept=True),
-                   m68000_boards.CodeRegion('work', REGION_WORK, 0x4000, base=0xffc000, dense=False))
-    sound = len(images['soundcpu'])
-    return ((m68000_boards.BoardCpu(0, regions_68k),),
-            (z80_boards.BoardZ80(0, swept=((0, 0x8000),), observed=((0x10000, sound),) if sound > 0x10000 else (), ram=((0xf800, 0x10000),)),))
-
-
-def write_project(project: Path, images: dict[str, bytes], observed: dict | None = None) -> dict:
-    """The sources of one set's board, with the native steps of both processors. `observed`: {'m68k': ..., 'z80': ...} as the program reports them."""
-    project = Path(project)
-    project.mkdir(parents=True, exist_ok=True)
-    observed = observed or {}
-    main, sound = cpus(images)
-    geolith, ymfm = sources()
-    for name in NATIVE_FILES:
-        target = project / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_if_changed(target, (ASSETS / 'native' / name).read_bytes())
-    ym_opm.stage(project, ymfm)
-    m68000_boards.stage(project, main)
-    rows = m68000_boards.observed_rows(main[0], observed['m68k']) if observed.get('m68k') else {}
-    analysis = {'m68k': m68000_boards.generate(project, main, {0: {'rom': images['maincpu']}}, {0: rows})[0]}
-    z80_boards.stage(project, sound, geolith)
-    analysis['z80'] = z80_boards.generate(project, sound[0], geolith, images['soundcpu'], observed.get('z80'))
-    return analysis
-
-
-def cmake(images: dict[str, bytes]) -> str:
-    """The library `sys16b`, for the reference program and the game."""
-    main, sound = cpus(images)
-    return (m68000_boards.cmake(main) + z80_boards.cmake(sound) + '''add_library(sys16b STATIC sys16b_machine.c cps1_opm.cpp upd7759/upd7759.c
-  sega_arcade/sega_315_5195.c sega_arcade/sega16_video.c ymfm/ymfm_opm.cpp)
-target_include_directories(sys16b PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE upd7759 sega_arcade ymfm)
-target_link_libraries(sys16b PUBLIC m68000_cpu0 m68000_sched z80_cpu0)
-''')
-
-
-# ---------------------------------------------------------------- the shared arcade player
-
-def prepare(project: Path, found, game: dict, observations: dict) -> Build:
-    """The board's sources for `arcade_conversion`: the library `board`, and what the game carries."""
-    images = regions(found)
-    analysis = write_project(project, images, observations)
-    write_if_changed(project / 'sys16b_board.c', (ASSETS / 'native/sys16b_board.c').read_bytes())
-    geolith, _ = sources()
-    return Build(analysis, cmake(images) + 'add_library(board STATIC sys16b_board.c)\ntarget_include_directories(board PRIVATE .)\ntarget_link_libraries(board PUBLIC sys16b)\n',
-                 {**images, 'board': bytes((ROM_BOARDS[game['board']], int(game['alternate_tiles'])))},
-                 tuple(project / name for name in (*NATIVE_FILES, 'cps1_opm.cpp', 'sys16b_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
-                 (('m68k/readme.txt', (geolith / 'src/m68k/readme.txt').read_text(encoding='utf-8')),
-                  ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
-
-
-def merge(known: dict, new: dict) -> bool:
-    """The places interpreted instructions ran (sys16b_write_observed): 68000 rows by region, offset and words, Z80 sample-bank offsets and RAM bytes."""
-    changed = False
-    rows = known.setdefault('m68k', {'rows': []})['rows']
-    seen = {(row['region'], row['offset'], row['words']) for row in rows}
-    for row in new.get('m68k', {}).get('rows', ()):
-        if (row['region'], row['offset'], row['words']) not in seen:
-            seen.add((row['region'], row['offset'], row['words'])); rows.append(dict(row)); changed = True
-    z80 = known.setdefault('z80', {'rom': [], 'ram': []})
-    for offset in new.get('z80', {}).get('rom', ()):
-        if offset not in z80['rom']:
-            z80['rom'].append(offset); changed = True
-    ram = {(row['address'], row['bytes']) for row in z80['ram']}
-    for row in new.get('z80', {}).get('ram', ()):
-        if (row['address'], row['bytes']) not in ram:
-            ram.add((row['address'], row['bytes'])); z80['ram'].append(dict(row)); changed = True
-    return changed
-
-
-def revisions() -> dict:
-    return {'mame_revision': sys16_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': ym_opm.REVISION,
-            'native_cpu': 'guarded 68000 (static sweep of the program ROM) and guarded Z80 at every byte of its program ROM'}
-
-
-MACHINE = ArcadeMachine(
-    system='sys16', label='System 16', state_number=7, read_set=lambda path: sys16.read_set(path, 'sys16'),
-    game=lambda found: sys16_catalogue.by_set()[found.set_name], refusal=convertible,
-    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sound', 'Z80')), prepare=prepare, merge=merge, ports=PORTS, dips=sys16_catalogue.dips,
-    audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'uPD7759 (after MAME)'], 'rate': 62500, 'channels': 1,
-                              'analogue_stage': 'linear filters from the component values of MAME\'s netlist; amplifiers never saturate'},
-    video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 6293700 / 104800, 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
-    board_text='Retro-Recomp System 16B board adapted from MAME (BSD-3-Clause)', revisions=revisions)
+MACHINE = sys16_project.machine('sys16', 'System 16', 7, sys16_catalogue, board, PORTS, audio_model,
+                                lambda game: 60.0 if board(game) is SYSTEM_16A else 6293700 / 104800)

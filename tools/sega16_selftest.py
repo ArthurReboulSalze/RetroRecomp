@@ -2,7 +2,7 @@
 
     python -B tools/sega16_selftest.py
 
-Values worked out by hand from the registers. It says nothing of a real board; the comparison with MAME is tools/sys16b_mame_compare.py.
+Values worked out by hand from the registers. It says nothing of a real board; the comparison with MAME is tools/sys16_mame_compare.py.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def main() -> int:
     (project / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.20)
 project(RetroSega16 C)
 set(CMAKE_C_STANDARD 11)
-add_executable(checks "{native}/sega16_checks.c" "{native}/sega_arcade/sega_315_5195.c" "{native}/sega_arcade/sega16_video.c")
+add_executable(checks "{native}/sega16_checks.c" "{native}/sega_arcade/sega_315_5195.c" "{native}/sega_arcade/sega16_video.c" "{native}/sega_arcade/sega_vdp18.c")
 target_include_directories(checks PRIVATE "{native}/sega_arcade")
 target_compile_options(checks PRIVATE -Wall -Wextra)
 ''', encoding='utf-8', newline='\n')

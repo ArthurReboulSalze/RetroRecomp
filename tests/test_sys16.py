@@ -8,7 +8,7 @@ from unittest import mock
 import zipfile
 import zlib
 
-from retrorecomp import cps1_catalogue, cps2_catalogue, sys16, sys16_catalogue, sys18_catalogue
+from retrorecomp import cps1_catalogue, cps2_catalogue, sega_decrypt, sys16, sys16_board, sys16_catalogue, sys16_project, sys18_board, sys18_catalogue
 from retrorecomp.systems import registry
 from retrorecomp.systems.sega_system16 import SEGA_SYSTEM16, SEGA_SYSTEM18
 from tools import build_sys16_catalogue as builder
@@ -157,6 +157,34 @@ class IdentificationTests(unittest.TestCase):
         self.assertTrue(sys16.looks_like_zip(self.sets.zip(self.folder, 'two', ['a1', 'a2']), 'sys16', self.sets.games))
 
 
+class BoardTests(unittest.TestCase):
+    def test_every_set_in_the_scope_has_its_board(self):
+        for catalogue, module in ((sys16_catalogue, sys16_board), (sys18_catalogue, sys18_board)):
+            for game in catalogue.games():
+                with self.subTest(set=game['set']):
+                    self.assertEqual(module.convertible(game), catalogue.unsupported_reason(game))
+                    if not module.convertible(game):
+                        self.assertEqual(len(sys16_project.board_bytes(module.board(game), game)), 3)
+
+    def test_a_key_is_used_and_never_carried(self):
+        key, program = bytes(range(255, 0, -1)) * 32 + bytes(32), bytes(range(256)) * 16
+        built = {'maincpu': program, 'soundcpu': program * 8, 'tiles': b't' * 24, 'sprites': b's' * 16, 'maincpu:key': key, 'mcu': b'm' * 0x1000}
+        states = sega_decrypt.States((program[2:] + b'xx', program[1:] + b'x'), b'\1\0\0\0')
+        game = dict(sys16_catalogue.by_set()['shinobi2'])
+        with mock.patch('retrorecomp.arcade_regions.members', lambda found, label: {}), \
+             mock.patch('retrorecomp.arcade_regions.assemble', lambda *args: built), \
+             mock.patch('retrorecomp.sega_decrypt.fd1094', lambda rom, given, label: states if (rom, given) == (program, key) else None):
+            images = sys16_project.regions(sys16_board.board(game), game, None)
+        self.assertEqual(images['opcodes'], b''.join(states.images))
+        self.assertEqual(set(images), {'maincpu', 'soundcpu', 'tiles', 'sprites', 'opcodes', 'states'})
+        self.assertFalse(any(key[:64] in data for data in images.values()))
+        self.assertEqual(set(sys16_project.executed(images)), {'rom', 'rom1'})
+
+    def test_a_key_of_the_wrong_size_is_refused_before_anything_runs(self):
+        with self.assertRaisesRegex(ValueError, 'wrong size'):
+            sega_decrypt.fd1094(bytes(64), bytes(100), 'a set')
+
+
 class ProfileTests(unittest.TestCase):
     def test_the_profiles_are_developer_only_and_claim_nothing(self):
         for profile, name in ((SEGA_SYSTEM16, 'Sega System 16'), (SEGA_SYSTEM18, 'Sega System 18')):
@@ -165,9 +193,9 @@ class ProfileTests(unittest.TestCase):
             self.assertNotIn(profile, registry.convertible_profiles())
             self.assertNotIn(profile, registry.listed_profiles())
             self.assertEqual(profile.feedback_kinds, frozenset())
-            with self.assertRaises(Exception) as caught:        # the System 16 reads the file; the System 18 converts nothing
+            with self.assertRaises(Exception) as caught:        # for development, the conversion reads the file
                 profile.convert(Path('x.zip'))
-            self.assertIn('Cannot read' if profile is SEGA_SYSTEM16 else 'in development', str(caught.exception))
+            self.assertIn('Cannot read', str(caught.exception))
 
     def test_an_archive_is_claimed_only_when_the_machine_can_be_converted(self):
         sets = SyntheticSets()

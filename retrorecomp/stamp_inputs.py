@@ -1255,13 +1255,39 @@ INPUTS = _resolve({
         'retrorecomp.sys18_catalogue',
         'native/sega_arcade/sega_315_5195.c',
         'native/sega_arcade/sega_315_5195.h',
-        'native/sys16b_board.c',
+        # The encrypted processors and the i8751 (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
+        'native/mcs51/mcs51.c',
+        'native/mcs51/mcs51.h',
+        'native/sega_arcade/decrypt_tool.c',
+        'native/sega_arcade/fd1089.c',
+        'native/sega_arcade/fd1089.h',
+        'native/sega_arcade/fd1094.c',
+        'native/sega_arcade/fd1094.h',
+        'native/sega_arcade/mc8123.c',
+        'native/sega_arcade/mc8123.h',
+        'native/sega_arcade/sega_encrypted_68000.h',
+        'retrorecomp.sega_decrypt',
+        'retrorecomp.sys16_project',
+        'native/sys16_board.c',
+        'native/sys16_core.inc',
+        'native/sys16_machine.h',
+    ),
+    # Each machine's own boards: sys16_project is what they share.
+    ('sys16',): (
+        'native/mcs48/mcs48.c',
+        'native/mcs48/mcs48.h',
+        'native/sys16a_machine.c',
         'native/sys16b_machine.c',
-        'native/sys16b_machine.h',
         'retrorecomp.sys16_board',
     ),
+    ('sys18',): (
+        'native/sega_arcade/sega_vdp18.c',
+        'native/sega_arcade/sega_vdp18.h',
+        'native/sys18_machine.c',
+        'retrorecomp.sys18_board',
+    ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
-    ('konami', 'sys16', 'sys18'): (
+    ('konami', 'sys16'): (
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
     ),
@@ -1281,6 +1307,11 @@ INPUTS = _resolve({
         'native/ym_opn/ym_opn.h',
         'retrorecomp.ym_opn',
     ),
+    # The maths chips of the 171-5797 ROM board, of the X Board and of the Y Board.
+    ('sys16', 'xboard', 'yboard'): (
+        'native/sega_arcade/sega_math.c',
+        'native/sega_arcade/sega_math.h',
+    ),
     # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
     ('sys16', 'sys18', 'xboard', 'yboard'): (
         'native/sega_arcade/sega16_video.c',
@@ -1290,8 +1321,6 @@ INPUTS = _resolve({
     # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
     # 'm68000_boards' (the profile's `stamp_groups`).
     ('xboard', 'yboard'): (
-        'native/sega_arcade/sega_math.c',
-        'native/sega_arcade/sega_math.h',
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
         'retrorecomp.sega_cabinets',
