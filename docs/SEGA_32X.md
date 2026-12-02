@@ -48,6 +48,12 @@ accesses and counts after every slice, the on-chip modules at work; with `--defe
 either is a real SH-2**: both expand the same operations. The directed checks of the on-chip modules (`native/sh2_chain/sh2_onchip_checks.c`) are the part whose answers come from
 the manual. Vectors from other models and measured timing are still to come; the wait states and refill times in it are placeholders.
 
+A replay on seven cartridges, read in place (2 December 2026): their SH-2 routines, called one by one with made-up arguments, in the interpreter and in the native runs. **No game
+is running there, and no interrupt is taken.** The runs were made from what the first 6,000 calls reached, then 12,000 calls were compared, the first 6,000 among them: no difference, with and without waits.
+102.4 million instructions were native and 134,388 interpreted (0.13 %): 127,934 in Doom, 3,559 in Virtua Fighter, 2,895 in Metal Head, none in the four others. 102,324 of Doom's were at
+addresses whose word was no longer the one the run was made from. The native code takes 181.2 bytes an instruction over 50,793 instructions, just above the 180 set as the limit; the largest cartridge is Virtua Fighter with
+216.4 (a cartridge above 220 is to be reported).
+
 ## 4. The adapter
 
 In the repository since 2 December 2026, joined to no Mega Drive and used by no conversion yet: `native/s32x_machine/s32x_board.c` and the boot of `retrorecomp/s32x_board.py`,
