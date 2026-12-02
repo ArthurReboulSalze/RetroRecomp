@@ -52,8 +52,8 @@ def dip_rows(machine: ArcadeMachine, game: dict) -> list[dict]:
         for mask, name, _ in described.get('inputs', ()):
             if name == 'service':            # as on the CPS-2's page: held on, the game opens its test menu, where most boards keep their settings
                 off = described['default'] & mask
-                rows.append({'port': port, 'mask': mask, 'default': off, 'name': "Service switch (the game's test menu)",
-                             'settings': [[off, 'Off'], [off ^ mask, 'On: open the test menu']]})
+                rows.append({'port': port, 'mask': mask, 'default': off, 'name': 'Service switch',
+                             'settings': [[off, 'Off'], [off ^ mask, 'On: test menu']]})
     for dip in machine.dips(game):
         settings, condition = dip['settings'], dip.get('condition')
         if dip['port'] not in machine.ports or not 1 < len(settings) <= DIP_SETTINGS or (condition and condition[0] not in machine.ports):
