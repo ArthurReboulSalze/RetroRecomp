@@ -475,7 +475,7 @@ static const char *const rr_translations[][5] = {
     {"Threshold","Seuil","Soglia","Umbral","Schwelle"},
     {"Too many messages: wait a moment","Trop de messages : attends un peu","Troppi messaggi: aspetta un attimo","Demasiados mensajes: espera un poco","Zu viele Nachrichten: kurz warten"},
     {"Turn badge: %s","Badge du tour : %s","Badge del turno: %s","Indicador de turno: %s","Zug-Anzeige: %s"},
-    {"Turn right to the full lock, hold","Tourne a droite, a fond, et tiens","Gira a destra fino in fondo e tieni","Gira a la derecha a tope y manten","Ganz nach rechts drehen und halten"},
+    {"Turn right as far as you want, hold","Tourne a droite au braquage voulu, tiens","Gira a destra quanto vuoi e tieni","Gira a la derecha lo que quieras, manten","Nach rechts bis zum Wunscheinschlag, halten"},
     {"Turn: %s","Au tour de : %s","Tocca a: %s","Turno de: %s","Am Zug: %s"},
     {"Two controllers supported","Deux manettes disponibles","Supporta due pad","Admite dos mandos","Zwei Controller unterstuetzt"},
     {"Two mice: Windows or X11 only","Deux souris : Windows ou X11 seulement","Due mouse: solo Windows o X11","Dos ratones: solo Windows o X11","Zwei Maeuse: nur Windows oder X11"},

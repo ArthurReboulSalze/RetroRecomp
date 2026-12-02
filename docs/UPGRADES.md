@@ -152,7 +152,8 @@ the imports from each profile's convert hook; the per-machine branches of shared
 A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
 there; the gun page gains a hidden reticle and the border a camera gun needs ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41)).
 
-- **Every machine on the kit moves its host stamp, once** (decided by Arthur on 2 December 2026): `rrhk_input.c` and its new
+- **Every published machine moves its host stamp, once** (decided by Arthur on 2 December 2026; Adventure (ScummVM) too, whose stamp lists the
+  kit's files although its games are not on the kit: its runtime is not built again): `rrhk_input.c` and its new
   `rrhk_wheel.inc`, `rrhk_pointer.c`, `rrhk_mice.inc`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c`, `rrhk_main.c`, `retro_menu.c`,
   the text catalogue and the PlayStation's adapter. No published game stamp moves: an export takes the quick upgrade, from the
   paths it already learned.

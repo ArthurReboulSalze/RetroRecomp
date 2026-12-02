@@ -546,7 +546,7 @@ void rrhk_wheel_draw(const RrhkMenuCtx *c) {
     char line[120], pad[80];
     rr_menu_header_compact(c->renderer, c->ox, c->oy, c->unit, rr_tr("Wheel and pedals"), RR_ICON_GAMEPAD_SMALL);
     if (learn.step) {
-        static const char *const asked[] = {"Wheel straight, pedals free", "Turn right to the full lock, hold", "Press the accelerator, hold", "Press the brake, hold"};
+        static const char *const asked[] = {"Wheel straight, pedals free", "Turn right as far as you want, hold", "Press the accelerator, hold", "Press the brake, hold"};
         snprintf(line, sizeof line, "%d / 4", learn.step);
         rr_menu_text(c->renderer, c->ox, c->oy, c->unit, 14, 60, line, RR_MENU_HINT);
         rr_menu_text_fit(c->renderer, c->ox, c->oy, c->unit, 14, 76, 228, rr_tr(asked[learn.step - 1]), RR_MENU_ACCENT);
