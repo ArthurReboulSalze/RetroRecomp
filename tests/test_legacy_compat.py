@@ -217,8 +217,11 @@ class LegacyStampTests(unittest.TestCase):
         # 1.12.1 lists the game stamps of 1.12.0, Windows then Linux, for all twenty-seven consoles, the X68000 included:
         # 1.12.1 moves every game stamp without changing what a game does (docs/UPGRADES.md, "Exports of 1.12.0 in 1.12.1").
         # The stamps of 1.11.2 are gone.
-        listed = tuple(sorted(inputs.SYSTEMS))
+        # A machine that joined after 1.12.0 has no export of it, so nothing to list.
+        from retrorecomp import compatibility
+        listed = tuple(sorted(compatibility.load()['1.12.0']))
         self.assertEqual(len(listed), 27)
+        self.assertLessEqual(set(listed), set(inputs.SYSTEMS))
         self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), listed)
         for system in listed:
             stamps = inputs.legacy_game_stamps(system)
