@@ -18,13 +18,16 @@ import arcade_player_selftest as selftest
 
 class TableTests(unittest.TestCase):
     def test_the_players_and_buttons_come_from_the_controls(self):
-        self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80), (1, 0, 14, 0x40)])
+        self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80), (1, 0, 14, 0x40), (1, 0, 15, 0x10)])
 
-    def test_the_service_switch_is_a_row_of_the_switch_page(self):
-        row = arcade_game.dip_rows(selftest.machine(), selftest.GAME)[0]
-        self.assertEqual((row['port'], row['mask'], row['default'], [value for value, _ in row['settings']]), ('SYSTEM', 0x40, 0, [0, 0x40]))
-        low = {**selftest.GAME, 'inputs': {**selftest.GAME['inputs'], 'SYSTEM': {'default': 0xff, 'inputs': [[0x40, 'service', 1]]}}}
-        self.assertEqual([value for value, _ in arcade_game.dip_rows(selftest.machine(), low)[0]['settings']], [0x40, 0])
+    def test_a_pedal_takes_a_button_the_game_does_not_read(self):
+        pedal = lambda player=0: ('ARCADE_PEDAL', player, 0, 0, 1, 0, 255, 0, 50, 10)
+        reads = lambda *actions: [(0, 0, action, 1) for action in actions]
+        buttons = lambda mapped, *rows: [row[-2:] for row in arcade_game.analog_rows(mapped, {'analogs': list(rows)})]
+        self.assertEqual(buttons(reads(0, 1), pedal(), pedal()), [(2, -1), (3, -1)])
+        self.assertEqual(buttons(reads(0), ('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 10), ('ARCADE_THROTTLE', 0, 1, 0, 0, 0, 255, 0, 50, 10)), [(-1, -1), (1, 2)])
+        self.assertEqual(buttons(reads(0, 1, 2, 3, 4), pedal(), pedal()), [(5, -1), (-1, -1)])
+        self.assertEqual(buttons(reads(0, 1), pedal(1)), [(0, -1)])          # the other player's buttons are free
 
     def test_what_the_tables_cannot_hold_is_an_error(self):
         for wrong in ([{**selftest.DIPS[0], 'port': 'NONE'}], [{**selftest.DIPS[0], 'settings': [[0, 'One']]}], [{**selftest.DIPS[0], 'condition': ['NONE', 1, True, 1]}],

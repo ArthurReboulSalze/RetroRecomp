@@ -57,16 +57,14 @@ int main(void)
     held.pad[0] = 1 << ARCADE_B1 | 1 << ARCADE_UP | 1 << ARCADE_B6; held.pad[1] = 1 << ARCADE_START;
     arcade_frame(&held);
     check(last.port[0] == (0xfdu & ~0x30u) && last.port[1] == 0x80, "pressed: an active low bit falls, an active high one rises, an unmapped button does nothing");
-    /* The service switch is the first row: off by default, and player 1's bit 14 for a script. */
-    check(!arcade_dip_setting(0), "the service switch is off");
-    arcade_dip_set(0, 1); arcade_frame(&held); check(last.port[1] == 0xc0, "on, it is pressed beside the rest of its port"); arcade_dip_set(0, 0);
-    held.pad[0] |= 1 << ARCADE_SERVICE; arcade_frame(&held); check(last.port[1] == 0xc0, "a script presses it too"); held.pad[0] &= ~(1 << ARCADE_SERVICE);
-    check(arcade_dip_setting(1) == 1 && arcade_dip_visible(1) && arcade_dip_visible(2), "the default settings");
-    arcade_dip_set(1, 2); arcade_dip_set(2, 0); arcade_dip_set(2, 99); arcade_dip_set(-1, 0);
+    held.pad[0] |= 1 << ARCADE_TEST; arcade_frame(&held); check(last.port[1] == 0xc0, "the cabinet's test button"); held.pad[0] &= (uint16_t)~(1 << ARCADE_TEST);
+    held.pad[0] |= (uint16_t)(1 << ARCADE_SERVICE); arcade_frame(&held); check(last.port[1] == 0x90, "and its service button"); held.pad[0] &= (uint16_t)~(1 << ARCADE_SERVICE);
+    check(arcade_dip_setting(0) == 1 && arcade_dip_visible(0) && arcade_dip_visible(1), "the default settings");
+    arcade_dip_set(0, 2); arcade_dip_set(1, 0); arcade_dip_set(1, 99); arcade_dip_set(-1, 0);
     arcade_frame(&held);
     check((last.port[0] & 3) == 2 && last.port[2] == 0 && arcade_dip_bits(0) == 2, "a switch counts from the next frame and leaves the rest of a mixed port alone");
-    check(!arcade_dip_visible(1) && arcade_dip_setting(2) == 0, "a switch hidden by another one");
-    check(arcade_dips_text(text, sizeof text) && !strcmp(text, "0:2,1:0,2:0"), "the switches as text");
+    check(!arcade_dip_visible(0) && arcade_dip_setting(1) == 0, "a switch hidden by another one");
+    check(arcade_dips_text(text, sizeof text) && !strcmp(text, "0:2,2:0"), "the switches as text");
     check(!arcade_dips_text(text, 4), "a buffer too short gives nothing");
     check(arcade_dips_parse("0:1,2:1") && arcade_dip_bits(0) == 1 && arcade_dip_bits(2) == 1, "and back");
     check(!arcade_dips_parse("0:4") && !arcade_dips_parse("0=1") && !arcade_dips_parse("99:0") && !arcade_dips_parse("0:1x") && arcade_dip_bits(0) == 1, "a bit no switch has, or another form, changes nothing");
@@ -90,6 +88,13 @@ int main(void)
     held.axis[0][0] = 16384; arcade_frame(&held); check(last.analog[0] == 0x80 + 48, "and half way");
     held.axis[0][0] = -32767; for (int n = 0; n < 30; ++n) arcade_frame(&held);
     check(last.analog[1] == ((dial - 4 + 2 - 120) & 0xffff), "a dial wraps");
+    /* The pedal (0 at rest, ffh, 10 a frame) and the throttle (0 to ffh, at 80h, 8 a frame): the made-up game reads Button 1, so they take Buttons 2, 3 and 4. */
+    const uint16_t before = held.pad[0];
+    held.pad[0] = 1 << ARCADE_B2 | 1 << ARCADE_B3; arcade_frame(&held); arcade_frame(&held);
+    check(last.analog[2] == 20 && last.analog[3] == 0x90 && (last.port[0] & 0x20), "the free buttons press a pedal and move a throttle, the game's own stays up");
+    held.pad[0] = 1 << ARCADE_B4; arcade_frame(&held); check(last.analog[2] == 10 && last.analog[3] == 0x88, "let go, the pedal falls and the throttle goes down by its other button");
+    held.pad[0] = 1 << ARCADE_B1; arcade_frame(&held); check(last.analog[2] == 0 && last.analog[3] == 0x88, "a button of the game moves neither, and the throttle stays");
+    held.axis[0][3] = -32767; held.pad[0] = 0; arcade_frame(&held); check(last.analog[2] == 255 && last.analog[3] == 0x90, "the right stick pushed up"); held.axis[0][3] = 0; held.pad[0] = before;
     held.live = false; arcade_frame(&held); check(last.analog[0] == 0x20, "a script's frame moves nothing");
     held.axis[0][0] = 0; held.analog_given = 3; held.analog[0] = 5000; held.analog[1] = 0x2345; arcade_frame(&held); held.analog_given = 0;
     held.pad[0] = 1 << ARCADE_UP;
@@ -113,7 +118,7 @@ int main(void)
     check(arcade_digest() == end, "and the same frames give the same digest");
     arcade_snap_save(again);
     check(arcade_snap_bytes() == arcade_state_bytes() && arcade_snap_load(again, arcade_snap_bytes()), "without a faster pair a snapshot is the state");
-    arcade_dip_set(1, 2);
+    arcade_dip_set(0, 2);
     arcade_restart();
     check(!arcade_frame_index() && arcade_dip_bits(0) == 2 && !memory[0], "a restart keeps the switches");
     check(!arcade_stopped(), "a board that goes on"); reason = "an opcode it does not have"; check(arcade_stopped() == reason, "a board that stopped says why");
