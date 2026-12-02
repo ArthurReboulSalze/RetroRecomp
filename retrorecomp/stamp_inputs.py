@@ -1315,12 +1315,12 @@ INPUTS = _resolve({
         'native/sega_arcade/sega_math.c',
         'native/sega_arcade/sega_math.h',
     ),
-    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
+    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette. With the merge of what a run saw.
     ('sys16', 'sys18', 'xboard', 'yboard'): (
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
     ),
-    ('gx400', 'konami', 'xboard', 'yboard'): (
+    ('gx400', 'konami', 'sys16', 'sys18', 'xboard', 'yboard'): (
         'retrorecomp.board_places',       # neutral: a board that calls it adds its id
     ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other

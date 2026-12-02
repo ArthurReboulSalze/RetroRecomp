@@ -1,9 +1,10 @@
-"""The neutral merge of the places interpreted instructions ran: what it keeps, and that it gives what the boards' own copies give."""
+"""The neutral merge of the places interpreted instructions ran: what it keeps. The boards' own copies it was compared with are gone
+(Konami's and the System 16's, 3 December 2026): every board calls this one."""
 import copy
 import random
 import unittest
 
-from retrorecomp import board_places, sys16_project
+from retrorecomp import board_places
 
 
 def seen(rng, sounds=('z80',)):
@@ -23,15 +24,17 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(known, {'main': {'rows': []}, 'sub2': {'rows': [row]}, 'z80': {'rom': [], 'ram': []}, 'z80_2': {'rom': [7, 3], 'ram': [{'address': 0xf800, 'bytes': '00'}]}})
         self.assertIsNot(known['sub2']['rows'][0], row)
 
-    def test_the_same_results_as_the_copies_it_replaces(self):
-        for label, own in (('sys16', sys16_project.merge),):
-            for seed in range(60):
-                rng, mine, theirs = random.Random(seed), {}, {}
-                for _ in range(5):
-                    new = seen(rng)
-                    before = copy.deepcopy(new)
-                    self.assertEqual(board_places.merge(mine, new, ('m68k',)), own(theirs, new), (label, seed))
-                    self.assertEqual((mine, new), (theirs, before), (label, seed))
+    def test_a_run_s_report_is_left_as_it_came_and_a_second_merge_adds_nothing(self):
+        for seed in range(60):
+            rng, known = random.Random(seed), {}
+            for _ in range(5):
+                new = seen(rng)
+                before = copy.deepcopy(new)
+                board_places.merge(known, new, ('m68k',))
+                self.assertEqual(new, before, seed)
+                kept = copy.deepcopy(known)
+                self.assertFalse(board_places.merge(known, new, ('m68k',)), seed)
+                self.assertEqual(known, kept, seed)
 
 
 if __name__ == '__main__':

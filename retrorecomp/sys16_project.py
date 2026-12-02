@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import arcade_regions, m68000_boards, sega_decrypt, sys16, sys16_catalogue, z80_boards
+from . import arcade_regions, board_places, m68000_boards, sega_decrypt, sys16, sys16_catalogue, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -156,25 +156,6 @@ def prepare(board: Board, project: Path, found, game: dict, observations: dict) 
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
 
-def merge(known: dict, new: dict) -> bool:
-    """The places interpreted instructions ran (sys16_write_observed): 68000 rows by region, offset and words, Z80 sample-bank offsets and RAM bytes."""
-    changed = False
-    rows = known.setdefault('m68k', {'rows': []})['rows']
-    seen = {(row['region'], row['offset'], row['words']) for row in rows}
-    for row in new.get('m68k', {}).get('rows', ()):
-        if (row['region'], row['offset'], row['words']) not in seen:
-            seen.add((row['region'], row['offset'], row['words'])); rows.append(dict(row)); changed = True
-    z80 = known.setdefault('z80', {'rom': [], 'ram': []})
-    for offset in new.get('z80', {}).get('rom', ()):
-        if offset not in z80['rom']:
-            z80['rom'].append(offset); changed = True
-    ram = {(row['address'], row['bytes']) for row in z80['ram']}
-    for row in new.get('z80', {}).get('ram', ()):
-        if (row['address'], row['bytes']) not in ram:
-            ram.add((row['address'], row['bytes'])); z80['ram'].append(dict(row)); changed = True
-    return changed
-
-
 def revisions() -> dict:
     return {'mame_revision': sys16_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': YMFM_REVISION,
             'native_cpu': 'guarded 68000 (static sweep of the program ROM, of every decrypted image of an encrypted one) and guarded Z80 at every byte of its program ROM'}
@@ -190,7 +171,7 @@ def machine(system: str, label: str, state_number: int, catalogue, board_of: Cal
     return ArcadeMachine(
         system=system, label=label, state_number=state_number, read_set=lambda path: sys16.read_set(path, system),
         game=lambda found: catalogue.by_set()[found.set_name], refusal=lambda game: refusal(board_of(game), game), cpus=cpu_rows,
-        prepare=lambda project, found, game, observations: prepare(board_of(game), project, found, game, observations), merge=merge, ports=ports,
+        prepare=lambda project, found, game, observations: prepare(board_of(game), project, found, game, observations), merge=lambda known, new: board_places.merge(known, new, ('m68k',)), ports=ports,
         dips=catalogue.dips, audio_model=audio_model,
         video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': hertz(game), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
         board_text=f'Retro-Recomp {label} board adapted from MAME (BSD-3-Clause)', revisions=revisions)
