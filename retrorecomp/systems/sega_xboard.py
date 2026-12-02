@@ -16,6 +16,9 @@ from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 class SegaXBoardProfile(SystemProfile):
     id = 'xboard'
+    netplay_session = True
+    netplay_seats = 2               # Line of Fire's two players; the one-player games are shared or played in turns
+    netplay_seats_ceiling = True
     name = 'Sega X Board'
     extensions = ('.zip',)
     export_folder = 'Sega X Board'

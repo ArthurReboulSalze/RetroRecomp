@@ -89,6 +89,16 @@ its table from the ROM at every start, without a condition, so it keeps none. Fo
 bytes of its RAM do survive a start. No game of the board was found yet that uses the battery. **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
 climbs, the throttle pushed up flies faster, given what the player's core sends for these movements. No real pad was used.
 
+**Matches on one PC** (2 December 2026, `tools/netplay_game_smoke.py`: two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every
+60 frames):
+
+| Game | What |
+|---|---|
+| After Burner II | delay tier; delay tier with the match's state saved at frame 700 and loaded at 1,100; rollback with 40 ms, jitter and 2 % loss |
+| Thunder Blade (deluxe) | rollback with the same link and a restart for everyone; turns, the controls passed at frame 800 |
+
+No two PCs, no person, no Internet.
+
 The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
 names, sizes, hashes, layouts, switches and the description of the controls.
 
