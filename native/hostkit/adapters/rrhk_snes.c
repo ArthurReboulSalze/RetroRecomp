@@ -69,10 +69,13 @@ void rr16_snes_plug_multitap(bool plug);
 void rr16_snes_extra_pads(uint16_t third, uint16_t fourth);
 uint64_t rr16_snes_frame(void);
 static int players(void) { return rr16_snes_players(); }
-/* The tap is plugged when the session starts and again at every restart of it (after SETUP, before the boot digest and frame 0). */
+void rr_msu1_leave_out(void);   /* snes_msu1.h, staged with the engine */
+/* The tap is plugged when the session starts and again at every restart of it (after SETUP, before the boot digest and frame 0).
+ * The MSU-1 is out of a match, on every seat and from the boot: what each player has beside the game cannot part the machines. */
 static void session_begin(uint64_t clock) {
     (void)clock;
     rr16_snes_plug_multitap(rrhk_session_ports() >= 3);
+    rr_msu1_leave_out();
 }
 /* Pads 3 and 4 are read here, in the frame itself, and not in before_frame: a frame run again after a correction in a multiplayer
  * session (a "silent" frame) calls run_frame with the session's words but never before_frame. In a session rrhk_pad_word answers

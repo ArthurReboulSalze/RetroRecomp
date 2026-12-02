@@ -153,6 +153,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Removes build folders once a game is published;
                                # it never changes what a game is or does.
                                'build_cleanup',
+                               # Places the player's own MSU-1 pack beside a published Super Nintendo game (a link or a copy):
+                               # files the game looks for when it starts, never read by a conversion or put into a game.
+                               'msu1_pack',
                                # The registration list of the machines: a new machine adds one line there and
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',
@@ -746,7 +749,10 @@ INPUTS = _resolve({
         'native/snes_dsp1_projection.inc',
         'native/snes_dsp1_vectors.h',
         'native/snes_hdma.inc',
+        'native/snes_msu1.c',
+        'native/snes_msu1.h',
         'native/snes_cpu/machine_checks.c',
+        'native/snes_cpu/msu1_checks.c',
         'native/snes_native_checks.c',
         'native/snes_native_steps.h',
         'native/snes_ppu_bus.inc',
@@ -763,6 +769,7 @@ INPUTS = _resolve({
         'retrorecomp.snes_bus',
         'retrorecomp.snes_cart',
         'retrorecomp.snes_chips',
+        'retrorecomp.snes_msu1',
         'retrorecomp.snes_multitap',
         'retrorecomp.snes_codegen',
         'retrorecomp.snes_dma',
