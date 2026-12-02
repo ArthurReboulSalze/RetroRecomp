@@ -286,7 +286,8 @@ class RealCcache(unittest.TestCase):
             command = [str(clang), '-O2', *defines, '-c', str(source), '-o', str(out)]
             subprocess.run([str(program), *command] if launcher else command, env=env, check=True, capture_output=True,
                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-            return out.read_bytes()
+            made = out.read_bytes()
+            return made[:4] + made[8:]           # the COFF header's date, in seconds: two compilations may fall on either side of one
 
         def hits():
             shown = subprocess.run([str(program), '--print-stats'], env=env, capture_output=True, text=True,
