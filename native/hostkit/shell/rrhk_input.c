@@ -732,8 +732,8 @@ static bool stick_held(int p, SDL_GameController *pad, SDL_GameControllerButton 
     return stick_down[p][d] = rrhk_trigger_step(stick_down[p][d], value);
 }
 
-/* No button of this player's pad is down, and no trigger: one counts as released under half of the press threshold, as game_options.h
- * reads it (rr_trigger_step). Without a pad: true. The on-screen keypad and the chat wait for it before they give the pad back. */
+/* No button of this player's pad is down, and no trigger: one counts as released under half of the press threshold, as
+ * the options read it (rr_trigger_step). Without a pad: true. The on-screen keypad and the chat wait for it before they give the pad back. */
 bool rrhk_pad_released(int p) {
     SDL_GameController *pad = p >= 0 && p < RRHK_MAX_PLAYERS ? rrhk.pads[p] : NULL;
     if (!pad) return true;
