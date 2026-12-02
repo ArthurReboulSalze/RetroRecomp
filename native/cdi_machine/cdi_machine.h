@@ -18,6 +18,8 @@ extern const uint16_t rr_cdi_gain[128];
 struct cdi;
 /* Before the reset: the date the player's clock starts from. */
 void rr_cdi_start(struct cdi *m, int64_t start);
+/* Instructions run by a native step, and by the interpreter. */
+void rr_cdi_counts(const struct cdi *m, unsigned long long *native, unsigned long long *interpreted);
 /* The press that starts the disc from the player's own menu, by field since the reset: 1 and the pointer when the script sets it on this field.
  * The place is the PLAY CD-I button of the 220 F2's menu, which is up after about 3 seconds. */
 int rr_cdi_play(int field, int *x, int *y, int *buttons);

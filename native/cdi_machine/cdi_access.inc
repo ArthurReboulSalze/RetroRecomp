@@ -1,6 +1,26 @@
 /* Added at the end of the engine's cdi.c, whose machine structure is private (Retro-Recomp's own code, MIT; declared in cdi_machine.h). */
 
-void rr_cdi_start(cdi *m, int64_t start) { m->clock_start = start; }
+#include "cdi_steps.h"
+
+void rr_cdi_start(cdi *m, int64_t start) {
+    m->clock_start = start;
+    rr_cdi_steps_start();
+}
+
+void rr_cdi_counts(const cdi *m, unsigned long long *native, unsigned long long *interpreted) {
+    *native = m->cpu.rr_native;
+    *interpreted = m->cpu.rr_interpreted;
+}
+
+const uint8_t *rr_cdi_code(void *machine, uint32_t address) {
+    const cdi *m = machine;
+    const uint32_t a = address & 0xffffff, within = a & 0x7ffff;
+    if (within > 0x7ffff - 9) return NULL;
+    if (a < 0x80000) return m->ram[0] + within;
+    if (a >= 0x200000 && a < 0x280000) return m->ram[1] + within;
+    if (a >= 0x400000 && a < 0x4ffc00) return m->rom + within;
+    return NULL;
+}
 
 uint8_t *rr_cdi_nvram(cdi *m) { return m->nvram; }
 

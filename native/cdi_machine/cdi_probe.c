@@ -2,7 +2,8 @@
  * machine did, field by field. Development and conversion checks only, never in a game.
  *
  *     cdi_probe --rom FILE [--disc TABLE] [--fields N] [--input FILE] [--trace FILE] [--shots FOLDER --every N] [--wav FILE]
- *               [--nvram FILE] [--ntsc] [--menu] [--start SECONDS] [--log N] [--os9] [--report]
+ *               [--nvram FILE] [--ntsc] [--menu] [--start SECONDS] [--log N] [--os9] [--report] [--observe FILE]
+ *     cdi_probe --handlers FILE      the engine's handler of each opcode, for the generator of the steps
  *
  * The input script has one line per change: `field x y buttons` (x 0-767, y 0-559, buttons bit 0 and 1). `--menu` shows the player's own menu
  * instead of starting the disc. The exit code is 0 when every field ran, 3 when the machine stopped before. */
@@ -12,6 +13,7 @@
 
 #include "cdi.h"
 #include "cdi_machine.h"
+#include "cdi_steps.h"
 #include "disc.h"
 
 static uint8_t rom[0x80000];
@@ -75,6 +77,14 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--os9")) os9 = 1;
         else if (!strcmp(a, "--report")) report = 1;
         else if (i + 1 >= argc) return usage(a);
+        else if (!strcmp(a, "--handlers")) {
+            FILE *f = fopen(argv[++i], "wb");
+            if (!f) return usage("the list of handlers cannot be written");
+            for (int op = 0; op < 65536; op++) fprintf(f, "%s\n", rr_cdi_handler(op));
+            fclose(f);
+            return 0;
+        }
+        else if (!strcmp(a, "--observe")) rr_cdi_observe(argv[++i]);
         else if (!strcmp(a, "--rom")) rom_path = argv[++i];
         else if (!strcmp(a, "--disc")) disc_path = argv[++i];
         else if (!strcmp(a, "--input")) input = argv[++i];
@@ -150,7 +160,9 @@ int main(int argc, char **argv) {
         }
     }
     if (report) cdi_report(m);
-    printf("fields %d of %d, %.2f s of the machine\n", done, fields, cdi_seconds(m));
+    unsigned long long native, interpreted;
+    rr_cdi_counts(m, &native, &interpreted);
+    printf("fields %d of %d, %.2f s of the machine, native %llu, interpreted %llu\n", done, fields, cdi_seconds(m), native, interpreted);
     cdi_destroy(m);
     disc_close(d);
     return done == fields ? 0 : 3;

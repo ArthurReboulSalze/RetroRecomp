@@ -17,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
+from .cdi_codegen import handlers
 from .conversion_common import replace_counted, write_if_changed
 from .core import ASSETS, ROOT, ConversionError, follow_pin, serialized_setup
 
@@ -27,8 +28,8 @@ ENGINE_REV = 'e1f57c9d40fa52ea97e05ef66d17086137ae92fa'
 SOURCES = ('m68k.c', 'scc68070.c', 'cdi.c', 'mcd212.c', 'slave.c', 'cdic.c', 'cdifs.c', 'os9trace.c')
 HEADERS = ('m68k.h', 'scc68070.h', 'cdi.h', 'mcd212.h', 'slave.h', 'cdic.h', 'cdifs.h', 'os9trace.h', 'dvc.h', 'disc.h', 'os.h')
 # Ours, below native/cdi_machine/.
-OWN_SOURCES = ('cdi_machine.c', 'cdi_disc.c', 'cdi_dvc_absent.c')
-OWN_HEADERS = ('cdi_machine.h', 'cdi_access.inc')
+OWN_SOURCES = ('cdi_machine.c', 'cdi_disc.c', 'cdi_dvc_absent.c', 'cdi_steps.c')
+OWN_HEADERS = ('cdi_machine.h', 'cdi_access.inc', 'cdi_steps.h')
 
 # (file, text of the engine, text of the copy, occurrences).
 EDITS = (
@@ -62,6 +63,9 @@ EDITS = (
 		unbcd(m->nvram[0x1ffd] & 0x3f), unbcd(m->nvram[0x1ffb] & 0x3f), unbcd(m->nvram[0x1ffa] & 0x7f),
 		unbcd(m->nvram[0x1ff9] & 0x7f)) - m->clock_start - m->clock / CDI_CLOCK;
 ''', 1),
+    # The instructions run by a native step and by the interpreter, counted apart (never part of the machine's state).
+    ('m68k.h', '\tint nmi_pending;            /* level 7 is edge-triggered */\n',
+     '\tint nmi_pending;            /* level 7 is edge-triggered */\n\tunsigned long long rr_native, rr_interpreted;\n', 1),
     # The sound: integers only.
     ('cdic.c', '#include <math.h>\n', '#include "cdi_machine.h"\n', 1),
     ('cdic.c', '\tdouble g[4];\n', '\tint64_t g[4];\n', 1),
@@ -78,6 +82,7 @@ def adapted(checkout: Path) -> dict[str, str]:
         texts[name] = replace_counted(texts[name], old, new, count=count, error=lambda lost, name=name: ConversionError(
             f'The pinned CD-i engine changed: {name} no longer holds {lost.strip()[:80]!r}.'))
     texts['cdi.c'] += '\n#include "cdi_access.inc"\n'
+    texts['m68k.c'] = handlers(texts['m68k.c'])
     return texts
 
 

@@ -1374,6 +1374,7 @@ INPUTS = _resolve({
     # are read by the common readers just below.
     ('cdi',): (
         'retrorecomp.cdi',
+        'retrorecomp.cdi_codegen',
         'retrorecomp.cdi_conversion',
         'retrorecomp.cdi_disc',
         'retrorecomp.cdi_engine',
@@ -1384,6 +1385,8 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_machine.c',
         'native/cdi_machine/cdi_machine.h',
         'native/cdi_machine/cdi_probe.c',
+        'native/cdi_machine/cdi_steps.c',
+        'native/cdi_machine/cdi_steps.h',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
     ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd'): (
