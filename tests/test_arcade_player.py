@@ -18,7 +18,15 @@ import arcade_player_selftest as selftest
 
 class TableTests(unittest.TestCase):
     def test_the_players_and_buttons_come_from_the_controls(self):
-        self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80), (1, 0, 14, 0x40), (1, 0, 15, 0x10)])
+        self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80), (1, 0, 14, 0x40), (1, 0, 15, 0x10), (1, 1, 2, 1)])
+
+    def test_a_control_that_keeps_its_place_is_a_control_of_the_set(self):
+        machine = selftest.machine()
+        mapped = arcade_game.controls(machine, selftest.GAME)
+        self.assertEqual(arcade_game.toggle_numbers(machine, mapped, {'toggles': [('SYSTEM', 1), ('P1', 0x20)]}), {(1, 1, 2, 1): 1, (0, 0, 0, 0x20): 2})
+        self.assertEqual(arcade_game.toggle_numbers(machine, mapped, {}), {})
+        with self.assertRaises(ValueError):
+            arcade_game.toggle_numbers(machine, mapped, {'toggles': [('SYSTEM', 2)]})
 
     def test_a_pedal_takes_a_button_the_game_does_not_read(self):
         pedal = lambda player=0: ('ARCADE_PEDAL', player, 0, 0, 1, 0, 255, 0, 50, 10)
