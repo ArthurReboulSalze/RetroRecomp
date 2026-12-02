@@ -1,0 +1,211 @@
+/* The host-kit adapter of every machine on the arcade player (native/arcade_player): the kit's contract over arcade_core.h. It names no machine: the board's table and the
+ * set's generated tables say everything. MIT, Retro-Recomp. */
+#ifndef SDL_MAIN_HANDLED
+#define SDL_MAIN_HANDLED
+#endif
+#include <SDL.h>
+#include <stdlib.h>
+#include <string.h>
+#include "arcade_window.h"
+#include "console16_state.h"
+#include "retro_menu.h"
+#include "platform_io.h"
+#include "hostkit/hostkit.h"
+
+/* The first twelve are the CPS boards' rows, keys and pad buttons included, so that a player's habits hold. Buttons 7 and 8 and the service switch have no row yet. */
+#define PADS(button) {button, button, button, button}
+enum { ROW_UP = 8, ROW_DOWN, ROW_LEFT, ROW_RIGHT, ROWS = 12 };
+static const RrhkAction actions[ROWS] = {
+    {"Button 1", L"B1", 1 << ARCADE_B1, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_w},
+    {"Button 2", L"B2", 1 << ARCADE_B2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_x},
+    {"Button 3", L"B3", 1 << ARCADE_B3, RRHK_FACE, 0, {SDL_SCANCODE_F, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_X), NULL, SDLK_c},
+    {"Button 4", L"B4", 1 << ARCADE_B4, RRHK_FACE, 0, {SDL_SCANCODE_E, SDL_SCANCODE_KP_4}, PADS(SDL_CONTROLLER_BUTTON_Y), NULL, SDLK_a},
+    {"Button 5", L"B5", 1 << ARCADE_B5, RRHK_FACE, 0, {SDL_SCANCODE_R, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), NULL, SDLK_s},
+    {"Button 6", L"B6", 1 << ARCADE_B6, RRHK_FACE, 0, {SDL_SCANCODE_T, SDL_SCANCODE_KP_PLUS}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), NULL, SDLK_d},
+    {"Start", L"Start", 1 << ARCADE_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PADS(SDL_CONTROLLER_BUTTON_START), NULL, 0},
+    {"Coin", L"Coin", 1 << ARCADE_COIN, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_BACK), NULL, 0},
+    {"Up", L"Up", 1 << ARCADE_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP), NULL, 0},
+    {"Down", L"Down", 1 << ARCADE_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN), NULL, 0},
+    {"Left", L"Left", 1 << ARCADE_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT), NULL, 0},
+    {"Right", L"Right", 1 << ARCADE_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT), NULL, 0}};
+
+static SDL_AudioStream *resampler;
+static bool sound_waits;                        /* the last frame's sound was not given to the kit yet */
+static uint32_t *turned;
+static int turned_side;
+
+void arcade_window_discontinuity(void)
+{
+    sound_waits = false;
+    if (resampler) SDL_AudioStreamClear(resampler);
+    if (rrhk_window()) rrhk_autofire_reset();
+}
+
+/* ------------------------------------------------------------------ the frame */
+static int players(void) { return arcade_game.players < RRHK_MAX_PLAYERS ? arcade_game.players : RRHK_MAX_PLAYERS; }
+/* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */
+static bool run_frame(uint16_t p1, uint16_t p2)
+{
+    ArcadeHeld held = {{0}, 0, {0}, {{0, 0, 0}}};
+    const uint64_t frame = arcade_frame_index();
+    held.pad[0] = p1; held.pad[1] = p2;
+    for (int seat = 2; seat < players(); ++seat) held.pad[seat] = rrhk_pad_word(seat, frame);
+    if (arcade_game.start_is_button1)
+        for (int seat = 0; seat < players(); ++seat) if (held.pad[seat] >> ARCADE_START & 1) held.pad[seat] |= 1 << ARCADE_B1;
+    arcade_step(&held);
+    sound_waits = true;
+    return true;
+}
+static uint64_t input_frame(void) { return arcade_frame_index(); }
+static void reset(void) { arcade_restart(); arcade_window_discontinuity(); }
+
+/* ------------------------------------------------------------------ picture */
+static ArcadePicture shown(void) { ArcadePicture picture; arcade_machine()->picture(0, &picture); return picture; }
+static bool sideways(void) { return arcade_game.rotation == 90 || arcade_game.rotation == 270; }
+static int visible_width(void) { const ArcadePicture p = shown(); return sideways() ? p.height : p.width; }
+static int visible_height(void) { const ArcadePicture p = shown(); return sideways() ? p.width : p.height; }
+/* An arcade monitor is 4:3, or 3:4 on its side, whatever the board's pixels. */
+static int display_width(void) { return sideways() ? visible_height() * 3 / 4 : (visible_height() * 4 + 1) / 3; }
+/* The store is square so that both orientations fit. ROT270: the monitor is turned a quarter counter-clockwise. */
+static const uint32_t *pixels(void)
+{
+    const ArcadePicture p = shown();
+    for (int y = 0; y < p.height; ++y) {
+        const uint32_t *line = p.pixels + (size_t)y * p.pitch;
+        for (int x = 0; x < p.width; ++x) {
+            size_t at;
+            switch (arcade_game.rotation) {
+            case 90: at = (size_t)x * turned_side + (p.height - 1 - y); break;
+            case 180: at = (size_t)(p.height - 1 - y) * turned_side + (p.width - 1 - x); break;
+            case 270: at = (size_t)(p.width - 1 - x) * turned_side + y; break;
+            default: at = (size_t)y * turned_side + x; break;
+            }
+            turned[at] = line[x] | 0xff000000u;
+        }
+    }
+    return turned;
+}
+
+/* ------------------------------------------------------------------ sound: the board's rate to 48 kHz stereo */
+static size_t audio(int16_t *out, size_t capacity)
+{
+    const ArcadeBoard *board = arcade_machine();
+    if (!resampler) resampler = SDL_NewAudioStream(AUDIO_S16SYS, 2, (int)((board->audio_numerator + board->audio_denominator / 2) / board->audio_denominator), AUDIO_S16SYS, 2, 48000);
+    if (!resampler) return 0;
+    if (sound_waits) {
+        size_t count = 0;
+        const int16_t *made = board->audio(&count);
+        int16_t stereo[1024];
+        sound_waits = false;
+        for (size_t done = 0; done < count;) {
+            const size_t n = count - done > 512 ? 512 : count - done;
+            for (size_t k = 0; k < n; ++k) {
+                stereo[2 * k] = made[(done + k) * board->audio_channels];
+                stereo[2 * k + 1] = made[(done + k) * board->audio_channels + board->audio_channels - 1];
+            }
+            if (SDL_AudioStreamPut(resampler, stereo, (int)(n * 4))) return 0;
+            done += n;
+        }
+    }
+    const int bytes = SDL_AudioStreamGet(resampler, out, (int)(capacity * 2));
+    return bytes > 0 ? (size_t)bytes / 2 : 0;
+}
+static void pause_sound(bool paused) { if (paused && resampler) SDL_AudioStreamClear(resampler); }
+
+/* ------------------------------------------------------------------ the counters the window shows: one processor apart from the others */
+static uint64_t count_of(bool sound)
+{
+    ArcadeCpu cpus[ARCADE_CPUS];
+    uint64_t total = 0;
+    for (int n = arcade_machine()->cpus(cpus); n-- > 0;)
+        if (cpus[n].role != ARCADE_DEVICE && (cpus[n].role == ARCADE_SOUND || cpus[n].role == ARCADE_SOUND2) == sound) total += cpus[n].interpreted;
+    return total;
+}
+static uint64_t interpreted(void) { return count_of(false); }
+static uint64_t sound_interpreted(void) { return count_of(true); }
+static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y)
+{
+    (void)ui;
+    rrhk_menu_line(ctx, y, rr_tr("Arrows; S/D/F + E/R/T: buttons 1-6"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_tr("Enter: Start; Shift/Back: coin"));
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, sound_interpreted() ? rr_tr("Sound CPU: interpreter fallback") : rr_tr("Sound CPU: native code"));
+}
+
+/* ------------------------------------------------------------------ switches kept in the preferences, and sent in a session */
+static void dip_section(wchar_t *out, size_t size)
+{
+    size_t n = 0;
+    for (const wchar_t *p = arcade_machine()->ini_section; *p && n + 1 < size; ++p) out[n++] = *p;
+    for (const wchar_t *p = L".Dips."; *p && n + 1 < size; ++p) out[n++] = *p;
+    for (const char *p = arcade_game.set; *p && n + 1 < size; ++p) out[n++] = (wchar_t)(unsigned char)*p;
+    out[n] = 0;
+}
+static void settings_loaded(RrhkUi *ui)
+{
+    wchar_t section[96], stored[256];
+    char text[256];
+    if (!ui->ini_file[0] || !arcade_game.dip_count) return;
+    dip_section(section, 96);
+    rr_ini_get(section, L"Switches", L"", stored, 256, ui->ini_file);
+    size_t n = 0;
+    for (; stored[n] && n + 1 < sizeof text; ++n) text[n] = stored[n] < 128 ? (char)stored[n] : '?';
+    text[n] = 0;
+    if (n) arcade_dips_parse(text);              /* a line of another catalogue that names an unknown bit keeps the defaults */
+}
+static size_t session_options(char *out, size_t capacity)
+{
+    const int n = arcade_game.dip_count ? snprintf(out, capacity, "dips=") : 0;
+    if (n <= 0 || (size_t)n >= capacity) return 0;
+    const size_t rest = arcade_dips_text(out + n, capacity - (size_t)n);
+    return rest ? (size_t)n + rest : 0;
+}
+static bool session_option(const char *key, const char *value) { return !strcmp(key, "dips") && arcade_dips_parse(value); }
+
+/* ------------------------------------------------------------------ multiplayer */
+static size_t snap_save(void *buffer, size_t capacity)
+{
+    const size_t bytes = arcade_snap_bytes();
+    if (!buffer || capacity < bytes) return 0;
+    arcade_snap_save(buffer);
+    return bytes;
+}
+static bool snap_load(const void *buffer, size_t size)
+{
+    if (!arcade_snap_load(buffer, size)) return false;
+    sound_waits = false;
+    return true;
+}
+
+const RrhkMachine *rrhk_adapter(void)
+{
+    static RrhkMachine machine;
+    static double seconds;
+    if (!machine.actions) {
+        const ArcadeBoard *board = arcade_machine();
+        turned_side = board->max_width > board->max_height ? board->max_width : board->max_height;
+        turned = calloc((size_t)turned_side * turned_side, sizeof *turned);
+        if (!turned) { fprintf(stderr, "Not enough memory for the picture.\n"); exit(3); }
+        seconds = (double)board->frames_denominator / board->frames_numerator;
+        machine = (RrhkMachine){
+            .ini_section = board->ini_section, .console_name = board->name, .crt_style = RRHK_CRT_ARCADE, .table_players = RRHK_MAX_PLAYERS, .players = players,
+            .actions = actions, .action_count = ROWS, .up = ROW_UP, .down = ROW_DOWN, .left = ROW_LEFT, .right = ROW_RIGHT, .start = ARCADE_START,
+            .max_width = turned_side, .max_height = turned_side, .frame_seconds = seconds, .reset = reset, .run_frame = run_frame, .pause = pause_sound,
+            .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,
+            .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = rr16_state_ready,
+            .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
+            .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
+            .session_option = session_option, .session_options = session_options,
+        };
+    }
+    return &machine;
+}
+
+int arcade_window(void)
+{
+    const int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
+    if (resampler) SDL_FreeAudioStream(resampler);
+    resampler = NULL;
+    free(turned);
+    turned = NULL;
+    return result;
+}
