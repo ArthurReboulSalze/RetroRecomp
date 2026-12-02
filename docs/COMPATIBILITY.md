@@ -352,6 +352,10 @@ The **Sega 32X** profile (`s32x`) is in development (experimental and developer-
 recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are
 outside it. No game is claimed to run; native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
 
+The **Sega System 24** profile (`sys24`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_SYSTEM24.md)): it
+recognises the MAME romsets of the System 24 games and refuses them with that reason; nothing is converted. An encrypted set needs the key file of the
+player's own romset, never supplied. No game is claimed to run.
+
 The **Sega X Board** profile (`xboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_XBOARD.md)): it
 recognises the MAME and FBNeo romsets of the single-board X Board games by the CRC of their program ROMs and refuses them with that reason; only development
 runs convert a few plain sets, without a window. Encrypted sets need the key file of the player's own romset, never supplied. Twin cabinets, bootlegs and link play are outside it. No game is claimed to run;

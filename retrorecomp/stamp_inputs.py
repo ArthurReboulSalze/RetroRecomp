@@ -376,7 +376,7 @@ TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc',
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json',
-                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json',
+                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
@@ -1194,7 +1194,7 @@ INPUTS = _resolve({
         'native/cps1_opm.h',
     ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard'): (
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
     ),
@@ -1295,6 +1295,12 @@ INPUTS = _resolve({
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
         'retrorecomp.sega_cabinets',
+    ),
+    # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
+    ('sys24',): (
+        'assets/sys24-catalogue.json',
+        'retrorecomp.sys24',
+        'retrorecomp.sys24_catalogue',
     ),
     # The Sega Y Board (in development, docs/SEGA_YBOARD.md).
     ('yboard',): (

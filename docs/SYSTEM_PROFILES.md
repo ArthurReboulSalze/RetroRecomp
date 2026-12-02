@@ -137,6 +137,11 @@ the Y Board games (20 sets of the 21 its catalogue lists) the same way, at the i
 the main 68000, X and Y (`sub` and `sub2`) and the sound Z80; its path section is `m68k/yboard` (path order 34) and is not shared. The profile is
 `retrorecomp/systems/sega_yboard.py`; see [Sega Y Board](SEGA_YBOARD.md).
 
+The **Sega System 24** profile (`sys24`, experimental and developer-only from 2 December 2026, in development) identifies the MAME romset ZIPs of the System 24
+games (26 sets of the 27 its catalogue lists) by the CRC of their main program, disk and ROM board, at the identification order 22, and refuses them with « in
+development ». It converts nothing. Its CPUs are two 68000; its path section is `m68k/sys24` (path order 35) and is not shared. The profile is
+`retrorecomp/systems/sega_system24.py`; see [Sega System 24](SEGA_SYSTEM24.md).
+
 The batch queue scans mixed folders recursively and routes recognized games to
 the correct console folder below `Games`, even when a custom output root is
 chosen. Foreign ROM extensions appear as **Unknown console** and are skipped,

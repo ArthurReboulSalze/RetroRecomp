@@ -437,6 +437,8 @@ native/sys32_machine/mame_v25/emu.h native/sys32_machine/mame_v25/endianness.h n
 native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys32_machine/sys32_walk.c native/sys32_machine/sys32_extra.c native/sys32_machine/sys32_extra.h native/sys32_machine/sys32_v25.cpp native/sys32_machine/sys32_v25.h
 native/sys32_machine/sys32_arcade.cpp retrorecomp/sys32_machine.py tests/test_sys32_machine.py
 native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
+retrorecomp/systems/sega_system24.py retrorecomp/sys24.py retrorecomp/sys24_catalogue.py assets/sys24-catalogue.json tools/build_sys24_catalogue.py
+licenses/sega-system24.md docs/SEGA_SYSTEM24.md tests/test_sys24.py
 retrorecomp/systems/sega_yboard.py retrorecomp/yboard.py retrorecomp/yboard_catalogue.py assets/yboard-catalogue.json tools/build_yboard_catalogue.py
 licenses/sega-yboard.md docs/SEGA_YBOARD.md tests/test_yboard.py tools/yboard_chips_selftest.py native/sega_yboard_chip_checks.c retrorecomp/yboard_board.py native/yboard_board.c native/yboard_machine.c native/yboard_machine.h
 native/sega_arcade/sega_ysprite.c native/sega_arcade/sega_ysprite.h

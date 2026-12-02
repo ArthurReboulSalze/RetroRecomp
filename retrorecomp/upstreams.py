@@ -199,7 +199,8 @@ MAME = Upstream(
                                                                _py('retrorecomp/konami_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/sys16_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/xboard_catalogue.py', 'MAME_REVISION'),
-                                                               _py('retrorecomp/yboard_catalogue.py', 'MAME_REVISION')),
+                                                               _py('retrorecomp/yboard_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/sys24_catalogue.py', 'MAME_REVISION')),
     watch=('src/mame/capcom/cps1.cpp', 'src/mame/capcom/cps1_v.cpp', 'src/mame/capcom/cps1.h',
            'src/mame/capcom/cps2.cpp', 'src/mame/capcom/cps2crypt.cpp',
            'src/devices/sound/okim6295.cpp', 'src/mame/capcom/kabuki.cpp', 'src/devices/sound/qsoundhle.cpp',
@@ -448,6 +449,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'xboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # The Sega Y Board (in development): the same.
     'yboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # The Sega System 24 (in development): the 68000 chain and the catalogue.
+    'sys24': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, MAME),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).
 NO_UPSTREAM: dict[str, str] = {}

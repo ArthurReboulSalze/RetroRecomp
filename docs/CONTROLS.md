@@ -134,6 +134,10 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 In development: the machines are not playable yet, so there are no keys to list ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
 
+### Sega System 24
+
+In development: nothing is playable yet ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
+
 ### Sega X Board
 
 In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
