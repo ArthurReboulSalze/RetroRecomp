@@ -36,6 +36,8 @@ int rr_megacd_start(const uint8_t bios[RR_MEGACD_BIOS], uint8_t zone, const uint
 void rr_megacd_stop(void);
 /* The disc (megacd_disc.h fills both). 0 when its table is not one the drive can mount. */
 int rr_megacd_insert(const SegaCDTOC *toc, SegaCDReadSector read, void *user);
+/* The pads plugged in both ports: three buttons (0) or six. Before the first frame. */
+void rr_megacd_pads(int six_buttons);
 /* One frame with the pads held as given (bits 0-11: up down left right B C A start Z Y X mode). 0, or the reason the machine stopped for good. */
 int rr_megacd_frame(uint16_t pad1, uint16_t pad2);
 /* What stopped it, in words, with the program counters; empty while it runs. */
@@ -44,6 +46,12 @@ void rr_megacd_counts(RrMegaCdCounts *counts);
 /* Digest of what the game computes: both 68000, the memories, the VDP, the Z80, the drive, the picture and every sound event since the start. */
 uint64_t rr_megacd_hash(void);
 SegaCDMachine *rr_megacd(void);
+/* The digest of every sound event since the start; `value`: continue from that one (a state loaded). */
+uint64_t rr_megacd_sound_digest(const uint64_t *value);
+/* The state between two frames (megacd_state.c), for this build and this disc only. The load changes nothing when it returns 0. */
+size_t rr_megacd_state_bytes(void);
+void rr_megacd_state_save(uint8_t *out);
+int rr_megacd_state_load(const uint8_t *in, size_t size);
 const uint8_t *rr_megacd_backup(void);
 /* 1 when a program wrote the backup memory since the start. */
 int rr_megacd_backup_changed(void);

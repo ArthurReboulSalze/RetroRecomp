@@ -1,11 +1,12 @@
 /* A Mega-CD without a window (Retro-Recomp's own code, MIT): runs a disc for a number of frames with a pad script and writes what the machine did, frame by
  * frame. Conversion and development checks only, never in a game.
  *
- *     megacd_probe --bios FILE --zone us|eu|jp [--disc PACK] [--frames N] [--input FILE] [--backup FILE] [--trace FILE] [--shots FOLDER --every N]
+ *     megacd_probe --bios FILE --zone us|eu|jp [--disc PACK] [--frames N] [--input FILE] [--backup FILE] [--trace FILE] [--shots FOLDER --every N] [--pads 3|6] [--rewind FRAME]
  *                  [--observe FILE --observe-z80 FILE]
  *
  * The input script has one line per change: `frame pad1 pad2` (hexadecimal, megacd_machine.h). `--backup` is read when it exists (a formatted
- * memory otherwise) and is written back at the end. One JSON line on the output; exit code 0 when every frame ran, 3 when the machine stopped before, 2 for an unusable command. */
+ * memory otherwise) and is written back at the end. `--rewind`: the state is taken after that frame, ten frames run, the state comes back and they run
+ * again (the trace has them twice). One JSON line on the output; exit code 0 when every frame ran, 3 when the machine stopped before, 2 for an unusable command. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,7 +48,7 @@ int main(int argc, char **argv)
 {
     static uint8_t bios[RR_MEGACD_BIOS], backup[RR_MEGACD_BACKUP];
     const char *bios_path = NULL, *disc_path = NULL, *input = NULL, *backup_path = NULL, *trace_path = NULL, *shots = NULL, *observed = NULL, *observed_z80 = NULL;
-    int frames = 600, every = 100, zone = -1;
+    int frames = 600, every = 100, zone = -1, buttons = 3, rewind_at = 0;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         if (i + 1 >= argc) return usage(a);
@@ -62,6 +63,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--observe-z80")) observed_z80 = value;
         else if (!strcmp(a, "--frames")) frames = atoi(value);
         else if (!strcmp(a, "--every")) every = atoi(value);
+        else if (!strcmp(a, "--pads")) buttons = atoi(value);
+        else if (!strcmp(a, "--rewind")) rewind_at = atoi(value);
         else if (!strcmp(a, "--zone")) zone = !strcmp(value, "us") ? RR_MEGACD_US : !strcmp(value, "eu") ? RR_MEGACD_EU : !strcmp(value, "jp") ? RR_MEGACD_JP : -1;
         else return usage(a);
     }
@@ -76,6 +79,7 @@ int main(int argc, char **argv)
     if (!backup_path || !load(backup_path, backup, sizeof backup)) rr_megacd_backup_format(backup);
     if (observed || observed_z80) rr_megacd_observe();
     if (!rr_megacd_start(bios, (uint8_t)zone, backup, NULL)) return usage("the machine does not start");
+    rr_megacd_pads(buttons == 6);
     static RrMegaCdDisc disc;
     char text[512];
     if (disc_path) {
@@ -87,6 +91,7 @@ int main(int argc, char **argv)
     if (input && !script) return usage("the input script cannot be opened");
     if (trace_path && !trace) return usage("the trace cannot be written");
     int next = -1, done = 0;
+    uint8_t *kept = NULL;
     unsigned want1 = 0, want2 = 0, pad1 = 0, pad2 = 0;
     if (script && fscanf(script, "%d %x %x", &next, &want1, &want2) != 3) next = -1;
     for (; done < frames; ++done) {
@@ -97,6 +102,14 @@ int main(int argc, char **argv)
         if (rr_megacd_frame((uint16_t)pad1, (uint16_t)pad2)) break;
         if (trace) fprintf(trace, "%d %016llx\n", done, (unsigned long long)rr_megacd_hash());
         if (shots && (done + 1) % every == 0) picture(shots, done + 1);
+        if (rewind_at && done + 1 == rewind_at && !kept) {
+            if (!(kept = malloc(rr_megacd_state_bytes()))) return usage("no memory for the state");
+            rr_megacd_state_save(kept);
+        }
+        else if (kept && done + 1 == rewind_at + 10 && rewind_at) {
+            if (!rr_megacd_state_load(kept, rr_megacd_state_bytes())) return usage("the state is refused");
+            done = rewind_at - 1; rewind_at = 0;
+        }
     }
     if (trace) fclose(trace);
     if (script) fclose(script);

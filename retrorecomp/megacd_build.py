@@ -18,7 +18,7 @@ from .conversion_common import write_if_changed
 from .core import ASSETS, ConversionError, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args
 
-MACHINE = ('megacd_machine.c', 'megacd_disc.c', 'megacd_format.c', 'megacd_z80.c')
+MACHINE = ('megacd_machine.c', 'megacd_disc.c', 'megacd_format.c', 'megacd_z80.c', 'megacd_state.c')
 MACHINE_HEADERS = ('megacd_machine.h', 'megacd_disc.h', 'megacd_backup.h', 'megacd_z80.h')
 # The sound Z80: no ROM, its 8 KiB of RAM (seen twice) may run code, every step guarded by the live bytes.
 Z80S = (z80_boards.BoardZ80(swept=(), ram=((0, 0x4000),)),)

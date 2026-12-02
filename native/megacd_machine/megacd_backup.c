@@ -31,3 +31,4 @@ bool rr_megacd_backup_flush(uint64_t now_ms, bool force)
     if (!rr_cart_save_active(&save)) return true;
     return rr_cart_save_flush(&save, live, RR_MEGACD_BACKUP_BYTES, NULL, now_ms, force);
 }
+bool rr_megacd_backup_commit(void) { return rr_cart_save_active(&save) && live && rr_cart_save_commit(&save, live, RR_MEGACD_BACKUP_BYTES, NULL); }

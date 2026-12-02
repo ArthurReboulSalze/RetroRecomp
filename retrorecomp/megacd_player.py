@@ -5,6 +5,7 @@ The program holds the machine, the native steps of the conversion, the host kit 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Callable
@@ -12,7 +13,7 @@ from typing import Callable
 from . import __version__, hostkit, megacd_build, megacd_engine, z80_boards
 from .conversion_common import export_identity_marker, write_if_changed
 from .core import ASSETS, ConversionError, executable_name, run, toolchain
-from .platforms import build_executable, build_jobs, cmake_target_args
+from .platforms import build_executable, build_jobs, cmake_target_args, target_id
 
 # Files of native/ a game is built from beside the machine's own, the host kit (hostkit.stage) and the recorder the kit links (feedback.stage).
 GAME_FILES = ('cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h',
@@ -20,7 +21,7 @@ GAME_FILES = ('cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_stat
               'game_options.h', 'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h')
 PLAYER = ('megacd_main.c', 'megacd_backup.c', 'megacd_sound.cpp', 'megacd_sound.h')
 ZONES = {'us': 'RR_MEGACD_US', 'eu': 'RR_MEGACD_EU', 'jp': 'RR_MEGACD_JP'}
-STATE_SYSTEM = 14        # the quick-state header's machine number (reserved: no state is written yet)
+STATE_SYSTEM = 14        # the quick-state header's machine number
 BUILD_TIMEOUT = 2 * 3600
 
 
@@ -45,6 +46,16 @@ def cmake(pal: bool, steps: list[str]) -> str:
               'if(MSVC)', '  target_link_options(game PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)',
               'elseif(WIN32)', '  target_link_options(game PRIVATE -static -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)', 'endif()']
     return '\n'.join(lines) + '\n'
+
+
+def state_abi(project: Path) -> str:
+    """What a quick state of this build is made of: the machine, the sound and the engine's own structures (a state holds them as they are), and the platform.
+    A state of another build is refused, never read."""
+    abi = hashlib.sha256(b'MEGACD-state-v1:' + megacd_engine.SEGACD_REV.encode() + target_id().encode())
+    names = (*megacd_build.MACHINE, *megacd_build.MACHINE_HEADERS, *PLAYER, 'z80_board_cpu.c')
+    for path in (*(project / name for name in names), *sorted((project / 'engine').rglob('*.[ch]'))):
+        abi.update(path.name.encode() + b'\0' + path.read_bytes())
+    return abi.hexdigest()
 
 
 def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path | None, z80_seen: dict | None = None,
@@ -90,10 +101,11 @@ def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path 
                                              b'#include "game_resources.rc"\n')
     embed_resources(project, {103: project / 'bios.bin', 203: project / 'notices.txt', 205: project / 'export-identity.bin'})
     write_if_changed(project / 'megacd_game.h', f'#pragma once\n#include "megacd_machine.h"\n#define RR_MEGACD_TITLE {json.dumps(title)}\n'
-                                                f'#define RR_MEGACD_VERSION {json.dumps(__version__)}\n#define RR_MEGACD_ZONE {ZONES[item.zone]}\n'.encode('utf-8'))
+                                                f'#define RR_MEGACD_VERSION {json.dumps(__version__)}\n#define RR_MEGACD_ZONE {ZONES[item.zone]}\n'
+                                                f'#define RR_MEGACD_SIX_BUTTONS {int(item.identity.six_buttons)}\n'.encode('utf-8'))
     stem = Path(executable_name(title)).stem
     write_if_changed(project / 'retro16_state_config.h', f'#pragma once\n#define RR16_STATE_SYSTEM {STATE_SYSTEM}\n#define RR16_STATE_PAL {int(video == "pal")}\n'
-                     f'#define RR16_STATE_ROM {json.dumps(item.sha256)}\n#define RR16_STATE_ABI {json.dumps("none yet")}\n'
+                     f'#define RR16_STATE_ROM {json.dumps(item.sha256)}\n#define RR16_STATE_ABI {json.dumps(state_abi(project))}\n'
                      f'#define RR16_STATE_NAME {json.dumps(stem)}\n'.encode('utf-8'))
     (project / 'CMakeLists.txt').write_text(cmake(video == 'pal', names), encoding='utf-8', newline='\n')
     stage_feedback(project, 'megacd', item.sha256)

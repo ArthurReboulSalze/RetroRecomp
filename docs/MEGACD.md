@@ -103,6 +103,13 @@ With the native Z80 (same day, probes only, 2,400 frames, Start at the title): S
 interpreted instruction on any of the three processors** (12.6 and 25.0 million Z80 instructions). The table above dates from before it. **Snatcher** was then converted (quick level, 7,200 frames): the route starts a new game and reaches
 the Junker headquarters, the delivered executable equals the reference, and nothing is interpreted on the three processors **on that route**.
 
+**Eternal Champions: Challenge from the Dark Side**, with its six-button pads (same day, quick level, 7,200 frames): the route reaches the choice of the fighters; nothing interpreted on the three
+processors on it; the quick state written at frame 3,600 gives the reference's machine in a fresh process for the 3,600 frames left; the snapshot probe passes over 300 frames (1.5 MB), and
+the sound after a loaded state is the same, sample by sample, as that of a run that never saved.
+
+**Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
+digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
+
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
 
@@ -110,12 +117,45 @@ allowed the main 68000's, and kept it until taken. An authored program showed it
 
 The CD unit keeps 8 KiB of backup memory, which a game refuses when it is not formatted. The machine **formats it itself** (`megacd_format.c`), and Sonic CD wrote its
 own save in a memory formatted that way. One file per game, `datas/saves/<game>-<disc>.rrsram`, survives a rebuild of the game; an unusable file is set aside,
-never deleted. **Quick states and the multiplayer snapshot are not there yet**: F8 is refused.
+never deleted.
+
+**Quick states** (F8, F9, "Resume last session") hold the whole machine between two frames: both 68000, the Z80, the memories, the CD unit's devices and the place on the disc, the
+VDP, the picture and the sound under construction, the backup memory included (`megacd_state.c`). A state belongs to one disc and one build: any other is refused and
+nothing changes. Each conversion checks one: the delivered game writes a state at half of its first route, a fresh process loads it and must give the reference's machine at every
+remaining frame. The **multiplayer snapshot** is the same bytes in memory; `--snap-probe AT:N` takes one, runs N frames, loads it and compares the digest and the sound of
+every frame. No match has been played: `netplay_session` stays off until the multiplayer step.
+
+**Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
+disc gets three-button ones. The header's `M` (mouse) and `G` (light gun) are read and not used yet.
 
 ## 6. Sound
 
 `megacd_sound.cpp` mixes four sources on the CD unit's clock into 44.1 kHz stereo, in integers: the YM2612 (ymfm, BSD-3-Clause, as the Genesis engine carries it), a PSG of
-our own, the RF5C164 and the CD audio. The **levels between them are not compared** with MAME nor with a console; nobody has listened to it.
+our own, the RF5C164 and the CD audio. The CD audio's fader is applied, de-emphasis is not.
+
+**Each source against MAME 0.289** (2 December 2026; its device outputs tapped before its own mixing, ours before our gains, the same disc, BIOS and Start press):
+
+| Source | Where | Level against MAME |
+|---|---|---:|
+| YM2612 | an authored voice; the console's start-up and what five games play in their first 75 s | 0.00 dB; -0.11 to -0.13 dB |
+| PSG | an authored program: a tone at three levels, a high tone, four noises | -0.2 to +0.2 dB in each half-second, the same pitch |
+| RF5C164 | the console's start-up, Sonic CD, Lunar Eternal Blue | -0.01 dB; -0.2 to -0.45 dB over the two games' voices |
+| CD audio, fader open | Batman Returns, Final Fight CD | -0.01 and -0.02 dB |
+
+Sonic CD turns the CD fader down (0x310 of 0x400, -2.3 dB, then a fade-out): MAME's fader register does nothing, ours does. Our CD audio starts 1.9 to 2.5 s later than
+MAME's, whose drive has no seek time. These are levels over time, not a comparison sample by sample. No sample of the mix clips on these six runs (peak 16,763 of 32,767).
+
+**The proportions between the sources** are a choice, because the references differ. The table gives each source's full scale when one FM channel at its loudest is 8,192.
+
+| | PSG channel | RF5C164 | CD audio |
+|---|---:|---:|---:|
+| MAME 0.289 ("TODO: accurate volume balance" in its source) | 6,242 | 49,930 | 49,930 |
+| Genesis Plus GX, its defaults | 4,200 | 32,768 | 32,768 |
+| ares | 5,120 | 8,192 | 16,384 |
+| Retro-Recomp | 4,094 | 32,768 | 32,768 |
+
+The FM and the PSG leave as in our Mega Drive games (same gains, same first-order low-pass at about 2.84 kHz), and the CD unit's two sources come in beside them as Genesis Plus GX has them, the
+middle value of the three. **No real console was measured and nobody has listened to it**: an ear, or a recording of a console, may still move them.
 
 ## 7. Status
 
@@ -126,9 +166,11 @@ our own, the RF5C164 and the CD audio. The **levels between them are not compare
 | Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US discs only |
 | A European and a Japanese disc | none in hand |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
-| Sound checked against MAME, speed measured | next |
-| Quick states, six-button pad, reset keeping the disc's state, multiplayer, light guns, per-game profiles, the features the other machines have | after it |
-| Linux | not built yet |
+| Each sound source compared with MAME; proportions chosen | done; nobody has listened |
+| Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |
+| Speed measured | next, on a quiet PC |
+| Reset keeping the disc's state, light guns, mouse, RAM cartridge, per-game profiles, the features the other machines have | after it |
+| Linux | built and checked on one game under WSL Debian (below); nothing played there, no other distribution |
 
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
 exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: nobody has played a converted game. Physical

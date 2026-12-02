@@ -3,6 +3,7 @@
 #include "ymfm_opn.h"
 #include <cstring>
 #include <new>
+#include <vector>
 
 namespace {
 
@@ -15,10 +16,23 @@ constexpr uint64_t CLOCK = 12500000;                 // the CD unit's, on which 
 constexpr uint64_t RATE = RR_MEGACD_AUDIO_RATE;
 constexpr unsigned RING = 8192;                      // output samples under construction (0.18 s)
 
-// Gains in 1/64. The proportions between the sources are the ones MAME gives them; not yet compared with a real console (docs/MEGACD.md).
-constexpr int FM_GAIN = 40, PCM_GAIN = 40, CDDA_GAIN = 40;
-// The PSG's level for each of its 16 attenuations, 2 dB a step, at one of the FM's channels times 0.76 at full level.
-constexpr int PSG_LEVEL[16] = {1280, 1017, 808, 642, 510, 405, 322, 255, 203, 161, 128, 102, 81, 64, 51, 0};
+// The levels (docs/MEGACD.md, "Sound"). The YM2612 and the PSG leave as they do in our Mega Drive games: the same gains and the same first-order low-pass at about
+// 2.84 kHz, the console's analogue output. The sample chip and the CD audio come in beside them, unfiltered, at half their full scale: one FM channel at its
+// loudest is 4,096, a full-scale disc 16,384, the proportion Genesis Plus GX gives; MAME has the disc 3.7 dB higher and ares 6 dB lower.
+constexpr int FM_NUMERATOR = 195, FM_DENOMINATOR = 256, CD_DIVISOR = 2, PSG_DIVISOR = 8;
+// The PSG's level for each of its 16 attenuations, 2 dB a step, before PSG_DIVISOR.
+constexpr int PSG_LEVEL[16] = {8191, 6506, 5168, 4105, 3261, 2590, 2057, 1634, 1298, 1031, 819, 651, 517, 411, 326, 0};
+
+// One pole: out += the same weight of this input and the last one, in 1/65,536.
+struct LowPass {
+    int32_t before, out;
+    template <int INPUT, int OUTPUT> int32_t next(int32_t in) {
+        out = int32_t((int64_t(in + before) * INPUT + int64_t(out) * OUTPUT) / 65536);
+        before = in;
+        return out;
+    }
+};
+LowPass fm_filter[2], psg_filter;
 
 int64_t ring[RING][2];
 uint64_t first;                                      // index of the next output sample to leave
@@ -101,15 +115,29 @@ void run(uint64_t clock) {
     while (fm_ticks.next <= clock) {
         ymfm::ym2612::output_data out;
         chip->generate(&out, 1);
-        fm.level(fm_ticks.next, out.data[0] * FM_GAIN / 64, out.data[1] * FM_GAIN / 64);
+        const int32_t left = fm_filter[0].next<9484, 46568>(out.data[0] * FM_NUMERATOR / FM_DENOMINATOR);        // at 53,267 Hz
+        const int32_t right = fm_filter[1].next<9484, 46568>(out.data[1] * FM_NUMERATOR / FM_DENOMINATOR);
+        fm.level(fm_ticks.next, left, right);
         fm_ticks.advance(7 * 144);
     }
     while (psg_ticks.next <= clock) {
-        const int32_t level = psg_step();
+        const int32_t level = psg_filter.next<2517, 60504>(psg_step()) / PSG_DIVISOR;                            // at 223,722 Hz
         psg.level(psg_ticks.next, level, level);
         psg_ticks.advance(15 * 16);
     }
 }
+
+// What a state holds beside the YM2612's own block: after a take only the sample under construction has anything in it.
+constexpr unsigned KEPT = 4;
+struct Kept {
+    int64_t ring[KEPT][2];
+    uint64_t first;
+    Source fm, psg, pcm, cdda;
+    Ticks fm_ticks, psg_ticks;
+    LowPass filter[3];
+    Psg tone;
+};
+std::vector<uint8_t> block;                          // keeps its room from one state to the next
 
 int16_t clamp(int64_t sum) {
     const int64_t value = sum / int64_t(CLOCK);
@@ -123,6 +151,7 @@ extern "C" void rr_megacd_sound_reset(void) {
     first = 0;
     fm = psg = pcm = cdda = Source{};
     fm_ticks = psg_ticks = Ticks{};
+    fm_filter[0] = fm_filter[1] = psg_filter = LowPass{};
     if (chip) chip->~ym2612();
     chip = new (chip_memory) ymfm::ym2612(bus);
     chip->reset();
@@ -130,8 +159,8 @@ extern "C" void rr_megacd_sound_reset(void) {
     for (unsigned n = 0; n < 4; ++n) tone.volume[n] = 15;
     tone.lfsr = 0x8000;
 }
-extern "C" void rr_megacd_sound_pcm(void *, uint64_t clock, int16_t left, int16_t right) { pcm.level(clock, left * PCM_GAIN / 64, right * PCM_GAIN / 64); }
-extern "C" void rr_megacd_sound_cdda(void *, uint64_t clock, int16_t left, int16_t right) { cdda.level(clock, left * CDDA_GAIN / 64, right * CDDA_GAIN / 64); }
+extern "C" void rr_megacd_sound_pcm(void *, uint64_t clock, int16_t left, int16_t right) { pcm.level(clock, left / CD_DIVISOR, right / CD_DIVISOR); }
+extern "C" void rr_megacd_sound_cdda(void *, uint64_t clock, int16_t left, int16_t right) { cdda.level(clock, left / CD_DIVISOR, right / CD_DIVISOR); }
 extern "C" void rr_megacd_sound_chip(void *, uint64_t clock, uint8_t port, uint8_t value) {
     run(clock);
     if (port < 4) chip->write(port, value);
@@ -149,4 +178,37 @@ extern "C" size_t rr_megacd_sound_take(uint64_t clock, int16_t *out, size_t fram
         sum[0] = sum[1] = 0;
     }
     return count;
+}
+extern "C" size_t rr_megacd_sound_state_bytes(void) {
+    static size_t bytes;
+    if (!bytes && chip) {
+        ymfm::ymfm_saved_state state(block, true);
+        chip->save_restore(state);
+        bytes = block.size() + sizeof(Kept);
+    }
+    return bytes;
+}
+extern "C" void rr_megacd_sound_state_save(uint8_t *out) {
+    Kept kept;
+    std::memset(&kept, 0, sizeof kept);
+    for (unsigned n = 0; n < KEPT; ++n) std::memcpy(kept.ring[n], ring[(first + n) % RING], sizeof kept.ring[n]);
+    kept.first = first; kept.fm = fm; kept.psg = psg; kept.pcm = pcm; kept.cdda = cdda; kept.fm_ticks = fm_ticks; kept.psg_ticks = psg_ticks;
+    kept.filter[0] = fm_filter[0]; kept.filter[1] = fm_filter[1]; kept.filter[2] = psg_filter; kept.tone = tone;
+    std::memcpy(out, &kept, sizeof kept);
+    ymfm::ymfm_saved_state state(block, true);
+    chip->save_restore(state);
+    std::memcpy(out + sizeof kept, block.data(), block.size());
+}
+extern "C" int rr_megacd_sound_state_load(const uint8_t *in, size_t size) {
+    if (!chip || size != rr_megacd_sound_state_bytes()) return 0;
+    Kept kept;
+    std::memcpy(&kept, in, sizeof kept);
+    std::memset(ring, 0, sizeof ring);
+    first = kept.first; fm = kept.fm; psg = kept.psg; pcm = kept.pcm; cdda = kept.cdda; fm_ticks = kept.fm_ticks; psg_ticks = kept.psg_ticks;
+    fm_filter[0] = kept.filter[0]; fm_filter[1] = kept.filter[1]; psg_filter = kept.filter[2]; tone = kept.tone;
+    for (unsigned n = 0; n < KEPT; ++n) std::memcpy(ring[(first + n) % RING], kept.ring[n], sizeof kept.ring[n]);
+    block.assign(in + sizeof kept, in + size);
+    ymfm::ymfm_saved_state state(block, false);
+    chip->save_restore(state);
+    return 1;
 }

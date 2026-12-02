@@ -20,11 +20,12 @@ SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
 SECTORS = 20
 
 
-def boot_sector(mark: int = 0x7a, system: bytes = b'SEGADISCSYSTEM  ', header_region: bytes = b'U') -> bytes:
+def boot_sector(mark: int = 0x7a, system: bytes = b'SEGADISCSYSTEM  ', header_region: bytes = b'U', devices: bytes = b'J') -> bytes:
     data = bytearray(2048)
     data[0:16] = system
     data[0x100:0x110] = b'SEGA GENESIS    '
     data[0x180:0x190] = b'GM AUTHORED-00  '
+    data[0x190:0x1a0] = devices.ljust(16)
     data[0x1f0:0x1f0 + len(header_region)] = header_region
     data[0x20b] = mark
     return bytes(data)
@@ -42,9 +43,9 @@ class Discs(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
-    def disc(self, name='Authored', mark=0x7a, system=b'SEGADISCSYSTEM  ', header_region=b'U', cue_mode='MODE1/2352', audio=True) -> Path:
+    def disc(self, name='Authored', mark=0x7a, system=b'SEGADISCSYSTEM  ', header_region=b'U', cue_mode='MODE1/2352', audio=True, devices=b'J') -> Path:
         """A CUE sheet with one data track and, unless said, one CD audio track."""
-        first = boot_sector(mark, system, header_region)
+        first = boot_sector(mark, system, header_region, devices)
         data = b''.join(raw_sector(first if n == 0 else bytes([n]) * 2048, n) for n in range(SECTORS))
         (self.root / f'{name}.bin').write_bytes(data + (bytes(2352 * 10) if audio else b''))
         sheet = f'FILE "{name}.bin" BINARY\n  TRACK 01 {cue_mode}\n    INDEX 01 00:00:00\n'
@@ -88,6 +89,12 @@ class DiscTests(Discs):
         self.assertIsNone(megacd.recognise(other))
         self.assertIsNone(megacd.recognise(self.root / 'Authored.txt'))
         self.assertIsNone(megacd.recognise(self.root / 'missing.cue'))
+
+    def test_the_six_button_pad_is_the_one_the_discs_header_names(self):
+        for devices, six in ((b'J', False), (b'J6', True), (b'J6M', True), (b'JMG', False)):
+            with self.subTest(devices):
+                identity = megacd_disc.describe(self.disc(devices=devices))
+                self.assertEqual((identity.devices, identity.six_buttons), (devices.decode(), six))
 
     def test_the_identity_is_the_digest_of_the_raw_sectors(self):
         first, second = self.disc('One'), self.disc('Two')
