@@ -51,15 +51,14 @@ static void stand_alone(void)
     upd7759_run_until(&chip, end + 600); check(upd7759_busy(&chip), "playing again");
     upd7759_reset_w(&chip, 0); check(!upd7759_busy(&chip), "the reset stops it");
     upd7759_start_w(&chip, 1); upd7759_start_w(&chip, 0); check(!upd7759_busy(&chip), "nothing starts in reset");
-    /* a repeat block: the one nibble pair plays three times (the block, then twice) */
+    /* a repeat block: header c1 gives a count of two, so the two nibbles after it play twice: four changes */
     memset(rom, 0, sizeof rom); rom[0] = 0; sample(0, 0x200);
     p = rom + 0x201; *p++ = 0xc1; *p++ = 0x80 | 0; *p++ = 1; *p++ = 0x44; *p++ = 0x00;
     upd7759_init(&chip, rom, sizeof rom);
     upd7759_start_w(&chip, 0);
     int changes = 0; int32_t last = 0;
     for (uint64_t at = 4; at < 20000 && (upd7759_busy(&chip) || at < 8); at += 4) { upd7759_run_until(&chip, at); if (upd7759_sample(&chip) != last) ++changes; last = upd7759_sample(&chip); }
-    printf("repeat block: %d changes of the output\n", changes);
-    check(!upd7759_busy(&chip), "a repeat block ends");
+    check(!upd7759_busy(&chip) && changes == 4, "a repeat block plays its nibbles twice, then ends");
 }
 
 static void slave(void)
