@@ -191,7 +191,7 @@ LITHOGEN = Upstream(
 YMFM = Upstream(
     'ymfm', 'aaronsgiles/ymfm', 'main', 'YM2151 (OPM) emulation for CPS-1 and, for the Sega arcade boards, the YM3438 (OPN2C)', 'BSD-3-Clause',
     'ymfm.h, ymfm_fm.h, ymfm_fm.ipp, ymfm_opm.h, ymfm_opm.cpp, and ymfm_opn, ymfm_ssg and ymfm_adpcm for the YM3438',
-    _py('retrorecomp/cps1_build.py', 'YMFM_REVISION'), also=(_py('retrorecomp/ym_opn.py', 'REVISION'),), checkout='ymfm')
+    _py('retrorecomp/cps1_build.py', 'YMFM_REVISION'), also=(_py('retrorecomp/ym_opm.py', 'REVISION'), _py('retrorecomp/ym_opn.py', 'REVISION')), checkout='ymfm')
 MAME = Upstream(
     'mame', 'mamedev/mame', 'master', 'CPS-1 board catalogue, Kabuki keys, QSound model, EEPROM and OKI MSM6295, adapted from the driver', 'BSD-3-Clause',
     'no code is built from the checkout; the ROM-free CPS-1 catalogue, the Kabuki decryption, the QSound and EEPROM models and the OKI model are adapted from it',

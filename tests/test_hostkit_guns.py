@@ -43,6 +43,13 @@ class GunSourceTests(unittest.TestCase):
                 self.assertIn('.pointer_players = RR16_GUNS', text)
                 self.assertIn('.player = (unsigned char)player', text)
                 continue
+            if path.name == 'rrhk_arcade.c':
+                # A set's guns (arcade_game.guns, two at most in the kit): each player's aim and trigger go to its own gun, and no other player is read.
+                self.assertIn('.pointer_players = guns()', text)
+                self.assertIn('if (player < 0 || player >= guns()) return;', text)
+                self.assertIn('else aim[player] = ', text)
+                self.assertIn('trigger[player] = ', text)
+                continue
             self.assertRegex(text, r'if \(player(\)| \|\|)', path.name)
 
     def test_a_match_draws_this_seat_s_reticle_at_its_own_aim_and_the_machine_gets_the_run_s(self):

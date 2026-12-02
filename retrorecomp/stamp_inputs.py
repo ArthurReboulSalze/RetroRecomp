@@ -638,7 +638,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1179,17 +1179,17 @@ INPUTS = _resolve({
         'native/cps1_qsound.h',
         'native/cps1_z80_native.h',
         'retrorecomp.cps1',
+        'retrorecomp.cps1_catalogue',
         'retrorecomp.cps1_board',
         'retrorecomp.cps1_build',
-        'retrorecomp.cps1_catalogue',
         'retrorecomp.cps1_codegen',
         'retrorecomp.cps1_conversion',
         'retrorecomp.cps1_kabuki',
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
-    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones and the Sega System 16 too.
-    ('cps1', 'cps2', 'konami', 'sys16'): (
+    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones and the Sega System 16 and 18 too.
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18'): (
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
@@ -1251,21 +1251,20 @@ INPUTS = _resolve({
         'retrorecomp.sys16',
         'retrorecomp.sys16_catalogue',
         'retrorecomp.sys18_catalogue',
-    ),
-    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
-    ('konami', 'sys16'): (
-        'native/upd7759/upd7759.c',
-        'native/upd7759/upd7759.h',
-    ),
-    # The System 16B board itself.
-    ('sys16',): (
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
         'native/sega_arcade/sega_315_5195.c',
         'native/sega_arcade/sega_315_5195.h',
+        'native/sys16b_board.c',
         'native/sys16b_machine.c',
         'native/sys16b_machine.h',
         'retrorecomp.sys16_board',
+        'retrorecomp.ym_opm',
+    ),
+    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
+    ('konami', 'sys16', 'sys18'): (
+        'native/upd7759/upd7759.c',
+        'native/upd7759/upd7759.h',
     ),
     ('sys18', 'sys32'): (
         'native/rf5c68/rf5c68.c',
@@ -1553,6 +1552,22 @@ INPUTS = _resolve({
     ),
     # One or several 68000 of an arcade board on the Musashi chain (retrorecomp/m68000_boards.py): the machines added from December
     # 2026. The machines before them keep their own files. Game role.
+    # The arcade player of the machines that joined after 1.12.1 (docs/ARCADE_PLAYER.md): the program around the board, its tables and its conversion loop.
+    'shares:arcade_player': (
+        'native/arcade_player/arcade_board.h',
+        'native/arcade_player/arcade_core.c',
+        'native/arcade_player/arcade_core.h',
+        'native/arcade_player/arcade_dip_page.c',
+        'native/arcade_player/arcade_dip_page.h',
+        'native/arcade_player/arcade_main.c',
+        'native/arcade_player/arcade_saves.c',
+        'native/arcade_player/arcade_saves.h',
+        'native/arcade_player/arcade_window.h',
+        'retrorecomp.arcade_conversion',
+        'retrorecomp.arcade_game',
+        'retrorecomp.arcade_machine',
+        'retrorecomp.arcade_regions',
+    ),
     'shares:m68000_boards': (
         'native/m68000_board_conf.h',
         'native/m68000_board_cpu.c',

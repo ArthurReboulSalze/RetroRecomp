@@ -1,0 +1,123 @@
+/* Checks of native/arcade_player/arcade_core.c with a small board of its own, built by tools/arcade_player_selftest.py. Not part of any game. MIT, Retro-Recomp.
+ * The controls and switches are those of a made-up set that the test writes through retrorecomp/arcade_game.py. */
+#include <stdio.h>
+#include <string.h>
+#include "arcade_core.h"
+
+static int failures;
+static void check(int right, const char *what) { if (!right) { printf("FAIL %s\n", what); ++failures; } }
+
+/* A board whose whole state is four numbers: what it was given decides them. */
+static uint32_t memory[4];
+static ArcadeInputs last;
+static int started;
+static bool refuse_load;
+static bool init(const ArcadeRegion *regions, int count, char *error, size_t bytes)
+{
+    if (count != 1 || strcmp(regions[0].name, "rom")) { snprintf(error, bytes, "no rom"); return false; }
+    ++started; memset(memory, 0, sizeof memory);
+    return true;
+}
+static void reset(void) { memset(memory, 0, sizeof memory); }
+static void run_frame(const ArcadeInputs *inputs)
+{
+    last = *inputs;
+    memory[0] = memory[0] * 1664525u + 1013904223u + inputs->port[0];
+    memory[1] += inputs->port[1]; memory[2] ^= (uint32_t)inputs->analog[0] * 7u; memory[3] += (uint32_t)inputs->gun[0].x;
+}
+static void picture(int screen, ArcadePicture *out) { (void)screen; static uint32_t pixel; pixel = memory[0] & 0xffffff; *out = (ArcadePicture){&pixel, 1, 1, 1}; }
+static const int16_t *audio(size_t *frames) { *frames = 0; return (const int16_t *)memory; }
+static size_t state_bytes(void) { return sizeof memory; }
+static void state_save(uint8_t *block) { memcpy(block, memory, sizeof memory); }
+static bool state_load(const uint8_t *block, size_t size) { if (size != sizeof memory || refuse_load) return false; memcpy(memory, block, size); return true; }
+static uint64_t cpu_hash(void) { return memory[0]; }
+static uint64_t ram_hash(void) { return (uint64_t)memory[1] << 32 ^ memory[2] ^ (uint64_t)memory[3] << 16; }
+static int cpus(ArcadeCpu *out) { out[0] = (ArcadeCpu){ARCADE_MAIN, "none", 0, 0, 0}; return 1; }
+static void nothing(bool on) { (void)on; }
+static const char *reason;
+static const char *stopped(void) { return reason; }
+static ArcadeBoard table = {.name = "Check", .ini_section = L"Check", .init = init, .reset = reset, .run_frame = run_frame, .frames_numerator = 60, .frames_denominator = 1, .screens = 1,
+    .max_width = 1, .max_height = 1, .picture = picture, .audio_numerator = 48000, .audio_denominator = 1, .audio_channels = 1, .audio = audio, .state_bytes = state_bytes,
+    .state_save = state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus, .force_reference = nothing, .stopped = stopped};
+const ArcadeBoard *arcade_board(void) { return &table; }
+
+int main(void)
+{
+    static const uint8_t rom[1];
+    const ArcadeRegion right = {"rom", rom, 1}, wrong = {"other", rom, 1};
+    char error[64], text[128];
+    ArcadeHeld held;
+    memset(&held, 0, sizeof held);
+    uint8_t block[256], again[256];
+    check(!arcade_start(&wrong, 1, error, sizeof error) && !strcmp(error, "no rom"), "a board that refuses says why");
+    check(arcade_start(&right, 1, error, sizeof error) && started == 1, "the board starts");
+    /* The made-up set: port 0 active low (ff) with Up, Button 1 and a 2-bit switch, port 1 active high (0) with player 2's Start, port 2 the switches of one condition. */
+    arcade_frame(&held);
+    check(last.port[0] == 0xfd && last.port[1] == 0 && last.port[2] == 0x01, "at rest: the defaults, with the switches' bits");
+    held.pad[0] = 1 << ARCADE_B1 | 1 << ARCADE_UP | 1 << ARCADE_B6; held.pad[1] = 1 << ARCADE_START;
+    arcade_frame(&held);
+    check(last.port[0] == (0xfdu & ~0x30u) && last.port[1] == 0x80, "pressed: an active low bit falls, an active high one rises, an unmapped button does nothing");
+    /* The service switch is the first row: off by default, and player 1's bit 14 for a script. */
+    check(!arcade_dip_setting(0), "the service switch is off");
+    arcade_dip_set(0, 1); arcade_frame(&held); check(last.port[1] == 0xc0, "on, it is pressed beside the rest of its port"); arcade_dip_set(0, 0);
+    held.pad[0] |= 1 << ARCADE_SERVICE; arcade_frame(&held); check(last.port[1] == 0xc0, "a script presses it too"); held.pad[0] &= ~(1 << ARCADE_SERVICE);
+    check(arcade_dip_setting(1) == 1 && arcade_dip_visible(1) && arcade_dip_visible(2), "the default settings");
+    arcade_dip_set(1, 2); arcade_dip_set(2, 0); arcade_dip_set(2, 99); arcade_dip_set(-1, 0);
+    arcade_frame(&held);
+    check((last.port[0] & 3) == 2 && last.port[2] == 0 && arcade_dip_bits(0) == 2, "a switch counts from the next frame and leaves the rest of a mixed port alone");
+    check(!arcade_dip_visible(1) && arcade_dip_setting(2) == 0, "a switch hidden by another one");
+    check(arcade_dips_text(text, sizeof text) && !strcmp(text, "0:2,1:0,2:0"), "the switches as text");
+    check(!arcade_dips_text(text, 4), "a buffer too short gives nothing");
+    check(arcade_dips_parse("0:1,2:1") && arcade_dip_bits(0) == 1 && arcade_dip_bits(2) == 1, "and back");
+    check(!arcade_dips_parse("0:4") && !arcade_dips_parse("0=1") && !arcade_dips_parse("99:0") && !arcade_dips_parse("0:1x") && arcade_dip_bits(0) == 1, "a bit no switch has, or another form, changes nothing");
+    /* The analogue slot 0 is a wheel between 20h and e0h, at 80h; slot 1 a dial. */
+    check(last.analog[0] == 0x80 && last.analog[1] == 0, "the positions at rest");
+    held.analog_given = 3; held.analog[0] = 5000; held.analog[1] = 0x12345;
+    arcade_frame(&held);
+    held.analog_given = 0; held.analog[0] = 0;
+    arcade_frame(&held);
+    check(last.analog[0] == 0xe0 && last.analog[1] == 0x2345, "limited or wrapped, and kept while nothing new is given");
+    /* A window's frame. The wheel (20h, 80h at rest, e0h, 10 a frame by the keys), the dial (4 a frame). */
+    arcade_restart(); memset(&held, 0, sizeof held); held.live = true;
+    held.pad[0] = 1 << ARCADE_RIGHT; arcade_frame(&held); arcade_frame(&held);
+    check(last.analog[0] == 0x80 + 20 && last.analog[1] == 8, "the keys turn a wheel and a dial");
+    for (int n = 0; n < 20; ++n) arcade_frame(&held);
+    check(last.analog[0] == 0xe0, "not past the end"); held.pad[0] = 0; arcade_frame(&held); check(last.analog[0] == 0xe0 - 10, "let go, it comes back");
+    for (int n = 0; n < 20; ++n) arcade_frame(&held);
+    const int32_t dial = last.analog[1];
+    check(last.analog[0] == 0x80 && dial == 88, "to the centre exactly; the dial stays");
+    held.axis[0][0] = -32767; arcade_frame(&held); check(last.analog[0] == 0x20 && last.analog[1] == dial - 4, "a stick at its end");
+    held.axis[0][0] = 16384; arcade_frame(&held); check(last.analog[0] == 0x80 + 48, "and half way");
+    held.axis[0][0] = -32767; for (int n = 0; n < 30; ++n) arcade_frame(&held);
+    check(last.analog[1] == ((dial - 4 + 2 - 120) & 0xffff), "a dial wraps");
+    held.live = false; arcade_frame(&held); check(last.analog[0] == 0x20, "a script's frame moves nothing");
+    held.axis[0][0] = 0; held.analog_given = 3; held.analog[0] = 5000; held.analog[1] = 0x2345; arcade_frame(&held); held.analog_given = 0;
+    held.pad[0] = 1 << ARCADE_UP;
+    /* States: the same frames again from the block, whatever happened in between. */
+    arcade_state_save(block);
+    const uint64_t at = arcade_digest();
+    const uint32_t frame = arcade_frame_index();
+    for (int n = 0; n < 5; ++n) arcade_frame(&held);
+    const uint64_t end = arcade_digest();
+    check(end != at, "the digest moves (control)");
+    check(!arcade_state_load(block, arcade_state_bytes() - 1) && !arcade_state_load(NULL, arcade_state_bytes()), "a wrong size is refused");
+    memcpy(again, block, sizeof again); again[2] ^= 1;
+    check(!arcade_state_load(again, arcade_state_bytes()), "a wrong mark is refused");
+    memcpy(again, block, sizeof again); again[12] = 0x01;
+    check(!arcade_state_load(again, arcade_state_bytes()), "a position out of its limits is refused");
+    refuse_load = true;
+    check(!arcade_state_load(block, arcade_state_bytes()) && arcade_digest() == end, "the board's refusal leaves everything as it was");
+    refuse_load = false;
+    check(arcade_state_load(block, arcade_state_bytes()) && arcade_digest() == at && arcade_frame_index() == frame, "the block comes back");
+    for (int n = 0; n < 5; ++n) arcade_frame(&held);
+    check(arcade_digest() == end, "and the same frames give the same digest");
+    arcade_snap_save(again);
+    check(arcade_snap_bytes() == arcade_state_bytes() && arcade_snap_load(again, arcade_snap_bytes()), "without a faster pair a snapshot is the state");
+    arcade_dip_set(1, 2);
+    arcade_restart();
+    check(!arcade_frame_index() && arcade_dip_bits(0) == 2 && !memory[0], "a restart keeps the switches");
+    check(!arcade_stopped(), "a board that goes on"); reason = "an opcode it does not have"; check(arcade_stopped() == reason, "a board that stopped says why");
+    arcade_stop();
+    printf(failures ? "FAIL %d\n" : "PASS\n", failures);
+    return failures ? 1 : 0;
+}

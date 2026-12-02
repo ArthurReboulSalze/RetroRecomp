@@ -11,7 +11,7 @@ from .capcom_catalogue import files as capcom_files, load_catalogue, program_fil
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 4 * 1024 * 1024
 RESOURCE = 'assets/sys16-catalogue.json'
-SHA256 = '86ce628a4f9117b257e2eb581e4477c4054068147425e4280b1310d9fa107b62'
+SHA256 = 'aff621b49be9909547b1cdfa2dcca6a1ed9e900b2e66165bdf2d92a1c81b01b7'
 REASONS = {
     'bootleg_or_hack': 'Bootleg, modified and decrypted sets are outside the {board} scope.',
     'not_working': 'This set is not working in its reference description.',

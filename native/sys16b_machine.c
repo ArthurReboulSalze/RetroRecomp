@@ -43,7 +43,7 @@ static int16_t samples[SYS16B_MAX_SAMPLES];
 static unsigned sample_count;
 static uint32_t frame[SYS16B_HEIGHT * SYS16B_WIDTH];
 static sys16b_counters counters;
-static int bus_recursion;
+static int bus_recursion, observing = 1;
 static size_t opm_bytes;
 static RrObserved seen;
 static RrObservedRow seen_rows[OBSERVED_ROWS];
@@ -398,13 +398,12 @@ int rr_bd0_int_ack(int level)
     rr_sched_autovector_wait(&sched, 0);
     return RR_BOARD_AUTOVECTOR;
 }
-void rr_bd0_note_interpreted(uint32_t pc) { rr_board_observe(&seen, pc, rr_bd0_code_location, rr_bd0_live_word); }
+void rr_bd0_note_interpreted(uint32_t pc) { if (observing) rr_board_observe(&seen, pc, rr_bd0_code_location, rr_bd0_live_word); }
 void rr_bd0_reset_instruction(void) {}                  /* nothing is wired to the pin in MAME's board */
 
 /* --- the machine --------------------------------------------------------------------------------------------------------------- */
 int sys16b_init(const sys16b_config *given)
 {
-    const RrBoardCpuOps *const cpus[1] = {&rr_bd0_ops};
     config = *given;
     if (!config.program || !config.program_bytes || config.program_bytes & 0xfff || !config.sound || !config.sound_bytes || !config.tiles || !config.sprites ||
         (config.work_bytes != 0x4000 && config.work_bytes != WORK_LIMIT)) return 0;
@@ -416,6 +415,13 @@ int sys16b_init(const sys16b_config *given)
     if (!opm && !(opm = cps1_opm_create(NULL, NULL))) return 0;
     opm_bytes = cps1_opm_save(opm, NULL, 0);
     if (opm_bytes > OPM_STATE_LIMIT) return 0;
+    sys16b_power_on();
+    return 1;
+}
+
+void sys16b_power_on(void)
+{
+    const RrBoardCpuOps *const cpus[1] = {&rr_bd0_ops};
     rr_observed_init(&seen, seen_rows, OBSERVED_ROWS);
     rr_sched_init(&sched, cpus, 1, NULL);
     rr_sched_run_until(&sched, RELEASE);
@@ -430,7 +436,6 @@ int sys16b_init(const sys16b_config *given)
     sega16_video_init(&video);
     drawn = SYS16B_HEIGHT;
     sys16b_reset();
-    return 1;
 }
 
 void sys16b_reset(void)
@@ -483,6 +488,8 @@ const uint16_t *sys16b_numbers(void) { return &video.pixels[0][0]; }
 const uint32_t *sys16b_frame(void) { return frame; }
 const int16_t *sys16b_samples(unsigned *count) { *count = sample_count; return samples; }
 const uint8_t *sys16b_work_ram(uint32_t *bytes) { *bytes = config.work_bytes; return work; }
+void sys16b_set_work_ram(const uint8_t *bytes) { memcpy(work, bytes, config.work_bytes); }
+void sys16b_observe(int on) { observing = on; *Z->observe = on; }
 void sys16b_force_reference(int on) { *rr_bd0_ops.force_reference = on; *Z->force_reference = on; }
 uint32_t sys16b_video_crc(uint32_t (*crc)(uint32_t value, const void *data, size_t bytes))
 {
@@ -498,7 +505,7 @@ void sys16b_get_counters(sys16b_counters *out)
     *out = counters;
     out->native_68k = *rr_bd0_ops.native_instructions; out->interpreted_68k = *rr_bd0_ops.interpreted_instructions;
     out->native_z80 = *Z->native_instructions; out->interpreted_z80 = *Z->interpreted_instructions;
-    out->pc = rr_bd0_ops.reg(19);
+    out->pc = rr_bd0_ops.reg(19); out->z80_pc = Z->reg(7);
 }
 
 /* --- state --------------------------------------------------------------------------------------------------------------------- */
@@ -510,6 +517,12 @@ static size_t fixed_bytes(void)
            SEGA_5195_STATE_BYTES + SEGA16_VIDEO_STATE_BYTES + UPD7759_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES + FILTERS * 16;
 }
 size_t sys16b_state_bytes(void) { return fixed_bytes() + rr_sched_state_bytes(&sched) + opm_bytes; }
+
+sys16b_state_parts sys16b_state_layout(void)
+{
+    const size_t ram = config.work_bytes + sizeof sound_ram + sizeof tile_ram + sizeof text_ram + sizeof sprite_ram + sizeof palette_ram;
+    return (sys16b_state_parts){STATE_HEAD, ram, fixed_bytes() - FILTERS * 16, FILTERS * 16};
+}
 
 static uint8_t *put(uint8_t *at, uint64_t value, unsigned bytes) { for (unsigned n = 0; n < bytes; ++n) *at++ = (uint8_t)(value >> (8 * n)); return at; }
 static uint64_t take(const uint8_t **at, unsigned bytes) { uint64_t value = 0; for (unsigned n = 0; n < bytes; ++n) value |= (uint64_t)*(*at)++ << (8 * n); return value; }

@@ -100,10 +100,19 @@ def players(ports: dict) -> int:
                 if kind.startswith(('joystick', 'button'))), default=2)
 
 
+def expand_coinage(text: str) -> str:
+    """The header's coin switches are written with macros inside macros (SEGA_COINAGE_A_PART_H...), which the parser does not open: their lines take the place of their
+    names, or a switch would be left with its last setting only and dropped."""
+    parts = dict(re.findall(r'^#define (SEGA_COINAGE_[AB]_PART_[HL])[ \t]*\\\n((?:.*\\\n)*.*)\n', text, flags=re.M))
+    if len(parts) != 4:
+        raise SystemExit('segaipt.h: the coinage macros changed')
+    return re.sub(r'^([ \t]+)(SEGA_COINAGE_[AB]_PART_[HL])\b', lambda match: parts[match[2]].rstrip(), text, flags=re.M)
+
+
 def build(cache: Path, *, offline: bool = False) -> dict:
     texts = {path: source_text(cache, path, sha, offline=offline) for path, sha in SOURCES.items()}
     strings = default_strings(texts['src/emu/ioport.cpp'])
-    shared = strip_comments(texts['src/mame/sega/segaipt.h'])
+    shared = expand_coinage(strip_comments(texts['src/mame/sega/segaipt.h']))
     catalogues = {}
     for driver, system in DRIVERS:
         text = shared + strip_comments(texts[f'src/mame/sega/{driver}.cpp'])

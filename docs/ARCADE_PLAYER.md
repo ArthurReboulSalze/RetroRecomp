@@ -1,0 +1,59 @@
+# The shared arcade player and conversion loop
+
+For maintainers who add an arcade machine. One program, one host-kit adapter and one conversion loop serve every arcade machine that joined after 1.12.1.
+The Neo Geo, the CPS-1 and the CPS-2 keep their own files. The contract is in two files, and **they win over this page**:
+
+- `native/arcade_player/arcade_board.h`: what a board gives to the player (`ArcadeBoard`) and what it receives (`ArcadeInputs`);
+- `retrorecomp/arcade_machine.py`: what a machine declares to the loop (`ArcadeMachine`).
+
+In development since 2 December 2026. The System 16B is the first machine on it ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)).
+
+## What is where
+
+| File | What it does |
+|---|---|
+| `native/arcade_player/arcade_core.c` | controls and switches to ports, the frame, states, snapshots, digest; no window, no file |
+| `native/arcade_player/arcade_main.c` | the program: ROMs out of the executable, headless runs, traces, report, quick states, snapshot check |
+| `native/arcade_player/arcade_dip_page.c` | the page of the DIP switches; the service switch that opens a game's test menu is a row of it |
+| `native/arcade_player/arcade_saves.c` | what a cabinet keeps without power, in one file a set, over the cartridge machines' `cart_save.c` |
+| `native/hostkit/adapters/rrhk_arcade.c` | the host kit's contract over the core ([HOST_KIT.md](HOST_KIT.md)) |
+| `retrorecomp/arcade_game.py` | the set's tables (`arcade_game.c`), the ROM pack, the resources, the CMake text |
+| `retrorecomp/arcade_conversion.py` | the loop and the report |
+| `tools/arcade_player_selftest.py` | the core with a made-up set and a small board, without a ROM |
+
+## What a machine writes
+
+1. `arcade_board()`: one table. A frame is a function of the state and of the inputs, and nothing else. The state is one block with its own mark, checked whole before
+   anything changes.
+2. One `ArcadeMachine`: read the set, refuse it or not, write the board's sources and a CMake library named `board`, merge what the runs observed.
+3. Its own quick-state number, its path and feedback choices, its page.
+
+The board receives MAME's port values, with the switches in them, and never a pad. The player owns the pads, the keys, the preferences and the
+positions of wheels, throttles and dials. Those positions are in the states and in the digest, beside the board's.
+
+## What a conversion proves
+
+Every route runs twice in the same build: once with every processor that has native steps interpreted (the fresh reference), once native. Registers, RAM, pictures and
+sound must be the same at every frame. The compressed file is replayed against the same reference. A quick state goes on in a fresh process, a
+truncated one is refused, and the multiplayer snapshots replay 120 frames from four moments. A board that stops (`stopped`) fails the run with its reason.
+
+Each processor has its own two counters, by role (main, sub, sound...), and they are never added. A device run by an emulator on purpose has the role `device`: the report
+says « emulated » and it is in no native share. All this says nothing of hardware, of a whole game or of latency.
+
+## Command line of a game
+
+`--headless --frames N --script FILE --trace FILE --report FILE --reference --pcm FILE --save-state FILE --save-at N --load-state FILE --ignore-load-error --checkpoint N
+FILE --capture FOLDER --capture-every N --performance-report FILE --measure-from N --snapshot-check --dips PORT:VALUE,...`
+
+A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`: pad words in hexadecimal, held until the next line. A trace line is
+`frame,cpu,ram,image,pcm,values`.
+
+## Limits today
+
+- The window reads four pads. Boards may have six players: the two last ones do nothing.
+- Analogue controls move from the two sticks and the keys (the rules are in `arcade_core.h`). The kit has no analogue trigger: the right stick or a button is the pedal. A
+  mouse does not turn a dial or a trackball yet, and no person has driven a game.
+- A gun set shows the reticle's page of F2 in the place of the switch page: its switches cannot be changed in the window yet.
+- Screen 0 only.
+- A cabinet's memory that changes at every frame is written when the game closes: a crash loses that session's scores.
+- Lamps, motors and rumble are not carried.

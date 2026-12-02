@@ -44,7 +44,7 @@ called unverified or guessed there.
 |---|---|
 | 1. Profiles, catalogues, romset reader, registries | done: romsets are recognised, nothing is converted |
 | 2. The System 16B board model, compared with MAME | done for the plain sets of the ROM boards 171-5358 (both sizes), 5521 and 5704 |
-| 3. Native 68000 and Z80, a first game | the native steps run on the reference program; no game is built yet |
+| 3. Native 68000 and Z80, a first game | in progress: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)); not offered by the interface |
 | 4. Encrypted processors | not started |
 | 5. Microcontrollers, the maths chips of the 171-5797 board | not started |
 | 6. System 16A | not started |
@@ -82,6 +82,18 @@ work RAM at each frame with MAME 0.289, from power-on. **MAME is an emulator: eq
   operational amplifiers never saturate here. The first second after power-on differs (MAME's circuit settles).
 - MAME asks for the file of a logic array (`315-5298.b9`) that the library's romsets do not hold. MAME emulates none, so a blank file stood for it
   in the comparison. The converter does not need it.
+
+### What stage 3 measured (2 December 2026)
+
+Three sets were converted through the shared loop, at the standard scan level, in scratch folders. Each had two routes of 1,800 frames (attract and a scripted play).
+
+| Set | Interpreted 68000 / Z80 instructions | Native trace against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks |
+|---|---|---|---|---|
+| `aliensyn`, `aurail`, `riotcity` | 0 / 0 on both routes | identical, and again after the compression | identical | 36 of 36 |
+
+The windowed loop ran 300 frames of `aliensyn` on SDL's offscreen driver. No person has looked at the window or played, no network match was made, and no Linux build
+exists. The switch page is konami's shared one, with the service switch that opens the test menu. The work RAM (16 KiB) is kept between two
+runs, as in MAME. The game changes it at every frame, so it is written when the game closes; whether a real board had a battery was not checked.
 
 ### The shared chips
 

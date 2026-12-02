@@ -62,6 +62,8 @@ NOT_INPUTS = (
     'native/upd7759_checks.c', 'native/sega_chip_checks.c', 'native/ym_opn_checks.cpp',
     # tools/sega16_selftest.py and tools/sys16b_probe.py: the checks of the mapper and of the picture, and the reference program, never in a game
     'native/sega16_checks.c', 'native/sys16b_probe.c',
+    'native/arcade_player/arcade_saves_checks.c',    # tools/arcade_saves_selftest.py: the cabinet's save file with a stand-in board
+    'native/arcade_player_checks.c',                # tools/arcade_player_selftest.py: the core of the shared arcade player with a made-up board, never in a game
     'native/z80_board_checks.c',                    # tools/z80_boards_selftest.py: the checks of the boards' sound Z80, never in a game
     # tools/crt_look_selftest.py: the checks of the CRT and LCD looks (HOST_KIT D35; their code is in scanlines.h and scanline_sdl.h),
     # never in a game.

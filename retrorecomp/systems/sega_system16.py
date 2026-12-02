@@ -42,14 +42,14 @@ class SegaBoardProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 2400
     title_from_romset = True
-    host_adapter = 'adapters/rrhk_sys16.c'
+    host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     input_layout = InputLayout(('b1', 'b2', 'b3'), (), None, 720, script_format='cps1', script_suffix='.inputs')
     notice_files = ('licenses/sega-system16.md', 'licenses/sega-arcade.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md', 'licenses/segagenesisrecomp.md')
     # The per-game generated files of the simulation identity, to be confirmed with the conversion.
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The groups the 68000 and Z80 translation reads; nothing of them is edited for these machines.
-    stamp_groups = ('z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
+    stamp_groups = ('arcade_player', 'z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
 
     def available(self) -> bool:
@@ -99,12 +99,18 @@ class SegaSystem16Profile(SegaBoardProfile):
     export_folder = 'Sega System 16'
     scope_note = 'Sega System 16B and 16A romsets with joystick controls; not converted yet: the machine is in development'
     path_spec = _paths(28, 'sys16', 0x100000, 0x100000)
-    report_shape = ReportShape('sys16_conversion', 'native_analysis')
+    report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
                             local_catalogue='assets/sys16-catalogue.json')
     library_layout = LibraryLayout(folder='sys16')
     # A romset ZIP whose program ROMs are in the catalogue of the machine (by CRC, never by name).
     identify = Identify(path_order=26)
+
+    def convert(self, path: Path, **options) -> Path:
+        """For development: `available()` still says no, so the interface offers nothing."""
+        from ..arcade_conversion import convert
+        from ..sys16_board import MACHINE
+        return convert(MACHINE, path, **options)
 
 
 class SegaSystem18Profile(SegaBoardProfile):
@@ -113,7 +119,7 @@ class SegaSystem18Profile(SegaBoardProfile):
     export_folder = 'Sega System 18'
     scope_note = 'Sega System 18 romsets with joystick controls; not converted yet: the machine is in development'
     path_spec = _paths(29, 'sys18', 0x200000, 0x200000)
-    report_shape = ReportShape('sys16_conversion', 'native_analysis')
+    report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
                             local_catalogue='assets/sys18-catalogue.json')
     library_layout = LibraryLayout(folder='sys18')
