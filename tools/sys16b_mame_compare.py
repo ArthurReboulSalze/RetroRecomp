@@ -1,0 +1,178 @@
+"""Compare the System 16B board with MAME, frame by frame, without a window (development only: MAME is the maintainer's own copy).
+
+    python -B tools/sys16b_mame_compare.py <romset.zip> --mame MAME.exe --roms FOLDER [FOLDER] [--frames 1800] [--inputs script]
+
+The same set runs with the same inputs in both. Every picture and the work RAM at every frame end are compared, with the sound. A picture is « equal » only when its
+71,680 pixels are. MAME is an emulator, not the hardware: equal means equal to MAME. The captures stay under .build/sys16b-mame/<set>/ and are deleted at the end.
+
+The inputs script is the probe's: lines « frame service p1 p2 », in hexadecimal after the frame.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import wave
+
+import numpy
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from retrorecomp import sys16, sys16_board, sys16_catalogue
+from retrorecomp.core import run
+import sys16b_probe
+
+WIDTH, HEIGHT, WORK = 320, 224, 0x4000
+RATE = 62500
+# Everything in globals: what only a local holds can be collected during the run, and then counts nothing.
+LUA = r'''
+frames_out = io.open("%(out)s/frames.raw", "wb")
+work_out = io.open("%(out)s/work.raw", "wb")
+problem = nil
+cpu = manager.machine.devices[":maincpu"]
+space = cpu.spaces["program"]
+screen = manager.machine.screens[":screen"]
+script = { %(script)s }
+position = 1
+count = 0
+masks = {}
+for _, tag in ipairs({":SERVICE", ":P1", ":P2"}) do masks[tag] = 255 end
+function apply()
+  while script[position] and script[position][1] <= count do
+    masks[":SERVICE"], masks[":P1"], masks[":P2"] = script[position][2], script[position][3], script[position][4]
+    position = position + 1
+  end
+  for tag, value in pairs(masks) do
+    for _, field in pairs(manager.machine.ioport.ports[tag].fields) do
+      field:set_value((value & field.mask) == 0 and 1 or 0)
+    end
+  end
+end
+function frame()
+  local pixels = screen:pixels()
+  frames_out:write(pixels)
+  work_out:write(space:read_range(%(work)d, %(work)d + %(bytes)d - 1, 8))
+  count = count + 1
+  if count >= %(last)d then frames_out:close() work_out:close() manager.machine:exit() end
+  apply()
+end
+subscription = emu.add_machine_frame_notifier(function()
+  if problem then return end
+  local ok, why = pcall(frame)
+  if not ok then problem = why print("LUA PROBLEM " .. tostring(why)) manager.machine:exit() end
+end)
+apply()
+'''
+
+
+def mame_run(options, name: str, folder: Path) -> None:
+    script = ''
+    if options.inputs:
+        rows = [line.split() for line in options.inputs.read_text(encoding='utf-8').splitlines() if line.strip()]
+        script = ', '.join(f'{{{int(row[0])}, 0x{row[1]}, 0x{row[2]}, 0x{row[3]}}}' for row in rows)
+    lua = folder / 'capture.lua'
+    lua.write_text(LUA % {'out': folder.as_posix(), 'script': script, 'last': options.frames + 4, 'work': options.work, 'bytes': WORK}, encoding='utf-8', newline='\n')
+    done = subprocess.run([str(options.mame), name, '-rompath', ';'.join(str(path) for path in options.roms), '-video', 'none', '-sound', 'none', '-nothrottle',
+                           '-skip_gameinfo', '-nomouse', '-autoboot_delay', '0', '-autoboot_script', str(lua), '-cfg_directory', str(folder / 'cfg'),
+                           '-nvram_directory', str(folder / 'nvram'), '-wavwrite', str(folder / 'mame.wav'), '-samplerate', str(RATE)],
+                          capture_output=True, text=True, timeout=3000, cwd=options.mame.parent, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    text = done.stdout + done.stderr
+    if done.returncode or 'LUA PROBLEM' in text or not (folder / 'frames.raw').is_file():
+        raise SystemExit('MAME failed:\n' + text[-3000:])
+
+
+def pixels(path: Path) -> numpy.ndarray:
+    return numpy.memmap(path, dtype='<u4', mode='r').reshape(-1, HEIGHT, WIDTH)
+
+
+def sound_compare(theirs: Path, ours: Path) -> dict:
+    with wave.open(str(theirs), 'rb') as file:
+        channels, rate = file.getnchannels(), file.getframerate()
+        a = numpy.frombuffer(file.readframes(file.getnframes()), dtype='<i2').reshape(-1, channels)[:, 0].astype(float)
+    b = numpy.fromfile(ours, dtype='<i2').astype(float)
+    if rate != RATE:
+        return {'problem': f'MAME wrote {rate} Hz'}
+    seconds = []
+    for second in range(min(len(a), len(b)) // RATE):
+        y, x = b[second * RATE:(second + 1) * RATE], a[second * RATE:(second + 1) * RATE]
+        if y.std() < 20 or x.std() < 20:
+            continue
+        x, y = x - x.mean(), y - y.mean()
+        product = numpy.fft.irfft(numpy.fft.rfft(x, 1 << 17) * numpy.conj(numpy.fft.rfft(y, 1 << 17)))
+        lags = numpy.r_[0:1200, -1200:0]
+        lag = int(lags[numpy.argmax(product[lags])])
+        best = (float(product[lag] / numpy.sqrt((x ** 2).sum() * (y ** 2).sum())), lag, float(y.std() / x.std()))
+        if best:
+            seconds.append({'second': second, 'correlation': round(best[0], 4), 'lag': best[1], 'level': round(best[2], 3)})
+    return {'audible_seconds': len(seconds), 'median_correlation': round(float(numpy.median([s['correlation'] for s in seconds])), 4) if seconds else None,
+            'lowest': min((s['correlation'] for s in seconds), default=None), 'median_level': round(float(numpy.median([s['level'] for s in seconds])), 3) if seconds else None,
+            'seconds': [[s['second'], s['correlation'], s['lag'], s['level']] for s in seconds][:40],
+            'lags': sorted({s['lag'] for s in seconds})[:12]}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('romset', type=Path)
+    parser.add_argument('--set', dest='set_name')
+    parser.add_argument('--mame', type=Path, required=True)
+    parser.add_argument('--roms', type=Path, nargs='+', required=True)
+    parser.add_argument('--frames', type=int, default=1800)
+    parser.add_argument('--inputs', type=Path)
+    parser.add_argument('--work', type=lambda text: int(text, 16), default=0xffc000, help='where the game maps its work RAM')
+    parser.add_argument('--reference', action='store_true')
+    parser.add_argument('--keep', action='store_true', help='keep the captures')
+    parser.add_argument('--sheet', type=Path, help='a picture of the first frames that differ: MAME, ours, the difference')
+    options = parser.parse_args(argv)
+    found = sys16.read_set(options.romset, 'sys16', set_name=options.set_name)
+    game = sys16_catalogue.by_set()[found.set_name]
+    folder = ROOT / '.build/sys16b-mame' / found.set_name
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    images = sys16_board.regions(found)
+    for name, data in images.items():
+        (folder / f'{name}.bin').write_bytes(data)
+    program, _ = sys16b_probe.build(ROOT / '.build/sys16b-probe' / found.set_name, images)
+    switches = [f"{game['inputs'][name]['default']:02x}" for name in ('DSW1', 'DSW2')]
+    command = [program, folder, sys16_board.ROM_BOARDS[game['board']], int(game['alternate_tiles']), *switches, options.frames, '-f', folder / 'ours.raw',
+               '-m', folder / 'ours.work', '-w', folder / 'ours.pcm'] + ['-r'] * options.reference + (['-i', options.inputs] if options.inputs else [])
+    counters = json.loads(run(command, timeout=3000))
+    mame_run(options, found.set_name, folder)
+    a, b = pixels(folder / 'frames.raw'), pixels(folder / 'ours.raw')
+    work_a = numpy.fromfile(folder / 'work.raw', dtype='u1').reshape(-1, WORK)
+    work_b = numpy.fromfile(folder / 'ours.work', dtype='u1').reshape(-1, WORK)
+    shift = 0                                           # both start with line 224, and count the same frames
+    wrong, wrong_work, worst = [], [], 0
+    compared = [n for n in range(options.frames) if 0 <= n + shift < len(a)]
+    for n in compared:
+        count = int((((a[n + shift] ^ b[n]) & 0xffffff) != 0).sum())
+        if count:
+            wrong.append(n); worst = max(worst, count)
+        if (work_a[n + shift] != work_b[n]).any():
+            wrong_work.append((n, int((work_a[n + shift] != work_b[n]).sum())))
+    changes = sum(bool((b[n] != b[n - 1]).any()) for n in compared[1:])
+    result = {'set': found.set_name, 'frames': len(compared), 'pictures_equal': len(compared) - len(wrong), 'pictures_that_change': changes,
+              'first_wrong': wrong[:12], 'worst_pixels': worst, 'work_ram_equal': len(compared) - len(wrong_work), 'first_wrong_work': wrong_work[:8],
+              'counters': counters, 'sound': sound_compare(folder / 'mame.wav', folder / 'ours.pcm')}
+    print(json.dumps(result, indent=1))
+    if options.sheet and wrong:
+        from PIL import Image
+        rows = wrong[:4]
+        sheet = Image.new('RGB', (3 * WIDTH, len(rows) * HEIGHT))
+        for row, n in enumerate(rows):
+            difference = numpy.where((a[n + shift] ^ b[n]) & 0xffffff, 0xffffff, 0).astype('<u4')
+            for column, source in enumerate((a[n + shift], b[n], difference)):
+                data = numpy.asarray(source, dtype='<u4').view('u1').reshape(HEIGHT, WIDTH, 4)[:, :, 2::-1]
+                sheet.paste(Image.fromarray(data.copy(), 'RGB'), (column * WIDTH, row * HEIGHT))
+        sheet.save(options.sheet)
+    del a, b
+    if not options.keep:
+        shutil.rmtree(folder, ignore_errors=True)
+    return 0 if not wrong and not wrong_work else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
