@@ -1190,6 +1190,20 @@ INPUTS = _resolve({
         'retrorecomp.sys16_catalogue',
         'retrorecomp.sys18_catalogue',
     ),
+    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
+    ('sys16',): (
+        'native/upd7759/upd7759.c',
+        'native/upd7759/upd7759.h',
+    ),
+    ('sys18',): (
+        'native/rf5c68/rf5c68.c',
+        'native/rf5c68/rf5c68.h',
+        'native/sega_arcade/sega_io_5296.c',
+        'native/sega_arcade/sega_io_5296.h',
+        'native/ym_opn/ym_opn.cpp',
+        'native/ym_opn/ym_opn.h',
+        'retrorecomp.ym_opn',
+    ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (
         'assets/cps2-catalogue.json',

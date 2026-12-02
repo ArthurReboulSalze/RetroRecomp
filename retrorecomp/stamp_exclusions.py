@@ -56,6 +56,8 @@ NOT_INPUTS = (
     # The box filter of the sound chips (levels over guest cycles to samples): its header is the group `shares:audio_box` (the SG-1000 is the
     # first machine to build with it). tools/audio_box_selftest.py builds its checks, never in a game.
     'native/audio_box_checks.c',
+    # The checks of the arcade boards' neutral chips (tools/upd7759_selftest.py, sega_chips_selftest.py, ym_opn_selftest.py), never in a game.
+    'native/upd7759_checks.c', 'native/sega_chip_checks.c', 'native/ym_opn_checks.cpp',
     # tools/crt_look_selftest.py: the checks of the CRT and LCD looks (HOST_KIT D35; their code is in scanlines.h and scanline_sdl.h),
     # never in a game.
     'native/crt_look_checks.c',
