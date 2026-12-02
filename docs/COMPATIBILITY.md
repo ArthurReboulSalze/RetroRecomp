@@ -334,6 +334,12 @@ CD-i discs (a CHD or a CUE sheet with its BIN files, in raw sectors) by their vo
 them with that reason; nothing is converted yet. No game is claimed to run; native code, CPU fidelity, hardware
 fidelity, gameplay validation and physical latency are all unmeasured.
 
+The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are experimental, for developers only, and in development
+([status](SEGA_SYSTEM16.md)). They recognise MAME and FBNeo romsets by the CRC of their program ROMs and convert nothing yet: a conversion is
+refused with a sentence before anything is written. No game has been converted, so native code, CPU fidelity, hardware fidelity, gameplay validation and
+physical latency are all unknown, and none is claimed. Encrypted sets need the key file of the player's own romset, never supplied. Trackball and
+light-gun sets, bootlegs and sets whose microcontroller was never dumped are out of scope.
+
 ## Local game regression set
 
 Alex Kidd in Miracle World, Bomber Raid, Bubble Bobble, Buggy Run and Galaxy

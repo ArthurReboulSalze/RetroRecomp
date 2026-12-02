@@ -65,9 +65,9 @@ DECLINED = {
     # keeps no per-ROM library record (its report is conversion-report.json beside the game), so there is nothing to summarise.
     # The Game Boy Advance keeps its paths in library/gba/<sha256>/<engine revision>/paths.json and no per-ROM summary.
     # The PC Engine CD keeps its observations in its own library folder and no per-ROM summary yet (stage 1 of its profile).
-    # The Konami boards (in development) keep no record yet.
+    # The Konami boards and the Sega System 16 and 18 (in development) keep no record yet.
     # The Philips CD-i (in development): no conversion writes a library record yet, so there is nothing to summarise.
-    'memory_view': {'cps1', 'cps2', 'konami', 'pce', 'pcecd', 'gba', 'psx', 'cdi'},
+    'memory_view': {'cps1', 'cps2', 'konami', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -102,7 +102,7 @@ DECLINED = {
     # The Konami boards (in development, December 2026): the 31 kinds are taken and a 32nd moves every game stamp; the lead finds one
     # answer for all the new machines before the first of them leaves the experimental status.
     # The Philips CD-i (in development, 2 Dec 2026) waits: nothing is recorded yet, and a new kind would move every machine's game stamp.
-    'feedback_kind': {'konami', 'cdi'},
+    'feedback_kind': {'konami', 'sys16', 'sys18', 'cdi'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

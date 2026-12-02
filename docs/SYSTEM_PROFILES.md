@@ -138,6 +138,12 @@ per game. Dendy remains unsupported; see
 Future profiles require their own hardware/timing and validation decisions.
 There is no shared assumption that every console has exactly PAL and NTSC modes.
 
+The **Sega System 16** and **Sega System 18** profiles (`sys16` and `sys18`, experimental and developer only, stage 1 of the machines) identify MAME
+and FBNeo romset ZIPs by the CRC of their program ROMs, against `assets/sys16-catalogue.json` and `assets/sys18-catalogue.json`, and check every
+file by SHA-1, the key and microcontroller files included. Their conversion is a refusal until the machines are written, and they will
+export to `Games/Sega System 16` and `Games/Sega System 18`. They have no firmware and no option, and declare no gameplay feedback kind yet. See
+[Sega System 16 and System 18](SEGA_SYSTEM16.md).
+
 ## Cartridge region versus console timing
 
 The [Master System cartridge header's region code](https://www.smspower.org/Development/ROMHeader)

@@ -1,0 +1,180 @@
+"""Sega System 16 and System 18 catalogues, romset identification and profiles. Synthetic ZIPs only; no ROMs and no keys needed."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+import zipfile
+import zlib
+
+from retrorecomp import cps1_catalogue, cps2_catalogue, sys16, sys16_catalogue, sys18_catalogue
+from retrorecomp.systems import registry
+from retrorecomp.systems.sega_system16 import SEGA_SYSTEM16, SEGA_SYSTEM18
+from tools import build_sys16_catalogue as builder
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / '.deps' / ('mame-sega16-' + builder.MAME_REVISION[:7])
+CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue}
+
+
+def blob(seed, size):
+    digest = hashlib.sha256(seed.encode()).digest()
+    return (digest * (size // 32 + 1))[:size]
+
+
+def load(name, data, offset=0, **more):
+    return dict({'op': 'load16_byte', 'name': name, 'offset': offset, 'bytes': len(data), 'crc32': zlib.crc32(data),
+                 'sha1': hashlib.sha1(data).hexdigest()}, **more)
+
+
+class SyntheticSets:
+    """Three invented sets: a plain parent, a clone with a key, a set whose microcontroller file is missing."""
+
+    def __init__(self):
+        self.files = {name: blob(name, 4096) for name in ('a1', 'a2', 'b1', 'b2', 'gfx', 'x.key', 'mcu.bin')}
+        self.games = [self.game('alpha', '', ['a1', 'a2']), self.game('alphak', 'alpha', ['b1', 'b2'], key='x.key'),
+                      self.game('gamma', '', ['a1', 'a2'], mcu='mcu.bin')]
+
+    def game(self, name, parent, programs, key=None, mcu=None):
+        regions = [{'tag': 'maincpu', 'bytes': 0x2000, 'erase': None, 'loads': [load(n, self.files[n], i) for i, n in enumerate(programs)]},
+                   {'tag': 'tiles', 'bytes': 0x1000, 'erase': None, 'loads': [load('gfx', self.files['gfx'])]}]
+        if key:
+            regions.append({'tag': 'maincpu:key', 'bytes': 0x1000, 'erase': None, 'loads': [load(key, self.files[key])]})
+        if mcu:
+            regions.append({'tag': 'mcu', 'bytes': 0x1000, 'erase': None, 'loads': [load(mcu, self.files[mcu])]})
+        return {'set': name, 'parent': parent, 'title': name.title() + ': The Game', 'company': 'Sega', 'support': 'phase1', 'reason': '',
+                'rotation': 0, 'board': '171-5704', 'mapper': 'fd1094' if key else 'none', 'regions': regions, 'input': 'x', 'machine': 'system16b'}
+
+    def zip(self, folder, name, members):
+        path = Path(folder) / (name + '.zip')
+        with zipfile.ZipFile(path, 'w') as archive:
+            for member in members:
+                archive.writestr(member, self.files[member])
+        return path
+
+
+class BundledCatalogueTests(unittest.TestCase):
+    def test_integrity_scope_and_reasons(self):
+        expected = {'sys16': (184, 93), 'sys18': (52, 23)}
+        for system, catalogue in CATALOGUES.items():
+            data = catalogue.catalogue()
+            self.assertEqual(data['source']['revision'], builder.MAME_REVISION)
+            games = data['games']
+            self.assertEqual((len(games), sum(map(catalogue.supported, games))), expected[system], system)
+            for game in games:
+                self.assertTrue(catalogue.program_files(game), game['set'])
+                if not catalogue.supported(game):
+                    self.assertIn(game['reason'], sys16_catalogue.REASONS, game['set'])
+                    self.assertNotIn('{', catalogue.unsupported_reason(game))
+
+    def test_the_protected_sets_name_their_key_or_program(self):
+        for catalogue in CATALOGUES.values():
+            for game in filter(catalogue.supported, catalogue.games()):
+                keys = catalogue.key_files(game)
+                self.assertEqual(len(keys), 1 if any(p in game['mapper'] for p in ('fd1094', 'fd1089', 'mc8123')) else 0, game['set'])
+                self.assertTrue(all(item['bytes'] == 0x2000 for item in keys), game['set'])
+                if 'i8751' in game['mapper']:       # (a prototype of Fantasy Zone carries a dump its board does not use)
+                    self.assertTrue(any(region['tag'] == 'mcu' for region in game['regions']), game['set'])
+
+    def test_the_catalogues_hold_no_key_and_no_program(self):
+        for system in CATALOGUES:
+            raw = (ROOT / 'assets' / f'{system}-catalogue.json').read_bytes()
+            self.assertNotIn(b'"data"', raw)
+            self.assertNotIn(b'"hex"', raw)
+            fields = {field for game in json.loads(raw)['games'] for region in game['regions'] for item in region['loads'] for field in item}
+            self.assertLessEqual(fields, {'op', 'name', 'offset', 'bytes', 'crc32', 'sha1', 'bad_dump', 'no_dump', 'value', 'source', 'source_offset'})
+
+    def test_reference_sets(self):
+        sets = sys16_catalogue.by_set()
+        self.assertEqual([(sets[name]['board'], sets[name]['mapper']) for name in ('aliensyn', 'cotton', 'altbeast', 'goldnaxe', 'shinobi', 'bodyslam')],
+                         [('171-5358-small', 'none'), ('171-5704', 'fd1094'), ('171-5521', 'i8751'), ('171-5797', 'i8751'), ('system16a', 'none'),
+                          ('system16a', 'i8751')])
+        self.assertEqual((sets['passsht']['rotation'], sets['passshta']['players'], sets['timescan']['alternate_tiles']), (270, 4, True))
+        self.assertEqual((sets['wb3']['reason'], sets['sdi']['reason'], sets['altbeast5d']['reason']), ('mcu_undumped', 'special_input', 'bootleg_or_hack'))
+        self.assertEqual((sets['shinobi']['speech'], sets['fantzone']['speech']), (True, False))
+        sets = sys18_catalogue.by_set()
+        self.assertEqual([(sets[name]['board'], sets[name]['mapper'], sets[name]['players']) for name in ('shdancer', 'astorm', 'mwalk', 'ddcrewu')],
+                         [('171-5873', 'none', 2), ('171-5874', 'fd1094', 2), ('171-5874', 'fd1094+i8751', 3), ('171-5987', 'fd1094', 4)])
+        self.assertEqual(sets['lghost']['reason'], 'special_input')
+
+    def test_the_bundled_files_are_what_the_builder_writes(self):
+        if not CACHE.is_dir():
+            self.skipTest('the pinned MAME drivers are not cached')
+        for system, catalogue in builder.build(CACHE, offline=True).items():
+            self.assertEqual(builder.encode(catalogue), (ROOT / 'assets' / f'{system}-catalogue.json').read_bytes())
+
+    def test_no_program_rom_is_shared_with_another_arcade_catalogue(self):
+        """An archive is recognised from two program ROMs, so no other arcade machine may know two of ours."""
+        def programs(catalogue):
+            return {(item['crc32'], item['bytes']) for game in catalogue.games() for item in catalogue.program_files(game)}
+        known = {'cps1': programs(cps1_catalogue), 'cps2': programs(cps2_catalogue), 'sys16': programs(sys16_catalogue),
+                 'sys18': programs(sys18_catalogue)}
+        for ours in ('sys16', 'sys18'):
+            for other in set(known) - {ours}:
+                self.assertFalse(known[ours] & known[other], (ours, other))
+
+
+class IdentificationTests(unittest.TestCase):
+    def setUp(self):
+        self.sets = SyntheticSets()
+        self.folder = self.enterContext(tempfile.TemporaryDirectory())
+
+    def test_a_merged_archive_takes_the_set_named_by_the_file(self):
+        path = self.sets.zip(self.folder, 'alpha', ['a1', 'a2', 'b1', 'b2', 'gfx', 'x.key'])
+        self.assertEqual(sys16.identify_set(path, 'sys16', self.sets.games)['set'], 'alpha')
+        path = self.sets.zip(self.folder, 'alphak', ['a1', 'a2', 'b1', 'b2', 'gfx', 'x.key'])
+        self.assertEqual(sys16.identify_set(path, 'sys16', self.sets.games)['set'], 'alphak')
+
+    def test_a_key_never_appears_in_the_metadata(self):
+        path = self.sets.zip(self.folder, 'alphak', ['b1', 'b2', 'gfx', 'x.key'])
+        found = sys16.read_set(path, 'sys16', self.sets.games)
+        self.assertEqual((found.system_id, found.tier, found.set_name, found.title), ('sys16', 'experimental', 'alphak', 'Alphak - The Game'))
+        self.assertIn('maincpu:key', {item['region'] for item in found.members})
+        text = json.dumps(found.metadata())
+        self.assertNotIn('x.key', text)
+        self.assertNotIn(hashlib.sha256(self.sets.files['x.key']).hexdigest(), text)
+        self.assertNotIn(str(zlib.crc32(self.sets.files['x.key'])), text)
+        self.assertIn('b1', text)
+
+    def test_a_missing_key_or_program_is_named(self):
+        for name, members, absent in (('alphak', ['b1', 'b2', 'gfx'], 'x.key'), ('gamma', ['a1', 'a2', 'gfx'], 'mcu.bin')):
+            path = self.sets.zip(self.folder, name, members)
+            games = [game for game in self.sets.games if game['set'] == name]
+            with self.assertRaises(ValueError) as caught:
+                sys16.identify_set(path, 'sys16', games)
+            self.assertIn(absent, str(caught.exception))
+            self.assertIn('never supplies one', str(caught.exception))
+
+    def test_a_foreign_archive_is_not_recognised(self):
+        path = self.sets.zip(self.folder, 'other', ['a1', 'gfx'])           # one program ROM is not enough
+        self.assertFalse(sys16.looks_like_zip(path, 'sys16', self.sets.games))
+        self.assertTrue(sys16.looks_like_zip(self.sets.zip(self.folder, 'two', ['a1', 'a2']), 'sys16', self.sets.games))
+
+
+class ProfileTests(unittest.TestCase):
+    def test_the_profiles_are_developer_only_and_claim_nothing(self):
+        for profile, name in ((SEGA_SYSTEM16, 'Sega System 16'), (SEGA_SYSTEM18, 'Sega System 18')):
+            self.assertEqual((profile.name, profile.status, profile.linux, profile.developer_only, profile.available()),
+                             (name, 'experimental', 'pending', True, False))
+            self.assertNotIn(profile, registry.convertible_profiles())
+            self.assertNotIn(profile, registry.listed_profiles())
+            self.assertEqual(profile.feedback_kinds, frozenset())
+            with self.assertRaises(Exception) as caught:
+                profile.convert(Path('x.zip'))
+            self.assertIn('in development', str(caught.exception))
+
+    def test_an_archive_is_claimed_only_when_the_machine_can_be_converted(self):
+        sets = SyntheticSets()
+        with tempfile.TemporaryDirectory() as folder:
+            path = sets.zip(folder, 'alpha', ['a1', 'a2', 'gfx'])
+            with mock.patch.object(sys16_catalogue, 'games', lambda: sets.games):
+                self.assertIsNone(SEGA_SYSTEM16.identify_path(path, '.zip', None))
+                with mock.patch.object(type(SEGA_SYSTEM16), 'available', lambda self: True):
+                    self.assertIs(SEGA_SYSTEM16.identify_path(path, '.zip', None), SEGA_SYSTEM16)
+                    self.assertIsNone(SEGA_SYSTEM16.identify_path(path, '.zip', 'cps1'))
+                    self.assertIsNone(SEGA_SYSTEM18.identify_path(path, '.zip', None))
+
+
+if __name__ == '__main__':
+    unittest.main()

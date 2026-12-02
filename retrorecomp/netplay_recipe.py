@@ -77,6 +77,8 @@ LEFT_OUT = {
     'gb': _CARTRIDGE, 'gbc': _CARTRIDGE, 'nes': _CARTRIDGE, 'md': _CARTRIDGE, 'snes': _CARTRIDGE,
     'ng': ('its paths are keyed by cartridge and BIOS together and read by neogeo_knowledge, which tests '
            'RETRO_RECOMP_LIBRARY_DIR itself; recipe mode is not established for it'),
+    'sys16': 'in development (stage 1): nothing is converted yet, so there is no conversion to run in recipe mode',
+    'sys18': 'in development (stage 1): nothing is converted yet, so there is no conversion to run in recipe mode',
     'cps1': _OWN_RECORD, 'cps2': _OWN_RECORD, 'x68': _OWN_RECORD, 'pce': _OWN_RECORD, 'msx': _OWN_RECORD,
     'msx2': _OWN_RECORD, 'msx2plus': _OWN_RECORD, 'amiga': _OWN_RECORD, 'a1200': _OWN_RECORD,
     'atarist': _OWN_RECORD, 'gba': _OWN_RECORD, 'psx': _OWN_RECORD,
