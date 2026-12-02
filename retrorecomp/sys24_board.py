@@ -12,10 +12,11 @@ from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
 from .paths import ASSETS
 
-REGION_ROM, REGION_RAM_MAIN, REGION_RAM_SUB, REGION_BOARD = 1, 2, 3, 4          # sys24_machine.c
+REGION_ROM, REGION_RAM_MAIN, REGION_RAM_SUB, REGION_BOARD, REGION_IMAGE = 1, 2, 3, 4, 5          # sys24_machine.c
 RAM = 0x40000
 PORTS = ('P1', 'P2', 'P3', 'SERVICE', 'COINAGE', 'DSW')
-NATIVE_FILES = ('sys24_machine.c', 'sys24_machine.h', 'sega_arcade/sega24_video.c', 'sega_arcade/sega24_video.h', 'sega_arcade/sega_io_5296.c', 'sega_arcade/sega_io_5296.h')
+NATIVE_FILES = ('sys24_machine.c', 'sys24_machine.h', 'sega_arcade/sega24_video.c', 'sega_arcade/sega24_video.h', 'sega_arcade/sega_io_5296.c', 'sega_arcade/sega_io_5296.h',
+                'sega_arcade/sega_encrypted_68000.h')
 HOTROD, DIALS, GOLF, MAHJONG = 1, 2, 4, 8
 CABINETS = {'hotrod': HOTROD, 'dials': DIALS, 'golf': GOLF, 'mahjong': MAHJONG, 'rom': 0}
 
@@ -42,9 +43,10 @@ def resting_ports(game: dict) -> bytes:
 
 
 def settings(game: dict) -> bytes:
-    """What the machine reads of the set: the track's size (two bytes, low first), the cabinet, whether there is a latch, its table."""
+    """What the machine reads of the set: the track's size (two bytes, low first), the cabinet, whether there is a latch, its table, whether the second
+    68000 is encrypted."""
     setup = game['setup']
-    return setup['track_bytes'].to_bytes(2, 'little') + bytes((cabinet(game), bool(setup['latch_table']), *(setup['latch_table'] or range(8))))
+    return setup['track_bytes'].to_bytes(2, 'little') + bytes((cabinet(game), bool(setup['latch_table']), *(setup['latch_table'] or range(8)), game['mapper'] == 'fd1094'))
 
 
 def regions(found) -> dict[str, bytes]:
@@ -71,7 +73,9 @@ def cpus(images: dict[str, bytes], *, native: bool = True) -> tuple[m68000_board
                 m68000_boards.CodeRegion('ram_main', REGION_RAM_MAIN, RAM, base=0x080000), m68000_boards.CodeRegion('ram_sub', REGION_RAM_SUB, RAM, base=0 if index else 0xf00000)]
         if 'romboard' in images:
             rows.append(m68000_boards.CodeRegion('board', REGION_BOARD, 16 * RAM, base=0xb80000, dense=False))
-        return m68000_boards.BoardCpu(index, tuple(rows), native=native, observed_limit=262144)
+        if index:
+            rows += [m68000_boards.CodeRegion(f'image{n}', REGION_IMAGE + n, RAM) for n in range(len(images.get('opcodes', b'')) // RAM)]
+        return m68000_boards.BoardCpu(index, tuple(rows), native=native, observed_limit=262144, encrypted=bool(index and images['settings'][12]))
     return board_cpu(0), board_cpu(1)
 
 

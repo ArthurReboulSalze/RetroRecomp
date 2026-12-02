@@ -4,8 +4,12 @@
  * One machine in the process. The two 68000 start their instructions in the order of their clock, the main one first on equal clocks (m68000_board_sched.h). A line is
  * exactly 410 of their clocks, a picture 424 lines. An access is placed at the start of its instruction.
  *
- * NOT modelled: the sharing of the buses between the two processors and the refresh of the RAM (MAME slows the second one for two seconds in Gain Ground instead), the
- * I/O daughterboard, the flip of the disk's other tracks: a game may write the first two only, which are its save, and other writes are counted and dropped. */
+ * An encrypted second 68000 (FD1094) runs from RAM what the main one loaded from the disk. The conversion takes that program once, at the moment the second processor is
+ * released, and decrypts it for every state it can reach: no key is here. An instruction is executed from those images only while the RAM holds the very words the images
+ * were made from; a word that changed is counted and reads as the RAM holds it.
+ *
+ * NOT modelled: the sharing of the buses between the two processors but for the timer, the refresh of the RAM (MAME slows the second one for two seconds in Gain Ground
+ * instead), the I/O daughterboard, the flip of the disk's other tracks: a game may write the first two only, which are its save, and other writes are counted and dropped. */
 #ifndef SYS24_MACHINE_H
 #define SYS24_MACHINE_H
 #include <stddef.h>
@@ -20,6 +24,10 @@ typedef struct {
     unsigned track_bytes, cabinet;
     int latch;                                          /* the protection of the ROM board: `latch_table` is the place each bit goes to */
     uint8_t latch_table[8];
+    /* An encrypted second 68000: its RAM as loaded, its images of 40000h bytes and their table (sega_encrypted_68000.h); none: a plain one. `encrypted` without
+     * images: the second one is never let go, which is how the conversion gets its program. */
+    const uint8_t *loaded, *opcodes, *states;
+    unsigned images; int encrypted;
 } sys24_config;
 
 /* The ports as the board reads them: 0 is pressed. Bytes, in this order. */
@@ -55,6 +63,7 @@ sys24_state_parts sys24_state_layout(void);
 typedef struct {
     uint64_t frames, native_main, interpreted_main, native_sub, interpreted_sub;
     uint64_t unmapped_reads, disk_bytes_dropped;        /* written to a track that is not kept */
+    uint64_t releases, unknown_words, unknown_states;   /* of an encrypted second processor: times it was let go; words fetched that the images do not hold; states without one */
     uint32_t pc_main, pc_sub;
 } sys24_counters;
 void sys24_get_counters(sys24_counters *counters);

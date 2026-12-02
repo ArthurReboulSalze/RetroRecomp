@@ -11,6 +11,7 @@
  *     -m <file>     the four RAMs at every frame end
  *     -w <file>     the sound, 16 bits stereo, at the YM2151's rate
  *     -j <file>     the places seen, for the next conversion pass
+ *     -x <file>     (System 24) the second 68000's RAM when it is let go for the first time, and the end
  *     -s            a state is saved and loaded at every frame
  * <folder> holds the regions of the set, <name>.bin. */
 #ifdef YBOARD
@@ -98,6 +99,11 @@ int main(int argc, char **argv)
     optional = 0;
     config.track_bytes = told[0] | told[1] << 8; config.cabinet = told[2]; config.latch = told[3];
     memcpy(config.latch_table, told + 4, 8);
+    size_t opcode_bytes = 0;
+    optional = 1;
+    config.loaded = load(argv[1], "loaded", NULL); config.opcodes = load(argv[1], "opcodes", &opcode_bytes); config.states = load(argv[1], "states", NULL);
+    optional = 0;
+    config.encrypted = told[12]; config.images = (unsigned)(opcode_bytes / 0x40000);
 #else
     config.sound = load(argv[1], "soundcpu", NULL); config.pcm = load(argv[1], "pcm", &config.pcm_bytes);
 #endif
@@ -117,7 +123,7 @@ int main(int argc, char **argv)
 #endif
     const long frames = atol(argv[4]);
     FILE *script = NULL, *trace = NULL, *wave = NULL, *film = NULL, *memory = NULL;
-    const char *report = NULL;
+    const char *report = NULL, *release = NULL;
     struct { long frame; const char *path; } pictures[64];
     int picture_count = 0, states = 0, reference = 0;
     for (int n = 5; n < argc; ++n) {
@@ -130,6 +136,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[n], "-f")) film = fopen(argv[++n], "wb");
         else if (!strcmp(argv[n], "-m")) memory = fopen(argv[++n], "wb");
         else if (!strcmp(argv[n], "-j")) report = argv[++n];
+        else if (!strcmp(argv[n], "-x")) release = argv[++n];
         else if (!strcmp(argv[n], "-p") && picture_count < 64) {
             char *equal = strchr(argv[++n], '=');
             if (!equal) return 2;
@@ -149,6 +156,14 @@ int main(int argc, char **argv)
         }
         if (states && frame) { B(state_save)(block); if (!B(state_load)(block, B(state_bytes)())) { fprintf(stderr, "state refused at frame %ld\n", frame); return 4; } }
         B(run_frame)(&inputs);
+#ifdef SYS24
+        if (release) {
+            uint32_t size;
+            B(counters) seen;
+            B(get_counters)(&seen);
+            if (seen.releases) { FILE *file = fopen(release, "wb"); const uint8_t *ram = B(ram)(1, &size); if (!file || fwrite(ram, 1, size, file) != size) return 2; fclose(file); return 0; }
+        }
+#endif
         unsigned count;
         const int16_t *sound = B(samples)(&count);
         if (wave) fwrite(sound, 4, count, wave);
@@ -189,7 +204,8 @@ int main(int argc, char **argv)
            (unsigned long long)end.interpreted_z80_2);
 #endif
 #ifdef SYS24
-    printf(",\"disk_bytes_dropped\":%llu,\"unmapped_reads\":%llu}\n", (unsigned long long)end.disk_bytes_dropped, (unsigned long long)end.unmapped_reads);
+    printf(",\"releases\":%llu,\"unknown_words\":%llu,\"unknown_states\":%llu,\"disk_bytes_dropped\":%llu,\"unmapped_reads\":%llu}\n", (unsigned long long)end.releases,
+           (unsigned long long)end.unknown_words, (unsigned long long)end.unknown_states, (unsigned long long)end.disk_bytes_dropped, (unsigned long long)end.unmapped_reads);
 #else
     printf(",\"native_z80\":%llu,\"interpreted_z80\":%llu,\"unmapped_reads\":%llu}\n", (unsigned long long)end.native_z80, (unsigned long long)end.interpreted_z80,
            (unsigned long long)end.unmapped_reads);

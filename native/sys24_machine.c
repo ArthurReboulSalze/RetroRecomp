@@ -8,13 +8,14 @@
 #include "cps1_opm.h"
 #include "sega24_video.h"
 #include "sega_io_5296.h"
+#include "sega_encrypted_68000.h"
 #include <string.h>
 
 RR_BOARD_CPU(0)
-RR_BOARD_CPU(1)
+RR_BOARD_CPU_ENCRYPTED(1)
 
 enum { MAIN, SUB, CPUS };
-enum { REGION_ROM = 1, REGION_RAM_MAIN, REGION_RAM_SUB, REGION_BOARD };          /* the code regions of both 68000 (retrorecomp/sys24_board.py) */
+enum { REGION_ROM = 1, REGION_RAM_MAIN, REGION_RAM_SUB, REGION_BOARD, REGION_IMAGE };          /* the code regions of both 68000 (retrorecomp/sys24_board.py) */
 enum { IRQ_YM2151 = 1, IRQ_TIMER, IRQ_VBLANK, IRQ_SPRITE, IRQ_FRC };             /* bits of the enables; the 68000's level is one more */
 #define OBSERVED_ROWS 131072u
 #define RAM 0x40000u
@@ -31,6 +32,7 @@ static uint16_t palette_ram[SEGA24_COLORS];
 static sega24_video video;
 static sega_io_5296 io;
 static cps1_opm *opm;
+static sega_encrypted_68000 encrypted;                                           /* what the second one executes */
 static size_t opm_bytes;
 static struct { uint8_t side, mode, status, track, sector, data, place, irq, drq; uint16_t span; uint32_t at; uint8_t index; } fdc;
 static struct { uint64_t synced, vsynced, due; uint16_t data, value; uint8_t mode, allow[2], pending[2], ym, vblank, sprite, frc[2]; } irq;        /* times in quarters of a clock */
@@ -242,7 +244,10 @@ static void pin_out(void *context, unsigned pin, int level)
 {
     (void)context;
     if (pin == 1) {                                     /* the second processor runs */
-        if (level && !running) { rr_sched_set_halt(&sched, SUB, 0); rr_sched_pulse_reset(&sched, SUB); }
+        if (level && !running) {
+            ++counters.releases;
+            if (!config.encrypted || config.images) { rr_sched_set_halt(&sched, SUB, 0); rr_sched_pulse_reset(&sched, SUB); }
+        }
         else if (!level) rr_sched_set_halt(&sched, SUB, 1);
         running = (uint8_t)level;
     } else if (pin == 2) {                              /* the YM2151's reset */
@@ -321,6 +326,10 @@ static void small_write(unsigned reg, uint8_t data)
         }
     }
 }
+/* The timer is on the main one's bus: an access of the second one takes eight clocks and not four, unless the main one waits in a STOP (measured on a board by Charles
+ * MacDonald, as MAME's source tells). Gain Ground counts its loops on it: without the wait it finds itself too fast and forces the free play. The other things on that bus
+ * surely cost the same; nobody told, and they are left alone. */
+static void second_waits(int cpu) { if (cpu == SUB && !ops[MAIN]->stopped()) ops[SUB]->wait(4); }
 static uint16_t read_word(int cpu, uint32_t address, uint16_t mask)
 {
     address &= 0xfffffe;
@@ -336,7 +345,7 @@ static uint16_t read_word(int cpu, uint32_t address, uint16_t mask)
         if (at == 0x100 || at == 0x102) { if (!(mask & 0xff)) return 0; sound_until(now()); return cps1_opm_read(opm, at >> 1 & 1, opm_clock(now())); }
         return unmapped();
     }
-    case 0xa: return irq_read(address >> 1 & 3);
+    case 0xa: second_waits(cpu); return irq_read(address >> 1 & 3);
     case 0xb: case 0xc:
         if (address < 0xb80000) return address & 8 ? fdc_status() : fdc_read(address >> 1 & 3);
         if (address & 0x40000 && address & 0x80000) return mask & 0xff ? small_read(address >> 1 & 3) : 0;
@@ -356,7 +365,7 @@ static void write_word(int cpu, uint32_t address, uint16_t data, uint16_t mask)
         return;
     }
     if ((word = words_at(address)) != NULL) { *word = masked(*word, data, mask); return; }
-    if (address >> 20 == 0xa) { irq_write(address >> 1 & 3, data, mask); return; }
+    if (address >> 20 == 0xa) { second_waits(cpu); irq_write(address >> 1 & 3, data, mask); return; }
     if (!(mask & 0xff)) return;
     switch (address >> 20) {
     case 0x8: case 0x9: {
@@ -381,15 +390,41 @@ static void write_word(int cpu, uint32_t address, uint16_t data, uint16_t mask)
     void rr_bd##n##_bus_write8(uint32_t address, uint8_t value) { write_word(n, address, (uint16_t)(value << 8 | value), address & 1 ? 0x00ff : 0xff00); } \
     int rr_bd##n##_code_location(uint32_t address, RrBoardCode *code) { return code_at(n, address & 0xfffffe, code); } \
     int rr_bd##n##_live_word(uint32_t address, uint16_t *word) { return live_at(n, address & 0xfffffe, word); } \
-    int rr_bd##n##_int_ack(int level) { (void)level; rr_sched_autovector_wait(&sched, n); return RR_BOARD_AUTOVECTOR; } \
+    int rr_bd##n##_int_ack(int level) { (void)level; if (n) sega_encrypted_interrupt(&encrypted); rr_sched_autovector_wait(&sched, n); return RR_BOARD_AUTOVECTOR; } \
     void rr_bd##n##_reset_instruction(void) {}          /* nothing is wired to the pin in MAME's model */ \
     void rr_bd##n##_note_interpreted(uint32_t pc) { if (observing) rr_board_observe(&seen[n], pc, rr_bd##n##_code_location, rr_bd##n##_live_word); }
 
+/* --- the encrypted second 68000 ------------------------------------------------------------------------------------------------------ */
+/* Its images, when the address is in its own RAM as it sees it from 0: what MAME decrypts. */
+static const uint8_t *executed(uint32_t address) { return config.images && address < RAM ? sega_encrypted_executed(&encrypted, NULL) : NULL; }
+uint16_t rr_bd1_fetch16(uint32_t address)
+{
+    address &= 0xfffffe;
+    const uint8_t *image = executed(address);
+    if (!image) return read_word(SUB, address, 0xffff);
+    if (word_at(ram[SUB] + address) == word_at(config.loaded + address)) return word_at(image + address);
+    counters.unknown_words += counters.releases != 0;    /* not the vectors read at the power-on, before anything is loaded */
+    return word_at(ram[SUB] + address);
+}
+uint16_t rr_bd1_fetch_relative16(uint32_t address) { return rr_bd1_fetch16(address); }
+uint8_t rr_bd1_fetch_relative8(uint32_t address) { return (uint8_t)(address & 1 ? rr_bd1_fetch16(address) : rr_bd1_fetch16(address) >> 8); }
+void rr_bd1_state_compare(unsigned value, unsigned reg) { sega_encrypted_compare(&encrypted, value, reg); }
+void rr_bd1_state_rte(void) { sega_encrypted_rte(&encrypted); }
+void rr_bd1_state_reset(void) { sega_encrypted_reset(&encrypted); }
+
 static int code_at(int cpu, uint32_t address, RrBoardCode *code)
 {
-    const uint8_t *memory = memory_at(cpu, address, NULL);
+    const uint8_t *memory = memory_at(cpu, address, NULL), *image = cpu == SUB ? executed(address) : NULL;
     if (!memory) return 0;
     const uint32_t at = address & (RAM - 1);
+    if (image) {                                        /* as far as the RAM holds the loaded words, ten bytes at most: one instruction */
+        uint32_t same = 0;
+        while (same < 10 && at + same < RAM && ram[SUB][at + same] == config.loaded[at + same]) ++same;
+        same &= ~1u;
+        if (!same || sega_encrypted_vector(&encrypted, at)) return 0;
+        *code = (RrBoardCode){REGION_IMAGE + sega_encrypted_image(&encrypted), at, same, image + at};
+        return 1;
+    }
     if (memory >= ram[MAIN] && memory < ram[MAIN] + RAM) *code = (RrBoardCode){REGION_RAM_MAIN, at, RAM - at, memory};
     else if (memory >= ram[SUB] && memory < ram[SUB] + RAM) *code = (RrBoardCode){REGION_RAM_SUB, at, RAM - at, memory};
     else if (address < 0x200000) *code = (RrBoardCode){REGION_ROM, at, RAM - at, memory};
@@ -398,9 +433,10 @@ static int code_at(int cpu, uint32_t address, RrBoardCode *code)
 }
 static int live_at(int cpu, uint32_t address, uint16_t *word)
 {
-    const uint8_t *memory = memory_at(cpu, address, NULL);
+    const uint8_t *memory = memory_at(cpu, address, NULL), *image = cpu == SUB ? executed(address) : NULL;
     if (!memory) return 0;
-    *word = word_at(memory);
+    if (image && word_at(memory) != word_at(config.loaded + address)) return 0;
+    *word = word_at(image ? image + address : memory);
     return 1;
 }
 BUS(0)
@@ -413,6 +449,7 @@ int sys24_init(const sys24_config *given_config)
     if (!config.program || (config.romboard && config.romboard_bytes != 16 * RAM) || (!config.romboard && !config.floppy) ||
         (config.floppy && (config.floppy_bytes != 160 * (size_t)config.track_bytes || 2 * config.track_bytes > sizeof saved)) || (!config.floppy && config.track_bytes)) return 0;
     for (unsigned n = 0; n < 8; ++n) if (config.latch_table[n] > 7) return 0;
+    if (config.images && (!config.encrypted || !config.loaded || !config.opcodes || !config.states)) return 0;
     if (!opm && !(opm = cps1_opm_create(opm_irq, NULL))) return 0;
     opm_bytes = cps1_opm_save(opm, NULL, 0);
     if (opm_bytes > OPM_STATE_LIMIT) return 0;
@@ -433,6 +470,7 @@ void sys24_power_on(void)
     frc_mode = latch = bank = dac = mahjong_line = opm_held = 0;
     running = 1;                                        /* so that the pin's first 0 halts it */
     memset(adc_shift, 0, sizeof adc_shift); memset(dial_last, 0, sizeof dial_last); memset(dial_count, 0, sizeof dial_count);
+    encrypted = (sega_encrypted_68000){config.opcodes, config.states, config.images, RAM, 0, 0, 0};
     sega24_video_init(&video);
     for (int cpu = 0; cpu < CPUS; ++cpu) rr_observed_init(&seen[cpu], seen_rows[cpu], OBSERVED_ROWS);
     rr_sched_init(&sched, ops, CPUS, NULL);
@@ -507,6 +545,7 @@ void sys24_write_observed(FILE *file)
 void sys24_get_counters(sys24_counters *out)
 {
     *out = counters;
+    out->unknown_states = encrypted.unknown;
     out->native_main = *ops[MAIN]->native_instructions; out->interpreted_main = *ops[MAIN]->interpreted_instructions; out->pc_main = ops[MAIN]->reg(19);
     out->native_sub = *ops[SUB]->native_instructions; out->interpreted_sub = *ops[SUB]->interpreted_instructions; out->pc_sub = ops[SUB]->reg(19);
 }
@@ -532,6 +571,7 @@ static uint8_t *small_values(uint8_t *p, int save)
     VALUE(fdc.side, 1); VALUE(fdc.mode, 1); VALUE(fdc.status, 1); VALUE(fdc.track, 1); VALUE(fdc.sector, 1); VALUE(fdc.data, 1); VALUE(fdc.place, 1); VALUE(fdc.irq, 1);
     VALUE(fdc.drq, 1); VALUE(fdc.index, 1);
     VALUE(frc_mode, 1); VALUE(running, 1); VALUE(opm_held, 1); VALUE(latch, 1); VALUE(bank, 1); VALUE(dac, 1); VALUE(mahjong_line, 1);
+    VALUE(encrypted.state, 1); VALUE(encrypted.interrupt, 1);
     return p;
 }
 static struct { uint16_t *words; size_t count; } const word_memories[] = {{palette_ram, SEGA24_COLORS}, {video.tiles, 0x8000}, {video.chars, 0x10000}, {video.sprites, 0x20000}, {video.mixer, 16}};
@@ -563,7 +603,7 @@ int sys24_state_load(const uint8_t *block, size_t size)
     small_values(old, 1);
     small_values((uint8_t *)block + 16, 0);             /* only read */
     const int right = drawn >= 0 && drawn <= SYS24_HEIGHT && irq.mode < 4 && irq.value <= 0x1000 && fdc.drq < 2 && fdc.irq < 2 && fdc.index < 20 && running < 2 && opm_held < 2 && bank < 16 &&
-                      mahjong_line < 8 && frc_mode < 2 && irq.ym < 2 && irq.vblank < 8 && irq.sprite < 8 && fdc.span <= config.track_bytes;
+                      mahjong_line < 8 && frc_mode < 2 && irq.ym < 2 && irq.vblank < 8 && irq.sprite < 8 && fdc.span <= config.track_bytes && sega_encrypted_check(&encrypted, encrypted.state, encrypted.interrupt);
     const uint8_t *p = block + STATE_HEAD, *chips = p + RAM_BYTES;
     if (!right || !rr_sched_state_load(&sched, chips + SEGA_IO_5296_STATE_BYTES, rr_sched_state_bytes(&sched))) { small_values(old, 0); return 0; }
     cps1_opm_load(opm, chips + SEGA_IO_5296_STATE_BYTES + rr_sched_state_bytes(&sched), opm_bytes);
