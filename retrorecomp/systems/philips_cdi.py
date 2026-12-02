@@ -1,0 +1,100 @@
+"""Philips CD-i profile (experimental, developer only, from 2 December 2026: see docs/CDI.md).
+
+What it will convert: a CD-i disc as the player gives it (a CHD, or a CUE sheet with its BIN files, in raw sectors), with the player's
+own player ROM (checked by its hash, never shipped). The machine is an SCC68070 (a 68000-family CPU with its own exception frames,
+cycle counts and on-chip devices), the MCD212 video, the CD interface with ADPCM sound, a pointing device and 8 KiB of battery
+memory with a clock.
+
+Today the profile recognises a CD-i disc by its volume label and the player ROMs by their hash, and converts nothing: the machine is
+offered nowhere (developer only, `available` false) until its engine is chosen and its conversion loop exists.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SystemProfile, UnsupportedConsoleError
+from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
+
+# Where SCC68070 code may run on a base player: the two banks of RAM (512 KiB each) and the player ROM (512 KiB).
+APERTURES = ((0x000000, 0x080000), (0x200000, 0x280000), (0x400000, 0x480000))
+
+
+class PhilipsCdiProfile(SystemProfile):
+    id = 'cdi'
+    name = 'Philips CD-i'
+    extensions = ('.chd', '.cue', '.iso')
+    export_folder = 'Philips CD-i'
+    video_modes = ('pal', 'ntsc')
+    status = 'experimental'
+    linux = 'pending'
+    developer_only = True
+    scope_note = ("Philips CD-i discs for the base player (no Digital Video cartridge) with the player's own player ROM; "
+                  'not converted yet: the machine is in development')
+    # A name of its own: the SCC68070 runs the 68000's instructions with other frames, cycles and devices, and no file of the
+    # 68000 family is built into this machine.
+    cpus = (Cpu('scc68070', 'main', 'instructions'),)
+    media_kinds = ('disc',)
+    firmware = ('player_rom',)
+    # The host-kit adapter and the 16-bit family ('rr16') come with the player's shell; until then the family is the machine's own name.
+    quick_state_family = 'cdi'
+    # The pointing device (mouse, or the pad moving the pointer) and the 8 KiB of NVRAM.
+    capabilities = Capabilities(mouse=True, battery=True)
+    # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
+    identity_trailer = False
+    # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
+    feedback_kinds = frozenset()
+    default_frames = 3600
+    quick_frames = 3600
+    fallback_display = 'opcodes'
+    option_keys = (OptionKey('cdi_player_rom', kind='path', label='cdi_player_rom'),)
+    # A path is an instruction's address and length where it was seen, and its place in the disc or the ROM: numbers, no ROM byte.
+    path_spec = PathSpec(order=33, sections=(('scc68070', 'cdi'),),
+                         source_bounds=(('disc', (1, 1 << 32)), ('bios', (1, 1 << 20))),
+                         required_sources=('disc',), hashed_sources=('disc', 'bios'),
+                         shapes=(('scc68070', 'cdi', dict(roles=('disc', 'bios'), caps={'insn': 65536, 'span': 16384}, windows=APERTURES,
+                                                          contained=True, length=(2, 10), length_align=2, offset_align=2,
+                                                          address_align=2, span_max=1 << 19)),))
+    report_shape = ReportShape('cdi_conversion', 'cdi_checks')
+    # The cover services' platform numbers are not reviewed yet (None); the libretro repository was seen on 2 December 2026.
+    catalogues = Catalogues(libretro='libretro-thumbnails/Philips_-_CD-i')
+    library_layout = LibraryLayout(folder='cdi')
+    # A CHD, a CUE sheet or an ISO is also the container of other machines' discs: it is claimed by what the disc holds, never by
+    # its extension.
+    identify = Identify(path_order=69)
+
+    def available(self) -> bool:
+        return False                    # no conversion loop yet (docs/CDI.md)
+
+    def identify_path(self, path: Path, suffix: str, selected_system: str | None):
+        if suffix not in self.extensions:
+            return None
+        from ..cdi import recognise
+        verdict = recognise(path)
+        if verdict is None:
+            return None
+        if isinstance(verdict, str):
+            raise UnsupportedConsoleError(verdict)
+        if not self.available():
+            raise UnsupportedConsoleError(f'{path.name}: a Philips CD-i disc; the CD-i is in development and not converted yet.')
+        if selected_system and selected_system != self.id:
+            raise ConsoleMismatchError('Detected Philips CD-i; choose Automatic or Philips CD-i.', self.id)
+        return self
+
+    def read_rom(self, path: Path):
+        from ..cdi import read_input
+        return read_input(path)
+
+    def default_video_mode(self, path: Path) -> str:
+        return 'pal'
+
+    def convert(self, path, **options):
+        from ..cdi_conversion import convert
+        return convert(path, **options)
+
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        from ..cdi import machine_identity
+        settings['machine_identity'] = machine_identity(options.get('cdi_player_rom'))
+        settings.pop('cdi_player_rom', None)
+
+
+PHILIPS_CDI = PhilipsCdiProfile()
