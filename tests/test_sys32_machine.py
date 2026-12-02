@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from retrorecomp import arcade_game, compilation_inputs, sys32_board, sys32_catalogue, sys32_machine as machine
+from retrorecomp import compilation_inputs, sys32_board, sys32_catalogue, sys32_machine as machine
 from retrorecomp.paths import ASSETS
 
 
@@ -73,10 +73,10 @@ class MachineTests(unittest.TestCase):
         self.assertIn('replaced', ' '.join(machine.notes(self.games['jpark'])))
         self.assertEqual(machine.notes(self.games['holo']), [])
 
-    def test_the_service_switch_is_a_row_of_the_switch_page(self):
-        for name in ('spidman', 'ga2', 'sonic', 'slipstrm'):
-            rows = [row['name'] for row in arcade_game.dip_rows(machine.MACHINE, self.games[name])]
-            self.assertIn('Service switch', rows, name)
+    def test_every_set_has_the_two_buttons_of_the_test_menu(self):
+        for name, game in self.games.items():
+            found = {control for port in machine.PORTS for _, control, _ in game['inputs'].get(port, {}).get('inputs', ())}
+            self.assertLessEqual({'service', 'service1'}, found, name)
 
 
 if __name__ == '__main__':
