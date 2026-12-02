@@ -200,8 +200,9 @@ static void settings_loaded(RrhkUi *ui)
 void arcade_dips_store(void)
 {
     wchar_t section[96], key[48], value[16];
-    if (rrhk_session_active() || !rrhk_ui()->ini_file[0] || !rrhk_write_ready()) return;
+    if (rrhk_session_active() || !rrhk_ui()->ini_file[0]) return;
     dip_section(section, 96);
+    if (!rrhk_write_ready()) return;
     for (int n = 0; n < arcade_game.dip_count; ++n) {
         const int setting = arcade_dip_setting(n);
         if (setting < 0) continue;
