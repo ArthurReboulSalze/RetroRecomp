@@ -92,8 +92,19 @@ Three sets were converted through the shared loop, at the standard scan level, i
 | `aliensyn`, `aurail`, `riotcity` | 0 / 0 on both routes | identical, and again after the compression | identical | 36 of 36 |
 
 The windowed loop ran 300 frames of `aliensyn` on SDL's offscreen driver. No person has looked at the window or played, no network match was made, and no Linux build
-exists. The switch page is konami's shared one, with the service switch that opens the test menu. The work RAM (16 KiB) is kept between two
-runs, as in MAME. The game changes it at every frame, so it is written once a minute and when the game closes; whether a real board had a battery was not checked.
+exists. The cabinet's test and service buttons are keys (0 and 9): on `aliensyn` the first opened the input test and the second moved its sound code, in a scripted run.
+
+The work RAM (16 KiB) is kept between two runs, as in MAME, and written once a minute and when the game closes; whether a real board had a battery was not checked. **It does not mean that a game keeps its scores**, and none is
+shown to. A pattern put in the work RAM before a start, then 300 frames of attract mode, left this much of it untouched (our board, native):
+
+| Set | Bytes of 16,384 still holding the pattern |
+|---|---|
+| `aliensyn` | 0: it clears everything, so it can keep nothing |
+| `shinobi5`, `shinobi6` | 366 |
+| `aurail` | 926 |
+| `riotcity` | 15,825 |
+
+An untouched byte may be one the game never uses.
 
 ### The shared chips
 
