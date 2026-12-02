@@ -488,6 +488,7 @@ const uint16_t *sys16b_numbers(void) { return &video.pixels[0][0]; }
 const uint32_t *sys16b_frame(void) { return frame; }
 const int16_t *sys16b_samples(unsigned *count) { *count = sample_count; return samples; }
 const uint8_t *sys16b_work_ram(uint32_t *bytes) { *bytes = config.work_bytes; return work; }
+void sys16b_set_work_ram(const uint8_t *bytes) { memcpy(work, bytes, config.work_bytes); }
 void sys16b_observe(int on) { observing = on; *Z->observe = on; }
 void sys16b_force_reference(int on) { *rr_bd0_ops.force_reference = on; *Z->force_reference = on; }
 uint32_t sys16b_video_crc(uint32_t (*crc)(uint32_t value, const void *data, size_t bytes))

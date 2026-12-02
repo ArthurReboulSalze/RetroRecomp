@@ -26,6 +26,17 @@ static void run_frame(const ArcadeInputs *in)
     sys16b_run_frame(&inputs);
 }
 static void picture(int screen, ArcadePicture *out) { (void)screen; *out = (ArcadePicture){sys16b_frame(), SYS16B_WIDTH, SYS16B_HEIGHT, SYS16B_WIDTH}; }
+/* MAME keeps the whole work RAM without power on this board (its « nvram » device); whether a real one had a battery was not checked. The cabinet switched off and on
+ * therefore finds its work RAM as it was. */
+enum { WORK_BYTES = 0x4000 };
+static void work_get(uint8_t *out) { uint32_t bytes; memcpy(out, sys16b_work_ram(&bytes), WORK_BYTES); }
+static void reset(void)
+{
+    static uint8_t kept[WORK_BYTES];
+    work_get(kept);
+    sys16b_power_on();
+    sys16b_set_work_ram(kept);
+}
 static const int16_t *audio(size_t *frames)
 {
     unsigned count;
@@ -69,10 +80,11 @@ static void report(FILE *file)
 const ArcadeBoard *arcade_board(void)
 {
     static const ArcadeBoard board = {
-        .name = "System 16", .ini_section = L"System16", .init = init, .reset = sys16b_power_on, .run_frame = run_frame, .shutdown = finish,
+        .name = "System 16", .ini_section = L"System16", .init = init, .reset = reset, .run_frame = run_frame, .shutdown = finish,
         .frames_numerator = SYS16B_PIXEL_HZ, .frames_denominator = SYS16B_FRAME_PIXELS, .screens = 1, .max_width = SYS16B_WIDTH, .max_height = SYS16B_HEIGHT,
         .picture = picture, .audio_numerator = SYS16B_SAMPLE_HZ, .audio_denominator = 1, .audio_channels = 1, .audio = audio,
         .state_bytes = sys16b_state_bytes, .state_save = sys16b_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash,
-        .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = sys16b_write_observed, .report = report};
+        .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = sys16b_write_observed, .report = report,
+        .saves = {{"work", "work RAM (kept by MAME on this board)", WORK_BYTES, work_get, sys16b_set_work_ram}}, .save_count = 1};
     return &board;
 }

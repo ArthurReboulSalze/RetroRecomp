@@ -98,6 +98,11 @@ class BundledCatalogueTests(unittest.TestCase):
                          [('171-5873', 'none', 2), ('171-5874', 'fd1094', 2), ('171-5874', 'fd1094+i8751', 3), ('171-5987', 'fd1094', 4)])
         self.assertEqual(sets['lghost']['reason'], 'special_input')
 
+    def test_the_coin_switches_of_the_shared_header_are_whole(self):
+        for games, catalogue, port in ((sys16_catalogue.by_set()['aliensyn'], sys16_catalogue, 'DSW1'), (next(g for g in sys18_catalogue.games() if g['support'] == 'phase1'), sys18_catalogue, 'COINAGE')):
+            rows = {dip['name']: dip for dip in catalogue.dips(games) if dip['port'] == port}
+            self.assertEqual(({'Coin A', 'Coin B'} <= set(rows), len(rows['Coin A']['settings']), len(rows['Coin B']['settings'])), (True, 16, 16))
+
     def test_the_bundled_files_are_what_the_builder_writes(self):
         if not CACHE.is_dir():
             self.skipTest('the pinned MAME drivers are not cached')

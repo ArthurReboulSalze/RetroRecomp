@@ -405,6 +405,8 @@ native/rf5c68/rf5c68.h native/rf5c68/rf5c68.c native/sega_arcade/sega_io_5296.h 
 native/ym_opn/ym_opn.h native/ym_opn/ym_opn.cpp native/ym_opn_checks.cpp retrorecomp/ym_opm.py retrorecomp/ym_opn.py tools/ym_opn_selftest.py tools/sega_chips_selftest.py
 native/sega_arcade/sega_315_5195.h native/sega_arcade/sega_315_5195.c native/sega_arcade/sega16_video.h native/sega_arcade/sega16_video.c native/sega16_checks.c
 native/arcade_player/arcade_board.h native/arcade_player/arcade_core.h native/arcade_player/arcade_core.c native/arcade_player/arcade_main.c native/arcade_player/arcade_window.h
+native/arcade_player/arcade_dip_page.h native/arcade_player/arcade_dip_page.c native/arcade_player/arcade_saves.h native/arcade_player/arcade_saves.c
+native/arcade_player/arcade_saves_checks.c tools/arcade_saves_selftest.py tests/test_arcade_saves.py
 native/hostkit/adapters/rrhk_arcade.c native/arcade_player_checks.c retrorecomp/arcade_machine.py retrorecomp/arcade_regions.py retrorecomp/arcade_game.py retrorecomp/arcade_conversion.py
 tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16b_board.c
 native/sys16b_machine.h native/sys16b_machine.c native/sys16b_probe.c retrorecomp/sys16_board.py tools/sys16b_probe.py tools/sys16b_mame_compare.py tools/sega16_selftest.py

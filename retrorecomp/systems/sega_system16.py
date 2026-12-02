@@ -99,7 +99,7 @@ class SegaSystem16Profile(SegaBoardProfile):
     export_folder = 'Sega System 16'
     scope_note = 'Sega System 16B and 16A romsets with joystick controls; not converted yet: the machine is in development'
     path_spec = _paths(28, 'sys16', 0x100000, 0x100000)
-    report_shape = ReportShape('sys16_conversion', 'native_analysis')
+    report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
                             local_catalogue='assets/sys16-catalogue.json')
     library_layout = LibraryLayout(folder='sys16')
@@ -119,7 +119,7 @@ class SegaSystem18Profile(SegaBoardProfile):
     export_folder = 'Sega System 18'
     scope_note = 'Sega System 18 romsets with joystick controls; not converted yet: the machine is in development'
     path_spec = _paths(29, 'sys18', 0x200000, 0x200000)
-    report_shape = ReportShape('sys16_conversion', 'native_analysis')
+    report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
                             local_catalogue='assets/sys18-catalogue.json')
     library_layout = LibraryLayout(folder='sys18')

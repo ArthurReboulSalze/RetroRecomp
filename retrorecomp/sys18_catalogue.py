@@ -5,7 +5,7 @@ from . import sys16_catalogue
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
 
 RESOURCE = 'assets/sys18-catalogue.json'
-SHA256 = 'dd2cc243a6c28753e191aa1ee0c73b1a66d7f1180cda07654ef905af94b0c4f7'
+SHA256 = '3edbee19bab6eb58038b319eac75345c9180e00bd78264e360026ab7db03aeba'
 supported = sys16_catalogue.supported
 
 

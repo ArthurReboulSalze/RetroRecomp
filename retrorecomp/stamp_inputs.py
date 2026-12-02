@@ -636,7 +636,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1523,7 +1523,11 @@ INPUTS = _resolve({
         'native/arcade_player/arcade_board.h',
         'native/arcade_player/arcade_core.c',
         'native/arcade_player/arcade_core.h',
+        'native/arcade_player/arcade_dip_page.c',
+        'native/arcade_player/arcade_dip_page.h',
         'native/arcade_player/arcade_main.c',
+        'native/arcade_player/arcade_saves.c',
+        'native/arcade_player/arcade_saves.h',
         'native/arcade_player/arcade_window.h',
         'retrorecomp.arcade_conversion',
         'retrorecomp.arcade_game',

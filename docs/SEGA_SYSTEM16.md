@@ -92,7 +92,8 @@ Three sets were converted through the shared loop, at the standard scan level, i
 | `aliensyn`, `aurail`, `riotcity` | 0 / 0 on both routes | identical, and again after the compression | identical | 36 of 36 |
 
 The windowed loop ran 300 frames of `aliensyn` on SDL's offscreen driver. No person has looked at the window or played, no network match was made, and no Linux build
-exists. The cabinet's DIP switch page and its battery (MAME keeps the work RAM) are not there yet.
+exists. The switch page is konami's shared one, with the service switch that opens the test menu. The work RAM (16 KiB) is kept between two
+runs, as in MAME. The game changes it at every frame, so it is written when the game closes; whether a real board had a battery was not checked.
 
 ### The shared chips
 

@@ -58,6 +58,7 @@ typedef struct {
 } sys16b_counters;
 void sys16b_get_counters(sys16b_counters *counters);
 const uint8_t *sys16b_work_ram(uint32_t *bytes);
+void sys16b_set_work_ram(const uint8_t *bytes);         /* all of it, between two frames */
 /* For a check against another run: the CRC of the tile, text, sprite and palette RAMs, with the caller's CRC function. */
 uint32_t sys16b_video_crc(uint32_t (*crc)(uint32_t value, const void *data, size_t bytes));
 /* What ran without a native step, for the next conversion pass: {"m68k":{...},"z80":{...}} */
