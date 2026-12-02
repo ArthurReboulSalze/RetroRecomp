@@ -100,7 +100,8 @@ Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8
 | The three BIOS, without a disc | the European one at 50 Hz, the Japanese and the US one at 60 Hz, each to its player screen |
 
 With the native Z80 (same day, probes only, 2,400 frames, Start at the title): Sonic CD and Batman Returns equal their interpreted runs at every frame with **no
-interpreted instruction on any of the three processors** (12.6 and 25.0 million Z80 instructions). The table above dates from before it.
+interpreted instruction on any of the three processors** (12.6 and 25.0 million Z80 instructions). The table above dates from before it. **Snatcher** was then converted (quick level, 7,200 frames): the route starts a new game and reaches
+the Junker headquarters, the delivered executable equals the reference, and nothing is interpreted on the three processors **on that route**.
 
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
@@ -124,7 +125,7 @@ our own, the RF5C164 and the CD audio. The **levels between them are not compare
 | Engine staged with its corrections, halting faults turned into behaviour or a clear refusal | done |
 | Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US discs only |
 | A European and a Japanese disc | none in hand |
-| Native Z80 | done on the probes; no game exported with it yet |
+| Native Z80 | done; one game exported with it (Snatcher, US) |
 | Sound checked against MAME, speed measured | next |
 | Quick states, six-button pad, reset keeping the disc's state, multiplayer, light guns, per-game profiles, the features the other machines have | after it |
 | Linux | not built yet |
