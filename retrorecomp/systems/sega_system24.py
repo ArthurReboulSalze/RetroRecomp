@@ -43,7 +43,7 @@ class SegaSystem24Profile(SystemProfile):
     # The per-game generated files of the simulation identity: the steps of the two 68000 and the set's board description.
     simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The shared 68000 piece of the new arcade boards and the groups it reads; nothing of them is edited for this machine.
-    stamp_groups = ('arcade_player', 'm68000_boards', 'megadrive_codegen', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes', 'm68000_state_rules',
+    stamp_groups = ('arcade_player', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes', 'm68000_state_rules',
                     'md_prefetch')
     # The games of the disks run from RAM: the shape holds their places. Not shared.
     path_spec = PathSpec(order=35, sections=(('m68k', 'sys24'),),

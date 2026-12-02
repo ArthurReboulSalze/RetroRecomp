@@ -68,6 +68,8 @@ def run_game(executable: Path, folder: Path, name: str, frames: int, script: Pat
     result = json.loads(report.read_text(encoding='utf-8'))
     if result['frames'] != (frames if ends_at is None else ends_at) or result['save_failed']:
         raise ConversionError(f'{label} {name} run ended early or could not save its state.')
+    if result.get('unknown_states') or result.get('unknown_words'):       # 0 on a plain board, or the board does not say them
+        raise ConversionError(f'{label} {name}: the encrypted processor ran code that the decrypted images do not hold; the set cannot be converted as it is.')
     result['trace'] = trace
     return result
 

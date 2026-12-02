@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import sys24, sys24_catalogue
+from retrorecomp import sys24, sys24_board, sys24_catalogue
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_system24 import SEGA_SYSTEM24
@@ -70,6 +70,32 @@ class CatalogueTests(unittest.TestCase):
         if not CACHE.is_dir():
             self.skipTest('the pinned MAME driver is not cached')
         self.assertEqual(builder.encode(builder.build(CACHE, offline=True)), (ROOT / 'assets/sys24-catalogue.json').read_bytes())
+
+
+class BoardTests(unittest.TestCase):
+    def test_what_the_board_is_told_of_a_set(self):
+        sets = sys24_catalogue.by_set()
+        self.assertEqual(sys24_board.settings(sets['bnzabros']).hex(), '002d' + '00' + '01' + '0204000507030106' + '00')
+        self.assertEqual(sys24_board.settings(sets['roughrac']).hex(), '002d' + '02' + '00' + '0001020304050607' + '01')
+        self.assertEqual(len(sys24_board.resting_ports(sets['hotrod'])), 27)
+        self.assertEqual([(c['channel'], c['kind'], c['player']) for c in sets['hotrod']['analogue']], [*((n, 'dial', n + 1) for n in range(4)), *((n + 4, 'pedal', n + 1) for n in range(4))])
+        self.assertEqual(sys24_board.board_region(sets['hotrod'])[13:], bytes((255, 1, 1, 1, 1, 0)))
+        self.assertEqual([(c['channel'], c['kind'], c['max']) for c in sets['sgmastj']['analogue']], [(0, 'dial', 0xfff), (4, 'pedal', 0xbf)])
+
+    def test_the_sets_the_stage_converts(self):
+        refused = [item['set'] for item in sys24_catalogue.games() if sys24_catalogue.supported(item) and sys24_board.convertible(item)]
+        self.assertEqual(refused, ['mahmajn', 'mahmajn2'])          # their panel
+
+    def test_the_processors_of_a_plain_and_of_an_encrypted_set(self):
+        sets = sys24_catalogue.by_set()
+        main, sub = sys24_board.cpus({'settings': sys24_board.settings(sets['bnzabros']), 'romboard': b''})
+        self.assertEqual(([region.name for region in main.regions], sub.encrypted), (['rom', 'ram_main', 'ram_sub', 'board'], False))
+        main, sub = sys24_board.cpus({'settings': sys24_board.settings(sets['crkdown']), 'opcodes': bytes(3 * sys24_board.RAM)})
+        self.assertEqual((main.encrypted, sub.encrypted, [(region.name, region.number, region.swept) for region in sub.regions[3:]]), (False, True, [(f'image{n}', 5 + n, False) for n in range(3)]))
+
+    def test_the_names_are_file_names(self):
+        for item in filter(sys24_catalogue.supported, sys24_catalogue.games()):
+            self.assertFalse(set(sys24.display_title(item['title'])) & set('\\/:*?"<>|'), item['title'])
 
 
 class RomsetTests(unittest.TestCase):
