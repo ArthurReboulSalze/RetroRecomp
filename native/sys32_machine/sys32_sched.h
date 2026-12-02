@@ -19,7 +19,7 @@ typedef struct Sys32Time {
     int64_t atto;
 } Sys32Time;
 
-enum { SYS32_TIMERS = 24, SYS32_CPUS = 3 };
+enum { SYS32_TIMERS = 32, SYS32_CPUS = 3 };
 
 typedef struct Sys32Cpu {
     int (*run)(int cycles);         /* returns the clocks that ran */

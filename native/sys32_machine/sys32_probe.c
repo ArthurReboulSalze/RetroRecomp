@@ -2,9 +2,10 @@
  * V60 did. No window, no sound output, no pacing. Original RetroRecomp code: MIT.
  *
  *   sys32_probe <maincpu.bin> <soundcpu.bin> <kind> <frames> [--trace FILE FRAMES] [--census FILE] [--hash FILE] [--inputs FILE]
- *               [--graphics tiles.bin sprites.bin [--pictures FILE] [--picture FRAME FILE.ppm]...] [--sound FILE] [--memory FRAME FILE] [--reference]
+ *               [--graphics tiles.bin sprites.bin [--pictures FILE] [--picture FRAME FILE.ppm]...] [--sound FILE] [--memory FRAME FILE] [--reference] [--module NUMBER] [--mcu FILE TABLE] [--analog A1 A2 A3 A4]
  *
- * An input script has lines « frame p1 p2 service12 extra1 extra2 extra3 » (hexadecimal port values but the frame). */
+ * An input script has lines « frame p1 p2 service12 extra1 extra2 extra3 » (hexadecimal port values but the frame), and more when the board
+ * has them: « a1 a2 a3 a4 » the converter's inputs, then « x1 y1 x2 y2 x3 y3 » the trackballs' positions. */
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,7 @@
 #include "sys32_board.h"
 #include "sys32_sched.h"
 #include "sys32_sound.h"
+#include "sys32_v25.h"
 #include "sys32_video.h"
 #include "z80_board_cpu.h"
 
@@ -103,17 +105,24 @@ static uint32_t checksum(const uint16_t *words, size_t count) {
 static uint64_t frames_begun;
 
 static void next_inputs(void) {
-    static unsigned at, v[6];
+    static unsigned at, v[16];
+    static char line[256];
     static int pending;
     while (inputs) {
         if (!pending) {
-            if (fscanf(inputs, "%u %x %x %x %x %x %x", &at, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 7) { fclose(inputs); inputs = NULL; return; }
+            if (!fgets(line, sizeof(line), inputs)) { fclose(inputs); inputs = NULL; return; }
+            for (int i = 0; i < 4; ++i) v[6 + i] = sys32_board.inputs.analog[i];        /* what a short line does not say stays as it was */
+            for (int i = 0; i < 6; ++i) v[10 + i] = sys32_board.inputs.track[i];
+            if (sscanf(line, "%u %x %x %x %x %x %x %x %x %x %x %x %x %x %x %x %x", &at, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9],
+                       &v[10], &v[11], &v[12], &v[13], &v[14], &v[15]) < 7) continue;
             pending = 1;
         }
         if (at > frames_begun) return;
         Sys32Inputs *in = &sys32_board.inputs;
         in->p1 = (uint8_t)v[0]; in->p2 = (uint8_t)v[1]; in->service12 = (uint8_t)v[2];
         in->extra1 = (uint8_t)v[3]; in->extra2 = (uint8_t)v[4]; in->extra3 = (uint8_t)v[5];
+        for (int i = 0; i < 4; ++i) in->analog[i] = (uint8_t)v[6 + i];
+        for (int i = 0; i < 6; ++i) in->track[i] = (uint16_t)v[10 + i];
         pending = 0;
     }
 }
@@ -164,6 +173,8 @@ int main(int argc, char **argv) {
     sys32_board.kind = atoi(argv[3]);
     uint64_t frames = strtoull(argv[4], NULL, 10);
     int reference = 0;
+    memset(&sys32_board.inputs, 0xff, sizeof(sys32_board.inputs));
+    memset(sys32_board.inputs.track, 0, sizeof(sys32_board.inputs.track));
     for (int i = 5; i < argc; ++i) {
         if (!strcmp(argv[i], "--trace") && i + 2 < argc) { trace = fopen(argv[++i], "w"); trace_frames = strtoull(argv[++i], NULL, 10); }
         else if (!strcmp(argv[i], "--census") && i + 1 < argc) census_path = argv[++i];
@@ -172,7 +183,14 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--graphics") && i + 2 < argc) {
             sys32_graphics.tiles = load(argv[++i], &sys32_graphics.tiles_bytes);
             sys32_graphics.sprites = load(argv[++i], &sys32_graphics.sprites_bytes);
-        } else if (!strcmp(argv[i], "--reference")) reference = 1;              /* every instruction on the core */
+        } else if (!strcmp(argv[i], "--mcu") && i + 2 < argc) {          /* the V25's 64 KB and its opcode table */
+            uint32_t bytes;
+            sys32_board.mcu = load(argv[++i], &bytes);
+            if (bytes != 0x10000) { fprintf(stderr, "the V25's program has %u bytes\n", bytes); return 2; }
+            sys32_board.mcu_table = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--module") && i + 1 < argc) sys32_board.extra.module = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--analog") && i + 4 < argc) { for (int n = 0; n < 4; ++n) sys32_board.inputs.analog[n] = (uint8_t)atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--reference")) reference = 1;              /* every instruction on the core */
         else if (!strcmp(argv[i], "--memory") && i + 2 < argc) {          /* the work RAM and the shared RAM at that blanking */
             memory_frame = strtoull(argv[++i], NULL, 10);
             memory_path = argv[++i];
@@ -183,7 +201,6 @@ int main(int argc, char **argv) {
             wanted[wanted_count++].path = argv[++i];
         } else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
     }
-    memset(&sys32_board.inputs, 0xff, sizeof(sys32_board.inputs));
     if (census_path && !(executed_rom = calloc(0x200000, sizeof(*executed_rom)))) return 2;
     sys32_board.unmapped = unmapped;
     sys32_board.at_vblank = at_vblank;
@@ -201,6 +218,7 @@ int main(int argc, char **argv) {
     if (hashes) fclose(hashes);
     if (pictures) fclose(pictures);
     if (sound) fclose(sound);
+    if (sys32_board.mcu) printf("V25 (emulated): %" PRIu64 " instructions\n", sys32_v25_instructions);
     printf("frames %" PRIu64 " instructions %" PRIu64 " pc %08x, V60 native %" PRIu64 " interpreted %" PRIu64 ", Z80 native %" PRIu64 " interpreted %" PRIu64 "\n", sys32_board.frame, instructions,
            sys32_v60_register(SYS32_V60_PC), sys32_v60_counts.native, sys32_v60_counts.interpreted, *rr_bz0_ops.native_instructions, *rr_bz0_ops.interpreted_instructions);
     return 0;
