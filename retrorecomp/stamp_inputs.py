@@ -722,6 +722,7 @@ INPUTS = _resolve({
     # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine. Nothing is converted yet.
     ('s32x',): (
         'native/sh2_chain/sh2_native_ops.h',
+        'native/sh2_chain/sh2_onchip.c',
         'native/sh2_chain/sh2_runtime.c',
         'native/sh2_chain/sh2_runtime.h',
         'retrorecomp.s32x',

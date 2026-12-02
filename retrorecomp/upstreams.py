@@ -159,8 +159,8 @@ CDIPC = Upstream(
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
 SH2_CORE = Upstream(
     'sh2-recomp-core', 'mstan/sh2-recomp-core', 'main',
-    'SH-2 decoder, operations, interpreter and SH7604 cache, divider and register models (Sega 32X)', 'MIT (LICENSE, LICENSE-SCOPE.md)',
-    'fifteen files of include/ and src/ with their licence, fetched one by one at the pin, checked by SHA-256 and adapted by '
+    'SH-2 decoder, operations, interpreter and the models of the SH7604 cache and on-chip registers (Sega 32X)', 'MIT (LICENSE, LICENSE-SCOPE.md)',
+    'twenty-one files of include/ and src/ with their licence, fetched one by one at the pin, checked by SHA-256 and adapted by '
     'retrorecomp/sh2_core.py; not its code generators (no copy in the repository)',
     _py('retrorecomp/sh2_core.py', 'REVISION'))
 BEETLE_PSX = Upstream(

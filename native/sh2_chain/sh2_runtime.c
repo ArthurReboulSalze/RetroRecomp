@@ -15,14 +15,18 @@ static uint8_t *page_of(Sh7604 *c, uint32_t a, bool write)
 static void no_line(Sh7604 *c) { c->fl_addr = SH2C_NO_LINE; }
 static bool array_line(const Sh7604 *c) { return c->fl_addr >> 29 == 6; }
 void sh2c_kick(Sh7604 *c) { c->deadline = 0; }
-void sh2c_after_load(Sh7604 *c) { no_line(c); c->deadline = 0; }
+void sh2c_after_load(Sh7604 *c) { no_line(c); c->deadline = 0; c->onchip_next = 0; }
 
-static Sh2StepResult external_read(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v)
+Sh2StepResult sh2c_external(Sh7604 *c, bool write, uint32_t a, unsigned n, uint32_t *v)
 {
-    const uint8_t *p = page_of(c, a, false);
-    if (p) { *v = sh2c_load(p, n); c->core.state.cycles += c->pcost[(a & 0x1fffffffu) >> PAGE_SHIFT]; return SH2_STEP_OK; }
+    uint8_t *p = page_of(c, a, write);
+    if (p) {
+        if (write) sh2c_store(p, n, *v); else *v = sh2c_load(p, n);
+        c->core.state.cycles += (write ? c->wcost : c->pcost)[(a & 0x1fffffffu) >> PAGE_SHIFT];
+        return SH2_STEP_OK;
+    }
     unsigned cost = 0;
-    const Sh2BusResult r = c->device(c, false, a & 0x1fffffffu, n, v, &cost);
+    const Sh2BusResult r = c->device(c, write, a & 0x1fffffffu, n, v, &cost);
     if (r == SH2_BUS_OK) c->core.state.cycles += cost;
     return result_of(r);
 }
@@ -50,18 +54,12 @@ Sh2StepResult sh2c_read(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v)
                 return SH2_STEP_OK;
             }
         }
-        return external_read(c, a, n, v);
-    case 1: return external_read(c, a, n, v);
+        return sh2c_external(c, false, a, n, v);
+    case 1: return sh2c_external(c, false, a, n, v);
     case 2: *v = 0; return SH2_STEP_OK;
     case 3: if (!sh7604_cache_address_read(&c->cache, &c->sys, a, n, v)) *v = 0; return SH2_STEP_OK;
     case 6: if (!sh7604_cache_array_read(&c->cache, 0xc0000000u | (a & 0xfff), n, v)) *v = 0; return SH2_STEP_OK;
-    case 7: {
-        unsigned extra = 0;
-        *v = 0;
-        if (sh7604_divu_read(&c->divu, a, n, c->core.state.cycles, v, &extra)) { c->core.state.cycles += extra; return SH2_STEP_OK; }
-        sh7604_system_read(&c->sys, a, n, v);
-        return SH2_STEP_OK;
-    }
+    case 7: return sh2c_onchip_read(c, a, n, v);
     default: *v = 0; return SH2_STEP_OK;
     }
 }
@@ -70,14 +68,8 @@ Sh2StepResult sh2c_write(Sh7604 *c, uint32_t a, unsigned n, uint32_t v)
 {
     switch (a >> 29) {
     case 0: case 1: {
-        uint8_t *p = page_of(c, a, true);
-        if (p) { sh2c_store(p, n, v); c->core.state.cycles += c->wcost[(a & 0x1fffffffu) >> PAGE_SHIFT]; }
-        else {
-            unsigned cost = 0;
-            const Sh2BusResult r = c->device(c, true, a & 0x1fffffffu, n, &v, &cost);
-            if (r != SH2_BUS_OK) return result_of(r);
-            c->core.state.cycles += cost;
-        }
+        const Sh2StepResult r = sh2c_external(c, true, a, n, &v);
+        if (r != SH2_STEP_OK) return r;
         if (!(a >> 29)) {
             sh7604_cache_write(&c->cache, &c->sys, a, n, v);
             if ((a & ~15u) == c->fl_addr || array_line(c)) no_line(c);
@@ -87,13 +79,7 @@ Sh2StepResult sh2c_write(Sh7604 *c, uint32_t a, unsigned n, uint32_t v)
     case 2: if (sh7604_cache_purge_write(&c->cache, a, n)) c->core.state.cycles += 2; no_line(c); return SH2_STEP_OK;
     case 3: sh7604_cache_address_write(&c->cache, &c->sys, a, n, v); no_line(c); return SH2_STEP_OK;
     case 6: sh7604_cache_array_write(&c->cache, 0xc0000000u | (a & 0xfff), n, v); no_line(c); return SH2_STEP_OK;
-    case 7: {
-        unsigned extra = 0;
-        if (sh7604_divu_write(&c->divu, a, n, c->core.state.cycles, v, &extra)) { c->core.state.cycles += extra; return SH2_STEP_OK; }
-        if (sh7604_system_write(&c->sys, a, n, v) == SH7604_SYSTEM_CACHE_PURGE) sh7604_cache_purge(&c->cache);
-        no_line(c); sh2c_kick(c);
-        return SH2_STEP_OK;
-    }
+    case 7: return sh2c_onchip_write(c, a, n, v);
     default: return SH2_STEP_OK;
     }
 }
@@ -180,17 +166,17 @@ int sh2c_fetch_line(Sh7604 *c, const Sh2Line *g, uint32_t pc)
 }
 
 /* ---- the interpreter: the core's, through the same accesses */
+/* The core turns a fault of its bus into one of its steps: both end as an address error (`raise`). */
 static Sh2BusResult bus_result(Sh2StepResult r) { return r == SH2_STEP_OK ? SH2_BUS_OK : r == SH2_STEP_WAIT ? SH2_BUS_WAIT : SH2_BUS_FAULT; }
 static Sh2BusResult bus_read(void *user, uint32_t a, unsigned n, uint32_t *v) { return bus_result(sh2c_read(user, a, n, v)); }
 static Sh2BusResult bus_write(void *user, uint32_t a, unsigned n, uint32_t v) { return bus_result(sh2c_write(user, a, n, v)); }
 static Sh2BusResult bus_fetch(void *user, uint32_t a, uint16_t *w) { (void)a; *w = ((Sh7604 *)user)->word; return SH2_BUS_OK; }
 
-void sh2c_init(Sh7604 *c)
+void sh2c_init(Sh7604 *c, bool slave)
 {
     const Sh2Bus bus = {bus_read, bus_write, bus_fetch};
     sh2_init(&c->core, &bus, c);
-    c->next_event = UINT64_MAX;
-    sh7604_system_power_on(&c->sys);
+    sh2c_onchip_power_on(c, slave);
     no_line(c);
 }
 
@@ -210,6 +196,9 @@ static Sh2StepResult interpret(Sh7604 *c)
     if (!c->started) {
         const Sh2StepResult r = fetch(c, s->pc, &c->word);
         if (r != SH2_STEP_OK) { raise(c, r); return SH2_STEP_OK; }
+        c->started = 1;
+        if (c->observe) c->observe(c, s->pc, c->word, s->delay_pending);
+    } else if (c->started == 3) {                                   /* a run fetched it: not its words, or no entry there */
         c->started = 1;
         if (c->observe) c->observe(c, s->pc, c->word, s->delay_pending);
     }
@@ -234,29 +223,34 @@ Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native)
         Sh2StepResult r;
         if (c->core.interrupt_stage) { r = sh2_interrupt(&c->core, 0, 0); if (r != SH2_STEP_OK) return r; ++c->interrupts; continue; }
         if (c->fault) { r = sh2_exception(&c->core, c->fault, c->fault_pc); if (r != SH2_STEP_OK) return r; c->fault = 0; ++c->exceptions; continue; }
+        if (c->dma_unit) { r = sh2c_dma(c); if (r != SH2_STEP_OK) { ++c->waits; return r; } continue; }
         bool hold = false;
         if (!c->started && !s->delay_pending) {
             if (s->cycles >= until) return SH2_STEP_OK;
+            if (s->cycles >= c->onchip_next) {
+                sh2c_onchip(c);
+                if (c->dma_due && s->cycles >= c->dma_next) { r = sh2c_dma(c); if (r != SH2_STEP_OK) { ++c->waits; return r; } continue; }
+            }
             if (c->irq_level > ((s->sr >> 4) & 15)) {
                 if (!s->irq_inhibit) {
-                    const uint8_t level = c->irq_level;
-                    c->irq_level = 0;
-                    r = sh2_interrupt(&c->core, level, c->irq_vector);
+                    const uint8_t level = c->irq_level, vector = c->irq_vector;
+                    if (c->accepted) c->accepted(c, level, vector);
+                    r = sh2_interrupt(&c->core, level, vector);
                     if (r != SH2_STEP_OK) return r;
                     ++c->interrupts;
                     continue;
                 }
                 hold = true;
             }
-            if (s->sleeping) { s->cycles = until; return SH2_STEP_OK; }
+            if (s->sleeping) { if (c->onchip_next < until) { s->cycles = c->onchip_next; continue; } s->cycles = until; return SH2_STEP_OK; }
             s->irq_inhibit = false;
         }
         else hold = c->irq_level > ((s->sr >> 4) & 15);      /* a retried instruction or a slot: one instruction, then the interrupt is looked at again */
-        c->deadline = hold ? 0 : until;
+        c->deadline = hold ? 0 : until < c->onchip_next ? until : c->onchip_next;
         Sh2Run run = use_native && c->started < 2 ? sh2c_lookup(c, s->pc) : NULL;
         r = run ? run(c) : SH2_STEP_NATIVE_MISS;
         if (r == SH2_STEP_NATIVE_MISS) {          /* no run here, or none that starts at this slot: the interpreter, counted */
-            c->started = c->started ? 1 : 0;
+            c->started = c->started == 3 ? 3 : c->started != 0;
             do r = interpret(c); while (r == SH2_STEP_OK && !c->fault && ((s->cycles < c->deadline && !hold && !use_native) || (s->delay_pending && !use_native)));
         }
         if (r == SH2_STEP_WAIT) { ++c->waits; return r; }

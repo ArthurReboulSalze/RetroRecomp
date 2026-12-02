@@ -14,7 +14,7 @@ typedef struct { uint32_t pc; uint16_t word; uint8_t slot; } Sh2Site;
 /* The exits of a run, once: an instruction that did not finish, a fetch that is not the run's words, a plain leave, a jump out. */
 #define EXITS(sites) \
     x_stop: { const Sh2Site *x = &(sites)[xi]; SAVE(x->pc); state->delay_pending = x->slot; state->delay_target = x->slot ? dest : 0; c->started = xr == SH2_STEP_WAIT; c->word = x->word; return xr; } \
-    x_miss: SAVE(xpc & ~1u); cyc += (unsigned)c->mcost; state->cycles = cyc; state->delay_pending = xpc & 1; state->delay_target = dest; if ((int)xr == -2) return SH2_STEP_BUS_FAULT; c->started = 2; return SH2_STEP_OK; \
+    x_miss: SAVE(xpc & ~1u); cyc += (unsigned)c->mcost; state->cycles = cyc; state->delay_pending = xpc & 1; state->delay_target = dest; if ((int)xr == -2) return SH2_STEP_BUS_FAULT; c->started = 3; return SH2_STEP_OK; \
     x_leave: SAVE(xpc); state->delay_pending = false; state->delay_target = 0; c->started = 0; return SH2_STEP_OK; \
     x_jump: SAVE(xpc); state->delay_pending = false; state->delay_target = 0; c->started = 0; \
     if (cyc < c->deadline) { const Sh2Run next_ = sh2c_lookup(c, xpc); if (next_) __attribute__((musttail)) return next_(c); } return SH2_STEP_OK;
@@ -68,7 +68,8 @@ typedef struct { uint32_t pc; uint16_t word; uint8_t slot; } Sh2Site;
     CTX->mac_opcode = 0; state->r[i] += (k); state->r[j] += (k); sh2_accumulate_product(&state->mach, &state->macl, state->sr, left, right, (k)); cost += 2; } while (0)
 #undef SH2_MODIFY_BYTE
 #define SH2_MODIFY_BYTE(x, addr, keep, toggle, set_flag) do { uint32_t to = (addr), byte; \
-    if (CTX->byte_write_opcode == OP_WORD && CTX->byte_write_pc == OP_PC) { to = CTX->byte_write_address; byte = CTX->byte_write_value; } else SH2_READ(to, 1, byte); \
+    if (CTX->byte_write_opcode == OP_WORD && CTX->byte_write_pc == OP_PC) { to = CTX->byte_write_address; byte = CTX->byte_write_value; } \
+    else { if ((set_flag) && to >> 30) STOP(SH2_STEP_ADDRESS_ERROR); SH2_READ((set_flag) ? to | 0x20000000u : to, 1, byte); }        /* TAS.B reads around the cache */ \
     state->cycles = cyc; const Sh2StepResult w_ = sh2c_write(c, to, 1, ((byte & (keep)) ^ (toggle)) & 0xff); cyc = state->cycles; \
     if (w_) { if (w_ == SH2_STEP_WAIT) { CTX->byte_write_opcode = OP_WORD; CTX->byte_write_pc = OP_PC; CTX->byte_write_address = to; CTX->byte_write_value = (uint8_t)byte; } STOP(w_); } \
     CTX->byte_write_opcode = 0; if (set_flag) sh2_op_t(x, (byte & 0xff) == 0); cost += (set_flag) ? 3 : 2; } while (0)

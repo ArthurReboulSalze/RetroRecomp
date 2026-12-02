@@ -30,17 +30,23 @@ The name in front of the module header is not checked: some cartridges write the
 
 In the repository since 2 December 2026 and used by no conversion yet. It knows no machine: a board gives its memory and a device function.
 
-- **The core.** The operations, the interpreter and the cache, divider and register models come from the pinned
+- **The core.** The operations, the interpreter and the models of the cache and on-chip registers come from the pinned
   [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) (MIT). Our edits, in `retrorecomp/sh2_core.py`, follow the Hitachi SH-1/SH-2 Programming Manual:
-  five instructions it does not decode, the entry of an exception, the `MACH` bit that an overflowing `MAC.W` sets with the S bit, and a `RTE` that can wait.
+  five instructions it does not decode, the entry of an exception, the `MACH` bit that an overflowing `MAC.W` sets with the S bit, a `RTE` that can wait, and `TAS.B`, which
+  reads around the cache (SH7604 Hardware Manual, 8.4.4).
+- **On the chip** (`native/sh2_chain/sh2_onchip.c`, from the hardware manual). The interrupt controller with its priorities and vectors; the DMA controller with its two
+  channels, every unit size, both bus modes and requests by level or edge; the free-running timer, the watchdog and interval timer, the refresh timer and the divider with their
+  interrupts; the address errors of a wrong access size. An access to a register that nothing models is counted. Not modelled: NMI, user breaks, external interrupt vectors,
+  receiving or interrupting through the serial interface, single address DMA. During a burst the CPU waits, where a real one may go on from its cache.
 - **Native runs.** A run is a straight sequence of instructions, entered at any of them. The bytes the CPU really fetches, through the cache model, are compared with the
-  words the run was made from, a cache line at a time; when they differ the interpreter takes the instruction and counts it. Code run from the cartridge, from SDRAM or from
-  the cache's data array has native runs. Code run through the cache-through view does not yet: it is interpreted and counted.
+  words the run was made from, a cache line at a time; when they differ the interpreter takes the instruction and counts it. Code run from the cartridge or SDRAM,
+  through the cache or around it, and from the cache's data array can have native runs; each view has its own. Around the cache they run one instruction at a time.
 - **Waits.** A device may ask the CPU to wait, so that two processors can be ordered without a thread. The instruction keeps its word and what it has already read.
 
 `tools/sh2_chain_selftest.py` runs random programs in the interpreter and in the native runs, with and without waits, and compares registers, states, the cache, memory, device
-accesses and counts after every slice; with `--defects` it puts known defects back on a copy and must see each of them. **It shows that the native code does what the interpreter does, not that
-either is a real SH-2**: both expand the same operations. Vectors from other models and measured timing are still to come; the wait states and refill times in it are placeholders.
+accesses and counts after every slice, the on-chip modules at work; with `--defects` it puts known defects back on a copy and must see each of them. **It shows that the native code does what the interpreter does, not that
+either is a real SH-2**: both expand the same operations. The directed checks of the on-chip modules (`native/sh2_chain/sh2_onchip_checks.c`) are the part whose answers come from
+the manual. Vectors from other models and measured timing are still to come; the wait states and refill times in it are placeholders.
 
 ## 4. The five measures
 
