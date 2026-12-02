@@ -81,7 +81,11 @@ source: agreement says that it was read well, not what the boards do.
 | `tmnt` | attract | 600 of 600 | 72 | 0.06 and -2.2 dB | 0.991 |
 | `tmnt` | play, four players | 550 of 600 | 91 | -0.10 and -4.6 dB | 0.995 |
 
-The sound of `tmnt` was measured without its uPD7759 voices, hence its worst windows. On its play route a block of the flames shows another step of its
+The table was measured before the board moved to the shared Z80 module and the shared uPD7759: the sound of `tmnt` is without its voices there. On the
+modules, over 2,400 frames of the play routes (one picture in twenty, 30 sound windows), `tmnt` gives 120 of 120 and a worst level of 0.24 dB, `mia` 119 of
+120 and -0.4 dB; the runs of 6,000 frames are to be made again.
+
+On the play route of `tmnt` a block of the flames shows another step of its
 animation from frame 4497 and stays so for the 500 frames of the continue screen; the pictures are identical before and after. The
 68000 traces first part at frame 965, in the game's waiting loop: MAME's 68000 samples its interrupt lines earlier in a branch not taken (and in SUBQ to
 an address register) than in most instructions, and ours has one sampling point for all, as on the CPS-1. That this moves the flames is likely, not proven.
