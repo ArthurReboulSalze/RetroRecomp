@@ -62,8 +62,15 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
 - **Order.** Time is the SH-2's clock. The 68000 leads; each of its accesses first runs the two SH-2 up to it. An access of a SH-2 to a register, the palette or the frame buffer is applied
   only when no access of the other SH-2 and no event of the picture or the PWM can come before it. The result does not depend on how often the 68000 stops to run them (checked). Memory
   in SDRAM is ordered to 16 states only.
-- **The boot** is two small SH-2 programs and a 68000 vector table, real code that our SH-2 run. The master copies the program the module header names, takes the stack from the vector base, writes
-  `M_OK` and the cartridge's checksum word to the communication ports and starts; the slave answers `S_OK`.
+- **The boot** is two small SH-2 programs and a 68000 vector table, real code that our SH-2 run. The master sets the bus registers, clears SDRAM, copies the program the module header names, writes
+  the cartridge's sum and `M_OK` to the communication ports, turns the cache on and starts; the slave answers `S_OK`.
+- **The boot beside the player's own files.** On 2 December 2026 the three known files (CRC `5c12eae8`, `dd9c46b8`, `bfda1fe5`) were run on this board, read from outside the project, and only their effects
+  were looked at: on the 33 cartridges tried, the two boots leave the same stacks, status, GBR, vector base,
+  R14, bus and on-chip registers, communication ports, frame buffers and SDRAM when the master enters the cartridge's program (one more access counted on one cartridge, whose header names a source outside the cartridge).
+  Two things we had wrong came from it: the stacks are fixed, not those of the vector tables, and a reset of the 68000 goes to the cartridge's table too. The sum is the one of the cartridge (from `$200` to the end in its header, nothing when the header's word is 0), not the header's word. Not compared: the refresh timer's own register, whose flag depends on the time. Not the same: the other general registers
+  and PR, what the cache holds, the security check (the real master answers `SQER` and stops when the cartridge's start code is not the expected one; ours does not look), the 68000 code at `$C0`
+  (ours is a plain return), and the time: the real start takes 4 to 38 million states with our placeholder waits, ours under 3 million. Both ran on our board with no 68000 program: this
+  says that the two boots agree here, not that a real machine does the same.
 - **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
 - **The PWM** keeps one pair of samples a period, for the player to resample.
 
@@ -79,7 +86,7 @@ Where the references disagree or say nothing, the choice made, to be settled by 
 | A frame buffer access while a swap waits, or by the side that does not own it | no effect, counted | not known |
 | SDRAM, cartridge and frame buffer times, the palette's and the DRAM refresh's effect on `FEN` | a fixed cost, refresh left out | to be measured |
 | The ROM-to-VRAM bit (`RV`) | both SH-2 wait | a real one goes on from its SDRAM and cache |
-| What the real boot leaves on the chips, in the frame buffer and in time | not known | Sega's boot is not here |
+| The time of the start | a few hundred thousand states to 3 million | longer on the real one, not measured on hardware |
 
 ## 5. The five measures
 

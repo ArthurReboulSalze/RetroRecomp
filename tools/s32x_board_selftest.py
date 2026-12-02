@@ -49,7 +49,8 @@ def cartridge() -> bytes:
     """512 KiB: the headers, a vector table and a program for each CPU, the rest counted bytes."""
     rom = bytearray((i * 7 + (i >> 8)) & 0xFF for i in range(0x80000))
     rom[0x100:0x110] = b'SEGA 32X        '
-    rom[0x18E:0x190] = b'\x12\x34'
+    rom[0x18E:0x190] = b'\x12\x34'                                          # not the sum: the start gives the one it finds
+    rom[0x1A4:0x1A8] = (0x7FFFF).to_bytes(4, 'big')
     rom[0x3C0:0x3D0] = b'MARS CHECK MODE '
     fields = (0, IMAGE, 0, LENGTH, *PROGRAMS, 0x06000000, 0x06000200)
     for index, value in enumerate(fields):
@@ -76,7 +77,7 @@ def run_checks(project: Path, board: Path | None = None) -> tuple[int, list[str]
     """Builds and runs the checks: how many answers, and the wrong ones. `board`: a copy of native/s32x_machine."""
     board = board or ROOT / 'native/s32x_machine'
     sh2_core.stage(project / 'core')
-    for name, data in (('rom.bin', cartridge()), ('master.bin', s32x_board.master()), ('slave.bin', s32x_board.slave()), ('vectors.bin', s32x_board.vectors())):
+    for name, data in (('rom.bin', cartridge()), ('master.bin', s32x_board.master(cartridge())), ('slave.bin', s32x_board.slave()), ('vectors.bin', s32x_board.vectors())):
         (project / name).write_bytes(data)
     native = ROOT / 'native'
     sources = [native / 'sh2_chain/sh2_runtime.c', native / 'sh2_chain/sh2_onchip.c', board / 's32x_board.c', board / 's32x_board_checks.c',

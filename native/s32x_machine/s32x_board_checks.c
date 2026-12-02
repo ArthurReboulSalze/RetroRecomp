@@ -24,7 +24,7 @@ static void fresh(void)
     s32x_init(b, rom, sizeof rom, false, master, slave, vectors);
     t = 0;
 }
-static void start(void) { fresh(); put(0xa15100, 2, 1); put(0xa15100, 2, 3); pass(400000); }
+static void start(void) { fresh(); put(0xa15100, 2, 1); put(0xa15100, 2, 3); pass(1200000); }
 
 /* A picture line: 1465 states, blanking for its last 300. */
 static void lines(unsigned from, unsigned count)
@@ -46,22 +46,31 @@ static void boot(void)
     CHECK("before ADEN the vectors are the Mega Drive's", s32x_m68k(b, 10, false, 0, 2, &v, &wait), 0);
     CHECK("MARS", (uint32_t)get(0xa130ec, 2) << 16 | get(0xa130ee, 2), 0x4d415253);
     put(0xa15100, 2, 1);
-    CHECK("the vector of a reset", get(4, 2) << 16 | get(6, 2), 0x3f0);
+    CHECK("the vector of a reset", get(4, 2) << 16 | get(6, 2), 0x880200);
     CHECK("the vector of level 6 goes to the cartridge's table", get(0x78, 2) << 16 | get(0x7a, 2), 0x880200 + 6 * 29);
     put(0x70, 2, 0x1234); put(0x73, 1, 0x56);
     CHECK("the vector at $70 is written", get(0x70, 2) << 16 | get(0x72, 2), 0x12340056);
     pass(5000);
     CHECK("held in reset the SH-2 do nothing", b->cpu[0].interpreted + b->cpu[1].interpreted, 0);
+    memset(b->sdram, 0xa5, sizeof b->sdram);
     put(0xa15100, 2, 3);
-    pass(400000);
+    pass(1200000);
     CHECK("M_OK", get(0xa15120, 2) << 16 | get(0xa15122, 2), 0x4d5f4f4b);
     CHECK("S_OK", get(0xa15124, 2) << 16 | get(0xa15126, 2), 0x535f4f4b);
-    CHECK("the checksum word", get(0xa15128, 2), sh2c_load(rom + 0x18e, 2));
+    uint32_t sum = 0;
+    for (uint32_t i = 0x200; i < sizeof rom; i += 2) sum += sh2c_load(rom + i, 2);
+    CHECK("the cartridge's sum, not its header's word", get(0xa15128, 2), sum & 0xffff);
     const uint32_t from = sh2c_load(rom + 0x3d4, 4), to = sh2c_load(rom + 0x3d8, 4), length = sh2c_load(rom + 0x3dc, 4);
+    CHECK("SDRAM behind the program is cleared", memcmp(b->sdram + 0x30000, b->sdram + 0x30001, 0x7fff) | b->sdram[0x30000], 0);
     CHECK("the program is in SDRAM", memcmp(b->sdram + to + 0x200, rom + from + 0x200, length - 0x200), 0);
     for (unsigned i = 0; i < 2; ++i) {
         CHECK("vector base", b->cpu[i].core.state.vbr, sh2c_load(rom + 0x3e8 + 4 * i, 4));
         CHECK("exceptions in the start", b->cpu[i].exceptions, 0);
+        CHECK("the stack", b->cpu[i].core.state.r[15], i ? 0x0603f800 : 0x06040000);
+        CHECK("R14, the adapter", b->cpu[i].core.state.r[14], 0x20004000);
+        CHECK("the cache is on", b->cpu[i].sys.cache_control & 0x11, 1);
+        uint32_t bus = 0;
+        CHECK("the bus register", sh2c_read(&b->cpu[i], 0xffffffec, 4, &bus) == SH2_STEP_OK ? bus & 0xffff : ~0u, 0xab8);
         CHECK("the program runs: it sleeps in its loop", b->cpu[i].core.state.sleeping, 1);
     }
     CHECK("nothing was asked in vain", b->cpu[0].refused + b->cpu[1].refused + b->fb_refused + b->fifo_lost + b->stopped, 0);
@@ -229,6 +238,28 @@ static void sound(void)
     CHECK("both off: no sample", b->samples, 0);
 }
 
+/* Where an access of a SH-2 must wait, said directly: whether a program happens to meet the case depends on its timing. */
+static void order(void)
+{
+    start();
+    uint32_t v = 0;
+    Sh7604 *const c = &b->cpu[0];
+    c->core.state.cycles = b->cpu[1].core.state.cycles = t + 10;
+    CHECK("nothing before it: the access is made", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_OK);
+    s32x_post(b, t + 11, S32X_HBLANK_ON);
+    c->core.state.cycles = t + 10;                              /* the read took its time */
+    CHECK("an event after it does not matter", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_OK);
+    c->core.state.cycles = b->cpu[1].core.state.cycles = t + 11;
+    CHECK("an event at its time comes first", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_WAIT);
+    b->events = 0;
+    const uint64_t pwm = b->pwm_next;
+    b->pwm_next = t + 11;
+    CHECK("a PWM sample at its time comes first", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_WAIT);
+    b->pwm_next = pwm;
+    b->cpu[1].core.state.cycles = t + 10;
+    CHECK("the other SH-2, behind, may still come first", sh2c_read(c, 0x2000410a, 2, &v), SH2_STEP_WAIT);
+}
+
 /* The two SH-2 and the 68000 talk through the ports; how often the 68000 stops to run them must not show. */
 static uint64_t talk(unsigned step)
 {
@@ -265,7 +296,7 @@ int main(int argc, char **argv)
     boot(); interrupts(); picture();
     data_port(0x4401); data_port(0x4441);                       /* words, cycle steal: by level, by edge */
     data_port(0x4411); data_port(0x4c41 ^ 0x0800);              /* burst by level; words again by edge */
-    sound();
+    sound(); order();
     const uint64_t one = talk(1000);
     CHECK("the same at every step of the 68000: 7", talk(7), one);
     CHECK("the same at every step of the 68000: 333", talk(333), one);

@@ -1,12 +1,12 @@
 """The boot of the Sega 32X adapter, written for this project: what a conversion puts where the machine has its three boot ROMs.
 
 The adapter holds a ROM for each SH-2 and 256 bytes of vectors for the 68000. Ours are small programs written here, from what the cartridge's own
-module header says and from the description of the start in ChaotixRecompiled (MIT): no byte of Sega's is in them. The master copies the SH-2
-program from the cartridge to SDRAM, takes its vector base and its stack from the header, writes "M_OK" and the cartridge's checksum word to the
-communication ports and starts; the slave waits for the master, writes "S_OK" and starts.
+module header says and from the description of the start in ChaotixRecompiled (MIT): no byte of Sega's is in them. The master clears SDRAM, copies the
+SH-2 program there, puts the cartridge's sum and "M_OK" in the communication ports and starts; the slave waits for the master, writes "S_OK" and starts.
 
-Not known to be as on the real machine (docs/SEGA_32X.md): how long it takes, what the registers on the chip and the frame buffer hold afterwards,
-and what the security check of the real one does. The player's own files are not needed.
+What they leave was compared with what a player's own files leave on the same board (2 December 2026, the files run from outside the project, only their
+effects looked at): the stacks, GBR, R14, the cache, the bus registers, SDRAM and the ports are the same. The security check and the second it takes are
+not here (docs/SEGA_32X.md). The player's own files are not needed.
 """
 from __future__ import annotations
 
@@ -18,9 +18,11 @@ MAME_REVISION = 'c73201ecb503da24faa6b3492e4353b9765da9d6'          # of src/mam
 MASTER_BYTES, SLAVE_BYTES, VECTOR_BYTES = 2048, 1024, 256
 START = 0x140                           # where each program begins, behind the 80 vectors of the SH-2 that can be taken before a game sets its own
 HEADER = 0x220003D4                     # in the module header: source, destination, length, entries, vector bases (cache-through)
-CARTRIDGE, SDRAM, PORTS, CHECKSUM = 0x22000000, 0x26000000, 0x20004020, 0x2200018E
+CARTRIDGE, SDRAM, ADAPTER, PORTS = 0x22000000, 0x26000000, 0x20004000, 0x20004020
 M_OK, S_OK = int.from_bytes(b'M_OK', 'big'), int.from_bytes(b'S_OK', 'big')
-STACK = 0x06040000                      # for the start only: the header's vector base gives the program's own
+STACKS = 0x06040000, 0x0603F800         # the start leaves these, whatever the vector tables say
+BUS = 0xFFFFFFE0, ((0, 0x0001), (1, 0x00A8), (2, 0x0055), (3, 0x0AB8), (4, 0x0008), (6, 0x0059))       # BCR1, BCR2, WCR, MCR, RTCSR, RTCOR
+CACHE = 0xFFFFFE92
 
 
 def _assemble(origin: int, lines: list) -> bytes:
@@ -55,45 +57,65 @@ def _assemble(origin: int, lines: list) -> bytes:
     return bytes(out) + b''.join(value.to_bytes(4, 'big') for value in pool)
 
 
-def _rom(size: int, lines: list) -> bytes:
+def checksum(rom: bytes) -> int:
+    """The word the start leaves for the 68000: the sum of the cartridge from $200 to the end its header gives, and nothing when the header's own is 0."""
+    if rom[0x18E:0x190] == bytes(2):
+        return 0
+    end = min(int.from_bytes(rom[0x1A4:0x1A8], 'big') + 1 & ~1, len(rom) & ~1)
+    return sum(memoryview(rom)[0x200:end:2]) * 256 + sum(memoryview(rom)[0x201:end:2]) & 0xFFFF
+
+
+def _rom(size: int, lines: list, stack: int) -> bytes:
     """A boot ROM: every vector to a BRA to itself but the reset's, then the program."""
     code = _assemble(START, lines)
     stop = START + len(code)
-    image = bytearray(START.to_bytes(4, 'big') + STACK.to_bytes(4, 'big') + stop.to_bytes(4, 'big') * (START // 4 - 2) + code + bytes((0xAF, 0xFE, 0x00, 0x09)))
+    image = bytearray(START.to_bytes(4, 'big') + stack.to_bytes(4, 'big') + stop.to_bytes(4, 'big') * (START // 4 - 2) + code + bytes((0xAF, 0xFE, 0x00, 0x09)))
     assert len(image) <= size
     return bytes(image.ljust(size, b'\0'))
 
 
-def _start(entry: int, vbr: int, word: int, port: int, extra: list) -> list:
-    """R8 = the header: the program's vector base and stack, the answer in a port, then its entry."""
+def _start(entry: int, vbr: int, word: int, port: int) -> list:
+    """R8 = the header: the program's vector base, GBR = R14 = the adapter, the cache emptied and on, the answer in a port, then the entry."""
     return [('lit', 8, HEADER),
             0x5680 | vbr,               # MOV.L @(vbr,R8),R6
             0x5480 | entry,             # MOV.L @(entry,R8),R4
             0x462E,                     # LDC R6,VBR
-            0x5F61,                     # MOV.L @(4,R6),R15
+            ('lit', 14, ADAPTER), 0x4E1E,                               # LDC R14,GBR
+            ('lit', 1, CACHE), 0xE011, 0x2100,                          # MOV #$11,R0 ; MOV.B R0,@R1
             ('lit', 9, PORTS), ('lit', 0, word), 0x1900 | port,         # MOV.L R0,@(port,R9)
-            *extra, 0x442B, 0x0009]     # JMP @R4 ; NOP
+            0x442B, 0x0009]             # JMP @R4 ; NOP
 
 
-def master() -> bytes:
+def _bus() -> list:
+    """The bus state controller: each register takes its word behind the key $A55A."""
+    base, rows = BUS
+    return [('lit', 1, base), *(line for index, value in rows for line in (('lit', 0, 0xA55A0000 | value), 0x1100 | index))]   # MOV.L R0,@(index,R1)
+
+
+def master(rom: bytes) -> bytes:
     return _rom(MASTER_BYTES, [
         ('lit', 9, PORTS), 0xE000, 0x2902,                              # the first port cleared: an answer of an earlier start says nothing
+        *_bus(),
+        ('lit', 2, SDRAM), ('lit', 3, 0x10000), 0xE000,
+        'clear', 0x2202, 0x4310, 0x7204, ('bf', 'clear'),               # MOV.L R0,@R2 ; DT R3 ; ADD #4,R2
         ('lit', 8, HEADER), 0x6186, 0x6286, 0x6386,                     # R1, R2, R3 = source, destination, length
         ('lit', 0, CARTRIDGE), 0x210B, ('lit', 0, SDRAM), 0x220B,       # in the cartridge (OR: one cartridge names SDRAM), in SDRAM
         0x4301, 0x2338, ('bt', 'done'),                                 # SHLR R3 ; TST R3,R3
         'copy', 0x6015, 0x2201, 0x4310, 0x7202, ('bf', 'copy'),         # MOV.W @R1+,R0 ; MOV.W R0,@R2 ; DT R3 ; ADD #2,R2
-        'done', *_start(3, 5, M_OK, 0, [('lit', 1, CHECKSUM), 0x6011, 0x8194])])        # the checksum word in the fifth port
+        'done', ('lit', 9, PORTS), ('lit', 0, checksum(rom)), 0x8194,   # MOV.W R0,@(8,R9): the sum in the fifth port, before the answer
+        *_start(3, 5, M_OK, 0)], STACKS[0])
 
 
 def slave() -> bytes:
     return _rom(SLAVE_BYTES, [
-        0xE240, 'late', 0x4210, ('bf', 'late'),                         # the master clears it meanwhile
+        *_bus(),
+        0xE240, 'late', 0x4210, ('bf', 'late'),                         # the master clears the port meanwhile
         ('lit', 9, PORTS), ('lit', 1, M_OK),
         'wait', 0x6092, 0x3010, ('bf', 'wait'),                         # MOV.L @R9,R0 ; CMP/EQ R1,R0
-        *_start(4, 6, S_OK, 1, [])])
+        *_start(4, 6, S_OK, 1)], STACKS[1])
 
 
 def vectors() -> bytes:
-    """The 68000's: a reset goes to the cartridge's start behind its header, each other vector to the cartridge's jump table at $880200."""
-    table = [0x01000000, 0x000003F0] + [0x880200 + 6 * (index - 1) for index in range(2, 48)]
+    """The 68000's: the stack 0, then each vector, the reset's first, goes to the cartridge's jump table at $880200."""
+    table = [0] + [0x880200 + 6 * (index - 1) for index in range(1, 48)]
     return b''.join(value.to_bytes(4, 'big') for value in table) + b'\x4E\x71' * 31 + b'\x4E\x75'         # $C0: NOPs and RTS, which the start code calls

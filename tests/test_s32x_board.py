@@ -7,14 +7,20 @@ from pathlib import Path
 from retrorecomp import s32x_board, sh2_core, sh2_decode
 
 ROOT = Path(__file__).resolve().parents[1]
+ROM = bytes(0x18E) + b'\x00\x01' + bytes(0x14) + (0x3FF).to_bytes(4, 'big') + bytes(0x58) + b'\x01\x02' * 0x200      # summed from $200 to $3FF
 
 
 class BootTests(unittest.TestCase):
     def test_the_sizes_are_the_machines(self):
-        self.assertEqual([len(image()) for image in (s32x_board.master, s32x_board.slave, s32x_board.vectors)], [2048, 1024, 256])
+        self.assertEqual([len(image) for image in (s32x_board.master(ROM), s32x_board.slave(), s32x_board.vectors())], [2048, 1024, 256])
+
+    def test_the_sum_stops_where_the_header_says_and_is_none_for_a_header_without_one(self):
+        self.assertEqual(s32x_board.checksum(ROM), 0x0102 * 0x100 & 0xFFFF)
+        self.assertEqual(s32x_board.checksum(ROM[:0x18E] + bytes(2) + ROM[0x190:]), 0)
+        self.assertEqual(s32x_board.checksum(ROM[:0x300]), 0x0102 * 0x80 & 0xFFFF)
 
     def test_the_programs_are_sh2_code_from_the_reset_to_the_jump(self):
-        for image in (s32x_board.master(), s32x_board.slave()):
+        for image in (s32x_board.master(ROM), s32x_board.slave()):
             at, jump = int.from_bytes(image[:4], 'big'), 0x442B
             names = []
             while True:
@@ -24,17 +30,17 @@ class BootTests(unittest.TestCase):
                 if word == jump:
                     break
                 at += 2
-            self.assertLess(len(names), 64)
+            self.assertLess(len(names), 96)
 
     def test_the_68000_vectors(self):
         table = s32x_board.vectors()
-        self.assertEqual(int.from_bytes(table[4:8], 'big'), 0x3F0)
+        self.assertEqual(int.from_bytes(table[:8], 'big'), 0x880200)
         self.assertEqual(int.from_bytes(table[0x78:0x7C], 'big'), 0x880200 + 6 * 29)
         self.assertEqual(table[0xC0:0xC2] + table[-2:], b'\x4e\x71\x4e\x75')
 
     def test_the_images_do_not_change_by_themselves(self):
-        self.assertEqual(s32x_board.master(), s32x_board.master())
-        self.assertNotIn(b'SEGA', s32x_board.master() + s32x_board.slave() + s32x_board.vectors())
+        self.assertEqual(s32x_board.master(ROM), s32x_board.master(ROM))
+        self.assertNotIn(b'SEGA', s32x_board.master(ROM) + s32x_board.slave() + s32x_board.vectors())
 
 
 class CompiledTests(unittest.TestCase):
