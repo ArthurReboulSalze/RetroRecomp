@@ -13,7 +13,11 @@ hashes of the files a player's own romset holds, so that they can be recognised.
 i8751 and uPD7751 are data of that romset: Retro-Recomp supplies, embeds, publishes and downloads none, and refuses a set whose file is
 missing. The key files are not copied into a report.
 
-The board model and the decryption of the encrypted processors are not written yet. Their sources and notices will be added here with them.
+`native/sys16b_machine.c` is the System 16B board, adapted to C from `segas16b.cpp` at the same revision under the same licence. The values of
+the parts of its analogue stage come from `src/mame/sega/nl_segas16b.cpp` (`license:CC0-1.0`, `copyright-holders:Couriersud`). The chips it
+shares with other boards have their own page ([sega-arcade.md](sega-arcade.md)).
+
+The decryption of the encrypted processors is not written yet. Its sources and notices will be added here with it.
 
 ## BSD-3-Clause licence of the MAME files above
 

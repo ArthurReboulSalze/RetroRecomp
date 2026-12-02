@@ -32,6 +32,9 @@ class ArcadeChipTests(unittest.TestCase):
     def test_the_rf5c68_and_the_315_5296(self):
         self.run_tool('sega_chips_selftest')
 
+    def test_the_315_5195_and_the_picture_of_the_16_bit_boards(self):
+        self.run_tool('sega16_selftest')
+
     def test_the_ym3438(self):
         if not (ROOT / '.deps/ymfm').is_dir():
             self.skipTest('ymfm is not here: a conversion of an arcade game fetches it')

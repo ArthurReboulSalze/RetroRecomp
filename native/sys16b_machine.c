@@ -49,9 +49,13 @@ static RrObserved seen;
 static RrObservedRow seen_rows[OBSERVED_ROWS];
 
 /* --- time -------------------------------------------------------------------------------------------------------------------- */
+/* MAME's 68000 starts its first instruction 34 clocks after power-on, the scheduler's 40 clocks after the reset line is released. The line is released at
+ * clock 4 and everything else of the board starts at clock 10: a whole turn of the E clock, which the autovectors wait for, so its phase is MAME's. */
+#define START 10u
+#define RELEASE 4u
 /* The 68000 clock of the start of a line: 400 pixels at 6,293,700 Hz, in clocks of 10 MHz, rounded up from the exact value. */
-static uint64_t line_clock(uint64_t line) { return (line * 400 * 100000 + 62936) / 62937; }
-static int beam(uint64_t clock) { return (int)((clock * 62937 / 100000 / 400 + SYS16B_HEIGHT) % 262); }
+static uint64_t line_clock(uint64_t line) { return START + (line * 400 * 100000 + 62936) / 62937; }
+static int beam(uint64_t clock) { return (int)(((clock < START ? 0 : clock - START) * 62937 / 100000 / 400 + SYS16B_HEIGHT) % 262); }
 
 static void draw_to(int line)                           /* MAME's update_partial: the lines not drawn yet, this one included */
 {
@@ -132,7 +136,7 @@ static void sound_until(uint64_t z)
 /* The Z80 up to a 68000 clock, stopped at each change of the uPD7759 so that its request is seen at the next instruction. */
 static void z80_until(uint64_t clock_68k)
 {
-    const uint64_t target = clock_68k / 2;
+    const uint64_t target = clock_68k < START ? 0 : (clock_68k - START) / 2;
     while (Z->now() < target) {
         const uint64_t event = upd7759_next_event(&upd);
         uint64_t stop = target;
@@ -414,6 +418,7 @@ int sys16b_init(const sys16b_config *given)
     if (opm_bytes > OPM_STATE_LIMIT) return 0;
     rr_observed_init(&seen, seen_rows, OBSERVED_ROWS);
     rr_sched_init(&sched, cpus, 1, NULL);
+    rr_sched_run_until(&sched, RELEASE);
     Z->init();
     line_count = samples_made = 0;
     memset(work, 0, sizeof work); memset(sound_ram, 0, sizeof sound_ram);

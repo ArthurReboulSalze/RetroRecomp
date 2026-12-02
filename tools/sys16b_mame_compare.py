@@ -42,7 +42,8 @@ count = 0
 masks = {}
 for _, tag in ipairs({":SERVICE", ":P1", ":P2"}) do masks[tag] = 255 end
 function apply()
-  while script[position] and script[position][1] <= count do
+  -- MAME reads its fields at the end of a frame: a value set now is seen by the frame after the next one
+  while script[position] and script[position][1] <= count + 1 do
     masks[":SERVICE"], masks[":P1"], masks[":P2"] = script[position][2], script[position][3], script[position][4]
     position = position + 1
   end
@@ -70,13 +71,18 @@ apply()
 
 
 def mame_run(options, name: str, folder: Path) -> None:
+    # A logic array's file that no romset of the library holds: MAME only wants it to exist (it emulates none), so a blank one stands for it here.
+    blanks = folder / 'blank' / name
+    blanks.mkdir(parents=True, exist_ok=True)
+    for text in options.blank:
+        (blanks / text.partition(':')[0]).write_bytes(bytes(int(text.partition(':')[2], 0)))
     script = ''
     if options.inputs:
         rows = [line.split() for line in options.inputs.read_text(encoding='utf-8').splitlines() if line.strip()]
         script = ', '.join(f'{{{int(row[0])}, 0x{row[1]}, 0x{row[2]}, 0x{row[3]}}}' for row in rows)
     lua = folder / 'capture.lua'
     lua.write_text(LUA % {'out': folder.as_posix(), 'script': script, 'last': options.frames + 4, 'work': options.work, 'bytes': WORK}, encoding='utf-8', newline='\n')
-    done = subprocess.run([str(options.mame), name, '-rompath', ';'.join(str(path) for path in options.roms), '-video', 'none', '-sound', 'none', '-nothrottle',
+    done = subprocess.run([str(options.mame), name, '-rompath', ';'.join(str(path) for path in (*options.roms, folder / 'blank')), '-video', 'none', '-sound', 'none', '-nothrottle',
                            '-skip_gameinfo', '-nomouse', '-autoboot_delay', '0', '-autoboot_script', str(lua), '-cfg_directory', str(folder / 'cfg'),
                            '-nvram_directory', str(folder / 'nvram'), '-wavwrite', str(folder / 'mame.wav'), '-samplerate', str(RATE)],
                           capture_output=True, text=True, timeout=3000, cwd=options.mame.parent, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -124,6 +130,7 @@ def main(argv=None) -> int:
     parser.add_argument('--inputs', type=Path)
     parser.add_argument('--work', type=lambda text: int(text, 16), default=0xffc000, help='where the game maps its work RAM')
     parser.add_argument('--reference', action='store_true')
+    parser.add_argument('--blank', action='append', default=[], metavar='NAME:BYTES', help='a file MAME asks for and does not emulate, made of zeros')
     parser.add_argument('--keep', action='store_true', help='keep the captures')
     parser.add_argument('--sheet', type=Path, help='a picture of the first frames that differ: MAME, ours, the difference')
     options = parser.parse_args(argv)

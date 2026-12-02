@@ -43,8 +43,8 @@ called unverified or guessed there.
 | Stage | State |
 |---|---|
 | 1. Profiles, catalogues, romset reader, registries | done: romsets are recognised, nothing is converted |
-| 2. The System 16B board model, interpreted, compared with MAME | not started |
-| 3. Native 68000 and Z80, a first game | not started |
+| 2. The System 16B board model, compared with MAME | done for the plain sets of the ROM boards 171-5358 (both sizes), 5521 and 5704 |
+| 3. Native 68000 and Z80, a first game | the native steps run on the reference program; no game is built yet |
 | 4. Encrypted processors | not started |
 | 5. Microcontrollers, the maths chips of the 171-5797 board | not started |
 | 6. System 16A | not started |
@@ -52,6 +52,36 @@ called unverified or guessed there.
 
 The catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) are written by `tools/build_sys16_catalogue.py` from the
 pinned drivers. They hold no ROM data, no key and no MCU program: only names, sizes, hashes, layouts and input descriptions.
+
+### What stage 2 measured (2 December 2026)
+
+`native/sys16b_machine.c` is the board: the 68000 of `m68000_boards`, the Z80 of `z80_boards`, the mapper, the picture, the YM2151 and the uPD7759.
+`tools/sys16b_probe.py` builds it for one romset and runs it without a window. `tools/sys16b_mame_compare.py` compares each picture, pixel by pixel, and the
+work RAM at each frame with MAME 0.289, from power-on. **MAME is an emulator: equal means equal to MAME, not to a board.**
+
+| Set | ROM board | Route | Pictures equal | Sound: median correlation |
+|---|---|---|---|---|
+| Alien Syndrome (`aliensyn`) | 171-5358 small | attract mode, 1,800 frames | 1,800 | 0.994 |
+| | | played, 2,400 frames | 2,400 | 0.995 |
+| Shinobi (`shinobi5`) | 171-5358 | attract mode, 1,800 frames | 1,800 | 0.988 |
+| | | played, 2,400 frames | 2,399 (16 pixels differ in one) | 0.994 |
+| Shinobi (`shinobi6`) | 171-5521 | attract mode, 1,800 frames | 1,799 (24 pixels differ in one) | 0.988 |
+| Aurail (`aurail`) | 171-5704 | attract mode, 1,800 frames | 1,800 | 0.986 |
+| | | played, 2,400 frames | 2,400 | 0.996 |
+| Riot City (`riotcity`) | 171-5704 | attract mode, 1,800 frames | 1,800 | 0.997 |
+| | | played, 2,400 frames | 2,400 | 0.992 |
+
+« Played » is a credit, a start and less than a minute of scripted moves and shots: no game was finished, and no person has played one.
+
+- **Native code:** on these routes every instruction of both processors ran as a native step: 0 interpreted. Only what a route reaches is measured.
+- **Two paths:** on three played routes of 1,500 frames, the native run, the interpreted run and a run through a state saved and loaded at every frame gave
+  the same pictures, work RAM, video RAMs, program counter and sound.
+- **What still differs from MAME:** on part of the frames (6 to 1,400 of 1,800, by set) a few bytes of the work RAM differ. Those looked at are
+  old return addresses on the stack: an interrupt falls some clocks away. The two frames above are probably the same cause, not proven.
+- **Sound:** the stage between the chips and the amplifier is the board's circuit as linear filters (component values from MAME's netlist). Its
+  operational amplifiers never saturate here. The first second after power-on differs (MAME's circuit settles).
+- MAME asks for the file of a logic array (`315-5298.b9`) that the library's romsets do not hold. MAME emulates none, so a blank file stood for it
+  in the comparison. The converter does not need it.
 
 ### The shared chips
 

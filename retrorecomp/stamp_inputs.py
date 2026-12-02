@@ -1156,8 +1156,6 @@ INPUTS = _resolve({
         'native/cps1_native.h',
         'native/cps1_oki.c',
         'native/cps1_oki.h',
-        'native/cps1_opm.cpp',
-        'native/cps1_opm.h',
         'native/cps1_persistence.c',
         'native/cps1_persistence.h',
         'native/cps1_probe.c',
@@ -1173,6 +1171,11 @@ INPUTS = _resolve({
         'retrorecomp.cps1_kabuki',
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
+    ),
+    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Sega System 16 too.
+    ('cps1', 'cps2', 'sys16'): (
+        'native/cps1_opm.cpp',
+        'native/cps1_opm.h',
     ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones and the Sega System 16, 18 and 32.
     ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32'): (
@@ -1217,8 +1220,15 @@ INPUTS = _resolve({
     ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
     ('sys16',): (
+        'native/sega_arcade/sega16_video.c',
+        'native/sega_arcade/sega16_video.h',
+        'native/sega_arcade/sega_315_5195.c',
+        'native/sega_arcade/sega_315_5195.h',
+        'native/sys16b_machine.c',
+        'native/sys16b_machine.h',
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
+        'retrorecomp.sys16_board',
     ),
     ('sys18',): (
         'native/rf5c68/rf5c68.c',
