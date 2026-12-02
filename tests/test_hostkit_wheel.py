@@ -45,6 +45,8 @@ class WheelSourceTests(unittest.TestCase):
         self.assertIn('.digital_pad = digital_pad', read(KIT / 'adapters/rrhk_psx.c'))
         declaring = {path.name for path in (KIT / 'adapters').iterdir() if '.digital_pad =' in read(path)}
         self.assertEqual(declaring, {'rrhk_psx.c'})
+        self.assertIn('.pedals = arcade_has_pedals()', read(KIT / 'adapters/rrhk_arcade.c'))
+        self.assertNotIn('script_axes', read(KIT / 'adapters/rrhk_arcade.c'))      # the kit makes the words (2 December 2026)
 
 
 if __name__ == '__main__':
