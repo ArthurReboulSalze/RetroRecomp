@@ -1195,8 +1195,8 @@ INPUTS = _resolve({
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
-    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones and the Sega System 16 and 18 too.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18'): (
+    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones, the Sega System 16 and 18 and the X Board too.
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'xboard'): (
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
@@ -1260,8 +1260,6 @@ INPUTS = _resolve({
         'retrorecomp.sys16',
         'retrorecomp.sys16_catalogue',
         'retrorecomp.sys18_catalogue',
-        'native/sega_arcade/sega16_video.c',
-        'native/sega_arcade/sega16_video.h',
         'native/sega_arcade/sega_315_5195.c',
         'native/sega_arcade/sega_315_5195.h',
         'native/sys16b_board.c',
@@ -1287,18 +1285,28 @@ INPUTS = _resolve({
         'native/ym_opn/ym_opn.h',
         'retrorecomp.ym_opn',
     ),
+    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
+    ('sys16', 'sys18', 'xboard'): (
+        'native/sega_arcade/sega16_video.c',
+        'native/sega_arcade/sega16_video.h',
+    ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
     # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
     # 'm68000_boards' (the profile's `stamp_groups`).
     ('xboard',): (
         'assets/xboard-catalogue.json',
+        'native/sega_arcade/sega_math.c',
+        'native/sega_arcade/sega_math.h',
         'native/sega_arcade/sega_road.c',
         'native/sega_arcade/sega_road.h',
         'native/sega_arcade/sega_xsprite.c',
         'native/sega_arcade/sega_xsprite.h',
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
+        'native/xboard_machine.c',
+        'native/xboard_machine.h',
         'retrorecomp.xboard',
+        'retrorecomp.xboard_board',
         'retrorecomp.xboard_catalogue',
     ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.

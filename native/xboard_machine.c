@@ -238,6 +238,28 @@ static void store(uint8_t *bytes, uint16_t data, uint16_t mask)
 }
 static uint16_t masked(uint16_t old, uint16_t data, uint16_t mask) { return (uint16_t)((old & ~mask) | (data & mask)); }
 static uint16_t unmapped(void) { ++counters.unmapped_reads; return 0xffff; }
+/* The multiplier, the divider and the compare timer of one 68000, 4000h bytes each from E0000: nothing answers as FFFF, as on an open address. */
+static uint16_t math_read(unsigned cpu, uint32_t address)
+{
+    const unsigned reg = address >> 1 & 15u;
+    uint16_t value = 0xffff;
+    switch (address >> 14 & 3) {
+    case 0: sega_multiplier_read(&multiplier[cpu], reg & 3, &value); return value;
+    case 1: sega_divider_read(&divider[cpu], reg, &value); return value;
+    case 2: sega_compare_timer_read(&timer[cpu], cpu ? reg & 7 : reg, &value); return value;      /* the sub's has three address lines */
+    default: return unmapped();
+    }
+}
+static void math_write(unsigned cpu, uint32_t address, uint16_t data, uint16_t mask)
+{
+    const unsigned reg = address >> 1 & 15u;
+    switch (address >> 14 & 3) {
+    case 0: sega_multiplier_write(&multiplier[cpu], reg & 3, data, mask); break;
+    case 1: sega_divider_write(&divider[cpu], reg, data, mask); break;
+    case 2: sega_compare_timer_write(&timer[cpu], cpu ? reg & 7 : reg, data, mask); break;
+    default: break;
+    }
+}
 
 /* Which RAM a 68000 sees as memory, or NULL. The sub's 20 address lines see what the main one sees from 200000. */
 static uint8_t *ram_at(uint32_t address)
@@ -251,14 +273,10 @@ static uint8_t *ram_at(uint32_t address)
     default: return address >= 0x3fc000 ? backup[1] + at : address >= 0x3f8000 ? backup[0] + at : NULL;
     }
 }
-static uint16_t chip_read(uint32_t address, uint16_t mask)               /* the maths chips and the road, from 200000; `mask`: the bytes read */
+static uint16_t chip_read(uint32_t address)             /* the sub's maths chips and the road, from 2E0000 */
 {
-    (void)mask;
-    const unsigned reg = address >> 1 & 15u;
+    if ((address & 0xffff) < 0xc000) return math_read(1, address);
     switch (address >> 12 & 0xff) {
-    case 0xe0: case 0xe1: case 0xe2: case 0xe3: return sega_multiplier_read(&multiplier[1], reg & 3);
-    case 0xe4: case 0xe5: case 0xe6: case 0xe7: return sega_divider_read(&divider[1], reg);
-    case 0xe8: case 0xe9: case 0xea: case 0xeb: return sega_compare_timer_read(&timer[1], reg & 7);
     case 0xec: case 0xed: return road.ram[address >> 1 & (SEGA_ROAD_WORDS - 1)];
     case 0xee: case 0xef: return sega_road_control_read(&road);          /* MAME draws nothing before the exchange: the lines follow the road shown at the end */
     default: return unmapped();
@@ -266,12 +284,9 @@ static uint16_t chip_read(uint32_t address, uint16_t mask)               /* the 
 }
 static void chip_write(uint32_t address, uint16_t data, uint16_t mask)
 {
-    const unsigned reg = address >> 1 & 15u;
     uint16_t *word;
+    if ((address & 0xffff) < 0xc000) { math_write(1, address, data, mask); return; }
     switch (address >> 12 & 0xff) {
-    case 0xe0: case 0xe1: case 0xe2: case 0xe3: sega_multiplier_write(&multiplier[1], reg & 3, data, mask); break;
-    case 0xe4: case 0xe5: case 0xe6: case 0xe7: sega_divider_write(&divider[1], reg, data, mask); break;
-    case 0xe8: case 0xe9: case 0xea: case 0xeb: sega_compare_timer_write(&timer[1], reg & 7, data, mask); break;
     case 0xec: case 0xed: word = &road.ram[address >> 1 & (SEGA_ROAD_WORDS - 1)]; *word = masked(*word, data, mask); break;
     case 0xee: case 0xef: if (mask & 0xff) sega_road_control_write(&road, (uint8_t)data); break;
     default: break;
@@ -285,18 +300,12 @@ static uint16_t read_word(uint32_t address, uint16_t mask)
     if (address < 0x080000) return word_at(config.program + address);
     if (address >= 0x200000 && address < 0x280000) return word_at(config.sub_program + (address - 0x200000));
     if ((ram = ram_at(address)) != NULL) return word_at(ram);
-    if (address >= 0x2e0000 && address < 0x2f0000) return chip_read(address, mask);
+    if (address >= 0x2e0000 && address < 0x2f0000) return chip_read(address);
     const unsigned reg = address >> 1 & 15u;
     switch (address >> 16) {
     case 0x0c: return tile_ram[address >> 1 & 0x7fff];
     case 0x0d: return text_ram[address >> 1 & 0x7ff];
-    case 0x0e:
-        switch (address >> 14 & 3) {
-        case 0: return sega_multiplier_read(&multiplier[0], reg & 3);
-        case 1: return sega_divider_read(&divider[0], reg);
-        case 2: return sega_compare_timer_read(&timer[0], reg);
-        default: return unmapped();
-        }
+    case 0x0e: return math_read(0, address);
     case 0x10: return sprite.ram[address >> 1 & (SEGA_XSPRITE_WORDS - 1)];
     case 0x12: return palette_ram[address >> 1 & (COLORS - 1)];
     case 0x13:
@@ -322,14 +331,7 @@ static void write_word(uint32_t address, uint16_t data, uint16_t mask)
         if ((address & 0xffe) >= 0xe80) draw_now();
         word = &text_ram[address >> 1 & 0x7ff];
         break;
-    case 0x0e:
-        switch (address >> 14 & 3) {
-        case 0: sega_multiplier_write(&multiplier[0], reg & 3, data, mask); break;
-        case 1: sega_divider_write(&divider[0], reg, data, mask); break;
-        case 2: sega_compare_timer_write(&timer[0], reg, data, mask); break;
-        default: break;
-        }
-        return;
+    case 0x0e: math_write(0, address, data, mask); return;
     case 0x10: word = &sprite.ram[address >> 1 & (SEGA_XSPRITE_WORDS - 1)]; break;
     case 0x11: sega_xsprite_exchange(&sprite); return;
     case 0x12: word = &palette_ram[address >> 1 & (COLORS - 1)]; break;
@@ -493,7 +495,7 @@ void xboard_get_counters(xboard_counters *out)
 /* --- state --------------------------------------------------------------------------------------------------------------------------- */
 #define STATE_MAGIC "RRXB0001"
 #define STATE_HEAD 96u
-#define MATH_BYTES (2u * (2u * 2u + 8u * 2u + 16u * 2u + 2u + 4u))
+#define MATH_BYTES (2u * (SEGA_MULTIPLIER_STATE_BYTES + SEGA_DIVIDER_STATE_BYTES + SEGA_COMPARE_TIMER_STATE_BYTES))
 static size_t fixed_bytes(void)
 {
     return STATE_HEAD + sizeof backup + sizeof sub_ram + sizeof sound_ram + sizeof tile_ram + sizeof text_ram + sizeof palette_ram + sizeof road.ram +
@@ -523,10 +525,9 @@ void xboard_state_save(uint8_t *block)
     memcpy(p, sound_ram, sizeof sound_ram); p += sizeof sound_ram;
     for (unsigned n = 0; n < MEMORIES; ++n) for (size_t w = 0; w < memories[n].count; ++w) p = put(p, memories[n].words[w], 2);
     for (unsigned n = 0; n < 2; ++n) {
-        for (unsigned r = 0; r < 2; ++r) p = put(p, multiplier[n].reg[r], 2);
-        for (unsigned r = 0; r < 8; ++r) p = put(p, divider[n].reg[r], 2);
-        for (unsigned r = 0; r < 16; ++r) p = put(p, timer[n].reg[r], 2);
-        p = put(p, timer[n].counter, 2); p = put(p, timer[n].bit, 1); p = put(p, timer[n].clock, 1); p = put(p, timer[n].sound_line, 1); p = put(p, 0, 1);
+        sega_multiplier_state_get(&multiplier[n], p); p += SEGA_MULTIPLIER_STATE_BYTES;
+        sega_divider_state_get(&divider[n], p); p += SEGA_DIVIDER_STATE_BYTES;
+        sega_compare_timer_state_get(&timer[n], p); p += SEGA_COMPARE_TIMER_STATE_BYTES;
     }
     sega16_video_state_get(&video, p); p += SEGA16_VIDEO_STATE_BYTES;
     segapcm_state_get(&pcm, p); p += SEGAPCM_STATE_BYTES;
@@ -546,7 +547,11 @@ int xboard_state_load(const uint8_t *block, size_t size)
     const uint8_t *small = p, *chips = p + 9;
     if (next_line > XBOARD_HEIGHT || small[0] > 1 || small[2] > 1 || small[5] > 1 || small[6] > 1 || small[7] > 1 || small[8] > 7) return 0;
     const uint8_t *sched_block = block + fixed_bytes(), *z80_block = sched_block - RR_BOARD_Z80_STATE_BYTES, *pcm_block = z80_block - SEGAPCM_STATE_BYTES;
-    const uint8_t *video_block = pcm_block - SEGA16_VIDEO_STATE_BYTES;
+    const uint8_t *video_block = pcm_block - SEGA16_VIDEO_STATE_BYTES, *math_block = video_block - MATH_BYTES;
+    for (unsigned n = 0; n < 2; ++n) {                  /* the timers can refuse: on a copy first */
+        sega_compare_timer copy = timer[n];
+        if (!sega_compare_timer_state_set(&copy, math_block + (n + 1) * (MATH_BYTES / 2) - SEGA_COMPARE_TIMER_STATE_BYTES)) return 0;
+    }
     uint8_t old_z80[RR_BOARD_Z80_STATE_BYTES], old_video[SEGA16_VIDEO_STATE_BYTES], old_pcm[SEGAPCM_STATE_BYTES];
     Z->state_get(old_z80); sega16_video_state_get(&video, old_video); segapcm_state_get(&pcm, old_pcm);
     if (!Z->state_set(z80_block)) return 0;
@@ -565,10 +570,9 @@ int xboard_state_load(const uint8_t *block, size_t size)
     memcpy(sound_ram, p, sizeof sound_ram); p += sizeof sound_ram;
     for (unsigned n = 0; n < MEMORIES; ++n) for (size_t w = 0; w < memories[n].count; ++w) memories[n].words[w] = (uint16_t)take(&p, 2);
     for (unsigned n = 0; n < 2; ++n) {
-        for (unsigned r = 0; r < 2; ++r) multiplier[n].reg[r] = (uint16_t)take(&p, 2);
-        for (unsigned r = 0; r < 8; ++r) divider[n].reg[r] = (uint16_t)take(&p, 2);
-        for (unsigned r = 0; r < 16; ++r) timer[n].reg[r] = (uint16_t)take(&p, 2);
-        timer[n].counter = (uint16_t)take(&p, 2); timer[n].bit = (uint8_t)take(&p, 1); timer[n].clock = (uint8_t)take(&p, 1); timer[n].sound_line = (uint8_t)take(&p, 1); ++p;
+        sega_multiplier_state_set(&multiplier[n], p); p += SEGA_MULTIPLIER_STATE_BYTES;
+        sega_divider_state_set(&divider[n], p); p += SEGA_DIVIDER_STATE_BYTES;
+        sega_compare_timer_state_set(&timer[n], p); p += SEGA_COMPARE_TIMER_STATE_BYTES;
     }
     return 1;
 }

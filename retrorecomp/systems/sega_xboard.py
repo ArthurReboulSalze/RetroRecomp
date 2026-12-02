@@ -36,12 +36,13 @@ class SegaXBoardProfile(SystemProfile):
     fallback_display = 'opcodes'
     default_frames = 3600
     quick_frames = 2400
-    notice_files = ('licenses/sega-xboard.md', 'licenses/musashi.md', 'licenses/segagenesisrecomp.md')
+    notice_files = ('licenses/sega-xboard.md', 'licenses/sega-arcade.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
+                    'licenses/segagenesisrecomp.md')
     # The per-game generated files of the simulation identity: the steps of the two 68000 and the set's board description.
     simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
-    # The shared 68000 piece of the new arcade boards and the groups it reads; nothing of them is edited for this machine.
-    stamp_groups = ('m68000_boards', 'megadrive_codegen', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes', 'm68000_state_rules',
-                    'md_prefetch')
+    # The shared 68000 and Z80 pieces of the new arcade boards and the groups they read; nothing of them is edited for this machine.
+    stamp_groups = ('z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
+                    'm68000_state_rules', 'md_prefetch')
     # Code in RAM (the two battery-backed work RAMs and the shared RAM) is not expected; the shape holds it if a game has some. Not shared.
     path_spec = PathSpec(order=33, sections=(('m68k', 'xboard'),),
                          source_bounds=(('maincpu', (0x1000, 0x100000)),), required_sources=('maincpu',), hashed_sources=('maincpu',),

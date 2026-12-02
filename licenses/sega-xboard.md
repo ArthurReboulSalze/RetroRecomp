@@ -11,11 +11,12 @@ records the same revision and notice.
 holds, so that they can be recognised. The encryption keys (`317-xxxx.key`) are data of that romset: Retro-Recomp supplies, embeds, publishes and
 downloads none, and refuses a set whose file is missing. The key file is not copied into a report.
 
-Three chips of the board were adapted to C from MAME at the same revision; each file states `license:BSD-3-Clause`. The rest of the board model is not
-written yet; its sources and notices will be added here with it.
+The board and three of its chips were adapted to C from MAME at the same revision; each file states `license:BSD-3-Clause`. The chips it shares with other
+boards are in [sega-arcade.md](sega-arcade.md), the YM2151 in [cps1-ymfm.md](cps1-ymfm.md).
 
 | Module | MAME file | Copyright holders |
 |---|---|---|
+| `native/xboard_machine.c` (the board, with its CXD1095 and ADC0804) | `src/mame/sega/segaxbd.cpp`; `src/devices/machine/cxd1095.cpp`, `adc0804.cpp` | Aaron Giles; AJR |
 | `native/segapcm/` (Sega 315-5218 PCM chip) | `src/devices/sound/segapcm.cpp` | Hiromitsu Shioya, Olivier Galibert |
 | `native/sega_arcade/sega_road` (road generator) | `src/mame/sega/segaic16_road.cpp` | Aaron Giles |
 | `native/sega_arcade/sega_xsprite` (zoomed sprites) | `src/mame/sega/sega16sp.cpp` | Aaron Giles |

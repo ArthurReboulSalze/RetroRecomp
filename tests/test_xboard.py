@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import sys16_catalogue, sys18_catalogue, xboard, xboard_catalogue
+from retrorecomp import sys16_catalogue, sys18_catalogue, xboard, xboard_board, xboard_catalogue
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_xboard import SEGA_XBOARD
@@ -92,6 +92,23 @@ class CatalogueTests(unittest.TestCase):
             self.assertFalse(programs(xboard_catalogue) & programs(other))
 
 
+class BoardTests(unittest.TestCase):
+    def test_what_the_board_is_told_of_a_set(self):
+        sets = xboard_catalogue.by_set()
+        self.assertEqual(xboard_board.settings(sets['aburner2']), {'road_behind': 1, 'level_6_is_4': 0, 'motor_port': 1, 'adc_reverse': 0})
+        self.assertEqual(xboard_board.settings(sets['loffire'])['adc_reverse'], 0b1010)
+        self.assertEqual(xboard_board.settings(sets['gpriders'])['level_6_is_4'], 1)
+        self.assertEqual(xboard_board.resting_ports(sets['aburner2']).hex(), 'bfffffffffdd' + '8080808080' + '101010')
+
+    def test_the_stage_converts_the_plain_sets_of_one_sound_board(self):
+        can = sorted(item['set'] for item in xboard_catalogue.games() if not xboard_board.convertible(item))
+        self.assertEqual(can, ['aburner131', 'aburner2', 'aburner2g', 'thndrbld1'])
+        (main, sub), (sound,) = xboard_board.cpus()
+        self.assertEqual((main.index, sub.index, [region.base for region in sub.regions]), (0, 1, [0, 0x80000, 0xa0000]))
+        for text in ('m68000_cpu0', 'm68000_cpu1', 'z80_cpu0', 'sega_arcade/sega_math.c'):
+            self.assertIn(text, xboard_board.cmake())
+
+
 class RomsetTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -144,11 +161,12 @@ class ChipTests(unittest.TestCase):
             self.skipTest(f'no C toolchain: {error}')
         import contextlib
         import io
-        from tools import xboard_chips_selftest
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            code = xboard_chips_selftest.main()
-        self.assertEqual(code, 0, output.getvalue())
+        from tools import sega_math_selftest, xboard_chips_selftest
+        for tool in (xboard_chips_selftest, sega_math_selftest):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = tool.main()
+            self.assertEqual(code, 0, output.getvalue())
 
 
 if __name__ == '__main__':

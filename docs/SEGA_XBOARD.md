@@ -46,16 +46,30 @@ equal clocks. It lives in the neutral files `retrorecomp/m68000_boards.py` and `
 
 `tools/m68000_boards_selftest.py` checks it without any ROM: the generator against the CPS-1's and CPS-2's step files, SingleStepTests vectors, random programs
 on three instances against a model written apart, and every instruction form natively against the interpreter. That is agreement between our two paths
-and with the vectors, not evidence about a board; no X Board program has run on it.
+and with the vectors, not evidence about a board.
 
 ## 3. Where the work stands
 
 | Stage | State |
 |---|---|
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
-| 2. The board model, interpreted, compared with MAME on After Burner II | begun: the SegaPCM, the road and the zoomed sprites are written, and checked against values worked out by hand (`tools/xboard_chips_selftest.py`); not compared with MAME's output or with a board |
-| 3. Native 68000 and Z80, a first game | not started |
+| 2. The board model, compared with MAME | begun: four plain sets run without a window (`tools/xboard_probe.py`), see below; the sound is not compared yet |
+| 3. A first game converted (the shared arcade player and loop) | not started |
 | 4. Encrypted processors | not started |
+
+### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
+
+| Check | After Burner II | Thunder Blade (deluxe) |
+|---|---|---|
+| native run against the interpreter: picture, four work RAMs, sound, both 68000 PCs | 1,800 of 1,800 | 1,800 of 1,800 |
+| the same with a state saved and loaded at every frame | 1,800 of 1,800 | 1,800 of 1,800 |
+| instructions without a native step, of both 68000 and the Z80 | 0 | 0 |
+| pictures equal to MAME 0.289's, pixel for pixel | 1,052 | 1,748 |
+
+MAME lets the main 68000 run up to a line ahead of the sub one, and four clocks ahead around an interrupt; here the two follow the exact order of their clocks. The first
+picture of After Burner II that differs (frame 235) was traced to that: MAME's main processor reads an old value of a shared variable about a hundred clocks after the sub one
+wrote the new one. The other differences were not traced. MAME is an emulator, not the board: equal means equal to MAME. The chips were also checked against values worked out
+by hand (`tools/xboard_chips_selftest.py`, `tools/sega_math_selftest.py`).
 
 The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
 names, sizes, hashes, layouts, switches and the description of the controls.
