@@ -490,7 +490,8 @@ def _hardware_devices(data):
 def _emulated_processors(rows):
     """The microcontrollers of an arcade board, run by an emulator on purpose: the `device` entries of the rows' `processors` lists, one
     device per name. Counted apart from every CPU and never in the native-code verdict; `fallback_present` is None (an emulated chip
-    has no native code to fall back from), and a count a row does not hold is None, never 0."""
+    has no native code to fall back from), and a count a row does not hold is None, never 0. The arcade player writes the count as `emulated`
+    (arcade_main.c); `interpreted` is read too."""
     found = {}
     for row in rows:
         for entry in row.get('processors') or ():
@@ -500,7 +501,7 @@ def _emulated_processors(rows):
                 'id': entry['name'], 'kind': 'emulated_processor', 'unit': f"{entry['name']} instructions", 'mode': 'emulated',
                 'failed': None, 'fallback_present': None, 'scenarios': []})
             device['scenarios'].append({'name': _scenario_name(row), 'frames': _count(row.get('frames')),
-                                        'interpreted': _count(entry.get('interpreted'))})
+                                        'interpreted': _count(entry.get('emulated', entry.get('interpreted')))})
     return list(found.values())
 
 
@@ -1176,8 +1177,8 @@ def fallback_summary(report, *, lenient=False) -> dict:
     emulated = [device for device in report['devices'] if device.get('kind') == 'emulated_processor']
     if emulated:
         # The microcontrollers of an arcade board: emulated on purpose, shown with their own count, never as the fallback of a CPU.
-        summary['emulated_processors'] = {device['id']: max((s['interpreted'] or 0 for s in device['scenarios']), default=0)
-                                          for device in emulated}
+        summary['emulated_processors'] = {device['id']: max((s['interpreted'] for s in device['scenarios'] if s['interpreted'] is not None),
+                                                            default=None) for device in emulated}
     if any('compiled_unobserved' in scenario for scenario in scenarios):
         # Super Nintendo since 1.6.7: compiled bodies run where no earlier run had seen code, neither native code
         # observed nor interpreter; a maximum over the scenarios, kept per CPU. The keys exist only for a writer that
