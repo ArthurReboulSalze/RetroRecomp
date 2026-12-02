@@ -50,6 +50,8 @@ static void walk_memories(Sys32StateWalk *w) {
     SYS32_STATE_ARRAY(w, B.comm_shared);
     SYS32_STATE(w, B.comm_cn);
     SYS32_STATE(w, B.comm_fg);
+    SYS32_STATE(w, B.comm_linked);
+    SYS32_STATE(w, B.comm_timer);
     SYS32_STATE(w, B.random_seed);
     SYS32_STATE(w, B.extra.adc_shift);
     SYS32_STATE_ARRAY(w, B.extra.counter);

@@ -22,14 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp import sys32, sys32_board, sys32_catalogue, sys32_codegen, sys32_mame, ym_opn, z80_boards  # noqa: E402
 from retrorecomp.paths import ROOT as DEPENDENCIES  # noqa: E402
+from retrorecomp.sys32_machine import KINDS, SOUND  # noqa: E402
 from retrorecomp.core import run, toolchain  # noqa: E402
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args  # noqa: E402
-
-KINDS = {'plain': 0, '4p': 1, 'analog': 2, 'trackball': 3, 'v25-ga2': 4, 'v25-arf': 4}
-
-
-# The sound Z80: its fixed ROM is translated at every position; the banks and the RAM shared with the V60 are interpreted when they run.
-SOUND = (z80_boards.BoardZ80(swept=((0, 0xa000),), observed=((0xa000, 0x400000),), ram=((0xe000, 0x10000),)),)
 
 
 def build(project: Path, maincpu: bytes, soundcpu: bytes) -> Path:
@@ -79,7 +74,7 @@ def run_set(found, work: Path, frames: int, options=()) -> int:
     program = build(work / ('project-' + found.set_name), data['maincpu'], data['soundcpu'])
     game = sys32_catalogue.by_set()[found.set_name]
     command = [program, folder / 'maincpu.bin', folder / 'soundcpu.bin', KINDS[found.board], frames,
-               '--module', sys32_board.module(game), '--analog', *sys32_board.analog_start(game),
+               '--module', sys32_board.module(game), '--link', sys32_board.link(game), '--analog', *sys32_board.analog_start(game),
                '--graphics', folder / 'tiles.bin', folder / 'sprites.bin',
                *(('--mcu', folder / 'mcu.bin', int(found.board == 'v25-arf')) if 'mcu' in data else ()), *options]
     return subprocess.run([str(part) for part in command]).returncode

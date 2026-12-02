@@ -66,7 +66,7 @@ REMOVING = '.retro-recomp-removing-'
 #   sg1000  sg1000_conversion  sg1000/<sha12>             (the reference, the headless check and the game; the machine's conversion)
 #   coleco  coleco_conversion  coleco/<sha12>-<BIOS8>      (as the SG-1000's, and the player's BIOS: the MSX's folder name)
 #   cpc     cpc_conversion     cpc/<sha12>                (as the SG-1000's: the firmware's code is generated again at each conversion)
-#   sys32   (in development)   sys32/<set>-<sha12>         (the CPS-1's layout, by its set; no game is built yet)
+#   sys32   arcade_conversion  sys32/<set>-<sha12>         (the CPS-1's layout, by its set)
 #   s32x    (in development)   s32x/<sha12>               (no game is built yet)
 #   scummvm scummvm_export.py  scummvm/<sha12>
 #   x68     x68000_conversion  x68/<win|win-llvm|linux>/<SDK12>/<machine16>

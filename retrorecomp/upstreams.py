@@ -211,7 +211,7 @@ MAME_SYS32 = Upstream(
     'mame-sys32', 'mamedev/mame', 'master', 'Sega System 32 board catalogue (the driver) and the NEC V60 core (reference and counted fallback)',
     'BSD-3-Clause',
     'the ROM-free catalogue and the board model are adapted from the driver, the order of processors and timers from the scheduler; the V60 core of '
-    'src/devices/cpu/v60 is fetched file by file, staged with anchored edits and compiled (retrorecomp/sys32_mame.py); no game is built yet',
+    'src/devices/cpu/v60 is fetched file by file, staged with anchored edits and compiled (retrorecomp/sys32_mame.py)',
     _py('retrorecomp/sys32_catalogue.py', 'MAME_REVISION'),
     watch=('src/mame/sega/segas32.cpp', 'src/mame/sega/segas32_v.cpp', 'src/mame/sega/segas32_m.cpp',
            'src/devices/cpu/v60/v60.cpp', 'src/devices/cpu/v60/op12.hxx'))

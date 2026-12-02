@@ -48,8 +48,6 @@ void sys32_eeprom_put(const uint8_t *in) {
     memcpy(chip.data, in, CPS1_EEPROM_BYTES);
 }
 
-bool sys32_eeprom_changed(void) { return cps1_eeprom_take_changed(&chip) != 0; }
-
 void sys32_eeprom_power_on(void) {
     uint8_t kept[CPS1_EEPROM_BYTES];
     sys32_eeprom_get(kept);

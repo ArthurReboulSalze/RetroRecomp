@@ -13,7 +13,7 @@ extern "C" {
 enum { SYS32_V25_HERTZ = 10000000, SYS32_V25_TIMERS = 8 };
 enum { SYS32_V25_GOLDEN_AXE, SYS32_V25_ARABIAN_FIGHT };     /* the two opcode tables */
 
-/* `rom`: the 64 KB of the player's own chip, as dumped (its address lines are scrambled). Once, before the board starts. */
+/* `rom`: the 64 KB of the player's own chip in the order the V25 reads them (sys32_board.v25_program). At each power-on. */
 void sys32_v25_start(const uint8_t *rom, int table);
 void sys32_v25_reset(void);
 int sys32_v25_run(int cycles);

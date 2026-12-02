@@ -1,0 +1,83 @@
+"""The Sega System 32's side of the shared arcade loop (retrorecomp/sys32_machine.py): what it declares of a set. No ROM, no compiler."""
+import re
+import unittest
+
+from retrorecomp import compilation_inputs, sys32_board, sys32_catalogue, sys32_machine as machine
+from retrorecomp.paths import ASSETS
+
+
+class MachineTests(unittest.TestCase):
+    def setUp(self):
+        self.games = {name: game for name, game in sys32_catalogue.by_set().items() if game['support'] == 'phase1'}
+
+    def test_every_set_in_scope_has_its_controls(self):
+        for name, game in self.games.items():
+            with self.subTest(name):
+                described = machine.controls(game)
+                self.assertEqual(len(machine.config(game)), 9)
+                if described['guns']:
+                    self.assertEqual(described['analogs'], [])
+                for row in described['analogs']:
+                    self.assertEqual(len(row), 10)
+                    self.assertLess(row[2], 10)
+                self.assertEqual(machine.refusal(game), '')
+        self.assertEqual({name for name, game in self.games.items() if machine.guns(game)},
+                         {'jpark', 'jparkj', 'jparkja', 'jparkjc', 'alien3', 'alien3u', 'alien3j'})
+        self.assertEqual([row[0] for row in machine.controls(self.games['slipstrm'])['analogs']], ['ARCADE_WHEEL', 'ARCADE_PEDAL', 'ARCADE_PEDAL'])
+        self.assertEqual([row[2] for row in machine.controls(self.games['sonic'])['analogs']], [4, 5, 6, 7, 8, 9])
+
+    def test_the_processors(self):
+        self.assertEqual([(cpu.role, cpu.name, cpu.native) for cpu in machine.cpus(self.games['ga2'])],
+                         [('main', 'V60', True), ('sound', 'Z80', True), ('device', 'V25', False)])
+        self.assertEqual(len(machine.cpus(self.games['holo'])), 2)
+
+    def test_one_pass_is_enough_unless_the_sound_ran_somewhere_new(self):
+        known = {}
+        self.assertFalse(machine.merge(known, {'v60': [0x100000], 'v60_more': 0, 'z80': {'rom': [], 'ram': []}}))
+        # A reference run interprets everything: what is translated anyway asks for nothing.
+        self.assertFalse(machine.merge(known, {'z80': {'rom': [0, 0x9fff], 'ram': []}}))
+        row = {'address': 0xe100, 'bytes': '3e01c900'}
+        self.assertTrue(machine.merge(known, {'z80': {'rom': [0x12000], 'ram': [row]}}))
+        self.assertFalse(machine.merge(known, {'z80': {'rom': [0x12000], 'ram': [row]}}))
+        self.assertEqual(known['z80'], {'rom': [0x12000], 'ram': [row]})
+
+    def test_what_a_game_is_built_from_is_in_its_stamp(self):
+        files = {'native/' + name for name in machine.native_files()}
+        self.assertEqual(files - set(compilation_inputs.manifest_names('sys32')), set())
+        self.assertLessEqual({'native/sys32_machine/' + name for name in machine.NATIVE} | {'native/' + name for name in machine.SHARED}, files)
+
+    def test_a_gun_game_has_its_aim(self):
+        for name, game in self.games.items():
+            if machine.guns(game):
+                with self.subTest(name):
+                    table = sys32_board.aim(game)
+                    self.assertEqual(len(table), 2 * (320 + 224))
+                    for first, last in ((0, 320), (320, 544), (544, 864), (864, 1088)):
+                        self.assertEqual(list(table[first:last]), sorted(table[first:last]))
+        park = sys32_board.aim(self.games['jpark'])
+        self.assertEqual((park[0], park[118], park[319], park[320], park[543]), (0x40, 0x90, 0xc0, 0x40, 0xc0))
+
+    def test_the_ports_are_in_the_order_of_the_board(self):
+        text = (ASSETS / 'native/sys32_machine/sys32_arcade.cpp').read_text(encoding='utf-8')
+        names = re.search(r'enum \{ (P1, .*?) \};', text).group(1).split(', ')
+        self.assertEqual([name.removesuffix('_A') for name in machine.PORTS], names)
+
+    def test_the_address_lines_of_the_v25_lose_no_byte(self):
+        self.assertEqual(sorted(sys32_board.V25_LINES), list(range(16)))
+        chip = bytes(address >> 8 for address in range(0x10000))
+        self.assertEqual(sorted(sys32_board.v25_program(chip)), sorted(chip))
+
+    def test_what_is_simulated_or_emulated_is_said(self):
+        self.assertIn('simulated after MAME', ' '.join(machine.notes(self.games['sonic'])))
+        self.assertIn('emulated', ' '.join(machine.notes(self.games['ga2'])))
+        self.assertIn('replaced', ' '.join(machine.notes(self.games['jpark'])))
+        self.assertEqual(machine.notes(self.games['holo']), [])
+
+    def test_every_set_has_the_two_buttons_of_the_test_menu(self):
+        for name, game in self.games.items():
+            found = {control for port in machine.PORTS for _, control, _ in game['inputs'].get(port, {}).get('inputs', ())}
+            self.assertLessEqual({'service', 'service1'}, found, name)
+
+
+if __name__ == '__main__':
+    unittest.main()

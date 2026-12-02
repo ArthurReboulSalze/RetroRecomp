@@ -1,4 +1,5 @@
-/* See sys32_board.h. Adapted from MAME's src/mame/sega/segas32.cpp and segas32_v.cpp (copyright-holders: Aaron Giles).
+/* See sys32_board.h. Adapted from MAME's src/mame/sega/segas32.cpp and segas32_v.cpp (copyright-holders: Aaron Giles) and
+ * s32comm.cpp (copyright-holders: Ariane Fugmann).
  * license: BSD-3-Clause (licenses/sys32-mame.md). */
 #include "sys32_board.h"
 
@@ -78,11 +79,42 @@ static void irq_control_write(int offset, uint8_t data) {
 
 static Sys32Time until_line0(void) { return sys32_time_atto((LINES - VISIBLE) * (FRAME / LINES)); }
 
+/* The cabinet link board after MAME's simulation (s32comm.cpp), as a ring of one cabinet: what MAME does by default, its board joined to itself. The
+ * master closes the ring 58 x 4 blankings after the board was switched on; then each ready message only comes back to its own place in the shared memory. A game that
+ * finds no ring waits for ever. Two cabinets are never linked here. */
+static void comm_tick(void) {
+    static const struct { uint16_t status, linking, mode, id, count, ready, first, start, bytes; } programs[3] = {
+        {0}, {0, 5, 1, 2, 3, 4, 0x010, 0x010 + 0xe0, 0xe0} /* F1 Super Lap */, {4, 0, 2, 1, 0, 3, 0x480, 0x80, 0x80} /* Rad Rally */};
+    if (!B.comm_cn || !B.link) return;
+    uint8_t *shared = B.comm_shared;
+    bool master = shared[programs[B.link].mode] == 1;
+    if (!B.comm_linked) {
+        shared[programs[B.link].status] = (uint8_t)programs[B.link].linking;
+        if (!master) return;
+        if (B.comm_timer) {
+            --B.comm_timer;
+            return;
+        }
+        B.comm_linked = 1;
+        shared[programs[B.link].status] = shared[programs[B.link].id] = shared[programs[B.link].count] = 1;
+    }
+    if (shared[programs[B.link].ready]) memmove(shared + programs[B.link].start, shared + programs[B.link].first, programs[B.link].bytes);
+    shared[programs[B.link].ready] = 0;
+}
+
+static void comm_switch(uint8_t on) {
+    B.comm_cn = on;
+    B.comm_linked = 0;
+    B.comm_timer = 58 * 4;              /* with the tick below: MAME's 0xe8, then the two messages that go round */
+    comm_tick();
+}
+
 static void vblank_start(int parameter) {
     (void)parameter;
     if (B.at_vblank) B.at_vblank();
     sys32_signal_v60_irq(IRQ_VBLANK_START);
     sys32_extra_vblank();
+    comm_tick();
     sys32_extra_frame();
     sys32_sched_arm(SYS32_T_VBLANK_STOP, until_line0(), 0, (Sys32Time){0, 0});
     sys32_sched_arm(SYS32_T_VBLANK_SCREEN_END, until_line0(), 0, (Sys32Time){0, 0});
@@ -258,7 +290,7 @@ void sys32_write16(void *context, uint32_t address, uint16_t data, uint16_t mask
     case 0x8:
         if (!(mask & 0xff)) return;
         if (address < 0x801000) B.comm_shared[address >> 1 & 0x7ff] = (uint8_t)data;
-        else if (address == 0x801000) B.comm_cn = data & 1;
+        else if (address == 0x801000) comm_switch(data & 1);
         else if (address == 0x801002 && B.comm_cn) B.comm_fg = data & 1;
         return;
     case 0xc:
@@ -347,7 +379,8 @@ void sys32_board_reset(void) {
     B.v60_line = 0;
     sys32_sound_reset();
     sega_io_5296_reset(&B.io);
-    B.comm_cn = B.comm_fg = 0;
+    B.comm_cn = B.comm_fg = B.comm_linked = 0;
+    B.comm_timer = 0;
     sys32_v60_reset();
 }
 

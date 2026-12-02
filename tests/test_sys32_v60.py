@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from retrorecomp import sys32_board, sys32_mame, sys32_v60
+from retrorecomp import arcade_regions, sys32_board, sys32_mame, sys32_v60
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -110,17 +110,8 @@ class RomAssemblyTests(unittest.TestCase):
         game = {'set': 'x', 'regions': [{'tag': 'maincpu', 'bytes': 16, 'erase': 0xff, 'loads': [
             {'op': 'load16_byte', 'name': 'a', 'offset': 0, 'bytes': 2}, {'op': 'reload', 'offset': 8, 'bytes': 2},
             {'op': 'load16_byte', 'name': 'b', 'offset': 1, 'bytes': 2}]}]}
-        data = sys32_board.assemble(game, {'a': b'\x01\x02', 'b': b'\x11\x12'}, 'maincpu')
+        data = arcade_regions.assemble(game, {'a': b'', 'b': b''}, 'x')['maincpu']
         self.assertEqual(data, bytes.fromhex('01110212ffffffff01ff02ffffffffff'))
-        wide = {'set': 'x', 'regions': [{'tag': 't', 'bytes': 8, 'erase': None, 'loads': [
-            {'op': 'load32_word', 'name': 'a', 'offset': 2, 'bytes': 4}]}]}
-        self.assertEqual(sys32_board.assemble(wide, {'a': b'\x01\x02\x03\x04'}, 't'), bytes.fromhex('0000010200000304'))
-
-    def test_a_file_of_another_size_or_past_the_region_is_refused(self):
-        game = {'set': 'x', 'regions': [{'tag': 't', 'bytes': 2, 'erase': None, 'loads': [{'op': 'load', 'name': 'a', 'offset': 0, 'bytes': 4}]}]}
-        for data in (b'\x01', b'\x01\x02\x03\x04'):
-            with self.subTest(len(data)), self.assertRaises(ValueError):
-                sys32_board.assemble(game, {'a': data}, 't')
 
 
 if __name__ == '__main__':
