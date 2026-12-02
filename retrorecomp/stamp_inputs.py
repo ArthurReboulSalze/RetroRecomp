@@ -1189,7 +1189,7 @@ INPUTS = _resolve({
         'retrorecomp.cps1_qsound',
     ),
     # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones, the Sega System 16 and 18 and the X Board too.
-    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'xboard', 'yboard'): (
+    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
@@ -1246,7 +1246,7 @@ INPUTS = _resolve({
         'retrorecomp.sys32_v60',
     ),
     # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
-    ('sys16', 'sys18', 'xboard'): (
+    ('sys16', 'sys18', 'sys24', 'xboard'): (
         'native/sega_arcade/decrypt_tool.c',
         'native/sega_arcade/fd1089.c',
         'native/sega_arcade/fd1089.h',
@@ -1295,11 +1295,11 @@ INPUTS = _resolve({
         'native/upd7759/upd7759.h',
     ),
     # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
-    ('gx400', 'konami', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard'): (
+    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.ym_opm',
     ),
     # The Sega 315-5296: the System 18's, the System 32's and the Y Board's.
-    ('sys18', 'sys32', 'yboard'): (
+    ('sys18', 'sys24', 'sys32', 'yboard'): (
         'native/sega_arcade/sega_io_5296.c',
         'native/sega_arcade/sega_io_5296.h',
     ),
@@ -1320,8 +1320,9 @@ INPUTS = _resolve({
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
     ),
-    ('gx400', 'konami', 'sys16', 'sys18', 'xboard', 'yboard'): (
-        'retrorecomp.board_places',       # neutral: a board that calls it adds its id
+    # Neutral: a board that calls one of them adds its id.
+    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
+        'retrorecomp.board_places',
     ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
     # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
@@ -1331,12 +1332,19 @@ INPUTS = _resolve({
         'native/segapcm/segapcm.h',
     ),
     # The scripted routes of the cabinets with a wheel, a stick or pedals.
-    ('gx400', 'xboard', 'yboard'): (
+    ('gx400', 'sys24', 'xboard', 'yboard'): (
         'retrorecomp.sega_cabinets',
     ),
     # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
     ('sys24',): (
         'assets/sys24-catalogue.json',
+        'native/sega_arcade/sega24_video.c',
+        'native/sega_arcade/sega24_video.h',
+        'native/sys24_board.c',
+        'native/sys24_loader.c',
+        'native/sys24_machine.c',
+        'native/sys24_machine.h',
+        'retrorecomp.sys24_board',
         'retrorecomp.sys24',
         'retrorecomp.sys24_catalogue',
     ),

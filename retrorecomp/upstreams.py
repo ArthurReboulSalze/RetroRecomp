@@ -453,7 +453,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The Sega Y Board (in development): the same.
     'yboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # The Sega System 24 (in development): the 68000 chain and the catalogue.
-    'sys24': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, MAME),
+    'sys24': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).
 NO_UPSTREAM: dict[str, str] = {}

@@ -108,6 +108,20 @@ class LoopTests(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaises(ConversionError):
                 arcade_conversion.processors(machine, {}, {'processors': wrong})
 
+    def test_a_native_processor_must_have_run_native_steps_after_the_last_pass(self):
+        class Machine:
+            label = 'Test'
+            cpus = staticmethod(lambda game: (CpuRow('main', '68000', True), CpuRow('sub', '68000', True), CpuRow('sound', 'Z80', False)))
+
+        def check(native, reference):
+            run = lambda sub, main: {'play': {'processors': [{'role': 'main', 'name': '68000', **main}, {'role': 'sub', 'name': '68000', **sub},
+                                                             {'role': 'sound', 'name': 'Z80', 'native': 0, 'interpreted': 5}]}}
+            arcade_conversion.require_native_steps(Machine, {}, ['play'], run(native, {'native': 9, 'interpreted': 0}), run(reference, {'native': 0, 'interpreted': 9}), 'Test')
+        with self.assertRaisesRegex(ConversionError, r'play: the 68000 \(sub\) ran no native step'):
+            check({'native': 0, 'interpreted': 7}, {'native': 0, 'interpreted': 7})            # a last pass that had learned nothing for it
+        check({'native': 7, 'interpreted': 0}, {'native': 0, 'interpreted': 7})                 # native in the end, whatever the first pass gave
+        check({'native': 0, 'interpreted': 0}, {'native': 0, 'interpreted': 0})                 # held in reset on this route, in the reference too
+
     def test_the_pad_routes_have_a_play_route_and_the_level_adds_to_them(self):
         names = lambda level: [name for name, _, _ in arcade_conversion.pad_routes(selftest.machine(), selftest.GAME, 'a' * 64, level, 1800)]
         self.assertEqual(names('quick'), ['play'])

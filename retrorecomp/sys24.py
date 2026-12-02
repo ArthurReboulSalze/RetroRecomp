@@ -11,8 +11,8 @@ from . import capcom_sets, sys24_catalogue
 
 
 def display_title(title: str) -> str:
-    """MAME's title with the subtitle separated as in the other consoles' names; neither a colon nor a slash is a file name character."""
-    return title.replace(': ', ' - ').replace(' / ', ' - ').replace('/', '-')
+    """MAME's title with the subtitle separated as in the other consoles' names; neither a colon, a slash nor a question mark is a file name character."""
+    return title.replace(': ', ' - ').replace(' / ', ' - ').replace('/', '-').replace('?', '')
 
 
 def _missing_hint(game: dict, missing: list) -> str:

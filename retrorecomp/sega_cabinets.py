@@ -33,16 +33,16 @@ def _random(system: str, identity: str, number: int) -> random.Random:
     return random.Random(int.from_bytes(hashlib.sha256(f'{system}:{identity}:{number}'.encode()).digest()[:8], 'big'))
 
 
-def walk(system: str, game: dict, identity: str, number: int, frames: int) -> str:
-    """One credited route. Absolute controls go to a new place every half second to two seconds; an accelerator stays down four times out of five."""
+def walk(system: str, game: dict, identity: str, number: int, frames: int, late: int = 0) -> str:
+    """One credited route, `late` frames later than usual on a board that loads a disk first. Absolute controls go to a new place every half second to two seconds; an accelerator stays down four times out of five."""
     rng, rows = _random(system, identity, number), ['0 000 000']
-    for at in (COIN_AT, COIN_AT + 60):
+    for at in (late + COIN_AT, late + COIN_AT + 60):
         rows += [f'{at} {COIN:03x} 000', f'{at + 6} 000 000']
-    for at in range(START_AT, PLAY_AT, 60):     # Start is asked again: a title or a choice may come first
+    for at in range(late + START_AT, late + PLAY_AT, 60):     # Start is asked again: a title or a choice may come first
         both = START if game['players'] > 1 else 0
         rows += [f'{at} {START:03x} {both:03x}', f'{at + 6} 000 000']
     controls, guns = [c for c in game['analogue'] if not c['kind'].startswith('lightgun')], any(c['kind'] == 'lightgun_x' for c in game['analogue'])
-    at = PLAY_AT
+    at, turned = late + PLAY_AT, {}
     while at < frames:
         pads = [sum(bit for bit, odds in ((BUTTON_1, 0.6), (BUTTON_2, 0.2)) if rng.random() < odds) | (0 if game['analogue'] else rng.choice((UP, DOWN, LEFT, RIGHT, 0)))
                 for _ in range(2)]
@@ -53,7 +53,10 @@ def walk(system: str, game: dict, identity: str, number: int, frames: int) -> st
             low, high, kind = control['min'], control['max'], control['kind']
             if kind == 'custom':
                 continue
-            value = (high if rng.random() < 0.8 else low) if kind == 'pedal' else (low if rng.random() < 0.8 else high) if kind == 'pedal2' else rng.randint(low, high)
+            if kind == 'dial':          # a place 300 steps away at most: the counter is what moves
+                turned[control['channel']] = (turned.get(control['channel'], 0) + rng.randint(-300, 300)) & high
+            value = (turned[control['channel']] if kind == 'dial' else (high if rng.random() < 0.8 else low) if kind == 'pedal' else (low if rng.random() < 0.8 else high) if kind == 'pedal2'
+                     else rng.randint(low, high))
             extra.append(f"a{control['channel']}={value}")
         extra += [f'g{gun}={rng.randrange(WIDTH)},{rng.randrange(HEIGHT)}' for gun in range(2) if guns]
         rows.append(' '.join([str(at), f'{pads[0]:03x}', f'{pads[1]:03x}', *extra]))
@@ -66,9 +69,9 @@ def walk(system: str, game: dict, identity: str, number: int, frames: int) -> st
     return '\n'.join(row for row in rows if int(row.split()[0]) < frames) + '\n'
 
 
-def routes(system: str, game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
+def routes(system: str, game: dict, identity: str, level: str, frames: int, *, late: int = 0) -> list[tuple[str, int, str]]:
     """(name, frames, script) of a conversion at a scan level: attract, a play route, the long routes."""
     budget, play = cps1_budget(level), max(frames, 2400)
     rows = [('attract', frames, '0 000 000\n')] if budget['attract'] else []
-    rows.append(('play', play, walk(system, game, identity, 0, play)))
-    return rows + [(f'long-{number}', budget['route_frames'], walk(system, game, identity, number, budget['route_frames'])) for number in range(1, budget['route_count'] + 1)]
+    rows.append(('play', play, walk(system, game, identity, 0, play, late)))
+    return rows + [(f'long-{number}', budget['route_frames'], walk(system, game, identity, number, budget['route_frames'], late)) for number in range(1, budget['route_count'] + 1)]

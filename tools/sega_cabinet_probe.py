@@ -1,6 +1,6 @@
-"""Build the reference program of an X Board or Y Board set from the player's own ZIP and run it, without a window.
+"""Build the reference program of an X Board, Y Board or System 24 set from the player's own ZIP and run it, without a window.
 
-    python -B tools/sega_cabinet_probe.py <romset.zip> [--board yboard] --frames 600 [--passes 2] [--reference] [--states] [--inputs script] [--picture N ...]
+    python -B tools/sega_cabinet_probe.py <romset.zip> [--board yboard|sys24] --frames 600 [--passes 2] [--reference] [--states] [--inputs script] [--picture N ...]
 
 The ROM images and everything built from them stay under .build/<board>-probe/<set>/, a private folder.
 """
@@ -13,12 +13,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from retrorecomp import xboard, xboard_board, xboard_catalogue, yboard, yboard_board, yboard_catalogue
+from retrorecomp import sys24, sys24_board, sys24_catalogue, xboard, xboard_board, xboard_catalogue, yboard, yboard_board, yboard_catalogue
 from retrorecomp.core import run, toolchain
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
 
 
-BOARDS = {'xboard': (xboard, xboard_board, xboard_catalogue), 'yboard': (yboard, yboard_board, yboard_catalogue)}
+BOARDS = {'xboard': (xboard, xboard_board, xboard_catalogue), 'yboard': (yboard, yboard_board, yboard_catalogue),
+          'sys24': (sys24, sys24_board, sys24_catalogue)}
 
 
 def build(project: Path, images: dict[str, bytes], observed: dict | None = None, board: str = 'xboard') -> tuple[Path, dict]:
@@ -28,7 +29,7 @@ def build(project: Path, images: dict[str, bytes], observed: dict | None = None,
 project(RetroCabinetProbe C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 14)
-{BOARDS[board][1].cmake(images) if board == 'xboard' else BOARDS[board][1].cmake()}add_executable(probe "{probe}")
+{BOARDS[board][1].cmake() if board == 'yboard' else BOARDS[board][1].cmake(images)}add_executable(probe "{probe}")
 target_link_libraries(probe PRIVATE {board})
 target_compile_definitions(probe PRIVATE {board.upper()})
 target_compile_options({board} PRIVATE -Wall -Wextra)
