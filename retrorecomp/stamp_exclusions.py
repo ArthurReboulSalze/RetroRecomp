@@ -58,6 +58,7 @@ NOT_INPUTS = (
     'native/audio_box_checks.c',
     # The checks of the arcade boards' neutral chips (tools/upd7759_selftest.py, sega_chips_selftest.py, ym_opn_selftest.py), never in a game.
     'native/upd7759_checks.c', 'native/sega_chip_checks.c', 'native/ym_opn_checks.cpp',
+    'native/z80_board_checks.c',                    # tools/z80_boards_selftest.py: the checks of the boards' sound Z80, never in a game
     # tools/crt_look_selftest.py: the checks of the CRT and LCD looks (HOST_KIT D35; their code is in scanlines.h and scanline_sdl.h),
     # never in a game.
     'native/crt_look_checks.c',
