@@ -301,6 +301,18 @@ class BaseUpdateTests(unittest.TestCase):
         download.assert_not_called()          # both were chosen, but the software waits for a new click
         self.assertFalse(window.updating)
 
+    def test_every_code_of_the_base_is_shown_as_its_sentence(self):
+        # GitHub issue 2 (2 December 2026): the box said « no_path » and nothing else.
+        for code in online.BASE_ERRORS:
+            with self.subTest(code=code):
+                _, boxes, _, _ = self.done({'error': code})
+                detail = boxes.showerror.call_args.args[1].split('\n', 1)[1]
+                if code == 'service':          # no sentence of its own: shown as it comes
+                    self.assertEqual(detail, code)
+                else:
+                    self.assertNotEqual(detail, code)
+                    self.assertGreater(len(detail), 20)
+
     def test_both_chosen_goes_on_to_the_software_download_without_asking_again(self):
         window, boxes, download, _ = self.done({'version': 414, 'previous': 413, 'downloaded_bytes': 9, 'error': None},
                                                then=UPDATE)

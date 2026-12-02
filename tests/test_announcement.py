@@ -60,9 +60,9 @@ class Rules(unittest.TestCase):
             self.assertEqual(announcement.pick(value), '', value)
 
     def test_plain_text_only_cut_at_the_limit(self):
-        self.assertEqual(announcement.LIMIT, 200)
-        self.assertEqual(announcement.clean('a' * 260), 'a' * 200)
-        self.assertEqual(len(announcement.pick(answer(message='é' * 300))), 200)
+        self.assertEqual(announcement.LIMIT, 400)
+        self.assertEqual(announcement.clean('a' * 460), 'a' * 400)
+        self.assertEqual(len(announcement.pick(answer(message='é' * 500))), 400)
         # Line breaks and tabs are spaces; controls, escapes, bidirectional overrides and zero-width marks are left out.
         self.assertEqual(announcement.clean('One\nTwo\r\n\tThree'), 'One Two Three')
         self.assertEqual(announcement.clean('Bell\x07\x1b[31mred\x1b[0m'), 'Bell[31mred[0m')
@@ -247,6 +247,19 @@ class Welcome(unittest.TestCase):
         self.run_for(4, self.still)
         self.assertFalse(self.panel.welcome['cursor_on'])           # gone once it is out
         self.assertEqual(self.text().split('\n')[-1], 'Message from the developer: Hello all! ')
+
+    def test_a_full_length_message_is_typed_in_whole_and_wraps(self):
+        message = ('A longer word to everyone. ' * 20)[:announcement.LIMIT].rstrip()
+        self.assertGreater(len(message), 390)
+        self.visible = True
+        self.panel.welcome_mapped()
+        self.run_for(4, self.still)
+        self.panel.welcome_announcement((MESSAGE, announcement.clean(message)))
+        self.run_for(10, self.still)
+        self.assertEqual(self.text().split('\n')[-1].rstrip(), 'Message from the developer: ' + message)
+        self.root.update_idletasks()
+        self.assertGreater(int(self.root.tk.call(self.panel.log, 'count', '-update', '-displaylines',
+                                                 'end-1c linestart', 'end-1c')), 1)
 
     def test_offline_one_calm_line_never_an_error(self):
         self.panel.welcome_announcement((OFFLINE, ''))

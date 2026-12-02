@@ -119,7 +119,7 @@ compared with the figures of a machine whose game code is translated, and it say
   picture is shown in (the Aspect ratio row of F3 is not read then); a game without such an option is simply stretched. Checked
   on a game without a widescreen mode (a synthetic check: the saved choice gives a 1708 x 960 rectangle on a full-HD screen where
   4:3 gives 1228 x 960); no game's own widescreen mode has been tried.
-- **A raised internal resolution has a real cost**: the renderer works in software on one thread. In combat in Tobal No. 1 on
+- **On the CPU renderer, a raised internal resolution has a real cost**: it works on one thread. In combat in Tobal No. 1 on
   a Ryzen 9 3900X (informal, a busy PC), 2x holds the console's speed and 4x does not (about 18 % too slow, the sound breaks
   up). The game says so with a notice when a raised resolution stays behind; 1x and 2x are the settings to try first.
 - **Interlaced pictures** (480 lines, Tobal No. 1's) are shown **progressive** by default: the GPU draws both fields of the
@@ -335,7 +335,7 @@ same values on a Debian 13 PC, two games' saves read back in a fresh process, th
 GPU programs drawing what a console drew, and shared paths.
 
 **Limits, written:**
-- **Resolution.** The picture is drawn in software on one thread. On the owner's PC 1x and 2x hold speed and 4x falls behind (« Le 2x tient
+- **Resolution, on the CPU renderer** (the graphics card draws by default since 1.7.7). It works on one thread. On the owner's PC 1x and 2x hold speed and 4x falls behind (« Le 2x tient
   très bien. […] le 4x, ça commence à ralentir et le 8x, c'est injouable »; frames up to 33 ms at 4x on one licence drive of Gran Turismo 2,
   a full race heavier). 8x is no longer offered. 2x is the advised raised resolution.
 - **Native code** is the code the routes ran: code a game reaches later runs on the counted interpreter, shown in the window title, and becomes
