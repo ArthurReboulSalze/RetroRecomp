@@ -35,6 +35,29 @@ typedef struct Sys32V60State {
     uint8_t irq_line, nmi_line;
 } Sys32V60State;
 
+typedef struct Sys32V60Flags { uint8_t CY, OV, S, Z; } Sys32V60Flags;
+/* The registers as the core and the native steps work on them; the flags live apart from the PSW. */
+typedef struct Sys32V60Live {
+    uint32_t reg[SYS32_V60_REGISTERS];
+    Sys32V60Flags flags;
+} Sys32V60Live;
+extern Sys32V60Live sys32_v60_live;
+
+/* The native steps of a game (retrorecomp/sys32_codegen.py): a page of 64 KiB of the program ROM has a table of step numbers by byte
+ * position, or none; number 0 is « no step ». */
+typedef void (*Sys32V60Step)(const uint8_t *code);
+typedef struct Sys32V60Native {
+    const Sys32V60Step *steps;
+    const uint16_t *const *pages;
+    uint32_t rom_bytes;
+} Sys32V60Native;
+/* Gives the steps of the game and its program ROM, or null to run everything on the core. Every instruction is counted on one side. */
+void sys32_v60_native(const Sys32V60Native *native, const uint8_t *rom);
+typedef struct Sys32V60Counts { uint64_t native, interpreted; } Sys32V60Counts;
+extern Sys32V60Counts sys32_v60_counts;
+/* Called with the PC of each interpreted instruction when not null. */
+extern void (*sys32_v60_note_interpreted)(uint32_t pc);
+
 void sys32_v60_start(const Sys32V60Bus *bus);
 void sys32_v60_reset(void);
 /* Runs for `cycles`; the returned count can be a few clocks more, or fewer when the slice was ended early. */

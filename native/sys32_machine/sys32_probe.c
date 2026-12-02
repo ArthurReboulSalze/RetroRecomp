@@ -2,6 +2,7 @@
  * V60 did. No window, no sound output, no pacing. Original RetroRecomp code: MIT.
  *
  *   sys32_probe <maincpu.bin> <soundcpu.bin> <kind> <frames> [--trace FILE FRAMES] [--census FILE] [--hash FILE] [--inputs FILE]
+ *               [--graphics tiles.bin sprites.bin [--pictures FILE] [--picture FRAME FILE.ppm]...] [--sound FILE] [--memory FRAME FILE] [--reference]
  *
  * An input script has lines « frame p1 p2 service12 extra1 extra2 extra3 » (hexadecimal port values but the frame). */
 #include <inttypes.h>
@@ -11,14 +12,11 @@
 
 #include "sys32_board.h"
 #include "sys32_sched.h"
+#include "sys32_sound.h"
+#include "sys32_video.h"
+#include "z80_board_cpu.h"
 
-/* The sound board and the picture are not there yet: the Z80 never runs, its interrupts go nowhere. */
-void sys32_signal_sound_irq(int which) { (void)which; }
-void sys32_clear_sound_irq(int which) { (void)which; }
-void sys32_sound_start(void) {}
-void sys32_sound_reset(void) {}
-void sys32_sound_reset_line(bool asserted) { (void)asserted; }
-void sys32_video_sprites(int erase, int swap) { (void)erase; (void)swap; }
+RR_BOARD_Z80(0)
 
 static FILE *trace, *hashes, *inputs;
 static uint32_t last_pc;
@@ -27,6 +25,14 @@ static uint64_t trace_frames;
 static uint32_t *executed_rom, executed_ram[0x10000];
 static uint64_t executed_other, instructions;
 static const char *census_path;
+/* Pictures: a checksum line a frame, and whole ones asked by number. */
+static FILE *pictures, *sound;
+extern const Sys32V60Native sys32_v60_game;
+static uint64_t memory_frame;
+static const char *memory_path;
+static struct { uint64_t frame; const char *path; } wanted[32];
+static int wanted_count;
+static uint32_t pixels[SYS32_WIDTH * SYS32_HEIGHT];
 
 static uint8_t *load(const char *path, uint32_t *bytes) {
     FILE *f = fopen(path, "rb");
@@ -112,7 +118,38 @@ static void next_inputs(void) {
     }
 }
 
+static void picture(uint64_t frame) {
+    int width = sys32_video_draw(pixels);
+    if (pictures) {
+        uint32_t h = 0;
+        for (int y = 0; y < SYS32_HEIGHT; ++y)
+            for (int x = 0; x < width; ++x) h = h * 31 + pixels[y * SYS32_WIDTH + x];
+        fprintf(pictures, "%" PRIu64 " %d %08x\n", frame, width, h);
+    }
+    for (int i = 0; i < wanted_count; ++i) {
+        if (wanted[i].frame != frame) continue;
+        FILE *f = fopen(wanted[i].path, "wb");
+        if (!f) continue;
+        fprintf(f, "P6\n%d %d\n255\n", width, SYS32_HEIGHT);
+        for (int y = 0; y < SYS32_HEIGHT; ++y)
+            for (int x = 0; x < width; ++x) {
+                uint32_t p = pixels[y * SYS32_WIDTH + x];
+                fputc(p >> 16 & 255, f); fputc(p >> 8 & 255, f); fputc(p & 255, f);
+            }
+        fclose(f);
+    }
+}
+
 static void at_vblank(void) {
+    if (memory_path && sys32_board.frame + 1 == memory_frame) {
+        FILE *f = fopen(memory_path, "wb");
+        if (f) {
+            fwrite(sys32_board.workram, 1, sizeof(sys32_board.workram), f);
+            fwrite(sys32_board.shared, 1, sizeof(sys32_board.shared), f);
+            fclose(f);
+        }
+    }
+    if (sys32_graphics.tiles && (pictures || wanted_count)) picture(sys32_board.frame + 1);
     if (hashes) fprintf(hashes, "%" PRIu64 " %08x %08x %08x %08x\n", sys32_board.frame + 1, last_pc, checksum(sys32_board.workram, 0x8000),
                         checksum(sys32_board.videoram, 0x10000), checksum(sys32_board.spriteram, 0x10000));
     /* The values the program reads from this frame on (a route line « 1 » is the state of the first blanking). */
@@ -126,25 +163,45 @@ int main(int argc, char **argv) {
     sys32_board.soundcpu = load(argv[2], &sys32_board.soundcpu_bytes);
     sys32_board.kind = atoi(argv[3]);
     uint64_t frames = strtoull(argv[4], NULL, 10);
+    int reference = 0;
     for (int i = 5; i < argc; ++i) {
         if (!strcmp(argv[i], "--trace") && i + 2 < argc) { trace = fopen(argv[++i], "w"); trace_frames = strtoull(argv[++i], NULL, 10); }
         else if (!strcmp(argv[i], "--census") && i + 1 < argc) census_path = argv[++i];
         else if (!strcmp(argv[i], "--hash") && i + 1 < argc) hashes = fopen(argv[++i], "w");
         else if (!strcmp(argv[i], "--inputs") && i + 1 < argc) inputs = fopen(argv[++i], "r");
-        else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
+        else if (!strcmp(argv[i], "--graphics") && i + 2 < argc) {
+            sys32_graphics.tiles = load(argv[++i], &sys32_graphics.tiles_bytes);
+            sys32_graphics.sprites = load(argv[++i], &sys32_graphics.sprites_bytes);
+        } else if (!strcmp(argv[i], "--reference")) reference = 1;              /* every instruction on the core */
+        else if (!strcmp(argv[i], "--memory") && i + 2 < argc) {          /* the work RAM and the shared RAM at that blanking */
+            memory_frame = strtoull(argv[++i], NULL, 10);
+            memory_path = argv[++i];
+        } else if (!strcmp(argv[i], "--sound") && i + 1 < argc) sound = fopen(argv[++i], "wb");    /* 16-bit stereo, SYS32_AUDIO_RATE */
+        else if (!strcmp(argv[i], "--pictures") && i + 1 < argc) pictures = fopen(argv[++i], "w");
+        else if (!strcmp(argv[i], "--picture") && i + 2 < argc && wanted_count < 32) {
+            wanted[wanted_count].frame = strtoull(argv[++i], NULL, 10);
+            wanted[wanted_count++].path = argv[++i];
+        } else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
     }
     memset(&sys32_board.inputs, 0xff, sizeof(sys32_board.inputs));
     if (census_path && !(executed_rom = calloc(0x200000, sizeof(*executed_rom)))) return 2;
     sys32_board.unmapped = unmapped;
     sys32_board.at_vblank = at_vblank;
     sys32_board_trace(before);
+    if (!reference) sys32_v60_native(&sys32_v60_game, sys32_board.maincpu);
     sys32_board_start();
     while (sys32_board.frame < frames) {
         sys32_board_frame();
+        size_t count;
+        const int16_t *samples = sys32_sound_take(&count);
+        if (sound) fwrite(samples, 4, count, sound);
     }
     if (census_path) write_census();
     if (trace) fclose(trace);
     if (hashes) fclose(hashes);
-    printf("frames %" PRIu64 " instructions %" PRIu64 " pc %08x\n", sys32_board.frame, instructions, sys32_v60_register(SYS32_V60_PC));
+    if (pictures) fclose(pictures);
+    if (sound) fclose(sound);
+    printf("frames %" PRIu64 " instructions %" PRIu64 " pc %08x, V60 native %" PRIu64 " interpreted %" PRIu64 ", Z80 native %" PRIu64 " interpreted %" PRIu64 "\n", sys32_board.frame, instructions,
+           sys32_v60_register(SYS32_V60_PC), sys32_v60_counts.native, sys32_v60_counts.interpreted, *rr_bz0_ops.native_instructions, *rr_bz0_ops.interpreted_instructions);
     return 0;
 }

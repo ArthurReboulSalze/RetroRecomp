@@ -6,9 +6,10 @@ The Sega System 32 machine of Retro-Recomp takes the following from [MAME](https
 | What | MAME file | Copyright holders |
 |---|---|---|
 | ROM layouts, board and input descriptions (`assets/sys32-catalogue.json`) | `src/mame/sega/segas32.cpp` | Aaron Giles |
-| The NEC V60: compiled from the pinned sources with anchored edits (`retrorecomp/sys32_mame.py`); its instruction tables (`retrorecomp/sys32_v60.py`) | `src/devices/cpu/v60/` (`v60.cpp`, `v60.h`, the `.hxx` files) | Farfetch'd, R. Belmont |
+| The NEC V60: compiled from the pinned sources with anchored edits (`retrorecomp/sys32_mame.py`); the native steps of a game, which are its handlers compiled for one form of instruction each (`retrorecomp/sys32_codegen.py`); its instruction tables (`retrorecomp/sys32_v60.py`) | `src/devices/cpu/v60/` (`v60.cpp`, `v60.h`, the `.hxx` files) | Farfetch'd, R. Belmont |
 | The board model (`native/sys32_machine/sys32_board.c`) | `src/mame/sega/segas32.cpp`, `segas32_v.cpp`, `s32comm.cpp` | Aaron Giles; Ariane Fugmann |
-| The I/O chip 315-5296, in the board model | `src/mame/sega/315_5296.cpp` | hap |
+| The picture (`native/sys32_machine/sys32_video.c`) | `src/mame/sega/segas32_v.cpp` | Aaron Giles |
+| The sound board (`native/sys32_machine/sys32_sound.c`) | `src/mame/sega/segas32.cpp` | Aaron Giles |
 | The order of processors and timers (`native/sys32_machine/sys32_sched.c`) | `src/emu/schedule.cpp`, `diexec.cpp`, `attotime.h`, `screen.cpp` | Aaron Giles |
 
 The full licence text:

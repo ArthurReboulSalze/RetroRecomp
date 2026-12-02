@@ -1,5 +1,5 @@
-/* See sys32_board.h. Adapted from MAME's src/mame/sega/segas32.cpp, segas32_v.cpp (copyright-holders: Aaron Giles) and 315_5296.cpp
- * (copyright-holders: hap). license: BSD-3-Clause (licenses/sys32-mame.md). */
+/* See sys32_board.h. Adapted from MAME's src/mame/sega/segas32.cpp and segas32_v.cpp (copyright-holders: Aaron Giles).
+ * license: BSD-3-Clause (licenses/sys32-mame.md). */
 #include "sys32_board.h"
 
 #include <string.h>
@@ -103,11 +103,12 @@ static void sprites(int parameter) {
             B.sprite_render_count = B.sprite_control[3] & 1;
         }
     }
+    if (B.sprite_control[0] & 2) sys32_video_erase_sprites();
     if (B.sprite_control[0] & 1) {
         B.sprite_buffer ^= 1;
         memcpy(B.sprite_latched, B.sprite_control, sizeof(B.sprite_latched));
+        sys32_video_draw_sprites();
     }
-    sys32_video_sprites(B.sprite_control[0] & 2, B.sprite_control[0] & 1);
     B.sprite_control[0] = 0;
 }
 
@@ -129,27 +130,14 @@ static void io_output(int port, uint8_t data) {
     else if (port == 7) B.tilebank_external = data;
 }
 
-static uint8_t io_read(int offset) {
-    static const char sega[] = "SEGA";
-    if (offset < 8) return B.io_direction >> offset & 1 ? B.io_latch[offset] : io_input(offset);
-    if (offset < 12) return (uint8_t)sega[offset - 8];
-    return offset & 1 ? B.io_direction : B.io_cnt;
+static uint8_t io_port_in(void *context, unsigned port) { (void)context; return io_input((int)port); }
+static void io_port_out(void *context, unsigned port, uint8_t data) { (void)context; io_output((int)port, data); }
+static void io_pin(void *context, unsigned pin, int level) {
+    (void)context;
+    if (pin == 1) B.display_enable = (uint8_t)level;
+    else if (pin == 2) sys32_sound_reset_line(!level);
 }
-
-static void io_write(int offset, uint8_t data) {
-    if (offset < 8) {
-        if (B.io_direction >> offset & 1) io_output(offset, data);
-        B.io_latch[offset] = data;
-    } else if (offset == 14) {
-        B.display_enable = data >> 1 & 1;
-        B.io_cnt = data;
-        sys32_sound_reset_line(!(data >> 2 & 1));
-    } else if (offset == 15) {
-        for (int port = 0; port < 8; ++port)
-            if ((B.io_direction ^ data) >> port & 1) io_output(port, data >> port & 1 ? B.io_latch[port] : 0);
-        B.io_direction = data;
-    }
-}
+static const sega_io_5296_board io_board = {NULL, io_port_in, io_port_out, io_pin};
 
 static uint8_t expansion_read(uint32_t address, bool *mapped) {
     *mapped = true;
@@ -237,7 +225,7 @@ uint16_t sys32_read16(void *context, uint32_t address, uint16_t mask) {
         break;
     case 0xc: {
         uint32_t low = address & 0x7f;
-        if (low < 0x20) return (uint16_t)(0xff00 | io_read(low >> 1));
+        if (low < 0x20) return (uint16_t)(0xff00 | sega_io_5296_read(&B.io, low >> 1));
         bool mapped;
         uint8_t value = expansion_read(address, &mapped);
         if (mapped) return (uint16_t)(0xff00 | value);
@@ -279,7 +267,7 @@ void sys32_write16(void *context, uint32_t address, uint16_t data, uint16_t mask
         return;
     case 0xc:
         if ((address & 0x7f) < 0x20) {
-            if (mask & 0xff) io_write(address >> 1 & 15, (uint8_t)data);
+            if (mask & 0xff) sega_io_5296_write(&B.io, address >> 1 & 15, (uint8_t)data);
             return;
         }
         if ((address & 0x78) == 0x60 && (B.kind == SYS32_4P || B.kind == SYS32_V25)) return;    /* the 8255's control: inputs only */
@@ -333,7 +321,9 @@ void sys32_board_start(void) {
     sys32_sched_timer(SYS32_T_STREAMS, nothing);
     B.random_seed = 0x9d14abd7;
     B.videoram[0x1ff00 / 2] = 0x8000;
+    B.sprite_buffer = 1;
     memset(B.mixer, 0xff, sizeof(B.mixer));
+    sega_io_5296_init(&B.io, &io_board);
     sys32_sound_start();
     sys32_board_reset();
     sys32_sched_arm(SYS32_T_VBLANK, sys32_time_atto(FRAME), 0, sys32_time_atto(FRAME));
@@ -345,12 +335,8 @@ void sys32_board_reset(void) {
     memset(B.irq_control, 0xff, sizeof(B.irq_control));
     B.sound_irq_vector = 0;
     B.v60_line = 0;
-    B.io_direction = B.io_cnt = 0;
-    memset(B.io_latch, 0, sizeof(B.io_latch));
-    for (int port = 0; port < 8; ++port) io_output(port, 0);
-    B.display_enable = 0;
     sys32_sound_reset();
-    sys32_sound_reset_line(true);
+    sega_io_5296_reset(&B.io);
     B.comm_cn = B.comm_fg = 0;
     sys32_v60_reset();
 }
