@@ -89,6 +89,7 @@ class TextTests(unittest.TestCase):
             self.assertIn(f'add_library(m68000_cpu{index} STATIC', text)
             self.assertIn(f'RR_BD_INDEX={index} RR_BD_ENCRYPTED={encrypted}', text)
         self.assertEqual(text.count('-fno-common -include'), 2)
+        self.assertEqual([text.count(f'target_link_libraries(m68000_cpu{index} PUBLIC m)') for index in (0, 1)], [1, 1])       # a Linux link failed without it
 
     def test_the_renamed_symbols_are_each_renamed_once(self):
         header = (ROOT / 'native/m68000_board_names.h').read_text(encoding='utf-8')

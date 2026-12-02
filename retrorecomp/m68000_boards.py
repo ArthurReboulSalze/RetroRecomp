@@ -553,5 +553,9 @@ def cmake(cpus) -> str:
 target_include_directories({name} PRIVATE{f' cpu{cpu.index}' if cpu.native else ''} m68k ${{CMAKE_CURRENT_SOURCE_DIR}})
 target_compile_definitions({name} PRIVATE RR_BD_INDEX={cpu.index} RR_BD_ENCRYPTED={int(cpu.encrypted)} RR_BD_NATIVE={int(cpu.native)} RR_BD_NEXT_PC={int(cpu.next_pc)})
 target_compile_options({name} PRIVATE -fno-common -include "${{CMAKE_CURRENT_SOURCE_DIR}}/m68000_board_names.h")
+if(UNIX)
+  # Musashi's FPU code, which no 68000 reaches, names sqrt; on Windows the C library holds it.
+  target_link_libraries({name} PUBLIC m)
+endif()
 ''')
     return ''.join(text)
