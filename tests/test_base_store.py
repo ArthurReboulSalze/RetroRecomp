@@ -180,11 +180,106 @@ class StoreTests(BaseHarness):
         self.assertEqual(self.gets(), ['base3', 'dl/retro-recomp-base3-2.zip', 'base3/files/retro-recomp-base3-2-3.zip'])
         self.assertEqual(knowledge_exchange.local_base()['cursor'], 77)
         self.assertEqual(knowledge_exchange.local_base()['version'], 3)
-        self.assertTrue(seen and seen[0][0] == 'full' and seen[-1][1] == seen[-1][2], seen)
-        self.assertEqual({stage for stage, _, _ in seen}, {'full', 'delta'})
+        full, follow = (self.server.base['manifest']['full'], self.server.base['manifest']['deltas']['2'])
+        self.assertEqual(seen[:2], [('base_ask', 0, 0), ('base_plan', None, {'version': 3, 'bytes': full['bytes'] + follow['bytes']})])
+        stages = [stage for at, (stage, _, _) in enumerate(seen) if not at or seen[at - 1][0] != stage]
+        self.assertEqual(stages, ['base_ask', 'base_plan', 'base_full', 'base_check', 'base_install',
+                                  'base_follow', 'base_check', 'base_install', 'base_done'])
+        self.assertIn(('base_full', full['bytes'], full['bytes']), seen)
+        self.assertIn(('base_follow', follow['bytes'], follow['bytes']), seen)
+        self.assertEqual([item for item in seen if item[0] == 'base_install'][-1], ('base_install', 1, 1))
+        self.assertEqual(seen[-1], ('base_done', 3, full['bytes'] + follow['bytes']))
         self.assertEqual(self.entries_on_disk(), [f'{three[0]}.json'], 'the entries version 3 does not name are gone')
         # An older client with a difference for its version takes that one.
         self.assertEqual(online.update_base()['source'], None)
+
+    # --- What the window says of an update (2 December 2026: 30 silent seconds) ---------------------------------
+
+    def window(self, language='en'):
+        """(the interface's progress methods over real messages, the statuses shown, the log)."""
+        from queue import Queue
+        import threading
+        from retrorecomp import gui
+        owner = gui.Application.__new__(gui.Application)
+        owner.language, owner.messages, owner.compiled_view = language, Queue(), None
+        owner.cancel, owner.converting, owner.syncing = threading.Event(), False, False
+        owner.status_key, owner.status_values = 'updating_base', {}
+        shown, log = [], []
+
+        def set_status(key, **values):
+            owner.status_key, owner.status_values = key, values
+            shown.append(owner.tr(key, **values))
+        owner.set_status, owner.write_log = set_status, log.extend
+        return owner, shown, log
+
+    def drain(self, owner):
+        while not owner.messages.empty():
+            kind, *rest = owner.messages.get_nowait()
+            self.assertEqual(kind, 'prep_progress')
+            owner.show_preparation(*rest)
+
+    def two_bases(self):
+        one, two = entry(part(1, 'standard', (0x100,))), entry(part(1, 'standard', (0x100,)), part(2, 'standard', (0x200,)))
+        self.publish(1, {KEY: (one[0], [1])}, entries=[one])
+        self.assertEqual(online.update_base()['version'], 1)
+        self.publish(2, {KEY: (two[0], [1, 2])}, entries=[two])
+
+    def test_the_window_shows_each_step_of_a_difference_and_one_line_at_its_start(self):
+        self.two_bases()
+        owner, shown, log = self.window()
+        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'])
+        with patch.object(type(owner), 'PREP_EVERY', 0.0):
+            self.assertEqual(owner.update_base_told()['version'], 2)
+        self.drain(owner)
+        self.assertEqual([text for at, text in enumerate(shown) if text not in shown[:at]], [
+            'Shared base: asking the service for its version…',
+            f'Shared base: downloading the difference 0 / {size}', f'Shared base: downloading the difference {size} / {size}',
+            'Shared base: checking and unpacking 0 / 1 games', 'Shared base: checking and unpacking 1 / 1 games',
+            'Shared base: installing 0 / 1 games', 'Shared base: installing 1 / 1 games',
+            f'Shared base updated to no. 2 ({size} downloaded).'])
+        self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
+        self.assertEqual(owner.status_key, 'base_updated')
+
+    def test_a_flag_left_by_a_stopped_batch_hides_nothing_and_a_batch_being_stopped_keeps_its_status(self):
+        self.two_bases()
+        owner, shown, _ = self.window()
+        owner.cancel.set()
+        owner.update_base_told()
+        self.drain(owner)
+        self.assertTrue(shown)
+        owner, shown, _ = self.window()
+        owner.cancel.set()
+        owner.converting = True
+        owner.show_preparation('base_install', 3, 9)
+        owner.show_preparation('base_done', 2, 100)
+        self.assertEqual(shown, [])
+
+    def test_a_failure_during_the_install_keeps_the_base_and_clears_the_status(self):
+        self.two_bases()
+        owner, shown, log = self.window()
+        real = os.replace
+
+        def refuse_entries(source, target):
+            if os.path.basename(os.path.dirname(target)) == 'entries':
+                raise OSError('the disk refuses')
+            real(source, target)
+        with patch('retrorecomp.knowledge_exchange.os.replace', side_effect=refuse_entries), \
+                patch.object(type(owner), 'PREP_LOGGED', 0.0):
+            result = owner.update_base_told()
+            self.drain(owner)
+        self.assertEqual((result['error'], result['version']), ('disk', 1))
+        self.assertEqual(knowledge_exchange.local_base()['version'], 1, 'the earlier base stays')
+        self.assertIn('Shared base: installing 0 / 1 games', shown)
+        self.assertEqual(owner.status_key, 'updating_base', 'the step is gone: base_update_done then says ready')
+        # The step that failed says how far it went, never its total.
+        self.assertEqual(log[-1], 'Shared base: installing 0 / 1 games (0 s)')
+
+    def test_the_steps_of_a_batchs_daily_update_are_told_too(self):
+        self.two_bases()
+        seen = []
+        online.prepare_batch([KEY], now=self.later(), progress=lambda stage, done, total: seen.append(stage))
+        self.assertEqual(list(dict.fromkeys(seen))[:7], ['base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install',
+                                                         'base_done', 'base'])
 
     def test_the_full_download_follows_a_redirect_to_a_safe_place_only(self):
         built = entry(part(1, 'standard', (0x100,)))

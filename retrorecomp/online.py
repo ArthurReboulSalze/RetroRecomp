@@ -184,14 +184,19 @@ def _owner_only(path: str) -> None:
         pass
 
 
+DOWNLOAD_PIECE = 256 * 1024     # a followed download (`arrived`) is read this much at a time
+
+
 def _call(method: str, route: str, *, payload: dict | None = None, body: bytes | None = None,
           token: str | None = None, timeout: int = 20, limit: int = ANSWER_LIMIT,
-          compressed: bool = False, pack: bool | int = False, download: bool = False) -> tuple[int, dict]:
+          compressed: bool = False, pack: bool | int = False, download: bool = False,
+          arrived=None) -> tuple[int, dict]:
     """One API request. `compressed` asks for a gzipped answer; `limit`
     bounds the answer read and, once decompressed, the JSON parsed. With
     `pack`, a JSON body above GZIP_BODY (or above the size `pack` gives)
     leaves gzipped. With `download`, a successful answer is a file kept as it was
-    served ({'bytes': ...}, at most `limit` of them); errors are still JSON."""
+    served ({'bytes': ...}, at most `limit` of them); errors are still JSON.
+    `arrived(bytes so far)` follows such a file as it comes."""
     base = service_url()
     if not base:
         raise ServiceError(0, 'unavailable')
@@ -218,8 +223,16 @@ def _call(method: str, route: str, *, payload: dict | None = None, body: bytes |
         raise ServiceConnectionError() from error
     try:
         with response:
-            raw = response.read(limit + 1)
             status = response.status if hasattr(response, 'status') else response.code
+            if arrived is None or status >= 400:
+                raw = response.read(limit + 1)
+            else:
+                pieces, size = [], 0
+                while size <= limit and (piece := response.read(min(DOWNLOAD_PIECE, limit + 1 - size))):
+                    pieces.append(piece)
+                    size += len(piece)
+                    arrived(size)
+                raw = b''.join(pieces)
             encoding = str((response.headers or {}).get('Content-Encoding') or '').strip().lower()
     except (OSError, http.client.IncompleteRead) as error:
         raise ServiceConnectionError() from error
@@ -1791,9 +1804,9 @@ class _DirectRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _download_direct(url: str, destination: Path, expected: int, progress=None) -> tuple[int, str]:
+def _download_direct(url: str, destination: Path, expected: int, arrived=None) -> tuple[int, str]:
     """Stream `url` into `destination`: at most `expected` bytes, hashed on the
-    way. (bytes received, SHA-256). Network failures are ServiceConnectionError,
+    way, `arrived(bytes so far)` following it. (bytes received, SHA-256). Network failures are ServiceConnectionError,
     a refusal ServiceError, a file problem OSError."""
     if not _direct_ok(url):
         raise ServiceError(0, 'unavailable')
@@ -1820,8 +1833,8 @@ def _download_direct(url: str, destination: Path, expected: int, progress=None) 
                 raise ServiceError(200, 'verify')
             digest.update(chunk)
             out.write(chunk)
-            if progress:
-                progress('full', done, expected)
+            if arrived is not None:
+                arrived(done)
     return done, digest.hexdigest()
 
 
@@ -1834,21 +1847,22 @@ def _scratch_file() -> Path:
     return Path(name)
 
 
-def _fetch_archive(kind: str, item: dict, progress, result: dict) -> Path:
+def _fetch_archive(kind: str, item: dict, progress, result: dict, stage: str) -> Path:
     """Download one base archive named by the manifest into a scratch file and
-    check its size and SHA-256; the caller removes the file."""
+    check its size and SHA-256; the caller removes the file. `progress` hears
+    (`stage`, bytes received, bytes)."""
     target = _scratch_file()
+    arrived = lambda done: _told(progress, stage, done, item['bytes'])
     try:
+        arrived(0)
         if kind == 'delta':
             raw = _call('GET', f"{BASE_ROUTE}/files/{item['file']}", timeout=120, limit=item['bytes'],
-                        download=True)[1]['bytes']
+                        download=True, arrived=arrived)[1]['bytes']
             digest = hashlib.sha256(raw).hexdigest()
             size = len(raw)
             target.write_bytes(raw)
-            if progress:
-                progress('delta', size, item['bytes'])
         else:
-            size, digest = _download_direct(item['url'], target, item['bytes'], progress)
+            size, digest = _download_direct(item['url'], target, item['bytes'], arrived)
         result['downloaded_bytes'] += size
         if size != item['bytes'] or digest != item['sha256']:
             raise ServiceError(200, 'verify')
@@ -1858,10 +1872,10 @@ def _fetch_archive(kind: str, item: dict, progress, result: dict) -> Path:
         raise
 
 
-def _apply_archive(path: Path, version: int, cursor: int) -> dict:
+def _apply_archive(path: Path, version: int, cursor: int, progress=None) -> dict:
     from .knowledge_exchange import apply_base_archive
     try:
-        return apply_base_archive(path, version=version, service=service_url(), cursor=cursor)
+        return apply_base_archive(path, version=version, service=service_url(), cursor=cursor, progress=progress)
     finally:
         path.unlink(missing_ok=True)
 
@@ -1887,6 +1901,7 @@ def _update(result: dict, progress, now: float) -> None:
     from .knowledge_exchange import settle_local_base
     if not service_url():
         raise ServiceError(0, 'unavailable')
+    _told(progress, 'base_ask', 0, 0)
     base = settle_local_base(service_url())
     previous = base['version'] if base else None
     result.update(version=previous, previous=previous)
@@ -1905,20 +1920,24 @@ def _update(result: dict, progress, now: float) -> None:
         # No difference from this version and no complete base that leads on: the base in use stays.
         raise ServiceError(200, 'no_path')
     kind, item = plan
+    follow = manifest['deltas'].get(str(item['version'])) if kind == 'full' and item['version'] < latest else None
+    # What is about to happen, once: the version in use, then where the update leads and all it downloads.
+    _told(progress, 'base_plan', previous, {'version': latest if kind == 'delta' or follow else item['version'],
+                                            'bytes': item['bytes'] + (follow['bytes'] if follow else 0)})
     if kind == 'delta':
-        path = _fetch_archive('delta', item, progress, result)
-        base = _apply_archive(path, latest, manifest['cursor'])
+        path = _fetch_archive('delta', item, progress, result, 'base_delta')
+        base = _apply_archive(path, latest, manifest['cursor'], progress)
         result.update(version=base['version'], source='delta')
     else:
-        path = _fetch_archive('full', item, progress, result)
-        base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0)
+        path = _fetch_archive('full', item, progress, result, 'base_full')
+        base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0, progress)
         result.update(version=base['version'], source='full')
-        follow = manifest['deltas'].get(str(item['version']))
-        if follow is not None and item['version'] < latest:
-            path = _fetch_archive('delta', follow, progress, result)
-            base = _apply_archive(path, latest, manifest['cursor'])
+        if follow is not None:
+            path = _fetch_archive('delta', follow, progress, result, 'base_follow')
+            base = _apply_archive(path, latest, manifest['cursor'], progress)
             result['version'] = base['version']
     _stamp_updated(now)
+    _told(progress, 'base_done', result['version'], result['downloaded_bytes'])
 
 
 def _run_update(result: dict, progress, now: float):
@@ -1938,8 +1957,12 @@ def update_base(progress=None, now: float | None = None) -> dict:
     the difference that leads on from it. Sizes and SHA-256 are checked and the
     result applied atomically (knowledge_exchange.apply_base_archive); the
     earlier base stays whenever something fails. Never raises, never uses the
-    GitHub API. `progress(stage, done, total)` is called while a file arrives
-    (stage 'delta' or 'full'). Returns {'version' (the version in use now, or
+    GitHub API. `progress(stage, done, total)` hears each step on this thread:
+    'base_ask' (0, 0); 'base_plan' (the version in use or None, {'version',
+    'bytes'}: where it leads and all it downloads); 'base_delta' or 'base_full',
+    then 'base_follow' for the difference after a complete base (bytes);
+    'base_check' and 'base_install' (entries of the archive); 'base_done' (the
+    version, bytes downloaded). Returns {'version' (the version in use now, or
     None), 'previous' (before, or None), 'downloaded_bytes', 'source'
     ('delta', 'full' or None when nothing was downloaded), 'error' (None, or
     one of BASE_ERRORS)}."""
@@ -2043,8 +2066,7 @@ def sync_base(rom_keys, now: float | None = None, enabled: bool = True, progress
     try:
         if enabled and service_url() and _update_due(now):
             update = {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': None}
-            _told(progress, 'base_update', 0, 0)
-            caught = _run_update(update, None, now)
+            caught = _run_update(update, progress, now)
             update['error'] = _error_code(caught)
             summary['update'] = {name: update[name] for name in ('version', 'previous', 'downloaded_bytes', 'source', 'error')}
             if isinstance(caught, ServiceConnectionError):
@@ -2304,7 +2326,7 @@ def prepare_batch(rom_keys, enabled: bool = True, now: float | None = None, prog
     failure keeps the earlier paths and never stops the batch: the base's is
     in base['error'], the fetch's in 'error'. 'base' is None when there is no
     base and nothing was asked of it. `progress(stage, done, total)` hears the
-    long steps on this thread (_told): 'base_update', 'base', 'base_import',
+    long steps on this thread (_told): `update_base`'s, then 'base', 'base_import',
     'fetch', 'fetch_more', 'import', 'merge' and 'save'."""
     ordered = list(rom_keys)       # the batch's order: when the banks are full, the first games are kept
     keys = _rom_keys(ordered)
