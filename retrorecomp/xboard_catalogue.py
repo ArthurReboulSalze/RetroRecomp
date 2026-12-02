@@ -11,7 +11,7 @@ from .capcom_catalogue import files as capcom_files, load_catalogue, program_fil
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 4 * 1024 * 1024
 RESOURCE = 'assets/xboard-catalogue.json'
-SHA256 = '402937ab81c5d5983263ef1098a5dff06d000d7674b79cc87f1fcf0e50affa50'
+SHA256 = '1ba5603d5d0b18f83b65ed942dfdcc94aadf13161a8916657cbb88bbf2b1711e'
 REASONS = {
     'bootleg_or_hack': 'Bootleg, modified and decrypted sets are outside the X Board scope.',
     'not_working': 'This set is not working in its reference description.',

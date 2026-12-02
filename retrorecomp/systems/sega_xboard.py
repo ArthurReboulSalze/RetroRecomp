@@ -26,7 +26,7 @@ class SegaXBoardProfile(SystemProfile):
     # The sub 68000 is a CPU of its own in every count.
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
-    quick_state_family = 'xboard'
+    quick_state_family = 'rr16'            # the envelope of console16_state.c, as the other arcade boards
     # Two 16 KiB work RAMs are battery-backed; their save file comes with the conversion.
     capabilities = Capabilities()
     # No kind in native/runtime_feedback.h (it is in every game stamp): DECLINED['feedback_kind'] until the new machines share one answer.
@@ -36,6 +36,8 @@ class SegaXBoardProfile(SystemProfile):
     fallback_display = 'opcodes'
     default_frames = 3600
     quick_frames = 2400
+    host_adapter = 'adapters/rrhk_arcade.c'
+    scan_budget = 'cps1'        # scan_levels.cps1_budget
     notice_files = ('licenses/sega-xboard.md', 'licenses/sega-arcade.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
                     'licenses/segagenesisrecomp.md')
     # The per-game generated files of the simulation identity: the steps of the two 68000 and the set's board description.
@@ -49,7 +51,7 @@ class SegaXBoardProfile(SystemProfile):
                          shapes=(('m68k', 'xboard', dict(roles=('maincpu',), caps={'insn': 4096}, windows=((0x080000, 0x0c0000),),
                                                          contained=True, length=(2, 16), length_align=2, offset_align=2,
                                                          address_align=2)),))
-    report_shape = ReportShape('xboard_conversion', 'xboard_checks')
+    report_shape = ReportShape('arcade_conversion', 'native_analysis')
     # The arcade platforms of the cover services, as the other boards' (75: ScreenScraper's Mame).
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
                             local_catalogue='assets/xboard-catalogue.json')

@@ -1303,10 +1303,12 @@ INPUTS = _resolve({
         'native/sega_arcade/sega_xsprite.h',
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
+        'native/xboard_board.c',
         'native/xboard_machine.c',
         'native/xboard_machine.h',
         'retrorecomp.xboard',
         'retrorecomp.xboard_board',
+        'retrorecomp.xboard_routes',
         'retrorecomp.xboard_catalogue',
     ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.

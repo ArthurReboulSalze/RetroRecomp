@@ -42,7 +42,7 @@ ANALOGUE = frozenset(('ad_stick_x', 'ad_stick_y', 'ad_stick_z', 'paddle', 'pedal
 
 
 def analogue_inputs(text: str, macros: dict) -> dict[str, list[dict]]:
-    """The controls behind the analogue to digital converter, per input block: channel, kind, player, resting value, limits, direction."""
+    """The controls behind the analogue to digital converter, per input block: channel, kind, player, resting value, limits, direction, speed."""
     blocks = {m.group(1): m.group(2) for m in re.finditer(r'INPUT_PORTS_START\(\s*(\w+)\s*\)(.*?)INPUT_PORTS_END', text, re.S)}
     bare = re.compile(r'\bPORT_REVERSE\b(?!\s*\()')
 
@@ -62,9 +62,11 @@ def analogue_inputs(text: str, macros: dict) -> dict[str, list[dict]]:
                 if kind not in ANALOGUE | {'custom'} or number(args[0], macros) != 0xff:
                     raise SystemExit(f'{name}: unsupported analogue control {raw}')
                 control = channels[port] = {'channel': int(port[-1]), 'kind': kind, 'player': 1, 'default': number(args[1], macros),
-                                            'min': 0, 'max': 255, 'reverse': False}
+                                            'min': 0, 'max': 255, 'reverse': False, 'sensitivity': 100, 'key_delta': 10}
             elif call == 'PORT_MINMAX':
                 control['min'], control['max'] = (number(value, macros) for value in args)
+            elif call in ('PORT_SENSITIVITY', 'PORT_KEYDELTA'):
+                control['sensitivity' if call == 'PORT_SENSITIVITY' else 'key_delta'] = number(args[0], macros)
             elif call == 'PORT_REVERSE':
                 control['reverse'] = True
             elif call == 'PORT_PLAYER':
@@ -100,7 +102,8 @@ def build(cache: Path, *, offline: bool = False) -> dict:
     analogue = analogue_inputs(text, macros)
     catalogue = {'schema': 1, 'notice': NOTICE,
                  'source': {'repository': MAME_REPOSITORY, 'revision': MAME_REVISION, 'sha256': SOURCES, 'license': 'BSD-3-Clause'},
-                 'dip_blocks': {name: rows_ for name, rows_ in sorted(switches.items()) if name in {row['input'] for row in rows}}, 'games': []}
+                 'dip_blocks': {name: [dict(dip, port=dip['port'].removeprefix(PCB)) for dip in found if dip['port'].startswith(PCB)]
+                                for name, found in sorted(switches.items()) if name in {row['input'] for row in rows}}, 'games': []}
     for row in rows:
         if row['machine'] not in MACHINES or row['init'] not in INITS:
             raise SystemExit(f"{row['set']}: unknown machine or start-up function {row['machine']} {row['init']}")

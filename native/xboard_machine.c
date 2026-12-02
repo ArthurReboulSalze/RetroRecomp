@@ -51,6 +51,7 @@ static uint32_t frame[XBOARD_HEIGHT * XBOARD_WIDTH];
 static int16_t samples[2 * XBOARD_MAX_SAMPLES];
 static unsigned sample_count;
 static xboard_counters counters;
+static int observing = 1;
 static RrObserved seen[2];
 static RrObservedRow seen_rows[2][OBSERVED_ROWS];
 
@@ -360,7 +361,7 @@ static void write_word(uint32_t address, uint16_t data, uint16_t mask)
     int rr_bd##n##_code_location(uint32_t address, RrBoardCode *code) { return code_at(n, ADDRESS_##n(address) & 0x3ffffe, code); } \
     int rr_bd##n##_live_word(uint32_t address, uint16_t *word) { return live_at(ADDRESS_##n(address) & 0x3ffffe, word); } \
     int rr_bd##n##_int_ack(int level) { (void)level; rr_sched_autovector_wait(&sched, n); return RR_BOARD_AUTOVECTOR; } \
-    void rr_bd##n##_note_interpreted(uint32_t pc) { rr_board_observe(&seen[n], pc, rr_bd##n##_code_location, rr_bd##n##_live_word); }
+    void rr_bd##n##_note_interpreted(uint32_t pc) { if (observing) rr_board_observe(&seen[n], pc, rr_bd##n##_code_location, rr_bd##n##_live_word); }
 
 static int code_at(int cpu, uint32_t address, RrBoardCode *code)
 {
@@ -400,14 +401,22 @@ void rr_bd1_reset_instruction(void) {}                  /* nothing is wired to t
 /* --- the machine --------------------------------------------------------------------------------------------------------------- */
 int xboard_init(const xboard_config *given)
 {
-    const RrBoardCpuOps *const cpus[2] = {&rr_bd0_ops, &rr_bd1_ops};
     config = *given;
     if (!config.program || !config.sub_program || !config.sound || !config.tiles || !config.sprites || !config.road || !config.pcm || !config.road_bytes ||
         !config.pcm_bytes || (config.pcm_bytes & (config.pcm_bytes - 1))) return 0;
     if (!opm && !(opm = cps1_opm_create(opm_irq, NULL))) return 0;
     opm_bytes = cps1_opm_save(opm, NULL, 0);
     if (opm_bytes > OPM_STATE_LIMIT) return 0;
-    memset(backup, 0, sizeof backup); memset(sub_ram, 0, sizeof sub_ram); memset(sound_ram, 0, sizeof sound_ram);
+    memset(backup, 0, sizeof backup);
+    xboard_power_on();
+    return 1;
+}
+void xboard_put_backup(unsigned which, const uint8_t *bytes) { memcpy(backup[which & 1], bytes, RAM); }
+
+void xboard_power_on(void)
+{
+    const RrBoardCpuOps *const cpus[2] = {&rr_bd0_ops, &rr_bd1_ops};
+    memset(sub_ram, 0, sizeof sub_ram); memset(sound_ram, 0, sizeof sound_ram);
     memset(tile_ram, 0, sizeof tile_ram); memset(text_ram, 0, sizeof text_ram); memset(palette_ram, 0, sizeof palette_ram);
     memset(&counters, 0, sizeof counters); memset(&adc, 0, sizeof adc); memset(&io, 0, sizeof io);
     for (unsigned chip = 0; chip < 2; ++chip) memset(io[chip].input, 0xff, sizeof io[chip].input);
@@ -438,7 +447,6 @@ int xboard_init(const xboard_config *given)
     rr_sched_run_until(&sched, RELEASE);
     rr_sched_set_reset(&sched, 0, 0);
     rr_sched_set_reset(&sched, 1, 0);
-    return 1;
 }
 
 void xboard_run_frame(const xboard_inputs *given)
@@ -476,6 +484,7 @@ const uint32_t *xboard_frame(void) { return frame; }
 const int16_t *xboard_samples(unsigned *count) { *count = sample_count; return samples; }
 unsigned xboard_lamps(void) { return (port_d >> 5 & 1u) | (port_d >> 6 & 1u) << 1 | (port_d >> 1 & 1u) << 2 | (port_d >> 2 & 1u) << 3; }
 const uint8_t *xboard_ram(unsigned which, uint32_t *bytes) { *bytes = RAM; return which < 2 ? backup[which] : sub_ram[which & 1]; }
+void xboard_observe(int on) { observing = on; *Z->observe = on; }
 void xboard_force_reference(int on) { *rr_bd0_ops.force_reference = on; *rr_bd1_ops.force_reference = on; *Z->force_reference = on; }
 void xboard_write_observed(FILE *file)
 {
@@ -489,7 +498,7 @@ void xboard_get_counters(xboard_counters *out)
     out->native_main = *rr_bd0_ops.native_instructions; out->interpreted_main = *rr_bd0_ops.interpreted_instructions;
     out->native_sub = *rr_bd1_ops.native_instructions; out->interpreted_sub = *rr_bd1_ops.interpreted_instructions;
     out->native_z80 = *Z->native_instructions; out->interpreted_z80 = *Z->interpreted_instructions;
-    out->pc_main = rr_bd0_ops.reg(19); out->pc_sub = rr_bd1_ops.reg(19);
+    out->pc_main = rr_bd0_ops.reg(19); out->pc_sub = rr_bd1_ops.reg(19); out->pc_z80 = Z->reg(7);
 }
 
 /* --- state --------------------------------------------------------------------------------------------------------------------------- */
@@ -502,6 +511,10 @@ static size_t fixed_bytes(void)
            sizeof road.shown + sizeof sprite.ram + sizeof sprite.shown + MATH_BYTES + SEGA16_VIDEO_STATE_BYTES + SEGAPCM_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES;
 }
 size_t xboard_state_bytes(void) { return fixed_bytes() + rr_sched_state_bytes(&sched) + opm_bytes; }
+xboard_state_parts xboard_state_layout(void)
+{
+    return (xboard_state_parts){STATE_HEAD, fixed_bytes() - STATE_HEAD - MATH_BYTES - SEGA16_VIDEO_STATE_BYTES - SEGAPCM_STATE_BYTES - RR_BOARD_Z80_STATE_BYTES};
+}
 static uint8_t *put(uint8_t *at, uint64_t value, unsigned bytes) { for (unsigned n = 0; n < bytes; ++n) *at++ = (uint8_t)(value >> (8 * n)); return at; }
 static uint64_t take(const uint8_t **at, unsigned bytes) { uint64_t value = 0; for (unsigned n = 0; n < bytes; ++n) value |= (uint64_t)*(*at)++ << (8 * n); return value; }
 /* The word memories in their order in the block. */

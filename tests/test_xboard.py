@@ -82,6 +82,11 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual((sets['smgp']['cabinet'], sets['lastsurv']['players'], sets['rascot']['reason'], sets['gprider']['reason'], sets['aburner']['reason']),
                          ('smgp', 2, 'not_working', 'two_boards', 'incomplete_dump'))
 
+    def test_the_switches_name_the_board_s_own_ports(self):
+        for item in filter(xboard_catalogue.supported, xboard_catalogue.games()):
+            self.assertTrue({dip['port'] for dip in xboard_catalogue.dips(item)} <= {'IO1PORTC', 'IO1PORTD'}, item['set'])
+        self.assertIn('Throttle Lever', [dip['name'] for dip in xboard_catalogue.dips(xboard_catalogue.by_set()['aburner2'])])
+
     def test_the_bundled_file_is_what_the_builder_writes(self):
         if not CACHE.is_dir():
             self.skipTest('the pinned MAME driver is not cached')

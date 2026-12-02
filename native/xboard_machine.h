@@ -34,7 +34,9 @@ typedef struct { uint8_t port_0a, port_0b, port_1a, port_1b, dsw_a, dsw_b, analo
 #define XBOARD_SAMPLE_HZ 62500u                         /* one YM2151 sample: 64 clocks of the Z80 */
 #define XBOARD_MAX_SAMPLES 1200u                        /* more than a frame holds */
 
-int xboard_init(const xboard_config *config);           /* 0 when a ROM is wrong; ends with a power-on reset */
+int xboard_init(const xboard_config *config);           /* 0 when a ROM is wrong; ends with a power-on reset, the battery RAMs blank */
+void xboard_power_on(void);                             /* the cabinet switched off and on: everything as after xboard_init but the battery RAMs, which stay */
+void xboard_put_backup(unsigned which, const uint8_t *bytes);           /* 0 or 1, 16 KiB: before the next frame */
 void xboard_run_frame(const xboard_inputs *inputs);     /* to the next line 224 */
 const uint32_t *xboard_frame(void);                     /* 320 x 224, 0xRRGGBB */
 const uint16_t *xboard_numbers(void);                   /* the palette numbers behind it */
@@ -45,15 +47,19 @@ unsigned xboard_lamps(void);                            /* bit 0 lock on, 1 dang
 size_t xboard_state_bytes(void);
 void xboard_state_save(uint8_t *block);                 /* between two frames */
 int xboard_state_load(const uint8_t *block, size_t size);              /* 0: refused, nothing changed */
+/* Where a saved block holds every RAM together; the rest is processors, chips and clocks. */
+typedef struct { size_t ram, ram_bytes; } xboard_state_parts;
+xboard_state_parts xboard_state_layout(void);
 
 typedef struct {
     uint64_t frames, native_main, interpreted_main, native_sub, interpreted_sub, native_z80, interpreted_z80;
     uint64_t unmapped_reads;
-    uint32_t pc_main, pc_sub;
+    uint32_t pc_main, pc_sub, pc_z80;
 } xboard_counters;
 void xboard_get_counters(xboard_counters *counters);
 /* The memories a check compares: 0 and 1 the battery RAMs, 2 and 3 the sub's RAMs (16 KiB each, big-endian). */
 const uint8_t *xboard_ram(unsigned which, uint32_t *bytes);
 void xboard_write_observed(FILE *file);                 /* {"main":{...},"sub":{...},"z80":{...}} */
+void xboard_observe(int on);                            /* 0: interpreted instructions are counted and their places are not kept */
 void xboard_force_reference(int on);                    /* every CPU interpreted */
 #endif

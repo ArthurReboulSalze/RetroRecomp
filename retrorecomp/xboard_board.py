@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import m68000_boards, xboard_catalogue, z80_boards
+from . import m68000_boards, xboard, xboard_catalogue, xboard_routes, z80_boards
+from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .cps1_board import assemble, member_bytes
 from .cps1_build import YMFM_FILES, sources, ymfm_source
@@ -15,6 +16,7 @@ from .paths import ASSETS
 
 REGION_ROM, REGION_RAM_A, REGION_RAM_B = 1, 2, 3        # xboard_machine.c
 RAM = 0x4000
+PORTS = ('IO0PORTA', 'IO0PORTB', 'IO1PORTA', 'IO1PORTB', 'IO1PORTC', 'IO1PORTD')      # xboard_board.c
 NATIVE_FILES = ('xboard_machine.c', 'xboard_machine.h', 'cps1_opm.cpp', 'cps1_opm.h', 'segapcm/segapcm.c', 'segapcm/segapcm.h',
                 'sega_arcade/sega_math.c', 'sega_arcade/sega_math.h', 'sega_arcade/sega_road.c', 'sega_arcade/sega_road.h',
                 'sega_arcade/sega_xsprite.c', 'sega_arcade/sega_xsprite.h', 'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h')
@@ -40,9 +42,12 @@ def settings(game: dict) -> dict:
 
 def resting_ports(game: dict) -> bytes:
     """The fourteen bytes of xboard_inputs with nothing touched and MAME's switches: the ports, the two switches, the eight analogue channels."""
-    ports = [game['inputs'][name]['default'] for name in ('IO0PORTA', 'IO0PORTB', 'IO1PORTA', 'IO1PORTB', 'IO1PORTC', 'IO1PORTD')]
+    return bytes(game['inputs'][name]['default'] for name in PORTS) + resting_channels(game)
+
+
+def resting_channels(game: dict) -> bytes:
     channels = {control['channel']: control['default'] for control in game['analogue']}
-    return bytes(ports + [channels.get(number, 0x10) for number in range(8)])      # 10h: MAME's value of a channel nothing is wired to
+    return bytes(channels.get(number, 0x10) for number in range(8))      # 10h: MAME's value of a channel nothing is wired to
 
 
 def regions(found) -> dict[str, bytes]:
@@ -92,3 +97,69 @@ def cmake() -> str:
 target_include_directories(xboard PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE segapcm sega_arcade ymfm)
 target_link_libraries(xboard PUBLIC m68000_cpu0 m68000_cpu1 m68000_sched z80_cpu0)
 ''')
+
+
+# ---------------------------------------------------------------- the shared arcade player
+
+# The catalogue's controls as the player's (arcade_board.h). `custom` channels are the cabinet's own motors: the board gives their resting value.
+KINDS = {'ad_stick_x': 'ARCADE_STICK_X', 'ad_stick_y': 'ARCADE_STICK_Y', 'ad_stick_z': 'ARCADE_THROTTLE', 'paddle': 'ARCADE_WHEEL', 'pedal': 'ARCADE_PEDAL',
+         'pedal2': 'ARCADE_PEDAL'}
+
+
+def controls(game: dict) -> dict:
+    """The analogue controls and the guns of a set: (kind, player, slot, reversed, accelerator, minimum, maximum, centre, sensitivity, key delta)."""
+    rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
+            for c in game['analogue'] if c['kind'] in KINDS]
+    return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
+
+
+def board_region(game: dict) -> bytes:
+    """What xboard_board.c reads of the set: its settings, the guns, the channels a control moves, the resting value of the eight channels."""
+    board, described = settings(game), controls(game)
+    moved = sum(1 << row[2] for row in described['analogs'])
+    return bytes((board['road_behind'], board['level_6_is_4'], board['motor_port'], board['adc_reverse'], described['guns'], moved)) + resting_channels(game)
+
+
+def prepare(project: Path, found, game: dict, observations: dict) -> Build:
+    """The board's sources for `arcade_conversion`: the library `board`, and what the game carries."""
+    images = regions(found)
+    analysis = write_project(project, images, observations)
+    write_if_changed(project / 'xboard_board.c', (ASSETS / 'native/xboard_board.c').read_bytes())
+    geolith, _ = sources()
+    return Build(analysis, cmake() + 'add_library(board STATIC xboard_board.c)\ntarget_include_directories(board PRIVATE .)\ntarget_link_libraries(board PUBLIC xboard)\n',
+                 {**images, 'board': board_region(game)},
+                 tuple(project / name for name in (*NATIVE_FILES, 'xboard_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
+                 (('m68k/readme.txt', (geolith / 'src/m68k/readme.txt').read_text(encoding='utf-8')),
+                  ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
+
+
+def merge(known: dict, new: dict) -> bool:
+    """The places interpreted instructions ran (xboard_write_observed): rows of each 68000 by region, offset and words, RAM bytes of the Z80."""
+    changed = False
+    for name in ('main', 'sub'):
+        rows = known.setdefault(name, {'rows': []})['rows']
+        seen = {(row['region'], row['offset'], row['words']) for row in rows}
+        for row in new.get(name, {}).get('rows', ()):
+            if (row['region'], row['offset'], row['words']) not in seen:
+                seen.add((row['region'], row['offset'], row['words'])); rows.append(dict(row)); changed = True
+    z80 = known.setdefault('z80', {'rom': [], 'ram': []})
+    ram = {(row['address'], row['bytes']) for row in z80['ram']}
+    for row in new.get('z80', {}).get('ram', ()):
+        if (row['address'], row['bytes']) not in ram:
+            ram.add((row['address'], row['bytes'])); z80['ram'].append(dict(row)); changed = True
+    return changed
+
+
+def revisions() -> dict:
+    from .cps1_build import YMFM_REVISION
+    from .neogeo_build import GEOLITH_REV
+    return {'mame_revision': xboard_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': YMFM_REVISION,
+            'native_cpu': 'two guarded 68000 (static sweep of each program ROM), in the exact order of their clocks, and a guarded Z80 at every byte of its program ROM'}
+
+
+MACHINE = ArcadeMachine(
+    system='xboard', label='X Board', state_number=9, read_set=xboard.read_set, game=lambda found: xboard_catalogue.by_set()[found.set_name], refusal=convertible,
+    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sound', 'Z80')), prepare=prepare, merge=merge, ports=PORTS, dips=xboard_catalogue.dips,
+    audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
+    video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 12500000 / (800 * 262), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
+    board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=xboard_routes.routes, controls=controls)
