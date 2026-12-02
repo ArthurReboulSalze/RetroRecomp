@@ -120,7 +120,21 @@ do not hold the EEPROM of the factory that MAME 0.289 wants for `radmu` and `ali
 
 Never run here for want of a romset that matches the catalogue: `brival`, `dbzvrvs`, `jleague`, `radr` and the clones of their families.
 
-The sound of these nine sets was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
+The sound of six of them, second by second on those 3,000 frames (left channel; whole band, then both recordings cut above 6 kHz):
+
+| Set | Level, whole band | Correlation, whole band | Level, below 6 kHz | Correlation, below 6 kHz | Lag |
+|---|---|---|---|---|---|
+| `ga2` | 0.991 to 1.000 | 0.993 to 1.000 | 0.995 to 1.000 | 0.996 to 1.000 | -0.10 to -0.06 ms |
+| `arabfgtu` | 1.123 to 1.199 | 0.773 to 0.902 | 0.994 to 1.010 | 0.971 to 0.990 | -0.12 to -0.10 ms |
+| `darkedgej` | 0.952 to 0.998 | 0.929 to 0.999 | 0.977 to 0.998 | 0.980 to 0.999 | -0.10 to -0.06 ms |
+| `sonic` | 0.897 to 0.998 | 0.856 to 0.999 | 0.950 to 0.999 | 0.945 to 1.000 | -0.10 to -0.06 ms |
+| `jpark` | 0.983 to 1.004 | 0.955 to 0.997 | 0.989 to 1.000 | 0.980 to 0.999 | -0.10 to -0.08 ms |
+| `slipstrm` | 0.991 to 1.009 | 0.944 to 0.995 | 0.995 to 1.006 | 0.972 to 0.998 | -0.15 to -0.06 ms |
+
+`arabfgtu` is brighter than MAME's recording: within 0.4 dB up to 6 kHz, about 2 dB more from 6 to 10 kHz, 1 to 6 dB more from 10 to 14 kHz and more above.
+Our board draws a straight line between two samples of the RF5C68 (32,552 Hz) at the YM3438s' rate, and MAME has its own converter, which cuts more of
+the treble; a route of that game that plays little but this chip is the likely reason it shows there, not proven. Which one is nearer a board is not known: neither
+has been compared with one. The sound of `radmu`, `f1lapj` and `alien3` was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
 
 On the eight sets of the panel's census, 2,400 frames each, the native steps were also compared with the core in the same build: the same
 checksums in every frame. That comparison was made before five of those boards were complete.
