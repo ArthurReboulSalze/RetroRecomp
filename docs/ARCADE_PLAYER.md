@@ -14,7 +14,7 @@ In development since 2 December 2026. The System 16B is the first machine on it 
 |---|---|
 | `native/arcade_player/arcade_core.c` | controls and switches to ports, the frame, states, snapshots, digest; no window, no file |
 | `native/arcade_player/arcade_main.c` | the program: ROMs out of the executable, headless runs, traces, report, quick states, snapshot check |
-| `native/arcade_player/arcade_dip_page.c` | the page of the DIP switches; the service switch that opens a game's test menu is a row of it |
+| `native/arcade_player/arcade_dip_page.c` | the page of the DIP switches |
 | `native/arcade_player/arcade_saves.c` | what a cabinet keeps without power, in one file a set, over the cartridge machines' `cart_save.c` |
 | `native/hostkit/adapters/rrhk_arcade.c` | the host kit's contract over the core ([HOST_KIT.md](HOST_KIT.md)) |
 | `retrorecomp/arcade_game.py` | the set's tables (`arcade_game.c`), the ROM pack, the resources, the CMake text |
@@ -51,9 +51,12 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 ## Limits today
 
 - The window reads four pads. Boards may have six players: the two last ones do nothing.
-- Analogue controls move from the two sticks and the keys (the rules are in `arcade_core.h`). The kit has no analogue trigger: the right stick or a button is the pedal. A
+- Analogue controls move from the two sticks and the keys (the rules are in `arcade_core.h`). The kit has no analogue trigger: the right stick is the pedals, or a button the game
+  itself does not read (the first free one: Button 3 on a game of two buttons); nothing on the screen says which. A
   mouse does not turn a dial or a trackball yet, and no person has driven a game.
-- A gun set shows the reticle's page of F2 in the place of the switch page: its switches cannot be changed in the window yet.
+- A gun set shows the reticle's page of F2 in the place of the switch page: its DIP switches cannot be changed in the window yet. Its test menu can be opened.
+- The cabinet's inside buttons are the rows « Test » (key 0) and « Service » (key 9) of player 1, without a pad button until one is bound. Their names are the
+  cabinet's and are not translated. A board that reads its test switch at power-on wants the key held through Shift+F1.
 - Screen 0 only.
 - A cabinet's memory that changes at every frame is written once a minute and when the game closes: a crash loses up to a minute.
 - Lamps, motors and rumble are not carried.

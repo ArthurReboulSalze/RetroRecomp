@@ -25,13 +25,13 @@ HOST_FILES = ('cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_stat
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'gun16.h')
 # arcade_board.h: the bits of a player's pad word, by the catalogue's names.
 ACTIONS = {**{f'button{n}': n - 1 for n in range(1, 7)}, 'start': 6, 'coin': 7, 'joystick_up': 8, 'joystick_down': 9, 'joystick_left': 10,
-           'joystick_right': 11, 'button7': 12, 'button8': 13, 'service': 14}
+           'joystick_right': 11, 'button7': 12, 'button8': 13, 'service': 14, 'service1': 15}
 PORTS, SEATS, DIP_SETTINGS = 16, 6, 32
 
 
 def controls(machine: ArcadeMachine, game: dict) -> list[tuple[int, int, int, int]]:
-    """(port, player from 0, action, mask): Start n and Coin n belong to player n. The service switch (the test menu) is player 1's bit 14, for
-    scripts; in the window it is a row of the switch page (`dip_rows`). A service coin stays released."""
+    """(port, player from 0, action, mask): Start n and Coin n belong to player n. The cabinet's two inside buttons are player 1's bits 14
+    (`service`: the test menu) and 15 (`service1`: select there, or a free credit)."""
     rows = []
     for index, port in enumerate(machine.ports):
         for mask, name, player in game['inputs'].get(port, {}).get('inputs', ()):
@@ -44,16 +44,22 @@ def controls(machine: ArcadeMachine, game: dict) -> list[tuple[int, int, int, in
     return rows
 
 
+def analog_rows(mapped: list, extra: dict) -> list[tuple]:
+    """The machine's analogue rows with the buttons that stand for a pedal or a throttle: among the six a pad has, the first ones the game does not read, so that a
+    pedal never presses a gear or a horn. -1 when the game reads them all: the right stick is then the only way."""
+    rows, free = [], {}
+    for row in extra.get('analogs', []):
+        kind, player = row[0], row[1]
+        left = free.setdefault(player, [action for action in range(6) if not any(seat == player and used == action for _, seat, used, _ in mapped)])
+        take = lambda: left.pop(0) if left else -1
+        more = take() if kind in ('ARCADE_PEDAL', 'ARCADE_THROTTLE') else -1
+        rows.append((*row, more, take() if kind == 'ARCADE_THROTTLE' else -1))
+    return rows
+
+
 def dip_rows(machine: ArcadeMachine, game: dict) -> list[dict]:
     """The named switches with their port numbers; a switch the tables cannot hold is an error, never left out."""
     rows = []
-    for port in machine.ports:
-        described = game['inputs'].get(port, {})
-        for mask, name, _ in described.get('inputs', ()):
-            if name == 'service':            # as on the CPS-2's page: held on, the game opens its test menu, where most boards keep their settings
-                off = described['default'] & mask
-                rows.append({'port': port, 'mask': mask, 'default': off, 'name': 'Service switch',
-                             'settings': [[off, 'Off'], [off ^ mask, 'On: test menu']]})
     for dip in machine.dips(game):
         settings, condition = dip['settings'], dip.get('condition')
         if dip['port'] not in machine.ports or not 1 < len(settings) <= DIP_SETTINGS or (condition and condition[0] not in machine.ports):
@@ -70,7 +76,7 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
     if len(machine.ports) > PORTS:
         raise ValueError(f'{machine.label} declares more than {PORTS} ports.')
     mapped, switches, extra = controls(machine, game), dip_rows(machine, game), machine.controls(game)
-    analogs = extra.get('analogs', [])
+    analogs = analog_rows(mapped, extra)
     players = max(player for _, player, _, _ in mapped) + 1
     buttons = max([action + 1 if action < 6 else action - 5 for _, _, action, _ in mapped if action < 6 or action in (12, 13)] or [0])
     number = machine.ports.index
@@ -79,14 +85,14 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
         ', '.join(text(label) for _, label in dip['settings']),
         '%d, %d, 0x%xu, 0x%xu' % (number(dip['condition'][0]), int(dip['condition'][2]), dip['condition'][1], dip['condition'][3]) if dip.get('condition')
         else '-1, 0, 0, 0') for dip in switches)
-    analog_text = ''.join('    {%s, %d, %d, %d, %d, %d, %d, %d, %d, %d},\n' % tuple(row) for row in analogs)
+    analog_text = ''.join('    {%s, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d},\n' % tuple(row) for row in analogs)
     title_bytes = ''.join('\\%03o' % byte if byte < 32 or byte > 126 or byte in b'"\\' else chr(byte) for byte in title.encode('utf-8'))
     return f'''/* The controls and switches of one set, from the catalogue (retrorecomp/arcade_game.py). No ROM data. */
 #include "arcade_board.h"
 static const ArcadeControl controls[] = {{
 {''.join('    {%d, %d, %d, 0x%xu},' % (port, player, action, mask) + chr(10) for port, player, action, mask in mapped)}}};
 static const ArcadeAnalog analogs[] = {{
-{analog_text or '    {ARCADE_DIAL, 0, 0, 0, 0, 0, 0, 0, 0, 0},' + chr(10)}}};
+{analog_text or '    {ARCADE_DIAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1},' + chr(10)}}};
 static const ArcadeDip dips[] = {{
 {dip_text or '    {0, 0, 0, 0, "", {0}, {""}, -1, 0, 0, 0},' + chr(10)}}};
 const ArcadeGame arcade_game = {{

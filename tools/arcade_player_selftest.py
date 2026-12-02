@@ -19,7 +19,7 @@ from retrorecomp.platforms import build_executable, build_jobs, cmake_target_arg
 
 GAME = {'set': 'made_up', 'rotation': 270, 'inputs': {
     'P1': {'default': 0xff, 'inputs': [[0x10, 'joystick_up', 1], [0x20, 'button1', 1]]},
-    'SYSTEM': {'default': 0, 'inputs': [[0x80, 'start2', 2], [0x40, 'service', 1]]}, 'DSW': {'default': 0, 'inputs': []}}}
+    'SYSTEM': {'default': 0, 'inputs': [[0x80, 'start2', 2], [0x40, 'service', 1], [0x10, 'service1', 1]]}, 'DSW': {'default': 0, 'inputs': []}}}
 DIPS = [{'port': 'P1', 'mask': 3, 'default': 1, 'name': 'Lives', 'settings': [[0, '1'], [1, '2'], [2, '"3"']], 'condition': ['DSW', 1, True, 1]},
         {'port': 'DSW', 'mask': 1, 'default': 1, 'name': 'Demo', 'settings': [[0, 'Off'], [1, 'On']]}]
 
@@ -30,7 +30,8 @@ def machine(**changes) -> ArcadeMachine:
     return ArcadeMachine(**{**dict(
         system='sys16', label='Made up', state_number=99, read_set=never, game=never, refusal=never, cpus=lambda game: (CpuRow('main', 'none'),), prepare=never, merge=never,
         ports=('P1', 'SYSTEM', 'DSW'), dips=lambda game: DIPS, audio_model=never, video_model=never, board_text='', revisions=dict,
-        controls=lambda game: {'analogs': [['ARCADE_WHEEL', 0, 0, 0, 0, 0x20, 0xe0, 0x80, 50, 10], ['ARCADE_DIAL', 0, 1, 0, 0, 0, 0, 0, 25, 4]]}), **changes})
+        controls=lambda game: {'analogs': [['ARCADE_WHEEL', 0, 0, 0, 0, 0x20, 0xe0, 0x80, 50, 10], ['ARCADE_DIAL', 0, 1, 0, 0, 0, 0, 0, 25, 4], ['ARCADE_PEDAL', 0, 2, 0, 1, 0, 0xff, 0, 50, 10],
+                                              ['ARCADE_THROTTLE', 0, 3, 0, 0, 0, 0xff, 0x80, 50, 8]]}), **changes})
 
 
 def main() -> int:

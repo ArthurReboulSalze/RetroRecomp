@@ -126,7 +126,10 @@ const ArcadeBoard *arcade_board(void);
 
 /* The bits of a player's pad word, in the menu's order. */
 enum { ARCADE_B1, ARCADE_B2, ARCADE_B3, ARCADE_B4, ARCADE_B5, ARCADE_B6, ARCADE_START, ARCADE_COIN, ARCADE_UP, ARCADE_DOWN, ARCADE_LEFT, ARCADE_RIGHT,
-       ARCADE_B7, ARCADE_B8, ARCADE_SERVICE, ARCADE_ACTIONS };
+       ARCADE_B7, ARCADE_B8,
+       ARCADE_TEST, ARCADE_SERVICE,        /* the cabinet's two inside buttons, player 1's: the catalogue's « service » (it opens the test menu) and « service1 » (it selects
+                                            * there, and gives a free credit) */
+       ARCADE_ACTIONS };
 /* Pressed: the bits of `mask` take the value they do not have in the port's default, so both polarities work. */
 typedef struct { uint8_t port, player, action; uint32_t mask; } ArcadeControl;
 
@@ -134,9 +137,11 @@ typedef enum { ARCADE_WHEEL, ARCADE_PEDAL, ARCADE_THROTTLE, ARCADE_STICK_X, ARCA
 typedef struct {
     ArcadeAnalogKind kind;
     uint8_t player, slot;               /* the index in ArcadeInputs.analog */
-    uint8_t reversed, accelerator;      /* a pedal: 1 the accelerator (right trigger, Button 1 on a keyboard), 0 the brake. A throttle stays where it is put */
+    uint8_t reversed, accelerator;      /* a pedal: 1 the accelerator (the right stick pushed up), 0 the brake. A throttle stays where it is put */
     int32_t minimum, maximum, centre;   /* MAME's PORT_MINMAX and default; a dial has none */
     int32_t sensitivity, key_delta;     /* MAME's */
+    /* Buttons of the pad word that stand for a pedal (`more`) or move a throttle up and down: ones the game itself does not read, -1 when it leaves none (the stick alone). */
+    int8_t more, less;
 } ArcadeAnalog;
 
 /* A DIP switch with MAME's English names. `condition_port` -1: always shown. The page (konami's) reads and writes values through arcade_dips. */

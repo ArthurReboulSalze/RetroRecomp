@@ -14,9 +14,11 @@
 #include "platform_io.h"
 #include "hostkit/hostkit.h"
 
-/* The first twelve are the CPS boards' rows, keys and pad buttons included, so that a player's habits hold. Buttons 7 and 8 and the service switch have no row yet. */
+/* The first twelve are the CPS boards' rows, keys and pad buttons included, so that a player's habits hold. The last two are the buttons inside the cabinet, under the names written there
+ * and in the games' own menus (not translated, as the DIP switches): keys 0 and 9, no pad button until the player binds one. Buttons 7 and 8 have no row yet. */
+#define NO_PAD PADS(SDL_CONTROLLER_BUTTON_INVALID)
 #define PADS(button) {button, button, button, button}
-enum { ROW_UP = 8, ROW_DOWN, ROW_LEFT, ROW_RIGHT, ROWS = 12 };
+enum { ROW_UP = 8, ROW_DOWN, ROW_LEFT, ROW_RIGHT, ROWS = 14 };
 static const RrhkAction actions[ROWS] = {
     {"Button 1", L"B1", 1 << ARCADE_B1, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_w},
     {"Button 2", L"B2", 1 << ARCADE_B2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_x},
@@ -29,7 +31,9 @@ static const RrhkAction actions[ROWS] = {
     {"Up", L"Up", 1 << ARCADE_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP), NULL, 0},
     {"Down", L"Down", 1 << ARCADE_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN), NULL, 0},
     {"Left", L"Left", 1 << ARCADE_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT), NULL, 0},
-    {"Right", L"Right", 1 << ARCADE_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT), NULL, 0}};
+    {"Right", L"Right", 1 << ARCADE_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT), NULL, 0},
+    {"Test", L"Test", 1 << ARCADE_TEST, RRHK_SYSTEM, 0, {SDL_SCANCODE_0, 0}, NO_PAD, NULL, 0},
+    {"Service", L"Service", 1 << ARCADE_SERVICE, RRHK_SYSTEM, 0, {SDL_SCANCODE_9, 0}, NO_PAD, NULL, 0}};
 
 static SDL_AudioStream *resampler;
 static bool sound_waits;                        /* the last frame's sound was not given to the kit yet */
