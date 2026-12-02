@@ -52,6 +52,7 @@ void rr_sched_set_reset(RrBoardSched *s,int i,int held) {
     if((held!=0)!=want_held(s,i))change(s,i,want_level(s,i),want_halt(s,i),held,1);
 }
 void rr_sched_pulse_reset(RrBoardSched *s,int i) {rr_sched_set_reset(s,i,1);rr_sched_set_reset(s,i,0);}
+void rr_sched_hold_until(RrBoardSched *s,int i,uint64_t clock) {if(i!=s->running && s->clock[i]<clock)s->clock[i]=clock;}
 
 void rr_sched_autovector_wait(RrBoardSched *s,int i) {
     const uint64_t now=rr_sched_now(s);

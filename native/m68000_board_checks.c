@@ -306,6 +306,13 @@ static void small_cases(int reference) {
     rr_sched_set_reset(&sched,0,0);
     rr_sched_run_until(&sched,5001);
     expect("reset released: its clocks from the release",sched.clock[0],5000u+(unsigned)reset_clocks);
+    /* Held off its bus: nothing starts before, and the reset then takes its clocks. A clock already past changes nothing. */
+    rr_sched_run_until(&sched,6000);
+    rr_sched_pulse_reset(&sched,0);rr_sched_hold_until(&sched,0,6500);rr_sched_hold_until(&sched,0,10);
+    rr_sched_run_until(&sched,6400);
+    expect("held until a clock: nothing ran",sched.clock[0],6500);
+    rr_sched_run_until(&sched,6501);
+    expect("held until a clock: then the reset",sched.clock[0],6500u+(unsigned)reset_clocks);
     if(rr_sched_state_load(&sched,(const uint8_t*)"x",1)) {++failures;fprintf(stderr,"FAIL a short state was loaded\n");}
     /* The two stack pointers are both in the state. */
     static uint8_t stacks[1024];
