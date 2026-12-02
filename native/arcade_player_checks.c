@@ -94,7 +94,18 @@ int main(void)
     check(last.analog[2] == 20 && last.analog[3] == 0x90 && (last.port[0] & 0x20), "the free buttons press a pedal and move a throttle, the game's own stays up");
     held.pad[0] = 1 << ARCADE_B4; arcade_frame(&held); check(last.analog[2] == 10 && last.analog[3] == 0x88, "let go, the pedal falls and the throttle goes down by its other button");
     held.pad[0] = 1 << ARCADE_B1; arcade_frame(&held); check(last.analog[2] == 0 && last.analog[3] == 0x88, "a button of the game moves neither, and the throttle stays");
-    held.axis[0][3] = -32767; held.pad[0] = 0; arcade_frame(&held); check(last.analog[2] == 255 && last.analog[3] == 0x90, "the right stick pushed up"); held.axis[0][3] = 0; held.pad[0] = before;
+    /* One word for each pedal: the accelerator (word 2, slot 2) and the brake (word 3, slot 4, ffh at rest and 0 pressed) at the same time. */
+    held.axis[0][2] = 16384; held.axis[0][3] = 32767; held.pad[0] = 0; arcade_frame(&held);
+    check(last.analog[2] == 127 && last.analog[4] == 0 && last.analog[3] == 0x88, "both pedals at once, and the throttle is not moved by them");
+    held.axis[0][2] = 32766; held.axis[0][3] = 0; arcade_frame(&held); check(last.analog[2] == 255 && last.analog[4] == 10, "a session's full travel is full, the other pedal comes back");
+    held.axis[0][2] = 0; held.pad[0] = before;
+    /* What a pad without pedals gives. */
+    static const int16_t up[4] = {5, 6, 7, -32767}, down[4] = {0, 0, 0, 20000}, rest_of_it[4] = {0, 0, 30000, 0};
+    int16_t words[4];
+    check(arcade_has_pedals(), "the set has pedals");
+    arcade_seat_words(up, words); check(words[0] == 5 && words[1] == 6 && words[2] == 32767 && words[3] == 0, "the right stick pushed up is the accelerator alone");
+    arcade_seat_words(down, words); check(words[2] == 0 && words[3] == 20000, "pulled down, the brake alone");
+    arcade_seat_words(rest_of_it, words); check(words[2] == 0 && words[3] == 0, "sideways it presses neither");
     held.live = false; arcade_frame(&held); check(last.analog[0] == 0x20, "a script's frame moves nothing");
     held.axis[0][0] = 0; held.analog_given = 3; held.analog[0] = 5000; held.analog[1] = 0x2345; arcade_frame(&held); held.analog_given = 0;
     held.pad[0] = 1 << ARCADE_UP;

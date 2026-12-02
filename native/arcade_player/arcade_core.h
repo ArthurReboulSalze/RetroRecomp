@@ -15,13 +15,21 @@ typedef struct {
     ArcadeGun gun[ARCADE_GUNS];
     /* A window's frame: the core moves the analogue controls by the rules below. false: a script, whose positions are given and stay where they were put. */
     bool live;
-    int16_t axis[ARCADE_SEATS][4];      /* left X, left Y, right X, right Y: -32767 to 32767, down and right positive, 0 at rest or without a stick */
+    /* A seat's four analogue words, the ones a session carries. 0 left X, 1 left Y: -32767 to 32767, down and right positive. 2 and 3: the right stick's X and Y, or in a
+     * set with pedals (arcade_has_pedals) the accelerator and the brake, 0 released to 32767 pressed, one word each so that both can be analogue at once.
+     * 0 everywhere is at rest: a seat without a pad, in a menu or neutral in a session, presses nothing. */
+    int16_t axis[ARCADE_SEATS][4];
 } ArcadeHeld;
 /* Where a control goes in a live frame, in integers, so that every PC of a session agrees. The stick wins over the keys while it is moved.
  * - Wheel, stick: the left stick gives the position; Left and Right (Up and Down) move it by `key_delta` a frame, and it comes back as fast when they are let go.
- * - Pedal: the accelerator is the right stick pushed up, the brake the right stick pulled down, or a button the game does not use (ArcadeAnalog.more); a key adds `key_delta` a frame, and let go it falls.
- * - Throttle: the right stick's Y or two buttons the game does not use (`more`, `less`) move it by up to `key_delta` a frame; it stays where it is put.
+ * - Pedal: word 2 the accelerator, word 3 the brake, or a button the game does not use (ArcadeAnalog.more); a key adds `key_delta` a frame, and let go it falls.
+ * - Throttle: the right stick's Y (in a set without pedals) or two buttons the game does not use (`more`, `less`) move it by up to `key_delta` a frame; it stays where it is put.
  * - Dial, trackball: the left stick or the directions turn it by up to `key_delta` a frame. `reversed` turns every one of them the other way. */
+
+bool arcade_has_pedals(void);
+/* A pad's two sticks to the seat's words, made on the player's own PC before a session carries them: in a set with pedals the right stick pushed up is the accelerator and
+ * pulled down the brake, everywhere else the sticks are the words. What gives two pedals at once (a wheel, later) writes words 2 and 3 itself. */
+void arcade_seat_words(const int16_t sticks[4], int16_t words[4]);
 
 /* The regions stay the caller's, alive for the whole run. false: `error` says why. */
 bool arcade_start(const ArcadeRegion *regions, int count, char *error, size_t error_bytes);

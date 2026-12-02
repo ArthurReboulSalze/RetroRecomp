@@ -13,6 +13,7 @@
 #include "retro_menu.h"
 #include "platform_io.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/hostkit_internal.h"      /* rrhk_local_pad_axes: this PC's sticks, never the session's */
 
 /* The first twelve are the CPS boards' rows, keys and pad buttons included, so that a player's habits hold. The last two are the buttons inside the cabinet, under the names written there
  * and in the games' own menus (not translated, as the DIP switches): keys 0 and 9, no pad button until the player binds one. Buttons 7 and 8 have no row yet. */
@@ -95,6 +96,19 @@ static bool run_frame(uint16_t p1, uint16_t p2)
     const char *reason = arcade_stopped();
     if (reason && !told) rrhk_notice(reason, 15000);                     /* once, until a state or a restart takes it away */
     told = reason;
+    return true;
+}
+/* In a set with pedals: this PC's sticks become the seat's words (arcade_seat_words) before the kit uses them alone or sends them, so every seat of a session receives
+ * an accelerator and a brake. The kit asks this hook first from the function that reads the sticks: the inner call finds it busy and reads them. */
+static bool seat_words(int player, uint64_t frame, int16_t axes[RRHK_AXES])
+{
+    static bool reading;
+    int16_t sticks[RRHK_AXES];
+    if (reading) return false;
+    reading = true;
+    rrhk_local_pad_axes(player, frame, sticks);
+    reading = false;
+    arcade_seat_words(sticks, axes);
     return true;
 }
 static uint64_t input_frame(void) { return arcade_frame_index(); }
@@ -258,7 +272,7 @@ const RrhkMachine *rrhk_adapter(void)
             .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
             .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
-            .analog_sticks = arcade_game.analog_count ? 2 : 0,
+            .analog_sticks = arcade_game.analog_count ? 2 : 0, .script_axes = arcade_has_pedals() ? seat_words : NULL,
             .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
             .session_option = session_option, .session_options = session_options, /* one page of the machine: a gun set has the reticle's, and its switches from the command line only for now */
             .page = arcade_game.guns ? &rrhk_pointer_page : arcade_game.dip_count ? &arcade_dip_page : NULL,

@@ -98,10 +98,27 @@ static int32_t limited(int slot, int32_t value)
 
 static int32_t toward(int32_t from, int32_t to, int32_t step) { return from < to ? (to - from < step ? to : from + step) : from - to < step ? to : from - step; }
 /* A stick's value over one side of a control's travel: never past the end, 0 exactly at the centre. */
-static int32_t along(int32_t centre, int32_t end, int32_t axis) { return centre + (int32_t)((int64_t)(end - centre) * axis / 32767); }
+static int32_t along(int32_t centre, int32_t end, int32_t axis)
+{
+    if (axis >= 32766) return end;              /* a session carries a word as -127 to 127 times 258: its full travel is 32766, and is full travel here too */
+    return centre + (int32_t)((int64_t)(end - centre) * axis / 32767);
+}
+bool arcade_has_pedals(void)
+{
+    for (int n = 0; n < arcade_game.analog_count; ++n) if (arcade_game.analogs[n].kind == ARCADE_PEDAL) return true;
+    return false;
+}
+void arcade_seat_words(const int16_t sticks[4], int16_t words[4])
+{
+    const int16_t up = (int16_t)(sticks[3] < 0 ? -sticks[3] : 0), down = (int16_t)(sticks[3] > 0 ? sticks[3] : 0), right = sticks[2];
+    words[0] = sticks[0]; words[1] = sticks[1];
+    if (arcade_has_pedals()) { words[2] = up; words[3] = down; }
+    else { const int16_t y = sticks[3]; words[2] = right; words[3] = y; }
+}
 static int32_t button(uint16_t pad, int8_t action) { return action >= 0 ? pad >> action & 1 : 0; }
 static void move_controls(const ArcadeHeld *held)
 {
+    const bool pedals = arcade_has_pedals();
     for (int n = 0; n < arcade_game.analog_count; ++n) {
         const ArcadeAnalog *a = &arcade_game.analogs[n];
         const uint16_t pad = held->pad[a->player];
@@ -120,13 +137,13 @@ static void move_controls(const ArcadeHeld *held)
         case ARCADE_PEDAL: {
             /* At rest at the centre (MAME's default), pressed at the farther end. */
             const int32_t end = a->maximum - a->centre >= a->centre - a->minimum ? a->maximum : a->minimum;
-            const int32_t push = a->accelerator ? -axis[3] : axis[3];
+            const int32_t push = axis[a->accelerator ? 2 : 3];
             if (push > 0) value = along(a->centre, end, push);
             else value = toward(value, button(pad, a->more) ? end : a->centre, step);
             break;
         }
         case ARCADE_THROTTLE: {
-            int32_t push = -axis[3];
+            int32_t push = pedals ? 0 : -axis[3];
             if (!push) push = (button(pad, a->more) - button(pad, a->less)) * 32767;
             value += (a->reversed ? -1 : 1) * (int32_t)((int64_t)push * step / 32767);
             break;
