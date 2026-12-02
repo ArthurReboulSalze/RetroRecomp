@@ -33,7 +33,8 @@ typedef struct { uint8_t service, p1, p2, dsw1, dsw2; } sys16b_inputs;
 #define SYS16B_MAX_SAMPLES 1200u                        /* more than a frame holds */
 
 int sys16b_init(const sys16b_config *config);           /* 0 when a ROM or the map is wrong; ends with a power-on reset */
-void sys16b_reset(void);
+void sys16b_reset(void);                                /* the reset line: the RAMs stay */
+void sys16b_power_on(void);                             /* the cabinet switched off and on: everything as after sys16b_init */
 void sys16b_run_frame(const sys16b_inputs *inputs);     /* to the next vertical blank, its interrupt requested */
 const uint32_t *sys16b_frame(void);                     /* 320 x 224, 0xRRGGBB */
 /* The palette numbers behind it, and their colours with the palette RAM as it is now. */
@@ -44,13 +45,16 @@ const int16_t *sys16b_samples(unsigned *count);
 
 size_t sys16b_state_bytes(void);
 void sys16b_state_save(uint8_t *block);                 /* between two frames; nothing is allocated after the first one */
+/* Where a saved block holds what: all the RAMs together, and the analogue filters. The rest is processors, chips and clocks. */
+typedef struct { size_t ram, ram_bytes, filters, filter_bytes; } sys16b_state_parts;
+sys16b_state_parts sys16b_state_layout(void);
 int sys16b_state_load(const uint8_t *block, size_t size);                /* 0: refused */
 
 typedef struct {
     uint64_t frames, native_68k, interpreted_68k, native_z80, interpreted_z80;
     uint64_t open_bus_reads;                            /* reads nothing answers */
     uint64_t mapper_writes;
-    uint32_t pc;
+    uint32_t pc, z80_pc;
 } sys16b_counters;
 void sys16b_get_counters(sys16b_counters *counters);
 const uint8_t *sys16b_work_ram(uint32_t *bytes);
@@ -58,5 +62,6 @@ const uint8_t *sys16b_work_ram(uint32_t *bytes);
 uint32_t sys16b_video_crc(uint32_t (*crc)(uint32_t value, const void *data, size_t bytes));
 /* What ran without a native step, for the next conversion pass: {"m68k":{...},"z80":{...}} */
 void sys16b_write_observed(FILE *file);
+void sys16b_observe(int on);                            /* 0: interpreted instructions are counted and their places are not kept */
 void sys16b_force_reference(int on);                    /* both CPUs interpreted */
 #endif

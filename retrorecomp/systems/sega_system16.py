@@ -42,7 +42,7 @@ class SegaBoardProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 2400
     title_from_romset = True
-    host_adapter = 'adapters/rrhk_sys16.c'
+    host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     input_layout = InputLayout(('b1', 'b2', 'b3'), (), None, 720, script_format='cps1', script_suffix='.inputs')
     notice_files = ('licenses/sega-system16.md', 'licenses/sega-arcade.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md', 'licenses/segagenesisrecomp.md')
