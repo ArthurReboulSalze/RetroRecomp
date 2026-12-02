@@ -105,6 +105,10 @@ romset ZIPs of the Teenage Mutant Ninja Turtles family of boards and of X-Men by
 development only. It will export to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
 it has no gameplay feedback kind yet. See [Konami 68000](KONAMI.md).
 
+The **Konami GX400** profile (`gx400`, experimental and developer-only from 2 December 2026: no installation lists it) identifies the romset ZIPs of Konami's GX400 family
+of boards by the CRC of their program ROMs, at the identification order 21. It will export to `Games/Konami GX400`. Its path sections are `m68k/gx400` and `z80/gx400-sound`
+(sources `maincpu` and `audiocpu`), path order 36; its quick states have the number 16. The profile is `retrorecomp/systems/konami_gx400.py`; see [Konami GX400](KONAMI_GX400.md).
+
 The **Philips CD-i** profile (`cdi`, experimental and developer-only from 2 December 2026, in development) identifies a `.chd`, `.cue` or `.iso` by
 the CD-i label of its sector 16, after every other machine of the path stage (order 69), and refuses a disc whose sub-headers are lost and a
 CD-i Bridge disc with their reason. Its conversion loop exists and `available` stays false, so no installation lists it; its quick states are

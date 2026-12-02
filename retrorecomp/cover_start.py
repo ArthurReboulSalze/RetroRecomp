@@ -53,7 +53,7 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
     if system in ('md', 'snes'):           # console16.py:645
         return [str(exe), '--frames', str(frames), '--report', str(report)], {}, reported
     if system in ('ng', 'cps1', 'cps2', 'pce', 'pcecd', 'psx', 'amiga', 'a1200', 'atarist', 'n64',
-                  'konami',      # the Konami boards (in development): the same line as the CPS-1, kept for their player
+                  'konami', 'gx400',      # the Konami boards (in development): the same line as the CPS-1, kept for their player
                   'sys16', 'sys18',      # the Sega System 16 and 18 (in development): the same
                   'cdi',         # the Philips CD-i (in development): the same line, kept for its player
                   'sys32',       # the Sega System 32 (in development): the shared arcade player's line

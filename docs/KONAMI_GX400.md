@@ -1,0 +1,147 @@
+# Konami GX400 arcade boards
+
+**Experimental and in development** (`gx400`, from 2 December 2026). The ten board types in scope convert through the shared arcade player
+([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what is converted, what was measured and
+what is not decided. Sources and licences: [konami-gx400.md](../licenses/konami-gx400.md).
+
+## 1. What is converted and what is not
+
+The boards of MAME's `nemesis.cpp`: the GX400 itself, whose games load their code in RAM, and the boards that came before and after it. All have a 68000, a sound Z80, two
+tilemaps that scroll by line and by column, and zoomed sprites whose shapes the game writes in RAM; 256 x 224 at 60.6 Hz. Accepted: MAME or FBNeo romset ZIPs,
+recognised by the CRC of their program ROMs, never by name, then checked file by file against the catalogue's SHA-1. No firmware file is needed beside the romset.
+
+| Board type | Sets | Games | 68000 | Z80 | Sound | State |
+|---|---|---|---|---|---|---|
+| `salamand` | 5 | Salamander, Life Force | 9.216 MHz | 3.58 MHz | YM2151, K007232, VLM5030 | converts for development |
+| `blkpnthr` | 1 | Black Panther | 9.216 MHz | 3.58 MHz | YM2151, K007232 | converts for development |
+| `nemesis` | 2 | Nemesis | 9.216 MHz | 1.79 MHz | two AY-3-8910, K005289, RC filters | converts for development |
+| `gx400`, `gradius` | 3 | TwinBee, Galactic Warriors, Gradius | 9.216 MHz, code in RAM | 1.79 MHz | the same, VLM5030 | convert for development |
+| `konamigt`, `rf2_gx400` | 2 | Konami GT, Red Fighter | 9.216 MHz | 1.79 MHz | the same, VLM5030 on the second | convert for development; a steering wheel |
+| `hcrash` | 2 | Hyper Crash | 6.144 MHz | 3.58 MHz | YM2151, K007232, VLM5030 | converts for development; a wheel and a pedal |
+| `citybomb`, `nyanpani` | 4 | City Bomber, Kitten Kaboodle | 9.216 MHz | 3.58 MHz | YM3812, K007232, K051649 | convert for development; City Bomber has a wheel and a pedal |
+
+That is 19 of the 24 sets of the driver; all 19 are on a board the model has. The five sets of the Bubble System (`bubsys`, `bs_gradius`, `bs_gwarrior`, `bs_rf2`, `bs_twinbee`) are identified and refused:
+MAME only simulates the controller of their bubble memory and marks them so.
+
+## 2. Route
+
+The same as the Konami 68000 boards' ([KONAMI.md](KONAMI.md)): our own board model in C after MAME's BSD-3-Clause files, the shared 68000 (`m68000_boards`) and sound Z80
+(`z80_boards`) with their native steps, ymfm's YM2151. The K007232 and the walk of the quick state are the Konami boards' own files. The two processors are kept in step by the rule of
+KONAMI.md, section 3: the Z80 runs up to the start of the 68000's instruction before any access to something they share.
+
+Four things are particular to these boards:
+
+* The whole picture is drawn at the start of the vertical blank from what the RAMs hold then, as MAME does. Nothing cuts it in the middle.
+* The interrupts are levels the picture raises when the game's latch allows them, and the game drops them by writing the latch. Salamander's board and Nemesis' have level 1 at the vertical
+  blank, Black Panther's level 2; the GX400 has level 1 at every second vertical blank, level 2 at line 0 and level 4 at line 120, and the Z80's NMI at the vertical blank.
+* The older boards' sound is two AY-3-8910, whose counters are the project's own neutral chip (`native/ay38910`, unchanged) and whose output levels, filters and ports follow MAME, and the K005289. Their colours
+  go through a resistor network: 32 levels, MAME's numbers.
+* The VLM5030 makes 8,135 samples a second and the YM2151 55,930: straight lines join the first ones, in integers. The noise of its unvoiced frames comes from a shift register
+  of ours where MAME takes a random number, so a voice is not MAME's sample for sample.
+* The watchdog never bites and the lamps and coin locks are not shown.
+
+**Wheels and pedals.** Konami GT and Red Fighter read the wheel (a dial) and two buttons, the accelerator and the brake, in one word. Hyper Crash and City Bomber read a wheel and a pedal through an ADC0804, one at a time.
+The catalogue takes the controls of the cabinet that the switches' defaults choose: on Hyper Crash the WEC Le Mans 24 one. The two Konami GT cabinets, which the same switches name, have a dial and a button instead: with them the wheel here
+is wrong, and no one tried. The routes are those of the Sega cabinets (`sega_cabinets.py`).
+
+**YM3812 and K051649.** The YM3812 is ymfm's, behind a wrapper of its own (`native/ym_opl`); it makes 49,716 samples a second and straight lines join them. The K051649 is a neutral module after MAME (`native/k051649`): the MSX's SCC
+is a part of its cartridges and stays as it is.
+
+**Code in RAM.** The GX400 copies its game from a ROM at 0x080000 to RAM at 0x010000 and runs it there; its loader runs in the RAM of the shapes (TwinBee), and the sound program in the RAM the two processors
+share. A first pass interprets all of it and notes every place. Where the instructions seen in a page of the RAM are found in the ROM at one distance, the page is a copy of that part of the ROM, and the
+second pass translates every instruction position of the copy, not only those a route visited. Each such step is guarded by the live words: code that was rewritten is interpreted, and counted.
+
+## 3. The comparison with MAME
+
+Against MAME 0.289 (a local copy, `tools/konami_mame_compare.py`), which is older than the pinned source. 3,600 frames, one picture in ten, the interpreted probe, 2 December 2026:
+
+| Set | Route | Pictures identical | Last different picture | Sound windows | Level, median and worst | Spectrum cosine |
+|---|---|---|---|---|---|---|
+| `nemesis` | attract | 356 of 360 | 109 | 42 | +0.16 and +0.5 dB | 0.985 |
+| `nemesis` | play, two players | 356 of 360 | 109 | 36 | -0.01 and +0.6 dB | 0.996 |
+| `twinbee` | attract | 246 of 360 | 1149 | 33 | +0.06 and -13.4 dB | 0.996 |
+| `twinbee` | play, two players | 246 of 360 | 1149 | 55 | +0.06 and -13.4 dB | 0.993 |
+| `gwarrior` | attract | 351 of 360 | 99 | 42 | +0.08 and -13.4 dB | 0.986 |
+| `gwarrior` | play, two players | 351 of 360 | 99 | 56 | +0.01 and -13.4 dB | 0.996 |
+| `gradius` | attract | 358 of 360 | 39 | 43 | +0.09 and -13.4 dB | 0.986 |
+| `gradius` | play, two players | 358 of 360 | 39 | 53 | +0.01 and -13.4 dB | 0.998 |
+| `salamand` | attract | 356 of 360 | 109 | 28 | -0.00 and -0.3 dB | 0.992 |
+| `salamand` | play, two players | 356 of 360 | 109 | 50 | +0.00 and -0.6 dB | 0.998 |
+| `blkpnthr` | attract | 360 of 360 | none | 34 | -0.00 and +0.1 dB | 0.997 |
+| `blkpnthr` | play, two players | 360 of 360 | none | 50 | -0.00 and +0.2 dB | 0.998 |
+
+Every different picture is early, and every different pixel of it is a colour the game has not written yet: MAME shows its own default colours there (each channel 0 or 255), ours are black. So « WARMING UP NOW », at the
+start of the GX400 games, is seen in part or not at all here; what the RAM of a real board shows then is not known. The worst sound level of the GX400 games is in the first second, where nothing plays yet and each side only settles at its resting level.
+The tool also checks that every input port rests at the same value on both sides.
+It is agreement with MAME, whose source this model was written from, not a measure of the boards themselves.
+
+The chips' own checks, on authored data: `tools/gx400_chips_selftest.py` (44 checks of the VLM5030, of the older sound chips and of the picture).
+
+**Not measured again yet.** The table above is of `3c33cd41`. Since then three things changed: the directions of seven sets, left and right, were missing from the catalogue (a name C joins from two halves); the interrupt of every second vertical
+blank was raised at the wrong ones, which only Red Fighter shows; and an interrupt raised 3 clocks before the end of an instruction is now taken one instruction later, as MAME does (the Konami 68000 boards keep their own value). A panel of eleven
+sets, conversions and comparisons, is queued on `5201e598`. Seen so far with the new model, one picture in ten:
+
+| Set | Attract | Play |
+|---|---|---|
+| `rf2` | 240 of 240 | 240 of 240, the wheel turned |
+| `konamigt` | 238 of 240, default colours before frame 30 | 238 of 240, the same, the wheel turned |
+| `citybomb` | 180 of 180 | 240 of 240, the wheel and the pedal moved |
+| `kittenk`, `nyanpani` | `nyanpani` 180 of 180 | `kittenk` 360 of 360 |
+| `hcrash` | 180 of 180 | 113 of 240: identical to frame 1129 |
+| `twinbee`, `gradius`, `gwarrior` | 126, 238 and 231 of 240, default colours | 246, 358 and 351 of 360, default colours |
+
+On the play route of `hcrash` the two 68000 part in frame 1123, at a DIVS of 144 clocks: the interrupt of line 0 rises 95 clocks before its end, and MAME takes it one instruction later than ours. It is the limit of KONAMI.md, section 4, on one more
+instruction: MAME samples its lines at a place of its own for each instruction, the shared 68000 of the arcade boards at one distance from the end for all. A driving game does not come back from one such slip.
+
+## 4. The first conversions
+
+Scan level Standard, Windows x64, 2 December 2026, two routes of 3,600 frames each. The reference is our own board model with every instruction interpreted.
+
+| Set | 68000, native / interpreted | Z80, native / interpreted | Guarded steps of the RAM program | Replay of the compressed game | Quick state in a fresh process | Snapshot checks |
+|---|---|---|---|---|---|---|
+| `nemesis` | 94,164,307 / 0 | 21,641,321 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
+| `twinbee` | 88,835,081 / 0 | 22,280,136 / 0 | 29,590 | identical | identical, the cut state refused | 36 of 36 |
+| `gwarrior` | 93,250,557 / 0 | 21,162,167 / 0 | 30,078 | identical | identical, the cut state refused | 36 of 36 |
+| `gradius` | 87,326,574 / 0 | 22,576,850 / 0 | 30,842 | identical | identical, the cut state refused | 36 of 36 |
+| `salamand` | 91,531,686 / 0 | 39,403,277 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
+| `blkpnthr` | 109,107,613 / 0 | 41,192,412 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
+
+The play routes put a coin in for each of two players and play at random; the pictures of each one were looked at, and the game plays.
+
+### 4.1 Linux
+
+In WSL (Debian 13), from the commit `3c33cd41`: `salamand` and `twinbee` convert with nothing interpreted on their routes, and the traces of both routes are byte for byte those of Windows (3,600 frames each).
+The chips' 44 checks and the 23 of the save files pass there too. No real Linux window was opened.
+
+### 4.2 Matches on one PC
+
+`tools/netplay_game_smoke.py`, two copies of the Windows game on this PC, the play route, 2,400 frames, a digest every 60 frames, equal on both seats in each run:
+
+| Set | Link simulated | Asked of the host | Result |
+|---|---|---|---|
+| `salamand` | none, delay tier | nothing | pass |
+| `salamand` | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load | pass |
+| `twinbee` | the same | a save, a load | pass |
+
+Not tried: two PCs, two people, the other sets.
+
+## 5. Known limits
+
+* The memories of a board are 0 at power-on and the picture's palette black; MAME's are 0 and its palette a default one.
+* MAME samples the interrupts earlier in a branch not taken, in SUBQ to an address register and in DIVS: the limit of KONAMI.md, section 4, applies.
+* The bus waits between the 68000 and the video RAMs are not modelled, as in MAME.
+* « Flip screen » and the cocktail cabinet follow MAME's drawing; no game was played so.
+
+## 6. The five measures
+
+* **Native code:** the figures of section 4, on the routes played. The interpreter fallback is counted per processor in each report.
+* **CPU fidelity:** native steps against our own interpreted reference, equal frame by frame on those routes. No independent oracle for the whole board.
+* **Hardware fidelity:** not validated. Agreement with MAME on six sets, no comparison with a board.
+* **Gameplay validation:** none. No person has played a converted game of this machine yet.
+* **Physical latency:** not measured.
+
+## 7. In the project
+
+`retrorecomp/systems/konami_gx400.py` (profile), `retrorecomp/gx400.py` (romsets), `gx400_catalogue.py` with `assets/gx400-catalogue.json` (made by
+`tools/build_gx400_catalogue.py`), `gx400_board.py` (the arcade machine), `konami_routes.py` (the scripted routes, shared with the Konami 68000 boards), `native/gx400_machine/`. Tests: `tests/test_gx400.py`.
+Comparison: `tools/konami_mame_compare.py`, with `native/konami_machine/konami_probe.c` built with `GX400`.

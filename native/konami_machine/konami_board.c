@@ -1,5 +1,6 @@
 /* The Konami 68000 boards. See konami_board.h for the source and the licence. */
 #include "konami_internal.h"
+#include "konami_walk.h"
 #include "m68000_board_observe.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -629,16 +630,6 @@ uint64_t konami_ram_hash(void)
 
 /* Fields in a fixed order, little-endian, never a raw structure. One walk writes and reads them. */
 #define STATE_MAGIC "RRKONM01"
-typedef struct { uint8_t *at; int loading; } walk;
-
-static uint64_t take(walk *w, unsigned bytes) { uint64_t value = 0; for (unsigned n = 0; n < bytes; n++) value |= (uint64_t)*w->at++ << (8 * n); return value; }
-static void give(walk *w, uint64_t value, unsigned bytes) { for (unsigned n = 0; n < bytes; n++) *w->at++ = (uint8_t)(value >> (8 * n)); }
-static void block(walk *w, uint8_t *bytes, size_t size)
-{
-    if (w->loading) memcpy(bytes, w->at, size); else memcpy(w->at, bytes, size);
-    w->at += size;
-}
-#define FIELD(x, bytes) do { if (w->loading) (x) = take(w, bytes); else give(w, (uint64_t)(x), bytes); } while (0)
 
 static void walk_board(walk *w)
 {
@@ -661,12 +652,7 @@ static void walk_chips(walk *w)
     block(w, t->latched_x[0], sizeof t->latched_x); block(w, t->latched_y[0], sizeof t->latched_y);
     k051960 *s = &M.sprites;
     block(w, s->rom_select, 3); FIELD(s->control, 1); FIELD(s->shadow_config, 1); FIELD(s->rom_offset, 4); FIELD(s->busy_until, 8); FIELD(s->irq, 1);
-    for (int n = 0; n < 2; n++) {
-        k007232_voice *v = &M.samples.voice[n];
-        FIELD(v->volume[0], 4); FIELD(v->volume[1], 4); FIELD(v->address, 4); FIELD(v->start, 4); FIELD(v->step, 4); FIELD(v->bank, 4);
-        FIELD(v->counter, 4); FIELD(v->playing, 1);
-    }
-    block(w, M.samples.registers, 16);
+    walk_k007232(w, &M.samples);
     block(w, M.objects.regs, 16); FIELD(M.objects.rom_bank, 1);
     for (int n = 0; n < 4; n++) {
         k053260_voice *v = &M.pcm.voice[n];
@@ -708,7 +694,7 @@ static void walk_memories(walk *w)
 }
 
 enum { HEAD_BYTES = 8 + 8 + 16, BOARD_BYTES = 4 * 8 + 5 + 4 + 4 + 16 + 5 + 4 + 10 + 16 + 16 + 32 + 32 + 128,
-       CHIP_BYTES = 8 + 9 + 0x400 + 0x80 + 3 + 2 + 4 + 8 + 1 + 2 * 29 + 16 + 17 + 4 * 21 + 6 + ER5911_BYTES + 8 + 2 + 4 + 16 };
+       CHIP_BYTES = 8 + 9 + 0x400 + 0x80 + 3 + 2 + 4 + 8 + 1 + WALK_K007232_BYTES + 17 + 4 * 21 + 6 + ER5911_BYTES + 8 + 2 + 4 + 16 };
 static size_t memory_bytes(void)
 {
     return (M.type->ram[1] ? 2u : 1u) * WORK_RAM + sizeof M.palette + M.type->z80_ram_bytes + sizeof M.tiles.ram + sizeof M.sprites.ram + sizeof M.sprites.buffer +
@@ -743,11 +729,7 @@ static int plausible(void)
     const uint64_t due = konami_ym_clock(konami_sound_time(M.lines_run * konami_line_clocks())) / 64;
     if (M.lines_run % LINES || M.frame != M.lines_run / LINES || M.ym_samples < due || M.ym_samples > due + 2 || M.title_start > M.ym_samples) return 0;
     if (M.title_playing > 1 || (M.title_playing && M.rom.title_size < 2 * TITLE_WORDS) || M.priority > 3 || M.tiles.tile_flip > 7 || M.sprites.rom_offset > 0xff) return 0;
-    for (int n = 0; n < 2; n++) {
-        const k007232_voice *v = &M.samples.voice[n];
-        if (v->step > 0xfff || v->start > 0x1ffff || v->address > 0x20000 || v->bank || v->playing > 1 || v->counter > 0x1000 || v->counter < -32) return 0;
-        if (v->volume[0] < 0 || v->volume[0] > 255 || v->volume[1] < 0 || v->volume[1] > 255) return 0;
-    }
+    if (!plausible_k007232(&M.samples, 1)) return 0;
     for (int n = 0; n < 4; n++) {
         const k053260_voice *v = &M.pcm.voice[n];
         if (v->pitch > 0xfff || v->counter >= 0x2000 || v->pan > 7 || v->kadpcm > 1 || v->playing > 1 || v->loop > 1 || v->reverse > 1 || v->volume > 127) return 0;

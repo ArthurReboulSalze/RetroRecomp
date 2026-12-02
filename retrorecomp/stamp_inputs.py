@@ -375,7 +375,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
-RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json',
+RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
@@ -1189,12 +1189,12 @@ INPUTS = _resolve({
         'retrorecomp.cps1_qsound',
     ),
     # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones, the Sega System 16 and 18 and the X Board too.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'xboard', 'yboard'): (
+    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'xboard', 'yboard'): (
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
     ),
@@ -1295,7 +1295,7 @@ INPUTS = _resolve({
         'native/upd7759/upd7759.h',
     ),
     # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
-    ('konami', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard'): (
+    ('gx400', 'konami', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.ym_opm',
     ),
     # The Sega 315-5296: the System 18's, the System 32's and the Y Board's.
@@ -1320,13 +1320,18 @@ INPUTS = _resolve({
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
     ),
+    ('gx400', 'konami', 'xboard', 'yboard'): (
+        'retrorecomp.board_places',       # neutral: a board that calls it adds its id
+    ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
     # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
     # 'm68000_boards' (the profile's `stamp_groups`).
     ('xboard', 'yboard'): (
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
-        'retrorecomp.board_places',       # neutral: a board that calls it adds its id
+    ),
+    # The scripted routes of the cabinets with a wheel, a stick or pedals.
+    ('gx400', 'xboard', 'yboard'): (
         'retrorecomp.sega_cabinets',
     ),
     # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
@@ -1365,13 +1370,39 @@ INPUTS = _resolve({
         'assets/cps2-catalogue.json',
         'retrorecomp.cps2_knowledge',
     ),
+    # Konami's GX400 family (experimental, in development, docs/KONAMI_GX400.md), and what it shares with the Konami 68000 boards.
+    ('gx400',): (
+        'assets/gx400-catalogue.json',
+        'native/gx400_machine/gx400_arcade.c',
+        'native/gx400_machine/gx400_board.c',
+        'native/gx400_machine/gx400_board.h',
+        'native/gx400_machine/gx400_psg.c',
+        'native/gx400_machine/gx400_psg.h',
+        'native/gx400_machine/gx400_video.c',
+        'native/gx400_machine/gx400_video.h',
+        'native/k051649/k051649.c',       # neutral: a machine that takes one adds its id
+        'native/k051649/k051649.h',
+        'native/ym_opl/ym_opl.cpp',
+        'native/ym_opl/ym_opl.h',
+        'retrorecomp.ym_opl',
+        'native/gx400_machine/vlm5030.c',
+        'native/gx400_machine/vlm5030.h',
+        'native/gx400_machine/vlm5030_tables.h',
+        'retrorecomp.gx400',
+        'retrorecomp.gx400_board',
+        'retrorecomp.gx400_catalogue',
+    ),
+    ('gx400', 'konami'): (
+        'native/konami_machine/k007232.c',
+        'native/konami_machine/k007232.h',
+        'native/konami_machine/konami_walk.h',
+        'retrorecomp.konami_routes',
+    ),
     # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
     ('konami',): (
         'assets/konami-catalogue.json',
         'native/konami_machine/er5911.c',
         'native/konami_machine/er5911.h',
-        'native/konami_machine/k007232.c',
-        'native/konami_machine/k007232.h',
         'native/konami_machine/k051960.c',
         'native/konami_machine/k051960.h',
         'native/konami_machine/k052109.c',

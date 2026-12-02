@@ -954,8 +954,8 @@ class StateConfigTests(TempFiles):
                 numbers.setdefault(path.name, set()).add(int(number))
         released = {'console16_state.py': {1, 2}, 'neogeo_build.py': {3}, 'cps1_build.py': {4}, 'pce_build.py': {5}, 'psx_build.py': {6}}
         self.assertEqual({name: numbers.get(name) for name in released}, released)
-        # The machines in development: 7 to 12 are the arcade boards' (11 the X Board, 12 the System 24), 13 the CD-i, 14 the Mega-CD, 15 the Y Board.
-        self.assertLessEqual({number for name, found in numbers.items() if name not in released for number in found}, set(range(7, 16)))
+        # The machines in development: 7 to 12 are the arcade boards' (11 the X Board, 12 the System 24), 13 the CD-i, 14 the Mega-CD, 15 the Y Board, 16 the GX400.
+        self.assertLessEqual({number for name, found in numbers.items() if name not in released for number in found}, set(range(7, 17)))
         everything = [number for found in numbers.values() for number in sorted(found)]
         self.assertEqual(len(everything), len(set(everything)))     # one number per machine
 
