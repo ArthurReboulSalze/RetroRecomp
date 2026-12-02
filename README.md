@@ -148,7 +148,6 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Sega System 16 / 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega System 24, X Board and Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
