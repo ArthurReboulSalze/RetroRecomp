@@ -147,7 +147,7 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## Every machine on the kit: wheels and pedals, real light guns (next release)
+## Every machine on the kit: wheels and pedals, real light guns (the release after the next big one)
 
 A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
 there; the gun page gains a hidden reticle and the border a camera gun needs ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41)).
