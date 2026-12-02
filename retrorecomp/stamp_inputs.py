@@ -695,7 +695,6 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_bus',
         'retrorecomp.megadrive_bus_rules',
         'retrorecomp.megadrive_cart',
-        'retrorecomp.megadrive_cartridges',
         'retrorecomp.megadrive_dma',
         'retrorecomp.megadrive_evidence',
         'retrorecomp.megadrive_fifo',
@@ -704,7 +703,6 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_multitap',
         'retrorecomp.megadrive_read',
         'retrorecomp.megadrive_rollback',
-        'retrorecomp.megadrive_rom',
         'retrorecomp.megadrive_runtime',
         'retrorecomp.megadrive_sram',
         'retrorecomp.megadrive_static',
@@ -712,8 +710,24 @@ INPUTS = _resolve({
     ),
     # What the two cartridge readers of the 16-bit family share (the identity record, reading a file or a ZIP); each one's header
     # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
-    ('md', 'snes'): (
+    ('md', 'snes', 's32x'): (
         'retrorecomp.cartridge16',
+    ),
+    # The Mega Drive header rules, read by the Sega 32X too (its cartridges carry the same header).
+    ('md', 's32x'): (
+        'retrorecomp.megadrive_cartridges',
+        'retrorecomp.megadrive_rom',
+    ),
+    # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader and the
+    # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine. Nothing is converted yet.
+    ('s32x',): (
+        'native/sh2_chain/sh2_native_ops.h',
+        'native/sh2_chain/sh2_runtime.c',
+        'native/sh2_chain/sh2_runtime.h',
+        'retrorecomp.s32x',
+        'retrorecomp.sh2_chain',
+        'retrorecomp.sh2_core',
+        'retrorecomp.sh2_decode',
     ),
     ('snes',): (
         'native/snes_backend.c',

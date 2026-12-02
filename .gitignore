@@ -132,6 +132,7 @@ docs/*
 !docs/CDI.md
 !docs/SEGA_SYSTEM16.md
 !docs/SYSTEM32.md
+!docs/SEGA_32X.md
 !docs/INDEX.md
 !docs/MASTER_SYSTEM.md
 !docs/MEGADRIVE.md

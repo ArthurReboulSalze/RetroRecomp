@@ -348,7 +348,7 @@ class NativeOwnershipTests(unittest.TestCase):
         for name in ('native/CMakeLists.txt', 'native/launcher.c', 'native/lightphaser.c', 'native/learning.c'):
             self.assertEqual(self.owners[name], {'sms', 'gg'}, name)
         self.assertEqual(self.owners['native/banked_reference_state.inc'], set(stamp_inputs.sharing('z80_chain_glue')))
-        self.assertEqual(self.owners['retrorecomp.cartridge16'], {'md', 'snes'})
+        self.assertEqual(self.owners['retrorecomp.cartridge16'], {'md', 'snes', 's32x'})
         self.assertEqual(self.owners['retrorecomp.sega8_conversion'], {'sms', 'gg'})
 
 

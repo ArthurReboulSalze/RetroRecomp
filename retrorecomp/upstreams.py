@@ -157,6 +157,12 @@ CDIPC = Upstream(
     'the machine files of src/, adapted by retrorecomp/cdi_engine.py; not its disc containers and decoders, window, serial port, Digital Video '
     'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
+SH2_CORE = Upstream(
+    'sh2-recomp-core', 'mstan/sh2-recomp-core', 'main',
+    'SH-2 decoder, operations, interpreter and SH7604 cache, divider and register models (Sega 32X)', 'MIT (LICENSE, LICENSE-SCOPE.md)',
+    'fifteen files of include/ and src/ with their licence, fetched one by one at the pin, checked by SHA-256 and adapted by '
+    'retrorecomp/sh2_core.py; not its code generators (no copy in the repository)',
+    _py('retrorecomp/sh2_core.py', 'REVISION'))
 BEETLE_PSX = Upstream(
     'beetle-psx-libretro', 'libretro/beetle-psx-libretro', 'master',
     'PlayStation machine (derived from Mednafen): R3000A interpreter, GTE, GPU software renderer, SPU, CD-ROM, MDEC, pads, cards',
@@ -435,6 +441,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'cpc': (SMSGGRECOMP, Z80_RECOMP_CORE, AMSTRAD_CPC_ROMS),
     # The Sega System 32 (in development): MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
     'sys32': (MAME_SYS32, GEOLITH, YMFM),
+    's32x': (SH2_CORE,),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).
 NO_UPSTREAM: dict[str, str] = {}

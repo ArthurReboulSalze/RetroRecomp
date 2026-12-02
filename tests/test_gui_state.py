@@ -781,7 +781,8 @@ class OptionsFromProfiles(unittest.TestCase):
                                                     'zxs': 76, 'sg1000': 109, 'gbc': 10, 'coleco': 48, 'cpc': 65,
                                                     'konami': 75, 'sys16': 75, 'sys18': 75, 'sys32': 75,        # 75: ScreenScraper's Mame platform (read 2 Dec 2026)
                                                     'megacd': 20,        # 20: ScreenScraper's Mega-CD (read 2 Dec 2026)
-                                                    'cdi': 133})         # 133: ScreenScraper's CD-i platform (read 2 Dec 2026)
+                                                    'cdi': 133,           # 133: ScreenScraper's CD-i platform (read 2 Dec 2026)
+                                                    's32x': 19})         # 19: ScreenScraper's Megadrive 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.TGDB_SYSTEMS, {'sms': 35, 'gg': 20, 'gb': 4, 'nes': 7, 'md': 18, 'snes': 6, 'ng': 24, 'x68': 4931,
                                                       'cps1': 23, 'cps2': 23, 'pce': 34, 'gba': 5, 'amiga': 4911, 'a1200': 4911,
                                                       'atarist': 4937, 'n64': 3, 'psx': 10,
@@ -790,7 +791,8 @@ class OptionsFromProfiles(unittest.TestCase):
                                                       'zxs': 4913, 'sg1000': 4949, 'gbc': 41, 'coleco': 31, 'cpc': 4914,
                                                       'konami': 23, 'sys16': 23, 'sys18': 23, 'sys32': 23,   # 23: TheGamesDB's Arcade, as the CPS boards'
                                                       'megacd': 21,        # 21: TheGamesDB's Sega CD (read 2 Dec 2026)
-                                                      'cdi': 4917})        # 4917: TheGamesDB's Philips CD-i (read 2 Dec 2026)
+                                                      'cdi': 4917,          # 4917: TheGamesDB's Philips CD-i (read 2 Dec 2026)
+                                                      's32x': 33})         # 33: TheGamesDB's Sega 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.IGDB_SLUGS, {
             'sms': 'sms', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'genesis-slash-megadrive', 'snes': 'snes',
             'ng': 'neogeomvs', 'x68': 'sharp-x68000', 'cps1': 'arcade', 'cps2': 'arcade', 'pce': 'turbografx16--1', 'gba': 'gba',
