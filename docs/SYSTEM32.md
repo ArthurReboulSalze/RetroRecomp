@@ -1,8 +1,8 @@
 # Sega System 32
 
-**Status: in development (experimental, developer only).** The profile `sys32` recognises Sega System 32 arcade romsets and
-converts nothing yet; it is offered in no installation and no game is converted. This page says what is in the repository, what is
-planned and what is left out. No game is claimed to run.
+**Status: in development (experimental, developer only).** The profile `sys32` recognises Sega System 32 arcade romsets. A conversion runs
+for development, through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)); the machine is offered in no installation and no
+game is delivered. This page says what is in the repository, what is planned and what is left out.
 
 ## 1. Scope
 
@@ -12,7 +12,7 @@ planned and what is left out. No game is claimed to run.
 
 The board is a NEC V60 main CPU, a sound Z80, two YM3438 and an RF5C68, tilemaps, zoomed sprites and a mixer with blending, and a
 93C46 EEPROM for the settings and the scores. The V60 runs as native steps, one an instruction, with a pinned copy of MAME's own core
-(BSD-3-Clause) as the reference and the counted fallback. This runs in the development programs only: no game is delivered yet.
+(BSD-3-Clause) as the reference and the counted fallback.
 
 ### What is left out, and why
 
@@ -50,7 +50,8 @@ The Super Visual Football sets run with nothing installed in that slot.
 | The picture: tile planes with zoom and row scroll, clip windows, text, bitmap, sprites with zoom and shadows in two frame buffers, the mixer with blending | `native/sys32_machine/sys32_video.*` | pictures compared with MAME's, below |
 | The protections and the special controls: the six FD1149 modules by what MAME says they do (« simulated after MAME »), the V25 of `ga2` and `arabfgt` as MAME's own core, **emulated** and counted apart, the converter of wheels, pedals and guns, the trackball counters | `native/sys32_machine/sys32_extra.*`, `sys32_v25.*`, `mame_v25/` | `tools/sys32_mame_compare.py`, below |
 | The sound board: the Z80 (the shared module of the arcade boards: its fixed ROM translated at every byte position), two YM3438 and the RF5C68 (shared modules), the sound interrupt controller | `native/sys32_machine/sys32_sound.*` | shared RAM and recordings compared with MAME's, below |
-| The assembly of a set's memory regions from the player's archives | `retrorecomp/sys32_board.py` | `tests/test_sys32_v60.py` (authored bytes) |
+| A set's memory regions from the player's archives: the shared loader of the arcade machines (`retrorecomp/arcade_regions.py`) and what is the System 32's own | `retrorecomp/sys32_board.py` | `tests/test_sys32_v60.py` (authored bytes) |
+| The conversion: the board behind the shared player's contract, and what the machine declares to the shared loop (controls, switches, routes with wheels, pedals, guns and trackballs moving, what is simulated or emulated) | `native/sys32_machine/sys32_arcade.cpp`, `retrorecomp/sys32_machine.py` | `tests/test_sys32_machine.py`; the conversions, below |
 
 ### Where MAME is not followed, and where nothing can be
 
@@ -58,12 +59,15 @@ The Super Visual Football sets run with nothing installed in that slot.
   exception there (seen on the 0.289 binary), so it gives no result to follow. The destination is kept and OV is set, after the NEC manual.
 * `SHL.B` by -128 is undefined in MAME's C; its compiler made a flag that does not match the byte. Not imitated.
 * The eighth addressing mode as an address operand: MAME logs it and goes on with what the operand before it left. It stays on the core,
-  counted as interpreted, and stops where the left-over would be no register. MAME's note says F1 Super Lap meets it: to be looked at
-  when that game comes.
+  counted as interpreted, and stops where the left-over would be no register. MAME's note says F1 Super Lap meets it: the 3,000 frames
+  of `f1lapj` below do not.
 * The sound Z80 runs whole instructions; MAME's stops and goes on inside one. A port write lands a few T-states away from MAME's. What came
   of it on the routes below: no difference in the memories the V60 sees, and voices of `svf` that begin up to some milliseconds away.
 * MAME's picture code at the pinned revision is newer than 0.289's (clip windows line by line, sprite group bits, flipped background): a game
-  that uses those would differ from 0.289's pictures. None of the runs below does.
+  that uses those differs from 0.289's pictures. `f1lapj` does: 239 of its 2,999 pictures have a sprite group another way round, and with 0.289's
+  rule put back for one run all are equal. The newer rule is kept.
+* The cabinet link board is MAME's simulation as a ring of one cabinet, which is what MAME does by default (its board joined to itself). F1 Super Lap waits for ever
+  without a ring. Two cabinets are never linked. Rad Rally's program of that board is written the same way and was never run.
 
 ### The board against MAME 0.289 (2 December 2026, Windows)
 
@@ -105,7 +109,18 @@ controls moving where the game has them:
 | `jpark` | two guns; two words of the program replaced, as MAME does (its drive board has no model) | all equal | 2,999 equal | 100,674,688 / 0 |
 | `slipstrm` | a wheel and two pedals | all equal | 2,998 equal | 100,674,688 / 0 |
 
-Their sound was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on those two runs nothing differs.
+Three more sets were run on the same route with the wheel or the guns moving, 3,000 frames each, from the maintainer's romsets. These romsets
+do not hold the EEPROM of the factory that MAME 0.289 wants for `radmu` and `alien3`, so both sides started with a blank one:
+
+| Set | What it adds to the board | Memory and PC | Pictures | V60 native / interpreted |
+|---|---|---|---|---|
+| `radmu` | a wheel and two pedals; it says « Motor trouble » in both, no motor being there | all equal | 2,999 equal | 100,674,688 / 0 |
+| `f1lapj` | the FD1149 module, the cabinet link board | all equal | 2,760 equal, 239 differ (above) | 100,674,688 / 0 |
+| `alien3` | two guns | all equal | 2,999 equal | 100,674,688 / 0 |
+
+Never run here for want of a romset that matches the catalogue: `brival`, `dbzvrvs`, `jleague`, `radr` and the clones of their families.
+
+The sound of these nine sets was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
 
 On the eight sets of the panel's census, 2,400 frames each, the native steps were also compared with the core in the same build: the same
 checksums in every frame. That comparison was made before five of those boards were complete.
@@ -120,6 +135,27 @@ Translation, build and run took 19 to 30 seconds a set on a busy PC (no timing).
 What this says: on those runs our board, its native steps and the order of events agree with MAME. The V60 steps **are** MAME's handlers, so they
 are no independent evidence of a V60, and nothing here was compared with a board. A V60 instruction costs MAME's average of 8 clocks,
 whatever it is: no timing of the processor is claimed.
+
+### The conversions (2 December 2026, Windows, development only)
+
+`spidman` was converted through the shared loop at the standard level, 2,400 frames of an attract and of a play route: no V60 or Z80 instruction interpreted,
+the same traces as the fresh reference (registers, RAM, pictures, sound) before and after the compression, F9 in a fresh process and 36 of 36 snapshots
+passing. Nine sets (`ga2`, `arabfgt`, `holo`, `svf`, `darkedge`, `sonic`, `jpark`, `slipstrm` and `spidman`) had gone through the same checks on an earlier
+version of the player; the conversion of these and of `f1lap`, `radm` and `alien3` on this version is not done yet.
+
+Player features that come with the shared player: quick states (machine number 10 of the 16-bit family's file), the controls and autofire pages, the
+CRT looks, fast forward, the switch page with the four unnamed switches of the board, the cabinet's Test and Service buttons that open a game's test
+menu and choose in it, box art, and the hooks of a multiplayer session. The 93C46 EEPROM, which keeps a cabinet's settings and scores, has its save file, and a reset
+keeps it, as a cabinet switched off and on. None of these was tried by a person yet, and no network match was made.
+
+The guns: a game puts its own cursor where the value of the gun's potentiometer says, and no game uses the whole range the same way. The board turns the pixel
+a player aims at into the value that brings the cursor there, from points measured on the board (`sys32_board.AIM`). On the pixels its cursor can reach, the cursor
+of `jpark` was within about 2 pixels of the aim for both guns, and that of `alien3` within about 2 pixels across and down for the first gun (the second was
+not measured). `alien3` without the EEPROM of the factory has no gun adjustment at all and cannot be aimed until it is made in the test menu; the figures above are
+after it. A pad, a mouse or a light gun in a real window was not tried.
+
+What a player's window lacks today is the shared player's (its « Limits today »): seats beyond four, a mouse for the trackballs, an analogue trigger
+for the pedals, and the switch page of a gun set.
 
 ## 3. The five measures
 
