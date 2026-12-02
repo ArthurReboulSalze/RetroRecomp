@@ -1,6 +1,6 @@
 """Konami's GX400 family of arcade boards (experimental, in development: see docs/KONAMI_GX400.md).
 
-The catalogue read from MAME's nemesis.cpp, the romset reader and the board model of five of the ten boards exist; they
+The catalogue read from MAME's nemesis.cpp, the romset reader and the board model of the ten boards in scope exist; they
 convert through the shared arcade loop, for development. The machine is a developer-only profile: the window and the batch do not list it.
 
 What it is for: the GX400 board (TwinBee, Gradius...) and the boards that came from it (Nemesis, Salamander, Black Panther, City Bomber, Hyper Crash...): a 68000
@@ -23,7 +23,7 @@ class KonamiGx400Profile(SystemProfile):
     status = 'experimental'
     linux = 'pending'
     scope_note = ('Konami arcade boards of the GX400 family (MAME or FBNeo romsets), in development: '
-                  'five board types convert for development')
+                  'every board type in scope converts for development')
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'
@@ -42,7 +42,7 @@ class KonamiGx400Profile(SystemProfile):
     path_spec = PathSpec(order=36, sections=(('m68k', 'gx400'), ('z80', 'gx400-sound')),
                          source_bounds=(('maincpu', (0x10000, 0x80000)), ('audiocpu', (0x2000, 0x8000))),
                          required_sources=('maincpu', 'audiocpu'), hashed_sources=('maincpu', 'audiocpu'),
-                         shapes=(('m68k', 'gx400', dict(roles=('maincpu',), caps={'insn': 4096}, windows=((0x010000, 0x020000), (0x030000, 0x040000), (0x060000, 0x074000), (0x080000, 0x0c0000)),
+                         shapes=(('m68k', 'gx400', dict(roles=('maincpu',), caps={'insn': 4096}, windows=((0x010000, 0x020000), (0x030000, 0x048000), (0x060000, 0x074000), (0x080000, 0x0c0000)),
                                                         contained=True, length=(2, 16), length_align=2, offset_align=2, address_align=2)),
                                  ('z80', 'gx400-sound', dict(roles=('audiocpu',), caps={'insn_masked': 4096}, windows=((0x4000, 0x8800),), length=(4, 4),
                                                              guard='mask'))))

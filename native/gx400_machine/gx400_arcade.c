@@ -29,6 +29,8 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
 static void run_frame(const ArcadeInputs *in)
 {
     for (int n = 0; n < arcade_game.port_count; n++) gx400_set_port(port_of[n], (uint16_t)in->port[n]);
+    for (int n = 0; n < arcade_game.analog_count; n++)          /* slot 0 the wheel, 1 the pedal (tools/build_gx400_catalogue.py) */
+        gx400_set_port(arcade_game.analogs[n].slot ? GX400_ACCEL : GX400_WHEEL, (uint16_t)(in->analog[arcade_game.analogs[n].slot] & 0xff));
     gx400_run_frame();
 }
 static void picture(int screen, ArcadePicture *out) { (void)screen; *out = (ArcadePicture){gx400_framebuffer(), GX400_WIDTH, GX400_HEIGHT, GX400_WIDTH}; }

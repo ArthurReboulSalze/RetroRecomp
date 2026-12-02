@@ -8,7 +8,8 @@ The catalogue `assets/gx400-catalogue.json` (ROM names, sizes, hashes and layout
 * `src/emu/ioport.cpp` (labels of the switches): `license:BSD-3-Clause`, `copyright-holders:Aaron Giles`.
 
 The board model is in `native/gx400_machine/` and `retrorecomp/gx400_board.py`. It follows these files of the same revision, each `license:BSD-3-Clause` on its
-first line. The K007232 it shares with the Konami 68000 boards is in [konami-machine.md](konami-machine.md), the YM2151 in [cps1-ymfm.md](cps1-ymfm.md).
+first line. The K007232 it shares with the Konami 68000 boards is in [konami-machine.md](konami-machine.md), the YM2151 and the YM3812 (ymfm) in
+[cps1-ymfm.md](cps1-ymfm.md).
 
 | MAME file | Copyright holders | Here |
 |---|---|---|
@@ -19,6 +20,8 @@ first line. The K007232 it shares with the Konami 68000 boards is in [konami-mac
 | `src/devices/sound/ay8910.cpp`, `ay8910.h` | Couriersud | `gx400_psg.c`: the levels of the AY-3-8910's output, its I/O ports; its counters are our own `native/ay38910` (MIT) |
 | `src/devices/sound/flt_rc.cpp` | Derrick Renaud, Couriersud | `gx400_psg.c`: the RC filters |
 | `src/devices/sound/k005289.cpp` | Bryan McPhail | `gx400_psg.c`: the K005289 |
+| `src/devices/sound/k051649.cpp` | Bryan McPhail | `native/k051649/` |
+| `src/devices/machine/adc0804.cpp`, `.h` | AJR | `gx400_board.c`: the ADC0804 of the wheels and the pedals |
 | `src/emu/video/resnet.cpp` | Couriersud | `gx400_board.c`: the 32 levels of the older boards' colours, worked out once |
 | `src/devices/sound/vlm5030.cpp` | Tatsuyuki Satoh | `vlm5030.c` |
 | `src/devices/sound/tms5110r.hxx` | Frank Palazzolo, Couriersud, Jonathan Gevaryahu | `vlm5030_tables.h`: the tables of the VLM5030 alone |

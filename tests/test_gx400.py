@@ -63,7 +63,9 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual({dip['port'] for dip in gx400_catalogue.dips(sets['salamand'])}, {'DSW0', 'DSW1', 'IN0', 'IN1'})
         for name, game in sets.items():                         # a macro without arguments once left the coins out of seven sets
             if gx400_catalogue.supported(game):
-                self.assertIn('coin1', {kind for port in game['inputs'].values() for _, kind, _ in port['inputs']}, name)
+                kinds = {kind for port in game['inputs'].values() for _, kind, _ in port['inputs']}
+                self.assertIn('coin1', kinds, name)
+                self.assertEqual('joystick_up' in kinds, {'joystick_left', 'joystick_right'} <= kinds, name)        # a name C joins from two halves
         self.assertEqual(sets['twinbee']['inputs']['IN0']['default'], 0xff)
         self.assertEqual(sets['konamigt']['toggles'], [['IN1', 0x10]])                              # the gear lever
         used = {item['op'] for game in sets.values() for region in game['regions'] for item in region['loads'] if gx400_catalogue.supported(game)}
@@ -106,11 +108,9 @@ class SetTests(unittest.TestCase):
 
 
 class BoardTests(unittest.TestCase):
-    def test_the_boards_of_this_stage_and_the_words_for_the_others(self):
+    def test_every_board_in_scope_is_modelled(self):
         sets = gx400_catalogue.by_set()
-        self.assertEqual({name for name, game in sets.items() if not gx400_board.refusal(game)},
-                         {'salamand', 'salamandj', 'salamandt', 'lifefrce', 'lifefrcej', 'blkpnthr', 'nemesis', 'nemesisuk', 'twinbee', 'gwarrior', 'gradius'})
-        self.assertIn('« hcrash » board', gx400_board.refusal(sets['hcrash']))
+        self.assertEqual({name for name, game in sets.items() if gx400_board.refusal(game)}, {'bubsys', 'bs_gradius', 'bs_gwarrior', 'bs_rf2', 'bs_twinbee'})
         self.assertIn('Bubble System', gx400_board.refusal(sets['bs_twinbee']))
 
     def test_the_description_and_the_players_tables(self):
@@ -128,9 +128,12 @@ class BoardTests(unittest.TestCase):
         self.assertIn('{' + ', '.join(f'"{port}"' for port in gx400_board.PORTS) + '}', source)
         for name, board in gx400_board.BOARDS.items():
             row = source[source.index(f'.name = "{name}"'):]
-            row = row[:row.index('.enables')]
+            row = row[:row.find('{.name =') if '{.name =' in row else None]
             self.assertIn(f'.rom_bytes = 0x{board["program"]:05x}', row)
-            self.assertEqual(bool(board['data']), '.data_base = 0x080000' in row)
+            if board['data']:
+                self.assertIn(f'.data_base = 0x{board["data"]:06x}', row)
+            else:
+                self.assertNotIn('.data_base', row)
             for _, _, base, size, _ in board['ram']:
                 self.assertIn(f'{{0x{base:06x}, ' + ('WORK_BYTES, WORK}' if size == 0x8000 else f'0x{size:x}, '), row)
 
@@ -141,7 +144,7 @@ class BoardTests(unittest.TestCase):
             for name in machine.NATIVE_FILES:
                 text = (ROOT / 'native' / name).read_text(encoding='utf-8')
                 own = {include.rsplit('/', 1)[-1] for include in re.findall(r'#include "([^"]+)"', text)}
-                missing = {include for include in own if include not in staged and not include.startswith(('arcade_', 'cps1_opm', 'm68000_board', 'z80_board'))}
+                missing = {include for include in own if include not in staged and not include.startswith(('arcade_', 'cps1_opm', 'ym_opl', 'm68000_board', 'z80_board'))}
                 self.assertEqual(missing, set(), name)
 
     def test_the_processors(self):
@@ -167,12 +170,23 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(gx400_board.copied_rows(rom, 0x2000, rows[:2]), [])             # too few to say
         self.assertEqual(gx400_board.copied_rows(rom, 0x2000, [{'offset': 2 * n, 'words': '00' * 10} for n in range(9)]), [])      # not a copy
 
+    def test_the_wheels_and_the_pedals(self):
+        sets = gx400_catalogue.by_set()
+        self.assertEqual({name for name, game in sets.items() if game.get('analogue')}, {'konamigt', 'rf2', 'hcrash', 'hcrashc', 'citybomb', 'citybombj'})
+        self.assertEqual(gx400_board.controls(sets['hcrash']), {'toggles': [], 'analogs': [('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 5), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 128, 0, 30, 10)]})
+        self.assertEqual([row[0] for row in gx400_board.controls(sets['konamigt'])['analogs']], ['ARCADE_DIAL'])
+        self.assertIn('input WHEEL 128\ninput ACCEL 0\n', gx400_board.descriptor(sets['citybomb']))
+        # the controls of the cabinet the switches choose: Hyper Crash in the WEC Le Mans one has a pedal, not a button, to accelerate
+        self.assertEqual(sets['hcrash']['inputs']['IN3']['inputs'], [])
+        routes = gx400_board.routes(sets['citybomb'], 'ab', 'standard', 3600)
+        self.assertTrue(all('a0=' in text and 'a1=' in text for name, _, text in routes if name == 'play'))
+
     def test_the_speech_chip_is_named_where_there_is_one(self):
         sets = gx400_catalogue.by_set()
         self.assertEqual([len(gx400_board.audio_model(sets[name])['chips']) for name in ('salamand', 'blkpnthr', 'nemesis', 'twinbee')], [3, 2, 2, 3])
 
     def test_the_images_of_a_set(self):
-        game = {**GAMES[0], 'inputs': {'IN0': {'default': 224}}}
+        game = {**GAMES[0], 'inputs': {'IN0': {'default': 224}}, 'analogue': []}
         files = {name: blob(name) for name in ('a1', 'a2', 'snd')}
         with patch.object(arcade_regions, 'members', return_value=files):
             images = gx400_board.images(SimpleNamespace(), game)
@@ -189,7 +203,7 @@ class BoardTests(unittest.TestCase):
                 raise
             self.skipTest(str(error).splitlines()[0])
         self.assertEqual(result['failures'], [])
-        self.assertGreaterEqual(result['passed'], 44)
+        self.assertGreaterEqual(result['passed'], 51)
 
     def test_the_builder_says_what_it_wrote(self):
         if not CACHE.is_dir():

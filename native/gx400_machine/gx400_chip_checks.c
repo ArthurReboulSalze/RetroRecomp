@@ -1,6 +1,7 @@
 /* Checks of the VLM5030, of the older sound (two AY-3-8910, the K005289) and of the picture of the GX400 boards on authored data: no ROM. tools/gx400_chips_selftest.py builds and runs it. MIT, Retro-Recomp. */
 #include "gx400_psg.h"
 #include "gx400_video.h"
+#include "k051649/k051649.h"
 #include "vlm5030.h"
 #include <stdio.h>
 #include <string.h>
@@ -119,6 +120,37 @@ static void older_sound(void)
     check(!gx400_psg_state_set(&psg, again), "a block that is not one of its own is refused");
 }
 
+/* ------------------------------------------------------------------ K051649 */
+
+static void waves(void)
+{
+    static k051649 chip, other, slow;
+    static uint8_t state[K051649_STATE_BYTES], again[K051649_STATE_BYTES];
+    k051649_reset(&chip);
+    for (int n = 0; n < 32; n++) { k051649_write(&chip, (uint8_t)n, n < 16 ? 0x40 : 0xc0); k051649_write(&chip, (uint8_t)(0x60 + n), (uint8_t)n); }
+    check(k051649_read(&chip, 3) == 0x40 && k051649_read(&chip, 0x65) == 5 && chip.voice[4].wave[5] == 5, "the waveforms, the last two voices share theirs");
+    k051649_write(&chip, 0x80, 99);                                     /* 100 clocks a step, 3,200 a wave */
+    k051649_write(&chip, 0x8f, 1);
+    check(k051649_run(&chip, 1) == 0x40 * 15 / 16, "a period written takes a sample at once, its level");
+    k051649_run(&chip, 1599);
+    check(k051649_run(&chip, 100) < 0, "the other half of the wave");
+    k051649_write(&chip, 0x8a, 0);
+    k051649_run(&chip, 100);
+    check(k051649_run(&chip, 100) == 0, "no volume");
+    k051649_write(&chip, 0x8a, 15); k051649_write(&chip, 0x82, 7); k051649_write(&chip, 0x83, 0);
+    check(chip.voice[1].frequency == 7, "a period under 9 stands still");
+    k051649_write(&chip, 0x84, 33); k051649_write(&chip, 0x8f, 0x1f); k051649_write(&chip, 0x88, 45);
+    slow = other = chip;
+    int32_t whole = k051649_run(&other, 5000), parts = 0;
+    for (int n = 0; n < 5000; n++) parts += k051649_run(&slow, 1);
+    check(whole == parts && !memcmp(&slow, &other, sizeof slow), "the same whatever the pieces");
+    k051649_state_get(&chip, state);
+    k051649_reset(&other);
+    check(k051649_state_set(&other, state) && k051649_run(&other, 5000) == whole, "a state goes on the same way");
+    memset(again, 0xff, sizeof again);
+    check(!k051649_state_set(&chip, again), "a block that is not one of its own is refused");
+}
+
 /* ------------------------------------------------------------------ picture */
 
 static uint8_t code[2][0x1000], color[2][0x1000], scroll_x[2][0x400], scroll_y[2][0x80], shapes[0x10000], sprites[0x1000];
@@ -198,7 +230,7 @@ static void drawing(void)
 
 int main(void)
 {
-    speech(); older_sound(); drawing();
+    speech(); older_sound(); waves(); drawing();
     printf("{\"passed\": %d, \"failed\": %d}\n", passed, failed);
     return 0;
 }

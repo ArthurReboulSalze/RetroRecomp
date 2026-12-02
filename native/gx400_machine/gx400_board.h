@@ -25,7 +25,7 @@ typedef struct {
     const uint8_t *maincpu; size_t maincpu_size;
     const uint8_t *maindata; size_t maindata_size;      /* the second ROM of the boards that have one */
     const uint8_t *audiocpu; size_t audiocpu_size;
-    const uint8_t *k007232; size_t k007232_size;
+    const uint8_t *k007232; size_t k007232_size;        /* 128 KiB, or banks of as much */
     const uint8_t *vlm; size_t vlm_size;
     const uint8_t *k005289; size_t k005289_size;        /* its waveforms */
 } gx400_regions;
@@ -37,7 +37,7 @@ int gx400_port(const char *name);                       /* -1: no such port */
 int gx400_init(const gx400_config *config, const gx400_regions *regions);         /* 0: refused */
 void gx400_reset(void);
 void gx400_shutdown(void);
-void gx400_set_port(int port, uint16_t value);          /* as the board reads it */
+void gx400_set_port(int port, uint16_t value);          /* as the board reads it; GX400_WHEEL and GX400_ACCEL: the wheel and the pedal */
 
 /* Runs to the next start of VBLANK, where the frame is drawn; its sound is queued. */
 void gx400_run_frame(void);

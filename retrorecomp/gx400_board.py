@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import arcade_regions, board_places, gx400, gx400_catalogue, konami_routes, m68000_boards, ym_opm, z80_boards
+from . import arcade_regions, board_places, gx400, gx400_catalogue, konami_routes, m68000_boards, sega_cabinets, ym_opl, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -18,17 +18,24 @@ from .paths import ASSETS
 REGION_ROM, REGION_WORK, REGION_PROGRAM, REGION_DATA, REGION_SHAPES = 1, 2, 3, 4, 5        # gx400_board.c
 LOADED = (('program', REGION_PROGRAM, 0x010000, 0x10000, True), ('shapes', REGION_SHAPES, 0x030000, 0x10000, False))        # the GX400 loads its game in the first; its loader runs in the second
 BOARDS = {name: {'program': program, 'data': data, 'ram': ram, 'sound_rom': sound_rom, 'sound_ram': sound_ram} for name, program, data, ram, sound_rom, sound_ram in (
+    ('konamigt', 0x40000, None, (('work', REGION_WORK, 0x060000, 0x8000, False),), 0x4000, ((0x4000, 0x4800),)),
+    ('rf2_gx400', 0x10000, 0x080000, LOADED, 0x2000, ((0x4000, 0x8800),)),
+    ('hcrash', 0x10000, 0x040000, (('work', REGION_WORK, 0x080000, 0x4000, False),), 0x8000, ((0x8000, 0x8800),)),
+    ('citybomb', 0x20000, 0x100000, (('work', REGION_WORK, 0x080000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)),
+    ('nyanpani', 0x20000, 0x100000, (('work', REGION_WORK, 0x040000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)),
     ('nemesis', 0x40000, None, (('work', REGION_WORK, 0x060000, 0x8000, False),), 0x4000, ((0x4000, 0x4800),)),
     ('gx400', 0x10000, 0x080000, LOADED, 0x2000, ((0x4000, 0x8800),)),
     ('gradius', 0x10000, 0x080000, (*LOADED, ('work', REGION_WORK, 0x070000, 0x4000, False)), 0x2000, ((0x4000, 0x8800),)),
     ('salamand', 0x80000, None, (('work', REGION_WORK, 0x080000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)),
     ('blkpnthr', 0x80000, None, (('work', REGION_WORK, 0x090000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)))}
-COIN_FRAME = {'gx400': 1300, 'gradius': 1700}          # the routes' first coin: 600, but the GX400 counts its « warming up » first
+CHANNELS = ('WHEEL', 'ACCEL')                          # the port of each analogue control, by its number
+COIN_FRAME = {'gx400': 1300, 'rf2_gx400': 1300, 'gradius': 1700}          # the routes' first coin: 600, but the GX400 counts its « warming up » first
 PORTS = ('IN0', 'IN1', 'IN2', 'IN3', 'DSW0', 'DSW1', 'TEST', 'WHEEL', 'ACCEL')
 IMAGES = ('maincpu', 'maindata', 'audiocpu', 'k007232', 'vlm', 'k005289')      # the catalogue's regions a game carries, when the set has them
 NATIVE_FILES = (*(f'gx400_machine/{name}' for name in ('gx400_board.c', 'gx400_board.h', 'gx400_video.c', 'gx400_video.h', 'gx400_psg.c', 'gx400_psg.h', 'gx400_arcade.c',
                                                       'vlm5030.c', 'vlm5030.h', 'vlm5030_tables.h')),
-                *(f'konami_machine/{name}' for name in ('k007232.c', 'k007232.h', 'konami_walk.h')), 'ay38910/ay38910.c', 'ay38910/ay38910.h')
+                *(f'konami_machine/{name}' for name in ('k007232.c', 'k007232.h', 'konami_walk.h')), 'ay38910/ay38910.c', 'ay38910/ay38910.h',
+                'k051649/k051649.c', 'k051649/k051649.h')
 
 
 def refusal(game: dict) -> str:
@@ -42,6 +49,7 @@ def descriptor(game: dict) -> str:
     """Plain key/value text read by the C runtime."""
     lines = ['gx400-board 1', 'set ' + game['set'], 'board ' + game['board'], f'rotation {game["rotation"]}', f'players {game["players"]}']
     lines += [f'input {port} {game["inputs"][port]["default"]}' for port in sorted(game['inputs'])]
+    lines += [f'input {CHANNELS[control["channel"]]} {control["default"]}' for control in game['analogue']]
     return '\n'.join(lines) + '\n'
 
 
@@ -124,21 +132,35 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     if rows.get('program'):
         rows['program'] = rows['program'] + copied_rows(regions['maindata'], 0x10000, rows['program'])
     analysis = {'m68k': m68000_boards.generate(project, main, {0: {'rom': regions['maincpu']}}, {0: rows})[0]}
+    ymfm = pinned_dependency('ymfm', ym_opm.REPOSITORY, ym_opm.REVISION)
+    ym_opl.stage(project, ymfm)
     z80_boards.stage(project, sound, geolith)
     analysis['z80'] = z80_boards.generate(project, sound[0], geolith, regions['audiocpu'], observations.get('z80'))
     sources = ' '.join(name for name in NATIVE_FILES if name.endswith('.c'))
-    cmake = m68000_boards.cmake(main) + z80_boards.cmake(sound) + f'''add_library(board STATIC {sources} cps1_opm.cpp ymfm/ymfm_opm.cpp)
-target_include_directories(board PRIVATE . gx400_machine konami_machine ymfm)
+    cmake = m68000_boards.cmake(main) + z80_boards.cmake(sound) + f'''add_library(board STATIC {sources} cps1_opm.cpp ymfm/ymfm_opm.cpp {' '.join(ym_opl.SOURCES)})
+target_include_directories(board PRIVATE . gx400_machine konami_machine ym_opl ymfm)
 target_link_libraries(board PUBLIC m68000_cpu0 m68000_sched z80_cpu0)
 '''
     return Build(analysis, cmake, regions,
-                 tuple(project / name for name in (*NATIVE_FILES, 'cps1_opm.cpp', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
+                 tuple(project / name for name in (*NATIVE_FILES, *ym_opl.NATIVE_FILES, 'cps1_opm.cpp', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
                  (('m68k/readme.txt', (geolith / 'src/m68k/readme.txt').read_text(encoding='utf-8')),
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
 
 def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
+    if game['analogue']:                                    # a wheel: the routes of the Sega cabinets turn it and press the pedal
+        return sega_cabinets.routes('gx400', game, identity, level, frames)
     return konami_routes.routes(game, identity, level, frames, COIN_FRAME.get(game['board'], 600))
+
+
+KINDS = {'paddle': 'ARCADE_WHEEL', 'dial': 'ARCADE_DIAL', 'pedal': 'ARCADE_PEDAL'}
+
+
+def controls(game: dict) -> dict:
+    """The gear levers that keep their place, the wheel (slot 0) and the pedal (slot 1) for the player."""
+    return {'toggles': [tuple(row) for row in game['toggles']],
+            'analogs': [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
+                        for c in game['analogue']]}
 
 
 def revisions() -> dict:
@@ -147,6 +169,9 @@ def revisions() -> dict:
 
 
 def audio_model(game: dict) -> dict:
+    if game['board'] in ('citybomb', 'nyanpani'):
+        return {'chips': ['YM3812 (ymfm), straight lines between its 49,716 samples a second', 'K051649 (after MAME)', 'K007232 (after MAME)'], 'rate': 3579545 / 64, 'channels': 2,
+                'analogue_stage': "none: MAME's gains, no filter"}
     old = any(region['tag'] == 'k005289' for region in game['regions'])
     speech = any(region['tag'] == 'vlm' for region in game['regions']) or BOARDS[game['board']]['sound_rom'] == 0x2000
     chips = (['two AY-3-8910 (our counters, the levels after MAME)', 'K005289 (after MAME)'] if old else ['YM2151 (ymfm)', 'K007232 (after MAME)']) + \
@@ -160,4 +185,4 @@ MACHINE = ArcadeMachine(
     merge=lambda known, new: board_places.merge(known, new, ('m68k',)), ports=PORTS, dips=gx400_catalogue.dips, audio_model=audio_model,
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [256, 224], 'hz': 6144000 / 101376, 'rotation': game['rotation'], 'display_aspect': '4:3'},
     board_text='Retro-Recomp Konami GX400 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes,
-    controls=lambda game: {'toggles': [tuple(row) for row in game['toggles']]})
+    controls=controls)

@@ -1329,6 +1329,9 @@ INPUTS = _resolve({
     ('xboard', 'yboard'): (
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
+    ),
+    # The scripted routes of the cabinets with a wheel, a stick or pedals.
+    ('gx400', 'xboard', 'yboard'): (
         'retrorecomp.sega_cabinets',
     ),
     # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
@@ -1377,6 +1380,11 @@ INPUTS = _resolve({
         'native/gx400_machine/gx400_psg.h',
         'native/gx400_machine/gx400_video.c',
         'native/gx400_machine/gx400_video.h',
+        'native/k051649/k051649.c',       # neutral: a machine that takes one adds its id
+        'native/k051649/k051649.h',
+        'native/ym_opl/ym_opl.cpp',
+        'native/ym_opl/ym_opl.h',
+        'retrorecomp.ym_opl',
         'native/gx400_machine/vlm5030.c',
         'native/gx400_machine/vlm5030.h',
         'native/gx400_machine/vlm5030_tables.h',

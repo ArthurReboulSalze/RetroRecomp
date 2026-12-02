@@ -2,7 +2,7 @@
 
     python -B tools/gx400_chips_selftest.py
 
-Builds `gx400_chip_checks.c` and runs it: a phrase with its frames, its end and its states, the two AY-3-8910 with their levels and their filter, the K005289, tiles with their scroll, flips and transparency, sprites with their
+Builds `gx400_chip_checks.c` and runs it: a phrase with its frames, its end and its states, the two AY-3-8910 with their levels and their filter, the K005289, the K051649, tiles with their scroll, flips and transparency, sprites with their
 order, zoom and the tiles that hide them. The models follow MAME's (licenses/konami-gx400.md): these checks keep them as they were written; whole games are
 compared with MAME by tools/konami_mame_compare.py.
 """
@@ -26,7 +26,7 @@ project(RetroGx400Chips C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_executable(checks "{native}/gx400_machine/gx400_chip_checks.c" "{native}/gx400_machine/gx400_video.c" "{native}/gx400_machine/vlm5030.c"
-  "{native}/gx400_machine/gx400_psg.c" "{native}/ay38910/ay38910.c")
+  "{native}/gx400_machine/gx400_psg.c" "{native}/ay38910/ay38910.c" "{native}/k051649/k051649.c")
 target_include_directories(checks PRIVATE "{native}" "{native}/gx400_machine" "{native}/konami_machine")
 ''', encoding='utf-8')
     cmake, generator = toolchain()
