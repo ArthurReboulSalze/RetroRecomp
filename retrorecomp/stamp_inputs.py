@@ -1172,8 +1172,8 @@ INPUTS = _resolve({
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
-    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones too.
-    ('cps1', 'cps2', 'konami'): (
+    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones and the Sega System 16 too.
+    ('cps1', 'cps2', 'konami', 'sys16'): (
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
@@ -1222,6 +1222,16 @@ INPUTS = _resolve({
     ('konami', 'sys16'): (
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
+    ),
+    # The System 16B board itself.
+    ('sys16',): (
+        'native/sega_arcade/sega16_video.c',
+        'native/sega_arcade/sega16_video.h',
+        'native/sega_arcade/sega_315_5195.c',
+        'native/sega_arcade/sega_315_5195.h',
+        'native/sys16b_machine.c',
+        'native/sys16b_machine.h',
+        'retrorecomp.sys16_board',
     ),
     ('sys18',): (
         'native/rf5c68/rf5c68.c',
