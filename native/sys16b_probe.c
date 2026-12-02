@@ -1,6 +1,6 @@
 /* The reference and check program of a System 16B set, without a window. MIT, Retro-Recomp.
  *
- *   probe <folder> <rom board> <alternate tiles> <dsw1> <dsw2> <frames> [options]
+ *   probe <folder> <rom board> <1: alternate tiles, 2: four players> <dsw1> <dsw2> <frames> [options]
  *     -r            both processors interpreted
  *     -i <file>     inputs: lines « frame service p1 p2 » (decimal and hexadecimal), held until the next line
  *     -t <file>     one line a frame: CRC of the picture, of the work RAM, of the video RAMs, the 68000's PC
@@ -50,10 +50,10 @@ int main(int argc, char **argv)
 {
     if (argc < 7) return 2;
     sys16b_config config = {0};
-    config.rom_board = atoi(argv[2]); config.alternate_tiles = atoi(argv[3]); config.work_bytes = 0x4000;
+    config.rom_board = atoi(argv[2]); config.alternate_tiles = atoi(argv[3]) & 1; config.four_players = atoi(argv[3]) >> 1; config.work_bytes = 0x4000;
     config.program = load(argv[1], "maincpu", &config.program_bytes); config.sound = load(argv[1], "soundcpu", &config.sound_bytes);
     config.tiles = load(argv[1], "tiles", &config.tile_bytes); config.sprites = load(argv[1], "sprites", &config.sprite_bytes);
-    sys16b_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16)};
+    sys16b_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16), 0xff, 0xff};
     const long frames = atol(argv[6]);
     FILE *script = NULL, *trace = NULL, *wave = NULL, *film = NULL, *memory = NULL;
     const char *report = NULL;

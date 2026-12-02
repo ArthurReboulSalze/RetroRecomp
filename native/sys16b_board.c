@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* The ports in the order of sys16_board.PORTS. */
-enum { SERVICE, P1, P2, DSW1, DSW2 };
+enum { SERVICE, P1, P2, DSW1, DSW2, P3, P4 };
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
@@ -14,7 +14,8 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     ArcadeRegion found[5] = {{0}};
     for (int n = 0; n < count; ++n) for (int k = 0; k < 5; ++k) if (!strcmp(regions[n].name, names[k])) found[k] = regions[n];
     for (int k = 0; k < 5; ++k) if (!found[k].size) { snprintf(error, error_bytes, "The game holds no %s.", names[k]); return false; }
-    const sys16b_config config = {found[0].data[0], found[0].size > 1 && found[0].data[1], 0x4000, found[1].data, found[2].data, found[3].data, found[4].data,
+    if (found[0].size != 3) { snprintf(error, error_bytes, "The game's board description is damaged."); return false; }
+    const sys16b_config config = {found[0].data[0], found[0].data[1], found[0].data[2], 0x4000, found[1].data, found[2].data, found[3].data, found[4].data,
                                   found[1].size, found[2].size, found[3].size, found[4].size};
     if (!sys16b_init(&config) || !(scratch = malloc(sys16b_state_bytes()))) { snprintf(error, error_bytes, "The System 16B board refuses this set."); return false; }
     return true;
@@ -22,7 +23,8 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
 static void finish(void) { free(scratch); scratch = NULL; }
 static void run_frame(const ArcadeInputs *in)
 {
-    const sys16b_inputs inputs = {(uint8_t)in->port[SERVICE], (uint8_t)in->port[P1], (uint8_t)in->port[P2], (uint8_t)in->port[DSW1], (uint8_t)in->port[DSW2]};
+    const sys16b_inputs inputs = {(uint8_t)in->port[SERVICE], (uint8_t)in->port[P1], (uint8_t)in->port[P2], (uint8_t)in->port[DSW1], (uint8_t)in->port[DSW2],
+                                  (uint8_t)in->port[P3], (uint8_t)in->port[P4]};
     sys16b_run_frame(&inputs);
 }
 static void picture(int screen, ArcadePicture *out) { (void)screen; *out = (ArcadePicture){sys16b_frame(), SYS16B_WIDTH, SYS16B_HEIGHT, SYS16B_WIDTH}; }

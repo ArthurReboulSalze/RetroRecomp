@@ -14,11 +14,14 @@ from .neogeo_build import GEOLITH_REV, pinned_dependency
 from .paths import ASSETS
 
 # sys16b_machine.h, by the ROM board's name in the catalogue.
-ROM_BOARDS = {'171-5358-small': 0, '171-5358': 1, '171-5521': 2, '171-5704': 3}
+ROM_BOARDS = {'171-5358-small': 0, '171-5358': 1, '171-5521': 2, '171-5704': 3, '171-5797': 4}
+# Starts that differ from their board's by what the catalogue or sys16b_machine already knows: the older tile format, Passing Shot's four ports.
+STARTS = frozenset(('init_timescan_5358_small', 'init_passshtj_5358'))
 REGION_ROM, REGION_WORK = 1, 2                          # sys16b_machine.c
 NATIVE_FILES = ('sys16b_machine.c', 'sys16b_machine.h', 'upd7759/upd7759.c', 'upd7759/upd7759.h',
-                'sega_arcade/sega_315_5195.c', 'sega_arcade/sega_315_5195.h', 'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h')
-PORTS = ('SERVICE', 'P1', 'P2', 'DSW1', 'DSW2')         # sys16b_board.c
+                'sega_arcade/sega_315_5195.c', 'sega_arcade/sega_315_5195.h', 'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h',
+                'sega_arcade/sega_math.c', 'sega_arcade/sega_math.h')
+PORTS = ('SERVICE', 'P1', 'P2', 'DSW1', 'DSW2', 'P3', 'P4')         # sys16b_board.c
 IMAGES = ('maincpu', 'soundcpu', 'tiles', 'sprites')
 
 
@@ -27,12 +30,17 @@ def convertible(game: dict) -> str:
     if (reason := sys16_catalogue.unsupported_reason(game)):
         return reason
     if game['board'] not in ROM_BOARDS:
-        return 'This set uses a board the converter does not model yet (the System 16A, or the maths chips of the 171-5797).'
+        return 'This set uses a board the converter does not model yet (the System 16A).'
     if game['mapper'] != 'none':
         return 'This set has an encrypted processor or a microcontroller, which the converter does not support yet.'
-    if not game['init'].startswith('init_generic_'):
+    if not game['init'].startswith('init_generic_') and game['init'] not in STARTS:
         return 'This set has controls or a start state of its own that the converter does not support yet.'
     return ''
+
+
+def board_bytes(game: dict) -> bytes:
+    """What sys16b_board.c reads of the set: its ROM board, the older tile format, Passing Shot's four ports."""
+    return bytes((ROM_BOARDS[game['board']], int(game['alternate_tiles']), int('passshtj' in game['init'])))
 
 
 def regions(found) -> dict[str, bytes]:
@@ -81,7 +89,7 @@ def cmake(images: dict[str, bytes]) -> str:
     """The library `sys16b`, for the reference program and the game."""
     main, sound = cpus(images)
     return (m68000_boards.cmake(main) + z80_boards.cmake(sound) + '''add_library(sys16b STATIC sys16b_machine.c cps1_opm.cpp upd7759/upd7759.c
-  sega_arcade/sega_315_5195.c sega_arcade/sega16_video.c ymfm/ymfm_opm.cpp)
+  sega_arcade/sega_315_5195.c sega_arcade/sega16_video.c sega_arcade/sega_math.c ymfm/ymfm_opm.cpp)
 target_include_directories(sys16b PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE upd7759 sega_arcade ymfm)
 target_link_libraries(sys16b PUBLIC m68000_cpu0 m68000_sched z80_cpu0)
 ''')
@@ -96,7 +104,7 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     write_if_changed(project / 'sys16b_board.c', (ASSETS / 'native/sys16b_board.c').read_bytes())
     geolith, _ = sources()
     return Build(analysis, cmake(images) + 'add_library(board STATIC sys16b_board.c)\ntarget_include_directories(board PRIVATE .)\ntarget_link_libraries(board PUBLIC sys16b)\n',
-                 {**images, 'board': bytes((ROM_BOARDS[game['board']], int(game['alternate_tiles'])))},
+                 {**images, 'board': board_bytes(game)},
                  tuple(project / name for name in (*NATIVE_FILES, 'cps1_opm.cpp', 'sys16b_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
                  (('m68k/readme.txt', (geolith / 'src/m68k/readme.txt').read_text(encoding='utf-8')),
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))

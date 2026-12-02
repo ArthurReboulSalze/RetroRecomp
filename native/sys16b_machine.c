@@ -8,6 +8,7 @@
 #include "cps1_opm.h"
 #include "upd7759.h"
 #include "sega_315_5195.h"
+#include "sega_math.h"
 #include "sega16_video.h"
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,7 @@ RR_BOARD_CPU(0)
 RR_BOARD_Z80(0)
 #define Z (&rr_bz0_ops)
 
-enum { ROM = SEGA_5195_FIRST_KIND, WORK, SPRITE, TILE, TEXT, PALETTE, IO, TILE_BANK };
+enum { ROM = SEGA_5195_FIRST_KIND, WORK, SPRITE, TILE, TEXT, PALETTE, IO, TILE_BANK, MATHS, COMPARE_2 };
 enum { REGION_ROM = 1, REGION_WORK = 2 };               /* the code regions of the 68000 (retrorecomp/sys16_board.py) */
 #define OBSERVED_ROWS 65536u
 #define WORK_LIMIT 0x40000u
@@ -29,6 +30,8 @@ static sega_315_5195 mapper;
 static sega_5195_window windows[16];
 static unsigned window_count;
 static sega16_video video;
+static sega_multiplier multiplier;                      /* the 171-5797 only, with two compare timers nothing is wired to */
+static sega_compare_timer compare[2];
 static upd7759 upd;
 static cps1_opm *opm;
 static uint8_t work[WORK_LIMIT], sound_ram[0x800];      /* the 68000's work RAM as the CPU sees it: big-endian */
@@ -263,7 +266,12 @@ static int board_map(void)
         rom_window(1, 0x40000, 0xfc0000, 0x40000);
         rom_window(0, 0x40000, 0xfc0000, 0);
         break;
-    default: return 0;                                  /* the 171-5797 needs its maths chips: stage 5 */
+    case SYS16B_5797:
+        window(2, COMPARE_2, COMPARE_2, 0, 0x10000, 0xff0000, 0);
+        window(1, MATHS, MATHS, 0, 0x4000, 0xffc000, 0);
+        rom_window(0, 0x80000, 0xf80000, 0);
+        break;
+    default: return 0;
     }
     return sega_5195_init(&mapper, &map_board, windows, window_count);
 }
@@ -286,7 +294,32 @@ static uint16_t io_read(uint32_t offset)
     switch (offset >> 12 & 3) {
     case 1: return (const uint8_t[4]){inputs.service, inputs.p1, 0xff, inputs.p2}[offset >> 1 & 3];
     case 2: return offset >> 1 & 1 ? inputs.dsw1 : inputs.dsw2;
+    case 3: if (config.four_players) return (const uint8_t[4]){inputs.p1, inputs.p2, inputs.p3, inputs.p4}[offset >> 1 & 3];
+        return open_bus();
     default: return open_bus();
+    }
+}
+/* A register that does not exist answers ones, as in MAME. */
+static uint16_t maths_read(uint32_t offset)
+{
+    uint16_t value = 0xffff;
+    switch (offset >> 12 & 3) {
+    case 0: sega_multiplier_read(&multiplier, offset >> 1, &value); return value;
+    case 1: sega_compare_timer_read(&compare[0], offset >> 1 & 15, &value); return value;
+    default: return open_bus();
+    }
+}
+static void set_tile_bank(unsigned bank, uint16_t data)
+{
+    if (video.bank[bank] != (data & 7)) { draw_now(); video.bank[bank] = data & 7; }
+}
+static void maths_write(uint32_t offset, uint16_t data, uint16_t mask)
+{
+    switch (offset >> 12 & 3) {
+    case 0: sega_multiplier_write(&multiplier, offset >> 1, data, mask); break;
+    case 1: sega_compare_timer_write(&compare[0], offset >> 1 & 15, data, mask); break;
+    case 2: if (mask & 0xff) set_tile_bank(offset >> 1 & 1, data); break;
+    default: break;
     }
 }
 static void io_write(uint32_t offset, uint16_t data)
@@ -309,6 +342,12 @@ uint16_t rr_bd0_bus_read16(uint32_t address)
     case TEXT: return text_ram[at >> 1];
     case PALETTE: return palette_ram[at >> 1];
     case IO: return io_read(at);
+    case MATHS: return maths_read(at);
+    case COMPARE_2: {
+        uint16_t value = 0xffff;
+        sega_compare_timer_read(&compare[1], at >> 1 & 15, &value);
+        return value;
+    }
     case SEGA_5195_MAPPER: {
         int open;
         const uint8_t low = sega_5195_read(&mapper, address >> 1, &open);
@@ -347,8 +386,10 @@ static void write_masked(uint32_t address, uint16_t data, uint16_t mask)
     case PALETTE: ram = &palette_ram[at >> 1]; break;
     case IO: io_write(at, data); return;
     case TILE_BANK:
-        if (mask & 0xff && video.bank[at >> 1 & 1] != (data & 7)) { draw_now(); video.bank[at >> 1 & 1] = data & 7; }
+        if (mask & 0xff) set_tile_bank(at >> 1 & 1, data);
         return;
+    case MATHS: maths_write(at, data, mask); return;
+    case COMPARE_2: sega_compare_timer_write(&compare[1], at >> 1 & 15, data, mask); return;
     case SEGA_5195_MAPPER:
         if (mask & 0xff) { ++counters.mapper_writes; sega_5195_write(&mapper, address >> 1, (uint8_t)data); }
         return;
@@ -434,6 +475,8 @@ void sys16b_power_on(void)
     analogue_reset();
     upd7759_init(&upd, NULL, 0);
     sega16_video_init(&video);
+    sega_multiplier_init(&multiplier);
+    for (int n = 0; n < 2; ++n) sega_compare_timer_init(&compare[n], NULL, NULL, NULL);
     drawn = SYS16B_HEIGHT;
     sys16b_reset();
 }
@@ -509,12 +552,13 @@ void sys16b_get_counters(sys16b_counters *out)
 }
 
 /* --- state --------------------------------------------------------------------------------------------------------------------- */
-#define STATE_MAGIC "RS16B001"
+#define STATE_MAGIC "RS16B002"
 #define STATE_HEAD 48u
+#define MATHS_BYTES (SEGA_MULTIPLIER_STATE_BYTES + 2 * SEGA_COMPARE_TIMER_STATE_BYTES)
 static size_t fixed_bytes(void)
 {
     return STATE_HEAD + config.work_bytes + sizeof sound_ram + sizeof tile_ram + sizeof text_ram + sizeof sprite_ram + sizeof palette_ram +
-           SEGA_5195_STATE_BYTES + SEGA16_VIDEO_STATE_BYTES + UPD7759_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES + FILTERS * 16;
+           SEGA_5195_STATE_BYTES + SEGA16_VIDEO_STATE_BYTES + MATHS_BYTES + UPD7759_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES + FILTERS * 16;
 }
 size_t sys16b_state_bytes(void) { return fixed_bytes() + rr_sched_state_bytes(&sched) + opm_bytes; }
 
@@ -542,6 +586,8 @@ void sys16b_state_save(uint8_t *block)
     p = put_words(p, tile_ram, 0x8000); p = put_words(p, text_ram, 0x800); p = put_words(p, sprite_ram, 0x400); p = put_words(p, palette_ram, 0x800);
     sega_5195_state_get(&mapper, p); p += SEGA_5195_STATE_BYTES;
     sega16_video_state_get(&video, p); p += SEGA16_VIDEO_STATE_BYTES;
+    sega_multiplier_state_get(&multiplier, p); p += SEGA_MULTIPLIER_STATE_BYTES;
+    for (int n = 0; n < 2; ++n) { sega_compare_timer_state_get(&compare[n], p); p += SEGA_COMPARE_TIMER_STATE_BYTES; }
     upd7759_state_get(&upd, p); p += UPD7759_STATE_BYTES;
     Z->state_get(p); p += RR_BOARD_Z80_STATE_BYTES;
     for (unsigned n = 0; n < FILTERS; ++n) {
@@ -563,12 +609,15 @@ int sys16b_state_load(const uint8_t *block, size_t size)
     const uint8_t held = *p++, drq = *p++;
     if (bank < 0x10000 || (config.sound_bytes > 0x10000 && bank >= config.sound_bytes) || next_line > 262 || drq > 1) return 0;
     const uint8_t *chips = block + STATE_HEAD + config.work_bytes + sizeof sound_ram + sizeof tile_ram + sizeof text_ram + sizeof sprite_ram + sizeof palette_ram;
-    const uint8_t *map_block = chips, *video_block = map_block + SEGA_5195_STATE_BYTES, *upd_block = video_block + SEGA16_VIDEO_STATE_BYTES;
+    const uint8_t *map_block = chips, *video_block = map_block + SEGA_5195_STATE_BYTES, *maths_block = video_block + SEGA16_VIDEO_STATE_BYTES, *upd_block = maths_block + MATHS_BYTES;
     const uint8_t *z80_block = upd_block + UPD7759_STATE_BYTES, *filter_block = z80_block + RR_BOARD_Z80_STATE_BYTES;
     const uint8_t *sched_block = filter_block + FILTERS * 16;
     uint8_t old_z80[RR_BOARD_Z80_STATE_BYTES], old_map[SEGA_5195_STATE_BYTES], old_video[SEGA16_VIDEO_STATE_BYTES];
     upd7759 chip = upd;
     Z->state_get(old_z80); sega_5195_state_get(&mapper, old_map); sega16_video_state_get(&video, old_video);
+    sega_compare_timer timers[2] = {compare[0], compare[1]};
+    for (int n = 0; n < 2; ++n)
+        if (!sega_compare_timer_state_set(&timers[n], maths_block + SEGA_MULTIPLIER_STATE_BYTES + n * SEGA_COMPARE_TIMER_STATE_BYTES)) return 0;
     if (!upd7759_state_set(&chip, upd_block) || !Z->state_set(z80_block)) return 0;
     if (!sega_5195_state_set(&mapper, map_block) || !sega16_video_state_set(&video, video_block) ||
         !rr_sched_state_load(&sched, sched_block, rr_sched_state_bytes(&sched))) {
@@ -581,6 +630,8 @@ int sys16b_state_load(const uint8_t *block, size_t size)
         bits[0] = take(&filter_block, 8); bits[1] = take(&filter_block, 8);
         memcpy(&stage[n].z1, &bits[0], 8); memcpy(&stage[n].z2, &bits[1], 8);
     }
+    sega_multiplier_state_set(&multiplier, maths_block);
+    compare[0] = timers[0]; compare[1] = timers[1];
     upd = chip;
     line_count = lines; samples_made = made; sound_bank = bank; drawn = (int)next_line; irq_held = held; last_drq = drq;
     p = block + STATE_HEAD;

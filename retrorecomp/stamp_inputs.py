@@ -1280,6 +1280,8 @@ INPUTS = _resolve({
     ),
     # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
     ('sys16', 'sys18', 'xboard'): (
+        'native/sega_arcade/sega_math.c',
+        'native/sega_arcade/sega_math.h',
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
     ),
@@ -1288,8 +1290,6 @@ INPUTS = _resolve({
     # 'm68000_boards' (the profile's `stamp_groups`).
     ('xboard',): (
         'assets/xboard-catalogue.json',
-        'native/sega_arcade/sega_math.c',
-        'native/sega_arcade/sega_math.h',
         'native/sega_arcade/sega_road.c',
         'native/sega_arcade/sega_road.h',
         'native/sega_arcade/sega_xsprite.c',

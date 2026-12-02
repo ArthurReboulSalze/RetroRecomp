@@ -5,7 +5,7 @@
  * of a frame. Nothing the Z80 does reaches the 68000 on this board, so the order is exact for the program. Time is counted in
  * 68000 clocks; the raster (6.2937 MHz, 400 x 262) and the sound clocks are exact fractions of it, never rounded twice.
  *
- * What is NOT modelled here yet: the microcontroller, the encrypted processors, the maths chips of the 171-5797 board and the special controls. */
+ * What is NOT modelled here yet: the microcontroller, the encrypted processors, and the trackballs, dials and converters of a few sets. */
 #ifndef SYS16B_MACHINE_H
 #define SYS16B_MACHINE_H
 #include <stddef.h>
@@ -16,14 +16,14 @@
 enum { SYS16B_5358_SMALL, SYS16B_5358, SYS16B_5521, SYS16B_5704, SYS16B_5797 };
 
 typedef struct {
-    int rom_board, alternate_tiles;
+    int rom_board, alternate_tiles, four_players;       /* four_players: Passing Shot's four ports at 3000 of the I/O space */
     uint32_t work_bytes;                                /* 16 KiB, or 256 KiB */
     const uint8_t *program, *sound, *tiles, *sprites;   /* big-endian 68000 words; the Z80's region, sample banks from 10000; planes; big-endian words */
     size_t program_bytes, sound_bytes, tile_bytes, sprite_bytes;
 } sys16b_config;
 
 /* The ports as the board reads them: 0 is pressed. */
-typedef struct { uint8_t service, p1, p2, dsw1, dsw2; } sys16b_inputs;
+typedef struct { uint8_t service, p1, p2, dsw1, dsw2, p3, p4; } sys16b_inputs;
 
 #define SYS16B_WIDTH 320
 #define SYS16B_HEIGHT 224
