@@ -14,7 +14,7 @@ i8751 and uPD7751 are data of that romset: Retro-Recomp supplies, embeds, publis
 missing. The key files are not copied into a report.
 
 `native/sys16b_machine.c` and `native/sys16a_machine.c` are the System 16B and 16A boards, adapted to C from `segas16b.cpp` and `segas16a.cpp` at the same revision under
-the same licence, over `native/sys16_core.inc`. The handshake of the 16A's 8255 follows `src/devices/machine/i8255.cpp` (`license:BSD-3-Clause`, `copyright-holders:Curt Coder`). The values of
+the same licence, over `native/sys16_core.inc`. `native/sys18_machine.c` is the System 18 board, after `segas18.cpp` and `segas18_v.cpp`. The handshake of the 16A's 8255 follows `src/devices/machine/i8255.cpp` (`license:BSD-3-Clause`, `copyright-holders:Curt Coder`). The values of
 the parts of its analogue stage come from `src/mame/sega/nl_segas16b.cpp` (`license:CC0-1.0`, `copyright-holders:Couriersud`). The chips it
 shares with other boards have their own page ([sega-arcade.md](sega-arcade.md)).
 

@@ -25,6 +25,10 @@ typedef struct {
     unsigned banks;                                    /* 2 on the 16B, 8 on the System 18 */
     int system_a;                                      /* the System 16A: its tilemaps read their scrolls as they draw, its sprites have no zoom */
     unsigned sprite_colors;                            /* the first colour of the sprites: 400h */
+    /* Another picture between the layers (the System 18's VDP), or NULL: after the background's opaque drawing (0: its transparent pixels are those whose low three
+     * bits are 0), the background (1), the foreground (2) and the text (3). */
+    void (*mix)(void *context, int place, int y, uint16_t *pixels, uint8_t *marks);
+    void *mix_context;
     /* Saved. */
     uint16_t bank[8], page[4], yscroll[4], xscroll[4];
     uint8_t sprite_bank[16], flip, enable;             /* a sprite bank of 255 draws nothing */

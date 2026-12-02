@@ -296,6 +296,7 @@ static int take_interrupt(mcs51 *c)
     if (source == 1) c->tcon &= (uint8_t)~TF0;
     if (source == 2 && c->tcon & IT1) c->tcon &= (uint8_t)~IE1;
     if (source == 3) c->tcon &= (uint8_t)~TF1;
+    if (c->board->taken && (source == 0 || source == 2)) c->board->taken(c->board->context, source >> 1);
     return 1;
 }
 

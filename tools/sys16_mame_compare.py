@@ -22,7 +22,7 @@ import numpy
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from retrorecomp import sys16, sys16_board, sys16_catalogue
+from retrorecomp import sys16, sys16_board, sys16_catalogue, sys18_catalogue
 from retrorecomp.core import run
 import sys16_probe
 
@@ -55,6 +55,8 @@ function apply()
 end
 function frame()
   local pixels = screen:pixels()
+  -- the System 18's VDP can make MAME's screen narrower for a frame: such a frame is written black, and counts as different
+  if #pixels ~= 286720 then pixels = string.rep(string.char(0), 286720) end
   frames_out:write(pixels)
   work_out:write(space:read_range(%(work)d, %(work)d + %(bytes)d - 1, 8))
   count = count + 1
@@ -95,11 +97,13 @@ def pixels(path: Path) -> numpy.ndarray:
     return numpy.memmap(path, dtype='<u4', mode='r').reshape(-1, HEIGHT, WIDTH)
 
 
-def sound_compare(theirs: Path, ours: Path) -> dict:
+def sound_compare(theirs: Path, ours: Path, part: int = 1) -> dict:
     with wave.open(str(theirs), 'rb') as file:
         channels, rate = file.getnchannels(), file.getframerate()
         a = numpy.frombuffer(file.readframes(file.getnframes()), dtype='<i2').reshape(-1, channels)[:, 0].astype(float)
     b = numpy.fromfile(ours, dtype='<i2').astype(float)
+    if part != 1:                                       # the System 18's samples are 500,000 / 9 a second: read at MAME's rate, between two
+        b = numpy.interp(numpy.arange(len(b) * RATE * part // 500000) * 500000 / part / RATE, numpy.arange(len(b)), b)
     if rate != RATE:
         return {'problem': f'MAME wrote {rate} Hz'}
     seconds = []
@@ -134,8 +138,9 @@ def main(argv=None) -> int:
     parser.add_argument('--keep', action='store_true', help='keep the captures')
     parser.add_argument('--sheet', type=Path, help='a picture of the first frames that differ: MAME, ours, the difference')
     options = parser.parse_args(argv)
-    found = sys16.read_set(options.romset, 'sys16', set_name=options.set_name)
-    game = sys16_catalogue.by_set()[found.set_name]
+    newer = options.set_name in sys18_catalogue.by_set() or (not options.set_name and options.romset.stem in sys18_catalogue.by_set())
+    found = sys16.read_set(options.romset, 'sys18' if newer else 'sys16', set_name=options.set_name)
+    game = (sys18_catalogue if newer else sys16_catalogue).by_set()[found.set_name]
     options.work = options.work or (0xc70000 if sys16_board.model(game) == 'a' else 0xffc000)
     folder = ROOT / '.build/sys16-mame' / found.set_name
     shutil.rmtree(folder, ignore_errors=True)
@@ -144,8 +149,8 @@ def main(argv=None) -> int:
     for name, data in images.items():
         (folder / f'{name}.bin').write_bytes(data)
     program, _ = sys16_probe.build(ROOT / '.build/sys16-probe' / found.set_name, game, images)
-    switches = [f"{game['inputs'][name]['default']:02x}" for name in ('DSW1', 'DSW2')]
-    command = [program, folder, sys16_board.ROM_BOARDS.get(game['board'], 0), int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames, '-f', folder / 'ours.raw',
+    switches = [f"{game['inputs'][name]['default']:02x}" for name in (('COINAGE', 'DSW') if newer else ('DSW1', 'DSW2'))]
+    command = [program, folder, sys16_board.board_bytes(game)[0], int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames, '-f', folder / 'ours.raw',
                '-m', folder / 'ours.work', '-w', folder / 'ours.pcm'] + ['-r'] * options.reference + (['-i', options.inputs] if options.inputs else [])
     counters = json.loads(run(command, timeout=3000))
     mame_run(options, found.set_name, folder)
@@ -164,7 +169,7 @@ def main(argv=None) -> int:
     changes = sum(bool((b[n] != b[n - 1]).any()) for n in compared[1:])
     result = {'set': found.set_name, 'frames': len(compared), 'pictures_equal': len(compared) - len(wrong), 'pictures_that_change': changes,
               'first_wrong': wrong[:12], 'worst_pixels': worst, 'work_ram_equal': len(compared) - len(wrong_work), 'first_wrong_work': wrong_work[:8],
-              'counters': counters, 'sound': sound_compare(folder / 'mame.wav', folder / 'ours.pcm')}
+              'counters': counters, 'sound': sound_compare(folder / 'mame.wav', folder / 'ours.pcm', 9 if newer else 1)}
     print(json.dumps(result, indent=1))
     if options.sheet and wrong:
         from PIL import Image

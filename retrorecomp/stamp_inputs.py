@@ -1273,6 +1273,9 @@ INPUTS = _resolve({
         'native/sys16_machine.h',
         'native/sys16a_machine.c',
         'native/sys16b_machine.c',
+        'native/sys18_machine.c',
+        'native/sega_arcade/sega_vdp18.c',
+        'native/sega_arcade/sega_vdp18.h',
         'retrorecomp.sys16_board',
     ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.

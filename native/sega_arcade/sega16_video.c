@@ -222,8 +222,11 @@ void sega16_draw(sega16_video *video, int first, int last)
         uint8_t marks[SEGA16_WIDTH] = {0};
         uint16_t *pixels = video->pixels[y];
         sega16_layer_line(video, 1, y, pixels, marks, 1, 2, 1);
+        if (video->mix) { video->mix(video->mix_context, 0, y, pixels, marks); video->mix(video->mix_context, 1, y, pixels, marks); }
         sega16_layer_line(video, 0, y, pixels, marks, 2, 4, 0);
+        if (video->mix) video->mix(video->mix_context, 2, y, pixels, marks);
         sega16_text_line(video, y, pixels, marks);
+        if (video->mix) video->mix(video->mix_context, 3, y, pixels, marks);
         const uint16_t *sprite = video->sprite_pixels[y];
         for (int x = 0; x < SEGA16_WIDTH; ++x) {
             if (sprite[x] == 0xffff || 1u << (sprite[x] >> 10 & 3) <= marks[x]) continue;

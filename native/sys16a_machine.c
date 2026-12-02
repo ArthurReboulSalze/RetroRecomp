@@ -268,7 +268,7 @@ static void mcu_port_out(void *context, unsigned port, uint8_t value)
     if (value & 0x40 && !video.enable) { draw_now(); video.enable = 1; }
     mcu_control = value;
 }
-static const mcs51_board mcu_board = {mcu_read, mcu_write, mcu_port_in, mcu_port_out, NULL};
+static const mcs51_board mcu_board = {mcu_read, mcu_write, mcu_port_in, mcu_port_out, NULL, NULL};
 static void run_to(uint64_t clock)
 {
     if (config.mcu)

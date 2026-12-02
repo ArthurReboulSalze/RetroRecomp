@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from retrorecomp import sys16, sys16_board, sys16_catalogue
+from retrorecomp import sys16, sys16_board, sys16_catalogue, sys18_catalogue
 from retrorecomp.core import run, toolchain
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
 
@@ -47,8 +47,9 @@ def main(argv=None) -> int:
     parser.add_argument('--picture', type=int, action='append', default=[])
     parser.add_argument('--name', default='run', help='the name of the output files')
     options = parser.parse_args(argv)
-    found = sys16.read_set(options.romset, 'sys16', set_name=options.set_name)
-    game = sys16_catalogue.by_set()[found.set_name]
+    newer = options.set_name in sys18_catalogue.by_set() or (not options.set_name and options.romset.stem in sys18_catalogue.by_set())
+    found = sys16.read_set(options.romset, 'sys18' if newer else 'sys16', set_name=options.set_name)
+    game = (sys18_catalogue if newer else sys16_catalogue).by_set()[found.set_name]
     if (reason := sys16_board.convertible(game)):
         print(reason)
         return 3
@@ -60,8 +61,8 @@ def main(argv=None) -> int:
     observed = None
     for number in range(options.passes):
         program, analysis = build(project, game, images, observed)
-        switches = [f"{game['inputs'][name]['default']:02x}" for name in ('DSW1', 'DSW2')]
-        command = [program, project, sys16_board.ROM_BOARDS.get(game['board'], 0), int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames,
+        switches = [f"{game['inputs'][name]['default']:02x}" for name in (('COINAGE', 'DSW') if newer else ('DSW1', 'DSW2'))]
+        command = [program, project, sys16_board.board_bytes(game)[0], int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames,
                    '-t', project / f'{options.name}.trace', '-w', project / f'{options.name}.pcm', '-j', project / f'{options.name}.json']
         command += [item for wanted in options.picture for item in ('-p', f"{wanted}={project / f'{options.name}-{wanted}.ppm'}")]
         command += ['-r'] * options.reference + ['-s'] * options.states + (['-i', options.inputs] if options.inputs else [])

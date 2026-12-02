@@ -69,7 +69,7 @@ int main(int argc, char **argv)
     config.states = maybe(argv[1], "states", &bytes); config.sound_opcodes = maybe(argv[1], "soundopcodes", &bytes);
     config.mcu = maybe(argv[1], "i8751_program", &bytes); config.speech = maybe(argv[1], "speech_program", &bytes);
     config.speech_data = maybe(argv[1], "speech_data", &config.speech_data_bytes);
-    sys16_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16), 0xff, 0xff};
+    sys16_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16), 0xff, 0xff, 0xff, 0xff};
     const long frames = atol(argv[6]);
     FILE *script = NULL, *trace = NULL, *wave = NULL, *film = NULL, *memory = NULL;
     const char *report = NULL;

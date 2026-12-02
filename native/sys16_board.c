@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* The ports in the order of sys16_board.PORTS. */
-enum { SERVICE, P1, P2, DSW1, DSW2, P3, P4 };
+enum { SERVICE, P1, P2, DSW1, DSW2, P3, P4, P5, SERVICE2 };
 static bool has_mcu, has_speech;
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
 
@@ -29,7 +29,7 @@ static void finish(void) { free(scratch); scratch = NULL; }
 static void run_frame(const ArcadeInputs *in)
 {
     const sys16_inputs inputs = {(uint8_t)in->port[SERVICE], (uint8_t)in->port[P1], (uint8_t)in->port[P2], (uint8_t)in->port[DSW1], (uint8_t)in->port[DSW2],
-                                  (uint8_t)in->port[P3], (uint8_t)in->port[P4]};
+                                  (uint8_t)in->port[P3], (uint8_t)in->port[P4], (uint8_t)in->port[P5], (uint8_t)in->port[SERVICE2]};
     sys16_run_frame(&inputs);
 }
 static void picture(int screen, ArcadePicture *out) { (void)screen; *out = (ArcadePicture){sys16_frame(), SYS16_WIDTH, SYS16_HEIGHT, SYS16_WIDTH}; }
@@ -93,7 +93,7 @@ const ArcadeBoard *arcade_board(void)
     static const ArcadeBoard board = {
         .name = "System 16", .ini_section = L"System16", .init = init, .reset = reset, .run_frame = run_frame, .shutdown = finish,
         .frames_numerator = SYS16_FRAMES_NUMERATOR, .frames_denominator = SYS16_FRAMES_DENOMINATOR, .screens = 1, .max_width = SYS16_WIDTH, .max_height = SYS16_HEIGHT,
-        .picture = picture, .audio_numerator = SYS16_SAMPLE_HZ, .audio_denominator = 1, .audio_channels = SYS16_CHANNELS, .audio = audio,
+        .picture = picture, .audio_numerator = SYS16_SAMPLE_HZ, .audio_denominator = SYS16_SAMPLE_PART, .audio_channels = SYS16_CHANNELS, .audio = audio,
         .state_bytes = sys16_state_bytes, .state_save = sys16_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash,
         .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = sys16_write_observed, .report = report,
         .saves = {{"work", "work RAM (kept by MAME on this board)", WORK_BYTES, work_get, sys16_set_work_ram}}, .save_count = 1};

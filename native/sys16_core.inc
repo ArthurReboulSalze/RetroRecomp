@@ -61,6 +61,10 @@ static void sound_to(uint64_t clock);                   /* the sound side up to 
 static void run_to(uint64_t clock);                     /* the 68000, and the i8751 in its place */
 static void vblank(int line_224);                       /* 1: the vertical blank starts, its interrupt asked for; 0: line 0 */
 static int board_init(void);                            /* after the configuration: the map, the chips; 0 refused */
+#ifdef EVERY_LINE
+static void line_starts(unsigned line);                 /* 0 to 261, at its clock */
+static uint32_t extra_color(unsigned number);           /* the colours after the palette RAM's and their shades */
+#endif
 static void board_power_on(void);                       /* the RAMs are cleared, nothing runs yet */
 static void board_reset(void);
 static void board_state_get(uint8_t *block);
@@ -276,13 +280,22 @@ void sys16_run_frame(const sys16_inputs *given)
     for (;;) {
         /* The next line of interest: 0 (nothing drawn), 224 (the vertical blank), 261 (the scrolls are taken). */
         const unsigned line = (unsigned)((line_count + SYS16_HEIGHT) % 262);
+#ifdef EVERY_LINE
+        const unsigned next = line + 1;
+#else
         const unsigned next = line < 224 ? 224 : line < 261 ? 261 : 262;
+#endif
         line_count += next - line;
         const uint64_t clock = line_clock(line_count);
         run_to(clock);
         if (next == 262) { drawn = 0; vblank(0); }
         else if (next == 261) sega16_latch(&video);
-        else {
+#ifdef EVERY_LINE
+        line_starts(next % 262);
+        if (next == 224) {
+#else
+        else if (next == 224) {
+#endif
             draw_to(SYS16_HEIGHT - 1);
             sound_to(clock);
             vblank(1);
@@ -296,7 +309,12 @@ void sys16_color(const uint16_t *numbers, uint32_t *pixels)
 {
     static uint32_t colors[2 * SEGA16_COLORS];
     sega16_palette(palette_ram, SEGA16_COLORS, colors);
-    for (unsigned n = 0; n < SYS16_HEIGHT * SYS16_WIDTH; ++n) pixels[n] = numbers[n] < 2 * SEGA16_COLORS ? colors[numbers[n]] : 0;     /* ffff: the display is off */
+    for (unsigned n = 0; n < SYS16_HEIGHT * SYS16_WIDTH; ++n) {
+        pixels[n] = numbers[n] < 2 * SEGA16_COLORS ? colors[numbers[n]] : 0;                        /* ffff: the display is off */
+#ifdef EVERY_LINE
+        if (numbers[n] >= 2 * SEGA16_COLORS && numbers[n] != 0xffff) pixels[n] = extra_color(numbers[n] - 2 * SEGA16_COLORS);
+#endif
+    }
 }
 const uint16_t *sys16_numbers(void) { return &video.pixels[0][0]; }
 

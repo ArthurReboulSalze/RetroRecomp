@@ -106,7 +106,7 @@ static uint8_t x_read(void *context, uint16_t address) { (void)context; return o
 static void x_write(void *context, uint16_t address, uint8_t value) { (void)context; outside[address & 255] = value; last_write = cpu.cycles; }
 static uint8_t port_in(void *context, unsigned port) { (void)context; return port == 1 ? pins : 0xff; }
 static void port_out(void *context, unsigned port, uint8_t value) { (void)context; (void)port; (void)value; ++port_writes; }
-static const mcs51_board board = {x_read, x_write, port_in, port_out, NULL};
+static const mcs51_board board = {x_read, x_write, port_in, port_out, NULL, NULL};
 static void start(const uint8_t *program, size_t bytes)
 {
     memset(code, 0, sizeof code);

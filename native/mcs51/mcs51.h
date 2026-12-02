@@ -17,6 +17,7 @@ typedef struct {
     uint8_t (*port_in)(void *context, unsigned port);           /* the pins: ff when nothing drives them */
     void (*port_out)(void *context, unsigned port, uint8_t value);
     void *context;
+    void (*taken)(void *context, unsigned line);                /* /INT0 or /INT1 was taken, for a line held until then; may be NULL */
 } mcs51_board;
 
 typedef struct {

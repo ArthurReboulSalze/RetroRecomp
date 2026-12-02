@@ -336,7 +336,7 @@ static void mcu_port_out(void *context, unsigned port, uint8_t value)
     rr_sched_run_until(&sched, mcu_clock());
     rr_sched_hold_until(&sched, 0, mcu_clock() + PORT_1_HOLD);
 }
-static const mcs51_board mcu_board = {mcu_read, mcu_write, mcu_port_in, mcu_port_out, NULL};
+static const mcs51_board mcu_board = {mcu_read, mcu_write, mcu_port_in, mcu_port_out, NULL, NULL};
 static void run_to(uint64_t clock)
 {
     if (config.mcu) while (mcu_clock() < clock) { mcs51_step(&mcu); ++counters.mcu_instructions; }

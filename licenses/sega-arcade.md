@@ -17,6 +17,7 @@ and that file states `license:BSD-3-Clause`.
 | `native/sega_arcade/mc8123` (NEC MC-8123, encrypted Z80; used at the conversion) | `src/devices/cpu/z80/mc8123.cpp` | Nicola Salmoria, David Widel |
 | `native/mcs51/` (Intel 8051 and 8751 microcontroller) | `src/devices/cpu/mcs51/i8051.cpp`, `mcs51ops.cpp` | Steve Ellenoff, Manuel Abadia, Couriersud |
 | `native/mcs48/` (Intel 8048 as the NEC uPD7751, with the 8243 expander) | `src/devices/cpu/mcs48/mcs48.cpp`, `src/devices/machine/i8243.cpp` | Dan Boris, Mirko Buffoni, Aaron Giles, Couriersud |
+| `native/sega_arcade/sega_vdp18` (Sega 315-5313, as the System 18 uses it) | `src/devices/video/315_5313.cpp` | David Haywood |
 | `native/sega_arcade/sega_io_5296` (Sega 315-5296 I/O chip) | `src/mame/sega/315_5296.cpp` | hap, with thanks to Charles MacDonald |
 
 `native/ym_opn/` (Yamaha YM3438) is our interface over ymfm by Aaron Giles,

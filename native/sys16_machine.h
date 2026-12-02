@@ -43,18 +43,27 @@ typedef struct {
 } sys16_config;
 
 /* The ports as the board reads them: 0 is pressed. */
-typedef struct { uint8_t service, p1, p2, dsw1, dsw2, p3, p4; } sys16_inputs;
+typedef struct { uint8_t service, p1, p2, dsw1, dsw2, p3, p4, p5, service2; } sys16_inputs;         /* the System 18: COINAGE and DSW, P3, EXP3, EXP4, EXSERVICE */
 
 #define SYS16_WIDTH 320
 #define SYS16_HEIGHT 224
 #if SYS16_MODEL == SYS16_A
 #define SYS16_FRAMES_NUMERATOR 60u                      /* MAME's figure, « to be verified » there */
 #define SYS16_FRAMES_DENOMINATOR 1u
+#elif SYS16_MODEL == SYS16_18
+#define SYS16_FRAMES_NUMERATOR 5723u                    /* 57.23, « verified on pcb » in MAME */
+#define SYS16_FRAMES_DENOMINATOR 100u
 #else
 #define SYS16_FRAMES_NUMERATOR 6293700u                 /* 25,174,800 / 4 Hz over 400 x 262 pixels: 60.05 frames a second */
 #define SYS16_FRAMES_DENOMINATOR 104800u
 #endif
+#if SYS16_MODEL == SYS16_18
+#define SYS16_SAMPLE_HZ 500000u                         /* one YM3438 sample: 144 clocks of its 8 MHz */
+#define SYS16_SAMPLE_PART 9u
+#else
 #define SYS16_SAMPLE_HZ 62500u                          /* one YM2151 sample: 64 clocks of its 4 MHz */
+#define SYS16_SAMPLE_PART 1u
+#endif
 #define SYS16_CHANNELS 1u
 #define SYS16_MAX_SAMPLES 1200u                        /* more than a frame holds */
 
@@ -66,7 +75,7 @@ const uint32_t *sys16_frame(void);                     /* 320 x 224, 0xRRGGBB */
 /* The palette numbers behind it, and their colours with the palette RAM as it is now. */
 const uint16_t *sys16_numbers(void);
 void sys16_color(const uint16_t *numbers, uint32_t *pixels);
-/* The samples of the last frame, at SYS16_SAMPLE_HZ, SYS16_CHANNELS together. */
+/* The samples of the last frame, at SYS16_SAMPLE_HZ / SYS16_SAMPLE_PART, SYS16_CHANNELS together. */
 const int16_t *sys16_samples(unsigned *count);
 
 size_t sys16_state_bytes(void);
@@ -79,7 +88,7 @@ int sys16_state_load(const uint8_t *block, size_t size);                /* 0: re
 typedef struct {
     uint64_t frames, native_68k, interpreted_68k, native_z80, interpreted_z80;
     uint64_t open_bus_reads;                            /* reads nothing answers */
-    uint64_t mapper_writes;
+    uint64_t mapper_writes, vdp_writes;
     uint64_t speech_instructions;                       /* the uPD7751, emulated too */
     uint64_t mcu_instructions;                          /* the i8751, emulated: it has no native step */
     uint64_t unknown_states;                            /* states an FD1094 program asked for that no image was made for: 0, or the game is lost */
