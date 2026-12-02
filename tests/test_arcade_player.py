@@ -1,0 +1,86 @@
+"""The shared arcade player and its loop, without a ROM: the generated tables, the pack, the state's key, the processors' table and the core's native checks."""
+import contextlib
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import zlib
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+from retrorecomp import arcade_conversion, arcade_game
+from retrorecomp.arcade_machine import Build, CpuRow
+from retrorecomp.core import ConversionError
+
+import arcade_player_selftest as selftest
+
+
+class TableTests(unittest.TestCase):
+    def test_the_players_and_buttons_come_from_the_controls(self):
+        self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80)])
+
+    def test_what_the_tables_cannot_hold_is_an_error(self):
+        for wrong in ([{**selftest.DIPS[0], 'port': 'NONE'}], [{**selftest.DIPS[0], 'settings': [[0, 'One']]}], [{**selftest.DIPS[0], 'condition': ['NONE', 1, True, 1]}],
+                      [{**selftest.DIPS[0], 'name': 'Dur\xe9e'}]):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                arcade_game.game_source(selftest.machine(dips=lambda game: wrong), selftest.GAME, 'Title')
+        with self.assertRaises(ValueError):
+            arcade_game.controls(selftest.machine(), {'set': 'none', 'inputs': {}})
+
+    def test_a_title_is_ascii_c_whatever_its_letters(self):
+        source = arcade_game.game_source(selftest.machine(), selftest.GAME, 'A "b" \\ \xe9')
+        self.assertIn(r'"A \042b\042 \134 \303\251"', source)
+        source.encode('ascii')
+
+    def test_the_pack_is_what_the_program_reads(self):
+        data = arcade_game.pack({'tiles': b'123', 'board': b'\0\1'})
+        self.assertEqual(data[:4], b'RRAP')
+        raw = zlib.decompress(data[8:])
+        self.assertEqual(int.from_bytes(data[4:8], 'little'), len(raw))
+        self.assertEqual(raw, (2).to_bytes(4, 'little') + b'board'.ljust(24, b'\0') + (2).to_bytes(4, 'little') + b'tiles'.ljust(24, b'\0') + (3).to_bytes(4, 'little') + bytes((0, 1)) + b'123')
+
+    def test_a_quick_state_is_tied_to_the_set_and_to_the_sources(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'board.c'
+            source.write_bytes(b'one')
+            build = Build({}, '', {}, (source,))
+            text = lambda identity='a' * 64, number=99: arcade_game.state_config(selftest.machine(state_number=number), identity, 'Title', build)
+            first = text()
+            self.assertNotEqual(first, text('b' * 64))
+            self.assertNotEqual(first, text(number=98))
+            source.write_bytes(b'two')
+            self.assertNotEqual(first, text())
+
+
+class LoopTests(unittest.TestCase):
+    def test_every_declared_processor_must_be_counted(self):
+        machine = selftest.machine(cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sound', 'Z80')))
+        rows = [{'role': 'main', 'name': '68000', 'native': 3, 'interpreted': 0}, {'role': 'sound', 'name': 'Z80', 'native': 2, 'interpreted': 1}]
+        self.assertEqual(arcade_conversion.processors(machine, {}, {'processors': rows}), rows)
+        for wrong in (rows[:1], rows[::-1], [rows[0], {**rows[1], 'name': 'Z180'}]):
+            with self.subTest(wrong=wrong), self.assertRaises(ConversionError):
+                arcade_conversion.processors(machine, {}, {'processors': wrong})
+
+    def test_the_pad_routes_have_a_play_route_and_the_level_adds_to_them(self):
+        names = lambda level: [name for name, _, _ in arcade_conversion.pad_routes(selftest.machine(), selftest.GAME, 'a' * 64, level, 1800)]
+        self.assertEqual(names('quick'), ['play'])
+        self.assertEqual(names('standard')[:2], ['attract', 'play'])
+        self.assertGreater(len(names('extended')), 2)
+
+
+class NativeTests(unittest.TestCase):
+    def test_the_core(self):
+        try:
+            from retrorecomp.core import toolchain
+            toolchain()
+        except Exception as error:      # no compiler in this installation
+            self.skipTest(f'no C toolchain: {error}')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = selftest.main()
+        self.assertEqual(code, 0, output.getvalue())
+
+
+if __name__ == '__main__':
+    unittest.main()

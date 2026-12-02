@@ -69,7 +69,9 @@ typedef struct {
     size_t bytes;
     void (*get)(uint8_t *out);
     void (*put)(const uint8_t *in);     /* after init or reset, before the next frame */
-    bool (*changed)(void);              /* since the last call */
+    /* Since the last call: the game wrote it, or a state_load, a snapshot or a put left other bytes than before. The writer (konami's) relies on it, or the file and the
+     * game part ways. In a session it is asked about confirmed frames only, never about one that can still be rolled back or is being run again. */
+    bool (*changed)(void);
 } ArcadeSave;
 
 typedef struct ArcadeBoard {
@@ -119,7 +121,8 @@ typedef struct ArcadeBoard {
     const char *(*stopped)(void);
 } ArcadeBoard;
 
-/* The one function a machine defines for the player. The table and its functions stay valid for the whole run. */
+/* The one function a machine defines for the player. The table and its functions stay valid for the whole run. It may read arcade_game first (a family whose sets have
+ * one channel or two): arcade_game is a constant of the executable. */
 const ArcadeBoard *arcade_board(void);
 
 /* ------------------------------------------------------------------ the set's own tables: arcade_game.c, written by retrorecomp/arcade_game.py */
@@ -160,6 +163,7 @@ typedef struct {
     /* A cabinet without a Start button (konami's four-player boards): the Start of the pad also presses Button 1. A rule of the window's controls only: a
      * script, a movie and a session carry the words after it. */
     bool start_is_button1;
+    const char *port_names[ARCADE_PORTS];                                /* the catalogue's: the preferences keep a switch by its port's name and its mask */
     uint32_t port_defaults[ARCADE_PORTS];
     int port_count;
     const ArcadeControl *controls; int control_count;

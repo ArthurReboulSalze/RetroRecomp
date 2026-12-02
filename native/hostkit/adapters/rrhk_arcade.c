@@ -144,17 +144,37 @@ static void dip_section(wchar_t *out, size_t size)
     for (const char *p = arcade_game.set; *p && n + 1 < size; ++p) out[n++] = (wchar_t)(unsigned char)*p;
     out[n] = 0;
 }
+/* A switch is kept as « <port>.<mask> = <value> »: a catalogue that gains or moves a row never moves a player's choice. */
+static void dip_key(const ArcadeDip *dip, wchar_t *out, size_t size)
+{
+    size_t n = 0;
+    for (const char *p = arcade_game.port_names[dip->port]; *p && n + 12 < size; ++p) out[n++] = (wchar_t)(unsigned char)*p;
+    swprintf(out + n, size - n, L".%x", (unsigned)dip->mask);
+}
 static void settings_loaded(RrhkUi *ui)
 {
-    wchar_t section[96], stored[256];
-    char text[256];
-    if (!ui->ini_file[0] || !arcade_game.dip_count) return;
+    wchar_t section[96], key[48];
+    if (!ui->ini_file[0]) return;
     dip_section(section, 96);
-    rr_ini_get(section, L"Switches", L"", stored, 256, ui->ini_file);
-    size_t n = 0;
-    for (; stored[n] && n + 1 < sizeof text; ++n) text[n] = stored[n] < 128 ? (char)stored[n] : '?';
-    text[n] = 0;
-    if (n) arcade_dips_parse(text);              /* a line of another catalogue that names an unknown bit keeps the defaults */
+    for (int n = 0; n < arcade_game.dip_count; ++n) {
+        const ArcadeDip *dip = &arcade_game.dips[n];
+        dip_key(dip, key, 48);
+        const int stored = rr_ini_int(section, key, -1, ui->ini_file);
+        for (int k = 0; stored >= 0 && k < dip->count; ++k) if ((uint32_t)stored == dip->values[k]) arcade_dip_set(n, k);     /* an unknown value keeps the default */
+    }
+}
+void arcade_dips_store(void)
+{
+    wchar_t section[96], key[48], value[16];
+    if (rrhk_session_active() || !rrhk_ui()->ini_file[0] || !rrhk_write_ready()) return;
+    dip_section(section, 96);
+    for (int n = 0; n < arcade_game.dip_count; ++n) {
+        const int setting = arcade_dip_setting(n);
+        if (setting < 0) continue;
+        dip_key(&arcade_game.dips[n], key, 48);
+        swprintf(value, 16, L"%u", (unsigned)arcade_game.dips[n].values[setting]);
+        rr_ini_set(section, key, value, rrhk_ui()->ini_file);
+    }
 }
 static size_t session_options(char *out, size_t capacity)
 {
