@@ -118,6 +118,12 @@ arcade boards and before the Neo Geo. It converts nothing and exports nowhere ye
 are `v60/sys32` and `z80/sys32-sound` (path order 30), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile
 is `retrorecomp/systems/sega_system32.py`; see [Sega System 32](SYSTEM32.md).
 
+The **Sega 32X** profile (`s32x`, experimental and developer-only from 2 December 2026, in development) takes the `.32x` files at its identification
+order (70) and reads them by the Mega Drive header at `$100` and the module header at `$3C0`, never by name. It converts nothing and exports nowhere yet.
+Its CPUs are the 68000 (main), the master and the slave SH-2 (`sub`, `sub2`) and the sound Z80; its path sections are `m68k/s32x`, `sh2/s32x` and
+`z80/s32x-sound` (path order 31), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile is
+`retrorecomp/systems/sega_32x.py`; see [Sega 32X](SEGA_32X.md).
+
 The batch queue scans mixed folders recursively and routes recognized games to
 the correct console folder below `Games`, even when a custom output root is
 chosen. Foreign ROM extensions appear as **Unknown console** and are skipped,

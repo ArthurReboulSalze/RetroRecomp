@@ -693,7 +693,6 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_bus',
         'retrorecomp.megadrive_bus_rules',
         'retrorecomp.megadrive_cart',
-        'retrorecomp.megadrive_cartridges',
         'retrorecomp.megadrive_dma',
         'retrorecomp.megadrive_evidence',
         'retrorecomp.megadrive_fifo',
@@ -702,7 +701,6 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_multitap',
         'retrorecomp.megadrive_read',
         'retrorecomp.megadrive_rollback',
-        'retrorecomp.megadrive_rom',
         'retrorecomp.megadrive_runtime',
         'retrorecomp.megadrive_sram',
         'retrorecomp.megadrive_static',
@@ -710,8 +708,17 @@ INPUTS = _resolve({
     ),
     # What the two cartridge readers of the 16-bit family share (the identity record, reading a file or a ZIP); each one's header
     # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
-    ('md', 'snes'): (
+    ('md', 'snes', 's32x'): (
         'retrorecomp.cartridge16',
+    ),
+    # The Mega Drive header rules, read by the Sega 32X too (its cartridges carry the same header).
+    ('md', 's32x'): (
+        'retrorecomp.megadrive_cartridges',
+        'retrorecomp.megadrive_rom',
+    ),
+    # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader. Nothing is converted yet.
+    ('s32x',): (
+        'retrorecomp.s32x',
     ),
     ('snes',): (
         'native/snes_backend.c',

@@ -94,6 +94,7 @@ LEFT_OUT = {
     'cpc': ('it has a multiplayer session (rollback, the host disk A as the save) but no path record (what a game teaches lives '
             'in its build folder, and its paths are not shared), so recipe mode is not established for it'),
     'sys32': 'in development: its romsets are recognised and nothing is converted yet, so it has no conversion to replay and no path record; recipe mode is not established for it',
+    's32x': 'in development: the Sega 32X converts nothing yet, so there is no conversion to replay; recipe mode is not established for it',
 }
 
 

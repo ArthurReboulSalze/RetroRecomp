@@ -435,9 +435,12 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'cpc': (SMSGGRECOMP, Z80_RECOMP_CORE, AMSTRAD_CPC_ROMS),
     # The Sega System 32 (in development): MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
     'sys32': (MAME_SYS32, GEOLITH, YMFM),
+    's32x': (),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).
-NO_UPSTREAM: dict[str, str] = {}
+NO_UPSTREAM: dict[str, str] = {
+    's32x': 'in development, stage 1a: the profile reads cartridges only; mstan/sh2-recomp-core joins with the stage that builds it (docs/SEGA_32X.md)',
+}
 
 
 def all_upstreams() -> list[Upstream]:

@@ -348,6 +348,10 @@ recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by
 nothing is converted yet. The games on two linked boards, the CD-ROM and printer boards and the Multi 32 are outside it. No game is claimed to run;
 native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
 
+The **Sega 32X** profile (`s32x`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_32X.md)): it
+recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are
+outside it. No game is claimed to run; native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+
 ## Local game regression set
 
 Alex Kidd in Miracle World, Bomber Raid, Bubble Bobble, Buggy Run and Galaxy

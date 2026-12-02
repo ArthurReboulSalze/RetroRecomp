@@ -416,6 +416,7 @@ tests/test_megacd_engine.py tools/megacd_machine_selftest.py
 retrorecomp/cps2.py retrorecomp/cps2_catalogue.py assets/cps2-catalogue.json tools/build_cps2_catalogue.py tests/test_cps2.py
 retrorecomp/cps2_crypt.py retrorecomp/cps2_knowledge.py retrorecomp/cps2_tables.py tools/build_cps2_tables.py tools/cps2_crypt_check.py tests/test_cps2_crypt.py tests/test_cps2_knowledge.py
 retrorecomp/zip_sets.py tests/test_zip_sets.py
+retrorecomp/systems/sega_32x.py retrorecomp/s32x.py tests/test_s32x_profile.py docs/SEGA_32X.md
 retrorecomp/systems/sega_system32.py retrorecomp/sys32.py retrorecomp/sys32_catalogue.py assets/sys32-catalogue.json tools/build_sys32_catalogue.py
 licenses/sys32-mame.md docs/SYSTEM32.md tests/test_sys32_profile.py tests/test_sys32_v60.py
 retrorecomp/sys32_board.py retrorecomp/sys32_mame.py retrorecomp/sys32_v60.py tools/sys32_probe.py tools/sys32_v60_selftest.py
