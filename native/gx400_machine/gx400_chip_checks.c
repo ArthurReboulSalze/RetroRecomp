@@ -1,0 +1,145 @@
+/* Checks of the VLM5030 and of the picture of the GX400 boards on authored data: no ROM. tools/gx400_chips_selftest.py builds and runs it. MIT, Retro-Recomp. */
+#include "gx400_video.h"
+#include "vlm5030.h"
+#include <stdio.h>
+#include <string.h>
+
+static int passed, failed;
+static void check(int ok, const char *what) { if (ok) passed++; else { failed++; printf("FAILED: %s\n", what); } }
+
+/* ------------------------------------------------------------------ VLM5030 */
+
+static void speech(void)
+{
+    static uint8_t rom[0x400];
+    static uint8_t state[VLM5030_STATE_BYTES], again[VLM5030_STATE_BYTES];
+    static vlm5030 chip, other;
+    /* phrase 1 at 0x100: a voiced frame (energy 31, pitch 1, every K at its first value), another, two silent ones, the end. Then noise at 0x200. */
+    rom[2] = 0x01; rom[3] = 0x00; rom[4] = 0x02; rom[5] = 0x00;
+    const uint8_t voiced[6] = {0xc2, 0x07, 0, 0, 0, 0x80};          /* P = 1, E = 31, K1 = entry 32 */
+    memcpy(rom + 0x100, voiced, 6); memcpy(rom + 0x106, voiced, 6); rom[0x10c] = 0x01; rom[0x10d] = 0x03;
+    memcpy(rom + 0x200, voiced, 6); rom[0x200] = 0xc0; memcpy(rom + 0x206, rom + 0x200, 6); rom[0x20c] = 0x03;
+    vlm5030_init(&chip, rom, sizeof rom);
+    check(vlm5030_sample(&chip) == 0 && !vlm5030_busy(&chip), "silent and free after the start");
+    vlm5030_data_write(&chip, 2);
+    vlm5030_set_st(&chip, 1);
+    check(vlm5030_busy(&chip), "busy from the rise of ST");
+    vlm5030_set_st(&chip, 0);
+    int peak = 0, pulses = 0, first = -1, count = 0;
+    for (; vlm5030_busy(&chip) && count < 10000; count++) {
+        const int32_t value = vlm5030_sample(&chip);
+        if (value && first < 0) first = count;
+        if (value > peak) peak = value;
+        pulses += value != 0;
+        if (count == 250) { vlm5030_state_get(&chip, state); other = chip; check(vlm5030_state_set(&other, state), "its own state is taken"); }
+    }
+    check(first == 360, "nine steps of 40 samples before the first sound: a frame is heard from the next one on");
+    check(peak > 60 && pulses > 10, "it sounds");
+    check(count > 600 && count < 1400, "and it ends");
+    check(!vlm5030_busy(&chip) && vlm5030_sample(&chip) == 0, "free again");
+    int same = 1;
+    vlm5030_init(&chip, rom, sizeof rom);
+    check(vlm5030_state_set(&chip, state), "a state in a fresh chip");
+    for (int n = 0; n < 300; n++) same &= vlm5030_sample(&chip) == vlm5030_sample(&other);
+    vlm5030_state_get(&chip, state); vlm5030_state_get(&other, again);
+    check(same && !memcmp(state, again, sizeof state), "goes on the same way");
+    memset(again, 0, sizeof again);
+    check(!vlm5030_state_set(&chip, again), "a block that is not one of its own is refused");
+    vlm5030_state_get(&chip, again);
+    check(!memcmp(state, again, sizeof state), "and nothing changed");
+    vlm5030_init(&chip, rom, sizeof rom);
+    vlm5030_data_write(&chip, 4);
+    vlm5030_set_st(&chip, 1); vlm5030_set_st(&chip, 0);
+    int plus = 0, minus = 0;
+    for (int n = 0; n < 560; n++) { const int32_t value = vlm5030_sample(&chip); plus += value > 0; minus += value < 0; }
+    check(plus > 20 && minus > 20, "a frame without a pitch is noise of both signs");
+    vlm5030_set_rst(&chip, 1);
+    check(!vlm5030_busy(&chip) && vlm5030_sample(&chip) == 0, "RST stops a speech");
+    vlm5030_data_write(&chip, 0x10);
+    vlm5030_set_rst(&chip, 0);
+    check(chip.parameter == 0x10, "its fall takes the parameters");
+}
+
+/* ------------------------------------------------------------------ picture */
+
+static uint8_t code[2][0x1000], color[2][0x1000], scroll_x[2][0x400], scroll_y[2][0x80], shapes[0x10000], sprites[0x1000];
+static uint16_t picture[GX400_WIDTH * GX400_HEIGHT];
+static gx400_video video = {{code[0], code[1]}, {color[0], color[1]}, {scroll_x[0], scroll_x[1]}, {scroll_y[0], scroll_y[1]}, shapes, sprites, 0, 0};
+
+static void put(uint8_t *ram, unsigned index, unsigned value) { ram[2 * index] = (uint8_t)(value >> 8); ram[2 * index + 1] = (uint8_t)value; }
+static int at(int x, int y) { return picture[(y - GX400_TOP) * GX400_WIDTH + x]; }
+static int count(int value) { int n = 0; for (int i = 0; i < GX400_WIDTH * GX400_HEIGHT; i++) n += picture[i] == value; return n; }
+static void place(int slot, int priority, int size, int zoom, int shape, int attributes, int x, int y)
+{
+    uint8_t *s = sprites + 16 * slot;
+    put(s, 0, (unsigned)priority); put(s, 1, (unsigned)size << 3); put(s, 2, (unsigned)zoom); put(s, 3, (unsigned)shape); put(s, 4, (unsigned)attributes); put(s, 5, (unsigned)x); put(s, 6, (unsigned)y);
+}
+
+static void drawing(void)
+{
+    memset(shapes + 0x800, 0x55, 32);                                   /* tile 40h, shape 20h: pen 5 */
+    memset(shapes + 0x820, 0x50, 32);                                   /* tile 41h: pens 5 and 0 */
+    shapes[0x820] = 0x12;
+    memset(shapes + 0x2000, 0x77, 512);                                 /* shape 80h of 64 bytes: pen 7, 32 x 32 */
+    for (int n = 0; n < 0x100; n++) put(sprites + 16 * n, 2, 0xff);     /* unused ones */
+    gx400_draw(&video, picture);
+    check(count(0) == GX400_WIDTH * GX400_HEIGHT, "nothing: colour 0");
+    put(code[0], 64 * 4 + 3, 0x2840 & 0x7fff); put(color[0], 64 * 4 + 3, 2);       /* bit 11 flips the tile and makes the word one that is drawn */
+    gx400_draw(&video, picture);
+    check(count(0x25) == 64 && at(24, 32) == 0x25 && at(23, 32) == 0 && at(31, 39) == 0x25, "a tile at its place");
+    put(code[1], 64 * 4 + 3, 0x2841); put(color[1], 64 * 4 + 3, 3);
+    gx400_draw(&video, picture);
+    check(count(0x25) == 64, "map 0 is over map 1");
+    put(code[0], 64 * 4 + 3, 0);
+    gx400_draw(&video, picture);
+    check(at(24, 32) == 0x35 && at(25, 32) == 0 && at(24, 39) == 0x31 && at(25, 39) == 0x32, "transparent pens, the flip over the lines");
+    put(color[1], 64 * 4 + 3, 0x83);
+    gx400_draw(&video, picture);
+    check(at(31, 39) == 0x31 && at(30, 39) == 0x32, "the flip over the columns");
+    put(code[1], 64 * 4 + 3, 0x0841); put(color[1], 64 * 4 + 3, 3);
+    gx400_draw(&video, picture);
+    check(at(25, 32) == 0x30, "an opaque tile");
+    put(scroll_x[1], 32, 8); put(scroll_x[1], 0x100 + 33, 1);
+    gx400_draw(&video, picture);
+    check(at(16, 32) == 0x35 && at(24, 33) == 0 && at(24, 34) == 0x35, "each line has its scroll, and its ninth bit");
+    memset(scroll_x, 0, sizeof scroll_x);
+    put(scroll_y[1], 3, 0xf8);
+    gx400_draw(&video, picture);
+    check(at(24, 32) == 0 && at(24, 40) == 0x35, "each column has its own");
+    memset(scroll_y, 0, sizeof scroll_y); memset(code, 0, sizeof code);
+
+    place(5, 10, 0, 0x80, 0x80, 0x06, 100, 100);                        /* 32 x 32 at its size: 1.01 */
+    gx400_draw(&video, picture);
+    check(count(0x37) == 32 * 32 && at(100, 100) == 0x37 && at(131, 131) == 0x37 && at(99, 100) == 0, "a sprite");
+    place(5, 10, 0, 0x40, 0x80, 0x06, 100, 100);
+    gx400_draw(&video, picture);
+    check(count(0x37) == 64 * 64, "twice its size");
+    place(5, 10, 0, 0x80, 0x80, 0x07, 250, 100);
+    gx400_draw(&video, picture);
+    check(count(0x37) == 26 * 32 && at(0, 100) == 0x37, "cut on the left by its ninth bit");
+    place(5, 10, 0, 0x80, 0x80, 0x06, 100, 100); place(6, 11, 0, 0x80, 0x80, 0x08, 116, 100);
+    gx400_draw(&video, picture);
+    check(count(0x47) == 32 * 32 && count(0x37) == 16 * 32, "the larger number is in front");
+    place(6, 10, 0, 0x80, 0x80, 0x08, 116, 100);
+    gx400_draw(&video, picture);
+    check(count(0x47) == 32 * 32, "the same number: the last of the list");
+    for (unsigned t = 0; t < 4; t++) { put(code[0], 64 * 13 + 13 + t, 0x1040 | 0x2000); put(color[0], 64 * 13 + 13 + t, 1); }
+    gx400_draw(&video, picture);
+    check(count(0x15) == 4 * 64, "a tile over the sprites");
+    place(6, 11, 0, 0x80, 0x80, 0x08, 100, 100);
+    gx400_draw(&video, picture);
+    check(count(0x37) == 0, "a sprite it hides still hides the ones behind");
+    memset(code, 0, sizeof code);
+    place(5, 10, 0, 0x80, 0x80, 0x06, 100, 100); put(sprites + 16 * 6, 2, 0xff); put(sprites + 16 * 6, 3, 0); put(sprites + 16 * 6, 4, 0);
+    video.flip_x = 1;
+    gx400_draw(&video, picture);
+    check(count(0x37) == 32 * 32 && at(124, 124) == 0x37 && at(123, 124) == 0, "the picture turned over moves the sprites");
+    video.flip_x = 0;
+}
+
+int main(void)
+{
+    speech(); drawing();
+    printf("{\"passed\": %d, \"failed\": %d}\n", passed, failed);
+    return 0;
+}

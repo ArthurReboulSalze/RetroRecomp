@@ -1,10 +1,20 @@
-/* Headless runner of a Konami board: per-frame trace, pictures and sound, for the tests and the comparison with MAME. MIT, Retro-Recomp.
+/* Headless runner of a Konami board, or of a GX400 one (built with GX400): per-frame trace, pictures and sound, for the tests and the comparison with MAME. MIT, Retro-Recomp.
  *
  *   konami_probe BOARD_DIR --frames N [--trace FILE] [--pcm FILE] [--images DIR --every N] [--input FILE]
  *
- * BOARD_DIR is the folder written by retrorecomp/konami_board.py. A line of the input file is "FRAME PORT VALUE": the raw value of the port
+ * BOARD_DIR is the folder written by retrorecomp/konami_board.py or gx400_board.py. A line of the input file is "FRAME PORT VALUE": the raw value of the port
  * from the start of that frame on. Pictures are raw 24-bit files DIR/%06u.rgb, sound is 16-bit little-endian, left and right, one pair a YM2151 sample. */
+#ifdef GX400
+#include "gx400_board.h"
+#define K(name) gx400_##name
+#define HEIGHT GX400_HEIGHT
+#define WIDTH GX400_WIDTH
+#else
 #include "konami_board.h"
+#define K(name) konami_##name
+#define HEIGHT KONAMI_HEIGHT
+#define WIDTH konami_width()
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,7 +72,7 @@ int main(int argc, char **argv)
         input_event event;
         if (!file) { fprintf(stderr, "cannot open %s\n", input_path); return 2; }
         while (fscanf(file, "%u %15s %i", &event.frame, name, (int *)&event.value) == 3) {
-            event.port = konami_port(name);
+            event.port = K(port)(name);
             if (event.port < 0) { fprintf(stderr, "unknown port %s\n", name); return 2; }
             if (count == capacity) events = realloc(events, (capacity = capacity ? capacity * 2 : 256) * sizeof *events);
             if (!events) return 2;
@@ -71,11 +81,15 @@ int main(int argc, char **argv)
         fclose(file);
     }
     char *text = (char *)load_file(directory, "board.txt", &size, 1), error[128];
-    konami_config config;
-    if (!konami_config_parse(&config, text, error, sizeof error)) { fprintf(stderr, "%s\n", error); return 3; }
-    konami_regions regions = {0};
+    K(config) config;
+    if (!K(config_parse)(&config, text, error, sizeof error)) { fprintf(stderr, "%s\n", error); return 3; }
+    K(regions) regions = {0};
     regions.maincpu = load_file(directory, "maincpu.bin", &regions.maincpu_size, 1);
     regions.audiocpu = load_file(directory, "audiocpu.bin", &regions.audiocpu_size, 1);
+#ifdef GX400
+    regions.vlm = load_file(directory, "vlm.bin", &regions.vlm_size, 0);
+    regions.k007232 = load_file(directory, "k007232.bin", &regions.k007232_size, 0);
+#else
     regions.tiles = load_file(directory, "tiles.bin", &regions.tiles_size, 1);
     regions.sprites = load_file(directory, "sprites.bin", &regions.sprites_size, 1);
     regions.k007232 = load_file(directory, "k007232.bin", &regions.k007232_size, 0);
@@ -84,27 +98,28 @@ int main(int argc, char **argv)
     regions.k053260 = load_file(directory, "k053260.bin", &regions.k053260_size, 0);
     regions.k054539 = load_file(directory, "k054539.bin", &regions.k054539_size, 0);
     regions.eeprom = load_file(directory, "eeprom.bin", &regions.eeprom_size, 0);
-    if (!konami_init(&config, &regions)) { fprintf(stderr, "cannot start the board %s\n", config.board); return 4; }
+#endif
+    if (!K(init)(&config, &regions)) { fprintf(stderr, "cannot start the board %s\n", config.board); return 4; }
 
     FILE *trace = trace_path ? fopen(trace_path, "w") : NULL, *pcm = pcm_path ? fopen(pcm_path, "wb") : NULL;
     if ((trace_path && !trace) || (pcm_path && !pcm)) { fprintf(stderr, "cannot write the outputs\n"); return 5; }
     const uint64_t seed = 0xcbf29ce484222325ull;
     uint64_t video_all = seed, audio_all = seed;
-    const int pixels = konami_width() * KONAMI_HEIGHT;
+    const int pixels = WIDTH * HEIGHT;
     size_t next = 0, total = 0;
     for (unsigned frame = 1; frame <= frames; frame++) {
-        for (; next < count && events[next].frame <= frame; next++) konami_set_port(events[next].port, (uint16_t)events[next].value);
-        konami_run_frame();
+        for (; next < count && events[next].frame <= frame; next++) K(set_port)(events[next].port, (uint16_t)events[next].value);
+        K(run_frame)();
         size_t samples;
-        const int16_t *audio = konami_audio(&samples);
-        const uint32_t *rgb = konami_framebuffer();
+        const int16_t *audio = K(audio)(&samples);
+        const uint32_t *rgb = K(framebuffer)();
         const uint64_t video = fnv(seed, rgb, sizeof *rgb * (size_t)pixels), sound = fnv(seed, audio, 2 * samples * sizeof *audio);
         video_all = fnv(video_all, &video, sizeof video);
         audio_all = fnv(audio_all, &sound, sizeof sound);
         total += samples;
         if (pcm) fwrite(audio, 2 * sizeof *audio, samples, pcm);
         if (trace) fprintf(trace, "%u %016llx %016llx %zu %016llx %06x\n", frame, (unsigned long long)video, (unsigned long long)sound, samples,
-                           (unsigned long long)konami_ram_hash(), konami_main_pc());
+                           (unsigned long long)K(ram_hash)(), K(main_pc)());
         if (image_dir && frame % every == 0) {
             char path[1024];
             snprintf(path, sizeof path, "%s/%06u.rgb", image_dir, frame);
@@ -120,8 +135,8 @@ int main(int argc, char **argv)
     if (trace) fclose(trace);
     if (pcm) fclose(pcm);
     printf("{\"set\":\"%s\",\"board\":\"%s\",\"width\":%d,\"frames\":%u,\"video\":\"%016llx\",\"audio\":\"%016llx\",\"samples\":%zu,\"ram\":\"%016llx\",\"pc\":%u}\n",
-           config.set, config.board, konami_width(), frames, (unsigned long long)video_all, (unsigned long long)audio_all, total,
-           (unsigned long long)konami_ram_hash(), konami_main_pc());
-    konami_shutdown();
+           config.set, config.board, WIDTH, frames, (unsigned long long)video_all, (unsigned long long)audio_all, total,
+           (unsigned long long)K(ram_hash)(), K(main_pc)());
+    K(shutdown)();
     return 0;
 }

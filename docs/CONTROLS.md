@@ -142,6 +142,10 @@ In development: nothing is playable yet ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-c
 
 In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
 
+### Konami GX400
+
+In development, offered in no installation ([KONAMI_GX400.md](KONAMI_GX400.md)).
+
 ### Sega Y Board
 
 In development, offered in no installation ([SEGA_YBOARD.md](SEGA_YBOARD.md#4-controls)).

@@ -86,6 +86,7 @@ NOT_INPUTS = (
     'native/sys32_machine/sys32_v60_checks.cpp', 'native/sys32_machine/sys32_probe.c',
     'native/konami_machine/konami_probe.c',         # tools/konami_mame_compare.py: the board without a window, never in a game
     'native/konami_machine/konami_chip_checks.c',   # tools/konami_chips_selftest.py: the Konami chips on authored data, never in a game
+    'native/gx400_machine/gx400_chip_checks.c',     # tools/gx400_chips_selftest.py: the VLM5030 and the picture of the GX400 boards on authored data, never in a game
     # The SH-2 chain's self-test (tools/sh2_chain_selftest.py): the checks and the decoder dump, never in a game
     'native/sh2_chain/sh2_chain_checks.c',
     'native/sh2_chain/sh2_decode_dump.c',

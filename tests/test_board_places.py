@@ -3,7 +3,7 @@ import copy
 import random
 import unittest
 
-from retrorecomp import board_places, konami_machine, sys16_project
+from retrorecomp import board_places, sys16_project
 
 
 def seen(rng, sounds=('z80',)):
@@ -24,7 +24,7 @@ class MergeTests(unittest.TestCase):
         self.assertIsNot(known['sub2']['rows'][0], row)
 
     def test_the_same_results_as_the_copies_it_replaces(self):
-        for label, own in (('konami', konami_machine.merge), ('sys16', sys16_project.merge)):
+        for label, own in (('sys16', sys16_project.merge),):
             for seed in range(60):
                 rng, mine, theirs = random.Random(seed), {}, {}
                 for _ in range(5):

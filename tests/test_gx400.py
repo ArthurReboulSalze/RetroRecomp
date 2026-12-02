@@ -1,0 +1,176 @@
+"""Konami GX400 catalogue, romset identification, board description and profile. Synthetic ZIPs only; no ROM needed."""
+from collections import Counter
+import contextlib
+import hashlib
+import io
+from pathlib import Path
+import re
+import shutil
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import zipfile
+import zlib
+
+from retrorecomp import arcade_game, arcade_regions, capcom_sets, gx400, gx400_board, gx400_catalogue, konami_catalogue, konami_machine
+from retrorecomp.core import ConversionError
+from retrorecomp.paths import ASSETS
+from retrorecomp.systems import UnsupportedConsoleError
+from retrorecomp.systems.konami_gx400 import KONAMI_GX400
+from tools import build_gx400_catalogue as builder, gx400_chips_selftest
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / '.deps' / ('mame-gx400-' + builder.MAME_REVISION[:7])
+
+
+def blob(seed, size=4096):
+    return (hashlib.sha256(seed.encode()).digest() * (size // 32 + 1))[:size]
+
+
+def load(name, offset=0):
+    data = blob(name)
+    return {'op': 'load16_byte', 'name': name, 'offset': offset, 'bytes': len(data), 'crc32': zlib.crc32(data), 'sha1': hashlib.sha1(data).hexdigest()}
+
+
+GAMES = [{'set': 'alpha', 'parent': '', 'title': 'Alpha: One (World?)', 'company': 'Konami', 'support': 'phase1', 'reason': '', 'rotation': 0, 'board': 'salamand', 'mapper': '',
+          'input': 'x', 'machine': 'salamand', 'players': 2, 'regions': [{'tag': 'maincpu', 'bytes': 0x2000, 'erase': None, 'loads': [load('a1'), load('a2', 1)]},
+                                                                         {'tag': 'audiocpu', 'bytes': 0x1000, 'erase': None, 'loads': [{**load('snd'), 'op': 'load'}]}]}]
+
+
+def archive(folder, names, name='alpha.zip'):
+    path = Path(folder) / name
+    with zipfile.ZipFile(path, 'w') as file:
+        for member in names:
+            file.writestr(member, blob(member))
+    return path
+
+
+class CatalogueTests(unittest.TestCase):
+    def test_integrity_scope_and_reasons(self):
+        self.assertEqual(hashlib.sha256((ASSETS / gx400_catalogue.RESOURCE).read_bytes()).hexdigest(), gx400_catalogue.SHA256)
+        games = gx400_catalogue.games()
+        self.assertEqual((len(games), sum(map(gx400_catalogue.supported, games))), (24, 19))
+        self.assertEqual({game['set'] for game in games if not gx400_catalogue.supported(game)}, {'bubsys', 'bs_gradius', 'bs_gwarrior', 'bs_rf2', 'bs_twinbee'})
+        self.assertEqual({game['reason'] for game in games if not gx400_catalogue.supported(game)}, {'bubble_system'})
+        self.assertEqual(Counter(game['board'] for game in games if gx400_catalogue.supported(game)),
+                         {'nemesis': 2, 'konamigt': 1, 'rf2_gx400': 1, 'gx400': 2, 'gradius': 1, 'salamand': 5, 'blkpnthr': 1, 'citybomb': 2, 'hcrash': 2, 'nyanpani': 2})
+
+    def test_what_a_set_needs(self):
+        sets = gx400_catalogue.by_set()
+        self.assertNotIn('pld', {region['tag'] for region in sets['salamandt']['regions']})         # a logic chip's dump: nothing loads it
+        self.assertEqual({dip['port'] for dip in gx400_catalogue.dips(sets['salamand'])}, {'DSW0', 'DSW1', 'IN0', 'IN1'})
+        self.assertEqual(sets['konamigt']['toggles'], [['IN1', 0x10]])                              # the gear lever
+        used = {item['op'] for game in sets.values() for region in game['regions'] for item in region['loads'] if gx400_catalogue.supported(game)}
+        self.assertLessEqual(used, set(arcade_regions.LAYOUTS) | {'reload', 'continue', 'ignore', 'fill', 'copy'})
+
+    def test_no_program_rom_is_shared_with_the_konami_68000_boards(self):
+        mine, other = ({(f['crc32'], f['bytes']) for game in catalogue.games() for f in catalogue.program_files(game)} for catalogue in (gx400_catalogue, konami_catalogue))
+        self.assertFalse(mine & other)
+
+    def test_the_bundled_file_is_what_the_builder_writes(self):
+        if not CACHE.is_dir():
+            self.skipTest('the pinned MAME driver is not cached')
+        self.assertEqual(builder.encode(builder.build(CACHE, offline=True)), (ROOT / 'assets/gx400-catalogue.json').read_bytes())
+
+
+class SetTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix='rr-gx400-')
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def test_a_romset_is_read_by_its_contents(self):
+        path = archive(self.folder, ('a1', 'a2', 'snd'), 'other-name.zip')
+        self.assertTrue(gx400.looks_like_zip(path, GAMES))
+        found = gx400.read_set(path, GAMES)
+        self.assertEqual((found.set_name, found.system_id, found.tier, found.title), ('alpha', 'gx400', 'experimental', 'Alpha - One (World)'))
+
+    def test_an_incomplete_romset_is_refused(self):
+        with self.assertRaises(ValueError):
+            gx400.read_set(archive(self.folder, ('a1', 'a2')), GAMES)
+        self.assertFalse(gx400.looks_like_zip(archive(self.folder, ('snd',), 'sound.zip'), GAMES))
+
+    def test_the_profile_recognises_and_refuses(self):
+        path = archive(self.folder, ('a1', 'a2', 'snd'))
+        with patch.object(capcom_sets, 'looks_like_zip', return_value=True), self.assertRaises(UnsupportedConsoleError):
+            KONAMI_GX400.identify_path(path, '.zip', None)
+        self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', None))
+        self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', 'konami'))
+        self.assertFalse(KONAMI_GX400.available())
+
+
+class BoardTests(unittest.TestCase):
+    def test_the_boards_of_this_stage_and_the_words_for_the_others(self):
+        sets = gx400_catalogue.by_set()
+        self.assertEqual({name for name, game in sets.items() if not gx400_board.refusal(game)}, {'salamand', 'salamandj', 'salamandt', 'lifefrce', 'lifefrcej', 'blkpnthr'})
+        self.assertIn('« gx400 » board', gx400_board.refusal(sets['twinbee']))
+        self.assertIn('Bubble System', gx400_board.refusal(sets['bs_twinbee']))
+
+    def test_the_description_and_the_players_tables(self):
+        for name, game in gx400_catalogue.by_set().items():
+            if gx400_board.refusal(game):
+                continue
+            self.assertLessEqual(set(game['inputs']), set(gx400_board.PORTS), name)
+            text = gx400_board.descriptor(game)
+            self.assertTrue(text.startswith('gx400-board 1\nset ' + name + '\nboard ' + game['board'] + '\n'))
+            self.assertLess(len(text), 1024)                # the text gx400_arcade.c takes
+            self.assertIn(name, arcade_game.game_source(gx400_board.MACHINE, game, game['title']))
+
+    def test_the_ports_and_the_boards_are_the_models(self):
+        source = (ROOT / 'native/gx400_machine/gx400_board.c').read_text(encoding='utf-8')
+        self.assertIn('{' + ', '.join(f'"{port}"' for port in gx400_board.PORTS) + '}', source)
+        for name, work in gx400_board.BOARDS.items():
+            row = source[source.index(f'.name = "{name}"'):]
+            self.assertIn(f'.ram = {{{{0x{work:06x}, WORK_BYTES, WORK}}', row[:row.index('.code')])
+
+    def test_every_header_the_sources_name_is_staged(self):
+        """The two Konami machines copy their own lists: a header left out is only seen by a real conversion."""
+        for machine in (gx400_board, konami_machine):
+            staged = {Path(name).name for name in machine.NATIVE_FILES}
+            for name in machine.NATIVE_FILES:
+                text = (ROOT / 'native' / name).read_text(encoding='utf-8')
+                own = {include.rsplit('/', 1)[-1] for include in re.findall(r'#include "([^"]+)"', text)}
+                missing = {include for include in own if include not in staged and not include.startswith(('arcade_', 'cps1_opm', 'm68000_board', 'z80_board'))}
+                self.assertEqual(missing, set(), name)
+
+    def test_the_processors(self):
+        (main,), (sound,) = gx400_board.processors(gx400_catalogue.by_set()['blkpnthr'])
+        self.assertEqual([(region.base, region.size, region.swept) for region in main.regions], [(0, 0x80000, True), (0x090000, 0x8000, False)])
+        self.assertEqual((sound.swept, sound.ram), (((0, 0x8000),), ((0x8000, 0x8800),)))
+
+    def test_the_speech_chip_is_named_where_there_is_one(self):
+        sets = gx400_catalogue.by_set()
+        self.assertEqual([len(gx400_board.audio_model(sets[name])['chips']) for name in ('salamand', 'blkpnthr')], [3, 2])
+
+    def test_the_images_of_a_set(self):
+        game = {**GAMES[0], 'inputs': {'IN0': {'default': 224}}}
+        files = {name: blob(name) for name in ('a1', 'a2', 'snd')}
+        with patch.object(arcade_regions, 'members', return_value=files):
+            images = gx400_board.images(SimpleNamespace(), game)
+        self.assertEqual((set(images), images['maincpu'][:4], len(images['audiocpu'])), ({'maincpu', 'audiocpu', 'board'}, bytes((blob('a1')[0], blob('a2')[0], blob('a1')[1], blob('a2')[1])), 4096))
+        self.assertIn(b'input IN0 224\n', images['board'])
+
+    def test_the_chips_on_authored_data(self):
+        folder = Path(tempfile.mkdtemp(prefix='rr-gx400-'))
+        self.addCleanup(shutil.rmtree, folder, True)
+        try:
+            result = gx400_chips_selftest.run_checks(folder)
+        except ConversionError as error:
+            if 'CMake' not in str(error) and 'compiler' not in str(error):
+                raise
+            self.skipTest(str(error).splitlines()[0])
+        self.assertEqual(result['failures'], [])
+        self.assertGreaterEqual(result['passed'], 30)
+
+    def test_the_builder_says_what_it_wrote(self):
+        if not CACHE.is_dir():
+            self.skipTest('the pinned MAME driver is not cached')
+        with tempfile.TemporaryDirectory(prefix='rr-gx400-') as folder, contextlib.redirect_stdout(io.StringIO()) as said, \
+                patch('sys.argv', ['build', '--offline', '--output', str(Path(folder) / 'out.json')]):
+            builder.main()
+        self.assertIn('24 sets, 19 in scope', said.getvalue())
+
+
+if __name__ == '__main__':
+    unittest.main()

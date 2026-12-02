@@ -9,7 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 import random
 
-from . import konami_board, konami_catalogue, konami_sets, m68000_boards, ym_opm, z80_boards
+from . import board_places, konami_board, konami_catalogue, konami_sets, m68000_boards, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .core import ConversionError
@@ -31,7 +31,7 @@ REGION_ROM, REGION_WORK = 1, 2                          # konami_board.c: the RO
 PORTS = ('COINS', 'P1', 'P2', 'P3', 'P4', 'DSW1', 'DSW2', 'DSW3', 'EEPROM', 'DSW1_DSW2', 'COINS_DSW3', 'P1_P2', 'P3_P4', 'P1_COINS', 'P2_EEPROM')   # konami_board.h
 XMEN_PORTS = ('P1_P3', 'P2_P4', 'EEPROM')              # a table of its own: the player holds 16 ports
 NATIVE_FILES = (*(f'konami_machine/{name}' for name in (
-    'konami_board.c', 'konami_board2.c', 'konami_board3.c', 'konami_board.h', 'konami_internal.h', 'konami_volumes.h', 'konami_zoom.h', 'konami_arcade.c', 'er5911.c', 'er5911.h', 'k007232.c', 'k007232.h',
+    'konami_board.c', 'konami_board2.c', 'konami_board3.c', 'konami_board.h', 'konami_internal.h', 'konami_volumes.h', 'konami_walk.h', 'konami_zoom.h', 'konami_arcade.c', 'er5911.c', 'er5911.h', 'k007232.c', 'k007232.h',
     'k051960.c', 'k051960.h', 'k052109.c', 'k052109.h', 'k053245.c', 'k053245.h', 'k053247.c', 'k053247.h', 'k053260.c', 'k053260.h', 'k054000.c', 'k054000.h',
     'k054539.c', 'k054539.h', 'sprite_cell.h')),
                 'upd7759/upd7759.c', 'upd7759/upd7759.h')
@@ -86,22 +86,6 @@ target_link_libraries(board PUBLIC m68000_cpu0 m68000_sched z80_cpu0)
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
 
-def merge(known: dict, new: dict) -> bool:
-    """The places interpreted instructions ran (konami_write_observed): rows of the 68000 and of the Z80, kept once each."""
-    changed = False
-    for kept, fresh, key in ((known.setdefault('m68k', {'rows': []})['rows'], new.get('m68k', {}).get('rows', ()), ('region', 'offset', 'words')),
-                             (known.setdefault('z80', {'rom': [], 'ram': []})['ram'], new.get('z80', {}).get('ram', ()), ('address', 'bytes'))):
-        seen = {tuple(row[name] for name in key) for row in kept}
-        for row in fresh:
-            if (mark := tuple(row[name] for name in key)) not in seen:
-                seen.add(mark); kept.append(dict(row)); changed = True
-    rom = known['z80']['rom']
-    for offset in new.get('z80', {}).get('rom', ()):
-        if offset not in rom:
-            rom.append(offset); changed = True
-    return changed
-
-
 # ---------------------------------------------------------------- routes: every player of the cabinet plays, with or without a Start
 
 B1, START, COIN, UP, DOWN, LEFT, RIGHT = 1 << 0, 1 << 6, 1 << 7, 1 << 8, 1 << 9, 1 << 10, 1 << 11      # arcade_board.h
@@ -154,7 +138,8 @@ def audio_model(game: dict) -> dict:
 
 MACHINE = ArcadeMachine(
     system='konami', label='Konami 68000', state_number=9, read_set=konami_sets.read_set, game=lambda found: konami_catalogue.by_set()[found.set_name],
-    refusal=refusal, cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sound', 'Z80')), prepare=prepare, merge=merge, ports=PORTS,
+    refusal=refusal, cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sound', 'Z80')), prepare=prepare,
+    merge=lambda known, new: board_places.merge(known, new, ('m68k',)), ports=PORTS,
     dips=lambda game: game['switches'], audio_model=audio_model,
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [BOARDS[game['board']]['width'], 224], 'hz': 6000000 / 101376,
                               'rotation': game['rotation'], 'display_aspect': '4:3'},

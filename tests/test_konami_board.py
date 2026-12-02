@@ -123,8 +123,8 @@ class RouteTests(unittest.TestCase):
 
     def test_observations_are_kept_once(self):
         known, new = {}, {'m68k': {'rows': [{'region': 2, 'offset': 4, 'words': '4e71', 'times': 3}]}, 'z80': {'rom': [7], 'ram': [{'address': 1, 'bytes': '00'}]}}
-        self.assertTrue(konami_machine.merge(known, new))
-        self.assertFalse(konami_machine.merge(known, new))
+        self.assertTrue(konami_machine.MACHINE.merge(known, new))
+        self.assertFalse(konami_machine.MACHINE.merge(known, new))
         self.assertEqual((len(known['m68k']['rows']), known['z80']['rom'], len(known['z80']['ram'])), (1, [7], 1))
 
 

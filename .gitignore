@@ -99,6 +99,7 @@ docs/*
 !docs/CPS1.md
 !docs/CPS2.md
 !docs/KONAMI.md
+!docs/KONAMI_GX400.md
 !docs/MEGACD.md
 !docs/SCUMMVM.md
 !docs/SNES.md

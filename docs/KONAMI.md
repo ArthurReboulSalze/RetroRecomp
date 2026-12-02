@@ -32,7 +32,7 @@ That is 63 of the 75 sets of the three drivers. All have K052109 and K051962 til
 | `tmntucbl`, `ssridersb`, `ssriders2`, `xmenabl` | bootlegs |
 | `xmen6p`, `xmen6pu` | the six-player X-Men: two screens, and more players than the host kit seats |
 
-Not here: Konami's other 68000 boards (GX400 with Nemesis and Salamander, Twin16, Gradius III), which are later work or not planned, and the
+Not here: the boards of the GX400 family (Nemesis, Salamander...), which have [their own profile](KONAMI_GX400.md), Konami's other 68000 boards (Twin16, Gradius III), which are not planned, and the
 games on Konami's own 6809-type processor (Vendetta, The Simpsons, Aliens). The Japanese M.I.A. is a Twin16 game.
 
 `punkshot2a` is in scope with its mark: MAME calls it « Punk Shot (Asia 2 Players, hacked?) », possibly a hack of an original version that was never

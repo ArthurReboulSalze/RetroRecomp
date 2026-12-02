@@ -1,4 +1,4 @@
-"""Compare a Konami board with MAME 0.289, frame by frame (development check, nothing here is shipped).
+"""Compare a Konami 68000 board or a GX400 one with MAME 0.289, frame by frame (development check, nothing here is shipped).
 
     python -B tools/konami_mame_compare.py SET --probe konami_probe --board BOARD_DIR --mame MAME.exe --roms ROMS_FOLDER
                                            [--frames 3600] [--step 10] [--route attract|play] [--sound] [--work DIR]
@@ -23,11 +23,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from retrorecomp import konami_catalogue
+from retrorecomp import gx400_catalogue, konami_catalogue
 from retrorecomp.konami_machine import BOARDS, COIN_FRAME
 
 AUDIO_RATES = {'xmen': 62500}                           # the others: 3,579,545 / 64
-WIDTHS = {name: board['width'] for name, board in BOARDS.items()}
+WIDTHS = {**{name: board['width'] for name, board in BOARDS.items()}, 'salamand': 256, 'blkpnthr': 256}
 HEIGHT = 224
 # Where the 68000 reads each port (the low byte of a word).
 PORT_ADDRESSES = {
@@ -42,6 +42,8 @@ PORT_ADDRESSES = {
     'tmnt2': {0x1c0000: 'P1', 0x1c0002: 'P2', 0x1c0004: 'P3', 0x1c0006: 'P4', 0x1c0100: 'COINS'},
     'xmen': {0x10a000: 'P2_P4', 0x10a002: 'P1_P3', 0x10a004: 'EEPROM'},
     'thndrx2': {0x500200: 'P1_COINS', 0x500202: 'P2_EEPROM'},
+    'salamand': {0x0c0002: 'DSW0', 0x0c2000: 'IN0', 0x0c2002: 'IN1', 0x0c2004: 'IN2', 0x0c2006: 'DSW1'},
+    'blkpnthr': {0x0c0002: 'DSW0', 0x0c2000: 'IN0', 0x0c2002: 'IN1', 0x0c2004: 'IN2', 0x0c2006: 'DSW1'},
 }
 LUA = r'''
 local out, last, step = "%(out)s", %(last)d, %(step)d
@@ -96,7 +98,7 @@ def play_events(game: dict, frames: int, seed: int = 68000) -> list[tuple[int, s
         for key in pressed:
             if key in fields:
                 port, mask = fields[key]
-                values[port] &= ~mask & 0xffff
+                values[port] ^= mask                    # pressed: the other level, whichever rests
         for port, value in values.items():
             if held.get(port, default[port]) != value:
                 rows.append((frame, port, value))
@@ -147,7 +149,7 @@ def compare_sound(mame_wav: Path, pcm: Path, wanted: int) -> dict:
 
 
 def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int, sound: bool) -> dict:
-    game = konami_catalogue.by_set()[name]
+    game = (konami_catalogue.by_set().get(name) or gx400_catalogue.by_set()[name])
     width, audio_rate = WIDTHS[game['board']], AUDIO_RATES.get(game['board'], 55930)
     work = work / name / route
     shutil.rmtree(work, ignore_errors=True)
