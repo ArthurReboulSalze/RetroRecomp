@@ -51,7 +51,9 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 ## Limits today
 
 - The window reads four pads. Boards may have six players: the two last ones do nothing.
-- Analogue controls and guns work from a script only; the window does not move them yet.
+- Analogue controls move from the two sticks and the keys (the rules are in `arcade_core.h`). The kit has no analogue trigger: the right stick or a button is the pedal. A
+  mouse does not turn a dial or a trackball yet, and no person has driven a game.
+- A gun set shows the reticle's page of F2 in the place of the switch page: its switches cannot be changed in the window yet.
 - Screen 0 only.
 - A cabinet's memory that changes at every frame is written when the game closes: a crash loses that session's scores.
 - Lamps, motors and rumble are not carried.

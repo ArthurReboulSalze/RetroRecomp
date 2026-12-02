@@ -13,7 +13,15 @@ typedef struct {
     uint16_t analog_given;              /* bit n: `analog[n]` is the position of slot n from this frame on */
     int32_t analog[ARCADE_ANALOGS];
     ArcadeGun gun[ARCADE_GUNS];
+    /* A window's frame: the core moves the analogue controls by the rules below. false: a script, whose positions are given and stay where they were put. */
+    bool live;
+    int16_t axis[ARCADE_SEATS][4];      /* left X, left Y, right X, right Y: -32767 to 32767, down and right positive, 0 at rest or without a stick */
 } ArcadeHeld;
+/* Where a control goes in a live frame, in integers, so that every PC of a session agrees. The stick wins over the keys while it is moved.
+ * - Wheel, stick: the left stick gives the position; Left and Right (Up and Down) move it by `key_delta` a frame, and it comes back as fast when they are let go.
+ * - Pedal: the accelerator is the right stick pushed up or Button 1, the brake the right stick pulled down or Button 2; a key adds `key_delta` a frame, and let go it falls.
+ * - Throttle: the right stick's Y or Buttons 5 (up) and 6 (down) move it by up to `key_delta` a frame; it stays where it is put.
+ * - Dial, trackball: the left stick or the directions turn it by up to `key_delta` a frame. `reversed` turns every one of them the other way. */
 
 /* The regions stay the caller's, alive for the whole run. false: `error` says why. */
 bool arcade_start(const ArcadeRegion *regions, int count, char *error, size_t error_bytes);

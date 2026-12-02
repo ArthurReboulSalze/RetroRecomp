@@ -96,6 +96,50 @@ static int32_t limited(int slot, int32_t value)
     return value;
 }
 
+static int32_t toward(int32_t from, int32_t to, int32_t step) { return from < to ? (to - from < step ? to : from + step) : from - to < step ? to : from - step; }
+/* A stick's value over one side of a control's travel: never past the end, 0 exactly at the centre. */
+static int32_t along(int32_t centre, int32_t end, int32_t axis) { return centre + (int32_t)((int64_t)(end - centre) * axis / 32767); }
+static void move_controls(const ArcadeHeld *held)
+{
+    for (int n = 0; n < arcade_game.analog_count; ++n) {
+        const ArcadeAnalog *a = &arcade_game.analogs[n];
+        const uint16_t pad = held->pad[a->player];
+        const int16_t *axis = held->axis[a->player];
+        const int32_t step = a->key_delta > 0 ? a->key_delta : 1;
+        const int vertical = a->kind == ARCADE_STICK_Y || a->kind == ARCADE_TRACKBALL_Y;
+        int32_t stick = axis[vertical ? 1 : 0], keys = vertical ? (pad >> ARCADE_DOWN & 1) - (pad >> ARCADE_UP & 1) : (pad >> ARCADE_RIGHT & 1) - (pad >> ARCADE_LEFT & 1);
+        int32_t value = position[a->slot];
+        switch (a->kind) {
+        case ARCADE_WHEEL: case ARCADE_STICK_X: case ARCADE_STICK_Y: {
+            if (a->reversed) { stick = -stick; keys = -keys; }
+            if (stick) value = along(a->centre, stick < 0 ? a->minimum : a->maximum, stick < 0 ? -stick : stick);
+            else value = toward(value, !keys ? a->centre : keys < 0 ? a->minimum : a->maximum, step);
+            break;
+        }
+        case ARCADE_PEDAL: {
+            /* At rest at the centre (MAME's default), pressed at the farther end. */
+            const int32_t end = a->maximum - a->centre >= a->centre - a->minimum ? a->maximum : a->minimum;
+            const int32_t push = a->accelerator ? -axis[3] : axis[3];
+            if (push > 0) value = along(a->centre, end, push);
+            else value = toward(value, pad >> (a->accelerator ? ARCADE_B1 : ARCADE_B2) & 1 ? end : a->centre, step);
+            break;
+        }
+        case ARCADE_THROTTLE: {
+            int32_t push = -axis[3];
+            if (!push) push = ((pad >> ARCADE_B5 & 1) - (pad >> ARCADE_B6 & 1)) * 32767;
+            value += (a->reversed ? -1 : 1) * (int32_t)((int64_t)push * step / 32767);
+            break;
+        }
+        default: {
+            const int32_t turn = stick ? (int32_t)((int64_t)stick * step / 32767) : keys * step;
+            value += a->reversed ? -turn : turn;
+            break;
+        }
+        }
+        position[a->slot] = limited(a->slot, value);
+    }
+}
+
 bool arcade_start(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
     board = arcade_board();
@@ -123,6 +167,7 @@ void arcade_frame(const ArcadeHeld *held)
         if (held->pad[control->player] >> control->action & 1)
             inputs.port[control->port] = (inputs.port[control->port] & ~control->mask) | (~arcade_game.port_defaults[control->port] & control->mask);
     }
+    if (held->live) move_controls(held);
     for (int slot = 0; slot < ARCADE_ANALOGS; ++slot) {
         if (held->analog_given >> slot & 1) position[slot] = limited(slot, held->analog[slot]);
         inputs.analog[slot] = position[slot];

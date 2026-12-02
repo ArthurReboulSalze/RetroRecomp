@@ -45,15 +45,45 @@ void arcade_window_discontinuity(void)
 
 /* ------------------------------------------------------------------ the frame */
 static int players(void) { return arcade_game.players < RRHK_MAX_PLAYERS ? arcade_game.players : RRHK_MAX_PLAYERS; }
+
+/* Light guns: the kit's reticle in the shown picture, turned back to the board's own pixels. The trigger is Button 1, the gun's other buttons 2 and 3. */
+static ArcadeGun aim[ARCADE_GUNS];
+static uint16_t trigger[ARCADE_GUNS];
+static int guns(void) { return arcade_game.guns < RRHK_GUNS ? arcade_game.guns : RRHK_GUNS; }
+static void pointer_input(int player, RrhkPointer p)
+{
+    if (player < 0 || player >= guns()) return;
+    ArcadePicture picture;
+    arcade_machine()->picture(0, &picture);
+    int x = p.x, y = p.y;
+    switch (arcade_game.rotation) {
+    case 90: x = p.y; y = picture.height - 1 - p.x; break;
+    case 180: x = picture.width - 1 - p.x; y = picture.height - 1 - p.y; break;
+    case 270: x = picture.width - 1 - p.y; y = p.x; break;
+    default: break;
+    }
+    /* Off the screen the board keeps the last position and is told. */
+    if (p.offscreen) aim[player].offscreen = 1;
+    else aim[player] = (ArcadeGun){(int16_t)x, (int16_t)y, 0};
+    trigger[player] = (uint16_t)((p.fire ? 1 << ARCADE_B1 : 0) | (p.aux ? 1 << ARCADE_B2 : 0) | (p.secondary ? 1 << ARCADE_B3 : 0) | (p.start ? 1 << ARCADE_START : 0));
+}
 /* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */
 static bool run_frame(uint16_t p1, uint16_t p2)
 {
-    ArcadeHeld held = {{0}, 0, {0}, {{0, 0, 0}}};
+    ArcadeHeld held;
+    memset(&held, 0, sizeof held);
     const uint64_t frame = arcade_frame_index();
     held.pad[0] = p1; held.pad[1] = p2;
     for (int seat = 2; seat < players(); ++seat) held.pad[seat] = rrhk_pad_word(seat, frame);
     if (arcade_game.start_is_button1)
         for (int seat = 0; seat < players(); ++seat) if (held.pad[seat] >> ARCADE_START & 1) held.pad[seat] |= 1 << ARCADE_B1;
+    held.live = true;
+    /* In a session the kit gives every seat the same sticks, so the positions stay equal on every PC. */
+    if (arcade_game.analog_count) for (int seat = 0; seat < players(); ++seat) rrhk_pad_axes(seat, frame, held.axis[seat]);
+    for (int gun = 0; gun < guns(); ++gun) {
+        held.gun[gun] = aim[gun];
+        held.pad[gun] |= trigger[gun];
+    }
     arcade_step(&held);
     if (!rrhk_session_silent()) arcade_saves_frame(SDL_GetTicks64());
     sound_waits = true;
@@ -222,7 +252,11 @@ const RrhkMachine *rrhk_adapter(void)
             .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = rr16_state_ready,
             .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
             .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
-            .session_option = session_option, .session_options = session_options, .page = arcade_game.dip_count ? &arcade_dip_page : NULL,
+            /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
+            .analog_sticks = arcade_game.analog_count ? 2 : 0,
+            .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
+            .session_option = session_option, .session_options = session_options, /* one page of the machine: a gun set has the reticle's, and its switches from the command line only for now */
+            .page = arcade_game.guns ? &rrhk_pointer_page : arcade_game.dip_count ? &arcade_dip_page : NULL,
             .side_effects = arcade_saves_side_effects,
             /* a cabinet that keeps nothing has no save to send or to write back: the kit then does what it does for a machine without the hooks */
             .session_save = board->save_count ? arcade_saves_session : NULL, .session_save_put = board->save_count ? arcade_saves_session_put : NULL,

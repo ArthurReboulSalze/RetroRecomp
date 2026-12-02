@@ -224,7 +224,9 @@ static void expect(const char *what, int right)
 }
 static void check_frame(void)
 {
-    ArcadeHeld held = {{0}, 0, {0}, {{0, 0, 0}}};
+    ArcadeHeld held;
+    memset(&held, 0, sizeof held);
+    held.live = true;                                                     /* the positions that move are in the snapshots too */
     for (unsigned seat = 0; seat < (unsigned)arcade_game.players; ++seat) {
         uint32_t x = (arcade_frame_index() / 4u + 1u) * 2654435761u ^ (seat + 1u) * 40503u;
         x ^= x >> 15; x *= 2246822519u; x ^= x >> 13;
