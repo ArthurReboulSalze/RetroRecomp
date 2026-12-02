@@ -102,7 +102,6 @@ void sys32_eeprom_write(uint8_t port_d);
 uint8_t sys32_eeprom_output(void);
 void sys32_eeprom_get(uint8_t *out);                /* 128 bytes */
 void sys32_eeprom_put(const uint8_t *in);
-bool sys32_eeprom_changed(void);
 void sys32_eeprom_power_on(void);
 
 /* The sprite chip's work after the blanking (sys32_video.c): erase the shown frame buffer, draw the list into the hidden one. */

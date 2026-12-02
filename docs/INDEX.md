@@ -142,7 +142,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone and BIOS files identified, nothing converted yet; scope, route, licences, the engine gate).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the romsets of the Teenage Mutant Ninja Turtles family identified, nothing converted yet; scope, route, licences).
 - **Philips CD-i** — [CDI.md](CDI.md) (in development, developer only: a first disc converts, no installation offers it yet; controls, saves, native steps, what is refused and why, the five measures).
-- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (in development, developer only: arcade romsets recognised and not converted yet; scope, what is left out and why, the five measures).
+- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (in development, developer only: converted for development, offered nowhere; scope, what is left out and why, the five measures).
 - **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (in development, developer only: cartridges read by their headers and not converted yet; scope, the planned route, the five measures).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 

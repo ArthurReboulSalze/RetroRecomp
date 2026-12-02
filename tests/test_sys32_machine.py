@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from retrorecomp import sys32_board, sys32_catalogue, sys32_machine as machine
+from retrorecomp import arcade_game, compilation_inputs, sys32_board, sys32_catalogue, sys32_machine as machine
 from retrorecomp.paths import ASSETS
 
 
@@ -41,6 +41,11 @@ class MachineTests(unittest.TestCase):
         self.assertFalse(machine.merge(known, {'z80': {'rom': [0x12000], 'ram': [row]}}))
         self.assertEqual(known['z80'], {'rom': [0x12000], 'ram': [row]})
 
+    def test_what_a_game_is_built_from_is_in_its_stamp(self):
+        files = {'native/' + name for name in machine.native_files()}
+        self.assertEqual(files - set(compilation_inputs.manifest_names('sys32')), set())
+        self.assertLessEqual({'native/sys32_machine/' + name for name in machine.NATIVE} | {'native/' + name for name in machine.SHARED}, files)
+
     def test_the_ports_are_in_the_order_of_the_board(self):
         text = (ASSETS / 'native/sys32_machine/sys32_arcade.cpp').read_text(encoding='utf-8')
         names = re.search(r'enum \{ (P1, .*?) \};', text).group(1).split(', ')
@@ -56,6 +61,11 @@ class MachineTests(unittest.TestCase):
         self.assertIn('emulated', ' '.join(machine.notes(self.games['ga2'])))
         self.assertIn('replaced', ' '.join(machine.notes(self.games['jpark'])))
         self.assertEqual(machine.notes(self.games['holo']), [])
+
+    def test_the_service_switch_is_a_row_of_the_switch_page(self):
+        for name in ('spidman', 'ga2', 'sonic', 'slipstrm'):
+            rows = [row['name'] for row in arcade_game.dip_rows(machine.MACHINE, self.games[name])]
+            self.assertIn('Service switch', rows, name)
 
 
 if __name__ == '__main__':

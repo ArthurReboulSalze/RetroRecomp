@@ -210,18 +210,16 @@ class ProfileTests(unittest.TestCase):
                 archive.writestr(member, data)
         return path
 
-    def test_it_is_an_experimental_developer_only_machine_that_converts_nothing(self):
+    def test_it_is_an_experimental_developer_only_machine_offered_nowhere(self):
         self.assertEqual((self.profile.status, self.profile.developer_only, self.profile.available()), ('experimental', True, False))
         self.assertEqual(self.profile.linux, 'pending')
         self.assertEqual([cpu.arch for cpu in self.profile.cpus], ['v60', 'z80'])
         self.assertFalse(self.profile.feedback_kinds)
-        from retrorecomp.core import ConversionError
-        with self.assertRaisesRegex(ConversionError, 'in development'):
-            self.profile.convert(self.folder / 'demo.zip')
+        self.assertEqual((self.profile.host_adapter, self.profile.quick_state_family), ('adapters/rrhk_arcade.c', 'rr16'))
 
     def test_a_romset_is_claimed_and_refused_in_development(self):
         path = self.zip('demo.zip', self.members)
-        with self.assertRaisesRegex(UnsupportedConsoleError, r'Sega System 32 romset.*in development and not converted yet'):
+        with self.assertRaisesRegex(UnsupportedConsoleError, r'Sega System 32 romset.*in development and not offered yet'):
             self.profile.identify_path(path, '.zip', None)
         with self.assertRaises(UnsupportedConsoleError):
             self.profile.identify_path(path, '.zip', 'sys32')

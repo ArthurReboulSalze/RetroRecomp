@@ -344,9 +344,9 @@ physical latency are all unknown, and none is claimed. Encrypted sets need the k
 light-gun sets, bootlegs and sets whose microcontroller was never dumped are out of scope.
 
 The **Sega System 32** profile (`sys32`) is in development (experimental and developer-only, offered in no installation; [status](SYSTEM32.md)): it
-recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by the CRC of their program ROMs and refuses them with that reason;
-nothing is converted yet. The games on two linked boards, the CD-ROM and printer boards and the Multi 32 are outside it. No game is claimed to run;
-native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by the CRC of their program ROMs, and the interface refuses them with
+that reason. Nine sets were converted for development; none is delivered. The games on two linked boards, the CD-ROM and printer boards and
+the Multi 32 are outside it. Hardware fidelity, gameplay validation and physical latency are unmeasured.
 
 The **Sega 32X** profile (`s32x`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_32X.md)): it
 recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are

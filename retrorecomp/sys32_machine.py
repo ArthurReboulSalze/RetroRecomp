@@ -103,18 +103,17 @@ target_link_libraries(board PUBLIC ym_opn z80_cpu0 v25)
 
 
 def native_files() -> tuple[str, ...]:
-    """What is copied below the project, by its path under native/."""
+    """What is copied below the project, by its path under native/ (never the development programs, *_probe and *_checks)."""
     folder = ASSETS / 'native/sys32_machine'
     ours = [path.relative_to(folder.parent).as_posix() for path in sorted(folder.rglob('*')) if path.is_file()
-            and path.name not in ('sys32_probe.c', 'sys32_v60_checks.cpp')]
+            and not path.stem.endswith(('_probe', '_checks'))]
     return (*ours, 'cps1_eeprom.c', 'cps1_eeprom.h', 'rf5c68/rf5c68.c', 'rf5c68/rf5c68.h', 'sega_arcade/sega_io_5296.c', 'sega_arcade/sega_io_5296.h')
 
 
 def prepare(project: Path, found, game: dict, observations: dict) -> Build:
-    from .cps1_build import YMFM_REPOSITORY, YMFM_REVISION
     from .neogeo_build import GEOLITH_REV, pinned_dependency
     geolith = pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV)
-    ymfm = pinned_dependency('ymfm', YMFM_REPOSITORY, YMFM_REVISION)
+    ymfm = pinned_dependency('ymfm', ym_opn.REPOSITORY, ym_opn.REVISION)
     tags = ('maincpu', 'soundcpu', 'tiles', 'sprites') + (('mcu',) if game['board'].startswith('v25') else ())
     regions = sys32_board.regions(found, tags)
     sys32_mame.stage(project / 'v60')
@@ -135,7 +134,7 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     if image := sys32_board.eeprom_image(found, game):
         regions['eeprom'] = image
     files = steps.pop('files')
-    return Build(analysis={'v60': steps, 'z80': sound, 'replaced_words': len(sys32_board.PATCHES.get(game['init'], ()))}, cmake=cmake(project, files),
+    return Build(analysis={'v60': steps, 'z80': sound, 'replaced_words': len(sys32_board.PATCHES.get(game['init'], ())), 'notes': notes(game)}, cmake=cmake(project, files),
                  regions=regions, state_sources=tuple(ASSETS / 'native' / name for name in native_files() if name.endswith(('.c', '.cpp', '.h'))))
 
 
@@ -219,6 +218,6 @@ def revisions() -> dict:
 
 
 MACHINE = ArcadeMachine(
-    system='sys32', label='System 32', state_number=0,          # the next free number is given at the merge
+    system='sys32', label='System 32', state_number=9,
     read_set=sys32.read_set, game=game_of, refusal=refusal, cpus=cpus, prepare=prepare, merge=merge, ports=PORTS, dips=dips, audio_model=audio_model,
     video_model=video_model, board_text='Retro-Recomp System 32 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes, controls=controls)

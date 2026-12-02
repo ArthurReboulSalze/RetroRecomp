@@ -97,6 +97,7 @@ bool init(const ArcadeRegion *regions, int count, char *error, size_t error_byte
     return true;
 }
 
+/* The EEPROM keeps its contents (sys32_eeprom_power_on). */
 void reset() { sys32_board_start(); }
 
 /* A pixel as the 8 bits of a gun's potentiometer: the whole width, or the whole height, of the picture. */
@@ -191,7 +192,7 @@ extern "C" const ArcadeBoard *arcade_board(void) {
     board.observe = observe;
     board.write_observed = write_observed;
     board.stopped = sys32_v60_stop_reason;
-    board.saves[0] = {"eeprom", "93C46 EEPROM", 128, sys32_eeprom_get, sys32_eeprom_put, sys32_eeprom_changed};
+    board.saves[0] = {"eeprom", "93C46 EEPROM", 128, sys32_eeprom_get, sys32_eeprom_put};
     board.save_count = 1;
     return &board;
 }

@@ -1269,10 +1269,13 @@ INPUTS = _resolve({
         'native/sys16b_machine.h',
         'retrorecomp.sys16_board',
     ),
-    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips ») and the sources of the YM2151 wrapper. A machine that takes one adds its id here.
+    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
     ('konami', 'sys16', 'sys18'): (
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
+    ),
+    # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
+    ('konami', 'sys16', 'sys18', 'sys32'): (
         'retrorecomp.ym_opm',
     ),
     ('sys18', 'sys32'): (
