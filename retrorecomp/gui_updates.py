@@ -202,9 +202,9 @@ class UpdatesMixin:
         self.start_button.configure(state='disabled')
         self.set_status('updating_base')
         def worker():
-            update = getattr(online, 'update_base', None)
             try:
-                result = update() if update else {'error': self.tr('online_unreachable')}
+                result = (self.update_base_told() if getattr(online, 'update_base', None)
+                          else {'error': self.tr('online_unreachable')})
             except Exception as exc:
                 result = {'error': str(exc) or type(exc).__name__}
             self.messages.put(('base_updated', result, then))
@@ -219,8 +219,14 @@ class UpdatesMixin:
         if error or not isinstance(result, dict):
             # A code of online.BASE_ERRORS is shown as its sentence, as on Knowledge > Sync (a player saw « no_path », 2 Dec 2026).
             problem = shared_batch.base_problem(error, self.tr) if error else None
-            messagebox.showerror(APP_NAME, self.tr('base_update_error', error=problem or error or ''))
+            text = self.tr('base_update_error', error=problem or error or '')
+            self.messages.put(('log', text))
+            messagebox.showerror(APP_NAME, text)
             return
+        self.messages.put(('log', self.base_update_line(result)))
+        if result.get('source'):
+            self.set_status('base_updated', version=result['version'],
+                            size=self.byte_size(result.get('downloaded_bytes', 0)))
         self.update_news['base'] = None
         self.refresh_update_badge()
         if then is not None:

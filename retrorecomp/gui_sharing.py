@@ -194,7 +194,11 @@ class SharingMixin:
 
     PREP_EVERY = 0.2
     PREP_LOGGED = 1.0
-    PREP_STEPS = ('base_update', 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
+    # The steps of an update of the base (online.update_base: the Update button, Knowledge › Sync, a batch's preparation;
+    # 2 December 2026: 30 silent seconds), the first of them counted in bytes.
+    BASE_BYTES = ('base_delta', 'base_full', 'base_follow')
+    BASE_STEPS = ('base_ask', *BASE_BYTES, 'base_check', 'base_install')
+    PREP_STEPS = (*BASE_STEPS, 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
 
     def preparation_progress(self):
         last = {'stage': None, 'at': 0.0}
@@ -209,6 +213,21 @@ class SharingMixin:
         progress.told = False
         return progress
 
+    def update_base_told(self):
+        """Worker side: online.update_base, its steps shown like a batch's preparation, whatever ends it."""
+        progress = self.preparation_progress()
+        try:
+            return online.update_base(progress)
+        finally:
+            if progress.told:
+                self.messages.put(('prep_progress', None, 0, 0))
+
+    def prep_figures(self, stage, done, total):
+        """A step's figures as its sentence shows them: sizes for a download, else the counts."""
+        if stage in self.BASE_BYTES:
+            return {'done': self.byte_size(done) if done else '0', 'total': self.byte_size(total)}
+        return {'done': done, 'total': total}
+
     def show_preparation(self, stage, done, total):
         """Tk's thread: one preparation message (stage None: the preparation is over)."""
         now = time.monotonic()
@@ -217,9 +236,19 @@ class SharingMixin:
             step, started, step_done, step_total = current
             seconds = now - started
             if seconds >= self.PREP_LOGGED:
-                self.write_log([self.tr('prep_took', step=self.tr('prep_' + step, done=step_total, total=step_total),
+                # A step of the base's update ends with its own last count: one that failed says how far it went.
+                reached = step_done if step in self.BASE_STEPS else step_total
+                self.write_log([self.tr('prep_took', step=self.tr('prep_' + step, **self.prep_figures(step, reached, step_total)),
                                         seconds=round(seconds))])
             self.prep_step = None
+        if stage == 'base_plan':
+            self.write_log([self.tr('base_update_start' if done is not None else 'base_update_first', previous=done,
+                                    version=total['version'], size=self.byte_size(total['bytes']))])
+            return
+        if stage == 'base_done':
+            if not (self.cancel.is_set() and getattr(self, 'converting', False)):
+                self.set_status('base_updated', version=done, size=self.byte_size(total))
+            return
         if stage is None:
             # The status the batch had before: unless something else has replaced it meanwhile.
             saved = getattr(self, 'prep_saved_status', None)
@@ -233,11 +262,14 @@ class SharingMixin:
             self.prep_step = (stage, now, done, total)
         else:
             self.prep_step = (stage, self.prep_step[1], done, total)
-        if self.cancel.is_set():
-            return                          # « Stopping » stays
+        if self.cancel.is_set() and getattr(self, 'converting', False):
+            return                          # « Stopping » stays (a batch stopped earlier leaves its flag up)
         if getattr(self, 'prep_saved_status', None) is None and not str(self.status_key).startswith('prep_'):
             self.prep_saved_status = (self.status_key, dict(self.status_values))
-        self.set_status('prep_' + stage, done=done, total=total)
+        figures = self.prep_figures(stage, done, total)
+        self.set_status('prep_' + stage, **figures)
+        if getattr(self, 'syncing', False) and self.compiled_view is not None:
+            self.compiled_view.status.set(self.tr('prep_' + stage, **figures))      # Knowledge › Sync shows there too
 
     def shared_rom_keys(self, entries, options):
         """The shared base's names for the ROMs of a batch (shared_batch.rom_keys)."""
@@ -281,7 +313,7 @@ class SharingMixin:
         if self.busy or self.updating:
             return
         self.syncing, self.sync_line = True, ''
-        self.knowledge_task(lambda: ('base_updated', online.update_base()), 'base_update_working')
+        self.knowledge_task(lambda: ('base_updated', self.update_base_told()), 'base_update_working')
 
     def base_update_line(self, result):
         """The short result line of `update_base`."""
