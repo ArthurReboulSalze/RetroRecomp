@@ -11,15 +11,7 @@ int k051960_init(k051960 *chip, const uint8_t *rom, size_t rom_size, int reverse
     chip->cell_mask = (uint32_t)(rom_size / 128 - 1);
     chip->pixels = malloc(rom_size * 2);
     if (!chip->pixels) return 0;
-    for (size_t cell = 0; cell < rom_size / 128; cell++)
-        for (int y = 0; y < 16; y++)
-            for (int x = 0; x < 16; x++) {
-                /* four 8x8 quarters of 32 bytes: the right half after the left one, the bottom after the top */
-                const uint8_t *b = rom + cell * 128 + (size_t)((y & 7) * 4 + (x >= 8 ? 32 : 0) + (y >= 8 ? 64 : 0));
-                const int bit = 7 - (x & 7);
-                const unsigned p0 = b[0] >> bit & 1, p1 = b[1] >> bit & 1, p2 = b[2] >> bit & 1, p3 = b[3] >> bit & 1;
-                chip->pixels[cell * 256 + (size_t)(y * 16 + x)] = (uint8_t)(reversed ? p3 << 3 | p2 << 2 | p1 << 1 | p0 : p0 << 3 | p1 << 2 | p2 << 1 | p3);
-            }
+    sprite_cells_decode(chip->pixels, rom, rom_size, reversed);
     return 1;
 }
 
@@ -77,39 +69,7 @@ void k051960_vblank(k051960 *chip, uint64_t ticks)
     chip->busy_until = ticks + 4u * (active * 32 + (128 - active) * 18);
 }
 
-typedef struct { const k051960_target *target; const uint8_t *cell; unsigned color; int shadow; } cell_pen;
-
-static void put(const cell_pen *pen, uint16_t *destination, unsigned source)
-{
-    if (!source) return;
-    if (source == 15 && pen->shadow) {
-        if (*destination < pen->target->palette_size) *destination = (uint16_t)(*destination + pen->target->palette_size);
-    } else *destination = (uint16_t)(pen->color * 16 + source);
-}
-
-/* One 16x16 cell drawn `width` by `height` pixels, with the 16.16 steps MAME's drawgfx uses. */
-static void draw_cell(const cell_pen *pen, int sx, int sy, int width, int height, int flip_x, int flip_y)
-{
-    const k051960_target *t = pen->target;
-    if (width < 1 || height < 1) return;
-    int32_t dx = (16 << 16) / width, dy = (16 << 16) / height, source_x = 0, source_y = 0;
-    int end_x = sx + width - 1, end_y = sy + height - 1;
-    if (sx > t->right || end_x < t->left || sy > t->bottom || end_y < t->top) return;
-    if (sx < t->left) { source_x = (t->left - sx) * dx; sx = t->left; }
-    if (sy < t->top) { source_y = (t->top - sy) * dy; sy = t->top; }
-    if (end_x > t->right) end_x = t->right;
-    if (end_y > t->bottom) end_y = t->bottom;
-    if (flip_x) { source_x = (width - 1) * dx - source_x; dx = -dx; }
-    if (flip_y) { source_y = (height - 1) * dy - source_y; dy = -dy; }
-    for (int y = sy; y <= end_y; y++, source_y += dy) {
-        const uint8_t *row = pen->cell + (source_y >> 16) * 16;
-        uint16_t *out = t->pixels + (y - t->top) * t->pitch + (sx - t->left);
-        int32_t at = source_x;
-        for (int x = sx; x <= end_x; x++, at += dx) put(pen, out++, row[at >> 16]);
-    }
-}
-
-void k051960_draw(k051960 *chip, const k051960_target *target)
+void k051960_draw(k051960 *chip, const sprite_target *target)
 {
     static const uint8_t column_code[8] = {0, 1, 4, 5, 16, 17, 20, 21}, row_code[8] = {0, 2, 8, 10, 32, 34, 40, 42};
     static const uint8_t cells_wide[8] = {1, 2, 1, 2, 4, 2, 4, 8}, cells_high[8] = {1, 1, 2, 2, 2, 4, 4, 8};
@@ -120,8 +80,9 @@ void k051960_draw(k051960 *chip, const k051960_target *target)
         0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2e, 0x2f, 0x30, 0x31, 0x31, 0x32, 0x33, 0x34, 0x34, 0x35, 0x36,
         0x36, 0x37, 0x38, 0x38, 0x39, 0x39, 0x3a, 0x3b, 0x3b, 0x3c, 0x3c, 0x3d, 0x3d, 0x3e, 0x3e, 0x3f};
     const uint8_t *order[128] = {0};
+    const unsigned front = target->priority ? 0x7f : 0;         /* with a priority bitmap the sprites are drawn from the front to the back */
     for (unsigned i = 0; i < sizeof chip->buffer; i += 8)
-        if (chip->buffer[i] & 0x80) order[chip->buffer[i] & 0x7f] = chip->buffer + i;       /* the last of two equal codes wins */
+        if (chip->buffer[i] & 0x80) order[(chip->buffer[i] & 0x7f) ^ front] = chip->buffer + i;       /* the last of two equal codes wins */
     for (int n = 0; n < 128; n++) {
         const uint8_t *s = order[n];
         if (!s) continue;
@@ -160,8 +121,9 @@ void k051960_draw(k051960 *chip, const k051960_target *target)
                     wide = ox + ((zoom_x * (x + 1) + (1 << 11)) >> 12) - sx;
                 }
                 const uint32_t code = sprite.code + column_code[flip_x ? w - 1 - x : x] + row_code[flip_y ? h - 1 - y : y];
-                const cell_pen pen = {target, chip->pixels + (size_t)(code & chip->cell_mask) * 256, sprite.color, sprite.shadow};
-                draw_cell(&pen, (sx & 0x1ff) - 96, sy, wide, high, flip_x, flip_y);
+                const sprite_pen pen = sprite_pen_make(target, chip->pixels + (size_t)(code & chip->cell_mask) * 256, sprite.color, sprite.priority,
+                                                       sprite.shadow ? SHADOW_PLAIN : SHADOW_NONE);
+                sprite_cell_draw(target, &pen, (sx & 0x1ff) - 96, sy, wide, high, flip_x, flip_y);
             }
         }
     }

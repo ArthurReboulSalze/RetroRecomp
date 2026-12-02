@@ -101,8 +101,8 @@ conversion. It will export to `Games/Mega-CD`. Its path sections are `m68k/megac
 `bios`), path order 31. It has no gameplay feedback kind yet. See [Mega-CD](MEGACD.md).
 
 The **Konami 68000** profile (`konami`, experimental and developer-only from 2 December 2026: no installation lists it) identifies the MAME and FBNeo
-romset ZIPs of the Teenage Mutant Ninja Turtles family of boards by the CRC of their program ROMs, after the Capcom boards and before the Neo Geo, and converts
-nothing yet. It will export to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
+romset ZIPs of the Teenage Mutant Ninja Turtles family of boards and of X-Men by the CRC of their program ROMs, after the Capcom boards and before the Neo Geo; they convert for
+development only. It will export to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
 it has no gameplay feedback kind yet. See [Konami 68000](KONAMI.md).
 
 The **Philips CD-i** profile (`cdi`, experimental and developer-only from 2 December 2026, in development) identifies a `.chd`, `.cue` or `.iso` by

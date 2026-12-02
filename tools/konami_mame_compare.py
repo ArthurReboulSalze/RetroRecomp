@@ -24,14 +24,24 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp import konami_catalogue
+from retrorecomp.konami_machine import BOARDS, COIN_FRAME
 
-AUDIO_RATE = 55930
-WIDTHS = {'mia': 304, 'tmnt': 320}
+AUDIO_RATES = {'xmen': 62500}                           # the others: 3,579,545 / 64
+WIDTHS = {name: board['width'] for name, board in BOARDS.items()}
 HEIGHT = 224
 # Where the 68000 reads each port (the low byte of a word).
 PORT_ADDRESSES = {
     'mia': {0x0a0000: 'COINS', 0x0a0002: 'P1', 0x0a0004: 'P2', 0x0a0010: 'DSW1', 0x0a0012: 'DSW2', 0x0a0018: 'DSW3'},
     'tmnt': {0x0a0000: 'COINS', 0x0a0002: 'P1', 0x0a0004: 'P2', 0x0a0006: 'P3', 0x0a0010: 'DSW1', 0x0a0012: 'DSW2', 0x0a0014: 'P4', 0x0a0018: 'DSW3'},
+    # whole words
+    'punkshot': {0x0a0000: 'DSW1_DSW2', 0x0a0002: 'COINS_DSW3', 0x0a0004: 'P3_P4', 0x0a0006: 'P1_P2'},
+    'lgtnfght': {0x0a0000: 'COINS', 0x0a0002: 'P1', 0x0a0004: 'P2', 0x0a0006: 'DSW1', 0x0a0008: 'DSW2', 0x0a0010: 'DSW3'},
+    # the ports that carry the EEPROM's lines are left to MAME: none of the route's inputs is there
+    'blswhstl': {0x700000: 'P1', 0x700002: 'P2', 0x700004: 'COINS'},
+    'ssriders': {0x1c0000: 'P1', 0x1c0002: 'P2', 0x1c0004: 'P3', 0x1c0006: 'P4', 0x1c0100: 'COINS'},
+    'tmnt2': {0x1c0000: 'P1', 0x1c0002: 'P2', 0x1c0004: 'P3', 0x1c0006: 'P4', 0x1c0100: 'COINS'},
+    'xmen': {0x10a000: 'P2_P4', 0x10a002: 'P1_P3', 0x10a004: 'EEPROM'},
+    'thndrx2': {0x500200: 'P1_COINS', 0x500202: 'P2_EEPROM'},
 }
 LUA = r'''
 local out, last, step = "%(out)s", %(last)d, %(step)d
@@ -51,7 +61,12 @@ local function value(name)
 end
 taps = {}   -- global on purpose: a tap lives only as long as its handle
 for address, name in pairs(addresses) do
-  taps[#taps + 1] = space:install_read_tap(address, address + 1, "rr_" .. name, function(offset, data, mask) return value(name) end)
+  taps[#taps + 1] = space:install_read_tap(address, address + 1, "rr_" .. name, function(offset, data, mask)
+    -- the EEPROM's two lines stay MAME's
+    if name == "P2_EEPROM" then return (data & 0x0300) | (value(name) & 0xfcff) end
+    if name == "EEPROM" then return (data & 0x00c0) | (value(name) & 0xff3f) end
+    return value(name)
+  end)
 end
 subscription = emu.add_machine_frame_notifier(function()
   local f = screen:frame_number()
@@ -87,7 +102,7 @@ def play_events(game: dict, frames: int, seed: int = 68000) -> list[tuple[int, s
                 rows.append((frame, port, value))
                 held[port] = value
 
-    start = 600
+    start = COIN_FRAME.get(game['board'], 600)
     for player in range(1, game['players'] + 1):
         change(start, {(f'coin{player}', 1)})
         change(start + 8, set())
@@ -104,16 +119,16 @@ def play_events(game: dict, frames: int, seed: int = 68000) -> list[tuple[int, s
     return rows
 
 
-def compare_sound(mame_wav: Path, pcm: Path) -> dict:
+def compare_sound(mame_wav: Path, pcm: Path, wanted: int) -> dict:
     """Levels and averaged spectra of one-second windows that sound on both sides."""
     import numpy
     import wave
     with wave.open(str(mame_wav), 'rb') as file:
         data = numpy.frombuffer(file.readframes(file.getnframes()), dtype='<i2').astype(float).reshape(-1, file.getnchannels()).mean(axis=1)
         rate = file.getframerate()
-    ours = numpy.frombuffer(pcm.read_bytes(), dtype='<i2').astype(float)
-    if rate != AUDIO_RATE:
-        raise SystemExit(f'MAME wrote the sound at {rate} Hz, {AUDIO_RATE} expected.')
+    ours = numpy.frombuffer(pcm.read_bytes(), dtype='<i2').astype(float).reshape(-1, 2).mean(axis=1)
+    if rate != wanted:
+        raise SystemExit(f'MAME wrote the sound at {rate} Hz, {wanted} expected.')
     levels, mame_spectrum, our_spectrum, silent = [], 0.0, 0.0, 0
     for start in range(0, min(len(data), len(ours)) - rate, rate):
         a, b = data[start:start + rate], ours[start:start + rate]
@@ -133,7 +148,7 @@ def compare_sound(mame_wav: Path, pcm: Path) -> dict:
 
 def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int, sound: bool) -> dict:
     game = konami_catalogue.by_set()[name]
-    width = WIDTHS[game['board']]
+    width, audio_rate = WIDTHS[game['board']], AUDIO_RATES.get(game['board'], 55930)
     work = work / name / route
     shutil.rmtree(work, ignore_errors=True)
     for folder in ('mame', 'ours'):
@@ -152,9 +167,9 @@ def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: 
                     '--input', str(work / 'route.txt'), '--trace', str(work / 'trace.txt'), *(['--pcm', str(work / 'ours.pcm')] if sound else [])],
                    check=True, capture_output=True, timeout=1800, creationflags=hidden)
     run = subprocess.run([str(mame), name, '-rompath', roms, '-video', 'none', '-sound', 'none', '-nothrottle', '-skip_gameinfo', '-nomouse',
-                          '-snapview', 'native', '-snapsize', f'{width}x{HEIGHT}', '-nosnapbilinear',
+                          '-snapview', 'native', '-snapsize', f'{width}x{HEIGHT}', '-nosnapbilinear', '-norotate',
                           '-autoboot_script', str(lua), '-autoboot_delay', '0', '-cfg_directory', str(work / 'cfg'), '-nvram_directory', str(work / 'nvram'),
-                          *(['-wavwrite', str(work / 'mame.wav'), '-samplerate', str(AUDIO_RATE)] if sound else [])],
+                          *(['-wavwrite', str(work / 'mame.wav'), '-samplerate', str(audio_rate)] if sound else [])],
                          capture_output=True, text=True, timeout=1800, cwd=mame.parent, creationflags=hidden,
                          env=dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy'))
     captures = sorted((work / 'mame').glob('*.raw'))
@@ -177,7 +192,7 @@ def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: 
     summary = {'set': name, 'route': route, 'comparable': True, 'compared': len(results), 'identical': identical,
                'first_difference': next((r['frame'] for r in results if r['different_pixels']), None)}
     if sound:
-        summary['sound'] = compare_sound(work / 'mame.wav', work / 'ours.pcm') if (work / 'mame.wav').is_file() else {'compared': False}
+        summary['sound'] = compare_sound(work / 'mame.wav', work / 'ours.pcm', audio_rate) if (work / 'mame.wav').is_file() else {'compared': False}
     (work / 'report.json').write_text(json.dumps({**summary, 'frames': results}, indent=1), encoding='utf-8')
     return summary
 

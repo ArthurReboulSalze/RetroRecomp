@@ -32,7 +32,7 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(data['source']['sha256'], builder.SOURCES)
         self.assertEqual(hashlib.sha256((ROOT / 'assets/konami-catalogue.json').read_bytes()).hexdigest(), konami_catalogue.SHA256)
         games = konami_catalogue.games()
-        self.assertEqual(len(games), 61)
+        self.assertEqual(len(games), 75)
         boards, reasons = {}, {}
         for game in games:
             if konami_catalogue.supported(game):
@@ -42,9 +42,10 @@ class CatalogueTests(unittest.TestCase):
                 reasons[game['reason']] = reasons.get(game['reason'], 0) + 1
                 self.assertIn(game['reason'], konami_catalogue.REASONS)
                 self.assertTrue(konami_catalogue.unsupported_reason(game))
-        self.assertEqual(boards, {'tmnt': 14, 'mia': 2, 'punkshot': 5, 'thndrx2': 3, 'lgtnfght': 4, 'blswhstl': 3, 'ssriders': 13, 'tmnt2': 8})
+        self.assertEqual(boards, {'tmnt': 14, 'mia': 2, 'punkshot': 5, 'thndrx2': 3, 'lgtnfght': 4, 'blswhstl': 3, 'ssriders': 13, 'tmnt2': 8,
+                                  'xmen': 11})
         self.assertEqual(set(boards), set(builder.BOARDS))
-        self.assertEqual(reasons, {'bootleg_or_hack': 3, 'not_working': 3, 'rotation_board': 2, 'no_sound_cpu': 1})
+        self.assertEqual(reasons, {'bootleg_or_hack': 4, 'not_working': 3, 'rotation_board': 2, 'no_sound_cpu': 1, 'two_screens': 2})
 
     def test_every_set_in_scope_has_its_program_its_sound_program_and_its_tiles(self):
         for game in filter(konami_catalogue.supported, konami_catalogue.games()):
@@ -54,12 +55,12 @@ class CatalogueTests(unittest.TestCase):
                 self.assertLessEqual({'maincpu', 'audiocpu', 'k052109'}, regions)
                 self.assertNotIn('eeprom', regions)
                 self.assertEqual(konami_catalogue.eeprom_file(game) is not None,
-                                 game['board'] in ('thndrx2', 'blswhstl', 'ssriders', 'tmnt2'))
+                                 game['board'] in ('thndrx2', 'blswhstl', 'ssriders', 'tmnt2', 'xmen'))
 
     def test_players_start_buttons_and_rotation(self):
         sets = konami_catalogue.by_set()
-        self.assertEqual({name: sets[name]['players'] for name in ('tmnt', 'tmht2p', 'mia', 'punkshot', 'ssriders', 'ssridersebd', 'tmnt2')},
-                         {'tmnt': 4, 'tmht2p': 2, 'mia': 2, 'punkshot': 4, 'ssriders': 4, 'ssridersebd': 2, 'tmnt2': 4})
+        self.assertEqual({name: sets[name]['players'] for name in ('tmnt', 'tmht2p', 'mia', 'punkshot', 'ssriders', 'ssridersebd', 'tmnt2', 'xmen', 'xmen2pe')},
+                         {'tmnt': 4, 'tmht2p': 2, 'mia': 2, 'punkshot': 4, 'ssriders': 4, 'ssridersebd': 2, 'tmnt2': 4, 'xmen': 4, 'xmen2pe': 2})
 
         def starts(name):
             return sorted(kind for port in sets[name]['inputs'].values() for _mask, kind, _player in port['inputs'] if kind.startswith('start'))
@@ -98,7 +99,7 @@ class RomsetCase(unittest.TestCase):
                        {'tag': 'k052109', 'bytes': 256, 'erase': None, 'loads': [load('load32_word', 't.1', 0, self.data['t.1'])]},
                        {'tag': 'eeprom', 'bytes': 128, 'erase': None, 'loads': [load('load', 'n.nv', 0, self.data['n.nv'])]}]
             return {'set': name, 'parent': parent, 'title': name.title() + ': Test', 'company': 'Konami', 'support': 'phase1', 'reason': '',
-                    'rotation': 0, 'board': 'ssriders', 'mapper': '', 'machine': 'ssriders', 'regions': regions}
+                    'rotation': 0, 'board': 'unmodelled', 'mapper': '', 'machine': 'ssriders', 'regions': regions}
         self.games = [game('demo', '', 'd.17', 'd.18'), game('democ', 'demo', 'c.17', 'c.18')]
 
     def archive(self, name, *members):
@@ -115,7 +116,7 @@ class IdentificationTests(RomsetCase):
     def test_a_complete_set_with_and_without_its_eeprom_file_is_the_same_game(self):
         full = konami_sets.read_set(self.archive('demo.zip', *self.PARENT, 'n.nv'), self.games)
         self.assertEqual((full.set_name, full.system_id, full.tier, full.supported, full.board, full.title, len(full.members)),
-                         ('demo', 'konami', 'experimental', True, 'ssriders', 'Demo - Test', 4))
+                         ('demo', 'konami', 'experimental', True, 'unmodelled', 'Demo - Test', 4))
         self.assertEqual(konami_sets.eeprom_bytes(full), self.data['n.nv'])
         bare = konami_sets.read_set(self.archive('old.zip', *self.PARENT), self.games)
         self.assertEqual(bare.sha256, full.sha256)

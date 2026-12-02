@@ -3,11 +3,15 @@
 #include "konami_board.h"
 #include <string.h>
 
-/* The ports are in the order of konami_machine.PORTS, which is konami_board.h's. */
+static ArcadeBoard board;
+
+/* The model's number of each port of the player's table: a set declares the ports of its own kind of board (konami_machine.py). */
+static int port_of[ARCADE_PORTS];
+
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
-    static const char *const names[] = {"board", "maincpu", "audiocpu", "tiles", "sprites", "k007232", "upd", "title"};
-    enum { NAMES = sizeof names / sizeof *names, NEEDED = 6 };
+    static const char *const names[] = {"board", "maincpu", "audiocpu", "tiles", "sprites", "k007232", "upd", "title", "k053260", "eeprom", "k054539"};
+    enum { NAMES = sizeof names / sizeof *names, NEEDED = 5 };
     ArcadeRegion found[NAMES] = {{0}};
     konami_config config;
     char text[2048];
@@ -17,15 +21,24 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     memcpy(text, found[0].data, found[0].size);
     text[found[0].size] = 0;
     if (!konami_config_parse(&config, text, error, error_bytes)) return false;
-    const konami_regions roms = {found[1].data, found[1].size, found[2].data, found[2].size, found[3].data, found[3].size, found[4].data, found[4].size,
-                                 found[5].data, found[5].size, found[6].data, found[6].size, found[7].data, found[7].size};
+    const konami_regions roms = {
+        .maincpu = found[1].data, .maincpu_size = found[1].size, .audiocpu = found[2].data, .audiocpu_size = found[2].size,
+        .tiles = found[3].data, .tiles_size = found[3].size, .sprites = found[4].data, .sprites_size = found[4].size,
+        .k007232 = found[5].data, .k007232_size = found[5].size, .upd = found[6].data, .upd_size = found[6].size,
+        .title = found[7].data, .title_size = found[7].size, .k053260 = found[8].data, .k053260_size = found[8].size,
+        .eeprom = found[9].data, .eeprom_size = found[9].size, .k054539 = found[10].data, .k054539_size = found[10].size,
+    };
     if (!konami_init(&config, &roms)) { snprintf(error, error_bytes, "The %s board refuses this set.", config.board); return false; }
+    board.audio_numerator = konami_audio_clock();               /* as the saves: the player reads it after the start */
+    for (int n = 0; n < arcade_game.port_count; n++) port_of[n] = konami_port(arcade_game.port_names[n]);
+    board.save_count = konami_has_eeprom();                     /* the player reads the saves after the start */
+    if (board.save_count) board.saves[0] = (ArcadeSave){.id = "eeprom", .kind = "ER5911 EEPROM", .bytes = 128, .get = konami_eeprom_get, .put = konami_eeprom_put};
     return true;
 }
 
 static void run_frame(const ArcadeInputs *in)
 {
-    for (int port = 0; port < KONAMI_PORTS; port++) konami_set_port(port, (uint16_t)in->port[port]);
+    for (int n = 0; n < arcade_game.port_count; n++) konami_set_port(port_of[n], (uint16_t)in->port[n]);
     konami_run_frame();
 }
 static void picture(int screen, ArcadePicture *out) { (void)screen; *out = (ArcadePicture){konami_framebuffer(), konami_width(), KONAMI_HEIGHT, konami_width()}; }
@@ -46,10 +59,10 @@ static void observe(bool on) { konami_observe(on); }
 
 const ArcadeBoard *arcade_board(void)
 {
-    static const ArcadeBoard board = {
+    board = (ArcadeBoard){
         .name = "Konami 68000", .ini_section = L"Konami68000", .init = init, .reset = konami_reset, .run_frame = run_frame, .shutdown = konami_shutdown,
         .frames_numerator = 6000000, .frames_denominator = 384 * 264, .screens = 1, .max_width = KONAMI_MAX_WIDTH, .max_height = KONAMI_HEIGHT,
-        .picture = picture, .audio_numerator = KONAMI_YM_CLOCK, .audio_denominator = 64, .audio_channels = 1, .audio = konami_audio,
+        .picture = picture, .audio_numerator = 3579545, .audio_denominator = 64, .audio_channels = 2, .audio = konami_audio,
         .state_bytes = konami_state_bytes, .state_save = konami_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash,
         .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = konami_write_observed};
     return &board;

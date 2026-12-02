@@ -319,7 +319,7 @@ The **Mega-CD** profile (`megacd`) is experimental and in development ([status](
 their boot sector and the BIOS files by their hash; only a developer can convert a disc, and no installation lists it.
 
 The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
-Teenage Mutant Ninja Turtles family of boards (52 sets in scope) and writes report skeletons, converts nothing yet, and no installation lists it.
+Teenage Mutant Ninja Turtles family of boards and of X-Men (63 sets in scope); only a developer can convert them, and no installation lists it.
 
 The **Game Boy Color** profile (`gbc`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](GAME_BOY_COLOR.md)).
 It converts `.gbc` cartridges, and Color-only cartridges in a `.gb` or a single-ROM ZIP, on the engine of the monochrome console in the

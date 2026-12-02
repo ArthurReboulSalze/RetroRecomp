@@ -1,4 +1,5 @@
 """Konami 68000 boards: the memory regions and the board description (retrorecomp/konami_board.py). Authored data only; no ROM needed."""
+import math
 import random
 import shutil
 import tempfile
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from retrorecomp import arcade_regions, konami_board, konami_catalogue, konami_machine
+from retrorecomp import arcade_game, arcade_regions, konami_board, konami_catalogue, konami_machine
 from retrorecomp.core import ConversionError
 from tools import konami_chips_selftest
 
@@ -85,8 +86,40 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(konami_machine.MACHINE.controls(game), {'start_is_button1': True})
 
     def test_a_board_without_a_model_is_refused_with_its_name(self):
-        self.assertIn('ssriders', konami_machine.refusal(konami_catalogue.by_set()['ssriders']))
+        self.assertIn('a new board', konami_machine.refusal({'support': 'phase1', 'board': 'a new board'}))
         self.assertEqual(konami_machine.refusal(konami_catalogue.by_set()['tmnt']), '')
+
+    def test_every_board_type_in_scope_has_its_model(self):
+        games = [game for game in konami_catalogue.games() if konami_catalogue.supported(game)]
+        self.assertEqual({game['board'] for game in games}, set(konami_machine.BOARDS))
+        self.assertEqual([game['set'] for game in games if konami_machine.refusal(game)], [])
+        for game in games:          # the ports of every set are ports of the player's table, and its controls and switches can be written
+            machine = konami_machine.XMEN if game['board'] == 'xmen' else konami_machine.MACHINE
+            self.assertLessEqual({port for port, entry in game['inputs'].items() if port != 'EEPROMOUT'}, set(machine.ports))
+            self.assertIn(game['set'], arcade_game.game_source(machine, game, game['title']))
+
+    def test_the_sound_bank_of_xmen_follows_what_a_run_saw(self):
+        game = konami_catalogue.by_set()['xmen']
+        _, (sound,) = konami_machine.processors(game, bytes(0x100000))
+        self.assertEqual((sound.swept, sound.observed, sound.ram), (((0, 0x8000),), ((0x8000, 0x20000),), ((0xc000, 0xe000),)))
+        self.assertEqual(konami_machine.audio_model(game)['rate'], 62500)
+        with mock.patch.object(konami_machine.konami_sets, 'identify_set', side_effect=lambda path: {'board': path.stem}):
+            self.assertIs(konami_machine.machine_for(Path('xmen.zip')), konami_machine.XMEN)
+            self.assertIs(konami_machine.machine_for(Path('tmnt.zip')), konami_machine.MACHINE)
+
+    def test_the_volume_tables_are_mames_formulas(self):
+        text = (Path(konami_machine.__file__).parents[1] / 'native/konami_machine/konami_volumes.h').read_text(encoding='ascii')
+        for number in (0, 1, 64, 255):
+            self.assertIn((math.pow(10.0, (-36.0 * number / 64) / 20.0) / 4.0).hex(), text)
+        self.assertIn((math.sqrt(7.0) / math.sqrt(14.0)).hex(), text)
+        self.assertIn(f' {round(65536 * 2 ** (24 / 10))},', text)
+
+    def test_a_set_without_its_eeprom_file_is_refused_by_name(self):
+        game = konami_catalogue.by_set()['ssriders']
+        regions = {name: bytes(0x100000) for name in ('maincpu', 'audiocpu', 'tiles', 'sprites', 'k053260')}
+        with mock.patch.multiple(konami_board, member_bytes=lambda found: {}, assemble=lambda game, files: {}, chip_regions=lambda game, parts: regions):
+            with self.assertRaisesRegex(ConversionError, 'lacks .*ssriders.*EEPROM'):
+                konami_machine.prepare(Path(tempfile.gettempdir()) / 'never-written', SimpleNamespace(eeprom=None), game, {})
 
     def test_observations_are_kept_once(self):
         known, new = {}, {'m68k': {'rows': [{'region': 2, 'offset': 4, 'words': '4e71', 'times': 3}]}, 'z80': {'rom': [7], 'ram': [{'address': 1, 'bytes': '00'}]}}
@@ -120,7 +153,7 @@ class ChipTests(unittest.TestCase):
                 raise
             self.skipTest(str(error).splitlines()[0])
         self.assertEqual(result['failed'], 0)
-        self.assertGreaterEqual(result['passed'], 38)
+        self.assertGreaterEqual(result['passed'], 89)
 
 
 if __name__ == '__main__':

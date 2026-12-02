@@ -7,15 +7,17 @@ what the chips see. Nothing is written beside the ROMs.
 """
 from __future__ import annotations
 from array import array
+import hashlib
 from pathlib import Path
 import sys
+from zipfile import ZipFile
 
 from . import arcade_regions, konami_catalogue
 
 # The files of a board folder and the catalogue region each one holds.
 TILES, SPRITES = 'tiles', 'sprites'
-RUNTIME_REGIONS = {'maincpu': 'maincpu', 'audiocpu': 'audiocpu', 'k052109': TILES, 'k051960': SPRITES, 'k053245': SPRITES,
-                   'k007232': 'k007232', 'k053260': 'k053260', 'upd': 'upd', 'title': 'title'}
+RUNTIME_REGIONS = {'maincpu': 'maincpu', 'audiocpu': 'audiocpu', 'k052109': TILES, 'k051960': SPRITES, 'k053245': SPRITES, 'k053246': SPRITES,
+                   'k007232': 'k007232', 'k053260': 'k053260', 'k054539': 'k054539', 'upd': 'upd', 'title': 'title'}
 
 
 def member_bytes(game_set) -> dict:
@@ -95,6 +97,18 @@ def chip_regions(game: dict, regions: dict) -> dict:
     return {RUNTIME_REGIONS[tag]: data for tag, data in regions.items() if tag in RUNTIME_REGIONS}
 
 
+def eeprom_bytes(game_set) -> bytes:
+    """The starting contents of the board's EEPROM when the player's archive has them (read again, checked again), or nothing: a blank chip."""
+    record = getattr(game_set, 'eeprom', None)
+    if record is None:
+        return b''
+    with ZipFile(record['archive']) as archive:
+        data = archive.read(record['archive_path'])
+    if hashlib.sha256(data).hexdigest() != record['sha256'] or len(data) != 128:
+        raise ValueError('The Konami EEPROM file changed after identification.')
+    return data
+
+
 def descriptor(game: dict) -> str:
     """Plain key/value text read by the C runtime."""
     lines = ['konami-board 1', 'set ' + game['set'], 'board ' + game['board'], f'rotation {game["rotation"]}', f'players {game["players"]}']
@@ -106,9 +120,11 @@ def write_board(directory: Path, game_set, game: dict | None = None) -> dict:
     """The board folder of a set: one file a region and `board.txt`."""
     game = game or konami_catalogue.by_set()[game_set.set_name]
     files = chip_regions(game, assemble(game, member_bytes(game_set)))
+    if eeprom := eeprom_bytes(game_set):
+        files['eeprom'] = eeprom
     directory.mkdir(parents=True, exist_ok=True)
     written = {}
-    for name in sorted(set(RUNTIME_REGIONS.values())):
+    for name in sorted({*RUNTIME_REGIONS.values(), 'eeprom'}):
         path = directory / (name + '.bin')
         if name in files:
             path.write_bytes(files[name])

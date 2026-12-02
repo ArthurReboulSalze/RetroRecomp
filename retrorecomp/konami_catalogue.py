@@ -7,7 +7,7 @@ from functools import lru_cache
 from .capcom_catalogue import files as catalogue_files, load_catalogue
 
 RESOURCE = 'assets/konami-catalogue.json'
-SHA256 = '790aecdc1f041ee67b072818a14f7ce0d164d80cbf8c180bb35016a2a90baa60'
+SHA256 = '645f490e0432a4c324ce97287fb09e2427ccd9f3712195208713bda94ea9e1a4'
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 1024 * 1024
 LABEL = 'Konami'
@@ -16,6 +16,7 @@ REASONS = {
     'not_working': 'This set is not working in its reference description.',
     'no_sound_cpu': 'Cue Brick, a board without a sound processor, is not supported yet.',
     'rotation_board': 'Premier Soccer, a board with a rotating layer and another sound chip, is not supported yet.',
+    'two_screens': 'The six-player X-Men, a cabinet with two screens, is not supported yet.',
     'incomplete_dump': 'Part of this set has never been dumped.'}
 
 
