@@ -53,7 +53,7 @@ and with the vectors, not evidence about a board.
 | Stage | State |
 |---|---|
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
-| 2. The board model, compared with MAME | begun: four plain sets run without a window (`tools/xboard_probe.py`), see below; the sound is not compared yet |
+| 2. The board model, compared with MAME | begun: four plain sets run without a window (`tools/xboard_probe.py`), see below |
 | 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop without a window; the window's analogue controls, the save file and the DIP page are not there yet |
 | 4. Encrypted processors | not started |
 
@@ -71,8 +71,11 @@ picture of After Burner II that differs (frame 235) was traced to that: MAME's m
 wrote the new one. The other differences were not traced. MAME is an emulator, not the board: equal means equal to MAME. The chips were also checked against values worked out
 by hand (`tools/xboard_chips_selftest.py`, `tools/sega_math_selftest.py`).
 
-**A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. Its sound has the
-same level (ratio 1.006), but the median correlation of its 60 audible seconds is 0.86, and some seconds full of engine noise fall under 0.4: the cause is not known yet.
+**A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. The registers of the
+sound chips were compared over its first 1,300 frames: 31,913 writes to the SegaPCM and 43,586 to the YM2151, the same values in the same order, within about 0.1 ms. The sound itself has
+the same level (ratio 1.006) but a median correlation of 0.86 a second only, and 0.26 at worst: MAME 0.289 ends each SegaPCM sample one page early, a regression MAME corrected on 6 August
+2026 (`f5149345d9`), before the revision our chip is adapted from. Against a trial build that repeats that fault, the median is 0.977 and the lowest second 0.909. What is left has not been
+explained second by second; our two sources are mixed with MAME's gains and no filter, and the SegaPCM's 31,250 Hz are held, not interpolated.
 
 **Conversions through the shared loop** (2 December 2026, Windows, scan level quick, one scripted route of 3,600 frames with the stick and the throttle): After Burner II, its German version and
 Thunder Blade (deluxe). Native and reference runs have the same trace (processors, memories, pictures, sound), no instruction of the two 68000 or of the Z80 was interpreted on that route, the

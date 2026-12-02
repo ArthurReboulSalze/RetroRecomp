@@ -59,7 +59,9 @@ void segapcm_generate(segapcm *chip, int32_t *left, int32_t *right)
             v->address &= 0xffff00;
             continue;
         }
-        if (v->address >> 16 == ((v->end + 1u) & 0xff)) {    /* past the end: stop, or go to the loop point */
+        /* Past the end page: stop, or go to the loop point. The page `end` itself is played: MAME 0.289 (2026-06) ends before it, a regression MAME corrected on
+         * 6 August 2026 (f5149345d9), before the pinned revision. A comparison with that program differs there. */
+        if (v->address >> 16 == ((v->end + 1u) & 0xff)) {
             if (v->control & 2) { v->control |= 1; continue; }
             v->address = (uint32_t)v->loop << 8;
         }
