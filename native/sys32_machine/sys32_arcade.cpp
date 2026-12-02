@@ -160,16 +160,6 @@ void write_observed(FILE *file) {
     std::fputs("}}", file);
 }
 
-void report(FILE *file) {
-    const char *reason = sys32_v60_stop_reason();
-    std::fputs(",\"v60_stopped\":", file);
-    if (!reason) { std::fputs("null", file); return; }
-    std::fputc('"', file);
-    for (const char *p = reason; *p; ++p)
-        if (*p >= ' ' && *p < 127 && *p != '"' && *p != '\\') std::fputc(*p, file);
-    std::fputc('"', file);
-}
-
 }
 
 extern "C" const ArcadeBoard *arcade_board(void) {
@@ -198,7 +188,7 @@ extern "C" const ArcadeBoard *arcade_board(void) {
     board.force_reference = force_reference;
     board.observe = observe;
     board.write_observed = write_observed;
-    board.report = report;
+    board.stopped = sys32_v60_stop_reason;
     board.saves[0] = {"eeprom", "93C46 EEPROM", 128, sys32_eeprom_get, sys32_eeprom_put, sys32_eeprom_changed};
     board.save_count = 1;
     return &board;

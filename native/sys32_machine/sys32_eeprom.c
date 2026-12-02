@@ -45,6 +45,7 @@ void sys32_eeprom_get(uint8_t *out) {
 
 void sys32_eeprom_put(const uint8_t *in) {
     start();
+    if (memcmp(chip.data, in, CPS1_EEPROM_BYTES)) chip.changed = 1;
     memcpy(chip.data, in, CPS1_EEPROM_BYTES);
 }
 
@@ -58,10 +59,13 @@ void sys32_eeprom_power_on(void) {
 }
 
 void sys32_eeprom_walk(Sys32StateWalk *w) {
-    uint8_t block[CPS1_EEPROM_STATE_BYTES];
+    uint8_t block[CPS1_EEPROM_STATE_BYTES], before[CPS1_EEPROM_BYTES];
     start();
+    memcpy(before, chip.data, sizeof(before));
     cps1_eeprom_state_put(&chip, block);
     SYS32_STATE_ARRAY(w, block);
     if (w->mode == SYS32_STATE_LOAD && !cps1_eeprom_state_get(&chip, block, 1000)) w->good = false;
+    /* A state may bring other contents than the save file has: the writer must know. */
+    if (w->mode == SYS32_STATE_LOAD && memcmp(before, chip.data, sizeof(before))) chip.changed = 1;
     sys32_state_small(w, &clock_line, 1);
 }
