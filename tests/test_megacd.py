@@ -1,0 +1,195 @@
+"""The Mega-CD, stage 1: disc and BIOS identification, zone rule, profile and report skeleton, on discs and BIOS files the test builds itself (no
+commercial disc, no console BIOS, no engine, no compiler)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from retrorecomp import firmware_search, megacd, megacd_bios, megacd_conversion, megacd_disc, megacd_engine, report_schema, upstreams  # noqa: E402
+from retrorecomp.core import ConversionError  # noqa: E402
+from retrorecomp.systems import ALL_PROFILES, PROFILES, UnsupportedConsoleError, get_profile, profile_for_path, registry  # noqa: E402
+
+SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
+SECTORS = 20
+
+
+def boot_sector(mark: int = 0x7a, system: bytes = b'SEGADISCSYSTEM  ', header_region: bytes = b'U') -> bytes:
+    data = bytearray(2048)
+    data[0:16] = system
+    data[0x100:0x110] = b'SEGA GENESIS    '
+    data[0x180:0x190] = b'GM AUTHORED-00  '
+    data[0x1f0:0x1f0 + len(header_region)] = header_region
+    data[0x20b] = mark
+    return bytes(data)
+
+
+def raw_sector(user: bytes, lba: int, mode: int = 1) -> bytes:
+    bcd = lambda value: value // 10 << 4 | value % 10  # noqa: E731
+    msf = lba + 150
+    return SYNC + bytes([bcd(msf // 4500), bcd(msf // 75 % 60), bcd(msf % 75), mode]) + user.ljust(2336, b'\0')
+
+
+class Discs(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def disc(self, name='Authored', mark=0x7a, system=b'SEGADISCSYSTEM  ', header_region=b'U', cue_mode='MODE1/2352', audio=True) -> Path:
+        """A CUE sheet with one data track and, unless said, one CD audio track."""
+        first = boot_sector(mark, system, header_region)
+        data = b''.join(raw_sector(first if n == 0 else bytes([n]) * 2048, n) for n in range(SECTORS))
+        (self.root / f'{name}.bin').write_bytes(data + (bytes(2352 * 10) if audio else b''))
+        sheet = f'FILE "{name}.bin" BINARY\n  TRACK 01 {cue_mode}\n    INDEX 01 00:00:00\n'
+        if audio:
+            sheet += f'  TRACK 02 AUDIO\n    INDEX 01 00:00:{SECTORS:02d}\n'
+        path = self.root / f'{name}.cue'
+        path.write_text(sheet, encoding='ascii')
+        return path
+
+    def bios(self, region: str, name=None) -> tuple[Path, megacd_bios.KnownBios]:
+        data = hashlib.sha256(region.encode()).digest() * (megacd_bios.BIOS_BYTES // 32)
+        path = self.root / (name or f'bios_{region}.bin')
+        path.write_bytes(data)
+        return path, megacd_bios.KnownBios(hashlib.sha1(data).hexdigest(), '9.99', region, 'untried')
+
+    def known(self, *entries):
+        return mock.patch.multiple(megacd_bios, KNOWN=entries, BY_SHA1={e.sha1: e for e in entries})
+
+
+class DiscTests(Discs):
+    def test_a_disc_is_recognised_by_its_boot_sector_and_its_zone_by_the_security_mark(self):
+        for mark, zone, video in ((0x7a, 'us', 'ntsc'), (0x64, 'eu', 'pal'), (0xa1, 'jp', 'ntsc')):
+            with self.subTest(zone):
+                # The header's own field is wrong on purpose: it says the zone of nobody.
+                path = self.disc(f'Zone {zone}', mark, header_region=b'J' if zone != 'jp' else b'U')
+                identity = megacd_disc.describe(path)
+                self.assertEqual((identity.zone, identity.video, identity.mark), (zone, video, mark))
+                self.assertEqual(megacd.video_mode(path), video)
+                self.assertTrue(megacd.recognise(path) is True)
+                item = megacd.read_input(path)
+                self.assertEqual((item.zone, item.title), (zone, f'Zone {zone}'))
+                self.assertEqual(item.metadata()['zone'], zone)
+                self.assertEqual(item.metadata()['audio_tracks'], 1)
+
+    def test_an_unknown_mark_is_refused_with_the_mark_and_another_disc_is_left_alone(self):
+        unknown = self.disc('Odd', 0x55)
+        self.assertIn('55', megacd.recognise(unknown))
+        with self.assertRaisesRegex(ConversionError, 'zone'):
+            megacd.read_input(unknown)
+        other = self.disc('Other', system=b'PLAYSTATION     ')
+        self.assertIsNone(megacd.recognise(other))
+        self.assertIsNone(megacd.recognise(self.root / 'Authored.txt'))
+        self.assertIsNone(megacd.recognise(self.root / 'missing.cue'))
+
+    def test_the_identity_is_the_digest_of_the_raw_sectors(self):
+        first, second = self.disc('One'), self.disc('Two')
+        self.assertEqual(megacd.read_input(first).sha256, megacd.read_input(second).sha256)
+        self.assertNotEqual(megacd.read_input(first).sha256, megacd.read_input(self.disc('Three', 0x64)).sha256)
+
+
+class BiosTests(Discs):
+    def test_the_table_names_each_zone_and_no_file_is_accepted_by_name_or_size(self):
+        self.assertEqual({bios.region for bios in megacd_bios.KNOWN}, {'us', 'eu', 'jp'})
+        self.assertEqual(len(megacd_bios.BY_SHA1), len(megacd_bios.KNOWN))
+        self.assertTrue(all(len(bios.sha1) == 40 for bios in megacd_bios.KNOWN))
+        self.assertEqual({(bios.region, bios.version) for bios in megacd_bios.KNOWN if bios.checked == 'gate'},
+                         {('us', '2.00w'), ('eu', '1.00'), ('jp', '1.00p')})
+        stranger, _ = self.bios('us')
+        with self.assertRaisesRegex(megacd_bios.BiosError, 'SHA-1'):
+            megacd_bios.identify(stranger)
+        short = self.root / 'short.bin'
+        short.write_bytes(bytes(1000))
+        with self.assertRaisesRegex(megacd_bios.BiosError, '131072'):
+            megacd_bios.identify(short)
+
+    def test_the_bios_of_the_discs_own_zone_is_chosen_and_another_zone_is_never_used_in_its_place(self):
+        us, known_us = self.bios('us')
+        eu, known_eu = self.bios('eu')
+        disc_us, disc_eu, disc_jp = self.disc('US', 0x7a), self.disc('EU', 0x64), self.disc('JP', 0xa1)
+        with self.known(known_us, known_eu):
+            for disc, bios in ((disc_us, us), (disc_eu, eu)):
+                found = megacd.bios_for(megacd.read_input(disc), self.root)
+                self.assertEqual(found.path, bios)
+            # The Japanese disc has no Japanese BIOS in the folder: refused with its sentence, not given a neighbour's.
+            with self.assertRaisesRegex(ConversionError, 'Japanese'):
+                megacd.bios_for(megacd.read_input(disc_jp), self.root)
+            with self.assertRaisesRegex(ConversionError, 'needs your own US'):
+                megacd.bios_for(megacd.read_input(disc_us), None)
+            with self.assertRaisesRegex(ConversionError, 'European'):
+                megacd.bios_for(megacd.read_input(disc_eu), us)
+            # The identity of the export follows the BIOS of the zone, and nothing else in the folder.
+            item = megacd.read_input(disc_us)
+            before = megacd.machine_identity(item, self.root)
+            eu.unlink()
+            self.assertEqual(megacd.machine_identity(item, self.root), before)
+            self.assertNotEqual(megacd.machine_identity(item, None), before)
+
+    def test_the_firmware_search_knows_the_bios(self):
+        path, known = self.bios('jp')
+        with self.known(known):
+            check = firmware_search.RECOGNISERS['megacd_bios'].check
+            self.assertTrue(check.accepts(path.stat().st_size, '.bin'))
+            self.assertFalse(check.accepts(1000, '.bin'))
+            hits = firmware_search._megacd(path)
+        self.assertEqual((hits[0][0], hits[0][1]), ('megacd_bios', 'Japanese Mega-CD BIOS 9.99'))
+
+
+class ProfileTests(Discs):
+    def test_the_profile_is_developer_only_and_claims_discs_by_content(self):
+        profile = get_profile('megacd')
+        self.assertTrue(profile.developer_only and not profile.available())
+        self.assertNotIn(profile, PROFILES)
+        self.assertIn(profile, ALL_PROFILES)
+        self.assertIn(profile, registry.path_stage())
+        disc = self.disc('Game')
+        with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
+            profile_for_path(disc)
+        with self.assertRaises(UnsupportedConsoleError) as refused:
+            profile_for_path(self.disc('Nobody', system=b'PLAYSTATIO'))
+        self.assertNotIn('Mega-CD', str(refused.exception))
+
+    def test_the_cpus_are_three_and_the_roles_are_the_decided_ones(self):
+        self.assertEqual([(cpu.arch, cpu.role) for cpu in get_profile('megacd').cpus], [('m68000', 'main'), ('m68000', 'sub'), ('z80', 'sound')])
+
+    def test_nothing_converts_yet_and_the_refusals_come_in_order(self):
+        us, known = self.bios('us')
+        disc = self.disc('Game')
+        with self.known(known):
+            with self.assertRaisesRegex(ConversionError, 'does not convert yet'):
+                megacd_conversion.convert(disc, megacd_bios=us)
+            with self.assertRaisesRegex(ConversionError, 'needs your own US'):
+                megacd_conversion.convert(disc)
+        with self.assertRaisesRegex(ConversionError, 'zone'):
+            megacd_conversion.convert(self.disc('Odd', 0x55), megacd_bios=us)
+
+    def test_the_report_skeleton_is_a_report_the_common_reader_accepts(self):
+        path = self.root / 'conversion-report.json'
+        item = megacd.read_input(self.disc('Game'))
+        megacd_conversion.write_skeleton_report(path, item, [('demo', 600, 100, 3, 200, 5, 50, 0)])
+        report = json.loads(path.read_text(encoding='utf-8'))
+        self.assertEqual((report['system']['id'], report['rom']['zone'], report['status']), ('megacd', 'us', 'experimental'))
+        self.assertEqual(report['final_checks'][0]['sub_interpreted_opcodes'], 5)
+        self.assertIsNone(report['native_validation']['passed'])
+        self.assertEqual(report_schema.read_report(path)['system']['id'], 'megacd')
+
+
+class PinTests(unittest.TestCase):
+    def test_the_pins_are_full_revisions_and_declared_with_the_machine(self):
+        for revision in (megacd_engine.SEGACD_REV, megacd_engine.GENESIS_REV, megacd_engine.M68K_REV):
+            self.assertRegex(revision, r'^[0-9a-f]{40}$')
+        keys = [item.key for item in upstreams.MACHINE_UPSTREAMS['megacd']]
+        self.assertEqual(keys, ['segacdrecomp', 'segagenesisrecomp-cd', 'm68k-recomp-core-cd'])
+        # The Mega Drive's own pin is another revision of the same repository, and stays.
+        self.assertNotEqual(upstreams.pin_of(upstreams.SEGAGENESISRECOMP), megacd_engine.GENESIS_REV)
+
+
+if __name__ == '__main__':
+    unittest.main()

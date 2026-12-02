@@ -40,6 +40,8 @@ _PATH_HELP = {
     'x68_ram': 'X68000 RAM in MiB.',
     'psx_bios': 'PlayStation: your own BIOS, a file or a folder (the image of the disc\'s region is chosen and embedded in the '
                 'game); without it the free OpenBIOS is used.',
+    'megacd_bios': 'Mega-CD (in development): your own BIOS of the disc\'s zone (US, European or Japanese), a 128 KiB file or a folder that holds '
+                   'them; checked by its hash, never shipped.',
     'pcecd_system_card': 'PC Engine CD: your own System Card (a 256 KiB file or a folder; checked by its hash, never shipped).',
     'cdi_player_rom': 'Philips CD-i (in development): your own player ROM, a 512 KiB file, a ZIP such as cdimono1.zip or a folder; '
                       'checked by its hash, never shipped.',
