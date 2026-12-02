@@ -357,6 +357,11 @@ recognises the MAME and FBNeo romsets of the single-board X Board games by the C
 runs convert a few plain sets, without a window. Encrypted sets need the key file of the player's own romset, never supplied. Twin cabinets, bootlegs and link play are outside it. No game is claimed to run;
 native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
 
+The **Sega Y Board** profile (`yboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_YBOARD.md)): it
+recognises the MAME and FBNeo romsets of the Y Board games by the CRC of their program ROMs and refuses them with that reason; only development
+conversions exist. The link version of Power Drift is outside it. No game is claimed to run well; hardware fidelity, gameplay validation and physical
+latency are unmeasured.
+
 ## Local game regression set
 
 Alex Kidd in Miracle World, Bomber Raid, Bubble Bobble, Buggy Run and Galaxy

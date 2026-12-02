@@ -437,9 +437,12 @@ native/sys32_machine/mame_v25/emu.h native/sys32_machine/mame_v25/endianness.h n
 native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys32_machine/sys32_walk.c native/sys32_machine/sys32_extra.c native/sys32_machine/sys32_extra.h native/sys32_machine/sys32_v25.cpp native/sys32_machine/sys32_v25.h
 native/sys32_machine/sys32_arcade.cpp retrorecomp/sys32_machine.py tests/test_sys32_machine.py
 native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
+retrorecomp/systems/sega_yboard.py retrorecomp/yboard.py retrorecomp/yboard_catalogue.py assets/yboard-catalogue.json tools/build_yboard_catalogue.py
+licenses/sega-yboard.md docs/SEGA_YBOARD.md tests/test_yboard.py tools/yboard_chips_selftest.py native/sega_yboard_chip_checks.c retrorecomp/yboard_board.py native/yboard_board.c native/yboard_machine.c native/yboard_machine.h
+native/sega_arcade/sega_ysprite.c native/sega_arcade/sega_ysprite.h
 retrorecomp/systems/sega_xboard.py retrorecomp/xboard.py retrorecomp/xboard_catalogue.py assets/xboard-catalogue.json tools/build_xboard_catalogue.py
 licenses/sega-xboard.md docs/SEGA_XBOARD.md tests/test_xboard.py tools/xboard_chips_selftest.py native/sega_xboard_chip_checks.c
-retrorecomp/xboard_board.py retrorecomp/xboard_routes.py native/xboard_board.c native/xboard_machine.c native/xboard_machine.h native/xboard_probe.c tools/xboard_probe.py
+retrorecomp/xboard_board.py retrorecomp/sega_cabinets.py native/xboard_board.c native/xboard_machine.c native/xboard_machine.h native/sega_cabinet_probe.c tools/sega_cabinet_probe.py
 native/sega_arcade/sega_math.c native/sega_arcade/sega_math.h native/sega_math_checks.c tools/sega_math_selftest.py
 native/segapcm/segapcm.c native/segapcm/segapcm.h native/sega_arcade/sega_road.c native/sega_arcade/sega_road.h native/sega_arcade/sega_xsprite.c native/sega_arcade/sega_xsprite.h
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py

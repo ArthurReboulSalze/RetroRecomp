@@ -1,10 +1,8 @@
 """Sega X Board profile (experimental, developer only, from 2 December 2026: see docs/SEGA_XBOARD.md).
 
-What it will convert: the MAME and FBNeo romsets of the single-board X Board cabinets (After Burner II, Thunder Blade, Super Monaco GP, Line of
-Fire...): two 68000 at 12.5 MHz on the shared `m68000_boards` piece, a sound Z80, the YM2151 and the SegaPCM.
-
-Today the profile recognises an X Board romset by the CRCs of its program ROMs and converts nothing: the machine is offered nowhere (developer
-only, `available` false) until its conversion loop exists.
+The MAME and FBNeo romsets of the single-board X Board cabinets (After Burner II, Thunder Blade, Super Monaco GP, Line of Fire...): two 68000 at
+12.5 MHz on the shared `m68000_boards` piece, a sound Z80, the YM2151 and the SegaPCM. The plain sets go through the shared arcade loop, for development:
+the machine is offered nowhere (developer only, `available` false).
 """
 from __future__ import annotations
 
@@ -25,7 +23,7 @@ class SegaXBoardProfile(SystemProfile):
     video_modes = ('arcade',)
     status = 'experimental'
     linux = 'pending'
-    scope_note = 'Sega X Board romsets (single board, MAME or FBNeo ZIP); not converted yet: the machine is in development'
+    scope_note = 'Sega X Board romsets (single board, MAME or FBNeo ZIP); in development, offered in no installation'
     # The sub 68000 is a CPU of its own in every count.
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
@@ -63,7 +61,7 @@ class SegaXBoardProfile(SystemProfile):
     identify = Identify(path_order=24)
 
     def available(self) -> bool:
-        return False                    # no conversion loop yet (docs/SEGA_XBOARD.md)
+        return False                    # for development only (docs/SEGA_XBOARD.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if suffix != '.zip' or selected_system not in (None, self.id):
@@ -75,7 +73,7 @@ class SegaXBoardProfile(SystemProfile):
         except ValueError:
             return None
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Sega X Board romset; the X Board is in development and not converted yet.')
+            raise UnsupportedConsoleError(f'{path.name}: a Sega X Board romset; the X Board is in development and offered in no installation yet.')
         return self
 
     def read_rom(self, path: Path):
@@ -99,8 +97,10 @@ class SegaXBoardProfile(SystemProfile):
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        from ..core import ConversionError
-        raise ConversionError('The Sega X Board is in development: its romsets are recognised, not converted yet.')
+        """For development: `available()` still says no, so the interface offers nothing."""
+        from ..arcade_conversion import convert
+        from ..xboard_board import MACHINE
+        return convert(MACHINE, path, **options)
 
 
 SEGA_XBOARD = SegaXBoardProfile()

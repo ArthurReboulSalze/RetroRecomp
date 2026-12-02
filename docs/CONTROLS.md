@@ -138,6 +138,10 @@ In development: the machines are not playable yet, so there are no keys to list 
 
 In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
 
+### Sega Y Board
+
+In development, offered in no installation ([SEGA_YBOARD.md](SEGA_YBOARD.md#4-controls)).
+
 ### PC Engine
 
 Arrows move; **D** is button I, **S** is button II, **Enter** is Run and **Shift** is Select. Player 2 uses the numeric

@@ -376,7 +376,7 @@ TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc',
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json',
-                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json',
+                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
@@ -1189,12 +1189,12 @@ INPUTS = _resolve({
         'retrorecomp.cps1_qsound',
     ),
     # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones, the Sega System 16 and 18 and the X Board too.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'xboard'): (
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'xboard', 'yboard'): (
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32', 'xboard'): (
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
     ),
@@ -1266,42 +1266,59 @@ INPUTS = _resolve({
         'native/upd7759/upd7759.h',
     ),
     # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
-    ('konami', 'sys16', 'sys18', 'sys32', 'xboard'): (
+    ('konami', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.ym_opm',
+    ),
+    # The Sega 315-5296: the System 18's, the System 32's and the Y Board's.
+    ('sys18', 'sys32', 'yboard'): (
+        'native/sega_arcade/sega_io_5296.c',
+        'native/sega_arcade/sega_io_5296.h',
     ),
     ('sys18', 'sys32'): (
         'native/rf5c68/rf5c68.c',
         'native/rf5c68/rf5c68.h',
-        'native/sega_arcade/sega_io_5296.c',
-        'native/sega_arcade/sega_io_5296.h',
         'native/ym_opn/ym_opn.cpp',
         'native/ym_opn/ym_opn.h',
         'retrorecomp.ym_opn',
     ),
     # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
-    ('sys16', 'sys18', 'xboard'): (
+    ('sys16', 'sys18', 'xboard', 'yboard'): (
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
     ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
     # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
     # 'm68000_boards' (the profile's `stamp_groups`).
-    ('xboard',): (
-        'assets/xboard-catalogue.json',
+    ('xboard', 'yboard'): (
         'native/sega_arcade/sega_math.c',
         'native/sega_arcade/sega_math.h',
+        'native/segapcm/segapcm.c',
+        'native/segapcm/segapcm.h',
+        'retrorecomp.sega_cabinets',
+    ),
+    # The Sega Y Board (in development, docs/SEGA_YBOARD.md).
+    ('yboard',): (
+        'assets/yboard-catalogue.json',
+        'native/sega_arcade/sega_ysprite.c',
+        'native/sega_arcade/sega_ysprite.h',
+        'native/yboard_board.c',
+        'native/yboard_machine.c',
+        'native/yboard_machine.h',
+        'retrorecomp.yboard',
+        'retrorecomp.yboard_board',
+        'retrorecomp.yboard_catalogue',
+    ),
+    ('xboard',): (
+        'assets/xboard-catalogue.json',
         'native/sega_arcade/sega_road.c',
         'native/sega_arcade/sega_road.h',
         'native/sega_arcade/sega_xsprite.c',
         'native/sega_arcade/sega_xsprite.h',
-        'native/segapcm/segapcm.c',
-        'native/segapcm/segapcm.h',
         'native/xboard_board.c',
         'native/xboard_machine.c',
         'native/xboard_machine.h',
         'retrorecomp.xboard',
         'retrorecomp.xboard_board',
-        'retrorecomp.xboard_routes',
         'retrorecomp.xboard_catalogue',
     ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.

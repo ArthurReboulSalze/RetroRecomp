@@ -135,6 +135,7 @@ docs/*
 !docs/SYSTEM32.md
 !docs/SEGA_32X.md
 !docs/SEGA_XBOARD.md
+!docs/SEGA_YBOARD.md
 !docs/INDEX.md
 !docs/MASTER_SYSTEM.md
 !docs/MEGADRIVE.md
