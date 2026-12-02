@@ -15,6 +15,10 @@ when the lead has the first panel and the Linux witness in hand. What is proved 
   replacement is known. A file, a folder or a ZIP such as `cdimono1.zip` is accepted; a ZIP is searched by the hash of its members.
 - **Nothing of CD-RTOS is replaced.** The player's own system boots, its menu appears, and the disc is started by a press on its PLAY CD-I button
   (`cdi_conversion.PLAY`), the same for every disc and both ROMs. That press belongs to the conversion's routes; a player sees the real menu and presses PLAY CD-I.
+- **The sound decoder says when it is idle** (bit 0 of the CD interface's audio control register). The pinned engine never did, so CD-RTOS started every
+  sound effect by its fallback, with a 20 ms timer that the first interrupt deletes. When that interrupt fell while the kernel was putting the timer back, its list of
+  timers closed on itself and the player stopped for good: Zelda's Adventure after 49 seconds and Pinball after 81, on a scripted route. The replacement is ours; the
+  fact is from MAME's `cdicdic.cpp`, and the driver in the 220 F2 ROM reads that bit before each sound map.
 - **When a title ends, the player resets itself** and its menu comes back, as CD-RTOS asks the slave processor (command 8A). The pinned engine ignored
   that command and the machine stopped for good after a game over; the replacement is ours, the fact is from MAME's `cdislavehle.cpp`.
 
@@ -60,9 +64,12 @@ Refused, with the reason:
 
 The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.
 
-**Multiplayer**: the adapter gives its snapshots (the whole machine, about 2.9 MB), a digest that has no host-dependent part, the battery memory of the host and
-the pointer of the match. The machine models one controller, so seats share it or take turns. No match was played: multiplayer is not
-declared on the profile yet (`netplay_session`).
+**Multiplayer**: shared controls, up to four seats on the one pointer, together or in turns, on the rollback tier. The adapter gives its snapshots (the whole
+machine, about 2.9 MB), a digest that has no host-dependent part, the battery memory of the host and the pointer of the match; the host's mouse moves it for
+everyone. Proved on 2 December 2026 on one PC, hidden, with `tools/netplay_game_smoke.py` and Hotel Mario (an interpreted build of the machine): two seats over 5,000 fields (30 ms,
+10 ms of jitter, 2 % of packets lost, 58 corrections, the controls handed over at field 2,500), four seats over 2,400 fields, the delay tier, the match's state saved and
+loaded back, and a restart for everyone. Every digest was equal, and pictures taken in both copies show the game being played. Not played on two PCs. The second controller of
+a real player is not modelled, so a two-player game that needs it is not playable by two.
 
 **Left out today**: gameplay records (F12) and path sharing, which wait for the machine's record kind; light guns (the CD-i's Peacekeeper is a pointer none of
 the panel uses).
@@ -97,7 +104,8 @@ Kept apart, as everywhere. **Native code**: the shares below, on scripted routes
 equals a player. The engine's public history is one week long, and its wait states are its author's estimates.
 
 **What every conversion does.** Two routes of 3,600 fields (PLAY CD-I then nothing; PLAY CD-I then a pointer walk whose seed is the disc's) run first with every
-instruction interpreted, then on the native build, then on the delivered file. CPU, RAM, picture and sound must be equal on every field. F8 in one process
+instruction interpreted, then on the native build, then on the delivered file. CPU, RAM, picture and sound must be equal on every field. A machine whose memory no longer changes at the end of a route is refused: it has stopped for good, and the reference
+stops at the same place, so equality cannot show it. F8 in one process
 and F9 in a new one must continue the same timeline, thirteen damaged states are refused, and the battery memory survives a process while damaged files are set aside.
 
 **The first converted game**, Hotel Mario (France), from an empty library: 24,130 native steps (13,859 instructions the routes ran, 10,271 static candidates);
