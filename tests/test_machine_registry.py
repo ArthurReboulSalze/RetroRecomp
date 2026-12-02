@@ -57,7 +57,9 @@ DECLINED = {
     # the reference, then a walk seeded by the cartridge; the ColecoVision's ends with a keypad tour), no random pad layout.
     # The Konami boards (in development): their routes (four-player sets have no Start button) come with their conversion.
     # The Philips CD-i (in development, 2 Dec 2026): nothing converts, so no route is played; its routes will aim a pointer, in a script of its own.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'cdi'},
+    # The Sega System 32 (in development, 2 Dec 2026): nothing converts yet, so no route is played; its routes will come with its conversion,
+    # in a script of its own (a coin, a start, then joystick, wheel or gun events by board kind), not the random pad layout.
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'cdi', 'sys32'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails).
     'artwork': set(),
@@ -67,7 +69,8 @@ DECLINED = {
     # The PC Engine CD keeps its observations in its own library folder and no per-ROM summary yet (stage 1 of its profile).
     # The Konami boards and the Sega System 16 and 18 (in development) keep no record yet.
     # The Philips CD-i (in development): no conversion writes a library record yet, so there is nothing to summarise.
-    'memory_view': {'cps1', 'cps2', 'konami', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi'},
+    # The Sega System 32 (in development): no conversion writes a library record yet, so there is nothing to summarise; its reader comes with its conversion.
+    'memory_view': {'cps1', 'cps2', 'konami', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -102,7 +105,9 @@ DECLINED = {
     # The Konami boards (in development, December 2026): the 31 kinds are taken and a 32nd moves every game stamp; the lead finds one
     # answer for all the new machines before the first of them leaves the experimental status.
     # The Philips CD-i (in development, 2 Dec 2026) waits: nothing is recorded yet, and a new kind would move every machine's game stamp.
-    'feedback_kind': {'konami', 'sys16', 'sys18', 'cdi'},
+    # The Sega System 32 (in development, 2 Dec 2026) waits too: kind 32 would edit native/runtime_feedback.h (RR_FB_MAX_KIND 31) and move the
+    # game stamp of every machine, so the lead reserves it, in one change, with the release that first needs it (nothing is recorded yet).
+    'feedback_kind': {'konami', 'sys16', 'sys18', 'cdi', 'sys32'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

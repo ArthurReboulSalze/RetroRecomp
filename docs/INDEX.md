@@ -139,6 +139,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the romsets of the Teenage Mutant Ninja Turtles family identified, nothing converted yet; scope, route, licences).
 - **Philips CD-i** — [CDI.md](CDI.md) (in development, developer only: discs and player ROMs recognised, nothing converted; scope, what is refused and why, the five measures).
+- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (in development, developer only: arcade romsets recognised and not converted yet; scope, what is left out and why, the five measures).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 
 ## Running the project

@@ -147,11 +147,12 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
+| [Sega System 32](docs/SYSTEM32.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega System 24, X Board and Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
-| [Sega System 32 / Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Sega Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).

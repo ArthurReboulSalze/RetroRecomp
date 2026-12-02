@@ -374,7 +374,7 @@ TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc',
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json',
-                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json',
+                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
@@ -1146,8 +1146,6 @@ INPUTS = _resolve({
         'retrorecomp.cps2_tables',
         'assets/cps1-catalogue.json',
         'native/cps1_cps2_board.inc',
-        'native/cps1_eeprom.c',
-        'native/cps1_eeprom.h',
         'native/cps1_host.c',
         'native/cps1_host.h',
         'native/cps1_m68kconf.h',
@@ -1176,10 +1174,37 @@ INPUTS = _resolve({
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
-    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones and the Sega System 16 and 18.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18'): (
+    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones and the Sega System 16, 18 and 32.
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
+    ),
+    # The 93C46 serial EEPROM: the Capcom boards' and the System 32's.
+    ('cps1', 'cps2', 'sys32'): (
+        'native/cps1_eeprom.c',
+        'native/cps1_eeprom.h',
+    ),
+    # The Sega System 32 (in development, developer only): its catalogue and romset reader, the
+    # staged V60 core of MAME with its stand-in for emu.h, the board and its scheduler, the V60 decoder. No game is built yet: these move
+    # only its own stamp.
+    # Its bounded ZIP reading (`zip_sets`, which capcom_sets calls) and the sound Z80's generator come from the shared group 'neogeo_build'
+    # (the profile's `stamp_groups`).
+    ('sys32',): (
+        'assets/sys32-catalogue.json',
+        'native/sys32_machine/mame/corefloat.h',
+        'native/sys32_machine/mame/emu.h',
+        'native/sys32_machine/sys32_board.c',
+        'native/sys32_machine/sys32_board.h',
+        'native/sys32_machine/sys32_eeprom.c',
+        'native/sys32_machine/sys32_sched.c',
+        'native/sys32_machine/sys32_sched.h',
+        'native/sys32_machine/sys32_v60.cpp',
+        'native/sys32_machine/sys32_v60.h',
+        'retrorecomp.sys32',
+        'retrorecomp.sys32_board',
+        'retrorecomp.sys32_catalogue',
+        'retrorecomp.sys32_mame',
+        'retrorecomp.sys32_v60',
     ),
     # The Sega System 16 and System 18 (experimental, docs/SEGA_SYSTEM16.md): the catalogues and the romset reader. The profiles of both
     # machines and the reader share one module, so both own the two catalogues.

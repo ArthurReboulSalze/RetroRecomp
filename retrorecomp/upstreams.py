@@ -183,6 +183,16 @@ MAME = Upstream(
            'src/mame/konami/tmnt.cpp', 'src/mame/konami/tmnt2.cpp', 'src/mame/konami/konamipt.h',
            'src/mame/sega/segas16a.cpp', 'src/mame/sega/segas16b.cpp', 'src/mame/sega/segas18.cpp', 'src/mame/sega/segaipt.h',
            'src/mame/sega/315_5296.cpp', 'src/devices/sound/rf5c68.cpp', 'src/devices/sound/upd7759.cpp'))
+# The Sega System 32 reads MAME at a revision of its own (the catalogue was adapted from a later driver than the CPS-1's): the same
+# repository, so the same row of docs/UPSTREAMS.md carries both pins; a distinct key keeps the two pins apart.
+MAME_SYS32 = Upstream(
+    'mame-sys32', 'mamedev/mame', 'master', 'Sega System 32 board catalogue (the driver) and the NEC V60 core (reference and counted fallback)',
+    'BSD-3-Clause',
+    'the ROM-free catalogue and the board model are adapted from the driver, the order of processors and timers from the scheduler; the V60 core of '
+    'src/devices/cpu/v60 is fetched file by file, staged with anchored edits and compiled (retrorecomp/sys32_mame.py); no game is built yet',
+    _py('retrorecomp/sys32_catalogue.py', 'MAME_REVISION'),
+    watch=('src/mame/sega/segas32.cpp', 'src/mame/sega/segas32_v.cpp', 'src/mame/sega/segas32_m.cpp',
+           'src/devices/cpu/v60/v60.cpp', 'src/devices/cpu/v60/op12.hxx'))
 GBARECOMP = Upstream(
     'gbarecomp', 'mstan/gbarecomp', 'main', 'Game Boy Advance recompiler and machine runtime', 'PolyForm Noncommercial 1.0.0 plus two MPL-2.0 files',
     'the recompiler and the machine runtime (picture, DMA, timers, sound, saves, real-time clock); the netplay, mod, upscaling and '
@@ -405,6 +415,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The Amstrad CPC (in development): the same banked Z80 chain, the route of its games; its chips are our own C, written from
     # floooh/chips (zlib) and Clock Signal (MIT) read as documentation, nothing of them compiled.
     'cpc': (SMSGGRECOMP, Z80_RECOMP_CORE, AMSTRAD_CPC_ROMS),
+    # The Sega System 32 (in development): MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
+    'sys32': (MAME_SYS32,),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).
 NO_UPSTREAM: dict[str, str] = {}
