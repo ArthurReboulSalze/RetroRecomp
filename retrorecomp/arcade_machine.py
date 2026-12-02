@@ -22,7 +22,7 @@ class CpuRow:
 class Build:
     """What `ArcadeMachine.prepare` wrote. `cmake` defines a library named `board` (arcade_board() included); the loop adds the player, SDL and the resources."""
     analysis: dict             # numbers about the translation, for the report
-    cmake: str
+    cmake: str                 # its own standards too (a C++20 library); languages C and CXX are already enabled
     regions: dict              # name: bytes, packed into the executable for ArcadeBoard.init (never a key file)
     state_sources: tuple       # files whose bytes decide what a quick state means (the machine's own; the loop adds the player's)
     notices: tuple = ()        # (name, text) of what only a pinned checkout carries
@@ -40,6 +40,7 @@ class ArcadeMachine:
     # (project, set, game, observations) -> Build. Called once a pass, in the same folder, with what the runs so far observed.
     prepare: Callable[[Path, object, dict, dict], Build]
     # (known, new) -> True when the rows of `write_observed` add something; `known` is updated in place. It is the machine's own document.
+    # A machine that translates everything at once never says True: the loop then makes one pass.
     merge: Callable[[dict, dict], bool]
     ports: tuple[str, ...]                             # the catalogue's port names, in the order of ArcadeInputs.port
     dips: Callable[[dict], list[dict]]                 # the catalogue's switches of the set
@@ -47,7 +48,11 @@ class ArcadeMachine:
     video_model: Callable[[dict], dict]
     board_text: str                                    # « Retro-Recomp System 16B board adapted from MAME (BSD-3-Clause) »
     revisions: Callable[[], dict]                      # the pins the report names (mame_revision, cpu_cores_revision...)
+    # (game, identity, level, frames) -> [(name, frames, script text)]: the machine's own scripted routes (a wheel, a yoke, guns, a cabinet without Start).
+    # None: the pad routes of random_routes.py. The first one is « attract » when the level has it; one is named « play ».
+    routes: Callable[..., list] | None = None
     probe_memory_mb: int = 256                         # the peak of one headless run, measured: core_budget divides the memory by it
-    analog_slots: dict = field(default_factory=dict)   # catalogue control name: slot of ArcadeInputs.analog
+    # game -> the rows of arcade_game.c the catalogue does not hold as such: {'analogs': [...], 'guns': n, 'start_is_button1': bool}
+    controls: Callable[[dict], dict] = field(default=lambda game: {})
     # Shared paths, when the machine has some (path_profiles): (set, game, images, fresh observations) -> the report's `knowledge`. None: nothing is shared.
     knowledge: Callable[..., dict] | None = None

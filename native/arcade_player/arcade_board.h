@@ -26,6 +26,7 @@ extern "C" {
 #define ARCADE_CPUS 8
 #define ARCADE_SCREENS 2                /* the player shows screen 0 only in its first version */
 #define ARCADE_DIP_SETTINGS 32
+#define ARCADE_SAVES 4
 
 /* ------------------------------------------------------------------ what a frame receives */
 
@@ -34,14 +35,16 @@ typedef struct {
     /* Each port as the board reads it, the switches included: MAME's value (a pressed control already cleared or set its bits). */
     uint32_t port[ARCADE_PORTS];
     /* Absolute controls: the value MAME's port would have now, between its minimum and maximum. Relative ones (dials, trackballs): the running counter, modulo
-     * 65536; the board keeps the bits it has. */
+     * 65536; the board keeps the bits it has. Where a control IS (a wheel the keyboard turns little by little, a throttle that stays, a dial) is the player's own
+     * state: it is in the quick states, the snapshots and the digest beside the board's, so no board integrates anything. Constant during a frame. */
     int32_t analog[ARCADE_ANALOGS];
     ArcadeGun gun[ARCADE_GUNS];
 } ArcadeInputs;
 
 /* ------------------------------------------------------------------ what it gives back */
 
-/* The processors, by role. An interpreted device (a V25, an i8751) is a processor of its own kind: counted, shown apart, never added to another one. */
+/* The processors, by role. A device run by an emulator on purpose (a V25, an i8751) has the role ARCADE_DEVICE and counts in `interpreted`: the report calls it
+ * « emulated », shows it apart and never adds it to a native share. */
 typedef enum { ARCADE_MAIN, ARCADE_SUB, ARCADE_SUB2, ARCADE_SUB3, ARCADE_SOUND, ARCADE_SOUND2, ARCADE_DEVICE } ArcadeRole;
 typedef struct {
     ArcadeRole role;
@@ -57,13 +60,15 @@ typedef struct {
 
 typedef struct { const char *name; const uint8_t *data; size_t size; } ArcadeRegion;       /* « maincpu », « tiles »...: what retrorecomp packed */
 
-/* A memory the cabinet keeps without power (EEPROM, battery RAM). The player writes it to this PC, gives it back at start, and carries the host's in a
- * multiplayer session. `bytes` 0: the board keeps nothing. */
+/* A memory the cabinet keeps without power: an EEPROM, a battery RAM, the two tracks of a floppy the game writes. The player writes every piece of a set to one file
+ * on this PC, gives them back before the first instruction, and carries the host's in a multiplayer session. The first contents are the board's own (a member of
+ * the romset, or a blank chip). Validation runs read and write no file. */
 typedef struct {
-    size_t bytes;
+    const char *id;                     /* « eeprom », « backup1 »: its name in the file, never changed once released */
     const char *kind;                   /* « 93C46 EEPROM », « battery RAM »: for the report */
+    size_t bytes;
     void (*get)(uint8_t *out);
-    void (*put)(const uint8_t *in);     /* between two frames; before the first one, the board boots on it */
+    void (*put)(const uint8_t *in);     /* after init or reset, before the next frame */
     bool (*changed)(void);              /* since the last call */
 } ArcadeSave;
 
@@ -81,7 +86,8 @@ typedef struct ArcadeBoard {
     int screens;                        /* 1, or 2 on the Multi 32 */
     int max_width, max_height;          /* of one screen, unrotated */
     void (*picture)(int screen, ArcadePicture *out);                     /* the last frame's; the size may change between two frames */
-    unsigned audio_rate, audio_channels;                                 /* 1 or 2, interleaved; any rate, the player converts */
+    uint32_t audio_numerator, audio_denominator;                         /* the rate in Hz as a fraction: 3579545 / 64, 8053975 / 144, 62500 / 1 */
+    unsigned audio_channels;                                             /* 1 or 2, interleaved */
     const int16_t *(*audio)(size_t *frames);                             /* the last frame's, in sample frames; valid until the next run_frame */
 
     /* The quick state: self-describing (its own magic and version), checked whole before anything changes. At a frame's end only. The bytes never depend on the
@@ -105,7 +111,8 @@ typedef struct ArcadeBoard {
     void (*write_observed)(FILE *file); /* one JSON object: { "<key>": [rows] or {object}, ... }. The machine's own Python reads it. */
     void (*report)(FILE *file);         /* more members of the run's report, each « ,"name":value »; NULL: none */
 
-    ArcadeSave save;                    /* zero: nothing kept */
+    ArcadeSave saves[ARCADE_SAVES];     /* save_count of them; 0: the cabinet keeps nothing */
+    int save_count;
 } ArcadeBoard;
 
 /* The one function a machine defines for the player. The table and its functions stay valid for the whole run. */
@@ -119,11 +126,11 @@ enum { ARCADE_B1, ARCADE_B2, ARCADE_B3, ARCADE_B4, ARCADE_B5, ARCADE_B6, ARCADE_
 /* Pressed: the bits of `mask` take the value they do not have in the port's default, so both polarities work. */
 typedef struct { uint8_t port, player, action; uint32_t mask; } ArcadeControl;
 
-typedef enum { ARCADE_WHEEL, ARCADE_PEDAL, ARCADE_STICK_X, ARCADE_STICK_Y, ARCADE_DIAL, ARCADE_TRACKBALL_X, ARCADE_TRACKBALL_Y } ArcadeAnalogKind;
+typedef enum { ARCADE_WHEEL, ARCADE_PEDAL, ARCADE_THROTTLE, ARCADE_STICK_X, ARCADE_STICK_Y, ARCADE_DIAL, ARCADE_TRACKBALL_X, ARCADE_TRACKBALL_Y } ArcadeAnalogKind;
 typedef struct {
     ArcadeAnalogKind kind;
     uint8_t player, slot;               /* the index in ArcadeInputs.analog */
-    uint8_t reversed, accelerator;      /* a pedal: 1 the accelerator (right trigger, Button 1 on a keyboard), 0 the brake */
+    uint8_t reversed, accelerator;      /* a pedal: 1 the accelerator (right trigger, Button 1 on a keyboard), 0 the brake. A throttle stays where it is put */
     int32_t minimum, maximum, centre;   /* MAME's PORT_MINMAX and default; a dial has none */
     int32_t sensitivity, key_delta;     /* MAME's */
 } ArcadeAnalog;
@@ -146,6 +153,9 @@ typedef struct {
     int buttons;                        /* 0 to 8: what the controls page lists */
     int rotation;                       /* 0, 90, 180 or 270: how the cabinet's monitor is turned (MAME's ROT) */
     int guns;
+    /* A cabinet without a Start button (konami's four-player boards): the Start of the pad also presses Button 1. A rule of the window's controls only: a
+     * script, a movie and a session carry the words after it. */
+    bool start_is_button1;
     uint32_t port_defaults[ARCADE_PORTS];
     int port_count;
     const ArcadeControl *controls; int control_count;
