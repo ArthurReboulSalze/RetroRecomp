@@ -721,11 +721,14 @@ INPUTS = _resolve({
     # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader and the
     # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine. Nothing is converted yet.
     ('s32x',): (
+        'native/s32x_machine/s32x_board.c',
+        'native/s32x_machine/s32x_board.h',
         'native/sh2_chain/sh2_native_ops.h',
         'native/sh2_chain/sh2_onchip.c',
         'native/sh2_chain/sh2_runtime.c',
         'native/sh2_chain/sh2_runtime.h',
         'retrorecomp.s32x',
+        'retrorecomp.s32x_board',
         'retrorecomp.sh2_chain',
         'retrorecomp.sh2_core',
         'retrorecomp.sh2_decode',

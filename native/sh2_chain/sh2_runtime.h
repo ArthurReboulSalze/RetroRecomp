@@ -39,6 +39,7 @@ struct Sh7604 {
     uint8_t irq_level, irq_vector;   /* what the interrupt controller asks: sh2c_onchip */
     uint8_t *rpage[PAGES], *wpage[PAGES];
     uint8_t pcost[PAGES], wcost[PAGES];
+    uint8_t *low;                    /* 16 KiB read at address 0, when the page there is not memory: a boot ROM beside registers */
     Sh2Run **runs;                   /* RUN_PAGES pages of 2048 entries: the cartridge and SDRAM, in each view */
     Sh2Run *array_runs;              /* 2048 entries: code run from the cache data array (0xC0000000) */
     Sh2BusResult (*device)(Sh7604 *c, bool write, uint32_t address, unsigned size, uint32_t *value, unsigned *cost);
@@ -66,6 +67,8 @@ struct Sh7604 {
 extern const uint8_t sh2c_lru_keep[4], sh2c_lru_set[4];
 
 void sh2c_init(Sh7604 *c, bool slave);
+/* The reset line: the CPU and its modules as at power on, at time `now`; the board, the runs and the counts stay. The caller gives PC and R15. */
+void sh2c_reset(Sh7604 *c, bool slave, uint64_t now);
 /* Runs until `until` states (never stopping between a delayed branch and its slot). WAIT: a device access must be retried. */
 Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native);
 Sh2StepResult sh2c_read(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v);

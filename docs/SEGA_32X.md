@@ -22,9 +22,9 @@ The name in front of the module header is not checked: some cartridges write the
 
 - **The Mega Drive half** is the Mega Drive's own adapted runtime, used as it is.
 - **The SH-2** are translated ahead of time to guarded native runs, with a counted interpreter fallback (section 3).
-- **The 32X half** (registers, video chip, PWM, the order between the processors) is to be written here, from permissively licensed references.
-- **The boot ROMs** of the adapter: a replacement written for this project is planned as the default, driven by the module header, so that no file is
-  asked of the player. The player's own three files may be used later, checked by their hash; none is shipped or downloaded.
+- **The 32X half** (registers, video chip, PWM, the order between the processors) is written here, after permissively licensed references (section 4).
+- **The boot ROMs** of the adapter: a replacement written for this project, driven by the module header, is the default, so that no file is asked of the player. The player's own three files
+  may be used later, checked by their hash; none is shipped or downloaded.
 
 ## 3. The SH-2 chain
 
@@ -48,7 +48,34 @@ accesses and counts after every slice, the on-chip modules at work; with `--defe
 either is a real SH-2**: both expand the same operations. The directed checks of the on-chip modules (`native/sh2_chain/sh2_onchip_checks.c`) are the part whose answers come from
 the manual. Vectors from other models and measured timing are still to come; the wait states and refill times in it are placeholders.
 
-## 4. The five measures
+## 4. The adapter
+
+In the repository since 2 December 2026, joined to no Mega Drive and used by no conversion yet: `native/s32x_machine/s32x_board.c` and the boot of `retrorecomp/s32x_board.py`,
+written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecompiled (MIT)](../licenses/s32x-machine.md).
+
+- **Order.** Time is the SH-2's clock. The 68000 leads; each of its accesses first runs the two SH-2 up to it. An access of a SH-2 to a register, the palette or the frame buffer is applied
+  only when no access of the other SH-2 and no event of the picture or the PWM can come before it. The result does not depend on how often the 68000 stops to run them (checked). Memory
+  in SDRAM is ordered to 16 states only.
+- **The boot** is two small SH-2 programs and a 68000 vector table, real code that our SH-2 run. The master copies the program the module header names, takes the stack from the vector base, writes
+  `M_OK` and the cartridge's checksum word to the communication ports and starts; the slave answers `S_OK`.
+- **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
+- **The PWM** keeps one pair of samples a period, for the player to resample.
+
+`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts six mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
+
+Where the references disagree or say nothing, the choice made, to be settled by games or hardware:
+
+| Question | Here | Otherwise |
+|---|---|---|
+| The screen shift register | the packed mode only, as ares | all three modes in MAME |
+| The 68000's data port | two blocks of four words, as MAME; a word too many is lost and counted | one queue of eight in ares |
+| The vertical interrupt of a SH-2 that did not clear it | ends with the blanking, as ares | kept in MAME |
+| A frame buffer access while a swap waits, or by the side that does not own it | no effect, counted | not known |
+| SDRAM, cartridge and frame buffer times, the palette's and the DRAM refresh's effect on `FEN` | a fixed cost, refresh left out | to be measured |
+| The ROM-to-VRAM bit (`RV`) | both SH-2 wait | a real one goes on from its SDRAM and cache |
+| What the real boot leaves on the chips, in the frame buffer and in time | not known | Sega's boot is not here |
+
+## 5. The five measures
 
 | Measure | Today |
 |---|---|
@@ -60,11 +87,12 @@ the manual. Vectors from other models and measured timing are still to come; the
 
 The interpreter fallback will be counted per processor: the 68000, the master SH-2, the slave SH-2 and the sound Z80, never added together.
 
-## 5. In the project
+## 6. In the project
 
 | Area | Files |
 |---|---|
 | Profile | `retrorecomp/systems/sega_32x.py` |
 | Cartridge reader | `retrorecomp/s32x.py` |
 | SH-2 chain | `retrorecomp/sh2_core.py` (the pinned core), `retrorecomp/sh2_decode.py` (the instruction set as data), `retrorecomp/sh2_chain.py` (the native runs), `native/sh2_chain/` |
-| Tests (no ROM) | `tests/test_s32x_profile.py`, `tests/test_sh2_chain.py`, `tools/sh2_chain_selftest.py` |
+| The adapter | `native/s32x_machine/` (the board), `retrorecomp/s32x_board.py` (the boot) |
+| Tests (no ROM) | `tests/test_s32x_profile.py`, `tests/test_sh2_chain.py`, `tests/test_s32x_board.py`, `tools/sh2_chain_selftest.py`, `tools/s32x_board_selftest.py` |

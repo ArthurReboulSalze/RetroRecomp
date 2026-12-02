@@ -10,7 +10,7 @@ static uint8_t *page_of(Sh7604 *c, uint32_t a, bool write)
     a &= 0x1fffffffu;
     if (a >= 0x08000000u) return NULL;
     uint8_t *p = (write ? c->wpage : c->rpage)[a >> PAGE_SHIFT];
-    return p ? p + (a & ((1u << PAGE_SHIFT) - 1)) : NULL;
+    return p ? p + (a & ((1u << PAGE_SHIFT) - 1)) : !write && a < 0x4000 && c->low ? c->low + a : NULL;
 }
 static void no_line(Sh7604 *c) { c->fl_addr = SH2C_NO_LINE; }
 static bool array_line(const Sh7604 *c) { return c->fl_addr >> 29 == 6; }
@@ -178,6 +178,19 @@ void sh2c_init(Sh7604 *c, bool slave)
     sh2_init(&c->core, &bus, c);
     sh2c_onchip_power_on(c, slave);
     no_line(c);
+}
+
+void sh2c_reset(Sh7604 *c, bool slave, uint64_t now)
+{
+    memset(&c->cache, 0, sizeof c->cache);
+    memset(&c->divu, 0, sizeof c->divu);
+    memset(&c->dma, 0, sizeof c->dma);
+    c->started = c->fault = c->irq_level = c->irq_vector = c->irl = c->dreq = 0;
+    c->dma_unit = c->dma_done = c->dma_held = c->dma_due = c->reset_request = 0;
+    c->dma_next = 0;
+    sh2c_init(c, slave);
+    c->core.state.cycles = c->frt.cycles = c->sys.watchdog_clocks = c->sys.serial_clock = c->bsc_clock = now;
+    c->core.state.sr = 0xf0;
 }
 
 static void raise(Sh7604 *c, Sh2StepResult why)
