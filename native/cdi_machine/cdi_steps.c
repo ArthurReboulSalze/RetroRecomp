@@ -33,10 +33,13 @@ void rr_cdi_steps_start(void) {
 }
 
 static void seen(const m68k *c, const uint8_t *code);
+static int interpreted_only;
+
+void rr_cdi_reference(void) { interpreted_only = 1; }
 
 const rr_cdi_step *rr_cdi_find(const m68k *c) {
     const uint8_t *code = rr_cdi_code(c->bus.ctx, c->ipc);
-    const int words = length[c->ir];
+    const int words = interpreted_only ? 0 : length[c->ir];
     if (code && words) {
         uint16_t word[5] = {c->ir};
         for (int i = 1; i < words; i++) word[i] = (uint16_t)(code[2 * i] << 8 | code[2 * i + 1]);
@@ -53,24 +56,18 @@ const rr_cdi_step *rr_cdi_find(const m68k *c) {
 typedef struct { uint16_t word[5]; uint8_t used; } record_row;
 static record_row *record;
 static int record_count;
-static char record_path[1024];
 
-static void write_record(void) {
-    FILE *f = fopen(record_path, "wb");
-    if (!f) return;
+int rr_cdi_observe_write(FILE *f) {
+    if (!record) return 0;
     for (int i = 0; i < RECORD; i++)
         if (record[i].used)
             fprintf(f, "%04x %04x %04x %04x %04x\n", record[i].word[0], record[i].word[1], record[i].word[2], record[i].word[3], record[i].word[4]);
-    fclose(f);
+    return !ferror(f);
 }
 
-void rr_cdi_observe(const char *path) {
-    snprintf(record_path, sizeof record_path, "%s", path);
+void rr_cdi_observe(void) {
     record = calloc(RECORD, sizeof *record);
-    if (record) atexit(write_record);
 }
-
-int rr_cdi_observed(void) { return record_count; }
 
 /* All five words are kept: the converter, which knows the length, cuts them. */
 static void seen(const m68k *c, const uint8_t *code) {

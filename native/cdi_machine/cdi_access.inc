@@ -1,5 +1,7 @@
 /* Added at the end of the engine's cdi.c, whose machine structure is private (Retro-Recomp's own code, MIT; declared in cdi_machine.h). */
 
+#include <stddef.h>
+
 #include "cdi_steps.h"
 
 void rr_cdi_start(cdi *m, int64_t start) {
@@ -23,6 +25,7 @@ const uint8_t *rr_cdi_code(void *machine, uint32_t address) {
 }
 
 uint8_t *rr_cdi_nvram(cdi *m) { return m->nvram; }
+long long rr_cdi_clock(const cdi *m) { return m->clock; }
 
 static uint64_t fnv(uint64_t hash, const void *data, size_t size) {
     const uint8_t *byte = data;
@@ -44,4 +47,63 @@ void rr_cdi_hashes(const cdi *m, RrCdiHashes *out) {
     out->clock = m->clock;
     out->pc = c->pc;
     out->halted = c->halted;
+}
+
+/* ---- the machine's state: quick states, the snapshots of a session and its digest ----
+ *
+ * One list, member by member: no pointer, no padding, nothing of the logs or of the counters of instructions. The 4 bytes of `fields` are the low half of a
+ * Linux `long` (a game would need two years to fill them). The picture is part of it: an interlaced field leaves the other field's lines as they were. */
+#define S(member) {offsetof(cdi, member), sizeof(((cdi *)0)->member)}
+static const struct { size_t at, size; } rr_state[] = {
+    S(cpu.d), S(cpu.a), S(cpu.usp), S(cpu.ssp), S(cpu.pc), S(cpu.sr), S(cpu.ir), S(cpu.stopped), S(cpu.halted), S(cpu.ipl), S(cpu.nmi_pending),
+    S(cpu.cycles), S(cpu.ipc), S(cpu.trace_ok), S(cpu.trace_pending), S(cpu.t_n), S(cpu.t_flag), S(cpu.t_exc), S(cpu.fault_addr), S(cpu.fault_read),
+    S(cpu.fault_fc), S(cpu.fault_ins), S(cpu.fault_vector),
+    S(scc.in2), S(scc.in4), S(scc.in5), S(scc.nmi), S(scc.int1_line), S(scc.int2_line), S(scc.lir), S(scc.picr1), S(scc.picr2), S(scc.timer_int),
+    S(scc.uart_rx_int), S(scc.uart_tx_int), S(scc.i2c_int), S(scc.tsr), S(scc.tcr), S(scc.rr), S(scc.t0), S(scc.t1), S(scc.t2), S(scc.prescale),
+    S(scc.umr), S(scc.usr), S(scc.ucsr), S(scc.ucr), S(scc.uthr), S(scc.urhr), S(scc.tx_on), S(scc.tx_busy), S(scc.rx_on), S(scc.rx_wait),
+    S(scc.i2c), S(scc.dma), S(scc.mmu),
+    S(ram), S(nvram), S(clock_offset), S(clock_start), S(boot_reads), S(pal), S(mcd_reg), S(cdic_reg), S(line_clock), S(clock),
+    S(vdsc.csrw), S(vdsc.dcr), S(vdsc.ddr), S(vdsc.vsr), S(vdsc.dcp), S(vdsc.csr2r), S(vdsc.clut), S(vdsc.clut_bank), S(vdsc.icm), S(vdsc.tcr),
+    S(vdsc.order), S(vdsc.tcolor), S(vdsc.mask), S(vdsc.dyuv), S(vdsc.hold), S(vdsc.region), S(vdsc.weight), S(vdsc.backdrop), S(vdsc.cursor_pos),
+    S(vdsc.cursor_ctl), S(vdsc.cursor_pat), S(vdsc.line), S(vdsc.field_lines), S(vdsc.blank_lines), S(vdsc.active_lines), S(vdsc.parity), S(vdsc.vac),
+    S(vdsc.dca), {offsetof(cdi, vdsc.fields), 4}, S(vdsc.blink), S(vdsc.width), S(vdsc.height),
+    S(io.q), S(io.head), S(io.count), S(io.ready), S(io.delay), S(io.in), S(io.nin), S(io.pal), S(io.polling), S(io.x), S(io.y), S(io.buttons), S(io.sent_x),
+    S(io.sent_y), S(io.sent_buttons), S(io.moved), S(io.reset), S(io.report_lines), S(io.tray), S(io.tray_lines), S(io.disc), S(io.status), S(io.lcd), S(io.nlcd),
+    S(io.muted), S(io.atten),
+    S(cd.ram), S(cd.command), S(cd.time), S(cd.file), S(cd.channel), S(cd.audio_channel), S(cd.abuf), S(cd.xbuf), S(cd.zbuf), S(cd.ivec), S(cd.dbuf),
+    S(cd.mode), S(cd.one), S(cd.lba), S(cd.wait), S(cd.phase), S(cd.xa_old), S(cd.play), S(cd.play_addr), S(cd.play_wait), S(cd.play_started), S(cd.fresh),
+    S(cd.audio_next), S(cd.data_next), S(cd.audio_phase), S(cd.rs_pos), S(cd.rs_prev), S(cd.out), S(cd.out_head), S(cd.out_count), S(cd.out_ready),
+    S(cd.out_phase), S(cd.atten), S(cd.muted),
+    S(vdsc.fb),                 /* the last one: the digest leaves the picture out, it follows from the rest */
+};
+#undef S
+#define RR_STATE_ROWS (sizeof rr_state / sizeof rr_state[0])
+
+size_t rr_cdi_state_size(void) {
+    size_t size = 0;
+    for (size_t i = 0; i < RR_STATE_ROWS; i++) size += rr_state[i].size;
+    return size;
+}
+
+void rr_cdi_state_save(const cdi *m, uint8_t *out) {
+    for (size_t i = 0; i < RR_STATE_ROWS; out += rr_state[i++].size) memcpy(out, (const uint8_t *)m + rr_state[i].at, rr_state[i].size);
+}
+
+void rr_cdi_state_load(cdi *m, const uint8_t *in) {
+    for (size_t i = 0; i < RR_STATE_ROWS; in += rr_state[i++].size) memcpy((uint8_t *)m + rr_state[i].at, in, rr_state[i].size);
+}
+
+uint64_t rr_cdi_digest(const cdi *m) {
+    uint64_t hash = 0xcbf29ce484222325ull;
+    for (size_t i = 0; i + 1 < RR_STATE_ROWS; i++) {
+        const uint8_t *at = (const uint8_t *)m + rr_state[i].at;
+        size_t left = rr_state[i].size;
+        for (uint64_t word; left >= 8; left -= 8, at += 8) {
+            memcpy(&word, at, 8);
+            hash = (hash ^ word) * 0x100000001b3ull;
+            hash ^= hash >> 32;
+        }
+        hash = fnv(hash, at, left);
+    }
+    return hash;
 }

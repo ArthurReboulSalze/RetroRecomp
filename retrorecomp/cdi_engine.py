@@ -10,7 +10,7 @@ MPEG decoders are not: the disc is read by our own provider (native/cdi_machine/
 
 What the edits do: no host clock (the player's clock is a start date and the machine's own time) and no floating point in the sound (a table of
 integers, so that Windows and Linux mix the same samples). Nothing of CD-RTOS is replaced: the player's own system boots, and the disc is started
-by a press on its PLAY CD-I button (`rr_cdi_play`, the same for every disc).
+by a press on its PLAY CD-I button (`cdi_conversion.PLAY`, the same for every disc).
 """
 from __future__ import annotations
 
@@ -66,6 +66,12 @@ EDITS = (
     # The instructions run by a native step and by the interpreter, counted apart (never part of the machine's state).
     ('m68k.h', '\tint nmi_pending;            /* level 7 is edge-triggered */\n',
      '\tint nmi_pending;            /* level 7 is edge-triggered */\n\tunsigned long long rr_native, rr_interpreted;\n', 1),
+    # The slave's command 8A on channel 2 resets the player: CD-RTOS sends it when the title's last process ends, and the player's menu comes back. The engine
+    # ignores it (Hotel Mario, after its game over, stopped there for good); what it does is a fact of MAME's cdislavehle.cpp (Reset System).
+    ('slave.h', '\tint moved;                  /* the player set the position */\n',
+     '\tint moved;                  /* the player set the position */\n\tint reset;                  /* the system asked for the reset of the player */\n', 1),
+    ('slave.c', '\t\telse if (c[0] == 0xf0)\n\t\t\ts->nlcd = 0;\n', '\t\telse if (c[0] == 0x8a)\n\t\t\ts->reset = 1;\n\t\telse if (c[0] == 0xf0)\n\t\t\ts->nlcd = 0;\n', 1),
+    ('cdi.c', '\t\tm->cpu.ipl = scc_level(&m->scc);\n\t\tm->pc_ring', '\t\tif (m->io.reset)\n\t\t\tcdi_reset(m);\n\t\tm->cpu.ipl = scc_level(&m->scc);\n\t\tm->pc_ring', 1),
     # The sound: integers only.
     ('cdic.c', '#include <math.h>\n', '#include "cdi_machine.h"\n', 1),
     ('cdic.c', '\tdouble g[4];\n', '\tint64_t g[4];\n', 1),

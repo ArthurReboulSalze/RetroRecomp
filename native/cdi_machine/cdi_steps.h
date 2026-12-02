@@ -4,6 +4,7 @@
 #define RR_CDI_STEPS_H
 
 #include <stdint.h>
+#include <stdio.h>
 
 #include "m68k.h"
 
@@ -35,9 +36,11 @@ void rr_cdi_steps_start(void);
 /* 10 bytes of code at an address of the RAM or the ROM as they are now, without a bus access; NULL elsewhere. */
 const uint8_t *rr_cdi_code(void *machine, uint32_t address);
 
-/* The instructions that had no step, for the conversion: switched on by the probe, written as lines of hexadecimal words. */
-void rr_cdi_observe(const char *path);
-int rr_cdi_observed(void);
+/* Every instruction on the interpreter from now on: the reference run of a conversion. */
+void rr_cdi_reference(void);
+/* The instructions that had no step, for the conversion: kept from the first call, written by the second as lines of hexadecimal words (0: not written). */
+void rr_cdi_observe(void);
+int rr_cdi_observe_write(FILE *f);
 /* The handler of an opcode, in the adapted m68k.c. */
 const char *rr_cdi_handler(int op);
 

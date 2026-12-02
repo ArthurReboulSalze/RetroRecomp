@@ -36,13 +36,14 @@ class PhilipsCdiProfile(SystemProfile):
     cpus = (Cpu('scc68070', 'main', 'instructions'),)
     media_kinds = ('disc',)
     firmware = ('player_rom',)
-    # The host-kit adapter and the 16-bit family ('rr16') come with the player's shell; until then the family is the machine's own name.
-    quick_state_family = 'cdi'
+    # The quick state is the 16-bit family's file (console16_state.c), machine number 7, the payload the machine's list of members (cdi_access.inc).
+    quick_state_family = 'rr16'
+    host_adapter = 'adapters/rrhk_cdi.c'
     # The pointing device (mouse, or the pad moving the pointer) and the 8 KiB of NVRAM.
     capabilities = Capabilities(mouse=True, battery=True)
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
-    stamp_groups = ('disc_pack',)
+    stamp_groups = ('disc_pack', 'conversion_gates')
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
     default_frames = 3600

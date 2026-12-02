@@ -1,8 +1,9 @@
 /* What Retro-Recomp adds to the pinned CD-i engine (our own code, MIT): included by the engine files the converter adapts
- * (retrorecomp/cdi_engine.py) and by the probe. */
+ * (retrorecomp/cdi_engine.py) and by the game. */
 #ifndef RR_CDI_MACHINE_H
 #define RR_CDI_MACHINE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* The player's clock: seconds since 1970-01-01 00:00:00 as the date and time the clock chip holds (second, minute, hour, day of the week 1-7,
@@ -20,9 +21,8 @@ struct cdi;
 void rr_cdi_start(struct cdi *m, int64_t start);
 /* Instructions run by a native step, and by the interpreter. */
 void rr_cdi_counts(const struct cdi *m, unsigned long long *native, unsigned long long *interpreted);
-/* The press that starts the disc from the player's own menu, by field since the reset: 1 and the pointer when the script sets it on this field.
- * The place is the PLAY CD-I button of the 220 F2's menu, which is up after about 3 seconds. */
-int rr_cdi_play(int field, int *x, int *y, int *buttons);
+/* The machine's time, in its own clocks (15 MHz). */
+long long rr_cdi_clock(const struct cdi *m);
 /* The 8 KiB of battery memory; its last eight bytes are the clock's registers, never part of a save. */
 uint8_t *rr_cdi_nvram(struct cdi *m);
 #define RR_CDI_NVRAM_BYTES 0x1ff8
@@ -34,5 +34,12 @@ typedef struct {
     int halted;
 } RrCdiHashes;
 void rr_cdi_hashes(const struct cdi *m, RrCdiHashes *out);
+
+/* The whole machine between two fields, in a fixed order of members and without a pointer (little-endian hosts): the same bytes on Windows and Linux. */
+size_t rr_cdi_state_size(void);
+void rr_cdi_state_save(const struct cdi *m, uint8_t *out);
+void rr_cdi_state_load(struct cdi *m, const uint8_t *in);
+/* The same members hashed, the picture left out. */
+uint64_t rr_cdi_digest(const struct cdi *m);
 
 #endif
