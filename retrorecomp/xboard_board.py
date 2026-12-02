@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import arcade_regions, m68000_boards, xboard, xboard_catalogue, xboard_routes, ym_opm, z80_boards
+from . import arcade_regions, m68000_boards, sega_cabinets, xboard, xboard_catalogue, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -103,21 +103,9 @@ target_link_libraries(xboard PUBLIC m68000_cpu0 m68000_cpu1 m68000_sched z80_cpu
 
 # ---------------------------------------------------------------- the shared arcade player
 
-# The catalogue's controls as the player's (arcade_board.h). `custom` channels are the cabinet's own motors: the board gives their resting value.
-KINDS = {'ad_stick_x': 'ARCADE_STICK_X', 'ad_stick_y': 'ARCADE_STICK_Y', 'ad_stick_z': 'ARCADE_THROTTLE', 'paddle': 'ARCADE_WHEEL', 'pedal': 'ARCADE_PEDAL',
-         'pedal2': 'ARCADE_PEDAL'}
-
-
-def controls(game: dict) -> dict:
-    """The analogue controls and the guns of a set: (kind, player, slot, reversed, accelerator, minimum, maximum, centre, sensitivity, key delta)."""
-    rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
-            for c in game['analogue'] if c['kind'] in KINDS]
-    return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
-
-
 def board_region(game: dict) -> bytes:
     """What xboard_board.c reads of the set: its settings, the guns, the channels a control moves, the resting value of the eight channels."""
-    board, described = settings(game), controls(game)
+    board, described = settings(game), sega_cabinets.controls(game)
     moved = sum(1 << row[2] for row in described['analogs'])
     return bytes((board['road_behind'], board['level_6_is_4'], board['motor_port'], board['adc_reverse'], described['guns'], moved)) + resting_channels(game)
 
@@ -135,23 +123,6 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
 
-def merge(known: dict, new: dict) -> bool:
-    """The places interpreted instructions ran (xboard_write_observed): rows of each 68000 by region, offset and words, RAM bytes of the Z80."""
-    changed = False
-    for name in ('main', 'sub'):
-        rows = known.setdefault(name, {'rows': []})['rows']
-        seen = {(row['region'], row['offset'], row['words']) for row in rows}
-        for row in new.get(name, {}).get('rows', ()):
-            if (row['region'], row['offset'], row['words']) not in seen:
-                seen.add((row['region'], row['offset'], row['words'])); rows.append(dict(row)); changed = True
-    z80 = known.setdefault('z80', {'rom': [], 'ram': []})
-    ram = {(row['address'], row['bytes']) for row in z80['ram']}
-    for row in new.get('z80', {}).get('ram', ()):
-        if (row['address'], row['bytes']) not in ram:
-            ram.add((row['address'], row['bytes'])); z80['ram'].append(dict(row)); changed = True
-    return changed
-
-
 def revisions() -> dict:
     return {'mame_revision': xboard_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': ym_opm.REVISION,
             'native_cpu': 'two guarded 68000 (static sweep of each program ROM), in the exact order of their clocks, and a guarded Z80 at every byte of its program ROM'}
@@ -159,7 +130,7 @@ def revisions() -> dict:
 
 MACHINE = ArcadeMachine(
     system='xboard', label='X Board', state_number=11, read_set=xboard.read_set, game=lambda found: xboard_catalogue.by_set()[found.set_name], refusal=convertible,
-    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sound', 'Z80')), prepare=prepare, merge=merge, ports=PORTS, dips=xboard_catalogue.dips,
+    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sound', 'Z80')), prepare=prepare, merge=lambda known, new: sega_cabinets.merge(known, new, ('main', 'sub')), ports=PORTS, dips=xboard_catalogue.dips,
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 12500000 / (800 * 262), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
-    board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=xboard_routes.routes, controls=controls)
+    board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=lambda *given: sega_cabinets.routes('xboard', *given), controls=sega_cabinets.controls)

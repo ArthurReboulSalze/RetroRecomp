@@ -41,8 +41,9 @@ INITS = {'empty_init': '', 'init_aburner2': 'aburner2', 'init_loffire': 'loffire
 ANALOGUE = frozenset(('ad_stick_x', 'ad_stick_y', 'ad_stick_z', 'paddle', 'pedal', 'pedal2', 'lightgun_x', 'lightgun_y'))
 
 
-def analogue_inputs(text: str, macros: dict) -> dict[str, list[dict]]:
-    """The controls behind the analogue to digital converter, per input block: channel, kind, player, resting value, limits, direction, speed."""
+def analogue_inputs(text: str, macros: dict, board: str = PCB) -> dict[str, list[dict]]:
+    """The controls behind the analogue to digital converter, per input block: channel, kind, player, resting value, limits, direction, speed.
+    The ports are MAME's `ADCn` or `ADC.n` of one board."""
     blocks = {m.group(1): m.group(2) for m in re.finditer(r'INPUT_PORTS_START\(\s*(\w+)\s*\)(.*?)INPUT_PORTS_END', text, re.S)}
     bare = re.compile(r'\bPORT_REVERSE\b(?!\s*\()')
 
@@ -55,7 +56,7 @@ def analogue_inputs(text: str, macros: dict) -> dict[str, list[dict]]:
                 channels.update(read(args[0]))
             elif call in ('PORT_START', 'PORT_MODIFY'):
                 port, control = string(args[0]), None
-            elif port is None or ':ADC' not in port:
+            elif port is None or not port.rpartition(':')[2].startswith('ADC'):
                 continue
             elif call == 'PORT_BIT':
                 kind = args[2].strip().removeprefix('IPT_').lower()
@@ -72,7 +73,7 @@ def analogue_inputs(text: str, macros: dict) -> dict[str, list[dict]]:
             elif call == 'PORT_PLAYER':
                 control['player'] = number(args[0], macros)
         return channels
-    return {name: [control for port, control in sorted(read(name).items()) if port.startswith(PCB)] for name in blocks}
+    return {name: [control for port, control in sorted(read(name).items()) if port.startswith(board)] for name in blocks}
 
 
 def board_regions(regions: list[dict]) -> list[dict]:
