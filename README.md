@@ -144,20 +144,20 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Sega System 16 / 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
-| [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
-| [Konami arcade (68000 + Z80)](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
-| [Sega System 24, X Board and Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
-| [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
-| [Sega System 32 / Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
-| [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
-| [Philips CD-i](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | study | not started | — | — |
+| [Sega System 16 / 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Konami arcade (68000 + Z80)](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Sega System 24, X Board and Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Sega System 32 / Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Philips CD-i](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
 **Multiplayer**: every machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
 
-**Study**: a machine the project plans to support, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the
+**In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the
 converter yet and nothing of it can be converted; no date is promised.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
@@ -179,7 +179,7 @@ and its limits are on its page.
 
 ### Status
 
-With 1.11.0, Retro-Recomp reaches the goals set for this stage of the project: its 26 machines are supported, each with multiplayer, and none is in development (the ScummVM adventures stay a category of their own). Eight more machines are in study, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026), from the Sega System 16 to the Saturn. It is the version to convert a whole collection with; the next versions should mainly bring fixes from players' reports. Earlier versions are described in the [release notes](docs/RELEASE_NOTES.md), and ideas for later in the [roadmap](docs/ROADMAP.md).
+With 1.11.0, Retro-Recomp reaches the goals set for this stage of the project: its 26 machines are supported, each with multiplayer (the ScummVM adventures stay a category of their own). Eight more machines are in progress since 2 December 2026, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026), from the Sega System 16 to the Saturn. It is the version to convert a whole collection with; the next versions should mainly bring fixes from players' reports. Earlier versions are described in the [release notes](docs/RELEASE_NOTES.md), and ideas for later in the [roadmap](docs/ROADMAP.md).
 
 Compatibility depends on the game and the revision; there is no fixed game list. See the
 [compatibility guide](docs/COMPATIBILITY.md). Interpreter fallback is always reported: native

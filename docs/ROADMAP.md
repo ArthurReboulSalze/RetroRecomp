@@ -191,7 +191,7 @@ Supported since 1.7.1 as a category of its own, emulated and 0 % native by desig
 
 ## Planned after that
 
-Six machines close to the hardware already converted are in their study (November 2026), in this order. Each follows the
+Six machines close to the hardware already converted came next (November 2026), in this order. Each follows the
 playbook of [NEW_MACHINE.md](NEW_MACHINE.md): the study is approved first, then an experimental profile, the qualification
 list, multiplayer and an optimisation pass. All six have left that path and are supported since 1.10.0.
 
@@ -211,20 +211,21 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
-list, multiplayer and an optimisation pass. The first three are independent of each other and may advance side by side.
+list, multiplayer and an optimisation pass. **All eight are in progress since 2 December 2026**, side by side, each at its
+detailed study: nothing of them can be converted yet, and no date is promised.
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
-| Order | Machine | Processors | Difficulty | What is reused | What is new |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Sega System 16 A/B and System 18 | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
-| 2 | Mega-CD | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS |
-| 3 | Konami arcade boards (68000 + Z80) | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family first, then GX400 and X-Men |
-| 4 | Sega System 24, then X Board and Y Board | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes |
-| 5 | Sega 32X | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory; the chain serves the Saturn later |
-| 6 | Sega System 32 and Multi 32 | NEC V60 (V70 on the Multi 32) + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
-| 7 | Sega Saturn | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
-| 8 | Philips CD-i | SCC68070 (68000 family) | 3 | the 68000 | the player, its discs; started when test discs are at hand |
+| Order | Machine | Status | Processors | Difficulty | What is reused | What is new |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Sega System 16 A/B and System 18 | in progress | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
+| 2 | Mega-CD | in progress | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS |
+| 3 | Konami arcade boards (68000 + Z80) | in progress | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family first, then GX400 and X-Men |
+| 4 | Sega System 24, then X Board and Y Board | in progress | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes |
+| 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory; the chain serves the Saturn later |
+| 6 | Sega System 32 and Multi 32 | in progress | NEC V60 (V70 on the Multi 32) + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
+| 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
+| 8 | Philips CD-i | in progress | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 
 The Saturn is back on the list (it had been set aside in November 2026). Every engine taken in keeps a licence that our
 rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
