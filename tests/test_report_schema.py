@@ -625,6 +625,30 @@ class SchemaShape(unittest.TestCase):
         self.assertIsNone(read_report(sms_report())['upgrade'])
 
 
+class OtherProcessorsTests(unittest.TestCase):
+    """A machine with more than a main and a sound processor: one section each, counted apart (2 December 2026)."""
+
+    SHAPE = report_schema._Shape('w', 'm', 'm68000', 'z80', 'instructions', others=(('sub', 'm68000'), ('sub2', 'sh2')))
+
+    def test_both_forms_of_a_row_are_read_and_nothing_is_added_together(self):
+        arcade = {'name': 'play', 'frames': 60, 'native_entries': 10, 'interpreted_opcodes': 0, 'audio_native_opcodes': 5, 'audio_interpreted_opcodes': 0,
+                  'processors': [{'role': 'main', 'native': 10, 'interpreted': 0}, {'role': 'sub', 'native': 7, 'interpreted': 3},
+                                 {'role': 'sound', 'native': 5, 'interpreted': 0}]}
+        named = {'name': 'attract', 'frames': 60, 'native_entries': 10, 'interpreted_opcodes': 0, 'sub_native_entries': 8, 'sub_interpreted_opcodes': 1}
+        cpus = report_schema._cpus(self.SHAPE, {}, [arcade, named])
+        self.assertEqual([cpu['role'] for cpu in cpus], ['main', 'sub', 'audio'])       # nobody counted sub2: no section, never a zero
+        sub = cpus[1]
+        self.assertEqual([(row['native'], row['interpreted']) for row in sub['scenarios']], [(7, 3), (8, 1)])
+        self.assertTrue(sub['fallback_present'])
+        self.assertFalse(cpus[0]['fallback_present'])
+
+    def test_a_released_machine_has_no_such_section(self):
+        from retrorecomp.systems import ALL_PROFILES
+        found = {profile.id for profile in ALL_PROFILES if any(cpu.role in report_schema.OTHER_ROLES for cpu in profile.cpus)}
+        self.assertTrue(all(profile.developer_only for profile in ALL_PROFILES if profile.id in found), found)
+        self.assertNotIn('other_cpus', report_schema.fallback_summary(cps1_report()))
+
+
 class UnknownShapes(unittest.TestCase):
     def test_documents_no_writer_produces_are_refused_clearly(self):
         no_system = sms_report()

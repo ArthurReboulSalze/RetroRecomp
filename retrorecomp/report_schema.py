@@ -88,7 +88,7 @@ missing, because the old readers take a null for a value)::
                   'experimental' for the QSound boards of the CPS-1.5); read it with .get()
     rom           the writer's ROM record; source_identity (X68000) beside it
     scan          {'level', 'enabled', 'scenario_frames', 'routes': [...]}
-    cpus          [{'id': 'main' | 'audio', 'arch', 'role', 'unit': 'instructions',
+    cpus          [{'id': 'main' | 'sub' | 'sub2' | 'sub3' | 'audio', 'arch', 'role', 'unit': 'instructions',
                     'original_unit': 'instructions' | 'cycles', 'mode',
                     'reported_label', 'fallback_present', 'ram_single_step_present',
                     'scenarios': [{'name', 'frames', 'native', 'interpreted',
@@ -137,6 +137,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+# The roles of a machine with more than a main and a sound processor (a second 68000, the two SH-2 of a 32X), each its own section.
+OTHER_ROLES = ('sub', 'sub2', 'sub3')
 SCHEMA_NAME = 'retro-recomp-report'
 SCHEMA_VERSION = 2
 
@@ -161,6 +163,7 @@ class _Shape:
     audio_arch: str | None
     main_unit: str      # unit of the writer's own main CPU counters
     emulated: bool = False   # an emulated machine (SystemProfile.emulated): no CPU section, native share 0
+    others: tuple = ()       # ((role, arch), ...) of the processors beside the main and the sound one, in the profile's order
 
 
 def _shape_of(profile):
@@ -172,7 +175,8 @@ def _shape_of(profile):
     if spec is None or main is None:
         return None
     sound = next((cpu for cpu in profile.cpus if cpu.role == 'sound'), None)
-    return _Shape(spec.writer, spec.marker, main.arch, sound.arch if sound else None, main.unit)
+    return _Shape(spec.writer, spec.marker, main.arch, sound.arch if sound else None, main.unit,
+                  others=tuple((cpu.role, cpu.arch) for cpu in profile.cpus if cpu.role in OTHER_ROLES))
 
 
 def _shapes():
@@ -358,6 +362,18 @@ def _ram_single_step_state(scenarios):
     return None
 
 
+def _other_scenario(role, row):
+    """One final-check row as a scenario of a processor beside the main and the sound one: the row's `processors` list (the shared arcade
+    player) or its `<role>_native_entries` and `<role>_interpreted_opcodes` (the Mega-CD). What a row does not hold is None."""
+    counted = next((entry for entry in row.get('processors') or () if isinstance(entry, dict) and entry.get('role') == role), None)
+    if counted is not None:
+        native, interpreted = _count(counted.get('native')), _count(counted.get('interpreted'))
+    else:
+        native, interpreted = _count(row.get(f'{role}_native_entries')), _count(row.get(f'{role}_interpreted_opcodes'))
+    return {'name': _scenario_name(row), 'frames': _count(row.get('frames')), 'native': native, 'interpreted': interpreted,
+            'interpreted_percent': None, 'cycles': None}
+
+
 def _cpus(shape, data, rows):
     if shape.emulated:
         return []
@@ -369,6 +385,14 @@ def _cpus(shape, data, rows):
     if _is_md(shape):
         _md_main_cpu(main, data.get('main_cpu'))
     cpus = [main]
+    for role, arch in shape.others:
+        scenarios = [_other_scenario(role, row) for row in rows]
+        if all(scenario['native'] is None and scenario['interpreted'] is None for scenario in scenarios):
+            continue                   # a writer that does not count it yet: no section, never a zero
+        other = {'id': role, 'arch': arch, 'role': role, 'unit': 'instructions', 'original_unit': 'instructions', 'mode': None,
+                 'reported_label': None, 'scenarios': scenarios}
+        other['fallback_present'] = _fallback_state(scenarios)
+        cpus.append(other)
     if shape.audio_arch and ('audio_cpu' in data or any(key in row for row in rows for key in _AUDIO_KEYS)):
         label = data.get('audio_cpu')
         audio = {'id': 'audio', 'arch': shape.audio_arch, 'role': 'audio', 'unit': 'instructions',
@@ -1124,6 +1148,11 @@ def fallback_summary(report, *, lenient=False) -> dict:
         'interpreter_cycles': max(((s['cycles'] or {}).get('interpreted') or 0 for s in scenarios), default=0),
         'reference_vdp_trace_match': report['legacy'].get('reference_vdp_trace_match'),
     }
+    others = [cpu for cpu in report['cpus'] if cpu.get('role') in OTHER_ROLES]
+    if others:
+        # A machine with more than a main and a sound processor: each one's own maximum, never added to another's.
+        summary['other_cpus'] = {cpu['role']: {'arch': cpu['arch'], 'interpreted_opcodes': max((s['interpreted'] or 0 for s in cpu['scenarios']), default=0)}
+                                 for cpu in others}
     if any('compiled_unobserved' in scenario for scenario in scenarios):
         # Super Nintendo since 1.6.7: compiled bodies run where no earlier run had seen code, neither native code
         # observed nor interpreter; a maximum over the scenarios, kept per CPU. The keys exist only for a writer that
