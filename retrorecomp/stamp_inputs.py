@@ -1250,8 +1250,23 @@ INPUTS = _resolve({
         'retrorecomp.pcecd_disc',
         'retrorecomp.pcecd_routes',
     ),
-    # The CUE and ISO reader of the PlayStation, which the PC Engine CD and the CD images of adventure games use too.
-    ('psx', 'pcecd', 'scummvm'): (
+    # The Philips CD-i (experimental, in development, docs/CDI.md): its disc and player ROM readers and its input module. The containers
+    # are read by the common readers just below.
+    ('cdi',): (
+        'retrorecomp.cdi',
+        'retrorecomp.cdi_conversion',
+        'retrorecomp.cdi_disc',
+        'retrorecomp.cdi_engine',
+        'retrorecomp.cdi_rom',
+        'native/cdi_machine/cdi_access.inc',
+        'native/cdi_machine/cdi_disc.c',
+        'native/cdi_machine/cdi_dvc_absent.c',
+        'native/cdi_machine/cdi_machine.c',
+        'native/cdi_machine/cdi_machine.h',
+        'native/cdi_machine/cdi_probe.c',
+    ),
+    # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
+    ('psx', 'pcecd', 'scummvm', 'cdi'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',

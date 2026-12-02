@@ -100,6 +100,12 @@ romset ZIPs of the Teenage Mutant Ninja Turtles family of boards by the CRC of t
 nothing yet. It will export to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
 it has no gameplay feedback kind yet. See [Konami 68000](KONAMI.md).
 
+The **Philips CD-i** profile (`cdi`, experimental and developer-only from 2 December 2026, in development) identifies a `.chd`, `.cue` or `.iso` by
+the CD-i label of its sector 16, after every other machine of the path stage (order 69), and refuses a disc whose sub-headers are lost and a
+CD-i Bridge disc with their reason. It converts nothing and exports nowhere yet. Its CPU is the `scc68070`, a name of its own: no file of the 68000
+family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and it declares no gameplay feedback kind.
+The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
+
 The batch queue scans mixed folders recursively and routes recognized games to
 the correct console folder below `Games`, even when a custom output root is
 chosen. Foreign ROM extensions appear as **Unknown console** and are skipped,

@@ -135,6 +135,12 @@ LIBCHDR = Upstream(
     'bundled LZMA SDK (public domain), miniz (MIT), zstd (BSD-3-Clause) and dr_flac (public domain or MIT-0)',
     'the library, fetched at the pin when a conversion needs it, built into the game (no copy in the repository)',
     _py('retrorecomp/pcecd_build.py', 'LIBCHDR_REV'), checkout='libchdr')
+CDIPC = Upstream(
+    'cdipc', 'vs-sr-dev/cdipc', 'main',
+    'Philips CD-i machine (Mono-I player): SCC68070, on-chip devices, MCD212, CDIC, slave processor', 'MIT (LICENSE)',
+    'the machine files of src/, adapted by retrorecomp/cdi_engine.py; not its disc containers and decoders, window, serial port, Digital Video '
+    'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
+    _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
 BEETLE_PSX = Upstream(
     'beetle-psx-libretro', 'libretro/beetle-psx-libretro', 'master',
     'PlayStation machine (derived from Mednafen): R3000A interpreter, GTE, GPU software renderer, SPU, CD-ROM, MDEC, pads, cards',
@@ -369,6 +375,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'pce': (PCENGINERECOMP,),
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
+    'cdi': (CDIPC,),
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model

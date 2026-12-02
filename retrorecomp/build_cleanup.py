@@ -90,6 +90,7 @@ _FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('pce', _PCE), ('pcecd', _PCE), ('psx
          ('zxs', _MSX),   # the ZX Spectrum: laid out as the MSX's, on the same Z80 chain
          ('konami', _CPS1),   # the Konami boards (in development): konami/<set>-<sha12>, as the CPS-1's
          ('sg1000', _PCE),   # the SG-1000: <sha12>, no BIOS
+         ('cdi', _PCE),      # the Philips CD-i (in development): cdi/<sha12>
          ('coleco', _MSX))   # the ColecoVision (in development): <sha12>-<BIOS8>, laid out as the MSX's
 # Machines whose project sits below a shared base <machine>/<host>/<SDK12>/: how many folders the game takes there.
 _BASED = {'x68': 1, 'amiga': 1, 'n64': 1, 'atarist': 2}
@@ -356,7 +357,7 @@ def _owner(path: Path, system: str) -> str | None:
 
 
 def _same_rom(system: str, key: str, sha256: str, path: Path, machine: str = '') -> bool:
-    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes', 'cps1', 'cps2', 'konami', 'pce', 'pcecd', 'psx', 'msx', 'scummvm'):
+    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes', 'cps1', 'cps2', 'konami', 'pce', 'pcecd', 'psx', 'msx', 'scummvm', 'cdi'):
         return key == sha256[:12]
     if system in ('amiga', 'n64', 'atarist'):
         return key == sha256[:16]

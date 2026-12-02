@@ -53,7 +53,8 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
     if system in ('md', 'snes'):           # console16.py:645
         return [str(exe), '--frames', str(frames), '--report', str(report)], {}, reported
     if system in ('ng', 'cps1', 'cps2', 'pce', 'pcecd', 'psx', 'amiga', 'a1200', 'atarist', 'n64',
-                  'konami'):     # the Konami boards (in development): the same line as the CPS-1, kept for their player
+                  'konami',      # the Konami boards (in development): the same line as the CPS-1, kept for their player
+                  'cdi'):        # the Philips CD-i (in development): the same line, kept for its player
         # neogeo_conversion.py:107, cps1_conversion.py:78, pce_conversion.py:276, pcecd_conversion.py:237, psx_conversion.py:167,
         # amiga_conversion.py:564, atarist_conversion.py:441, n64_conversion.py:306
         return [str(exe), '--headless', '--frames', str(frames), '--report', str(report)], {}, reported
