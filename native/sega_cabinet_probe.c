@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int optional;
 static uint8_t *load(const char *folder, const char *name, size_t *bytes)
 {
     char path[1024];
@@ -37,6 +38,7 @@ static uint8_t *load(const char *folder, const char *name, size_t *bytes)
     if (!bytes) bytes = &ignored;
     snprintf(path, sizeof path, "%s/%s.bin", folder, name);
     FILE *file = fopen(path, "rb");
+    if (!file && optional) return NULL;
     if (!file) { fprintf(stderr, "cannot open %s\n", path); exit(2); }
     fseek(file, 0, SEEK_END); *bytes = (size_t)ftell(file); fseek(file, 0, SEEK_SET);
     uint8_t *data = malloc(*bytes);
@@ -84,6 +86,12 @@ int main(int argc, char **argv)
     config.road_behind = (int)settings[0]; config.level_6_is_4 = (int)settings[1]; config.motor_port = (int)settings[2]; config.adc_reverse = (uint8_t)settings[3];
     config.sub_program = load(argv[1], "subcpu", NULL); config.tiles = load(argv[1], "gfx1", &config.tile_bytes);
     config.sprites = load(argv[1], "sprites", &config.sprite_bytes); config.road = load(argv[1], "segaic16road", &config.road_bytes);
+    size_t opcode_bytes = 0;
+    optional = 1;                                            /* some sets' only */
+    config.opcodes = load(argv[1], "opcodes", &opcode_bytes); config.states = load(argv[1], "states", NULL);
+    config.images = config.opcodes ? (unsigned)(opcode_bytes / 0x80000) : 0;
+    config.sound2 = load(argv[1], "soundcpu2", NULL); config.pcm2 = load(argv[1], "pcm2", &config.pcm2_bytes);
+    optional = 0;
 #endif
     const long frames = atol(argv[4]);
     FILE *script = NULL, *trace = NULL, *wave = NULL, *film = NULL, *memory = NULL;
@@ -153,6 +161,10 @@ int main(int argc, char **argv)
 #else
     printf(",\"native_main\":%llu,\"interpreted_main\":%llu,\"native_sub\":%llu,\"interpreted_sub\":%llu", (unsigned long long)end.native_main,
            (unsigned long long)end.interpreted_main, (unsigned long long)end.native_sub, (unsigned long long)end.interpreted_sub);
+#endif
+#ifndef YBOARD
+    printf(",\"unknown_states\":%llu,\"native_z80_2\":%llu,\"interpreted_z80_2\":%llu", (unsigned long long)end.unknown_states, (unsigned long long)end.native_z80_2,
+           (unsigned long long)end.interpreted_z80_2);
 #endif
     printf(",\"native_z80\":%llu,\"interpreted_z80\":%llu,\"unmapped_reads\":%llu}\n", (unsigned long long)end.native_z80, (unsigned long long)end.interpreted_z80,
            (unsigned long long)end.unmapped_reads);

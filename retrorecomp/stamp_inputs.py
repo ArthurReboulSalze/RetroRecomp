@@ -1245,6 +1245,18 @@ INPUTS = _resolve({
         'retrorecomp.sys32_mame',
         'retrorecomp.sys32_v60',
     ),
+    # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
+    ('sys16', 'sys18', 'xboard'): (
+        'native/sega_arcade/decrypt_tool.c',
+        'native/sega_arcade/fd1089.c',
+        'native/sega_arcade/fd1089.h',
+        'native/sega_arcade/fd1094.c',
+        'native/sega_arcade/fd1094.h',
+        'native/sega_arcade/mc8123.c',
+        'native/sega_arcade/mc8123.h',
+        'retrorecomp.sega_decrypt',
+        'native/sega_arcade/sega_encrypted_68000.h',
+    ),
     # The Sega System 16 and System 18 (experimental, docs/SEGA_SYSTEM16.md): the catalogues and the romset reader. The profiles of both
     # machines and the reader share one module, so both own the two catalogues.
     ('sys16', 'sys18'): (
@@ -1255,18 +1267,9 @@ INPUTS = _resolve({
         'retrorecomp.sys18_catalogue',
         'native/sega_arcade/sega_315_5195.c',
         'native/sega_arcade/sega_315_5195.h',
-        # The encrypted processors and the i8751 (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
+        # The i8751 (docs/SEGA_SYSTEM16.md): neutral, a board that takes it adds its id.
         'native/mcs51/mcs51.c',
         'native/mcs51/mcs51.h',
-        'native/sega_arcade/decrypt_tool.c',
-        'native/sega_arcade/fd1089.c',
-        'native/sega_arcade/fd1089.h',
-        'native/sega_arcade/fd1094.c',
-        'native/sega_arcade/fd1094.h',
-        'native/sega_arcade/mc8123.c',
-        'native/sega_arcade/mc8123.h',
-        'native/sega_arcade/sega_encrypted_68000.h',
-        'retrorecomp.sega_decrypt',
         'retrorecomp.sys16_project',
         'native/sys16_board.c',
         'native/sys16_core.inc',

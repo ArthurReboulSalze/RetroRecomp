@@ -28,7 +28,7 @@ def build(project: Path, images: dict[str, bytes], observed: dict | None = None,
 project(RetroCabinetProbe C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 14)
-{BOARDS[board][1].cmake()}add_executable(probe "{probe}")
+{BOARDS[board][1].cmake(images) if board == 'xboard' else BOARDS[board][1].cmake()}add_executable(probe "{probe}")
 target_link_libraries(probe PRIVATE {board})
 target_compile_definitions(probe PRIVATE {board.upper()})
 target_compile_options({board} PRIVATE -Wall -Wextra)

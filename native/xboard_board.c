@@ -7,18 +7,19 @@
 /* The ports in the order of xboard_board.PORTS. The analogue slots are the converter's channels. */
 enum { PORT_0A, PORT_0B, PORT_1A, PORT_1B, DSW_A, DSW_B };
 /* The « board » region (xboard_board.prepare): the set's settings, the guns, which channels a control moves, and what the others read. */
-enum { ROAD_BEHIND, LEVEL_6_IS_4, MOTOR_PORT, ADC_REVERSE, GUNS, MOVED, RESTING, BOARD_BYTES = RESTING + 8 };
+enum { ROAD_BEHIND, LEVEL_6_IS_4, MOTOR_PORT, ADC_REVERSE, GUNS, MOVED, RESTING, BOARD_BYTES = RESTING + 8 };      /* then the table of an encrypted main 68000 */
 static uint8_t settings[BOARD_BYTES];
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
-    static const char *const names[] = {"board", "maincpu", "subcpu", "soundcpu", "gfx1", "sprites", "segaic16road", "pcm"};
-    enum { REGIONS = sizeof names / sizeof *names };
+    static const char *const names[] = {"board", "maincpu", "subcpu", "soundcpu", "gfx1", "sprites", "segaic16road", "pcm", "opcodes", "soundcpu2", "pcm2"};
+    enum { REGIONS = sizeof names / sizeof *names, NEEDED = REGIONS - 3 };      /* the last three are some sets' only */
     ArcadeRegion found[REGIONS] = {{0}};
     for (int n = 0; n < count; ++n) for (int k = 0; k < REGIONS; ++k) if (!strcmp(regions[n].name, names[k])) found[k] = regions[n];
-    for (int k = 0; k < REGIONS; ++k) if (!found[k].size) { snprintf(error, error_bytes, "The game holds no %s.", names[k]); return false; }
-    if (found[0].size != BOARD_BYTES || found[1].size != 0x80000 || found[2].size != 0x80000 || found[3].size != 0x10000) {
+    for (int k = 0; k < NEEDED; ++k) if (!found[k].size) { snprintf(error, error_bytes, "The game holds no %s.", names[k]); return false; }
+    const size_t images = found[8].size / 0x80000;
+    if (found[0].size != BOARD_BYTES + 2 * images || found[8].size % 0x80000 || images > 255 || found[1].size != 0x80000 || found[2].size != 0x80000 || found[3].size != 0x10000) {
         snprintf(error, error_bytes, "The game's ROMs do not have the X Board's sizes.");
         return false;
     }
@@ -26,7 +27,9 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     const xboard_config config = {
         .program = found[1].data, .sub_program = found[2].data, .sound = found[3].data, .tiles = found[4].data, .sprites = found[5].data, .road = found[6].data,
         .pcm = found[7].data, .tile_bytes = found[4].size, .sprite_bytes = found[5].size, .road_bytes = found[6].size, .pcm_bytes = found[7].size,
-        .road_behind = settings[ROAD_BEHIND], .level_6_is_4 = settings[LEVEL_6_IS_4], .motor_port = settings[MOTOR_PORT], .adc_reverse = settings[ADC_REVERSE]};
+        .road_behind = settings[ROAD_BEHIND], .level_6_is_4 = settings[LEVEL_6_IS_4], .motor_port = settings[MOTOR_PORT], .adc_reverse = settings[ADC_REVERSE],
+        .opcodes = found[8].data, .states = (const uint8_t *)found[0].data + BOARD_BYTES, .images = (unsigned)images,
+        .sound2 = found[9].data, .pcm2 = found[10].data, .pcm2_bytes = found[10].size};
     if (!xboard_init(&config) || !(scratch = malloc(xboard_state_bytes()))) { snprintf(error, error_bytes, "The X Board refuses this set."); return false; }
     return true;
 }
@@ -77,7 +80,12 @@ static int cpus(ArcadeCpu *out)
     out[0] = (ArcadeCpu){ARCADE_MAIN, "68000", now.native_main, now.interpreted_main, now.pc_main};
     out[1] = (ArcadeCpu){ARCADE_SUB, "68000", now.native_sub, now.interpreted_sub, now.pc_sub};
     out[2] = (ArcadeCpu){ARCADE_SOUND, "Z80", now.native_z80, now.interpreted_z80, now.pc_z80};
+#ifdef XBOARD_SOUND2
+    out[3] = (ArcadeCpu){ARCADE_SOUND2, "Z80", now.native_z80_2, now.interpreted_z80_2, now.pc_z80_2};
+    return 4;
+#else
     return 3;
+#endif
 }
 static void force_reference(bool on) { xboard_force_reference(on); }
 static void observe(bool on) { xboard_observe(on); }
@@ -85,7 +93,7 @@ static void report(FILE *file)
 {
     xboard_counters now;
     xboard_get_counters(&now);
-    fprintf(file, ",\"unmapped_reads\":%llu", (unsigned long long)now.unmapped_reads);
+    fprintf(file, ",\"unmapped_reads\":%llu,\"unknown_states\":%llu", (unsigned long long)now.unmapped_reads, (unsigned long long)now.unknown_states);
 }
 
 /* The two battery RAMs are the main 68000's whole work RAM. */

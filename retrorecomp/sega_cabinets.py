@@ -23,8 +23,8 @@ def controls(game: dict) -> dict:
     return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
 
 
-def merge(known: dict, new: dict, processors: tuple[str, ...]) -> bool:
-    """The places interpreted instructions ran, as a board's write_observed gives them: rows of each 68000 by region, offset and words, RAM bytes of the Z80."""
+def merge(known: dict, new: dict, processors: tuple[str, ...], sounds: tuple[str, ...] = ('z80',)) -> bool:
+    """The places interpreted instructions ran, as a board's write_observed gives them: rows of each 68000 by region, offset and words, RAM bytes of each Z80."""
     changed = False
     for name in processors:
         rows = known.setdefault(name, {'rows': []})['rows']
@@ -32,11 +32,12 @@ def merge(known: dict, new: dict, processors: tuple[str, ...]) -> bool:
         for row in new.get(name, {}).get('rows', ()):
             if (row['region'], row['offset'], row['words']) not in seen:
                 seen.add((row['region'], row['offset'], row['words'])); rows.append(dict(row)); changed = True
-    z80 = known.setdefault('z80', {'rom': [], 'ram': []})
-    ram = {(row['address'], row['bytes']) for row in z80['ram']}
-    for row in new.get('z80', {}).get('ram', ()):
-        if (row['address'], row['bytes']) not in ram:
-            ram.add((row['address'], row['bytes'])); z80['ram'].append(dict(row)); changed = True
+    for name in sounds:
+        z80 = known.setdefault(name, {'rom': [], 'ram': []})
+        ram = {(row['address'], row['bytes']) for row in z80['ram']}
+        for row in new.get(name, {}).get('ram', ()):
+            if (row['address'], row['bytes']) not in ram:
+                ram.add((row['address'], row['bytes'])); z80['ram'].append(dict(row)); changed = True
     return changed
 
 
