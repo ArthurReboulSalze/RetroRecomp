@@ -76,10 +76,10 @@ def read_input(path) -> CdiInput:
     return CdiInput(path, size, identity.title or path.stem, identity)
 
 
-def player_rom(option, board: str | None = None) -> cdi_rom.PlayerRom | None:
+def player_rom(option) -> cdi_rom.PlayerRom | None:
     """The player's own ROM (a file, a ZIP or a folder in the option), or None when there is none: the conversion then refuses, no ROM
     is ever invented."""
-    return cdi_rom.choose([Path(option)], board) if option else None
+    return cdi_rom.choose([Path(option)]) if option else None
 
 
 def machine_identity(option) -> str:

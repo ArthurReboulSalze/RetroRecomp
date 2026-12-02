@@ -1,0 +1,108 @@
+"""The pinned engine of the CD-i machine and what the converter changes in its copy of it (Retro-Recomp's own code, MIT).
+
+The machine is cdiPC (vs-sr-dev/cdipc, MIT, Samuele Voltan): a Mono-I player in C (the SCC68070, the MCD212, the CDIC, the slave processor, the
+battery memory). It is fetched at its pinned revision when a conversion needs it and never changed: a conversion compiles an adapted copy, whose
+edits are the text replacements below, each found exactly as often as it says or the conversion stops.
+
+Compiled: the machine only. Its disc containers and decoders, its window, its serial port and its model of the Digital Video cartridge with the
+MPEG decoders are not: the disc is read by our own provider (native/cdi_machine/cdi_disc.c), the cartridge slot is empty
+(cdi_dvc_absent.c).
+
+What the edits do: no host clock (the player's clock is a start date and the machine's own time) and no floating point in the sound (a table of
+integers, so that Windows and Linux mix the same samples). Nothing of CD-RTOS is replaced: the player's own system boots, and the disc is started
+by a press on its PLAY CD-I button (`rr_cdi_play`, the same for every disc).
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+from .conversion_common import replace_counted, write_if_changed
+from .core import ASSETS, ROOT, ConversionError, follow_pin, serialized_setup
+
+ENGINE_URL = 'https://github.com/vs-sr-dev/cdipc.git'
+ENGINE_REV = 'e1f57c9d40fa52ea97e05ef66d17086137ae92fa'
+
+# The engine's files, below its src/.
+SOURCES = ('m68k.c', 'scc68070.c', 'cdi.c', 'mcd212.c', 'slave.c', 'cdic.c', 'cdifs.c', 'os9trace.c')
+HEADERS = ('m68k.h', 'scc68070.h', 'cdi.h', 'mcd212.h', 'slave.h', 'cdic.h', 'cdifs.h', 'os9trace.h', 'dvc.h', 'disc.h', 'os.h')
+# Ours, below native/cdi_machine/.
+OWN_SOURCES = ('cdi_machine.c', 'cdi_disc.c', 'cdi_dvc_absent.c')
+OWN_HEADERS = ('cdi_machine.h', 'cdi_access.inc')
+
+# (file, text of the engine, text of the copy, occurrences).
+EDITS = (
+    # The player's clock: the machine's own time.
+    ('cdi.c', '#include <time.h>\n', '#include "cdi_machine.h"\n', 1),
+    ('cdi.c', "\tlong long clock_offset;     /* the player's clock minus the host's, in seconds */\n",
+     '\tlong long clock_offset;      /* what the player has changed the clock by, in seconds */\n'
+     "\tlong long clock_start;       /* the date the machine's time counts from */\n", 1),
+    ('cdi.c', '''	const time_t t = time(NULL) + (time_t)m->clock_offset;
+	const struct tm *tm = localtime(&t);
+	const int v[7] = { tm->tm_sec, tm->tm_min, tm->tm_hour, tm->tm_wday + 1, tm->tm_mday, tm->tm_mon + 1, tm->tm_year % 100 };
+''', '''	int v[7];
+	rr_cdi_civil(m->clock_start + m->clock / CDI_CLOCK + m->clock_offset, v);
+''', 1),
+    ('cdi.c', '''	struct tm tm;
+	memset(&tm, 0, sizeof(tm));
+	tm.tm_sec = unbcd(m->nvram[0x1ff9] & 0x7f);
+	tm.tm_min = unbcd(m->nvram[0x1ffa] & 0x7f);
+	tm.tm_hour = unbcd(m->nvram[0x1ffb] & 0x3f);
+	tm.tm_mday = unbcd(m->nvram[0x1ffd] & 0x3f);
+	tm.tm_mon = unbcd(m->nvram[0x1ffe] & 0x1f) - 1;
+	tm.tm_year = unbcd(m->nvram[0x1fff]);
+	if (tm.tm_year < 70)
+		tm.tm_year += 100;      /* 00-69: 2000-2069 */
+	tm.tm_isdst = -1;
+	const time_t t = mktime(&tm);
+	if (t != (time_t)-1)
+		m->clock_offset = (long long)t - (long long)time(NULL);
+''', '''	const int year = unbcd(m->nvram[0x1fff]), month = unbcd(m->nvram[0x1ffe] & 0x1f);
+	m->clock_offset = rr_cdi_seconds(year + (year < 70 ? 2000 : 1900), month < 1 ? 1 : month > 12 ? 12 : month,
+		unbcd(m->nvram[0x1ffd] & 0x3f), unbcd(m->nvram[0x1ffb] & 0x3f), unbcd(m->nvram[0x1ffa] & 0x7f),
+		unbcd(m->nvram[0x1ff9] & 0x7f)) - m->clock_start - m->clock / CDI_CLOCK;
+''', 1),
+    # The sound: integers only.
+    ('cdic.c', '#include <math.h>\n', '#include "cdi_machine.h"\n', 1),
+    ('cdic.c', '\tdouble g[4];\n', '\tint64_t g[4];\n', 1),
+    ('cdic.c', '0.0 : pow(10.0, -c->atten[i] / 20.0);', '0 : rr_cdi_gain[c->atten[i]];', 1),
+    ('cdic.c', '\t\t\tdouble o[2] = { v[0] * g[0] + v[1] * g[3], v[0] * g[1] + v[1] * g[2] };\n',
+     '\t\t\tconst int64_t o[2] = { (v[0] * g[0] + v[1] * g[3]) / 32768, (v[0] * g[1] + v[1] * g[2]) / 32768 };\n', 1),
+)
+
+
+def adapted(checkout: Path) -> dict[str, str]:
+    """The engine's files as the conversion compiles them."""
+    texts = {name: (Path(checkout) / 'src' / name).read_text(encoding='utf-8') for name in (*SOURCES, *HEADERS)}
+    for name, old, new, count in EDITS:
+        texts[name] = replace_counted(texts[name], old, new, count=count, error=lambda lost, name=name: ConversionError(
+            f'The pinned CD-i engine changed: {name} no longer holds {lost.strip()[:80]!r}.'))
+    texts['cdi.c'] += '\n#include "cdi_access.inc"\n'
+    return texts
+
+
+def stage(checkout: Path, target: Path) -> Path:
+    """Write the adapted engine and our own machine files to `target` (a file is only written when its text changes)."""
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    for name, text in adapted(checkout).items():
+        write_if_changed(target / name, text.encode('utf-8'))
+    for name in (*OWN_SOURCES, *OWN_HEADERS):
+        write_if_changed(target / name, (ASSETS / 'native/cdi_machine' / name).read_text(encoding='utf-8').encode('utf-8'))
+    return target
+
+
+@serialized_setup
+def source(emit: Callable[[str], None] = print) -> Path:
+    """The pinned engine under `.deps` (cloned when absent, never reset when it carries edits)."""
+    deps = ROOT / '.deps'
+    deps.mkdir(exist_ok=True)
+    checkout = deps / 'cdipc'
+    follow_pin(checkout, ENGINE_URL, ENGINE_REV, deps / 'cdipc-setup.log', emit)
+    return checkout
+
+
+def check_engine(checkout: Path) -> None:
+    missing = [name for name in (*SOURCES, *HEADERS) if not (Path(checkout) / 'src' / name).is_file()]
+    if missing:
+        raise ConversionError(f'The CD-i engine lacks {", ".join(missing)}.')

@@ -144,6 +144,7 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
+| [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | [Sega System 16 / 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
@@ -151,7 +152,6 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega System 32 / Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
-| [Philips CD-i](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 

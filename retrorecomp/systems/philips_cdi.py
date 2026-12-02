@@ -6,13 +6,14 @@ cycle counts and on-chip devices), the MCD212 video, the CD interface with ADPCM
 memory with a clock.
 
 Today the profile recognises a CD-i disc by its volume label and the player ROMs by their hash, and converts nothing: the machine is
-offered nowhere (developer only, `available` false) until its engine is chosen and its conversion loop exists.
+offered nowhere (developer only, `available` false) until its conversion loop exists. Its engine is cdiPC (vs-sr-dev/cdipc, MIT), pinned in
+`cdi_engine.py`: the adapted machine boots the player's own system and the panel's seven discs, in a probe without a window.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSource, SystemProfile, UnsupportedConsoleError
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 # Where SCC68070 code may run on a base player: the two banks of RAM (512 KiB each) and the player ROM (512 KiB).
@@ -46,17 +47,22 @@ class PhilipsCdiProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 3600
     fallback_display = 'opcodes'
+    # The per-game generated files of the simulation identity, below the build project (stage 1c writes them).
+    simulation_sources = (SimulationSource('g/rr_cdi_forms*.c'), SimulationSource('g/cdi_game.h', drop=('RR_CDI_TITLE', 'RR_CDI_VERSION')))
+    # The third-party component compiled into its games (retrorecomp/notices.py); the player shell's are added.
+    notice_files = ('licenses/cdipc.md',)
     option_keys = (OptionKey('cdi_player_rom', kind='path', label='cdi_player_rom'),)
     # A path is an instruction's address and length where it was seen, and its place in the disc or the ROM: numbers, no ROM byte.
-    path_spec = PathSpec(order=33, sections=(('scc68070', 'cdi'),),
+    path_spec = PathSpec(order=27, sections=(('scc68070', 'cdi'),),
                          source_bounds=(('disc', (1, 1 << 32)), ('bios', (1, 1 << 20))),
                          required_sources=('disc',), hashed_sources=('disc', 'bios'),
                          shapes=(('scc68070', 'cdi', dict(roles=('disc', 'bios'), caps={'insn': 65536, 'span': 16384}, windows=APERTURES,
                                                           contained=True, length=(2, 10), length_align=2, offset_align=2,
                                                           address_align=2, span_max=1 << 19)),))
     report_shape = ReportShape('cdi_conversion', 'cdi_checks')
-    # The cover services' platform numbers are not reviewed yet (None); the libretro repository was seen on 2 December 2026.
-    catalogues = Catalogues(libretro='libretro-thumbnails/Philips_-_CD-i')
+    # ScreenScraper 133 and TheGamesDB 4917 were read on their own platform pages on 2 December 2026. IGDB's pages refused the read that
+    # day: no slug is declared (the empty string) until its platform is read.
+    catalogues = Catalogues(libretro='libretro-thumbnails/Philips_-_CD-i', screenscraper=133, thegamesdb=4917, igdb='')
     library_layout = LibraryLayout(folder='cdi')
     # A CHD, a CUE sheet or an ISO is also the container of other machines' discs: it is claimed by what the disc holds, never by
     # its extension.

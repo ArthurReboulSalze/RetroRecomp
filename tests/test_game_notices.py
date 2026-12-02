@@ -26,6 +26,7 @@ UPSTREAM_NOTICES = {
     # Geolith's own BSD terms cover the Neo Geo machine; the CPS family and the X68000 compile only its Musashi copy.
     'geolith-libretro': ('licenses/geolith.md', 'licenses/musashi.md'),
     'lithogen': ('licenses/lithogen.md',),
+    'cdipc': ('licenses/cdipc.md',),
     'ymfm': ('licenses/cps1-ymfm.md',),
     'mame': ('licenses/cps1-machine.md', 'licenses/konami-machine.md'),
     'gbarecomp': ('licenses/gbarecomp.md',),

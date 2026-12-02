@@ -56,7 +56,8 @@ DECLINED = {
     # The SG-1000 and the ColecoVision play the routes of their own converters (sg1000_routes, coleco_routes: a start chosen on
     # the reference, then a walk seeded by the cartridge; the ColecoVision's ends with a keypad tour), no random pad layout.
     # The Konami boards (in development): their routes (four-player sets have no Start button) come with their conversion.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami'},
+    # The Philips CD-i (in development, 2 Dec 2026): nothing converts, so no route is played; its routes will aim a pointer, in a script of its own.
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'cdi'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails).
     'artwork': set(),
@@ -65,7 +66,8 @@ DECLINED = {
     # The Game Boy Advance keeps its paths in library/gba/<sha256>/<engine revision>/paths.json and no per-ROM summary.
     # The PC Engine CD keeps its observations in its own library folder and no per-ROM summary yet (stage 1 of its profile).
     # The Konami boards (in development) keep no record yet.
-    'memory_view': {'cps1', 'cps2', 'konami', 'pce', 'pcecd', 'gba', 'psx'},
+    # The Philips CD-i (in development): no conversion writes a library record yet, so there is nothing to summarise.
+    'memory_view': {'cps1', 'cps2', 'konami', 'pce', 'pcecd', 'gba', 'psx', 'cdi'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -99,7 +101,8 @@ DECLINED = {
     # and Amstrad CPC hold 28 to 31, reserved together (a kind obliges no record: the MSX family records nothing under 26 and 27).
     # The Konami boards (in development, December 2026): the 31 kinds are taken and a 32nd moves every game stamp; the lead finds one
     # answer for all the new machines before the first of them leaves the experimental status.
-    'feedback_kind': {'konami'},
+    # The Philips CD-i (in development, 2 Dec 2026) waits: nothing is recorded yet, and a new kind would move every machine's game stamp.
+    'feedback_kind': {'konami', 'cdi'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

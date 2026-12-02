@@ -329,6 +329,11 @@ of 116 public Mooneye and blargg test ROMs pass and `cgb-acid2` differs on 40 of
 experimental tier. Hardware fidelity, full games (the owner accepted three games on a short play test) and physical latency are not
 established.
 
+The **Philips CD-i** profile (`cdi`) is in development (experimental and developer-only, offered in no installation; [status](CDI.md)): it recognises
+CD-i discs (a CHD or a CUE sheet with its BIN files, in raw sectors) by their volume label and the player's own player ROM by its hash, and refuses
+them with that reason; nothing is converted yet. No game is claimed to run; native code, CPU fidelity, hardware
+fidelity, gameplay validation and physical latency are all unmeasured.
+
 ## Local game regression set
 
 Alex Kidd in Miracle World, Bomber Raid, Bubble Bobble, Buggy Run and Galaxy

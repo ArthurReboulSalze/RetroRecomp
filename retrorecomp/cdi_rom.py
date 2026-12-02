@@ -3,14 +3,9 @@
 The player ROM holds CD-RTOS, the CD-i's operating system, and the player's own menu: 512 KiB, different on each model. The rule of
 every machine applies: the player's own file, checked by its hash, never shipped. No free replacement is known.
 
-The table lists the images the converter knows by hash, with the board each belongs to (`mono1`: the CDIC and SLAVE chips; `mono4`:
-the CIAP and IKAT chips). Two boards are kept open on purpose: which one the machine runs is not decided yet (docs/CDI.md), so a ROM
-of either is recognised and none is run. A hash is a number about a file, never its content. A file that is not in the table is
-refused with its SHA-1, so an entry can be added after it has been run; nothing is inferred from a name or a size alone.
-
-A 490 ROM exists in two byte orders: MAME's list holds the one with the two bytes of every word exchanged (`order` 'swapped'). `data`
-always gives the CPU's order. That the two known hashes are one ROM in two orders is inferred from how the two projects load their
-file and was not checked on a file: each is identified by its own hash and nothing relies on them being the same.
+The table lists the images the converter knows by hash. A hash is a number about a file, never its content. A file that is not in the table is
+refused with its SHA-1, so an entry can be added after it has been run; nothing is inferred from a name or a size alone. The machine is a Mono-I
+player (the CDIC and slave chips): the ROM of a player with other chips is recognised and refused with that reason.
 
 A ROM may come as a file, a folder or a ZIP (`cdimono1.zip` as frontends keep it): a ZIP is searched by the hash of its members.
 """
@@ -31,32 +26,26 @@ MAX_MEMBERS = 64
 class KnownRom:
     sha1: str
     model: str
-    board: str             # 'mono1' or 'mono4'
-    order: str = 'cpu'     # 'cpu': the bytes as the CPU reads them; 'swapped': the two bytes of every word exchanged
+    checked: str           # 'panel' (it ran every disc of our panel to its first screens), 'disc' (one disc), 'untried' (known by hash only)
     refused: str = ''      # why a known image is not accepted ('' when it is)
 
 
-# SHA-1 as facts from MAME's CD-i driver (src/mame/philips/cdi.cpp at c73201ecb503), and from mstan's HotelMarioRecomp (DISC.md at d2413c3)
-# for the last one. None of them has been run by this project.
+OTHER_BOARD = 'a player with other chips (Mono-III or IV); the machine is a Mono-I player, whose ROM is a CD-i 220 F2 or 200'
+# SHA-1 as facts from MAME's CD-i driver (src/mame/philips/cdi.cpp at c73201ecb503), and from mstan's HotelMarioRecomp (DISC.md at d2413c3) for
+# the last one, which is probably the 490's again with the two bytes of every word exchanged.
 KNOWN = (
-    KnownRom('53360a1f21ddac952e95306ced64186a3fc0b93e', 'Philips CD-i 220 F2', 'mono1'),
-    KnownRom('d961de803c89b3d1902d656ceb9ce7c02dccb40a', 'Magnavox CD-i 200', 'mono1'),
-    KnownRom('c9bf3c4c7e4fe5cbec3fe3fc993c77a4522ca547', 'Philips CD-i 490', 'mono4', 'swapped'),
-    KnownRom('f71be031a5dfa837de225081b2ddc8dcb74a0552', 'Philips CD-i 490', 'mono4'),
-    KnownRom('5d757ab46b8c8fc36361555d978d7af768342d47', 'Philips CD-i 220', 'mono1',
+    KnownRom('53360a1f21ddac952e95306ced64186a3fc0b93e', 'Philips CD-i 220 F2', 'panel'),
+    KnownRom('d961de803c89b3d1902d656ceb9ce7c02dccb40a', 'Magnavox CD-i 200', 'disc'),
+    KnownRom('5d757ab46b8c8fc36361555d978d7af768342d47', 'Philips CD-i 220', 'untried',
              refused='this image has no player menu and does not start (MAME marks it so)'),
+    KnownRom('c9bf3c4c7e4fe5cbec3fe3fc993c77a4522ca547', 'Philips CD-i 490', 'untried', refused=OTHER_BOARD),
+    KnownRom('f71be031a5dfa837de225081b2ddc8dcb74a0552', 'Philips CD-i 490', 'untried', refused=OTHER_BOARD),
 )
 BY_SHA1 = {rom.sha1: rom for rom in KNOWN}
 
 
 class RomError(ValueError):
     pass
-
-
-def swap_words(data: bytes) -> bytes:
-    out = bytearray(data)
-    out[0::2], out[1::2] = data[1::2], data[0::2]
-    return bytes(out)
 
 
 @dataclass(frozen=True)
@@ -68,14 +57,13 @@ class PlayerRom:
 
     def metadata(self) -> dict:
         return {'name': self.member or self.path.name, 'sha256': self.sha256, 'sha1': self.known.sha1, 'model': self.known.model,
-                'board': self.known.board, 'order': self.known.order}
+                'checked': self.known.checked}
 
     def data(self) -> bytes:
-        """The ROM in the CPU's byte order."""
         blob = _member(self.path, self.member) if self.member else self.path.read_bytes()
         if hashlib.sha256(blob).hexdigest() != self.sha256:
             raise RomError(f'{self.path.name} changed during the conversion.')
-        return swap_words(blob) if self.known.order == 'swapped' else blob
+        return blob
 
 
 def _member(path: Path, name: str) -> bytes:
@@ -121,9 +109,9 @@ def scan(path: Path) -> list[PlayerRom]:
     return sorted(found, key=lambda rom: KNOWN.index(rom.known))
 
 
-def choose(candidates, board: str | None = None) -> PlayerRom | None:
+def choose(candidates) -> PlayerRom | None:
     """The player ROM among the files, ZIPs or folders the player named (None: no accepted ROM), the table's order first, then the
-    name; `board` keeps one board's ROMs only."""
+    name."""
     found: list[PlayerRom] = []
     for item in candidates:
         item = Path(item)
@@ -138,7 +126,5 @@ def choose(candidates, board: str | None = None) -> PlayerRom | None:
                 found += scan(file)
             except (RomError, OSError):
                 continue
-    if board is not None:
-        found = [rom for rom in found if rom.known.board == board]
     found.sort(key=lambda rom: (KNOWN.index(rom.known), rom.path.name.lower(), rom.member.lower()))
     return found[0] if found else None

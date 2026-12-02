@@ -157,6 +157,12 @@ def _pcecd(path: Path) -> list:
     return [('pcecd_system_card', f'{card.name} {card.version} ({card.region.upper()})', (0 if card.checked == 'engine' else 1,), card.sha256)]
 
 
+def _cdi(path: Path) -> list:
+    from . import cdi_rom
+    best = cdi_rom.scan(path)[0]
+    return [('cdi_player_rom', best.known.model, (cdi_rom.KNOWN.index(best.known),), best.sha256)]
+
+
 def _kickstart(path: Path) -> list:
     from .amiga_kickstart import scan
     found = []
@@ -270,7 +276,7 @@ def _sizes(*sizes) -> Callable[[int, str], bool]:
 
 
 def _checks() -> dict:
-    from . import amiga_kickstart, atarist_tos, cps1_qsound, gba, pcecd_card, psx_bios, x68000_media
+    from . import amiga_kickstart, atarist_tos, cdi_rom, cps1_qsound, gba, pcecd_card, psx_bios, x68000_media
     return {
         'neogeo': Check(lambda size, suffix: suffix == '.zip', _neogeo),
         'qsound': Check(lambda size, suffix: (suffix == '.zip' and size <= cps1_qsound.MAX_ARCHIVE) or size == cps1_qsound.SIZE,
@@ -278,6 +284,7 @@ def _checks() -> dict:
         'gba': Check(_sizes(gba.BIOS_BYTES), _gba),
         'psx': Check(_sizes(psx_bios.BIOS_BYTES), _psx),
         'pcecd': Check(_sizes(pcecd_card.CARD_BYTES), _pcecd),
+        'cdi': Check(lambda size, suffix: (suffix == '.zip' and size <= cdi_rom.MAX_ARCHIVE) or size == cdi_rom.ROM_BYTES, _cdi),
         'kickstart': Check(_sizes(*amiga_kickstart.CANDIDATE_SIZES), _kickstart),
         'tos': Check(_sizes(atarist_tos.TOS_SIZE), _tos),
         'x68000': Check(_sizes(x68000_media.IPL_BYTES, x68000_media.CGROM_BYTES), _x68000),
@@ -300,6 +307,7 @@ RECOGNISERS = {
     'gba_bios': Recogniser(CHECKS['gba'], 'gba.bios_status: size and SHA-1 of the supported image'),
     'psx_bios': Recogniser(CHECKS['psx'], 'psx_bios.identify: the SHA-1 table of the retail images', target='folder'),
     'pcecd_system_card': Recogniser(CHECKS['pcecd'], 'pcecd_card.identify: the SHA-1 table of the known System Cards'),
+    'cdi_player_rom': Recogniser(CHECKS['cdi'], 'cdi_rom.scan: the SHA-1 table of the known player ROMs, a file or a ZIP'),
     'amiga_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
                                   target='folder'),
     'a1200_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
