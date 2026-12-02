@@ -260,7 +260,7 @@ static uint16_t chip_read(uint32_t address, uint16_t mask)               /* the 
     case 0xe4: case 0xe5: case 0xe6: case 0xe7: return sega_divider_read(&divider[1], reg);
     case 0xe8: case 0xe9: case 0xea: case 0xeb: return sega_compare_timer_read(&timer[1], reg & 7);
     case 0xec: case 0xed: return road.ram[address >> 1 & (SEGA_ROAD_WORDS - 1)];
-    case 0xee: case 0xef: draw_now(); return sega_road_control_read(&road);
+    case 0xee: case 0xef: return sega_road_control_read(&road);          /* MAME draws nothing before the exchange: the lines follow the road shown at the end */
     default: return unmapped();
     }
 }
@@ -386,7 +386,8 @@ static int live_at(uint32_t address, uint16_t *word)
 }
 BUS(0)
 BUS(1)
-/* MAME resets the sub at the start and at the end of the main one's RESET (its pin's two edges), 128 clocks later: it starts then. Our reset sequence is 6 clocks longer. */
+/* The pin of the main one's RESET holds the sub's for the 124 clocks it is low, so the sub starts at the end of the instruction (our reset sequence is 6 clocks
+ * longer than MAME's). MAME 0.289 starts it at the first edge, 116 clocks earlier by the time of its first write; no picture of After Burner II depends on it. */
 void rr_bd0_reset_instruction(void)
 {
     rr_sched_pulse_reset(&sched, 1);
@@ -431,6 +432,7 @@ int xboard_init(const xboard_config *given)
     cps1_opm_reset(opm);
     line_count = samples_made = 0;
     drawn = XBOARD_HEIGHT;
+    sched.sample_lead = 4;                              /* MAME's 68000 (m68000_board_sched.h): of 0, 3 and 4 the one that gives the most equal memories */
     rr_sched_run_until(&sched, RELEASE);
     rr_sched_set_reset(&sched, 0, 0);
     rr_sched_set_reset(&sched, 1, 0);
