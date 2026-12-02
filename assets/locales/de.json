@@ -82,6 +82,8 @@
     "leaderboard_all": "Seit Beginn",
     "leaderboard_month": "Diesen Monat",
     "leaderboard_loading": "Rangliste wird geladen…",
+    "leaderboard_kept": "Rangliste vom {date}. Die neueste wird geladen…",
+    "leaderboard_stale": "Die neueste Rangliste konnte nicht geladen werden: Dies ist die vom {date}.",
     "leaderboard_demo": "Vorschau mit erfundenen Daten: die Rangliste öffnet mit dem Dienst.",
     "leaderboard_empty": "Noch kein Pfad. Sende deine Entdeckungen und sei der Erste.",
     "leaderboard_rules": "Ein neuer Pfad bringt dem ersten Spieler, der ihn sendet, sofort Punkte. Erreicht ihn die erfolgreiche Konvertierung eines anderen Spielers, gilt er als qualifiziert, kann zu Platin oder Diamant aufsteigen und bringt RR-Münzen; auch das Bestätigen von Pfaden bringt ein paar Münzen. Die eigenen Kampagnen des Maintainers sind von Anfang an qualifiziert.",

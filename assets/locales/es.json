@@ -82,6 +82,8 @@
     "leaderboard_all": "Desde el inicio",
     "leaderboard_month": "Este mes",
     "leaderboard_loading": "Cargando la clasificación…",
+    "leaderboard_kept": "Clasificación del {date}. Cargando la más reciente…",
+    "leaderboard_stale": "No se pudo cargar la clasificación más reciente: esta es la del {date}.",
     "leaderboard_demo": "Vista previa con datos ficticios: la clasificación abre con el servicio.",
     "leaderboard_empty": "Aún no hay caminos. Envía tus descubrimientos para ser el primero.",
     "leaderboard_rules": "Un camino nuevo da puntos al instante al primer jugador que lo envía. Cuando la conversión correcta de otro jugador lo alcanza, queda cualificado, puede subir a Platino o Diamante y da monedas RR; confirmar caminos también da algunas monedas. Las campañas del mantenedor están cualificadas desde el principio.",
