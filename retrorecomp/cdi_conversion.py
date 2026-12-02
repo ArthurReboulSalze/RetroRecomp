@@ -34,6 +34,7 @@ LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 STATE_SETTLE = 600
 STOPPED_FIELDS = 100
+QUIET_FIELDS = 1000          # twenty seconds without a new picture and without a sound, under a hand that moves the pointer and presses
 NVRAM_BYTES, NVRAM_MAGIC, NVRAM_FRAMES = 0x1ff8, b'RRCDINV1', 60
 LIVENESS_FIELDS = {key: key for key in ('frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame', 'audible_frames', 'last_audible_frame')}
 
@@ -126,6 +127,17 @@ def stopped_at(trace: Path) -> int | None:
     rows = [row.ram for row in trace_rows(trace)]
     still = next((count for count, ram in enumerate(reversed(rows)) if ram != rows[-1]), len(rows))
     return len(rows) - still + 1 if still > STOPPED_FIELDS else None
+
+
+def quiet_routes(rows: list[dict]) -> list[str]:
+    """In words, the routes whose picture and sound both ended long before the route: a screen that waits, or a player that is stuck. Nothing else sees the second one:
+    the machine's memory still moves, and the reference does the same (Link: The Faces of Evil, before the interrupt of a stopped read was dropped)."""
+    found = []
+    for row in rows:
+        last = max(row['liveness']['last_picture_change_frame'] or 0, row['liveness']['last_audible_frame'] or 0)
+        if row['frames'] - last > QUIET_FIELDS:
+            found.append(f"route {row['name']}: no new picture and no sound after field {last} of {row['frames']}; look at what is on the screen there")
+    return found
 
 
 def damaged_states(state: bytes) -> dict[str, bytes]:
@@ -345,6 +357,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                      'liveness': route_liveness(result['trace']), 'trace_sha256': file_sha256(result['trace']),
                      'script_sha256': hashlib.sha256(text.encode('ascii')).hexdigest()})
     native_coverage = not any(row['interpreted_opcodes'] for row in rows)
+    warnings = quiet_routes(rows)
+    for text in warnings:
+        emit(f'Philips CD-i: {text}.')
     player = rom.metadata() | {'kind': 'player'}
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
               'system': {'id': PHILIPS_CDI.id, 'name': PHILIPS_CDI.name, 'status': PHILIPS_CDI.status}, 'target': target_id(),
@@ -358,7 +373,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
               'cdi_checks': {'native_steps': written['steps'], 'instructions_seen': len(known), 'static_candidates': written['steps'] - len(known), 'static_discovery': static,
                              'translation_units': len(written['files']), 'passes': attempt + 1,
                              'video_standard': 'pal' if pal else 'ntsc', 'digital_video_cartridge': 'absent', 'start': 'a press on PLAY CD-I in the player\'s own menu'},
-              'final_checks': rows,
+              'final_checks': rows, 'route_warnings': warnings,
               'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True,
                                     'reference_kind': 'the same machine with every instruction on its interpreter', 'cpu_agreement': True, 'cpu_fidelity_validated': False,
                                     'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},

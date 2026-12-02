@@ -76,6 +76,15 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(cdi_conversion.stopped_at(trace([7] * 200)), 1)
 
 
+class QuietRouteTests(unittest.TestCase):
+    def test_a_route_that_ends_in_silence_is_named(self):
+        def row(picture, sound):
+            return {'name': 'play', 'frames': 3600, 'liveness': {'last_picture_change_frame': picture, 'last_audible_frame': sound}}
+        self.assertEqual(cdi_conversion.quiet_routes([row(3302, 2102), row(1848, 3600), row(3589, None)]), [])          # one of the two is enough
+        self.assertEqual(len(cdi_conversion.quiet_routes([row(1664, 1671)])), 1)
+        self.assertIn('field 1671 of 3600', cdi_conversion.quiet_routes([row(1664, 1671)])[0])
+
+
 class StaticTests(unittest.TestCase):
     def test_a_module_is_known_by_its_parity_and_its_code_is_followed(self):
         good = module(CODE)

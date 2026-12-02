@@ -2,7 +2,7 @@
 
 Status: **experimental, developer-only, in development since 2 December 2026**. The converter makes a game from a CD-i disc and the player's own
 player ROM, with its window, saves, quick states and report, and **no installation offers it yet** (the profile's `available` is false): the machine opens
-when the lead has the first panel and the Linux witness in hand. What is proved and what is not is in section 6.
+when the lead decides it, the first panel and the Linux witness in hand. What is proved and what is not is in section 6.
 
 ## 1. The machine
 
@@ -19,6 +19,9 @@ when the lead has the first panel and the Linux witness in hand. What is proved 
   sound effect by its fallback, with a 20 ms timer that the first interrupt deletes. When that interrupt fell while the kernel was putting the timer back, its list of
   timers closed on itself and the player stopped for good: Zelda's Adventure after 49 seconds and Pinball after 81, on a scripted route. The replacement is ours; the
   fact is from MAME's `cdicdic.cpp`, and the driver in the 220 F2 ROM reads that bit before each sound map.
+- **A stopped read takes its interrupt back.** The CD driver looks at the « sector in » register only while the data buffer register says that a read is on. The pinned
+  engine kept the interrupt of the last sector when the driver stopped the read, so the processor served it for ever: in Link: The Faces of Evil a press in the first 90 fields of a
+  film froze the player. The replacement is ours; the fact is from MAME's `cdicdic.cpp`. The conversion now names a route whose picture and sound both end long before it.
 - **When a title ends, the player resets itself** and its menu comes back, as CD-RTOS asks the slave processor (command 8A). The pinned engine ignored
   that command and the machine stopped for good after a game over; the replacement is ours, the fact is from MAME's `cdislavehle.cpp`.
 
@@ -128,14 +131,14 @@ field. What the interpreter ran there:
 | Tetris (USA, Europe) | 20,552 | 81,681,605 | 96,431 | 0.12 % | a whole game, the high scores, the player's menu |
 | Zelda's Adventure (Europe) | 23,219 | 21,287,841 | 169 | 0.00 % | the introduction and the entry of a name only |
 
-These shares describe one random walk each and nothing else. Link's rest is code in real-time sectors, outside any module (its share was 12.3 % on an earlier build, where the same walk went another way). Two hand-made routes went further:
+These figures were taken before the last replacement of section 1 (a stopped read takes its interrupt back). These shares describe one random walk each and nothing else. Link's rest is code in real-time sectors, outside any module (its share was 12.3 % on an earlier build, where the same walk went another way). Two hand-made routes went further:
 in Pinball a button held for 120 fields launches the ball (the walk's presses are too short), and balls are played and lost by two players; in Zelda's Adventure a game is
 created, then found again after the title ended and was started anew, and another run enters the game and opens its inventory and its save page (2,048 instructions of 41 million interpreted).
 
 **No machine stops any more.** The seven discs, fully interpreted, played three more routes of 9,000 fields (21 runs): the memory was still changing on the last field of each, and was never
 still for more than two fields. Before the sound decoder's idle bit (section 1), two of seven had stopped on one such route.
 
-**Debian 13 (WSL, headless)**: the same disc converted there gives the same traces, byte for byte, on both routes.
+**Debian 13 (WSL, headless)**: Hotel Mario, Zelda's Adventure and Pinball converted there give the same traces as on Windows, byte for byte, on both routes of 3,600 fields each.
 
 **The window**, hidden and with a software renderer: 1,500 fields in 29.95 seconds, 50.08 a second. No one has played a game at a window yet, and no frame cost was measured.
 
