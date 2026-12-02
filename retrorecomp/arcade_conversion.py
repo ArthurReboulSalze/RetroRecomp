@@ -74,6 +74,14 @@ def run_game(executable: Path, folder: Path, name: str, frames: int, script: Pat
     return result
 
 
+def require_native_steps(machine, game: dict, names: list, results: dict, reference: dict, label: str) -> None:
+    """Every native processor that the reference saw at work ran native steps, after the last pass: one whose code is all in RAM (the System 24's disks) has none in the first."""
+    for name in names:
+        for row, other, cpu in zip(processors(machine, game, results[name]), processors(machine, game, reference[name]), machine.cpus(game)):
+            if cpu.native and not row['native'] and other['interpreted']:
+                raise ConversionError(f'{label} {name}: the {cpu.name} ({cpu.role}) ran no native step.')
+
+
 def check_states(executable: Path, folder: Path, frames: int, script: Path, expected: Path, label: str) -> dict:
     """F8 at a frame, F9 in a fresh process: the continued timeline must match; a truncated state is refused."""
     at, state = max(60, frames - STATE_SETTLE - 60), folder / 'quick.rrstate'
@@ -192,13 +200,8 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
                 for (kind, name, _), result in zip(jobs, pool.map(replay, jobs)):
                     (reference if kind == 'reference' else results)[name] = result
             for name, _, _ in plan:
-                native_rows, reference_rows = processors(machine, game, results[name]), processors(machine, game, reference[name])
-                if any(row['native'] for row in reference_rows):
+                if any(row['native'] for row in processors(machine, game, reference[name])):
                     raise ConversionError(f'{label} {name}: the reference run used native steps.')
-                for row, other, cpu in zip(native_rows, reference_rows, machine.cpus(game)):
-                    # A processor whose code is all in RAM (the System 24's disks) has its first native steps in the second pass, from what the first one saw.
-                    if cpu.native and not row['native'] and (attempt or attempts == 1):
-                        raise ConversionError(f'{label} {name}: the {cpu.name} ({cpu.role}) ran no native step.') if other['interpreted'] else None
                 require_same_file(results[name]['trace'], reference[name]['trace'], lambda: ConversionError(
                     f'{label} {name}: native and reference traces (processors, RAM, pictures, sound) differ; existing export preserved.'))
                 if not results[name]['nonuniform_frames']:
@@ -217,6 +220,7 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
                 break
             emit(f'{label}: interpreted instructions observed ({remaining}); extending the native code.')
         stages.end_passes()
+        require_native_steps(machine, game, [name for name, _, _ in plan], results, reference, label)
         if not any(results[name]['nonzero_samples'] for name, _, _ in plan):
             raise ConversionError(f'{label} validation produced no sound on any route.')
         phase = time.perf_counter()
