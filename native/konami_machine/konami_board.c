@@ -5,6 +5,7 @@
 #include "k052109.h"
 #include "cps1_opm.h"
 #include "m68000_board_instance.h"
+#include "m68000_board_observe.h"
 #include "m68000_board_sched.h"
 #include "upd7759.h"
 #include "z80_board_cpu.h"
@@ -63,6 +64,8 @@ static struct {
     int32_t k007232_out;                /* the sample held between two YM2151 samples */
     uint64_t frame;
     /* not state */
+    size_t opm_bytes;
+    uint8_t *undo;                      /* one state, for a load that is refused half way and for the hashes */
     uint16_t indexed[KONAMI_MAX_WIDTH * KONAMI_HEIGHT];
     uint32_t rgb[KONAMI_MAX_WIDTH * KONAMI_HEIGHT];
     int16_t audio[AUDIO_CAPACITY];
@@ -439,7 +442,25 @@ int rr_bd0_int_ack(int level)                                                   
     return RR_BOARD_AUTOVECTOR;
 }
 void rr_bd0_reset_instruction(void) {}                                           /* nothing is wired to the 68000's RESET output */
-void rr_bd0_note_interpreted(uint32_t pc) { (void)pc; }
+
+/* What a conversion's runs interpret, for the next pass. */
+enum { OBSERVED_ROWS = 1 << 13 };
+static RrObservedRow seen_rows[OBSERVED_ROWS];
+static RrObserved seen;
+static int observing;
+void rr_bd0_note_interpreted(uint32_t pc) { if (observing) rr_board_observe(&seen, pc, rr_bd0_code_location, rr_bd0_live_word); }
+void konami_observe(int on) { observing = on; *rr_bz0_ops.observe = on; }
+void konami_write_observed(FILE *file)
+{
+    fputs("{\"m68k\":", file); rr_observed_write(&seen, file);
+    fputs(",\"z80\":{", file); rr_bz0_ops.report_seen(file); fputs("}}\n", file);
+}
+void konami_force_reference(int on) { *rr_bd0_ops.force_reference = on; *rr_bz0_ops.force_reference = on; }
+void konami_get_counters(konami_counters *out)
+{
+    *out = (konami_counters){*rr_bd0_ops.native_instructions, *rr_bd0_ops.interpreted_instructions, *rr_bz0_ops.native_instructions,
+                             *rr_bz0_ops.interpreted_instructions, rr_bd0_ops.reg(19), rr_bz0_ops.reg(7)};
+}
 
 /* ------------------------------------------------------------------ picture */
 
@@ -520,10 +541,11 @@ int konami_init(const konami_config *config, const konami_regions *regions)
     if (!k051960_init(&M.sprites, regions->sprites, regions->sprites_size, 1, tmnt ? tmnt_sprite : mia_sprite, NULL)) return 0;
     M.opm = cps1_opm_create(NULL, NULL);                        /* its interrupt is not wired */
     if (!M.opm) return 0;
-    const RrBoardCpuOps *cpus[1] = {&rr_bd0_ops};
-    rr_sched_init(&M.sched, cpus, 1, NULL);
+    M.opm_bytes = cps1_opm_save(M.opm, NULL, 0);
+    rr_observed_init(&seen, seen_rows, OBSERVED_ROWS);
     konami_reset();
-    return 1;
+    M.undo = malloc(konami_state_bytes());
+    return M.undo != NULL;
 }
 
 void konami_reset(void)
@@ -557,6 +579,8 @@ void konami_shutdown(void)
     k051960_free(&M.sprites);
     if (M.opm) cps1_opm_destroy(M.opm);
     M.opm = NULL;
+    free(M.undo);
+    M.undo = NULL;
 }
 
 void konami_set_port(int port, uint16_t value) { if (port >= 0 && port < KONAMI_PORTS) M.port[port] = value; }
@@ -574,4 +598,132 @@ uint64_t konami_ram_hash(void)
     for (size_t p = 0; p < sizeof parts / sizeof *parts; p++)
         for (size_t i = 0; i < parts[p].size; i++) { hash ^= ((const uint8_t *)parts[p].data)[i]; hash *= 0x100000001b3ull; }
     return hash;
+}
+
+/* ------------------------------------------------------------------ state */
+
+/* Fields in a fixed order, little-endian, never a raw structure. One walk writes and reads them. */
+#define STATE_MAGIC "RRKONM01"
+typedef struct { uint8_t *at; int loading; } walk;
+
+static uint64_t take(walk *w, unsigned bytes) { uint64_t value = 0; for (unsigned n = 0; n < bytes; n++) value |= (uint64_t)*w->at++ << (8 * n); return value; }
+static void give(walk *w, uint64_t value, unsigned bytes) { for (unsigned n = 0; n < bytes; n++) *w->at++ = (uint8_t)(value >> (8 * n)); }
+static void block(walk *w, uint8_t *bytes, size_t size)
+{
+    if (w->loading) memcpy(bytes, w->at, size); else memcpy(w->at, bytes, size);
+    w->at += size;
+}
+#define FIELD(x, bytes) do { if (w->loading) (x) = take(w, bytes); else give(w, (uint64_t)(x), bytes); } while (0)
+
+static void walk_board(walk *w)
+{
+    FIELD(M.lines_run, 8); FIELD(M.ym_samples, 8); FIELD(M.title_start, 8); FIELD(M.frame, 8);
+    FIELD(M.control, 1); FIELD(M.sound_latch, 1); FIELD(M.sound_reset_port, 1); FIELD(M.title_playing, 1); FIELD(M.priority, 1);
+    FIELD(M.k007232_out, 4);
+}
+
+static void walk_chips(walk *w)
+{
+    k052109 *t = &M.tiles;
+    block(w, t->rom_bank, 4); block(w, t->rom_bank_test, 4);
+    FIELD(t->tile_flip, 1); FIELD(t->rmrd, 1); FIELD(t->irq_control, 1); FIELD(t->rom_sub_bank, 1); FIELD(t->scroll_control, 1); FIELD(t->address_map, 1);
+    FIELD(t->extra_ram, 1); FIELD(t->latched_control, 1); FIELD(t->irq, 1);
+    block(w, t->latched_x[0], sizeof t->latched_x); block(w, t->latched_y[0], sizeof t->latched_y);
+    k051960 *s = &M.sprites;
+    block(w, s->rom_select, 3); FIELD(s->control, 1); FIELD(s->shadow_config, 1); FIELD(s->rom_offset, 4); FIELD(s->busy_until, 8); FIELD(s->irq, 1);
+    for (int n = 0; n < 2; n++) {
+        k007232_voice *v = &M.samples.voice[n];
+        FIELD(v->volume[0], 4); FIELD(v->volume[1], 4); FIELD(v->address, 4); FIELD(v->start, 4); FIELD(v->step, 4); FIELD(v->bank, 4);
+        FIELD(v->counter, 4); FIELD(v->playing, 1);
+    }
+    block(w, M.samples.registers, 16);
+}
+
+static void walk_memories(walk *w)
+{
+    block(w, M.ram[0], WORK_RAM);
+    if (M.type->ram[1]) block(w, M.ram[1], WORK_RAM);
+    block(w, M.palette, sizeof M.palette); block(w, M.sound_ram, sizeof M.sound_ram); block(w, M.tiles.ram, sizeof M.tiles.ram);
+    block(w, M.sprites.ram, sizeof M.sprites.ram); block(w, M.sprites.buffer, sizeof M.sprites.buffer);
+}
+
+enum { HEAD_BYTES = 8 + 8 + 16, BOARD_BYTES = 4 * 8 + 5 + 4, CHIP_BYTES = 8 + 9 + 0x400 + 0x80 + 3 + 2 + 4 + 8 + 1 + 2 * 29 + 16 };
+static size_t memory_bytes(void)
+{
+    return (M.type->ram[1] ? 2u : 1u) * WORK_RAM + sizeof M.palette + sizeof M.sound_ram + sizeof M.tiles.ram + sizeof M.sprites.ram + sizeof M.sprites.buffer;
+}
+
+size_t konami_state_bytes(void)
+{
+    return HEAD_BYTES + BOARD_BYTES + CHIP_BYTES + UPD7759_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES + rr_sched_state_bytes(&M.sched) + memory_bytes() + M.opm_bytes;
+}
+
+void konami_state_save(uint8_t *out)
+{
+    walk w = {out, 0};
+    memset(out, 0, HEAD_BYTES);
+    memcpy(out, STATE_MAGIC, 8);
+    w.at = out + 8; give(&w, konami_state_bytes(), 8);
+    memcpy(w.at, M.type->name, strlen(M.type->name));           /* shorter than the 16 bytes left */
+    w.at = out + HEAD_BYTES;
+    walk_board(&w); walk_chips(&w);
+    upd7759_state_get(&M.voice, w.at); w.at += UPD7759_STATE_BYTES;
+    rr_bz0_ops.state_get(w.at); w.at += RR_BOARD_Z80_STATE_BYTES;
+    rr_sched_state_save(&M.sched, w.at); w.at += rr_sched_state_bytes(&M.sched);
+    walk_memories(&w);
+    cps1_opm_save(M.opm, w.at, M.opm_bytes);
+}
+
+/* What the code of the board and of its chips relies on; every other value is one the game could have written. */
+static int plausible(void)
+{
+    const uint64_t due = ym_clock(sound_time(M.lines_run * line_clocks())) / 64;
+    if (M.lines_run % LINES || M.frame != M.lines_run / LINES || M.ym_samples < due || M.ym_samples > due + 2 || M.title_start > M.ym_samples) return 0;
+    if (M.title_playing > 1 || (M.title_playing && M.rom.title_size < 2 * TITLE_WORDS) || M.priority > 3 || M.tiles.tile_flip > 7 || M.sprites.rom_offset > 0xff) return 0;
+    for (int n = 0; n < 2; n++) {
+        const k007232_voice *v = &M.samples.voice[n];
+        if (v->step > 0xfff || v->start > 0x1ffff || v->address > 0x20000 || v->bank || v->playing > 1 || v->counter > 0x1000 || v->counter < -32) return 0;
+        if (v->volume[0] < 0 || v->volume[0] > 255 || v->volume[1] < 0 || v->volume[1] > 255) return 0;
+    }
+    return 1;
+}
+
+static int apply(const uint8_t *in)
+{
+    walk w = {(uint8_t *)in + HEAD_BYTES, 1};                   /* read only: the walk is loading */
+    walk_board(&w); walk_chips(&w);
+    if (!plausible()) return 0;
+    if (!upd7759_state_set(&M.voice, w.at)) return 0;
+    w.at += UPD7759_STATE_BYTES;
+    if (!rr_bz0_ops.state_set(w.at)) return 0;
+    w.at += RR_BOARD_Z80_STATE_BYTES;
+    if (!rr_sched_state_load(&M.sched, w.at, rr_sched_state_bytes(&M.sched))) return 0;
+    w.at += rr_sched_state_bytes(&M.sched);
+    walk_memories(&w);
+    return cps1_opm_load(M.opm, w.at, M.opm_bytes);
+}
+
+int konami_state_load(const uint8_t *in, size_t size)
+{
+    uint8_t head[HEAD_BYTES];
+    if (size != konami_state_bytes()) return 0;
+    konami_state_save(M.undo);
+    memcpy(head, M.undo, HEAD_BYTES);
+    if (memcmp(in, head, HEAD_BYTES)) return 0;                 /* another board, another size, another version */
+    if (!apply(in)) { apply(M.undo); return 0; }
+    M.audio_count = 0;
+    return 1;
+}
+
+/* Everything but the memories, and the memories: together the whole state. */
+void konami_hashes(uint64_t *machine, uint64_t *memories)
+{
+    const size_t size = konami_state_bytes(), memory = memory_bytes(), first = size - M.opm_bytes - memory;
+    uint64_t hash[2] = {0xcbf29ce484222325ull, 0xcbf29ce484222325ull};
+    konami_state_save(M.undo);
+    for (size_t i = 0; i < size; i++) {
+        uint64_t *h = &hash[i >= first && i < first + memory];
+        *h = (*h ^ M.undo[i]) * 0x100000001b3ull;
+    }
+    *machine = hash[0]; *memories = hash[1];
 }

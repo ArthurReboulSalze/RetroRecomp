@@ -82,6 +82,7 @@ NOT_INPUTS = (
     'native/upd765/upd765_checks.c', 'native/cpc_machine/cpc_hardware_checks.c',
     # The Sega System 32's development programs: the V60's checks (tools/sys32_v60_selftest.py) and the headless runner (tools/sys32_probe.py).
     'native/sys32_machine/sys32_v60_checks.cpp', 'native/sys32_machine/sys32_probe.c',
+    'native/konami_machine/konami_probe.c',         # tools/konami_mame_compare.py: the board without a window, never in a game
     'native/konami_machine/konami_chip_checks.c',   # tools/konami_chips_selftest.py: the Konami chips on authored data, never in a game
     # The SH-2 chain's self-test (tools/sh2_chain_selftest.py): the checks and the decoder dump, never in a game
     'native/sh2_chain/sh2_chain_checks.c',

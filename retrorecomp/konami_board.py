@@ -1,22 +1,17 @@
 """Assemble the memory regions of a Konami 68000 board and its description for the runtime.
 
-Load operations follow MAME's ROM loader. Two boards store their graphics another way round than the chips receive them: the M.I.A. and
+The load operations are `arcade_regions`'. Two boards store their graphics another way round than the chips receive them: the M.I.A. and
 Teenage Mutant Ninja Turtles boards swap the data lines (packed pixels to planes) and the address lines of the sprite ROMs, after MAME's
 src/mame/konami/tmnt.cpp (BSD-3-Clause, copyright-holders: Nicola Salmoria; see licenses/konami-machine.md). The regions written here are
 what the chips see. Nothing is written beside the ROMs.
 """
 from __future__ import annotations
 from array import array
-import hashlib
 from pathlib import Path
 import sys
-from zipfile import ZipFile
 
-from . import konami_catalogue
+from . import arcade_regions, konami_catalogue
 
-# (group size, skip, reversed) per load operation.
-LAYOUTS = {'load': (1, 0, False), 'load16_byte': (1, 1, False), 'load16_word_swap': (2, 0, True),
-           'load32_byte': (1, 3, False), 'load32_word': (2, 2, False), 'load32_word_swap': (2, 2, True)}
 # The files of a board folder and the catalogue region each one holds.
 TILES, SPRITES = 'tiles', 'sprites'
 RUNTIME_REGIONS = {'maincpu': 'maincpu', 'audiocpu': 'audiocpu', 'k052109': TILES, 'k051960': SPRITES, 'k053245': SPRITES,
@@ -25,38 +20,12 @@ RUNTIME_REGIONS = {'maincpu': 'maincpu', 'audiocpu': 'audiocpu', 'k052109': TILE
 
 def member_bytes(game_set) -> dict:
     """Re-read the identified members; contents must still match the identity."""
-    data = {}
-    for member in game_set.members:
-        with ZipFile(member['archive']) as archive:
-            payload = archive.read(member['archive_path'])
-        if hashlib.sha256(payload).hexdigest() != member['sha256']:
-            raise ValueError('Konami ROM ' + member['name'] + ' changed after identification.')
-        data[member['name']] = payload
-    return data
+    return arcade_regions.members(game_set, 'Konami')
 
 
 def assemble(game: dict, files: dict) -> dict:
     """{region tag: bytes as MAME's loader lays them out}; the EEPROM region is not one of them."""
-    regions = {}
-    for spec in game['regions']:
-        if spec['tag'] == 'eeprom':
-            continue
-        region = bytearray([spec['erase'] or 0]) * spec['bytes']
-        for load in spec['loads']:
-            if load['op'] not in LAYOUTS:
-                raise ValueError('Unknown Konami load operation ' + load['op'])
-            group, skip, reverse = LAYOUTS[load['op']]
-            payload = files[load['name']]
-            if len(payload) != load['bytes'] or len(payload) % group:
-                raise ValueError('Konami ROM ' + load['name'] + ' does not have the size of its layout.')
-            step, count = group + skip, len(payload) // group
-            if load['offset'] + (count - 1) * step + group > len(region):
-                raise ValueError(f"Konami ROM {load['name']} does not fit region {spec['tag']}.")
-            for part in range(group):
-                source = group - 1 - part if reverse else part
-                region[load['offset'] + part:load['offset'] + (count - 1) * step + part + 1:step] = payload[source::group]
-        regions[spec['tag']] = bytes(region)
-    return regions
+    return arcade_regions.assemble({**game, 'regions': [region for region in game['regions'] if region['tag'] != 'eeprom']}, files, 'Konami')
 
 
 def _words(data: bytes) -> array:

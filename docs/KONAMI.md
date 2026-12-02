@@ -1,8 +1,8 @@
 # Konami 68000 arcade boards
 
-**Experimental and in development** (`konami`, from 2 December 2026): the profile identifies romsets and writes report skeletons, and a board model
-runs M.I.A. and Teenage Mutant Ninja Turtles on the interpreted reference processors, in a headless development probe. **Nothing is converted yet**, and
-no installation lists the machine. This page says what the machine will convert, by which route, and what is not decided.
+**Experimental and in development** (`konami`, from 2 December 2026). Two board types of eight, M.I.A. and Teenage Mutant Ninja Turtles, convert through the
+shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
+convert, by which route, what was measured and what is not decided.
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
 ## 1. What is converted and what is not
@@ -51,7 +51,8 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | Profile, catalogue, identification, report skeleton | done (stage 1) |
 | Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2), on the shared 68000 and Z80 modules and the shared uPD7759 |
 | The K053260 boards, the protections | next |
-| Native code, player, multiplayer | after it |
+| Native code and player for those two board types, on the shared arcade player | converts for development (stage 3), section 5 |
+| Linux, a match between two PCs, a person's play test | not done |
 
 ## 3. How the two processors are kept in step
 
@@ -98,32 +99,46 @@ entries included.
 
 15 of the 16 sets of the two board types start on the model and show a moving picture; the sixteenth (`tmntua`) was incomplete in the library read.
 
-## 5. Known limits of the route, before any measure
+## 5. The first conversions
+
+Two sets, `tmnt` and `mia`, on 2 December 2026, in scratch folders, at the standard scan level: an attract route and a scripted play route of 3,600 frames each. On the play
+route every player of the cabinet puts a coin in and moves (four on `tmnt`, two on `mia`).
+
+| Set | 68000 native / interpreted, both routes | Z80 native / interpreted | Native trace against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks |
+|---|---|---|---|---|---|
+| `tmnt` | 81,514,919 / 0 | 41,050,899 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `mia` | 87,522,439 / 0 | 42,114,726 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+
+The reference is our own board model with every instruction interpreted: this says that the native code does what the model does, on these routes. No person has played,
+no match was made, no Linux build exists and no speed was measured. The window of `tmnt` was looked at on SDL's offscreen driver only: the picture
+and the DIP page are right, real key events changed the Difficulty, and the value was kept in the preferences. The four-player cabinet has no Start: the pad's Start also presses Button 1, in the window only.
+
+## 6. Known limits of the route, before any measure
 
 * The protections of Sunset Riders and Turtles in Time are simulated in MAME, not known: a model after MAME's inherits its approximations.
 * Punk Shot reads an address MAME answers with a random number. Ours will answer with a value that belongs to the machine's state.
 * Bus waits between the 68000 and the video chips are in no model read so far.
 * Four-player cabinets have no Start button: a coin, then an attack button.
 
-## 6. The five measures
+## 7. The five measures
 
 | Measure | Today |
 |---|---|
-| Native code | nothing is converted: not measured |
-| CPU fidelity | not measured; the probe runs the interpreted reference processors (Musashi, the pinned Z80) |
+| Native code | no interpreted instruction on the two routes of each of the two converted sets (section 5), each processor counted apart; not a statement about a whole game |
+| CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
 | Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
 | Gameplay validation | none |
 | Physical latency | not measured |
 
-## 7. In the project
+## 8. In the project
 
 | Part | Files |
 |---|---|
 | Profile | `retrorecomp/systems/konami.py` |
 | Catalogue | `assets/konami-catalogue.json`, built by `tools/build_konami_catalogue.py` from pinned MAME sources; read by `retrorecomp/konami_catalogue.py` |
 | Romsets | `retrorecomp/konami_sets.py`, on the arcade reader shared with the Capcom boards (`capcom_sets.py`) |
-| Report skeleton | `retrorecomp/konami_conversion.py` |
-| Memory regions and board description | `retrorecomp/konami_board.py` |
+| Machine on the shared arcade player | `retrorecomp/konami_machine.py`, `native/konami_machine/konami_arcade.c` |
+| Memory regions and board description | `retrorecomp/konami_board.py`, on the loader of the arcade machines (`arcade_regions.py`) |
 | Board model | `native/konami_machine/`: `konami_board.c` (the boards), `k052109.c`, `k051960.c`, `k007232.c`, `konami_probe.c` (headless runner) |
 | Checks | `tools/konami_chips_selftest.py` (compiler, no ROM), `tools/konami_mame_compare.py` (MAME and ROMs of your own) |
 | Tests | `tests/test_konami.py`, `tests/test_konami_board.py`, `tests/test_konami_mame_compare.py` |

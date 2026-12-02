@@ -396,7 +396,7 @@ tools/neogeo_state_selftest.py tools/neogeo_host_selftest.py tools/neogeo_contro
 tools/neogeo_m68000_selftest.py tools/neogeo_z80_selftest.py tests/test_neogeo_native.py
 retrorecomp/cps1.py retrorecomp/cps1_catalogue.py assets/cps1-catalogue.json
 retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py
-retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_conversion.py assets/konami-catalogue.json
+retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_machine.py native/konami_machine/konami_arcade.c assets/konami-catalogue.json
 tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
 retrorecomp/systems/sega_system16.py retrorecomp/sys16.py retrorecomp/sys16_catalogue.py retrorecomp/sys18_catalogue.py assets/sys16-catalogue.json assets/sys18-catalogue.json
 tools/build_sys16_catalogue.py tests/test_sys16.py docs/SEGA_SYSTEM16.md licenses/sega-system16.md
