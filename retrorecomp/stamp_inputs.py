@@ -1441,6 +1441,20 @@ INPUTS = _resolve({
     'shares:m68000_state_rules': (
         'retrorecomp.m68000_state_rules',
     ),
+    # One or several 68000 of an arcade board on the Musashi chain (retrorecomp/m68000_boards.py): the machines added from December
+    # 2026. The machines before them keep their own files. Game role.
+    'shares:m68000_boards': (
+        'native/m68000_board_conf.h',
+        'native/m68000_board_cpu.c',
+        'native/m68000_board_cpu.h',
+        'native/m68000_board_instance.h',
+        'native/m68000_board_names.h',
+        'native/m68000_board_observe.c',
+        'native/m68000_board_observe.h',
+        'native/m68000_board_sched.c',
+        'native/m68000_board_sched.h',
+        'retrorecomp.m68000_boards',
+    ),
     'shares:neogeo_codegen': (
         'retrorecomp.neogeo_codegen',
     ),
