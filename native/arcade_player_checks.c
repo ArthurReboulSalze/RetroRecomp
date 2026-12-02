@@ -56,12 +56,16 @@ int main(void)
     held.pad[0] = 1 << ARCADE_B1 | 1 << ARCADE_UP | 1 << ARCADE_B6; held.pad[1] = 1 << ARCADE_START;
     arcade_frame(&held);
     check(last.port[0] == (0xfdu & ~0x30u) && last.port[1] == 0x80, "pressed: an active low bit falls, an active high one rises, an unmapped button does nothing");
-    check(arcade_dip_setting(0) == 1 && arcade_dip_visible(0) && arcade_dip_visible(1), "the default settings");
-    arcade_dip_set(0, 2); arcade_dip_set(1, 0); arcade_dip_set(1, 99); arcade_dip_set(-1, 0);
+    /* The service switch is the first row: off by default, and player 1's bit 14 for a script. */
+    check(!arcade_dip_setting(0), "the service switch is off");
+    arcade_dip_set(0, 1); arcade_frame(&held); check(last.port[1] == 0xc0, "on, it is pressed beside the rest of its port"); arcade_dip_set(0, 0);
+    held.pad[0] |= 1 << ARCADE_SERVICE; arcade_frame(&held); check(last.port[1] == 0xc0, "a script presses it too"); held.pad[0] &= ~(1 << ARCADE_SERVICE);
+    check(arcade_dip_setting(1) == 1 && arcade_dip_visible(1) && arcade_dip_visible(2), "the default settings");
+    arcade_dip_set(1, 2); arcade_dip_set(2, 0); arcade_dip_set(2, 99); arcade_dip_set(-1, 0);
     arcade_frame(&held);
     check((last.port[0] & 3) == 2 && last.port[2] == 0 && arcade_dip_bits(0) == 2, "a switch counts from the next frame and leaves the rest of a mixed port alone");
-    check(!arcade_dip_visible(0) && arcade_dip_setting(1) == 0, "a switch hidden by another one");
-    check(arcade_dips_text(text, sizeof text) && !strcmp(text, "0:2,2:0"), "the switches as text");
+    check(!arcade_dip_visible(1) && arcade_dip_setting(2) == 0, "a switch hidden by another one");
+    check(arcade_dips_text(text, sizeof text) && !strcmp(text, "0:2,1:0,2:0"), "the switches as text");
     check(!arcade_dips_text(text, 4), "a buffer too short gives nothing");
     check(arcade_dips_parse("0:1,2:1") && arcade_dip_bits(0) == 1 && arcade_dip_bits(2) == 1, "and back");
     check(!arcade_dips_parse("0:4") && !arcade_dips_parse("0=1") && !arcade_dips_parse("99:0") && !arcade_dips_parse("0:1x") && arcade_dip_bits(0) == 1, "a bit no switch has, or another form, changes nothing");
@@ -92,7 +96,7 @@ int main(void)
     check(arcade_digest() == end, "and the same frames give the same digest");
     arcade_snap_save(again);
     check(arcade_snap_bytes() == arcade_state_bytes() && arcade_snap_load(again, arcade_snap_bytes()), "without a faster pair a snapshot is the state");
-    arcade_dip_set(0, 2);
+    arcade_dip_set(1, 2);
     arcade_restart();
     check(!arcade_frame_index() && arcade_dip_bits(0) == 2 && !memory[0], "a restart keeps the switches");
     check(!arcade_stopped(), "a board that goes on"); reason = "an opcode it does not have"; check(arcade_stopped() == reason, "a board that stopped says why");

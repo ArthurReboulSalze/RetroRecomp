@@ -17,19 +17,21 @@ from .notices import notice_text
 from .paths import ASSETS, ROOT
 from .platforms import build_executable, build_jobs, cmake_target_args, sdl_install, sdl_library, target_id
 
-PLAYER_FILES = ('arcade_player/arcade_board.h', 'arcade_player/arcade_core.h', 'arcade_player/arcade_core.c', 'arcade_player/arcade_window.h',
+PLAYER_FILES = ('arcade_player/arcade_dip_page.h', 'arcade_player/arcade_dip_page.c', 'arcade_player/arcade_saves.h', 'arcade_player/arcade_saves.c',
+                'arcade_player/arcade_board.h', 'arcade_player/arcade_core.h', 'arcade_player/arcade_core.c', 'arcade_player/arcade_window.h',
                 'arcade_player/arcade_main.c')
-HOST_FILES = ('console16_state.c', 'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h',
+HOST_FILES = ('cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h',
               'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'gun16.h')
 # arcade_board.h: the bits of a player's pad word, by the catalogue's names.
 ACTIONS = {**{f'button{n}': n - 1 for n in range(1, 7)}, 'start': 6, 'coin': 7, 'joystick_up': 8, 'joystick_down': 9, 'joystick_left': 10,
-           'joystick_right': 11, 'button7': 12, 'button8': 13}
+           'joystick_right': 11, 'button7': 12, 'button8': 13, 'service': 14}
 PORTS, SEATS, DIP_SETTINGS = 16, 6, 32
 
 
 def controls(machine: ArcadeMachine, game: dict) -> list[tuple[int, int, int, int]]:
-    """(port, player from 0, action, mask): Start n and Coin n belong to player n. Service and test stay released."""
+    """(port, player from 0, action, mask): Start n and Coin n belong to player n. The service switch (the test menu) is player 1's bit 14, for
+    scripts; in the window it is a row of the switch page (`dip_rows`). A service coin stays released."""
     rows = []
     for index, port in enumerate(machine.ports):
         for mask, name, player in game['inputs'].get(port, {}).get('inputs', ()):
@@ -45,6 +47,13 @@ def controls(machine: ArcadeMachine, game: dict) -> list[tuple[int, int, int, in
 def dip_rows(machine: ArcadeMachine, game: dict) -> list[dict]:
     """The named switches with their port numbers; a switch the tables cannot hold is an error, never left out."""
     rows = []
+    for port in machine.ports:
+        described = game['inputs'].get(port, {})
+        for mask, name, _ in described.get('inputs', ()):
+            if name == 'service':            # as on the CPS-2's page: held on, the game opens its test menu, where most boards keep their settings
+                off = described['default'] & mask
+                rows.append({'port': port, 'mask': mask, 'default': off, 'name': "Service switch (the game's test menu)",
+                             'settings': [[off, 'Off'], [off ^ mask, 'On: open the test menu']]})
     for dip in machine.dips(game):
         settings, condition = dip['settings'], dip.get('condition')
         if dip['port'] not in machine.ports or not 1 < len(settings) <= DIP_SETTINGS or (condition and condition[0] not in machine.ports):
@@ -63,7 +72,7 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
     mapped, switches, extra = controls(machine, game), dip_rows(machine, game), machine.controls(game)
     analogs = extra.get('analogs', [])
     players = max(player for _, player, _, _ in mapped) + 1
-    buttons = max([action + 1 if action < 6 else action - 5 for _, _, action, _ in mapped if action < 6 or action > 11] or [0])
+    buttons = max([action + 1 if action < 6 else action - 5 for _, _, action, _ in mapped if action < 6 or action in (12, 13)] or [0])
     number = machine.ports.index
     dip_text = ''.join('    {%d, %d, 0x%xu, 0x%xu, %s, {%s}, {%s}, %s},\n' % (
         number(dip['port']), len(dip['settings']), dip['mask'], dip['default'], text(dip['name']), ', '.join('0x%xu' % value for value, _ in dip['settings']),
@@ -127,7 +136,7 @@ else()
   enable_language(ASM)
 endif()
 find_package(SDL2 CONFIG REQUIRED)
-add_executable(game arcade_player/arcade_main.c arcade_player/arcade_core.c arcade_game.c {' '.join(hostkit.sources(machine.system))} console16_state.c retro_menu.c
+add_executable(game arcade_player/arcade_main.c arcade_player/arcade_core.c arcade_player/arcade_dip_page.c arcade_player/arcade_saves.c cart_save.c arcade_game.c {' '.join(hostkit.sources(machine.system))} console16_state.c retro_menu.c
   "{miniz.as_posix()}/miniz.c")
 target_include_directories(game PRIVATE . "{miniz.as_posix()}")
 if(WIN32)

@@ -68,10 +68,7 @@ typedef struct {
     const char *kind;                   /* « 93C46 EEPROM », « battery RAM »: for the report */
     size_t bytes;
     void (*get)(uint8_t *out);
-    void (*put)(const uint8_t *in);     /* after init or reset, before the next frame */
-    /* Since the last call: the game wrote it, or a state_load, a snapshot or a put left other bytes than before. The writer (konami's) relies on it, or the file and the
-     * game part ways. In a session it is asked about confirmed frames only, never about one that can still be rolled back or is being run again. */
-    bool (*changed)(void);
+    void (*put)(const uint8_t *in);     /* after init or reset, before the next frame. A reset itself keeps what these pieces hold. */
 } ArcadeSave;
 
 typedef struct ArcadeBoard {

@@ -14,6 +14,8 @@ In development since 2 December 2026. The System 16B is the first machine on it 
 |---|---|
 | `native/arcade_player/arcade_core.c` | controls and switches to ports, the frame, states, snapshots, digest; no window, no file |
 | `native/arcade_player/arcade_main.c` | the program: ROMs out of the executable, headless runs, traces, report, quick states, snapshot check |
+| `native/arcade_player/arcade_dip_page.c` | the page of the DIP switches; the service switch that opens a game's test menu is a row of it |
+| `native/arcade_player/arcade_saves.c` | what a cabinet keeps without power, in one file a set, over the cartridge machines' `cart_save.c` |
 | `native/hostkit/adapters/rrhk_arcade.c` | the host kit's contract over the core ([HOST_KIT.md](HOST_KIT.md)) |
 | `retrorecomp/arcade_game.py` | the set's tables (`arcade_game.c`), the ROM pack, the resources, the CMake text |
 | `retrorecomp/arcade_conversion.py` | the loop and the report |
@@ -50,5 +52,6 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 
 - The window reads four pads. Boards may have six players: the two last ones do nothing.
 - Analogue controls and guns work from a script only; the window does not move them yet.
-- Screen 0 only. The DIP switch page and the file of the cabinet's saves are not there yet.
+- Screen 0 only.
+- A cabinet's memory that changes at every frame is written when the game closes: a crash loses that session's scores.
 - Lamps, motors and rumble are not carried.

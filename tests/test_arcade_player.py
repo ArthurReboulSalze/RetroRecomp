@@ -18,7 +18,13 @@ import arcade_player_selftest as selftest
 
 class TableTests(unittest.TestCase):
     def test_the_players_and_buttons_come_from_the_controls(self):
-        self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80)])
+        self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80), (1, 0, 14, 0x40)])
+
+    def test_the_service_switch_is_a_row_of_the_switch_page(self):
+        row = arcade_game.dip_rows(selftest.machine(), selftest.GAME)[0]
+        self.assertEqual((row['port'], row['mask'], row['default'], [value for value, _ in row['settings']]), ('SYSTEM', 0x40, 0, [0, 0x40]))
+        low = {**selftest.GAME, 'inputs': {**selftest.GAME['inputs'], 'SYSTEM': {'default': 0xff, 'inputs': [[0x40, 'service', 1]]}}}
+        self.assertEqual([value for value, _ in arcade_game.dip_rows(selftest.machine(), low)[0]['settings']], [0x40, 0])
 
     def test_what_the_tables_cannot_hold_is_an_error(self):
         for wrong in ([{**selftest.DIPS[0], 'port': 'NONE'}], [{**selftest.DIPS[0], 'settings': [[0, 'One']]}], [{**selftest.DIPS[0], 'condition': ['NONE', 1, True, 1]}],
