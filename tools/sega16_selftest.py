@@ -2,7 +2,7 @@
 
     python -B tools/sega16_selftest.py
 
-Values worked out by hand from the registers. It says nothing of a real board; the comparison with MAME is tools/sys16b_mame_compare.py.
+Values worked out by hand from the registers. It says nothing of a real board; the comparison with MAME is tools/sys16_mame_compare.py.
 """
 from __future__ import annotations
 

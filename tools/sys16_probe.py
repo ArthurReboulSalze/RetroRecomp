@@ -1,8 +1,8 @@
 """Build the reference program of a System 16B set from the player's own ZIP and run it, without a window.
 
-    python -B tools/sys16b_probe.py <romset.zip> --frames 600 [--passes 2] [--reference] [--states] [--inputs script] [--picture N ...]
+    python -B tools/sys16_probe.py <romset.zip> --frames 600 [--passes 2] [--reference] [--states] [--inputs script] [--picture N ...]
 
-The ROM images and everything built from them stay under .build/sys16b-probe/<set>/, a private folder.
+The ROM images and everything built from them stay under .build/sys16-probe/<set>/, a private folder.
 """
 from __future__ import annotations
 
@@ -18,16 +18,16 @@ from retrorecomp.core import run, toolchain
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
 
 
-def build(project: Path, images: dict[str, bytes], observed: dict | None = None) -> tuple[Path, dict]:
-    analysis = sys16_board.write_project(project, images, observed)
-    probe = (ROOT / 'native/sys16b_probe.c').as_posix()
+def build(project: Path, game: dict, images: dict[str, bytes], observed: dict | None = None) -> tuple[Path, dict]:
+    analysis = sys16_board.write_project(project, game, images, observed)
+    probe = (ROOT / 'native/sys16_probe.c').as_posix()
     (project / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.20)
 project(RetroSys16bProbe C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 14)
-{sys16_board.cmake(images)}add_executable(probe "{probe}")
-target_link_libraries(probe PRIVATE sys16b)
-target_compile_options(sys16b PRIVATE -Wall -Wextra)
+{sys16_board.cmake(game, images)}add_executable(probe "{probe}")
+target_link_libraries(probe PRIVATE sys16)
+target_compile_options(sys16 PRIVATE -Wall -Wextra)
 ''', encoding='utf-8', newline='\n')
     cmake, generator = toolchain()
     run([cmake, '-S', project, '-B', project / 'build', '-G', generator, *cmake_target_args()], log=project / 'build.log')
@@ -52,16 +52,16 @@ def main(argv=None) -> int:
     if (reason := sys16_board.convertible(game)):
         print(reason)
         return 3
-    project = ROOT / '.build/sys16b-probe' / found.set_name
+    project = ROOT / '.build/sys16-probe' / found.set_name
     images = sys16_board.regions(found)
     project.mkdir(parents=True, exist_ok=True)
     for name, data in images.items():
         (project / f'{name}.bin').write_bytes(data)
     observed = None
     for number in range(options.passes):
-        program, analysis = build(project, images, observed)
+        program, analysis = build(project, game, images, observed)
         switches = [f"{game['inputs'][name]['default']:02x}" for name in ('DSW1', 'DSW2')]
-        command = [program, project, sys16_board.ROM_BOARDS[game['board']], int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames,
+        command = [program, project, sys16_board.ROM_BOARDS.get(game['board'], 0), int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames,
                    '-t', project / f'{options.name}.trace', '-w', project / f'{options.name}.pcm', '-j', project / f'{options.name}.json']
         command += [item for wanted in options.picture for item in ('-p', f"{wanted}={project / f'{options.name}-{wanted}.ppm'}")]
         command += ['-r'] * options.reference + ['-s'] * options.states + (['-i', options.inputs] if options.inputs else [])

@@ -1,9 +1,9 @@
 """Compare the System 16B board with MAME, frame by frame, without a window (development only: MAME is the maintainer's own copy).
 
-    python -B tools/sys16b_mame_compare.py <romset.zip> --mame MAME.exe --roms FOLDER [FOLDER] [--frames 1800] [--inputs script]
+    python -B tools/sys16_mame_compare.py <romset.zip> --mame MAME.exe --roms FOLDER [FOLDER] [--frames 1800] [--inputs script]
 
 The same set runs with the same inputs in both. Every picture and the work RAM at every frame end are compared, with the sound. A picture is « equal » only when its
-71,680 pixels are. MAME is an emulator, not the hardware: equal means equal to MAME. The captures stay under .build/sys16b-mame/<set>/ and are deleted at the end.
+71,680 pixels are. MAME is an emulator, not the hardware: equal means equal to MAME. The captures stay under .build/sys16-mame/<set>/ and are deleted at the end.
 
 The inputs script is the probe's: lines « frame service p1 p2 », in hexadecimal after the frame.
 """
@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from retrorecomp import sys16, sys16_board, sys16_catalogue
 from retrorecomp.core import run
-import sys16b_probe
+import sys16_probe
 
 WIDTH, HEIGHT, WORK = 320, 224, 0x4000
 RATE = 62500
@@ -128,7 +128,7 @@ def main(argv=None) -> int:
     parser.add_argument('--roms', type=Path, nargs='+', required=True)
     parser.add_argument('--frames', type=int, default=1800)
     parser.add_argument('--inputs', type=Path)
-    parser.add_argument('--work', type=lambda text: int(text, 16), default=0xffc000, help='where the game maps its work RAM')
+    parser.add_argument('--work', type=lambda text: int(text, 16), help='where the game maps its work RAM (16B: ffc000)')
     parser.add_argument('--reference', action='store_true')
     parser.add_argument('--blank', action='append', default=[], metavar='NAME:BYTES', help='a file MAME asks for and does not emulate, made of zeros')
     parser.add_argument('--keep', action='store_true', help='keep the captures')
@@ -136,15 +136,16 @@ def main(argv=None) -> int:
     options = parser.parse_args(argv)
     found = sys16.read_set(options.romset, 'sys16', set_name=options.set_name)
     game = sys16_catalogue.by_set()[found.set_name]
-    folder = ROOT / '.build/sys16b-mame' / found.set_name
+    options.work = options.work or (0xc70000 if sys16_board.model(game) == 'a' else 0xffc000)
+    folder = ROOT / '.build/sys16-mame' / found.set_name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True, exist_ok=True)
     images = sys16_board.regions(found)
     for name, data in images.items():
         (folder / f'{name}.bin').write_bytes(data)
-    program, _ = sys16b_probe.build(ROOT / '.build/sys16b-probe' / found.set_name, images)
+    program, _ = sys16_probe.build(ROOT / '.build/sys16-probe' / found.set_name, game, images)
     switches = [f"{game['inputs'][name]['default']:02x}" for name in ('DSW1', 'DSW2')]
-    command = [program, folder, sys16_board.ROM_BOARDS[game['board']], int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames, '-f', folder / 'ours.raw',
+    command = [program, folder, sys16_board.ROM_BOARDS.get(game['board'], 0), int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames, '-f', folder / 'ours.raw',
                '-m', folder / 'ours.work', '-w', folder / 'ours.pcm'] + ['-r'] * options.reference + (['-i', options.inputs] if options.inputs else [])
     counters = json.loads(run(command, timeout=3000))
     mame_run(options, found.set_name, folder)

@@ -9,7 +9,7 @@ void sega16_video_init(sega16_video *video)
     for (unsigned n = 0; n < 8; ++n) video->bank[n] = (uint16_t)n;
     memset(video->page, 0, sizeof video->page); memset(video->yscroll, 0, sizeof video->yscroll); memset(video->xscroll, 0, sizeof video->xscroll);
     for (unsigned n = 0; n < 16; ++n) video->sprite_bank[n] = (uint8_t)n;
-    video->flip = video->enable = 0;
+    video->flip = video->enable = video->row_scroll = video->column_scroll = 0;
     memset(video->pixels, 0, sizeof video->pixels);
 }
 
@@ -40,10 +40,30 @@ static unsigned tile_pixel(tile_line line, unsigned x)
     return (line.plane[0] >> shift & 1u) | (line.plane[1] >> shift & 1u) << 1 | (line.plane[2] >> shift & 1u) << 2;
 }
 
+/* The same for the System 16A: eight pages, the scrolls of the moment, a flipped screen with page numbers of its own. */
+static void layer_line_a(const sega16_video *video, int layer, int y, uint16_t *pixels, uint8_t *marks, uint8_t mark0, uint8_t mark1, int opaque)
+{
+    const uint16_t *text = video->text_ram, select = text[(video->flip ? 0xe8e : 0xe9e) / 2 - layer];
+    const unsigned pages = (select >> 4 & 0x0707u) | ((unsigned)select << 4 & 0x7070u);
+    const int row = video->flip ? 27 - (y >> 3) : y >> 3, sy = video->flip ? SEGA16_HEIGHT - 1 - y : y;
+    const unsigned across = (text[(video->row_scroll ? 0xf80 / 2 + 2 * row : 0xff8 / 2) + layer] & 0x1ffu) + (video->flip ? 17 : 0), xscroll = (0xc8u - across) & 0x3ff;
+    for (int x = 0; x < SEGA16_WIDTH; ++x) {
+        const unsigned vx = ((unsigned)(video->flip ? SEGA16_WIDTH - 1 - x : x) + xscroll) & 0x3ff;
+        const unsigned vy = (unsigned)sy + (text[(video->column_scroll ? 0xf30 / 2 + (x >> 4) * 2 : 0xf24 / 2) + layer] & 0xffu);
+        unsigned quarter = vx >> 9 | (vy >> 8 & 1) << 1;
+        if (video->flip) quarter = 3 - quarter;
+        const uint16_t data = video->tile_ram[(pages >> (4 * quarter) & 7) << 11 | (vy & 0xff) >> 3 << 6 | (vx & 0x1ff) >> 3];
+        const unsigned pixel = tile_pixel(tile_fetch(video, (data >> 1 & 0x1000u) | (data & 0xfffu), vy & 7), vx & 7);
+        if (pixel || opaque) pixels[x] = (uint16_t)((data >> 5 & 0x7f) << 3 | pixel);
+        if (pixel) marks[x] |= data & 0x1000 ? mark1 : mark0;
+    }
+}
+
 /* One scrolling layer (0 foreground, 1 background) on one line. `opaque`: the background also shows its pixels 0. The marks are the bits the sprites are compared with.
  * A layer is four pages of 64 x 32 tiles. A flipped screen reads everything from the opposite corner, and the four page numbers in the opposite order. */
 void sega16_layer_line(const sega16_video *video, int layer, int y, uint16_t *pixels, uint8_t *marks, uint8_t mark0, uint8_t mark1, int opaque)
 {
+    if (video->system_a) { layer_line_a(video, layer, y, pixels, marks, mark0, mark1, opaque); return; }
     const int row = video->flip ? 27 - (y >> 3) : y >> 3, by_column = video->yscroll[layer] >> 15;
     const uint16_t rowscroll = video->text_ram[0xf80 / 2 + 0x20 * layer + row];
     const unsigned source = layer + (rowscroll & 0x8000 ? 2 : 0);
@@ -80,15 +100,17 @@ void sega16_layer_line(const sega16_video *video, int layer, int y, uint16_t *pi
 void sega16_text_line(const sega16_video *video, int y, uint16_t *pixels, uint8_t *marks)
 {
     const int sy = video->flip ? SEGA16_HEIGHT - 1 - y : y;
-    const uint32_t first = video->bank[0] * (0x2000 / video->banks);
+    const int older = video->alternate || video->system_a;
+    const uint16_t front = video->system_a ? 0x0800 : 0x8000;
+    const uint32_t first = video->system_a ? 0 : video->bank[0] * (0x2000 / video->banks);
     for (int x = 0; x < SEGA16_WIDTH;) {
         const int sx = video->flip ? SEGA16_WIDTH - 1 - x : x;
         const uint16_t data = video->text_ram[(unsigned)(sy >> 3) << 6 | (unsigned)(sx + 192) >> 3];
-        const tile_line line = tile_fetch(video, first + (video->alternate ? data & 0xff : data & 0x1ff), (unsigned)sy & 7);
-        const unsigned color = (video->alternate ? data >> 8 & 7 : data >> 9 & 7) << 3;
+        const tile_line line = tile_fetch(video, first + (older ? data & 0xff : data & 0x1ff), (unsigned)sy & 7);
+        const unsigned color = (older ? data >> 8 & 7 : data >> 9 & 7) << 3;
         for (unsigned n = 0; n < 8 && x < SEGA16_WIDTH; ++n, ++x) {      /* 192 and the width are multiples of 8: a tile is never cut */
             const unsigned pixel = tile_pixel(line, video->flip ? 7 - n : n);
-            if (pixel) { pixels[x] = (uint16_t)(color | pixel); marks[x] |= data & 0x8000 ? 8 : 4; }
+            if (pixel) { pixels[x] = (uint16_t)(color | pixel); marks[x] |= data & front ? 8 : 4; }
         }
     }
 }
@@ -144,6 +166,48 @@ static void sprites(sega16_video *video, int first, int last)
     }
 }
 
+/* The System 16A's: the address carries into the bit that reads backwards, and the games count on it. The picture's first line is the sprites' line -1. */
+static void sprites_a(sega16_video *video, int first, int last)
+{
+    for (int y = first; y <= last; ++y) memset(video->sprite_pixels[y], 0xff, sizeof video->sprite_pixels[y]);
+    const unsigned rom_banks = (unsigned)(video->sprite_bytes / 0x10000);
+    const int origin = video->flip ? -189 : 189, step = video->flip ? -1 : 1;
+    for (uint16_t *data = video->sprite_ram; data < video->sprite_ram + video->sprite_words; data += 8) {
+        int bottom = data[0] >> 8, top = data[0] & 0xff, position = data[1] & 0x1ff;
+        if (bottom > 0xf0) break;
+        const uint16_t attributes = (uint16_t)((data[4] >> 8 & 0x3f) << 4 | (data[4] & 3) << 10);
+        uint16_t address = data[3];
+        unsigned bank = video->sprite_bank[data[4] >> 4 & 7];
+        data[7] = address;
+        if (top >= bottom || bank == 255) continue;
+        if (rom_banks) bank %= rom_banks;
+        const uint8_t *rom = video->sprites + (size_t)bank * 0x10000;
+        if (video->flip) {
+            const int other = top;
+            top = SEGA16_HEIGHT - bottom; bottom = SEGA16_HEIGHT - other; position = 320 - position;
+        }
+        for (int y = top; y < bottom; ++y) {
+            address = (uint16_t)(address + data[2]);
+            if (y + 1 < first || y + 1 > last) continue;
+            uint16_t *line = video->sprite_pixels[y + 1];
+            const int backwards = address & 0x8000;
+            data[7] = (uint16_t)(backwards ? address + 1 : address - 1);
+            for (int x = position; ((position - x) & 0x1ff) != 1;) {
+                data[7] = (uint16_t)(backwards ? data[7] - 1 : data[7] + 1);
+                const size_t at = (size_t)(data[7] & 0x7fff) * 2;
+                const unsigned word = rom_banks ? (unsigned)rom[at] << 8 | rom[at + 1] : 0xffff;
+                unsigned pixel = 0;
+                for (unsigned n = 0; n < 4; ++n, x += step) {
+                    pixel = word >> (backwards ? 4 * n : 12 - 4 * n) & 15;
+                    const int sx = x - origin;
+                    if (sx >= 0 && sx < SEGA16_WIDTH && pixel && pixel != 15) line[sx] = (uint16_t)(attributes | pixel);
+                }
+                if (pixel == 15) break;
+            }
+        }
+    }
+}
+
 void sega16_draw(sega16_video *video, int first, int last)
 {
     if (first < 0) first = 0;
@@ -153,7 +217,7 @@ void sega16_draw(sega16_video *video, int first, int last)
         for (int y = first; y <= last; ++y) memset(video->pixels[y], 0xff, sizeof video->pixels[y]);
         return;
     }
-    sprites(video, first, last);
+    if (video->system_a) sprites_a(video, first, last); else sprites(video, first, last);
     for (int y = first; y <= last; ++y) {
         uint8_t marks[SEGA16_WIDTH] = {0};
         uint16_t *pixels = video->pixels[y];
@@ -207,16 +271,16 @@ void sega16_video_state_get(const sega16_video *video, uint8_t *block)
     const uint16_t *const groups[3] = {video->page, video->yscroll, video->xscroll};
     for (unsigned g = 0; g < 3; ++g) for (unsigned n = 0; n < 4; ++n) { *p++ = (uint8_t)groups[g][n]; *p++ = (uint8_t)(groups[g][n] >> 8); }
     memcpy(p, video->sprite_bank, 16); p += 16;
-    *p++ = video->flip; *p++ = video->enable;
+    *p++ = video->flip; *p++ = video->enable; *p++ = video->row_scroll; *p++ = video->column_scroll;
 }
 int sega16_video_state_set(sega16_video *video, const uint8_t *block)
 {
-    if (memcmp(block, STATE_MAGIC, 4) || block[52] > 1 || block[53] > 1) return 0;
+    if (memcmp(block, STATE_MAGIC, 4) || block[52] > 1 || block[53] > 1 || block[54] > 1 || block[55] > 1) return 0;
     const uint8_t *p = block + 4;
     for (unsigned n = 0; n < 8; ++n) video->bank[n] = *p++;
     uint16_t *const groups[3] = {video->page, video->yscroll, video->xscroll};
     for (unsigned g = 0; g < 3; ++g) for (unsigned n = 0; n < 4; ++n) { groups[g][n] = (uint16_t)(p[0] | p[1] << 8); p += 2; }
     memcpy(video->sprite_bank, p, 16); p += 16;
-    video->flip = *p++; video->enable = *p++;
+    video->flip = *p++; video->enable = *p++; video->row_scroll = *p++; video->column_scroll = *p++;
     return 1;
 }

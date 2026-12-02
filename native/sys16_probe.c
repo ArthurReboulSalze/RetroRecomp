@@ -1,4 +1,4 @@
-/* The reference and check program of a System 16B set, without a window. MIT, Retro-Recomp.
+/* The reference and check program of a System 16 or 18 set, without a window. MIT, Retro-Recomp.
  *
  *   probe <folder> <rom board> <1: alternate tiles, 2: four players> <dsw1> <dsw2> <frames> [options]
  *     -r            both processors interpreted
@@ -10,8 +10,9 @@
  *     -w <file>     the sound, 16 bits mono, 62,500 Hz
  *     -j <file>     counters and the places seen, for the next conversion pass
  *     -s            a state is saved and loaded at every frame
- * <folder> holds maincpu.bin, soundcpu.bin, tiles.bin and sprites.bin, and for encrypted processors opcodes.bin, states.bin and soundopcodes.bin, and for an i8751 i8751_program.bin. */
-#include "sys16b_machine.h"
+ * <folder> holds maincpu.bin, soundcpu.bin, tiles.bin and sprites.bin, and for encrypted processors opcodes.bin, states.bin and soundopcodes.bin, for an i8751
+ * i8751_program.bin, for a uPD7751 speech_program.bin and speech_data.bin. */
+#include "sys16_machine.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,23 +52,24 @@ static void ppm(const char *path, const uint32_t *pixels)
 {
     FILE *file = fopen(path, "wb");
     if (!file) return;
-    fprintf(file, "P6\n%d %d\n255\n", SYS16B_WIDTH, SYS16B_HEIGHT);
-    for (int n = 0; n < SYS16B_WIDTH * SYS16B_HEIGHT; ++n) { fputc(pixels[n] >> 16 & 255, file); fputc(pixels[n] >> 8 & 255, file); fputc(pixels[n] & 255, file); }
+    fprintf(file, "P6\n%d %d\n255\n", SYS16_WIDTH, SYS16_HEIGHT);
+    for (int n = 0; n < SYS16_WIDTH * SYS16_HEIGHT; ++n) { fputc(pixels[n] >> 16 & 255, file); fputc(pixels[n] >> 8 & 255, file); fputc(pixels[n] & 255, file); }
     fclose(file);
 }
 
 int main(int argc, char **argv)
 {
     if (argc < 7) return 2;
-    sys16b_config config = {0};
+    sys16_config config = {0};
     config.rom_board = atoi(argv[2]); config.alternate_tiles = atoi(argv[3]) & 1; config.four_players = atoi(argv[3]) >> 1; config.work_bytes = 0x4000;
     config.program = load(argv[1], "maincpu", &config.program_bytes); config.sound = load(argv[1], "soundcpu", &config.sound_bytes);
     config.tiles = load(argv[1], "tiles", &config.tile_bytes); config.sprites = load(argv[1], "sprites", &config.sprite_bytes);
     size_t bytes;
     config.opcodes = maybe(argv[1], "opcodes", &bytes); config.images = (unsigned)(bytes / config.program_bytes);
     config.states = maybe(argv[1], "states", &bytes); config.sound_opcodes = maybe(argv[1], "soundopcodes", &bytes);
-    config.mcu = maybe(argv[1], "i8751_program", &bytes);
-    sys16b_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16), 0xff, 0xff};
+    config.mcu = maybe(argv[1], "i8751_program", &bytes); config.speech = maybe(argv[1], "speech_program", &bytes);
+    config.speech_data = maybe(argv[1], "speech_data", &config.speech_data_bytes);
+    sys16_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16), 0xff, 0xff};
     const long frames = atol(argv[6]);
     FILE *script = NULL, *trace = NULL, *wave = NULL, *film = NULL, *memory = NULL;
     const char *report = NULL;
@@ -89,46 +91,46 @@ int main(int argc, char **argv)
             pictures[picture_count].frame = atol(argv[n]); pictures[picture_count++].path = equal + 1;
         } else return 2;
     }
-    if (!sys16b_init(&config)) { fprintf(stderr, "the board refuses this set\n"); return 3; }
-    sys16b_force_reference(reference);
+    if (!sys16_init(&config)) { fprintf(stderr, "the board refuses this set\n"); return 3; }
+    sys16_force_reference(reference);
     long next_frame = -1;
     unsigned next[3] = {0xff, 0xff, 0xff};
-    uint8_t *block = malloc(sys16b_state_bytes());
+    uint8_t *block = malloc(sys16_state_bytes());
     for (long frame = 0; frame < frames; ++frame) {
         while (script && next_frame <= frame) {
             if (next_frame >= 0) { inputs.service = (uint8_t)next[0]; inputs.p1 = (uint8_t)next[1]; inputs.p2 = (uint8_t)next[2]; }
             if (fscanf(script, "%ld %x %x %x", &next_frame, &next[0], &next[1], &next[2]) != 4) { fclose(script); script = NULL; }
         }
-        if (states && frame) { sys16b_state_save(block); if (!sys16b_state_load(block, sys16b_state_bytes())) { fprintf(stderr, "state refused at frame %ld\n", frame); return 4; } }
-        sys16b_run_frame(&inputs);
+        if (states && frame) { sys16_state_save(block); if (!sys16_state_load(block, sys16_state_bytes())) { fprintf(stderr, "state refused at frame %ld\n", frame); return 4; } }
+        sys16_run_frame(&inputs);
         unsigned count;
-        const int16_t *sound = sys16b_samples(&count);
+        const int16_t *sound = sys16_samples(&count);
         if (wave) fwrite(sound, 2, count, wave);
         if (film) {
-            static uint16_t before[SYS16B_WIDTH * SYS16B_HEIGHT];
-            static uint32_t late[SYS16B_WIDTH * SYS16B_HEIGHT];
-            sys16b_color(before, late);
-            fwrite(late, 4, SYS16B_WIDTH * SYS16B_HEIGHT, film);
-            memcpy(before, sys16b_numbers(), sizeof before);
+            static uint16_t before[SYS16_WIDTH * SYS16_HEIGHT];
+            static uint32_t late[SYS16_WIDTH * SYS16_HEIGHT];
+            sys16_color(before, late);
+            fwrite(late, 4, SYS16_WIDTH * SYS16_HEIGHT, film);
+            memcpy(before, sys16_numbers(), sizeof before);
         }
-        if (memory) { uint32_t bytes; const uint8_t *work = sys16b_work_ram(&bytes); fwrite(work, 1, bytes, memory); }
+        if (memory) { uint32_t bytes; const uint8_t *work = sys16_work_ram(&bytes); fwrite(work, 1, bytes, memory); }
         if (trace) {
             uint32_t bytes;
-            const uint8_t *work = sys16b_work_ram(&bytes);
-            sys16b_counters now;
-            sys16b_get_counters(&now);
-            fprintf(trace, "%ld %08x %08x %08x %06x %08x\n", frame, (unsigned)crc(0, sys16b_frame(), 4 * SYS16B_WIDTH * SYS16B_HEIGHT), (unsigned)crc(0, work, bytes),
-                    (unsigned)sys16b_video_crc(crc), (unsigned)now.pc, (unsigned)crc(0, sound, 2 * count));
+            const uint8_t *work = sys16_work_ram(&bytes);
+            sys16_counters now;
+            sys16_get_counters(&now);
+            fprintf(trace, "%ld %08x %08x %08x %06x %08x\n", frame, (unsigned)crc(0, sys16_frame(), 4 * SYS16_WIDTH * SYS16_HEIGHT), (unsigned)crc(0, work, bytes),
+                    (unsigned)sys16_video_crc(crc), (unsigned)now.pc, (unsigned)crc(0, sound, 2 * count));
         }
-        for (int n = 0; n < picture_count; ++n) if (pictures[n].frame == frame) ppm(pictures[n].path, sys16b_frame());
+        for (int n = 0; n < picture_count; ++n) if (pictures[n].frame == frame) ppm(pictures[n].path, sys16_frame());
     }
-    sys16b_counters end;
-    sys16b_get_counters(&end);
+    sys16_counters end;
+    sys16_get_counters(&end);
     printf("{\"frames\":%llu,\"native_68k\":%llu,\"interpreted_68k\":%llu,\"native_z80\":%llu,\"interpreted_z80\":%llu,\"open_bus_reads\":%llu,\"mapper_writes\":%llu,\"unknown_states\":%llu,\"mcu_instructions\":%llu,\"pc\":%u}\n",
            (unsigned long long)end.frames, (unsigned long long)end.native_68k, (unsigned long long)end.interpreted_68k, (unsigned long long)end.native_z80,
            (unsigned long long)end.interpreted_z80, (unsigned long long)end.open_bus_reads, (unsigned long long)end.mapper_writes, (unsigned long long)end.unknown_states, (unsigned long long)end.mcu_instructions,
            (unsigned)end.pc);
-    if (report) { FILE *file = fopen(report, "wb"); if (!file) return 2; sys16b_write_observed(file); fclose(file); }
+    if (report) { FILE *file = fopen(report, "wb"); if (!file) return 2; sys16_write_observed(file); fclose(file); }
     if (trace) fclose(trace);
     if (wave) fclose(wave);
     if (film) fclose(film);

@@ -1,4 +1,4 @@
-/* The picture of the Sega 16-bit arcade boards: the tilemaps of the System 16B, its zoomed sprites and the palette's resistor network. Adapted from MAME's
+/* The picture of the Sega 16-bit arcade boards: the tilemaps of the System 16B, its zoomed sprites, those of the System 16A and the palette's resistor network. Adapted from MAME's
  * src/mame/sega/segaic16.cpp, sega16sp.cpp and segas16b_v.cpp (license:BSD-3-Clause, copyright-holders: Aaron Giles; licenses/sega-arcade.md).
  *
  * Lines are drawn as palette numbers, in ranges the board chooses. MAME draws what is above the beam before a change of the display enable, of
@@ -23,10 +23,12 @@ typedef struct {
     unsigned sprite_words;
     int alternate;                                     /* the older tile format of two boards (dunkshot) */
     unsigned banks;                                    /* 2 on the 16B, 8 on the System 18 */
+    int system_a;                                      /* the System 16A: its tilemaps read their scrolls as they draw, its sprites have no zoom */
     unsigned sprite_colors;                            /* the first colour of the sprites: 400h */
     /* Saved. */
     uint16_t bank[8], page[4], yscroll[4], xscroll[4];
     uint8_t sprite_bank[16], flip, enable;             /* a sprite bank of 255 draws nothing */
+    uint8_t row_scroll, column_scroll;                 /* the 16A's two control lines */
     uint16_t pixels[SEGA16_HEIGHT][SEGA16_WIDTH];      /* derived: the frame in progress */
     uint16_t sprite_pixels[SEGA16_HEIGHT][SEGA16_WIDTH];
 } sega16_video;
