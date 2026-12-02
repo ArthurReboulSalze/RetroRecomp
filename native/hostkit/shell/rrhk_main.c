@@ -810,6 +810,7 @@ static void end_frame(RrhkRun *r) {
     rrhk_chat_draw(r->ren);          /* multiplayer: the chat's lines and entry; the notices stay readable over them */
     if (rrhk.menu) start_until = 0;
     else draw_notices(r);
+    rrhk_border_draw(r->ren);         /* a camera gun's border, over the menus too: the gun keeps finding the screen */
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();

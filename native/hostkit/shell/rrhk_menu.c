@@ -159,7 +159,7 @@ bool rrhk_hub_take_restart(void) { const bool asked = restart_asked; restart_ask
  * rrhk_cycle_display (the next mode at once, saved as F4 and the options save it); its picture is the current mode. Each
  * player's own in a match, as F4: only the picture changes. */
 enum { HUB_GRAPHICS = -3, HUB_CHAT = -4, HUB_QUIT = -5, HUB_RESTART = -6, HUB_PASS = -7, HUB_GIVE = -8, HUB_SHARING = -9,
-       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_EXTRAS = 10 };
+       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_EXTRAS = 10 };
 static int hub_extras(int kinds[HUB_EXTRAS]) {
     int n = 0;
     const int sharing = rrhk_session_sharing(), holder = rrhk_session_holder();
@@ -176,9 +176,9 @@ static int hub_extras(int kinds[HUB_EXTRAS]) {
 }
 static int hub_control_pages(void) { return 2 * rrhk.machine->players(); }
 /* The main page: Controls, then the pages after the players' (the machine's own, the options), then the extras; the Controls
- * sub-page: the players' pages alone. */
+ * sub-page: the players' pages, then the wheel and the pedals (D40). */
 static int hub_tiles(void) {
-    if (hub_controls) return hub_control_pages();
+    if (hub_controls) return hub_control_pages() + 1;
     int kinds[HUB_EXTRAS];
     return 1 + rrhk_pages_count() - hub_control_pages() + hub_extras(kinds);
 }
@@ -188,7 +188,7 @@ static int hub_page(int tile) { return hub_controls ? tile : hub_control_pages()
  * other tiles (HUB_*). */
 static int hub_kind(int tile) {
     const int pages = rrhk_pages_count(), controls = hub_control_pages();
-    if (hub_controls) return tile;
+    if (hub_controls) return tile < controls ? tile : HUB_WHEEL;
     if (tile == 0) return HUB_CONTROLS;
     if (tile <= pages - controls) return hub_page(tile) == pages - 1 ? -2 : -1;
     int kinds[HUB_EXTRAS];
@@ -200,6 +200,7 @@ static int give_row;
 static void hub_open(int tile) {
     const int kind = hub_kind(tile);
     if (kind == HUB_CONTROLS) { hub_controls = true; hub_tile = hub_first_line = 0; return; }
+    if (kind == HUB_WHEEL) { rrhk_wheel_open(); return; }
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
     if (kind == HUB_QUIT) { rrhk_quit_ask(); return; }
     if (kind == HUB_RESTART) { hub_leave(); restart_asked = true; return; }   /* the loop restarts at its next frame */
@@ -280,7 +281,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
             rr_menu_box(ren, ox, oy, unit, x, y, TILE_W, TILE_H, RR_MENU_SHADE, 255);
             rr_menu_box(ren, ox, oy, unit, x + 1, y + 1, TILE_W - 2, TILE_H - 2, 26, 24, 20, 255);
         }
-        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS :
+        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
             kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 ? (m->pointer ? RR_ICON_POINTER : RR_ICON_SWITCHES) :
@@ -300,6 +301,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     if (kind >= 0) snprintf(title, sizeof title, rr_tr(kind % 2 ? "Player %d - Gamepad" : "Player %d - Keyboard"), kind / 2 + 1);
     else if (kind == HUB_DISPLAY) snprintf(title, sizeof title, rr_tr("F4 Display: %s"), rrhk_display_name(display));
     else if (kind == HUB_CONTROLS) snprintf(title, sizeof title, "%s", rr_tr("Controls"));
+    else if (kind == HUB_WHEEL) snprintf(title, sizeof title, "%s", rr_tr("Wheel and pedals"));
     else {
         /* A page's title names the converter ("Retro-Recomp - Gun"): under the tiles the page alone is named. */
         const char *name = rr_tr(kind == HUB_PASS ? "Pass the controller" : kind == HUB_GIVE ? "Give the controller" :
@@ -323,7 +325,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
 /* F2 opens the menu of tiles from the game, the help or the Pause menu, and closes F2 from the tiles or from any page. */
 void rrhk_toggle_settings(void) {
     rrhk.capturing = 0;
-    if (rrhk.menu == RRHK_MENU_HUB || (from_hub && rrhk_pages_open(rrhk.menu))) {
+    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || (from_hub && rrhk_pages_open(rrhk.menu))) {
         rrhk.menu = hub_parent; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false;
     } else if (rrhk_pages_open(rrhk.menu)) rrhk_close_menu();      /* a page opened by itself (the Guide button) */
     else {
@@ -336,7 +338,7 @@ void rrhk_toggle_settings(void) {
 
 /* Esc, B: back to the menu this one was opened from (the tiles for one of their pages), or to the game. */
 void rrhk_close_menu(void) {
-    if (rrhk.menu == RRHK_MENU_GIVE) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
+    if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
     if (rrhk.menu == RRHK_MENU_QUIT && asking_relaunch) { relaunch_back(false); return; }
     if (rrhk.menu == RRHK_MENU_HUB && hub_controls) { hub_controls = false; hub_tile = hub_first_line = 0; return; }  /* Controls */
     if (rrhk.menu == RRHK_MENU_HUB) { rrhk.menu = hub_parent; hub_parent = 0; rrhk.parent_menu = 0; from_hub = false; return; }
@@ -507,7 +509,7 @@ static void help_line(const RrhkMenuCtx *ctx, int y, const char *text) {
 void rrhk_menu_draw(SDL_Renderer *ren) {
     const RrhkMachine *m = rrhk.machine;
     /* A menu left another way (a quick state loaded, a restart, the help opened over a page) forgets the tiles. */
-    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GRAPHICS && rrhk.menu != RRHK_MENU_GIVE && !rrhk_pages_open(rrhk.menu) &&
+    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GRAPHICS && rrhk.menu != RRHK_MENU_GIVE && rrhk.menu != RRHK_MENU_WHEEL && !rrhk_pages_open(rrhk.menu) &&
         !(rrhk.menu == RRHK_MENU_QUIT && (rrhk.parent_menu == RRHK_MENU_HUB || asking_relaunch))) { from_hub = false; hub_parent = 0; }
     if (rrhk.menu != RRHK_MENU_PAGE && !(rrhk.menu == RRHK_MENU_QUIT && asking_relaunch)) relaunch_page_ok = false;
     if (!rrhk.menu) {
@@ -549,6 +551,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     else if (rrhk.menu == RRHK_MENU_PAGE) rr_menu_header_compact(ren, ox, oy, unit, rr_tr(m->page->title), -1);
     else if (rrhk.menu == RRHK_MENU_PAUSE) rr_menu_header(ren, ox, oy, unit, "Retro-Recomp", NULL);
     if (rrhk.menu == RRHK_MENU_HUB) hub_draw(&ctx);
+    else if (rrhk.menu == RRHK_MENU_WHEEL) rrhk_wheel_draw(&ctx);
     else if (rrhk.menu == RRHK_MENU_PAUSE) {
         if (m->pause_page) m->pause_page(&rrhk, &ctx);
     } else if (rrhk.menu == RRHK_MENU_HELP && m->help_page && m->help_page(&rrhk, &ctx)) {
@@ -690,7 +693,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     }
     if (rrhk.menu == RRHK_MENU_HELP) rr_menu_build_footer(ren, ox, oy, unit);
     else if (missing[0]) rrhk_menu_line(&ctx, status_y, missing);
-    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB) rrhk_menu_line(&ctx, status_y, rrhk.status);
+    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_WHEEL) rrhk_menu_line(&ctx, status_y, rrhk.status);
     rr_menu_end(ren);
 }
 

@@ -195,6 +195,13 @@ void rrhk_widescreen_load(const char *title);   /* input.c: this game's screen f
 void rrhk_widescreen_toggle(void);              /* input.c: 4:3 <-> 16:9, kept for this game, named by a notice */              /* events.c: the graphics page, back to the menu it was opened from */               /* events.c: the pad's speed combinations, each frame */
 bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger (trigger_buttons) */
 
+/* wheel.inc (input.c): wheels and pedals, D40. rrhk_wheel_event comes before every other reader while the page learns. */
+bool rrhk_wheel_event(const SDL_Event *event);
+bool rrhk_wheel_plugged(int joystick_index);   /* SDL_JOYDEVICEADDED: a wheel set up before */
+void rrhk_wheel_open(void);
+void rrhk_wheel_key(SDL_Scancode key);
+void rrhk_wheel_draw(const RrhkMenuCtx *ctx);
+
 /* main.c: the plates a game shows for a few seconds when it opens (D17), and the options row that turns them off. */
 bool rrhk_start_help(void);
 void rrhk_toggle_start_help(void);       /* flip, keep in [Interface] start_help (shared by the games of the folder, like the language) */
@@ -216,9 +223,29 @@ bool rrhk_gun_button(int p, int button);
  * released: 1 left, 2 right, 4 middle, 8 side), and a mouse unplugged. The platform layers call them, and so does the self-test. */
 void rrhk_mice_event(uintptr_t device, const char *name, double dx, double dy, unsigned down, unsigned up);
 void rrhk_mice_removed(uintptr_t device);
+/* 2 December 2026: a device that reports where it points (a light gun as an absolute mouse, a tablet): a position on the desktop, in
+ * the desktop's pixels. The two readers below take what a platform gives in plain numbers, so that the self-test covers them. */
+void rrhk_mice_position(uintptr_t device, const char *name, double x, double y, unsigned down, unsigned up);
+typedef struct {
+    unsigned flags, buttons;         /* Windows RAWMOUSE usFlags (1 absolute, 2 over the whole desktop) and usButtonFlags */
+    long x, y;                       /* a motion in counts, or 0..65535 over the screen when absolute */
+    SDL_Rect primary, desktop;       /* the primary screen and the whole desktop, in pixels */
+} RrhkRawMouse;
+void rrhk_mice_raw(uintptr_t device, const char *name, const RrhkRawMouse *report);
+typedef struct {
+    bool absolute, has[2];           /* the first two axes: positions between min and max, or motions; which ones this event carries */
+    double value[2], min[2], max[2];
+    SDL_Rect desktop;
+} RrhkXiMotion;
+void rrhk_mice_x11_motion(uintptr_t device, const char *name, const RrhkXiMotion *motion);
 unsigned rrhk_mice_raw_buttons(unsigned flags, bool down);   /* Windows Raw Input's usButtonFlags as those bits */
 unsigned rrhk_mice_x11_button(int number);                    /* an X11 button number as one of them, 0 for the others */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst);
+/* The border a camera gun looks for (D41): pixels the picture leaves free at each edge of the output, 0 for none; and its drawing,
+ * over everything else of the frame, menus included. */
+void rrhk_border_load(void);
+int rrhk_border_room(int output_height);
+void rrhk_border_draw(SDL_Renderer *renderer);
 /* A match's reticles (display only): gun `player` drawn at `pointer` (this seat's own aim) until the next call, NULL: at the
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);

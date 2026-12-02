@@ -245,11 +245,14 @@ void rrhk_poll_events(RrhkRun *run) {
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
         /* Multiplayer: the chat's entry, while open, takes every key and button; closed, the keys that open it. */
         if (rrhk_chat_event(&event)) continue;
+        /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
+        if (rrhk_wheel_event(&event)) continue;
         /* A computer's own shortcuts and the guest keyboard come first (X68000). */
         if (m->event && m->event(&event, &run->running)) continue;
         if (rrhk_options_event(&event, &rrhk.menu, rrhk.capturing != 0)) continue;
         if (event.type == SDL_QUIT) run->running = false;
-        if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED) rrhk_open_pads();
+        if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED ||
+            (event.type == SDL_JOYDEVICEADDED && rrhk_wheel_plugged(event.jdevice.which))) rrhk_open_pads();
         if (event.type == SDL_CONTROLLERBUTTONDOWN && rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing && rrhk.gamepad_page == 1) {
             /* Which pad may bind (divergence 3, decided 28 October 2026): the selected player's pad only, on every console. */
             if (rrhk.pads[rrhk.player] &&
@@ -336,6 +339,15 @@ void rrhk_poll_events(RrhkRun *run) {
                 b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
                 b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : SDL_SCANCODE_UNKNOWN;
             if (key != SDL_SCANCODE_UNKNOWN) { graphics_key(run, key); continue; }
+        }
+        /* The « Wheel and pedals » page with a gamepad (or the wheel's own hat and buttons). */
+        if (rrhk.menu == RRHK_MENU_WHEEL && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
+            int b = event.cbutton.button;
+            if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
+            key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
+                b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
+                b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : SDL_SCANCODE_UNKNOWN;
+            if (key != SDL_SCANCODE_UNKNOWN) { rrhk_wheel_key(key); continue; }
         }
         /* A gamepad button bound to Change disc, in play (not in a multiplayer session: the disc is everyone's). */
         if (event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN &&
@@ -460,6 +472,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_hub_key(key);
         } else if (rrhk.menu == RRHK_MENU_GIVE) {
             rrhk_give_key(key);
+        } else if (rrhk.menu == RRHK_MENU_WHEEL) {
+            rrhk_wheel_key(key);
         } else if (rrhk.menu == RRHK_MENU_QUIT) {
             if (rrhk_quit_key(key)) run->running = false;
         } else if (rrhk.menu == RRHK_MENU_PAGE) {

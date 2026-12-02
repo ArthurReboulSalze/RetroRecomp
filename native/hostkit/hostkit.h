@@ -60,6 +60,7 @@ extern "C" {
 #define RRHK_MENU_HUB 7            /* 1.7.4: F2 opens tiles, one per page (controls of each player, the machine's page, options) */
 #define RRHK_MENU_QUIT 8           /* 1.7.4: "Quit?" Yes / No, asked by Esc in play and by the Quit combination */
 #define RRHK_MENU_GIVE 9           /* 1.9.0: multiplayer, turns: the host gives the controller to a seat (from the F2 tiles) */
+#define RRHK_MENU_WHEEL 10         /* D40: wheels and pedals (from the F2 Controls tiles) */
 
 /* The sticks of a player (RrhkMachine.analog_sticks, rrhk_pad_axes): -32767..32767 since 1.7.6 (SDL's -32768 is given as -32767, a
  * recorded replay's axes as recorded), centre 0, SDL's axes (Y down positive). */
@@ -152,7 +153,8 @@ typedef struct RrhkUi {
     char audio_device[256];
     char status[80];
     Uint64 status_until;
-    int pointer_shape, pointer_size, pointer_color, pointer_turbo;
+    int pointer_shape, pointer_size, pointer_color, pointer_turbo;     /* shape: 0 cross, 1 dot, 2 hidden (a real gun needs none) */
+    int border, border_color;        /* D41: the border around a gun game in fullscreen, for a gun with a camera: this PC's, [LightGun] */
     /* The pad aims the gun (28 November 2026): speed 0 off (the pad stays the game's pad), 1..RRHK_GUN_SPEED_MAX; the buttons are
      * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise, pad_reload).
      * A game where the gun is an option (RrhkMachine.pointer_optional) starts with the speed Off. */
@@ -334,6 +336,13 @@ typedef struct RrhkMachine {
     /* A machine that replays a script inside the window gives its recorded axes here; true: rrhk_pad_axes returns them as they
      * are (no dead zone). NULL or false: the gamepad's. */
     bool (*script_axes)(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
+    /* Wheels and pedals (HOST_KIT D40). pedals: a cabinet whose accelerator and brake are analogue: rrhk_pad_axes then gives them in
+     * RRHK_AXIS_RX and RRHK_AXIS_RY, 0 released to 32767 pressed, from the player's pedals, else from the right stick pushed up and
+     * pulled down; a session carries them as any axis. digital_pad: this player's pad reads no stick now (a DualShock in digital
+     * mode): the wheel then gives the left stick's X all or nothing, in pulses or past a threshold, as on a machine without
+     * sticks. Left out: false, and the sticks as they are. */
+    bool pedals;
+    bool (*digital_pad)(int player);
     /* Actions that push the left stick to an edge from keys or buttons (a host-side action, bit 0): LX left, LX right, LY up,
      * LY down, -1 for none. In a multiplayer session the kit folds them into the sticks this PC sends, so a keyboard player's
      * stick reaches the other seats; alone the machine applies them as before. NULL: none. */

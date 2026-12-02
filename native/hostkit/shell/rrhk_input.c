@@ -306,6 +306,10 @@ static void binding_entry(wchar_t *sec, wchar_t *key, int p, int action, bool pa
 
 static void load_choice(int p);
 static void load_capabilities(void);
+static void wheel_load_actions(void);      /* rrhk_wheel.inc, below: wheels and pedals (D40) */
+static void wheel_map_known(void);
+static void wheel_follow(void);
+static void wheel_close(void);
 static const wchar_t *autofire_section(void) { return rrhk.machine->autofire_section ? rrhk.machine->autofire_section : L"Manettes"; }
 
 void rrhk_load_bindings(void) {
@@ -317,6 +321,7 @@ void rrhk_load_bindings(void) {
     /* D35: the looks' styles start from the machine's (an arcade board's monitor) and the real screen */
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
     rr_display_load(rrhk.read_file, rrhk.video_section, &rrhk.filter, &rrhk.fullscreen);
     {   /* an unknown value is the default */
@@ -365,7 +370,9 @@ void rrhk_load_bindings(void) {
     rrhk.language = rr_language_from_wide(language); rr_language_set(rrhk.language);
     rrhk.autofire = rr_ini_int(autofire_section(), L"autofire", rrhk.autofire != 0, rrhk.read_file) != 0;
     /* A machine that read its former keys in settings_loaded has set the values these start from; the kit's keys win when present. */
-    rrhk.pointer_shape = rr_ini_int(rrhk.pointer_section, L"shape", rrhk.pointer_shape, rrhk.read_file) == 1;
+    rrhk.pointer_shape = rr_ini_int(rrhk.pointer_section, L"shape", rrhk.pointer_shape, rrhk.read_file);
+    if (rrhk.pointer_shape < 0 || rrhk.pointer_shape > 2) rrhk.pointer_shape = 0;
+    if (m->pointer) rrhk_border_load();       /* D41: base-only, as the two mice */
     rrhk.pointer_size = rr_ini_int(rrhk.pointer_section, L"size", rrhk.pointer_size, rrhk.read_file);
     if (rrhk.pointer_size < 1 || rrhk.pointer_size > (m->pointer_max ? m->pointer_max : 12)) rrhk.pointer_size = 3;
     rrhk.pointer_color = rr_ini_int(rrhk.pointer_section, L"color", rrhk.pointer_color, rrhk.read_file);
@@ -536,6 +543,7 @@ static char left_by[RRHK_MAX_PLAYERS][GUID_SIZE];
 
 void rrhk_open_pads(void) {
     const RrhkMachine *m = rrhk.machine;
+    wheel_map_known();       /* a wheel that was set up is a pad too */
     PadInfo list[PAD_MAX];
     int count = list_pads(list), players = m->players();
     int target[RRHK_MAX_PLAYERS];     /* position in the list, -1: no pad */
@@ -594,11 +602,13 @@ void rrhk_open_pads(void) {
         if (!kept) SDL_GameControllerClose(old[q]);
     }
     memcpy(rrhk.pads, now, sizeof now);
+    wheel_follow();
 }
 
 /* The slots are emptied too: a driven machine (SMS/GG) closes and opens the shell again on every restart, after
  * SDL_Quit, and the next rrhk_open_pads must never see a freed controller. */
 void rrhk_close_pads(void) {
+    wheel_close();
     for (int p = 0; p < rrhk.machine->table_players; ++p) if (rrhk.pads[p]) {
         SDL_GameControllerClose(rrhk.pads[p]);
         rrhk.pads[p] = NULL;
@@ -695,6 +705,8 @@ void rrhk_pad_value(char *out, size_t size, int p) {
     else snprintf(out, size, rr_tr("%s (disconnected)"), choice[p].name[0] ? choice[p].name : rr_tr("Gamepad"));
 }
 
+#include "rrhk_wheel.inc"
+
 /* 1.7.6: a stick direction bound to a control: which axis, which way. */
 static const struct { SDL_GameControllerAxis axis; int sign; const char *name; } stick_dirs[8] = {
     {SDL_CONTROLLER_AXIS_LEFTY, -1, "L stick up"}, {SDL_CONTROLLER_AXIS_LEFTY, 1, "L stick down"},
@@ -737,7 +749,7 @@ bool rrhk_trigger_bound(int side) {
     if (!m) return false;
     const SDL_GameControllerButton trigger = side ? RRHK_PAD_LEFT_TRIGGER : RRHK_PAD_RIGHT_TRIGGER;
     for (int a = 0; a < m->action_count; ++a) if (rrhk.buttons[0][a] == trigger) return true;
-    return false;
+    return wheel_trigger(0, side);       /* a pedal (D40) */
 }
 
 /* In a multiplayer session every port's word comes from the session (hostkit_session.h), whichever adapter asks and however
@@ -757,10 +769,10 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
         const RrhkAction *action = &m->actions[a];
         /* Enter is Start and either Shift is Select/Coin (retro_keyboard.h). */
         bool down = (keyboard && rr_keyboard_held(state, rrhk.keys[p][a], &rrhk.keys[0][0], (int)(sizeof rrhk.keys / sizeof rrhk.keys[0][0]))) ||
-            (pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) && !rrhk_gun_button(p, rrhk.buttons[p][a])) ||
+            (pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) && !rrhk_gun_button(p, rrhk.buttons[p][a]) && !wheel_button(p, rrhk.buttons[p][a])) ||
             (m->action_held && m->action_held(p, a));
         if (action->group == RRHK_FACE) down = rr_autofire(&fire_state[p][a], down, rrhk.autofire != 0, frame);
-        if (down) value |= action->bit;
+        if (down || wheel_pressed(p, a)) value |= action->bit;       /* a pedal is held, never pulsed */
     }
     const uint16_t left = m->actions[m->left].bit, right = m->actions[m->right].bit;
     const uint16_t up = m->actions[m->up].bit, down_bit = m->actions[m->down].bit;
@@ -769,6 +781,7 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
     if (rrhk.pads[p] && !m->analog_sticks && !rrhk_gun_pad(p)) {
         Sint16 x = SDL_GameControllerGetAxis(rrhk.pads[p], SDL_CONTROLLER_AXIS_LEFTX);
         Sint16 y = SDL_GameControllerGetAxis(rrhk.pads[p], SDL_CONTROLLER_AXIS_LEFTY);
+        if (wheel_live(p, WHEEL_STEER)) x = (Sint16)(32767 * wheel_digital(p, frame));       /* D40: the wheel, not the stick */
         if (x < -RRHK_STICK_THRESHOLD) value |= left; else if (x > RRHK_STICK_THRESHOLD) value |= right;
         if (y < -RRHK_STICK_THRESHOLD) value |= up; else if (y > RRHK_STICK_THRESHOLD) value |= down_bit;
     }
@@ -842,6 +855,7 @@ bool rrhk_local_pad_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     for (int i = 0; i < RRHK_AXES; ++i) axes[i] = symmetric(SDL_GameControllerGetAxis(pad, source[i]));
     dead_zone(&axes[RRHK_AXIS_LX], &axes[RRHK_AXIS_LY], rrhk.deadzone[p]);
     dead_zone(&axes[RRHK_AXIS_RX], &axes[RRHK_AXIS_RY], rrhk.deadzone[p]);
+    wheel_axes(p, frame, axes);
     return true;
 }
 

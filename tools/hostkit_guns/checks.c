@@ -286,9 +286,135 @@ static void reload_script(uint16_t p1) {
     }
 }
 
+/* Two real guns: devices that report where they point (2 December 2026). Each aims there at once, from any earlier place, with no
+ * drift after hundreds of reports, on a screen of its own or over the whole desktop; off the picture is off the screen, the trigger
+ * pulled; an ordinary mouse beside a gun keeps its motion. `desktop` is made around the window, as a screen of 1600 x 900 at the
+ * right of a primary one. */
+static bool absolute;
+static void absolute_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    SDL_Window *window = rrhk_window();
+    SDL_Renderer *renderer = SDL_GetRenderer(window);
+    const SDL_Rect dst = rrhk_game_rect(renderer);
+    int left = 0, top = 0;
+    SDL_GetWindowPosition(window, &left, &top);
+    /* the window's pixels are the renderer's under the offscreen driver: the centre of a picture pixel on the desktop */
+    const int px = left + dst.x + (int)((40 + 0.5) * dst.w / W), py = top + dst.y + (int)((30 + 0.5) * dst.h / H);
+    RrhkRawMouse r = {.flags = 1, .primary = {left - 100, top - 100, 1600, 900}, .desktop = {left - 1700, top - 300, 3200, 1400}};
+    switch (step) {
+    case 0:
+        rrhk_mice_raw(201, "Gun A", &(RrhkRawMouse){.flags = 1, .buttons = 1, .x = 100, .y = 100, .primary = r.primary, .desktop = r.desktop});
+        rrhk_mice_raw(201, NULL, &(RrhkRawMouse){.buttons = 2});        /* a release alone, without a position: the gun stays a gun */
+        rrhk_mice_raw(202, "Gun B", &(RrhkRawMouse){.flags = 1, .buttons = 1, .x = 60000, .y = 60000, .primary = r.primary, .desktop = r.desktop});
+        rrhk_mice_raw(202, NULL, &(RrhkRawMouse){.buttons = 2});
+        ++step; break;
+    case 1:   /* a thousand reports all over, then the target: no drift */
+        for (int i = 0; i < 1000; ++i) {
+            r.x = (long)(i * 7919 % 65536); r.y = (long)(i * 104729 % 65536);
+            rrhk_mice_raw(201, NULL, &r);
+        }
+        r.x = (long)((px + 0.5 - r.primary.x) * 65535 / r.primary.w); r.y = (long)((py + 0.5 - r.primary.y) * 65535 / r.primary.h);
+        rrhk_mice_raw(201, NULL, &r);
+        r.flags = 3;                                                     /* the other one over the whole desktop, at the same place */
+        r.x = (long)((px + 0.5 - r.desktop.x) * 65535 / r.desktop.w); r.y = (long)((py + 0.5 - r.desktop.y) * 65535 / r.desktop.h);
+        rrhk_mice_raw(202, NULL, &r);
+        ++step; break;
+    case 2:
+        for (int g = 0; g < 2; ++g) {
+            CHECK(abs(ui->gun[g].x - 40) <= 1 && abs(ui->gun[g].y - 30) <= 1 && !ui->gun[g].offscreen && !ui->gun[g].fire);
+            CHECK(abs(seen[g].x - 40) <= 1 && abs(seen[g].y - 30) <= 1);
+        }
+        r.x = 0; r.y = 0; r.buttons = 1;                                 /* outside the window, the trigger pulled */
+        rrhk_mice_raw(201, NULL, &r); ++step; break;
+    case 3:
+        CHECK(seen[0].offscreen && seen[0].fire && seen[0].x == -1 && !seen[1].offscreen && !seen[1].fire);
+        rrhk_mice_raw(201, NULL, &(RrhkRawMouse){.buttons = 2});
+        rrhk_mice_removed(202);
+        rrhk_mice_event(203, "Mouse C", 0, 0, 1, 0); rrhk_mice_event(203, NULL, 0, 0, 0, 1);      /* an ordinary mouse takes gun 2 */
+        ++step; break;
+    case 4: gun2_x = ui->gun[1].x; rrhk_mice_event(203, NULL, 20, 0, 0, 0); ++step; break;
+    case 5: {   /* X11: positions between the axis's limits, over the desktop; an axis left out stays; motions stay motions */
+        CHECK(ui->gun[1].x > gun2_x && ui->gun[0].offscreen);
+        RrhkXiMotion x = {.absolute = true, .has = {true, true}, .min = {0, 0}, .max = {4096, 4096}, .desktop = r.desktop};
+        x.value[0] = (px + 0.5 - r.desktop.x) * 4096 / r.desktop.w; x.value[1] = (py + 0.5 - r.desktop.y) * 4096 / r.desktop.h;
+        rrhk_mice_x11_motion(201, NULL, &x);
+        x.has[0] = false; x.value[0] = 0;
+        rrhk_mice_x11_motion(201, NULL, &x);
+        gun2_x = ui->gun[1].x;
+        rrhk_mice_x11_motion(203, NULL, &(RrhkXiMotion){.has = {true, false}, .value = {-20, 0}});
+        ++step; break;
+    }
+    case 6:
+        CHECK(abs(ui->gun[0].x - 40) <= 1 && abs(ui->gun[0].y - 30) <= 1 && !ui->gun[0].offscreen);
+        CHECK(ui->gun[1].x < gun2_x);
+        ++step; break;
+    default: break;
+    }
+}
+
+/* The border of a camera gun (D41): none in a window; in each fullscreen mode a closed frame of one colour at the output's edges, the
+ * picture inside it with black between, the same over a menu; Off gives the former place back. Read from the presented frame. */
+static bool border;
+static int border_menu;
+static uint32_t drawn[2048 * 2048];
+static bool frame_at(SDL_Renderer *renderer, int *w, int *h) {
+    SDL_GetRendererOutputSize(renderer, w, h);
+    return *w <= 2048 && *h <= 2048 && SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, drawn, *w * 4) == 0;
+}
+static void border_tick(SDL_Renderer *renderer) {
+    RrhkUi *ui = rrhk_ui();
+    static SDL_Rect plain[4];
+    static int mode;
+    int w, h;
+    if (!border) return;
+    switch (step) {
+    case 0:
+        for (int i = 0; i < W * H; ++i) picture[i] = 0xFF8040C0u;
+        ui->pointer_shape = 2;                                            /* the reticle hidden: the picture is one colour */
+        CHECK(!ui->border);
+        for (mode = 0; mode < 4; ++mode) { ui->fullscreen = mode; plain[mode] = rrhk_game_rect(renderer); }
+        mode = 0; ui->fullscreen = 0; ui->border = 3; ++step; break;
+    case 1:   /* in a window: as without it */
+        if (!frame_at(renderer, &w, &h)) { CHECK(!"read"); step = 99; break; }
+        { const SDL_Rect now = rrhk_game_rect(renderer); CHECK(SDL_RectEquals(&now, &plain[0]) && !rrhk_border_room(h)); }
+        ui->fullscreen = ++mode; ++step; break;
+    case 2: ++step; break;                                                /* a frame in the new mode */
+    case 3: {
+        if (!frame_at(renderer, &w, &h)) { CHECK(!"read"); step = 99; break; }
+        const SDL_Rect now = rrhk_game_rect(renderer);
+        const int room = rrhk_border_room(h), t = h * 30 / 1000;
+        int edge = 0, inside = 0, gap = 0;         /* inside: the upper half, the start notices are drawn lower */
+        CHECK(room > t && now.x >= room && now.y >= room && now.x + now.w <= w - room && now.y + now.h <= h - room && now.w > 0);
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+            const uint32_t c = drawn[y * w + x] & 0xFFFFFFu;
+            if (x < t || y < t || x >= w - t || y >= h - t) { if (c != 0xFFFFFFu) ++edge; }
+            else if (x < room || y < room || x >= w - room || y >= h - room) { if (c) ++gap; }
+            else if (!border_menu && x > now.x && y > now.y && x < now.x + now.w - 1 && y < now.y + now.h / 2 && c != 0x8040C0u) ++inside;
+        }
+        CHECK(edge == 0); CHECK(gap == 0 || border_menu); CHECK(inside == 0);
+        if (!border_menu) { border_menu = 1; ui->menu = RRHK_MENU_QUIT; step = 2; break; }
+        border_menu = 0; ui->menu = 0;
+        if (mode < 3) { ui->fullscreen = ++mode; step = 2; break; }
+        ui->border = 0; ++step; break;
+    }
+    case 4: { const SDL_Rect now = rrhk_game_rect(renderer); CHECK(SDL_RectEquals(&now, &plain[3])); ui->fullscreen = 0; ++step; break; }
+    case 5:   /* the page: thirteen rows at most, all reached, the choice kept in the base file */
+        ui->menu = RRHK_MENU_PAGE; ui->row = 0;
+        rrhk_pointer_page.key(ui, SDL_SCANCODE_UP); rrhk_pointer_page.key(ui, SDL_SCANCODE_RETURN);       /* the last row: the border */
+        CHECK(ui->border == 1);
+        rrhk_pointer_page.key(ui, SDL_SCANCODE_DOWN); rrhk_pointer_page.key(ui, SDL_SCANCODE_RETURN);     /* its colour, the new last row */
+        CHECK(ui->border_color == 1);
+        ++step; break;
+    case 6: ui->menu = 0; ++step; break;
+    default: break;
+    }
+}
+
 static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p2;
     last_p1 = p1;
+    if (border) { ++frames; return true; }
+    if (absolute) { absolute_script(); ++frames; return true; }
     if (two) two_script(); else if (reload) reload_script(p1); else phaser_script(p1);
     ++frames;
     return true;
@@ -302,20 +428,25 @@ static RrhkMachine machine = {
     .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
     .visible_width = width, .visible_height = height, .raster_height = height, .display_width = width,
     .audio = audio, .interpreted = zero, .audio_interpreted = zero, .help_controls = help_controls,
-    .pointer_input = pointer_input, .input_frame = input_frame, .page = &rrhk_pointer_page};
+    .pointer_input = pointer_input, .input_frame = input_frame, .page = &rrhk_pointer_page, .before_present = border_tick};
 const RrhkMachine *rrhk_adapter(void) { return &machine; }
 
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     two = argc > 1 && !strcmp(argv[1], "two");
     reload = argc > 1 && !strcmp(argv[1], "reload");
+    absolute = argc > 1 && !strcmp(argv[1], "absolute");
+    border = argc > 1 && !strcmp(argv[1], "border");
+    if (absolute || border) { two = true; machine.pointer_trigger_only = false; }
     if (two) { machine.pointer = RRHK_POINTER_JUSTIFIER; machine.pointer_players = 2; machine.pointer_keeps_player2 = false; }
     if (reload) { machine.pointer = RRHK_POINTER_GUNCON; machine.pointer_trigger_only = false; machine.pointer_optional = true; }
     lightphaser_reset(!two && !reload, PHASER_OFFSET);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two) plug(1); }
     const int code = rrhk_main(&machine, "Gun game", 2);
-    if (two) {
+    if (absolute) CHECK(step == 7);
+    else if (border) CHECK(step == 7);
+    else if (two) {
         CHECK(mouse_moved > 10);
         CHECK(fraction_moved > 10 && fraction_moved - mouse_moved <= 1 && mouse_moved - fraction_moved <= 1);
         CHECK(other_moved == 0);

@@ -1023,7 +1023,7 @@ static void controls_tile_script(void) {
     case 2:
         CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         CHECK(!strcmp(rrhk_hub_title(), rr_tr("Controls")));
-        key(SDL_SCANCODE_DOWN);                         /* two players: one line of four, Down stays */
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_UP);   /* two players: a line of four, the wheel's tile (D40) under it, and back */
         key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);   /* player 2's pad */
         break;
     case 3:
@@ -1032,31 +1032,36 @@ static void controls_tile_script(void) {
         break;
     case 4:     /* back on the sub-page, the same tile selected; Esc: the main page, Controls selected */
         CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 3);
+        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+        break;
+    case 5: CHECK(ui->menu == RRHK_MENU_WHEEL); key(SDL_SCANCODE_ESCAPE); break;      /* « Wheel and pedals » */
+    case 6:
+        CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 4);
         key(SDL_SCANCODE_ESCAPE);
         break;
-    case 5:
+    case 7:
         CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         key(SDL_SCANCODE_RETURN);
         break;
-    case 6: CHECK(rrhk_hub_in_controls()); button(SDL_CONTROLLER_BUTTON_B, true); break;     /* the pad's B: back */
-    case 7: break;                                                                         /* the pad's event arrives */
-    case 8:
+    case 8: CHECK(rrhk_hub_in_controls()); button(SDL_CONTROLLER_BUTTON_B, true); break;     /* the pad's B: back */
+    case 9: break;                                                                         /* the pad's event arrives */
+    case 10:
         button(SDL_CONTROLLER_BUTTON_B, false);
         CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT);            /* Controls, Options, Display mode */
         break;
-    case 9: CHECK(rrhk_hub_selected() == 2); key(SDL_SCANCODE_RETURN); break;
-    case 10:
+    case 11: CHECK(rrhk_hub_selected() == 2); key(SDL_SCANCODE_RETURN); break;
+    case 12:
         CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 1 && ini(L"Test3D.Video", L"display_mode") == 1);
         key(SDL_SCANCODE_RETURN);
         break;
-    case 11: CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 2); key(SDL_SCANCODE_RETURN); break;
-    case 12: CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 3); key(SDL_SCANCODE_RETURN); break;
-    case 13:
+    case 13: CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 2); key(SDL_SCANCODE_RETURN); break;
+    case 14: CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 3); key(SDL_SCANCODE_RETURN); break;
+    case 15:
         CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 0 && ini(L"Test3D.Video", L"display_mode") == 0);
         key(SDL_SCANCODE_ESCAPE);
         break;
-    case 14: CHECK(ui->menu == 0); stop = true; break;
+    case 16: CHECK(ui->menu == 0); stop = true; break;
     default: break;
     }
 }
