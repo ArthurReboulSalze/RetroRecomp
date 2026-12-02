@@ -44,6 +44,15 @@ def controls(machine: ArcadeMachine, game: dict) -> list[tuple[int, int, int, in
     return rows
 
 
+def toggle_numbers(machine: ArcadeMachine, mapped: list, extra: dict) -> dict:
+    """The controls that keep their place (`toggles`: (port name, mask) of the machine's `controls`), numbered from 1. One that names no control is an error."""
+    wanted = [(machine.ports.index(port), mask) for port, mask in extra.get('toggles', ())]
+    rows = [next((row for row in mapped if (row[0], row[3]) == one), None) for one in wanted]
+    if None in rows or len(rows) > 32:
+        raise ValueError(f'{machine.label}: a control that keeps its place is no control of the set, or there are more than 32.')
+    return {row: number for number, row in enumerate(rows, 1)}
+
+
 def analog_rows(mapped: list, extra: dict) -> list[tuple]:
     """The machine's analogue rows with the buttons that stand for a pedal or a throttle: among the six a pad has, the first ones the game does not read, so that a
     pedal never presses a gear or a horn. -1 when the game reads them all: the right stick is then the only way."""
@@ -76,6 +85,7 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
     if len(machine.ports) > PORTS:
         raise ValueError(f'{machine.label} declares more than {PORTS} ports.')
     mapped, switches, extra = controls(machine, game), dip_rows(machine, game), machine.controls(game)
+    toggles = toggle_numbers(machine, mapped, extra)
     analogs = analog_rows(mapped, extra)
     players = max(player for _, player, _, _ in mapped) + 1
     buttons = max([action + 1 if action < 6 else action - 5 for _, _, action, _ in mapped if action < 6 or action in (12, 13)] or [0])
@@ -90,7 +100,7 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
     return f'''/* The controls and switches of one set, from the catalogue (retrorecomp/arcade_game.py). No ROM data. */
 #include "arcade_board.h"
 static const ArcadeControl controls[] = {{
-{''.join('    {%d, %d, %d, 0x%xu},' % (port, player, action, mask) + chr(10) for port, player, action, mask in mapped)}}};
+{''.join('    {%d, %d, %d, 0x%xu, %d},' % (*row, toggles.get(row, 0)) + chr(10) for row in mapped)}}};
 static const ArcadeAnalog analogs[] = {{
 {analog_text or '    {ARCADE_DIAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1},' + chr(10)}}};
 static const ArcadeDip dips[] = {{

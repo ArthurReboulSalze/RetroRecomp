@@ -59,6 +59,8 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 - The cabinet's inside buttons are the rows « Test » (key 0) and « Service » (key 9) of player 1, without a pad button until one is bound. Their names are the
   cabinet's and are not translated. A board that reads its test switch at power-on wants the key held through Shift+F1.
 - Screen 0 only.
+- **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
+  Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
 - A cabinet's memory that changes at every frame is written once a minute and when the game closes: a crash loses up to a minute of it. Whether a game keeps its scores
   there is the game's own business (several rebuild their table at every start).
 - Lamps, motors and rumble are not carried.

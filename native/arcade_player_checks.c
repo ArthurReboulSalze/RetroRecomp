@@ -132,6 +132,17 @@ int main(void)
     arcade_dip_set(0, 2);
     arcade_restart();
     check(!arcade_frame_index() && arcade_dip_bits(0) == 2 && !memory[0], "a restart keeps the switches");
+    /* Player 2's Button 3 keeps its place (port 1, bit 0). */
+    memset(&held, 0, sizeof held);
+    held.pad[1] = 1 << ARCADE_B3; arcade_frame(&held); arcade_frame(&held); check(last.port[1] & 1, "a press puts the lever up, held or not");
+    held.pad[1] = 0; arcade_frame(&held); check(last.port[1] & 1, "it stays there");
+    arcade_state_save(block);
+    const uint64_t up_there = arcade_digest();
+    held.pad[1] = 1 << ARCADE_B3; arcade_frame(&held); check(!(last.port[1] & 1), "the next press brings it down");
+    held.pad[1] = 0;
+    check(arcade_state_load(block, arcade_state_bytes()) && arcade_digest() == up_there, "its place is in a state and in the digest");
+    arcade_frame(&held); check(last.port[1] & 1, "and comes back with it");
+    held.pad[1] = 1 << ARCADE_B3; arcade_restart(); arcade_frame(&held); held.pad[1] = 0; check(last.port[1] & 1, "a restart puts it down: this press puts it up");
     check(!arcade_stopped(), "a board that goes on"); reason = "an opcode it does not have"; check(arcade_stopped() == reason, "a board that stopped says why");
     arcade_stop();
     printf(failures ? "FAIL %d\n" : "PASS\n", failures);
