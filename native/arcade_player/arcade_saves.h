@@ -3,7 +3,7 @@
  * `.bak` by a match) are native/cart_save.c's, shared with the cartridge machines. MIT, Retro-Recomp.
  *
  * The memory is compared with what was written, so the writer needs no « changed » flag: a loaded quick state, a restart and a session are seen the same way. A
- * memory that the game changes at every frame is never quiet: it is written when the game closes. */
+ * memory that the game changes at every frame is never quiet: it is written once a minute, and when the game closes. */
 #ifndef ARCADE_SAVES_H
 #define ARCADE_SAVES_H
 #include <stdbool.h>

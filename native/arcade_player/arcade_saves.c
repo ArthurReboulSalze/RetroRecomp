@@ -7,11 +7,11 @@
 #include "cart_save.h"
 
 /* The image: for every piece its name (NAME bytes, zeros after it) and its size, in the board's order; then the pieces' bytes. */
-enum { NAME = 24, ENTRY = NAME + 4, LIMIT = 1 << 20, CHECK_MS = 500 };
+enum { NAME = 24, ENTRY = NAME + 4, LIMIT = 1 << 20, CHECK_MS = 500, LONGEST_MS = 60000 };
 static const RrCartSaveFormat format = {{'R', 'R', 'A', 'R', 'C', 'S', 'V', '1'}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE, LIMIT, 0, 16};
 static RrCartSave file = {&format, NULL, NULL};
 static uint8_t *image;
-static uint64_t looked;
+static uint64_t looked, same;                   /* the last look; the last one that found the memory as the file has it */
 static bool effects = true, refused;
 
 static void put32(uint8_t *at, uint32_t value) { for (int n = 0; n < 4; ++n) at[n] = (uint8_t)(value >> (8 * n)); }
@@ -79,7 +79,7 @@ bool arcade_saves_begin(const wchar_t *path)
     const size_t size = image_bytes();
     static wchar_t chosen[32768];
     rr_cart_save_reset(&file);
-    looked = 0; effects = true; refused = false;
+    looked = same = 0; effects = true; refused = false;
     release();
     if (!arcade_machine()->save_count) return true;
     if (!size) { refused = true; return false; }
@@ -96,7 +96,12 @@ void arcade_saves_frame(uint64_t now_ms)
     if (!rr_cart_save_active(&file) || !effects || now_ms - looked < CHECK_MS) return;
     looked = now_ms;
     take(image);
-    rr_cart_save_flush(&file, image, image_bytes(), NULL, now_ms, false);   /* a failed write is tried again ten seconds later */
+    /* Two quiet seconds, or a minute without them: a cabinet whose work RAM has the battery changes it at every frame. The bytes are those of one frame's end. */
+    const size_t size = image_bytes();
+    if (!same || !memcmp(file.saved, image, size)) same = now_ms;
+    const bool overdue = now_ms - same >= LONGEST_MS;
+    if (overdue) same = now_ms;                             /* written or not, the next one is a minute away */
+    rr_cart_save_flush(&file, image, size, NULL, now_ms, overdue);          /* a failed write is tried again ten seconds later */
 }
 
 void arcade_saves_side_effects(bool allowed) { effects = allowed; }

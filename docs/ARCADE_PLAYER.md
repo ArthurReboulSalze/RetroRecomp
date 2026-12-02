@@ -55,5 +55,5 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
   mouse does not turn a dial or a trackball yet, and no person has driven a game.
 - A gun set shows the reticle's page of F2 in the place of the switch page: its switches cannot be changed in the window yet.
 - Screen 0 only.
-- A cabinet's memory that changes at every frame is written when the game closes: a crash loses that session's scores.
+- A cabinet's memory that changes at every frame is written once a minute and when the game closes: a crash loses up to a minute.
 - Lamps, motors and rumble are not carried.

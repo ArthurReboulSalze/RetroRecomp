@@ -51,9 +51,22 @@ int main(int argc, char **argv)
     for (uint64_t now = 6500; now < 9000; now += 100) arcade_saves_frame(now);
     check(byte_at(path, EEPROM_AT + 3) == 7 && byte_at(path, BATTERY_AT + 4095) == 9, "then both pieces are written");
     for (uint64_t now = 9000; now < 20000; now += 100) { battery[0]++; arcade_saves_frame(now); }
-    check(byte_at(path, BATTERY_AT) == 0, "a memory that never rests is not written in play");
+    check(byte_at(path, BATTERY_AT) == 0, "a memory that never rests is not written after two seconds");
+    int writes = 0, content = 0;
+    for (uint64_t now = 20000; now < 200000; now += 100) {
+        battery[0] = (uint8_t)(now / 100 % 251 + 1);
+        arcade_saves_frame(now);
+        const int there = byte_at(path, BATTERY_AT);
+        if (there != content) { content = there; writes++; }
+    }
+    check(writes == 3, "but once a minute");
+    arcade_saves_side_effects(false);
+    for (uint64_t now = 200000; now < 400000; now += 100) { battery[0] ^= 0xff; arcade_saves_frame(now); }
+    check(byte_at(path, BATTERY_AT) == content, "never while a session holds the writes");
+    arcade_saves_side_effects(true);
+    battery[0] = 0x5a;
     const uint8_t last = battery[0];
-    check(arcade_saves_close() && byte_at(path, BATTERY_AT) == last, "but at the close");
+    check(arcade_saves_close() && byte_at(path, BATTERY_AT) == last, "and at the close");
 
     power_on();
     check(arcade_saves_begin(path) && eeprom[3] == 7 && battery[4095] == 9 && battery[0] == last, "a second run finds them");
