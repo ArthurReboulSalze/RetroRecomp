@@ -51,7 +51,8 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2), on the shared 68000 and Z80 modules and the shared uPD7759 |
 | The six boards of `tmnt2.cpp` with the K053260, the protections of Sunset Riders and Turtles in Time simulated after MAME | run (stage 4), sections 4 and 5 |
 | Native code and player, on the shared arcade player | all eight board types convert for development (stages 3 and 4), section 5 |
-| Linux, a match between two PCs, a person's play test | not done |
+| Linux, matches on one PC | sections 5.1 and 5.2 |
+| A match between two PCs, a person's play test | not done |
 
 ## 3. How the two processors are kept in step
 
@@ -130,8 +131,28 @@ route every player of the cabinet puts a coin in and moves.
 | `tmnt2` | 159,803,825 / 0 | 92,329,540 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
 
 The reference is our own board model with every instruction interpreted: this says that the native code does what the model does, on these routes. No person has played,
-no match was made, no Linux build exists and no speed was measured. The window of `tmnt` was looked at on SDL's offscreen driver only: the picture
+no match was made between two PCs and no speed was measured. The window of `tmnt` was looked at on SDL's offscreen driver only: the picture
 and the DIP page are right, real key events changed the Difficulty, and the value was kept in the preferences. The four-player cabinet has no Start: the pad's Start also presses Button 1, in the window only.
+
+### 5.1 Linux
+
+`mia` and `tmnt2` convert under WSL (Debian 13) at the standard level, with no interpreted instruction on the routes played. The traces of their delivered executables (processors,
+memories, picture and sound of each of the 3,600 frames, attract and play) are byte for byte those of the Windows ones. The chips' checks (64) and the saves' (23) pass there too.
+No window was opened: the display and the sound device are SDL's dummy drivers. The other sets were not converted on Linux.
+
+### 5.2 Matches on one PC
+
+`tools/netplay_game_smoke.py`, one copy of the converted game a seat, one controller per player, the connection simulated, hidden windows. Every digest agreed on every seat.
+
+| Game | Seats | Frames | Connection | Asked during the match |
+|---|---|---|---|---|
+| `tmnt2` | 4 | 3,000 | none simulated, delay tier | nothing |
+| `tmnt2` | 4 | 3,000 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
+| `ssriders`, `punkshot`, `tmnt` | 4 | 2,400 | the same | a save, a load |
+| `mia` | 2 | 2,400 | the same | a save, a load |
+
+The session fields of the profile stay unset: no room offers the machine. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
+and the other sets.
 
 ## 6. Known limits of the route
 
