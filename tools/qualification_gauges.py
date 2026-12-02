@@ -58,12 +58,12 @@ MULTIPLAYER_NOTE = (
     "**Multiplayer**: every machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
     "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
     "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
-# The machines in study, not yet machines of the converter (no profile, no column in the matrix), in the owner's order of
-# 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « study »:
+# The machines in progress, not yet machines of the converter (no profile, no column in the matrix), in the owner's order of
+# 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « in progress »:
 # no gauge, no multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry.
-STUDY_MACHINES = ('Sega System 16 / 18', 'Mega-CD', 'Konami arcade (68000 + Z80)', 'Sega System 24, X Board and Y Board',
+COMING_MACHINES = ('Sega System 16 / 18', 'Mega-CD', 'Konami arcade (68000 + Z80)', 'Sega System 24, X Board and Y Board',
                   'Sega 32X', 'Sega System 32 / Multi 32', 'Sega Saturn', 'Philips CD-i')
-STUDY_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
+COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 
 
 def _rows(text: str, header_start: str):
@@ -271,14 +271,14 @@ def short(text: str) -> str:
     for console, name, status in emulated_categories():
         lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
                      f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
-    for name in STUDY_MACHINES:
-        lines.append(f"| [{name}]({STUDY_ANCHOR}) | study | not started | — | — |")
+    for name in COMING_MACHINES:
+        lines.append(f"| [{name}]({COMING_ANCHOR}) | in progress | not started | — | — |")
     lines += ['',
               EMULATOR_CORE_NOTE,
               '',
               MULTIPLAYER_NOTE,
               '',
-              f'**Study**: a machine the project plans to support, in the order of the [roadmap]({STUDY_ANCHOR}). It is not a machine of the',
+              f'**In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap]({COMING_ANCHOR}). It is not a machine of the',
               'converter yet and nothing of it can be converted; no date is promised.',
               '',
               '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a',
