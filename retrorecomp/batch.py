@@ -402,6 +402,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             from .linux_desktop import publish_launcher
             publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
             emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
+            from .msu1_pack import place_for
+            place_for(system.id, item.path, target, item.title, item.sha256, emit)
             result.update(status='current', executable=str(target), report=str(report_path))
             return result
         # Only the player shell changed and no new paths were found: rebuild
@@ -552,6 +554,9 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                 executable.unlink()
         except OSError:
             pass
+        # Files the game reads beside it (an MSU-1 pack of the player's own): placed after the game, whatever happens to them.
+        from .msu1_pack import place_for
+        place_for(system.id, item.path, target, item.title, item.sha256, emit)
         # Published: nothing reads the game's build project again.
         release_build(item, report, emit)
         summary = fallback_summary(report, lenient=True)

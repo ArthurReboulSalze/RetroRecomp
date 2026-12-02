@@ -45,6 +45,7 @@ firmware-dump commands.
 | S-DD1 | Decompression chip on the DMA path (map `$32`, types `$43` and `$45`; Street Fighter Alpha 2 is the reference board) | The decompression engine of the pinned engine (public domain, [licence notice](../licenses/snesrecomp.md)); it is not a processor: the report counts the DMA sessions it ran and the bytes it was asked for (`sdd1_dma_sessions`, `sdd1_dma_bytes`) |
 | CX4 | HG51B-based coprocessor (Mega Man X2 is the reference board) | Existing instruction core with synthesised constants. Its instructions stay interpreted and are counted on their own device line |
 | Super FX (GSU) | MARIO chip, GSU-1 and GSU-2 boards, map `$20`, types `$13`-`$15` and `$1A` | Instruction-level core of the pinned engine, a counted interpreted device. Static recompilation of GSU code is not done: see [SNES_SUPERFX.md](SNES_SUPERFX.md) |
+| MSU-1 | Music (44.1 kHz stereo tracks) and data streamed from files, at `$2000`-`$2007`, for a ROM the player has patched for it | Our own chip (`native/snes_msu1.c`, MIT), present only when the player's own pack is beside the game: [below](#msu-1-the-players-own-pack) |
 | Controllers | Two pads (auto-read and manual `$4016` strobe), Super Scope on port 2 | Host kit adapter. Super Scope, and the Konami Justifier (one or two guns) for the dumps listed for it: [GUNS_16BIT.md](GUNS_16BIT.md) |
 
 ### What is native, what is counted
@@ -198,6 +199,28 @@ Conversion options: the console tab of **Options** sets the scan level, passes a
   which is then saved on exit. A conversion probe uses blank RAM and reads a player's save only from an explicit private `--cartridge-save` path.
 - **Compatibility across releases:** only the previous release's quick states keep loading
   ([GAME_STATES.md](GAME_STATES.md)); battery files survive any runtime change that keeps the same ROM and layout.
+
+## MSU-1: the player's own pack
+
+A ROM the player has already patched for the MSU-1 converts like any other cartridge. Its pack stays the player's: Retro-Recomp never
+downloads, patches, embeds or shares one, and links to none.
+
+- **Where the files go.** Files named after the ROM (`<ROM name>.msu`, `<ROM name>-<number>.pcm`), beside it or beside its ZIP, are
+  placed at the end of the conversion in `datas/msu1/<game>-<first 12 digits of the ROM's SHA-256>/` next to the game: a hard link on the
+  same volume (no extra space), else a copy, when the disk has room. A pack inside the ZIP is not read. The game takes whatever pack
+  that folder holds when it starts, so one can also be put there by hand, without converting again. To move a game to another PC,
+  take its `datas/msu1` folder with it. « Delete game… » leaves the pack where it is.
+- **Without a pack** the chip is absent: `$2000`-`$2007` are open bus, and a patch that tests for the chip plays the original music.
+- **What it does.** Music with loop, volume, repeat and the kept place (revision 2), mixed after the S-DSP under the game's own volume;
+  data by the processor and by DMA, files over 2 GB, folder names with accents. A `.pcm` without its `MSU1` header is no track: the
+  game is told it is missing. Music is read ahead by a small thread, and what is not there in time is a short silence, never a slower
+  game. Choosing a track and reading data wait for the disk.
+- **Quick states** hold the chip's registers and positions (64 bytes), never a sample. A state whose track is gone loads, without music.
+- **In a match the chip is absent on every seat,** whatever pack each player has: what the game reads from it would otherwise part the
+  machines. The game plays its original music; a patch that needs its data file does not work there.
+- **Conversion checks** never see a pack. The MSU-1 driver of the ROM is compiled like the rest of the ROM, seen running or not.
+- **Evidence:** `tools/snes_msu1_selftest.py`, an authored cartridge and authored number sequences. No real MSU-1 hardware was compared,
+  and the volume scale (linear) and the power-on volume (full) are the pinned engine's.
 
 ## Qualification
 
