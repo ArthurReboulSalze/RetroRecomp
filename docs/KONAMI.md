@@ -44,12 +44,12 @@ romsets do): it is the player's own file, never supplied. How a game starts from
 
 The CPS-1 method ([CPS1.md](CPS1.md)): a board model in our own C after MAME's BSD-3-Clause drivers and chips, ymfm for the YM2151, Musashi and the pinned
 Z80 core as the interpreted reference, the project's 68000 and Z80 translation above them, every interpreted instruction counted per processor. No GPL
-part goes into a game. The 68000 runs on the piece shared by the arcade machines started in December 2026.
+part goes into a game. The 68000 and the Z80 run on the modules shared by the arcade machines started in December 2026 (`m68000_boards`, `z80_boards`).
 
 | Item | State |
 |---|---|
 | Profile, catalogue, identification, report skeleton | done (stage 1) |
-| Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2); the uPD7759 voices of the second are missing |
+| Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2), on the shared 68000 and Z80 modules and the shared uPD7759 |
 | The K053260 boards, the protections | next |
 | Native code, player, multiplayer | after it |
 

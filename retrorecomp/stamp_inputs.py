@@ -1219,7 +1219,7 @@ INPUTS = _resolve({
         'retrorecomp.sys18_catalogue',
     ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
-    ('sys16',): (
+    ('konami', 'sys16'): (
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
     ),
@@ -1249,7 +1249,6 @@ INPUTS = _resolve({
         'native/konami_machine/konami_board.c',
         'native/konami_machine/konami_board.h',
         'native/konami_machine/konami_probe.c',
-        'native/konami_machine/konami_sound_cpu.h',
         'retrorecomp.konami_board',
         'retrorecomp.konami_catalogue',
         'retrorecomp.konami_conversion',

@@ -19,7 +19,7 @@ revision, each `license:BSD-3-Clause` on its first line. A chip is added to this
 | `src/emu/drawgfxt.ipp` | Nicola Salmoria, Aaron Giles | `k051960.c`: the steps of a reduced sprite |
 | `src/devices/sound/k007232.cpp` | Nicola Salmoria, Hiromitsu Shioya | `k007232.c` |
 
-The YM2151 is ymfm's (BSD-3-Clause, Aaron Giles), through the wrapper of the Capcom boards.
+The YM2151 is ymfm's (BSD-3-Clause, Aaron Giles), through the wrapper of the Capcom boards. The uPD7759 is the shared one (`sega-arcade.md`).
 
 `src/mame/konami/konamiic.txt` carries no licence line and is not used. FBNeo, jotego's cores and other sources under noncommercial or GPL
 terms are not read as models.

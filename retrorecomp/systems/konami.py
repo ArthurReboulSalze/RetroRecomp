@@ -52,13 +52,13 @@ class KonamiProfile(SystemProfile):
                                                               guard='mask'))))
     # What its games will be built from: the 68000 bodies, the reference processors, the YM2151 and the models after MAME's files.
     notice_files = ('licenses/konami-machine.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
-                    'licenses/segagenesisrecomp.md')
+                    'licenses/segagenesisrecomp.md', 'licenses/sega-arcade.md')
     report_shape = ReportShape('konami_conversion', 'konami_checks')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade',
                             arcadeitalia=True, local_catalogue='assets/konami-catalogue.json')
     library_layout = LibraryLayout(folder='konami')
-    # The bounded reading of arcade ZIPs, the pinned Musashi and Z80 cores; the 68000 groups join with the native code.
-    stamp_groups = ('neogeo_build', 'conversion_gates', 'm68000_boards', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
+    # The bounded reading of arcade ZIPs, the gates, and what the shared 68000 and Z80 modules of the arcade boards read.
+    stamp_groups = ('neogeo_build', 'conversion_gates', 'm68000_boards', 'z80_boards', 'megadrive_z80', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
     # After the Capcom boards and before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=28)

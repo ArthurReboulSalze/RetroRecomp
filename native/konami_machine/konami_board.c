@@ -1,17 +1,19 @@
 /* The Konami 68000 boards. See konami_board.h for the source and the licence. */
 #include "konami_board.h"
-#include "konami_sound_cpu.h"
 #include "k007232.h"
 #include "k051960.h"
 #include "k052109.h"
 #include "cps1_opm.h"
 #include "m68000_board_instance.h"
 #include "m68000_board_sched.h"
+#include "upd7759.h"
+#include "z80_board_cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 RR_BOARD_CPU(0)
+RR_BOARD_Z80(0)
 
 enum { LINES = 264, LINE_PIXELS = 384, PIXEL_CLOCK = 6000000, VBLANK_LINE = 240, TOP_LINE = 16 };
 /* The shared 68000 reaches its first instruction 40 clocks after the release of the reset, as the manual says; MAME's after 34. The phase of the
@@ -48,6 +50,7 @@ static struct {
     k051960 sprites;
     k007232 samples;
     cps1_opm *opm;
+    upd7759 voice;
     RrBoardSched sched;
     /* state */
     uint8_t ram[2][WORK_RAM], palette[2048], sound_ram[0x800];
@@ -120,7 +123,7 @@ static uint64_t board_now(void)
 }
 
 /* Every 68000 access to what the Z80 shares comes here first: the Z80 runs up to the start of the 68000's instruction. */
-static void catch_up_sound(void) { konami_z80_run_until(sound_time(board_now())); }
+static void catch_up_sound(void) { rr_bz0_ops.run_until(sound_time(board_now())); }
 
 /* ------------------------------------------------------------------ sound */
 
@@ -138,9 +141,25 @@ static int32_t title_sample(void)
     return (int16_t)(uint16_t)(value << 6) >> (value >> 10 & 7);
 }
 
-static void sound_control_write(uint8_t value)                                         /* called with the sound made up to now */
+/* TMNT's uPD7759, alone with its sample ROM on a 640 kHz clock. */
+enum { VOICE_CLOCK = 640000, VOICE_GAIN = 19661 * 128 };       /* 0.30; the chip gives nine bits, MAME scales them by 128 */
+
+static int has_voice(void) { return M.rom.upd_size != 0; }
+/* The chip's time at a YM2151 clock, in integers. */
+static uint64_t voice_clock(uint64_t ym) { return ym / KONAMI_YM_CLOCK * VOICE_CLOCK + ym % KONAMI_YM_CLOCK * VOICE_CLOCK / KONAMI_YM_CLOCK; }
+
+static int32_t voice_sample(void)
+{
+    if (!has_voice()) return 0;
+    upd7759_run_until(&M.voice, voice_clock(M.ym_samples * 64));
+    return upd7759_sample(&M.voice);
+}
+
+/* Called with the sound made up to the write or the read, and the voice run to it. */
+static void sound_control_write(uint8_t value)
 {
     M.sound_reset_port = value;
+    if (has_voice()) upd7759_reset_w(&M.voice, value >> 1 & 1);
     if (!(value & 4)) M.title_playing = 0;
     else if (!M.title_playing && M.rom.title_size >= 2 * TITLE_WORDS) { M.title_playing = 1; M.title_start = M.ym_samples; }
 }
@@ -154,7 +173,8 @@ static void push_sample(void)
     }
     cps1_opm_generate(M.opm, &left, &right);
     M.ym_samples++;
-    int64_t mixed = (int64_t)(left + right) * M.type->ym_gain + (int64_t)M.k007232_out * M.type->k007232_gain + (int64_t)title_sample() * TITLE_GAIN;
+    int64_t mixed = (int64_t)(left + right) * M.type->ym_gain + (int64_t)M.k007232_out * M.type->k007232_gain +
+                    (int64_t)title_sample() * TITLE_GAIN + (int64_t)voice_sample() * VOICE_GAIN;
     mixed >>= 16;
     if (mixed > 32767) mixed = 32767;
     if (mixed < -32768) mixed = -32768;
@@ -174,15 +194,25 @@ static void sound_until(uint64_t sound_clock)
     while (M.ym_samples < wanted) push_sample();
 }
 
-uint8_t konami_z80_read(uint16_t address)
+/* A read or a write of TMNT's voice chip: everything made up to the start of the Z80's instruction. */
+static void voice_until(uint64_t sound_clock)
+{
+    sound_until(sound_clock);
+    if (has_voice()) upd7759_run_until(&M.voice, voice_clock(ym_clock(sound_clock)));
+}
+
+uint8_t rr_bz0_read(uint16_t address)
 {
     if (address < 0x8000) return address < M.rom.audiocpu_size ? M.rom.audiocpu[address] : 0;
     if (address < 0x8800) return M.sound_ram[address & 0x7ff];
-    const uint64_t now = konami_z80_now();
+    const uint64_t now = rr_bz0_ops.now();
     switch (address) {
     case 0x9000: return M.sound_reset_port;
     case 0xa000: return M.sound_latch;
-    case 0xf000: return 1;                                      /* TODO uPD7759 (tmnt): never busy until the chip is here */
+    case 0xf000:                                                /* the /BUSY pin */
+        if (!has_voice()) return 0;
+        voice_until(now);
+        return !upd7759_busy(&M.voice);
     case 0xc000: case 0xc001: sound_until(now); return cps1_opm_read(M.opm, address & 1, ym_clock(now));
     default: break;
     }
@@ -190,10 +220,10 @@ uint8_t konami_z80_read(uint16_t address)
     return 0;
 }
 
-void konami_z80_write(uint16_t address, uint8_t value)
+void rr_bz0_write(uint16_t address, uint8_t value)
 {
     if (address >= 0x8000 && address < 0x8800) { M.sound_ram[address & 0x7ff] = value; return; }
-    const uint64_t now = konami_z80_now();
+    const uint64_t now = rr_bz0_ops.now();
     if (address == 0xc000 || address == 0xc001) { sound_until(now); cps1_opm_write(M.opm, address & 1, value, ym_clock(now)); return; }
     if (address >= 0xb000 && address <= 0xb00d) {
         sound_until(now);
@@ -203,7 +233,31 @@ void konami_z80_write(uint16_t address, uint8_t value)
         }
         return;
     }
-    if (address == 0x9000) { sound_until(now); sound_control_write(value); }
+    if (address == 0x9000) { voice_until(now); sound_control_write(value); return; }
+    if (!has_voice()) return;
+    if (address == 0xd000) { voice_until(now); upd7759_port_w(&M.voice, value); }
+    else if (address == 0xe000) { voice_until(now); upd7759_start_w(&M.voice, !(value & 1)); }
+}
+
+uint8_t rr_bz0_port_in(uint16_t port) { (void)port; return 0; }                        /* no I/O space on these boards */
+void rr_bz0_port_out(uint16_t port, uint8_t value) { (void)port; (void)value; }
+uint8_t rr_bz0_irq_acknowledge(void) { return 0xff; }
+
+/* The program ROM is in one piece: no sound bank on the boards of this file. */
+int rr_bz0_code_location(uint16_t address, uint32_t *offset)
+{
+    if (address >= 0x8000 || address >= M.rom.audiocpu_size) return 0;
+    *offset = address;
+    return 1;
+}
+
+int rr_bz0_code_byte(uint16_t address, int m1, uint8_t *byte)
+{
+    (void)m1;
+    if (address < 0x8000 && address < M.rom.audiocpu_size) *byte = M.rom.audiocpu[address];
+    else if (address >= 0x8000 && address < 0x8800) *byte = M.sound_ram[address & 0x7ff];
+    else return 0;
+    return 1;
 }
 
 /* ------------------------------------------------------------------ the wiring of the tile and sprite chips */
@@ -311,7 +365,7 @@ static void control_write(uint16_t value)
 {
     if ((M.control & 8) && !(value & 8)) {                      /* bit 3, falling: the Z80's interrupt */
         catch_up_sound();
-        konami_z80_pulse_irq();
+        rr_bz0_ops.pulse_irq();
     }
     M.control = (uint8_t)value;
     if (!(value & 0x20)) rr_sched_set_level(&M.sched, 0, 0);    /* bit 5: the VBLANK interrupt, dropped by writing it 0 */
@@ -443,7 +497,7 @@ void konami_run_frame(void)
         M.lines_run++;
         const uint64_t end = M.lines_run * line_clocks();
         rr_sched_run_until(&M.sched, end + RESET_LEAD);
-        konami_z80_run_until(sound_time(end));
+        rr_bz0_ops.run_until(sound_time(end));
         sound_until(sound_time(end));
         const int line = (int)((M.lines_run + VBLANK_LINE) % LINES);
         if (line == TOP_LINE) k052109_vblank(&M.tiles, 0);
@@ -468,7 +522,6 @@ int konami_init(const konami_config *config, const konami_regions *regions)
     if (!M.opm) return 0;
     const RrBoardCpuOps *cpus[1] = {&rr_bd0_ops};
     rr_sched_init(&M.sched, cpus, 1, NULL);
-    konami_z80_init();
     konami_reset();
     return 1;
 }
@@ -487,7 +540,10 @@ void konami_reset(void)
     k051960_reset(&M.sprites);
     k007232_init(&M.samples, M.rom.k007232, M.rom.k007232_size);
     cps1_opm_reset(M.opm);
-    konami_z80_reset();
+    rr_bz0_ops.init();
+    rr_bz0_ops.reset();
+    upd7759_init(&M.voice, M.rom.upd, M.rom.upd_size);
+    upd7759_reset_w(&M.voice, 0);                               /* the board's flip-flops are cleared: /RESET low, /START high */
     const RrBoardCpuOps *cpus[1] = {&rr_bd0_ops};
     rr_sched_init(&M.sched, cpus, 1, NULL);
     M.sched.sample_lead = SAMPLE_LEAD;
