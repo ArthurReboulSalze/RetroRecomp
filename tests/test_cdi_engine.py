@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -27,12 +28,17 @@ class EngineTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        # The text the native steps need of m68k.c is tests/test_cdi_codegen.py's matter: the authored tree does not hold it.
+        patch = mock.patch.object(cdi_engine, 'handlers', lambda text: text)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def test_the_copy_holds_every_edit_and_our_files(self):
         stage = cdi_engine.stage(write_tree(self.folder), self.folder / 'stage')
         for name, old, new, _ in cdi_engine.EDITS:
             self.assertIn(new, (stage / name).read_text(encoding='utf-8'))
-            self.assertNotIn(old, (stage / name).read_text(encoding='utf-8'))
+            if old not in new:                  # an edit may add beside the text it finds
+                self.assertNotIn(old, (stage / name).read_text(encoding='utf-8'))
         self.assertTrue((stage / 'cdi.c').read_text(encoding='utf-8').endswith('#include "cdi_access.inc"\n'))
         self.assertEqual({path.name for path in stage.iterdir()},
                          {*cdi_engine.SOURCES, *cdi_engine.HEADERS, *cdi_engine.OWN_SOURCES, *cdi_engine.OWN_HEADERS})

@@ -62,7 +62,7 @@ BRANCH_FILES.update({
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
-    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes'},
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi'},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
     ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
     # The PlayStation, ScummVM, the CD-i and the Mega-CD take only the libchdr pin and its CMake lines (chd_native), not the CD build.

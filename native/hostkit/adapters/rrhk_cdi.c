@@ -1,0 +1,129 @@
+/* Philips CD-i adapter: the machine contract of the host kit over the CD-i game (native/cdi_machine/cdi_game.c). The player's only controller is a pointing
+ * device with two buttons: the mouse (captured while the game plays), a pad's directions or its left stick all move the same pointer. The sound is
+ * 44.1 kHz stereo through the kit's ring. Original RetroRecomp code: MIT; the machine keeps its own MIT terms (licenses/cdipc.md). */
+#ifndef SDL_MAIN_HANDLED
+#define SDL_MAIN_HANDLED
+#endif
+#include <SDL.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include <wchar.h>
+#include "platform_io.h"
+#include "console16_state.h"
+#include "retro_menu.h"
+#include "cdi.h"
+#include "cdi_game.h"
+#include "cdi_host.h"
+#include "hostkit/hostkit.h"
+
+#define PADS(button) {button, button, button, button}
+enum { ONE, TWO, UP, DOWN, LEFT, RIGHT, ACTIONS };
+static const RrhkAction actions[ACTIONS] = {
+    {"Button 1", L"Button1", RR_CDI_BUTTON_1, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_A)},
+    {"Button 2", L"Button2", RR_CDI_BUTTON_2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_B)},
+    {"Up", L"Up", RR_CDI_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP)},
+    {"Down", L"Down", RR_CDI_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN)},
+    {"Left", L"Left", RR_CDI_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)},
+    {"Right", L"Right", RR_CDI_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)}};
+
+/* ---- the mouse: captured while the game plays in a focused window; the middle button releases it, a click takes it back ---- */
+
+static bool grab = true, focus = true, relative_mode;
+static bool mouse_playing(void) { return grab && focus && !rrhk_ui()->menu && !rrhk_ui()->paused; }
+static void frame_start(void *window, void *renderer) {
+    (void)window; (void)renderer;
+    const bool wanted = mouse_playing();
+    if (wanted == relative_mode) return;
+    relative_mode = wanted;
+    SDL_SetRelativeMouseMode(wanted ? SDL_TRUE : SDL_FALSE);
+    SDL_GetRelativeMouseState(NULL, NULL);          /* a movement made outside the game is not the pointer's */
+    if (wanted) rrhk_notice(rrhk_tr("Mouse captured (middle click releases it)", "Souris capturee (clic du milieu pour la liberer)"), 3000);
+}
+static bool pointer_event(const SDL_Event *e, bool *running) {
+    (void)running;
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) focus = false;
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED) focus = true;
+    if (e->type != SDL_MOUSEBUTTONDOWN || rrhk_ui()->menu || rrhk_ui()->capturing) return false;
+    if (e->button.button == SDL_BUTTON_MIDDLE && grab) {
+        grab = false;
+        rrhk_notice(rrhk_tr("Mouse released", "Souris liberee"), 2000);
+        return true;
+    }
+    if (e->button.button == SDL_BUTTON_LEFT && !grab) { grab = true; return true; }
+    return false;
+}
+/* The movement since the last call and the two buttons, false while the game does not hold the mouse. */
+static bool session_mouse(RrhkPointer *mouse) {
+    if (!relative_mode || !mouse_playing()) return false;
+    int x = 0, y = 0;
+    const Uint32 held = SDL_GetRelativeMouseState(&x, &y);
+    *mouse = (RrhkPointer){.x = x, .y = y, .fire = (held & SDL_BUTTON_LMASK) != 0, .aux = (held & SDL_BUTTON_RMASK) != 0};
+    return true;
+}
+
+/* One field with the hands of player 1. The sticks and the mouse are read here, in the frame itself: in a match a frame run again gets what the RUN gave,
+ * never this PC's mouse. */
+static bool run_frame(uint16_t p1, uint16_t p2) {
+    (void)p2;
+    RrCdiInput in = {.pad = p1};
+    int16_t axes[RRHK_AXES] = {0};
+    RrhkPointer mouse = {0};
+    if (rrhk_pad_axes(0, rr_cdi_frame_index(), axes)) { in.stick_x = axes[RRHK_AXIS_LX]; in.stick_y = axes[RRHK_AXIS_LY]; }
+    const bool moved = rrhk_session_active() ? rrhk_session_pointer(0, &mouse) && !mouse.offscreen : session_mouse(&mouse);
+    if (moved) {
+        in.mouse_x = mouse.x;
+        in.mouse_y = mouse.y;
+        in.pad |= (uint16_t)((mouse.fire ? RR_CDI_BUTTON_1 : 0) | (mouse.aux ? RR_CDI_BUTTON_2 : 0));
+    }
+    return rr_cdi_host_frame(&in) != 0;
+}
+
+static int players(void) { return 1; }
+static void reset(void) { rr_cdi_restart(); rrhk_autofire_reset(); }
+static void pause_machine(bool paused) { (void)paused; }
+static const uint32_t *pixels(void) { int w, h; return rr_cdi_pixels(&w, &h); }
+static int visible_width(void) { int w, h; rr_cdi_pixels(&w, &h); return w; }
+static int visible_height(void) { int w, h; rr_cdi_pixels(&w, &h); return h; }
+/* The machine's picture has two pixels per line of a field and per normal-resolution pixel. On a PAL set those pixels are square within 2 % (7.5 MHz against
+ * 7.375): shown one for one. On an NTSC set they are 13/16 as wide as tall. */
+static int raster_height(void) { return visible_height() / 2; }
+static int display_width(void) { return RR_CDI_PAL ? visible_width() / 2 : visible_width() * 13 / 32; }
+static size_t audio(int16_t *pcm, size_t capacity) { return rr_cdi_take_audio(pcm, capacity) / 2; }
+static bool audio_enable(unsigned rate) { return rate == CDI_AUDIO_RATE; }
+static uint64_t audio_interpreted(void) { return 0; }       /* the sound is the CD interface's: there is no sound CPU */
+static uint64_t input_frame(void) { return rr_cdi_frame_index(); }
+
+static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
+    (void)ui;
+    rrhk_menu_line(ctx, y, rrhk_tr("Mouse or arrows: pointer; S/D: buttons 1-2", "Souris ou fleches : pointeur ; S/D : boutons 1-2"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Middle click releases the mouse", "Clic du milieu : libere la souris"));
+}
+
+const RrhkMachine *rrhk_adapter(void) {
+    static RrhkMachine machine;
+    if (!machine.actions) {
+        machine = (RrhkMachine){
+            .ini_section = L"CDi", .console_name = "Philips CD-i",
+            .table_players = 4, .players = players,
+            .actions = actions, .action_count = ACTIONS,
+            .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = ONE,
+            .max_width = CDI_SCREEN_W, .max_height = CDI_SCREEN_H,
+            .frame_seconds = (RR_CDI_PAL ? 312.0 : 262.0) * 960.0 / CDI_CLOCK,
+            .audio_model = RRHK_AUDIO_RING, .audio_rate = CDI_AUDIO_RATE, .audio_enable = audio_enable, .audio_channels = 2,
+            .reset = reset, .run_frame = run_frame, .pause = pause_machine,
+            .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height,
+            .raster_height = raster_height, .display_width = display_width,
+            .audio = audio, .interpreted = rr_cdi_interpreted, .audio_interpreted = audio_interpreted,
+            .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
+            .input_frame = input_frame, .help_controls = help_controls,
+            .analog_sticks = 1, .frame_start = frame_start, .event = pointer_event,
+            .snap_bound = rr_cdi_snap_bound, .snap_save = rr_cdi_snap_save, .snap_load = rr_cdi_snap_load, .digest = rr_cdi_session_digest,
+            .side_effects = rr_cdi_side_effects, .session_begin = rr_cdi_session_begin, .session_mouse = session_mouse,
+            .session_save = rr_cdi_session_save, .session_save_put = rr_cdi_session_save_put, .session_save_commit = rr_cdi_session_save_commit,
+        };
+    }
+    return &machine;
+}
+
+int rr_cdi_sdl_main(const char *title, int scale) { return rrhk_main(rrhk_adapter(), title, scale); }

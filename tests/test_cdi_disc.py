@@ -247,8 +247,8 @@ class ProfileTests(Scratch):
         self.assertEqual((profile.name, profile.status, profile.developer_only, profile.linux, profile.available()),
                          ('Philips CD-i', 'experimental', True, 'pending', False))
         self.assertNotIn('cdi', [p.id for p in registry.convertible_profiles()])
-        with self.assertRaisesRegex(core.ConversionError, 'in development'):
-            cdi_conversion.convert('disc.cue')
+        with self.assertRaisesRegex(core.ConversionError, 'your own player ROM'):
+            cdi_conversion.convert(write_cue(self.folder, label()))
 
     def test_a_disc_is_claimed_by_what_it_holds_and_refused_with_its_reason(self):
         with self.assertRaisesRegex(UnsupportedConsoleError, 'Philips CD-i disc; the CD-i is in development'):

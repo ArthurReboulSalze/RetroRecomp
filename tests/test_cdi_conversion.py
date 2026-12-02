@@ -1,0 +1,138 @@
+"""The CD-i conversion without a disc, a ROM or a compiler: its routes, the search of the OS-9 modules, the project of a game."""
+from __future__ import annotations
+
+import re
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from retrorecomp import cdi_build, cdi_conversion, cdi_engine, cdi_static, compilation_inputs, disc_pack, hostkit  # noqa: E402
+from tests.test_cdi_codegen import names  # noqa: E402
+
+LISTED = names(op_link=0x4E55, op_moveq=0x7001, op_rts=0x4E75, op_bcc=0x6100, op_trap=0x4E40, op_lea=0x41FA, op_unlk=0x4E5D)
+
+
+def module(code: bytes, kind: int = cdi_static.PROGRAM, entry: int = 0x48) -> bytes:
+    """An OS-9 module of our own around `code`, its parity right."""
+    size = 0x48 + len(code)
+    header = bytearray(0x48)
+    struct.pack_into('>HHI', header, 0, 0x4AFC, 1, size)
+    header[0x12] = kind
+    struct.pack_into('>II', header, 0x30, entry, entry)
+    parity = 0xFFFF
+    for word in struct.unpack('>23H', header[:46]):
+        parity ^= word
+    struct.pack_into('>H', header, 0x2E, parity)
+    return bytes(header) + code
+
+
+def words(text: str) -> bytes:
+    return bytes.fromhex(text)
+
+
+# moveq, bsr.w to the function, trap and its service number (never an instruction), rts; a table; a function behind it; one that nothing calls
+CODE = words('7001 6100 000a 4e40 0029 4e75 ffff 4e55 0000 4e5d 4e75 4e55 0004 4e75')
+
+
+class RouteTests(unittest.TestCase):
+    def test_every_route_starts_with_the_press_on_play_and_stays_on_the_picture(self):
+        for level, count in (('quick', 1), ('standard', 2), ('extended', 3), ('thorough', 4)):
+            plan = cdi_conversion.routes('12345678' * 8, frames=3600, level=level)
+            self.assertEqual(len(plan), count)
+            self.assertEqual(plan, cdi_conversion.routes('12345678' * 8, frames=3600, level=level))
+            for name, frames, text in plan:
+                rows = [tuple(int(field) for field in line.split()) for line in text.splitlines()]
+                self.assertEqual(rows[:3], list(cdi_conversion.PLAY), name)
+                self.assertEqual([row[0] for row in rows], sorted(row[0] for row in rows), name)
+                self.assertTrue(all(0 <= x < 768 and 0 <= y < 560 and 0 <= buttons <= 3 and frame < frames for frame, x, y, buttons in rows), name)
+                self.assertLess(len(rows), 16384, name)                  # native/cdi_machine/cdi_game.c keeps that many
+        self.assertNotEqual(cdi_conversion.routes('1' * 64, frames=3600, level='quick'), cdi_conversion.routes('2' * 64, frames=3600, level='quick'))
+
+    def test_every_damaged_state_differs_from_the_state(self):
+        state = bytes(range(256)) * 8
+        damaged = cdi_conversion.damaged_states(state)
+        self.assertEqual(len(damaged), 13)
+        self.assertNotIn(state, damaged.values())
+
+    def test_a_machine_whose_memory_no_longer_changes_has_stopped(self):
+        """CD-RTOS counts its ticks in memory: both the game and its reference stop at the same place, so only the trace of one can tell."""
+        def trace(memory) -> Path:
+            lines = [f'{frame},0,{ram:016x},1,2,1764' for frame, ram in enumerate(memory, 1)]
+            path = Path(self.folder.name) / 'trace.csv'
+            path.write_text('frame,cpu,ram,image,pcm,samples\n' + '\n'.join(lines) + '\n', encoding='ascii')
+            return path
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        alive = list(range(300))
+        self.assertIsNone(cdi_conversion.stopped_at(trace(alive)))
+        self.assertIsNone(cdi_conversion.stopped_at(trace(alive + [299] * 50)))            # a second is not for good
+        self.assertIsNone(cdi_conversion.stopped_at(trace([7] * 200 + alive)))             # it came back
+        self.assertEqual(cdi_conversion.stopped_at(trace(alive + [299] * 200)), 300)
+        self.assertEqual(cdi_conversion.stopped_at(trace([7] * 200)), 1)
+
+
+class StaticTests(unittest.TestCase):
+    def test_a_module_is_known_by_its_parity_and_its_code_is_followed(self):
+        good = module(CODE)
+        self.assertEqual(cdi_static.is_module(good), len(good))
+        broken = bytearray(good)
+        broken[0x2E] ^= 1
+        self.assertEqual(cdi_static.is_module(bytes(broken)), 0)
+        self.assertEqual(list(cdi_static.modules_of(b'\0' * 6 + good + b'\x4a\xfc' + b'\0' * 100)), [good])
+        self.assertEqual(cdi_static.instructions(good, LISTED),
+                         {(0x7001,), (0x6100, 0x000A), (0x4E40,), (0x4E75,), (0x4E55, 0), (0x4E5D,), (0x4E55, 4)})
+        self.assertEqual(cdi_static.instructions(module(CODE, kind=4), LISTED), set())           # a data module holds no code
+
+    def test_a_module_is_read_across_the_sectors_of_a_disc(self):
+        body = module(CODE + b'\x4e\x75' * 1500)
+        stream, sectors = b'\0' * 1000 + body + b'\0' * 2048, []
+        for number in range(len(stream) // 2048):
+            for submode in ((0x64, 0x08) if number == 2 else (0x08,))[-1:]:
+                sectors.append(b'\x00' + b'\xff' * 10 + b'\x00\0\2\0\2' + bytes((0, 0, submode, 0)) * 2 + stream[2048 * number:2048 * number + 2048] + b'\0' * 280)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'disc'
+            path.write_bytes(b''.join(sectors))
+            track = disc_pack.PackTrack(1, 2, 2352, 0, 0, 0, len(sectors), 0)
+            self.assertEqual(list(cdi_static.modules_of_disc(path, [track])), [body])
+            found, counts = cdi_static.candidates(body, path, [track], LISTED)
+            self.assertEqual((counts['rom_modules'], counts['disc_modules'], counts['instructions']), (1, 0, len(found)))     # the same module is read once
+
+
+class ProjectTests(unittest.TestCase):
+    def test_every_file_of_a_game_is_one_of_the_machines_inputs(self):
+        inputs = compilation_inputs.manifest_names('cdi')
+        cmake = cdi_build.game_cmake()
+        for name in (*cdi_engine.SOURCES, *cdi_engine.OWN_SOURCES):
+            self.assertIn(f'machine/{name}', cmake)
+        for name in hostkit.sources('cdi'):
+            self.assertIn(name, cmake)
+        for name in cdi_build.GAME_FILES:
+            self.assertTrue((ROOT / 'native' / name).is_file(), name)
+            self.assertIn('native/' + name, inputs)
+
+    def test_a_state_belongs_to_the_disc_the_rom_and_the_machine(self):
+        first = cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True)
+        self.assertIn('#define RR16_STATE_SYSTEM 7\n', first)
+        self.assertNotEqual(first, cdi_build.state_config('a' * 64, 'Game', 'c' * 64, True))
+        self.assertNotEqual(first, cdi_build.state_config('c' * 64, 'Game', 'b' * 64, True))
+
+    def test_the_state_lists_no_member_twice(self):
+        listed = re.findall(r'S\((\w+(?:\.\w+)?)\)', (ROOT / 'native/cdi_machine/cdi_access.inc').read_text(encoding='utf-8'))
+        self.assertGreater(len(listed), 150)
+        self.assertEqual(len(listed), len(set(listed)))
+
+    def test_the_saves_of_the_converter_and_of_the_game_agree(self):
+        text = (ROOT / 'native/cdi_machine/cdi_game.c').read_text(encoding='utf-8')
+        self.assertIn("{'R', 'R', 'C', 'D', 'I', 'N', 'V', '1'}", text)
+        self.assertEqual(cdi_conversion.NVRAM_MAGIC, b'RRCDINV1')
+        self.assertIn('#define RR_CDI_NVRAM_BYTES 0x1ff8', (ROOT / 'native/cdi_machine/cdi_machine.h').read_text(encoding='utf-8'))
+        self.assertEqual(cdi_conversion.NVRAM_BYTES, 0x1FF8)
+
+
+if __name__ == '__main__':
+    unittest.main()

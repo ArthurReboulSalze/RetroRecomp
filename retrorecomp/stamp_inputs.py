@@ -638,7 +638,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 'shares:arcade_player'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 'cdi', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1387,16 +1387,22 @@ INPUTS = _resolve({
     # are read by the common readers just below.
     ('cdi',): (
         'retrorecomp.cdi',
+        'retrorecomp.cdi_build',
+        'retrorecomp.cdi_codegen',
         'retrorecomp.cdi_conversion',
         'retrorecomp.cdi_disc',
         'retrorecomp.cdi_engine',
         'retrorecomp.cdi_rom',
+        'retrorecomp.cdi_static',
         'native/cdi_machine/cdi_access.inc',
         'native/cdi_machine/cdi_disc.c',
         'native/cdi_machine/cdi_dvc_absent.c',
+        'native/cdi_machine/cdi_game.c',
+        'native/cdi_machine/cdi_host.h',
         'native/cdi_machine/cdi_machine.c',
         'native/cdi_machine/cdi_machine.h',
-        'native/cdi_machine/cdi_probe.c',
+        'native/cdi_machine/cdi_steps.c',
+        'native/cdi_machine/cdi_steps.h',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
     ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd'): (

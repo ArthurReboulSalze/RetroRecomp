@@ -71,7 +71,7 @@ def read_input(path) -> CdiInput:
     try:
         identity = cdi_disc.describe(path)
         size = sum(file.stat().st_size for file in cdi_disc.files_of(path))
-    except cdi_disc.DiscError as error:
+    except (cdi_disc.DiscError, OSError) as error:
         raise ConversionError(f'{path.name}: {error}') from None
     return CdiInput(path, size, identity.title or path.stem, identity)
 

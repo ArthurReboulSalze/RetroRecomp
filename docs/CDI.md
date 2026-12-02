@@ -1,7 +1,8 @@
 # Philips CD-i
 
-Status: **experimental, developer-only, in development since 2 December 2026**. The profile (`cdi`) recognises CD-i discs and player ROMs. **It
-converts nothing yet** and no installation offers it. What runs today is the machine alone, in a development probe without a window (section 4).
+Status: **experimental, developer-only, in development since 2 December 2026**. The converter makes a game from a CD-i disc and the player's own
+player ROM, with its window, saves, quick states and report, and **no installation offers it yet** (the profile's `available` is false): the machine opens
+when the lead has the first panel and the Linux witness in hand. What is proved and what is not is in section 6.
 
 ## 1. The machine
 
@@ -13,11 +14,13 @@ converts nothing yet** and no installation offers it. What runs today is the mac
 - **Your own player ROM**, checked by its hash and never shipped (`retrorecomp/cdi_rom.py`). It holds CD-RTOS, the CD-i's operating system, and no free
   replacement is known. A file, a folder or a ZIP such as `cdimono1.zip` is accepted; a ZIP is searched by the hash of its members.
 - **Nothing of CD-RTOS is replaced.** The player's own system boots, its menu appears, and the disc is started by a press on its PLAY CD-I button
-  (`rr_cdi_play`), the same for every disc and both ROMs.
+  (`cdi_conversion.PLAY`), the same for every disc and both ROMs. That press belongs to the conversion's routes; a player sees the real menu and presses PLAY CD-I.
+- **When a title ends, the player resets itself** and its menu comes back, as CD-RTOS asks the slave processor (command 8A). The pinned engine ignored
+  that command and the machine stopped for good after a game over; the replacement is ours, the fact is from MAME's `cdislavehle.cpp`.
 
 | Player ROM (512 KiB) | SHA-1 | |
 |---|---|---|
-| Philips CD-i 220 F2 (PAL) | `53360a1f21ddac952e95306ced64186a3fc0b93e` | accepted; the seven discs of section 4 |
+| Philips CD-i 220 F2 (PAL) | `53360a1f21ddac952e95306ced64186a3fc0b93e` | accepted; the seven discs of section 6 |
 | Magnavox CD-i 200 (NTSC) | `d961de803c89b3d1902d656ceb9ce7c02dccb40a` | accepted; Hotel Mario's introduction |
 | Philips CD-i 220, an image with no player menu | `5d757ab46b8c8fc36361555d978d7af768342d47` | refused |
 | Philips CD-i 490 (two images) | `c9bf3c4c7e4fe5cbec3fe3fc993c77a4522ca547`, `f71be031a5dfa837de225081b2ddc8dcb74a0552` | refused: a player with other chips |
@@ -42,42 +45,99 @@ Refused, with the reason:
 - A CUE sheet that names its tracks `CDI/2352` is not read by the common reader.
 - The second controller, the keyboard, audio CDs in the player's menu and the other player boards.
 
-## 4. The five measures, and what was checked on 2 December 2026
+## 4. The game
 
-Kept apart, as everywhere. **Native code**: none, every instruction is interpreted. **CPU fidelity**, **hardware fidelity**, **gameplay validation** and
-**physical latency**: not measured. The checks below say that the machine runs and repeats itself, not that it equals a player.
+| | |
+|---|---|
+| Controls | one player: the pointer and its two buttons. The mouse (captured while the game plays, a middle click releases it), the arrows or a pad's directions (faster the longer they are held) and the left stick all move the same pointer; S and D, or A and B of a pad, are buttons 1 and 2 |
+| Where the pointer is | the machine keeps it: some games put it back in the middle, so a hand's movement is added to where it is |
+| Saves | the player's 8 KiB of battery memory, beside the game (`datas/saves`), without the clock's eight registers: the clock starts from the PC's local date. It holds the player's own settings too, so each game has its own player |
+| Quick states | F8 and F9, the 16-bit family's file (machine number 7): the same disc, player ROM, engine and machine sources |
+| Picture | up to 768 x 560 (two pixels per line of a field); PAL pixels are shown square (they are within 2 %), NTSC ones 13/16 as wide as tall |
+| Sound | 44.1 kHz stereo; the CD interface gives samples only while it plays, the silence between is added so that the stream is continuous |
+| PAL or NTSC | PAL by default, NTSC on request (`standard_override`); the engine runs both from the PAL crystal, so NTSC is about 0.7 % slow (section 7) |
+| The disc | held by the game after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), read in place; the game is published as built, uncompressed |
 
-With `native/cdi_machine/cdi_probe.c`, every instruction interpreted, and the 220 F2 ROM:
+The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.
 
-| Disc (CHD of the maintainer's library) | Fields | What its pictures show (looked at) |
-|---|---|---|
-| Hotel Mario (Europe) | 6,000 | the introduction, then the title menu |
-| Link: The Faces of Evil (France) | 4,500 | the title, the menu, then the first film |
-| Zelda's Adventure (Europe) | 4,500 | the introduction, the title, then the next film |
-| Tetris (USA, Europe) | 4,500 | the introduction, then the level menu |
-| Lemmings (Europe) | 4,500 | the introduction film |
-| Pinball (World) | 4,500 | the title, then the number of players |
-| Rise of the Robots (Europe) | 4,500 | the titles, then the introduction film |
+**Multiplayer**: the adapter gives its snapshots (the whole machine, about 2.9 MB), a digest that has no host-dependent part, the battery memory of the host and
+the pointer of the match. The machine models one controller, so seats share it or take turns. No match was played: multiplayer is not
+declared on the profile yet (`netplay_session`).
+
+**Left out today**: gameplay records (F12) and path sharing, which wait for the machine's record kind; light guns (the CD-i's Peacekeeper is a pointer none of
+the panel uses).
+
+## 5. The native steps
+
+**What "native" means here.** A step is one C function for one distinct instruction: cdiPC's **own handler of that instruction, specialised**, with all
+its words fixed (the opcode and the operands), as the PlayStation's steps hold its core's handlers. It is decoded once, when the game is built. It is
+not a translation of the game, and the chips stay the engine's code. The native share therefore says how much of what the CPU ran avoided the
+interpreter; it cannot be compared with a machine whose game code is translated, and it says nothing about hardware fidelity.
+
+- **Found by content, never by address**: CD-RTOS loads position-independent modules wherever it has room, and the same instruction is the same step
+  everywhere (PC-relative operands read the live PC).
+- **Guarded each time it runs**: the words in memory at that moment must be the step's. Code loaded later, changed by the program or by the disc's DMA
+  simply finds another step, or none.
+- **Counted fallback**: an instruction with no step runs on the engine's interpreter and is counted.
+- The fetches still make their bus accesses, whose wait states are part of the time; traps, interrupts, STOP and faults stay the interpreter's code.
+- **Two sources**. The instructions the conversion's routes ran, recorded by its reference run. And **static candidates** (`retrorecomp/cdi_static.py`): the
+  code of the OS-9 modules of the ROM and of the disc, followed from their entry points. Nothing ran a candidate; a wrong one is a step that never runs. They
+  are counted apart in the report.
+- `retrorecomp/cdi_codegen.py` makes the handlers' text from the pinned `m68k.c` by counted replacements and writes the steps; `native/cdi_machine/cdi_steps.c`
+  finds them and records the instructions that have none.
+
+**What the static candidates change**, on Hotel Mario and a route of 8,300 fields the steps were not made from: with the instructions of a 1,800-field
+route alone, 4,107,924 of 55,047,566 instructions were interpreted (7.5 %); with the candidates, 678,332 (1.2 %). What remains is code the game loads from
+real-time sectors, outside any module (compiled sprites), which only a route that reaches it can show.
+
+## 6. The five measures, and what was checked on 2 December 2026
+
+Kept apart, as everywhere. **Native code**: the shares below, on scripted routes only. **CPU fidelity**, **hardware fidelity**, **gameplay validation** and
+**physical latency**: not measured. The checks say that the machine runs, repeats itself and gives the same run with and without its native steps, not that it
+equals a player. The engine's public history is one week long, and its wait states are its author's estimates.
+
+**What every conversion does.** Two routes of 3,600 fields (PLAY CD-I then nothing; PLAY CD-I then a pointer walk whose seed is the disc's) run first with every
+instruction interpreted, then on the native build, then on the delivered file. CPU, RAM, picture and sound must be equal on every field. F8 in one process
+and F9 in a new one must continue the same timeline, thirteen damaged states are refused, and the battery memory survives a process while damaged files are set aside.
+
+**The first converted game**, Hotel Mario (France), from an empty library: 24,130 native steps (13,859 instructions the routes ran, 10,271 static candidates);
+24,481,659 and 23,603,993 instructions on its two routes, none interpreted. **That zero is the zero of these routes** (section 5 gives a route the steps were not made from).
+The walk reaches the first hotel and plays it badly; a run of 12,000 fields goes on to the end of the game and back to the player's menu, whose MEMORY
+page lists the game's save.
+
+**Debian 13 (WSL, headless)**: the same disc converted there gives the same traces, byte for byte, on both routes.
+
+**The window**, hidden and with a software renderer: 1,500 fields in 29.95 seconds, 50.08 a second. No one has played a game at a window yet, and no frame cost was measured.
+
+**Before the conversion loop existed**, a probe without a window ran seven discs of the maintainer's library (Hotel Mario, Link: The Faces of Evil, Zelda's Adventure, Tetris,
+Lemmings, Pinball, Rise of the Robots) for 4,500 or 6,000 fields each: 224 million instructions ran natively and none was interpreted, with steps made from the same
+runs, and every field equalled the interpreted run. The count can count: Hotel Mario's steps alone, on 1,500 fields of Zelda's Adventure, left 477,024 of 5,693,990
+instructions to the interpreter, the run still equal. A step made wrong on purpose changes the trace.
 
 - **None of the seven asked for the Digital Video cartridge** on these fields. MAME's list says Rise of the Robots needs it; its fights were not reached, so
-  that is not settled. A disc that does need it, Playboy's Complete Massage, shows its own message and stops there, as intended.
-- Two runs of Hotel Mario are equal on every one of the 6,000 fields (CPU, RAM, picture, sound), and so are Windows and Linux (WSL) on Hotel Mario (6,000)
-  and Zelda's Adventure (4,500).
+  that is not settled. Playboy's Complete Massage needs it: it shows its own message and stops there.
 - The clock chip's calendar equals Python's on 67,101 dates from 1970 to 2099.
 - The readers: of ten CHD discs, nine are recognised and the tenth, a Video CD, is refused with its reason. All ten have one track.
 
-No game was played: the routes only press PLAY CD-I. The engine's public history is one week long, and its wait states are its author's estimates.
+## 7. Known gaps of the machine
 
-## 5. Where the code is
+Each needs its own replacement with its evidence, and none has one yet: the NTSC crystal (30.2098 MHz; the engine uses 30 MHz for both standards); sectors that are not
+Mode 2 given to a read that asks for Mode 2; the table of contents type of a CD-i Ready disc; the priority of the mattes; commands of the slave processor that get no
+answer; and the ranges of addresses that raise a bus error, the riskiest.
+
+## 8. Where the code is
 
 | File | Role |
 |---|---|
 | `retrorecomp/systems/philips_cdi.py` | the profile |
-| `retrorecomp/cdi_disc.py`, `cdi_rom.py` | the disc label and directories; the table of player ROMs |
+| `retrorecomp/cdi_disc.py`, `cdi_rom.py`, `cdi.py` | the disc label and directories; the table of player ROMs; the input and its identity |
 | `retrorecomp/cdi_engine.py` | the pinned engine and the replacements of its copy |
-| `retrorecomp/cdi.py`, `cdi_conversion.py` | the input and its identity; the conversion, which refuses |
-| `native/cdi_machine/` | our disc provider, the empty cartridge slot, the clock, the gain table, the access to the machine's state, the probe |
-| `tests/test_cdi_disc.py`, `tests/test_cdi_engine.py` | authored discs and ROM tables; the replacements on an authored tree |
+| `retrorecomp/cdi_codegen.py`, `cdi_static.py` | the native steps; the candidates of the OS-9 modules |
+| `retrorecomp/cdi_build.py`, `cdi_conversion.py` | the project of a game; the routes, the comparison with the reference, the checks, the report |
+| `retrorecomp/disc_pack.py`, `native/disc_pack.c` | the discs a game holds, a format shared with the machines that join it |
+| `native/cdi_machine/` | the game's program (`cdi_game.c`), our disc provider, the empty cartridge slot, the clock, the gain table, the search of the steps, the machine's state |
+| `native/hostkit/adapters/rrhk_cdi.c` | the machine on the common player shell |
+| `tests/test_cdi_*.py`, `tests/test_disc_pack.py`, `tools/disc_pack_selftest.py` | authored discs, ROM tables, routes, modules and packs; no commercial byte |
 
 The game's identity is the digest of the disc's raw sectors, so a CHD and the CUE/BIN set it was made from are one game. The player ROM is part of what an
 export depends on (its hash), not of the game.

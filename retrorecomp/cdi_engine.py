@@ -10,13 +10,14 @@ MPEG decoders are not: the disc is read by our own provider (native/cdi_machine/
 
 What the edits do: no host clock (the player's clock is a start date and the machine's own time) and no floating point in the sound (a table of
 integers, so that Windows and Linux mix the same samples). Nothing of CD-RTOS is replaced: the player's own system boots, and the disc is started
-by a press on its PLAY CD-I button (`rr_cdi_play`, the same for every disc).
+by a press on its PLAY CD-I button (`cdi_conversion.PLAY`, the same for every disc).
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Callable
 
+from .cdi_codegen import handlers
 from .conversion_common import replace_counted, write_if_changed
 from .core import ASSETS, ROOT, ConversionError, follow_pin, serialized_setup
 
@@ -27,8 +28,8 @@ ENGINE_REV = 'e1f57c9d40fa52ea97e05ef66d17086137ae92fa'
 SOURCES = ('m68k.c', 'scc68070.c', 'cdi.c', 'mcd212.c', 'slave.c', 'cdic.c', 'cdifs.c', 'os9trace.c')
 HEADERS = ('m68k.h', 'scc68070.h', 'cdi.h', 'mcd212.h', 'slave.h', 'cdic.h', 'cdifs.h', 'os9trace.h', 'dvc.h', 'disc.h', 'os.h')
 # Ours, below native/cdi_machine/.
-OWN_SOURCES = ('cdi_machine.c', 'cdi_disc.c', 'cdi_dvc_absent.c')
-OWN_HEADERS = ('cdi_machine.h', 'cdi_access.inc')
+OWN_SOURCES = ('cdi_machine.c', 'cdi_disc.c', 'cdi_dvc_absent.c', 'cdi_steps.c')
+OWN_HEADERS = ('cdi_machine.h', 'cdi_access.inc', 'cdi_steps.h')
 
 # (file, text of the engine, text of the copy, occurrences).
 EDITS = (
@@ -62,6 +63,22 @@ EDITS = (
 		unbcd(m->nvram[0x1ffd] & 0x3f), unbcd(m->nvram[0x1ffb] & 0x3f), unbcd(m->nvram[0x1ffa] & 0x7f),
 		unbcd(m->nvram[0x1ff9] & 0x7f)) - m->clock_start - m->clock / CDI_CLOCK;
 ''', 1),
+    # The instructions run by a native step and by the interpreter, counted apart (never part of the machine's state).
+    ('m68k.h', '\tint nmi_pending;            /* level 7 is edge-triggered */\n',
+     '\tint nmi_pending;            /* level 7 is edge-triggered */\n\tunsigned long long rr_native, rr_interpreted;\n', 1),
+    # The slave's command 8A on channel 2 resets the player: CD-RTOS sends it when the title's last process ends, and the player's menu comes back. The engine
+    # ignores it (Hotel Mario, after its game over, stopped there for good); what it does is a fact of MAME's cdislavehle.cpp (Reset System).
+    ('slave.h', '\tint moved;                  /* the player set the position */\n',
+     '\tint moved;                  /* the player set the position */\n\tint reset;                  /* the system asked for the reset of the player */\n', 1),
+    ('slave.c', '\t\telse if (c[0] == 0xf0)\n\t\t\ts->nlcd = 0;\n', '\t\telse if (c[0] == 0x8a)\n\t\t\ts->reset = 1;\n\t\telse if (c[0] == 0xf0)\n\t\t\ts->nlcd = 0;\n', 1),
+    ('cdi.c', '\t\tm->cpu.ipl = scc_level(&m->scc);\n\t\tm->pc_ring', '\t\tif (m->io.reset)\n\t\t\tcdi_reset(m);\n\t\tm->cpu.ipl = scc_level(&m->scc);\n\t\tm->pc_ring', 1),
+    # Bit 0 of the audio control register: the decoder is idle. A start asked of an idle decoder (bit 11 without bit 13) answers it at once, a sound that ends on
+    # coding FF sets it, reading clears it. The engine never set it, so the CD driver started every sound map through its fallback: a cyclic alarm, deleted by the first
+    # interrupt. CD-RTOS puts a cyclic alarm back in its list after running it, interrupts open; deleted in between, it ended in the list twice and the player stopped
+    # (Zelda's Adventure, Pinball). The bit is a fact of MAME's cdicdic.cpp and of the driver itself (42b448 to 42b464 in the 220 F2 ROM).
+    ('cdic.c', "\t\tif (c->play == PLAY_DISC)\n\t\t\tc->zbuf &= (uint16_t)~0x0800;\n", "\t\tif (c->play == PLAY_DISC)\n\t\t\tc->zbuf &= (uint16_t)~0x0800;\n\t\tc->zbuf |= 1;\n", 1),
+    ('cdic.c', '\tcase 0x3fa: return c->zbuf;\n', '\tcase 0x3fa: v = c->zbuf; c->zbuf &= 0xfffe; return v;\n', 1),
+    ('cdic.c', '\t\tc->zbuf = v;\n', '\t\tc->zbuf = (v & 0x2800) == 0x0800 && c->out_ready >= c->out_count ? v | 1 : v;\n', 1),
     # The sound: integers only.
     ('cdic.c', '#include <math.h>\n', '#include "cdi_machine.h"\n', 1),
     ('cdic.c', '\tdouble g[4];\n', '\tint64_t g[4];\n', 1),
@@ -78,6 +95,7 @@ def adapted(checkout: Path) -> dict[str, str]:
         texts[name] = replace_counted(texts[name], old, new, count=count, error=lambda lost, name=name: ConversionError(
             f'The pinned CD-i engine changed: {name} no longer holds {lost.strip()[:80]!r}.'))
     texts['cdi.c'] += '\n#include "cdi_access.inc"\n'
+    texts['m68k.c'] = handlers(texts['m68k.c'])
     return texts
 
 

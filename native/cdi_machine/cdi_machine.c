@@ -5,18 +5,6 @@
 /* The engine opens a file for its own NVRAM and memory dumps only, which a game never asks for. */
 FILE *os_fopen(const char *path, const char *mode) { return fopen(path, mode); }
 
-int rr_cdi_play(int field, int *x, int *y, int *buttons) {
-    static const struct { int field, x, y, buttons; } step[3] = {{300, 572, 320, 0}, {310, 572, 320, 1}, {320, 572, 320, 0}};
-    for (int i = 0; i < 3; i++)
-        if (step[i].field == field) {
-            *x = step[i].x;
-            *y = step[i].y;
-            *buttons = step[i].buttons;
-            return 1;
-        }
-    return 0;
-}
-
 static int64_t days_from_civil(int64_t y, int m, int d) {
     y -= m <= 2;
     const int64_t era = (y >= 0 ? y : y - 399) / 400;

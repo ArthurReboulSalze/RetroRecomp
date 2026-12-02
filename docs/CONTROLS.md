@@ -343,6 +343,13 @@ options page of F2 has a row **Keyboard (Ctrl+Alt+K): game controls / computer o
 (a notice says when none is connected); Ctrl+Alt chords and Ctrl+F1–F12 keep working, so the player can always switch back.
 The choice is kept per game, in the game's own `player.cfg`; each game starts with the game controls.
 
+### The pointer of a CD-i (in development)
+
+The only controller of a Philips CD-i player is a pointing device with two buttons. The mouse is captured while the game plays (its left and right
+buttons are buttons 1 and 2; a click of the middle button releases it, a left click takes it back). The arrows, a pad's directions and its left stick move the
+same pointer, faster the longer a direction is held; S and D, or A and B of a pad, are buttons 1 and 2. The player's own menu comes first: press
+PLAY CD-I.
+
 ### The mouse of a computer
 
 On the Amiga, player 2's gamepad page starts with a **Mouse port** row (1.7.5): Auto (the device used last), Mouse or Pad 2;

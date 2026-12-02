@@ -107,7 +107,8 @@ it has no gameplay feedback kind yet. See [Konami 68000](KONAMI.md).
 
 The **Philips CD-i** profile (`cdi`, experimental and developer-only from 2 December 2026, in development) identifies a `.chd`, `.cue` or `.iso` by
 the CD-i label of its sector 16, after every other machine of the path stage (order 69), and refuses a disc whose sub-headers are lost and a
-CD-i Bridge disc with their reason. It converts nothing and exports nowhere yet. Its CPU is the `scc68070`, a name of its own: no file of the 68000
+CD-i Bridge disc with their reason. Its conversion loop exists and `available` stays false, so no installation lists it; its quick states are
+the 16-bit family's, machine number 7. Its CPU is the `scc68070`, a name of its own: no file of the 68000
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and it declares no gameplay feedback kind.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
