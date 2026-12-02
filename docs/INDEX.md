@@ -45,6 +45,7 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Sharp X68000](X68000.md) | main | none | none | none | none |
 | [Capcom CPS-2](CPS2.md) | main | sound | none | none | none |
 | [Konami 68000](KONAMI.md) (in development) | main | sound | none | none | none |
+| [Sega System 16 and System 18](SEGA_SYSTEM16.md) (experimental, developer only) | main | sound | none | none | none |
 | [Commodore Amiga](AMIGA.md) | main | none | none | none | none |
 | [Atari ST](ATARI_ST.md) | main | none | none | none | none |
 | [MSX](MSX.md) | none | main | none | none | none |
@@ -134,6 +135,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **ZX Spectrum** — [ZX_SPECTRUM.md](ZX_SPECTRUM.md) (supported since 1.10.0: 16K, 48K and 128K snapshots; scope, route, the Amstrad ROMs, the panel).
 - **SG-1000** — [SG1000.md](SG1000.md) (supported since 1.10.0: SG-1000 and SG-1000 II cartridges; scope, the five measures, licences).
 - **ColecoVision** — [COLECOVISION.md](COLECOVISION.md) (supported since 1.10.0: cartridges with your own BIOS; scope, the BIOS, the five measures, licences).
+- **Sega System 16 and System 18** — [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) (experimental, developer only, stage 1: romsets are recognised and nothing is converted yet; scope, keys, boards, stages).
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the romsets of the Teenage Mutant Ninja Turtles family identified, nothing converted yet; scope, route, licences).
 - **Philips CD-i** — [CDI.md](CDI.md) (in development, developer only: discs and player ROMs recognised, nothing converted; scope, what is refused and why, the five measures).

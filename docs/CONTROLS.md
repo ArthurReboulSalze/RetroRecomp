@@ -130,6 +130,10 @@ A game that has never been started begins with the number of players its EEPROM 
 Armored Warriors, but two in Dungeons & Dragons: Shadow over Mystara and Battle Circuit, whose players 3 and 4 do nothing until the test
 menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more players.
 
+### Sega System 16 and System 18
+
+In development: the machines are not playable yet, so there are no keys to list ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
+
 ### PC Engine
 
 Arrows move; **D** is button I, **S** is button II, **Enter** is Run and **Shift** is Select. Player 2 uses the numeric

@@ -397,6 +397,8 @@ retrorecomp/cps1.py retrorecomp/cps1_catalogue.py assets/cps1-catalogue.json
 retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py
 retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_conversion.py assets/konami-catalogue.json
 tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
+retrorecomp/systems/sega_system16.py retrorecomp/sys16.py retrorecomp/sys16_catalogue.py retrorecomp/sys18_catalogue.py assets/sys16-catalogue.json assets/sys18-catalogue.json
+tools/build_sys16_catalogue.py tests/test_sys16.py native/hostkit/adapters/rrhk_sys16.c docs/SEGA_SYSTEM16.md licenses/sega-system16.md
 retrorecomp/cps2.py retrorecomp/cps2_catalogue.py assets/cps2-catalogue.json tools/build_cps2_catalogue.py tests/test_cps2.py
 retrorecomp/cps2_crypt.py retrorecomp/cps2_knowledge.py retrorecomp/cps2_tables.py tools/build_cps2_tables.py tools/cps2_crypt_check.py tests/test_cps2_crypt.py tests/test_cps2_knowledge.py
 retrorecomp/zip_sets.py tests/test_zip_sets.py

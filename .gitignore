@@ -129,6 +129,7 @@ docs/*
 !docs/COLECOVISION.md
 !docs/AMSTRAD_CPC.md
 !docs/CDI.md
+!docs/SEGA_SYSTEM16.md
 !docs/INDEX.md
 !docs/MASTER_SYSTEM.md
 !docs/MEGADRIVE.md

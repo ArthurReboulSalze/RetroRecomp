@@ -374,6 +374,7 @@ TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc',
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json',
+                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
@@ -1175,10 +1176,19 @@ INPUTS = _resolve({
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
-    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards and the Konami ones.
-    ('cps1', 'cps2', 'konami'): (
+    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones and the Sega System 16 and 18.
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
+    ),
+    # The Sega System 16 and System 18 (experimental, docs/SEGA_SYSTEM16.md): the catalogues and the romset reader. The profiles of both
+    # machines and the reader share one module, so both own the two catalogues.
+    ('sys16', 'sys18'): (
+        'assets/sys16-catalogue.json',
+        'assets/sys18-catalogue.json',
+        'retrorecomp.sys16',
+        'retrorecomp.sys16_catalogue',
+        'retrorecomp.sys18_catalogue',
     ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (
