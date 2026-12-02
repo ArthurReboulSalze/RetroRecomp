@@ -636,7 +636,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1264,6 +1264,34 @@ INPUTS = _resolve({
         'retrorecomp.konami_conversion',
         'retrorecomp.konami_sets',
     ),
+    # The Mega-CD (experimental, in development, docs/MEGACD.md): its own files. The disc containers are read by the common readers below.
+    ('megacd',): (
+        'retrorecomp.megacd',
+        'retrorecomp.megacd_bios',
+        'retrorecomp.megacd_conversion',
+        'retrorecomp.megacd_disc',
+        'retrorecomp.megacd_build',
+        'retrorecomp.megacd_engine',
+        'retrorecomp.megacd_patches',
+        'retrorecomp.megacd_player',
+        'retrorecomp.megacd_routes',
+        'native/hostkit/adapters/rrhk_megacd.c',
+        'native/megacd_machine/megacd_backup.c',
+        'native/megacd_machine/megacd_backup.h',
+        'native/megacd_machine/megacd_format.c',
+        'native/megacd_machine/megacd_main.c',
+        'native/megacd_machine/megacd_sound.cpp',
+        'native/megacd_machine/megacd_sound.h',
+        'native/megacd_machine/megacd_disc.c',
+        'native/megacd_machine/megacd_disc.h',
+        'native/megacd_machine/megacd_machine.c',
+        'native/megacd_machine/megacd_machine.h',
+        'native/megacd_machine/megacd_no_steps.c',
+        'native/megacd_machine/megacd_probe.c',
+        'native/megacd_machine/megacd_steps.c',
+        'native/megacd_machine/megacd_z80.c',
+        'native/megacd_machine/megacd_z80.h',
+    ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
     # machine, like native/x68000_machine); scummvm_build decides the runtime (build role, BUILD_MODULES).
@@ -1338,7 +1366,7 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_probe.c',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
-    ('psx', 'pcecd', 'scummvm', 'cdi'): (
+    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',

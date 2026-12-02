@@ -408,6 +408,11 @@ native/sys16b_machine.h native/sys16b_machine.c native/sys16b_probe.c retrorecom
 native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py
 retrorecomp/konami_board.py tests/test_konami_board.py tools/konami_mame_compare.py tests/test_konami_mame_compare.py tools/konami_chips_selftest.py
 native/konami_machine/k007232.c native/konami_machine/k007232.h native/konami_machine/k051960.c native/konami_machine/k051960.h native/konami_machine/k052109.c native/konami_machine/k052109.h native/konami_machine/konami_board.c native/konami_machine/konami_board.h native/konami_machine/konami_probe.c native/konami_machine/konami_chip_checks.c
+retrorecomp/systems/mega_cd.py retrorecomp/megacd.py retrorecomp/megacd_bios.py retrorecomp/megacd_disc.py retrorecomp/megacd_engine.py retrorecomp/megacd_conversion.py
+licenses/segacdrecomp.md docs/MEGACD.md tests/test_megacd.py retrorecomp/megacd_build.py retrorecomp/megacd_patches.py retrorecomp/megacd_player.py retrorecomp/megacd_routes.py native/hostkit/adapters/rrhk_megacd.c
+native/megacd_machine/megacd_backup.c native/megacd_machine/megacd_backup.h native/megacd_machine/megacd_format.c native/megacd_machine/megacd_main.c native/megacd_machine/megacd_sound.cpp native/megacd_machine/megacd_sound.h
+native/megacd_machine/megacd_disc.c native/megacd_machine/megacd_disc.h native/megacd_machine/megacd_machine.c native/megacd_machine/megacd_machine.h native/megacd_machine/megacd_no_steps.c native/megacd_machine/megacd_probe.c native/megacd_machine/megacd_steps.c native/megacd_machine/megacd_z80.c native/megacd_machine/megacd_z80.h
+tests/test_megacd_engine.py tools/megacd_machine_selftest.py
 retrorecomp/cps2.py retrorecomp/cps2_catalogue.py assets/cps2-catalogue.json tools/build_cps2_catalogue.py tests/test_cps2.py
 retrorecomp/cps2_crypt.py retrorecomp/cps2_knowledge.py retrorecomp/cps2_tables.py tools/build_cps2_tables.py tools/cps2_crypt_check.py tests/test_cps2_crypt.py tests/test_cps2_knowledge.py
 retrorecomp/zip_sets.py tests/test_zip_sets.py

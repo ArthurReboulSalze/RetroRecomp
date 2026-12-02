@@ -46,6 +46,7 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Capcom CPS-2](CPS2.md) | main | sound | none | none | none |
 | [Konami 68000](KONAMI.md) (in development) | main | sound | none | none | none |
 | [Sega System 16 and System 18](SEGA_SYSTEM16.md) (experimental, developer only) | main | sound | none | none | none |
+| [Mega-CD](MEGACD.md) (in development) | main, sub | sound | none | none | none |
 | [Commodore Amiga](AMIGA.md) | main | none | none | none | none |
 | [Atari ST](ATARI_ST.md) | main | none | none | none | none |
 | [MSX](MSX.md) | none | main | none | none | none |
@@ -137,6 +138,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **ColecoVision** — [COLECOVISION.md](COLECOVISION.md) (supported since 1.10.0: cartridges with your own BIOS; scope, the BIOS, the five measures, licences).
 - **Sega System 16 and System 18** — [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) (experimental, developer only, stage 1: romsets are recognised and nothing is converted yet; scope, keys, boards, stages).
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
+- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone and BIOS files identified, nothing converted yet; scope, route, licences, the engine gate).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the romsets of the Teenage Mutant Ninja Turtles family identified, nothing converted yet; scope, route, licences).
 - **Philips CD-i** — [CDI.md](CDI.md) (in development, developer only: discs and player ROMs recognised, nothing converted; scope, what is refused and why, the five measures).
 - **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (in development, developer only: arcade romsets recognised and not converted yet; scope, what is left out and why, the five measures).

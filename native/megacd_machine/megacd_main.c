@@ -1,0 +1,238 @@
+/* A Mega-CD game: the player's disc (after the program, disc_pack.h) and BIOS (resource 103) on the pinned engine, with the native code of the conversion
+ * and every interpreted instruction counted. In a window it goes through the host kit (adapters/rrhk_megacd.c); the conversion checks the same executable
+ * without one. No user data is written except, in a window, the backup memory of the console. Retro-Recomp's own code, MIT; the engine keeps its terms
+ * (licenses/segacdrecomp.md). */
+#define WIN32_LEAN_AND_MEAN
+#include "platform_io.h"
+#include "embedded_resources.h"
+#ifdef _WIN32
+#include <shellapi.h>
+#endif
+#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "console16_state.h"
+#include "megacd_backup.h"
+#include "megacd_disc.h"
+#include "megacd_game.h"
+#include "megacd_machine.h"
+#include "megacd_sound.h"
+#include "runtime_i18n.h"
+
+int rr_megacd_sdl_main(const char *title, int scale);
+void rrhk_notice(const char *text, Uint64 milliseconds);
+
+enum { AUDIO_FRAMES = 4096 };
+static int headless, frames;
+static unsigned frame;
+static const char *report_path, *trace_path, *pcm_path, *script_path, *capture_dir, *backup_path;
+static unsigned capture_every = 600;
+static FILE *trace_file, *pcm_file;
+static int16_t frame_audio[2 * AUDIO_FRAMES];
+static size_t audio_count, audio_read;
+static uint64_t pcm_hash = 14695981039346656037ull, nonzero_samples;
+static unsigned moving_pictures;
+static char fault[512];
+typedef struct { unsigned frame, pad1, pad2; } Input;
+static Input script[8192];
+static unsigned script_count, script_at;
+static uint16_t held1, held2;
+static RrMegaCdDisc disc;
+
+/* "frame pad1 pad2", hexadecimal masks (megacd_machine.h), held from that frame on. */
+static int load_script(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    while (script_count < 8192 && fscanf(f, "%u %x %x", &script[script_count].frame, &script[script_count].pad1, &script[script_count].pad2) == 3) script_count++;
+    const int whole = feof(f);
+    fclose(f);
+    return whole && script_count;
+}
+
+/* One frame with the pads of the script or of the window; 0 when the machine stopped for good. */
+int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
+{
+    if (script_count) {
+        for (; script_at < script_count && script[script_at].frame <= frame; ++script_at) {
+            held1 = (uint16_t)script[script_at].pad1; held2 = (uint16_t)script[script_at].pad2;
+        }
+        pad1 = held1; pad2 = held2;
+    }
+    if (rr_megacd_frame(pad1, pad2)) { rr_megacd_fault(fault, sizeof fault); return 0; }
+    ++frame;
+    audio_count = 2 * rr_megacd_sound_take(rr_megacd_clock(), frame_audio, AUDIO_FRAMES);
+    audio_read = 0;
+    if (!headless) {
+        static int told;
+        if (!told) {
+            told = 1;
+            if (rr_megacd_backup_notice() == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
+            else if (rr_megacd_backup_notice() == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
+        }
+        rr_megacd_backup_flush(SDL_GetTicks64(), false);
+        return 1;
+    }
+    for (size_t n = 0; n < audio_count; ++n) {
+        pcm_hash = (pcm_hash ^ (uint16_t)frame_audio[n]) * 1099511628211ull;
+        nonzero_samples += frame_audio[n] != 0;
+    }
+    if (pcm_file) fwrite(frame_audio, sizeof *frame_audio, audio_count, pcm_file);
+    const SegaCDMachine *m = rr_megacd();
+    uint64_t picture = 14695981039346656037ull; int uniform = 1;
+    if (trace_file)
+        for (unsigned y = 0; y < m->height; ++y)
+            for (unsigned x = 0; x < m->width; ++x) { picture = (picture ^ m->pixels[y][x]) * 1099511628211ull; uniform &= m->pixels[y][x] == m->pixels[0][0]; }
+    static uint64_t last;
+    if (trace_file) {
+        if (!uniform && picture != last) moving_pictures++;
+        last = picture;
+        fprintf(trace_file, "%u,%016llx,%016llx,%016llx,%zu\n", frame, (unsigned long long)rr_megacd_hash(), (unsigned long long)picture,
+                (unsigned long long)pcm_hash, audio_count);
+    }
+    if (capture_dir && !(frame % capture_every)) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/frame-%06u.ppm", capture_dir, frame);
+        FILE *f = fopen(path, "wb");
+        if (f) {
+            fprintf(f, "P6\n%u %u\n255\n", m->width, m->height);
+            for (unsigned y = 0; y < m->height; ++y)
+                for (unsigned x = 0; x < m->width; ++x) {
+                    const unsigned char rgb[3] = {(unsigned char)(m->pixels[y][x] >> 16), (unsigned char)(m->pixels[y][x] >> 8), (unsigned char)m->pixels[y][x]};
+                    fwrite(rgb, 1, 3, f);
+                }
+            fclose(f);
+        }
+    }
+    return 1;
+}
+size_t rr_megacd_take_audio(int16_t *out, size_t capacity)
+{
+    size_t count = audio_count - audio_read;
+    if (count > capacity) count = capacity & ~(size_t)1;
+    memcpy(out, frame_audio + audio_read, count * sizeof *out);
+    audio_read += count;
+    return count;
+}
+unsigned rr_megacd_frame_index(void) { return frame; }
+
+/* Power on with the player's BIOS, the disc in the drive and the backup memory as it is now (`memory`), or formatted. */
+static int power_on(const uint8_t *memory)
+{
+    static uint8_t backup[RR_MEGACD_BACKUP_BYTES];
+    size_t size = 0;
+    const uint8_t *bios = rr_resource(103, &size);
+    if (!bios || size != RR_MEGACD_BIOS) { snprintf(fault, sizeof fault, "no Mega-CD BIOS in this executable"); return 0; }
+    if (memory) memcpy(backup, memory, sizeof backup); else rr_megacd_backup_format(backup);
+    rr_megacd_sound_reset();
+    const RrMegaCdSound sound = {rr_megacd_sound_pcm, rr_megacd_sound_cdda, rr_megacd_sound_chip, NULL};
+    if (!rr_megacd_start(bios, RR_MEGACD_ZONE, backup, &sound) || !rr_megacd_insert(&disc.toc, rr_megacd_disc_read, &disc)) {
+        snprintf(fault, sizeof fault, "the machine does not start"); return 0;
+    }
+    frame = script_at = 0; held1 = held2 = 0; audio_count = audio_read = 0;
+    return 1;
+}
+void rr_megacd_power_cycle(void)
+{
+    static uint8_t kept[RR_MEGACD_BACKUP_BYTES];
+    memcpy(kept, rr_megacd_backup(), sizeof kept);
+    rr_megacd_stop();
+    (void)power_on(kept);
+}
+
+/* Quick states arrive with the player's next stage (docs/MEGACD.md): asked for, they are refused, and nothing is written. */
+bool rr16_state_ready(void) { return false; }
+uint8_t *rr16_state_capture(size_t *size) { if (size) *size = 0; return NULL; }
+bool rr16_state_restore(const uint8_t *data, size_t size) { (void)data; (void)size; return false; }
+
+static int report(void)
+{
+    if (!report_path) return 1;
+    FILE *f = fopen(report_path, "wb");
+    if (!f) return 0;
+    RrMegaCdCounts n;
+    rr_megacd_counts(&n);
+    fprintf(f, "{\"stage\": \"megacd\", \"frames\": %u, \"native\": [%llu, %llu, %llu], \"interpreted\": [%llu, %llu, %llu], \"open_bus\": [%llu, %llu], "
+               "\"address_errors\": [%llu, %llu], \"cdda_faults\": %u, \"unknown_command\": %u, \"hash\": \"%016llx\", \"pcm_hash\": \"%016llx\", "
+               "\"nonzero_samples\": %llu, \"moving_pictures\": %u, \"backup_written\": %s, \"fault\": \"%s\"}\n", frame,
+            (unsigned long long)n.native[0], (unsigned long long)n.native[1], (unsigned long long)n.native[2], (unsigned long long)n.interpreted[0],
+            (unsigned long long)n.interpreted[1], (unsigned long long)n.interpreted[2], (unsigned long long)n.open_bus[0], (unsigned long long)n.open_bus[1],
+            (unsigned long long)n.address_errors[0], (unsigned long long)n.address_errors[1], n.cdda_faults, n.unknown_command,
+            (unsigned long long)rr_megacd_hash(), (unsigned long long)pcm_hash, (unsigned long long)nonzero_samples, moving_pictures,
+            rr_megacd_backup_changed() ? "true" : "false", fault);
+    return fclose(f) == 0;
+}
+
+static int execute(int argc, char **argv)
+{
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--headless")) { headless = 1; continue; }
+        if (i + 1 >= argc) return 2;
+        const char *option = argv[i++];
+        if (!strcmp(option, "--frames")) frames = atoi(argv[i]);
+        else if (!strcmp(option, "--report")) report_path = argv[i];
+        else if (!strcmp(option, "--trace")) trace_path = argv[i];
+        else if (!strcmp(option, "--pcm")) pcm_path = argv[i];
+        else if (!strcmp(option, "--script")) script_path = argv[i];
+        else if (!strcmp(option, "--capture")) capture_dir = argv[i];
+        else if (!strcmp(option, "--capture-every")) capture_every = (unsigned)atoi(argv[i]);
+        else if (!strcmp(option, "--backup")) backup_path = argv[i];
+        else return 2;
+    }
+    if (frames < 0 || frames > 1000000 || (headless && !frames) || !capture_every) return 2;
+    if (script_path && !load_script(script_path)) return 2;
+    if (SDL_Init(SDL_INIT_TIMER)) return 3;
+    RrDiscPack *pack = rr_disc_pack_open(NULL, fault, sizeof fault);
+    if (!pack || !rr_megacd_disc_open(&disc, pack, 0, fault, sizeof fault) || !power_on(NULL)) {
+        fprintf(stderr, "%s\n", fault); SDL_Quit(); return 3;
+    }
+    /* The player's save: beside the game in a window. A headless run touches no file unless --backup names one. */
+    static wchar_t backup_file[32768];
+    if (backup_path ? rr_from_utf8(backup_path, backup_file, 32768) : !headless && rr_megacd_backup_path(backup_file, 32768))
+        rr_megacd_backup_open(backup_file, rr_megacd()->devices.backup);
+    if (pcm_path && !(pcm_file = fopen(pcm_path, "wb"))) return 3;
+    if (trace_path && !(trace_file = fopen(trace_path, "wb"))) return 3;
+    if (trace_file) fprintf(trace_file, "frame,machine,image,pcm,samples\n");
+    int ran = 1, host_result = 0;
+    if (headless) for (int n = 0; n < frames && ran; n++) ran = rr_megacd_host_frame(0, 0);
+    else { host_result = rr_megacd_sdl_main(RR_MEGACD_TITLE, 3); ran = !fault[0]; }
+    rr_megacd_backup_flush(SDL_GetTicks64(), true);
+    if (!ran) fprintf(stderr, "%s\n", fault);
+    int good = report() && ran && !host_result;
+    if (pcm_file && fclose(pcm_file)) good = 0;
+    if (trace_file && fclose(trace_file)) good = 0;
+    rr_megacd_stop();
+    rr_disc_pack_close(pack);
+    SDL_Quit();
+    return good ? 0 : 3;
+}
+
+#ifdef _WIN32
+int main(void)
+{
+    int argc = 0;
+    wchar_t **wide_argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    char **argv = calloc((size_t)argc, sizeof *argv);
+    if (!wide_argv || !argv) return 3;
+    for (int i = 0; i < argc; i++) {
+        int n = WideCharToMultiByte(CP_UTF8, 0, wide_argv[i], -1, NULL, 0, NULL, NULL);
+        argv[i] = malloc((size_t)n);
+        if (!argv[i]) return 3;
+        WideCharToMultiByte(CP_UTF8, 0, wide_argv[i], -1, argv[i], n, NULL, NULL);
+    }
+    int result = execute(argc, argv);
+    if (result && argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Mega-CD", fault[0] ? fault : "Unable to start this Mega-CD game.", NULL);
+    for (int i = 0; i < argc; i++) free(argv[i]);
+    free(argv);
+    LocalFree(wide_argv);
+    return result;
+}
+#else
+int main(int argc, char **argv)
+{
+    int result = execute(argc, argv);
+    if (result && argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Mega-CD", fault[0] ? fault : "Unable to start this Mega-CD game.", NULL);
+    return result;
+}
+#endif

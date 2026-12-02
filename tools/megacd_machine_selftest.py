@@ -1,0 +1,163 @@
+"""The Mega-CD machine on authored programs (no console BIOS, no disc of a game): what used to stop the pinned engine is now a behaviour, and what must stop still does.
+
+    python -B tools/megacd_machine_selftest.py [--engine CHECKOUT] [--work FOLDER]
+
+It needs a compiler and the pinned engine (fetched when absent). A main program starts the CD unit's 68000 on a program of its own through the window on its
+memory; both touch registers nothing answers, then read a word at an odd address. The same program is then compiled to native steps and must run the same.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from retrorecomp import disc_pack, megacd_build, megacd_disc, megacd_engine  # noqa: E402
+from retrorecomp.core import run_process  # noqa: E402
+
+BIOS_BYTES = 0x20000
+
+
+def w(address: int, value: int) -> list[int]:                # move.w #value,(address).L
+    return [0x33fc, value, address >> 16, address & 0xffff]
+
+
+def b(address: int, value: int) -> list[int]:                # move.b #value,(address).L
+    return [0x13fc, value, address >> 16, address & 0xffff]
+
+
+def longs(address: int, words: list[int]) -> list[int]:      # move.l #...,(address).L, one after the other
+    words = words + [0] * (len(words) % 2)
+    code = []
+    for n in range(0, len(words), 2):
+        at = address + 2 * n
+        code += [0x23fc, words[n], words[n + 1], at >> 16, at & 0xffff]
+    return code
+
+
+def read(address: int) -> list[int]:                         # move.w (address).L,d0
+    return [0x3039, address >> 16, address & 0xffff]
+
+
+def store(address: int) -> list[int]:                        # move.w d0,(address).L
+    return [0x33c0, address >> 16, address & 0xffff]
+
+
+LOOP = [0x60fe]                                              # bra.s to itself
+
+
+def image(parts: dict[int, list[int]], size: int) -> bytes:
+    data = bytearray(size)
+    for at, words in parts.items():
+        data[at:at + 2 * len(words)] = struct.pack(f'>{len(words)}H', *words)
+    return bytes(data)
+
+
+SUB_PROGRAM = [
+    *w(0x0ff8002, 0x001c), *w(0x080000, 0x1111),             # 1M mode with the forbidden priority, then a write through the dot window
+    *read(0xff80f0), *store(0x0f0000),                       # a register and an address nothing answers
+    *b(0xff8037, 4), *w(0xff8042, 0x0e00), *w(0xff8044, 0), *w(0xff8046, 0), *w(0xff8048, 0), *w(0xff804a, 0x0001),     # drive command 14
+    *read(0x007001), *LOOP]                                  # a word at an odd address: vector 3
+SUB_HANDLER = [*b(0xff800f, 0x5a), *LOOP]
+
+
+# The Z80: interrupt mode 1, a counter that runs at 1000, and one at 1001 that the vertical interrupt moves.
+SOUND = {0x00: '3100 20ed56fb21001034 18fd', 0x38: 'f53a01103c320110f1fbc9'}
+
+
+def sound_program() -> list[int]:
+    code = [*w(0xa11100, 0x0100), *w(0xa11200, 0x0100)]          # the bus taken, the reset released
+    for at, text in SOUND.items():
+        for n, value in enumerate(bytes.fromhex(text.replace(' ', ''))):
+            code += b(0xa00000 + at + n, value)
+    return [*code, *w(0xa11200, 0x0000), *w(0xa11200, 0x0100), *w(0xa11100, 0x0000)]
+
+
+def bios(ending: list[int]) -> bytes:
+    main = [*w(0xa12000, 0x0002),                            # the CD unit's 68000 off the bus: its program RAM is seen through the window
+            *longs(0x020000, [0, 0x7000, 0, 0x0100, 0, 0x0180, 0, 0x0180]),
+            *longs(0x020100, SUB_PROGRAM), *longs(0x020180, SUB_HANDLER), *w(0xa12000, 0x0001),
+            *sound_program(),
+            *read(0xa12040), *store(0xa12042),               # two accesses of the CD port that nothing answers
+            *ending]
+    vectors = [0, 0x1000] * 64
+    for number, value in ((0, 0xfffff0), (1, 0x200), (2, 0x1000), (3, 0x1000)):
+        vectors[2 * number:2 * number + 2] = [value >> 16, value & 0xffff]
+    return image({0: vectors, 0x200: main, 0x1000: [*w(0xff0010, 0x1234), *LOOP]}, BIOS_BYTES)
+
+
+def disc(work: Path) -> Path:
+    """The pack of an authored disc: 30 sectors of data as 2,048 bytes, then 30 of CD audio after a pregap the dump leaves out."""
+    boot = b'SEGADISCSYSTEM  '.ljust(2048, b'\0')
+    (work / 'data.iso').write_bytes(boot + bytes(range(256)) * 8 * 29)
+    (work / 'audio.bin').write_bytes(bytes(range(1, 148)) * 16 * 30)
+    sheet = work / 'disc.cue'
+    sheet.write_text('FILE "data.iso" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\nFILE "audio.bin" BINARY\n  TRACK 02 AUDIO\n'
+                     '    PREGAP 00:02:00\n    INDEX 01 00:00:00\n', encoding='ascii')
+    pack = work / 'disc.pack'
+    disc_pack.write([megacd_disc.open_disc(sheet)], pack)
+    return pack
+
+
+def probe(exe: Path, work: Path, data: bytes, *more: str) -> tuple[int, dict, str]:
+    path = work / 'authored.bin'
+    path.write_bytes(data)
+    trace = work / 'trace.txt'
+    done = run_process([str(exe), '--bios', str(path), '--zone', 'us', '--frames', '20', '--trace', str(trace), *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       encoding='utf-8', errors='replace', timeout=120, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
+    if not done.stdout.strip():
+        raise SystemExit(f'the probe said nothing: {done.stderr}')
+    return done.returncode, json.loads(done.stdout), trace.read_text(encoding='ascii')
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--engine', type=Path)
+    parser.add_argument('--geolith', type=Path)
+    parser.add_argument('--work', type=Path)
+    options = parser.parse_args()
+    failures = []
+
+    def check(what: str, found, wanted) -> None:
+        print(('ok   ' if found == wanted else 'FAIL ') + what + ('' if found == wanted else f': {found!r}, not {wanted!r}'))
+        if found != wanted:
+            failures.append(what)
+
+    engine = options.engine or megacd_engine.checkout()
+    with tempfile.TemporaryDirectory() as folder:
+        work = options.work or Path(folder)
+        work.mkdir(parents=True, exist_ok=True)
+        reference, generator = megacd_build.reference(engine, work / 'reference', 'ntsc', geolith=options.geolith)
+        observed = work / 'observed.bin'
+        program = bios([*read(0xff0001), *LOOP])
+        pack = ('--disc', str(disc(work)))
+        code, report, trace = probe(reference, work, program, *pack, '--observe', str(observed), '--observe-z80', str(work / 'z80.json'))
+        check('the program runs to its end', (code, report['frames'], report['fault']), (0, 20, ''))
+        check('accesses nothing answers are counted, per processor', report['open_bus'], [2, 2])
+        check('a word at an odd address takes vector 3, once each', report['address_errors'], [1, 1])
+        check('an unknown drive command is an answer, and is noted', report['unknown_command'], 14)
+        check('everything was interpreted', (report['native'], report['interpreted'][2] > 10000), ([0, 0, 0], True))
+        sound = json.loads((work / 'z80.json').read_text(encoding='ascii'))
+        places = {row['address'] for row in sound['ram']}
+        check('the Z80 ran its loop and its interrupt handler', (0x0a in places, 0x38 in places, sound['truncated']), (True, True, 0))
+        native, counted = megacd_build.native(engine, work / 'native', 'ntsc', generator, observed, megacd_build.merge_z80([sound]), geolith=options.geolith)
+        code, fast, same = probe(native, work, program, *pack)
+        check('the native steps run the same machine', (code, fast['hash'], same == trace), (0, report['hash'], True))
+        check('and nothing is interpreted, the Z80 included', fast['interpreted'], [0, 0, 0])
+        check('every observed instruction became a step', counted['interpreter'], 0)
+        changed = bios([*read(0xff0001), 0x4e71, *LOOP]).replace(struct.pack('>H', 0x1234), struct.pack('>H', 0x4321))
+        code, other, _trace = probe(native, work, changed)
+        check('changed code falls to the interpreter, counted (positive control)', (code, other['interpreted'][0] > 0), (0, True))
+        code, stopped, _trace = probe(reference, work, bios([0x4ef9, 0x0005, 0x0000]))
+        check('a program that runs out of the memory still stops, with its reason', (code, 'outside the memory' in stopped['fault']), (3, True))
+    print(f'{len(failures)} failure(s)')
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
