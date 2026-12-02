@@ -144,7 +144,7 @@ def main(argv=None) -> int:
         (folder / f'{name}.bin').write_bytes(data)
     program, _ = sys16b_probe.build(ROOT / '.build/sys16b-probe' / found.set_name, images)
     switches = [f"{game['inputs'][name]['default']:02x}" for name in ('DSW1', 'DSW2')]
-    command = [program, folder, sys16_board.ROM_BOARDS[game['board']], int(game['alternate_tiles']) + 2 * ('passshtj' in game['init']), *switches, options.frames, '-f', folder / 'ours.raw',
+    command = [program, folder, sys16_board.ROM_BOARDS[game['board']], int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames, '-f', folder / 'ours.raw',
                '-m', folder / 'ours.work', '-w', folder / 'ours.pcm'] + ['-r'] * options.reference + (['-i', options.inputs] if options.inputs else [])
     counters = json.loads(run(command, timeout=3000))
     mame_run(options, found.set_name, folder)

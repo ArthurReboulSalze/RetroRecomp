@@ -61,7 +61,7 @@ def main(argv=None) -> int:
     for number in range(options.passes):
         program, analysis = build(project, images, observed)
         switches = [f"{game['inputs'][name]['default']:02x}" for name in ('DSW1', 'DSW2')]
-        command = [program, project, sys16_board.ROM_BOARDS[game['board']], int(game['alternate_tiles']) + 2 * ('passshtj' in game['init']), *switches, options.frames,
+        command = [program, project, sys16_board.ROM_BOARDS[game['board']], int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames,
                    '-t', project / f'{options.name}.trace', '-w', project / f'{options.name}.pcm', '-j', project / f'{options.name}.json']
         command += [item for wanted in options.picture for item in ('-p', f"{wanted}={project / f'{options.name}-{wanted}.ppm'}")]
         command += ['-r'] * options.reference + ['-s'] * options.states + (['-i', options.inputs] if options.inputs else [])

@@ -12,6 +12,10 @@ and that file states `license:BSD-3-Clause`.
 | `native/sega_arcade/sega_315_5195` (Sega 315-5195 memory mapper) | `src/mame/sega/315_5195.cpp` | Aaron Giles |
 | `native/sega_arcade/sega16_video` (tilemaps, sprites and palette of the 16-bit boards) | `src/mame/sega/segaic16.cpp`, `sega16sp.cpp`, `segas16b_v.cpp` | Aaron Giles |
 | `native/sega_arcade/sega_math` (Sega 315-5248 multiplier, 315-5249 divider, 315-5250 compare timer) | `src/mame/sega/segaic16_m.cpp` | Aaron Giles |
+| `native/sega_arcade/fd1094` (Hitachi FD1094, encrypted 68000; used at the conversion) | `src/mame/sega/fd1094.cpp` | Nicola Salmoria, Andreas Naive, Charles MacDonald |
+| `native/sega_arcade/fd1089` (Hitachi FD1089A and FD1089B, encrypted 68000; used at the conversion) | `src/mame/sega/fd1089.cpp` | Nicola Salmoria, Andreas Naive, Charles MacDonald |
+| `native/sega_arcade/mc8123` (NEC MC-8123, encrypted Z80; used at the conversion) | `src/devices/cpu/z80/mc8123.cpp` | Nicola Salmoria, David Widel |
+| `native/mcs51/` (Intel 8051 and 8751 microcontroller) | `src/devices/cpu/mcs51/i8051.cpp`, `mcs51ops.cpp` | Steve Ellenoff, Manuel Abadia, Couriersud |
 | `native/sega_arcade/sega_io_5296` (Sega 315-5296 I/O chip) | `src/mame/sega/315_5296.cpp` | hap, with thanks to Charles MacDonald |
 
 `native/ym_opn/` (Yamaha YM3438) is our interface over ymfm by Aaron Giles,
@@ -20,7 +24,8 @@ and that file states `license:BSD-3-Clause`.
 chip goes on exactly like the saved one. The way a mode write and an interrupt check wait for the next synchronisation follows MAME's
 `src/devices/sound/ymfm_mame.h` (`license:BSD-3-Clause`, `copyright-holders:Aaron Giles`).
 
-No ROM data is included.
+No ROM data, no encryption key and no microcontroller program is included: they are files of the player's own romset. The decryption modules hold the
+permutation tables of the chips, as MAME's files do, and none of the keys or seeds those files list in their comments.
 
 ## BSD-3-Clause licence of the MAME files above
 

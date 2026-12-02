@@ -61,7 +61,7 @@ NOT_INPUTS = (
     # first machine to build with it). tools/audio_box_selftest.py builds its checks, never in a game.
     'native/audio_box_checks.c',
     # The checks of the arcade boards' neutral chips (tools/upd7759_selftest.py, sega_chips_selftest.py, ym_opn_selftest.py), never in a game.
-    'native/upd7759_checks.c', 'native/sega_chip_checks.c', 'native/ym_opn_checks.cpp',
+    'native/upd7759_checks.c', 'native/sega_chip_checks.c', 'native/ym_opn_checks.cpp', 'native/sega_protection_checks.c',
     # tools/sega16_selftest.py and tools/sys16b_probe.py: the checks of the mapper and of the picture, and the reference program, never in a game
     'native/sega16_checks.c', 'native/sys16b_probe.c',
     'native/arcade_player/arcade_saves_checks.c',    # tools/arcade_saves_selftest.py: the cabinet's save file with a stand-in board

@@ -440,6 +440,8 @@ native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecom
 retrorecomp/systems/sega_xboard.py retrorecomp/xboard.py retrorecomp/xboard_catalogue.py assets/xboard-catalogue.json tools/build_xboard_catalogue.py
 licenses/sega-xboard.md docs/SEGA_XBOARD.md tests/test_xboard.py tools/xboard_chips_selftest.py native/sega_xboard_chip_checks.c
 retrorecomp/xboard_board.py retrorecomp/xboard_routes.py native/xboard_board.c native/xboard_machine.c native/xboard_machine.h native/xboard_probe.c tools/xboard_probe.py
+native/mcs51/mcs51.c native/mcs51/mcs51.h native/sega_arcade/decrypt_tool.c native/sega_arcade/fd1089.c native/sega_arcade/fd1089.h native/sega_arcade/fd1094.c
+native/sega_arcade/fd1094.h native/sega_arcade/mc8123.c native/sega_arcade/mc8123.h native/sega_protection_checks.c tools/sega_protection_selftest.py retrorecomp/sega_decrypt.py
 native/sega_arcade/sega_math.c native/sega_arcade/sega_math.h native/sega_math_checks.c tools/sega_math_selftest.py
 native/segapcm/segapcm.c native/segapcm/segapcm.h native/sega_arcade/sega_road.c native/sega_arcade/sega_road.h native/sega_arcade/sega_xsprite.c native/sega_arcade/sega_xsprite.h
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py

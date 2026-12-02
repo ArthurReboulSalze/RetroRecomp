@@ -6,17 +6,22 @@
 
 /* The ports in the order of sys16_board.PORTS. */
 enum { SERVICE, P1, P2, DSW1, DSW2, P3, P4 };
+static bool has_mcu;
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
-    static const char *const names[] = {"board", "maincpu", "soundcpu", "tiles", "sprites"};
-    ArcadeRegion found[5] = {{0}};
-    for (int n = 0; n < count; ++n) for (int k = 0; k < 5; ++k) if (!strcmp(regions[n].name, names[k])) found[k] = regions[n];
+    static const char *const names[] = {"board", "maincpu", "soundcpu", "tiles", "sprites", "opcodes", "soundopcodes", "mcu"};
+    ArcadeRegion found[8] = {{0}};
+    for (int n = 0; n < count; ++n) for (int k = 0; k < 8; ++k) if (!strcmp(regions[n].name, names[k])) found[k] = regions[n];
     for (int k = 0; k < 5; ++k) if (!found[k].size) { snprintf(error, error_bytes, "The game holds no %s.", names[k]); return false; }
-    if (found[0].size != 3) { snprintf(error, error_bytes, "The game's board description is damaged."); return false; }
+    const size_t images = found[5].size / found[1].size;
+    if (found[0].size != 3 + (images > 1 ? 2 * images : 0) || found[5].size % found[1].size || images > 64 || (found[6].size && found[6].size != 0x8000) ||
+        (found[7].size && found[7].size != 0x1000)) { snprintf(error, error_bytes, "The game's board description is damaged."); return false; }
+    has_mcu = found[7].size;
     const sys16b_config config = {found[0].data[0], found[0].data[1], found[0].data[2], 0x4000, found[1].data, found[2].data, found[3].data, found[4].data,
-                                  found[1].size, found[2].size, found[3].size, found[4].size};
+                                  found[1].size, found[2].size, found[3].size, found[4].size,
+                                  found[5].data, found[0].data + 3, (unsigned)images, found[7].data, found[6].data};
     if (!sys16b_init(&config) || !(scratch = malloc(sys16b_state_bytes()))) { snprintf(error, error_bytes, "The System 16B board refuses this set."); return false; }
     return true;
 }
@@ -68,7 +73,8 @@ static int cpus(ArcadeCpu *out)
     sys16b_get_counters(&now);
     out[0] = (ArcadeCpu){ARCADE_MAIN, "68000", now.native_68k, now.interpreted_68k, now.pc};
     out[1] = (ArcadeCpu){ARCADE_SOUND, "Z80", now.native_z80, now.interpreted_z80, now.z80_pc};
-    return 2;
+    out[2] = (ArcadeCpu){ARCADE_DEVICE, "i8751", 0, now.mcu_instructions, now.mcu_pc};
+    return has_mcu ? 3 : 2;
 }
 static void force_reference(bool on) { sys16b_force_reference(on); }
 static void observe(bool on) { sys16b_observe(on); }
@@ -76,7 +82,8 @@ static void report(FILE *file)
 {
     sys16b_counters now;
     sys16b_get_counters(&now);
-    fprintf(file, ",\"open_bus_reads\":%llu,\"mapper_writes\":%llu", (unsigned long long)now.open_bus_reads, (unsigned long long)now.mapper_writes);
+    fprintf(file, ",\"open_bus_reads\":%llu,\"mapper_writes\":%llu,\"unknown_states\":%llu", (unsigned long long)now.open_bus_reads, (unsigned long long)now.mapper_writes,
+            (unsigned long long)now.unknown_states);
 }
 
 const ArcadeBoard *arcade_board(void)

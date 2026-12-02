@@ -10,7 +10,7 @@
  *     -w <file>     the sound, 16 bits mono, 62,500 Hz
  *     -j <file>     counters and the places seen, for the next conversion pass
  *     -s            a state is saved and loaded at every frame
- * <folder> holds maincpu.bin, soundcpu.bin, tiles.bin and sprites.bin. */
+ * <folder> holds maincpu.bin, soundcpu.bin, tiles.bin and sprites.bin, and for encrypted processors opcodes.bin, states.bin and soundopcodes.bin, and for an i8751 mcu.bin. */
 #include "sys16b_machine.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +27,16 @@ static uint8_t *load(const char *folder, const char *name, size_t *bytes)
     if (!data || fread(data, 1, *bytes, file) != *bytes) exit(2);
     fclose(file);
     return data;
+}
+static const uint8_t *maybe(const char *folder, const char *name, size_t *bytes)
+{
+    char path[1024];
+    snprintf(path, sizeof path, "%s/%s.bin", folder, name);
+    FILE *file = fopen(path, "rb");
+    *bytes = 0;
+    if (!file) return NULL;
+    fclose(file);
+    return load(folder, name, bytes);
 }
 static uint32_t crc(uint32_t value, const void *data, size_t bytes)
 {
@@ -53,6 +63,10 @@ int main(int argc, char **argv)
     config.rom_board = atoi(argv[2]); config.alternate_tiles = atoi(argv[3]) & 1; config.four_players = atoi(argv[3]) >> 1; config.work_bytes = 0x4000;
     config.program = load(argv[1], "maincpu", &config.program_bytes); config.sound = load(argv[1], "soundcpu", &config.sound_bytes);
     config.tiles = load(argv[1], "tiles", &config.tile_bytes); config.sprites = load(argv[1], "sprites", &config.sprite_bytes);
+    size_t bytes;
+    config.opcodes = maybe(argv[1], "opcodes", &bytes); config.images = (unsigned)(bytes / config.program_bytes);
+    config.states = maybe(argv[1], "states", &bytes); config.sound_opcodes = maybe(argv[1], "soundopcodes", &bytes);
+    config.mcu = maybe(argv[1], "mcu", &bytes);
     sys16b_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16), 0xff, 0xff};
     const long frames = atol(argv[6]);
     FILE *script = NULL, *trace = NULL, *wave = NULL, *film = NULL, *memory = NULL;
@@ -110,9 +124,10 @@ int main(int argc, char **argv)
     }
     sys16b_counters end;
     sys16b_get_counters(&end);
-    printf("{\"frames\":%llu,\"native_68k\":%llu,\"interpreted_68k\":%llu,\"native_z80\":%llu,\"interpreted_z80\":%llu,\"open_bus_reads\":%llu,\"mapper_writes\":%llu,\"pc\":%u}\n",
+    printf("{\"frames\":%llu,\"native_68k\":%llu,\"interpreted_68k\":%llu,\"native_z80\":%llu,\"interpreted_z80\":%llu,\"open_bus_reads\":%llu,\"mapper_writes\":%llu,\"unknown_states\":%llu,\"mcu_instructions\":%llu,\"pc\":%u}\n",
            (unsigned long long)end.frames, (unsigned long long)end.native_68k, (unsigned long long)end.interpreted_68k, (unsigned long long)end.native_z80,
-           (unsigned long long)end.interpreted_z80, (unsigned long long)end.open_bus_reads, (unsigned long long)end.mapper_writes, (unsigned)end.pc);
+           (unsigned long long)end.interpreted_z80, (unsigned long long)end.open_bus_reads, (unsigned long long)end.mapper_writes, (unsigned long long)end.unknown_states, (unsigned long long)end.mcu_instructions,
+           (unsigned)end.pc);
     if (report) { FILE *file = fopen(report, "wb"); if (!file) return 2; sys16b_write_observed(file); fclose(file); }
     if (trace) fclose(trace);
     if (wave) fclose(wave);

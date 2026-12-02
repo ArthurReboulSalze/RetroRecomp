@@ -17,7 +17,7 @@ missing. The key files are not copied into a report.
 the parts of its analogue stage come from `src/mame/sega/nl_segas16b.cpp` (`license:CC0-1.0`, `copyright-holders:Couriersud`). The chips it
 shares with other boards have their own page ([sega-arcade.md](sega-arcade.md)).
 
-The decryption of the encrypted processors is not written yet. Its sources and notices will be added here with it.
+The decryption of the encrypted processors and the i8751 are in that page too.
 
 ## BSD-3-Clause licence of the MAME files above
 

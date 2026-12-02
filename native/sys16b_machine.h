@@ -5,7 +5,10 @@
  * of a frame. Nothing the Z80 does reaches the 68000 on this board, so the order is exact for the program. Time is counted in
  * 68000 clocks; the raster (6.2937 MHz, 400 x 262) and the sound clocks are exact fractions of it, never rounded twice.
  *
- * What is NOT modelled here yet: the microcontroller, the encrypted processors, and the trackballs, dials and converters of a few sets. */
+ * A set with an i8751 has a third actor: the microcontroller is wired to the mapper, which reads and writes the 68000's space for it, and asks for the 68000's
+ * interrupts itself. It leads: the 68000 runs up to each access it makes. Nothing the 68000 does reaches it otherwise, so the order is exact.
+ *
+ * What is NOT modelled here: the trackballs, dials and converters of a few sets. */
 #ifndef SYS16B_MACHINE_H
 #define SYS16B_MACHINE_H
 #include <stddef.h>
@@ -20,6 +23,12 @@ typedef struct {
     uint32_t work_bytes;                                /* 16 KiB, or 256 KiB */
     const uint8_t *program, *sound, *tiles, *sprites;   /* big-endian 68000 words; the Z80's region, sample banks from 10000; planes; big-endian words */
     size_t program_bytes, sound_bytes, tile_bytes, sprite_bytes;
+    /* An encrypted 68000: `images` images of the program as it executes it, one after the other, or 0. One image: an FD1089. More: an FD1094, whose image 0 is
+     * the state of a reset and image 1 the interrupts'; `states` has two bytes an image, whether the program can ask for it and the state it asks for. */
+    const uint8_t *opcodes, *states;
+    unsigned images;
+    const uint8_t *mcu;                                 /* the 4 KiB program of the i8751, or NULL */
+    const uint8_t *sound_opcodes;                       /* an encrypted Z80: what its first 32 KiB execute, or NULL */
 } sys16b_config;
 
 /* The ports as the board reads them: 0 is pressed. */
@@ -54,7 +63,9 @@ typedef struct {
     uint64_t frames, native_68k, interpreted_68k, native_z80, interpreted_z80;
     uint64_t open_bus_reads;                            /* reads nothing answers */
     uint64_t mapper_writes;
-    uint32_t pc, z80_pc;
+    uint64_t mcu_instructions;                          /* the i8751, emulated: it has no native step */
+    uint64_t unknown_states;                            /* states an FD1094 program asked for that no image was made for: 0, or the game is lost */
+    uint32_t pc, z80_pc, mcu_pc;
 } sys16b_counters;
 void sys16b_get_counters(sys16b_counters *counters);
 const uint8_t *sys16b_work_ram(uint32_t *bytes);
