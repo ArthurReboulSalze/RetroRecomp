@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "arcade_window.h"
+#include "arcade_dip_page.h"
+#include "arcade_saves.h"
 #include "console16_state.h"
 #include "retro_menu.h"
 #include "platform_io.h"
@@ -53,6 +55,7 @@ static bool run_frame(uint16_t p1, uint16_t p2)
     if (arcade_game.start_is_button1)
         for (int seat = 0; seat < players(); ++seat) if (held.pad[seat] >> ARCADE_START & 1) held.pad[seat] |= 1 << ARCADE_B1;
     arcade_step(&held);
+    if (!rrhk_session_silent()) arcade_saves_frame(SDL_GetTicks64());
     sound_waits = true;
     static const char *told;
     const char *reason = arcade_stopped();
@@ -163,6 +166,7 @@ static void settings_loaded(RrhkUi *ui)
         for (int k = 0; stored >= 0 && k < dip->count; ++k) if ((uint32_t)stored == dip->values[k]) arcade_dip_set(n, k);     /* an unknown value keeps the default */
     }
 }
+/* arcade_dip_page.h: the page calls it after a change. Nothing in a session, or without a preferences file. */
 void arcade_dips_store(void)
 {
     wchar_t section[96], key[48], value[16];
@@ -218,7 +222,11 @@ const RrhkMachine *rrhk_adapter(void)
             .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = rr16_state_ready,
             .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
             .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
-            .session_option = session_option, .session_options = session_options,
+            .session_option = session_option, .session_options = session_options, .page = arcade_game.dip_count ? &arcade_dip_page : NULL,
+            .side_effects = arcade_saves_side_effects,
+            /* a cabinet that keeps nothing has no save to send or to write back: the kit then does what it does for a machine without the hooks */
+            .session_save = board->save_count ? arcade_saves_session : NULL, .session_save_put = board->save_count ? arcade_saves_session_put : NULL,
+            .session_save_commit = board->save_count ? arcade_saves_commit : NULL,
         };
     }
     return &machine;
@@ -226,7 +234,9 @@ const RrhkMachine *rrhk_adapter(void)
 
 int arcade_window(void)
 {
-    const int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
+    arcade_saves_begin(NULL);                                             /* false: the game plays on without saving, and says it */
+    int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
+    if (!arcade_saves_close()) { fprintf(stderr, "The cabinet's saved memory could not be written.\n"); result = result ? result : 3; }
     if (resampler) SDL_FreeAudioStream(resampler);
     resampler = NULL;
     free(turned);
