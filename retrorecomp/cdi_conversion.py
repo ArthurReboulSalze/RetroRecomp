@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import time
 
-from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_static, disc_pack
+from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_static, cdi_translate, disc_pack
 from .core import ASSETS, ConversionError, executable_name
 from .platforms import target_id
 from .report_schema import write_report
@@ -280,17 +280,19 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             shutil.copy2(cdi_build.build_game(work, emit), observer)
         timings['reference_build'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        reference, known = {}, set()
+        reference, known, places = {}, set(), []
         names = read_handlers(observer, checks / 'handlers.txt')
 
         def learn(record: Path) -> None:
             known.update(row[:cdi_codegen.words_of(row[0], names[row[0]])] for row in cdi_codegen.read_seen(record))
         emit('Philips CD-i: fresh reference runs (every instruction interpreted).')
         for name, count, _ in plan:
-            record = checks / f'{name}.seen'
+            record, arrived = checks / f'{name}.seen', checks / f'{name}.places'
             with stages.phase('reference_runs'):
-                reference[name] = run(observer, checks / 'reference', name, count, scripts[name], '--reference', '--observe', str(record), '--disc', str(pack))
+                reference[name] = run(observer, checks / 'reference', name, count, scripts[name], '--reference', '--observe', str(record), '--places', str(arrived),
+                                      '--disc', str(pack))
             learn(record)
+            places += cdi_translate.read_places(arrived)
             require(reference[name]['nonuniform_frames'] > 0, lambda: ConversionError(f'Philips CD-i {name}: no picture was produced.'))
             require_moving_picture(route_liveness(reference[name]['trace']), lambda: ConversionError(
                 f'Philips CD-i {name}: the picture never changed during the route; the game is stuck.'))
@@ -298,15 +300,18 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             require(stopped is None, lambda: ConversionError(f'Philips CD-i {name}: the machine stopped for good at field {stopped} of the route.'))
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
         with stages.phase('code_generation'):
-            candidates, static = cdi_static.candidates(rom.data(), pack, disc_pack.find(pack).discs[0][0], names)
-        emit(f'Philips CD-i: {len(known)} distinct instructions seen; {len(candidates - known)} more in the modules of the ROM and of the disc.')
+            modules, static = cdi_static.read_modules(rom.data(), pack, disc_pack.find(pack).discs[0][0])
+            candidates, more = cdi_static.candidates(modules, names)
+            regions, translation = cdi_translate.plan(modules, places, names)
+            static |= more
+        emit(f'Philips CD-i: {len(known)} distinct instructions seen; {len(candidates - known)} more in the modules of the ROM and of the disc; {len(regions)} regions to translate.')
         attempts = max(1, min(int(passes or 1), 10))
         for attempt in range(attempts):
             stages.begin_pass(attempt + 1)
             phase = time.perf_counter()
             with stages.phase('code_generation'):
-                written = cdi_build.write_steps(work, known | candidates, names)
-            emit(f'Philips CD-i: building the game with {written["steps"]} native steps (pass {attempt + 1}).')
+                written = cdi_build.write_steps(work, known | candidates, names, regions)
+            emit(f'Philips CD-i: building the game with {written["translated"]["regions"]} translated regions and {written["steps"]} native steps (pass {attempt + 1}).')
             with stages.phase('compile'):
                 executable = cdi_build.build_game(work, emit)
             timings[f'translate_and_build_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
@@ -350,8 +355,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     rows = []
     for name, count, text in plan:
         result = final[name]
-        native, interpreted = result['native_instructions'], result['interpreted_instructions']
-        rows.append({'name': name, 'frames': count, 'native_entries': native, 'interpreted_opcodes': interpreted,
+        # Three counts, kept apart. `native_entries` is the common report's: what did not run on the interpreter, whichever way.
+        translated, specialised, interpreted = (result[key] for key in ('translated_instructions', 'native_instructions', 'interpreted_instructions'))
+        native = translated + specialised
+        rows.append({'name': name, 'frames': count, 'translated_instructions': translated, 'specialised_instructions': specialised,
+                     'native_entries': native, 'interpreted_opcodes': interpreted,
                      'interpreter_percent': round(100 * interpreted / max(1, native + interpreted), 6), 'reference_match': True,
                      **{key: result[key] for key in ('cpu_hash', 'ram_hash', 'image_hash', 'pcm_hash', 'nonzero_samples', 'nvram_hash', 'clocks')},
                      'liveness': route_liveness(result['trace']), 'trace_sha256': file_sha256(result['trace']),
@@ -368,9 +376,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
               'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'bios': player,
               'compiler': {'engine': 'cdiPC (MIT)', 'engine_repository': cdi_engine.ENGINE_URL, 'engine_revision': cdi_engine.ENGINE_REV,
-                           'native_cpu': 'one C function per distinct instruction the routes ran or the modules hold, all its words fixed: the body of the pinned machine\'s own handler, '
-                                         'specialised; found and guarded by the words in memory each time it runs, CD-RTOS and the game alike'},
-              'cdi_checks': {'native_steps': written['steps'], 'instructions_seen': len(known), 'static_candidates': written['steps'] - len(known), 'static_discovery': static,
+                           'native_cpu': 'two tiers, counted apart. Translated: the code the routes came to, CD-RTOS and the game alike, written in C by regions from the pinned machine\'s '
+                                         'own semantics and run between two of its events. Specialised: one C function per distinct instruction, the body of the machine\'s own handler with all '
+                                         'its words fixed. Both are found by the words in memory and compared with them each time they run'},
+              'cdi_checks': {'translated_regions': {key: value for key, value in written['translated'].items() if key != 'files'} | translation,
+                             'native_steps': written['steps'], 'instructions_seen': len(known), 'static_candidates': written['steps'] - len(known), 'static_discovery': static,
                              'translation_units': len(written['files']), 'passes': attempt + 1,
                              'video_standard': 'pal' if pal else 'ntsc', 'digital_video_cartridge': 'absent', 'start': 'a press on PLAY CD-I in the player\'s own menu'},
               'final_checks': rows, 'route_warnings': warnings,

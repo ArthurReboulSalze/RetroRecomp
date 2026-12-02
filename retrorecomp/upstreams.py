@@ -157,6 +157,9 @@ CDIPC = Upstream(
     'the machine files of src/, adapted by retrorecomp/cdi_engine.py; not its disc containers and decoders, window, serial port, Digital Video '
     'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
+M68K_CORE_CDI = Upstream(
+    'm68k-recomp-core-scc68070', 'mstan/m68k-recomp-core', 'main', 'CD-i: four OS-9 rules of the search for code', 'MIT for the files read (LICENSE-SCOPE.md)',
+    'nothing: the rules of profiles/scc68070/function_finder.c are written again in retrorecomp/cdi_static.py', _py('retrorecomp/cdi_static.py', 'OS9_RULES_REV'))
 SH2_CORE = Upstream(
     'sh2-recomp-core', 'mstan/sh2-recomp-core', 'main',
     'SH-2 decoder, operations, interpreter and SH7604 cache, divider and register models (Sega 32X)', 'MIT (LICENSE, LICENSE-SCOPE.md)',
@@ -421,7 +424,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'pce': (PCENGINERECOMP,),
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
-    'cdi': (CDIPC,),
+    'cdi': (CDIPC, M68K_CORE_CDI),
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model

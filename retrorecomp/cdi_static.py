@@ -22,6 +22,7 @@ MODULE_MAX = 1 << 20
 HEADER = 0x48
 PROGRAM, SUBROUTINE, TRAP_LIBRARY, SYSTEM, FILE_MANAGER, DRIVER = 1, 2, 11, 12, 13, 14        # the types that hold code
 TYPES = {PROGRAM, SUBROUTINE, TRAP_LIBRARY, SYSTEM, FILE_MANAGER, DRIVER}
+OS9_RULES_REV = 'e6673d7c1ae80c6d15a3367988fa41b8e7989ae8'      # mstan/m68k-recomp-core, read for four rules of `_announced`; nothing of it is fetched
 TABLE = 256                                   # places of one table
 LIMIT = 60000                                 # candidates: four times the largest disc of our panel; a C function each
 FUNCTION = b'\x4e\x55'                        # LINK A5: how the CD-i's C compiler starts a function

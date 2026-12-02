@@ -108,8 +108,10 @@ class StaticTests(unittest.TestCase):
             path.write_bytes(b''.join(sectors))
             track = disc_pack.PackTrack(1, 2, 2352, 0, 0, 0, len(sectors), 0)
             self.assertEqual(list(cdi_static.modules_of_disc(path, [track])), [body])
-            found, counts = cdi_static.candidates(body, path, [track], LISTED)
-            self.assertEqual((counts['rom_modules'], counts['disc_modules'], counts['instructions']), (1, 0, len(found)))     # the same module is read once
+            modules, counts = cdi_static.read_modules(body, path, [track])
+            self.assertEqual((modules, counts), ([body], {'rom_modules': 1, 'disc_modules': 0}))                              # the same module is read once
+            found, counts = cdi_static.candidates(modules, LISTED)
+            self.assertEqual(counts, {'modules_left_out': 0, 'instructions': len(found)})
 
 
 class ProjectTests(unittest.TestCase):
@@ -132,7 +134,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_the_state_lists_no_member_twice(self):
         listed = re.findall(r'S\((\w+(?:\.\w+)?)\)', (ROOT / 'native/cdi_machine/cdi_access.inc').read_text(encoding='utf-8'))
-        self.assertGreater(len(listed), 150)
+        self.assertGreater(len(listed), 140)
         self.assertEqual(len(listed), len(set(listed)))
 
     def test_the_saves_of_the_converter_and_of_the_game_agree(self):

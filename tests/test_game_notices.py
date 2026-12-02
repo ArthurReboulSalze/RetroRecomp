@@ -57,6 +57,7 @@ NOT_COMPILED = {
     ('md', 'rbengine'): 'a submodule of the engine that only upstream\'s own tests link',
     ('x68', 'px68k-libretro'): 'the private GPL comparison mode: nothing is compiled or shipped',
     ('atarist', 'segagenesisrecomp'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
+    ('cdi', 'm68k-recomp-core-scc68070'): 'four rules of the search for code, written again in the converter (licenses/m68k-recomp-core-scc68070.md)',
     ('atarist', 'm68k-recomp-core'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
 }
 

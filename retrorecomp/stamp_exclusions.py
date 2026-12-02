@@ -42,6 +42,10 @@ NOT_INPUTS = (
     'licenses/SingleStepTests-sm83.md', 'licenses/SingleStepTests-huc6280.md',
     # The m68k-recomp-core author's permission for the Atari ST (13 Nov 2026): a document of the repository, embedded in no game.
     'licenses/m68k-recomp-core-atari-st-permission.md',
+    # The notice of four rules of the CD-i's converter: embedded in no game.
+    'licenses/m68k-recomp-core-scc68070.md',
+    # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
+    'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
     # Developer harnesses (tools/cps1_vector_selftest.py, tools/cps1_z80_vector_selftest.py, tools/neogeo_vector_selftest.py,
     # tools/neogeo_z80_vector_selftest.py, tools/cps1_kabuki_selftest.py, tools/cps1_eeprom_selftest.py, tools/cps1_qsound_selftest.py,
     # tools/cps1_persistence_selftest.py, tools/x68000_vector_selftest.py, tools/gameboy_sm83_vector_selftest.py, tools/pce_huc6280_vector_selftest.py, tools/pce_huc6280_native_vector_selftest.py): never built
