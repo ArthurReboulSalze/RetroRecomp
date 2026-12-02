@@ -44,7 +44,7 @@ def build(project: Path, maincpu: bytes, soundcpu: bytes) -> Path:
     print({name: value for name, value in steps.items() if name != 'files'})
     native = (ROOT / 'native').as_posix()
     board = native + '/sys32_machine'
-    sources = ' '.join(f'"{board}/{name}"' for name in ('sys32_probe.c', 'sys32_board.c', 'sys32_extra.c', 'sys32_video.c', 'sys32_sound.c', 'sys32_state.c', 'sys32_sched.c', 'sys32_eeprom.c', 'sys32_v60.cpp', 'sys32_native.cpp'))
+    sources = ' '.join(f'"{board}/{name}"' for name in ('sys32_probe.c', 'sys32_board.c', 'sys32_extra.c', 'sys32_video.c', 'sys32_sound.c', 'sys32_state.c', 'sys32_walk.c', 'sys32_sched.c', 'sys32_eeprom.c', 'sys32_v60.cpp', 'sys32_native.cpp'))
     (project / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.20)
 project(RetroSys32Probe C CXX)
 set(CMAKE_C_STANDARD 11)

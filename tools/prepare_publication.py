@@ -424,7 +424,7 @@ native/sys32_machine/sys32_eeprom.c native/sys32_machine/sys32_probe.c native/sy
 native/sys32_machine/sys32_v60.cpp native/sys32_machine/sys32_v60.h native/sys32_machine/sys32_v60_checks.cpp
 native/sys32_machine/sys32_native.cpp native/sys32_machine/sys32_native.h native/sys32_machine/sys32_sound.c native/sys32_machine/sys32_sound.h
 native/sys32_machine/mame_v25/emu.h native/sys32_machine/mame_v25/endianness.h native/sys32_machine/mame_v25/logmacro.h native/sys32_machine/mame_v25/necdasm.h
-native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys32_machine/sys32_extra.c native/sys32_machine/sys32_extra.h native/sys32_machine/sys32_v25.cpp native/sys32_machine/sys32_v25.h
+native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys32_machine/sys32_walk.c native/sys32_machine/sys32_extra.c native/sys32_machine/sys32_extra.h native/sys32_machine/sys32_v25.cpp native/sys32_machine/sys32_v25.h
 native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py
 retrorecomp/cps1_board.py retrorecomp/cps1_build.py tests/test_cps1_board.py licenses/cps1-ymfm.md

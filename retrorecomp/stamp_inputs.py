@@ -1219,6 +1219,7 @@ INPUTS = _resolve({
         'native/sys32_machine/sys32_v60.h',
         'native/sys32_machine/sys32_video.c',
         'native/sys32_machine/sys32_video.h',
+        'native/sys32_machine/sys32_walk.c',
         'retrorecomp.sys32',
         'retrorecomp.sys32_board',
         'retrorecomp.sys32_catalogue',

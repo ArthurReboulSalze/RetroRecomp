@@ -53,10 +53,10 @@ def build(project: Path, forms: list) -> Path:
     steps = sys32_codegen.write_steps(project / 'steps', forms, [], 0, project / 'v60')
     native = (ROOT / 'native' / 'sys32_machine').as_posix()
     (project / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.20)
-project(RetroSys32V60 CXX)
+project(RetroSys32V60 C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_executable(checks "{native}/sys32_v60_checks.cpp" "{native}/sys32_v60.cpp" "{native}/sys32_native.cpp" v60/v60.cpp
+add_executable(checks "{native}/sys32_v60_checks.cpp" "{native}/sys32_v60.cpp" "{native}/sys32_native.cpp" "{native}/sys32_walk.c" v60/v60.cpp
   {" ".join("steps/" + name for name in steps["files"])})
 target_include_directories(checks PRIVATE "{native}/mame" "{native}" "{native}/../sega_arcade" v60)
 target_compile_definitions(checks PRIVATE NDEBUG)
