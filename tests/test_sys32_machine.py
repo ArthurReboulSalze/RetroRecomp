@@ -14,7 +14,7 @@ class MachineTests(unittest.TestCase):
         for name, game in self.games.items():
             with self.subTest(name):
                 described = machine.controls(game)
-                self.assertEqual(len(machine.config(game)), 8)
+                self.assertEqual(len(machine.config(game)), 9)
                 if described['guns']:
                     self.assertEqual(described['analogs'], [])
                 for row in described['analogs']:
@@ -45,6 +45,17 @@ class MachineTests(unittest.TestCase):
         files = {'native/' + name for name in machine.native_files()}
         self.assertEqual(files - set(compilation_inputs.manifest_names('sys32')), set())
         self.assertLessEqual({'native/sys32_machine/' + name for name in machine.NATIVE} | {'native/' + name for name in machine.SHARED}, files)
+
+    def test_a_gun_game_has_its_aim(self):
+        for name, game in self.games.items():
+            if machine.guns(game):
+                with self.subTest(name):
+                    table = sys32_board.aim(game)
+                    self.assertEqual(len(table), 2 * (320 + 224))
+                    for first, last in ((0, 320), (320, 544), (544, 864), (864, 1088)):
+                        self.assertEqual(list(table[first:last]), sorted(table[first:last]))
+        park = sys32_board.aim(self.games['jpark'])
+        self.assertEqual((park[0], park[118], park[319], park[320], park[543]), (0x40, 0x90, 0xc0, 0x40, 0xc0))
 
     def test_the_ports_are_in_the_order_of_the_board(self):
         text = (ASSETS / 'native/sys32_machine/sys32_arcade.cpp').read_text(encoding='utf-8')

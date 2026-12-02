@@ -29,10 +29,13 @@ enum { P1, P2, PORTC, SERVICE12, SERVICE34, EXTRA1, EXTRA2, EXTRA3 };
 /* The slots of ArcadeInputs.analog: the converter's four inputs, then x and y of three trackballs. */
 enum { CONVERTER = 0, TRACKBALLS = 4 };
 
-struct Config {                     /* the region « config », eight bytes written by sys32_machine.py */
+struct Config {                     /* the region « config », nine bytes written by sys32_machine.py */
     uint8_t kind, module, v25_table, guns;
     uint8_t analog_rest[4];         /* what an input of the converter reads when no control of the set feeds it */
+    uint8_t link;
 } config;
+enum { AIM_WIDTH = 320, AIM_HEIGHT = SYS32_HEIGHT, AIM = AIM_WIDTH + AIM_HEIGHT };
+const uint8_t *aim;                 /* for each of the two guns, the potentiometers' values that put the game's cursor on a pixel (sys32_board.aim) */
 uint8_t analog_fed;                 /* a bit an input of the converter that a wheel, a pedal or a stick of the set moves */
 
 uint32_t pixels[SYS32_WIDTH * SYS32_HEIGHT];
@@ -71,9 +74,10 @@ bool init(const ArcadeRegion *regions, int count, char *error, size_t error_byte
         else if (!std::strcmp(r.name, "v25_program") && size == 0x10000) sys32_board.mcu = r.data;
         else if (!std::strcmp(r.name, "eeprom") && size == 128) eeprom = &r;
         else if (!std::strcmp(r.name, "config") && size == sizeof(config)) std::memcpy(&config, r.data, sizeof(config)), configured = true;
+        else if (!std::strcmp(r.name, "aim") && size == 2 * AIM) aim = r.data;
     }
     const char *missing = !configured ? "config" : !sys32_board.maincpu ? "maincpu" : !sys32_board.soundcpu ? "soundcpu" : sys32_graphics.tiles_bytes < 128 ? "tiles"
-                          : !sys32_graphics.sprites ? "sprites" : config.kind == SYS32_V25 && !sys32_board.mcu ? "v25_program" : nullptr;
+                          : !sys32_graphics.sprites ? "sprites" : config.kind == SYS32_V25 && !sys32_board.mcu ? "v25_program" : config.guns && !aim ? "aim" : nullptr;
     if (missing) {
         std::snprintf(error, error_bytes, "System 32: the game's « %s » is missing or has another size.", missing);
         return false;
@@ -85,6 +89,7 @@ bool init(const ArcadeRegion *regions, int count, char *error, size_t error_byte
     sys32_board.kind = config.kind;
     sys32_board.extra.module = config.module;
     sys32_board.mcu_table = config.v25_table;
+    sys32_board.link = config.link;
     sys32_board.at_vblank = at_vblank;
     sys32_v60_note_interpreted = note_interpreted;
     analog_fed = 0;
@@ -100,11 +105,8 @@ bool init(const ArcadeRegion *regions, int count, char *error, size_t error_byte
 /* The EEPROM keeps its contents (sys32_eeprom_power_on). */
 void reset() { sys32_board_start(); }
 
-/* A pixel as the 8 bits of a gun's potentiometer: the whole width, or the whole height, of the picture. */
-uint8_t gun_value(int at, int size, int least) {
-    int value = at < 0 ? 0 : at >= size ? 255 : at * 255 / (size - 1);
-    return uint8_t(value < least ? least : value);
-}
+/* A pixel of a picture `shown` pixels long as the place in a table of `size`. */
+int gun_place(int at, int shown, int size) { return at < 0 ? 0 : at >= shown ? size - 1 : at * (size - 1) / (shown - 1); }
 
 void run_frame(const ArcadeInputs *in) {
     Sys32Inputs &to = sys32_board.inputs;
@@ -121,8 +123,8 @@ void run_frame(const ArcadeInputs *in) {
     /* The width the game shows now, from its register: `width` is the last picture's, which a state does not hold. */
     int shown = sys32_board.videoram[0x1ff00 / 2] & 0x8000 ? 416 : 320;
     for (int i = 0; i < config.guns; ++i) {
-        to.analog[2 * i] = gun_value(in->gun[i].x, shown, 0);
-        to.analog[2 * i + 1] = gun_value(in->gun[i].y, SYS32_HEIGHT, 1);
+        to.analog[2 * i] = aim[i * AIM + gun_place(in->gun[i].x, shown, AIM_WIDTH)];
+        to.analog[2 * i + 1] = aim[i * AIM + AIM_WIDTH + gun_place(in->gun[i].y, SYS32_HEIGHT, AIM_HEIGHT)];
     }
     sys32_board_frame();
     samples = sys32_sound_take(&sample_frames);

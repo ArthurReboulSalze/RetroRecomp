@@ -82,7 +82,7 @@ def merge(known: dict, new: dict) -> bool:
 
 
 def config(game: dict) -> bytes:
-    return bytes((KINDS[game['board']], sys32_board.module(game), int(game['board'] == 'v25-arf'), guns(game), *sys32_board.analog_start(game)))
+    return bytes((KINDS[game['board']], sys32_board.module(game), int(game['board'] == 'v25-arf'), guns(game), *sys32_board.analog_start(game), sys32_board.link(game)))
 
 
 def cmake(project: Path, steps: list[str]) -> str:
@@ -131,6 +131,8 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     if 'mcu' in regions:
         regions['v25_program'] = regions.pop('mcu')             # already in the order the V25 sees it (sys32_board.regions)
     regions['config'] = config(game)
+    if guns(game):
+        regions['aim'] = sys32_board.aim(game)
     if image := sys32_board.eeprom_image(found, game):
         regions['eeprom'] = image
     files = steps.pop('files')
@@ -218,6 +220,6 @@ def revisions() -> dict:
 
 
 MACHINE = ArcadeMachine(
-    system='sys32', label='System 32', state_number=9,
+    system='sys32', label='System 32', state_number=10,
     read_set=sys32.read_set, game=game_of, refusal=refusal, cpus=cpus, prepare=prepare, merge=merge, ports=PORTS, dips=dips, audio_model=audio_model,
     video_model=video_model, board_text='Retro-Recomp System 32 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes, controls=controls)

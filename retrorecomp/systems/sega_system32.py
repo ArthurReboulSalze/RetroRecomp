@@ -28,7 +28,7 @@ class SegaSystem32Profile(SystemProfile):
     media_kinds = ('romset',)
     # The 93C46 EEPROM keeps the settings and the scores: a save file per romset, as the CPS-2's.
     capabilities = Capabilities()
-    quick_state_family = 'rr16'         # the quick-state file of the 16-bit family (console16_state.c), machine number 9 (sys32_machine.MACHINE)
+    quick_state_family = 'rr16'         # the quick-state file of the 16-bit family (console16_state.c), machine number 10 (sys32_machine.MACHINE)
     host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     # Four sets use five or six buttons; the walk of `sys32_machine.routes` adds wheels, pedals, guns and trackballs to the pads.

@@ -116,7 +116,7 @@ The **Sega System 32** profile (`sys32`, experimental and developer-only from 2 
 the single-board System 32 games (39 sets of the 63 its catalogue lists: the catalogue is adapted from MAME's driver and holds no ROM byte) by the CRC
 and size of their program ROMs, never by name, and refuses them with « in development »; its identification order (29) asks it after the other
 arcade boards and before the Neo Geo. It is converted for development only, by the shared arcade loop (`retrorecomp/sys32_machine.py`, report
-shape `arcade_conversion`, stamp group `arcade_player`, host-kit adapter `rrhk_arcade.c`, quick-state machine 9), and exports nowhere yet. Its CPUs are the NEC V60 (main) and the sound Z80, its path sections
+shape `arcade_conversion`, stamp group `arcade_player`, host-kit adapter `rrhk_arcade.c`, quick-state machine 10), and exports nowhere yet. Its CPUs are the NEC V60 (main) and the sound Z80, its path sections
 are `v60/sys32` and `z80/sys32-sound` (path order 30), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile
 is `retrorecomp/systems/sega_system32.py`; see [Sega System 32](SYSTEM32.md).
 

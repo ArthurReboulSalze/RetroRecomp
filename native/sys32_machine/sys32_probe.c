@@ -2,7 +2,7 @@
  * V60 did. No window, no sound output, no pacing. Original RetroRecomp code: MIT.
  *
  *   sys32_probe <maincpu.bin> <soundcpu.bin> <kind> <frames> [--trace FILE FRAMES] [--census FILE] [--hash FILE] [--inputs FILE]
- *               [--graphics tiles.bin sprites.bin [--pictures FILE] [--picture FRAME FILE.ppm]...] [--sound FILE] [--memory FRAME FILE] [--reference] [--state-check FRAME FRAMES] [--module NUMBER] [--mcu FILE TABLE] [--analog A1 A2 A3 A4]
+ *               [--graphics tiles.bin sprites.bin [--pictures FILE] [--picture FRAME FILE.ppm]...] [--sound FILE] [--memory FRAME FILE] [--reference] [--state-check FRAME FRAMES] [--module NUMBER] [--link NUMBER] [--mcu FILE TABLE] [--analog A1 A2 A3 A4]
  *
  * An input script has lines « frame p1 p2 service12 extra1 extra2 extra3 » (hexadecimal port values but the frame), and more when the board
  * has them: « a1 a2 a3 a4 » the converter's inputs, then « x1 y1 x2 y2 x3 y3 » the trackballs' positions. */
@@ -195,7 +195,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--state-check") && i + 2 < argc) {
             state_frame = strtoull(argv[++i], NULL, 10);
             state_span = strtoull(argv[++i], NULL, 10);
-        } else if (!strcmp(argv[i], "--module") && i + 1 < argc) sys32_board.extra.module = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--link") && i + 1 < argc) sys32_board.link = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--module") && i + 1 < argc) sys32_board.extra.module = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--analog") && i + 4 < argc) { for (int n = 0; n < 4; ++n) sys32_board.inputs.analog[n] = (uint8_t)atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--reference")) reference = 1;              /* every instruction on the core */
         else if (!strcmp(argv[i], "--memory") && i + 2 < argc) {          /* the work RAM and the shared RAM at that blanking */

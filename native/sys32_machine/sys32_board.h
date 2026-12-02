@@ -43,6 +43,7 @@ typedef struct Sys32Board {
     uint32_t maincpu_bytes, soundcpu_bytes;
     const uint8_t *mcu;                             /* 64 KB, the boards with a V25 */
     int mcu_table;
+    int link;                           /* the program of the cabinet link board: 0 none, 1 F1 Super Lap's, 2 Rad Rally's (sys32_board.LINKS) */
 
     uint16_t workram[0x8000];
     uint16_t videoram[0x10000];
@@ -59,6 +60,8 @@ typedef struct Sys32Board {
     uint8_t tilebank_external, display_enable;
     sega_io_5296 io;
     uint8_t comm_shared[0x800], comm_cn, comm_fg;
+    uint8_t comm_linked;                /* the ring is closed */
+    uint16_t comm_timer;                /* blankings before the master closes it */
     uint32_t random_seed;
 
     uint8_t v60_line, z80_line;                     /* the lines as the board drives them, on their way to the processors */

@@ -15,6 +15,8 @@ from . import arcade_regions, sys32, sys32_catalogue, zip_sets
 # The FD1149 module of a set, by the set's own start in MAME's driver (`init` in the catalogue; every file of the set is checked against its
 # SHA-1 first): the numbers of native/sys32_machine/sys32_extra.h. What a module does is « simulated after MAME »: its program was never read out.
 MODULES = {'init_sonic': 1, 'init_brival': 2, 'init_darkedge': 3, 'init_dbzvrvs': 4, 'init_f1lap': 5, 'init_jleague': 6}
+# The program of the board that links two cabinets, where the driver names one: what it says alone is native/sys32_machine/sys32_board.c's.
+LINKS = {'init_f1lap': 1, 'init_f1lapt': 1, 'init_radr': 2}
 # Jurassic Park waits for a drive board MAME has no model of: its driver skips the wait by writing two words of the program (an offset and a
 # value each). The same two words here, named in docs/SYSTEM32.md.
 PATCHES = {'init_jpark': ((0xc15a8, 0xcd70), (0xc15aa, 0xd8cd))}
@@ -22,6 +24,33 @@ PATCHES = {'init_jpark': ((0xc15a8, 0xcd70), (0xc15aa, 0xd8cd))}
 
 def module(game: dict) -> int:
     return MODULES.get(game['init'], 0)
+
+
+# Where a gun game puts its cursor for a value of the gun's potentiometer, measured on the board: (pixel, value) points, a straight line between two.
+# Jurassic Park starts with a gun adjustment of 40 to C0 (hexadecimal), and its two guns stand at the two sides of the cabinet, so that the same turn moves
+# the cursor less on the gun's own side. Alien 3 needs its gun adjustment once (the test menu), unless the romset has the EEPROM of the factory.
+AIM = {'init_jpark': {'x': (((0, 0x40), (118, 0x90), (319, 0xc0)), ((0, 0x40), (201, 0x70), (319, 0xc0))), 'y': (((0, 0x40), (223, 0xc0)),) * 2},
+       'init_alien3': {'x': (((0, 0), (319, 255)),) * 2, 'y': (((8, 1), (200, 255)),) * 2}}
+
+
+def _along(points, size: int) -> bytes:
+    """The value for every pixel of one axis; outside the points, the value of the nearest."""
+    row = bytearray()
+    for pixel in range(size):
+        at = min(max(pixel, points[0][0]), points[-1][0])
+        (first, low), (last, high) = next((a, b) for a, b in zip(points, points[1:]) if a[0] <= at <= b[0])
+        row.append(low + ((high - low) * (at - first) * 2 + last - first) // (2 * (last - first)))
+    return bytes(row)
+
+
+def aim(game: dict) -> bytes:
+    """The table of a gun game: for each of the two guns the value for 320 pixels across, then for 224 down."""
+    curves = AIM[game['init']]
+    return b''.join(_along(curves['x'][gun], 320) + _along(curves['y'][gun], 224) for gun in range(2))
+
+
+def link(game: dict) -> int:
+    return LINKS.get(game['init'], 0)
 
 
 def analog_start(game: dict) -> tuple[int, ...]:

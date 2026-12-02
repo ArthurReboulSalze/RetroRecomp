@@ -74,7 +74,7 @@ def run_set(found, work: Path, frames: int, options=()) -> int:
     program = build(work / ('project-' + found.set_name), data['maincpu'], data['soundcpu'])
     game = sys32_catalogue.by_set()[found.set_name]
     command = [program, folder / 'maincpu.bin', folder / 'soundcpu.bin', KINDS[found.board], frames,
-               '--module', sys32_board.module(game), '--analog', *sys32_board.analog_start(game),
+               '--module', sys32_board.module(game), '--link', sys32_board.link(game), '--analog', *sys32_board.analog_start(game),
                '--graphics', folder / 'tiles.bin', folder / 'sprites.bin',
                *(('--mcu', folder / 'mcu.bin', int(found.board == 'v25-arf')) if 'mcu' in data else ()), *options]
     return subprocess.run([str(part) for part in command]).returncode

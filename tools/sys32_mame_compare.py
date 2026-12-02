@@ -82,9 +82,10 @@ if #route > 0 then
   end)
 end
 '''
-# MAME's `-keyboardprovider none` and the like: no device of the PC is opened.
+# MAME's `-keyboardprovider none` and the like: no device of the PC is opened. The cabinet link board is joined to itself, on
+# this PC only.
 SILENT = ['-video', 'none', '-sound', 'none', '-nothrottle', '-frameskip', '0', '-noautoframeskip', '-skip_gameinfo', '-keyboardprovider', 'none',
-          '-mouseprovider', 'none', '-lightgunprovider', 'none', '-joystickprovider', 'none', '-samplerate', '48000']
+          '-mouseprovider', 'none', '-lightgunprovider', 'none', '-joystickprovider', 'none', '-samplerate', '48000', '-comm_localhost', '127.0.0.1', '-comm_remotehost', '127.0.0.1']
 
 
 def mame(program: Path, romset: Path, name: str, kind: str, frames: int, route: list[list[int]], work: Path) -> None:
