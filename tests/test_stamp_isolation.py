@@ -38,10 +38,6 @@ TO_REVIEW = {
     **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md')},
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
-    # The System 18 (in development) has its adapter and no build yet, so NO_BUILD_YET does not cover it; the chips it shares with the System 32
-    # were its own until then. The pairs go when its build names them (the stale check below says so).
-    **{(name, 'sys18'): 'no build yet' for name in ('native/rf5c68/rf5c68.c', 'native/rf5c68/rf5c68.h', 'native/sega_arcade/sega_io_5296.c',
-                                                    'native/sega_arcade/sega_io_5296.h')},
 }
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
 # (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).
@@ -73,6 +69,8 @@ BRANCH_FILES.update({
 })
 # Import edges a machine's conversion follows into a module it does not own, each on another machine's branch (reviewed).
 ALLOWED_IMPORTS = {
+    ('retrorecomp.systems.sega_system16', 'retrorecomp.sys16_board'): 'the module of the two profiles: each convert() takes its own machine',
+    ('retrorecomp.systems.sega_system16', 'retrorecomp.sys18_board'): 'the module of the two profiles: each convert() takes its own machine',
     ('retrorecomp.core', 'retrorecomp.console16'): 'core.convert dispatches each machine to its own converter',
     ('retrorecomp.core', 'retrorecomp.gameboy'): 'core.convert dispatch',
     ('retrorecomp.core', 'retrorecomp.nes'): 'core.convert dispatch',

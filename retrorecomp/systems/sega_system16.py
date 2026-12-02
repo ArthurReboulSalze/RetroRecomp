@@ -2,8 +2,8 @@
 
 A 68000 at 10 MHz, in many sets encrypted with the player's own key file, and a sound Z80. The System 16 profile covers the 16B boards
 (315-5195 memory mapper, YM2151, uPD7759) and the 16A ones; the System 18 has the Mega Drive's video chip beside the System 16 layers, two
-YM3438 and an RF5C68, so it is a machine of its own. Nothing is converted yet: the profiles identify romsets by the CRC of their
-program ROMs (`sys16.py`) and hold the registries of the machines.
+YM3438 and an RF5C68, so it is a machine of its own. Both convert in the developer's hands only (`available()` is false): the profiles identify romsets
+by the CRC of their program ROMs (`sys16.py`) and hold the registries of the machines.
 """
 from __future__ import annotations
 
@@ -88,16 +88,12 @@ class SegaBoardProfile(SystemProfile):
     def default_video_mode(self, path: Path) -> str:
         return 'arcade'
 
-    def convert(self, path: Path, **options) -> Path:
-        from ..core import ConversionError
-        raise ConversionError(f'The {self.name} is in development: nothing is converted yet.')
-
 
 class SegaSystem16Profile(SegaBoardProfile):
     id = 'sys16'
     name = 'Sega System 16'
     export_folder = 'Sega System 16'
-    scope_note = 'Sega System 16B and 16A romsets with joystick controls; not converted yet: the machine is in development'
+    scope_note = 'Sega System 16B and 16A romsets with joystick controls; not offered yet: the machine is in development'
     path_spec = _paths(28, 'sys16', 0x100000, 0x100000)
     report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
@@ -117,13 +113,19 @@ class SegaSystem18Profile(SegaBoardProfile):
     id = 'sys18'
     name = 'Sega System 18'
     export_folder = 'Sega System 18'
-    scope_note = 'Sega System 18 romsets with joystick controls; not converted yet: the machine is in development'
+    scope_note = 'Sega System 18 romsets with joystick controls; not offered yet: the machine is in development'
     path_spec = _paths(29, 'sys18', 0x200000, 0x200000)
     report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
                             local_catalogue='assets/sys18-catalogue.json')
     library_layout = LibraryLayout(folder='sys18')
     identify = Identify(path_order=27)
+
+    def convert(self, path: Path, **options) -> Path:
+        """For development: `available()` still says no, so the interface offers nothing."""
+        from ..arcade_conversion import convert
+        from ..sys18_board import MACHINE
+        return convert(MACHINE, path, **options)
 
 
 SEGA_SYSTEM16 = SegaSystem16Profile()

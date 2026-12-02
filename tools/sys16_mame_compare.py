@@ -22,7 +22,7 @@ import numpy
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from retrorecomp import sys16, sys16_board, sys16_catalogue, sys18_catalogue
+from retrorecomp import sys16, sys16_board, sys16_catalogue, sys16_project, sys18_catalogue
 from retrorecomp.core import run
 import sys16_probe
 
@@ -141,16 +141,16 @@ def main(argv=None) -> int:
     newer = options.set_name in sys18_catalogue.by_set() or (not options.set_name and options.romset.stem in sys18_catalogue.by_set())
     found = sys16.read_set(options.romset, 'sys18' if newer else 'sys16', set_name=options.set_name)
     game = (sys18_catalogue if newer else sys16_catalogue).by_set()[found.set_name]
-    options.work = options.work or (0xc70000 if sys16_board.model(game) == 'a' else 0xffc000)
+    options.work = options.work or (0xc70000 if sys16_probe.board(game) is sys16_board.SYSTEM_16A else 0xffc000)
     folder = ROOT / '.build/sys16-mame' / found.set_name
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True, exist_ok=True)
-    images = sys16_board.regions(found)
+    images = sys16_project.regions(sys16_probe.board(game), game, found)
     for name, data in images.items():
         (folder / f'{name}.bin').write_bytes(data)
     program, _ = sys16_probe.build(ROOT / '.build/sys16-probe' / found.set_name, game, images)
     switches = [f"{game['inputs'][name]['default']:02x}" for name in (('COINAGE', 'DSW') if newer else ('DSW1', 'DSW2'))]
-    command = [program, folder, sys16_board.board_bytes(game)[0], int(game['alternate_tiles']) + 2 * sys16_board.four_players(game), *switches, options.frames, '-f', folder / 'ours.raw',
+    command = [program, folder, *sys16_probe.flags(game), *switches, options.frames, '-f', folder / 'ours.raw',
                '-m', folder / 'ours.work', '-w', folder / 'ours.pcm'] + ['-r'] * options.reference + (['-i', options.inputs] if options.inputs else [])
     counters = json.loads(run(command, timeout=3000))
     mame_run(options, found.set_name, folder)

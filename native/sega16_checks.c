@@ -4,6 +4,7 @@
 #include <string.h>
 #include "sega_315_5195.h"
 #include "sega16_video.h"
+#include "sega_vdp18.h"
 
 static int failures;
 static void check(int right, const char *what) { if (!right) { printf("FAIL %s\n", what); ++failures; } }
@@ -142,8 +143,59 @@ static void picture(void)
     check(sega16_video_state_set(&copy, block) && !memcmp(copy.bank, video.bank, sizeof video.bank) && !memcmp(copy.sprite_bank, video.sprite_bank, 16) && copy.enable, "a state comes back");
 }
 
+/* The VDP of the System 18: its ports, a DMA of each kind, one tile and one sprite on a line. */
+static uint16_t vdp_source(void *context, uint32_t address) { (void)context; return (uint16_t)(0x1100 + address / 2); }
+static unsigned waited;
+static void vdp_wait(void *context, unsigned nanoseconds) { (void)context; waited += nanoseconds; }
+static void vdp_command(sega_vdp18 *v, unsigned code, unsigned address)
+{
+    sega_vdp18_write(v, 4, (uint16_t)((code & 3) << 14 | (address & 0x3fff)));
+    sega_vdp18_write(v, 6, (uint16_t)((code & 0x3c) << 2 | address >> 14));
+}
+static void vdp_checks(void)
+{
+    static const sega_vdp18_board board = {vdp_source, vdp_wait, NULL};
+    static const uint16_t setup[] = {0x8174, 0x8230, 0x8407, 0x8500, 0x8c81, 0x8f02, 0x9001, 0x8d3f, 0x8b00, 0x8700};
+    static sega_vdp18 v, copy;
+    static uint8_t block[SEGA_VDP18_STATE_BYTES], again[SEGA_VDP18_STATE_BYTES];
+    sega_vdp18_init(&v, &board);
+    for (unsigned n = 0; n < sizeof setup / sizeof *setup; ++n) sega_vdp18_write(&v, 4, setup[n]);   /* 40 cells, plane A at c000, B at e000, sprites at 0, scroll at fc00 */
+    vdp_command(&v, 1, 0x0820);                                 /* tile 41h: 1234 5678 on its first row */
+    sega_vdp18_write(&v, 0, 0x1234); sega_vdp18_write(&v, 0, 0x5678);
+    vdp_command(&v, 1, 0xc004); sega_vdp18_write(&v, 0, 0x2041);               /* plane A, third cell: palette 1 */
+    vdp_command(&v, 1, 0xe004); sega_vdp18_write(&v, 0, 0x8841);               /* behind it, high and turned over */
+    sega_vdp18_render(&v, 0);
+    check(v.line[16] == 0x108 && v.line[23] == 0x101 && !(v.line[15] & 0x100), "VDP: the high tile is in front, turned over");
+    vdp_command(&v, 1, 0xe004); sega_vdp18_write(&v, 0, 0);
+    sega_vdp18_render(&v, 0);
+    check(v.line[16] == 0x111 && v.line[23] == 0x118, "VDP: the tile of plane A with its palette");
+    vdp_command(&v, 1, 0); sega_vdp18_write(&v, 0, 128); sega_vdp18_write(&v, 0, 0); sega_vdp18_write(&v, 0, 0x4041); sega_vdp18_write(&v, 0, 128 + 18);
+    sega_vdp18_render(&v, 0);
+    check(v.line[17] == 0x112 && v.line[18] == 0x121 && v.line[25] == 0x128, "VDP: a sprite over the low tiles");
+    vdp_command(&v, 0, 0x0820);
+    check(sega_vdp18_read(&v, 0, 0, 0) == 0x1234 && sega_vdp18_read(&v, 0, 0, 0) == 0x5678, "VDP: its memory is read back");
+    sega_vdp18_write(&v, 4, 0x9302); sega_vdp18_write(&v, 4, 0x9400); sega_vdp18_write(&v, 4, 0x9510); sega_vdp18_write(&v, 4, 0x9600); sega_vdp18_write(&v, 4, 0x9700);
+    vdp_command(&v, 0x21, 0x4000);
+    check(v.vram[0x2000] == 0x1110 && v.vram[0x2001] == 0x1111 && waited == 1000, "VDP: two words by DMA, and the 68000 waits");
+    sega_vdp18_write(&v, 4, 0x8f01); sega_vdp18_write(&v, 4, 0x9303); sega_vdp18_write(&v, 4, 0x9780);
+    vdp_command(&v, 0x21, 0x5000); sega_vdp18_write(&v, 0, 0x7700);
+    check(v.vram[0x2801] == 0x7777 && v.vram[0x2802] == 0, "VDP: a fill");
+    vdp_command(&v, 3, 2); sega_vdp18_write(&v, 0, 0x0e20);
+    check(sega_vdp18_color(&v, 1) == 0x0034ff, "VDP: a colour");
+    sega_vdp18_line(&v, 0);
+    check((sega_vdp18_read(&v, 4, 10, 0) & 0x0088) == 0, "VDP: no blank on line 10");
+    sega_vdp18_line(&v, 224);
+    check((sega_vdp18_read(&v, 4, 224, 420) & 0x008c) == 0x008c && sega_vdp18_read(&v, 8, 235, 0) >> 8 == 0xe5, "VDP: the status and the counter in the blank");
+    sega_vdp18_state_get(&v, block);
+    sega_vdp18_init(&copy, &board);
+    check(sega_vdp18_state_check(block), "VDP: its state is good");
+    sega_vdp18_state_set(&copy, block); sega_vdp18_state_get(&copy, again);
+    check(!memcmp(block, again, sizeof block), "VDP: the state comes back");
+}
+
 int main(void)
 {
+    vdp_checks();
     mapper();
     picture();
     printf(failures ? "FAIL %d\n" : "PASS\n", failures);

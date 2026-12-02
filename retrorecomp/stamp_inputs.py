@@ -1266,20 +1266,27 @@ INPUTS = _resolve({
         'native/sega_arcade/mc8123.c',
         'native/sega_arcade/mc8123.h',
         'retrorecomp.sega_decrypt',
+        'retrorecomp.sys16_project',
         'native/sys16_board.c',
-        'native/mcs48/mcs48.c',
-        'native/mcs48/mcs48.h',
         'native/sys16_core.inc',
         'native/sys16_machine.h',
+    ),
+    # Each machine's own boards: sys16_project is what they share.
+    ('sys16',): (
+        'native/mcs48/mcs48.c',
+        'native/mcs48/mcs48.h',
         'native/sys16a_machine.c',
         'native/sys16b_machine.c',
-        'native/sys18_machine.c',
-        'native/sega_arcade/sega_vdp18.c',
-        'native/sega_arcade/sega_vdp18.h',
         'retrorecomp.sys16_board',
     ),
+    ('sys18',): (
+        'native/sega_arcade/sega_vdp18.c',
+        'native/sega_arcade/sega_vdp18.h',
+        'native/sys18_machine.c',
+        'retrorecomp.sys18_board',
+    ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
-    ('konami', 'sys16', 'sys18'): (
+    ('konami', 'sys16'): (
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
     ),
@@ -1296,10 +1303,13 @@ INPUTS = _resolve({
         'native/ym_opn/ym_opn.h',
         'retrorecomp.ym_opn',
     ),
-    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
-    ('sys16', 'sys18', 'xboard'): (
+    # The maths chips of the 171-5797 ROM board and of the X Board.
+    ('sys16', 'xboard'): (
         'native/sega_arcade/sega_math.c',
         'native/sega_arcade/sega_math.h',
+    ),
+    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
+    ('sys16', 'sys18', 'xboard'): (
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
     ),
