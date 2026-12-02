@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, ConsoleMismatchError, Cpu, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, ConsoleMismatchError, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 # Where SH-2 code may be: the cartridge, SDRAM, and the cache's data array some games run from (one per CPU). Cache-through views are folded.
@@ -40,6 +40,17 @@ class Sega32XProfile(SystemProfile):
     feedback_kinds = frozenset()
     # The third-party components its games will hold (the Mega Drive half, the SH-2); the others join with what is compiled.
     notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md')
+    # What a conversion will write that decides the run (planned; nothing is written yet): the Mega Drive half's files as the Mega Drive's own
+    # profile lists them, the SH-2 runs (retrorecomp/sh2_chain.py) and the machine's settings.
+    simulation_sources = (SimulationSource('steps/*.c'),
+                          SimulationSource('generated/*_layout.c', drop=('AUTO-GENERATED',)),
+                          SimulationSource('md_z80_generated.c'),
+                          SimulationSource('md_step_semantics.h'),
+                          SimulationSource('m68000_state_helpers.h'),
+                          SimulationSource('retro_md_game.h', drop=('RR_MD_TITLE',)),
+                          SimulationSource('sh2/runs*.c'),
+                          SimulationSource('sh2/install.c'),
+                          SimulationSource('s32x_game.h', drop=('RR_S32X_TITLE', 'RR_S32X_VERSION')))
     default_frames = 3600
     quick_frames = 1200
     fallback_display = 'opcodes'
