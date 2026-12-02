@@ -7,17 +7,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import m68000_boards, xboard, xboard_catalogue, xboard_routes, z80_boards
+from . import arcade_regions, m68000_boards, xboard, xboard_catalogue, xboard_routes, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
-from .cps1_board import assemble, member_bytes
-from .cps1_build import YMFM_FILES, sources, ymfm_source
+from .neogeo_build import GEOLITH_REV, pinned_dependency
 from .paths import ASSETS
 
 REGION_ROM, REGION_RAM_A, REGION_RAM_B = 1, 2, 3        # xboard_machine.c
 RAM = 0x4000
 PORTS = ('IO0PORTA', 'IO0PORTB', 'IO1PORTA', 'IO1PORTB', 'IO1PORTC', 'IO1PORTD')      # xboard_board.c
-NATIVE_FILES = ('xboard_machine.c', 'xboard_machine.h', 'cps1_opm.cpp', 'cps1_opm.h', 'segapcm/segapcm.c', 'segapcm/segapcm.h',
+NATIVE_FILES = ('xboard_machine.c', 'xboard_machine.h', 'segapcm/segapcm.c', 'segapcm/segapcm.h',
                 'sega_arcade/sega_math.c', 'sega_arcade/sega_math.h', 'sega_arcade/sega_road.c', 'sega_arcade/sega_road.h',
                 'sega_arcade/sega_xsprite.c', 'sega_arcade/sega_xsprite.h', 'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h')
 IMAGES = ('maincpu', 'subcpu', 'soundcpu', 'gfx1', 'sprites', 'segaic16road', 'pcm')
@@ -53,8 +52,14 @@ def resting_channels(game: dict) -> bytes:
 def regions(found) -> dict[str, bytes]:
     """The images of a set (xboard.read_set), read again from the player's archive and checked again."""
     game = xboard_catalogue.by_set()[found.set_name]
-    built = assemble(game, member_bytes(found))
-    return {name: bytes(built[name]) for name in IMAGES}
+    built = arcade_regions.assemble(game, arcade_regions.members(found, 'X Board'), 'X Board')
+    return {name: built[name] for name in IMAGES}
+
+
+def sources() -> tuple[Path, Path]:
+    """The pinned checkouts the project reads: the processors' cores and ymfm."""
+    return (pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV),
+            pinned_dependency('ymfm', ym_opm.REPOSITORY, ym_opm.REVISION))
 
 
 def cpus(*, native: bool = True) -> tuple[tuple, tuple]:
@@ -77,10 +82,7 @@ def write_project(project: Path, images: dict[str, bytes], observed: dict | None
         target = project / name
         target.parent.mkdir(parents=True, exist_ok=True)
         write_if_changed(target, (ASSETS / 'native' / name).read_bytes())
-    for name in YMFM_FILES:
-        target = project / 'ymfm' / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_if_changed(target, ymfm_source(name, (ymfm / 'src' / name).read_text(encoding='utf-8')).encode('utf-8'))
+    ym_opm.stage(project, ymfm)
     m68000_boards.stage(project, main)
     rows = {cpu.index: m68000_boards.observed_rows(cpu, observed[name]) if observed.get(name) else {} for cpu, name in zip(main, ('main', 'sub'))}
     analyses = m68000_boards.generate(project, main, {0: {'rom': images['maincpu']}, 1: {'rom': images['subcpu']}}, rows)
@@ -128,7 +130,7 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     geolith, _ = sources()
     return Build(analysis, cmake() + 'add_library(board STATIC xboard_board.c)\ntarget_include_directories(board PRIVATE .)\ntarget_link_libraries(board PUBLIC xboard)\n',
                  {**images, 'board': board_region(game)},
-                 tuple(project / name for name in (*NATIVE_FILES, 'xboard_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
+                 tuple(project / name for name in (*NATIVE_FILES, 'cps1_opm.cpp', 'xboard_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
                  (('m68k/readme.txt', (geolith / 'src/m68k/readme.txt').read_text(encoding='utf-8')),
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
@@ -151,9 +153,7 @@ def merge(known: dict, new: dict) -> bool:
 
 
 def revisions() -> dict:
-    from .cps1_build import YMFM_REVISION
-    from .neogeo_build import GEOLITH_REV
-    return {'mame_revision': xboard_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': YMFM_REVISION,
+    return {'mame_revision': xboard_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': ym_opm.REVISION,
             'native_cpu': 'two guarded 68000 (static sweep of each program ROM), in the exact order of their clocks, and a guarded Z80 at every byte of its program ROM'}
 
 

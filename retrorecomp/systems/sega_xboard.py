@@ -27,8 +27,8 @@ class SegaXBoardProfile(SystemProfile):
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'            # the envelope of console16_state.c, as the other arcade boards
-    # Two 16 KiB work RAMs are battery-backed; their save file comes with the conversion.
-    capabilities = Capabilities()
+    # The main 68000's two 16 KiB work RAMs are battery-backed.
+    capabilities = Capabilities(battery=True)
     # No kind in native/runtime_feedback.h (it is in every game stamp): DECLINED['feedback_kind'] until the new machines share one answer.
     feedback_kinds = frozenset()
     developer_only = True
@@ -43,7 +43,7 @@ class SegaXBoardProfile(SystemProfile):
     # The per-game generated files of the simulation identity: the steps of the two 68000 and the set's board description.
     simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The shared 68000 and Z80 pieces of the new arcade boards and the groups they read; nothing of them is edited for this machine.
-    stamp_groups = ('z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
+    stamp_groups = ('arcade_player', 'z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
     # Code in RAM (the two battery-backed work RAMs and the shared RAM) is not expected; the shape holds it if a game has some. Not shared.
     path_spec = PathSpec(order=33, sections=(('m68k', 'xboard'),),
@@ -51,7 +51,7 @@ class SegaXBoardProfile(SystemProfile):
                          shapes=(('m68k', 'xboard', dict(roles=('maincpu',), caps={'insn': 4096}, windows=((0x080000, 0x0c0000),),
                                                          contained=True, length=(2, 16), length_align=2, offset_align=2,
                                                          address_align=2)),))
-    report_shape = ReportShape('arcade_conversion', 'native_analysis')
+    report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     # The arcade platforms of the cover services, as the other boards' (75: ScreenScraper's Mame).
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
                             local_catalogue='assets/xboard-catalogue.json')

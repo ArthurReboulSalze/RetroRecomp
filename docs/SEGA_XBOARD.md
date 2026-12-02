@@ -2,7 +2,7 @@
 
 **Experimental, for developers only, and in development since 2 December 2026** (machine id `xboard`): the arcade board of After Burner II, Thunder
 Blade, Super Monaco GP, Line of Fire and six other games (1987 to 1991). The profile recognises romsets and is offered in
-no installation: a development conversion of three plain sets runs without a window (section 3). Nobody has played one. Hardware fidelity, gameplay
+no installation: a development conversion of three plain sets passes its checks (section 3). Nobody has played one. Hardware fidelity, gameplay
 validation and physical latency are not claimed; what was measured is below, and equal to MAME means equal to an emulator.
 
 Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is planned as a board model of our own after MAME's BSD-3-Clause files,
@@ -54,7 +54,7 @@ and with the vectors, not evidence about a board.
 |---|---|
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
 | 2. The board model, compared with MAME | begun: four plain sets run without a window (`tools/xboard_probe.py`), see below |
-| 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop without a window; the window's analogue controls, the save file and the DIP page are not there yet |
+| 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop; the window's loop runs two of them on SDL's offscreen driver, with the analogue controls, the save file and the DIP page of the shared player. Nobody has played them with a pad |
 | 4. Encrypted processors | not started |
 
 ### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
@@ -79,12 +79,19 @@ explained second by second; our two sources are mixed with MAME's gains and no f
 
 **Conversions through the shared loop** (2 December 2026, Windows, scan level quick, one scripted route of 3,600 frames with the stick and the throttle): After Burner II, its German version and
 Thunder Blade (deluxe). Native and reference runs have the same trace (processors, memories, pictures, sound), no instruction of the two 68000 or of the Z80 was interpreted on that route, the
-compressed file replays it, a quick state continues in a fresh process, and the multiplayer snapshot check passes (36 of 36).
+compressed file replays it, a quick state continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). After Burner II and Thunder Blade were converted
+again on the player that has the window's side; the German version was not.
+
+**The window's loop, without a screen** (2 December 2026, SDL's offscreen driver, software renderer, real pads hidden, 300 frames each): both games end normally. Thunder Blade
+writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal;
+that the game keeps its scores from it was not checked. **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
+climbs, the throttle pushed up flies faster, given what the player's core sends for these movements. No real pad was used.
 
 The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
 names, sizes, hashes, layouts, switches and the description of the controls.
 
 ## 4. Controls
 
-In development: there are no keys to list. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most
-games, two Line of Fire and Last Survivor.
+In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
+Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
+height or Buttons 5 and 6 move the throttle, which stays where it is put. Last Survivor's eight-position knob is not there yet.

@@ -10,7 +10,6 @@ enum { PORT_0A, PORT_0B, PORT_1A, PORT_1B, DSW_A, DSW_B };
 enum { ROAD_BEHIND, LEVEL_6_IS_4, MOTOR_PORT, ADC_REVERSE, GUNS, MOVED, RESTING, BOARD_BYTES = RESTING + 8 };
 static uint8_t settings[BOARD_BYTES];
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
-static uint8_t kept[2][0x4000];                 /* the battery RAMs as the writer last saw them */
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
@@ -29,7 +28,6 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
         .pcm = found[7].data, .tile_bytes = found[4].size, .sprite_bytes = found[5].size, .road_bytes = found[6].size, .pcm_bytes = found[7].size,
         .road_behind = settings[ROAD_BEHIND], .level_6_is_4 = settings[LEVEL_6_IS_4], .motor_port = settings[MOTOR_PORT], .adc_reverse = settings[ADC_REVERSE]};
     if (!xboard_init(&config) || !(scratch = malloc(xboard_state_bytes()))) { snprintf(error, error_bytes, "The X Board refuses this set."); return false; }
-    memset(kept, 0, sizeof kept);
     return true;
 }
 static void finish(void) { free(scratch); scratch = NULL; }
@@ -90,22 +88,12 @@ static void report(FILE *file)
     fprintf(file, ",\"unmapped_reads\":%llu", (unsigned long long)now.unmapped_reads);
 }
 
-/* The two battery RAMs are the main 68000's whole work RAM: they change at nearly every frame. */
-static void get_ram(unsigned which, uint8_t *out) { uint32_t bytes; memcpy(out, xboard_ram(which, &bytes), sizeof kept[0]); }
-static bool ram_changed(unsigned which)
-{
-    uint32_t bytes;
-    const uint8_t *ram = xboard_ram(which, &bytes);
-    if (!memcmp(kept[which], ram, sizeof kept[0])) return false;
-    memcpy(kept[which], ram, sizeof kept[0]);
-    return true;
-}
+/* The two battery RAMs are the main 68000's whole work RAM. */
+static void get_ram(unsigned which, uint8_t *out) { uint32_t bytes; const uint8_t *ram = xboard_ram(which, &bytes); memcpy(out, ram, bytes); }
 static void get_1(uint8_t *out) { get_ram(0, out); }
 static void get_2(uint8_t *out) { get_ram(1, out); }
 static void put_1(const uint8_t *in) { xboard_put_backup(0, in); }
 static void put_2(const uint8_t *in) { xboard_put_backup(1, in); }
-static bool changed_1(void) { return ram_changed(0); }
-static bool changed_2(void) { return ram_changed(1); }
 
 const ArcadeBoard *arcade_board(void)
 {
@@ -115,6 +103,6 @@ const ArcadeBoard *arcade_board(void)
         .max_height = XBOARD_HEIGHT, .picture = picture, .audio_numerator = XBOARD_SAMPLE_HZ, .audio_denominator = 1, .audio_channels = 2, .audio = audio,
         .state_bytes = xboard_state_bytes, .state_save = xboard_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus,
         .force_reference = force_reference, .observe = observe, .write_observed = xboard_write_observed, .report = report,
-        .saves = {{"backup1", "battery RAM", 0x4000, get_1, put_1, changed_1}, {"backup2", "battery RAM", 0x4000, get_2, put_2, changed_2}}, .save_count = 2};
+        .saves = {{"backup1", "battery RAM", 0x4000, get_1, put_1}, {"backup2", "battery RAM", 0x4000, get_2, put_2}}, .save_count = 2};
     return &board;
 }
