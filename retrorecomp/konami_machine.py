@@ -5,29 +5,35 @@ the private build folder.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import random
 
 from . import konami_board, konami_catalogue, konami_sets, m68000_boards, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
+from .core import ConversionError
 from .neogeo_build import GEOLITH_REV, pinned_dependency
 from .paths import ASSETS
 from .scan_levels import cps1_budget
 
 # The board types the model has (konami_board.c, board_types); the others of the catalogue wait for theirs.
-# (bytes of program, work RAMs, end of the Z80's ROM, the Z80's RAM, visible columns).
+# (bytes of program, work RAMs, end of the Z80's ROM, the Z80's RAM, visible columns). The sound ROM of X-Men is banked: its offsets go on after the fixed part.
 BOARDS = {name: {'program': program, 'work': work, 'z80_rom': z80_rom, 'z80_ram': z80_ram, 'width': width} for name, program, work, z80_rom, z80_ram, width in (
     ('mia', 0x40000, (0x040000, 0x060000), 0x8000, 0x8000, 304), ('tmnt', 0x60000, (0x060000,), 0x8000, 0x8000, 320),
     ('punkshot', 0x40000, (0x080000,), 0x8000, 0xf000, 288), ('thndrx2', 0x40000, (0x100000,), 0xf000, 0xf000, 288),
     ('lgtnfght', 0x40000, (0x090000,), 0x8000, 0x8000, 320), ('blswhstl', 0x80000, (0x204000,), 0xf000, 0xf000, 320),
-    ('ssriders', 0xc0000, (0x104000,), 0xf000, 0xf000, 288), ('tmnt2', 0x100000, (0x104000,), 0xf000, 0xf000, 304))}
+    ('ssriders', 0xc0000, (0x104000,), 0xf000, 0xf000, 288), ('tmnt2', 0x100000, (0x104000,), 0xf000, 0xf000, 304),
+    ('xmen', 0x100000, (0x110000,), 0x8000, 0xc000, 304))}
 WORK_BYTES = 0x4000
+COIN_FRAME = {'xmen': 1100}                             # the routes' first coin: 600, but the self-test of X-Men takes no coin before
 REGION_ROM, REGION_WORK = 1, 2                          # konami_board.c: the ROM, then each block of work RAM
 PORTS = ('COINS', 'P1', 'P2', 'P3', 'P4', 'DSW1', 'DSW2', 'DSW3', 'EEPROM', 'DSW1_DSW2', 'COINS_DSW3', 'P1_P2', 'P3_P4', 'P1_COINS', 'P2_EEPROM')   # konami_board.h
+XMEN_PORTS = ('P1_P3', 'P2_P4', 'EEPROM')              # a table of its own: the player holds 16 ports
 NATIVE_FILES = (*(f'konami_machine/{name}' for name in (
-    'konami_board.c', 'konami_board2.c', 'konami_board.h', 'konami_internal.h', 'konami_zoom.h', 'konami_arcade.c', 'er5911.c', 'er5911.h', 'k007232.c', 'k007232.h',
-    'k051960.c', 'k051960.h', 'k052109.c', 'k052109.h', 'k053245.c', 'k053245.h', 'k053260.c', 'k053260.h', 'k054000.c', 'k054000.h', 'sprite_cell.h')),
+    'konami_board.c', 'konami_board2.c', 'konami_board3.c', 'konami_board.h', 'konami_internal.h', 'konami_volumes.h', 'konami_zoom.h', 'konami_arcade.c', 'er5911.c', 'er5911.h', 'k007232.c', 'k007232.h',
+    'k051960.c', 'k051960.h', 'k052109.c', 'k052109.h', 'k053245.c', 'k053245.h', 'k053247.c', 'k053247.h', 'k053260.c', 'k053260.h', 'k054000.c', 'k054000.h',
+    'k054539.c', 'k054539.h', 'sprite_cell.h')),
                 'upd7759/upd7759.c', 'upd7759/upd7759.h')
 
 
@@ -40,10 +46,11 @@ def refusal(game: dict) -> str:
 
 def processors(game: dict, program: bytes) -> tuple[tuple, tuple]:
     """(68000, Z80) as the two shared modules want them. The ROMs are swept whole; the work RAMs follow what a run saw."""
-    board = BOARDS[game['board']]
+    board, banked = BOARDS[game['board']], game['board'] == 'xmen'
     work = tuple(m68000_boards.CodeRegion(f'work{n}', REGION_WORK + n, WORK_BYTES, base=base, dense=False) for n, base in enumerate(board['work']))
     return ((m68000_boards.BoardCpu(0, (m68000_boards.CodeRegion('rom', REGION_ROM, len(program), swept=True), *work)),),
-            (z80_boards.BoardZ80(0, swept=((0, board['z80_rom']),), ram=((board['z80_ram'], board['z80_ram'] + 0x800),)),))
+            (z80_boards.BoardZ80(0, swept=((0, board['z80_rom']),), observed=((board['z80_rom'], 0x20000),) if banked else (),
+                                 ram=((board['z80_ram'], board['z80_ram'] + (0x2000 if banked else 0x800)),)),))
 
 
 def prepare(project: Path, found, game: dict, observations: dict) -> Build:
@@ -53,6 +60,9 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     images['maincpu'] = images['maincpu'][:BOARDS[game['board']]['program']]
     if eeprom := konami_board.eeprom_bytes(found):
         images['eeprom'] = eeprom
+    elif (wanted := konami_catalogue.eeprom_file(game)):        # every one of these games stops on its memory test with a blank chip
+        raise ConversionError(f'This archive lacks {wanted["name"]}, the starting contents of the EEPROM on this board: without it the game stops at its memory test. '
+                              'Recent MAME and FBNeo romsets have it.')
     main, sound = processors(game, images['maincpu'])
     geolith = pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV)
     for name in NATIVE_FILES:
@@ -105,7 +115,7 @@ def route(game: dict, seed: str, frames: int) -> str:
     """A coin and a start for each player, then directions (more often to the right) and buttons drawn from a seed. Words of the player's script."""
     players, rng = game['players'], random.Random(seed)
     rows = [(0, [0] * players)]
-    at = 600
+    at = COIN_FRAME.get(game['board'], 600)
     for player in range(players):
         for offset, word in ((0, COIN), (8, 0), (40, START | B1), (48, 0)):
             rows.append((at + offset, [word if n == player else 0 for n in range(players)]))
@@ -133,6 +143,9 @@ def revisions() -> dict:
 
 
 def audio_model(game: dict) -> dict:
+    if game['board'] == 'xmen':
+        return {'chips': ['YM2151 (ymfm)', 'K054539 (after MAME), straight lines between its 48,000 samples a second', 'K054321 (after MAME)'], 'rate': 4000000 / 64,
+                'channels': 2, 'analogue_stage': 'none: MAME\'s gains, no filter'}
     chips = ['YM2151 (ymfm)', 'K007232 (after MAME)' if game['board'] in ('mia', 'tmnt') else 'K053260 (after MAME)']
     if game['board'] == 'tmnt':
         chips += ['uPD7759 (after MAME)', 'title music ROM and YM3014']
@@ -147,3 +160,10 @@ MACHINE = ArcadeMachine(
                               'rotation': game['rotation'], 'display_aspect': '4:3'},
     board_text='Retro-Recomp Konami 68000 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes,
     controls=lambda game: {'start_is_button1': not has_start(game)})
+XMEN = replace(MACHINE, ports=XMEN_PORTS)
+
+
+def machine_for(path: Path) -> ArcadeMachine:
+    """The declaration of a romset's kind of board: they differ by the ports the player keeps."""
+    found = konami_sets.identify_set(Path(path))
+    return XMEN if found['board'] == 'xmen' else MACHINE

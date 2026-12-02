@@ -4,11 +4,11 @@ The catalogue `assets/konami-catalogue.json` (ROM names, sizes, hashes and layou
 `tools/build_konami_catalogue.py` from [mamedev/mame](https://github.com/mamedev/mame) at
 `61a222977fd29f22ce11fbea3f7c290fd7ced091`:
 
-* `src/mame/konami/tmnt.cpp` and `src/mame/konami/tmnt2.cpp`: `license:BSD-3-Clause`, `copyright-holders:Nicola Salmoria`;
+* `src/mame/konami/tmnt.cpp`, `tmnt2.cpp` and `xmen.cpp`: `license:BSD-3-Clause`, `copyright-holders:Nicola Salmoria`;
 * `src/mame/konami/konamipt.h` (input macros): `license:BSD-3-Clause`, `copyright-holders:Manuel Abadia`;
 * `src/emu/ioport.cpp` (labels of the switches): `license:BSD-3-Clause`, `copyright-holders:Aaron Giles`.
 
-The board model (in development, in no game yet) is in `native/konami_machine/` and `retrorecomp/konami_board.py`. It follows these files of the same
+The board model is in `native/konami_machine/` and `retrorecomp/konami_board.py`. It follows these files of the same
 revision, each `license:BSD-3-Clause` on its first line. A chip is added to this page with its model.
 
 | MAME file | Copyright holders | Here |
@@ -24,6 +24,10 @@ revision, each `license:BSD-3-Clause` on its first line. A chip is added to this
 | `src/devices/sound/k053260.cpp` | Ernesto Corvi, Alex W. Jackson | `k053260.c` |
 | `src/devices/machine/eepromser.cpp`, `eeprom.cpp` | Aaron Giles | `er5911.c` |
 | `src/emu/dipalette.cpp`, `src/lib/util/palette.cpp` | Aaron Giles | `konami_board2.c`: shadows, highlights and the dimming of the palette |
+| `src/mame/konami/xmen.cpp` | Nicola Salmoria | `konami_board3.c`: the board of X-Men, its maps, wiring and interrupts |
+| `src/mame/konami/k053246_k053247_k055673.cpp`, `.h` | David Haywood | `k053247.c` |
+| `src/devices/sound/k054539.cpp` | Olivier Galibert | `k054539.c`, `konami_volumes.h` |
+| `src/devices/sound/k054321.cpp` | Olivier Galibert | `konami_board3.c`: the latches and the volume; `konami_volumes.h` |
 | `src/devices/sound/k007232.cpp` | Nicola Salmoria, Hiromitsu Shioya | `k007232.c` |
 
 The YM2151 is ymfm's (BSD-3-Clause, Aaron Giles), through the wrapper of the Capcom boards. The uPD7759 is the shared one (`sega-arcade.md`).

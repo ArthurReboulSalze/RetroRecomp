@@ -2,7 +2,7 @@
 
     python -B tools/konami_chips_selftest.py
 
-Builds `konami_chip_checks.c` with the K052109, K051960, K053245, K007232, K053260, K054000 and ER5911 models and runs it: tiles with their scroll and flips, sprites with
+Builds `konami_chip_checks.c` with the K052109, K051960, K053245, K053247, K007232, K053260, K054000, K054539 and ER5911 models and runs it: tiles with their scroll and flips, sprites with
 their order, zoom, shadows and busy time, samples with their pitch, end mark and loop. The models follow MAME's (licenses/konami-machine.md):
 these checks keep them as they were written; whole games are compared with MAME by tools/konami_mame_compare.py.
 """
@@ -26,7 +26,7 @@ project(RetroKonamiChips C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_executable(checks "{native}/konami_chip_checks.c" "{native}/k052109.c" "{native}/k051960.c" "{native}/k007232.c"
-  "{native}/k053245.c" "{native}/k053260.c" "{native}/k054000.c" "{native}/er5911.c")
+  "{native}/k053245.c" "{native}/k053260.c" "{native}/k053247.c" "{native}/k054000.c" "{native}/k054539.c" "{native}/er5911.c")
 target_include_directories(checks PRIVATE "{native}")
 ''', encoding='utf-8')
     cmake, generator = toolchain()

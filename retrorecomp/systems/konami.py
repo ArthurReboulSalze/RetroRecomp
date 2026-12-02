@@ -1,10 +1,10 @@
 """Konami 68000 arcade boards (experimental, in development: see docs/KONAMI.md).
 
-The catalogue read from MAME's drivers, the romset reader and the board model of two board types exist; they convert through the shared arcade
+The catalogue read from MAME's drivers, the romset reader and the board model of the nine board types exist; they convert through the shared arcade
 loop, for development. The machine is a developer-only profile: the window and the batch do not list it.
 
-What it will convert: the boards of MAME's tmnt.cpp and tmnt2.cpp (Teenage Mutant Ninja Turtles, M.I.A., Punk Shot, Lightning Fighters,
-Thunder Cross II, Bells & Whistles, Sunset Riders, Turtles in Time...), a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
+What it converts: the boards of MAME's tmnt.cpp and tmnt2.cpp (Teenage Mutant Ninja Turtles, M.I.A., Punk Shot, Lightning Fighters,
+Thunder Cross II, Bells & Whistles, Sunset Riders, Turtles in Time...) and X-Men (xmen.cpp): a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
 """
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ class KonamiProfile(SystemProfile):
     video_modes = ('arcade',)
     status = 'experimental'
     linux = 'pending'
-    scope_note = ('Konami 68000 arcade boards of the Teenage Mutant Ninja Turtles family (MAME or FBNeo romsets), in development: '
-                  'two board types convert for development')
+    scope_note = ('Konami 68000 arcade boards of the Teenage Mutant Ninja Turtles family (MAME or FBNeo romsets) and X-Men, in development: '
+                  'nine board types convert for development')
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'
@@ -42,15 +42,15 @@ class KonamiProfile(SystemProfile):
     # The sources of a game: the 68000 program as the CPU addresses it and the sound program. The work RAM of the boards is 16 KiB at
     # a different address on each (two blocks on the M.I.A. board): the window below covers them all.
     path_spec = PathSpec(order=26, sections=(('m68k', 'konami'), ('z80', 'konami-sound')),
-                         source_bounds=(('maincpu', (0x1000, 0x100000)), ('audiocpu', (0x8000, 0x10000))),
+                         source_bounds=(('maincpu', (0x1000, 0x100000)), ('audiocpu', (0x8000, 0x20000))),
                          required_sources=('maincpu', 'audiocpu'), hashed_sources=('maincpu', 'audiocpu'),
                          shapes=(('m68k', 'konami', dict(roles=('maincpu',), caps={'insn': 4096},
                                                          windows=((0x040000, 0x044000), (0x060000, 0x064000), (0x080000, 0x084000),
-                                                                  (0x090000, 0x094000), (0x100000, 0x108000), (0x204000, 0x208000)),
+                                                                  (0x090000, 0x094000), (0x100000, 0x108000), (0x110000, 0x114000), (0x204000, 0x208000)),
                                                          contained=True, length=(2, 16), length_align=2, offset_align=2,
                                                          address_align=2)),
                                  ('z80', 'konami-sound', dict(roles=('audiocpu',), caps={'insn_masked': 4096},
-                                                              windows=((0x8000, 0x8800), (0xf000, 0xf800)), length=(4, 4),
+                                                              windows=((0x8000, 0x8800), (0xc000, 0xe000), (0xf000, 0xf800)), length=(4, 4),
                                                               guard='mask'))))
     # What its games will be built from: the 68000 bodies, the reference processors, the YM2151 and the models after MAME's files.
     notice_files = ('licenses/konami-machine.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
@@ -108,8 +108,8 @@ class KonamiProfile(SystemProfile):
     def convert(self, path: Path, **options) -> Path:
         """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
-        from ..konami_machine import MACHINE
-        return convert(MACHINE, path, **options)
+        from ..konami_machine import machine_for
+        return convert(machine_for(path), path, **options)
 
 
 KONAMI = KonamiProfile()

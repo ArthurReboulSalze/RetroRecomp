@@ -1,12 +1,12 @@
 # Konami 68000 arcade boards
 
-**Experimental and in development** (`konami`, from 2 December 2026). All eight board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
+**Experimental and in development** (`konami`, from 2 December 2026). All nine board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
 convert, by which route, what was measured and what is not decided.
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
 ## 1. What is converted and what is not
 
-The boards of two MAME drivers, `tmnt.cpp` and `tmnt2.cpp`: a 68000 and a sound Z80 around Konami's tile, sprite, priority and sample chips.
+The boards of three MAME drivers, `tmnt.cpp`, `tmnt2.cpp` and `xmen.cpp`: a 68000 and a sound Z80 around Konami's tile, sprite, priority and sample chips.
 Accepted: MAME or FBNeo romset ZIPs, recognised by the CRC of their program ROMs, never by name, then checked file by file against the catalogue's
 SHA-1. A merged archive gives the set of its name, or the parent; a split clone needs its parent ZIP in the same folder.
 
@@ -20,24 +20,28 @@ SHA-1. A merged archive gives the set of its name, or the parent; a split clone 
 | `blswhstl` | 3 | Bells & Whistles, Detana!! Twin Bee | 16 MHz | 3.58 MHz | K053245 | K053260 | K053251, K054000, EEPROM, vertical |
 | `ssriders` | 13 | Sunset Riders | 16 MHz | 8 MHz | K053245 | K053260 | K053251, EEPROM, a protection |
 | `tmnt2` | 8 | Turtles in Time, Quiz Gakumon no Susume | 16 MHz | 8 MHz | K053245 | K053260 | K053251, EEPROM, K053990 |
+| `xmen` | 11 | X-Men, for two and for four players | 16 MHz | 8 MHz | K053246, K053247 | K054539 | K053251, EEPROM, K054321 |
 
-That is 52 of the 61 sets of the two drivers. All have K052109 and K051962 tilemaps and a YM2151. The others are identified and refused with their reason:
+That is 63 of the 75 sets of the three drivers. All have K052109 and K051962 tilemaps and a YM2151. The others are identified and refused with their reason:
 
 | Sets | Reason |
 |---|---|
 | `cuebrick` | a board without a sound processor |
 | `prmrsocr`, `prmrsocrj` | a rotating layer and another sound chip |
 | `glfgreat` and its two clones | not working in MAME |
-| `tmntucbl`, `ssridersb`, `ssriders2` | bootlegs |
+| `tmntucbl`, `ssridersb`, `ssriders2`, `xmenabl` | bootlegs |
+| `xmen6p`, `xmen6pu` | the six-player X-Men: two screens, and more players than the host kit seats |
 
-Not here: Konami's other 68000 boards (GX400 with Nemesis and Salamander, X-Men, Twin16, Gradius III), which are later work or not planned, and the
+Not here: Konami's other 68000 boards (GX400 with Nemesis and Salamander, Twin16, Gradius III), which are later work or not planned, and the
 games on Konami's own 6809-type processor (Vendetta, The Simpsons, Aliens). The Japanese M.I.A. is a Twin16 game.
 
 `punkshot2a` is in scope with its mark: MAME calls it « Punk Shot (Asia 2 Players, hacked?) », possibly a hack of an original version that was never
 dumped (the copyright year is replaced by « SRS »). The catalogue keeps MAME's name for it.
 
-No firmware is needed. The boards with an EEPROM start from the contents file of the romset when the archive carries it (recent MAME and FBNeo
-romsets do): it is the player's own file, never supplied. How a game starts from a blank chip is to be checked when those boards run.
+No firmware is needed. The boards with an EEPROM (`thndrx2`, `blswhstl`, `ssriders`, `tmnt2`, `xmen`) start from the contents file of the romset, which recent MAME and FBNeo
+romsets carry: it is the player's own file, never supplied. With a blank chip, one set of each of the five stops at its memory test and shows the EEPROM as bad (seen on the model on
+2 December 2026, 2,400 frames, 3,000 for `xmen`). So the conversion of an archive without that file is refused with the file's name, where it was accepted before. On `xmen`, holding the Test
+switch at power-on writes the contents and the game then starts, as the cabinet's operator would do; the converter does not do it by itself.
 
 ## 2. Route
 
@@ -50,7 +54,8 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | Profile, catalogue, identification, report skeleton | done (stage 1) |
 | Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2), on the shared 68000 and Z80 modules and the shared uPD7759 |
 | The six boards of `tmnt2.cpp` with the K053260, the protections of Sunset Riders and Turtles in Time simulated after MAME | run (stage 4), sections 4 and 5 |
-| Native code and player, on the shared arcade player | all eight board types convert for development (stages 3 and 4), section 5 |
+| X-Men: the K053246/K053247 sprites, the K054539, the K054321 | runs (stage 5), sections 4 and 5 |
+| Native code and player, on the shared arcade player | all nine board types convert for development (stages 3 to 5), section 5 |
 | Linux, matches on one PC | sections 5.1 and 5.2 |
 | A match between two PCs, a person's play test | not done |
 
@@ -101,6 +106,17 @@ The different picture of `blswhstl` is MAME's default palette again, at frame 19
 written while the picture was being drawn, falls on the other side of the line (our write is at the start of its instruction). MAME 0.289's `k053260`, `k054000` and
 `eepromser` are older than the pinned ones we follow. Thunder Cross II gives the EEPROM's lines of MAME to MAME.
 
+X-Men, 6,000 frames, one picture in ten, the interpreted probe, the same day:
+
+| Set | Route | Pictures identical | Sound windows | Level, median and worst | Spectrum cosine |
+|---|---|---|---|---|---|
+| `xmen` | attract | 586 of 600 | 83 | -0.03 and -1.1 dB | 1.000 |
+| `xmen` | play, four players | 586 of 600 | 86 | -0.02 and -0.24 dB | 1.000 |
+
+The 14 different pictures are the same on both routes: one colour on the whole screen, frames 9 to 139, before the game writes the palette. MAME's default colour 1 is red, ours is black.
+The K054539 makes 48,000 samples a second and the YM2151 62,500: ours joins the first ones with straight lines in integers where MAME has a resampler of its own, so the sound is compared by
+its levels and spectra, never sample for sample.
+
 On the play route of `tmnt` a block of the flames shows another step of its
 animation from frame 4497 and stays so for the 500 frames of the continue screen; the pictures are identical before and after. The
 68000 traces first part at frame 965, in the game's waiting loop: MAME's 68000 samples its interrupt lines earlier in a branch not taken (and in SUBQ to
@@ -129,6 +145,10 @@ route every player of the cabinet puts a coin in and moves.
 | `blswhstl` | 161,499,263 / 0 | 46,030,326 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
 | `ssriders` | 163,725,969 / 0 | 93,900,929 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
 | `tmnt2` | 159,803,825 / 0 | 92,329,540 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `xmen` | 182,868,825 / 0 | 88,683,875 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+
+The sound program of X-Men has 128 KiB behind a bank: the first 32 KiB are translated at every byte, the banks only where a reference run executes code. None did on these routes. The first
+coin of its play route comes at frame 1,100 (600 on the others): its self-test takes none before.
 
 The reference is our own board model with every instruction interpreted: this says that the native code does what the model does, on these routes. No person has played,
 no match was made between two PCs and no speed was measured. The window of `tmnt` was looked at on SDL's offscreen driver only: the picture
@@ -137,7 +157,7 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 ### 5.1 Linux
 
 `mia` and `tmnt2` convert under WSL (Debian 13) at the standard level, with no interpreted instruction on the routes played. The traces of their delivered executables (processors,
-memories, picture and sound of each of the 3,600 frames, attract and play) are byte for byte those of the Windows ones. The chips' checks (64) and the saves' (23) pass there too.
+memories, picture and sound of each of the 3,600 frames, attract and play) are byte for byte those of the Windows ones. The chips' checks (64 then) and the saves' (23) pass there too.
 No window was opened: the display and the sound device are SDL's dummy drivers. The other sets were not converted on Linux.
 
 ### 5.2 Matches on one PC
@@ -150,6 +170,8 @@ No window was opened: the display and the sound device are SDL's dummy drivers. 
 | `tmnt2` | 4 | 3,000 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 | `ssriders`, `punkshot`, `tmnt` | 4 | 2,400 | the same | a save, a load |
 | `mia` | 2 | 2,400 | the same | a save, a load |
+| `xmen` | 4 | 2,400 | none simulated, delay tier | nothing |
+| `xmen` | 4 | 2,400 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 
 The session fields of the profile stay unset: no room offers the machine. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
@@ -158,6 +180,7 @@ and the other sets.
 
 * The protections of Sunset Riders and Turtles in Time are simulated in MAME, not known: a model after MAME's inherits its approximations.
 * Punk Shot reads an address MAME answers with a random number. Ours answers with a generator that belongs to the machine's state.
+* X-Men's interrupt of level 5, the end of the sprites' copy, comes at line 0 as in MAME: the moment on the board is not known here.
 * Bus waits between the 68000 and the video chips are in no model read so far.
 * Four-player cabinets have no Start button: a coin, then an attack button.
 
@@ -165,7 +188,7 @@ and the other sets.
 
 | Measure | Today |
 |---|---|
-| Native code | no interpreted instruction on the two routes of each of the eight converted sets (section 5), each processor counted apart; not a statement about a whole game |
+| Native code | no interpreted instruction on the two routes of each of the nine converted sets (section 5), each processor counted apart; not a statement about a whole game |
 | CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
 | Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
 | Gameplay validation | none |
@@ -180,6 +203,6 @@ and the other sets.
 | Romsets | `retrorecomp/konami_sets.py`, on the arcade reader shared with the Capcom boards (`capcom_sets.py`) |
 | Machine on the shared arcade player | `retrorecomp/konami_machine.py`, `native/konami_machine/konami_arcade.c` |
 | Memory regions and board description | `retrorecomp/konami_board.py`, on the loader of the arcade machines (`arcade_regions.py`) |
-| Board model | `native/konami_machine/`: `konami_board.c` (the frame, the processors, the state, the boards of `tmnt.cpp`), `konami_board2.c` (those of `tmnt2.cpp`), one file a chip, `konami_probe.c` (headless runner) |
+| Board model | `native/konami_machine/`: `konami_board.c` (the frame, the processors, the state, the boards of `tmnt.cpp`), `konami_board2.c` (those of `tmnt2.cpp`), `konami_board3.c` (X-Men's), one file a chip, `konami_probe.c` (headless runner) |
 | Checks | `tools/konami_chips_selftest.py` (compiler, no ROM), `tools/konami_mame_compare.py` (MAME and ROMs of your own) |
 | Tests | `tests/test_konami.py`, `tests/test_konami_board.py`, `tests/test_konami_mame_compare.py` |

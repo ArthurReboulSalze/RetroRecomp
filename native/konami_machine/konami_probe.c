@@ -3,7 +3,7 @@
  *   konami_probe BOARD_DIR --frames N [--trace FILE] [--pcm FILE] [--images DIR --every N] [--input FILE]
  *
  * BOARD_DIR is the folder written by retrorecomp/konami_board.py. A line of the input file is "FRAME PORT VALUE": the raw value of the port
- * from the start of that frame on. Pictures are raw 24-bit files DIR/%06u.rgb, sound is 16-bit little-endian mono at 55,930 Hz. */
+ * from the start of that frame on. Pictures are raw 24-bit files DIR/%06u.rgb, sound is 16-bit little-endian, left and right, one pair a YM2151 sample. */
 #include "konami_board.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,6 +82,7 @@ int main(int argc, char **argv)
     regions.upd = load_file(directory, "upd.bin", &regions.upd_size, 0);
     regions.title = load_file(directory, "title.bin", &regions.title_size, 0);
     regions.k053260 = load_file(directory, "k053260.bin", &regions.k053260_size, 0);
+    regions.k054539 = load_file(directory, "k054539.bin", &regions.k054539_size, 0);
     regions.eeprom = load_file(directory, "eeprom.bin", &regions.eeprom_size, 0);
     if (!konami_init(&config, &regions)) { fprintf(stderr, "cannot start the board %s\n", config.board); return 4; }
 

@@ -4,8 +4,10 @@
 #include "er5911.h"
 #include "k052109.h"
 #include "k053245.h"
+#include "k053247.h"
 #include "k053260.h"
 #include "k054000.h"
+#include "k054539.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -340,9 +342,109 @@ static void eeprom(void)
     check(chip.locked == 1, "a reset keeps the contents and locks");
 }
 
+/* ------------------------------------------------------------------ 053247, 054539 */
+
+static void wired247(void *board, k053247_sprite *s) { (void)board; s->priority = s->color & 0x20 ? 0xf0 : 0; s->color &= 15; }
+static void place247(k053247 *chip, int slot, int depth, int size, int cell, int color, int x, int y, int zoom)
+{
+    uint16_t *s = chip->ram + 8 * slot;
+    s[0] = (uint16_t)(0x8000 | 0x4000 | size << 8 | depth); s[1] = (uint16_t)cell; s[2] = (uint16_t)(-y & 0x3ff); s[3] = (uint16_t)x; s[4] = (uint16_t)zoom; s[6] = (uint16_t)color;
+}
+static void draw247(k053247 *chip, int layers)
+{
+    const sprite_target target = {picture, order, WIDTH, 0, WIDTH - 1, TOP, TOP + HEIGHT - 1, PALETTE, 1, TOP};
+    for (int i = 0; i < WIDTH * HEIGHT; i++) { picture[i] = BACK; order[i] = (uint8_t)layers; }
+    k053247_draw(chip, &target);
+}
+static void sprites247(void)
+{
+    static k053247 chip;
+    static uint8_t rom[64 * 128];
+    const uint16_t first = 3 * 16 + 5, second = 4 * 16 + 9;
+    for (int cell = 0; cell < 64; cell++) memset(rom + cell * 128, cell == 1 ? 0x99 : cell == 2 ? 0xff : 0x55, 128);      /* a pen everywhere: 5, 9 in cell 1, 15 in cell 2 */
+    rom[3 * 128] = 0x12; rom[3 * 128 + 1] = 0x34;
+    check(!k053247_init(&chip, rom, 1000, 0, 0, wired247, NULL), "a sprite ROM that is not a power of two is refused");
+    check(k053247_init(&chip, rom, sizeof rom, 0, 0, wired247, NULL), "053247");
+    check(chip.pixels[3 * 256] == 3 && chip.pixels[3 * 256 + 1] == 4 && chip.pixels[3 * 256 + 2] == 1 && chip.pixels[3 * 256 + 3] == 2, "the order of the pixels of a word");
+    k053247_reset(&chip);
+    place247(&chip, 0, 10, 0, 0, 3, 100, 100, 0x40);
+    draw247(&chip, 1);
+    check(count(first) == 256 && at(92, 92) == first && at(91, 92) == BACK && at(107, 107) == first && at(108, 107) == BACK, "a sprite, placed by its centre");
+    place247(&chip, 1, 9, 0, 1, 4, 108, 100, 0x40);
+    draw247(&chip, 1);
+    check(count(second) == 256 && count(first) == 128, "the smaller depth is in front");
+    place247(&chip, 1, 10, 0, 1, 4, 108, 100, 0x40);
+    draw247(&chip, 1);
+    check(count(second) == 128 && count(first) == 256, "the same depth: the first of the list is in front");
+    place247(&chip, 1, 9, 0, 1, 0x24, 108, 100, 0x40);
+    draw247(&chip, 4);
+    check(count(second) == 0 && count(first) == 128, "behind a layer it hides, and still hides the sprites after it");
+    place247(&chip, 1, 9, 0, 2, 0x404, 108, 100, 0x40);
+    draw247(&chip, 1);
+    check(count(first) == 256 && count(BACK + PALETTE) == 128, "a shadow in front: what is drawn after it is not darkened");
+    chip.ram[8] = 0;
+    place247(&chip, 0, 10, 0, 0, 3, 100, 100, 0x20);
+    draw247(&chip, 1);
+    check(count(first) == 1024, "twice the size");
+    place247(&chip, 0, 10, 1, 0, 3, 100, 100, 0x40);
+    draw247(&chip, 1);
+    check(at(84, 92) == first && at(115, 92) == second - 16 * 1 && count(first) == 256, "two cells side by side");
+    chip.ram[0] |= 0x1000;
+    draw247(&chip, 1);
+    check(at(115, 92) == first && at(84, 92) == second - 16 * 1, "flipped");
+    chip.ram[0] &= 0x0fff;
+    draw247(&chip, 1);
+    check(count(BACK) == WIDTH * HEIGHT, "an inactive sprite");
+    check(k053246_read(&chip, 0) == 0, "the ROM is read on demand only");
+    chip.rom_reading = 1; chip.regs[4] = 3 * 128 / 2;
+    check(k053246_read(&chip, 0) == 0x34 && k053246_read(&chip, 1) == 0x12, "the sprite ROM read by the processor");
+    k053247_free(&chip);
+}
+
+static void pcm539(void)
+{
+    static uint8_t rom[0x20000];
+    static k054539 chip;
+    int32_t out[2], first[2], other[2];
+    memset(rom, 0x20, sizeof rom);
+    rom[100] = 0x80;                                                /* the end mark of the eight-bit form */
+    rom[0x1000] = 0x21; rom[0x1001] = 0x88;
+    k054539_init(&chip, rom, sizeof rom);
+    k054539_write(&chip, 0x02, 1);                                  /* voice 0: a byte a sample, the loudest volume, the middle */
+    k054539_write(&chip, 0x05, 0x18); k054539_write(&chip, 0x04, 0xff);
+    k054539_write(&chip, 0x214, 1);
+    k054539_sample(&chip, out);
+    check(out[0] == 0 && out[1] == 0, "silence while the chip is off");
+    k054539_write(&chip, 0x22f, 1);
+    k054539_sample(&chip, first);
+    check(first[0] == (int)(0x2000 * (0.25 * 0.70710678118)) && first[0] == first[1], "a voice in the middle, its level");
+    for (int n = 0; n < 97; n++) k054539_sample(&chip, out);
+    check(k054539_read(&chip, 0x22c) == 1 && chip.regs[0x0c] == 98, "it goes on, and its position reads back");
+    for (int n = 0; n < 4; n++) k054539_sample(&chip, out);
+    check(k054539_read(&chip, 0x22c) == 0, "it ends at its mark");
+    k054539_write(&chip, 0x0c, 10);
+    check(chip.regs[0x0c] != 10, "a position written while the chip plays waits");
+    k054539_write(&chip, 0x05, 0x11); k054539_write(&chip, 0x214, 1);
+    check(chip.regs[0x0c] == 10, "for the key-on");
+    k054539_sample(&chip, other);
+    check(other[0] == 0 && other[1] == (int)(0x2000 * 0.25), "the pan");
+    k054539_write(&chip, 0x215, 1);
+    check(k054539_read(&chip, 0x22c) == 0, "the key-off");
+    k054539_write(&chip, 0x200, 0x08); k054539_write(&chip, 0x02, 1); k054539_write(&chip, 0x05, 0x11);
+    k054539_write(&chip, 0x0c, 0xff); k054539_write(&chip, 0x0d, 0x0f); k054539_write(&chip, 0x0e, 0); k054539_write(&chip, 0x214, 1);
+    k054539_sample(&chip, out);                                     /* the upper half of the byte before: 2, then 1 and 2 of the first one */
+    k054539_sample(&chip, out);
+    check(out[1] == (int)((0x200 + 0x100) * 0.25), "the four-bit form adds its steps");
+    k054539_write(&chip, 0x22e, 0); k054539_write(&chip, 0x22f, 0x10);
+    for (int n = 0; n < 100; n++) k054539_read(&chip, 0x22d);
+    check(k054539_read(&chip, 0x22d) == 0x80, "the sample ROM read by the processor");
+    k054539_write(&chip, 0x22e, 0x80); k054539_write(&chip, 0x22d, 0x5a); k054539_write(&chip, 0x22d, 0xa5); k054539_write(&chip, 0x22e, 0x80);
+    check(k054539_read(&chip, 0x22d) == 0x5a && k054539_read(&chip, 0x22d) == 0xa5, "its RAM too");
+}
+
 int main(void)
 {
-    tiles(); sprites(); samples(); objects(); pcm(); hits(); eeprom();
+    tiles(); sprites(); samples(); objects(); pcm(); hits(); eeprom(); sprites247(); pcm539();
     printf("{\"passed\": %d, \"failed\": %d}\n", passed, failed);
     return failed != 0;
 }

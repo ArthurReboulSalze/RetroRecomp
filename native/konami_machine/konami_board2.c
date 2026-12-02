@@ -10,11 +10,12 @@
 
 enum { PUNKSHOT, LGTNFGHT, BLSWHSTL, SSRIDERS, TMNT2, THNDRX2 };
 static int kind;                                                /* constant after init */
-static int base_color[3], sprite_base, back_base;               /* what the last drawing made of the 053251 */
+int konami_layer_base[3], konami_sprite_base;
+static int back_base;
 static int layer_priority[3];                                   /* sorted: the lowest layer first */
 
-static uint16_t big(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
-static void store(uint8_t *p, uint16_t value, uint16_t mask)
+uint16_t konami_big(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+void konami_store(uint8_t *p, uint16_t value, uint16_t mask)
 {
     if (mask & 0xff00) p[0] = (uint8_t)(value >> 8);
     if (mask & 0x00ff) p[1] = (uint8_t)value;
@@ -28,34 +29,35 @@ static void tile(void *board, int layer, unsigned bank, k052109_tile *t)
     const unsigned color = t->color;
     if (kind == BLSWHSTL) t->code |= (color & 0x01) << 8 | (color & 0x10) << 5 | (color & 0x0c) << 8 | bank << 12 | (unsigned)M.tile_bank << 14;
     else t->code |= (color & 0x03) << 8 | (color & 0x10) << 6 | (color & 0x0c) << 9 | bank << 13;
-    t->color = (unsigned)base_color[layer] + (color >> 5 & 7);
+    t->color = (unsigned)konami_layer_base[layer] + (color >> 5 & 7);
 }
 
-/* The layers a sprite goes behind, from the two priority bits of its colour. */
-static uint32_t sprite_mask(unsigned color)
+uint32_t konami_sprite_mask(int priority)
 {
-    const int priority = 0x20 | (int)((color & 0x60) >> 2);
     if (priority <= layer_priority[2]) return 0;
     if (priority <= layer_priority[1]) return 0xf0;
     if (priority <= layer_priority[0]) return 0xf0 | 0xcc;
     return 0xf0 | 0xcc | 0xaa;
 }
 
+/* From the two priority bits of the sprite's colour. */
+static uint32_t sprite_mask(unsigned color) { return konami_sprite_mask(0x20 | (int)((color & 0x60) >> 2)); }
+
 static void sprite960(void *board, k051960_sprite *s)
 {
     (void)board;
     s->priority = sprite_mask(s->color);
     if (kind == PUNKSHOT) s->code |= (s->color & 0x10) << 9;
-    s->color = (unsigned)sprite_base + (s->color & 0x0f);
+    s->color = (unsigned)konami_sprite_base + (s->color & 0x0f);
 }
 static void sprite245(void *board, k053245_sprite *s)
 {
     (void)board;
     s->priority = sprite_mask(s->color);
-    s->color = (unsigned)sprite_base + (s->color & 0x1f);
+    s->color = (unsigned)konami_sprite_base + (s->color & 0x1f);
 }
 
-int konami2_init(void)
+static int init(void)
 {
     static const char *const names[] = {"punkshot", "lgtnfght", "blswhstl", "ssriders", "tmnt2", "thndrx2"};
     kind = -1;
@@ -70,8 +72,8 @@ int konami2_init(void)
     return 1;
 }
 
-/* Called by konami_reset: the cabinet switched on. The EEPROM keeps its contents. */
-void konami2_reset(void)
+/* The cabinet switched on. The EEPROM keeps its contents. */
+static void reset(void)
 {
     er5911_reset(&M.eeprom, M.type->main_clock / 1000);
     k053260_init(&M.pcm, M.rom.k053260, M.rom.k053260_size);
@@ -87,7 +89,7 @@ void konami2_reset(void)
     M.nmi_at = M.type->z80_arm ? 0 : KONAMI_NEVER;
 }
 
-void konami2_update_irq(void) { rr_sched_set_level(&M.sched, 0, M.tiles.irq ? (unsigned)M.type->irq_level : 0); }
+static void update_irq(void) { rr_sched_set_level(&M.sched, 0, M.tiles.irq ? (unsigned)M.type->irq_level : 0); }
 
 /* ------------------------------------------------------------------ the sound side */
 
@@ -96,12 +98,12 @@ static uint64_t next_rise(uint64_t clock)
 {
     uint64_t n = konami_ym_clock(clock) / 64;
     for (n = n ? n - 1 : 0;; n++) {
-        const uint64_t ticks = 16 + 64 * n, at = ticks / KONAMI_YM_CLOCK * M.type->sound_clock + (ticks % KONAMI_YM_CLOCK * M.type->sound_clock + KONAMI_YM_CLOCK - 1) / KONAMI_YM_CLOCK;
+        const uint64_t ticks = 16 + 64 * n, at = ticks / M.type->ym_clock * M.type->sound_clock + (ticks % M.type->ym_clock * M.type->sound_clock + M.type->ym_clock - 1) / M.type->ym_clock;
         if (at > clock) return at;
     }
 }
 
-uint8_t konami2_z80_read(uint16_t address, uint64_t now)
+static uint8_t z80_read(uint16_t address, uint64_t now)
 {
     const board_type *t = M.type;
     const uint16_t ym = kind == THNDRX2 ? (uint16_t)(address & ~0x10) : address;
@@ -110,7 +112,7 @@ uint8_t konami2_z80_read(uint16_t address, uint64_t now)
     return 0;
 }
 
-void konami2_z80_write(uint16_t address, uint8_t value, uint64_t now)
+static void z80_write(uint16_t address, uint8_t value, uint64_t now)
 {
     const board_type *t = M.type;
     const uint16_t ym = kind == THNDRX2 ? (uint16_t)(address & ~0x10) : address;
@@ -127,8 +129,7 @@ void konami2_z80_write(uint16_t address, uint8_t value, uint64_t now)
 }
 
 static void sound_irq(void) { konami_catch_up_sound(); rr_bz0_ops.pulse_irq(); }
-/* An edge of the 68000's output port; `rising` 0: the falling one. */
-static void sound_irq_edge(unsigned bit, int rising)
+void konami_sound_irq_edge(unsigned bit, int rising)
 {
     if (M.last_irq != bit && (int)bit == rising) sound_irq();
     M.last_irq = (uint8_t)bit;
@@ -136,7 +137,8 @@ static void sound_irq_edge(unsigned bit, int rising)
 
 /* ------------------------------------------------------------------ the chips on the 68000's bus */
 
-static int line_now(void) { return (int)((konami_now() / konami_line_clocks() + VBLANK_LINE) % LINES); }
+static void draw_to(int last);
+int konami_line(void) { return (int)((konami_now() / konami_line_clocks() + VBLANK_LINE) % LINES); }
 
 static uint16_t tiles_read(uint32_t offset, uint16_t mask)
 {
@@ -144,11 +146,11 @@ static uint16_t tiles_read(uint32_t offset, uint16_t mask)
 }
 static void tiles_write(uint32_t offset, uint16_t value, uint16_t mask)
 {
-    const int line = line_now();
-    if (line > TOP_LINE && line <= VBLANK_LINE) konami2_draw_to(line - 1);
+    const int line = konami_line();
+    if (line > TOP_LINE && line <= VBLANK_LINE) draw_to(line - 1);
     if (mask & 0xff00) k052109_write(&M.tiles, offset, (uint8_t)(value >> 8));
     else k052109_write(&M.tiles, offset + 0x2000, (uint8_t)value);
-    konami2_update_irq();
+    update_irq();
 }
 
 /* The 053245 has a word in eight of the 16 KiB: A1, A5 and A6 do not reach it. */
@@ -157,13 +159,13 @@ static uint16_t objects_read(uint32_t address)
 {
     const uint32_t word = address >> 1 & 0x1fff;
     const int inside = object_word(word);
-    return inside < 0 || kind == TMNT2 ? big(M.sprite_ram + 2 * word) : M.objects.ram[inside];
+    return inside < 0 || kind == TMNT2 ? konami_big(M.sprite_ram + 2 * word) : M.objects.ram[inside];
 }
 static void objects_write(uint32_t address, uint16_t value, uint16_t mask)
 {
     const uint32_t word = address >> 1 & 0x1fff;
     const int inside = object_word(word);
-    store(M.sprite_ram + 2 * word, value, mask);
+    konami_store(M.sprite_ram + 2 * word, value, mask);
     if (inside >= 0) M.objects.ram[inside] = (uint16_t)((M.objects.ram[inside] & ~mask) | (value & mask));
 }
 static uint16_t object_regs_read(uint32_t address)
@@ -201,7 +203,7 @@ static uint16_t eeprom_port(int port, unsigned shift)
 {
     uint16_t value = (uint16_t)((M.port[port] & ~(3u << shift)) | er5911_read(&M.eeprom, konami_now()) << shift);
     if (kind == SSRIDERS || kind == TMNT2) {
-        const int line = line_now();
+        const int line = konami_line();
         value = (uint16_t)((value & ~8u) | (line >= VBLANK_LINE || line < TOP_LINE ? 8u : 0u));
     }
     return value;
@@ -212,7 +214,7 @@ static uint16_t eeprom_port(int port, unsigned shift)
 static uint16_t ssriders_protection(void)
 {
     const uint8_t *ram = M.ram[0];                              /* 104000 */
-    const uint16_t data = big(ram + 0x1a0a), command = big(ram + 0x18fc);
+    const uint16_t data = konami_big(ram + 0x1a0a), command = konami_big(ram + 0x18fc);
     switch (command) {
     case 0x100b: return 0x0064;
     case 0x6003: return data & 0x000f;
@@ -220,8 +222,8 @@ static uint16_t ssriders_protection(void)
     case 0x6000: return data & 0x0001;
     case 0x0000: case 0x6007: return data & 0x00ff;
     case 0x8abc: {                                              /* the collision table */
-        const int at = -(int)big(ram + 0x1818);
-        return (uint16_t)(((at / 8 - 4) & 0x1f) * 0x40 + (((big(ram + 0x1cb0) + big(ram + 0x00c8) - 6) / 8 + 12) & 0x3f));
+        const int at = -(int)konami_big(ram + 0x1818);
+        return (uint16_t)(((at / 8 - 4) & 0x1f) * 0x40 + (((konami_big(ram + 0x1cb0) + konami_big(ram + 0x00c8) - 6) / 8 + 12) & 0x3f));
     }
     default: return 0xffff;
     }
@@ -236,15 +238,15 @@ static void ssriders_order_sprites(void)
 
 static uint16_t tmnt2_word(uint32_t address)
 {
-    if (address <= 0x07ffff) return big(M.rom.maincpu + address);
-    if (address >= 0x104000 && address <= 0x107fff) return big(M.ram[0] + (address - 0x104000));
-    if (address >= 0x180000 && address <= 0x183fff) return big(M.sprite_ram + (address - 0x180000));
+    if (address <= 0x07ffff) return konami_big(M.rom.maincpu + address);
+    if (address >= 0x104000 && address <= 0x107fff) return konami_big(M.ram[0] + (address - 0x104000));
+    if (address >= 0x180000 && address <= 0x183fff) return konami_big(M.sprite_ram + (address - 0x180000));
     return 0;
 }
 static void tmnt2_put(uint32_t address, uint16_t value)
 {
     if (address >= 0x180000 && address <= 0x183fff) objects_write(address, value, 0xffff);
-    else if (address >= 0x104000 && address <= 0x107fff) store(M.ram[0] + (address - 0x104000), value, 0xffff);
+    else if (address >= 0x104000 && address <= 0x107fff) konami_store(M.ram[0] + (address - 0x104000), value, 0xffff);
 }
 static int zoomed(int offset, int zoom)
 {
@@ -260,10 +262,10 @@ static int zoomed(int offset, int zoom)
 static void tmnt2_protection(void)
 {
     const uint8_t *p = M.protection;
-    const uint16_t control = big(p + 16);
+    const uint16_t control = konami_big(p + 16);
     if ((control & 0xff00) != 0x8200) return;
-    const uint32_t source = (big(p) | (uint32_t)(big(p + 2) & 0xff) << 16) & ~1u, target = (big(p + 4) | (uint32_t)(big(p + 6) & 0xff) << 16) & ~1u;
-    const uint32_t object = (big(p + 8) | (uint32_t)(big(p + 10) & 0xff) << 16) & ~1u;
+    const uint32_t source = (konami_big(p) | (uint32_t)(konami_big(p + 2) & 0xff) << 16) & ~1u, target = (konami_big(p + 4) | (uint32_t)(konami_big(p + 6) & 0xff) << 16) & ~1u;
+    const uint32_t object = (konami_big(p + 8) | (uint32_t)(konami_big(p + 10) & 0xff) << 16) & ~1u;
     const int z_lock = (control & 0xff) == 1;
     uint16_t cell[4], mod[24];
     for (uint32_t n = 0; n < 4; n++) cell[n] = tmnt2_word(source + 2 * n);
@@ -349,19 +351,19 @@ static uint16_t port_read(uint32_t address)
         case 0x1c0006: return M.port[KONAMI_P4];
         case 0x1c0100: return M.port[KONAMI_COINS];
         case 0x1c0102: return eeprom_port(KONAMI_EEPROM, 0);
-        case 0x1c0800: return kind == SSRIDERS ? ssriders_protection() : big(M.protection);
+        case 0x1c0800: return kind == SSRIDERS ? ssriders_protection() : konami_big(M.protection);
         default: break;
         }
-        if (in(address, 0x1c0500, 0x80)) return big(M.extra + (address & 0x7e));
-        if (kind == TMNT2 && in(address, 0x1c0800, 0x20)) return big(M.protection + (address & 0x1e));
+        if (in(address, 0x1c0500, 0x80)) return konami_big(M.extra + (address & 0x7e));
+        if (kind == TMNT2 && in(address, 0x1c0800, 0x20)) return konami_big(M.protection + (address & 0x1e));
         return 0;
     }
 }
 
-uint16_t konami2_read(uint32_t address, uint16_t mask)
+static uint16_t bus_read(uint32_t address, uint16_t mask)
 {
     const places *at = &map[kind];
-    if (in(address, at->palette, 0x1000)) return big(M.palette + (address & 0xffe));
+    if (in(address, at->palette, 0x1000)) return konami_big(M.palette + (address & 0xffe));
     if (in(address, at->tiles, at->tiles_a12 ? 0x4000 : 0x8000)) return tiles_read(at->tiles_a12 ? address >> 1 & 0x1fff : konami_tile_offset(address), mask);
     if (in(address, at->objects, 0x4000)) return objects_read(address);
     if (in(address, at->object_regs, 0x20)) return object_regs_read(address);
@@ -377,13 +379,13 @@ static void output_write(uint32_t address, uint16_t value, uint16_t mask)
     const int low = mask & 0x00ff;
     switch (kind) {
     case PUNKSHOT:
-        if (address == 0x0a0020 && low) { sound_irq_edge(value >> 2 & 1, 0); k052109_set_rmrd(&M.tiles, value & 8); }
+        if (address == 0x0a0020 && low) { konami_sound_irq_edge(value >> 2 & 1, 0); k052109_set_rmrd(&M.tiles, value & 8); }
         return;
     case LGTNFGHT:
-        if (address == 0x0a0018 && low) { sound_irq_edge(value >> 2 & 1, 1); k052109_set_rmrd(&M.tiles, value & 8); }
+        if (address == 0x0a0018 && low) { konami_sound_irq_edge(value >> 2 & 1, 1); k052109_set_rmrd(&M.tiles, value & 8); }
         return;
     case THNDRX2:
-        if (address == 0x500100 && low) { er5911_write(&M.eeprom, value, konami_now()); sound_irq_edge(value >> 5 & 1, 1); k052109_set_rmrd(&M.tiles, value & 0x40); }
+        if (address == 0x500100 && low) { er5911_write(&M.eeprom, value, konami_now()); konami_sound_irq_edge(value >> 5 & 1, 1); k052109_set_rmrd(&M.tiles, value & 0x40); }
         return;
     case BLSWHSTL:
         if (address == 0x700200 && low) er5911_write(&M.eeprom, value, konami_now());
@@ -397,20 +399,20 @@ static void output_write(uint32_t address, uint16_t value, uint16_t mask)
             M.objects.rom_bank = (uint8_t)((value >> 5 & 1) << 2);
         } else if (address == 0x1c0300 && low) { k052109_set_rmrd(&M.tiles, value & 8); M.dim_v = value >> 4 & 7; }
         else if (address == 0x5c0604) sound_irq();
-        else if (in(address, 0x1c0500, 0x80)) store(M.extra + (address & 0x7e), value, mask);
+        else if (in(address, 0x1c0500, 0x80)) konami_store(M.extra + (address & 0x7e), value, mask);
         else if (kind == SSRIDERS && address == 0x1c0802) ssriders_order_sprites();
         else if (kind == TMNT2 && in(address, 0x1c0800, 0x20)) {
-            store(M.protection + (address & 0x1e), value, mask);
+            konami_store(M.protection + (address & 0x1e), value, mask);
             if (address == 0x1c0818 && mask & 0xff00) tmnt2_protection();
         }
         return;
     }
 }
 
-void konami2_write(uint32_t address, uint16_t value, uint16_t mask)
+static void bus_write(uint32_t address, uint16_t value, uint16_t mask)
 {
     const places *at = &map[kind];
-    if (in(address, at->palette, 0x1000)) store(M.palette + (address & 0xffe), value, mask);
+    if (in(address, at->palette, 0x1000)) konami_store(M.palette + (address & 0xffe), value, mask);
     else if (in(address, at->tiles, at->tiles_a12 ? 0x4000 : 0x8000)) tiles_write(at->tiles_a12 ? address >> 1 & 0x1fff : konami_tile_offset(address), value, mask);
     else if (in(address, at->objects, 0x4000)) objects_write(address, value, mask);
     else if (in(address, at->object_regs, 0x20)) object_regs_write(address, value, mask);
@@ -424,17 +426,15 @@ void konami2_write(uint32_t address, uint16_t value, uint16_t mask)
 
 /* ------------------------------------------------------------------ the picture */
 
-void konami2_draw_to(int last)
+/* What the 053251 makes of its registers, then the layers from the lowest to the highest: the largest number is the lowest. */
+void konami_draw_layers(const mixer_wiring *wiring, int first, int last)
 {
-    static const uint8_t input[3] = {2, 4, 3};                  /* the 053251's input of each layer */
-    const int first = M.drawn, width = M.type->width, left = M.type->left, extent = 2 * left + width;
-    if (last < first) return;
-    M.drawn = last + 1;
+    const int width = M.type->width, left = M.type->left, extent = 2 * left + width;
     const int bases[5] = {32 * (M.mixer[9] & 3), 32 * (M.mixer[9] >> 2 & 3), 32 * (M.mixer[9] >> 4 & 3), 16 * (M.mixer[10] & 7), 16 * (M.mixer[10] >> 3 & 7)};
     int layer[3];
-    back_base = bases[0]; sprite_base = bases[1];
-    for (int n = 0; n < 3; n++) { base_color[n] = bases[input[n]]; layer[n] = n; layer_priority[n] = M.mixer[input[n]]; }
-    for (int a = 0; a < 2; a++)                                 /* the largest number is the lowest layer */
+    back_base = bases[wiring->back]; konami_sprite_base = bases[wiring->sprites];
+    for (int n = 0; n < 3; n++) { konami_layer_base[n] = bases[wiring->layer[n]]; layer[n] = n; layer_priority[n] = M.mixer[wiring->layer[n]]; }
+    for (int a = 0; a < 2; a++)
         for (int b = a + 1; b < 3; b++)
             if (layer_priority[a] < layer_priority[b]) {
                 const int l = layer[a], p = layer_priority[a];
@@ -443,31 +443,40 @@ void konami2_draw_to(int last)
     for (int y = first; y <= last; y++) {
         uint16_t line[KONAMI_MAX_WIDTH], *out = M.indexed + (y - TOP_LINE) * width;
         uint8_t *order = M.order + (y - TOP_LINE) * width;
-        for (int x = 0; x < width; x++) { out[x] = (uint16_t)(16 * back_base); order[x] = 0; }
+        for (int x = 0; x < width; x++) { out[x] = (uint16_t)(16 * back_base + wiring->back_pen); order[x] = 0; }
         for (int step = 0; step < 3; step++) {
             k052109_line(&M.tiles, layer[step], y, left, width, extent, line);
-            const int opaque = kind == PUNKSHOT && step == 0;
+            const int opaque = wiring->opaque && step == 0;
             for (int x = 0; x < width; x++)
                 if (opaque || !(line[x] & K052109_CLEAR)) { out[x] = line[x] & 0x7fff; order[x] |= (uint8_t)(1 << step); }
         }
     }
-    const int highlights = (kind == SSRIDERS || kind == TMNT2) && !(M.dim_c & 0x10);
+}
+
+static void draw_to(int last)
+{
+    const mixer_wiring wiring = {{2, 4, 3}, 0, 1, 0, kind == PUNKSHOT};
+    const int first = M.drawn, width = M.type->width, left = M.type->left;
+    if (last < first) return;
+    M.drawn = last + 1;
+    konami_draw_layers(&wiring, first, last);
+    const int highlights = M.type->highlights && !(M.dim_c & 0x10);
     const sprite_target target = {M.indexed, M.order, width, left, left + width - 1, first, last, M.type->palette_size, highlights ? 2 : 1, TOP_LINE};
     if (M.objects.pixels) k053245_draw(&M.objects, &target, highlights);
     else k051960_draw(&M.sprites, &target);
 }
 
 /* Once a frame, when its last line is drawn. Single precision on purpose: the products and their truncation are MAME's, and the same on every x86-64 system. */
-void konami2_color(void)
+void konami_color(void)
 {
     static uint32_t table[3 * 2048];
     static const float group[3] = {1.0f, 0.6f, 1.0f / 0.6f};
     float dim[8] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-    if ((kind == SSRIDERS || kind == TMNT2) && M.mixer[5] != 0x3e) {
-        unsigned dimmed = 1u << (base_color[1] >> 4 & 7);
+    if (M.type->highlights && M.mixer[5] != 0x3e) {
+        unsigned dimmed = 1u << (konami_layer_base[1] >> 4 & 7);
         if (!(M.mixer[5] & 0x10)) {
-            for (int n = 0; n < 2; n++) dimmed |= 1u << (((sprite_base >> 4) | n) & 7);
-            dimmed |= 1u << (base_color[2] >> 4 & 7);
+            for (int n = 0; n < 2; n++) dimmed |= 1u << (((konami_sprite_base >> 4) | n) & 7);
+            dimmed |= 1u << (konami_layer_base[2] >> 4 & 7);
         }
         const int factor = M.dim_v | (~M.dim_c & 0x10) >> 1;
         const float bright = (float)(1.0 - (1.0 - (double)0.6f) * factor / 8);
@@ -483,10 +492,14 @@ void konami2_color(void)
             }
             for (int n = 0; n < 256; n++) {
                 const int entry = block * 256 + n;
-                const unsigned raw = big(M.palette + 2 * entry);
+                const unsigned raw = konami_big(M.palette + 2 * entry);
                 table[2048 * g + entry] = level[raw & 31] << 16 | level[raw >> 5 & 31] << 8 | level[raw >> 10 & 31];
             }
         }
     }
     for (int i = 0; i < M.type->width * KONAMI_HEIGHT; i++) M.rgb[i] = table[M.indexed[i]];
 }
+
+static void sample(int32_t pcm[2]) { k053260_sample(&M.pcm, pcm); }
+
+const board_family konami2_family = {init, reset, bus_read, bus_write, z80_read, z80_write, sample, NULL, NULL, draw_to, update_irq};

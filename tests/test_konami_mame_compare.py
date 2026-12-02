@@ -27,14 +27,14 @@ class RouteTests(unittest.TestCase):
 class SoundTests(unittest.TestCase):
     def test_a_sound_at_half_the_level_reads_minus_six_decibels(self):
         import numpy
-        rate = compare.AUDIO_RATE
+        rate = 55930
         tone = (8000 * numpy.sin(2 * numpy.pi * 440 * numpy.arange(3 * rate) / rate)).astype('<i2')
         with tempfile.TemporaryDirectory() as name:
             with wave.open(str(Path(name) / 'mame.wav'), 'wb') as file:
                 file.setnchannels(1); file.setsampwidth(2); file.setframerate(rate)
                 file.writeframes(tone.tobytes())
             (Path(name) / 'ours.pcm').write_bytes(numpy.repeat((tone // 2).astype('<i2'), 2).tobytes())
-            result = compare.compare_sound(Path(name) / 'mame.wav', Path(name) / 'ours.pcm')
+            result = compare.compare_sound(Path(name) / 'mame.wav', Path(name) / 'ours.pcm', rate)
         self.assertTrue(result['compared'])
         self.assertAlmostEqual(result['level_median_db'], -6.02, delta=0.05)
         self.assertGreater(result['spectrum_cosine'], 0.999)

@@ -1,6 +1,6 @@
 """Build the ROM-free catalogue of the Konami 68000 boards from pinned MAME driver sources.
 
-Development tool only: the converter reads the generated JSON, never MAME. The drivers `tmnt.cpp` and `tmnt2.cpp` are BSD-3-Clause
+Development tool only: the converter reads the generated JSON, never MAME. The drivers `tmnt.cpp`, `tmnt2.cpp` and `xmen.cpp` are BSD-3-Clause
 (copyright-holders: Nicola Salmoria), as are the input macros of `konamipt.h` (Manuel Abadia); the catalogue keeps their revision,
 hashes and notice. The generic reading of MAME sources is shared with the Capcom catalogues (tools/mame_driver_parse.py). Unknown ROM
 macros, hash flags or input macros stop the build instead of being guessed.
@@ -22,20 +22,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mame_driver_parse import (MAME_REPOSITORY, MAME_REVISION, default_strings, drivers, input_ports, object_macros,  # noqa: E402
                                rom_sets, source_text, strip_comments)
 
-DRIVERS = ('src/mame/konami/tmnt.cpp', 'src/mame/konami/tmnt2.cpp')
+DRIVERS = ('src/mame/konami/tmnt.cpp', 'src/mame/konami/tmnt2.cpp', 'src/mame/konami/xmen.cpp')
 PORTS = 'src/mame/konami/konamipt.h'
 STRINGS = 'src/emu/ioport.cpp'
 SOURCES = {'src/mame/konami/tmnt.cpp': '0269f855bb118a7c337f986e058bcb3890b806ee02cc9fe59e5de29a834a8dd3',
            'src/mame/konami/tmnt2.cpp': '9356e57d9c84ad46bbd988ecbd1f7306a7d5fb1179203d628896069dc0ba33f4',
+           'src/mame/konami/xmen.cpp': '0b497b65f01811b38ad54b435863b392b42ca0298dd70b8c860243c27c639514',
            PORTS: '21b2bc4878925afd0ed025836c29fc5d2f772337ba7f65e16428a1c367ff3416',
            STRINGS: 'd0c69fcfe5a2d8ca7d8518972f02e2f2b6576b71d6944cb3e051e54ef4a02604'}
-NOTICE = ('Derived from MAME src/mame/konami/tmnt.cpp and tmnt2.cpp, license BSD-3-Clause, copyright-holders: Nicola Salmoria; input '
+NOTICE = ('Derived from MAME src/mame/konami/tmnt.cpp, tmnt2.cpp and xmen.cpp, license BSD-3-Clause, copyright-holders: Nicola Salmoria; input '
           'macros of src/mame/konami/konamipt.h, license BSD-3-Clause, copyright-holders: Manuel Abadia; switch labels of '
           'src/emu/ioport.cpp, license BSD-3-Clause, copyright-holders: Aaron Giles. See licenses/konami-machine.md.')
 OUTPUT = ROOT / 'assets/konami-catalogue.json'
-# The eight boards of the first scope (docs/KONAMI.md); the other machines of the two drivers are named refusals.
-BOARDS = frozenset(('tmnt', 'mia', 'punkshot', 'thndrx2', 'lgtnfght', 'blswhstl', 'ssriders', 'tmnt2'))
-EXCLUDED_BOARDS = {'cuebrick': 'no_sound_cpu', 'prmrsocr': 'rotation_board', 'glfgreat': 'not_working'}
+# The boards in scope (docs/KONAMI.md); the other machines of the drivers are named refusals.
+BOARDS = frozenset(('tmnt', 'mia', 'punkshot', 'thndrx2', 'lgtnfght', 'blswhstl', 'ssriders', 'tmnt2', 'xmen'))
+EXCLUDED_BOARDS = {'cuebrick': 'no_sound_cpu', 'prmrsocr': 'rotation_board', 'glfgreat': 'not_working', 'xmen6p': 'two_screens'}
 
 
 def support(row: dict) -> tuple[str, str]:

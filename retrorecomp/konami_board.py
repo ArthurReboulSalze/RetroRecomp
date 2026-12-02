@@ -16,8 +16,8 @@ from . import arcade_regions, konami_catalogue
 
 # The files of a board folder and the catalogue region each one holds.
 TILES, SPRITES = 'tiles', 'sprites'
-RUNTIME_REGIONS = {'maincpu': 'maincpu', 'audiocpu': 'audiocpu', 'k052109': TILES, 'k051960': SPRITES, 'k053245': SPRITES,
-                   'k007232': 'k007232', 'k053260': 'k053260', 'upd': 'upd', 'title': 'title'}
+RUNTIME_REGIONS = {'maincpu': 'maincpu', 'audiocpu': 'audiocpu', 'k052109': TILES, 'k051960': SPRITES, 'k053245': SPRITES, 'k053246': SPRITES,
+                   'k007232': 'k007232', 'k053260': 'k053260', 'k054539': 'k054539', 'upd': 'upd', 'title': 'title'}
 
 
 def member_bytes(game_set) -> dict:
