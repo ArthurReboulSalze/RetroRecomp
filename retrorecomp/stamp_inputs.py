@@ -379,7 +379,7 @@ TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc',
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json',
-                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json',
+                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
@@ -1200,8 +1200,8 @@ INPUTS = _resolve({
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
-    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones and the Sega System 16, 18 and 32.
-    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32'): (
+    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32', 'xboard'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
     ),
@@ -1286,6 +1286,13 @@ INPUTS = _resolve({
         'native/ym_opn/ym_opn.cpp',
         'native/ym_opn/ym_opn.h',
         'retrorecomp.ym_opn',
+    ),
+    # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue and its romset reader. Its 68000 instances come from the shared group
+    # 'm68000_boards' (the profile's `stamp_groups`).
+    ('xboard',): (
+        'assets/xboard-catalogue.json',
+        'retrorecomp.xboard',
+        'retrorecomp.xboard_catalogue',
     ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (

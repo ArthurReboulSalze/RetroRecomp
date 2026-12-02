@@ -61,7 +61,7 @@ MULTIPLAYER_NOTE = (
 # The machines in progress, not yet machines of the converter (no profile, no column in the matrix), in the owner's order of
 # 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « in progress »:
 # no gauge, no multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry.
-COMING_MACHINES = ('Sega System 24, X Board and Y Board',
+COMING_MACHINES = ('Sega System 24 and Y Board',
                   'Sega Multi 32', 'Sega Saturn')
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 

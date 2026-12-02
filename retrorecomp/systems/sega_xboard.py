@@ -1,0 +1,100 @@
+"""Sega X Board profile (experimental, developer only, from 2 December 2026: see docs/SEGA_XBOARD.md).
+
+What it will convert: the MAME and FBNeo romsets of the single-board X Board cabinets (After Burner II, Thunder Blade, Super Monaco GP, Line of
+Fire...): two 68000 at 12.5 MHz on the shared `m68000_boards` piece, a sound Z80, the YM2151 and the SegaPCM.
+
+Today the profile recognises an X Board romset by the CRCs of its program ROMs and converts nothing: the machine is offered nowhere (developer
+only, `available` false) until its conversion loop exists.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
+
+
+class SegaXBoardProfile(SystemProfile):
+    id = 'xboard'
+    name = 'Sega X Board'
+    extensions = ('.zip',)
+    export_folder = 'Sega X Board'
+    video_modes = ('arcade',)
+    status = 'experimental'
+    linux = 'pending'
+    scope_note = 'Sega X Board romsets (single board, MAME or FBNeo ZIP); not converted yet: the machine is in development'
+    # The sub 68000 is a CPU of its own in every count.
+    cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
+    media_kinds = ('romset',)
+    quick_state_family = 'xboard'
+    # Two 16 KiB work RAMs are battery-backed; their save file comes with the conversion.
+    capabilities = Capabilities()
+    # No kind in native/runtime_feedback.h (it is in every game stamp): DECLINED['feedback_kind'] until the new machines share one answer.
+    feedback_kinds = frozenset()
+    developer_only = True
+    title_from_romset = True
+    fallback_display = 'opcodes'
+    default_frames = 3600
+    quick_frames = 2400
+    notice_files = ('licenses/sega-xboard.md', 'licenses/musashi.md', 'licenses/segagenesisrecomp.md')
+    # The per-game generated files of the simulation identity: the steps of the two 68000 and the set's board description.
+    simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
+    # The shared 68000 piece of the new arcade boards and the groups it reads; nothing of them is edited for this machine.
+    stamp_groups = ('m68000_boards', 'megadrive_codegen', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes', 'm68000_state_rules',
+                    'md_prefetch')
+    # Code in RAM (the two battery-backed work RAMs and the shared RAM) is not expected; the shape holds it if a game has some. Not shared.
+    path_spec = PathSpec(order=33, sections=(('m68k', 'xboard'),),
+                         source_bounds=(('maincpu', (0x1000, 0x100000)),), required_sources=('maincpu',), hashed_sources=('maincpu',),
+                         shapes=(('m68k', 'xboard', dict(roles=('maincpu',), caps={'insn': 4096}, windows=((0x080000, 0x0c0000),),
+                                                         contained=True, length=(2, 16), length_align=2, offset_align=2,
+                                                         address_align=2)),))
+    report_shape = ReportShape('xboard_conversion', 'xboard_checks')
+    # The arcade platforms of the cover services, as the other boards' (75: ScreenScraper's Mame).
+    catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade', arcadeitalia=True,
+                            local_catalogue='assets/xboard-catalogue.json')
+    library_layout = LibraryLayout(folder='xboard')
+    # A romset ZIP whose program ROMs are in the catalogue (by CRC, never by name), as the CPS boards.
+    identify = Identify(path_order=24)
+
+    def available(self) -> bool:
+        return False                    # no conversion loop yet (docs/SEGA_XBOARD.md)
+
+    def identify_path(self, path: Path, suffix: str, selected_system: str | None):
+        if suffix != '.zip' or selected_system not in (None, self.id):
+            return None
+        from ..xboard import looks_like_zip
+        try:
+            if not looks_like_zip(path):
+                return None
+        except ValueError:
+            return None
+        if not self.available():
+            raise UnsupportedConsoleError(f'{path.name}: a Sega X Board romset; the X Board is in development and not converted yet.')
+        return self
+
+    def read_rom(self, path: Path):
+        from ..xboard import read_set
+        return read_set(path)
+
+    def default_video_mode(self, path: Path) -> str:
+        return 'arcade'
+
+    def cover_titles(self, path: Path) -> tuple[str, ...]:
+        from ..xboard import cover_titles
+        return cover_titles(path)
+
+    def cover_fallback_titles(self, path: Path) -> tuple[str, ...]:
+        from ..xboard import clone_titles
+        return clone_titles(path)
+
+    def cover_sets(self, path: Path) -> tuple[str, ...]:
+        from ..xboard import FAMILY
+        from ..cover_sources import catalogue_sets
+        return catalogue_sets(FAMILY.catalogue.games(), path)
+
+    def convert(self, path: Path, **options) -> Path:
+        from ..core import ConversionError
+        raise ConversionError('The Sega X Board is in development: its romsets are recognised, not converted yet.')
+
+
+SEGA_XBOARD = SegaXBoardProfile()

@@ -106,9 +106,9 @@ def calls(text: str):
 
 def number(text: str, macros: dict) -> int:
     value = expand(text, macros).strip()
-    if not re.fullmatch(r'[0-9a-fA-Fx+*() \t-]+', value):
+    if not re.fullmatch(r'[0-9a-fA-Fx+*/^() \t-]+', value):
         raise SystemExit('Unsupported numeric expression: ' + text)
-    return int(eval(value, {'__builtins__': {}}, {}))  # digits and + - * ( ) only
+    return int(eval(value.replace('/', '//'), {'__builtins__': {}}, {}))  # digits and + - * / ^ ( ) only; whole numbers, as in C
 
 
 def string(text: str) -> str:

@@ -1,0 +1,66 @@
+# Sega X Board
+
+**Experimental, for developers only, and in development since 2 December 2026** (machine id `xboard`): the arcade board of After Burner II, Thunder
+Blade, Super Monaco GP, Line of Fire and six other games (1987 to 1991). Today the profile recognises romsets and **converts nothing**. No game has
+been converted, so the five measures of every machine (native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency) are all
+unknown here, and none is claimed.
+
+Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is planned as a board model of our own after MAME's BSD-3-Clause files,
+the shared 68000 translation for both 68000, and a counted interpreter for the rest.
+
+## 1. What is converted and what is not
+
+« In the scope » means that the catalogue describes the set, not that a game was converted: 23 of the 43 sets MAME lists.
+
+| In the scope | Out of it, with the reason the converter gives |
+|---|---|
+| After Burner II (2 sets), After Burner version 1.31, Thunder Blade (2), Last Survivor, Line of Fire (3), Racing Hero, Super Monaco GP (8), A.B. Cop (2), GP Rider single cabinets (3) | After Burner version 1.32 (a ROM never dumped), the twin GP Rider cabinets (two linked boards, 3 sets), Royal Ascot (not working in the reference), the 15 bootleg sets whose programs were decrypted |
+
+Also left out of the first version: the network between cabinets (Super Monaco GP and Last Survivor play alone), and the motors of the moving cabinets. The
+reference does not emulate the network boards either, and the programs of those boards are not asked for.
+
+**Keys.** Most sets use an encrypted main 68000 (FD1094). Its key is a file of **the player's own romset** (`317-0056.key`): the converter reads it from that
+archive and never supplies, embeds or downloads one. A set whose file is missing is refused by name. The key file never appears in a report, not even by
+name or hash. After Burner, After Burner II and one Thunder Blade set need none.
+
+**No firmware** is needed. A romset is a MAME or FBNeo ZIP, recognised by the CRC of its program ROMs and checked by SHA-1, never by its name.
+
+## 2. The board
+
+| Part | What |
+|---|---|
+| Processors | main and sub 68000 at 12.5 MHz, sound Z80 at 4 MHz; a second sound Z80 in Super Monaco GP |
+| Sound | YM2151 and SegaPCM (a second SegaPCM in Super Monaco GP) |
+| Picture | 320 x 224: road layer, System 16B tilemaps, zoomed sprites in a frame buffer |
+| Maths | a multiplier and a divider for each 68000, two compare timers |
+| Inputs | two CXD1095 I/O chips and an ADC0804: sticks, wheels, pedals, throttle, light guns |
+| Saved | two 16 KiB work RAMs with a battery |
+
+Figures from MAME's driver (revision `61a2229`), not measured on hardware.
+
+### Two 68000 in step
+
+The two 68000 share memory and the main one resets the other, so their order matters. Each one is an instance of its own (the interpreter, the native
+runner and its own translated steps), and the scheduler starts the instructions of all of them in the order of their start clock, with a fixed order on
+equal clocks. It lives in the neutral files `retrorecomp/m68000_boards.py` and `native/m68000_board_*`, shared by the arcade machines added from December 2026.
+
+`tools/m68000_boards_selftest.py` checks it without any ROM: the generator against the CPS-1's and CPS-2's step files, SingleStepTests vectors, random programs
+on three instances against a model written apart, and every instruction form natively against the interpreter. That is agreement between our two paths
+and with the vectors, not evidence about a board; no X Board program has run on it.
+
+## 3. Where the work stands
+
+| Stage | State |
+|---|---|
+| 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
+| 2. The board model, interpreted, compared with MAME on After Burner II | not started |
+| 3. Native 68000 and Z80, a first game | not started |
+| 4. Encrypted processors | not started |
+
+The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
+names, sizes, hashes, layouts, switches and the description of the controls.
+
+## 4. Controls
+
+In development: there are no keys to list. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most
+games, two Line of Fire and Last Survivor.
