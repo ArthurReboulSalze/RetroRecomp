@@ -1,4 +1,4 @@
-"""The decryption of the FD1089, the FD1094 and the MC-8123 (native/sega_arcade) and the 8051 (native/mcs51), checked without any ROM and without any real key.
+"""The decryption of the FD1089, the FD1094 and the MC-8123 (native/sega_arcade) and the 8051 and 8048 (native/mcs51, native/mcs48), checked without any ROM and without any real key.
 
     python -B tools/sega_protection_selftest.py
 
@@ -28,10 +28,10 @@ def main() -> int:
     (project / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.20)
 project(RetroSegaProtection C)
 set(CMAKE_C_STANDARD 11)
-add_executable(checks "{native}/sega_protection_checks.c" "{native}/mcs51/mcs51.c" "{native}/sega_arcade/fd1089.c"
+add_executable(checks "{native}/sega_protection_checks.c" "{native}/mcs51/mcs51.c" "{native}/mcs48/mcs48.c" "{native}/sega_arcade/fd1089.c"
   "{native}/sega_arcade/fd1094.c" "{native}/sega_arcade/mc8123.c")
 target_compile_definitions(checks PRIVATE {' '.join(f'{name}=0x{value:08x}u' for name, value in PINNED.items())})
-target_include_directories(checks PRIVATE "{native}/mcs51" "{native}/sega_arcade")
+target_include_directories(checks PRIVATE "{native}/mcs51" "{native}/mcs48" "{native}/sega_arcade")
 target_compile_options(checks PRIVATE -Wall -Wextra)
 ''', encoding='utf-8', newline='\n')
     cmake, generator = toolchain()

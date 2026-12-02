@@ -1,16 +1,17 @@
-/* Checks of the decryption of the encrypted processors (native/sega_arcade/fd1089, fd1094, mc8123) and of the 8051 (native/mcs51), built by
+/* Checks of the decryption of the encrypted processors (native/sega_arcade/fd1089, fd1094, mc8123) and of the 8051 and the 8048 (native/mcs51, native/mcs48), built by
  * tools/sega_protection_selftest.py. Not part of any game. MIT, Retro-Recomp.
  *
  * The keys here are invented and belong to no game. What is checked by itself is what any such cipher must be: for one address, one key and one kind of read, two
  * different words never read the same. The pinned sums only hold the modules where they are: real sets were compared with MAME for the FD1094 and the
  * MC-8123, never for the FD1089 (docs/SEGA_SYSTEM16.md).
- * The 8051 programs are written by hand for this file. */
+ * The 8051 and 8048 programs are written by hand for this file. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "fd1089.h"
 #include "fd1094.h"
 #include "mc8123.h"
+#include "mcs48.h"
 #include "mcs51.h"
 
 static int failures;
@@ -184,12 +185,72 @@ static void interrupts(void)
     block[24 + 128 + 22] = 9; check(!mcs51_state_set(&cpu, block), "8051: a damaged state is refused");
 }
 
+/* --- the 8048 -------------------------------------------------------------------------------------------------------------------------- */
+static uint8_t small[1024], converter, expanded[4];
+static mcs48 chip;
+static uint8_t bus(void *context) { (void)context; return 0x5c; }
+static uint8_t test1(void *context) { (void)context; return 0; }
+static uint8_t port2(void *context) { (void)context; return 0xd7; }
+static void port1(void *context, uint8_t value) { (void)context; converter = value; }
+static void expander(void *context, unsigned port, uint8_t value) { (void)context; expanded[port] = value; }
+static const mcs48_board small_board = {bus, test1, port2, port1, expander, NULL};
+static void eight(unsigned count) { while (count--) mcs48_step(&chip); }
+static void the_8048(void)
+{
+    static const uint8_t program[] = {
+        0x04, 0x10, 0, 0x64, 0x00, 0, 0, 0x64, 0x08,            /* JMP 010; the interrupts jump to 300 and 308 */
+        0, 0, 0, 0, 0, 0, 0,
+        0x23, 0x8f, 0x03, 0x92,                                 /* 10: MOV A,#8f  ADD A,#92: 21, both carries */
+        0x57,                                                   /* DA A: 87 */
+        0x39, 0x08,                                             /* OUTL P1,A  INS A,BUS */
+        0x3d, 0x8d, 0x0a,                                       /* MOVD P5,A (c)  ORLD P5,A  IN A,P2 (its latch still reads the data sent: 0c) */
+        0xb8, 0x20, 0xb0, 0x55, 0x10, 0xf0,                     /* MOV R0,#20  MOV @R0,#55  INC @R0  MOV A,@R0 */
+        0xbb, 0x03, 0xeb, 0x22,                                 /* MOV R3,#3  22: DJNZ R3,22 */
+        0x14, 0x30, 0x04, 0x26,                                 /* CALL 030  26: JMP 026 */
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0x05, 0x23, 0xff, 0x62, 0x55, 0x25, 0x83};              /* 30: EN I  MOV A,#ff  MOV T,A  STRT T  EN TCNTI  RET */
+    memset(small, 0, sizeof small);
+    memcpy(small, program, sizeof program);
+    small[0x300] = 0x18; small[0x301] = 0x93;                   /* INC R0  RETR */
+    small[0x308] = 0x19; small[0x309] = 0x93;                   /* INC R1  RETR */
+    mcs48_init(&chip, &small_board, small);
+    check(converter == 0xff, "8048: the reset lets port 1 go high");
+    eight(3); check(chip.a == 0x21 && (chip.psw & 0xc0) == 0xc0, "8048: ADD");
+    eight(1); check(chip.a == 0x87 && chip.psw & 0x80, "8048: DA A");
+    eight(2); check(converter == 0x87 && chip.a == 0x5c, "8048: port 1 and the bus");
+    eight(2); check(expanded[1] == 0x0c, "8048: the expander");
+    eight(1); check((chip.a & 0xf0) == 0xd0, "8048: the high pins of port 2");
+    eight(4); check(chip.ram[0x20] == 0x56 && chip.a == 0x56, "8048: the RAM through a register");
+    eight(4); check(chip.ram[3] == 0, "8048: DJNZ");
+    eight(1); check(chip.pc == 0x30 && (chip.psw & 7) == 1, "8048: CALL");
+    chip.ram[0] = chip.ram[1] = 0;
+    eight(6); check(!(chip.psw & 7), "8048: RET");
+    const uint64_t from = chip.cycles;
+    while (!chip.ram[1] && chip.cycles < from + 100) mcs48_step(&chip);
+    check(chip.ram[1] == 1 && chip.cycles - from > 20 && chip.cycles - from < 40, "8048: the timer counts one for 32 cycles and interrupts");
+    eight(2);
+    mcs48_set_irq(&chip, 1); eight(2); mcs48_set_irq(&chip, 0); eight(3);
+    check(chip.ram[0] == 1 && !chip.serving, "8048: the interrupt pin");
+    static uint8_t block[MCS48_STATE_BYTES], again[MCS48_STATE_BYTES];
+    mcs48_state_get(&chip, block);
+    eight(200);
+    mcs48 ended = chip;
+    memset(&chip, 0x5a, sizeof chip); chip.board = &small_board; chip.rom = small;
+    check(mcs48_state_set(&chip, block), "8048: the state is taken");
+    eight(200);
+    mcs48_state_get(&chip, block); mcs48_state_get(&ended, again);
+    check(!memcmp(block, again, sizeof block), "8048: a restored controller goes on like the saved one");
+    mcs48_set_reset(&chip, 1);
+    const uint64_t held = chip.instructions;
+    eight(5); check(chip.instructions == held && !chip.pc, "8048: nothing runs in reset");
+}
+
 int main(void)
 {
     for (size_t n = 0; n < sizeof key; ++n) key[n] = random_byte();
     for (size_t n = 0; n < sizeof rom; ++n) rom[n] = random_byte();
     fd1094(); fd1089(); mc8123();
-    arithmetic(); bits_and_outside(); interrupts();
+    arithmetic(); bits_and_outside(); interrupts(); the_8048();
     printf(failures ? "%d failures\nFAIL\n" : "PASS\n", failures);
     return failures != 0;
 }

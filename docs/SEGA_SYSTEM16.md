@@ -56,7 +56,7 @@ pinned drivers. They hold no ROM data, no key and no MCU program: only names, si
 ### What stage 2 measured (2 December 2026)
 
 `native/sys16b_machine.c` is the board: the 68000 of `m68000_boards`, the Z80 of `z80_boards`, the mapper, the picture, the YM2151 and the uPD7759.
-`tools/sys16b_probe.py` builds it for one romset and runs it without a window. `tools/sys16b_mame_compare.py` compares each picture, pixel by pixel, and the
+`tools/sys16_probe.py` builds it for one romset and runs it without a window. `tools/sys16_mame_compare.py` compares each picture, pixel by pixel, and the
 work RAM at each frame with MAME 0.289, from power-on. **MAME is an emulator: equal means equal to MAME, not to a board.**
 
 | Set | ROM board | Route | Pictures equal | Sound: median correlation |

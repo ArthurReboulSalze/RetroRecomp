@@ -13,7 +13,7 @@
 #include "sys16_core.inc"
 
 enum { IO = FIRST_DEVICE };
-/* The 8255: port A in mode 1 (its /OBF and /ACK on bits 7 and 6 of port C) or 0, the others in mode 0, as these boards set it. */
+/* The 8255: port A with its handshake (mode 2 in every game looked at, mode 1 too; /OBF and /ACK are bits 7 and 6 of port C) or plain, the others in mode 0. */
 static struct { uint8_t control, output[3], full, enabled; } ppi;
 static uint8_t latch, mcu_control, reads;               /* the sound latch, the i8751's port 1, Passing Shot's reads of P1 */
 static uint8_t opm_register, speech_command;
@@ -45,7 +45,7 @@ static void sound_until(uint64_t z)
         speech_until(++samples_made * 64);
         cps1_opm_generate(opm, &left, &right);
         /* MAME's gains: 0.43 and 0.4 with the converter, 0.5 without. The converter goes from -1 to 1. */
-        double out = (left + right) * (config.speech ? 0.43 : 0.5) / 2;
+        double out = (left + right) * (config.speech ? 0.43 : 0.5);
         if (config.speech) out += (speech.p1 - 127.5) / 127.5 * 0.4 * 32768;
         const int32_t value = (int32_t)out;
         if (sample_count < SYS16_MAX_SAMPLES) samples[sample_count++] = (int16_t)(value > 32767 ? 32767 : value < -32768 ? -32768 : value);
@@ -72,14 +72,15 @@ static void speech_expander(void *context, unsigned port, uint8_t value)
 static const mcs48_board speech_board = {speech_bus, speech_test1, speech_port2, speech_port1, speech_expander, NULL};
 
 /* --- the 8255 -------------------------------------------------------------------------------------------------------------------- */
-enum { MODE_1 = 0x20, A_INPUT = 0x10, C_UPPER_INPUT = 0x08, B_INPUT = 0x02, C_LOWER_INPUT = 0x01 };
-static int handshake(void) { return ppi.control & MODE_1 && !(ppi.control & A_INPUT); }
+enum { MODE_2 = 0x40, MODE_1 = 0x20, A_INPUT = 0x10, C_UPPER_INPUT = 0x08, B_INPUT = 0x02, C_LOWER_INPUT = 0x01 };
+static int handshake(void) { return ppi.control & MODE_2 || (ppi.control & MODE_1 && !(ppi.control & A_INPUT)); }
 static uint8_t port_c(void)
 {
     uint8_t data = 0;
     if (handshake()) {
         data = (uint8_t)((ppi.full ? 0 : 0x80) | (ppi.enabled && !ppi.full ? 0x08 : 0));
-        if (!(ppi.control & C_UPPER_INPUT)) data |= ppi.output[2] & 0x30;
+        if (ppi.control & MODE_2) data |= ppi.control & A_INPUT ? 0 : 0x20;             /* MAME starts with the input buffer full when the direction bit says output */
+        else if (!(ppi.control & C_UPPER_INPUT)) data |= ppi.output[2] & 0x30;
         if (!(ppi.control & C_LOWER_INPUT)) data |= ppi.output[2] & 0x07;
         return data;
     }
@@ -115,7 +116,7 @@ static void ppi_write(unsigned port, uint8_t data)
 {
     switch (port) {
     case 0:
-        if (ppi.control & A_INPUT) return;
+        if (ppi.control & A_INPUT && !(ppi.control & MODE_2)) return;
         ppi.output[0] = latch = data;
         if (handshake()) { ppi.full = 1; output_c(); }
         return;

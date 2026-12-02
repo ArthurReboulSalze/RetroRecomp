@@ -87,7 +87,7 @@ static void update_level(void)
 static uint16_t word_at(const uint8_t *bytes) { return (uint16_t)(bytes[0] << 8 | bytes[1]); }
 
 /* What nothing answers on a board with the mapper: the word the CPU has fetched ahead, as the ROM holds it (an encrypted one stays encrypted). */
-static uint16_t open_bus(void)
+__attribute__((unused)) static uint16_t open_bus(void)
 {
     if (bus_recursion) return 0xffff;
     ++counters.open_bus_reads;
