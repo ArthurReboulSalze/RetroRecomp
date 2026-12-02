@@ -1,6 +1,5 @@
-"""Konami 68000 boards, stage 1: catalogue, romset identification, profile and report skeleton. Synthetic ZIPs only; no ROM needed."""
+"""Konami 68000 boards, stage 1: catalogue, romset identification, profile. Synthetic ZIPs only; no ROM needed."""
 import hashlib
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,7 +7,7 @@ from unittest import mock
 import zipfile
 import zlib
 
-from retrorecomp import cps1, cps2, konami_catalogue, konami_conversion, konami_sets, report_schema
+from retrorecomp import cps1, cps2, konami_catalogue, konami_sets
 from retrorecomp.core import ConversionError
 from retrorecomp.systems import ALL_PROFILES, PROFILES, UnsupportedConsoleError, get_profile, profile_for_path
 from tools import build_konami_catalogue as builder
@@ -173,24 +172,11 @@ class ProfileTests(RomsetCase):
         path = self.archive('demo.zip', *self.PARENT)
         with mock.patch.object(konami_catalogue, 'games', return_value=self.games), \
                 mock.patch.object(konami_catalogue, 'by_set', return_value={game['set']: game for game in self.games}):
-            with self.assertRaisesRegex(ConversionError, 'does not convert yet'):
-                konami_conversion.convert(path)
+            with self.assertRaisesRegex(ConversionError, 'does not model yet'):
+                get_profile('konami').convert(path)
             self.games[0].update(support='excluded', reason='rotation_board')
             with self.assertRaisesRegex(ConversionError, 'Premier Soccer'):
-                konami_conversion.convert(path)
-
-    def test_the_skeleton_report_keeps_the_two_processors_and_the_five_measures_apart(self):
-        found = konami_sets.read_set(self.archive('demo.zip', *self.PARENT), self.games)
-        target = self.folder / 'conversion-report.json'
-        konami_conversion.write_skeleton_report(target, found, [('play', 600, 1000, 10, 500, 0)])
-        stored = json.loads(target.read_text(encoding='utf-8'))
-        self.assertEqual((stored['system']['id'], stored['status'], stored['latency_ms'], stored['hardware_accuracy_validated']),
-                         ('konami', 'experimental', None, False))
-        report = report_schema.read_report(target)
-        main, sound = report['cpus']
-        self.assertEqual((main['arch'], main['scenarios'][0]['native'], main['scenarios'][0]['interpreted']), ('m68000', 1000, 10))
-        self.assertEqual((sound['arch'], sound['scenarios'][0]['native'], sound['scenarios'][0]['interpreted']), ('z80', 500, 0))
-        self.assertEqual((main['fallback_present'], sound['fallback_present']), (True, False))
+                get_profile('konami').convert(path)
 
 
 if __name__ == '__main__':

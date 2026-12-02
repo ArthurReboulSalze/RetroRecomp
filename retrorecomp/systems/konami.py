@@ -1,7 +1,7 @@
 """Konami 68000 arcade boards (experimental, in development: see docs/KONAMI.md).
 
-Stage 1 of the machine: the profile, the catalogue read from MAME's drivers, the romset reader and the report writer exist; nothing
-converts. The machine is a developer-only profile until it does: the window and the batch do not list it.
+The catalogue read from MAME's drivers, the romset reader and the board model of two board types exist; they convert through the shared arcade
+loop, for development. The machine is a developer-only profile: the window and the batch do not list it.
 
 What it will convert: the boards of MAME's tmnt.cpp and tmnt2.cpp (Teenage Mutant Ninja Turtles, M.I.A., Punk Shot, Lightning Fighters,
 Thunder Cross II, Bells & Whistles, Sunset Riders, Turtles in Time...), a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
@@ -23,10 +23,10 @@ class KonamiProfile(SystemProfile):
     status = 'experimental'
     linux = 'pending'
     scope_note = ('Konami 68000 arcade boards of the Teenage Mutant Ninja Turtles family (MAME or FBNeo romsets), in development: '
-                  'identified, not converted yet')
+                  'two board types convert for development')
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
-    quick_state_family = 'konami'
+    quick_state_family = 'rr16'
     # The ER5911 EEPROM of the later boards keeps their settings and scores: a save file per romset, when the conversion exists.
     capabilities = Capabilities()
     fallback_display = 'opcodes'
@@ -34,6 +34,8 @@ class KonamiProfile(SystemProfile):
     quick_frames = 2400
     title_from_romset = True
     developer_only = True
+    host_adapter = 'adapters/rrhk_arcade.c'
+    scan_budget = 'cps1'        # scan_levels.cps1_budget
     # The per-game generated files of the simulation identity: the translated steps and the set's board description. The list is
     # settled with the shared pieces that write the steps (docs/KONAMI.md, section 2).
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
@@ -53,19 +55,18 @@ class KonamiProfile(SystemProfile):
     # What its games will be built from: the 68000 bodies, the reference processors, the YM2151 and the models after MAME's files.
     notice_files = ('licenses/konami-machine.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
                     'licenses/segagenesisrecomp.md', 'licenses/sega-arcade.md')
-    report_shape = ReportShape('konami_conversion', 'konami_checks')
+    report_shape = ReportShape('arcade_conversion', 'multiplayer_snapshots')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade',
                             arcadeitalia=True, local_catalogue='assets/konami-catalogue.json')
     library_layout = LibraryLayout(folder='konami')
     # The bounded reading of arcade ZIPs, the gates, and what the shared 68000 and Z80 modules of the arcade boards read.
-    stamp_groups = ('neogeo_build', 'conversion_gates', 'm68000_boards', 'z80_boards', 'megadrive_z80', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
+    stamp_groups = ('arcade_player', 'neogeo_build', 'conversion_gates', 'm68000_boards', 'z80_boards', 'megadrive_z80', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
     # After the Capcom boards and before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=28)
 
     def available(self) -> bool:
-        from ..konami_conversion import developer_available
-        return developer_available()
+        return False                    # for development only: the interface offers nothing
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Recognised by the CRC of the program ROMs, never by name.
@@ -105,8 +106,10 @@ class KonamiProfile(SystemProfile):
         return catalogue_sets(games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        from ..konami_conversion import convert
-        return convert(path, **options)
+        """For development: `available()` still says no, so the interface offers nothing."""
+        from ..arcade_conversion import convert
+        from ..konami_machine import MACHINE
+        return convert(MACHINE, path, **options)
 
 
 KONAMI = KonamiProfile()

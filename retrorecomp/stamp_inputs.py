@@ -1245,12 +1245,12 @@ INPUTS = _resolve({
         'native/sys16b_machine.c',
         'native/sys16b_machine.h',
         'retrorecomp.sys16_board',
-        'retrorecomp.ym_opm',
     ),
-    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
+    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips ») and the sources of the YM2151 wrapper. A machine that takes one adds its id here.
     ('konami', 'sys16', 'sys18'): (
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
+        'retrorecomp.ym_opm',
     ),
     ('sys18', 'sys32'): (
         'native/rf5c68/rf5c68.c',
@@ -1275,12 +1275,12 @@ INPUTS = _resolve({
         'native/konami_machine/k051960.h',
         'native/konami_machine/k052109.c',
         'native/konami_machine/k052109.h',
+        'native/konami_machine/konami_arcade.c',
         'native/konami_machine/konami_board.c',
         'native/konami_machine/konami_board.h',
-        'native/konami_machine/konami_probe.c',
         'retrorecomp.konami_board',
         'retrorecomp.konami_catalogue',
-        'retrorecomp.konami_conversion',
+        'retrorecomp.konami_machine',
         'retrorecomp.konami_sets',
     ),
     # The Mega-CD (experimental, in development, docs/MEGACD.md): its own files. The disc containers are read by the common readers below.

@@ -9,6 +9,7 @@
 #define RR_KONAMI_BOARD_H
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #define KONAMI_MAX_WIDTH 320
 #define KONAMI_HEIGHT 224
@@ -51,4 +52,18 @@ int konami_width(void);
 const int16_t *konami_audio(size_t *samples);           /* mono, KONAMI_AUDIO_RATE */
 uint64_t konami_ram_hash(void);                         /* the memories of both processors, the tile, sprite and palette RAM */
 uint32_t konami_main_pc(void);
+
+/* A state at a frame's end: one block of a fixed size, the same bytes on every system and whatever path (native or interpreted) led there, no allocation.
+ * The load is refused whole (0), and the board is then as it was. */
+size_t konami_state_bytes(void);
+void konami_state_save(uint8_t *out);
+int konami_state_load(const uint8_t *in, size_t size);
+void konami_hashes(uint64_t *machine, uint64_t *memories);      /* of the state: the processors and the chips; the memories */
+
+/* The two processors, counted apart, since the start of the process. */
+typedef struct { uint64_t native_68k, interpreted_68k, native_z80, interpreted_z80; uint32_t pc, z80_pc; } konami_counters;
+void konami_get_counters(konami_counters *out);
+void konami_force_reference(int on);                    /* every instruction interpreted */
+void konami_observe(int on);                            /* keep where interpreted instructions run, for the next pass of a conversion */
+void konami_write_observed(FILE *file);                 /* {"m68k": ..., "z80": ...} */
 #endif

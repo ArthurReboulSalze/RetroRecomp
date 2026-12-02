@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from retrorecomp import konami_board, konami_catalogue
+from retrorecomp import arcade_regions, konami_board, konami_catalogue, konami_machine
 from retrorecomp.core import ConversionError
 from tools import konami_chips_selftest
 
@@ -18,7 +18,7 @@ def load(op, name, offset, size):
 
 class AssembleTests(unittest.TestCase):
     def region(self, loads, files, size=8, erase=None):
-        return konami_board.assemble({'regions': [{'tag': 'maincpu', 'bytes': size, 'erase': erase, 'loads': loads}]}, files)['maincpu']
+        return konami_board.assemble({'set': 'game', 'regions': [{'tag': 'maincpu', 'bytes': size, 'erase': erase, 'loads': loads}]}, files)['maincpu']
 
     def test_each_load_operation_places_its_bytes(self):
         self.assertEqual(self.region([load('load16_byte', 'a', 0, 4), load('load16_byte', 'b', 1, 4)], {'a': b'ACEG', 'b': b'BDFH'}), b'ABCDEFGH')
@@ -29,16 +29,16 @@ class AssembleTests(unittest.TestCase):
 
     def test_a_wrong_size_or_place_is_refused(self):
         with self.assertRaises(ValueError):
-            self.region([load('load', 'a', 0, 4)], {'a': b'ABC'})
+            self.region([load('load', 'a', 0, 4)], {'a': b''})
         with self.assertRaises(ValueError):
             self.region([load('load', 'a', 6, 4)], {'a': b'ABCD'})
         with self.assertRaises(ValueError):
-            self.region([load('load64_word', 'a', 0, 4)], {'a': b'ABCD'})
+            self.region([load('load_unknown', 'a', 0, 4)], {'a': b'ABCD'})
 
     def test_every_load_operation_of_the_sets_in_scope_is_known(self):
         used = {item['op'] for game in konami_catalogue.by_set().values() if game.get('regions')
                 for region in game['regions'] if region['tag'] != 'eeprom' for item in region['loads']}
-        self.assertLessEqual(used, set(konami_board.LAYOUTS))
+        self.assertLessEqual(used, set(arcade_regions.LAYOUTS) | {'reload', 'continue', 'ignore', 'fill', 'copy'})
 
 
 class WiringTests(unittest.TestCase):
@@ -68,6 +68,31 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(int.from_bytes(mia[4 * 0x3c080:4 * 0x3c080 + 4], 'little'), 0x3c080)
         self.assertEqual(int.from_bytes(tmnt[4:8], 'little'), 2)
         self.assertEqual(int.from_bytes(tmnt[4 * (7 * 2048 + 2):4 * (7 * 2048 + 2) + 4], 'little'), 7 * 2048 + 32)
+
+
+class RouteTests(unittest.TestCase):
+    def test_every_player_gets_a_coin_and_a_start_and_the_route_is_the_same_every_time(self):
+        game = konami_catalogue.by_set()['tmnt']
+        first = konami_machine.routes(game, 'a' * 64, 'standard', 3600)
+        self.assertEqual(first, konami_machine.routes(game, 'a' * 64, 'standard', 3600))
+        self.assertEqual([name for name, _, _ in first], ['attract', 'play'])
+        words = [[int(word, 16) for word in line.split()[1:]] for line in first[1][2].splitlines()]
+        self.assertEqual({len(row) for row in words}, {4})
+        for player in range(4):
+            self.assertEqual(sum(row[player] == konami_machine.COIN for row in words), 1)
+        self.assertFalse(konami_machine.has_start(game))
+        self.assertTrue(konami_machine.has_start(konami_catalogue.by_set()['mia']))
+        self.assertEqual(konami_machine.MACHINE.controls(game), {'start_is_button1': True})
+
+    def test_a_board_without_a_model_is_refused_with_its_name(self):
+        self.assertIn('ssriders', konami_machine.refusal(konami_catalogue.by_set()['ssriders']))
+        self.assertEqual(konami_machine.refusal(konami_catalogue.by_set()['tmnt']), '')
+
+    def test_observations_are_kept_once(self):
+        known, new = {}, {'m68k': {'rows': [{'region': 2, 'offset': 4, 'words': '4e71', 'times': 3}]}, 'z80': {'rom': [7], 'ram': [{'address': 1, 'bytes': '00'}]}}
+        self.assertTrue(konami_machine.merge(known, new))
+        self.assertFalse(konami_machine.merge(known, new))
+        self.assertEqual((len(known['m68k']['rows']), known['z80']['rom'], len(known['z80']['ram'])), (1, [7], 1))
 
 
 class BoardFolderTests(unittest.TestCase):
