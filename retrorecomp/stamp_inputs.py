@@ -1211,6 +1211,8 @@ INPUTS = _resolve({
         'native/sys32_machine/sys32_sched.h',
         'native/sys32_machine/sys32_sound.c',
         'native/sys32_machine/sys32_sound.h',
+        'native/sys32_machine/sys32_state.c',
+        'native/sys32_machine/sys32_state.h',
         'native/sys32_machine/sys32_v25.cpp',
         'native/sys32_machine/sys32_v25.h',
         'native/sys32_machine/sys32_v60.cpp',
