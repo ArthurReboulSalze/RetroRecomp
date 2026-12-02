@@ -27,6 +27,8 @@ UPSTREAM_NOTICES = {
     'geolith-libretro': ('licenses/geolith.md', 'licenses/musashi.md'),
     'lithogen': ('licenses/lithogen.md',),
     'cdipc': ('licenses/cdipc.md',),
+    'segagenesisrecomp-cd': ('licenses/segacdrecomp.md',), 'm68k-recomp-core-cd': ('licenses/segacdrecomp.md',),
+    'segacdrecomp': ('licenses/segacdrecomp.md',),              # the page holds the terms of the Genesis engine and cores it pins, and of ares
     'ymfm': ('licenses/cps1-ymfm.md', 'licenses/sega-arcade.md'),
     'mame': ('licenses/cps1-machine.md', 'licenses/konami-machine.md', 'licenses/sega-system16.md'),
     'mame-sys32': ('licenses/sys32-mame.md',),                  # the Sega System 32 (in development): its catalogue, its board model and the V60 core

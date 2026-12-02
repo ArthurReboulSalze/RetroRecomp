@@ -1648,7 +1648,7 @@ def prune_entries(index: dict) -> int:
     return removed
 
 
-def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: int = 0) -> dict:
+def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: int = 0, progress=None) -> dict:
     """Verify the base archive at `path` (a full base, or a difference whose
     index is the complete index of `version`) and make it the local base:
     every entry it carries is checked against the hash that names it, the
@@ -1656,9 +1656,13 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
     by the archive, the local folder or the installer's copy. Nothing changes
     until all of it holds; the state file is written last. Raises
     BaseArchiveError (nothing applied) or OSError (the store may keep entries
-    that nothing names, removed by the next pruning). Returns `local_base`."""
+    that nothing names, removed by the next pruning). Returns `local_base`.
+    `progress(stage, done, total)` hears ('base_check', entries checked and
+    unpacked, entries) then ('base_install', entries put in place, entries):
+    6,516 small files for a complete base, half a minute on a slow disk."""
     folder = base_directory() / 'entries'
     written = []
+    told = progress if progress is not None else lambda stage, done, total: None
     try:
         with zipfile.ZipFile(path) as archive:
             head = read_archive_head(archive, version)
@@ -1667,11 +1671,10 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
             wanted = {game['entry'] for game in index['games'].values()}
             installer = (installer_base() or {}).get('entries', frozenset())
             carried = set()
-            for info in archive.infolist():
-                match = _ENTRY_NAME.fullmatch(info.filename)
-                if not match or match.group(1) not in wanted or info.is_dir():
-                    continue
-                sha = match.group(1)
+            entries = [(match.group(1), info) for info in archive.infolist()
+                       if (match := _ENTRY_NAME.fullmatch(info.filename)) and match.group(1) in wanted and not info.is_dir()]
+            for done, (sha, info) in enumerate(entries):
+                told('base_check', done, len(entries))
                 carried.add(sha)
                 if sha in installer or (folder / f'{sha}.json').is_file():
                     continue   # content-addressed: what is held under this name is this entry
@@ -1688,8 +1691,11 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
             for sha in wanted - carried - set(installer):
                 if not (folder / f'{sha}.json').is_file():
                     raise BaseArchiveError('incomplete', f'entry {sha[:12]} is nowhere')
-        for temporary, target in written:
+            told('base_check', len(entries), len(entries))
+        for done, (temporary, target) in enumerate(written):
+            told('base_install', done, len(written))
             os.replace(temporary, target)
+        told('base_install', len(written), len(written))
         written = []
         target = base_directory() / 'index.json'
         try:

@@ -255,7 +255,8 @@ class BaseUpdateTests(unittest.TestCase):
         with patch('threading.Thread', SameThread), \
                 patch('retrorecomp.online.update_base', return_value=result, create=True) as update:
             window.update_base_now(then=UPDATE)
-        update.assert_called_once_with()
+        update.assert_called_once()
+        self.assertTrue(callable(update.call_args.args[0]), 'the steps are told (gui_sharing.preparation_progress)')
         self.assertEqual(queued(window), [('base_updated', result, UPDATE)])
         self.assertTrue(window.updating)
         window.start_button.configure.assert_called_with(state='disabled')

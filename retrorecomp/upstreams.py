@@ -118,6 +118,22 @@ RBENGINE = Upstream(
     'rbengine', 'RetroPortingToolKit/rbengine', 'main', 'rollback engine (submodule of segagenesisrecomp)', 'MIT',
     'nothing: initialised with the checkout, but only upstream\'s own tests link it',
     Pin('submodule', path='external/rbengine'), parent=SEGAGENESISRECOMP)
+SEGACDRECOMP = Upstream(
+    'segacdrecomp', 'mstan/segacdrecomp', 'main',
+    'Mega-CD devices, the scheduler of its two 68000 and the interpreter (parts derived from ares, ISC)',
+    'PolyForm Noncommercial 1.0.0, with the ISC notice of ares for the files that say so',
+    'runner/cd (not machine.c, the standalone runner, the disc archive nor the BIOS services), adapted by retrorecomp/megacd_engine.py, fetched at the '
+    'pin when a conversion needs it (no copy in the repository)',
+    _py('retrorecomp/megacd_engine.py', 'SEGACD_REV'), checkout='segacdrecomp')
+SEGACD_GENESIS = Upstream(
+    'segagenesisrecomp-cd', 'mstan/segagenesisrecomp', 'master',
+    'Mega-CD: the Genesis bus, VDP and sound the pinned segacdrecomp builds on (a later revision than the Mega Drive\'s)',
+    'PolyForm Noncommercial 1.0.0 plus retained vendor licences', 'runner/video, runner/audio and runner/external of that revision',
+    Pin('submodule', path='external/segagenesisrecomp'), parent=SEGACDRECOMP)
+SEGACD_M68K = Upstream(
+    'm68k-recomp-core-cd', 'mstan/m68k-recomp-core', 'main', 'Mega-CD: the 68000 core with contexts (two CPUs), decoder and timing table',
+    'PolyForm Noncommercial 1.0.0; also MIT on its author\'s own contributions only (grant of 27 November 2026), third-party ones unchanged',
+    'runtime/ and common/ of that revision', Pin('submodule', path='external/m68k-recomp-core'), parent=SEGACD_GENESIS)
 SNESRECOMP = Upstream(
     'snesrecomp', 'RetroPortingToolKit/snesrecomp', 'main', 'Super Nintendo interpreter and runner',
     'PolyForm Noncommercial 1.0.0 plus MIT/ISC and other retained vendor licences',
@@ -386,6 +402,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The Sega System 16 and System 18 (in development): the catalogues today, the CPS-1's route for the games.
     'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # The Mega-CD (in development): its own pins, beside the Mega Drive's and never in place of them.
+    'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K, GEOLITH),       # of Geolith, its Z80 core only (z80_boards)
     'x68': (PX68K_HISSORII, PX68K_LIBRETRO, SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH),
     'gba': (GBARECOMP, ARM_RECOMP_CORE),
     'pce': (PCENGINERECOMP,),

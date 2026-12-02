@@ -99,6 +99,7 @@ docs/*
 !docs/CPS1.md
 !docs/CPS2.md
 !docs/KONAMI.md
+!docs/MEGACD.md
 !docs/SCUMMVM.md
 !docs/SNES.md
 !docs/SNES_SUPERFX.md

@@ -780,6 +780,7 @@ class OptionsFromProfiles(unittest.TestCase):
                                                     'pcecd': 114,        # 114: ScreenScraper's PC Engine CD-Rom platform (read 21 Nov 2026)
                                                     'zxs': 76, 'sg1000': 109, 'gbc': 10, 'coleco': 48, 'cpc': 65,
                                                     'konami': 75, 'sys16': 75, 'sys18': 75, 'sys32': 75,        # 75: ScreenScraper's Mame platform (read 2 Dec 2026)
+                                                    'megacd': 20,        # 20: ScreenScraper's Mega-CD (read 2 Dec 2026)
                                                     'cdi': 133})         # 133: ScreenScraper's CD-i platform (read 2 Dec 2026)
         self.assertEqual(cover_sources.TGDB_SYSTEMS, {'sms': 35, 'gg': 20, 'gb': 4, 'nes': 7, 'md': 18, 'snes': 6, 'ng': 24, 'x68': 4931,
                                                       'cps1': 23, 'cps2': 23, 'pce': 34, 'gba': 5, 'amiga': 4911, 'a1200': 4911,
@@ -788,6 +789,7 @@ class OptionsFromProfiles(unittest.TestCase):
                                                       'pcecd': 4955,       # 4955: TheGamesDB's TurboGrafx CD (read 21 Nov 2026)
                                                       'zxs': 4913, 'sg1000': 4949, 'gbc': 41, 'coleco': 31, 'cpc': 4914,
                                                       'konami': 23, 'sys16': 23, 'sys18': 23, 'sys32': 23,   # 23: TheGamesDB's Arcade, as the CPS boards'
+                                                      'megacd': 21,        # 21: TheGamesDB's Sega CD (read 2 Dec 2026)
                                                       'cdi': 4917})        # 4917: TheGamesDB's Philips CD-i (read 2 Dec 2026)
         self.assertEqual(cover_sources.IGDB_SLUGS, {
             'sms': 'sms', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'genesis-slash-megadrive', 'snes': 'snes',

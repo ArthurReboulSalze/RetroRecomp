@@ -636,7 +636,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1172,8 +1172,8 @@ INPUTS = _resolve({
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
-    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Sega System 16 and 18 too.
-    ('cps1', 'cps2', 'sys16', 'sys18'): (
+    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones and the Sega System 16 and 18 too.
+    ('cps1', 'cps2', 'konami', 'sys16', 'sys18'): (
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
@@ -1224,12 +1224,14 @@ INPUTS = _resolve({
         'native/sys16b_board.c',
         'native/sys16b_machine.c',
         'native/sys16b_machine.h',
-        'native/upd7759/upd7759.c',
-        'native/upd7759/upd7759.h',
         'retrorecomp.sys16_board',
         'retrorecomp.ym_opm',
     ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
+    ('konami', 'sys16', 'sys18'): (
+        'native/upd7759/upd7759.c',
+        'native/upd7759/upd7759.h',
+    ),
     ('sys18',): (
         'native/rf5c68/rf5c68.c',
         'native/rf5c68/rf5c68.h',
@@ -1247,9 +1249,47 @@ INPUTS = _resolve({
     # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
     ('konami',): (
         'assets/konami-catalogue.json',
+        'native/konami_machine/k007232.c',
+        'native/konami_machine/k007232.h',
+        'native/konami_machine/k051960.c',
+        'native/konami_machine/k051960.h',
+        'native/konami_machine/k052109.c',
+        'native/konami_machine/k052109.h',
+        'native/konami_machine/konami_board.c',
+        'native/konami_machine/konami_board.h',
+        'native/konami_machine/konami_probe.c',
+        'retrorecomp.konami_board',
         'retrorecomp.konami_catalogue',
         'retrorecomp.konami_conversion',
         'retrorecomp.konami_sets',
+    ),
+    # The Mega-CD (experimental, in development, docs/MEGACD.md): its own files. The disc containers are read by the common readers below.
+    ('megacd',): (
+        'retrorecomp.megacd',
+        'retrorecomp.megacd_bios',
+        'retrorecomp.megacd_conversion',
+        'retrorecomp.megacd_disc',
+        'retrorecomp.megacd_build',
+        'retrorecomp.megacd_engine',
+        'retrorecomp.megacd_patches',
+        'retrorecomp.megacd_player',
+        'retrorecomp.megacd_routes',
+        'native/hostkit/adapters/rrhk_megacd.c',
+        'native/megacd_machine/megacd_backup.c',
+        'native/megacd_machine/megacd_backup.h',
+        'native/megacd_machine/megacd_format.c',
+        'native/megacd_machine/megacd_main.c',
+        'native/megacd_machine/megacd_sound.cpp',
+        'native/megacd_machine/megacd_sound.h',
+        'native/megacd_machine/megacd_disc.c',
+        'native/megacd_machine/megacd_disc.h',
+        'native/megacd_machine/megacd_machine.c',
+        'native/megacd_machine/megacd_machine.h',
+        'native/megacd_machine/megacd_no_steps.c',
+        'native/megacd_machine/megacd_probe.c',
+        'native/megacd_machine/megacd_steps.c',
+        'native/megacd_machine/megacd_z80.c',
+        'native/megacd_machine/megacd_z80.h',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
@@ -1325,7 +1365,7 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_probe.c',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
-    ('psx', 'pcecd', 'scummvm', 'cdi'): (
+    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',

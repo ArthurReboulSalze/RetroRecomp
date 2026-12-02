@@ -1,0 +1,207 @@
+"""Compare a Konami board with MAME 0.289, frame by frame (development check, nothing here is shipped).
+
+    python -B tools/konami_mame_compare.py SET --probe konami_probe --board BOARD_DIR --mame MAME.exe --roms ROMS_FOLDER
+                                           [--frames 3600] [--step 10] [--route attract|play] [--sound] [--work DIR]
+
+The probe (native/konami_machine/konami_probe.c) and MAME run the same set with the same inputs. A frame runs from one start of the vertical
+blank to the next on both sides: MAME's machine time is a whole number of frames there. The values of the input ports are the route's: the
+probe takes them from a file, and a Lua script replaces what the 68000 reads in MAME by the values of the frame the read falls in. MAME saves
+its screen at its native size every `step` frames; the pictures are then compared pixel for pixel, and with `--sound` the levels and spectra of the sound.
+
+What it measures: agreement with MAME 0.289, whose source this model was written from. It is not a measure of the boards themselves.
+MAME must be a local copy you obtained yourself; nothing of it, and no ROM, enters this repository. The romset folder is read in place.
+"""
+from __future__ import annotations
+import argparse
+import json
+import os
+from pathlib import Path
+import random
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from retrorecomp import konami_catalogue
+
+AUDIO_RATE = 55930
+WIDTHS = {'mia': 304, 'tmnt': 320}
+HEIGHT = 224
+# Where the 68000 reads each port (the low byte of a word).
+PORT_ADDRESSES = {
+    'mia': {0x0a0000: 'COINS', 0x0a0002: 'P1', 0x0a0004: 'P2', 0x0a0010: 'DSW1', 0x0a0012: 'DSW2', 0x0a0018: 'DSW3'},
+    'tmnt': {0x0a0000: 'COINS', 0x0a0002: 'P1', 0x0a0004: 'P2', 0x0a0006: 'P3', 0x0a0010: 'DSW1', 0x0a0012: 'DSW2', 0x0a0014: 'P4', 0x0a0018: 'DSW3'},
+}
+LUA = r'''
+local out, last, step = "%(out)s", %(last)d, %(step)d
+local events = %(events)s
+local addresses = %(addresses)s
+local space = manager.machine.devices[":maincpu"].spaces["program"]
+local screen = manager.machine.screens[":screen"]
+local period = screen.frame_period
+local function value(name)
+  -- the frame whose vertical blank started last; a hair is added because the start itself belongs to the new frame
+  local frame = math.floor(manager.machine.time:as_double() / period + 1e-6) + 1
+  local best = nil
+  for _, e in ipairs(events[name]) do
+    if e[1] <= frame then best = e[2] else break end
+  end
+  return best
+end
+taps = {}   -- global on purpose: a tap lives only as long as its handle
+for address, name in pairs(addresses) do
+  taps[#taps + 1] = space:install_read_tap(address, address + 1, "rr_" .. name, function(offset, data, mask) return value(name) end)
+end
+subscription = emu.add_machine_frame_notifier(function()
+  local f = screen:frame_number()
+  if (f + %(offset)d) %% step == 0 then
+    -- not screen:pixels(): after the flip it holds the picture before, under the palette of now
+    local px = manager.machine.video:snapshot_pixels()
+    local file = io.open(out .. string.format("/%%06d.raw", f), "wb")
+    file:write(px)
+    file:close()
+  end
+  if f >= last then manager.machine:exit() end
+end)
+'''
+
+
+def play_events(game: dict, frames: int, seed: int = 68000) -> list[tuple[int, str, int]]:
+    """(frame, port, raw value): nothing for a while, a coin and a start for each player, then directions and buttons drawn from a seed."""
+    default = {port: game['inputs'][port]['default'] for port in game['inputs'] if port != 'EEPROMOUT'}
+    fields = {}
+    for port, entry in game['inputs'].items():
+        for mask, kind, player in entry['inputs']:
+            fields.setdefault((kind, player), (port, mask))
+    rng, held, rows = random.Random(seed), {}, []
+
+    def change(frame: int, pressed: set) -> None:
+        values = dict(default)
+        for key in pressed:
+            if key in fields:
+                port, mask = fields[key]
+                values[port] &= ~mask & 0xffff
+        for port, value in values.items():
+            if held.get(port, default[port]) != value:
+                rows.append((frame, port, value))
+                held[port] = value
+
+    start = 600
+    for player in range(1, game['players'] + 1):
+        change(start, {(f'coin{player}', 1)})
+        change(start + 8, set())
+        change(start + 40, {(f'start{player}', 1), ('button1', player)})
+        change(start + 48, set())
+        start += 60
+    for frame in range(start, frames, 24):
+        pressed = set()
+        for player in range(1, game['players'] + 1):
+            pressed |= {(rng.choice(('joystick_right', 'joystick_right', 'joystick_left', 'joystick_up', 'joystick_down')), player)}
+            pressed |= {(button, player) for button in ('button1', 'button2', 'button3') if rng.random() < 0.4}
+        change(frame, pressed)
+        change(frame + 12, {key for key in pressed if key[0].startswith('joystick')})
+    return rows
+
+
+def compare_sound(mame_wav: Path, pcm: Path) -> dict:
+    """Levels and averaged spectra of one-second windows that sound on both sides."""
+    import numpy
+    import wave
+    with wave.open(str(mame_wav), 'rb') as file:
+        data = numpy.frombuffer(file.readframes(file.getnframes()), dtype='<i2').astype(float).reshape(-1, file.getnchannels()).mean(axis=1)
+        rate = file.getframerate()
+    ours = numpy.frombuffer(pcm.read_bytes(), dtype='<i2').astype(float)
+    if rate != AUDIO_RATE:
+        raise SystemExit(f'MAME wrote the sound at {rate} Hz, {AUDIO_RATE} expected.')
+    levels, mame_spectrum, our_spectrum, silent = [], 0.0, 0.0, 0
+    for start in range(0, min(len(data), len(ours)) - rate, rate):
+        a, b = data[start:start + rate], ours[start:start + rate]
+        a, b = a - a.mean(), b - b.mean()
+        if a.std() < 20 or b.std() < 20:
+            silent += int((a.std() < 20) != (b.std() < 20))
+            continue
+        levels.append(20 * numpy.log10(b.std() / a.std()))
+        mame_spectrum = mame_spectrum + abs(numpy.fft.rfft(a * numpy.hanning(rate)))
+        our_spectrum = our_spectrum + abs(numpy.fft.rfft(b * numpy.hanning(rate)))
+    if not levels:
+        return {'compared': False, 'reason': 'no window sounds on both sides', 'one_side_silent': silent}
+    cosine = float((mame_spectrum * our_spectrum).sum() / numpy.sqrt((mame_spectrum ** 2).sum() * (our_spectrum ** 2).sum()))
+    return {'compared': True, 'windows': len(levels), 'one_side_silent': silent, 'level_median_db': round(float(numpy.median(levels)), 3),
+            'level_worst_db': round(float(max(levels, key=abs)), 3), 'spectrum_cosine': round(cosine, 5)}
+
+
+def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int, sound: bool) -> dict:
+    game = konami_catalogue.by_set()[name]
+    width = WIDTHS[game['board']]
+    work = work / name / route
+    shutil.rmtree(work, ignore_errors=True)
+    for folder in ('mame', 'ours'):
+        (work / folder).mkdir(parents=True)
+    rows = play_events(game, frames) if route == 'play' else []
+    (work / 'route.txt').write_text(''.join(f'{frame} {port} {value}\n' for frame, port, value in rows), encoding='ascii', newline='\n')
+    events = {port: [(0, game['inputs'][port]['default'])] for port in PORT_ADDRESSES[game['board']].values()}
+    for frame, port, value in rows:
+        events[port].append((frame, value))
+    lua = work / 'capture.lua'
+    lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames + 2, 'step': step, 'offset': offset,
+                          'events': '{' + ','.join('%s={%s}' % (port, ','.join('{%d,%d}' % e for e in items)) for port, items in events.items()) + '}',
+                          'addresses': '{' + ','.join('[%d]="%s"' % item for item in PORT_ADDRESSES[game['board']].items()) + '}'}, encoding='utf-8')
+    hidden = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    subprocess.run([str(probe), str(board), '--frames', str(frames + 2), '--images', str(work / 'ours'), '--every', str(step),
+                    '--input', str(work / 'route.txt'), '--trace', str(work / 'trace.txt'), *(['--pcm', str(work / 'ours.pcm')] if sound else [])],
+                   check=True, capture_output=True, timeout=1800, creationflags=hidden)
+    run = subprocess.run([str(mame), name, '-rompath', roms, '-video', 'none', '-sound', 'none', '-nothrottle', '-skip_gameinfo', '-nomouse',
+                          '-snapview', 'native', '-snapsize', f'{width}x{HEIGHT}', '-nosnapbilinear',
+                          '-autoboot_script', str(lua), '-autoboot_delay', '0', '-cfg_directory', str(work / 'cfg'), '-nvram_directory', str(work / 'nvram'),
+                          *(['-wavwrite', str(work / 'mame.wav'), '-samplerate', str(AUDIO_RATE)] if sound else [])],
+                         capture_output=True, text=True, timeout=1800, cwd=mame.parent, creationflags=hidden,
+                         env=dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy'))
+    captures = sorted((work / 'mame').glob('*.raw'))
+    if run.returncode or not captures:
+        return {'set': name, 'route': route, 'comparable': False, 'reason': (run.stdout + run.stderr).strip()[-400:]}
+    identical, results = 0, []
+    for capture in captures:
+        ours = work / 'ours' / f'{int(capture.stem) + offset:06d}.rgb'
+        raw = capture.read_bytes()
+        if not ours.is_file() or int(capture.stem) < 1:
+            continue
+        if len(raw) != width * HEIGHT * 4:
+            return {'set': name, 'comparable': False, 'reason': f'MAME saved {len(raw)} bytes a picture'}
+        mine = ours.read_bytes()
+        theirs = bytearray(width * HEIGHT * 3)
+        theirs[0::3], theirs[1::3], theirs[2::3] = raw[2::4], raw[1::4], raw[0::4]
+        different = 0 if theirs == mine else sum(theirs[i:i + 3] != mine[i:i + 3] for i in range(0, len(mine), 3))
+        identical += different == 0
+        results.append({'frame': int(capture.stem), 'different_pixels': different})
+    summary = {'set': name, 'route': route, 'comparable': True, 'compared': len(results), 'identical': identical,
+               'first_difference': next((r['frame'] for r in results if r['different_pixels']), None)}
+    if sound:
+        summary['sound'] = compare_sound(work / 'mame.wav', work / 'ours.pcm') if (work / 'mame.wav').is_file() else {'compared': False}
+    (work / 'report.json').write_text(json.dumps({**summary, 'frames': results}, indent=1), encoding='utf-8')
+    return summary
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('set')
+    parser.add_argument('--probe', type=Path, required=True)
+    parser.add_argument('--board', type=Path, required=True)
+    parser.add_argument('--mame', type=Path, default=os.environ.get('RETRO_RECOMP_MAME'))
+    parser.add_argument('--roms', default=os.environ.get('RETRO_RECOMP_MAME_ROMS'))
+    parser.add_argument('--frames', type=int, default=3600)
+    parser.add_argument('--step', type=int, default=10)
+    parser.add_argument('--route', choices=('attract', 'play'), default='attract')
+    parser.add_argument('--offset', type=int, default=1, help='our picture = MAME picture + offset; 1: ours are numbered by the frame they open, from 1')
+    parser.add_argument('--sound', action='store_true')
+    parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'konami-mame-compare')
+    options = parser.parse_args()
+    if not options.mame or not options.roms:
+        parser.error('--mame and --roms (or RETRO_RECOMP_MAME and RETRO_RECOMP_MAME_ROMS) are required')
+    print(json.dumps(compare(options.set, options.probe, options.board, Path(options.mame), options.roms, options.frames, options.step,
+                             options.route, options.work, options.offset, options.sound), indent=1))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

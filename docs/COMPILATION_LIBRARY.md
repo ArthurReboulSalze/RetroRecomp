@@ -2315,7 +2315,10 @@ that file is downloaded (a few entries); otherwise it downloads the latest
 complete base attached to a release, then the difference that leads on from
 it. Sizes and SHA-256 are verified, every entry is verified, an archive that is
 not what the manifest announces is refused, and the new base is applied as a
-whole or not at all. No account is needed. An offline service, a format this
+whole or not at all. The window's status line says each step with its figures
+(asking the service, downloading, checking and unpacking, installing, done);
+the log gets one line at the start (from which version to which, the size) and
+one for each step that took a second or more. No account is needed. An offline service, a format this
 version cannot read or a failed download keep the base already here and never
 stop the batch; the log says which. With no local base and no connection the
 log, and a notice when the batch starts, say that every game is discovered in

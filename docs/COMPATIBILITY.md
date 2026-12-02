@@ -315,6 +315,9 @@ writes on its disk keeps a copy of it beside the game. Not converted: tapes and 
 GX4000; a game on several disks plays its first disk only (no disk swap yet). Hardware was compared with MAME 0.289 only, gameplay validation
 is the owner's play of three games, and physical latency is not measured.
 
+The **Mega-CD** profile (`megacd`) is experimental and in development ([status](MEGACD.md)): it identifies Mega-CD / Sega CD discs of every zone by
+their boot sector and the BIOS files by their hash; only a developer can convert a disc, and no installation lists it.
+
 The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
 Teenage Mutant Ninja Turtles family of boards (52 sets in scope) and writes report skeletons, converts nothing yet, and no installation lists it.
 
