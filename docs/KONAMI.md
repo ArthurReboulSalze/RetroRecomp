@@ -1,7 +1,8 @@
 # Konami 68000 arcade boards
 
-**Experimental and in development** (`konami`, from 2 December 2026): the profile identifies romsets and writes report skeletons. **Nothing is
-converted yet**, and no installation lists the machine. This page says what the machine will convert, by which route, and what is not decided.
+**Experimental and in development** (`konami`, from 2 December 2026): the profile identifies romsets and writes report skeletons, and a board model
+runs M.I.A. and Teenage Mutant Ninja Turtles on the interpreted reference processors, in a headless development probe. **Nothing is converted yet**, and
+no installation lists the machine. This page says what the machine will convert, by which route, and what is not decided.
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
 ## 1. What is converted and what is not
@@ -45,28 +46,69 @@ part goes into a game. The 68000 runs on the piece shared by the arcade machines
 | Item | State |
 |---|---|
 | Profile, catalogue, identification, report skeleton | done (stage 1) |
-| Board model on the reference processors (M.I.A., then Teenage Mutant Ninja Turtles) | next |
-| The K053260 boards, the protections | after it |
+| Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2); the uPD7759 voices of the second are missing |
+| The K053260 boards, the protections | next |
 | Native code, player, multiplayer | after it |
 
-## 3. Known limits of the route, before any measure
+## 3. How the two processors are kept in step
+
+One rule, in integers, the same on every system and whatever the way the run is cut:
+
+* The clock of a 68000 access is the start of its instruction. Before a 68000 access to something the Z80 shares (the sound latch, the line that
+  interrupts it), the Z80 runs whole instructions up to the same instant: `floor(clock * f_z80 / f_68000)`.
+* The sound chips follow the Z80's clock. A Z80 access to a chip first makes the samples due up to it. How far a catch-up went never shows.
+* The picture is drawn at the start of VBLANK, line 240 of 264: first the picture, then the chips take their copies (sprite RAM), then the 68000 is
+  interrupted if the game allows it. The tilemap scroll of the next picture is taken at line 16, the end of VBLANK. This is MAME's order.
+* The 68000's interrupt entry waits for the E clock, and it sees a line raised at VBLANK only if 3 clocks or more are left of its instruction, as
+  MAME's microcoded 68000 does for most instructions (section 4).
+
+A 68000 write acts at the start of its instruction, where MAME's acts a few clocks later, in its bus cycle. This could show for a write that falls within
+one instruction of a drawing moment.
+
+## 4. The comparison with MAME
+
+`tools/konami_mame_compare.py` runs the probe and MAME 0.289 with the same inputs and compares the pictures pixel for pixel, and the levels and
+spectra of the sound. MAME 0.289 is older than the pinned revision, with no difference in the files of these two boards. The model is written from MAME's
+source: agreement says that it was read well, not what the boards do.
+
+| Set | Route, 6,000 frames | Pictures identical (one in ten) | Sound windows | Level, median and worst | Spectrum cosine |
+|---|---|---|---|---|---|
+| `mia` | attract | 598 of 600 | 65 | 0.04 and -1.6 dB | 0.993 |
+| `mia` | play, two players | 598 of 600 | 74 | 0.04 and 1.1 dB | 0.996 |
+| `tmnt` | attract | 600 of 600 | 72 | 0.06 and -2.2 dB | 0.991 |
+| `tmnt` | play, four players | 550 of 600 | 91 | -0.10 and -4.6 dB | 0.995 |
+
+The sound of `tmnt` was measured without its uPD7759 voices, hence its worst windows. On its play route a block of the flames shows another step of its
+animation from frame 4497 and stays so for the 500 frames of the continue screen; the pictures are identical before and after. The
+68000 traces first part at frame 965, in the game's waiting loop: MAME's 68000 samples its interrupt lines earlier in a branch not taken (and in SUBQ to
+an address register) than in most instructions, and ours has one sampling point for all, as on the CPS-1. That this moves the flames is likely, not proven.
+
+The frames that differ on M.I.A. are in the memory test of the first second: before the game writes the palette, MAME shows default colours and ours is
+black. `screen:pixels()` is not used: after MAME's flip it returns the picture before, under the palette of now.
+
+A measure of the 68000 alone: over the 5.16 million instructions of the first 400 frames of M.I.A., the sequence and every duration equal MAME's, interrupt
+entries included.
+
+15 of the 16 sets of the two board types start on the model and show a moving picture; the sixteenth (`tmntua`) was incomplete in the library read.
+
+## 5. Known limits of the route, before any measure
 
 * The protections of Sunset Riders and Turtles in Time are simulated in MAME, not known: a model after MAME's inherits its approximations.
 * Punk Shot reads an address MAME answers with a random number. Ours will answer with a value that belongs to the machine's state.
 * Bus waits between the 68000 and the video chips are in no model read so far.
 * Four-player cabinets have no Start button: a coin, then an attack button.
 
-## 4. The five measures
+## 6. The five measures
 
 | Measure | Today |
 |---|---|
 | Native code | nothing is converted: not measured |
-| CPU fidelity | not measured |
-| Hardware fidelity | not measured; a later agreement with MAME will not be a proof about the boards |
+| CPU fidelity | not measured; the probe runs the interpreted reference processors (Musashi, the pinned Z80) |
+| Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
 | Gameplay validation | none |
 | Physical latency | not measured |
 
-## 5. In the project
+## 7. In the project
 
 | Part | Files |
 |---|---|
@@ -74,4 +116,7 @@ part goes into a game. The 68000 runs on the piece shared by the arcade machines
 | Catalogue | `assets/konami-catalogue.json`, built by `tools/build_konami_catalogue.py` from pinned MAME sources; read by `retrorecomp/konami_catalogue.py` |
 | Romsets | `retrorecomp/konami_sets.py`, on the arcade reader shared with the Capcom boards (`capcom_sets.py`) |
 | Report skeleton | `retrorecomp/konami_conversion.py` |
-| Tests | `tests/test_konami.py` |
+| Memory regions and board description | `retrorecomp/konami_board.py` |
+| Board model | `native/konami_machine/`: `konami_board.c` (the boards), `k052109.c`, `k051960.c`, `k007232.c`, `konami_probe.c` (headless runner) |
+| Checks | `tools/konami_chips_selftest.py` (compiler, no ROM), `tools/konami_mame_compare.py` (MAME and ROMs of your own) |
+| Tests | `tests/test_konami.py`, `tests/test_konami_board.py`, `tests/test_konami_mame_compare.py` |

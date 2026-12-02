@@ -8,8 +8,18 @@ The catalogue `assets/konami-catalogue.json` (ROM names, sizes, hashes and layou
 * `src/mame/konami/konamipt.h` (input macros): `license:BSD-3-Clause`, `copyright-holders:Manuel Abadia`;
 * `src/emu/ioport.cpp` (labels of the switches): `license:BSD-3-Clause`, `copyright-holders:Aaron Giles`.
 
-The board model (in development, none is compiled yet) follows the same files and the chips they use, each `license:BSD-3-Clause` on its first
-line at that revision. A chip is added to this page with its model.
+The board model (in development, in no game yet) is in `native/konami_machine/` and `retrorecomp/konami_board.py`. It follows these files of the same
+revision, each `license:BSD-3-Clause` on its first line. A chip is added to this page with its model.
+
+| MAME file | Copyright holders | Here |
+|---|---|---|
+| `src/mame/konami/tmnt.cpp` | Nicola Salmoria | `konami_board.c`, `konami_board.py`: memory maps, wiring of the chips, interrupts, mix, data and address lines of the graphics ROMs |
+| `src/mame/konami/k052109.cpp` | Fabio Priuli, Acho A. Tang, R. Belmont | `k052109.c` |
+| `src/mame/konami/k051960.cpp` | Fabio Priuli, Acho A. Tang, R. Belmont | `k051960.c` |
+| `src/emu/drawgfxt.ipp` | Nicola Salmoria, Aaron Giles | `k051960.c`: the steps of a reduced sprite |
+| `src/devices/sound/k007232.cpp` | Nicola Salmoria, Hiromitsu Shioya | `k007232.c` |
+
+The YM2151 is ymfm's (BSD-3-Clause, Aaron Giles), through the wrapper of the Capcom boards.
 
 `src/mame/konami/konamiic.txt` carries no licence line and is not used. FBNeo, jotego's cores and other sources under noncommercial or GPL
 terms are not read as models.
