@@ -23,9 +23,6 @@
 #include "snes/saveload.h"
 #include "snes_battery.h"
 #include "snes/cx4.h"
-#include "snes/snes_msu1.h"
-#include "platform_io.h"
-#include "retro16_state_config.h"
 #include "snes/superfx.h"
 #include "snes/dsp1.h"
 #include "snes/sa1.h"
@@ -174,9 +171,6 @@ bool rr16_init(bool headless) {
             !rr_snes_battery_open(g_snes->cart,RR_SN_BATTERY,battery_path)))
         fputs("Cartridge save unavailable.\n",stderr);
     if (headless) rr_snes_battery_open(g_snes->cart,RR_SN_BATTERY,NULL);
-    /* The player's own MSU-1 pack, beside the game: datas/msu1/<game>-<rom>/. A conversion's checks never have one. */
-    if (!headless && rr_game_data_file(battery_path,32768,"msu1",RR16_STATE_NAME,RR16_STATE_ROM,""))
-        rr_msu1_open(battery_path,true);
     rr16_gun_reset();
     g_interp_bridge_pc_hook = NULL;
     g_interp_bridge_bounce_hook = NULL;
@@ -192,7 +186,7 @@ void rr16_reset(void) {
      * restart must not fetch boot code at the previous session's FastROM speed. */
     g_memsel = 0;
     cpu_state_init(&g_cpu, g_ram);
-    RtlReset(1); start_audio_timeline(); rr16_gun_reset(); rr_msu1_reset(); audio_fraction = 0;
+    RtlReset(1); start_audio_timeline(); rr16_gun_reset(); audio_fraction = 0;
     pcm_samples = pcm_nonzero = pcm_peak = 0; pcm_hash = 14695981039346656037ull;
     interpreted = native_entries = compiled_unobserved = 0; ram_variant_count = 0;
     ram_observation_overflows=0;memset(ram_observation_slots,0,sizeof ram_observation_slots);
@@ -514,7 +508,6 @@ void rr16_shutdown(void) {
     if (battery_writes && !rr_snes_battery_flush(g_snes->cart,SDL_GetTicks64(),true))
         fputs("Cartridge save could not be written.\n",stderr);
     rr_snes_native_set_enabled(false);
-    rr_msu1_close();
     snes_free(g_snes);g_snes=NULL;
 }
 extern void rr_snes_save_delivery(SaveLoadInfo *sli);
@@ -523,7 +516,7 @@ extern void rr_snes_apply_delivery(void);
 extern void rr_snes_driver_save(uint32_t state[2]);
 extern bool rr_snes_driver_load(const uint32_t state[2]);
 static bool loaded_execution_ok;
-static uint8_t loaded_gun[256], loaded_msu1[RR_MSU1_STATE_BYTES];
+static uint8_t loaded_gun[256];
 static uint32_t loaded_driver[2];
 static double loaded_fraction;
 static uint32_t loaded_video[8];
@@ -546,7 +539,6 @@ static void save_state_extra(SaveLoadInfo *sli) {
     if(picture) sli->func(sli,raster,sizeof raster);
     uint8_t gun[256]; size_t n=rr16_gun_state_save(NULL,0);
     if (n<=sizeof gun) { rr16_gun_state_save(gun,n); sli->func(sli,gun,n); }
-    uint8_t msu1[RR_MSU1_STATE_BYTES]; rr_msu1_state_save(msu1); sli->func(sli,msu1,sizeof msu1);
 }
 static void load_state_extra(SaveLoadInfo *sli, uint32_t version) {
     uint32_t magic=0; sli->func(sli,&magic,4);
@@ -569,8 +561,6 @@ static void load_state_extra(SaveLoadInfo *sli, uint32_t version) {
     size_t n=rr16_gun_state_save(NULL,0);
     if (n>sizeof loaded_gun) { loaded_execution_ok=false; return; }
     sli->func(sli,loaded_gun,n);
-    sli->func(sli,loaded_msu1,sizeof loaded_msu1);
-    if(!rr_msu1_state_valid(loaded_msu1)) loaded_execution_ok=false;
 }
 static void state_loaded(uint32_t version) {
     if (!loaded_execution_ok) return;
@@ -580,7 +570,6 @@ static void state_loaded(uint32_t version) {
     retained_hires[0]=loaded_video[6];retained_hires[1]=loaded_video[7];
     loaded_execution_ok=rr_snes_driver_load(loaded_driver) &&
         rr16_gun_state_load(loaded_gun,rr16_gun_state_save(NULL,0));
-    rr_msu1_state_load(loaded_msu1);
     audio_fraction=loaded_fraction;
 }
 bool rr16_state_ready(void) { return true; }

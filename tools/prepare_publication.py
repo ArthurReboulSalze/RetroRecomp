@@ -530,8 +530,6 @@ native/snes_bus_checks.c tools/snes_bus_selftest.py tests/test_snes_bus.py
 retrorecomp/snes_chips.py retrorecomp/snes_gsu.py tools/snes_gsu_survey.py tests/test_snes_gsu.py
 native/snes_dma_checks.c tools/snes_dma_selftest.py tests/test_snes_chips.py
 native/snes_cpu/machine_checks.c tools/snes_machine_selftest.py
-retrorecomp/snes_msu1.py retrorecomp/msu1_pack.py native/snes_msu1.c native/snes_msu1.h native/snes_cpu/msu1_checks.c
-tools/snes_msu1_selftest.py tests/test_snes_msu1.py
 retrorecomp/snes_multitap.py tools/snes_multitap_probe.py tests/test_snes_multitap.py tools/snes_digest_cross_os.py
 native/snes_chip_checks.c tools/snes_chip_selftest.py
 native/snes_superfx_checks.c tools/snes_superfx_selftest.py tools/snes_superfx_model.py
