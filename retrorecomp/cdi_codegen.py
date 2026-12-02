@@ -69,10 +69,11 @@ _EDITS = (
     ('dispatch', '\tc->ir = fetch(c);\n\ttable[c->ir](c);\n', '''	rr_insn w = { { 0 }, 0, 0 };
 	c->ir = w.word[0] = fetch(c, &w);
 	const rr_cdi_step *native = rr_cdi_find(c);
+	int clocks = 0;
 	if (native)
 	{
 		c->rr_native++;
-		native->run(c);
+		clocks = native->run(c);
 	}
 	else
 	{
@@ -80,7 +81,7 @@ _EDITS = (
 		table[c->ir](c, &w);
 	}
 ''', 1),
-    ('clocks', '\t\tc->cycles = timing70(c);\n', '\t\tc->cycles = native ? native->clocks(c) : timing70(c, &w);\n', 1),
+    ('clocks', '\t\tc->cycles = timing70(c);\n', '\t\tc->cycles = native ? clocks : timing70(c, &w);\n', 1),
 )
 # Inlined into the steps whole: their work is decoding what is constant there.
 _INLINED = ('rd', 'wr', 'read_fc', 'index_ext', 'ea_read', 'ea_write', 'op_size', 'ea70', 'ctrl70', 'mask', 'msb', 'supervisor', 'flags_logic', 'cond', 'do_add', 'do_sub')
@@ -199,9 +200,8 @@ def write_steps(target: Path, instructions: Iterable[tuple[int, ...]], names: li
         table = []
         for i, row in enumerate(part):
             fixed = ', '.join(f'0x{word:04x}' for word in row)
-            lines.append(f'static void r{i}(m68k *c) {{ rr_insn w = {{ {{ {fixed} }}, 1, 1 }}; {names[row[0]]}(c, &w); }}')
-            lines.append(f'static int c{i}(const m68k *c) {{ const rr_insn w = {{ {{ {fixed} }}, 1, 1 }}; return timing70(c, &w); }}')
-            table.append(f'\t{{ r{i}, c{i}, {len(row)}, {{ {fixed} }} }},')
+            lines.append(f'static int r{i}(m68k *c) {{ rr_insn w = {{ {{ {fixed} }}, 1, 1 }}; {names[row[0]]}(c, &w); return timing70(c, &w); }}')
+            table.append(f'\t{{ r{i}, {len(row)}, {{ {fixed} }} }},')
         lines += ['', f'const rr_cdi_step rr_cdi_steps{number}[] = {{', *table, '};', '']
         name = f'rr_cdi_forms{number}.c'
         write_if_changed(target / name, '\n'.join(lines).encode('ascii'))

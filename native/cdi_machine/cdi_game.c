@@ -38,7 +38,7 @@ static size_t rom_bytes;
 static uint32_t frame;
 static int headless, frames, scripted, diagnostics, reference;
 static bool effects_allowed = true;
-static const char *report_path, *trace_path, *save_path, *load_path, *pcm_path, *capture_dir, *nvram_path, *observe_path, *disc_path, *handlers_path;
+static const char *report_path, *trace_path, *save_path, *load_path, *pcm_path, *capture_dir, *nvram_path, *observe_path, *disc_path, *handlers_path, *places_path;
 static unsigned save_at, capture_every = 600;
 static int state_loaded, load_rejected, save_failed;
 static FILE *trace_file, *pcm;
@@ -325,8 +325,8 @@ size_t rr_cdi_take_audio(int16_t *out, size_t capacity) {
 unsigned rr_cdi_frame_index(void) { return frame; }
 void rr_cdi_restart(void) { if (!power_on()) exit(3); }
 uint64_t rr_cdi_interpreted(void) {
-    unsigned long long native, interpreted;
-    rr_cdi_counts(machine, &native, &interpreted);
+    unsigned long long translated, native, interpreted;
+    rr_cdi_counts(machine, &translated, &native, &interpreted);
     return interpreted;
 }
 void rr_cdi_side_effects(bool allowed) { effects_allowed = allowed; }
@@ -376,15 +376,15 @@ static int report(void) {
     if (!report_path) return 1;
     FILE *f = file_open(report_path, L"wb");
     if (!f) return 0;
-    unsigned long long native, interpreted;
-    rr_cdi_counts(machine, &native, &interpreted);
+    unsigned long long translated, native, interpreted;
+    rr_cdi_counts(machine, &translated, &native, &interpreted);
     RrCdiHashes at;
     rr_cdi_hashes(machine, &at);
-    fprintf(f, "{\"stage\":\"cdi\",\"frames\":%u,\"native_instructions\":%llu,\"interpreted_instructions\":%llu,\"reference\":%s,\"image_hash\":\"%016llx\","
+    fprintf(f, "{\"stage\":\"cdi\",\"frames\":%u,\"translated_instructions\":%llu,\"native_instructions\":%llu,\"interpreted_instructions\":%llu,\"reference\":%s,\"image_hash\":\"%016llx\","
                "\"pcm_hash\":\"%016llx\",\"pcm_samples\":%llu,\"nonzero_samples\":%llu,\"nonuniform_frames\":%u,\"pcm_rate\":%d,\"pcm_channels\":2,"
                "\"cpu_hash\":\"%016llx\",\"ram_hash\":\"%016llx\",\"clocks\":%lld,\"pc\":\"%06x\",\"state_loaded\":%s,\"load_rejected\":%s,\"save_failed\":%s,"
                "\"nvram_start_hash\":\"%016llx\",\"nvram_hash\":\"%016llx\",\"nvram_notice\":%u,\"fault\":\"%s\"}\n",
-            frame, native, interpreted, reference ? "true" : "false", (unsigned long long)image_hash, (unsigned long long)pcm_hash,
+            frame, translated, native, interpreted, reference ? "true" : "false", (unsigned long long)image_hash, (unsigned long long)pcm_hash,
             (unsigned long long)samples, (unsigned long long)nonzero, nonuniform_frames, CDI_AUDIO_RATE, (unsigned long long)at.cpu,
             (unsigned long long)at.ram, at.clock, (unsigned)at.pc, state_loaded ? "true" : "false", load_rejected ? "true" : "false", save_failed ? "true" : "false",
             (unsigned long long)nvram_start_hash, (unsigned long long)nvram_hash(), save.notice, fault);
@@ -423,6 +423,7 @@ static int execute(int argc, char **argv) {
         else if (!strcmp(a, "--capture")) capture_dir = argv[++i];
         else if (!strcmp(a, "--capture-every")) capture_every = (unsigned)atoi(argv[++i]);
         else if (!strcmp(a, "--observe")) observe_path = argv[++i];
+        else if (!strcmp(a, "--places")) places_path = argv[++i];
         else if (!strcmp(a, "--handlers")) handlers_path = argv[++i];
         else if (!strcmp(a, "--disc")) disc_path = argv[++i];
         else if (!strcmp(a, "--script")) { if (!load_script(argv[++i])) return 2; }
@@ -466,6 +467,9 @@ static int execute(int argc, char **argv) {
     if (observe_path) {
         FILE *f = file_open(observe_path, L"wb");
         if (!f || !rr_cdi_observe_write(f)) okay = 0;
+        if (f && fclose(f)) okay = 0;
+        f = places_path ? file_open(places_path, L"wb") : NULL;
+        if (places_path && (!f || !rr_cdi_places_write(f))) okay = 0;
         if (f && fclose(f)) okay = 0;
     }
     if (pcm && fclose(pcm)) okay = 0;

@@ -22,6 +22,7 @@ MODULE_MAX = 1 << 20
 HEADER = 0x48
 PROGRAM, SUBROUTINE, TRAP_LIBRARY, SYSTEM, FILE_MANAGER, DRIVER = 1, 2, 11, 12, 13, 14        # the types that hold code
 TYPES = {PROGRAM, SUBROUTINE, TRAP_LIBRARY, SYSTEM, FILE_MANAGER, DRIVER}
+TABLE = 256                                   # places of one table
 LIMIT = 60000                                 # candidates: four times the largest disc of our panel; a C function each
 FUNCTION = b'\x4e\x55'                        # LINK A5: how the CD-i's C compiler starts a function
 
@@ -82,8 +83,65 @@ def modules_of_disc(pack: Path, tracks: Iterable) -> Iterator[bytes]:
 
 def instructions(module: bytes, names: list[str]) -> set[tuple[int, ...]]:
     """The distinct instructions of a module's code, followed from its entry points."""
+    return walk(module, names)[0]
+
+
+def _signed(value: int, bits: int) -> int:
+    top = 1 << bits - 1
+    return ((value & 2 * top - 1) ^ top) - top
+
+
+def _announced(words: tuple[int, ...], at: int, row: tuple[int, ...], previous: tuple[int, ...] | None) -> list[int]:
+    """The places (byte offsets) this instruction makes code of, beyond its direct branch.
+
+    The first four rules are those of the scc68070 profile of mstan/m68k-recomp-core (MIT, licenses/m68k-recomp-core-scc68070.md), written again on this walk; the last one is ours."""
+    place, after, opcode = 2 * at, at + len(row), row[0]
+
+    def word(n: int) -> int:
+        return words[n] if 0 <= n < len(words) else -1
+    if opcode == 0x41FA and word(after) == 0x4E40 and word(after + 1) == 0x2A:         # LEA (d16,PC),A0 / TRAP #0 / F$IRQ: the callback of an interrupt
+        return [place + 2 + _signed(row[1], 16)]
+    if opcode == 0x487A and word(after) == 0x2F2B and word(after + 2) == 0x266B and word(after + 4) == 0x4E75 \
+            and _signed(word(after + 3), 16) == _signed(word(after + 1), 16) + 0x400:   # PEA / the library's code and data vectors / RTS: where the call comes back
+        return [place + 2 + _signed(row[1], 16)]
+    if opcode not in (0x4EBB, 0x4EFB) or row[1] & 0x700:                                # JSR, JMP (d8,PC,Xn)
+        return []
+    base, register = place + 2 + _signed(row[1], 8), row[1] >> 12
+    if previous:
+        value = None
+        if previous[0] & 0xF100 == 0x7000 and previous[0] >> 9 & 7 == register:         # a constant in the register, just before
+            value = _signed(previous[0], 8)
+        elif len(previous) == 3 and previous[0] == (0x207C if register & 8 else 0x203C) | (register & 7) << 9:
+            value = previous[1] << 16 | previous[2]
+        if value is not None:
+            return [base + _signed(value, 32) if row[1] & 0x800 else base + _signed(value, 16)]
+    if opcode == 0x4EBB:
+        return []
+    found = []
+    if not base & 1 and word(base >> 1) & 0xFF00 == 0x6000:                             # a run of branches of one width
+        wide = 2 if word(base >> 1) == 0x6000 else 1
+        while len(found) < TABLE and word((base >> 1) + wide * len(found)) & 0xFF00 == 0x6000 and (word((base >> 1) + wide * len(found)) == 0x6000) == (wide == 2):
+            found.append(base + 2 * wide * len(found))
+        if len(found) > 1:
+            return found
+    found = []
+    if previous and len(previous) == 2 and previous[0] & 0xF1FF == 0x303B and previous[0] >> 9 & 7 == register:
+        # MOVE.W (d8,PC,Dn),Dn / JMP (d8,PC,Dn): a table of offsets, up to the first place it leads to
+        table = place - 2 + _signed(previous[1], 8)
+        lowest = 2 * len(words)
+        while len(found) < TABLE and HEADER <= table + 2 * len(found) < lowest:
+            to = base + _signed(word((table >> 1) + len(found)), 16)
+            if to & 1 or not HEADER <= to < 2 * len(words):
+                break
+            lowest = min(lowest, to) if to > table else lowest
+            found.append(to)
+    return found
+
+
+def walk(module: bytes, names: list[str]) -> tuple[set[tuple[int, ...]], set[int]]:
+    """(the distinct instructions of a module's code, followed from its entry points; the byte offsets something jumps, calls or comes back to)."""
     if module[0x12] not in TYPES:
-        return set()
+        return set(), set()
     words = struct.unpack(f'>{len(module) // 2}H', module[:len(module) & ~1])
     long = lambda at: int.from_bytes(module[at:at + 4], 'big')                 # noqa: E731
     todo = [long(0x30), long(0x34)]
@@ -94,12 +152,14 @@ def instructions(module: bytes, names: list[str]) -> set[tuple[int, ...]]:
         todo += [int.from_bytes(module[table + 2 * n:table + 2 * n + 2], 'big') for n in range(16)]
         todo += [table + int.from_bytes(module[table + 2 * n:table + 2 * n + 2], 'big') for n in range(16)]
     todo += [found.start() for found in re.finditer(FUNCTION, module) if not found.start() & 1 and found.start() >= HEADER]
-    out, done, ends = set(), bytearray(len(words)), set()
+    out, done, ends, entered = set(), bytearray(len(words)), set(), set()
     while todo:
         at = todo.pop()
         if at < HEADER or at & 1 or at >= len(module) - 1:
             continue
+        entered.add(at)
         at >>= 1
+        previous = None
         while at < len(words) and not done[at]:
             opcode = words[at]
             name = names[opcode]
@@ -109,11 +169,15 @@ def instructions(module: bytes, names: list[str]) -> set[tuple[int, ...]]:
             row = words[at:at + count]
             done[at] = 1
             out.add(row)
+            todo += _announced(words, at, row, previous)
+            previous = row
             if name in ('op_bcc', 'op_dbcc'):
                 step = (opcode & 0xFF) if name == 'op_bcc' and opcode & 0xFF else row[1]
                 wide = 0x80 if name == 'op_bcc' and opcode & 0xFF else 0x8000
                 target = 2 * at + 2 + (step ^ wide) - wide
                 todo.append(target)
+                if name == 'op_bcc' and opcode & 0xF00 == 0x100:
+                    entered.add(2 * (at + count))                              # where the call comes back
                 if name == 'op_bcc' and opcode & 0xF00 == 0:
                     ends.add(at + count)
                     break
@@ -123,6 +187,7 @@ def instructions(module: bytes, names: list[str]) -> set[tuple[int, ...]]:
                 if opcode & 0x40:                                              # JMP
                     ends.add(at + count)
                     break
+                entered.add(2 * (at + count))
             elif name == 'op_lea' and opcode & 0x3F == 0x3A:                   # the address of a function, or of a table: the first is followed
                 target = 2 * at + 2 + (row[1] ^ 0x8000) - 0x8000
                 if 0 <= target < len(module) - 1 and not target & 1 and module[target:target + 2] in (FUNCTION, b'\x48\xe7'):
@@ -131,26 +196,33 @@ def instructions(module: bytes, names: list[str]) -> set[tuple[int, ...]]:
                 ends.add(at + count)
                 break
             at += count
-            if opcode == 0x4E40 or opcode & 0xFFF0 == 0x4E40:                  # TRAP: OS-9 puts the service's number after it
+            if opcode & 0xFFF0 == 0x4E40:                                      # TRAP: OS-9 puts the service's number after it
                 at += 1
+                entered.add(2 * at)
         if not todo:
             # What follows the end of a function and was never reached is code when it starts as a function does.
             todo = [2 * end for end in ends if end < len(words) and not done[end] and words[end] in (0x4E55, 0x48E7, 0x4E56)]
             ends.clear()
-    return out
+    return out, entered
 
 
-def candidates(rom: bytes, pack: Path, tracks: Iterable, names: list[str]) -> tuple[set[tuple[int, ...]], dict]:
-    """(instructions, what was read) of the player ROM and of the disc. The same module found twice is read once."""
-    found, seen, counts = set(), set(), {'rom_modules': 0, 'disc_modules': 0, 'modules_left_out': 0}
+def read_modules(rom: bytes, pack: Path, tracks: Iterable) -> tuple[list[bytes], dict]:
+    """(the modules of the player ROM, then of the disc, each once; how many of each)."""
+    found, counts = {}, {'rom_modules': 0, 'disc_modules': 0}
     for key, source in (('rom_modules', modules_of(rom)), ('disc_modules', modules_of_disc(pack, tracks))):
         for module in source:
-            if module in seen:
-                continue
-            seen.add(module)
-            if len(found) > LIMIT:
-                counts['modules_left_out'] += 1
-                continue
-            counts[key] += 1
+            if module not in found:
+                found[module] = key
+                counts[key] += 1
+    return list(found), counts
+
+
+def candidates(modules: Iterable[bytes], names: list[str]) -> tuple[set[tuple[int, ...]], dict]:
+    """(the instructions of these modules, how many modules were left out once there were too many)."""
+    found, left = set(), 0
+    for module in modules:
+        if len(found) > LIMIT:
+            left += 1
+        else:
             found |= instructions(module, names)
-    return found, counts | {'instructions': len(found)}
+    return found, {'modules_left_out': left, 'instructions': len(found)}

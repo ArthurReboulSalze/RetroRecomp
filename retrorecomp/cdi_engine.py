@@ -29,7 +29,7 @@ SOURCES = ('m68k.c', 'scc68070.c', 'cdi.c', 'mcd212.c', 'slave.c', 'cdic.c', 'cd
 HEADERS = ('m68k.h', 'scc68070.h', 'cdi.h', 'mcd212.h', 'slave.h', 'cdic.h', 'cdifs.h', 'os9trace.h', 'dvc.h', 'disc.h', 'os.h')
 # Ours, below native/cdi_machine/.
 OWN_SOURCES = ('cdi_machine.c', 'cdi_disc.c', 'cdi_dvc_absent.c', 'cdi_steps.c')
-OWN_HEADERS = ('cdi_machine.h', 'cdi_access.inc', 'cdi_steps.h')
+OWN_HEADERS = ('cdi_machine.h', 'cdi_access.inc', 'cdi_steps.h', 'cdi_regions.h', 'cdi_regions.inc')
 
 # (file, text of the engine, text of the copy, occurrences).
 EDITS = (
@@ -65,7 +65,10 @@ EDITS = (
 ''', 1),
     # The instructions run by a native step and by the interpreter, counted apart (never part of the machine's state).
     ('m68k.h', '\tint nmi_pending;            /* level 7 is edge-triggered */\n',
-     '\tint nmi_pending;            /* level 7 is edge-triggered */\n\tunsigned long long rr_native, rr_interpreted;\n', 1),
+     '\tint nmi_pending;            /* level 7 is edge-triggered */\n\tunsigned long long rr_translated, rr_native, rr_interpreted;\n', 1),
+    # The translated regions run between two events; what they cannot run goes one instruction at a time, as before.
+    ('cdi.c', 'void cdi_run(cdi *m, long long clocks)\n{\n', '#include "cdi_regions.inc"\n\nvoid cdi_run(cdi *m, long long clocks)\n{\n', 1),
+    ('cdi.c', '\t\tconst int c = m68k_step(&m->cpu) + m->wait;\n', '\t\tint c = rr_regions_run(m, end);\n\t\tif (!c)\n\t\t\tc = m68k_step(&m->cpu) + m->wait;\n', 1),
     # The slave's command 8A on channel 2 resets the player: CD-RTOS sends it when the title's last process ends, and the player's menu comes back. The engine
     # ignores it (Hotel Mario, after its game over, stopped there for good); what it does is a fact of MAME's cdislavehle.cpp (Reset System).
     ('slave.h', '\tint moved;                  /* the player set the position */\n',

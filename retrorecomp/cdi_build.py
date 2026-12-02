@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Callable, Iterable
 
-from . import __version__, cdi_codegen, cdi_engine, hostkit
+from . import __version__, cdi_codegen, cdi_engine, cdi_translate, hostkit
 from .conversion_common import write_if_changed
 from .core import ASSETS, executable_name
 
@@ -64,10 +64,10 @@ def game_cmake() -> str:
     return '\n'.join(lines) + '\n'
 
 
-def write_steps(project: Path, instructions: Iterable[tuple[int, ...]], names: list[str]) -> dict:
-    """The native steps of the game, below the project (none: everything is interpreted)."""
+def write_steps(project: Path, instructions: Iterable[tuple[int, ...]], names: list[str], regions=()) -> dict:
+    """The translated regions and the native steps of the game, below the project (none: everything is interpreted)."""
     (project / STEPS).mkdir(parents=True, exist_ok=True)
-    return cdi_codegen.write_steps(project / STEPS, instructions, names)
+    return cdi_codegen.write_steps(project / STEPS, instructions, names) | {'translated': cdi_translate.write_regions(project / STEPS, regions)}
 
 
 def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: Path, presentation: dict | None = None) -> dict:

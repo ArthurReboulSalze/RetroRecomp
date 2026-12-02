@@ -19,8 +19,8 @@ extern const uint16_t rr_cdi_gain[128];
 struct cdi;
 /* Before the reset: the date the player's clock starts from. */
 void rr_cdi_start(struct cdi *m, int64_t start);
-/* Instructions run by a native step, and by the interpreter. */
-void rr_cdi_counts(const struct cdi *m, unsigned long long *native, unsigned long long *interpreted);
+/* Instructions run in a translated region, by a native step, and by the interpreter. */
+void rr_cdi_counts(const struct cdi *m, unsigned long long *translated, unsigned long long *native, unsigned long long *interpreted);
 /* The machine's time, in its own clocks (15 MHz). */
 long long rr_cdi_clock(const struct cdi *m);
 /* The 8 KiB of battery memory; its last eight bytes are the clock's registers, never part of a save. */

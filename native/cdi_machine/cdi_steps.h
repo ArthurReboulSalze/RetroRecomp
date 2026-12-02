@@ -17,8 +17,7 @@ typedef struct {
 } rr_insn;
 
 typedef struct {
-    void (*run)(m68k *c);
-    int (*clocks)(const m68k *c);
+    int (*run)(m68k *c);                /* the clocks it took, wait states apart */
     uint8_t words;
     uint16_t word[5];
 } rr_cdi_step;
@@ -35,12 +34,20 @@ const rr_cdi_step *rr_cdi_find(const m68k *c);
 void rr_cdi_steps_start(void);
 /* 10 bytes of code at an address of the RAM or the ROM as they are now, without a bus access; NULL elsewhere. */
 const uint8_t *rr_cdi_code(void *machine, uint32_t address);
+/* The bytes of that memory from there to its end. */
+uint32_t rr_cdi_code_room(uint32_t address);
 
 /* Every instruction on the interpreter from now on: the reference run of a conversion. */
 void rr_cdi_reference(void);
+int rr_cdi_interpreted_only(void);
 /* The instructions that had no step, for the conversion: kept from the first call, written by the second as lines of hexadecimal words (0: not written). */
 void rr_cdi_observe(void);
 int rr_cdi_observe_write(FILE *f);
+/* The code a reference run came to by a jump, a call, a return or an interrupt, and every RR_PLACE_EVERY instructions of a straight run, as it was the first time:
+ * RR_PLACE bytes from there, for the translated regions (cdi_translate.py). Kept with the instructions; 0: not written. */
+#define RR_PLACE 216
+#define RR_PLACE_EVERY 16
+int rr_cdi_places_write(FILE *f);
 /* The handler of an opcode, in the adapted m68k.c. */
 const char *rr_cdi_handler(int op);
 

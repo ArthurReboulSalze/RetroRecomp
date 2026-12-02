@@ -9,7 +9,8 @@ void rr_cdi_start(cdi *m, int64_t start) {
     rr_cdi_steps_start();
 }
 
-void rr_cdi_counts(const cdi *m, unsigned long long *native, unsigned long long *interpreted) {
+void rr_cdi_counts(const cdi *m, unsigned long long *translated, unsigned long long *native, unsigned long long *interpreted) {
+    *translated = m->cpu.rr_translated;
     *native = m->cpu.rr_native;
     *interpreted = m->cpu.rr_interpreted;
 }
@@ -23,6 +24,8 @@ const uint8_t *rr_cdi_code(void *machine, uint32_t address) {
     if (a >= 0x400000 && a < 0x4ffc00) return m->rom + within;
     return NULL;
 }
+
+uint32_t rr_cdi_code_room(uint32_t address) { return 0x80000 - (address & 0x7ffff); }
 
 uint8_t *rr_cdi_nvram(cdi *m) { return m->nvram; }
 long long rr_cdi_clock(const cdi *m) { return m->clock; }
@@ -51,13 +54,13 @@ void rr_cdi_hashes(const cdi *m, RrCdiHashes *out) {
 
 /* ---- the machine's state: quick states, the snapshots of a session and its digest ----
  *
- * One list, member by member: no pointer, no padding, nothing of the logs or of the counters of instructions. The 4 bytes of `fields` are the low half of a
+ * One list, member by member: no pointer, no padding, nothing of the logs, of the counters of instructions or of what the CPU only keeps while it runs one (its opcode, its
+ * address, its clocks), which the translated regions do not write. The 4 bytes of `fields` are the low half of a
  * Linux `long` (a game would need two years to fill them). The picture is part of it: an interlaced field leaves the other field's lines as they were. */
 #define S(member) {offsetof(cdi, member), sizeof(((cdi *)0)->member)}
 static const struct { size_t at, size; } rr_state[] = {
-    S(cpu.d), S(cpu.a), S(cpu.usp), S(cpu.ssp), S(cpu.pc), S(cpu.sr), S(cpu.ir), S(cpu.stopped), S(cpu.halted), S(cpu.ipl), S(cpu.nmi_pending),
-    S(cpu.cycles), S(cpu.ipc), S(cpu.trace_ok), S(cpu.trace_pending), S(cpu.t_n), S(cpu.t_flag), S(cpu.t_exc), S(cpu.fault_addr), S(cpu.fault_read),
-    S(cpu.fault_fc), S(cpu.fault_ins), S(cpu.fault_vector),
+    S(cpu.d), S(cpu.a), S(cpu.usp), S(cpu.ssp), S(cpu.pc), S(cpu.sr), S(cpu.stopped), S(cpu.halted), S(cpu.ipl), S(cpu.nmi_pending),
+    S(cpu.trace_pending),
     S(scc.in2), S(scc.in4), S(scc.in5), S(scc.nmi), S(scc.int1_line), S(scc.int2_line), S(scc.lir), S(scc.picr1), S(scc.picr2), S(scc.timer_int),
     S(scc.uart_rx_int), S(scc.uart_tx_int), S(scc.i2c_int), S(scc.tsr), S(scc.tcr), S(scc.rr), S(scc.t0), S(scc.t1), S(scc.t2), S(scc.prescale),
     S(scc.umr), S(scc.usr), S(scc.ucsr), S(scc.ucr), S(scc.uthr), S(scc.urhr), S(scc.tx_on), S(scc.tx_busy), S(scc.rx_on), S(scc.rx_wait),

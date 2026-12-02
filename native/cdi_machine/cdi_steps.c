@@ -36,6 +36,7 @@ static void seen(const m68k *c, const uint8_t *code);
 static int interpreted_only;
 
 void rr_cdi_reference(void) { interpreted_only = 1; }
+int rr_cdi_interpreted_only(void) { return interpreted_only; }
 
 const rr_cdi_step *rr_cdi_find(const m68k *c) {
     const uint8_t *code = rr_cdi_code(c->bus.ctx, c->ipc);
@@ -65,13 +66,46 @@ int rr_cdi_observe_write(FILE *f) {
     return !ferror(f);
 }
 
+/* The places: found again by their first 16 bytes. The table is full long before the list of a real route. */
+#define PLACES (1 << 15)
+typedef struct { uint8_t code[RR_PLACE]; } place_row;
+static place_row *place;
+static int *place_slot, place_count;
+
 void rr_cdi_observe(void) {
     record = calloc(RECORD, sizeof *record);
+    place = calloc(PLACES, sizeof *place);
+    place_slot = calloc(4 * PLACES, sizeof *place_slot);
+}
+
+int rr_cdi_places_write(FILE *f) {
+    return place && fwrite(place, sizeof *place, (size_t)place_count, f) == (size_t)place_count;
+}
+
+static void arrived(const m68k *c, const uint8_t *code) {
+    static uint32_t before;
+    static int run;
+    const uint32_t step = c->ipc - before;
+    before = c->ipc;
+    if (step >= 2 && step <= 10 && ++run < RR_PLACE_EVERY) return;
+    run = 0;
+    if (!place || !place_slot || place_count == PLACES) return;
+    uint64_t half[2];
+    const uint32_t room = rr_cdi_code_room(c->ipc);
+    if (room < sizeof half) return;
+    memcpy(half, code, sizeof half);
+    uint32_t at = (uint32_t)((half[0] ^ half[1] * 0xc2b2ae3d27d4eb4full) * 0x9e3779b97f4a7c15ull >> 47) & (4 * PLACES - 1);
+    for (; place_slot[at]; at = (at + 1) & (4 * PLACES - 1))
+        if (!memcmp(place[place_slot[at] - 1].code, code, sizeof half)) return;
+    memcpy(place[place_count].code, code, room < RR_PLACE ? room : RR_PLACE);
+    place_slot[at] = ++place_count;
 }
 
 /* All five words are kept: the converter, which knows the length, cuts them. */
 static void seen(const m68k *c, const uint8_t *code) {
-    if (!record || !code || record_count > RECORD / 2) return;
+    if (!record || !code) return;
+    arrived(c, code);
+    if (record_count > RECORD / 2) return;
     uint16_t word[5] = {c->ir};
     for (int i = 1; i < 5; i++) word[i] = (uint16_t)(code[2 * i] << 8 | code[2 * i + 1]);
     uint32_t at = mix(word, 5) & (RECORD - 1);
