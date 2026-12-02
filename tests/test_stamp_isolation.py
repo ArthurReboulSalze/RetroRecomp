@@ -41,6 +41,10 @@ TO_REVIEW = {
     # The uPD7759 was written for the System 16, whose build does not exist yet (its adapter is an empty file); the Konami boards read it
     # already. The scan asks for the removal of this line when the System 16 build uses the chip.
     **{(f'native/upd7759/upd7759.{suffix}', 'sys16'): 'no build yet' for suffix in 'ch'},
+    # The System 18 (in development) has its adapter and no build yet, so NO_BUILD_YET does not cover it; the chips it shares with the System 32
+    # were its own until then. The pairs go when its build names them (the stale check below says so).
+    **{(name, 'sys18'): 'no build yet' for name in ('native/rf5c68/rf5c68.c', 'native/rf5c68/rf5c68.h', 'native/sega_arcade/sega_io_5296.c',
+                                                    'native/sega_arcade/sega_io_5296.h')},
 }
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
 # (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).
