@@ -20,7 +20,7 @@ below. `tests/test_upstreams.py` fails when a machine has no declaration, when a
 when a pin or a repository is missing from this page.
 
 Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy Color, `nes` NES, `md` Mega Drive, `snes` Super Nintendo,
-`ng` Neo Geo, `cps1` Capcom CPS-1, `cps2` Capcom CPS-2, `x68` Sharp X68000, `pce` PC Engine, `gba` Game Boy Advance, `amiga` Commodore Amiga, `sys16` Sega System 16, `sys18` Sega System 18.
+`ng` Neo Geo, `cps1` Capcom CPS-1, `cps2` Capcom CPS-2, `x68` Sharp X68000, `pce` PC Engine, `gba` Game Boy Advance, `amiga` Commodore Amiga, `sys16` Sega System 16, `sys18` Sega System 18, `sys32` Sega System 32.
 
 ## The pins
 
@@ -35,9 +35,9 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [mstan/segacdrecomp](https://github.com/mstan/segacdrecomp) | megacd | `73c9508` | `73c9508cf2fa21a5c7f7c9270bdc65bcb329d7c8` | `megacd_engine.SEGACD_REV` |
 | [RetroPortingToolKit/rbengine](https://github.com/RetroPortingToolKit/rbengine) (submodule) | md | `2a03e73` | `2a03e73693acee0fb78076ea058642c931bef12e` | submodule `external/rbengine` of segagenesisrecomp |
 | [RetroPortingToolKit/snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp) | snes | `fb8cf15` | `fb8cf15d9296c59e7653e495ef38c9136546e9c1` | `console16.REPOSITORIES['snes']` |
-| [libretro/geolith-libretro](https://github.com/libretro/geolith-libretro) | ng, cps1, cps2, konami, x68, sys16, sys18, megacd | `2dc88e3` | `2dc88e3fa72ff404213a65d6eb5bb33baa687f73` | `neogeo_build.GEOLITH_REV` |
+| [libretro/geolith-libretro](https://github.com/libretro/geolith-libretro) | ng, cps1, cps2, konami, x68, sys16, sys18, sys32, megacd | `2dc88e3` | `2dc88e3fa72ff404213a65d6eb5bb33baa687f73` | `neogeo_build.GEOLITH_REV` |
 | [carmiker/lithogen](https://github.com/carmiker/lithogen) | ng | `ef0f9bd` | `ef0f9bd94e31689def44b49e0f8351e0206b622d` | `neogeo_build.LITHOGEN_REV` (also `neogeo_catalogue.LOADER`) |
-| [aaronsgiles/ymfm](https://github.com/aaronsgiles/ymfm) | cps1, cps2, konami, sys16, sys18 | `81aec25` | `81aec25ccbb98f4873a255f7551ac4dadac59b4a` | `cps1_build.YMFM_REVISION` (also `ym_opm.REVISION`, `ym_opn.REVISION`) |
+| [aaronsgiles/ymfm](https://github.com/aaronsgiles/ymfm) | cps1, cps2, konami, sys16, sys18, sys32 | `81aec25` | `81aec25ccbb98f4873a255f7551ac4dadac59b4a` | `cps1_build.YMFM_REVISION` (also `ym_opm.REVISION`, `ym_opn.REVISION`) |
 | [mamedev/mame](https://github.com/mamedev/mame) | cps1, cps2, konami, sys16, sys18; sys32 (its own pin, key `mame-sys32`) | `61a2229` (cps1, cps2, konami, sys16, sys18); `c73201e` (sys32) | `61a222977fd29f22ce11fbea3f7c290fd7ced091` (cps1, cps2, konami, sys16, sys18); `c73201ecb503da24faa6b3492e4353b9765da9d6` (sys32) | `cps1_catalogue.MAME_REVISION` (also `tools/mame_driver_parse.MAME_REVISION`, `cps2_catalogue.MAME_REVISION`, `konami_catalogue.MAME_REVISION`, `sys16_catalogue.MAME_REVISION`); `sys32_catalogue.MAME_REVISION` |
 | [hissorii/px68k](https://github.com/hissorii/px68k) | x68 | `74ddbb3` | `74ddbb37b4e12b77362a4e12f28ceb5aaa593684` | `tools/x68000_reference.HISSORII_REV` (also `tools/x68000_base74.COMMIT`) |
 | [libretro/px68k-libretro](https://github.com/libretro/px68k-libretro) | x68 | `0ad84d7` | `0ad84d7058a12b7db4f7f7a906e87fad4e2f26f6` | `tools/x68000_reference.PX68K_REV` (also `native/x68000_machine/provenance.json`) |

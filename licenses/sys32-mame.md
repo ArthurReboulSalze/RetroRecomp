@@ -6,10 +6,16 @@ The Sega System 32 machine of Retro-Recomp takes the following from [MAME](https
 | What | MAME file | Copyright holders |
 |---|---|---|
 | ROM layouts, board and input descriptions (`assets/sys32-catalogue.json`) | `src/mame/sega/segas32.cpp` | Aaron Giles |
-| The NEC V60: compiled from the pinned sources with anchored edits (`retrorecomp/sys32_mame.py`); its instruction tables (`retrorecomp/sys32_v60.py`) | `src/devices/cpu/v60/` (`v60.cpp`, `v60.h`, the `.hxx` files) | Farfetch'd, R. Belmont |
+| The NEC V60: compiled from the pinned sources with anchored edits (`retrorecomp/sys32_mame.py`); the native steps of a game, which are its handlers compiled for one form of instruction each (`retrorecomp/sys32_codegen.py`); its instruction tables (`retrorecomp/sys32_v60.py`) | `src/devices/cpu/v60/` (`v60.cpp`, `v60.h`, the `.hxx` files) | Farfetch'd, R. Belmont |
 | The board model (`native/sys32_machine/sys32_board.c`) | `src/mame/sega/segas32.cpp`, `segas32_v.cpp`, `s32comm.cpp` | Aaron Giles; Ariane Fugmann |
-| The I/O chip 315-5296, in the board model | `src/mame/sega/315_5296.cpp` | hap |
+| The picture (`native/sys32_machine/sys32_video.c`) | `src/mame/sega/segas32_v.cpp` | Aaron Giles |
+| The NEC V25 of two games' protection board: compiled from the pinned sources with anchored edits; its opcode tables and the order of its address lines (`native/sys32_machine/sys32_v25.cpp`) | `src/devices/cpu/nec/` (`v25.cpp`, `v25.h`, `v25sfr.cpp` and the files they include); `src/mame/sega/segas32_m.cpp` | Bryan McPhail, Alex W. Jackson; Aaron Giles |
+| What the FD1149 modules do, the MSM6253 converter and the uPD4701A counters (`native/sys32_machine/sys32_extra.c`) | `src/mame/sega/segas32_m.cpp`, `segas32.cpp`; `src/devices/machine/msm6253.cpp`; `src/devices/machine/upd4701.cpp` | Aaron Giles; AJR; smf, AJR |
+| The sound board (`native/sys32_machine/sys32_sound.c`) | `src/mame/sega/segas32.cpp` | Aaron Giles |
+| The 93C46 EEPROM (`native/cps1_eeprom.c`, the Capcom boards' model, at their revision `61a222977fd29f22ce11fbea3f7c290fd7ced091`) | `src/devices/machine/eepromser.cpp`, `eeprom.cpp` | Aaron Giles |
 | The order of processors and timers (`native/sys32_machine/sys32_sched.c`) | `src/emu/schedule.cpp`, `diexec.cpp`, `attotime.h`, `screen.cpp` | Aaron Giles |
+
+The RF5C68, the 315-5296 and the YM3438 have a page of their own, [sega-arcade.md](sega-arcade.md).
 
 The full licence text:
 

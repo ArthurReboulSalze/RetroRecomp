@@ -278,7 +278,7 @@ assets/compilation-knowledge.json.gz tools/build_compilation_knowledge.py tests/
 tests/test_qualified_bank.py
 retrorecomp/knowledge_build.py retrorecomp/knowledge_exchange.py tests/test_knowledge_exchange.py
 retrorecomp/path_profiles.py tests/test_paths_schema.py tests/test_paths_exchange.py
-retrorecomp/online.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
+retrorecomp/online.py retrorecomp/service_link.py tests/test_service_link.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
 tests/test_problem_reports.py tests/test_gui_player.py tests/test_gui_state.py tests/test_gui_pulse_logo.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py
 retrorecomp/gameboy_host.py
 retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_writers.py
@@ -427,6 +427,10 @@ retrorecomp/sys32_board.py retrorecomp/sys32_mame.py retrorecomp/sys32_v60.py to
 native/sys32_machine/mame/corefloat.h native/sys32_machine/mame/emu.h native/sys32_machine/sys32_board.c native/sys32_machine/sys32_board.h
 native/sys32_machine/sys32_eeprom.c native/sys32_machine/sys32_probe.c native/sys32_machine/sys32_sched.c native/sys32_machine/sys32_sched.h
 native/sys32_machine/sys32_v60.cpp native/sys32_machine/sys32_v60.h native/sys32_machine/sys32_v60_checks.cpp
+native/sys32_machine/sys32_native.cpp native/sys32_machine/sys32_native.h native/sys32_machine/sys32_sound.c native/sys32_machine/sys32_sound.h
+native/sys32_machine/mame_v25/emu.h native/sys32_machine/mame_v25/endianness.h native/sys32_machine/mame_v25/logmacro.h native/sys32_machine/mame_v25/necdasm.h
+native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys32_machine/sys32_walk.c native/sys32_machine/sys32_extra.c native/sys32_machine/sys32_extra.h native/sys32_machine/sys32_v25.cpp native/sys32_machine/sys32_v25.h
+native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py
 retrorecomp/cps1_board.py retrorecomp/cps1_build.py tests/test_cps1_board.py licenses/cps1-ymfm.md
 native/cps1_machine.c native/cps1_cps2_board.inc native/cps1_machine.h native/cps1_oki.c native/cps1_oki.h native/cps1_eeprom.c native/cps1_eeprom.h native/cps1_persistence.c native/cps1_persistence.h

@@ -39,7 +39,8 @@ enum endianness_t { ENDIANNESS_LITTLE, ENDIANNESS_BIG };
 /* MAME stops the emulation on what its core cannot run (an unassigned opcode or addressing mode). So do we, by name. */
 template <typename... Args> [[noreturn]] inline void fatalerror(const char *format, Args... args) {
     char message[160];
-    std::snprintf(message, sizeof(message), format, args...);
+    if constexpr (sizeof...(args) == 0) std::snprintf(message, sizeof(message), "%s", format);
+    else std::snprintf(message, sizeof(message), format, args...);
     sys32_v60_stopped(message);
 }
 template <typename... Args> inline void osd_printf_debug(const char *, Args...) {}
@@ -84,16 +85,12 @@ inline int64_t x86_float_to_int64(float v) {
     return v >= -9223372036854775808.0f && v < 9223372036854775808.0f ? int64_t(v) : INT64_MIN;
 }
 
-class address_space {
+/* The splits of an access, once for every user of the bus: Bus gives the 16-bit cycles `rd` and `wr`. */
+template <class Bus> class Sys32Split {
+    u16 rd(offs_t a, u16 mask) const { return static_cast<const Bus *>(this)->rd(a, mask); }
+    void wr(offs_t a, u16 d, u16 mask) const { static_cast<const Bus *>(this)->wr(a, d, mask); }
+
 public:
-    const Sys32V60Bus *bus = nullptr;
-    bool io = false;
-    int data_width() const { return 16; }
-    u16 rd(offs_t a, u16 mask) const { return io ? bus->io_read16(bus->context, a, mask) : bus->read16(bus->context, a, mask); }
-    void wr(offs_t a, u16 d, u16 mask) const {
-        if (io) bus->io_write16(bus->context, a, d, mask);
-        else bus->write16(bus->context, a, d, mask);
-    }
     u8 read_byte(offs_t a) const {
         unsigned shift = (a & 1) * 8;
         return u8(rd(a & ~1u, u16(0xff << shift)) >> shift);
@@ -139,6 +136,18 @@ public:
     void write_qword_unaligned(offs_t a, u64 d) const {
         write_dword_unaligned(a, u32(d));
         write_dword_unaligned(a + 4, u32(d >> 32));
+    }
+};
+
+class address_space : public Sys32Split<address_space> {
+public:
+    const Sys32V60Bus *bus = nullptr;
+    bool io = false;
+    int data_width() const { return 16; }
+    u16 rd(offs_t a, u16 mask) const { return io ? bus->io_read16(bus->context, a, mask) : bus->read16(bus->context, a, mask); }
+    void wr(offs_t a, u16 d, u16 mask) const {
+        if (io) bus->io_write16(bus->context, a, d, mask);
+        else bus->write16(bus->context, a, d, mask);
     }
     template <typename Cache> void cache(Cache &c) const { c.space = this; }
 };

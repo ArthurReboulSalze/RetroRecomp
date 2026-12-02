@@ -38,7 +38,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import __version__, path_profiles, tls_roots
+from . import __version__, path_profiles, service_link, tls_roots
 
 tls_roots.ensure()      # Linux: find the distribution's CA bundle before the first HTTPS request
 
@@ -124,7 +124,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+_OPENER = urllib.request.build_opener(_NoRedirect, service_link.LineHTTPHandler, service_link.LineHTTPSHandler)
 
 
 def sending_available() -> bool:
@@ -190,13 +190,15 @@ DOWNLOAD_PIECE = 256 * 1024     # a followed download (`arrived`) is read this m
 def _call(method: str, route: str, *, payload: dict | None = None, body: bytes | None = None,
           token: str | None = None, timeout: int = 20, limit: int = ANSWER_LIMIT,
           compressed: bool = False, pack: bool | int = False, download: bool = False,
-          arrived=None) -> tuple[int, dict]:
+          arrived=None, retry: bool = True) -> tuple[int, dict]:
     """One API request. `compressed` asks for a gzipped answer; `limit`
     bounds the answer read and, once decompressed, the JSON parsed. With
     `pack`, a JSON body above GZIP_BODY (or above the size `pack` gives)
     leaves gzipped. With `download`, a successful answer is a file kept as it was
     served ({'bytes': ...}, at most `limit` of them); errors are still JSON.
-    `arrived(bytes so far)` follows such a file as it comes."""
+    `arrived(bytes so far)` follows such a file as it comes. A line that loses
+    packets is tried again by service_link's rules (a GET whatever was lost, the
+    others only when no connection was made); `retry=False` is one plain try."""
     base = service_url()
     if not base:
         raise ServiceError(0, 'unavailable')
@@ -213,28 +215,25 @@ def _call(method: str, route: str, *, payload: dict | None = None, body: bytes |
         headers['Content-Type'] = 'application/gzip'
     if token:
         headers['Authorization'] = f'Bearer {token}'
-    request = urllib.request.Request(base + API_PATH + route, data=body, method=method, headers=headers)
+
+    def read(response):
+        status = response.status if hasattr(response, 'status') else response.code
+        if arrived is None or status >= 400:
+            raw = response.read(limit + 1)
+        else:
+            pieces, size = [], 0
+            while size <= limit and (piece := response.read(min(DOWNLOAD_PIECE, limit + 1 - size))):
+                pieces.append(piece)
+                size += len(piece)
+                arrived(size)
+            raw = b''.join(pieces)
+        return status, raw, str((response.headers or {}).get('Content-Encoding') or '').strip().lower()
     try:
-        response = _OPENER.open(request, timeout=timeout)
-    except urllib.error.HTTPError as error:
-        response = error
-    except OSError as error:
-        tls_roots.note_failure(error)
-        raise ServiceConnectionError() from error
-    try:
-        with response:
-            status = response.status if hasattr(response, 'status') else response.code
-            if arrived is None or status >= 400:
-                raw = response.read(limit + 1)
-            else:
-                pieces, size = [], 0
-                while size <= limit and (piece := response.read(min(DOWNLOAD_PIECE, limit + 1 - size))):
-                    pieces.append(piece)
-                    size += len(piece)
-                    arrived(size)
-                raw = b''.join(pieces)
-            encoding = str((response.headers or {}).get('Content-Encoding') or '').strip().lower()
+        status, raw, encoding = service_link.exchange(
+            _OPENER, lambda: urllib.request.Request(base + API_PATH + route, data=body, method=method, headers=headers),
+            timeout, read, retry=retry)
     except (OSError, http.client.IncompleteRead) as error:
+        tls_roots.note_failure(error)
         raise ServiceConnectionError() from error
     if download and status < 400:
         if len(raw) > limit:
@@ -257,6 +256,17 @@ def _call(method: str, route: str, *, payload: dict | None = None, body: bytes |
         raise ServiceError(status, reason if isinstance(reason, str) else 'error',
                            detail[:200] if isinstance(detail, str) else '')
     return status, answer
+
+
+def _picture(url: str, headers: dict, timeout: float, limit: int, types) -> bytes | None:
+    """A picture of the site (a GET, service_link's rules): its bytes, at most `limit`; None for another type, a size out
+    of bounds or an HTTP error. OSError, IncompleteRead or ValueError when it could not be fetched."""
+    def read(response):
+        if isinstance(response, urllib.error.HTTPError) or response.headers.get_content_type() not in types:
+            return None
+        return response.read(limit + 1)
+    raw = service_link.exchange(_OPENER, lambda: urllib.request.Request(url, headers=headers), timeout, read)
+    return raw if raw is not None and 0 < len(raw) <= limit else None
 
 
 def status() -> dict:
@@ -315,19 +325,11 @@ def avatar(limit: int = 2 * 1024 * 1024) -> bytes | None:
     current = account()
     if not current:
         return None
-    request = urllib.request.Request(service_url() + API_PATH + 'account/avatar', headers={
-        'User-Agent': f'RetroRecomp/{__version__}', 'Authorization': f"Bearer {current['token']}"})
     try:
-        with _OPENER.open(request, timeout=20) as response:
-            if response.headers.get_content_type() != 'image/webp':
-                return None
-            raw = response.read(limit + 1)
-    except urllib.error.HTTPError as error:
-        error.close()
-        return None
+        return _picture(service_url() + API_PATH + 'account/avatar', {
+            'User-Agent': f'RetroRecomp/{__version__}', 'Authorization': f"Bearer {current['token']}"}, 20, limit, ('image/webp',))
     except (OSError, http.client.IncompleteRead) as error:
         raise ServiceConnectionError() from error
-    return raw if 0 < len(raw) <= limit else None
 
 
 def board(period: str = 'all') -> dict:
@@ -338,7 +340,38 @@ def board(period: str = 'all') -> dict:
     answer = _call('GET', f'board?period={period}', token=current['token'] if current else None)[1]
     entries = answer.get('entries')
     answer['entries'] = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+    if answer['entries'] and not answer.get('demo'):
+        # Kept for kept_board: the public part alone, never `you` (this player's own rank, and the account may change).
+        try:
+            _write_bytes(_board_path(period), json.dumps({'service': service_url(), 'fetched': int(time.time()),
+                                                          'entries': answer['entries']}, ensure_ascii=False).encode('utf-8'))
+        except (OSError, ValueError):
+            pass
     return answer
+
+
+BOARD_KEPT_LIMIT = 4 * ANSWER_LIMIT
+
+
+def _board_path(period: str) -> Path:
+    return _account_path().with_name(f'shared-board-{period}.json')
+
+
+def kept_board(period: str = 'all') -> tuple[dict, int] | None:
+    """The last board of this service read from `datas/`, without a request: ({'entries'}, when it was fetched, in seconds
+    since 1970), or None. The leaderboard shows it at once while the fresh one loads (2 December 2026)."""
+    path = _board_path('month' if period == 'month' else 'all')
+    try:
+        if path.stat().st_size > BOARD_KEPT_LIMIT:
+            return None
+        record = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if (not isinstance(record, dict) or record.get('service') != service_url() or not isinstance(record.get('entries'), list)
+            or type(record.get('fetched')) is not int or record['fetched'] <= 0):
+        return None
+    entries = [entry for entry in record['entries'] if isinstance(entry, dict)]
+    return ({'entries': entries}, record['fetched']) if entries else None
 
 
 # The header's player corner is kept locally: opening the converter shows the
@@ -669,18 +702,11 @@ def frame_picture(item, download: bool = True, timeout: float = 20) -> bytes | N
         pass
     if not download:
         return None
-    request = urllib.request.Request(url, headers={'User-Agent': f'RetroRecomp/{__version__}'})
     try:
-        with _OPENER.open(request, timeout=timeout) as response:
-            if response.headers.get_content_type() not in FRAME_TYPES:
-                return None
-            raw = response.read(FRAME_LIMIT + 1)
-    except urllib.error.HTTPError as error:
-        error.close()
-        return None
+        raw = _picture(url, {'User-Agent': f'RetroRecomp/{__version__}'}, timeout, FRAME_LIMIT, FRAME_TYPES)
     except (OSError, http.client.IncompleteRead, ValueError):
         return None
-    if not 0 < len(raw) <= FRAME_LIMIT:
+    if raw is None:
         return None
     try:
         _write_bytes(path, raw)
@@ -726,18 +752,12 @@ def board_portrait(value, download: bool = True) -> bytes | None:
         pass
     if not download:
         return None
-    request = urllib.request.Request(url, headers={'User-Agent': f'RetroRecomp/{__version__}'})
     try:
-        with _OPENER.open(request, timeout=BOARD_PORTRAIT_TIMEOUT) as response:
-            if response.headers.get_content_type() not in FRAME_TYPES:
-                return None
-            raw = response.read(BOARD_PORTRAIT_LIMIT + 1)
-    except urllib.error.HTTPError as error:
-        error.close()
-        return None
+        raw = _picture(url, {'User-Agent': f'RetroRecomp/{__version__}'}, BOARD_PORTRAIT_TIMEOUT, BOARD_PORTRAIT_LIMIT,
+                       FRAME_TYPES)
     except (OSError, http.client.IncompleteRead, ValueError):
         return None
-    if not 0 < len(raw) <= BOARD_PORTRAIT_LIMIT:
+    if raw is None:
         return None
     try:
         _write_bytes(path, raw)
@@ -1147,7 +1167,7 @@ def _send_one(collected: dict, current: dict) -> dict:
     if len(body) > UPLOAD_LIMIT:
         raise ServiceError(413, 'too_large')
     try:
-        code, answer = _call('POST', 'contributions', body=body, token=current['token'], timeout=60)
+        code, answer = _call('POST', 'contributions', body=body, token=current['token'], timeout=60, retry=False)
     except ServiceError as error:
         if error.status == 401:
             _save_account(None)   # revoked or deleted elsewhere: sign in again
@@ -1228,7 +1248,7 @@ def claims(contribution: int, games: list) -> dict:
     for part in _claim_parts(games):
         try:
             answer = _call('POST', f'contributions/{int(contribution)}/claims', token=current['token'],
-                           timeout=60, payload={'games': part}, pack=True)[1]
+                           timeout=60, payload={'games': part}, pack=True, retry=False)[1]
         except ServiceError as error:
             if error.status == 401:
                 _save_account(None)
@@ -1257,7 +1277,7 @@ def _deliver_claims(contribution: int, games: list, levels: dict, current: dict)
             if levels:
                 try:
                     _call('POST', f'contributions/{contribution}/levels', payload={'levels': levels},
-                          token=current['token'])
+                          token=current['token'], retry=False)
                 except (ServiceError, ServiceConnectionError):
                     pass
         elif _retryable(error):
@@ -1857,7 +1877,7 @@ def _fetch_archive(kind: str, item: dict, progress, result: dict, stage: str) ->
         arrived(0)
         if kind == 'delta':
             raw = _call('GET', f"{BASE_ROUTE}/files/{item['file']}", timeout=120, limit=item['bytes'],
-                        download=True, arrived=arrived)[1]['bytes']
+                        download=True, arrived=arrived, retry=False)[1]['bytes']
             digest = hashlib.sha256(raw).hexdigest()
             size = len(raw)
             target.write_bytes(raw)

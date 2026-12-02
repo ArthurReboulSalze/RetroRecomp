@@ -52,6 +52,31 @@ class DecoderTests(unittest.TestCase):
                 decode(text)
 
 
+class BoardDataTests(unittest.TestCase):
+    """What a set adds to the board, read from its own entry in the catalogue."""
+
+    def test_the_modules_and_the_replaced_words(self):
+        from retrorecomp import sys32_catalogue
+        games = sys32_catalogue.by_set()
+        with_module = {name: sys32_board.module(game) for name, game in games.items() if game['support'] == 'phase1' and sys32_board.module(game)}
+        self.assertEqual(with_module, {'sonic': 1, 'brival': 2, 'brivalj': 2, 'darkedge': 3, 'darkedgej': 3, 'dbzvrvs': 4, 'f1lap': 5, 'f1lapj': 5,
+                                       'jleague': 6, 'jleagueo': 6})
+        self.assertEqual(sys32_board.analog_start(games['slipstrm']), (0x80, 0, 0, 0xff))
+        program = bytes(0x200000)
+        self.assertIs(type(sys32_board.patched(games['holo'], program)), bytes)
+        self.assertEqual(sys32_board.patched(games['holo'], program), program)
+        changed = sys32_board.patched(games['jpark'], program)
+        self.assertEqual([n for n in range(len(program)) if changed[n]], [0xc15a8, 0xc15a9, 0xc15aa, 0xc15ab])
+
+    def test_the_numbers_are_those_of_the_header(self):
+        import re
+        text = (ROOT / 'native/sys32_machine/sys32_extra.h').read_text(encoding='utf-8')
+        names = re.search(r'enum \{\s*(SYS32_NO_MODULE.*?)\}', text, re.S).group(1).replace('\n', ' ').split(',')
+        self.assertEqual([name.strip() for name in names], ['SYS32_NO_MODULE', 'SYS32_SONIC', 'SYS32_BURNING_RIVAL', 'SYS32_DARK_EDGE', 'SYS32_DRAGON_BALL',
+                                                            'SYS32_F1_SUPER_LAP', 'SYS32_J_LEAGUE'])
+        self.assertEqual(sys32_board.MODULES, {'init_sonic': 1, 'init_brival': 2, 'init_darkedge': 3, 'init_dbzvrvs': 4, 'init_f1lap': 5, 'init_jleague': 6})
+
+
 class StagedCoreTests(unittest.TestCase):
     def test_an_edit_whose_text_moved_refuses_the_source(self):
         with self.assertRaisesRegex(ValueError, 'changed'):
@@ -59,7 +84,7 @@ class StagedCoreTests(unittest.TestCase):
 
     def test_the_pins_name_the_executor_and_not_the_disassembler(self):
         names = {name.rsplit('/', 1)[1] for name in sys32_mame.FILES}
-        self.assertEqual(len(names), 14)
+        self.assertEqual(len(names), 24)
         self.assertNotIn('v60d.cpp', names)
         self.assertLessEqual(set(sys32_mame.EDITS), names)
 

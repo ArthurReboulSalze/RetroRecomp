@@ -82,6 +82,8 @@
     "leaderboard_all": "Dall’inizio",
     "leaderboard_month": "Questo mese",
     "leaderboard_loading": "Caricamento della classifica…",
+    "leaderboard_kept": "Classifica del {date}. Caricamento della più recente…",
+    "leaderboard_stale": "Impossibile caricare la classifica più recente: questa è quella del {date}.",
     "leaderboard_demo": "Anteprima con dati fittizi: la classifica apre con il servizio.",
     "leaderboard_empty": "Nessun percorso per ora. Invia le tue scoperte per essere il primo.",
     "leaderboard_rules": "Un nuovo percorso vale subito punti per il primo giocatore che lo invia. Quando la conversione riuscita di un altro giocatore lo raggiunge, diventa qualificato, può salire a Platino o Diamante e porta monete RR; anche confermare percorsi dà qualche moneta. Le campagne del manutentore sono qualificate fin dall’inizio.",

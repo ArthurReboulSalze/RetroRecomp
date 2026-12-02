@@ -597,6 +597,8 @@ STRINGS = {
     'leaderboard_all': ('All time', 'Depuis le début'),
     'leaderboard_month': ('This month', 'Ce mois-ci'),
     'leaderboard_loading': ('Loading the board…', 'Chargement du classement…'),
+    'leaderboard_kept': ('Board of {date}. Loading the latest one…', 'Classement du {date}. Chargement du plus récent…'),
+    'leaderboard_stale': ('The latest board could not be loaded: this is the one of {date}.', 'Le classement le plus récent n’a pas pu être chargé : voici celui du {date}.'),
     'leaderboard_demo': ('Preview with made-up data: the board opens with the service.', 'Aperçu avec des données fictives : le classement ouvre avec le service.'),
     'leaderboard_empty': ('No path yet. Send your discoveries to be the first.', 'Aucun chemin pour l’instant. Envoie tes découvertes pour être le premier.'),
     'leaderboard_rules': ('A new path earns points at once for the first player who sends it. When another player\'s successful conversion reaches it, it is qualified and can rise to Platinum or Diamond and brings RR coins; confirming paths earns a few coins too. The maintainer\'s own campaigns are qualified from the start.', 'Un nouveau chemin rapporte des points tout de suite au premier joueur qui l’envoie. Quand la conversion réussie d’un autre joueur l’atteint, il est qualifié, peut passer en Platine ou Diamant et rapporte des pièces RR ; confirmer des chemins rapporte aussi quelques pièces. Les campagnes du mainteneur sont qualifiées d’emblée.'),

@@ -195,10 +195,8 @@ class SharingMixin:
     PREP_EVERY = 0.2
     PREP_LOGGED = 1.0
     # The steps of an update of the base (online.update_base: the Update button, Knowledge › Sync, a batch's preparation;
-    # 2 December 2026: 30 silent seconds), the first of them counted in bytes.
-    BASE_BYTES = ('base_delta', 'base_full', 'base_follow')
-    BASE_STEPS = ('base_ask', *BASE_BYTES, 'base_check', 'base_install')
-    PREP_STEPS = (*BASE_STEPS, 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
+    # 2 December 2026: 30 silent seconds) come first.
+    PREP_STEPS = (*shared_batch.BASE_STEPS, 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
 
     def preparation_progress(self):
         last = {'stage': None, 'at': 0.0}
@@ -222,12 +220,6 @@ class SharingMixin:
             if progress.told:
                 self.messages.put(('prep_progress', None, 0, 0))
 
-    def prep_figures(self, stage, done, total):
-        """A step's figures as its sentence shows them: sizes for a download, else the counts."""
-        if stage in self.BASE_BYTES:
-            return {'done': self.byte_size(done) if done else '0', 'total': self.byte_size(total)}
-        return {'done': done, 'total': total}
-
     def show_preparation(self, stage, done, total):
         """Tk's thread: one preparation message (stage None: the preparation is over)."""
         now = time.monotonic()
@@ -237,13 +229,12 @@ class SharingMixin:
             seconds = now - started
             if seconds >= self.PREP_LOGGED:
                 # A step of the base's update ends with its own last count: one that failed says how far it went.
-                reached = step_done if step in self.BASE_STEPS else step_total
-                self.write_log([self.tr('prep_took', step=self.tr('prep_' + step, **self.prep_figures(step, reached, step_total)),
-                                        seconds=round(seconds))])
+                reached = step_done if step in shared_batch.BASE_STEPS else step_total
+                figures = shared_batch.step_figures(step, reached, step_total)
+                self.write_log([self.tr('prep_took', step=self.tr('prep_' + step, **figures), seconds=round(seconds))])
             self.prep_step = None
         if stage == 'base_plan':
-            self.write_log([self.tr('base_update_start' if done is not None else 'base_update_first', previous=done,
-                                    version=total['version'], size=self.byte_size(total['bytes']))])
+            self.write_log([shared_batch.plan_line(done, total, self.tr)])
             return
         if stage == 'base_done':
             if not (self.cancel.is_set() and getattr(self, 'converting', False)):
@@ -266,7 +257,7 @@ class SharingMixin:
             return                          # « Stopping » stays (a batch stopped earlier leaves its flag up)
         if getattr(self, 'prep_saved_status', None) is None and not str(self.status_key).startswith('prep_'):
             self.prep_saved_status = (self.status_key, dict(self.status_values))
-        figures = self.prep_figures(stage, done, total)
+        figures = shared_batch.step_figures(stage, done, total)
         self.set_status('prep_' + stage, **figures)
         if getattr(self, 'syncing', False) and self.compiled_view is not None:
             self.compiled_view.status.set(self.tr('prep_' + stage, **figures))      # Knowledge › Sync shows there too

@@ -81,6 +81,25 @@ def byte_size(count) -> str:
     return f'{count / 1048576:.1f} MiB' if count >= 1048576 else f'{max(1, round(count / 1024))} KiB'
 
 
+# The steps of an update of the base (online.update_base `progress`), said by the window and the command line alike with the
+# prep_<step> sentences; the first ones are counted in bytes.
+BASE_BYTES = ('base_delta', 'base_full', 'base_follow')
+BASE_STEPS = ('base_ask', *BASE_BYTES, 'base_check', 'base_install')
+
+
+def step_figures(stage, done, total) -> dict:
+    """A step's figures as its sentence shows them: sizes for a download, else the counts."""
+    if stage in BASE_BYTES:
+        return {'done': byte_size(done) if done else '0', 'total': byte_size(total)}
+    return {'done': done, 'total': total}
+
+
+def plan_line(previous, plan, tr) -> str:
+    """The sentence of 'base_plan': from which version to which, and how much it downloads."""
+    return tr('base_update_start' if previous is not None else 'base_update_first', previous=previous,
+              version=plan['version'], size=byte_size(plan['bytes']))
+
+
 def base_lines(base, summary, error, tr, problem, quiet=False) -> list[tuple[str, str]]:
     """The shared base's outcome for this batch as ('log' | 'notice', text) lines: an update that came in, no base
     and no connection (also a 'notice': every game is discovered in full), the local base used because there was

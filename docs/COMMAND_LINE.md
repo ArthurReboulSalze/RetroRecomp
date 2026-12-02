@@ -97,7 +97,8 @@ retro-recomp sync [--no-send]
 
 The Knowledge menu's « Sync with the shared base »: the local base is updated, then, when you are signed in, new discoveries are
 sent. It never asks anything. Signed out, only the base is updated and the answer says `sign_in_needed` (sign in from the window).
-`--no-send` updates the base only.
+`--no-send` updates the base only. Each step of the base's update is said as in the window (asking, downloading, checking and
+unpacking, installing), with its figures: on stdout, or on stderr under `--json`, whose envelope does not change.
 
 ### profile
 

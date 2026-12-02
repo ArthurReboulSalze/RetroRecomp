@@ -286,6 +286,30 @@ def covers_apply(args, chosen) -> int:
 
 # ---- sync --------------------------------------------------------------------------------------------------------------
 
+SYNC_EVERY = 5.0        # seconds between two lines of one step of the base's update
+
+
+def base_steps(say):
+    """The steps of the base's update (`online.update_base`) as the window's own sentences, in English: one line when a step
+    begins, one when it ends and at most one every SYNC_EVERY seconds between."""
+    import time
+    from .i18n import tr
+    from .shared_batch import BASE_STEPS, plan_line, step_figures
+    last = {'stage': None, 'at': 0.0}
+
+    def progress(stage, done, total):
+        english = lambda key, **values: tr(key, 'en', **values).replace('\u2026', '...')     # a console may lack the character
+        if stage == 'base_plan':
+            say(plan_line(done, total, english))
+        elif stage in BASE_STEPS:
+            now = time.monotonic()
+            if stage == last['stage'] and done < total and now - last['at'] < SYNC_EVERY:
+                return
+            last.update(stage=stage, at=now)
+            say(english('prep_' + stage, **step_figures(stage, done, total)))
+    return progress
+
+
 def cmd_sync(args, sync=None) -> int:
     from . import base_sync
     inventory, preferences = load_inventory(False)
@@ -293,7 +317,7 @@ def cmd_sync(args, sync=None) -> int:
     record = (sync or base_sync.sync)(inventory, preferences, threading.Event(), send=not args.no_send,
                                       say=lambda step: say({'base': 'Updating the shared base...',
                                                             'collect': 'Counting what can be sent...',
-                                                            'send': 'Sending...'}[step]))
+                                                            'send': 'Sending...'}[step]), progress=base_steps(say))
     base = record.get('base') or {}
     result = {'base_version': base.get('version'), 'base_previous': base.get('previous'),
               'base_downloaded_bytes': base.get('downloaded_bytes', 0), 'base_error': base.get('error'),
