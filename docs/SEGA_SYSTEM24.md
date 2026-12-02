@@ -86,7 +86,8 @@ route, may reach code that this one did not see: it is then interpreted and coun
 **The directions**, read from pictures with a control moved by a script: Hot Rod's wheel (a dial) and its pedal go the right way. No real pad was used.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, hidden copies, random buttons, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames): Bonanza Bros. with rollback; Crack Down with rollback
-and a state saved and loaded; Hot Rod with three seats, rollback and a restart. No two PCs, no person, no Internet.
+and a state saved and loaded; Hot Rod with three seats, rollback and a restart. Its World sets are cabinets for three: MAME
+gives them the four places of the Japanese ones, so a match offers a fourth seat that those sets may not use. No two PCs, no person, no Internet.
 
 **Not done**: the two mahjong games (their panel), a check that a game keeps its scores on the disk, Linux, the time a picture costs.
 
