@@ -3,11 +3,13 @@
  * shared modules of the arcade boards. */
 #include "sys32_sound.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "rf5c68.h"
 #include "sys32_board.h"
 #include "sys32_sched.h"
+#include "sys32_state.h"
 #include "ym_opn.h"
 #include "z80_board_cpu.h"
 
@@ -271,4 +273,35 @@ void sys32_sound_start(void) {
 void sys32_sound_reset(void) {
     for (int i = 0; i < 2; ++i) ym_opn_reset(ym[i]);
     Z80.reset();
+}
+
+/* --- the state --- */
+
+void sys32_sound_cpu_walk(Sys32StateWalk *w) {
+    uint8_t block[RR_BOARD_Z80_STATE_BYTES];
+    Z80.state_get(block);
+    SYS32_STATE_ARRAY(w, block);
+    if (w->mode == SYS32_STATE_LOAD && !Z80.state_set(block)) w->good = false;
+}
+
+/* Between two frames the samples have been taken: none is waiting. */
+void sys32_sound_walk(Sys32StateWalk *w) {
+    static uint8_t *block;
+    static size_t chip_bytes;
+    if (!block) {                                                       /* once, at the first use */
+        chip_bytes = ym_opn_state_bytes(ym[0]);
+        block = malloc(chip_bytes > RF5C68_STATE_BYTES ? chip_bytes : RF5C68_STATE_BYTES);
+        if (!block) { w->good = false; return; }
+    }
+    for (int i = 0; i < 2; ++i) {
+        ym_opn_state_get(ym[i], block);
+        sys32_state_values(w, block, 1, chip_bytes);
+        if (w->mode == SYS32_STATE_LOAD && !ym_opn_state_set(ym[i], block, chip_bytes)) w->good = false;
+    }
+    rf5c68_state_get(&pcm, block);
+    sys32_state_values(w, block, 1, RF5C68_STATE_BYTES);
+    if (w->mode == SYS32_STATE_LOAD && !rf5c68_state_set(&pcm, block)) w->good = false;
+    SYS32_STATE(w, ym_done);
+    SYS32_STATE(w, pcm_done);
+    sys32_state_values(w, pcm_last, 4, 4);
 }

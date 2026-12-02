@@ -20,7 +20,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from retrorecomp import sys32, sys32_board, sys32_codegen, sys32_mame, ym_opn, z80_boards  # noqa: E402
+from retrorecomp import sys32, sys32_board, sys32_catalogue, sys32_codegen, sys32_mame, ym_opn, z80_boards  # noqa: E402
 from retrorecomp.paths import ROOT as DEPENDENCIES  # noqa: E402
 from retrorecomp.core import run, toolchain  # noqa: E402
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args  # noqa: E402
@@ -39,21 +39,25 @@ def build(project: Path, maincpu: bytes, soundcpu: bytes) -> Path:
     z80_boards.stage(project, SOUND, geolith)
     ym_opn.stage(project, ymfm)
     sys32_mame.stage(project / 'v60')
+    sys32_mame.stage(project / 'v25', core=sys32_mame.V25)
     steps = sys32_codegen.generate(project, maincpu, project / 'v60')
     print({name: value for name, value in steps.items() if name != 'files'})
     native = (ROOT / 'native').as_posix()
     board = native + '/sys32_machine'
-    sources = ' '.join(f'"{board}/{name}"' for name in ('sys32_probe.c', 'sys32_board.c', 'sys32_video.c', 'sys32_sound.c', 'sys32_sched.c', 'sys32_eeprom.c', 'sys32_v60.cpp', 'sys32_native.cpp'))
+    sources = ' '.join(f'"{board}/{name}"' for name in ('sys32_probe.c', 'sys32_board.c', 'sys32_extra.c', 'sys32_video.c', 'sys32_sound.c', 'sys32_state.c', 'sys32_walk.c', 'sys32_sched.c', 'sys32_eeprom.c', 'sys32_v60.cpp', 'sys32_native.cpp'))
     (project / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.20)
 project(RetroSys32Probe C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 {ym_opn.cmake()}{z80_boards.cmake(SOUND)}
+add_library(v25 STATIC "{board}/sys32_v25.cpp" v25/v25.cpp v25/v25sfr.cpp)
+target_include_directories(v25 PRIVATE "{board}/mame_v25" "{board}" v25)
+target_compile_features(v25 PRIVATE cxx_std_20)
 add_executable(sys32_probe {sources} "{native}/cps1_eeprom.c" "{native}/rf5c68/rf5c68.c" "{native}/sega_arcade/sega_io_5296.c" v60/v60.cpp
   {" ".join("steps/" + name for name in steps["files"])})
 target_include_directories(sys32_probe PRIVATE "{board}/mame" "{board}" "{native}" "{native}/rf5c68" "{native}/sega_arcade" v60)
-target_link_libraries(sys32_probe PRIVATE ym_opn z80_cpu0)
+target_link_libraries(sys32_probe PRIVATE ym_opn z80_cpu0 v25)
 target_compile_definitions(sys32_probe PRIVATE NDEBUG)
 if(NOT MSVC)
   target_compile_options(sys32_probe PRIVATE -ffp-contract=off)
@@ -69,12 +73,15 @@ def run_set(found, work: Path, frames: int, options=()) -> int:
     """Assembles the regions of a set, builds its program and runs it with the probe's options; its exit code."""
     folder = work / found.set_name
     folder.mkdir(parents=True, exist_ok=True)
-    data = sys32_board.regions(found)
+    data = sys32_board.regions(found, ('maincpu', 'soundcpu', 'tiles', 'sprites') + (('mcu',) if found.board.startswith('v25') else ()))
     for tag, region in data.items():
         (folder / f'{tag}.bin').write_bytes(region)
     program = build(work / ('project-' + found.set_name), data['maincpu'], data['soundcpu'])
+    game = sys32_catalogue.by_set()[found.set_name]
     command = [program, folder / 'maincpu.bin', folder / 'soundcpu.bin', KINDS[found.board], frames,
-               '--graphics', folder / 'tiles.bin', folder / 'sprites.bin', *options]
+               '--module', sys32_board.module(game), '--analog', *sys32_board.analog_start(game),
+               '--graphics', folder / 'tiles.bin', folder / 'sprites.bin',
+               *(('--mcu', folder / 'mcu.bin', int(found.board == 'v25-arf')) if 'mcu' in data else ()), *options]
     return subprocess.run([str(part) for part in command]).returncode
 
 

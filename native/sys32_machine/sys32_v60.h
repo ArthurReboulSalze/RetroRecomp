@@ -72,15 +72,18 @@ void sys32_v60_set(const Sys32V60State *state);
 uint32_t sys32_v60_register(int index);
 uint32_t sys32_v60_psw(void);
 
-/* The board's answer to what the core cannot run; it does not return. */
+/* The program's answer to what the core cannot run; it does not return. A program that goes on (a player) throws Sys32V60Stop: the processor is
+ * held from then on, the board keeps its time, and sys32_v60_stop_reason says why. */
 #ifdef __cplusplus
 [[noreturn]]
 #else
 _Noreturn
 #endif
 void sys32_v60_stopped(const char *reason);
+const char *sys32_v60_stop_reason(void);                   /* null while it runs */
 
 #ifdef __cplusplus
 }
+struct Sys32V60Stop { const char *reason; };
 #endif
 #endif

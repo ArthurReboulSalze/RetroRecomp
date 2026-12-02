@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "sys32_sched.h"
+#include "sys32_video.h"
 
 Sys32Board sys32_board;
 #define B sys32_board
@@ -81,6 +82,8 @@ static void vblank_start(int parameter) {
     (void)parameter;
     if (B.at_vblank) B.at_vblank();
     sys32_signal_v60_irq(IRQ_VBLANK_START);
+    sys32_extra_vblank();
+    sys32_extra_frame();
     sys32_sched_arm(SYS32_T_VBLANK_STOP, until_line0(), 0, (Sys32Time){0, 0});
     sys32_sched_arm(SYS32_T_VBLANK_SCREEN_END, until_line0(), 0, (Sys32Time){0, 0});
     ++B.frame;
@@ -112,7 +115,7 @@ static void sprites(int parameter) {
     B.sprite_control[0] = 0;
 }
 
-/* --- the I/O chip (315-5296) and the 8255 of the four-player boards --- */
+/* --- the I/O chip (315-5296) --- */
 
 static uint8_t io_input(int port) {
     switch (port) {
@@ -138,22 +141,6 @@ static void io_pin(void *context, unsigned pin, int level) {
     else if (pin == 2) sys32_sound_reset_line(!level);
 }
 static const sega_io_5296_board io_board = {NULL, io_port_in, io_port_out, io_pin};
-
-static uint8_t expansion_read(uint32_t address, bool *mapped) {
-    *mapped = true;
-    if (B.kind == SYS32_4P || B.kind == SYS32_V25) {
-        if ((address & 0x78) == 0x60) {
-            switch (address >> 1 & 3) {
-            case 0: return B.inputs.extra1;
-            case 1: return B.inputs.extra2;
-            case 2: return B.inputs.extra3;
-            default: return 0xff;
-            }
-        }
-    }
-    *mapped = false;
-    return 0xff;
-}
 
 /* --- the V60's memory --- */
 
@@ -207,7 +194,9 @@ uint16_t sys32_read16(void *context, uint32_t address, uint16_t mask) {
     switch (address >> 20) {
     case 0x0: case 0x1: return rom16(B.maincpu, B.maincpu_bytes, address);
     case 0xf: return rom16(B.maincpu, B.maincpu_bytes, address & 0xfffff);
-    case 0x2: return B.workram[address >> 1 & 0x7fff];
+    case 0x2:
+        if (address - B.extra.watched < B.extra.watched_bytes) return sys32_extra_ram_read(address, mask);
+        return B.workram[address >> 1 & 0x7fff];
     case 0x3: return B.videoram[address >> 1 & 0xffff];
     case 0x4: return B.spriteram[address >> 1 & 0xffff];
     case 0x5: return (uint16_t)(0xff00 | sprite_control_read(address >> 1 & 7));
@@ -226,9 +215,13 @@ uint16_t sys32_read16(void *context, uint32_t address, uint16_t mask) {
     case 0xc: {
         uint32_t low = address & 0x7f;
         if (low < 0x20) return (uint16_t)(0xff00 | sega_io_5296_read(&B.io, low >> 1));
-        bool mapped;
-        uint8_t value = expansion_read(address, &mapped);
-        if (mapped) return (uint16_t)(0xff00 | value);
+        uint16_t value;
+        if (sys32_extra_read(address, mask, &value)) return value;
+        break;
+    }
+    case 0xa: {
+        uint16_t value;
+        if (sys32_extra_read(address, mask, &value)) return value;
         break;
     }
     case 0xd:
@@ -245,7 +238,10 @@ void sys32_write16(void *context, uint32_t address, uint16_t data, uint16_t mask
     address &= 0xfffffe;
 #define COMBINE(word) ((word) = (uint16_t)(((word) & ~mask) | (data & mask)))
     switch (address >> 20) {
-    case 0x2: COMBINE(B.workram[address >> 1 & 0x7fff]); return;
+    case 0x2:
+        if (address - B.extra.watched < B.extra.watched_bytes) sys32_extra_ram_write(address, data, mask);
+        else COMBINE(B.workram[address >> 1 & 0x7fff]);
+        return;
     case 0x3: COMBINE(B.videoram[address >> 1 & 0xffff]); return;
     case 0x4: COMBINE(B.spriteram[address >> 1 & 0xffff]); return;
     case 0x5:
@@ -270,7 +266,10 @@ void sys32_write16(void *context, uint32_t address, uint16_t data, uint16_t mask
             if (mask & 0xff) sega_io_5296_write(&B.io, address >> 1 & 15, (uint8_t)data);
             return;
         }
-        if ((address & 0x78) == 0x60 && (B.kind == SYS32_4P || B.kind == SYS32_V25)) return;    /* the 8255's control: inputs only */
+        if (sys32_extra_write(address, data, mask)) return;
+        break;
+    case 0xa:
+        if (sys32_extra_write(address, data, mask)) return;
         break;
     case 0xd:
         if (address & 0x80000) return;
@@ -306,8 +305,18 @@ static void io_space_write(void *context, uint32_t address, uint16_t data, uint1
 
 static Sys32V60Bus bus = {NULL, sys32_read16, sys32_write16, sys32_fetch16, io_space_read, io_space_write, irq_acknowledge, NULL};
 
+static void power_on(void) {
+    /* What is neither a ROM, an input nor a set's own constant. */
+    memset(B.workram, 0, (size_t)((uint8_t *)&B.inputs - (uint8_t *)B.workram));
+    B.extra = (Sys32Extra){.module = B.extra.module};
+    B.frame = 0;
+    memset(sys32_sprite_frame, 0, sizeof(sys32_sprite_frame));
+    sys32_eeprom_power_on();
+}
+
 void sys32_board_start(void) {
     sys32_sched_reset();
+    power_on();
     sys32_v60_start(&bus);
     sys32_sched_cpu(SYS32_V60_CPU, SYS32_V60_HERTZ, sys32_v60_run, sys32_v60_end_slice, sys32_v60_left);
     sys32_sched_timer(SYS32_T_VBLANK, vblank_start);
@@ -324,6 +333,7 @@ void sys32_board_start(void) {
     B.sprite_buffer = 1;
     memset(B.mixer, 0xff, sizeof(B.mixer));
     sega_io_5296_init(&B.io, &io_board);
+    sys32_extra_start();
     sys32_sound_start();
     sys32_board_reset();
     sys32_sched_arm(SYS32_T_VBLANK, sys32_time_atto(FRAME), 0, sys32_time_atto(FRAME));

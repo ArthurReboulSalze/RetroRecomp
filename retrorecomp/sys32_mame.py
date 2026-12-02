@@ -15,7 +15,7 @@ from .conversion_common import replace_counted, write_if_changed
 
 MAME_REVISION = sys32_catalogue.MAME_REVISION
 SOURCE_URL = f'https://raw.githubusercontent.com/mamedev/mame/{MAME_REVISION}/'
-V60 = 'src/devices/cpu/v60/'
+V60, V25 = 'src/devices/cpu/v60/', 'src/devices/cpu/nec/'
 # path in MAME -> (bytes, SHA-256)
 FILES = {
     'src/devices/cpu/v60/v60.cpp': (19366, '9139c91721deea4dc1a366c908e12cf699093f5bb0647e7812e94faf0d612ec6'),
@@ -32,10 +32,28 @@ FILES = {
     'src/devices/cpu/v60/op6.hxx': (3652, '681b7f3708ddf98030852519faf7bd560f736913b8cb6c28eec1bcb484eb4eff'),
     'src/devices/cpu/v60/op7a.hxx': (25384, '04bb70601d69015cb6fbb6e577d22392da5221ac7620479c5cb85fc0eb1921f8'),
     'src/devices/cpu/v60/optable.hxx': (9008, '6a963502a50d9795adb9dd0c8c71aed69adbba46b5cf13ffd573ae4c16812bbd'),
+    'src/devices/cpu/nec/v25.cpp': (32144, '37f908f7a62b772e1e96d29cbf03094106b13ab291239c50c2851c10fed768b9'),
+    'src/devices/cpu/nec/v25.h': (17049, 'df940cc241d28d9461019667819cf51131144848b1485b7bdbc05125af90f0cc'),
+    'src/devices/cpu/nec/v25sfr.cpp': (22051, 'ba35bed33c586b6f5101e26c859d0e0de6f188b82e1d077898daa6cb5bfbc0c7'),
+    'src/devices/cpu/nec/v25priv.ipp': (6427, '34502e3cbe91d6615dd07fcbfb64f0dbe4ac28f05d96ba90b6daeea904cf64cc'),
+    'src/devices/cpu/nec/v25instr.h': (12469, 'dc5fdc01bc73f89a0d3cafdab6fc48186bf769ac6559d68a850667f04866d0af'),
+    'src/devices/cpu/nec/v25instr.hxx': (5016, 'c8a435c73f94aa6da316da78a5e508a62f8818e4ef7443d79dddc58074db2533'),
+    'src/devices/cpu/nec/necinstr.hxx': (55252, '229279e1d683c66454a5c07ca7fe24be47ad3519ce0a358a7b4a1bbec24c0134'),
+    'src/devices/cpu/nec/necmacro.h': (14368, '9946f4bd74c49df63bd97ab93e3bbca271b99d0502a2a967e9010705d1f87db8'),
+    'src/devices/cpu/nec/necea.h': (8522, 'd67d42551b5bced80727b69ac69041239b632f7a65c7d52d16f0db4d5f291559'),
+    'src/devices/cpu/nec/necmodrm.h': (3313, 'a51e519b20f49c555ea58c0d69fd0e3794cfc71d576f301af548785718c7f76d'),
 }
 
 # file -> ((text, its replacement, how many times it occurs), ...)
 EDITS = {
+    # The V25 of two games' protection board: opened to its C interface (native/sys32_machine/sys32_v25.cpp), its disassembler left out.
+    'v25.h': (
+        ('private:\n', 'public:\n', 1),
+        ('protected:\n', 'public:\n', 1),
+    ),
+    'v25.cpp': (
+        ('return std::make_unique<nec_disassembler>(this, m_v25v35_decryptiontable);', 'return nullptr;', 1),
+    ),
     'v60.h': (
         ('private:\n', 'public:\n', 1),
         ('protected:\n', 'public:\n', 1),
@@ -111,7 +129,7 @@ def fetch(emit=print) -> Path:
         missing = [name for name, (size, digest) in FILES.items() if not _good(folder / name, size, digest)]
         if missing:
             from .updater import download_pinned
-            emit('Sega System 32: fetching the V60 core of MAME (BSD-3-Clause) at its pinned revision.')
+            emit('Sega System 32: fetching the V60 and V25 cores of MAME (BSD-3-Clause) at their pinned revision.')
             for name in missing:
                 size, digest = FILES[name]
                 target = folder / name
@@ -127,17 +145,17 @@ def adapted(name: str, text: str) -> str:
     """One staged file of the V60 core with its anchored edits."""
     for old, new, count in EDITS.get(name, ()):
         text = replace_counted(text, old, new, count=count, error=lambda old: ValueError(
-            f'The V60 core of the pinned MAME changed ({name}): {old[:80]!r}'))
+            f'A processor core of the pinned MAME changed ({name}): {old[:80]!r}'))
     return text
 
 
-def stage(target: Path, emit=print) -> list[Path]:
-    """Writes the adapted V60 core below `target` and returns its files; unchanged files are not rewritten."""
+def stage(target: Path, emit=print, core: str = V60) -> list[Path]:
+    """Writes one adapted core (V60 or V25) below `target` and returns its files; unchanged files are not rewritten."""
     folder, staged = fetch(emit), []
     target.mkdir(parents=True, exist_ok=True)
     for name in FILES:
-        if name.startswith(V60):
-            short = name.removeprefix(V60)
+        if name.startswith(core):
+            short = name.removeprefix(core)
             write_if_changed(target / short, adapted(short, (folder / name).read_text(encoding='utf-8')).encode())
             staged.append(target / short)
     return staged

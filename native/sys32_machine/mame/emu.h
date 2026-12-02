@@ -39,7 +39,8 @@ enum endianness_t { ENDIANNESS_LITTLE, ENDIANNESS_BIG };
 /* MAME stops the emulation on what its core cannot run (an unassigned opcode or addressing mode). So do we, by name. */
 template <typename... Args> [[noreturn]] inline void fatalerror(const char *format, Args... args) {
     char message[160];
-    std::snprintf(message, sizeof(message), format, args...);
+    if constexpr (sizeof...(args) == 0) std::snprintf(message, sizeof(message), "%s", format);
+    else std::snprintf(message, sizeof(message), format, args...);
     sys32_v60_stopped(message);
 }
 template <typename... Args> inline void osd_printf_debug(const char *, Args...) {}

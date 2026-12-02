@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "sega_io_5296.h"
+#include "sys32_extra.h"
 #include "sys32_v60.h"
 
 #ifdef __cplusplus
@@ -21,7 +22,8 @@ enum {
     SYS32_T_VBLANK, SYS32_T_VBLANK_SCREEN_END, SYS32_T_LINE0, SYS32_T_VBLANK_STOP, SYS32_T_SPRITES, SYS32_T_IRQ0, SYS32_T_IRQ1,
     SYS32_T_V60_LINE, SYS32_T_Z80_LINE, SYS32_T_Z80_RESET, SYS32_T_STREAMS,
     SYS32_T_YM1_A, SYS32_T_YM1_B, SYS32_T_YM2_A, SYS32_T_YM2_B,
-    SYS32_T_YM1_MODE, SYS32_T_YM2_MODE, SYS32_T_YM1_CHECK, SYS32_T_YM2_CHECK
+    SYS32_T_YM1_MODE, SYS32_T_YM2_MODE, SYS32_T_YM1_CHECK, SYS32_T_YM2_CHECK,
+    SYS32_T_V25                                     /* and the seven after it */
 };
 
 enum { SYS32_V60_CPU, SYS32_Z80_CPU, SYS32_V25_CPU };
@@ -30,6 +32,8 @@ enum { SYS32_V60_HERTZ = 16107950, SYS32_Z80_HERTZ = 8053975, SYS32_YM_HERTZ = 8
 typedef struct Sys32Inputs {
     uint8_t p1, p2, portc, service12, service34;    /* service34 without the EEPROM's output bit */
     uint8_t extra1, extra2, extra3;                 /* the 8255 of the four-player boards */
+    uint8_t analog[4];                              /* the converter: wheels, pedals, guns */
+    uint16_t track[6];                              /* x and y of three trackballs: positions of 12 bits, read once a frame */
 } Sys32Inputs;
 
 typedef struct Sys32Board {
@@ -37,6 +41,8 @@ typedef struct Sys32Board {
     /* Player's own ROMs (assembled by the converter). */
     const uint8_t *maincpu, *soundcpu;
     uint32_t maincpu_bytes, soundcpu_bytes;
+    const uint8_t *mcu;                             /* 64 KB, the boards with a V25 */
+    int mcu_table;
 
     uint16_t workram[0x8000];
     uint16_t videoram[0x10000];
@@ -44,7 +50,6 @@ typedef struct Sys32Board {
     uint16_t paletteram[0x4000];
     uint16_t mixer[0x40];
     uint8_t shared[0x2000];
-    uint8_t sound_wave[0x10000];
 
     uint8_t irq_control[16];
     uint8_t sound_irq_control[4], sound_irq_input, sound_irq_vector, sound_dummy;
@@ -59,6 +64,7 @@ typedef struct Sys32Board {
     uint8_t v60_line, z80_line;                     /* the lines as the board drives them, on their way to the processors */
     uint8_t z80_reset;
     Sys32Inputs inputs;
+    Sys32Extra extra;
     uint64_t frame;
     bool frame_done;
 
@@ -70,6 +76,7 @@ typedef struct Sys32Board {
 
 extern Sys32Board sys32_board;
 
+/* As at power-on: every memory cleared but the EEPROM. Also the second time (the cabinet switched off and on). */
 void sys32_board_start(void);
 void sys32_board_reset(void);
 /* A function called before each V60 instruction (development tools), or null. */
@@ -93,6 +100,10 @@ void sys32_sound_reset_line(bool asserted);
 /* The 93C46, 16-bit organisation, behind the I/O chip. */
 void sys32_eeprom_write(uint8_t port_d);
 uint8_t sys32_eeprom_output(void);
+void sys32_eeprom_get(uint8_t *out);                /* 128 bytes */
+void sys32_eeprom_put(const uint8_t *in);
+bool sys32_eeprom_changed(void);
+void sys32_eeprom_power_on(void);
 
 /* The sprite chip's work after the blanking (sys32_video.c): erase the shown frame buffer, draw the list into the hidden one. */
 void sys32_video_erase_sprites(void);

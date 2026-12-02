@@ -11,8 +11,9 @@ set from the same folder, without a window, a sound device or an input device. C
   frame n. In a frame where the board changes its width MAME hands out the old picture cut to the new width: named, not compared;
 * the sound: the two recordings' level and, second by second, the correlation of their waves (two resamplers, two mixers: never equal).
 
-A route has lines « frame p1 p2 service12 extra1 extra2 extra3 » (hexadecimal port values but the frame); MAME's program reads the same
-values at the same addresses through read taps.
+A route has lines « frame p1 p2 service12 extra1 extra2 extra3 » (hexadecimal port values but the frame), then « a1 a2 a3 a4 » for a board with
+the converter and, after them, « x1 y1 x2 y2 x3 y3 » for the trackballs; MAME's program reads the same values at the same addresses through
+taps (which answer for the converter's shift register and for the counters too). A board with the V25 runs it emulated on both sides.
 
 What it says: our board and MAME agree on that run. It is no comparison with an original board, and the V60 is MAME's core: not an
 independent witness of the processor. MAME must be a local copy you obtained yourself; nothing of it and no ROM enters this repository.
@@ -43,7 +44,8 @@ local function sum(first, bytes)
   for i = 1, #data, 4 do h = (h * 31 + string.unpack("<I4", data, i)) & 0xffffffff end
   return h
 end
-local route, now, at, n = {%(route)s}, {0, 255, 255, 255, 255, 255, 255}, 1, 0
+local route, now, at, n, shift, start = {%(route)s}, {0, 255, 255, 255, 255, 255, 255}, 1, 0, 0, {0, 0, 0, 0, 0, 0}
+local kind = "%(kind)s"
 G_frame = emu.add_machine_frame_notifier(function()
   n = n + 1
   out:write(string.format("%%d %%08x %%08x %%08x %%08x\n", n, cpu.state["CURPC"].value & 0xffffffff, sum(0x200000, 0x10000), sum(0x300000, 0x20000), sum(0x400000, 0x20000)))
@@ -56,7 +58,25 @@ G_frame = emu.add_machine_frame_notifier(function()
 end)
 local map = {[0xc00000] = 2, [0xc00002] = 3, [0xc00008] = 4, [0xc00060] = 5, [0xc00062] = 6, [0xc00064] = 7}
 if #route > 0 then
+  G_put = space:install_write_tap(0xc00040, 0xc00057, "selects", function(offset, data, mask)
+    if mask & 0xff == 0 then return end
+    if kind == "analog" and offset >= 0xc00050 and now[8] then shift = now[8 + ((offset >> 1) & 3)] end
+    if kind == "trackball" and now[12] then
+      local axis = ((offset - 0xc00040) // 8) * 2
+      start[axis + 1], start[axis + 2] = now[12 + axis], now[13 + axis]
+    end
+  end)
   G_tap = space:install_read_tap(0xc00000, 0xc0007f, "ports", function(offset, data, mask)
+    if mask & 0xff ~= 0 and kind == "analog" and offset >= 0xc00050 and offset < 0xc00058 and now[8] then
+      local bit = shift & 0x80
+      shift = (shift << 1) & 0xff
+      return (data & 0xff00) | bit | 0x7f
+    end
+    if mask & 0xff ~= 0 and kind == "trackball" and offset >= 0xc00040 and offset < 0xc00058 and now[12] then
+      local axis = ((offset - 0xc00040) // 8) * 2 + ((offset >> 2) & 1)
+      local value = (now[12 + axis] - start[axis + 1]) & 0xfff
+      return (data & 0xff00) | (offset & 2 ~= 0 and value >> 8 or value & 0xff)
+    end
     local i = map[offset & 0xc0007e]
     if i and mask & 0xff ~= 0 then return (data & 0xff00) | now[i] end
   end)
@@ -67,10 +87,10 @@ SILENT = ['-video', 'none', '-sound', 'none', '-nothrottle', '-frameskip', '0', 
           '-mouseprovider', 'none', '-lightgunprovider', 'none', '-joystickprovider', 'none', '-samplerate', '48000']
 
 
-def mame(program: Path, romset: Path, name: str, frames: int, route: list[list[int]], work: Path) -> None:
+def mame(program: Path, romset: Path, name: str, kind: str, frames: int, route: list[list[int]], work: Path) -> None:
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    script = LUA % {'out': (work / 'memory.txt').as_posix(), 'pictures': (work / 'pictures.txt').as_posix(), 'frames': frames,
+    script = LUA % {'out': (work / 'memory.txt').as_posix(), 'pictures': (work / 'pictures.txt').as_posix(), 'frames': frames, 'kind': kind,
                     'route': ', '.join('{' + ', '.join(map(str, row)) + '}' for row in route)}
     (work / 'compare.lua').write_text(script, encoding='utf-8', newline='\n')
     subprocess.run([str(program), name, '-rompath', str(romset.parent), '-nvram_directory', 'nv', '-cfg_directory', 'cfg', '-autoboot_delay', '0',
@@ -169,7 +189,7 @@ def main() -> int:
     sys.stdout.flush()
     if sys32_probe.run_set(found, args.work.resolve(), args.frames, options):
         return 1
-    mame(args.mame.resolve(), args.romset.resolve(), found.set_name, args.frames, route, work / 'mame')
+    mame(args.mame.resolve(), args.romset.resolve(), found.set_name, found.board, args.frames, route, work / 'mame')
     if not (work / 'mame' / 'memory.txt').is_file():
         print('MAME did not run the set (a file its version asks for is missing?): not comparable.')
         return 2

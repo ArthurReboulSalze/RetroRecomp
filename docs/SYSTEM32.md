@@ -48,6 +48,7 @@ The Super Visual Football sets run with nothing installed in that slot.
 | The native V60 steps: every byte position of the program ROM has its step. A body is the handler of the staged core compiled for one form of instruction (handler, addressing modes); registers, displacements and immediates are read from the program | `retrorecomp/sys32_codegen.py`, `native/sys32_machine/sys32_native.*` | the same self-test: 69,056 cases of 5,094 forms with random registers and flags, each on the step and on the core; every register, the flags and each bus cycle in its order equal, 0 failed. Four errors put in on purpose (an increment, the sign of a displacement, a carry, an extra read) were each seen |
 | The board: memory maps, interrupt controller, timers, EEPROM, and the order of the processors and timers after MAME's scheduler; its I/O chip is the 315-5296 module of the Sega arcade boards | `native/sys32_machine/sys32_board.*`, `sys32_sched.*`, `sys32_eeprom.c` | `tools/sys32_mame_compare.py`, below |
 | The picture: tile planes with zoom and row scroll, clip windows, text, bitmap, sprites with zoom and shadows in two frame buffers, the mixer with blending | `native/sys32_machine/sys32_video.*` | pictures compared with MAME's, below |
+| The protections and the special controls: the six FD1149 modules by what MAME says they do (« simulated after MAME »), the V25 of `ga2` and `arabfgt` as MAME's own core, **emulated** and counted apart, the converter of wheels, pedals and guns, the trackball counters | `native/sys32_machine/sys32_extra.*`, `sys32_v25.*`, `mame_v25/` | `tools/sys32_mame_compare.py`, below |
 | The sound board: the Z80 (the shared module of the arcade boards: its fixed ROM translated at every byte position), two YM3438 and the RF5C68 (shared modules), the sound interrupt controller | `native/sys32_machine/sys32_sound.*` | shared RAM and recordings compared with MAME's, below |
 | The assembly of a set's memory regions from the player's archives | `retrorecomp/sys32_board.py` | `tests/test_sys32_v60.py` (authored bytes) |
 
@@ -92,10 +93,22 @@ from about the size of the sound to a tenth of it). The voices begin at other mo
 very quiet ones where the measure says nothing. The sound program's main loop picks its next note a pass earlier or later; the
 Z80 that runs whole instructions is the likely cause, not proven. The V60, the memories and the pictures do not see it on those routes.
 
-The eight sets of the panel's census, 2,400 frames of the route each, native steps against the core with the same build: the same checksums
-in every frame, no V60 instruction interpreted. Five of those sets miss a part of their board today (the V25 of `ga2` and `arabfgt`, the
-converter of `jpark` and `slipstrm`, the trackballs of `sonic`, whose program leaves its code at frame 641 without them, on the core as well):
-that says the steps agree with the core, not that those games run.
+Six more sets, 3,000 frames each of a credited route that plays (looked at: a fight, a level, a shooting stage, a race), with the special
+controls moving where the game has them:
+
+| Set | What it adds to the board | Memory and PC | Pictures | V60 native / interpreted |
+|---|---|---|---|---|
+| `ga2` | the V25, 20,834,848 instructions **emulated** | all equal | 2,999 equal | 100,674,688 / 0 |
+| `arabfgtu` | the V25, 30,763,180 instructions **emulated** | all equal | 2,999 equal | 100,674,688 / 0 |
+| `darkedgej` | the FD1149 module, four-player sub-board | all equal | 2,999 equal | 100,674,688 / 0 |
+| `sonic` | the FD1149 module, three trackballs | all equal | 2,997 equal | 100,674,688 / 0 |
+| `jpark` | two guns; two words of the program replaced, as MAME does (its drive board has no model) | all equal | 2,999 equal | 100,674,688 / 0 |
+| `slipstrm` | a wheel and two pedals | all equal | 2,998 equal | 100,674,688 / 0 |
+
+Their sound was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on those two runs nothing differs.
+
+On the eight sets of the panel's census, 2,400 frames each, the native steps were also compared with the core in the same build: the same
+checksums in every frame. That comparison was made before five of those boards were complete.
 
 | Set | Forms | Generated source | Program |
 |---|---|---|---|

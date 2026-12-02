@@ -2,6 +2,8 @@
  * license: BSD-3-Clause, copyright-holders: Aaron Giles (licenses/sys32-mame.md). */
 #include "sys32_sched.h"
 
+#include "sys32_state.h"
+
 #include <string.h>
 
 Sys32Sched sys32_sched;
@@ -144,4 +146,37 @@ void sys32_sched_slice(void) {
         first = first_timer();
     }
     run_timers();
+}
+
+/* The functions and the clock rates are the board's: a load keeps them (the V25's rate is its own core's to give back). */
+void sys32_sched_walk(Sys32StateWalk *w) {
+    SYS32_STATE(w, S.base.seconds);
+    SYS32_STATE(w, S.base.atto);
+    SYS32_STATE(w, S.order);
+    for (int i = 0; i < SYS32_CPUS; ++i) {
+        Sys32Cpu *cpu = &S.cpu[i];
+        int suspended = cpu->suspended, next = cpu->next_suspended;
+        SYS32_STATE(w, cpu->local.seconds);
+        SYS32_STATE(w, cpu->local.atto);
+        SYS32_STATE(w, cpu->total);
+        sys32_state_small(w, &suspended, 1);
+        sys32_state_small(w, &next, 1);
+        cpu->suspended = suspended;
+        cpu->next_suspended = next;
+    }
+    for (int i = 0; i < SYS32_TIMERS; ++i) {
+        Sys32Timer *t = &S.timer[i];
+        int enabled = t->enabled;
+        uint32_t parameter = (uint32_t)t->parameter;
+        sys32_state_small(w, &enabled, 1);
+        SYS32_STATE(w, parameter);
+        SYS32_STATE(w, t->expire.seconds);
+        SYS32_STATE(w, t->expire.atto);
+        SYS32_STATE(w, t->period.seconds);
+        SYS32_STATE(w, t->period.atto);
+        SYS32_STATE(w, t->order);
+        if (enabled && !t->fire) w->good = false;
+        t->enabled = enabled;
+        t->parameter = (int)parameter;
+    }
 }
