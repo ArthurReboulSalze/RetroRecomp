@@ -1265,6 +1265,7 @@ INPUTS = _resolve({
         'native/sega_arcade/fd1094.h',
         'native/sega_arcade/mc8123.c',
         'native/sega_arcade/mc8123.h',
+        'native/sega_arcade/sega_encrypted_68000.h',
         'retrorecomp.sega_decrypt',
         'retrorecomp.sys16_project',
         'native/sys16_board.c',

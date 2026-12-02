@@ -11,6 +11,7 @@
 #include "z80_board_cpu.h"
 #include "mcs51.h"
 #include "sega_315_5195.h"
+#include "sega_encrypted_68000.h"
 #include "sega16_video.h"
 #include <stdlib.h>
 #include <string.h>
@@ -33,7 +34,7 @@ static mcs51 mcu;                                       /* the i8751, when the s
 static uint8_t work[WORK_LIMIT], sound_ram[0x2000];     /* the 68000's work RAM as the CPU sees it: big-endian */
 static uint16_t tile_ram[0x8000], text_ram[0x800], sprite_ram[0x400], palette_ram[0x800];
 static uint8_t irq_held;                                /* one bit a level: requested until accepted */
-static uint8_t state, interrupt_state;                  /* FD1094: the image the program chose, and whether an interrupt is being served */
+static sega_encrypted_68000 encrypted;                  /* what the 68000 executes of its ROM */
 static int drawn;                                       /* the next line to draw; 224 after the vertical blank */
 static uint64_t line_count;                             /* lines since power-on, which starts with line 224 as in MAME */
 static int16_t samples[SYS16_MAX_SAMPLES * SYS16_CHANNELS];
@@ -158,9 +159,7 @@ void rr_bd0_bus_write8(uint32_t address, uint8_t value)
 }
 
 /* --- the encrypted processors ---------------------------------------------------------------------------------------------------- */
-/* The image the 68000 executes now; a plain processor executes the ROM. */
-static unsigned image(void) { return interrupt_state ? 1 : state; }
-static const uint8_t *executed(void) { return config.images ? config.opcodes + (size_t)image() * config.program_bytes : config.program; }
+static const uint8_t *executed(void) { return sega_encrypted_executed(&encrypted, config.program); }
 uint16_t rr_bd0_fetch16(uint32_t address)
 {
     uint32_t at;
@@ -174,19 +173,9 @@ uint8_t rr_bd0_fetch_relative8(uint32_t address)
     if (config.images && read_kind(address & 0xffffff, &at) == ROM) return executed()[at];
     return rr_bd0_bus_read8(address);
 }
-/* MAME's fd1094.cpp: CMPI.L #xxyyFFFF,D0 is the command. xx 0: state yy; 1: the same, and out of the interrupt state; 2: in; 3: out. */
-void rr_bd0_state_compare(unsigned value, unsigned reg)
-{
-    if (config.images < 2 || reg || (value & 0xffff) != 0xffff) return;
-    const unsigned command = value >> 24, asked = value >> 16 & 0xff;
-    if (command == 2 || command == 3) { interrupt_state = command == 2; return; }
-    if (command > 3) return;
-    for (unsigned n = 0; n < config.images; ++n)
-        if (config.states[2 * n] && config.states[2 * n + 1] == asked) { state = (uint8_t)n; if (command) interrupt_state = 0; return; }
-    ++counters.unknown_states;
-}
-void rr_bd0_state_rte(void) { interrupt_state = 0; }
-void rr_bd0_state_reset(void) { state = interrupt_state = 0; }
+void rr_bd0_state_compare(unsigned value, unsigned reg) { sega_encrypted_compare(&encrypted, value, reg); }
+void rr_bd0_state_rte(void) { sega_encrypted_rte(&encrypted); }
+void rr_bd0_state_reset(void) { sega_encrypted_reset(&encrypted); }
 
 int rr_bd0_code_location(uint32_t address, RrBoardCode *code)
 {
@@ -199,9 +188,9 @@ int rr_bd0_code_location(uint32_t address, RrBoardCode *code)
     if (left < 16 && read_kind(address + left, &next) == kind && next == at + left) code->available += page;
     code->offset = at;
     if (kind == WORK) { code->region = REGION_WORK; code->bytes = work + at; return 1; }
-    /* The first four words of an image were read as the reset vectors, by another rule than instructions. */
-    if (config.images > 1 && at < 8) return 0;
-    code->region = config.images && image() ? REGION_IMAGE + image() - 1 : REGION_ROM;
+    if (sega_encrypted_vector(&encrypted, at)) return 0;
+    const unsigned image = sega_encrypted_image(&encrypted);
+    code->region = image ? REGION_IMAGE + image - 1 : REGION_ROM;
     code->bytes = executed() + at;
     return 1;
 }
@@ -222,7 +211,7 @@ int rr_bd0_live_word(uint32_t address, uint16_t *word)
 int rr_bd0_int_ack(int level)
 {
     if (!irq_stays) { irq_held &= (uint8_t)~(1u << level); update_level(); }
-    interrupt_state = config.images > 1;
+    sega_encrypted_interrupt(&encrypted);
     rr_sched_autovector_wait(&sched, 0);
     return RR_BOARD_AUTOVECTOR;
 }
@@ -240,6 +229,7 @@ int sys16_init(const sys16_config *given)
     if (!config.program || !config.program_bytes || config.program_bytes & 0xfff || !config.sound || !config.sound_bytes || !config.tiles || !config.sprites ||
         (config.work_bytes != 0x4000 && config.work_bytes != WORK_LIMIT)) return 0;
     if ((config.images && !config.opcodes) || (config.images > 1 && !config.states) || (config.sound_opcodes && config.sound_bytes < 0x8000)) return 0;
+    encrypted = (sega_encrypted_68000){config.opcodes, config.states, config.images, config.program_bytes, 0, 0, 0};
     video.tiles = config.tiles; video.tile_bytes = config.tile_bytes;
     video.sprites = config.sprites; video.sprite_bytes = config.sprite_bytes;
     video.tile_ram = tile_ram; video.text_ram = text_ram; video.sprite_ram = sprite_ram; video.sprite_words = 0x400;
@@ -261,6 +251,7 @@ void sys16_power_on(void)
     memset(tile_ram, 0, sizeof tile_ram); memset(text_ram, 0, sizeof text_ram);
     memset(sprite_ram, 0, sizeof sprite_ram); memset(palette_ram, 0, sizeof palette_ram);
     memset(&counters, 0, sizeof counters);
+    encrypted.unknown = 0;
     sega16_video_init(&video);
     drawn = SYS16_HEIGHT;
     board_power_on();
@@ -336,6 +327,7 @@ void sys16_write_observed(FILE *file)
 void sys16_get_counters(sys16_counters *out)
 {
     *out = counters;
+    out->unknown_states = encrypted.unknown;
     out->native_68k = *rr_bd0_ops.native_instructions; out->interpreted_68k = *rr_bd0_ops.interpreted_instructions;
     out->native_z80 = *Z->native_instructions; out->interpreted_z80 = *Z->interpreted_instructions;
     out->pc = rr_bd0_ops.reg(19); out->z80_pc = Z->reg(7);
@@ -364,7 +356,7 @@ void sys16_state_save(uint8_t *block)
     memset(block, 0, STATE_HEAD);
     memcpy(block, STATE_MAGIC, 8);
     uint8_t *p = put(put(put(put(block + 8, sys16_state_bytes(), 8), SYS16_MODEL, 4), line_count, 8), (uint32_t)drawn, 4);
-    *p++ = irq_held; *p++ = state; *p++ = interrupt_state;
+    *p++ = irq_held; *p++ = encrypted.state; *p++ = encrypted.interrupt;
     p = block + STATE_HEAD;
     memcpy(p, work, config.work_bytes); p += config.work_bytes;
     memcpy(p, sound_ram, sizeof sound_ram); p += sizeof sound_ram;
@@ -384,7 +376,7 @@ int sys16_state_load(const uint8_t *block, size_t size)
     const uint64_t lines = take(&p, 8);
     const uint32_t next_line = (uint32_t)take(&p, 4);
     const uint8_t held = *p++, chosen = *p++, interrupts = *p++;
-    if (next_line > 262 || chosen >= (config.images ? config.images : 1) || interrupts > (config.images > 1)) return 0;
+    if (next_line > 262 || !sega_encrypted_check(&encrypted, chosen, interrupts)) return 0;
     const uint8_t *video_block = block + STATE_HEAD + ram_bytes(), *mcu_block = video_block + SEGA16_VIDEO_STATE_BYTES, *z80_block = mcu_block + MCS51_STATE_BYTES;
     const uint8_t *sched_block = z80_block + RR_BOARD_Z80_STATE_BYTES, *board_block = sched_block + rr_sched_state_bytes(&sched);
     uint8_t old_z80[RR_BOARD_Z80_STATE_BYTES], old_video[SEGA16_VIDEO_STATE_BYTES];
@@ -396,7 +388,7 @@ int sys16_state_load(const uint8_t *block, size_t size)
         return 0;
     }
     mcu = controller;
-    line_count = lines; drawn = (int)next_line; irq_held = held; state = chosen; interrupt_state = interrupts;
+    line_count = lines; drawn = (int)next_line; irq_held = held; encrypted.state = chosen; encrypted.interrupt = interrupts;
     p = block + STATE_HEAD;
     memcpy(work, p, config.work_bytes); p += config.work_bytes;
     memcpy(sound_ram, p, sizeof sound_ram); p += sizeof sound_ram;

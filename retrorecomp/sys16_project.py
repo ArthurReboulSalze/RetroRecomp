@@ -20,7 +20,7 @@ from .ym_opm import REPOSITORY as YMFM_REPOSITORY, REVISION as YMFM_REVISION
 REGION_ROM, REGION_WORK, REGION_IMAGE = 1, 2, 3                          # sys16_core.inc
 # What every board compiles. The library `sys16` is made of the .c files of these and of the board's own.
 COMMON_FILES = ('sys16_machine.h', 'sys16_core.inc', 'mcs51/mcs51.c', 'mcs51/mcs51.h', 'sega_arcade/sega_315_5195.c', 'sega_arcade/sega_315_5195.h',
-                'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h')
+                'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h', 'sega_arcade/sega_encrypted_68000.h')
 IMAGES = ('maincpu', 'soundcpu', 'tiles', 'sprites')
 
 
