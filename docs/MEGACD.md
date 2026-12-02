@@ -16,8 +16,8 @@ field, which says "J" on US discs (Snatcher, Super Strike Trilogy).
 | Zone | Mark | Evidence | BIOS | Video |
 |---|---|---|---|---|
 | US | `7A` | the 64 US discs of the maintainer's library | US | NTSC |
-| Europe | `64` | the security block inside the European BIOS 1.00; no European disc tried yet | European | PAL |
-| Japan | `A1` | known from emulators' documentation; **no Japanese disc seen yet** | Japanese | NTSC |
+| Europe | `64` | three European discs as CUE/BIN (Sonic CD, Final Fight CD, Batman Returns); the security block inside the European BIOS 1.00 | European | PAL |
+| Japan | `A1` | one Japanese disc (Final Fight CD, CHD), and the emulators' documentation | Japanese | NTSC |
 
 A disc whose mark is none of these is refused with the mark. The BIOS is the player's own 128 KiB file, checked by its SHA-1 against the table of
 `megacd_bios.py` (the values of MAME 0.289), and it must be of the disc's own zone: a disc whose zone has no BIOS given is refused with that sentence. A BIOS of
@@ -99,8 +99,9 @@ Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8
 | Sonic CD, its executable in a hidden window (software renderer, no sound device) | 600 frames, the loop runs to its end |
 | The three BIOS, without a disc | the European one at 50 Hz, the Japanese and the US one at 60 Hz, each to its player screen |
 
-With the native Z80 (same day, probes only, 2,400 frames, Start at the title): Sonic CD and Batman Returns equal their interpreted runs at every frame with **no
-interpreted instruction on any of the three processors** (12.6 and 25.0 million Z80 instructions). The table above dates from before it. **Snatcher** was then converted (quick level, 7,200 frames): the route starts a new game and reaches
+The same eight US discs **with the native Z80** (2 to 3 December 2026, probes only, 9,000 frames each, one press of Start at the title): no stop, the native machine equals the interpreted one at every frame,
+and **no instruction is interpreted on any of the three processors on these routes** (400 million of the Z80, 5.3 to 122.8 per disc). With one press of Start they show title screens,
+introductions and demonstrations, not play. The table above dates from before the native Z80. **Snatcher** was then converted (quick level, 7,200 frames): the route starts a new game and reaches
 the Junker headquarters, the delivered executable equals the reference, and nothing is interpreted on the three processors **on that route**.
 
 **Eternal Champions: Challenge from the Dark Side**, with its six-button pads (same day, quick level, 7,200 frames): the route reaches the choice of the fighters; nothing interpreted on the three
