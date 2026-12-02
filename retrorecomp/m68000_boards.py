@@ -161,15 +161,22 @@ def write_semantics(project: Path, naming: Naming, *, encrypted: bool = False) -
     return engine, source
 
 
-def instruction_bodies(source: str, prefix: str, *, encrypted: bool = False) -> dict[str, str]:
+def instruction_bodies(source: str, prefix: str, *, encrypted: bool = False, corrected: bool = True) -> dict[str, str]:
     """The body of each operation. RESET tells the board through a hook and takes its clocks. For an encrypted CPU, CMPI.L on a data
-    register and RTE tell the board where Musashi calls its callbacks: before the flags, and before the frame is read."""
+    register and RTE tell the board where Musashi calls its callbacks: before the flags, and before the frame is read. `corrected` False: the
+    shared bodies as the CPS-1 uses them (the comparison with its generator)."""
     bodies = operation_bodies(source)
     bodies['MN_RESET'] = ('if (!(g_cpu.SR & SR_S))\n'
                           f'            return {prefix}_instruction_exception(next_pc, 8, ins->addr, 34);\n'
                           f'        {prefix}_reset_instruction();\n'
                           f'        {prefix}_arithmetic_cycles = CYC_RESET + CYC_INSTRUCTION[ins->words[0]];\n'
                           '        return M68KI_OK;')
+    if corrected:
+        # NEGX of zero with X set borrows: the shared helper looks at the operand alone and cleared C and X (seen by the differential runs of the
+        # review of 2 December 2026, absent from the vectors).
+        anchor = '            flags_sub(0u, a, r, sz);\n'
+        bodies['MN_NEGX'] = replace_counted(bodies['MN_NEGX'], anchor, anchor + '            if (x) g_cpu.SR |= SR_C | SR_X;\n', count=1,
+            error=lambda missing: ValueError('Pinned 68000 NEGX body changed; its correction is refused.'))
     if encrypted:
         anchor = '        if (ins->mnemonic == MN_CMPI) {\n'
         bodies['MN_CMPI'] = replace_counted(bodies['MN_CMPI'], anchor, anchor +
@@ -464,6 +471,13 @@ BOARD_OPS = (
     ('MOVEM to registers ends with the read of one more word',
      r'(static void m68k_op_movem_(?:16|32)_er_\w+\(void\)\n\{(?:(?!\n\}).)*?)(\n\tUSE_CYCLES\(count<<CYC_MOVEM_[WL]\);)',
      r'\1\n\t(void)m68ki_read_16(ea);\2', 16),
+    # N, Z and V are undefined after a divide by zero: the interpreter follows the translated steps, which clear the four flags. The clocks come after
+    # the trap, so that its stack writes see the start of the instruction, as on the native path; the same for CHK.
+    ('a divide by zero clears N, Z, V and C, and its clocks are charged after the trap',
+     r'(\tif\(CPU_TYPE_IS_000\(CPU_TYPE\)\)\n\t\tUSE_CYCLES\(CYC_INSTRUCTION\[REG_IR\]\);\n)(\tm68ki_exception_trap\(EXCEPTION_ZERO_DIVIDE\);\n)',
+     r'\tFLAG_N = NFLAG_CLEAR;\n\tFLAG_Z = ZFLAG_CLEAR;\n\tFLAG_V = VFLAG_CLEAR;\n\tFLAG_C = CFLAG_CLEAR;\n\2\1', 22),
+    ('the clocks of a CHK trap are charged after the trap',
+     r'(\tif\(CPU_TYPE_IS_000\(CPU_TYPE\)\)\n\t\tUSE_CYCLES\([^;]*\);\n)(\tFLAG_N = \(src < 0\)<<7;\n\tm68ki_exception_trap\(EXCEPTION_CHK\);\n)', r'\2\1', 11),
     # A branch or a jump to itself is an instruction like another: the pinned text skipped its turns to the end of the slice, one too many when
     # the slice was a multiple of its clocks, so that the result depended on how the runs were cut.
     ('a branch or a jump to itself takes its clocks turn by turn',
@@ -523,7 +537,10 @@ def cmake(cpus) -> str:
 
     Every file of an instance is compiled with `m68000_board_names.h` in front, which renames its external symbols. A name left out of it
     would be shared by two CPUs without an error, so tentative definitions are refused (`-fno-common`) and
-    `tools/m68000_boards_selftest.py` audits the symbols of every instance."""
+    `tools/m68000_boards_selftest.py` audits the symbols of every instance.
+
+    GCC and Clang only. A board's own functions must be linked before the instances (in the executable, or a library named first): on Linux an
+    archive only answers names asked before it."""
     text = ['add_library(m68000_sched STATIC m68000_board_sched.c m68000_board_observe.c)\n'
             'target_include_directories(m68000_sched PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})\n']
     for cpu in check(cpus):

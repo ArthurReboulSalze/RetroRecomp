@@ -1,6 +1,6 @@
 """Checks of the shared 68000 piece of the arcade boards (`retrorecomp/m68000_boards.py`), no ROM. It builds C: a few minutes.
 
-    python -B tools/m68000_boards_selftest.py [generator] [vectors] [symbols] [order]        (default: all four)
+    python -B tools/m68000_boards_selftest.py [generator] [vectors] [symbols] [order] [interpreted] [forms]        (default: all)
 
 - generator: with the CPS-1's names and memory map, it writes the CPS-1's own files (`cps1_codegen.generate_m68k`), byte for byte, work-RAM and
   graphics-RAM variants included; with an encrypted CPU, the helpers of the CPS-2.
@@ -9,6 +9,8 @@
   paths are compared too: their order and number, which the CPS-1's harness does not see.
 - symbols: every external symbol of every instance, defined or used, carries the instance's name or is a C library function.
 - order: random authored programs on three CPUs (`native/m68000_board_checks.c`) against a model written apart.
+- interpreted: the same programs on instances built without any generated step, and their symbols.
+- forms: every instruction form of Musashi's 68000 table from random states, native against interpreted (`native/m68000_board_forms_checks.c`).
 
 What it shows: CPU behaviour against an oracle made with MAME, and that the scheduler keeps its own rule. It says nothing about a real
 board, its bus waits, or a game.
@@ -55,7 +57,7 @@ CPS1_NAMING = boards.Naming('rr_cps1', 'RrCps1NativeStep', 'cps1_native.h', 'cps
 
 def cps1_bodies(source: str) -> dict:
     """The CPS-1's one override: RESET is unconnected there, so its body has no hook."""
-    bodies = boards.instruction_bodies(source, 'rr_cps1')
+    bodies = boards.instruction_bodies(source, 'rr_cps1', corrected=False)
     bodies['MN_RESET'] = bodies['MN_RESET'].replace('        rr_cps1_reset_instruction();\n', '')
     return bodies
 
@@ -231,8 +233,8 @@ def vectors_check(names=vectors.FIXTURES + (vectors.GROUPS,)) -> list[str]:
 # ---------------------------------------------------------------- symbols
 
 # Outside an instance: the C library and what the compiler itself calls.
-LIBRARY = re.compile(r'(__imp_)?_{0,2}(setjmp|longjmp|sigsetjmp|exit|abort|fprintf|fflush|fwrite|printf|memcpy|memset|memmove|sqrt|__acrt_iob_func|acrt_iob_func|stderr|'
-                     r'chkstk|chkstk_ms|main|stack_chk_fail|stack_chk_guard)(@.*)?$|^\.refptr\.|^__mingw|^__stack_chk|^_GLOBAL_OFFSET_TABLE_$')
+LIBRARY = re.compile(r'(__imp_)?_{0,2}(setjmp|longjmp|sigsetjmp|exit|abort|fprintf|fflush|fwrite|printf|memcpy|memset|memmove|sqrt|acrt_iob_func|stderr|'
+                     r'chkstk|chkstk_ms|stack_chk_fail|stack_chk_guard)(_chk)?(@.*)?$|^__mingw|^_GLOBAL_OFFSET_TABLE_$')
 
 
 def audit(symbols: list[tuple[str, str]], index: int, prefix: str = 'rr_bd') -> list[str]:
@@ -312,10 +314,14 @@ def random_body(rng: random.Random, cpu: int) -> list[tuple[int, ...]]:
         (5, lambda: (0x302a | n() << 9, rng.choice((0x30, 0x32, 0x34)))),                     # MOVE.W of the clock, a counting or a waiting register
         (2, lambda: (0x202a | n() << 9, 0x34)),                      # MOVE.L: the wait, then a second read whose clock must not have moved
         (2, lambda: (0x426a, 0x32)),                                 # CLR.W of the counting register: its read counts
-        (5, lambda: (0x357c, rng.choice((2, 4, 6)), 2 * rng.randrange(CPUS))),                # an interrupt on a CPU, itself included
+        (5, lambda: (0x357c, rng.choice((2, 4, 6, 7)), 2 * rng.randrange(CPUS))),                # an interrupt on a CPU, itself included
         (2, lambda: (0x357c, 1, 0x10 + 2 * rng.randrange(CPUS))),    # a halt
         (1, lambda: (0x357c, 1, 0x20 + 2 * rng.randrange(CPUS))),    # a reset pulse
+        (1, lambda: (0x357c, 1, 0x50 + 2 * rng.randrange(CPUS))),    # a reset line held until the board's event releases it
         (1, lambda: (0x4e70,)), (3, lambda: (0x4e72, 0x2000)),       # RESET, STOP #$2000
+        (2, lambda: (0x46fc, 0x2700, 0x357c, 4, 2 * cpu, 0x4e72, 0x2000)),      # STOP with a pending interrupt it unmasks
+        (2, lambda: (0x4481, 0x4080)), (1, lambda: (0x4240, 0x003c, 0x0010, 0x4040)),         # NEG.L D1 ; NEGX.L D0, and NEGX of zero with X set
+        (1, lambda: (0x7c00, 0x80c6)), (1, lambda: (0x7c00, 0x81c6)), (1, lambda: (0x7c01, 0x4186)),      # divides by zero, CHK
         (2, lambda: (0x46fc, 0x2700, 0x5268, m(), 0x46fc, 0x2000)),  # a section without interrupts
         (2, lambda: (0x46fc, 0x0000, 0x5268, m(), 0x4e42)),          # user mode, and back through TRAP #2
         (2, lambda: (0x4e41,)), (3, lambda: (0x4eb9, 0x0003, 0x8000)),       # TRAP #1, JSR to the RAM routine
@@ -347,7 +353,11 @@ def order_programs() -> tuple[list[bytes], list[list[int]]]:
     for cpu in range(CPUS):
         for vector in range(2, 64):
             put(cpu, vector * 4, (0, HANDLERS + 0x60))
-        for level in (2, 4, 6):
+        put(cpu, 64 * 4, (0, HANDLERS + 0x40))                       # level 6 answers vector 64: the handler of level 6
+        for vector in (5, 6):                                        # divide by zero, CHK: RTE
+            put(cpu, vector * 4, (0, HANDLERS + 0xa0))
+        put(cpu, HANDLERS + 0xa0, (0x4e73,), 0)
+        for level in (2, 4, 6, 7):
             handler = HANDLERS + (level - 2) * 0x10
             put(cpu, (24 + level) * 4, (0, handler))
             # The interrupt handler of a level: a shared counter, then the line off (the board's register), RTE.
@@ -371,7 +381,7 @@ def order_programs() -> tuple[list[bytes], list[list[int]]]:
                 if item == ('state',):
                     at = put(cpu, at, COMPARE_0 if state else COMPARE_1, state)
                     state ^= 1
-                elif state and item[-1] in (0x4e41, 0x4e42, 0x4e70):
+                elif state and (item[-1] in (0x4e41, 0x4e42, 0x4e70) or item[0] in (0x7c00, 0x7c01)):
                     continue                                         # no TRAP (nor RESET of a neighbour) from state 1
                 else:
                     at = put(cpu, at, item, state)
@@ -402,11 +412,11 @@ def order_cpus() -> tuple:
     return cpus
 
 
-def order_project() -> Path:
-    project = WORK / 'order'
+def order_project(native: bool = True) -> Path:
+    project = WORK / ('order' if native else 'order-interpreted')
     project.mkdir(parents=True, exist_ok=True)
     roms, starts = order_programs()
-    cpus = order_cpus()
+    cpus = order_cpus() if native else tuple(boards.BoardCpu(cpu.index, encrypted=cpu.encrypted, native=False) for cpu in order_cpus())
     routine = [{'offset': offset, 'words': ''.join(f'{w:04x}' for w in ROUTINE[offset // 2:])} for offset in (0, 2, 6)]
     observed = {cpu.index: {'routine': routine} for cpu in cpus}
     images = {0: {'rom': roms[0]}, 1: {'rom': roms[1]}, 2: {f'state{n}': decrypted(roms[2], n) for n in range(3)}}
@@ -415,13 +425,14 @@ def order_project() -> Path:
 
     def array(name: str, kind: str, values) -> str:
         return f'static const {kind} {name}={{' + ','.join(map(str, values)) + '};\n'
-    text = (f'#define PROGRAM_BYTES {PROGRAM_BYTES}u\n#define CASES {CASES}u\n#define CPUS {CPUS}\n' +
+    text = (f'#define PROGRAM_BYTES {PROGRAM_BYTES}u\n#define CASES {CASES}u\n#define CPUS {CPUS}\n#define HANDLER_OTHER {HANDLERS + 0x60}u\n' +
             f'static const uint16_t case_pc[{CASES + 3}][{CPUS}]={{' + ','.join('{' + ','.join(map(str, row)) + '}' for row in starts) + '};\n' +
             f'static const uint8_t rom[{CPUS}][{PROGRAM_BYTES}]={{' + ','.join('{' + ','.join(map(str, data)) + '}' for data in roms) + '};\n' +
             array('RAM_ROUTINE[]', 'uint8_t', [byte for word in ROUTINE for byte in word.to_bytes(2, 'big')]))
     boards.write_changed(project / 'checks_programs.h', text)
     boards.write_changed(project / 'checks.c', (ROOT / 'native/m68000_board_checks.c').read_text(encoding='utf-8'))
     boards.write_changed(project / 'CMakeLists.txt', CMAKE + boards.cmake(cpus) +
+                         ''.join(f'target_compile_definitions(m68000_cpu{index} PRIVATE RR_BD_VERIFY_GUARDS=1)\n' for index in range(CPUS)) +
                          'add_executable(checks checks.c)\ntarget_link_libraries(checks PRIVATE m68000_sched m68000_cpu0 m68000_cpu1 m68000_cpu2)\n')
     return project
 
@@ -446,7 +457,98 @@ def order_check() -> list[str]:
     return problems
 
 
-CHECKS = {'generator': generator_check, 'vectors': vectors_check, 'symbols': symbols_check, 'order': order_check}
+def interpreted_check() -> list[str]:
+    """The instances without steps: what a board is written against before its games have any."""
+    project = order_project(native=False)
+    try:
+        output = run([build(project, 'checks')], timeout=1800)
+    except Exception as exc:              # noqa: BLE001 - the harness exits with 1 and prints its failures
+        return ['interpreted: ' + str(exc)[-3000:]]
+    result = json.loads(output[output.index('{"reached"'):])
+    observed = result.pop('observed')
+    print('interpreted:', json.dumps(result))
+    problems = symbols_check(project)
+    if result['failures'] or result['native'] or result['interpreted'] < 100000:
+        problems.append(f'interpreted: {result}')
+    if not all(document['rows'] for document in observed) or any((project / f'cpu{index}').exists() for index in range(CPUS)):
+        problems.append('interpreted: the observations are empty, or something was generated')
+    return problems
+
+
+FORM_SLOT, FORM_RAM, FORM_RAM_BYTES, FORM_ROM_BYTES, FORM_ROUNDS = 32, 0x400000, 0x80000, 0x2000, 8
+
+
+def form_tests(musashi: str) -> list[tuple[int, list[int], str, int]]:
+    """(first word, four extension words, handler, weight): up to three first words of every handler the 68000 has, twice each, the instructions
+    with traps, system state or several accesses more often."""
+    legal = boards.legal_words(musashi)
+    handlers: dict[str, list[int]] = {}
+    covered = {}
+    for name, mask, match, _ in re.findall(r'\{m68k_op_(\w+)\s*, 0x([0-9a-f]{4}), 0x([0-9a-f]{4}), \{\s*(\d+),', musashi):
+        covered[name] = (int(mask, 16), int(match, 16))
+    owner = [''] * 0x10000
+    for name, (mask, match) in covered.items():          # the table goes from the widest pattern to the most precise one, as Musashi reads it
+        for word in legal:
+            if word & mask == match:
+                owner[word] = name
+    for word in sorted(legal):
+        handlers.setdefault(owner[word], []).append(word)
+    rng = random.Random(68000)
+    tests = []
+    for name in sorted(handlers):
+        members = handlers[name]
+        heavy = any(key in name for key in ('tos', 'stop', 'rte', 'reset', 'trap', 'chk', 'div', 'tas', 'frs', 'tou', 'fru', 'movem', 'movep', 'negx', 'bcd'))
+        for word in members if len(members) <= 3 else rng.sample(members, 6 if name in ('1010', '1111') else 3):
+            for variant in range(2):
+                ext = [rng.getrandbits(16) & (0xffff if variant else 0xfeff) for _ in range(4)]
+                if 'stop' in name or 'tos' in name:
+                    ext[0] = rng.choice((0x2000, 0x2700, 0x2300, 0x0000, 0x2500, 0xa71f & rng.getrandbits(16)))
+                tests.append((word, ext, name, 4 if heavy else 1))
+    return tests
+
+
+def forms_check() -> list[str]:
+    project = WORK / 'forms'
+    project.mkdir(parents=True, exist_ok=True)
+    tests = form_tests((boards._geolith() / 'src/m68k/m68kops.c').read_text(encoding='utf-8'))
+    assert len(tests) * FORM_SLOT <= FORM_RAM_BYTES
+    ram, records = bytearray(FORM_RAM_BYTES), []
+    for index, (word, ext, _, _) in enumerate(tests):
+        data = b''.join(value.to_bytes(2, 'big') for value in (word, *ext))
+        ram[index * FORM_SLOT:(index + 1) * FORM_SLOT] = data + b'\x4e\x71' * ((FORM_SLOT - len(data)) // 2)
+        records.append({'offset': index * FORM_SLOT, 'words': data.hex()})
+    rom = bytearray(b'\x4e\x71' * (FORM_ROM_BYTES // 2))
+    for vector in range(256):
+        rom[vector * 4:vector * 4 + 4] = (0x1000 + 2 * vector).to_bytes(4, 'big')
+    rom[0:8] = (0x806000).to_bytes(4, 'big') + (0x1800).to_bytes(4, 'big')
+    regions = (boards.CodeRegion('rom', 1, FORM_ROM_BYTES, swept=True), boards.CodeRegion('ram', 2, FORM_RAM_BYTES, base=FORM_RAM))
+    cpus = (boards.BoardCpu(0, regions), boards.BoardCpu(1, regions, encrypted=True))
+    boards.stage(project, cpus)
+    boards.generate(project, cpus, {0: {'rom': bytes(rom)}, 1: {'rom': bytes(rom)}}, {0: {'ram': records}, 1: {'ram': records}})
+
+    def array(name: str, data: bytes) -> str:
+        return f'static const uint8_t {name}[{len(data)}]={{' + ','.join(map(str, data)) + '};\n'
+    boards.write_changed(project / 'forms_tests.h', f'#define SLOT {FORM_SLOT}u\n#define RAM_BASE {FORM_RAM}u\n#define RAM_BYTES {FORM_RAM_BYTES}u\n#define ROM_BYTES {FORM_ROM_BYTES}u\n'
+                         f'#define TESTS {len(tests)}u\n' + array('rom_image', rom) + array('ram_image', ram) +
+                         'static const struct {uint16_t op;uint8_t weight;const char *name;} tests[TESTS]={' +
+                         ','.join(f'{{{word},{weight},"{name}"}}' for word, _, name, weight in tests) + '};\n')
+    boards.write_changed(project / 'forms.c', (ROOT / 'native/m68000_board_forms_checks.c').read_text(encoding='utf-8'))
+    boards.write_changed(project / 'CMakeLists.txt', CMAKE + boards.cmake(cpus) +
+                         'add_executable(forms forms.c)\ntarget_link_libraries(forms PRIVATE m68000_cpu0 m68000_cpu1)\n')
+    try:
+        output = run([build(project, 'forms'), str(FORM_ROUNDS), '1'], timeout=3600)
+    except Exception as exc:              # noqa: BLE001 - the harness exits with 1 and prints its differences
+        return ['forms: ' + str(exc)[-3000:]]
+    for line in output.splitlines():
+        if line.startswith(('CPU', 'TOTAL', 'native runs')):
+            print('forms:', line)
+    found = re.search(r'TOTAL runs (\d+) native (\d+) .*differ (\d+); code_word asked above 24 bits (\d+)', output)
+    if not found or int(found[1]) < 100000 or int(found[3]) or int(found[4]) or int(found[2]) < int(found[1]) // 2:
+        return ['forms: ' + (found[0] if found else output[-500:])]
+    return []
+
+
+CHECKS = {'generator': generator_check, 'vectors': vectors_check, 'symbols': symbols_check, 'order': order_check, 'interpreted': interpreted_check, 'forms': forms_check}
 
 
 def main(names=()) -> int:

@@ -33,9 +33,9 @@ void RR_BD(state_rte)(void);
 #define M68K_SIMULATE_PD_WRITES     OPT_OFF
 
 /* The board answers the vector; an asserted line stays asserted until the board changes it. */
-int RR_BD(int_ack)(int level);
+int RR_BD(interrupt_vector)(int level);          /* m68000_board_cpu.c: the board's answer, checked */
 #define M68K_EMULATE_INT_ACK        OPT_SPECIFY_HANDLER
-#define M68K_INT_ACK_CALLBACK(A)    RR_BD(int_ack)(A)
+#define M68K_INT_ACK_CALLBACK(A)    RR_BD(interrupt_vector)(A)
 
 #define M68K_EMULATE_BKPT_ACK       OPT_OFF
 #define M68K_BKPT_ACK_CALLBACK()    0

@@ -6,6 +6,9 @@
 #define RR_M68000_BOARD_OBSERVE_H
 #include <stdio.h>
 #include "m68000_board_instance.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define RR_OBSERVED_WORDS 5             /* the longest instruction of the 68000 */
 typedef struct {
     uint32_t region,offset;             /* region 0: a free row */
@@ -26,4 +29,7 @@ void rr_board_observe(RrObserved *store,uint32_t pc,int (*location)(uint32_t,RrB
 /* One JSON object: {"rows":[{"region":n,"offset":n,"words":"4e71","times":n},...],"not_kept":n,"nowhere":n}, rows sorted by region, offset and words:
  * the document retrorecomp.m68000_boards.observed_rows reads. */
 void rr_observed_write(const RrObserved *store,FILE *file);
+#ifdef __cplusplus
+}
+#endif
 #endif

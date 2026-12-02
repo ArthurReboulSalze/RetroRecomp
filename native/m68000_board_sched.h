@@ -14,14 +14,19 @@
 #include <stddef.h>
 #include "m68000_board_instance.h"
 #define RR_SCHED_CPUS 4
+#ifdef __cplusplus
+extern "C" {
+#endif
 typedef struct {
     const RrBoardCpuOps *cpu[RR_SCHED_CPUS];
     int count,running;                      /* running: the CPU whose instruction is in progress, -1 between runs */
     uint8_t rank[RR_SCHED_CPUS];            /* the lowest goes first at the same clock */
     uint64_t clock[RR_SCHED_CPUS],now;
     uint8_t level[RR_SCHED_CPUS],halted[RR_SCHED_CPUS],held[RR_SCHED_CPUS];
-    /* Board parameter, 0 by default. MAME's microcoded 68000 samples its lines some clocks before the end of an instruction (4 on the Capcom boards): a
-     * level raised between two runs, less than this before the CPU's boundary, is seen one instruction later (`late`). */
+    /* Board parameter, 0 by default. MAME's microcoded 68000 samples its lines some clocks before the end of an instruction: a
+     * level raised between two runs, less than this before the CPU's boundary, is seen one instruction later (`late`). 4 is what the CPS-1 uses; on the
+     * Konami boards 3 fits MAME's traces better (measured by that machine, odd distances included). A constant is an approximation: an 8-clock Bcc not
+     * taken or a SUBQ to an address register samples earlier than most instructions. */
     unsigned sample_lead;
     uint8_t late[RR_SCHED_CPUS];
     /* Changes a CPU made to itself, applied at its boundary: the wanted level, halt and reset line, and whether the reset was asserted. */
@@ -31,18 +36,25 @@ typedef struct {
 /* `order`: the CPUs from the one that goes first; NULL for 0, 1, 2... Every CPU is initialised and held in reset. */
 void rr_sched_init(RrBoardSched *s,const RrBoardCpuOps *const *cpus,int count,const int *order);
 /* Run until no awake CPU can start an instruction before `target`. The clocks of the CPUs end at or past it, each by its own overshoot. */
+/* Never from a handler (the process stops with a message). */
 void rr_sched_run_until(RrBoardSched *s,uint64_t target);
 /* The clock of what is happening: the start of the instruction in progress, or the last target. */
 uint64_t rr_sched_now(const RrBoardSched *s);
 void rr_sched_set_level(RrBoardSched *s,int cpu,unsigned level);
 void rr_sched_set_halt(RrBoardSched *s,int cpu,int halted);
-void rr_sched_set_reset(RrBoardSched *s,int cpu,int held);      /* the reset sequence runs when the line is released */
+/* The reset sequence runs when the line is released. Its first instruction starts 40 clocks later; MAME's starts after 34, so a board that compares itself
+ * with MAME on the E clock moves the release. */
+void rr_sched_set_reset(RrBoardSched *s,int cpu,int held);
 void rr_sched_pulse_reset(RrBoardSched *s,int cpu);
 /* From int_ack, for a board whose autovectors end on the E clock (the 68000 clock divided by 10 from power-on, as MAME's 68000 and the CPS-1 model it):
  * charges the wait to the interrupt entry. */
 void rr_sched_autovector_wait(RrBoardSched *s,int cpu);
-/* Quick states, snapshots and digests, between two runs: fields in a fixed byte order, no allocation. */
+/* Quick states, snapshots and digests: fields in a fixed byte order, no allocation. Between two runs only: from a handler the save stops the process with a
+ * message and the load is refused. */
 size_t rr_sched_state_bytes(const RrBoardSched *s);
 void rr_sched_state_save(const RrBoardSched *s,uint8_t *out);
 int rr_sched_state_load(RrBoardSched *s,const uint8_t *in,size_t size);     /* 0: refused, nothing changed */
+#ifdef __cplusplus
+}
+#endif
 #endif

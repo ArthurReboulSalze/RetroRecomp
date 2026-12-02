@@ -6,6 +6,9 @@
  *    unmasked it; STOP ends the run; a handler can end it with the instruction in progress; no setjmp;
  *  - a bus wait is charged when its instruction ends, so that elapsed() is the instruction's start for every access it makes;
  *  - the interrupt lines are the board's: nothing here clears one. */
+#ifndef RR_BD
+#error "compile with -include m68000_board_names.h (retrorecomp/m68000_boards.py, cmake): GCC or Clang"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -58,6 +61,19 @@ static void charge(unsigned clocks) {
     USE_CYCLES((int)clocks);
     if(wait_clocks) {USE_CYCLES(wait_clocks);wait_clocks=0;}
 }
+
+/* An answer that is no vector would enter nothing and charge nothing: it is the spurious interrupt, like a bus error in the acknowledge. */
+int RR_BD(interrupt_vector)(int level) {
+    const int vector=RR_BD(int_ack)(level);
+    return vector==RR_BOARD_AUTOVECTOR?(int)M68K_INT_ACK_AUTOVECTOR:vector<0 || vector>255?(int)M68K_INT_ACK_SPURIOUS:vector;
+}
+/* Diagnostic builds: the board is told of every instruction before it runs, on both paths (a trace to compare with another emulator). */
+#ifdef RR_BD_TRACE
+void RR_BD(trace)(uint32_t pc);
+#define TRACE(pc) RR_BD(trace)((pc)&0xffffffu)
+#else
+#define TRACE(pc) ((void)0)
+#endif
 
 /* ---------------------------------------------------------------- native steps */
 #if RR_BD_NATIVE
@@ -136,6 +152,7 @@ static int native_run(void) {
     uint32_t *other=FLAG_S?&REG_USP:&REG_ISP;
     g_cpu.USP=*other;
     for(;;) {
+        TRACE(pc);
         g_cpu.PC=pc;
         RR_BD(cpu_stopped)=0;RR_BD(exception_cycles)=RR_BD(trace_suppressed)=RR_BD(arithmetic_cycles)=0;
         RR_BD(illegal_ea)=g_rte_pending=0;
@@ -199,6 +216,7 @@ static int run(int budget) {
     else do {
         if(!native_run()) {
             ++interpreted_instructions;RR_BD(note_interpreted)(REG_PC&0xffffffu);
+            TRACE(REG_PC);
             REG_PPC=REG_PC;
             REG_IR=m68ki_read_imm_16();
             m68ki_instruction_jump_table[REG_IR]();

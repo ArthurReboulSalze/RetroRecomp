@@ -1,5 +1,7 @@
 /* See m68000_board_sched.h. MIT, Retro-Recomp. */
 #include "m68000_board_sched.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define MAX_BUDGET 0x10000000
@@ -68,6 +70,7 @@ void rr_sched_init(RrBoardSched *s,const RrBoardCpuOps *const *cpus,int count,co
 }
 
 void rr_sched_run_until(RrBoardSched *s,uint64_t target) {
+    if(s->running>=0) {fputs("rr_sched_run_until called from a handler of its own CPUs\n",stderr);abort();}
     for(;;) {
         int next=-1;
         for(int i=0;i<s->count;++i) {
@@ -106,6 +109,7 @@ size_t rr_sched_state_bytes(const RrBoardSched *s) {
     return size;
 }
 void rr_sched_state_save(const RrBoardSched *s,uint8_t *out) {
+    if(s->running>=0) {fputs("rr_sched_state_save called from a handler of its own CPUs\n",stderr);abort();}
     *out++=(uint8_t)s->count;put64(out,s->now);out+=8;
     for(int i=0;i<s->count;++i) {
         put64(out,s->clock[i]);out+=8;

@@ -23,11 +23,12 @@ static uint8_t shared[0x10000],priv[CPUS][0x10000];
 static unsigned current_case,effect_reads;
 static uint8_t cipher_state,cipher_irq;
 static uint64_t log_hash;static unsigned log_count,ram_native_miss;
-static struct {unsigned acknowledges,halts,resets,compares,rtes,traps,level4,waits;} reached;
+static struct {unsigned acknowledges,halts,resets,holds,compares,rtes,level4,level7,vectors,waits;} reached;
+static int bad_vector;
 static RrObserved seen[CPUS];static RrObservedRow seen_rows[CPUS][1024];
 
 static RrBoardSched sched;
-typedef struct {uint64_t clock[CPUS],now;uint8_t level[CPUS],halted[CPUS],late[CPUS];int running;uint8_t own,own_level,own_halt,own_reset;} Model;
+typedef struct {uint64_t clock[CPUS],now;uint8_t level[CPUS],halted[CPUS],held[CPUS],late[CPUS];int running;uint8_t own,own_level,own_halt,own_held,own_reset;} Model;
 static Model model;
 static int use_model;
 static unsigned lead;
@@ -40,10 +41,11 @@ static void record(int cpu,unsigned kind,uint32_t address,uint32_t value) {
 }
 
 /* The model: the lines of a CPU that is not running change at once, those of the running one after its instruction. */
-static int model_awake(int i) {return !model.halted[i] && (!cpus[i]->stopped() || cpus[i]->interrupt_pending());}
+static int model_awake(int i) {return !model.halted[i] && !model.held[i] && (!cpus[i]->stopped() || cpus[i]->interrupt_pending());}
 static void model_wake(int i,int slept,uint64_t at) {if(slept && model_awake(i) && model.clock[i]<at)model.clock[i]=at;}
+static void model_own(int i) {if(!model.own) {model.own=1;model.own_level=model.level[i];model.own_halt=model.halted[i];model.own_held=model.held[i];}}
 static void model_level(int i,unsigned level) {
-    if(i==model.running) {if(!model.own) {model.own_halt=model.halted[i];model.own=1;}model.own_level=(uint8_t)level;return;}
+    if(i==model.running) {model_own(i);model.own_level=(uint8_t)level;return;}
     if(level==model.level[i])return;
     const int slept=!model_awake(i),raised=level>model.level[i];const uint64_t at=now();
     model.level[i]=(uint8_t)level;
@@ -53,20 +55,24 @@ static void model_level(int i,unsigned level) {
     cpus[i]->set_level(level);model_wake(i,slept,at);
 }
 static void model_halt(int i,int halted) {
-    if(i==model.running) {if(!model.own) {model.own_level=model.level[i];model.own=1;}model.own_halt=(uint8_t)halted;return;}
+    if(i==model.running) {model_own(i);model.own_halt=(uint8_t)halted;return;}
     const int slept=!model_awake(i);const uint64_t at=now();
     model.halted[i]=(uint8_t)halted;model_wake(i,slept,at);
 }
-static void model_reset(int i) {
-    if(i==model.running) {if(!model.own) {model.own_level=model.level[i];model.own_halt=model.halted[i];model.own=1;}model.own_reset=1;return;}
+static void model_reset(int i,int held) {
+    if(i==model.running) {model_own(i);model.own_reset|=held!=model.own_held;model.own_held=(uint8_t)held;return;}
+    if(held==model.held[i])return;
     const uint64_t at=now();
+    model.held[i]=(uint8_t)held;
+    if(held)return;
     model.late[i]=0;cpus[i]->reset();cpus[i]->set_level(model.level[i]);
     if(model.clock[i]<at)model.clock[i]=at;
 }
 /* CPU 2 has a single interrupt level: the interrupt state of its cipher is a flag, as on an FD1094, and a nested interrupt would leave it early. */
 static void set_level(int i,unsigned level) {if(i==2 && level)level=4;if(use_model)model_level(i,level);else rr_sched_set_level(&sched,i,level);}
 static void set_halt(int i,int halted) {if(use_model)model_halt(i,halted);else rr_sched_set_halt(&sched,i,halted);}
-static void pulse_reset(int i) {if(use_model)model_reset(i);else rr_sched_pulse_reset(&sched,i);}
+static void set_reset(int i,int held) {if(use_model)model_reset(i,held);else rr_sched_set_reset(&sched,i,held);}
+static void pulse_reset(int i) {if(use_model) {model_reset(i,1);model_reset(i,0);}else rr_sched_pulse_reset(&sched,i);}
 
 static const int tie_order[CPUS]={1,2,0};        /* not the identity on purpose */
 static int goes_first(int a,int b) {
@@ -85,8 +91,8 @@ static void model_run_until(uint64_t target) {
         model.running=-1;model.clock[next]+=(uint64_t)used;model.now=model.clock[next];
         if(model.late[next]) {model.late[next]=0;if(!model.own)cpus[next]->set_level(model.level[next]);}
         if(model.own) {
-            model.halted[next]=model.own_halt;model.level[next]=model.own_level;
-            if(model.own_reset)cpus[next]->reset();
+            model.halted[next]=model.own_halt;model.level[next]=model.own_level;model.held[next]=model.own_held;
+            if(model.own_reset && !model.own_held)cpus[next]->reset();
             cpus[next]->set_level(model.own_level);
         }
     }
@@ -138,14 +144,18 @@ static void store8(int cpu,uint32_t a,uint8_t v) {
     if(a>=0x20000u && a<0x30000u)shared[a&0xffffu]=v;
     else if(a>=0x30000u && a<0x40000u)priv[cpu][a&0xffffu]=v;
 }
+/* Some words of the stacks are slow: an interrupt entry meets their waits too. */
+static void slow(int cpu,uint32_t a) {if(current_case<CASES && a>=0x37000u && a<0x38000u && (a&0x0eu)==0x0eu) {cpus[cpu]->wait(2);++reached.waits;}}
 static void write8(int cpu,uint32_t a,uint8_t v) {if(a>=0x20000u && a<0x30000u)record(cpu,4,a,v);store8(cpu,a,v);}
 static void write16(int cpu,uint32_t a,uint16_t v) {
     if((a>=0x20000u && a<0x30000u) || a>=0x40000u)record(cpu,3,a,v);
+    slow(cpu,a);
     if(a<0x40000u) {store8(cpu,a,(uint8_t)(v>>8));store8(cpu,a+1,(uint8_t)v);return;}
     if(a<0x40006u)set_level((int)(a-0x40000u)/2,v&7u);
     else if(a>=0x40010u && a<0x40016u) {++reached.halts;set_halt((int)(a-0x40010u)/2,v&1);}
     else if(a>=0x40020u && a<0x40026u) {++reached.resets;pulse_reset((int)(a-0x40020u)/2);}
     else if(a==0x40040u)set_level(cpu,0);
+    else if(a>=0x40050u && a<0x40056u) {++reached.holds;set_reset((int)(a-0x40050u)/2,v&1);}
 }
 static int location(int cpu,uint32_t a,RrBoardCode *code) {
     if(a<PROGRAM_BYTES) {
@@ -167,10 +177,12 @@ static int acknowledge(int cpu,int level) {
     if(!use_model)entry_clock=now();
     if(use_e_clock)rr_sched_autovector_wait(&sched,cpu);
     record(cpu,5,(uint32_t)level,0);
-    ++reached.acknowledges;reached.level4+=level==4;
+    ++reached.acknowledges;reached.level4+=level==4;reached.level7+=level==7;
     if(cpus[cpu]->elapsed()) {fprintf(stderr,"an acknowledge inside an instruction\n");exit(2);}
     if(cpu==2)cipher_irq=1;
     if(level==4)set_level(cpu,0);          /* level 4 is cleared by its acknowledge, the others by the handler */
+    if(bad_vector)return 1000;
+    if(level==6) {++reached.vectors;return 64;}     /* a device that answers its own vector */
     return RR_BOARD_AUTOVECTOR;
 }
 #define BUS(n) \
@@ -233,13 +245,13 @@ static void run_case(unsigned n,int reference,int with_model,unsigned cut,int re
     for(unsigned frame=1;frame<=FRAMES;++frame) {
         advance((uint64_t)frame*FRAME,cut);
         /* The board's event: nobody stays halted for ever, and everybody gets an interrupt. */
-        for(int i=0;i<CPUS;++i) {set_halt(i,0);if(frame&1u)set_level(i,frame%3u?4u:2u);}
+        for(int i=0;i<CPUS;++i) {set_halt(i,0);set_reset(i,0);if(frame&1u)set_level(i,frame%3u?4u:2u);}
         if(reload && frame==FRAMES/2u+1u) {        /* after an odd frame's event: a late level is in the state */
             const size_t size=rr_sched_state_bytes(&sched);
             if(size>sizeof state) {fprintf(stderr,"state too large\n");exit(2);}
             rr_sched_state_save(&sched,state);
             for(int i=0;i<CPUS;++i) {cpus[i]->init();for(unsigned r=0;r<15;++r)cpus[i]->set_reg(r,0xdeadbeefu);}
-            sched.clock[0]+=77;sched.level[1]^=1u;sched.halted[2]^=1u;for(int i=0;i<CPUS;++i)sched.late[i]^=1u;
+            sched.clock[0]+=77;sched.now+=5;sched.level[1]^=1u;sched.halted[2]^=1u;sched.held[0]^=1u;for(int i=0;i<CPUS;++i)sched.late[i]^=1u;
             if(rr_sched_state_load(&sched,state,size-1) || !rr_sched_state_load(&sched,state,size)) {fprintf(stderr,"state refused\n");exit(2);}
         }
     }
@@ -310,6 +322,11 @@ static void small_cases(int reference) {
     sched.clock[0]=sched.now=2000;
     rr_sched_run_until(&sched,3000);
     expect("BRA to itself: not one turn too many",sched.clock[0],3000);
+    /* An acknowledge that answers no vector is the spurious interrupt (vector 24), never an endless run. */
+    start_small(reference);
+    rr_sched_run_until(&sched,1000);
+    bad_vector=1;rr_sched_set_level(&sched,0,4);rr_sched_run_until(&sched,1100);bad_vector=0;
+    expect("a wrong vector is the spurious interrupt",cpus[0]->reg(19),HANDLER_OTHER);
     /* A damaged state is refused whole: the SR of CPU 1 has an impossible bit, CPU 0 (before it) keeps its registers. */
     static uint8_t state[1024];
     rr_sched_state_save(&sched,state);
@@ -392,8 +409,8 @@ int main(void) {
             if(!same(&base,&other)) {++failures;if(failures<20)fprintf(stderr,"FAIL case %u with a sampling lead: way %u differs\n",n,w);}
         }
     }
-    printf("{\"reached\":{\"acknowledges\":%u,\"level4\":%u,\"halts\":%u,\"resets\":%u,\"compares\":%u,\"rtes\":%u,\"waits\":%u},\"observed\":[",
-           reached.acknowledges,reached.level4,reached.halts,reached.resets,reached.compares,reached.rtes,reached.waits);
+    printf("{\"reached\":{\"acknowledges\":%u,\"level4\":%u,\"level7\":%u,\"vectors\":%u,\"halts\":%u,\"resets\":%u,\"holds\":%u,\"compares\":%u,\"rtes\":%u,\"waits\":%u},\"observed\":[",
+           reached.acknowledges,reached.level4,reached.level7,reached.vectors,reached.halts,reached.resets,reached.holds,reached.compares,reached.rtes,reached.waits);
     for(int i=0;i<CPUS;++i) {if(i)fputs(",",stdout);rr_observed_write(&seen[i],stdout);}
     printf("],\"cases\":%u,\"failures\":%u,\"native\":%llu,\"interpreted\":%llu,\"accesses\":%llu,\"changed_ram_words_interpreted\":%u}\n",
            (unsigned)CASES,failures,(unsigned long long)native,(unsigned long long)interpreted,(unsigned long long)accesses,ram_native_miss);

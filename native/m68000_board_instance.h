@@ -6,6 +6,9 @@
 #ifndef RR_M68000_BOARD_INSTANCE_H
 #define RR_M68000_BOARD_INSTANCE_H
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Where the code at a PC is (code_location). `bytes`: the code as the CPU executes it, big-endian words, contiguous for `available` bytes; or NULL when
  * the board cannot show it so (a chip on 8 bits): the guards then ask live_word. */
@@ -20,11 +23,12 @@ typedef struct {
     /* The reset sequence: reads the stack pointer and the PC through the bus. At an instruction boundary only, never from a handler. */
     void (*reset)(void);
     /* Start instructions while fewer than `budget` clocks are used (budget > 0); the clocks used, more than 0. One of these ends it earlier:
-     * an interrupt entered at its start (no instruction is then run), STOP, give_back(). */
+     * an interrupt entered at its start (no instruction is then run), STOP, an interrupt the last instruction unmasked, give_back(). A CPU that sleeps
+     * in a STOP uses the whole budget and does nothing; the scheduler never asks it. */
     int (*run)(int budget);
     /* From a handler the instance called: the clocks used when the instruction in progress started. The same on both paths. */
     int (*elapsed)(void);
-    void (*wait)(int clocks);               /* from a handler: bus wait, charged when the instruction in progress ends */
+    void (*wait)(int clocks);               /* from a handler: bus wait, charged when the instruction in progress ends (not during a reset sequence) */
     void (*give_back)(void);                /* from a handler: the run ends with the instruction in progress */
     void (*set_level)(unsigned level);      /* the highest asserted interrupt line, 0 to 7; kept until the next call. Boundary only. */
     int (*interrupt_pending)(void);         /* the next run would enter an interrupt */
@@ -69,5 +73,8 @@ typedef struct {
     void rr_bd##n##_state_rte(void);                        /* RTE in supervisor mode, before its frame is read */ \
     void rr_bd##n##_state_reset(void);                      /* the reset sequence, before its vectors are read */
 
-#define RR_BOARD_AUTOVECTOR (-1)            /* M68K_INT_ACK_AUTOVECTOR */
+#define RR_BOARD_AUTOVECTOR (-1)            /* M68K_INT_ACK_AUTOVECTOR; a vector above 255 is taken as a spurious interrupt */
+#ifdef __cplusplus
+}
+#endif
 #endif
