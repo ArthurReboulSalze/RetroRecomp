@@ -1156,8 +1156,6 @@ INPUTS = _resolve({
         'native/cps1_native.h',
         'native/cps1_oki.c',
         'native/cps1_oki.h',
-        'native/cps1_opm.cpp',
-        'native/cps1_opm.h',
         'native/cps1_persistence.c',
         'native/cps1_persistence.h',
         'native/cps1_probe.c',
@@ -1173,6 +1171,11 @@ INPUTS = _resolve({
         'retrorecomp.cps1_kabuki',
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
+    ),
+    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones too.
+    ('cps1', 'cps2', 'konami'): (
+        'native/cps1_opm.cpp',
+        'native/cps1_opm.h',
     ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones and the Sega System 16, 18 and 32.
     ('cps1', 'cps2', 'konami', 'sys16', 'sys18', 'sys32'): (
@@ -1216,7 +1219,7 @@ INPUTS = _resolve({
         'retrorecomp.sys18_catalogue',
     ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
-    ('sys16',): (
+    ('konami', 'sys16'): (
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
     ),
@@ -1237,6 +1240,16 @@ INPUTS = _resolve({
     # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
     ('konami',): (
         'assets/konami-catalogue.json',
+        'native/konami_machine/k007232.c',
+        'native/konami_machine/k007232.h',
+        'native/konami_machine/k051960.c',
+        'native/konami_machine/k051960.h',
+        'native/konami_machine/k052109.c',
+        'native/konami_machine/k052109.h',
+        'native/konami_machine/konami_board.c',
+        'native/konami_machine/konami_board.h',
+        'native/konami_machine/konami_probe.c',
+        'retrorecomp.konami_board',
         'retrorecomp.konami_catalogue',
         'retrorecomp.konami_conversion',
         'retrorecomp.konami_sets',

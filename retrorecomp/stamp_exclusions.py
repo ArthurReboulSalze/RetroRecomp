@@ -78,6 +78,7 @@ NOT_INPUTS = (
     'native/upd765/upd765_checks.c', 'native/cpc_machine/cpc_hardware_checks.c',
     # The Sega System 32's development programs: the V60's checks (tools/sys32_v60_selftest.py) and the headless runner (tools/sys32_probe.py).
     'native/sys32_machine/sys32_v60_checks.cpp', 'native/sys32_machine/sys32_probe.c',
+    'native/konami_machine/konami_chip_checks.c',   # tools/konami_chips_selftest.py: the Konami chips on authored data, never in a game
     'native/z80_learned_set_checks.c',   # tools/z80_learn_cap_selftest.py: the learned-window set has no bound, never in a game
     # Developer harnesses that no game build compiles (they were game inputs of every machine): the banked CPU's differential
     # vectors (tools/banked_vector_selftest.py), the pixel paths against their references (tools/pixel_optimization_selftest.py),
