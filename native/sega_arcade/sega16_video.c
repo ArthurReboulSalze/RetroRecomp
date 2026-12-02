@@ -116,6 +116,7 @@ void sega16_text_line(const sega16_video *video, int y, uint16_t *pixels, uint8_
 }
 
 /* --- sprites ----------------------------------------------------------------------------------------------------------------- */
+/* ROMs smaller than a bank are bank 0's beginning (tetris1 has half a bank). What is read past the ROMs ends the line. */
 #define ORIGIN 184                                      /* the horizontal position of the picture's left edge */
 void sega16_sprites(sega16_video *video, int first, int last)
 {
@@ -133,7 +134,7 @@ void sega16_sprites(sega16_video *video, int first, int last)
         data[7] = address;
         if (data[2] & 0x4000 || top >= bottom || bank == 255) continue;
         if (rom_banks) bank %= rom_banks;
-        const uint8_t *rom = video->sprites + (size_t)bank * 0x20000;
+        const size_t rom = (size_t)bank * 0x20000;
         data[5] &= 0x03ff;
         if (video->flip) {
             const int other = top;
@@ -149,8 +150,8 @@ void sega16_sprites(sega16_video *video, int first, int last)
             data[7] = (uint16_t)(flipped ? address + 1 : address - 1);
             for (int x = position; ((position - x) & 0x1ff) != 1;) {
                 data[7] = (uint16_t)(flipped ? data[7] - 1 : data[7] + 1);
-                const size_t at = (size_t)data[7] * 2;
-                const unsigned word = rom_banks ? (unsigned)rom[at] << 8 | rom[at + 1] : 0xffff;
+                const size_t at = rom + (size_t)data[7] * 2;
+                const unsigned word = at + 1 < video->sprite_bytes ? (unsigned)video->sprites[at] << 8 | video->sprites[at + 1] : 0xffff;
                 unsigned pixel = 0;
                 for (unsigned n = 0; n < 4; ++n) {
                     pixel = word >> (flipped ? 4 * n : 12 - 4 * n) & 15;
@@ -181,7 +182,7 @@ static void sprites_a(sega16_video *video, int first, int last)
         data[7] = address;
         if (top >= bottom || bank == 255) continue;
         if (rom_banks) bank %= rom_banks;
-        const uint8_t *rom = video->sprites + (size_t)bank * 0x10000;
+        const size_t rom = (size_t)bank * 0x10000;
         if (video->flip) {
             const int other = top;
             top = SEGA16_HEIGHT - bottom; bottom = SEGA16_HEIGHT - other; position = 320 - position;
@@ -194,8 +195,8 @@ static void sprites_a(sega16_video *video, int first, int last)
             data[7] = (uint16_t)(backwards ? address + 1 : address - 1);
             for (int x = position; ((position - x) & 0x1ff) != 1;) {
                 data[7] = (uint16_t)(backwards ? data[7] - 1 : data[7] + 1);
-                const size_t at = (size_t)(data[7] & 0x7fff) * 2;
-                const unsigned word = rom_banks ? (unsigned)rom[at] << 8 | rom[at + 1] : 0xffff;
+                const size_t at = rom + (size_t)(data[7] & 0x7fff) * 2;
+                const unsigned word = at + 1 < video->sprite_bytes ? (unsigned)video->sprites[at] << 8 | video->sprites[at + 1] : 0xffff;
                 unsigned pixel = 0;
                 for (unsigned n = 0; n < 4; ++n, x += step) {
                     pixel = word >> (backwards ? 4 * n : 12 - 4 * n) & 15;

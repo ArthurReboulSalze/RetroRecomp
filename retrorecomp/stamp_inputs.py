@@ -1315,10 +1315,11 @@ INPUTS = _resolve({
         'native/sega_arcade/sega_math.c',
         'native/sega_arcade/sega_math.h',
     ),
-    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette.
+    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette. With the merge of what a run saw.
     ('sys16', 'sys18', 'xboard', 'yboard'): (
         'native/sega_arcade/sega16_video.c',
         'native/sega_arcade/sega16_video.h',
+        'retrorecomp.board_places',       # neutral: a board that calls it adds its id
     ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
     # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
@@ -1326,7 +1327,6 @@ INPUTS = _resolve({
     ('xboard', 'yboard'): (
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
-        'retrorecomp.board_places',       # neutral: a board that calls it adds its id
         'retrorecomp.sega_cabinets',
     ),
     # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).

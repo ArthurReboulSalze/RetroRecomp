@@ -143,6 +143,25 @@ Pictures equal to MAME 0.289's, pixel by pixel, from power-on. « Attract » is 
   instruction here. Moving that date by 8 clocks brought one second from 0.86 to 0.999 and changed others less; the common rule of the Z80 boards was kept. The 16B's filters hide the same thing.
 - **The 16A's timing** (60 Hz, 262 lines) is « to be verified » in MAME, and is copied as it is.
 
+### A panel of twenty-five sets (3 December 2026)
+
+Attract mode, 1,800 frames, against MAME 0.289; four of them were measured before and gave the same pictures again. **0 instruction of the 68000 and of the Z80 was interpreted in every set that ran.** No person has played one.
+
+| Result | Sets |
+|---|---|
+| 1,800 pictures equal (21) | `wb31`, `wb32`, `bullet`, `ddux`, `cotton`, `goldnaxe1`, `goldnaxe2`, `eswat`, `wrestwar2`, `bayroute`, `fpoint`, `mvp`, `sonicbom`, `aliensyn`, `aliensyn7`, `altbeast4`, `quartet2`, `aurail`, `riotcity`, and after the two corrections below `tetris1`, `ryukyua` |
+| some pictures differ (3) | `wrestwar` 1,793, `shinobi1` 1,799 (16 pixels at most), `toryumon` 1,799 (64 pixels) |
+| refused (1) | `ddux1`: its i8751 program is not in the romset of the library |
+
+- **`tetris1` first had 768 equal pictures**: its sprite ROMs are half a bank, and the board drew nothing from a ROM smaller than a bank. It now draws what is there. No other set of the scope has such ROMs.
+- **`ryukyu` was asked for, and the library holds the older `ryukyua`**: the set was rightly not recognised, and `ryukyua` was run in its place.
+- In the pictures of `wrestwar` that were looked at, a few pixels of the first line differ. The probable cause is the clocks between the two interrupts, as above; not proven.
+- **`cotton`, `bayroute` and `ryukyua` map their work RAM elsewhere** than where the tool reads it in MAME: their work RAM was not compared.
+- **Sound** (median correlation): 0.92 to 0.998 for eighteen sets and 0.73 for `quartet2` (System 16A, see above); `wb31`, `wb32`, `mvp` and `sonicbom` made no sound long enough to compare. **`cotton` has 0.17**: its
+  music starts about 52 ms after MAME's and is some 57 ms late at the thirteenth second. A log of the Z80's ports in both shows the start: its program starts the YM2151's timer again at
+  each tick, our ticks gained 0.5 ms in the first 0.37 s, and a command was then taken 10 ms later, at another tick. The probable cause is the shared YM2151 wrapper, which counts a timer by whole
+  samples, so that one started inside a sample ends 0 to 16 microseconds early. The rest of the 52 ms was not followed. The wrapper belongs to published machines and was left as it is.
+
 ### What stages 7 and 8 measured (2 December 2026)
 
 **The System 18**, attract mode, 1,800 frames, against MAME 0.289. 0 interpreted instruction of the 68000 and of the Z80 in every row.

@@ -130,6 +130,10 @@ static void picture(void)
     s[4] = 2; tile_ram[10 / 8 * 64 + 6] = 0x8001; sega16_draw(&video, 10, 10);
     check(video.pixels[10][50] == 5 && video.pixels[10][51] == 5, "a low sprite goes behind a tile with its priority bit");
     video.sprite_bank[0] = 255; s[4] = 3 << 6; sega16_draw(&video, 10, 10); check(video.pixels[10][56] < 0x400, "an empty socket draws nothing");
+    /* A ROM of half a bank (tetris1): its sprites are there, and nothing is read after it. */
+    video.sprite_bank[0] = 0; video.sprite_bytes = 0x10000; sega16_draw(&video, 10, 10); check(video.pixels[10][56] == 0x407, "half a bank is drawn");
+    sprites[0x10020] = 0x12; s[3] = 0x8010; sega16_draw(&video, 10, 10); check(video.pixels[10][50] < 0x400, "nothing is read past the ROM");
+    s[3] = 0x10; video.sprite_bytes = sizeof sprites;
 
     uint32_t colors[2 * SEGA16_COLORS];
     palette[1] = 0x7fff; palette[2] = 0x1000; palette[3] = 0x8000;
