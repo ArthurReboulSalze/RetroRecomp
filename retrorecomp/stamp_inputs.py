@@ -1373,6 +1373,8 @@ INPUTS = _resolve({
         'native/gx400_machine/gx400_arcade.c',
         'native/gx400_machine/gx400_board.c',
         'native/gx400_machine/gx400_board.h',
+        'native/gx400_machine/gx400_psg.c',
+        'native/gx400_machine/gx400_psg.h',
         'native/gx400_machine/gx400_video.c',
         'native/gx400_machine/gx400_video.h',
         'native/gx400_machine/vlm5030.c',
@@ -1386,6 +1388,7 @@ INPUTS = _resolve({
         'native/konami_machine/k007232.c',
         'native/konami_machine/k007232.h',
         'native/konami_machine/konami_walk.h',
+        'retrorecomp.konami_routes',
     ),
     # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
     ('konami',): (

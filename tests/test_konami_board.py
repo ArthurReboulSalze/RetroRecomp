@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from retrorecomp import arcade_game, arcade_regions, konami_board, konami_catalogue, konami_machine
+from retrorecomp import arcade_game, arcade_regions, konami_board, konami_catalogue, konami_machine, konami_routes
 from retrorecomp.core import ConversionError
 from tools import konami_chips_selftest
 
@@ -80,9 +80,9 @@ class RouteTests(unittest.TestCase):
         words = [[int(word, 16) for word in line.split()[1:]] for line in first[1][2].splitlines()]
         self.assertEqual({len(row) for row in words}, {4})
         for player in range(4):
-            self.assertEqual(sum(row[player] == konami_machine.COIN for row in words), 1)
-        self.assertFalse(konami_machine.has_start(game))
-        self.assertTrue(konami_machine.has_start(konami_catalogue.by_set()['mia']))
+            self.assertEqual(sum(row[player] == konami_routes.COIN for row in words), 1)
+        self.assertFalse(konami_routes.has_start(game))
+        self.assertTrue(konami_routes.has_start(konami_catalogue.by_set()['mia']))
         self.assertEqual(konami_machine.MACHINE.controls(game), {'start_is_button1': True})
 
     def test_a_board_without_a_model_is_refused_with_its_name(self):

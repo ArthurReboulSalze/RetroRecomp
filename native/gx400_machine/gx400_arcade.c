@@ -7,7 +7,7 @@ static int port_of[ARCADE_PORTS];                               /* the model's n
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
-    static const char *const names[] = {"board", "maincpu", "audiocpu", "k007232", "vlm"};
+    static const char *const names[] = {"board", "maincpu", "audiocpu", "k007232", "vlm", "maindata", "k005289"};
     enum { NAMES = sizeof names / sizeof *names, NEEDED = 3 };
     ArcadeRegion found[NAMES] = {{0}};
     gx400_config config;
@@ -19,7 +19,8 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     text[found[0].size] = 0;
     if (!gx400_config_parse(&config, text, error, error_bytes)) return false;
     const gx400_regions roms = {.maincpu = found[1].data, .maincpu_size = found[1].size, .audiocpu = found[2].data, .audiocpu_size = found[2].size,
-                                .k007232 = found[3].data, .k007232_size = found[3].size, .vlm = found[4].data, .vlm_size = found[4].size};
+                                .k007232 = found[3].data, .k007232_size = found[3].size, .vlm = found[4].data, .vlm_size = found[4].size,
+                                .maindata = found[5].data, .maindata_size = found[5].size, .k005289 = found[6].data, .k005289_size = found[6].size};
     if (!gx400_init(&config, &roms)) { snprintf(error, error_bytes, "The %s board refuses this set.", config.board); return false; }
     for (int n = 0; n < arcade_game.port_count; n++) port_of[n] = gx400_port(arcade_game.port_names[n]);
     return true;

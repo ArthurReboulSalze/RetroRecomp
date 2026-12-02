@@ -23,9 +23,11 @@ typedef struct {
 
 typedef struct {
     const uint8_t *maincpu; size_t maincpu_size;
+    const uint8_t *maindata; size_t maindata_size;      /* the second ROM of the boards that have one */
     const uint8_t *audiocpu; size_t audiocpu_size;
     const uint8_t *k007232; size_t k007232_size;
     const uint8_t *vlm; size_t vlm_size;
+    const uint8_t *k005289; size_t k005289_size;        /* its waveforms */
 } gx400_regions;
 
 /* The board description written by retrorecomp/gx400_board.py. */

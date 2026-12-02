@@ -8,7 +8,7 @@ from functools import lru_cache
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
 
 RESOURCE = 'assets/gx400-catalogue.json'
-SHA256 = 'eace71b68cdf63c0d1ff09bde0f3c15676b9a61ee8f300187389b012fd80be0c'
+SHA256 = '2aba504b79b18eed7dd89ba2547ee4459beda2bacbafae9d7e1118809d322730'
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 1024 * 1024
 LABEL = 'Konami GX400'

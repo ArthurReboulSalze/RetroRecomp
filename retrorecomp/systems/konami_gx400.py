@@ -1,6 +1,6 @@
 """Konami's GX400 family of arcade boards (experimental, in development: see docs/KONAMI_GX400.md).
 
-The catalogue read from MAME's nemesis.cpp, the romset reader and the board model of the two later boards (Salamander's and Black Panther's) exist; they
+The catalogue read from MAME's nemesis.cpp, the romset reader and the board model of five of the ten boards exist; they
 convert through the shared arcade loop, for development. The machine is a developer-only profile: the window and the batch do not list it.
 
 What it is for: the GX400 board (TwinBee, Gradius...) and the boards that came from it (Nemesis, Salamander, Black Panther, City Bomber, Hyper Crash...): a 68000
@@ -23,7 +23,7 @@ class KonamiGx400Profile(SystemProfile):
     status = 'experimental'
     linux = 'pending'
     scope_note = ('Konami arcade boards of the GX400 family (MAME or FBNeo romsets), in development: '
-                  'two board types convert for development')
+                  'five board types convert for development')
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'
@@ -38,13 +38,13 @@ class KonamiGx400Profile(SystemProfile):
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     # The per-game generated files of the simulation identity: the translated steps and the set's board description.
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
-    # The 68000 program as the CPU addresses it and the sound program. The older boards run code from their RAM: their windows come with their model.
+    # The 68000 program as the CPU addresses it and the sound program. The GX400 runs its game and its loader from RAM.
     path_spec = PathSpec(order=36, sections=(('m68k', 'gx400'), ('z80', 'gx400-sound')),
                          source_bounds=(('maincpu', (0x10000, 0x80000)), ('audiocpu', (0x2000, 0x8000))),
                          required_sources=('maincpu', 'audiocpu'), hashed_sources=('maincpu', 'audiocpu'),
-                         shapes=(('m68k', 'gx400', dict(roles=('maincpu',), caps={'insn': 4096}, windows=((0x080000, 0x088000), (0x090000, 0x098000)),
+                         shapes=(('m68k', 'gx400', dict(roles=('maincpu',), caps={'insn': 4096}, windows=((0x010000, 0x020000), (0x030000, 0x040000), (0x060000, 0x074000), (0x080000, 0x0c0000)),
                                                         contained=True, length=(2, 16), length_align=2, offset_align=2, address_align=2)),
-                                 ('z80', 'gx400-sound', dict(roles=('audiocpu',), caps={'insn_masked': 4096}, windows=((0x8000, 0x8800),), length=(4, 4),
+                                 ('z80', 'gx400-sound', dict(roles=('audiocpu',), caps={'insn_masked': 4096}, windows=((0x4000, 0x8800),), length=(4, 4),
                                                              guard='mask'))))
     # What its games will be built from: the 68000 bodies, the reference processors, the YM2151 and the models after MAME's files.
     notice_files = ('licenses/konami-gx400.md', 'licenses/konami-machine.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
@@ -54,7 +54,7 @@ class KonamiGx400Profile(SystemProfile):
                             arcadeitalia=True, local_catalogue='assets/gx400-catalogue.json')
     library_layout = LibraryLayout(folder='gx400')
     # The bounded reading of arcade ZIPs, the gates, and what the shared 68000 and Z80 modules of the arcade boards read.
-    stamp_groups = ('arcade_player', 'neogeo_build', 'conversion_gates', 'm68000_boards', 'z80_boards', 'megadrive_z80', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
+    stamp_groups = ('arcade_player', 'ay38910', 'neogeo_build', 'conversion_gates', 'm68000_boards', 'z80_boards', 'megadrive_z80', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
     # Before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=21)

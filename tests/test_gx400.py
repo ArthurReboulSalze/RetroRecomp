@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 from pathlib import Path
+import random
 import re
 import shutil
 import tempfile
@@ -60,6 +61,10 @@ class CatalogueTests(unittest.TestCase):
         sets = gx400_catalogue.by_set()
         self.assertNotIn('pld', {region['tag'] for region in sets['salamandt']['regions']})         # a logic chip's dump: nothing loads it
         self.assertEqual({dip['port'] for dip in gx400_catalogue.dips(sets['salamand'])}, {'DSW0', 'DSW1', 'IN0', 'IN1'})
+        for name, game in sets.items():                         # a macro without arguments once left the coins out of seven sets
+            if gx400_catalogue.supported(game):
+                self.assertIn('coin1', {kind for port in game['inputs'].values() for _, kind, _ in port['inputs']}, name)
+        self.assertEqual(sets['twinbee']['inputs']['IN0']['default'], 0xff)
         self.assertEqual(sets['konamigt']['toggles'], [['IN1', 0x10]])                              # the gear lever
         used = {item['op'] for game in sets.values() for region in game['regions'] for item in region['loads'] if gx400_catalogue.supported(game)}
         self.assertLessEqual(used, set(arcade_regions.LAYOUTS) | {'reload', 'continue', 'ignore', 'fill', 'copy'})
@@ -103,8 +108,9 @@ class SetTests(unittest.TestCase):
 class BoardTests(unittest.TestCase):
     def test_the_boards_of_this_stage_and_the_words_for_the_others(self):
         sets = gx400_catalogue.by_set()
-        self.assertEqual({name for name, game in sets.items() if not gx400_board.refusal(game)}, {'salamand', 'salamandj', 'salamandt', 'lifefrce', 'lifefrcej', 'blkpnthr'})
-        self.assertIn('« gx400 » board', gx400_board.refusal(sets['twinbee']))
+        self.assertEqual({name for name, game in sets.items() if not gx400_board.refusal(game)},
+                         {'salamand', 'salamandj', 'salamandt', 'lifefrce', 'lifefrcej', 'blkpnthr', 'nemesis', 'nemesisuk', 'twinbee', 'gwarrior', 'gradius'})
+        self.assertIn('« hcrash » board', gx400_board.refusal(sets['hcrash']))
         self.assertIn('Bubble System', gx400_board.refusal(sets['bs_twinbee']))
 
     def test_the_description_and_the_players_tables(self):
@@ -120,9 +126,13 @@ class BoardTests(unittest.TestCase):
     def test_the_ports_and_the_boards_are_the_models(self):
         source = (ROOT / 'native/gx400_machine/gx400_board.c').read_text(encoding='utf-8')
         self.assertIn('{' + ', '.join(f'"{port}"' for port in gx400_board.PORTS) + '}', source)
-        for name, work in gx400_board.BOARDS.items():
+        for name, board in gx400_board.BOARDS.items():
             row = source[source.index(f'.name = "{name}"'):]
-            self.assertIn(f'.ram = {{{{0x{work:06x}, WORK_BYTES, WORK}}', row[:row.index('.code')])
+            row = row[:row.index('.enables')]
+            self.assertIn(f'.rom_bytes = 0x{board["program"]:05x}', row)
+            self.assertEqual(bool(board['data']), '.data_base = 0x080000' in row)
+            for _, _, base, size, _ in board['ram']:
+                self.assertIn(f'{{0x{base:06x}, ' + ('WORK_BYTES, WORK}' if size == 0x8000 else f'0x{size:x}, '), row)
 
     def test_every_header_the_sources_name_is_staged(self):
         """The two Konami machines copy their own lists: a header left out is only seen by a real conversion."""
@@ -135,13 +145,31 @@ class BoardTests(unittest.TestCase):
                 self.assertEqual(missing, set(), name)
 
     def test_the_processors(self):
-        (main,), (sound,) = gx400_board.processors(gx400_catalogue.by_set()['blkpnthr'])
+        sets = gx400_catalogue.by_set()
+        (main,), (sound,) = gx400_board.processors(sets['blkpnthr'])
         self.assertEqual([(region.base, region.size, region.swept) for region in main.regions], [(0, 0x80000, True), (0x090000, 0x8000, False)])
         self.assertEqual((sound.swept, sound.ram), (((0, 0x8000),), ((0x8000, 0x8800),)))
+        (main,), (sound,) = gx400_board.processors(sets['gradius'])     # the game is loaded at 0x10000; its ROM and its work RAM may hold code too
+        self.assertEqual([(region.name, region.base, region.size, region.swept) for region in main.regions],
+                         [('rom', 0, 0x10000, True), ('data', 0x080000, 0x40000, False), ('program', 0x010000, 0x10000, False), ('shapes', 0x030000, 0x10000, False), ('work', 0x070000, 0x4000, False)])
+        self.assertEqual((sound.swept, sound.ram), (((0, 0x2000),), ((0x4000, 0x8800),)))
+
+    def test_a_program_copied_to_ram_is_found_in_its_rom(self):
+        rom = random.Random(5).randbytes(0x8000)
+        ram = rom[0x1000:0x2000] + rom[0x6000:0x7000]           # two blocks, at two distances
+        row = lambda offset: {'offset': offset, 'words': ram[offset:offset + 10].hex()}
+        rows = [row(offset) for offset in (0x10, 0x20, 0x30, 0x1810, 0x1820, 0x1830)]
+        made = gx400_board.copied_rows(rom, 0x2000, rows)
+        self.assertFalse({(r['offset'], r['words']) for r in made} & {(r['offset'], r['words']) for r in rows})
+        right = sum(ram[r['offset']:r['offset'] + 10].hex() == r['words'] for r in made)
+        self.assertEqual(len(made) + len(rows), 0x2000 // 2 - 4)        # every even place a whole instruction fits after
+        self.assertGreater(right, 0.99 * len(made))
+        self.assertEqual(gx400_board.copied_rows(rom, 0x2000, rows[:2]), [])             # too few to say
+        self.assertEqual(gx400_board.copied_rows(rom, 0x2000, [{'offset': 2 * n, 'words': '00' * 10} for n in range(9)]), [])      # not a copy
 
     def test_the_speech_chip_is_named_where_there_is_one(self):
         sets = gx400_catalogue.by_set()
-        self.assertEqual([len(gx400_board.audio_model(sets[name])['chips']) for name in ('salamand', 'blkpnthr')], [3, 2])
+        self.assertEqual([len(gx400_board.audio_model(sets[name])['chips']) for name in ('salamand', 'blkpnthr', 'nemesis', 'twinbee')], [3, 2, 2, 3])
 
     def test_the_images_of_a_set(self):
         game = {**GAMES[0], 'inputs': {'IN0': {'default': 224}}}
@@ -161,7 +189,7 @@ class BoardTests(unittest.TestCase):
                 raise
             self.skipTest(str(error).splitlines()[0])
         self.assertEqual(result['failures'], [])
-        self.assertGreaterEqual(result['passed'], 30)
+        self.assertGreaterEqual(result['passed'], 44)
 
     def test_the_builder_says_what_it_wrote(self):
         if not CACHE.is_dir():

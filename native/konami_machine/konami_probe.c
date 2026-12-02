@@ -89,6 +89,8 @@ int main(int argc, char **argv)
 #ifdef GX400
     regions.vlm = load_file(directory, "vlm.bin", &regions.vlm_size, 0);
     regions.k007232 = load_file(directory, "k007232.bin", &regions.k007232_size, 0);
+    regions.maindata = load_file(directory, "maindata.bin", &regions.maindata_size, 0);
+    regions.k005289 = load_file(directory, "k005289.bin", &regions.k005289_size, 0);
 #else
     regions.tiles = load_file(directory, "tiles.bin", &regions.tiles_size, 1);
     regions.sprites = load_file(directory, "sprites.bin", &regions.sprites_size, 1);

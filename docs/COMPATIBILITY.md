@@ -322,7 +322,7 @@ The **Konami 68000** profile (`konami`) is experimental and in development ([sta
 Teenage Mutant Ninja Turtles family of boards and of X-Men (63 sets in scope); only a developer can convert them, and no installation lists it.
 
 The **Konami GX400** profile (`gx400`) is experimental and in development ([status](KONAMI_GX400.md)): it identifies the MAME and FBNeo romsets of Konami's GX400
-family of boards (19 sets in scope) the same way. The six sets of Salamander, Life Force and Black Panther convert for a developer only, and no installation lists it.
+family of boards (19 sets in scope) the same way. Eleven of them (Nemesis, Gradius, TwinBee, Galactic Warriors, Salamander, Life Force, Black Panther) convert for a developer only, and no installation lists it.
 
 The **Game Boy Color** profile (`gbc`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](GAME_BOY_COLOR.md)).
 It converts `.gbc` cartridges, and Color-only cartridges in a `.gb` or a single-ROM ZIP, on the engine of the monochrome console in the

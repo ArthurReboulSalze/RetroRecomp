@@ -7,15 +7,13 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-import random
 
-from . import board_places, konami_board, konami_catalogue, konami_sets, m68000_boards, ym_opm, z80_boards
+from . import board_places, konami_board, konami_catalogue, konami_routes, konami_sets, m68000_boards, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .core import ConversionError
 from .neogeo_build import GEOLITH_REV, pinned_dependency
 from .paths import ASSETS
-from .scan_levels import cps1_budget
 
 # The board types the model has (konami_board.c, board_types); the others of the catalogue wait for theirs.
 # (bytes of program, work RAMs, end of the Z80's ROM, the Z80's RAM, visible columns). The sound ROM of X-Men is banked: its offsets go on after the fixed part.
@@ -86,39 +84,8 @@ target_link_libraries(board PUBLIC m68000_cpu0 m68000_sched z80_cpu0)
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
 
-# ---------------------------------------------------------------- routes: every player of the cabinet plays, with or without a Start
-
-B1, START, COIN, UP, DOWN, LEFT, RIGHT = 1 << 0, 1 << 6, 1 << 7, 1 << 8, 1 << 9, 1 << 10, 1 << 11      # arcade_board.h
-
-
-def has_start(game: dict) -> bool:
-    return any(name.startswith('start') for port in game['inputs'].values() for _, name, _ in port['inputs'])
-
-
-def route(game: dict, seed: str, frames: int) -> str:
-    """A coin and a start for each player, then directions (more often to the right) and buttons drawn from a seed. Words of the player's script."""
-    players, rng = game['players'], random.Random(seed)
-    rows = [(0, [0] * players)]
-    at = COIN_FRAME.get(game['board'], 600)
-    for player in range(players):
-        for offset, word in ((0, COIN), (8, 0), (40, START | B1), (48, 0)):
-            rows.append((at + offset, [word if n == player else 0 for n in range(players)]))
-        at += 60
-    for frame in range(at, frames - 24, 24):
-        words = []
-        for _ in range(players):
-            move = rng.choice((RIGHT, RIGHT, LEFT, UP, DOWN))
-            words.append((move, sum(B1 << n for n in range(3) if rng.random() < 0.4)))
-        rows.append((frame, [move | buttons for move, buttons in words]))
-        rows.append((frame + 12, [move for move, _ in words]))
-    return ''.join(f'{frame} ' + ' '.join(f'{word:03x}' for word in words) + '\n' for frame, words in rows)
-
-
 def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
-    budget, long = cps1_budget(level), max(frames, 1800)
-    rows = [('attract', frames, '0 000 000\n')] if budget['attract'] else []
-    rows.append(('play', long, route(game, f'{identity}:play', long)))
-    return rows + [(f'long-{n + 1}', budget['route_frames'], route(game, f'{identity}:long-{n + 1}', budget['route_frames'])) for n in range(budget['route_count'])]
+    return konami_routes.routes(game, identity, level, frames, COIN_FRAME.get(game['board'], 600))
 
 
 def revisions() -> dict:
@@ -144,7 +111,7 @@ MACHINE = ArcadeMachine(
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [BOARDS[game['board']]['width'], 224], 'hz': 6000000 / 101376,
                               'rotation': game['rotation'], 'display_aspect': '4:3'},
     board_text='Retro-Recomp Konami 68000 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes,
-    controls=lambda game: {'start_is_button1': not has_start(game)})
+    controls=lambda game: {'start_is_button1': not konami_routes.has_start(game)})
 XMEN = replace(MACHINE, ports=XMEN_PORTS)
 
 

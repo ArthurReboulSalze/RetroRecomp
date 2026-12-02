@@ -1,4 +1,5 @@
-/* Checks of the VLM5030 and of the picture of the GX400 boards on authored data: no ROM. tools/gx400_chips_selftest.py builds and runs it. MIT, Retro-Recomp. */
+/* Checks of the VLM5030, of the older sound (two AY-3-8910, the K005289) and of the picture of the GX400 boards on authored data: no ROM. tools/gx400_chips_selftest.py builds and runs it. MIT, Retro-Recomp. */
+#include "gx400_psg.h"
 #include "gx400_video.h"
 #include "vlm5030.h"
 #include <stdio.h>
@@ -58,6 +59,64 @@ static void speech(void)
     vlm5030_data_write(&chip, 0x10);
     vlm5030_set_rst(&chip, 0);
     check(chip.parameter == 0x10, "its fall takes the parameters");
+}
+
+/* ------------------------------------------------------------------ two AY-3-8910, K005289 */
+
+static void ay(gx400_psg *psg, int chip, int reg, int value) { gx400_ay_address(psg, chip, (uint8_t)reg); gx400_ay_write(psg, chip, (uint8_t)value); }
+
+static void older_sound(void)
+{
+    static uint8_t prom[512], state[GX400_PSG_STATE_BYTES], again[GX400_PSG_STATE_BYTES];
+    static gx400_psg psg, other;
+    for (int n = 0; n < 512; n++) prom[n] = 0xf8;                       /* the middle of the four bits: silence */
+    for (int n = 0; n < 16; n++) prom[n] = 0x0f;                        /* waveform 0 of the first voice: half at 15, half at 8 */
+    gx400_psg_init(&psg, prom, 22938);
+    check(psg.voice[0].volume == 15 && psg.voice[0].waveform >> 5 == 7, "the ports of a chip just started let their lines rise");
+    check(gx400_psg_sample(&psg) == -12288, "silent: three channels at their resting level");
+    ay(&psg, 1, 7, 0xff); ay(&psg, 1, 14, 0x0f); ay(&psg, 1, 15, 0x00);
+    check(psg.voice[0].volume == 15 && psg.voice[0].waveform >> 5 == 0 && psg.voice[1].volume == 0, "the output ports hold the volumes and the waveforms");
+    k005289_latch(&psg, 0, 0xfff - 1023);
+    check(psg.voice[0].frequency == 0, "a period waits in its latch");
+    k005289_trigger(&psg, 0);
+    int low = 1 << 30, high = -(1 << 30), swings = 0, previous = 0;
+    for (int n = 0; n < 2048; n++) {                                    /* 1,024 clocks a step, 32 steps a wave: 512 samples */
+        const int value = gx400_psg_sample(&psg);
+        if (value < low) low = value;
+        if (value > high) high = value;
+        if (n && (value > -11000) != (previous > -11000)) swings++;
+        previous = value;
+    }
+    check(low == -12288 && high == -12288 + 2352, "its level: 7 of 8 steps, the volume 15 of 16, the gain 0.35");
+    check(swings == 8, "its period");
+    ay(&psg, 1, 14, 0x00);
+    ay(&psg, 0, 7, 0x3f); ay(&psg, 0, 8, 15);                           /* no tone, no noise: the level itself */
+    const int one = gx400_psg_sample(&psg) + 12288;
+    ay(&psg, 0, 9, 15); ay(&psg, 0, 10, 15);
+    const int three = gx400_psg_sample(&psg) + 12288;
+    check(three == 19660 && one > three / 3 && one < three, "three tied channels add less than their sum, 0.6 at most");
+    ay(&psg, 0, 8, 0); ay(&psg, 0, 9, 0); ay(&psg, 0, 10, 0);
+    ay(&psg, 1, 7, 0xff); ay(&psg, 1, 8, 15);
+    check(gx400_psg_sample(&psg) == -12288 + 16384, "a channel alone, at its top");
+    ay(&psg, 1, 8, 0);
+    gx400_psg_set_filter(&psg, 1);
+    ay(&psg, 1, 8, 15);
+    for (int n = 0; n < 100; n++) gx400_psg_sample(&psg);
+    const int settled = gx400_psg_sample(&psg);
+    ay(&psg, 1, 8, 0);
+    const int after = gx400_psg_sample(&psg), later = gx400_psg_sample(&psg);
+    check(settled > 4090 && after < settled && later < after && after > -12288 + 8192, "the filter rounds a fall");
+    check((gx400_ay_address(&psg, 0, 14), gx400_ay_read(&psg, 0, 0xd5)) == 0xd5, "the first one's input port");
+    check((gx400_ay_address(&psg, 0, 0x1e), gx400_ay_read(&psg, 0, 0)) == 0xff, "an address that is not its own");
+    gx400_psg_state_get(&psg, state);
+    gx400_psg_init(&other, prom, 22938);
+    check(gx400_psg_state_set(&other, state), "a state in a fresh chip");
+    int same = 1;
+    for (int n = 0; n < 500; n++) same &= gx400_psg_sample(&psg) == gx400_psg_sample(&other);
+    gx400_psg_state_get(&psg, state); gx400_psg_state_get(&other, again);
+    check(same && !memcmp(state, again, sizeof state), "goes on the same way");
+    memset(again, 0xff, sizeof again);
+    check(!gx400_psg_state_set(&psg, again), "a block that is not one of its own is refused");
 }
 
 /* ------------------------------------------------------------------ picture */
@@ -139,7 +198,7 @@ static void drawing(void)
 
 int main(void)
 {
-    speech(); drawing();
+    speech(); older_sound(); drawing();
     printf("{\"passed\": %d, \"failed\": %d}\n", passed, failed);
     return 0;
 }

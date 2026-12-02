@@ -23,11 +23,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from retrorecomp import gx400_catalogue, konami_catalogue
+from retrorecomp import gx400_board, gx400_catalogue, konami_catalogue
 from retrorecomp.konami_machine import BOARDS, COIN_FRAME
 
+COIN_FRAMES = {**COIN_FRAME, **gx400_board.COIN_FRAME}
 AUDIO_RATES = {'xmen': 62500}                           # the others: 3,579,545 / 64
-WIDTHS = {**{name: board['width'] for name, board in BOARDS.items()}, 'salamand': 256, 'blkpnthr': 256}
+WIDTHS = {**{name: board['width'] for name, board in BOARDS.items()}, **dict.fromkeys(('salamand', 'blkpnthr', 'nemesis', 'gx400', 'gradius'), 256)}
 HEIGHT = 224
 # Where the 68000 reads each port (the low byte of a word).
 PORT_ADDRESSES = {
@@ -43,6 +44,9 @@ PORT_ADDRESSES = {
     'xmen': {0x10a000: 'P2_P4', 0x10a002: 'P1_P3', 0x10a004: 'EEPROM'},
     'thndrx2': {0x500200: 'P1_COINS', 0x500202: 'P2_EEPROM'},
     'salamand': {0x0c0002: 'DSW0', 0x0c2000: 'IN0', 0x0c2002: 'IN1', 0x0c2004: 'IN2', 0x0c2006: 'DSW1'},
+    'nemesis': {0x05c400: 'DSW0', 0x05c402: 'DSW1', 0x05cc00: 'IN0', 0x05cc02: 'IN1', 0x05cc04: 'IN2', 0x05cc06: 'TEST'},
+    'gx400': {0x05c402: 'DSW0', 0x05c404: 'DSW1', 0x05c406: 'TEST', 0x05cc00: 'IN0', 0x05cc02: 'IN1', 0x05cc04: 'IN2'},
+    'gradius': {0x05c402: 'DSW0', 0x05c404: 'DSW1', 0x05c406: 'TEST', 0x05cc00: 'IN0', 0x05cc02: 'IN1', 0x05cc04: 'IN2'},
     'blkpnthr': {0x0c0002: 'DSW0', 0x0c2000: 'IN0', 0x0c2002: 'IN1', 0x0c2004: 'IN2', 0x0c2006: 'DSW1'},
 }
 LUA = r'''
@@ -61,12 +65,20 @@ local function value(name)
   end
   return best
 end
+odd = {}
 taps = {}   -- global on purpose: a tap lives only as long as its handle
 for address, name in pairs(addresses) do
   taps[#taps + 1] = space:install_read_tap(address, address + 1, "rr_" .. name, function(offset, data, mask)
     -- the EEPROM's two lines stay MAME's
     if name == "P2_EEPROM" then return (data & 0x0300) | (value(name) & 0xfcff) end
     if name == "EEPROM" then return (data & 0x00c0) | (value(name) & 0xff3f) end
+    -- nothing is pressed in MAME: what it reads there is its own resting value, which the catalogue's must equal
+    if (data & mask) ~= (events[name][1][2] & mask) and not odd[name] then
+      odd[name] = true
+      local file = io.open(out .. "/ports.txt", "a")
+      file:write(string.format("%%s MAME %%04x ours %%04x\n", name, data & mask, events[name][1][2] & mask))
+      file:close()
+    end
     return value(name)
   end)
 end
@@ -104,7 +116,7 @@ def play_events(game: dict, frames: int, seed: int = 68000) -> list[tuple[int, s
                 rows.append((frame, port, value))
                 held[port] = value
 
-    start = COIN_FRAME.get(game['board'], 600)
+    start = COIN_FRAMES.get(game['board'], 600)
     for player in range(1, game['players'] + 1):
         change(start, {(f'coin{player}', 1)})
         change(start + 8, set())
@@ -193,6 +205,8 @@ def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: 
         results.append({'frame': int(capture.stem), 'different_pixels': different})
     summary = {'set': name, 'route': route, 'comparable': True, 'compared': len(results), 'identical': identical,
                'first_difference': next((r['frame'] for r in results if r['different_pixels']), None)}
+    if (odd := work / 'mame' / 'ports.txt').is_file():
+        summary['resting_ports_that_differ'] = odd.read_text(encoding='ascii').splitlines()
     if sound:
         summary['sound'] = compare_sound(work / 'mame.wav', work / 'ours.pcm', audio_rate) if (work / 'mame.wav').is_file() else {'compared': False}
     (work / 'report.json').write_text(json.dumps({**summary, 'frames': results}, indent=1), encoding='utf-8')

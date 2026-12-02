@@ -11,6 +11,7 @@ MAME machine. The wheels and the pedals (ports WHEEL and ACCEL) are not read yet
 import argparse
 import hashlib
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_xboard_catalogue import encode  # noqa: E402
-from mame_driver_parse import (MAME_REPOSITORY, MAME_REVISION, default_strings, drivers, input_ports, object_macros, rom_sets, source_text,  # noqa: E402
+from mame_driver_parse import (MAME_REPOSITORY, MAME_REVISION, default_strings, drivers, expand, input_ports, object_macros, rom_sets, source_text,  # noqa: E402
                                strip_comments, toggles)
 
 DRIVER, PORTS, STRINGS = 'src/mame/konami/nemesis.cpp', 'src/mame/konami/konamipt.h', 'src/emu/ioport.cpp'
@@ -44,13 +45,20 @@ def support(row: dict, regions: list[dict]) -> tuple[str, str]:
     return 'phase1', ''
 
 
+def with_bare_macros(text: str) -> str:
+    """The input blocks with the macros of konamipt.h that take no argument written out: the shared reading sees calls alone, and would leave such a port empty."""
+    bare = {name: value for name, value in object_macros(text).items() if name.startswith('KONAMI') and 'PORT_' in expand(value, object_macros(text))}
+    return re.sub(r'INPUT_PORTS_START\(.*?INPUT_PORTS_END', lambda block: expand(block.group(0), bare), text, flags=re.S)
+
+
 def build(cache: Path, *, offline: bool = False) -> dict:
     texts = {path: source_text(cache, path, sha, offline=offline) for path, sha in SOURCES.items()}
     text = strip_comments(texts[PORTS]) + '\n' + strip_comments(texts[DRIVER])
     macros = object_macros(text)
     sets, rows = rom_sets(text, macros, frozenset(('pld',))), drivers(text)          # a logic chip's dump: nothing loads it
-    ports, switches = input_ports(text, macros, default_strings(texts[STRINGS]))
-    levers = toggles(text, macros)
+    blocks = with_bare_macros(text)
+    ports, switches = input_ports(blocks, macros, default_strings(texts[STRINGS]))
+    levers = toggles(blocks, macros)
     catalogue = {'schema': 1, 'notice': NOTICE,
                  'source': {'repository': MAME_REPOSITORY, 'revision': MAME_REVISION, 'sha256': SOURCES, 'license': 'BSD-3-Clause'},
                  'dip_blocks': {}, 'games': []}
@@ -60,6 +68,8 @@ def build(cache: Path, *, offline: bool = False) -> dict:
         game = dict(row, support=status, reason=reason, regions=regions, board=row['machine'], mapper='')
         if status == 'phase1':
             block = ports[row['input']]
+            if 'coin1' not in {kind for port in block.values() for _, kind, _ in port['inputs']}:
+                raise SystemExit(f"{row['set']}: no coin among its controls; a macro was not read.")
             game.update(inputs=block, players=max((player for port in block.values() for _, kind, player in port['inputs'] if kind.startswith('button')), default=1),
                         toggles=levers[row['input']])
             catalogue['dip_blocks'][row['input']] = switches[row['input']]

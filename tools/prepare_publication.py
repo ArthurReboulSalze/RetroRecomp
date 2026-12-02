@@ -400,10 +400,10 @@ retrorecomp/cps1.py retrorecomp/cps1_catalogue.py assets/cps1-catalogue.json
 retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py
 retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_machine.py native/konami_machine/konami_arcade.c assets/konami-catalogue.json
 tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
-retrorecomp/systems/konami_gx400.py retrorecomp/gx400.py retrorecomp/gx400_board.py retrorecomp/gx400_catalogue.py assets/gx400-catalogue.json tools/build_gx400_catalogue.py
+retrorecomp/systems/konami_gx400.py retrorecomp/gx400.py retrorecomp/konami_routes.py retrorecomp/gx400_board.py retrorecomp/gx400_catalogue.py assets/gx400-catalogue.json tools/build_gx400_catalogue.py
 licenses/konami-gx400.md docs/KONAMI_GX400.md tests/test_gx400.py tools/gx400_chips_selftest.py native/gx400_machine/gx400_chip_checks.c native/gx400_machine/gx400_arcade.c
 native/gx400_machine/gx400_board.c native/gx400_machine/gx400_board.h native/gx400_machine/gx400_video.c native/gx400_machine/gx400_video.h
-native/gx400_machine/vlm5030.c native/gx400_machine/vlm5030.h native/gx400_machine/vlm5030_tables.h native/konami_machine/konami_walk.h
+native/gx400_machine/gx400_psg.c native/gx400_machine/gx400_psg.h native/gx400_machine/vlm5030.c native/gx400_machine/vlm5030.h native/gx400_machine/vlm5030_tables.h native/konami_machine/konami_walk.h
 retrorecomp/systems/sega_system16.py retrorecomp/sys16.py retrorecomp/sys16_catalogue.py retrorecomp/sys18_catalogue.py assets/sys16-catalogue.json assets/sys18-catalogue.json
 tools/build_sys16_catalogue.py tests/test_sys16.py docs/SEGA_SYSTEM16.md licenses/sega-system16.md
 native/upd7759/upd7759.h native/upd7759/upd7759.c native/upd7759_checks.c tools/upd7759_selftest.py licenses/sega-arcade.md tests/test_arcade_chips.py

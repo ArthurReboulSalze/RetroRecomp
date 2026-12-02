@@ -16,6 +16,10 @@ first line. The K007232 it shares with the Konami 68000 boards is in [konami-mac
 | `src/mame/konami/nemesis_v.cpp` | Bryan McPhail | `gx400_video.c` |
 | `src/emu/drawgfxt.ipp`, `src/emu/drawgfx.cpp` | Nicola Salmoria, Aaron Giles | `gx400_video.c`: the steps of a zoomed shape and its priority |
 | `src/emu/tilemap.cpp` | Aaron Giles | `gx400_video.c`: the scrolling of a flipped map |
+| `src/devices/sound/ay8910.cpp`, `ay8910.h` | Couriersud | `gx400_psg.c`: the levels of the AY-3-8910's output, its I/O ports; its counters are our own `native/ay38910` (MIT) |
+| `src/devices/sound/flt_rc.cpp` | Derrick Renaud, Couriersud | `gx400_psg.c`: the RC filters |
+| `src/devices/sound/k005289.cpp` | Bryan McPhail | `gx400_psg.c`: the K005289 |
+| `src/emu/video/resnet.cpp` | Couriersud | `gx400_board.c`: the 32 levels of the older boards' colours, worked out once |
 | `src/devices/sound/vlm5030.cpp` | Tatsuyuki Satoh | `vlm5030.c` |
 | `src/devices/sound/tms5110r.hxx` | Frank Palazzolo, Couriersud, Jonathan Gevaryahu | `vlm5030_tables.h`: the tables of the VLM5030 alone |
 
