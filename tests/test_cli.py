@@ -321,6 +321,34 @@ class Sync(Fixture):
         with patch('retrorecomp.base_sync.sync', return_value=offline):
             self.assertEqual(run('sync', inventory=self.inventory)[0], cli.NETWORK_UNAVAILABLE)
 
+    def test_the_base_steps_are_said_and_the_json_envelope_does_not_change(self):
+        """As in the window (2 December 2026): a line when a step begins and ends, few between; stderr under --json."""
+        from retrorecomp import online
+
+        def update(progress=None):
+            progress('base_ask', 0, 0)
+            progress('base_plan', 30, {'version': 31, 'bytes': 3 << 20})
+            for done in range(0, 4):
+                progress('base_full', done << 20, 3 << 20)
+            for done in range(0, 101):
+                progress('base_install', done, 100)
+            progress('base_done', 31, 3 << 20)
+            return {'version': 31, 'previous': 30, 'downloaded_bytes': 3 << 20, 'source': 'full', 'error': None}
+        steps = ['Updating the shared base...', 'Shared base: asking the service for its version...',
+                 'Shared base: updating from no. 30 to no. 31 (3.0 MiB to download).',
+                 'Shared base: downloading the complete base 0 / 3.0 MiB',
+                 'Shared base: downloading the complete base 3.0 MiB / 3.0 MiB',
+                 'Shared base: installing 0 / 100 games', 'Shared base: installing 100 / 100 games']
+        with patch.object(online, 'update_base', side_effect=update), patch.object(online, 'account', return_value=None):
+            code, out, err = run('sync', inventory=self.inventory)
+            self.assertEqual((code, out.splitlines()[:len(steps)], err), (0, steps, ''))
+            self.assertTrue(out.isascii(), 'a console without the character must not stop the sync')
+            code, out, err = run('sync', '--json', inventory=self.inventory)
+        self.assertEqual((code, err.splitlines()), (0, steps))
+        self.assertEqual(set(json.loads(out)['result']), {
+            'base_version', 'base_previous', 'base_downloaded_bytes', 'base_error', 'signed_in', 'sign_in_needed',
+            'pending_games', 'sent', 'error'})
+
     def test_the_sync_steps(self):
         from retrorecomp import online
         steps = []
