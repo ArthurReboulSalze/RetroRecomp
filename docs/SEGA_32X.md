@@ -21,13 +21,28 @@ The name in front of the module header is not checked: some cartridges write the
 ## 2. The planned route
 
 - **The Mega Drive half** is the Mega Drive's own adapted runtime, used as it is.
-- **The SH-2** are translated ahead of time to guarded native steps, with a counted interpreter fallback. The decoder, the operations and the cache come
-  from the pinned [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) (MIT). Nothing of it is in the repository yet.
+- **The SH-2** are translated ahead of time to guarded native runs, with a counted interpreter fallback (section 3).
 - **The 32X half** (registers, video chip, PWM, the order between the processors) is to be written here, from permissively licensed references.
 - **The boot ROMs** of the adapter: a replacement written for this project is planned as the default, driven by the module header, so that no file is
   asked of the player. The player's own three files may be used later, checked by their hash; none is shipped or downloaded.
 
-## 3. The five measures
+## 3. The SH-2 chain
+
+In the repository since 2 December 2026 and used by no conversion yet. It knows no machine: a board gives its memory and a device function.
+
+- **The core.** The operations, the interpreter and the cache, divider and register models come from the pinned
+  [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) (MIT). Our edits, in `retrorecomp/sh2_core.py`, follow the Hitachi SH-1/SH-2 Programming Manual:
+  five instructions it does not decode, the entry of an exception, the `MACH` bit that an overflowing `MAC.W` sets with the S bit, and a `RTE` that can wait.
+- **Native runs.** A run is a straight sequence of instructions, entered at any of them. The bytes the CPU really fetches, through the cache model, are compared with the
+  words the run was made from, a cache line at a time; when they differ the interpreter takes the instruction and counts it. Code run from the cartridge, from SDRAM or from
+  the cache's data array has native runs. Code run through the cache-through view does not yet: it is interpreted and counted.
+- **Waits.** A device may ask the CPU to wait, so that two processors can be ordered without a thread. The instruction keeps its word and what it has already read.
+
+`tools/sh2_chain_selftest.py` runs random programs in the interpreter and in the native runs, with and without waits, and compares registers, states, the cache, memory, device
+accesses and counts after every slice; with `--defects` it puts known defects back on a copy and must see each of them. **It shows that the native code does what the interpreter does, not that
+either is a real SH-2**: both expand the same operations. Vectors from other models and measured timing are still to come; the wait states and refill times in it are placeholders.
+
+## 4. The five measures
 
 | Measure | Today |
 |---|---|
@@ -39,10 +54,11 @@ The name in front of the module header is not checked: some cartridges write the
 
 The interpreter fallback will be counted per processor: the 68000, the master SH-2, the slave SH-2 and the sound Z80, never added together.
 
-## 4. In the project
+## 5. In the project
 
 | Area | Files |
 |---|---|
 | Profile | `retrorecomp/systems/sega_32x.py` |
 | Cartridge reader | `retrorecomp/s32x.py` |
-| Tests (no ROM) | `tests/test_s32x_profile.py` |
+| SH-2 chain | `retrorecomp/sh2_core.py` (the pinned core), `retrorecomp/sh2_decode.py` (the instruction set as data), `retrorecomp/sh2_chain.py` (the native runs), `native/sh2_chain/` |
+| Tests (no ROM) | `tests/test_s32x_profile.py`, `tests/test_sh2_chain.py`, `tools/sh2_chain_selftest.py` |

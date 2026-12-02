@@ -38,8 +38,8 @@ class Sega32XProfile(SystemProfile):
     capabilities = Capabilities(battery=True)
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
-    # The third-party component its games will hold (the Mega Drive half); the others join with what is compiled.
-    notice_files = ('licenses/segagenesisrecomp.md',)
+    # The third-party components its games will hold (the Mega Drive half, the SH-2); the others join with what is compiled.
+    notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md')
     default_frames = 3600
     quick_frames = 1200
     fallback_display = 'opcodes'

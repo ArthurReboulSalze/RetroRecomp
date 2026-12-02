@@ -716,9 +716,16 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_cartridges',
         'retrorecomp.megadrive_rom',
     ),
-    # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader. Nothing is converted yet.
+    # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader and the
+    # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine. Nothing is converted yet.
     ('s32x',): (
+        'native/sh2_chain/sh2_native_ops.h',
+        'native/sh2_chain/sh2_runtime.c',
+        'native/sh2_chain/sh2_runtime.h',
         'retrorecomp.s32x',
+        'retrorecomp.sh2_chain',
+        'retrorecomp.sh2_core',
+        'retrorecomp.sh2_decode',
     ),
     ('snes',): (
         'native/snes_backend.c',
