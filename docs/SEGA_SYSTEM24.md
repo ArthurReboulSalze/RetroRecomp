@@ -1,9 +1,9 @@
 # Sega System 24
 
 **Experimental, for developers only, and in development since 2 December 2026** (machine id `sys24`): the arcade board of Hot Rod, Scramble Spirits, Gain
-Ground, Crack Down, Bonanza Bros. and others (1988 to 1994). The profile recognises romsets and refuses them with that reason. **Nothing converts and nothing
-runs**: no romset of the current layout was at hand, so no code of this board was written without a game to check it on. Native code, CPU fidelity, hardware
-fidelity, gameplay validation and physical latency are all unmeasured.
+Ground, Crack Down, Bonanza Bros. and others (1988 to 1994). The profile recognises romsets and is offered in no installation; development conversions exist
+(section 3). Nobody has played one. Hardware fidelity, gameplay validation and physical latency are not claimed; what was measured is below, and equal to MAME
+means equal to an emulator.
 
 Sources and licences: [sega-system24.md](../licenses/sega-system24.md).
 
@@ -20,24 +20,74 @@ The romsets of MAME's `segas24.cpp`: 26 sets of 27 (`sspirtfc` does not work in 
 of the missing file. FBNeo holds none of these games.
 
 **Keys.** In 12 sets the second 68000 is encrypted (FD1094). Its key is a file of **the player's own romset** (`317-0058-03d.key`): the converter reads it from that
-archive and never supplies, embeds or downloads one. The decrypted program will be compared with the raw words of the RAM at run time, since a disk's program
-runs from RAM; the key never enters an exported game.
+archive and never supplies, embeds or downloads one. The key never enters an exported game.
 
-## 2. The board (after MAME; nothing is modelled here yet)
+**How an encrypted program is converted.** It comes from the disk and runs from RAM. At the conversion a small interpreted program lets the main 68000 read the disk and
+keeps the second one's RAM at the moment it is let go; that image is decrypted for each state the program can reach. The game carries the image, its decrypted versions
+and the disk. An instruction is executed from them only while the RAM still holds the very words they were made from. A word that changed, or a state without an image, is
+counted, and the conversion refuses a set that meets one on its routes. MAME decrypts at the same moment, once, and works with it.
 
-Two 68000 at 10 MHz, 256 KiB RAM each, a disk controller, tilemaps (315-5292), sprites (315-5293), a mixer, a 12-bit timer and its interrupts, a YM2151, an
-8-bit DAC, a 315-5296, and dials, pedals, golf or mahjong panels by cabinet. There is no sound processor: the two 68000 drive the sound.
+## 2. The board
 
-Known beforehand: MAME slows the second 68000 for two seconds in Gain Ground, so that a speed check passes; the real board loses that time to the two
-processors sharing a bus.
+| Part | What |
+|---|---|
+| Two 68000 | 10 MHz, 256 KiB of RAM each; the second one is let go by the first |
+| Media | a floppy disk read a track at a time, or a ROM board of 4 MiB seen by windows of 256 KiB, with a protection latch |
+| Picture | 496 x 384 at 57.5 pictures a second; four tilemaps in two pairs with a window mask, sprites in a linked list with zoom and clipping, a mixer of twelve levels, 8,192 colours; all of it drawn from RAM |
+| Interrupts | a 12-bit timer (lines or 8 MHz), lines 0 and 384, the YM2151, a free counter |
+| Sound | a YM2151 and an 8-bit DAC that the 68000 drive themselves |
+| Save | the disk's first two tracks, which the games write (MAME keeps them too); writes elsewhere are counted and dropped |
+
+**Gain Ground's speed check.** The game counts its loops on the timer and forces the free play when it finds itself too fast. MAME slows the second 68000 for two seconds. Here an access of
+the second 68000 to the timer costs eight clocks and not four while the main one runs, as Charles MacDonald measured on a board (told in MAME's source), and the check passes by itself.
+The other accesses of the second one to the main one's bus surely cost the same, and are left alone: nobody told. The refresh of the RAM is not modelled.
 
 ## 3. Where the work stands
 
 | Stage | State |
 |---|---|
-| 1. Profile, catalogue, romset reader, registries | done, checked on made-up archives only |
-| 2. The board model | not started: it waits for a romset of the current layout |
+| 1. Profile, catalogue, romset reader, registries | done; 16 romsets read |
+| 2. The board model, compared with MAME | begun: 15 sets compared, see below |
+| 3. Conversions through the shared arcade player and loop | begun, see below |
+
+### What was measured (3 December 2026, Windows)
+
+**The board against MAME 0.289**, attract mode without inputs, pixel for pixel. MAME's first notice comes one picture after our first one: the comparison is moved by it.
+
+| Set | pictures | equal | different pictures seen |
+|---|---|---|---|
+| Bonanza Bros. | 1,499 | 1,499 | 270 |
+| Scramble Spirits | 899 | 899 | 43 |
+| Hot Rod | 899 | 898 | 4 |
+| Quiz Ghost Hunter | 899 | 895 | 61 |
+| Quiz Mekurumeku Story | 899 | 899 | 2 |
+| Quiz Rouka Ni Tattenasai | 899 | 888 | 379 |
+| Tokoro San no MahMahjan | 899 | 899 | 267 |
+| Tokoro San no MahMahjan 2 | 899 | 899 | 198 |
+| Dynamic Country Club | 899 | 895 | 39 |
+| Crack Down (FD1094) | 1,199 | 1,198 | 6 |
+| Crack Down, US (FD1094) | 999 | 998 | 6 |
+| Gain Ground (FD1094) | 1,199 | 1,191 | 3 |
+| Super Masters Golf (FD1094) | 999 | 999 | 78 |
+| Quiz Syukudai wo Wasuremashita (FD1094) | 999 | 998 | 50 |
+| Rough Racer (FD1094) | 999 | 999 | 4 |
+
+A disk takes ten to thirty seconds to load: where few pictures differ from each other, little of the game was compared. Gain Ground's eight come from the two seconds MAME slows it. On Bonanza Bros.
+the 512 KiB of RAM were equal byte for byte on 897 of 1,200 pictures looked at. In its first 1,200 pictures no set read an unknown word or asked for a state without an image. The other set
+of Super Masters Golf was decrypted and not run. The sound was not compared.
+
+**Conversions through the shared loop** (scan level quick, one scripted route of 3,600 frames): Bonanza Bros., Crack Down (FD1094) and Hot Rod. A first pass sees the code the disks put in RAM, the second one translates
+it; then no instruction was interpreted on that route. Native and reference runs have the same trace, a quick state continues in a fresh process, and the multiplayer snapshot check passes
+(36 of 36). On those three routes the coin fell while the disk was still loading, so they played little; the routes start later now, and the sets were not converted again since.
+
+**The directions**, read from pictures with a control moved by a script: Hot Rod's wheel (a dial) and its pedal go the right way. No real pad was used.
+
+**Matches on one PC** (`tools/netplay_game_smoke.py`, hidden copies, random buttons, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames): Bonanza Bros. with rollback; Crack Down with rollback
+and a state saved and loaded; Hot Rod with three seats, rollback and a restart. No two PCs, no person, no Internet.
+
+**Not done**: the two mahjong games (their panel), a check that a game keeps its scores on the disk, Linux, the time a picture costs.
 
 ## 4. Controls
 
-There are no keys to list.
+With the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). Hot Rod and Rough Racer have a wheel that turns without end: the left stick or the directions. Hot Rod's race starts with the
+pedal. The golf games' club is a pedal, pressed for the swing.

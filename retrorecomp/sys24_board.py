@@ -158,6 +158,13 @@ def decrypted(project: Path, found, game: dict, images: dict[str, bytes]) -> dic
 
 # ---------------------------------------------------------------- the shared arcade player
 
+def played(found) -> dict:
+    """The set as the player wants it: without the coin chutes of players it does not have (the board reads eight), which would count as players."""
+    game = sys24_catalogue.by_set()[found.set_name]
+    kept = lambda row: not (row[1].startswith('coin') and int(row[1][4:]) > game['players'])
+    return {**game, 'inputs': {name: {**port, 'inputs': [row for row in port['inputs'] if kept(row)]} for name, port in game['inputs'].items()}}
+
+
 def controls(game: dict) -> dict:
     """The dials, the pedals and the golf club of a set, in the slots of sys24_board.c."""
     return {'analogs': [('ARCADE_DIAL' if c['kind'] == 'dial' else 'ARCADE_PEDAL', c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] != 'dial'), c['min'], c['max'], c['default'],
@@ -187,8 +194,8 @@ def revisions() -> dict:
 
 
 MACHINE = ArcadeMachine(
-    system='sys24', label='System 24', state_number=12, read_set=sys24.read_set, game=lambda found: sys24_catalogue.by_set()[found.set_name], refusal=convertible,
+    system='sys24', label='System 24', state_number=12, read_set=sys24.read_set, game=played, refusal=convertible,
     cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000')), prepare=prepare, merge=lambda known, new: board_places.merge(known, new, ('main', 'sub'), ()), ports=PORTS,
     dips=sys24_catalogue.dips, audio_model=lambda game: {'chips': ['YM2151 (ymfm)', '8-bit DAC'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [496, 384], 'hz': 10000000 / (410 * 424), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
-    board_text='Retro-Recomp System 24 model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=lambda *given: sega_cabinets.routes('sys24', *given), controls=controls)
+    board_text='Retro-Recomp System 24 model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=lambda *given: sega_cabinets.routes('sys24', *given, late=1300), controls=controls)

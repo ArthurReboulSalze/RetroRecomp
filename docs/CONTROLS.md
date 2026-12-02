@@ -136,7 +136,7 @@ In development: the machines are not playable yet, so there are no keys to list 
 
 ### Sega System 24
 
-In development: nothing is playable yet ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
+In development, offered in no installation ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
 
 ### Sega X Board
 

@@ -353,7 +353,7 @@ recognises a cartridge (`.32x`) by its Mega Drive header and its module header, 
 outside it. No game is claimed to run; native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
 
 The **Sega System 24** profile (`sys24`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_SYSTEM24.md)): it
-recognises the MAME romsets of the System 24 games and refuses them with that reason; nothing is converted. An encrypted set needs the key file of the
+recognises the MAME romsets of the System 24 games and refuses them with that reason; only development conversions exist. An encrypted set needs the key file of the
 player's own romset, never supplied. No game is claimed to run.
 
 The **Sega X Board** profile (`xboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_XBOARD.md)): it

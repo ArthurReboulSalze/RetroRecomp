@@ -93,6 +93,14 @@ class BoardTests(unittest.TestCase):
         main, sub = sys24_board.cpus({'settings': sys24_board.settings(sets['crkdown']), 'opcodes': bytes(3 * sys24_board.RAM)})
         self.assertEqual((main.encrypted, sub.encrypted, [(region.name, region.number, region.swept) for region in sub.regions[3:]]), (False, True, [(f'image{n}', 5 + n, False) for n in range(3)]))
 
+    def test_a_player_the_game_does_not_have_has_no_coin(self):
+        class Found:
+            set_name = 'bnzabros'
+        coins = {row[1] for port in sys24_board.played(Found)['inputs'].values() for row in port['inputs'] if row[1].startswith('coin')}
+        self.assertEqual(coins, {'coin1', 'coin2'})
+        Found.set_name = 'hotrod'
+        self.assertEqual({row[1] for port in sys24_board.played(Found)['inputs'].values() for row in port['inputs'] if row[1].startswith('coin')}, {'coin1', 'coin2', 'coin3', 'coin4'})
+
     def test_the_names_are_file_names(self):
         for item in filter(sys24_catalogue.supported, sys24_catalogue.games()):
             self.assertFalse(set(sys24.display_title(item['title'])) & set('\\/:*?"<>|'), item['title'])
