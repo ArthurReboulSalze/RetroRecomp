@@ -17,6 +17,9 @@ from .specs import Catalogues, Identify, InputLayout, LibraryLayout, PathSpec, R
 
 class SegaSystem32Profile(SystemProfile):
     id = 'sys32'
+    netplay_session = True
+    netplay_seats = 4               # the four-player boards; a set's own number is in its HELLO
+    netplay_seats_ceiling = True
     name = 'Sega System 32'
     extensions = ('.zip',)
     export_folder = 'System 32'

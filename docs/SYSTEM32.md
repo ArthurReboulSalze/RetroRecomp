@@ -120,7 +120,21 @@ do not hold the EEPROM of the factory that MAME 0.289 wants for `radmu` and `ali
 
 Never run here for want of a romset that matches the catalogue: `brival`, `dbzvrvs`, `jleague`, `radr` and the clones of their families.
 
-The sound of these nine sets was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
+The sound of six of them, second by second on those 3,000 frames (left channel; whole band, then both recordings cut above 6 kHz):
+
+| Set | Level, whole band | Correlation, whole band | Level, below 6 kHz | Correlation, below 6 kHz | Lag |
+|---|---|---|---|---|---|
+| `ga2` | 0.991 to 1.000 | 0.993 to 1.000 | 0.995 to 1.000 | 0.996 to 1.000 | -0.10 to -0.06 ms |
+| `arabfgtu` | 1.123 to 1.199 | 0.773 to 0.902 | 0.994 to 1.010 | 0.971 to 0.990 | -0.12 to -0.10 ms |
+| `darkedgej` | 0.952 to 0.998 | 0.929 to 0.999 | 0.977 to 0.998 | 0.980 to 0.999 | -0.10 to -0.06 ms |
+| `sonic` | 0.897 to 0.998 | 0.856 to 0.999 | 0.950 to 0.999 | 0.945 to 1.000 | -0.10 to -0.06 ms |
+| `jpark` | 0.983 to 1.004 | 0.955 to 0.997 | 0.989 to 1.000 | 0.980 to 0.999 | -0.10 to -0.08 ms |
+| `slipstrm` | 0.991 to 1.009 | 0.944 to 0.995 | 0.995 to 1.006 | 0.972 to 0.998 | -0.15 to -0.06 ms |
+
+`arabfgtu` is brighter than MAME's recording: within 0.4 dB up to 6 kHz, about 2 dB more from 6 to 10 kHz, 1 to 6 dB more from 10 to 14 kHz and more above.
+Our board draws a straight line between two samples of the RF5C68 (32,552 Hz) at the YM3438s' rate, and MAME has its own converter, which cuts more of
+the treble; a route of that game that plays little but this chip is the likely reason it shows there, not proven. Which one is nearer a board is not known: neither
+has been compared with one. The sound of `radmu`, `f1lapj` and `alien3` was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
 
 On the eight sets of the panel's census, 2,400 frames each, the native steps were also compared with the core in the same build: the same
 checksums in every frame. That comparison was made before five of those boards were complete.
@@ -138,15 +152,46 @@ whatever it is: no timing of the processor is claimed.
 
 ### The conversions (2 December 2026, Windows, development only)
 
-`spidman` was converted through the shared loop at the standard level, 2,400 frames of an attract and of a play route: no V60 or Z80 instruction interpreted,
-the same traces as the fresh reference (registers, RAM, pictures, sound) before and after the compression, F9 in a fresh process and 36 of 36 snapshots
-passing. Nine sets (`ga2`, `arabfgt`, `holo`, `svf`, `darkedge`, `sonic`, `jpark`, `slipstrm` and `spidman`) had gone through the same checks on an earlier
-version of the player; the conversion of these and of `f1lap`, `radm` and `alien3` on this version is not done yet.
+Twelve sets were converted through the shared loop at the standard level, 2,400 frames of an attract route and of a play route each (the machine's own script
+moves the wheels, pedals, guns and trackballs). On every one of them **no V60 or Z80 instruction was interpreted**, the native traces (registers, RAM,
+pictures, sound) were the fresh reference's before and after the compression, F9 went on in a fresh process, a truncated state was refused and 36 of 36 multiplayer
+snapshots replayed. The V60 runs 80,539,750 instructions a route, the same number everywhere since each costs 8 clocks.
+
+| Set | Z80 instructions, attract / play | V25 (**emulated**), attract / play | Compressed program |
+|---|---|---|---|
+| `spidman` | 37,673,113 / 34,751,770 | - | 9.6 MB |
+| `ga2` | 39,938,609 / 37,811,293 | 16,668,181 / 16,668,181 | 10.1 MB |
+| `arabfgtu` | 37,686,567 / 36,912,712 | 24,775,974 / 24,753,679 | 10.0 MB |
+| `holo` | 37,726,447 / 37,046,710 | - | 6.2 MB |
+| `svf` | 34,658,970 / 33,407,810 | - | 9.0 MB |
+| `darkedgej` | 37,533,083 / 35,317,983 | - | 8.0 MB |
+| `sonic` | 33,075,745 / 32,369,274 | - | 6.9 MB |
+| `jpark` | 34,152,453 / 33,030,180 | - | 10.4 MB |
+| `slipstrm` | 31,835,636 / 31,727,372 | - | 4.6 MB |
+| `f1lapj` | 39,720,298 / 37,876,875 | - | 8.2 MB |
+| `radmu` | 36,616,538 / 35,716,198 | - | 7.6 MB |
+| `alien3` | 35,582,306 / 34,421,180 | - | 11.0 MB |
+
+These are short scripted routes: they say nothing of a whole game. A pass is enough on all of them, since the whole program is translated at once.
+
+### Matches on one PC (2 December 2026)
+
+`tools/netplay_game_smoke.py`, hidden copies of one game with scripted pads, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames:
+
+| Game | Seats | What |
+|---|---|---|
+| `spidman` | 2 | delay tier; delay tier with a match's state saved and loaded; rollback with latency, jitter and loss |
+| `spidman` | 4 | rollback with loss, and a restart for everyone |
+| `sonic` | 3 | rollback with loss, the sticks turning three trackballs |
+| `alien3` | 2 | rollback, two guns aiming at random |
+| `slipstrm` | 2 | rollback with loss, both seats on one cabinet's wheel and pedals, after the accelerator and the brake got their own words |
+
+No two PCs, no person, no Internet.
 
 Player features that come with the shared player: quick states (machine number 10 of the 16-bit family's file), the controls and autofire pages, the
 CRT looks, fast forward, the switch page with the four unnamed switches of the board, the cabinet's Test and Service buttons that open a game's test
-menu and choose in it, box art, and the hooks of a multiplayer session. The 93C46 EEPROM, which keeps a cabinet's settings and scores, has its save file, and a reset
-keeps it, as a cabinet switched off and on. None of these was tried by a person yet, and no network match was made.
+menu and choose in it, the accelerator and the brake as one analogue word each, box art, and the hooks of a multiplayer session. The 93C46 EEPROM, which keeps a cabinet's settings and scores, has its save file, and a reset
+keeps it, as a cabinet switched off and on. None of these was tried by a person yet, and no match was made between two PCs.
 
 The guns: a game puts its own cursor where the value of the gun's potentiometer says, and no game uses the whole range the same way. The board turns the pixel
 a player aims at into the value that brings the cursor there, from points measured on the board (`sys32_board.AIM`). On the pixels its cursor can reach, the cursor
