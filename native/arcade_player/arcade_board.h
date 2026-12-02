@@ -113,6 +113,10 @@ typedef struct ArcadeBoard {
 
     ArcadeSave saves[ARCADE_SAVES];     /* save_count of them; 0: the cabinet keeps nothing */
     int save_count;
+    /* NULL function, or a NULL result while all is well. Otherwise why the board cannot go on (an opcode its interpreter does not have): it keeps its last picture and
+     * runs no more. A headless run ends there and fails with these words, since a frozen reference would equal a frozen native run; the window says them once. A state
+     * that goes back before the stop takes the reason away. */
+    const char *(*stopped)(void);
 } ArcadeBoard;
 
 /* The one function a machine defines for the player. The table and its functions stay valid for the whole run. */
