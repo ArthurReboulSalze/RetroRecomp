@@ -1648,6 +1648,20 @@ def prune_entries(index: dict) -> int:
     return removed
 
 
+# A base's entries are written by a few threads (2 December 2026: one after the other, each waits for the disk): at most this
+# many, within the PC's logical CPUs or, while conversions run, their share of them (core_budget).
+BASE_WRITERS = 8
+BASE_WAITING_BYTES = 64 * 1024 * 1024       # entries read and not yet on the disk, beyond the one being handed over
+
+
+def _write_flushed(fd: int, raw: bytes) -> None:
+    """One entry's temporary file, on the disk when this returns; `fd` is closed whatever happens."""
+    with os.fdopen(fd, 'wb') as file:
+        file.write(raw)
+        file.flush()
+        os.fsync(file.fileno())
+
+
 def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: int = 0, progress=None) -> dict:
     """Verify the base archive at `path` (a full base, or a difference whose
     index is the complete index of `version`) and make it the local base:
@@ -1657,9 +1671,15 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
     until all of it holds; the state file is written last. Raises
     BaseArchiveError (nothing applied) or OSError (the store may keep entries
     that nothing names, removed by the next pruning). Returns `local_base`.
-    `progress(stage, done, total)` hears ('base_check', entries checked and
-    unpacked, entries) then ('base_install', entries put in place, entries):
-    6,516 small files for a complete base, half a minute on a slow disk."""
+    The archive is read and checked on the calling thread; a few others write
+    (BASE_WRITERS). Every file is flushed to the disk before the first one takes
+    its name, and all the writes are over before anything is undone.
+    `progress(stage, done, total)` hears, on the calling thread, ('base_check',
+    entries checked and on the disk, in the archive's order, entries) then
+    ('base_install', entries put in place, entries)."""
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor
+    from . import core_budget
     folder = base_directory() / 'entries'
     written = []
     told = progress if progress is not None else lambda stage, done, total: None
@@ -1673,21 +1693,38 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
             carried = set()
             entries = [(match.group(1), info) for info in archive.infolist()
                        if (match := _ENTRY_NAME.fullmatch(info.filename)) and match.group(1) in wanted and not info.is_dir()]
-            for done, (sha, info) in enumerate(entries):
-                told('base_check', done, len(entries))
-                carried.add(sha)
-                if sha in installer or (folder / f'{sha}.json').is_file():
-                    continue   # content-addressed: what is held under this name is this entry
-                raw = _member(archive, info.filename, BASE_ENTRY_LIMIT)
-                if raw is None or hashlib.sha256(raw).hexdigest() != sha:
-                    raise BaseArchiveError('checksum', f'entry {sha[:12]} is not the one its name says')
-                folder.mkdir(parents=True, exist_ok=True)
-                fd, temporary = tempfile.mkstemp(prefix=sha + '.', suffix='.tmp', dir=folder)
-                written.append((temporary, folder / f'{sha}.json'))
-                with os.fdopen(fd, 'wb') as file:
-                    file.write(raw)
-                    file.flush()
-                    os.fsync(file.fileno())
+            done, waiting = 0, deque()       # (the write or None for an entry already held, its size), in the archive's order
+
+            def settle():
+                nonlocal done
+                write, _ = waiting.popleft()
+                if write is not None:
+                    write.result()           # raises what the write raised
+                done += 1
+                if done < len(entries):
+                    told('base_check', done, len(entries))
+            writers = core_budget.workers(BASE_WRITERS)
+            with ThreadPoolExecutor(writers, thread_name_prefix='base-write') as pool:
+                # Leaving this block, by a failure too, waits for every write handed over: no file is left open.
+                if entries:
+                    told('base_check', 0, len(entries))
+                for sha, info in entries:
+                    carried.add(sha)
+                    if sha in installer or (folder / f'{sha}.json').is_file():
+                        waiting.append((None, 0))   # content-addressed: what is held under this name is this entry
+                    else:
+                        raw = _member(archive, info.filename, BASE_ENTRY_LIMIT)
+                        if raw is None or hashlib.sha256(raw).hexdigest() != sha:
+                            raise BaseArchiveError('checksum', f'entry {sha[:12]} is not the one its name says')
+                        folder.mkdir(parents=True, exist_ok=True)
+                        fd, temporary = tempfile.mkstemp(prefix=sha + '.', suffix='.tmp', dir=folder)
+                        written.append((temporary, folder / f'{sha}.json'))
+                        waiting.append((pool.submit(_write_flushed, fd, raw), len(raw)))
+                    while waiting and (len(waiting) > 2 * writers or sum(size for _, size in waiting) > BASE_WAITING_BYTES
+                                       or waiting[0][0] is None or waiting[0][0].done()):
+                        settle()
+                while waiting:
+                    settle()
             for sha in wanted - carried - set(installer):
                 if not (folder / f'{sha}.json').is_file():
                     raise BaseArchiveError('incomplete', f'entry {sha[:12]} is nowhere')

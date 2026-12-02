@@ -274,6 +274,84 @@ class StoreTests(BaseHarness):
         # The step that failed says how far it went, never its total.
         self.assertEqual(log[-1], 'Shared base: installing 0 / 1 games (0 s)')
 
+    def many(self, version, count=40):
+        """Publish `count` games, each with an entry of its own for this version."""
+        built = {f'sms:{number:064x}': entry(part(version, 'standard', (0x100 + 0x10 * number,)), identity=f'{number:064x}')
+                 for number in range(count)}
+        self.publish(version, {key: (value[0], [version]) for key, value in built.items()}, entries=built.values())
+        return sorted(f'{value[0]}.json' for value in built.values())
+
+    def test_the_entries_are_written_by_several_threads_and_the_figures_stay_exact_and_in_order(self):
+        import threading
+        from retrorecomp import core_budget
+        names, real, writers, told_on, seen = self.many(1), knowledge_exchange._write_flushed, set(), set(), []
+        together, most, lock = [0], [0], threading.Lock()
+
+        def write(fd, raw):
+            with lock:
+                writers.add(threading.current_thread().name)
+                together[0] += 1
+                most[0] = max(most[0], together[0])
+            time.sleep(0.002 * (raw[-9] % 5))                    # the writes end out of order
+            real(fd, raw)
+            with lock:
+                together[0] -= 1
+
+        def progress(stage, done, total):
+            told_on.add(threading.current_thread())
+            seen.append((stage, done, total))
+        with patch.object(knowledge_exchange, '_write_flushed', write), \
+                patch.object(core_budget, 'share', return_value=3):
+            self.assertIsNone(online.update_base(progress)['error'])
+        self.assertEqual(self.entries_on_disk(), names)
+        for name in names:
+            raw = (self.store / 'entries' / name).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest() + '.json', name)
+        for stage in ('base_check', 'base_install'):
+            self.assertEqual([item for item in seen if item[0] == stage], [(stage, done, 40) for done in range(41)])
+        self.assertEqual(told_on, {threading.current_thread()})
+        self.assertGreater(len(writers), 1)
+        self.assertLessEqual(most[0], 3, "within the conversions' share of the PC")
+
+    def test_at_most_eight_writers_whatever_the_pc(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from retrorecomp import core_budget
+        for share, expected in ((1, 1), (64, 8)):
+            with self.subTest(share), patch.object(core_budget, 'share', return_value=share), \
+                    patch('concurrent.futures.ThreadPoolExecutor', wraps=ThreadPoolExecutor) as pool:
+                self.many(share, count=2)
+                self.assertIsNone(online.update_base()['error'])
+                self.assertEqual(pool.call_args.args, (expected,))
+
+    def test_one_write_that_fails_in_the_middle_of_the_pool_keeps_the_earlier_base(self):
+        import threading
+        before = self.many(1)
+        self.assertEqual(online.update_base()['version'], 1)
+        self.many(2)
+        real, calls, lock, replaced = os.fsync, [], threading.Lock(), []
+
+        def fsync(fd):
+            if threading.current_thread().name.startswith('base-write'):
+                with lock:
+                    calls.append(fd)
+                    number = len(calls)
+                if number == 20:
+                    raise OSError('the disk refuses')
+            real(fd)
+        real_replace = os.replace
+
+        def replace(source, target):
+            replaced.append(os.path.basename(os.path.dirname(target)))
+            real_replace(source, target)
+        with patch('retrorecomp.knowledge_exchange.os.fsync', fsync), patch('retrorecomp.knowledge_exchange.os.replace', replace):
+            result = online.update_base()
+        self.assertEqual((result['error'], result['version']), ('disk', 1))
+        self.assertNotIn('entries', replaced, 'no entry takes its name before all are on the disk')
+        self.assertEqual(knowledge_exchange.local_base()['version'], 1)
+        self.assertEqual(self.entries_on_disk(), before, 'the earlier entries, and no temporary file left')
+        self.assertFalse([thread for thread in threading.enumerate() if thread.name.startswith('base-write')])
+        self.assertEqual(online.update_base()['version'], 2, 'the next update goes through')
+
     def test_the_steps_of_a_batchs_daily_update_are_told_too(self):
         self.two_bases()
         seen = []
