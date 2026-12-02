@@ -33,7 +33,7 @@ class SoundTests(unittest.TestCase):
             with wave.open(str(Path(name) / 'mame.wav'), 'wb') as file:
                 file.setnchannels(1); file.setsampwidth(2); file.setframerate(rate)
                 file.writeframes(tone.tobytes())
-            (Path(name) / 'ours.pcm').write_bytes((tone // 2).astype('<i2').tobytes())
+            (Path(name) / 'ours.pcm').write_bytes(numpy.repeat((tone // 2).astype('<i2'), 2).tobytes())
             result = compare.compare_sound(Path(name) / 'mame.wav', Path(name) / 'ours.pcm')
         self.assertTrue(result['compared'])
         self.assertAlmostEqual(result['level_median_db'], -6.02, delta=0.05)

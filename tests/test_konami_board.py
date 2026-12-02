@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from retrorecomp import arcade_regions, konami_board, konami_catalogue, konami_machine
+from retrorecomp import arcade_game, arcade_regions, konami_board, konami_catalogue, konami_machine
 from retrorecomp.core import ConversionError
 from tools import konami_chips_selftest
 
@@ -85,8 +85,16 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(konami_machine.MACHINE.controls(game), {'start_is_button1': True})
 
     def test_a_board_without_a_model_is_refused_with_its_name(self):
-        self.assertIn('ssriders', konami_machine.refusal(konami_catalogue.by_set()['ssriders']))
+        self.assertIn('a new board', konami_machine.refusal({'support': 'phase1', 'board': 'a new board'}))
         self.assertEqual(konami_machine.refusal(konami_catalogue.by_set()['tmnt']), '')
+
+    def test_every_board_type_in_scope_has_its_model(self):
+        games = [game for game in konami_catalogue.games() if konami_catalogue.supported(game)]
+        self.assertEqual({game['board'] for game in games}, set(konami_machine.BOARDS))
+        self.assertEqual([game['set'] for game in games if konami_machine.refusal(game)], [])
+        for game in games:          # the ports of every set are ports of the player's table, and its controls and switches can be written
+            self.assertLessEqual({port for port, entry in game['inputs'].items() if port != 'EEPROMOUT'}, set(konami_machine.PORTS))
+            self.assertIn(game['set'], arcade_game.game_source(konami_machine.MACHINE, game, game['title']))
 
     def test_observations_are_kept_once(self):
         known, new = {}, {'m68k': {'rows': [{'region': 2, 'offset': 4, 'words': '4e71', 'times': 3}]}, 'z80': {'rom': [7], 'ram': [{'address': 1, 'bytes': '00'}]}}
@@ -120,7 +128,7 @@ class ChipTests(unittest.TestCase):
                 raise
             self.skipTest(str(error).splitlines()[0])
         self.assertEqual(result['failed'], 0)
-        self.assertGreaterEqual(result['passed'], 38)
+        self.assertGreaterEqual(result['passed'], 64)
 
 
 if __name__ == '__main__':

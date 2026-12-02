@@ -17,7 +17,8 @@
 #define KONAMI_YM_CLOCK 3579545u
 
 /* Input ports, by MAME's names; a board reads some of them. */
-enum { KONAMI_COINS, KONAMI_P1, KONAMI_P2, KONAMI_P3, KONAMI_P4, KONAMI_DSW1, KONAMI_DSW2, KONAMI_DSW3, KONAMI_PORTS };
+enum { KONAMI_COINS, KONAMI_P1, KONAMI_P2, KONAMI_P3, KONAMI_P4, KONAMI_DSW1, KONAMI_DSW2, KONAMI_DSW3,
+       KONAMI_EEPROM, KONAMI_DSW1_DSW2, KONAMI_COINS_DSW3, KONAMI_P1_P2, KONAMI_P3_P4, KONAMI_P1_COINS, KONAMI_P2_EEPROM, KONAMI_PORTS };
 
 typedef struct {
     char set[32], board[16];
@@ -33,6 +34,8 @@ typedef struct {
     const uint8_t *k007232; size_t k007232_size;
     const uint8_t *upd; size_t upd_size;
     const uint8_t *title; size_t title_size;
+    const uint8_t *k053260; size_t k053260_size;
+    const uint8_t *eeprom; size_t eeprom_size;          /* the starting contents, when the romset has them */
 } konami_regions;
 
 /* The board description written by retrorecomp/konami_board.py. */
@@ -49,9 +52,12 @@ uint16_t konami_port_default(int port);
 void konami_run_frame(void);
 const uint32_t *konami_framebuffer(void);               /* konami_width() x KONAMI_HEIGHT, 0x00RRGGBB */
 int konami_width(void);
-const int16_t *konami_audio(size_t *samples);           /* mono, KONAMI_AUDIO_RATE */
+const int16_t *konami_audio(size_t *samples);           /* pairs (left, right), KONAMI_AUDIO_RATE; a mono board gives the same on both */
 uint64_t konami_ram_hash(void);                         /* the memories of both processors, the tile, sprite and palette RAM */
 uint32_t konami_main_pc(void);
+int konami_has_eeprom(void);                            /* the 128 bytes the cabinet keeps */
+void konami_eeprom_get(uint8_t *out);
+void konami_eeprom_put(const uint8_t *in);
 
 /* A state at a frame's end: one block of a fixed size, the same bytes on every system and whatever path (native or interpreted) led there, no allocation.
  * The load is refused whole (0), and the board is then as it was. */

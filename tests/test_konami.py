@@ -98,7 +98,7 @@ class RomsetCase(unittest.TestCase):
                        {'tag': 'k052109', 'bytes': 256, 'erase': None, 'loads': [load('load32_word', 't.1', 0, self.data['t.1'])]},
                        {'tag': 'eeprom', 'bytes': 128, 'erase': None, 'loads': [load('load', 'n.nv', 0, self.data['n.nv'])]}]
             return {'set': name, 'parent': parent, 'title': name.title() + ': Test', 'company': 'Konami', 'support': 'phase1', 'reason': '',
-                    'rotation': 0, 'board': 'ssriders', 'mapper': '', 'machine': 'ssriders', 'regions': regions}
+                    'rotation': 0, 'board': 'unmodelled', 'mapper': '', 'machine': 'ssriders', 'regions': regions}
         self.games = [game('demo', '', 'd.17', 'd.18'), game('democ', 'demo', 'c.17', 'c.18')]
 
     def archive(self, name, *members):
@@ -115,7 +115,7 @@ class IdentificationTests(RomsetCase):
     def test_a_complete_set_with_and_without_its_eeprom_file_is_the_same_game(self):
         full = konami_sets.read_set(self.archive('demo.zip', *self.PARENT, 'n.nv'), self.games)
         self.assertEqual((full.set_name, full.system_id, full.tier, full.supported, full.board, full.title, len(full.members)),
-                         ('demo', 'konami', 'experimental', True, 'ssriders', 'Demo - Test', 4))
+                         ('demo', 'konami', 'experimental', True, 'unmodelled', 'Demo - Test', 4))
         self.assertEqual(konami_sets.eeprom_bytes(full), self.data['n.nv'])
         bare = konami_sets.read_set(self.archive('old.zip', *self.PARENT), self.games)
         self.assertEqual(bare.sha256, full.sha256)

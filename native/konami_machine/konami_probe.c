@@ -81,6 +81,8 @@ int main(int argc, char **argv)
     regions.k007232 = load_file(directory, "k007232.bin", &regions.k007232_size, 0);
     regions.upd = load_file(directory, "upd.bin", &regions.upd_size, 0);
     regions.title = load_file(directory, "title.bin", &regions.title_size, 0);
+    regions.k053260 = load_file(directory, "k053260.bin", &regions.k053260_size, 0);
+    regions.eeprom = load_file(directory, "eeprom.bin", &regions.eeprom_size, 0);
     if (!konami_init(&config, &regions)) { fprintf(stderr, "cannot start the board %s\n", config.board); return 4; }
 
     FILE *trace = trace_path ? fopen(trace_path, "w") : NULL, *pcm = pcm_path ? fopen(pcm_path, "wb") : NULL;
@@ -95,11 +97,11 @@ int main(int argc, char **argv)
         size_t samples;
         const int16_t *audio = konami_audio(&samples);
         const uint32_t *rgb = konami_framebuffer();
-        const uint64_t video = fnv(seed, rgb, sizeof *rgb * (size_t)pixels), sound = fnv(seed, audio, samples * sizeof *audio);
+        const uint64_t video = fnv(seed, rgb, sizeof *rgb * (size_t)pixels), sound = fnv(seed, audio, 2 * samples * sizeof *audio);
         video_all = fnv(video_all, &video, sizeof video);
         audio_all = fnv(audio_all, &sound, sizeof sound);
         total += samples;
-        if (pcm) fwrite(audio, sizeof *audio, samples, pcm);
+        if (pcm) fwrite(audio, 2 * sizeof *audio, samples, pcm);
         if (trace) fprintf(trace, "%u %016llx %016llx %zu %016llx %06x\n", frame, (unsigned long long)video, (unsigned long long)sound, samples,
                            (unsigned long long)konami_ram_hash(), konami_main_pc());
         if (image_dir && frame % every == 0) {

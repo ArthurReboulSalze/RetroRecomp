@@ -1,7 +1,6 @@
 # Konami 68000 arcade boards
 
-**Experimental and in development** (`konami`, from 2 December 2026). Two board types of eight, M.I.A. and Teenage Mutant Ninja Turtles, convert through the
-shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
+**Experimental and in development** (`konami`, from 2 December 2026). All eight board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
 convert, by which route, what was measured and what is not decided.
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
@@ -50,8 +49,8 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 |---|---|
 | Profile, catalogue, identification, report skeleton | done (stage 1) |
 | Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2), on the shared 68000 and Z80 modules and the shared uPD7759 |
-| The K053260 boards, the protections | next |
-| Native code and player for those two board types, on the shared arcade player | converts for development (stage 3), section 5 |
+| The six boards of `tmnt2.cpp` with the K053260, the protections of Sunset Riders and Turtles in Time simulated after MAME | run (stage 4), sections 4 and 5 |
+| Native code and player, on the shared arcade player | all eight board types convert for development (stages 3 and 4), section 5 |
 | Linux, a match between two PCs, a person's play test | not done |
 
 ## 3. How the two processors are kept in step
@@ -85,6 +84,22 @@ source: agreement says that it was read well, not what the boards do.
 Measured on 2 December 2026 with the interpreted probe on the shared 68000 and Z80 modules and the shared uPD7759. A sound window is one second that sounds on both sides;
 none sounded on one side only.
 
+The six boards of `tmnt2.cpp`, the same day, shorter runs (attract 1,800 frames, one picture in twenty; play 3,000 frames, one in thirty; the runs of 6,000 frames
+are queued):
+
+| Set | Attract, identical | Play, identical | Play, sound windows | Level, worst | Spectrum cosine |
+|---|---|---|---|---|---|
+| `punkshot` | 90 of 90 | 100 of 100 | 40 | 0.36 dB | 0.999 |
+| `thndrx2` | 90 of 90 | 100 of 100 | 40 | 0.12 dB | 1.000 |
+| `lgtnfght` | 90 of 90 | 100 of 100 | 46 | 0.12 dB | 0.998 |
+| `blswhstl` | 89 of 90 | 100 of 100 | 44 | -0.04 dB | 1.000 |
+| `ssriders` | 90 of 90 | 100 of 100 | 46 | -0.08 dB | 0.999 |
+| `tmnt2` | 90 of 90 | 99 of 100 | 41 | -0.07 dB | 1.000 |
+
+The different picture of `blswhstl` is MAME's default palette again, at frame 19. The one of `tmnt2` is eight pixels of one line at frame 509: a row of one tile,
+written while the picture was being drawn, falls on the other side of the line (our write is at the start of its instruction). MAME 0.289's `k053260`, `k054000` and
+`eepromser` are older than the pinned ones we follow. Thunder Cross II gives the EEPROM's lines of MAME to MAME.
+
 On the play route of `tmnt` a block of the flames shows another step of its
 animation from frame 4497 and stays so for the 500 frames of the continue screen; the pictures are identical before and after. The
 68000 traces first part at frame 965, in the game's waiting loop: MAME's 68000 samples its interrupt lines earlier in a branch not taken (and in SUBQ to
@@ -100,22 +115,28 @@ entries included.
 
 ## 5. The first conversions
 
-Two sets, `tmnt` and `mia`, on 2 December 2026, in scratch folders, at the standard scan level: an attract route and a scripted play route of 3,600 frames each. On the play
-route every player of the cabinet puts a coin in and moves (four on `tmnt`, two on `mia`).
+One set of each board type, on 2 December 2026, in scratch folders, at the standard scan level: an attract route and a scripted play route of 3,600 frames each. On the play
+route every player of the cabinet puts a coin in and moves.
 
 | Set | 68000 native / interpreted, both routes | Z80 native / interpreted | Native trace against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks |
 |---|---|---|---|---|---|
 | `tmnt` | 81,514,919 / 0 | 41,050,899 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
 | `mia` | 87,522,439 / 0 | 42,114,726 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `punkshot` | 137,918,693 / 0 | 40,638,868 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `thndrx2` | 134,374,678 / 0 | 39,180,018 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `lgtnfght` | 123,938,731 / 0 | 43,773,455 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `blswhstl` | 161,499,263 / 0 | 46,030,326 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `ssriders` | 163,725,969 / 0 | 93,900,929 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| `tmnt2` | 159,803,825 / 0 | 92,329,540 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
 
 The reference is our own board model with every instruction interpreted: this says that the native code does what the model does, on these routes. No person has played,
 no match was made, no Linux build exists and no speed was measured. The window of `tmnt` was looked at on SDL's offscreen driver only: the picture
 and the DIP page are right, real key events changed the Difficulty, and the value was kept in the preferences. The four-player cabinet has no Start: the pad's Start also presses Button 1, in the window only.
 
-## 6. Known limits of the route, before any measure
+## 6. Known limits of the route
 
 * The protections of Sunset Riders and Turtles in Time are simulated in MAME, not known: a model after MAME's inherits its approximations.
-* Punk Shot reads an address MAME answers with a random number. Ours will answer with a value that belongs to the machine's state.
+* Punk Shot reads an address MAME answers with a random number. Ours answers with a generator that belongs to the machine's state.
 * Bus waits between the 68000 and the video chips are in no model read so far.
 * Four-player cabinets have no Start button: a coin, then an attack button.
 
@@ -123,7 +144,7 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 
 | Measure | Today |
 |---|---|
-| Native code | no interpreted instruction on the two routes of each of the two converted sets (section 5), each processor counted apart; not a statement about a whole game |
+| Native code | no interpreted instruction on the two routes of each of the eight converted sets (section 5), each processor counted apart; not a statement about a whole game |
 | CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
 | Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
 | Gameplay validation | none |
@@ -138,6 +159,6 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 | Romsets | `retrorecomp/konami_sets.py`, on the arcade reader shared with the Capcom boards (`capcom_sets.py`) |
 | Machine on the shared arcade player | `retrorecomp/konami_machine.py`, `native/konami_machine/konami_arcade.c` |
 | Memory regions and board description | `retrorecomp/konami_board.py`, on the loader of the arcade machines (`arcade_regions.py`) |
-| Board model | `native/konami_machine/`: `konami_board.c` (the boards), `k052109.c`, `k051960.c`, `k007232.c`, `konami_probe.c` (headless runner) |
+| Board model | `native/konami_machine/`: `konami_board.c` (the frame, the processors, the state, the boards of `tmnt.cpp`), `konami_board2.c` (those of `tmnt2.cpp`), one file a chip, `konami_probe.c` (headless runner) |
 | Checks | `tools/konami_chips_selftest.py` (compiler, no ROM), `tools/konami_mame_compare.py` (MAME and ROMs of your own) |
 | Tests | `tests/test_konami.py`, `tests/test_konami_board.py`, `tests/test_konami_mame_compare.py` |

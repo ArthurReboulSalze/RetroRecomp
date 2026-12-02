@@ -16,12 +16,18 @@ from .paths import ASSETS
 from .scan_levels import cps1_budget
 
 # The board types the model has (konami_board.c, board_types); the others of the catalogue wait for theirs.
-BOARDS = {'mia': {'program': 0x40000, 'work': (0x040000, 0x060000)}, 'tmnt': {'program': 0x60000, 'work': (0x060000,)}}
+# (bytes of program, work RAMs, end of the Z80's ROM, the Z80's RAM, visible columns).
+BOARDS = {name: {'program': program, 'work': work, 'z80_rom': z80_rom, 'z80_ram': z80_ram, 'width': width} for name, program, work, z80_rom, z80_ram, width in (
+    ('mia', 0x40000, (0x040000, 0x060000), 0x8000, 0x8000, 304), ('tmnt', 0x60000, (0x060000,), 0x8000, 0x8000, 320),
+    ('punkshot', 0x40000, (0x080000,), 0x8000, 0xf000, 288), ('thndrx2', 0x40000, (0x100000,), 0xf000, 0xf000, 288),
+    ('lgtnfght', 0x40000, (0x090000,), 0x8000, 0x8000, 320), ('blswhstl', 0x80000, (0x204000,), 0xf000, 0xf000, 320),
+    ('ssriders', 0xc0000, (0x104000,), 0xf000, 0xf000, 288), ('tmnt2', 0x100000, (0x104000,), 0xf000, 0xf000, 304))}
 WORK_BYTES = 0x4000
 REGION_ROM, REGION_WORK = 1, 2                          # konami_board.c: the ROM, then each block of work RAM
-PORTS = ('COINS', 'P1', 'P2', 'P3', 'P4', 'DSW1', 'DSW2', 'DSW3')       # konami_board.h
-NATIVE_FILES = ('konami_machine/konami_board.c', 'konami_machine/konami_board.h', 'konami_machine/konami_arcade.c', 'konami_machine/k007232.c',
-                'konami_machine/k007232.h', 'konami_machine/k051960.c', 'konami_machine/k051960.h', 'konami_machine/k052109.c', 'konami_machine/k052109.h',
+PORTS = ('COINS', 'P1', 'P2', 'P3', 'P4', 'DSW1', 'DSW2', 'DSW3', 'EEPROM', 'DSW1_DSW2', 'COINS_DSW3', 'P1_P2', 'P3_P4', 'P1_COINS', 'P2_EEPROM')   # konami_board.h
+NATIVE_FILES = (*(f'konami_machine/{name}' for name in (
+    'konami_board.c', 'konami_board2.c', 'konami_board.h', 'konami_internal.h', 'konami_zoom.h', 'konami_arcade.c', 'er5911.c', 'er5911.h', 'k007232.c', 'k007232.h',
+    'k051960.c', 'k051960.h', 'k052109.c', 'k052109.h', 'k053245.c', 'k053245.h', 'k053260.c', 'k053260.h', 'k054000.c', 'k054000.h', 'sprite_cell.h')),
                 'upd7759/upd7759.c', 'upd7759/upd7759.h')
 
 
@@ -34,9 +40,10 @@ def refusal(game: dict) -> str:
 
 def processors(game: dict, program: bytes) -> tuple[tuple, tuple]:
     """(68000, Z80) as the two shared modules want them. The ROMs are swept whole; the work RAMs follow what a run saw."""
-    work = tuple(m68000_boards.CodeRegion(f'work{n}', REGION_WORK + n, WORK_BYTES, base=base, dense=False) for n, base in enumerate(BOARDS[game['board']]['work']))
+    board = BOARDS[game['board']]
+    work = tuple(m68000_boards.CodeRegion(f'work{n}', REGION_WORK + n, WORK_BYTES, base=base, dense=False) for n, base in enumerate(board['work']))
     return ((m68000_boards.BoardCpu(0, (m68000_boards.CodeRegion('rom', REGION_ROM, len(program), swept=True), *work)),),
-            (z80_boards.BoardZ80(0, swept=((0, 0x8000),), ram=((0x8000, 0x8800),)),))
+            (z80_boards.BoardZ80(0, swept=((0, board['z80_rom']),), ram=((board['z80_ram'], board['z80_ram'] + 0x800),)),))
 
 
 def prepare(project: Path, found, game: dict, observations: dict) -> Build:
@@ -44,6 +51,8 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     project = Path(project)
     images = konami_board.chip_regions(game, konami_board.assemble(game, konami_board.member_bytes(found)))
     images['maincpu'] = images['maincpu'][:BOARDS[game['board']]['program']]
+    if eeprom := konami_board.eeprom_bytes(found):
+        images['eeprom'] = eeprom
     main, sound = processors(game, images['maincpu'])
     geolith = pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV)
     for name in NATIVE_FILES:
@@ -124,17 +133,17 @@ def revisions() -> dict:
 
 
 def audio_model(game: dict) -> dict:
-    chips = ['YM2151 (ymfm)', 'K007232 (after MAME)']
+    chips = ['YM2151 (ymfm)', 'K007232 (after MAME)' if game['board'] in ('mia', 'tmnt') else 'K053260 (after MAME)']
     if game['board'] == 'tmnt':
         chips += ['uPD7759 (after MAME)', 'title music ROM and YM3014']
-    return {'chips': chips, 'rate': 3579545 / 64, 'channels': 1, 'analogue_stage': 'none: MAME\'s gains, no filter'}
+    return {'chips': chips, 'rate': 3579545 / 64, 'channels': 2, 'analogue_stage': 'none: MAME\'s gains, no filter'}
 
 
 MACHINE = ArcadeMachine(
     system='konami', label='Konami 68000', state_number=9, read_set=konami_sets.read_set, game=lambda found: konami_catalogue.by_set()[found.set_name],
     refusal=refusal, cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sound', 'Z80')), prepare=prepare, merge=merge, ports=PORTS,
     dips=lambda game: game['switches'], audio_model=audio_model,
-    video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [304 if game['board'] == 'mia' else 320, 224], 'hz': 6000000 / 101376,
+    video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [BOARDS[game['board']]['width'], 224], 'hz': 6000000 / 101376,
                               'rotation': game['rotation'], 'display_aspect': '4:3'},
     board_text='Retro-Recomp Konami 68000 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes,
     controls=lambda game: {'start_is_button1': not has_start(game)})

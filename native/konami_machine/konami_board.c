@@ -1,22 +1,10 @@
 /* The Konami 68000 boards. See konami_board.h for the source and the licence. */
-#include "konami_board.h"
-#include "k007232.h"
-#include "k051960.h"
-#include "k052109.h"
-#include "cps1_opm.h"
-#include "m68000_board_instance.h"
+#include "konami_internal.h"
 #include "m68000_board_observe.h"
-#include "m68000_board_sched.h"
-#include "upd7759.h"
-#include "z80_board_cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-RR_BOARD_CPU(0)
-RR_BOARD_Z80(0)
-
-enum { LINES = 264, LINE_PIXELS = 384, PIXEL_CLOCK = 6000000, VBLANK_LINE = 240, TOP_LINE = 16 };
 /* The shared 68000 reaches its first instruction 40 clocks after the release of the reset, as the manual says; MAME's after 34. The phase of the
  * picture and of the E clock against the processor is free on a board, so both are set where MAME's are: the reset is released RESET_RELEASE clocks after
  * power-on and the board's time starts RESET_LEAD clocks late (a multiple of 10, the E clock's period). */
@@ -24,57 +12,34 @@ enum { RESET_RELEASE = 4, RESET_LEAD = 10 };
 /* MAME's microcoded 68000 samples its interrupt lines this long before the end of most instructions (700 interrupts of M.I.A. measured). SUBQ to an
  * address register and a branch not taken sample earlier: not modelled (docs/KONAMI.md, section 4). */
 enum { SAMPLE_LEAD = 3 };
-enum { WORK_RAM = 0x4000, AUDIO_CAPACITY = 2048 };
-enum { REGION_ROM = 1, REGION_RAM_A, REGION_RAM_B };
 
-typedef struct {
-    const char *name;
-    uint32_t main_clock, sound_clock;
-    uint32_t rom_bytes;
-    uint32_t ram[2];                    /* work RAM blocks of 16 KiB; 0: none */
-    int left, width;                    /* visible columns */
-    int palette_size;
-    unsigned shadow_numerator, shadow_denominator;
-    int ym_gain, k007232_gain;          /* 16.16, of each chip output */
-} board_type;
-
+/* What the boards differ in. The boards of the second kind (MAME's tmnt2.cpp) are in konami_board2.c. */
 static const board_type board_types[] = {
-    {"mia", 8000000, 3579545, 0x40000, {0x040000, 0x060000}, 8, 304, 1024, 3, 5, 49152, 9830},
-    {"tmnt", 8000000, 3579545, 0x60000, {0x060000, 0}, 0, 320, 1024, 3, 4, 26214, 9830},
+    {.name = "mia", .main_clock = 8000000, .sound_clock = 3579545, .rom_bytes = 0x40000, .ram = {0x040000, 0x060000}, .left = 8, .width = 304, .palette_size = 1024,
+     .shadow_numerator = 3, .shadow_denominator = 5, .ym_gain = 49152, .pcm_gain = 9830, .z80_rom = 0x8000, .z80_ram = 0x8000},
+    {.name = "tmnt", .main_clock = 8000000, .sound_clock = 3579545, .rom_bytes = 0x60000, .ram = {0x060000, 0}, .left = 0, .width = 320, .palette_size = 1024,
+     .shadow_numerator = 3, .shadow_denominator = 4, .ym_gain = 26214, .pcm_gain = 9830, .z80_rom = 0x8000, .z80_ram = 0x8000},
+    /* ym_gain and pcm_gain are MAME's routes: the mono board adds both sides */
+    {.name = "punkshot", .second = 1, .main_clock = 12000000, .sound_clock = 3579545, .rom_bytes = 0x40000, .ram = {0x080000, 0}, .left = 16, .width = 288, .palette_size = 2048,
+     .ym_gain = 65536, .pcm_gain = 45875, .mono = 1, .irq_level = 4, .z80_rom = 0x8000, .z80_ram = 0xf000, .z80_ym = 0xf800, .z80_arm = 0xfa00, .z80_pcm = 0xfc00},
+    {.name = "lgtnfght", .second = 1, .main_clock = 12000000, .sound_clock = 3579545, .rom_bytes = 0x40000, .ram = {0x090000, 0}, .left = 0, .width = 320, .palette_size = 2048,
+     .ym_gain = 65536, .pcm_gain = 45875, .irq_level = 5, .z_rejection = 0, .z80_rom = 0x8000, .z80_ram = 0x8000, .z80_ym = 0xa000, .z80_pcm = 0xc000},
+    {.name = "blswhstl", .second = 1, .main_clock = 16000000, .sound_clock = 3579545, .rom_bytes = 0x80000, .ram = {0x204000, 0}, .left = 0, .width = 320, .palette_size = 2048,
+     .ym_gain = 45875, .pcm_gain = 32768, .swapped = 1, .irq_level = 4, .z_rejection = -1, .z80_rom = 0xf000, .z80_ram = 0xf000, .z80_ym = 0xf800, .z80_arm = 0xfc00, .z80_pcm = 0xfa00},
+    {.name = "ssriders", .second = 1, .main_clock = 16000000, .sound_clock = 8000000, .rom_bytes = 0xc0000, .ram = {0x104000, 0}, .left = 16, .width = 288, .palette_size = 2048,
+     .ym_gain = 65536, .pcm_gain = 45875, .irq_level = 4, .z_rejection = 0, .z80_rom = 0xf000, .z80_ram = 0xf000, .z80_ym = 0xf800, .z80_arm = 0xfc00, .z80_pcm = 0xfa00},
+    {.name = "tmnt2", .second = 1, .main_clock = 16000000, .sound_clock = 8000000, .rom_bytes = 0x100000, .ram = {0x104000, 0}, .left = 8, .width = 304, .palette_size = 2048,
+     .ym_gain = 65536, .pcm_gain = 49152, .irq_level = 4, .z_rejection = 0, .z80_rom = 0xf000, .z80_ram = 0xf000, .z80_ym = 0xf800, .z80_arm = 0xfc00, .z80_pcm = 0xfa00},
+    {.name = "thndrx2", .second = 1, .main_clock = 12000000, .sound_clock = 3579545, .rom_bytes = 0x40000, .ram = {0x100000, 0}, .left = 16, .width = 288, .palette_size = 2048,
+     .ym_gain = 16384, .pcm_gain = 32768, .irq_level = 4, .z80_rom = 0xf000, .z80_ram = 0xf000, .z80_ym = 0xf800, .z80_arm = 0xfa00, .z80_pcm = 0xfc00},
 };
 
-static struct {
-    konami_config config;
-    konami_regions rom;
-    const board_type *type;
-    k052109 tiles;
-    k051960 sprites;
-    k007232 samples;
-    cps1_opm *opm;
-    upd7759 voice;
-    RrBoardSched sched;
-    /* state */
-    uint8_t ram[2][WORK_RAM], palette[2048], sound_ram[0x800];
-    uint16_t port[KONAMI_PORTS];
-    uint64_t lines_run;                 /* since the reset; line 0 of the count is the first of VBLANK */
-    uint64_t ym_samples;                /* samples made since the reset */
-    uint8_t control, sound_latch, sound_reset_port, title_playing;
-    uint64_t title_start;               /* the YM2151 sample the title music started at */
-    uint8_t priority;                   /* tmnt: the two priority bits */
-    int32_t k007232_out;                /* the sample held between two YM2151 samples */
-    uint64_t frame;
-    /* not state */
-    size_t opm_bytes;
-    uint8_t *undo;                      /* one state, for a load that is refused half way and for the hashes */
-    uint16_t indexed[KONAMI_MAX_WIDTH * KONAMI_HEIGHT];
-    uint32_t rgb[KONAMI_MAX_WIDTH * KONAMI_HEIGHT];
-    int16_t audio[AUDIO_CAPACITY];
-    size_t audio_count;
-} M;
+konami_machine konami_m;
 
 /* ------------------------------------------------------------------ description */
 
-static const char *const port_names[KONAMI_PORTS] = {"COINS", "P1", "P2", "P3", "P4", "DSW1", "DSW2", "DSW3"};
+static const char *const port_names[KONAMI_PORTS] = {"COINS", "P1", "P2", "P3", "P4", "DSW1", "DSW2", "DSW3",
+                                                     "EEPROM", "DSW1_DSW2", "COINS_DSW3", "P1_P2", "P3_P4", "P1_COINS", "P2_EEPROM"};
 
 int konami_port(const char *name)
 {
@@ -106,27 +71,38 @@ int konami_config_parse(konami_config *config, const char *text, char *error, si
 /* ------------------------------------------------------------------ clocks */
 
 /* Every board's line is a whole number of 68000 clocks: 384 pixels of a 6 MHz clock. */
-static uint32_t line_clocks(void) { return M.type->main_clock / 1000000u * LINE_PIXELS / 6u; }
+uint32_t konami_line_clocks(void) { return M.type->main_clock / 1000000u * LINE_PIXELS / 6u; }
 
 /* The Z80's clock at a 68000 clock: the rule of the two processors, in integers. */
-static uint64_t sound_time(uint64_t main_clock)
+uint64_t konami_sound_time(uint64_t main_clock)
 {
     const uint64_t seconds = main_clock / M.type->main_clock, rest = main_clock % M.type->main_clock;
     return seconds * M.type->sound_clock + rest * M.type->sound_clock / M.type->main_clock;
 }
 
 /* The 24 MHz clock the video chips count on. */
-static uint64_t video_ticks(uint64_t main_clock) { return main_clock * (24000000u / 1000000u) / (M.type->main_clock / 1000000u); }
+uint64_t konami_video_ticks(uint64_t main_clock) { return main_clock * (24000000u / 1000000u) / (M.type->main_clock / 1000000u); }
 
 /* The board's time, in 68000 clocks: the start of the 68000's instruction in progress, seen from a handler. */
-static uint64_t board_now(void)
+uint64_t konami_now(void)
 {
     const uint64_t now = rr_sched_now(&M.sched);
     return now > RESET_LEAD ? now - RESET_LEAD : 0;
 }
 
+/* The Z80 up to a clock of its own, stopped at the one event that comes from outside it: the 053260's SH1 rise that interrupts it (konami_board2.c). Taken before the
+ * first instruction that starts at or after it, however the run is cut. */
+static void run_sound(uint64_t clock)
+{
+    for (;;) {
+        const uint64_t limit = M.nmi_at < clock ? M.nmi_at : clock, now = rr_bz0_ops.run_until(limit);
+        if (now >= M.nmi_at) { M.nmi_at = KONAMI_NEVER; M.nmi_line = 1; rr_bz0_ops.pulse_nmi(); }
+        else if (now >= clock) return;
+    }
+}
+
 /* Every 68000 access to what the Z80 shares comes here first: the Z80 runs up to the start of the 68000's instruction. */
-static void catch_up_sound(void) { rr_bz0_ops.run_until(sound_time(board_now())); }
+void konami_catch_up_sound(void) { run_sound(konami_sound_time(konami_now())); }
 
 /* ------------------------------------------------------------------ sound */
 
@@ -169,46 +145,60 @@ static void sound_control_write(uint8_t value)
 
 static void push_sample(void)
 {
-    int32_t left, right, a, b;
-    if (!(M.ym_samples & 1)) {                          /* the 007232 makes one sample for two of the YM2151 */
-        k007232_sample(&M.samples, &a, &b);
-        M.k007232_out = a + b;
+    int32_t ym[2], pcm[2] = {0, 0};
+    if (M.type->second) k053260_sample(&M.pcm, pcm);
+    else {
+        if (!(M.ym_samples & 1)) {                      /* the 007232 makes one sample for two of the YM2151 */
+            int32_t a, b;
+            k007232_sample(&M.samples, &a, &b);
+            M.k007232_out = a + b;
+        }
+        pcm[0] = M.k007232_out;
     }
-    cps1_opm_generate(M.opm, &left, &right);
+    cps1_opm_generate(M.opm, &ym[0], &ym[1]);
     M.ym_samples++;
-    int64_t mixed = (int64_t)(left + right) * M.type->ym_gain + (int64_t)M.k007232_out * M.type->k007232_gain +
-                    (int64_t)title_sample() * TITLE_GAIN + (int64_t)voice_sample() * VOICE_GAIN;
-    mixed >>= 16;
-    if (mixed > 32767) mixed = 32767;
-    if (mixed < -32768) mixed = -32768;
-    if (M.audio_count < AUDIO_CAPACITY) M.audio[M.audio_count++] = (int16_t)mixed;
+    int64_t mixed[2];
+    for (int side = 0; side < 2; side++) mixed[side] = (int64_t)ym[side] * M.type->ym_gain + (int64_t)pcm[side ^ M.type->swapped] * M.type->pcm_gain;
+    if (!M.type->second) mixed[0] += (int64_t)title_sample() * TITLE_GAIN + (int64_t)voice_sample() * VOICE_GAIN;
+    if (!M.type->second || M.type->mono) mixed[0] = mixed[1] = mixed[0] + mixed[1];
+    for (int side = 0; side < 2; side++) {
+        mixed[side] >>= 16;
+        if (mixed[side] > 32767) mixed[side] = 32767;
+        if (mixed[side] < -32768) mixed[side] = -32768;
+    }
+    if (M.audio_count < AUDIO_CAPACITY) {
+        M.audio[2 * M.audio_count] = (int16_t)mixed[0];
+        M.audio[2 * M.audio_count + 1] = (int16_t)mixed[1];
+        M.audio_count++;
+    }
 }
 
 /* The chips follow the Z80's clock alone, never where a catch-up stopped. */
-static uint64_t ym_clock(uint64_t sound_clock)
+uint64_t konami_ym_clock(uint64_t sound_clock)
 {
     return M.type->sound_clock == KONAMI_YM_CLOCK ? sound_clock : sound_clock / M.type->sound_clock * KONAMI_YM_CLOCK +
            sound_clock % M.type->sound_clock * KONAMI_YM_CLOCK / M.type->sound_clock;
 }
 
-static void sound_until(uint64_t sound_clock)
+void konami_sound_until(uint64_t sound_clock)
 {
-    const uint64_t wanted = ym_clock(sound_clock) / 64;
+    const uint64_t wanted = konami_ym_clock(sound_clock) / 64;
     while (M.ym_samples < wanted) push_sample();
 }
 
 /* A read or a write of TMNT's voice chip: everything made up to the start of the Z80's instruction. */
 static void voice_until(uint64_t sound_clock)
 {
-    sound_until(sound_clock);
-    if (has_voice()) upd7759_run_until(&M.voice, voice_clock(ym_clock(sound_clock)));
+    konami_sound_until(sound_clock);
+    if (has_voice()) upd7759_run_until(&M.voice, voice_clock(konami_ym_clock(sound_clock)));
 }
 
 uint8_t rr_bz0_read(uint16_t address)
 {
-    if (address < 0x8000) return address < M.rom.audiocpu_size ? M.rom.audiocpu[address] : 0;
-    if (address < 0x8800) return M.sound_ram[address & 0x7ff];
+    if (address < M.type->z80_rom) return address < M.rom.audiocpu_size ? M.rom.audiocpu[address] : 0;
+    if ((uint16_t)(address - M.type->z80_ram) < 0x800) return M.sound_ram[address & 0x7ff];
     const uint64_t now = rr_bz0_ops.now();
+    if (M.type->second) return konami2_z80_read(address, now);
     switch (address) {
     case 0x9000: return M.sound_reset_port;
     case 0xa000: return M.sound_latch;
@@ -216,20 +206,21 @@ uint8_t rr_bz0_read(uint16_t address)
         if (!has_voice()) return 0;
         voice_until(now);
         return !upd7759_busy(&M.voice);
-    case 0xc000: case 0xc001: sound_until(now); return cps1_opm_read(M.opm, address & 1, ym_clock(now));
+    case 0xc000: case 0xc001: konami_sound_until(now); return cps1_opm_read(M.opm, address & 1, konami_ym_clock(now));
     default: break;
     }
-    if (address >= 0xb000 && address <= 0xb00d) { sound_until(now); return k007232_read(&M.samples, address & 15); }
+    if (address >= 0xb000 && address <= 0xb00d) { konami_sound_until(now); return k007232_read(&M.samples, address & 15); }
     return 0;
 }
 
 void rr_bz0_write(uint16_t address, uint8_t value)
 {
-    if (address >= 0x8000 && address < 0x8800) { M.sound_ram[address & 0x7ff] = value; return; }
+    if ((uint16_t)(address - M.type->z80_ram) < 0x800) { M.sound_ram[address & 0x7ff] = value; return; }
     const uint64_t now = rr_bz0_ops.now();
-    if (address == 0xc000 || address == 0xc001) { sound_until(now); cps1_opm_write(M.opm, address & 1, value, ym_clock(now)); return; }
+    if (M.type->second) { konami2_z80_write(address, value, now); return; }
+    if (address == 0xc000 || address == 0xc001) { konami_sound_until(now); cps1_opm_write(M.opm, address & 1, value, konami_ym_clock(now)); return; }
     if (address >= 0xb000 && address <= 0xb00d) {
-        sound_until(now);
+        konami_sound_until(now);
         if (k007232_write(&M.samples, address & 15, value)) {           /* the external port drives the two volumes */
             k007232_set_volume(&M.samples, 0, (value >> 4) * 0x11, 0);
             k007232_set_volume(&M.samples, 1, 0, (value & 15) * 0x11);
@@ -249,7 +240,7 @@ uint8_t rr_bz0_irq_acknowledge(void) { return 0xff; }
 /* The program ROM is in one piece: no sound bank on the boards of this file. */
 int rr_bz0_code_location(uint16_t address, uint32_t *offset)
 {
-    if (address >= 0x8000 || address >= M.rom.audiocpu_size) return 0;
+    if (address >= M.type->z80_rom || address >= M.rom.audiocpu_size) return 0;
     *offset = address;
     return 1;
 }
@@ -257,8 +248,8 @@ int rr_bz0_code_location(uint16_t address, uint32_t *offset)
 int rr_bz0_code_byte(uint16_t address, int m1, uint8_t *byte)
 {
     (void)m1;
-    if (address < 0x8000 && address < M.rom.audiocpu_size) *byte = M.rom.audiocpu[address];
-    else if (address >= 0x8000 && address < 0x8800) *byte = M.sound_ram[address & 0x7ff];
+    if (address < M.type->z80_rom && address < M.rom.audiocpu_size) *byte = M.rom.audiocpu[address];
+    else if ((uint16_t)(address - M.type->z80_ram) < 0x800) *byte = M.sound_ram[address & 0x7ff];
     else return 0;
     return 1;
 }
@@ -318,7 +309,7 @@ static uint8_t *work_ram(uint32_t address)
     return NULL;
 }
 
-static uint32_t tile_offset(uint32_t address)                  /* A12 is not connected: the chip spans twice its range */
+uint32_t konami_tile_offset(uint32_t address)                  /* A12 is not connected: the chip spans twice its range */
 {
     const uint32_t offset = (address & 0x7fff) >> 1;
     return (offset & 0x3000) >> 1 | (offset & 0x07ff);
@@ -330,6 +321,7 @@ static uint16_t bus_read(uint32_t address, uint16_t mask)
     if (address < M.type->rom_bytes) return (uint16_t)(M.rom.maincpu[address] << 8 | M.rom.maincpu[address + 1]);
     const uint8_t *ram = work_ram(address);
     if (ram) return (uint16_t)(ram[0] << 8 | ram[1]);
+    if (M.type->second) return konami2_read(address, mask);
     if (address >= 0x080000 && address < 0x081000) return M.palette[address >> 1 & 0x7ff];
     const int four = M.type->ram[1] == 0;                       /* tmnt: ports of the third and fourth players */
     switch (address) {
@@ -344,12 +336,12 @@ static uint16_t bus_read(uint32_t address, uint16_t mask)
     default: break;
     }
     if (address >= 0x100000 && address < 0x108000) {
-        const uint32_t offset = tile_offset(address);
+        const uint32_t offset = konami_tile_offset(address);
         if (mask & 0xff00) return (uint16_t)(k052109_read(&M.tiles, offset) << 8);          /* a word access reaches the first half alone */
         return k052109_read(&M.tiles, offset + 0x2000);
     }
     if (address >= 0x140000 && address < 0x140008) {
-        const uint64_t ticks = video_ticks(board_now());
+        const uint64_t ticks = konami_video_ticks(konami_now());
         uint16_t value = 0;
         if (mask & 0xff00) value = (uint16_t)(k051937_read(&M.sprites, address & 7, ticks) << 8);
         if (mask & 0x00ff) value |= k051937_read(&M.sprites, (address & 7) + 1, ticks);
@@ -367,7 +359,7 @@ static uint16_t bus_read(uint32_t address, uint16_t mask)
 static void control_write(uint16_t value)
 {
     if ((M.control & 8) && !(value & 8)) {                      /* bit 3, falling: the Z80's interrupt */
-        catch_up_sound();
+        konami_catch_up_sound();
         rr_bz0_ops.pulse_irq();
     }
     M.control = (uint8_t)value;
@@ -380,9 +372,10 @@ static void bus_write(uint32_t address, uint16_t value, uint16_t mask)
     address &= 0xfffffe;
     uint8_t *ram = work_ram(address);
     if (ram) { put(ram, value, mask); return; }
+    if (M.type->second) { konami2_write(address, value, mask); return; }
     if (address >= 0x080000 && address < 0x081000) { if (mask & 0x00ff) M.palette[address >> 1 & 0x7ff] = (uint8_t)value; return; }
     if (address >= 0x100000 && address < 0x108000) {
-        const uint32_t offset = tile_offset(address);
+        const uint32_t offset = konami_tile_offset(address);
         if (mask & 0xff00) k052109_write(&M.tiles, offset, (uint8_t)(value >> 8));
         else k052109_write(&M.tiles, offset + 0x2000, (uint8_t)value);
         return;
@@ -399,7 +392,7 @@ static void bus_write(uint32_t address, uint16_t value, uint16_t mask)
     }
     switch (address) {
     case 0x0a0000: control_write(value); break;
-    case 0x0a0008: if (mask & 0x00ff) { catch_up_sound(); M.sound_latch = (uint8_t)value; } break;
+    case 0x0a0008: if (mask & 0x00ff) { konami_catch_up_sound(); M.sound_latch = (uint8_t)value; } break;
     case 0x0c0000: if (M.type->ram[1] == 0) M.priority = (value & 0x0c) >> 2; break;        /* tmnt only */
     default: break;                                              /* 0a0010: the watchdog, which never bites here */
     }
@@ -484,7 +477,7 @@ static void draw_frame(void)
 {
     const int width = M.type->width, left = M.type->left, extent = 2 * left + width;
     uint16_t line[KONAMI_MAX_WIDTH];
-    const k051960_target target = {M.indexed, width, left, left + width - 1, TOP_LINE, TOP_LINE + KONAMI_HEIGHT - 1, M.type->palette_size};
+    const sprite_target target = {M.indexed, NULL, width, left, left + width - 1, TOP_LINE, TOP_LINE + KONAMI_HEIGHT - 1, M.type->palette_size, 1, TOP_LINE};
     static const uint8_t order[3] = {2, 1, 0};                  /* layer B, A, then the fixed one */
     for (int step = 0; step < 3; step++) {
         for (int y = 0; y < KONAMI_HEIGHT; y++) {
@@ -503,11 +496,14 @@ static void draw_frame(void)
 
 static void vblank_start(void)
 {
-    const uint64_t now = M.lines_run * line_clocks();
-    draw_frame();                                               /* the picture first, then the chips: sprites are one frame late */
+    const uint64_t now = M.lines_run * konami_line_clocks();
+    /* the picture first, then the chips: sprites are one frame late */
+    if (M.type->second) { konami2_draw_to(VBLANK_LINE - 1); konami2_color(); }
+    else draw_frame();
     k052109_vblank(&M.tiles, 1);
-    k051960_vblank(&M.sprites, video_ticks(now));
-    if (M.control & 0x20) rr_sched_set_level(&M.sched, 0, 5);
+    k051960_vblank(&M.sprites, konami_video_ticks(now));
+    if (M.type->second) konami2_update_irq();
+    else if (M.control & 0x20) rr_sched_set_level(&M.sched, 0, 5);
     M.frame++;
 }
 
@@ -516,11 +512,12 @@ void konami_run_frame(void)
     M.audio_count = 0;
     for (int n = 0; n < LINES; n++) {
         M.lines_run++;
-        const uint64_t end = M.lines_run * line_clocks();
+        const uint64_t end = M.lines_run * konami_line_clocks();
         rr_sched_run_until(&M.sched, end + RESET_LEAD);
-        rr_bz0_ops.run_until(sound_time(end));
-        sound_until(sound_time(end));
+        run_sound(konami_sound_time(end));
+        konami_sound_until(konami_sound_time(end));
         const int line = (int)((M.lines_run + VBLANK_LINE) % LINES);
+        if (line == 0) M.drawn = TOP_LINE;
         if (line == TOP_LINE) k052109_vblank(&M.tiles, 0);
         else if (line == VBLANK_LINE) vblank_start();
     }
@@ -536,9 +533,12 @@ int konami_init(const konami_config *config, const konami_regions *regions)
     M.rom = *regions;
     for (size_t i = 0; i < sizeof board_types / sizeof *board_types; i++) if (!strcmp(board_types[i].name, config->board)) M.type = &board_types[i];
     if (!M.type || !regions->maincpu || regions->maincpu_size < M.type->rom_bytes || !regions->audiocpu) return 0;
-    const int tmnt = M.type->ram[1] == 0;
-    if (!k052109_init(&M.tiles, regions->tiles, regions->tiles_size, tmnt ? tmnt_tile : mia_tile, NULL)) return 0;
-    if (!k051960_init(&M.sprites, regions->sprites, regions->sprites_size, 1, tmnt ? tmnt_sprite : mia_sprite, NULL)) return 0;
+    if (M.type->second) { if (!konami2_init()) return 0; }
+    else {
+        const int tmnt = M.type->ram[1] == 0;
+        if (!k052109_init(&M.tiles, regions->tiles, regions->tiles_size, tmnt ? tmnt_tile : mia_tile, NULL)) return 0;
+        if (!k051960_init(&M.sprites, regions->sprites, regions->sprites_size, 1, tmnt ? tmnt_sprite : mia_sprite, NULL)) return 0;
+    }
     M.opm = cps1_opm_create(NULL, NULL);                        /* its interrupt is not wired */
     if (!M.opm) return 0;
     M.opm_bytes = cps1_opm_save(M.opm, NULL, 0);
@@ -561,11 +561,15 @@ void konami_reset(void)
     k052109_reset(&M.tiles);
     k051960_reset(&M.sprites);
     k007232_init(&M.samples, M.rom.k007232, M.rom.k007232_size);
+    M.drawn = TOP_LINE;
+    M.nmi_at = KONAMI_NEVER;
+    M.nmi_line = 0;
     cps1_opm_reset(M.opm);
     rr_bz0_ops.init();
     rr_bz0_ops.reset();
     upd7759_init(&M.voice, M.rom.upd, M.rom.upd_size);
     upd7759_reset_w(&M.voice, 0);                               /* the board's flip-flops are cleared: /RESET low, /START high */
+    if (M.type->second) konami2_reset();
     const RrBoardCpuOps *cpus[1] = {&rr_bd0_ops};
     rr_sched_init(&M.sched, cpus, 1, NULL);
     M.sched.sample_lead = SAMPLE_LEAD;
@@ -577,6 +581,7 @@ void konami_shutdown(void)
 {
     k052109_free(&M.tiles);
     k051960_free(&M.sprites);
+    k053245_free(&M.objects);
     if (M.opm) cps1_opm_destroy(M.opm);
     M.opm = NULL;
     free(M.undo);
@@ -588,6 +593,10 @@ uint16_t konami_port_default(int port) { return port >= 0 && port < KONAMI_PORTS
 const uint32_t *konami_framebuffer(void) { return M.rgb; }
 int konami_width(void) { return M.type->width; }
 const int16_t *konami_audio(size_t *samples) { *samples = M.audio_count; return M.audio; }
+/* The EEPROM of the boards that have one, for the player's save file. */
+int konami_has_eeprom(void) { return M.type && M.type->second && strcmp(M.type->name, "punkshot") && strcmp(M.type->name, "lgtnfght"); }
+void konami_eeprom_get(uint8_t *out) { memcpy(out, M.eeprom.data, ER5911_BYTES); }
+void konami_eeprom_put(const uint8_t *in) { memcpy(M.eeprom.data, in, ER5911_BYTES); }
 uint32_t konami_main_pc(void) { return rr_bd0_ops.reg(19); }
 
 uint64_t konami_ram_hash(void)
@@ -620,6 +629,9 @@ static void walk_board(walk *w)
     FIELD(M.lines_run, 8); FIELD(M.ym_samples, 8); FIELD(M.title_start, 8); FIELD(M.frame, 8);
     FIELD(M.control, 1); FIELD(M.sound_latch, 1); FIELD(M.sound_reset_port, 1); FIELD(M.title_playing, 1); FIELD(M.priority, 1);
     FIELD(M.k007232_out, 4);
+    FIELD(M.drawn, 4); FIELD(M.nmi_at, 8); FIELD(M.nmi_blocked, 8); FIELD(M.nmi_line, 1); FIELD(M.last_irq, 1); FIELD(M.dim_c, 1); FIELD(M.dim_v, 1); FIELD(M.tile_bank, 1);
+    FIELD(M.random, 4);
+    block(w, M.mixer, sizeof M.mixer); block(w, M.hits.regs, sizeof M.hits.regs); block(w, M.protection, sizeof M.protection); block(w, M.extra, sizeof M.extra);
 }
 
 static void walk_chips(walk *w)
@@ -637,6 +649,16 @@ static void walk_chips(walk *w)
         FIELD(v->counter, 4); FIELD(v->playing, 1);
     }
     block(w, M.samples.registers, 16);
+    block(w, M.objects.regs, 16); FIELD(M.objects.rom_bank, 1);
+    for (int n = 0; n < 4; n++) {
+        k053260_voice *v = &M.pcm.voice[n];
+        FIELD(v->position, 4); FIELD(v->start, 4); FIELD(v->counter, 2); FIELD(v->length, 2); FIELD(v->pitch, 2); FIELD(v->output, 1); FIELD(v->playing, 1);
+        FIELD(v->volume, 1); FIELD(v->pan, 1); FIELD(v->loop, 1); FIELD(v->kadpcm, 1); FIELD(v->reverse, 1);
+    }
+    block(w, M.pcm.port, 4); FIELD(M.pcm.key_on, 1); FIELD(M.pcm.mode, 1);
+    er5911 *e = &M.eeprom;
+    block(w, e->data, ER5911_BYTES); FIELD(e->state, 1); FIELD(e->command, 1); FIELD(e->locked, 1); FIELD(e->cs, 1); FIELD(e->clk, 1); FIELD(e->di, 1); FIELD(e->bits, 1);
+    FIELD(e->address, 1); FIELD(e->accumulator, 2); FIELD(e->shift, 4); FIELD(e->cs_rise, 8); FIELD(e->ready_at, 8);
 }
 
 static void walk_memories(walk *w)
@@ -645,12 +667,18 @@ static void walk_memories(walk *w)
     if (M.type->ram[1]) block(w, M.ram[1], WORK_RAM);
     block(w, M.palette, sizeof M.palette); block(w, M.sound_ram, sizeof M.sound_ram); block(w, M.tiles.ram, sizeof M.tiles.ram);
     block(w, M.sprites.ram, sizeof M.sprites.ram); block(w, M.sprites.buffer, sizeof M.sprites.buffer);
+    if (M.type->second) {
+        block(w, M.sprite_ram, sizeof M.sprite_ram);
+        for (int n = 0; n < 0x400; n++) { FIELD(M.objects.ram[n], 2); FIELD(M.objects.buffer[n], 2); }
+    }
 }
 
-enum { HEAD_BYTES = 8 + 8 + 16, BOARD_BYTES = 4 * 8 + 5 + 4, CHIP_BYTES = 8 + 9 + 0x400 + 0x80 + 3 + 2 + 4 + 8 + 1 + 2 * 29 + 16 };
+enum { HEAD_BYTES = 8 + 8 + 16, BOARD_BYTES = 4 * 8 + 5 + 4 + 4 + 16 + 5 + 4 + 16 + 32 + 32 + 128,
+       CHIP_BYTES = 8 + 9 + 0x400 + 0x80 + 3 + 2 + 4 + 8 + 1 + 2 * 29 + 16 + 17 + 4 * 21 + 6 + ER5911_BYTES + 8 + 2 + 4 + 16 };
 static size_t memory_bytes(void)
 {
-    return (M.type->ram[1] ? 2u : 1u) * WORK_RAM + sizeof M.palette + sizeof M.sound_ram + sizeof M.tiles.ram + sizeof M.sprites.ram + sizeof M.sprites.buffer;
+    return (M.type->ram[1] ? 2u : 1u) * WORK_RAM + sizeof M.palette + sizeof M.sound_ram + sizeof M.tiles.ram + sizeof M.sprites.ram + sizeof M.sprites.buffer +
+           (M.type->second ? sizeof M.sprite_ram + sizeof M.objects.ram + sizeof M.objects.buffer : 0);
 }
 
 size_t konami_state_bytes(void)
@@ -677,7 +705,7 @@ void konami_state_save(uint8_t *out)
 /* What the code of the board and of its chips relies on; every other value is one the game could have written. */
 static int plausible(void)
 {
-    const uint64_t due = ym_clock(sound_time(M.lines_run * line_clocks())) / 64;
+    const uint64_t due = konami_ym_clock(konami_sound_time(M.lines_run * konami_line_clocks())) / 64;
     if (M.lines_run % LINES || M.frame != M.lines_run / LINES || M.ym_samples < due || M.ym_samples > due + 2 || M.title_start > M.ym_samples) return 0;
     if (M.title_playing > 1 || (M.title_playing && M.rom.title_size < 2 * TITLE_WORDS) || M.priority > 3 || M.tiles.tile_flip > 7 || M.sprites.rom_offset > 0xff) return 0;
     for (int n = 0; n < 2; n++) {
@@ -685,6 +713,11 @@ static int plausible(void)
         if (v->step > 0xfff || v->start > 0x1ffff || v->address > 0x20000 || v->bank || v->playing > 1 || v->counter > 0x1000 || v->counter < -32) return 0;
         if (v->volume[0] < 0 || v->volume[0] > 255 || v->volume[1] < 0 || v->volume[1] > 255) return 0;
     }
+    for (int n = 0; n < 4; n++) {
+        const k053260_voice *v = &M.pcm.voice[n];
+        if (v->pitch > 0xfff || v->counter >= 0x2000 || v->pan > 7 || v->kadpcm > 1 || v->playing > 1 || v->loop > 1 || v->reverse > 1 || v->volume > 127) return 0;
+    }
+    if (M.drawn < TOP_LINE || M.drawn > VBLANK_LINE || M.nmi_line > 1 || M.last_irq > 1 || M.tile_bank > 1 || M.eeprom.state > 5 || M.eeprom.address >= ER5911_BYTES || M.eeprom.di > 1) return 0;
     return 1;
 }
 

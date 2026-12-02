@@ -1,7 +1,11 @@
 /* Checks of the Konami tile, sprite and sample chips on authored data (tools/konami_chips_selftest.py). MIT, Retro-Recomp. */
 #include "k007232.h"
 #include "k051960.h"
+#include "er5911.h"
 #include "k052109.h"
+#include "k053245.h"
+#include "k053260.h"
+#include "k054000.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -110,7 +114,7 @@ static uint16_t at(int x, int y) { return picture[(y - TOP) * WIDTH + x]; }
 
 static void draw(k051960 *chip, uint64_t ticks)
 {
-    const k051960_target target = {picture, WIDTH, 0, WIDTH - 1, TOP, TOP + HEIGHT - 1, PALETTE};
+    const sprite_target target = {picture, NULL, WIDTH, 0, WIDTH - 1, TOP, TOP + HEIGHT - 1, PALETTE, 1, TOP};
     k051960_vblank(chip, ticks);
     for (int i = 0; i < WIDTH * HEIGHT; i++) picture[i] = BACK;
     k051960_draw(chip, &target);
@@ -198,9 +202,147 @@ static void samples(void)
     check(chip.voice[0].playing && a == loudest, "a looped one does not");
 }
 
+/* ------------------------------------------------------------------ the priority bitmap, 053245 */
+
+static uint8_t order[WIDTH * HEIGHT];
+static void wired(void *board, k053245_sprite *s) { (void)board; s->priority = s->color & 0x20 ? 0xf0 : 0; s->color &= 15; }
+static void object(k053245 *chip, int slot, int code, int size, int cell, int color, int x, int y, int zoom)
+{
+    uint16_t *s = chip->ram + 8 * slot;
+    s[0] = (uint16_t)(0x8000 | 0x4000 | size << 8 | code); s[1] = (uint16_t)cell; s[2] = (uint16_t)(-y - 7); s[3] = (uint16_t)(x + 96 - 0x5d);
+    s[4] = s[5] = (uint16_t)zoom; s[6] = (uint16_t)color;
+}
+static void draw_objects(k053245 *chip, int layers, int group)
+{
+    const sprite_target target = {picture, order, WIDTH, 0, WIDTH - 1, TOP, TOP + HEIGHT - 1, PALETTE, group, TOP};
+    for (int i = 0; i < WIDTH * HEIGHT; i++) { picture[i] = BACK; order[i] = (uint8_t)layers; }
+    k053244_write(chip, 6, 0);
+    k053245_draw(chip, &target, group == 2);
+}
+static void objects(void)
+{
+    static k053245 chip;
+    const uint16_t first = 3 * 16 + 5, second = 4 * 16 + 9;
+    check(k053245_init(&chip, sprite_rom, sizeof sprite_rom, wired, NULL), "object chip");
+    k053245_reset(&chip);
+    object(&chip, 0, 10, 0, 1, 3, 100, 100, 0x40);
+    draw_objects(&chip, 1, 1);
+    check(count(first) == 256 && at(92, 92) == first && at(91, 92) == BACK && at(107, 107) == first && at(108, 107) == BACK, "an object, placed by its centre");
+    object(&chip, 1, 11, 0, 4, 4, 108, 100, 0x40);                  /* code 4 is cell 2: the chip orders its cells by quarters */
+    draw_objects(&chip, 1, 1);
+    check(count(second) == 256 && count(first) == 128, "the higher code is in front");
+    object(&chip, 1, 11, 0, 4, 0x24, 108, 100, 0x40);
+    draw_objects(&chip, 4, 1);
+    check(count(second) == 0 && count(first) == 128, "behind a layer it hides, and still hides the objects after it");
+    object(&chip, 1, 11, 0, 5, 0x84, 108, 100, 0x40);
+    draw_objects(&chip, 1, 1);
+    check(count(first) == 256 && count(BACK + PALETTE) == 128, "a shadow in front: what is drawn after it is not darkened");
+    draw_objects(&chip, 1, 2);
+    check(count((uint16_t)(first + 2 * PALETTE)) == 128 && count(first) == 128 && count(BACK + 2 * PALETTE) == 128, "the highlight mode colours it");
+    chip.ram[8] = 0;
+    object(&chip, 0, 10, 0, 1, 3, 100, 100, 0x20);
+    draw_objects(&chip, 1, 1);
+    check(count(first) == 1024, "twice the size");
+    object(&chip, 0, 10, 5, 0, 3, 100, 100, 0x40);
+    draw_objects(&chip, 1, 1);
+    const uint16_t left = at(90, 90), right = at(110, 90);
+    chip.ram[0] |= 0x1000;
+    draw_objects(&chip, 1, 1);
+    check(left != right && at(90, 90) == right && at(110, 90) == left, "a 32x32 object, flipped");
+    k053244_read(&chip, 7);
+    const sprite_target target = {picture, order, WIDTH, 0, WIDTH - 1, TOP, TOP + HEIGHT - 1, PALETTE, 1, TOP};
+    for (int i = 0; i < WIDTH * HEIGHT; i++) picture[i] = BACK;
+    k053245_draw(&chip, &target, 0);
+    check(count(BACK) == WIDTH * HEIGHT, "a read of register 7 empties the buffer");
+    k053245_free(&chip);
+}
+
+/* ------------------------------------------------------------------ 053260, 054000, ER5911 */
+
+static void pcm(void)
+{
+    static uint8_t rom[0x10000];
+    k053260 chip;
+    int32_t out[2];
+    memset(rom, 100, sizeof rom);
+    k053260_init(&chip, rom, sizeof rom);
+    k053260_main_write(&chip, 0, 0x12); k053260_write(&chip, 2, 0x34);
+    check(k053260_read(&chip, 0) == 0x12 && k053260_main_read(&chip, 0) == 0x34, "a byte each way");
+    k053260_write(&chip, 0x2f, 2); k053260_write(&chip, 0x08, 0); k053260_write(&chip, 0x09, 0x0f); k053260_write(&chip, 0x0a, 4); k053260_write(&chip, 0x0f, 127);
+    k053260_write(&chip, 0x2c, 1); k053260_write(&chip, 0x28, 1);
+    k053260_sample(&chip, out);
+    check(out[0] == 100 * 127 * 127 >> 6 && out[1] == 0 && k053260_read(&chip, 0x29) == 1, "a voice, its volume and its pan");
+    for (int i = 0; i < 200; i++) k053260_sample(&chip, out);
+    check(out[0] == 0 && k053260_read(&chip, 0x29) == 0, "it ends with its length");
+    k053260_write(&chip, 0x2a, 1); k053260_write(&chip, 0x28, 0); k053260_write(&chip, 0x28, 1);
+    for (int i = 0; i < 200; i++) k053260_sample(&chip, out);
+    check(k053260_read(&chip, 0x29) == 1, "a looped one does not");
+    k053260_write(&chip, 0x2a, 0x10);                               /* four bits: 1 is +1, 15 is -1 */
+    memset(rom, 0x11, sizeof rom);
+    k053260_write(&chip, 0x28, 0); k053260_write(&chip, 0x28, 1);
+    k053260_sample(&chip, out);
+    check(out[0] == 1 * 127 * 127 >> 6, "a step of the four-bit form");
+    k053260_write(&chip, 0x2f, 1);
+    rom[0] = 0x55; k053260_write(&chip, 0x28, 0);
+    check(k053260_read(&chip, 0x2e) == 0x55 && k053260_read(&chip, 0x2e) == 0x11, "the sample ROM read by the processor");
+}
+
+static void hits(void)
+{
+    k054000 chip;
+    k054000_reset(&chip);
+    check(k054000_read(&chip, 0x18) == 0 && k054000_read(&chip, 0x17) == 0, "two rectangles at the same place touch");
+    k054000_write(&chip, 0x03, 2);
+    check(k054000_read(&chip, 0x18) == 0, "and at the sum of their half sizes");
+    k054000_write(&chip, 0x03, 3);
+    check(k054000_read(&chip, 0x18) == 1, "not one further");
+    k054000_write(&chip, 0x04, 0xff);
+    check(k054000_read(&chip, 0x18) == 0, "the correction is signed");
+    k054000_write(&chip, 0x0b, 9);
+    check(k054000_read(&chip, 0x18) == 1, "the other axis counts too");
+}
+
+static uint64_t tick;
+static void bit(er5911 *chip, int di) { er5911_write(chip, 2u | (unsigned)di, ++tick); er5911_write(chip, 6u | (unsigned)di, ++tick); er5911_write(chip, 2u | (unsigned)di, ++tick); }
+static void command(er5911 *chip, unsigned value, int bits)
+{
+    er5911_write(chip, 0, ++tick); er5911_write(chip, 2, ++tick);
+    bit(chip, 1);
+    while (bits--) bit(chip, value >> bits & 1);
+}
+static unsigned byte_read(er5911 *chip, unsigned address)
+{
+    unsigned value = 0;
+    command(chip, 2u << 9 | address, 11);
+    if (er5911_read(chip, tick) & 1) return 0x100;                  /* the bit before the first one is 0 */
+    for (int n = 0; n < 8; n++) { bit(chip, 0); value = value << 1 | (er5911_read(chip, tick) & 1); }
+    return value;
+}
+static void byte_write(er5911 *chip, unsigned address, unsigned value) { command(chip, 1u << 9 | address, 11); for (int n = 8; n--;) bit(chip, value >> n & 1); }
+static void eeprom(void)
+{
+    static er5911 chip;
+    memset(chip.data, 0xff, sizeof chip.data);
+    chip.data[5] = 0xa6;
+    er5911_reset(&chip, 16000);
+    check(byte_read(&chip, 5) == 0xa6 && byte_read(&chip, 6) == 0xff, "the EEPROM reads");
+    byte_write(&chip, 5, 0x31);
+    check(chip.data[5] == 0xa6, "a locked chip takes no write");
+    command(&chip, 3u << 7, 11);
+    byte_write(&chip, 5, 0x31);
+    check(chip.data[5] == 0x31 && !(er5911_read(&chip, tick) & 2) && (er5911_read(&chip, tick + 28000) & 2), "an unlocked one does, and is busy for 1.75 ms");
+    command(&chip, 0, 11);
+    tick += 40000;
+    check(byte_read(&chip, 5) == 0x31, "the new byte");
+    command(&chip, 2u << 7, 11);
+    check(chip.data[5] == 0xff && !(er5911_read(&chip, tick + 100000) & 2) && (er5911_read(&chip, tick + 128000) & 2), "an erase of everything, 8 ms");
+    er5911_reset(&chip, 16000);
+    check(chip.locked == 1, "a reset keeps the contents and locks");
+}
+
 int main(void)
 {
-    tiles(); sprites(); samples();
+    tiles(); sprites(); samples(); objects(); pcm(); hits(); eeprom();
     printf("{\"passed\": %d, \"failed\": %d}\n", passed, failed);
     return failed != 0;
 }
