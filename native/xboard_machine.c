@@ -531,14 +531,17 @@ void xboard_run_frame(const xboard_inputs *given)
         const uint64_t clock = line_clock(line_count);
         rr_sched_run_until(&sched, clock);
         z80_until(clock);
+        /* The vertical blank and the timer change at the same moment: a 68000 stopped by STOP must see their sum, never one of them alone (A.B. Cop, whose
+         * encrypted handler is lost when a second interrupt comes before its first instruction). */
+        if (line == 223) vblank_irq = 1;
+        else if (line == 224) vblank_irq = 0;
         /* MAME's line timer starts with the first line 0 after power-on. */
         if (line_count + XBOARD_HEIGHT >= XBOARD_LINES) sega_compare_timer_clock(&timer[0], line & 1);
         if (line == 0) drawn = 0;
-        else if (line == 223) { vblank_irq = 1; update_levels(); }
+        else if (line == 223) update_levels();
         else if (line == 261) sega16_latch(&video);
         else if (line == 224) {
             draw_to(XBOARD_HEIGHT - 1);
-            vblank_irq = 0;
             update_levels();
             break;
         }
