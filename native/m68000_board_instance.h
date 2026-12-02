@@ -43,6 +43,9 @@ typedef struct {
     /* Instructions run as native steps and interpreted since the start of the process, never added to another CPU's. */
     uint64_t *native_instructions, *interpreted_instructions;
     int *force_reference;                   /* 1: every instruction is interpreted (the fresh reference) */
+    /* From a read handler of an operand: the address after the words the instruction has read so far (24 bits), as Musashi's PC, the same on both paths.
+     * NULL unless the CPU is declared with next_pc. Not for the writes and vector reads of an exception. */
+    uint32_t (*next_pc)(void);
 } RrBoardCpuOps;
 
 #define RR_BOARD_CPU(n) \

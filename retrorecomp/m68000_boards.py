@@ -68,12 +68,14 @@ class Naming:
 class BoardCpu:
     """One 68000 of a board. `encrypted`: the instruction fetches and the PC-relative reads go through views of their own, and the board is
     told of `CMPI.L #x,Dn` and `RTE` (the FD1094's state changes; a CPU with one fixed decrypted view ignores them). `native` False: the
-    interpreted instance alone, with no region and nothing generated (a board written before its game's steps exist)."""
+    interpreted instance alone, with no region and nothing generated (a board written before its game's steps exist). `next_pc`: the board asks, in a
+    read handler, for the address after the words the instruction has read (an unmapped read that answers the word there)."""
     index: int
     regions: tuple[CodeRegion, ...] = ()
     encrypted: bool = False
     native: bool = True
     observed_limit: int = 65536
+    next_pc: bool = False
 
 
 def board_naming(cpu: BoardCpu) -> Naming:
@@ -549,7 +551,7 @@ def cmake(cpus) -> str:
                  ' '.join(f'cpu{cpu.index}/steps/board_step_part{part:02d}.c' for part in range(CHUNKS))) if cpu.native else ''
         text.append(f'''add_library({name} STATIC m68k/m68kcpu.c m68k/m68kops.c m68000_board_cpu.c{steps})
 target_include_directories({name} PRIVATE{f' cpu{cpu.index}' if cpu.native else ''} m68k ${{CMAKE_CURRENT_SOURCE_DIR}})
-target_compile_definitions({name} PRIVATE RR_BD_INDEX={cpu.index} RR_BD_ENCRYPTED={int(cpu.encrypted)} RR_BD_NATIVE={int(cpu.native)})
+target_compile_definitions({name} PRIVATE RR_BD_INDEX={cpu.index} RR_BD_ENCRYPTED={int(cpu.encrypted)} RR_BD_NATIVE={int(cpu.native)} RR_BD_NEXT_PC={int(cpu.next_pc)})
 target_compile_options({name} PRIVATE -fno-common -include "${{CMAKE_CURRENT_SOURCE_DIR}}/m68000_board_names.h")
 ''')
     return ''.join(text)
