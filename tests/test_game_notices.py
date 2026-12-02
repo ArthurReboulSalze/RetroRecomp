@@ -23,8 +23,9 @@ UPSTREAM_NOTICES = {
     'libchdr': ('licenses/libchdr.md',),
     'beetle-psx-libretro': ('licenses/beetle-psx.md',),
     'Vulkan-Headers': ('licenses/beetle-psx.md',),                # the page holds Khronos's MIT terms too
-    # Geolith's own BSD terms cover the Neo Geo machine; the CPS family and the X68000 compile only its Musashi copy.
-    'geolith-libretro': ('licenses/geolith.md', 'licenses/musashi.md'),
+    # Geolith's own BSD terms cover the Neo Geo machine; the CPS family and the X68000 compile only its Musashi copy, with the Z80 beside it
+    # (superzazu's, MIT, its own page); the Sega System 32 has no 68000 and compiles that Z80 alone.
+    'geolith-libretro': ('licenses/geolith.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md'),
     'lithogen': ('licenses/lithogen.md',),
     'cdipc': ('licenses/cdipc.md',),
     'segagenesisrecomp-cd': ('licenses/segacdrecomp.md',), 'm68k-recomp-core-cd': ('licenses/segacdrecomp.md',),

@@ -37,11 +37,11 @@ class SegaSystem32Profile(SystemProfile):
     fallback_display = 'opcodes'
     default_frames = 3600
     quick_frames = 2400
-    # The staged V60 core (and the board data read from MAME's driver); the other components join with what is compiled.
-    notice_files = ('licenses/sys32-mame.md',)
-    # The shared group that holds the bounded ZIP reading (zip_sets) the romset reader calls, with the Neo Geo family's sound-Z80 generator
-    # (neogeo_z80) that the board's sound Z80 will use: two modules, no native file. `neogeo_build` itself calls the conversion gates.
-    stamp_groups = ('neogeo_build', 'conversion_gates')
+    # The staged V60 core, the board, its picture and its sound after MAME; the chips of the Sega arcade boards and ymfm; the Z80 core.
+    notice_files = ('licenses/sys32-mame.md', 'licenses/sega-arcade.md', 'licenses/superzazu-z80.md')
+    # The sound Z80 of the arcade boards (`z80_boards`, which reads the Neo Geo's emitter, the Mega Drive's opcode forms and its file writing) and
+    # the bounded ZIP reading (`neogeo_build`, which itself calls the conversion gates).
+    stamp_groups = ('z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'conversion_gates')
     # The per-game generated files of the simulation identity: the translated V60 and Z80 steps and the set's board description. The list is
     # declared with the machine; the files come with its generator (docs/SYSTEM32.md).
     simulation_sources = (SimulationSource('steps/*.cpp'), SimulationSource('z80cpu0/z80_steps.inc'), SimulationSource('board/board.txt'))

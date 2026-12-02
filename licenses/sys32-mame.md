@@ -10,7 +10,10 @@ The Sega System 32 machine of Retro-Recomp takes the following from [MAME](https
 | The board model (`native/sys32_machine/sys32_board.c`) | `src/mame/sega/segas32.cpp`, `segas32_v.cpp`, `s32comm.cpp` | Aaron Giles; Ariane Fugmann |
 | The picture (`native/sys32_machine/sys32_video.c`) | `src/mame/sega/segas32_v.cpp` | Aaron Giles |
 | The sound board (`native/sys32_machine/sys32_sound.c`) | `src/mame/sega/segas32.cpp` | Aaron Giles |
+| The 93C46 EEPROM (`native/cps1_eeprom.c`, the Capcom boards' model, at their revision `61a222977fd29f22ce11fbea3f7c290fd7ced091`) | `src/devices/machine/eepromser.cpp`, `eeprom.cpp` | Aaron Giles |
 | The order of processors and timers (`native/sys32_machine/sys32_sched.c`) | `src/emu/schedule.cpp`, `diexec.cpp`, `attotime.h`, `screen.cpp` | Aaron Giles |
+
+The RF5C68, the 315-5296 and the YM3438 have a page of their own, [sega-arcade.md](sega-arcade.md).
 
 The full licence text:
 

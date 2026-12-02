@@ -1190,8 +1190,8 @@ INPUTS = _resolve({
     # The Sega System 32 (in development, developer only): its catalogue and romset reader, the
     # staged V60 core of MAME with its stand-in for emu.h, the board with its picture and its sound, the V60 decoder and the generator of the
     # native steps. No game is delivered yet: these move only its own stamp.
-    # Its bounded ZIP reading (`zip_sets`, which capcom_sets calls) and the sound Z80's generator come from the shared group 'neogeo_build'
-    # (the profile's `stamp_groups`).
+    # Its bounded ZIP reading and its sound Z80 come from the shared groups its profile names (`stamp_groups`), its sound and I/O chips from the
+    # neutral chips below.
     ('sys32',): (
         'assets/sys32-catalogue.json',
         'native/sys32_machine/mame/corefloat.h',
@@ -1240,7 +1240,7 @@ INPUTS = _resolve({
         'native/sys16b_machine.h',
         'retrorecomp.sys16_board',
     ),
-    ('sys18',): (
+    ('sys18', 'sys32'): (
         'native/rf5c68/rf5c68.c',
         'native/rf5c68/rf5c68.h',
         'native/sega_arcade/sega_io_5296.c',
