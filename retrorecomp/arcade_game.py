@@ -83,6 +83,7 @@ static const ArcadeDip dips[] = {{
 const ArcadeGame arcade_game = {{
     {text(game['set'])}, "{title_bytes}", {text(__version__)}, {players}, {buttons}, {int(game.get('rotation', 0))}, {int(extra.get('guns', 0))},
     {'true' if extra.get('start_is_button1') else 'false'},
+    {{{', '.join(text(port) for port in machine.ports)}}},
     {{{', '.join('0x%xu' % game['inputs'].get(port, {}).get('default', 0) for port in machine.ports)}}}, {len(machine.ports)},
     controls, {len(mapped)}, analogs, {len(analogs)}, dips, {len(switches)}}};
 '''
