@@ -22,7 +22,7 @@ import unicodedata
 
 from . import online
 
-LIMIT = 200
+LIMIT = 400     # 200 until 1.12.1: those converters cut a longer message there
 TIMEOUT = 5
 MESSAGE, OFFLINE, NOTHING = 'message', 'offline', 'nothing'
 _SPACES = re.compile('[\t\n\r\x0b\x0c\x85   ]+')

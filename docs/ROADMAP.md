@@ -31,7 +31,7 @@ fallback stays counted and shown wherever it is used.
 | Commodore Amiga 1200 | supported (since 1.7.8; experimental from 1.7.6) | AGA super-hires at full detail, the 76 68EC020 vector cases to referee (G10), the frame cost of the display's shortcuts on a quiet PC, a game played on Linux |
 | Atari ST | supported (since 1.7.5; shares its paths since 1.7.5) | the Linux half of the sharing, more games played, the Linux play, the STE |
 | Nintendo 64 | supported (since 1.7.6; experimental from 1.7.1) | frame pacing on Ocarina of Time timed on a quiet PC, the stick directions on the pad page, the krom families the core fails (G10), a game played on Linux |
-| Sony PlayStation | supported (since 1.7.6; experimental from 1.7.1) | 2x and 4x at speed (a threaded or hardware renderer), Metal Gear Solid's and Gran Turismo 2's route depth, the GTE vectors through native steps, mouse, multitap and light guns |
+| Sony PlayStation | supported (since 1.7.6; experimental from 1.7.1) | Metal Gear Solid's and Gran Turismo 2's route depth, the GTE vectors through native steps, mouse, multitap and light guns |
 | MSX | supported (since 1.7.5) | route depth on menu-driven games, independent hardware evidence, more cartridges, FM-PAC |
 | MSX2 | supported (since 1.7.5) | battery saves shown on an MSX2 game, route depth on menu-driven games, the command engine's timing, independent hardware evidence, FM-PAC |
 | MSX2+ | supported (since 1.7.6; experimental from 1.7.4) | route depth (Golvellius II's intro, Pachipro Densetsu's date entry), the Linux half of shared paths, MSX-MUSIC's level on games, independent hardware evidence, FM-PAC |
@@ -161,7 +161,7 @@ TLB-mapped. Next: frame pacing on Ocarina of Time timed on a quiet PC, the right
 
 Supported since 1.7.6, on the owner's decision of 15 November 2026 after his play test (open as experimental in 1.7.1;
 [PLAYSTATION.md](PLAYSTATION.md)): discs on Beetle PSX with native R3000A steps for the code the conversion saw run, the CPU state compared
-on every frame, shared paths. Next: 2x and 4x at speed (the renderer is software on one thread), the route depth of Metal Gear Solid and Gran Turismo 2,
+on every frame, shared paths; since 1.7.7 the graphics card draws the picture (Vulkan), with the CPU renderer as an option and a fallback. Next: the route depth of Metal Gear Solid and Gran Turismo 2,
 the GTE vectors through native steps, and the mouse, multitap and light guns, which are out of scope today.
 
 ### MSX

@@ -251,8 +251,8 @@ validation and physical latency are separate measures and none is claimed beyond
 The **Sony PlayStation** profile is supported since 1.7.6, on the owner's decision of 15 November 2026 after his play test (open in 1.7.1; [status](PLAYSTATION.md)): a conversion makes a
 playable game whose R3000A code, as far as its routes saw it run, is guarded native steps; the rest runs on the interpreter and
 is counted. Its scope (discs as EBOOT, CUE/BIN, CloneCD, CHD or ISO, NTSC and PAL, your own BIOS or the free OpenBIOS, the DualShock
-pad) and its checks are on [its page](PLAYSTATION.md). Its picture is drawn in software on one thread: 1x and 2x hold speed, a higher
-internal resolution is heavy in 3D scenes.
+pad) and its checks are on [its page](PLAYSTATION.md). Since 1.7.7 the graphics card draws its picture (Vulkan); the
+CPU renderer, one thread, is an option and the fallback: there 1x and 2x hold speed, a higher internal resolution is heavy in 3D scenes.
 
 The **MSX** profile is supported since 1.7.5, on the owner's decision of 14 November 2026 (it opened in 1.7.3; [G14](QUALIFICATION.md#owner-acceptance), [status](MSX.md)): it converts MSX1 cartridges (`.rom`, `.mx1`, or a ZIP
 holding one: plain 8 KiB to 64 KiB, Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, R-Type's board), booted by C-BIOS 0.29a or by your own MSX BIOS, within

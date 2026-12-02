@@ -16,7 +16,7 @@ from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
 from .ui_fonts import scaled
 from .gui_common import UPDATE_CHECK_EVERY, base_is_newer, update_error_text
-from . import tk_later
+from . import shared_batch, tk_later
 
 
 def shared_pieces_unreachable(error: str) -> bool:
@@ -217,7 +217,9 @@ class UpdatesMixin:
         self.set_status('ready')
         error = result.get('error') if isinstance(result, dict) else self.tr('online_unreachable')
         if error or not isinstance(result, dict):
-            messagebox.showerror(APP_NAME, self.tr('base_update_error', error=error or ''))
+            # A code of online.BASE_ERRORS is shown as its sentence, as on Knowledge > Sync (a player saw « no_path », 2 Dec 2026).
+            problem = shared_batch.base_problem(error, self.tr) if error else None
+            messagebox.showerror(APP_NAME, self.tr('base_update_error', error=problem or error or ''))
             return
         self.update_news['base'] = None
         self.refresh_update_badge()
