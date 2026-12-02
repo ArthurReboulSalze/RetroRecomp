@@ -184,13 +184,14 @@ These are short scripted routes: they say nothing of a whole game. A pass is eno
 | `spidman` | 4 | rollback with loss, and a restart for everyone |
 | `sonic` | 3 | rollback with loss, the sticks turning three trackballs |
 | `alien3` | 2 | rollback, two guns aiming at random |
+| `slipstrm` | 2 | rollback with loss, both seats on one cabinet's wheel and pedals, after the accelerator and the brake got their own words |
 
 No two PCs, no person, no Internet.
 
 Player features that come with the shared player: quick states (machine number 10 of the 16-bit family's file), the controls and autofire pages, the
 CRT looks, fast forward, the switch page with the four unnamed switches of the board, the cabinet's Test and Service buttons that open a game's test
-menu and choose in it, box art, and the hooks of a multiplayer session. The 93C46 EEPROM, which keeps a cabinet's settings and scores, has its save file, and a reset
-keeps it, as a cabinet switched off and on. None of these was tried by a person yet, and no network match was made.
+menu and choose in it, the accelerator and the brake as one analogue word each, box art, and the hooks of a multiplayer session. The 93C46 EEPROM, which keeps a cabinet's settings and scores, has its save file, and a reset
+keeps it, as a cabinet switched off and on. None of these was tried by a person yet, and no match was made between two PCs.
 
 The guns: a game puts its own cursor where the value of the gun's potentiometer says, and no game uses the whole range the same way. The board turns the pixel
 a player aims at into the value that brings the cursor there, from points measured on the board (`sys32_board.AIM`). On the pixels its cursor can reach, the cursor
