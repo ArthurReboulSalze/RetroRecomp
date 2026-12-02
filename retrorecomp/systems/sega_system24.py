@@ -1,7 +1,8 @@
 """Sega System 24 profile (experimental, developer only, from 2 December 2026: see docs/SEGA_SYSTEM24.md).
 
 The MAME romsets of the System 24 games (Hot Rod, Scramble Spirits, Gain Ground, Crack Down, Bonanza Bros.): two 68000 at 10 MHz, the second one encrypted on
-many, a floppy disk or a ROM board, the YM2151 and a DAC. Today the profile recognises a romset and converts nothing: no romset of the current layout was at hand.
+many, a floppy disk or a ROM board, the YM2151 and a DAC. The conversion goes through the shared arcade loop, for development: the machine is offered nowhere
+(developer only, `available` false).
 """
 from __future__ import annotations
 
@@ -13,19 +14,22 @@ from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 class SegaSystem24Profile(SystemProfile):
     id = 'sys24'
+    netplay_session = True
+    netplay_seats = 4               # Hot Rod's; a set's own number is in its HELLO
+    netplay_seats_ceiling = True
     name = 'Sega System 24'
     extensions = ('.zip',)
     export_folder = 'Sega System 24'
     video_modes = ('arcade',)
     status = 'experimental'
     linux = 'pending'
-    scope_note = 'Sega System 24 romsets (MAME ZIP); not converted yet: the machine is in development'
+    scope_note = 'Sega System 24 romsets (MAME ZIP); in development, offered in no installation'
     # No sound processor: the two 68000 drive the sound chips.
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'))
     media_kinds = ('romset',)
     quick_state_family = 'rr16'            # the envelope of console16_state.c, as the other arcade boards
-    # The disk is written by some games (MAME keeps its first two tracks): its save comes with the conversion.
-    capabilities = Capabilities()
+    # The disk's first two tracks, which the games write, are the save (MAME keeps them too).
+    capabilities = Capabilities(battery=True)
     # No kind in native/runtime_feedback.h (it is in every game stamp): DECLINED['feedback_kind'] until the new machines share one answer.
     feedback_kinds = frozenset()
     developer_only = True
@@ -35,7 +39,7 @@ class SegaSystem24Profile(SystemProfile):
     quick_frames = 2400
     host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
-    notice_files = ('licenses/sega-system24.md', 'licenses/musashi.md', 'licenses/segagenesisrecomp.md')
+    notice_files = ('licenses/sega-system24.md', 'licenses/sega-arcade.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/segagenesisrecomp.md')
     # The per-game generated files of the simulation identity: the steps of the two 68000 and the set's board description.
     simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The shared 68000 piece of the new arcade boards and the groups it reads; nothing of them is edited for this machine.
@@ -56,7 +60,7 @@ class SegaSystem24Profile(SystemProfile):
     identify = Identify(path_order=22)
 
     def available(self) -> bool:
-        return False                    # no conversion yet (docs/SEGA_SYSTEM24.md)
+        return False                    # for development only (docs/SEGA_SYSTEM24.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if suffix != '.zip' or selected_system not in (None, self.id):
@@ -68,7 +72,7 @@ class SegaSystem24Profile(SystemProfile):
         except ValueError:
             return None
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Sega System 24 romset; the System 24 is in development and not converted yet.')
+            raise UnsupportedConsoleError(f'{path.name}: a Sega System 24 romset; the System 24 is in development and offered in no installation yet.')
         return self
 
     def read_rom(self, path: Path):
@@ -92,8 +96,10 @@ class SegaSystem24Profile(SystemProfile):
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        from ..core import ConversionError
-        raise ConversionError('The Sega System 24 is in development: its romsets are recognised, not converted yet.')
+        """For development: `available()` still says no, so the interface offers nothing."""
+        from ..arcade_conversion import convert
+        from ..sys24_board import MACHINE
+        return convert(MACHINE, path, **options)
 
 
 SEGA_SYSTEM24 = SegaSystem24Profile()

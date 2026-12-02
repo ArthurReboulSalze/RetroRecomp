@@ -11,6 +11,14 @@ that revision, checks their SHA-256 values and writes the catalogue, which recor
 romset holds, so that they can be recognised. The encryption keys (`317-0058-xxx.key`) are data of that romset: Retro-Recomp supplies, embeds, publishes
 and downloads none, and refuses a set whose file is missing.
 
+The board and its picture chips were adapted to C from MAME at the same revision; each file states `license:BSD-3-Clause`. The chips it shares with other boards
+are in [sega-arcade.md](sega-arcade.md), the YM2151 in [cps1-ymfm.md](cps1-ymfm.md).
+
+| Module | MAME file | Copyright holders |
+|---|---|---|
+| `native/sys24_machine.c` (the board, with its disk controller, MSM6253 and uPD4701) | `src/mame/sega/segas24.cpp`; `src/devices/machine/msm6253.cpp`, `upd4701.cpp` | Olivier Galibert; AJR; smf |
+| `native/sega_arcade/sega24_video` (tilemaps, sprites, mixer, palette) | `src/mame/sega/segaic24.cpp`, `segas24.cpp` | Olivier Galibert |
+
 ## BSD-3-Clause licence of the MAME files above
 
 Copyright the holders named above

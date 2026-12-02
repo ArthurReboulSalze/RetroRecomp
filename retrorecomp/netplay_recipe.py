@@ -96,7 +96,7 @@ LEFT_OUT = {
     'sys32': 'in development: it has no path record (its whole program is translated at once); recipe mode is not established for it',
     's32x': 'in development: the Sega 32X converts nothing yet, so there is no conversion to replay; recipe mode is not established for it',
     'xboard': 'in development: it converts for development only and keeps no path record; recipe mode is not established for it',
-    'sys24': 'in development: its romsets are recognised and nothing is converted yet, so there is no conversion to replay and no path record',
+    'sys24': 'in development: it converts for development only and keeps no path record; recipe mode is not established for it',
     'yboard': 'in development: it converts for development only and keeps no path record; recipe mode is not established for it',
 }
 

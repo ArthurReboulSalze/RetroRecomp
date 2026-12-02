@@ -5,12 +5,16 @@ own. ROM and disk data only go to the private build folder.
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
-from . import arcade_regions, m68000_boards, sys24_catalogue, ym_opm
+from . import arcade_regions, board_places, m68000_boards, sega_cabinets, sega_decrypt, sys24, sys24_catalogue, ym_opm
+from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
+from .core import run, toolchain
 from .neogeo_build import GEOLITH_REV, pinned_dependency
 from .paths import ASSETS
+from .platforms import build_executable, build_jobs, cmake_target_args
 
 REGION_ROM, REGION_RAM_MAIN, REGION_RAM_SUB, REGION_BOARD, REGION_IMAGE = 1, 2, 3, 4, 5          # sys24_machine.c
 RAM = 0x40000
@@ -25,8 +29,8 @@ def convertible(game: dict) -> str:
     """Why this stage cannot convert the set, or nothing. The catalogue's own reasons come first."""
     if (reason := sys24_catalogue.unsupported_reason(game)):
         return reason
-    if game['mapper'] != 'none':
-        return 'This set has an encrypted processor that runs from RAM, which the converter does not support yet.'
+    if 'mahjong' in game['cabinet']:
+        return 'This set has a mahjong panel that the converter does not support yet.'
     return ''
 
 
@@ -97,9 +101,94 @@ def write_project(project: Path, images: dict[str, bytes], observed: dict | None
     return {'main': analyses[0], 'sub': analyses[1]}
 
 
-def cmake(images: dict[str, bytes]) -> str:
+def cmake(images: dict[str, bytes], *, native: bool = True) -> str:
     """The library `sys24`, for the reference program and the game."""
-    return m68000_boards.cmake(cpus(images)) + '''add_library(sys24 STATIC sys24_machine.c cps1_opm.cpp sega_arcade/sega24_video.c sega_arcade/sega_io_5296.c ymfm/ymfm_opm.cpp)
+    return m68000_boards.cmake(cpus(images, native=native)) + '''add_library(sys24 STATIC sys24_machine.c cps1_opm.cpp sega_arcade/sega24_video.c sega_arcade/sega_io_5296.c ymfm/ymfm_opm.cpp)
 target_include_directories(sys24 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE sega_arcade ymfm)
 target_link_libraries(sys24 PUBLIC m68000_cpu0 m68000_cpu1 m68000_sched)
 '''
+
+
+# ---------------------------------------------------------------- an encrypted second 68000
+
+def loaded_program(project: Path, images: dict[str, bytes]) -> bytes:
+    """The RAM of the second 68000 when the main one, having read the disk, lets it go: run once by a small interpreted program, kept beside the project with the
+    hash of what it was made from."""
+    folder, sources_of = Path(project) / 'loader', (*NATIVE_FILES, 'sys24_loader.c')
+    made_from = hashlib.sha256(b''.join((images['maincpu'], images['floppy'], images['settings'], *((ASSETS / 'native' / name).read_bytes() for name in sources_of)))).hexdigest()
+    kept, mark = folder / 'loaded.bin', folder / 'loaded.sha256'
+    if kept.is_file() and mark.is_file() and mark.read_text(encoding='ascii') == made_from:
+        return kept.read_bytes()
+    folder.mkdir(parents=True, exist_ok=True)
+    processors = cpus(images, native=False)
+    _, ymfm = sources()
+    for name in sources_of:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        write_if_changed(folder / name, (ASSETS / 'native' / name).read_bytes())
+    ym_opm.stage(folder, ymfm)
+    m68000_boards.stage(folder, processors)
+    write_if_changed(folder / 'CMakeLists.txt', (f'''cmake_minimum_required(VERSION 3.20)
+project(RetroSystem24Loader C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 14)
+{cmake(images, native=False)}add_executable(loader sys24_loader.c)
+target_link_libraries(loader PRIVATE sys24)
+''').encode())
+    for name in ('maincpu', 'floppy'):
+        (folder / f'{name}.bin').write_bytes(images[name])
+    tool, generator = toolchain()
+    run([tool, '-S', folder, '-B', folder / 'build', '-G', generator, '-DCMAKE_BUILD_TYPE=Release', *cmake_target_args()], log=folder / 'build.log')
+    run([tool, '--build', folder / 'build', '--config', 'Release', '--parallel', build_jobs()], log=folder / 'build.log', timeout=1800)
+    told = images['settings']
+    run([build_executable(folder / 'build', 'loader'), folder / 'maincpu.bin', folder / 'floppy.bin', told[0] | told[1] << 8, told[2], kept], timeout=600)
+    mark.write_text(made_from, encoding='ascii')
+    return kept.read_bytes()
+
+
+def decrypted(project: Path, found, game: dict, images: dict[str, bytes]) -> dict[str, bytes]:
+    """`images` with what an encrypted second 68000 executes: `loaded`, `opcodes` (one image a state) and `states`, their table. The key stays in the player's archive."""
+    if game['mapper'] != 'fd1094':
+        return images
+    label = f'System 24 set {game["set"]}'
+    key = arcade_regions.assemble(game, arcade_regions.members(found, 'System 24'), 'System 24')['subcpu:key']
+    program = loaded_program(project, images)
+    states = sega_decrypt.fd1094(program, key, label)
+    return {**images, 'loaded': program, 'opcodes': b''.join(states.images), 'states': states.table}
+
+
+# ---------------------------------------------------------------- the shared arcade player
+
+def controls(game: dict) -> dict:
+    """The dials, the pedals and the golf club of a set, in the slots of sys24_board.c."""
+    return {'analogs': [('ARCADE_DIAL' if c['kind'] == 'dial' else 'ARCADE_PEDAL', c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] != 'dial'), c['min'], c['max'], c['default'],
+                         c['sensitivity'], c['key_delta']) for c in game['analogue']]}
+
+
+def board_region(game: dict) -> bytes:
+    """What sys24_board.c reads of the set (its enum): the settings, the slots a control moves, the pedals and the club at rest."""
+    return settings(game) + bytes([sum(1 << c['channel'] for c in game['analogue'])]) + resting_ports(game)[-5:]
+
+
+def prepare(project: Path, found, game: dict, observations: dict) -> Build:
+    """The board's sources for `arcade_conversion`: the library `board`, and what the game carries."""
+    images = decrypted(project, found, game, regions(found))
+    analysis = write_project(project, images, observations)
+    write_if_changed(project / 'sys24_board.c', (ASSETS / 'native/sys24_board.c').read_bytes())
+    geolith, _ = sources()
+    return Build(analysis, cmake(images) + 'add_library(board STATIC sys24_board.c)\ntarget_include_directories(board PRIVATE .)\ntarget_link_libraries(board PUBLIC sys24)\n',
+                 {**{name: data for name, data in images.items() if name not in ('states', 'settings')}, 'board': board_region(game) + images.get('states', b'')},
+                 tuple(project / name for name in (*NATIVE_FILES, 'cps1_opm.cpp', 'sys24_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c')),
+                 (('m68k/readme.txt', (geolith / 'src/m68k/readme.txt').read_text(encoding='utf-8')),))
+
+
+def revisions() -> dict:
+    return {'mame_revision': sys24_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': ym_opm.REVISION,
+            'native_cpu': 'two guarded 68000 in the exact order of their clocks: a static sweep of the program ROM, and the code of the RAMs, of the ROM board and of the decrypted images that runs saw'}
+
+
+MACHINE = ArcadeMachine(
+    system='sys24', label='System 24', state_number=12, read_set=sys24.read_set, game=lambda found: sys24_catalogue.by_set()[found.set_name], refusal=convertible,
+    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000')), prepare=prepare, merge=lambda known, new: board_places.merge(known, new, ('main', 'sub'), ()), ports=PORTS,
+    dips=sys24_catalogue.dips, audio_model=lambda game: {'chips': ['YM2151 (ymfm)', '8-bit DAC'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
+    video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [496, 384], 'hz': 10000000 / (410 * 424), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
+    board_text='Retro-Recomp System 24 model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=lambda *given: sega_cabinets.routes('sys24', *given), controls=controls)

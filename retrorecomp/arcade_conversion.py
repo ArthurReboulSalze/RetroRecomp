@@ -194,7 +194,8 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
                 if any(row['native'] for row in reference_rows):
                     raise ConversionError(f'{label} {name}: the reference run used native steps.')
                 for row, other, cpu in zip(native_rows, reference_rows, machine.cpus(game)):
-                    if cpu.native and not row['native']:
+                    # A processor whose code is all in RAM (the System 24's disks) has its first native steps in the second pass, from what the first one saw.
+                    if cpu.native and not row['native'] and (attempt or attempts == 1):
                         raise ConversionError(f'{label} {name}: the {cpu.name} ({cpu.role}) ran no native step.') if other['interpreted'] else None
                 require_same_file(results[name]['trace'], reference[name]['trace'], lambda: ConversionError(
                     f'{label} {name}: native and reference traces (processors, RAM, pictures, sound) differ; existing export preserved.'))

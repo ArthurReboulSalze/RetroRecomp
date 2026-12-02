@@ -19,8 +19,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_xboard_catalogue import encode  # noqa: E402
-from mame_driver_parse import (MAME_REPOSITORY, MAME_REVISION, default_strings, drivers, input_ports, object_macros, rom_sets, source_text,  # noqa: E402
-                               strip_comments)
+from mame_driver_parse import (MAME_REPOSITORY, MAME_REVISION, calls, default_strings, drivers, input_ports, number, object_macros, rom_sets, source_text,  # noqa: E402
+                               split_arguments, string, strip_comments)
 
 SOURCES = {'src/mame/sega/segas24.cpp': 'd035396ceddc1dcf5e4e79b8d5551a1a7f5cfff257de56e268ce1690105fe8c2',
            'src/mame/sega/segaipt.h': 'e5adc6801642b886929e8dff8aa9b7d0803454dc95797f25a87aa677c287bfd9',
@@ -48,6 +48,44 @@ def start_up(text: str) -> dict[str, dict]:
     return found
 
 
+def analogue_inputs(text: str, macros: dict) -> dict[str, list[dict]]:
+    """The dials (slots 0 to 3), the pedals (4 to 7) and the golf club (4), per input block: kind, player, resting value, limits, direction, speed."""
+    blocks = {m.group(1): m.group(2) for m in re.finditer(r'INPUT_PORTS_START\(\s*(\w+)\s*\)(.*?)INPUT_PORTS_END', text, re.S)}
+    bare = re.compile(r'\bPORT_REVERSE\b(?!\s*\()')
+
+    def read(name: str) -> dict[str, dict]:
+        found: dict[str, dict] = {}
+        port, control = None, None
+        for call, raw in calls(bare.sub('PORT_REVERSE()', blocks[name])):
+            args = split_arguments(raw)
+            if call == 'PORT_INCLUDE':
+                found.update(read(args[0]))
+            elif call in ('PORT_START', 'PORT_MODIFY'):
+                port, control = string(args[0]), None
+            elif port is None or not re.fullmatch(r'DIAL[1-4]|PEDAL[1-4]|PADDLE', port):
+                continue
+            elif call == 'PORT_BIT':
+                kind = args[2].strip().removeprefix('IPT_').lower()
+                if kind == 'unused':
+                    found.pop(port, None)
+                    continue
+                if kind not in ('dial', 'pedal') or number(args[0], macros) != (0xfff if kind == 'dial' else 0xff):
+                    raise SystemExit(f'{name}: unsupported analogue control {raw}')
+                slot = 4 if port == 'PADDLE' else int(port[-1]) - 1 + (4 if port.startswith('PEDAL') else 0)
+                control = found[port] = {'channel': slot, 'kind': kind, 'player': 1, 'default': number(args[1], macros), 'min': 0, 'max': number(args[0], macros), 'reverse': False,
+                                         'sensitivity': 100, 'key_delta': 10}
+            elif call == 'PORT_MINMAX':
+                control['min'], control['max'] = (number(value, macros) for value in args)
+            elif call in ('PORT_SENSITIVITY', 'PORT_KEYDELTA'):
+                control['sensitivity' if call == 'PORT_SENSITIVITY' else 'key_delta'] = number(args[0], macros)
+            elif call == 'PORT_REVERSE':
+                control['reverse'] = True
+            elif call == 'PORT_PLAYER':
+                control['player'] = number(args[0], macros)
+        return found
+    return {name: sorted(read(name).values(), key=lambda control: control['channel']) for name in blocks}
+
+
 def support(row: dict, regions: list[dict]) -> tuple[str, str]:
     if 'bootleg' in row['company'].casefold() or 'bootleg' in row['title'].casefold():
         return 'excluded', 'bootleg_or_hack'
@@ -65,6 +103,7 @@ def build(cache: Path, *, offline: bool = False) -> dict:
     macros = object_macros(text)
     sets, rows, inits = rom_sets(text, macros), drivers(text), start_up(text)
     ports, switches = input_ports(text, macros, strings)
+    analogue = analogue_inputs(text, macros)
     used = {row['input'] for row in rows}
     catalogue = {'schema': 1, 'notice': NOTICE,
                  'source': {'repository': MAME_REPOSITORY, 'revision': MAME_REVISION, 'sha256': SOURCES, 'license': 'BSD-3-Clause'},
@@ -79,9 +118,9 @@ def build(cache: Path, *, offline: bool = False) -> dict:
         floppy = next((region['bytes'] for region in regions if region['tag'] == 'floppy'), 0)
         if bool(floppy) != bool(setup['track_bytes']) or (floppy and floppy != 160 * setup['track_bytes']):
             raise SystemExit(f"{row['set']}: the disk is not 160 tracks of {setup['track_bytes']} bytes.")
-        players = max((player for port in block.values() for _, kind, player in port['inputs'] if kind.startswith(('joystick', 'button'))), default=1)
+        players = max([1, *(player for port in block.values() for _, kind, player in port['inputs'] if kind.startswith(('joystick', 'button'))), *(c['player'] for c in analogue[row['input']])])
         catalogue['games'].append(dict(row, support=status, reason=reason, regions=regions, board='sys24', mapper=mapper, cabinet=cabinet, setup=setup,
-                                       players=players, inputs=block))
+                                       players=players, inputs=block, analogue=analogue[row['input']]))
     names = [game['set'] for game in catalogue['games']]
     if len(set(names)) != len(names) or {game['parent'] for game in catalogue['games'] if game['parent']} - set(names):
         raise SystemExit('Duplicate set or unknown parent.')
