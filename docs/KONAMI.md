@@ -156,8 +156,8 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 
 ### 5.1 Linux
 
-`mia` and `tmnt2` convert under WSL (Debian 13) at the standard level, with no interpreted instruction on the routes played. The traces of their delivered executables (processors,
-memories, picture and sound of each of the 3,600 frames, attract and play) are byte for byte those of the Windows ones. The chips' checks (64 then) and the saves' (23) pass there too.
+`mia`, `tmnt2` and `xmen` convert under WSL (Debian 13) at the standard level, with no interpreted instruction on the routes played. The traces of their delivered executables (processors,
+memories, picture and sound of each of the 3,600 frames, attract and play) are byte for byte those of the Windows ones. The chips' checks (64 with the first two sets, 89 with `xmen`) and the saves' (23) pass there too.
 No window was opened: the display and the sound device are SDL's dummy drivers. The other sets were not converted on Linux.
 
 ### 5.2 Matches on one PC
