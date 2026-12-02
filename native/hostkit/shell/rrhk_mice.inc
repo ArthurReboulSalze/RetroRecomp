@@ -19,7 +19,7 @@ typedef struct {
     char name[MICE_NAME];            /* its identity: Raw Input device name, XI device name; "" unknown */
     int dx, dy;                      /* motion since the last sample, window pixels */
     double rest_x, rest_y;           /* the fraction of a pixel not given yet (XInput2's raw values are fractional) */
-    unsigned buttons;                /* 1 left, 2 right, 4 middle */
+    unsigned buttons;                /* 1 left, 2 right, 4 middle, 8 side (back) */
     int gun;                         /* the gun it aims, -1 none */
 } Mouse;
 
@@ -73,7 +73,7 @@ static void take_gun(Mouse *mouse, int gun) {
 
 /* One report of one mouse: its motion (window pixels; a fraction is carried to the next report, G8 of the 28 Nov 2026 review:
  * a slow high-DPI mouse under libinput reports less than a pixel per event), the buttons pressed and released (1 left, 2 right,
- * 4 middle). */
+ * 4 middle, 8 side). */
 void rrhk_mice_event(uintptr_t device, const char *name, double dx, double dy, unsigned down, unsigned up) {
     if (!device || !mice_guns()) return;
     mice_load();
@@ -143,6 +143,17 @@ static bool mouse_motion(int gun, int *dx, int *dy, unsigned *buttons) {
     return true;
 }
 
+/* What the platforms say of the buttons, in plain numbers so that the self-test reads every case on both systems. Raw Input's
+ * usButtonFlags: RI_MOUSE_*_DOWN is 1, 4, 16 and 64 (left, right, middle, side) and each UP the bit after it. X11's button
+ * numbers: 1 left, 2 middle, 3 right, 8 side (4 to 7 are the wheels). */
+unsigned rrhk_mice_raw_buttons(unsigned flags, bool down) {
+    if (!down) flags >>= 1;
+    return (flags & 1u ? 1u : 0) | (flags & 4u ? 2u : 0) | (flags & 16u ? 4u : 0) | (flags & 64u ? MOUSE_SIDE : 0);
+}
+unsigned rrhk_mice_x11_button(int number) {
+    return number == 1 ? 1u : number == 3 ? 2u : number == 2 ? 4u : number == 8 ? MOUSE_SIDE : 0;
+}
+
 /* ---- the platforms ---- */
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -173,9 +184,7 @@ static void SDLCALL raw_hook(void *userdata, void *window, unsigned int message,
         dy = (int)((int64_t)(m->lLastY - absolute[at].y) * GetSystemMetrics(SM_CYVIRTUALSCREEN) / 65536);
         absolute[at].x = m->lLastX; absolute[at].y = m->lLastY;
     }
-    const USHORT f = m->usButtonFlags;
-    const unsigned down = (f & RI_MOUSE_LEFT_BUTTON_DOWN ? 1u : 0) | (f & RI_MOUSE_RIGHT_BUTTON_DOWN ? 2u : 0) | (f & RI_MOUSE_MIDDLE_BUTTON_DOWN ? 4u : 0);
-    const unsigned up = (f & RI_MOUSE_LEFT_BUTTON_UP ? 1u : 0) | (f & RI_MOUSE_RIGHT_BUTTON_UP ? 2u : 0) | (f & RI_MOUSE_MIDDLE_BUTTON_UP ? 4u : 0);
+    const unsigned down = rrhk_mice_raw_buttons(m->usButtonFlags, true), up = rrhk_mice_raw_buttons(m->usButtonFlags, false);
     char name[MICE_NAME] = "";
     bool known = false;
     for (int i = 0; i < MICE_MAX; ++i) if (mice[i].id == (uintptr_t)input.header.hDevice) known = true;
@@ -243,7 +252,7 @@ static int SDLCALL xi_watch(void *userdata, SDL_Event *event) {
             if (XIMaskIsSet(raw->valuators.mask, axis)) value[axis] = *values++;
         rrhk_mice_event((uintptr_t)raw->sourceid, name, value[0], value[1], 0, 0);   /* fractions carried per mouse */
     } else if (cookie->evtype == XI_RawButtonPress || cookie->evtype == XI_RawButtonRelease) {
-        const unsigned bit = raw->detail == 1 ? 1u : raw->detail == 3 ? 2u : raw->detail == 2 ? 4u : 0;
+        const unsigned bit = rrhk_mice_x11_button(raw->detail);
         if (bit) rrhk_mice_event((uintptr_t)raw->sourceid, name, 0, 0, cookie->evtype == XI_RawButtonPress ? bit : 0,
                                  cookie->evtype == XI_RawButtonRelease ? bit : 0);
     }

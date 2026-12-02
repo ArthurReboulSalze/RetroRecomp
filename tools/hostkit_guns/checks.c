@@ -128,7 +128,7 @@ static uint64_t reached_frame, start_frame;
 static int dir_bits_while_aiming, fire_bit_while_firing, right_bit_when_off;
 static int precise_moved, plain_moved, dpad_moved, hlatch = -1, offscreen_shot = -1;
 static int gun2_x = -1, gun1_before = -1, mouse_moved = -1, other_moved = -1, mouse2_fire = -1, unplug_source = -1;
-static int mouse_right_shot = -1, mouse_past_edge = -1, mouse_back = -1, back_frames;
+static int mouse_right_shot = -1, mouse_past_edge = -1, mouse_back = -1, back_frames, mouse_side_shot = -1;
 static int optional_off = -1, stick_in_word = -1, aux_kept = -1, reload_shot = -1, reload_taken = -1, phaser_reload_free = -1;
 static int gun1_mid = -1, fraction_moved = -1000, shown_mine = -1, shown_back = -1, shown_dropped = -1;
 
@@ -227,8 +227,20 @@ static void two_script(void) {
     case 8:   /* back in by small moves: it comes in at the right edge (the margin is 1/8 of the width) */
         if (seen[1].offscreen && ++back_frames < 120) { rrhk_mice_event(102, NULL, -8, 0, 0, 0); break; }
         mouse_back = !seen[1].offscreen && seen[1].x > W * 3 / 4;
-        rrhk_mice_removed(102); ++step; break;
-    case 9:   /* gun 2's mouse unplugged: gun 1 back on the system mouse (offscreen in a hidden window), gun 2 waits for pad 2 */
+        ++step; break;
+    case 9:   /* the side button of a gun's own mouse, as each platform gives it: a shot off the screen (2 December 2026: only the
+               * left, right and middle buttons were read) */
+        CHECK(rrhk_mice_raw_buttons(0x40, true) == 8 && rrhk_mice_raw_buttons(0x40, false) == 0 && rrhk_mice_raw_buttons(0x80, false) == 8);
+        CHECK(rrhk_mice_raw_buttons(0x01 | 0x04 | 0x10, true) == 7 && rrhk_mice_raw_buttons(0x02 | 0x08 | 0x20, false) == 7);
+        CHECK(rrhk_mice_raw_buttons(0x100 | 0x400, true) == 0);     /* the forward button and the wheel are nothing here */
+        CHECK(rrhk_mice_x11_button(1) == 1 && rrhk_mice_x11_button(2) == 4 && rrhk_mice_x11_button(3) == 2 && rrhk_mice_x11_button(8) == 8 &&
+              !rrhk_mice_x11_button(4) && !rrhk_mice_x11_button(9));
+        rrhk_mice_event(102, NULL, 0, 0, rrhk_mice_raw_buttons(0x40, true), 0); ++step; break;
+    case 10:
+        mouse_side_shot = seen[1].offscreen && seen[1].fire && !seen[0].fire;
+        rrhk_mice_event(102, NULL, 0, 0, 0, rrhk_mice_raw_buttons(0x80, false)); ++step; break;
+    case 11: CHECK(!seen[1].offscreen && !seen[1].fire); rrhk_mice_removed(102); ++step; break;
+    case 12:  /* gun 2's mouse unplugged: gun 1 back on the system mouse (offscreen in a hidden window), gun 2 waits for pad 2 */
         unplug_source = ui->gun[0].offscreen && ui->gun[1].offscreen;
         ++step; break;
     default: break;
@@ -312,7 +324,8 @@ int main(int argc, char **argv) {
         CHECK(mouse_right_shot == 1);
         CHECK(mouse_past_edge == 1);
         CHECK(mouse_back == 1);
-        CHECK(step >= 10);
+        CHECK(mouse_side_shot == 1);
+        CHECK(step >= 13);
     } else if (reload) {
         CHECK(optional_off == 1);
         CHECK(stick_in_word == 1);
