@@ -340,6 +340,11 @@ refused with a sentence before anything is written. No game has been converted, 
 physical latency are all unknown, and none is claimed. Encrypted sets need the key file of the player's own romset, never supplied. Trackball and
 light-gun sets, bootlegs and sets whose microcontroller was never dumped are out of scope.
 
+The **Sega System 32** profile (`sys32`) is in development (experimental and developer-only, offered in no installation; [status](SYSTEM32.md)): it
+recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by the CRC of their program ROMs and refuses them with that reason;
+nothing is converted yet. The games on two linked boards, the CD-ROM and printer boards and the Multi 32 are outside it. No game is claimed to run;
+native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+
 ## Local game regression set
 
 Alex Kidd in Miracle World, Bomber Raid, Bubble Bobble, Buggy Run and Galaxy

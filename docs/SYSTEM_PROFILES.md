@@ -106,6 +106,13 @@ CD-i Bridge disc with their reason. It converts nothing and exports nowhere yet.
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and it declares no gameplay feedback kind.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
+The **Sega System 32** profile (`sys32`, experimental and developer-only from 2 December 2026, in development) identifies the MAME romset ZIPs of
+the single-board System 32 games (39 sets of the 63 its catalogue lists: the catalogue is adapted from MAME's driver and holds no ROM byte) by the CRC
+and size of their program ROMs, never by name, and refuses them with « in development »; its identification order (29) asks it after the other
+arcade boards and before the Neo Geo. It converts nothing and exports nowhere yet. Its CPUs are the NEC V60 (main) and the sound Z80, its path sections
+are `v60/sys32` and `z80/sys32-sound` (path order 30), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile
+is `retrorecomp/systems/sega_system32.py`; see [Sega System 32](SYSTEM32.md).
+
 The batch queue scans mixed folders recursively and routes recognized games to
 the correct console folder below `Games`, even when a custom output root is
 chosen. Foreign ROM extensions appear as **Unknown console** and are skipped,
