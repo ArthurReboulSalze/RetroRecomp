@@ -46,7 +46,8 @@ int main(void)
     static const uint8_t rom[1];
     const ArcadeRegion right = {"rom", rom, 1}, wrong = {"other", rom, 1};
     char error[64], text[128];
-    ArcadeHeld held = {{0}, 0, {0}, {{0, 0, 0}}};
+    ArcadeHeld held;
+    memset(&held, 0, sizeof held);
     uint8_t block[256], again[256];
     check(!arcade_start(&wrong, 1, error, sizeof error) && !strcmp(error, "no rom"), "a board that refuses says why");
     check(arcade_start(&right, 1, error, sizeof error) && started == 1, "the board starts");
@@ -76,6 +77,22 @@ int main(void)
     held.analog_given = 0; held.analog[0] = 0;
     arcade_frame(&held);
     check(last.analog[0] == 0xe0 && last.analog[1] == 0x2345, "limited or wrapped, and kept while nothing new is given");
+    /* A window's frame. The wheel (20h, 80h at rest, e0h, 10 a frame by the keys), the dial (4 a frame). */
+    arcade_restart(); memset(&held, 0, sizeof held); held.live = true;
+    held.pad[0] = 1 << ARCADE_RIGHT; arcade_frame(&held); arcade_frame(&held);
+    check(last.analog[0] == 0x80 + 20 && last.analog[1] == 8, "the keys turn a wheel and a dial");
+    for (int n = 0; n < 20; ++n) arcade_frame(&held);
+    check(last.analog[0] == 0xe0, "not past the end"); held.pad[0] = 0; arcade_frame(&held); check(last.analog[0] == 0xe0 - 10, "let go, it comes back");
+    for (int n = 0; n < 20; ++n) arcade_frame(&held);
+    const int32_t dial = last.analog[1];
+    check(last.analog[0] == 0x80 && dial == 88, "to the centre exactly; the dial stays");
+    held.axis[0][0] = -32767; arcade_frame(&held); check(last.analog[0] == 0x20 && last.analog[1] == dial - 4, "a stick at its end");
+    held.axis[0][0] = 16384; arcade_frame(&held); check(last.analog[0] == 0x80 + 48, "and half way");
+    held.axis[0][0] = -32767; for (int n = 0; n < 30; ++n) arcade_frame(&held);
+    check(last.analog[1] == ((dial - 4 + 2 - 120) & 0xffff), "a dial wraps");
+    held.live = false; arcade_frame(&held); check(last.analog[0] == 0x20, "a script's frame moves nothing");
+    held.axis[0][0] = 0; held.analog_given = 3; held.analog[0] = 5000; held.analog[1] = 0x2345; arcade_frame(&held); held.analog_given = 0;
+    held.pad[0] = 1 << ARCADE_UP;
     /* States: the same frames again from the block, whatever happened in between. */
     arcade_state_save(block);
     const uint64_t at = arcade_digest();
