@@ -85,6 +85,7 @@ LEFT_OUT = {
     'sg1000': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
     'coleco': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
     'scummvm': 'emulated: it translates no code and has no path to carry; recipe mode is not wired for it',
+    'konami': 'in development: the Konami boards convert nothing yet, so there is no conversion to replay; recipe mode is not established for them',
     'zxs': 'it has a multiplayer session (rollback) but no path record, so recipe mode is not established for it',
     'cpc': ('it has a multiplayer session (rollback, the host disk A as the save) but no path record (what a game teaches lives '
             'in its build folder, and its paths are not shared), so recipe mode is not established for it'),

@@ -99,6 +99,13 @@ NAMED_BUT_NOT_BUILT = {('retrorecomp.amiga_knowledge', 'native/amiga_machine/ami
                        ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c')}
 
 
+# A machine in its first stage (docs/NEW_MACHINE.md, step 1): registered and identified, with no build yet (developer-only, no
+# host-kit adapter). It owns the families its profile declares before any build of its own uses them; the two scans that read
+# the builds leave it out until it has an adapter, and then apply to it like to any other.
+NO_BUILD_YET = {profile.id for profile in ALL_PROFILES
+                if profile.status == 'experimental' and profile.developer_only and not profile.host_adapter}
+
+
 def owners_of(name) -> set:
     return {system for system in inputs.SYSTEMS if name in inputs.manifest_names(system)}
 
@@ -312,7 +319,7 @@ class NativeOwnershipTests(unittest.TestCase):
             owners = self.owners[name]
             if inputs.role(name) != 'game' or len(owners) < 2 or '_checks.' in name:
                 continue
-            unused += [(name, system) for system in sorted(owners)
+            unused += [(name, system) for system in sorted(owners - NO_BUILD_YET)
                        if name not in reach[system] and (name, system) not in TO_REVIEW]
         self.assertEqual(unused, [], 'a shared native file is owned by a machine whose build never uses it')
         stale = sorted(pair for pair in TO_REVIEW if pair[1] in self.owners.get(pair[0], ()) and pair[0] in reach[pair[1]])
@@ -330,8 +337,8 @@ class NativeOwnershipTests(unittest.TestCase):
         # The shell family (profiles: every machine but a `standalone_player`) is the set of machines whose build compiles the
         # player shell, derived from the builds (compiles_the_shell), not from a profile flag.
         shell = {profile.id for profile in ALL_PROFILES if compiles_the_shell(profile.id, reached(profile.id, self.listed))}
-        self.assertEqual(set(stamp_inputs.SHELL_FAMILY), shell)
-        self.assertEqual(self.owners['native/platform_io.c'], shell)
+        self.assertEqual(set(stamp_inputs.SHELL_FAMILY) - NO_BUILD_YET, shell)
+        self.assertEqual(self.owners['native/platform_io.c'] - NO_BUILD_YET, shell)
         self.assertNotIn('scummvm', shell)
         self.assertEqual(self.owners['native/banked_runtime.inc'], set(stamp_inputs.sharing('z80_main')))
         for name in ('native/CMakeLists.txt', 'native/launcher.c', 'native/lightphaser.c', 'native/learning.c'):

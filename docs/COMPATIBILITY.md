@@ -315,6 +315,9 @@ writes on its disk keeps a copy of it beside the game. Not converted: tapes and 
 GX4000; a game on several disks plays its first disk only (no disk swap yet). Hardware was compared with MAME 0.289 only, gameplay validation
 is the owner's play of three games, and physical latency is not measured.
 
+The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
+Teenage Mutant Ninja Turtles family of boards (52 sets in scope) and writes report skeletons, converts nothing yet, and no installation lists it.
+
 The **Game Boy Color** profile (`gbc`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](GAME_BOY_COLOR.md)).
 It converts `.gbc` cartridges, and Color-only cartridges in a `.gb` or a single-ROM ZIP, on the engine of the monochrome console in the
 colour hardware's model (MBC1, MBC3 with its clock, MBC5; no boot ROM). A Color-enhanced cartridge kept as a `.gb` keeps its monochrome

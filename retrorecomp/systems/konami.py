@@ -1,0 +1,111 @@
+"""Konami 68000 arcade boards (experimental, in development: see docs/KONAMI.md).
+
+Stage 1 of the machine: the profile, the catalogue read from MAME's drivers, the romset reader and the report writer exist; nothing
+converts. The machine is a developer-only profile until it does: the window and the batch do not list it.
+
+What it will convert: the boards of MAME's tmnt.cpp and tmnt2.cpp (Teenage Mutant Ninja Turtles, M.I.A., Punk Shot, Lightning Fighters,
+Thunder Cross II, Bells & Whistles, Sunset Riders, Turtles in Time...), a 68000 and a sound Z80 around Konami's tile, sprite and sample chips.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
+
+
+class KonamiProfile(SystemProfile):
+    id = 'konami'
+    name = 'Konami 68000'
+    extensions = ('.zip',)
+    export_folder = 'Konami 68000'
+    video_modes = ('arcade',)
+    status = 'experimental'
+    linux = 'pending'
+    scope_note = ('Konami 68000 arcade boards of the Teenage Mutant Ninja Turtles family (MAME or FBNeo romsets), in development: '
+                  'identified, not converted yet')
+    cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
+    media_kinds = ('romset',)
+    quick_state_family = 'konami'
+    # The ER5911 EEPROM of the later boards keeps their settings and scores: a save file per romset, when the conversion exists.
+    capabilities = Capabilities()
+    fallback_display = 'opcodes'
+    default_frames = 3600
+    quick_frames = 2400
+    title_from_romset = True
+    developer_only = True
+    # The per-game generated files of the simulation identity: the translated steps and the set's board description. The list is
+    # settled with the shared pieces that write the steps (docs/KONAMI.md, section 2).
+    simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
+    # The sources of a game: the 68000 program as the CPU addresses it and the sound program. The work RAM of the boards is 16 KiB at
+    # a different address on each (two blocks on the M.I.A. board): the window below covers them all.
+    path_spec = PathSpec(order=26, sections=(('m68k', 'konami'), ('z80', 'konami-sound')),
+                         source_bounds=(('maincpu', (0x1000, 0x100000)), ('audiocpu', (0x8000, 0x10000))),
+                         required_sources=('maincpu', 'audiocpu'), hashed_sources=('maincpu', 'audiocpu'),
+                         shapes=(('m68k', 'konami', dict(roles=('maincpu',), caps={'insn': 4096},
+                                                         windows=((0x040000, 0x044000), (0x060000, 0x064000), (0x080000, 0x084000),
+                                                                  (0x090000, 0x094000), (0x100000, 0x108000), (0x204000, 0x208000)),
+                                                         contained=True, length=(2, 16), length_align=2, offset_align=2,
+                                                         address_align=2)),
+                                 ('z80', 'konami-sound', dict(roles=('audiocpu',), caps={'insn_masked': 4096},
+                                                              windows=((0x8000, 0x8800), (0xf000, 0xf800)), length=(4, 4),
+                                                              guard='mask'))))
+    # What its games will be built from: the 68000 bodies, the reference processors, the YM2151 and the models after MAME's files.
+    notice_files = ('licenses/konami-machine.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
+                    'licenses/segagenesisrecomp.md')
+    report_shape = ReportShape('konami_conversion', 'konami_checks')
+    catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade',
+                            arcadeitalia=True, local_catalogue='assets/konami-catalogue.json')
+    library_layout = LibraryLayout(folder='konami')
+    # The bounded reading of arcade ZIPs, the pinned Musashi and Z80 cores; the 68000 groups join with the native code.
+    stamp_groups = ('neogeo_build', 'conversion_gates')
+    # After the Capcom boards and before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
+    identify = Identify(path_order=28)
+
+    def available(self) -> bool:
+        from ..konami_conversion import developer_available
+        return developer_available()
+
+    def identify_path(self, path: Path, suffix: str, selected_system: str | None):
+        # Recognised by the CRC of the program ROMs, never by name.
+        if suffix != '.zip' or selected_system not in (None, self.id):
+            return None
+        from ..konami_sets import looks_like_konami_zip
+        try:
+            detected = selected_system == self.id or looks_like_konami_zip(path)
+        except ValueError:
+            detected = False
+        if not detected:
+            return None
+        if not self.available():
+            raise UnsupportedConsoleError('The experimental Konami 68000 profile is unavailable in this installation.')
+        return self
+
+    def read_rom(self, path: Path):
+        from ..konami_sets import read_set
+        return read_set(path)
+
+    def default_video_mode(self, path: Path) -> str:
+        return 'arcade'
+
+    def cover_titles(self, path: Path) -> tuple[str, ...]:
+        from ..konami_sets import cover_titles
+        return cover_titles(path)
+
+    def cover_fallback_titles(self, path: Path) -> tuple[str, ...]:
+        # The other official editions of the game, asked last and only by their exact names (artwork.profile_cover_fallback_titles).
+        from ..konami_sets import clone_titles
+        return clone_titles(path)
+
+    def cover_sets(self, path: Path) -> tuple[str, ...]:
+        # The MAME sets ArcadeItalia is asked for: the set, then its parent (cover_sources.catalogue_sets).
+        from ..konami_catalogue import games
+        from ..cover_sources import catalogue_sets
+        return catalogue_sets(games(), path)
+
+    def convert(self, path: Path, **options) -> Path:
+        from ..konami_conversion import convert
+        return convert(path, **options)
+
+
+KONAMI = KonamiProfile()
