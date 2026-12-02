@@ -135,6 +135,10 @@ These figures were taken before the last replacement of section 1 (a stopped rea
 in Pinball a button held for 120 fields launches the ball (the walk's presses are too short), and balls are played and lost by two players; in Zelda's Adventure a game is
 created, then found again after the title ended and was started anew, and another run enters the game and opens its inventory and its save page (2,048 instructions of 41 million interpreted).
 
+**After that replacement**, two discs were converted on it, 0 interpreted on their routes and every field equal. Link: The Faces of Evil (322 seconds): its `play` route now goes to its end.
+**Burn:Cycle**, the first disc read from a CUE sheet and its BIN (one MODE2/2352 track, 310,540 sectors; 22,065 steps, 303 seconds): the title, a new game, a game over, the credits and the
+way back to the player's menu; on the same 9,000 fields as the panel, 66,819 of 75,989,361 instructions were interpreted (0.09 %).
+
 **No machine stops any more.** The seven discs, fully interpreted, played three more routes of 9,000 fields (21 runs): the memory was still changing on the last field of each, and was never
 still for more than two fields. Before the sound decoder's idle bit (section 1), two of seven had stopped on one such route.
 
@@ -149,7 +153,7 @@ instructions to the interpreter, the run still equal. A step made wrong on purpo
 
 - **None of the seven asked for the Digital Video cartridge**. MAME's list says Rise of the Robots needs it; its menus, introduction and fights ran without it. Playboy's Complete Massage needs it: it shows its own message and stops there.
 - The clock chip's calendar equals Python's on 67,101 dates from 1970 to 2099.
-- The readers: of ten CHD discs, nine are recognised and the tenth, a Video CD, is refused with its reason. All ten have one track.
+- The readers: of ten CHD discs, nine are recognised and the tenth, a Video CD, is refused with its reason; Burn:Cycle's CUE sheet is read too. All eleven have one track.
 
 ## 7. Known gaps of the machine
 
