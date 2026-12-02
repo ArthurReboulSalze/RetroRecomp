@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
@@ -40,8 +40,11 @@ class SegaSystem32Profile(SystemProfile):
     # The staged V60 core (and the board data read from MAME's driver); the other components join with what is compiled.
     notice_files = ('licenses/sys32-mame.md',)
     # The shared group that holds the bounded ZIP reading (zip_sets) the romset reader calls, with the Neo Geo family's sound-Z80 generator
-    # (neogeo_z80) that the board's sound Z80 will use: two modules, no native file.
-    stamp_groups = ('neogeo_build',)
+    # (neogeo_z80) that the board's sound Z80 will use: two modules, no native file. `neogeo_build` itself calls the conversion gates.
+    stamp_groups = ('neogeo_build', 'conversion_gates')
+    # The per-game generated files of the simulation identity: the translated V60 and Z80 steps and the set's board description. The list is
+    # declared with the machine; the files come with its generator (docs/SYSTEM32.md).
+    simulation_sources = (SimulationSource('steps/*.cpp'), SimulationSource('z80cpu0/z80_steps.inc'), SimulationSource('board/board.txt'))
     # Two kinds of learned code: a V60 instruction run from RAM and a sound Z80 one (the shape of the CPS-1's, on the board's own maps).
     # A V60 instruction is 1 to 22 bytes at any byte address; the work RAM is 64 KiB at 200000.
     path_spec = PathSpec(order=30, sections=(('v60', 'sys32'), ('z80', 'sys32-sound')),
