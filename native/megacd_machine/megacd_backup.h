@@ -17,6 +17,8 @@ bool rr_megacd_backup_path(wchar_t *path, size_t capacity);
 void rr_megacd_backup_open(const wchar_t *path, uint8_t *memory);
 /* Writes the memory when it has been quiet for two seconds, or at once with force. False: this write failed (retried later). */
 bool rr_megacd_backup_flush(uint64_t now_ms, bool force);
+/* A multiplayer match that ended cleanly: the host's memory goes to its file once, the previous file kept as <file>.bak. */
+bool rr_megacd_backup_commit(void);
 /* 0 nothing to say; 1 an unusable file was set aside and the game started formatted; 2 it could not be, saving is off. */
 unsigned rr_megacd_backup_notice(void);
 #endif

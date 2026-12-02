@@ -15,5 +15,6 @@ void rr_megacd_z80_counts(uint64_t *native, uint64_t *interpreted);
 void rr_megacd_z80_observe(int on);
 void rr_megacd_z80_seen(FILE *file);    /* the members of a JSON object (z80_board_cpu.h) */
 void rr_megacd_z80_state(uint8_t block[RR_MEGACD_Z80_STATE]);
+int rr_megacd_z80_state_set(const uint8_t block[RR_MEGACD_Z80_STATE]);      /* 0: not such a block, nothing changed */
 uint16_t rr_megacd_z80_pc(void);
 #endif

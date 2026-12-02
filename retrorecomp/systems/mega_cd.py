@@ -38,7 +38,7 @@ class MegaCdProfile(SystemProfile):
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('disc',)
     firmware = ('bios',)
-    quick_state_family = 'rr16'          # the quick-state file of the 16-bit family; no state is written yet
+    quick_state_family = 'rr16'          # the quick-state file of the 16-bit family (megacd_state.c)
     # The 8 KiB of backup RAM the CD unit keeps, formatted by the game's machine (a game refuses an unformatted one).
     capabilities = Capabilities(battery=True)
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).

@@ -42,6 +42,11 @@ class DiscIdentity:
     mark: int
     geometry: dict
     container: str
+    devices: str = ''      # the header's list of what the game reads: J a pad, 6 the six-button pad, M the mouse, G a light gun
+
+    @property
+    def six_buttons(self) -> bool:
+        return '6' in self.devices
 
     @property
     def video(self) -> str:
@@ -50,7 +55,7 @@ class DiscIdentity:
     def metadata(self) -> dict:
         tracks = self.geometry['tracks']
         return {'serial': self.serial, 'header': self.volume, 'header_region': self.header_region, 'zone': self.zone,
-                'security_mark': f'{self.mark:02X}', 'tracks': len(tracks), 'audio_tracks': sum(1 for track in tracks if track[1] == 'AUDIO'),
+                'security_mark': f'{self.mark:02X}', 'devices': self.devices, 'tracks': len(tracks), 'audio_tracks': sum(1 for track in tracks if track[1] == 'AUDIO'),
                 'leadout': self.geometry['leadout']}
 
 
@@ -69,7 +74,7 @@ def identity(disc: psx_disc.Disc) -> DiscIdentity:
         raise DiscError(f'{disc.path.name}: track 1 is {disc.tracks[0].mode}; a Mega-CD disc has a MODE1 data track')
     mark = sector[ZONE_MARK]
     return DiscIdentity(_text(sector[0x100:0x110]), _text(sector[0x180:0x190]), _text(sector[0x1f0:0x200]), ZONES.get(mark), mark,
-                        disc.geometry(), disc.container)
+                        disc.geometry(), disc.container, _text(sector[0x190:0x1a0]))
 
 
 def open_disc(path: Path) -> psx_disc.Disc:

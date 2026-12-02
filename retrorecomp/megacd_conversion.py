@@ -93,6 +93,23 @@ def _run(command: list, report: Path | None, label: str) -> dict:
     return result
 
 
+def state_check(game: Path, checks: Path, row, script: Path, expected: Path) -> dict:
+    """A quick state of the delivered game at half of a route, then the rest of the route in a fresh process: the same machine as the reference, frame by frame."""
+    name, count, _text = row
+    half, folder = count // 2, checks / 'state'
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / 'game.rrstate'
+    for label, frames, more in (('save', half, ['--save-state', file, '--save-frame', half]), ('load', count - half, ['--load-state', file])):
+        _run([game, '--headless', '--frames', frames, '--script', script, '--trace', folder / f'{label}.csv', '--report', folder / f'{label}.json', *more],
+             folder / f'{label}.json', f'{name} (quick state, {label})')
+    same = machine_rows(expected)[half:] == machine_rows(folder / 'load.csv')
+    size = file.stat().st_size
+    file.unlink()
+    if not same:
+        raise ConversionError(f'Mega-CD {name}: the game loaded from a quick state differs from the reference; existing export preserved.')
+    return {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': True, 'saved_at_frame': half, 'compared_frames': count - half, 'bytes': size}
+
+
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None,
             megacd_bios=None, engine=None, emit=print, **unused) -> Path:
     """The executable of one disc. `engine`: a checkout of the pinned engine, when not the converter's own."""
@@ -142,7 +159,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             name, count, _text = row
             (checks / folder).mkdir(parents=True, exist_ok=True)
             trace = checks / folder / f'{name}.trace'
-            result = _run([exe, '--bios', bios.path, '--zone', item.zone, '--disc', pack, '--frames', count, '--input', scripts[name], '--trace', trace, *more],
+            result = _run([exe, '--bios', bios.path, '--zone', item.zone, '--disc', pack, '--frames', count, '--input', scripts[name], '--trace', trace,
+                           '--pads', 6 if item.identity.six_buttons else 3, *more],
                           None, f'{name} ({folder})')
             return result | {'trace': trace}
         phase = time.perf_counter()
@@ -201,6 +219,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 delivered, plan, play, same=lambda row, result: first_difference(expected[row[0]]['trace'], result['trace']) is None,
                 mismatch=lambda row: ConversionError(f'Mega-CD {row[0]}: the delivered game differs from the reference; existing export preserved.'))))
         timings['packed_replays'] = round(time.perf_counter() - phase, 3)
+        phase = time.perf_counter()
+        emit('Mega-CD: a quick state written by the delivered game, then loaded by a fresh one.')
+        with stages.phase('packed_replays'):
+            quick_state = state_check(packed, checks, plan[0], scripts[plan[0][0]], expected[plan[0][0]]['trace'])
+        timings['quick_state'] = round(time.perf_counter() - phase, 3)
     rows = []
     for name, count, _text in plan:
         result = final[name]
@@ -209,7 +232,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         rows.append(check_row(name, count, result['native'], result['interpreted'], True) | {
             key: result[key] for key in ('open_bus', 'address_errors', 'cdda_faults', 'unknown_command', 'nonzero_samples', 'moving_pictures', 'pcm_hash', 'backup_written')})
     covered = all(not row['interpreted_opcodes'] and not row['sub_interpreted_opcodes'] and not row['audio_interpreted_opcodes'] for row in rows)
-    report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered,
+    report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered, 'game_states': quick_state,
               'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)'},
               'bios': {**bios.metadata(), 'kind': 'player'},
               'firmware': {'mega_cd_bios': {**bios.metadata(), 'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
@@ -221,13 +244,13 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                     'reference_kind': 'the same machine with every instruction through the engine\'s interpreter',
                                     'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
               'video_model': {'standard': video, 'lines': 313 if video == 'pal' else 262, 'display_aspect': '4:3'},
-              'audio_model': {'kind': 'YM2612 (ymfm), PSG, RF5C164 and CD audio, levels not compared with a console', 'rate': 44100, 'channels': 2},
+              'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
               'counter_unit': 'retired instructions', 'runtime_learning': False,
               'backup_ram': {'supported': True, 'bytes': 8192, 'formatted_without_a_save': True},
               'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
               'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
-              'qualification_scope': {'controls': 'three-button pads; the routes drive player 1', 'universal_zero_fallback_claim': False}}
+              'qualification_scope': {'controls': ('six' if item.identity.six_buttons else 'three') + '-button pads; the routes drive player 1', 'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     emit(f'Mega-CD: {title} ready; ' + ('no interpreted instruction on the routes played.' if covered else 'the interpreter was used on the routes played (counted per processor).'))
     return game

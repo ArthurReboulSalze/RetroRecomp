@@ -135,8 +135,12 @@ int rr_megacd_insert(const SegaCDTOC *toc, SegaCDReadSector read, void *user)
     segacd_coordinator_media(&machine.coordinator, read, user, NULL, NULL);
     return 1;
 }
+void rr_megacd_pads(int six_buttons) { machine.bus.pad_type[0] = machine.bus.pad_type[1] = six_buttons != 0; }
 int rr_megacd_frame(uint16_t pad1, uint16_t pad2)
 {
+    /* A six-button pad starts its sequence again when its TH line rests for about 1.5 ms: between two frames it did. */
+    for (int n = 0; n < 2; ++n)
+        if (machine.bus.pad_type[n]) { machine.bus.pad_th_count[n] = 0; machine.bus.pad_th_prev[n] = machine.bus.io_data[n] & 0x40; }
     segacd_machine_pad(&machine, 0, pad1);
     segacd_machine_pad(&machine, 1, pad2);
     return (int)segacd_machine_run_frame(&machine);
@@ -191,6 +195,7 @@ uint64_t rr_megacd_hash(void)
     return h;
 }
 SegaCDMachine *rr_megacd(void) { return &machine; }
+uint64_t rr_megacd_sound_digest(const uint64_t *value) { if (value) sound_hash = *value; return sound_hash; }
 const uint8_t *rr_megacd_backup(void) { return machine.devices.backup; }
 int rr_megacd_backup_changed(void) { return memcmp(first_backup, machine.devices.backup, sizeof first_backup) != 0; }
 uint64_t rr_megacd_clock(void) { return machine.coordinator.device_time; }

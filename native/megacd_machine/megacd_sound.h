@@ -21,6 +21,10 @@ void rr_megacd_sound_cdda(void *user, uint64_t clock, int16_t left, int16_t righ
 void rr_megacd_sound_chip(void *user, uint64_t clock, uint8_t port, uint8_t value);
 /* Every output sample that ends before `clock`, interleaved; returns the stereo frames written (what does not fit stays for the next call). */
 size_t rr_megacd_sound_take(uint64_t clock, int16_t *out, size_t frames);
+/* The state of the chips and of the sample under construction, right after everything was taken (a fixed size). The load changes nothing when it returns 0. */
+size_t rr_megacd_sound_state_bytes(void);
+void rr_megacd_sound_state_save(uint8_t *out);
+int rr_megacd_sound_state_load(const uint8_t *in, size_t size);
 
 #ifdef __cplusplus
 }

@@ -1350,6 +1350,7 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_machine.h',
         'native/megacd_machine/megacd_no_steps.c',
         'native/megacd_machine/megacd_probe.c',
+        'native/megacd_machine/megacd_state.c',
         'native/megacd_machine/megacd_steps.c',
         'native/megacd_machine/megacd_z80.c',
         'native/megacd_machine/megacd_z80.h',

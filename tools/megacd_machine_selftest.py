@@ -78,6 +78,11 @@ def sound_program() -> list[int]:
     return [*code, *w(0xa11200, 0x0000), *w(0xa11200, 0x0100), *w(0xa11100, 0x0000)]
 
 
+# A six-button pad on port 1: TH goes up and down three times, up once more, and the pad then gives Mode, X, Y, Z. With X held, one more access nothing answers.
+PAD = [*b(0xa10009, 0x40), *[word for _ in range(3) for word in (*b(0xa10003, 0x40), *b(0xa10003, 0x00))], *b(0xa10003, 0x40),
+       0x1039, 0x00a1, 0x0003, 0x0800, 0x0002, 0x6606, *read(0xa12040)]
+
+
 def bios(ending: list[int]) -> bytes:
     main = [*w(0xa12000, 0x0002),                            # the CD unit's 68000 off the bus: its program RAM is seen through the window
             *longs(0x020000, [0, 0x7000, 0, 0x0100, 0, 0x0180, 0, 0x0180]),
@@ -150,6 +155,15 @@ def main() -> int:
         check('the native steps run the same machine', (code, fast['hash'], same == trace), (0, report['hash'], True))
         check('and nothing is interpreted, the Z80 included', fast['interpreted'], [0, 0, 0])
         check('every observed instruction became a step', counted['interpreter'], 0)
+        code, again, twice = probe(native, work, program, *pack, '--rewind', '8')
+        rows = [row.split() for row in twice.splitlines()]
+        check('a state taken, ten frames, the state back: the same ten frames again',
+              (code, again['hash'], [row[0] for row in rows[8:18]], rows[8:18] == rows[18:28]), (0, report['hash'], [str(n) for n in range(8, 18)], True))
+        script = work / 'pads.txt'
+        script.write_text('0 100 0\n', encoding='ascii')
+        for pads, wanted in (('6', 3), ('3', 2)):
+            _code, pad, _trace = probe(reference, work, bios([*PAD, *LOOP]), '--input', str(script), '--pads', pads)
+            check(f'X held on a {pads}-button pad is ' + ('read' if pads == '6' else 'not there (positive control)'), pad['open_bus'][0], wanted)
         changed = bios([*read(0xff0001), 0x4e71, *LOOP]).replace(struct.pack('>H', 0x1234), struct.pack('>H', 0x4321))
         code, other, _trace = probe(native, work, changed)
         check('changed code falls to the interpreter, counted (positive control)', (code, other['interpreted'][0] > 0), (0, True))

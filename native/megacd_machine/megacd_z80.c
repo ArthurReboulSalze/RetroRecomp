@@ -33,6 +33,7 @@ void rr_megacd_z80_counts(uint64_t *native, uint64_t *interpreted)
 void rr_megacd_z80_observe(int on) { *rr_bz0_ops.observe = on; }
 void rr_megacd_z80_seen(FILE *file) { rr_bz0_ops.report_seen(file); }
 void rr_megacd_z80_state(uint8_t block[RR_MEGACD_Z80_STATE]) { rr_bz0_ops.state_get(block); }
+int rr_megacd_z80_state_set(const uint8_t block[RR_MEGACD_Z80_STATE]) { return rr_bz0_ops.state_set(block); }
 uint16_t rr_megacd_z80_pc(void) { return rr_bz0_ops.reg(7); }
 
 _Static_assert(RR_MEGACD_Z80_STATE == RR_BOARD_Z80_STATE_BYTES, "the state block of the shared Z80 changed");
