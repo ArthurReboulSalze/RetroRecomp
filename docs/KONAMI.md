@@ -34,6 +34,9 @@ That is 52 of the 61 sets of the two drivers. All have K052109 and K051962 tilem
 Not here: Konami's other 68000 boards (GX400 with Nemesis and Salamander, X-Men, Twin16, Gradius III), which are later work or not planned, and the
 games on Konami's own 6809-type processor (Vendetta, The Simpsons, Aliens). The Japanese M.I.A. is a Twin16 game.
 
+`punkshot2a` is in scope with its mark: MAME calls it « Punk Shot (Asia 2 Players, hacked?) », possibly a hack of an original version that was never
+dumped (the copyright year is replaced by « SRS »). The catalogue keeps MAME's name for it.
+
 No firmware is needed. The boards with an EEPROM start from the contents file of the romset when the archive carries it (recent MAME and FBNeo
 romsets do): it is the player's own file, never supplied. How a game starts from a blank chip is to be checked when those boards run.
 
