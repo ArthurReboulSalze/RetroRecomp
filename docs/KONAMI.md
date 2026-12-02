@@ -90,23 +90,29 @@ source: agreement says that it was read well, not what the boards do.
 Measured on 2 December 2026 with the interpreted probe on the shared 68000 and Z80 modules and the shared uPD7759. A sound window is one second that sounds on both sides;
 none sounded on one side only.
 
-The six boards of `tmnt2.cpp`, the same day, shorter runs (attract 1,800 frames, one picture in twenty; play 3,000 frames, one in thirty; the runs of 6,000 frames
-are queued):
+The six boards of `tmnt2.cpp`, 6,000 frames, one picture in twenty, the probe frozen on 2 December 2026 and run in the night of the 2nd to the 3rd:
 
-| Set | Attract, identical | Play, identical | Play, sound windows | Level, worst | Spectrum cosine |
+| Set | Route | Pictures identical | Sound windows | Level, median and worst | Spectrum cosine |
 |---|---|---|---|---|---|
-| `punkshot` | 90 of 90 | 100 of 100 | 40 | 0.36 dB | 0.999 |
-| `thndrx2` | 90 of 90 | 100 of 100 | 40 | 0.12 dB | 1.000 |
-| `lgtnfght` | 90 of 90 | 100 of 100 | 46 | 0.12 dB | 0.998 |
-| `blswhstl` | 89 of 90 | 100 of 100 | 44 | -0.04 dB | 1.000 |
-| `ssriders` | 90 of 90 | 100 of 100 | 46 | -0.08 dB | 0.999 |
-| `tmnt2` | 90 of 90 | 99 of 100 | 41 | -0.07 dB | 1.000 |
+| `punkshot` | attract | 300 of 300 | 77 | -0.04 and +0.23 dB | 0.999 |
+| `punkshot` | play | 300 of 300 | 91 | -0.04 and +0.36 dB | 1.000 |
+| `thndrx2` | attract | 300 of 300 | 82 | -0.01 and -0.18 dB | 0.999 |
+| `thndrx2` | play | 300 of 300 | 83 | -0.01 and -0.24 dB | 1.000 |
+| `lgtnfght` | attract | 299 of 300 | 91 | -0.02 and +0.14 dB | 0.999 |
+| `lgtnfght` | play | 299 of 300 | 96 | -0.03 and -0.14 dB | 0.999 |
+| `blswhstl` | attract | 299 of 300 | 89 | -0.01 and -0.09 dB | 1.000 |
+| `blswhstl` | play | 299 of 300 | 95 | -0.01 and -0.36 dB | 1.000 |
+| `ssriders` | attract | 300 of 300 | 83 | -0.01 and -0.15 dB | 1.000 |
+| `ssriders` | play | 300 of 300 | 97 | -0.03 and -0.12 dB | 0.999 |
+| `tmnt2` | attract | 300 of 300 | 85 | -0.05 and -0.07 dB | 1.000 |
+| `tmnt2` | play | 300 of 300 | 92 | -0.03 and -0.80 dB | 0.999 |
 
-The different picture of `blswhstl` is MAME's default palette again, at frame 19. The one of `tmnt2` is eight pixels of one line at frame 509: a row of one tile,
-written while the picture was being drawn, falls on the other side of the line (our write is at the start of its instruction). MAME 0.289's `k053260`, `k054000` and
+The different picture of `blswhstl` is MAME's default palette again, at frame 19. The two of `lgtnfght` are one line each: 11 pixels of line 89 at frame 1899 of the attract mode, 36 of line 117 at frame 3119 of
+the play route. Shorter runs the same day (attract 1,800 frames, play 3,000) had shown one of that kind on `tmnt2`: eight pixels of one line at frame 509, a row of one tile written while the picture was being
+drawn, which falls on the other side of the line (our write is at the start of its instruction). That the two of `lgtnfght` have the same cause is likely, not proven. MAME 0.289's `k053260`, `k054000` and
 `eepromser` are older than the pinned ones we follow. Thunder Cross II gives the EEPROM's lines of MAME to MAME.
 
-X-Men, 6,000 frames, one picture in ten, the interpreted probe, the same day:
+X-Men, 6,000 frames, one picture in ten, the interpreted probe, 2 December 2026:
 
 | Set | Route | Pictures identical | Sound windows | Level, median and worst | Spectrum cosine |
 |---|---|---|---|---|---|
