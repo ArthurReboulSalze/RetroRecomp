@@ -79,15 +79,17 @@ template <typename T, int Default> struct open_read {
         open_read &operator[](size_t) { return item; }
     };
 };
+struct open_write_array;
 struct open_write {
     template <typename Device> open_write(Device &) {}
     open_write &bind() { return *this; }
     template <typename... Args> void operator()(Args...) const {}
-    template <unsigned N> struct array {
-        open_write item;
-        template <typename Device> array(Device &device) : item(device) {}
-        open_write &operator[](size_t) { return item; }
-    };
+    template <unsigned> using array = open_write_array;
+};
+struct open_write_array {
+    open_write item;
+    template <typename Device> open_write_array(Device &device) : item(device) {}
+    open_write &operator[](size_t) { return item; }
 };
 typedef open_read<u8, 0> devcb_read8;
 typedef open_read<u16, 0> devcb_read16;

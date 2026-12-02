@@ -1,5 +1,5 @@
-/* See sys32_extra.h. license:BSD-3-Clause, copyright-holders: Aaron Giles (the modules), hap, Alex Jackson and others named in
- * licenses/sys32-mame.md (the converter and the counters). */
+/* See sys32_extra.h. license:BSD-3-Clause, copyright-holders: Aaron Giles (the modules), AJR (the converter), smf and AJR (the counters);
+ * licenses/sys32-mame.md. */
 #include "sys32_extra.h"
 
 #include <string.h>
