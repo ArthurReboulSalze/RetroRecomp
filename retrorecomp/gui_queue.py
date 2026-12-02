@@ -148,6 +148,8 @@ class QueueMixin:
             return '-'
         if item.system in ('cps1', 'cps2'):
             return 'Arcade 59.64 Hz'
+        if item.system == 'konami':
+            return 'Arcade 59.19 Hz'
         if item.system == 'ng':
             return 'MVS · Europe'
         if item.standard_override:

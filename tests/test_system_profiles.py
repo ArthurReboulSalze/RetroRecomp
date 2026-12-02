@@ -258,7 +258,7 @@ class ProfileContractTests(unittest.TestCase):
                 if catalogues.local_catalogue:
                     self.assertIn(catalogues.local_catalogue, stamp_inputs.RAW_FILES)
                     self.assertTrue((REPO / catalogues.local_catalogue).is_file())
-        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2'})
+        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2', 'konami'})
 
     def test_every_machine_with_covers_names_its_platform_on_every_cover_service(self):
         """Arthur, 20 Nov 2026: the services stopped at the older machines. Each profile with box art gives its ScreenScraper and
@@ -273,7 +273,7 @@ class ProfileContractTests(unittest.TestCase):
                 self.assertIsInstance(catalogues.igdb, str)
                 self.assertRegex(catalogues.igdb, r'^(?:[a-z0-9]+(?:-{1,2}[a-z0-9]+)*)?$')
                 # ArcadeItalia knows MAME sets: only the arcade boards ask it
-                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'ng'))
+                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'konami', 'ng'))
 
     def test_library_layout_equals_the_library_root_and_the_memory_window(self):
         import os
@@ -391,7 +391,7 @@ class ProfileContractTests(unittest.TestCase):
         from retrorecomp.systems import registry
         # A game folder (Adventure (ScummVM)) is claimed first; a file is never that machine's. A CPC disk (its signature)
         # before the MSX2+, which takes every other .dsk.
-        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'cps2', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'zxs', 'sg1000', 'coleco'])
+        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'cps2', 'konami', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'zxs', 'sg1000', 'coleco'])
         # The iNES signature wins over the Mega Drive one; the Sega region header comes before the SNES map.
         self.assertEqual([p.id for p in registry.content_stage()], ['nes', 'md', 'sms', 'snes', 'gb', 'msx', 'gbc'])
         self.assertEqual([p.id for p in PROFILES if p.id in IDS], ['sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'])

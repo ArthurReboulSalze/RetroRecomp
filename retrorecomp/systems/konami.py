@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
@@ -34,6 +34,9 @@ class KonamiProfile(SystemProfile):
     quick_frames = 2400
     title_from_romset = True
     developer_only = True
+    # The per-game generated files of the simulation identity: the translated steps and the set's board description. The list is
+    # settled with the shared pieces that write the steps (docs/KONAMI.md, section 2).
+    simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The sources of a game: the 68000 program as the CPU addresses it and the sound program. The work RAM of the boards is 16 KiB at
     # a different address on each (two blocks on the M.I.A. board): the window below covers them all.
     path_spec = PathSpec(order=26, sections=(('m68k', 'konami'), ('z80', 'konami-sound')),
@@ -47,10 +50,15 @@ class KonamiProfile(SystemProfile):
                                  ('z80', 'konami-sound', dict(roles=('audiocpu',), caps={'insn_masked': 4096},
                                                               windows=((0x8000, 0x8800), (0xf000, 0xf800)), length=(4, 4),
                                                               guard='mask'))))
+    # What its games will be built from: the 68000 bodies, the reference processors, the YM2151 and the models after MAME's files.
+    notice_files = ('licenses/konami-machine.md', 'licenses/cps1-ymfm.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md',
+                    'licenses/segagenesisrecomp.md')
     report_shape = ReportShape('konami_conversion', 'konami_checks')
     catalogues = Catalogues(libretro='libretro-thumbnails/MAME', screenscraper=75, thegamesdb=23, igdb='arcade',
                             arcadeitalia=True, local_catalogue='assets/konami-catalogue.json')
     library_layout = LibraryLayout(folder='konami')
+    # The bounded reading of arcade ZIPs, the pinned Musashi and Z80 cores; the 68000 groups join with the native code.
+    stamp_groups = ('neogeo_build', 'conversion_gates')
     # After the Capcom boards and before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=28)
 

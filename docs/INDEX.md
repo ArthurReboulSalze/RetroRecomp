@@ -44,6 +44,7 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Capcom CPS-1](CPS1.md) | main | sound | none | none | none |
 | [Sharp X68000](X68000.md) | main | none | none | none | none |
 | [Capcom CPS-2](CPS2.md) | main | sound | none | none | none |
+| [Konami 68000](KONAMI.md) (in development) | main | sound | none | none | none |
 | [Commodore Amiga](AMIGA.md) | main | none | none | none | none |
 | [Atari ST](ATARI_ST.md) | main | none | none | none | none |
 | [MSX](MSX.md) | none | main | none | none | none |
@@ -134,6 +135,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **SG-1000** — [SG1000.md](SG1000.md) (supported since 1.10.0: SG-1000 and SG-1000 II cartridges; scope, the five measures, licences).
 - **ColecoVision** — [COLECOVISION.md](COLECOVISION.md) (supported since 1.10.0: cartridges with your own BIOS; scope, the BIOS, the five measures, licences).
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
+- **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the romsets of the Teenage Mutant Ninja Turtles family identified, nothing converted yet; scope, route, licences).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 
 ## Running the project

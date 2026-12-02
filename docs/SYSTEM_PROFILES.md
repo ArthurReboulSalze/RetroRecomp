@@ -95,6 +95,11 @@ without them the converter fetches the 6128's two ROMs once from a pinned source
 nothing from play (the F12 row stays OFF), and what a conversion learns comes from its own routes, as on the MSX. Its paths are not shared. See
 [Amstrad CPC](AMSTRAD_CPC.md).
 
+The **Konami 68000** profile (`konami`, experimental and developer-only from 2 December 2026: no installation lists it) identifies the MAME and FBNeo
+romset ZIPs of the Teenage Mutant Ninja Turtles family of boards by the CRC of their program ROMs, after the Capcom boards and before the Neo Geo, and converts
+nothing yet. It will export to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
+it has no gameplay feedback kind yet. See [Konami 68000](KONAMI.md).
+
 The batch queue scans mixed folders recursively and routes recognized games to
 the correct console folder below `Games`, even when a custom output root is
 chosen. Foreign ROM extensions appear as **Unknown console** and are skipped,

@@ -373,7 +373,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
-RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json',
+RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
@@ -1165,8 +1165,6 @@ INPUTS = _resolve({
         'native/cps1_qsound.c',
         'native/cps1_qsound.h',
         'native/cps1_z80_native.h',
-        'retrorecomp.capcom_catalogue',
-        'retrorecomp.capcom_sets',
         'retrorecomp.cps1',
         'retrorecomp.cps1_board',
         'retrorecomp.cps1_build',
@@ -1177,6 +1175,11 @@ INPUTS = _resolve({
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
+    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards and the Konami ones.
+    ('cps1', 'cps2', 'konami'): (
+        'retrorecomp.capcom_catalogue',
+        'retrorecomp.capcom_sets',
+    ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (
         'assets/cps2-catalogue.json',
@@ -1184,7 +1187,10 @@ INPUTS = _resolve({
     ),
     # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
     ('konami',): (
+        'assets/konami-catalogue.json',
+        'retrorecomp.konami_catalogue',
         'retrorecomp.konami_conversion',
+        'retrorecomp.konami_sets',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
