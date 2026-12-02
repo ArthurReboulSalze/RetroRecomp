@@ -151,7 +151,7 @@ class ProfileDataTests(unittest.TestCase):
             roles = [cpu.role for cpu in profile.cpus]
             self.assertEqual(roles.count('main'), 1, profile.id)
             # `sub`, `sub2`, `sub3`: the further main CPUs of a machine that has several (the lead's names, 2 December 2026)
-            further = {'megacd': {'sub'}, 's32x': {'sub', 'sub2'}}.get(profile.id, set())       # the CD unit's 68000; the two SH-2
+            further = {'megacd': {'sub'}, 's32x': {'sub', 'sub2'}, 'xboard': {'sub'}}.get(profile.id, set())       # the CD unit's 68000; the two SH-2; the X Board's second 68000
             self.assertTrue(set(roles) <= {'main', 'sound'} | further, profile.id)
             self.assertTrue(all(cpu.unit in ('cycles', 'instructions') for cpu in profile.cpus), profile.id)
         self.assertEqual([(cpu.arch, cpu.role) for cpu in get_profile('snes').cpus],
@@ -260,7 +260,7 @@ class ProfileContractTests(unittest.TestCase):
                 if catalogues.local_catalogue:
                     self.assertIn(catalogues.local_catalogue, stamp_inputs.RAW_FILES)
                     self.assertTrue((REPO / catalogues.local_catalogue).is_file())
-        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2', 'sys16', 'sys18', 'konami', 'sys32'})
+        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'xboard'})
 
     def test_every_machine_with_covers_names_its_platform_on_every_cover_service(self):
         """Arthur, 20 Nov 2026: the services stopped at the older machines. Each profile with box art gives its ScreenScraper and
@@ -275,7 +275,7 @@ class ProfileContractTests(unittest.TestCase):
                 self.assertIsInstance(catalogues.igdb, str)
                 self.assertRegex(catalogues.igdb, r'^(?:[a-z0-9]+(?:-{1,2}[a-z0-9]+)*)?$')
                 # ArcadeItalia knows MAME sets: only the arcade boards ask it
-                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'sys16', 'sys18', 'konami', 'ng', 'sys32'))
+                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'sys16', 'sys18', 'konami', 'ng', 'sys32', 'xboard'))
 
     def test_library_layout_equals_the_library_root_and_the_memory_window(self):
         import os
@@ -393,7 +393,7 @@ class ProfileContractTests(unittest.TestCase):
         from retrorecomp.systems import registry
         # A game folder (Adventure (ScummVM)) is claimed first; a file is never that machine's. A CPC disk (its signature)
         # before the MSX2+, which takes every other .dsk.
-        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x'])
+        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x'])
         # The iNES signature wins over the Mega Drive one; the Sega region header comes before the SNES map.
         self.assertEqual([p.id for p in registry.content_stage()], ['nes', 'md', 'sms', 'snes', 'gb', 'msx', 'gbc'])
         self.assertEqual([p.id for p in PROFILES if p.id in IDS], ['sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'])

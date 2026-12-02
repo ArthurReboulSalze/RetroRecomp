@@ -95,6 +95,7 @@ LEFT_OUT = {
             'in its build folder, and its paths are not shared), so recipe mode is not established for it'),
     'sys32': 'in development: it has no path record (its whole program is translated at once); recipe mode is not established for it',
     's32x': 'in development: the Sega 32X converts nothing yet, so there is no conversion to replay; recipe mode is not established for it',
+    'xboard': 'in development: its romsets are recognised and nothing is converted yet, so there is no conversion to replay and no path record',
 }
 
 

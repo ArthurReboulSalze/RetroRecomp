@@ -140,6 +140,9 @@ static const RrBoardStep *step_at(uint32_t pc) {
     return op;
 }
 /* One or more native instructions from REG_PC; 0 when the first one has no step. */
+#if RR_BD_NEXT_PC
+const M68KInstr *RR_BD(move_source);
+#endif
 static int native_run(void) {
     if(force_reference)return 0;
     uint32_t pc=REG_PC;
@@ -159,6 +162,9 @@ static int native_run(void) {
         unsigned cost=dynamic_cycles(&op->instruction);
         REG_PC=pc+op->instruction.byte_length;REG_IR=op->instruction.words[0];
         uint32_t next_pc=pc+op->instruction.byte_length;
+#if RR_BD_NEXT_PC
+        RR_BD(move_source)=op->instruction.mnemonic==MN_MOVE?&op->instruction:NULL;
+#endif
         M68kiStatus status=op->execute(&op->instruction,&next_pc);
         if(status!=M68KI_OK || RR_BD(illegal_ea)) {
             fprintf(stderr,"Native MC68000 %d failed at %06x / %04x: %u\n",RR_BD_INDEX,pc,REG_IR,(unsigned)status);exit(4);
@@ -230,6 +236,20 @@ static int run(int budget) {
 static int elapsed(void) {return budget_given-GET_CYCLES();}
 static void wait(int clocks) {wait_clocks+=clocks;}
 static void give_back(void) {slice_ended=1;}
+#if RR_BD_NEXT_PC
+static uint32_t next_pc(void) {
+#if RR_BD_NATIVE
+    const M68KInstr *ins=RR_BD(move_source);
+    if(ins) {
+        const unsigned mode=(unsigned)ins->src_ea>>3&7u,reg=(unsigned)ins->src_ea&7u;
+        return (REG_PC-ins->byte_length+(mode<5u?2u:mode==7u && reg==1u?6u:4u))&0xffffffu;
+    }
+#endif
+    return REG_PC&0xffffffu;
+}
+#else
+#define next_pc NULL
+#endif
 static void set_level(unsigned level) {m68k_set_irq(level);}
 static int stopped(void) {return CPU_STOPPED!=0;}
 static const m68k_register_t special[]={M68K_REG_USP,M68K_REG_ISP,M68K_REG_SR,M68K_REG_PC};
@@ -268,5 +288,5 @@ static int state_set(const uint8_t *block) {
 }
 const RrBoardCpuOps RR_BD(ops)={
     init,reset,run,elapsed,wait,give_back,set_level,interrupt_pending,stopped,state_bytes,state_get,state_set,reg,set_reg,
-    &native_instructions,&interpreted_instructions,&force_reference
+    &native_instructions,&interpreted_instructions,&force_reference,next_pc
 };

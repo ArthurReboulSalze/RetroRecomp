@@ -126,6 +126,12 @@ Its CPUs are the 68000 (main), the master and the slave SH-2 (`sub`, `sub2`) and
 `z80/s32x-sound` (path order 31), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile is
 `retrorecomp/systems/sega_32x.py`; see [Sega 32X](SEGA_32X.md).
 
+The **Sega X Board** profile (`xboard`, experimental and developer-only from 2 December 2026, in development) identifies the MAME and FBNeo romset ZIPs of
+the single-board X Board games (23 sets of the 43 its catalogue lists: the catalogue is adapted from MAME's driver and holds no ROM byte and no key) by
+the CRC and size of their program ROMs, never by name, and refuses them with « in development »; its identification order is 24, between the two Capcom
+boards. It converts nothing yet. Its CPUs are the main and the sub 68000 and the sound Z80; its path section is `m68k/xboard` (path order 33) and is
+not shared. The profile is `retrorecomp/systems/sega_xboard.py`; see [Sega X Board](SEGA_XBOARD.md).
+
 The batch queue scans mixed folders recursively and routes recognized games to
 the correct console folder below `Games`, even when a custom output root is
 chosen. Foreign ROM extensions appear as **Unknown console** and are skipped,

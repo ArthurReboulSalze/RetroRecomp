@@ -1,0 +1,99 @@
+# Sega X Board
+
+**Experimental, for developers only, and in development since 2 December 2026** (machine id `xboard`): the arcade board of After Burner II, Thunder
+Blade, Super Monaco GP, Line of Fire and six other games (1987 to 1991). The profile recognises romsets and is offered in
+no installation: a development conversion of three plain sets passes its checks (section 3). Nobody has played one. Hardware fidelity, gameplay
+validation and physical latency are not claimed; what was measured is below, and equal to MAME means equal to an emulator.
+
+Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is planned as a board model of our own after MAME's BSD-3-Clause files,
+the shared 68000 translation for both 68000, and a counted interpreter for the rest.
+
+## 1. What is converted and what is not
+
+« In the scope » means that the catalogue describes the set, not that a game was converted: 23 of the 43 sets MAME lists.
+
+| In the scope | Out of it, with the reason the converter gives |
+|---|---|
+| After Burner II (2 sets), After Burner version 1.31, Thunder Blade (2), Last Survivor, Line of Fire (3), Racing Hero, Super Monaco GP (8), A.B. Cop (2), GP Rider single cabinets (3) | After Burner version 1.32 (a ROM never dumped), the twin GP Rider cabinets (two linked boards, 3 sets), Royal Ascot (not working in the reference), the 15 bootleg sets whose programs were decrypted |
+
+Also left out of the first version: the network between cabinets (Super Monaco GP and Last Survivor play alone), and the motors of the moving cabinets. The
+reference does not emulate the network boards either, and the programs of those boards are not asked for.
+
+**Keys.** Most sets use an encrypted main 68000 (FD1094). Its key is a file of **the player's own romset** (`317-0056.key`): the converter reads it from that
+archive and never supplies, embeds or downloads one. A set whose file is missing is refused by name. The key file never appears in a report, not even by
+name or hash. After Burner, After Burner II and one Thunder Blade set need none.
+
+**No firmware** is needed. A romset is a MAME or FBNeo ZIP, recognised by the CRC of its program ROMs and checked by SHA-1, never by its name.
+
+## 2. The board
+
+| Part | What |
+|---|---|
+| Processors | main and sub 68000 at 12.5 MHz, sound Z80 at 4 MHz; a second sound Z80 in Super Monaco GP |
+| Sound | YM2151 and SegaPCM (a second SegaPCM in Super Monaco GP) |
+| Picture | 320 x 224: road layer, System 16B tilemaps, zoomed sprites in a frame buffer |
+| Maths | a multiplier and a divider for each 68000, two compare timers |
+| Inputs | two CXD1095 I/O chips and an ADC0804: sticks, wheels, pedals, throttle, light guns |
+| Saved | two 16 KiB work RAMs with a battery |
+
+Figures from MAME's driver (revision `61a2229`), not measured on hardware.
+
+### Two 68000 in step
+
+The two 68000 share memory and the main one resets the other, so their order matters. Each one is an instance of its own (the interpreter, the native
+runner and its own translated steps), and the scheduler starts the instructions of all of them in the order of their start clock, with a fixed order on
+equal clocks. It lives in the neutral files `retrorecomp/m68000_boards.py` and `native/m68000_board_*`, shared by the arcade machines added from December 2026.
+
+`tools/m68000_boards_selftest.py` checks it without any ROM: the generator against the CPS-1's and CPS-2's step files, SingleStepTests vectors, random programs
+on three instances against a model written apart, and every instruction form natively against the interpreter. That is agreement between our two paths
+and with the vectors, not evidence about a board.
+
+## 3. Where the work stands
+
+| Stage | State |
+|---|---|
+| 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
+| 2. The board model, compared with MAME | begun: four plain sets run without a window (`tools/xboard_probe.py`), see below |
+| 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop; the window's loop runs two of them on SDL's offscreen driver, with the analogue controls, the save file and the DIP page of the shared player. Nobody has played them with a pad |
+| 4. Encrypted processors | not started |
+
+### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
+
+| Check | After Burner II | Thunder Blade (deluxe) |
+|---|---|---|
+| native run against the interpreter: picture, four work RAMs, sound, both 68000 PCs | 1,800 of 1,800 | 1,800 of 1,800 |
+| the same with a state saved and loaded at every frame | 1,800 of 1,800 | 1,800 of 1,800 |
+| instructions without a native step, of both 68000 and the Z80 | 0 | 0 |
+| pictures equal to MAME 0.289's, pixel for pixel | 1,052 | 1,748 |
+
+MAME lets the main 68000 run up to a line ahead of the sub one, and four clocks ahead around an interrupt; here the two follow the exact order of their clocks. The first
+picture of After Burner II that differs (frame 235) was traced to that: MAME's main processor reads an old value of a shared variable about a hundred clocks after the sub one
+wrote the new one. The other differences were not traced. MAME is an emulator, not the board: equal means equal to MAME. The chips were also checked against values worked out
+by hand (`tools/xboard_chips_selftest.py`, `tools/sega_math_selftest.py`).
+
+**A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. The registers of the
+sound chips were compared over its first 1,300 frames: 31,913 writes to the SegaPCM and 43,586 to the YM2151, the same values in the same order, within about 0.1 ms. The sound itself has
+the same level (ratio 1.006) but a median correlation of 0.86 a second only, and 0.26 at worst: MAME 0.289 ends each SegaPCM sample one page early, a regression MAME corrected on 6 August
+2026 (`f5149345d9`), before the revision our chip is adapted from. Against a trial build that repeats that fault, the median is 0.977 and the lowest second 0.909. What is left has not been
+explained second by second; our two sources are mixed with MAME's gains and no filter, and the SegaPCM's 31,250 Hz are held, not interpolated.
+
+**Conversions through the shared loop** (2 December 2026, Windows, scan level quick, one scripted route of 3,600 frames with the stick and the throttle): After Burner II, its German version and
+Thunder Blade (deluxe). Native and reference runs have the same trace (processors, memories, pictures, sound), no instruction of the two 68000 or of the Z80 was interpreted on that route, the
+compressed file replays it, a quick state continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). After Burner II and Thunder Blade were converted
+again on the player that has the window's side; the German version was not.
+
+**The window's loop, without a screen** (2 December 2026, SDL's offscreen driver, software renderer, real pads hidden, 300 frames each): both games end normally. Thunder Blade
+writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal.
+**Neither game was seen to keep its scores**, here or in MAME 0.289: a table edited in the save comes back as the default one. Thunder Blade clears `$8100` to `$FFFF` and copies
+its table from the ROM at every start, without a condition, so it keeps none. For After Burner II the program was not read, and a checksum that refuses the edit is not excluded; 1,982
+bytes of its RAM do survive a start. No game of the board was found yet that uses the battery. **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
+climbs, the throttle pushed up flies faster, given what the player's core sends for these movements. No real pad was used.
+
+The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
+names, sizes, hashes, layouts, switches and the description of the controls.
+
+## 4. Controls
+
+In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
+Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
+height moves the throttle, which stays where it is put, and so do the first two buttons of the pad that the game does not read. Last Survivor's eight-position knob is not there yet.

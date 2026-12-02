@@ -150,8 +150,9 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | [Sega System 32](docs/SYSTEM32.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
+| [Sega X Board](docs/SEGA_XBOARD.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Sega System 24, X Board and Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Sega System 24 and Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 

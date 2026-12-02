@@ -11,6 +11,7 @@ and that file states `license:BSD-3-Clause`.
 | `native/rf5c68/` (Ricoh RF5C68 PCM chip) | `src/devices/sound/rf5c68.cpp` | Olivier Galibert, Aaron Giles |
 | `native/sega_arcade/sega_315_5195` (Sega 315-5195 memory mapper) | `src/mame/sega/315_5195.cpp` | Aaron Giles |
 | `native/sega_arcade/sega16_video` (tilemaps, sprites and palette of the 16-bit boards) | `src/mame/sega/segaic16.cpp`, `sega16sp.cpp`, `segas16b_v.cpp` | Aaron Giles |
+| `native/sega_arcade/sega_math` (Sega 315-5248 multiplier, 315-5249 divider, 315-5250 compare timer) | `src/mame/sega/segaic16_m.cpp` | Aaron Giles |
 | `native/sega_arcade/sega_io_5296` (Sega 315-5296 I/O chip) | `src/mame/sega/315_5296.cpp` | hap, with thanks to Charles MacDonald |
 
 `native/ym_opn/` (Yamaha YM3438) is our interface over ymfm by Aaron Giles,

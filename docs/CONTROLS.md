@@ -134,6 +134,10 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 In development: the machines are not playable yet, so there are no keys to list ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
 
+### Sega X Board
+
+In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
+
 ### PC Engine
 
 Arrows move; **D** is button I, **S** is button II, **Enter** is Run and **Shift** is Select. Player 2 uses the numeric

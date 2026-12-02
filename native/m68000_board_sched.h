@@ -46,6 +46,8 @@ void rr_sched_set_halt(RrBoardSched *s,int cpu,int halted);
  * with MAME on the E clock moves the release. */
 void rr_sched_set_reset(RrBoardSched *s,int cpu,int held);
 void rr_sched_pulse_reset(RrBoardSched *s,int cpu);
+/* A CPU that is not the one running starts nothing before `clock`, whatever wakes it: another device has its bus or its reset line until then. Never earlier than its own clock. */
+void rr_sched_hold_until(RrBoardSched *s,int cpu,uint64_t clock);
 /* From int_ack, for a board whose autovectors end on the E clock (the 68000 clock divided by 10 from power-on, as MAME's 68000 and the CPS-1 model it):
  * charges the wait to the interrupt entry. */
 void rr_sched_autovector_wait(RrBoardSched *s,int cpu);

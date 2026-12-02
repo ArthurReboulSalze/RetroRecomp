@@ -507,6 +507,22 @@ def form_tests(musashi: str) -> list[tuple[int, list[int], str, int]]:
     return tests
 
 
+# The bank check of `forms`: the caller in ROM, and one routine in two banks whose constants differ (native/m68000_board_forms_checks.c says what the window does).
+BANK_PROGRAM = 0x0c00
+BANK_CALLER = ('41f900b00000 43f900b10000 7414'                         # LEA $B00000,A0 ; LEA $B10000,A1 ; MOVEQ #20,D2
+               ' 33fc000000d00000 4e90 33fc000100d00000 4e91 4eb900b10000'    # window at the first place, call ; at the second, call twice
+               ' 5382 66e2 4e722700')                                   # SUBQ.L #1,D2 ; BNE ; STOP
+
+
+def bank(first: int, second: int, third: int, data: int) -> bytes:
+    """MOVE.W data(PC),D0 ; ADD.W D0,D3 ; BSR.W sub ; ADDQ.W D4 ; MOVE.W D5,$D00002 (the other bank from the next word on) ; ADDQ.W D6 or ROL.W D6 ; RTS ; sub: ADDQ.W D5 ;
+    BRA.S ; RTS ; the data."""
+    return bytes.fromhex(f'303a001e d640 6100000e {first:04x} 33c500d00002 {second:04x} 4e75 {third:04x} 6002 4e71 4e75 4e71 {data:04x}' + '4e71' * 15)
+
+
+BANKS = (bank(0x5244, 0x5246, 0x5645, 0x1234), bank(0x5444, 0xe35e, 0x5a45, 0x4321))
+
+
 def forms_check() -> list[str]:
     project = WORK / 'forms'
     project.mkdir(parents=True, exist_ok=True)
@@ -521,15 +537,19 @@ def forms_check() -> list[str]:
     for vector in range(256):
         rom[vector * 4:vector * 4 + 4] = (0x1000 + 2 * vector).to_bytes(4, 'big')
     rom[0:8] = (0x806000).to_bytes(4, 'big') + (0x1800).to_bytes(4, 'big')
+    caller = bytes.fromhex(BANK_CALLER)
+    rom[BANK_PROGRAM:BANK_PROGRAM + len(caller)] = caller
     regions = (boards.CodeRegion('rom', 1, FORM_ROM_BYTES, swept=True), boards.CodeRegion('ram', 2, FORM_RAM_BYTES, base=FORM_RAM))
-    cpus = (boards.BoardCpu(0, regions), boards.BoardCpu(1, regions, encrypted=True))
+    banked = tuple(boards.CodeRegion(f'bank{n}', 3 + n, 64, base=0x500000, swept=True) for n in range(2))
+    cpus = (boards.BoardCpu(0, regions + banked, next_pc=True), boards.BoardCpu(1, regions, encrypted=True, next_pc=True))
     boards.stage(project, cpus)
-    boards.generate(project, cpus, {0: {'rom': bytes(rom)}, 1: {'rom': bytes(rom)}}, {0: {'ram': records}, 1: {'ram': records}})
+    boards.generate(project, cpus, {0: {'rom': bytes(rom), 'bank0': BANKS[0], 'bank1': BANKS[1]}, 1: {'rom': bytes(rom)}}, {0: {'ram': records}, 1: {'ram': records}})
 
     def array(name: str, data: bytes) -> str:
         return f'static const uint8_t {name}[{len(data)}]={{' + ','.join(map(str, data)) + '};\n'
     boards.write_changed(project / 'forms_tests.h', f'#define SLOT {FORM_SLOT}u\n#define RAM_BASE {FORM_RAM}u\n#define RAM_BYTES {FORM_RAM_BYTES}u\n#define ROM_BYTES {FORM_ROM_BYTES}u\n'
                          f'#define TESTS {len(tests)}u\n' + array('rom_image', rom) + array('ram_image', ram) +
+                         f'#define BANK_PROGRAM {BANK_PROGRAM}u\n#define BANK_BYTES 64u\nstatic const uint8_t bank_images[2][64]={{{{{",".join(map(str, BANKS[0]))}}},{{{",".join(map(str, BANKS[1]))}}}}};\n' +
                          'static const struct {uint16_t op;uint8_t weight;const char *name;} tests[TESTS]={' +
                          ','.join(f'{{{word},{weight},"{name}"}}' for word, _, name, weight in tests) + '};\n')
     boards.write_changed(project / 'forms.c', (ROOT / 'native/m68000_board_forms_checks.c').read_text(encoding='utf-8'))
@@ -540,7 +560,7 @@ def forms_check() -> list[str]:
     except Exception as exc:              # noqa: BLE001 - the harness exits with 1 and prints its differences
         return ['forms: ' + str(exc)[-3000:]]
     for line in output.splitlines():
-        if line.startswith(('CPU', 'TOTAL', 'native runs')):
+        if line.startswith(('CPU', 'TOTAL', 'native runs', 'banks', 'next_pc')):
             print('forms:', line)
     found = re.search(r'TOTAL runs (\d+) native (\d+) .*differ (\d+); code_word asked above 24 bits (\d+)', output)
     if not found or int(found[1]) < 100000 or int(found[3]) or int(found[4]) or int(found[2]) < int(found[1]) // 2:

@@ -352,6 +352,11 @@ The **Sega 32X** profile (`s32x`) is in development (experimental and developer-
 recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are
 outside it. No game is claimed to run; native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
 
+The **Sega X Board** profile (`xboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_XBOARD.md)): it
+recognises the MAME and FBNeo romsets of the single-board X Board games by the CRC of their program ROMs and refuses them with that reason; only development
+runs convert a few plain sets, without a window. Encrypted sets need the key file of the player's own romset, never supplied. Twin cabinets, bootlegs and link play are outside it. No game is claimed to run;
+native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+
 ## Local game regression set
 
 Alex Kidd in Miracle World, Bomber Raid, Bubble Bobble, Buggy Run and Galaxy

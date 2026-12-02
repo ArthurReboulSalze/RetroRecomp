@@ -2,6 +2,7 @@
  * native/cps1_native.h (Retro-Recomp, MIT): the same architectural ABI, under the instance's own names. */
 #ifndef RR_M68000_BOARD_CPU_H
 #define RR_M68000_BOARD_CPU_H
+#include <stddef.h>
 #include <stdint.h>
 #include "m68k_decoder.h"
 #include "m68000_state_helpers.h"
@@ -40,7 +41,13 @@ void RR_BD(state_rte)(void);
 static inline uint16_t RR_BD(operand_extension)(uint32_t pc,unsigned index,uint16_t original) {
     (void)pc;(void)index;return original;
 }
+/* next_pc(): Musashi reads the source of a MOVE before the extension words of its destination. Set while a native MOVE has not read its source. */
+#if RR_BD_NEXT_PC
+extern const M68KInstr *RR_BD(move_source);
+static inline void RR_BD(move_source_done)(void) {RR_BD(move_source)=NULL;}
+#else
 static inline void RR_BD(move_source_done)(void) {}
+#endif
 static inline void RR_BD(prefetch_target)(uint32_t pc) {(void)pc;}
 static inline int RR_BD(prefetch_active)(void) {return 0;}
 static inline void RR_BD(cpu_idle)(unsigned clocks) {(void)clocks;}

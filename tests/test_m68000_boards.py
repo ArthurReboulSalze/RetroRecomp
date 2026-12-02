@@ -89,6 +89,7 @@ class TextTests(unittest.TestCase):
             self.assertIn(f'add_library(m68000_cpu{index} STATIC', text)
             self.assertIn(f'RR_BD_INDEX={index} RR_BD_ENCRYPTED={encrypted}', text)
         self.assertEqual(text.count('-fno-common -include'), 2)
+        self.assertEqual([text.count(f'target_link_libraries(m68000_cpu{index} PUBLIC m)') for index in (0, 1)], [1, 1])       # a Linux link failed without it
 
     def test_the_renamed_symbols_are_each_renamed_once(self):
         header = (ROOT / 'native/m68000_board_names.h').read_text(encoding='utf-8')
@@ -101,6 +102,8 @@ class TextTests(unittest.TestCase):
         text = boards.cmake((boards.BoardCpu(0, native=False),))
         self.assertIn('RR_BD_NATIVE=0', text)
         self.assertNotIn('cpu0/', text)
+        self.assertIn('RR_BD_NEXT_PC=0', text)
+        self.assertIn('RR_BD_NEXT_PC=1', boards.cmake((boards.BoardCpu(0, native=False, next_pc=True),)))
 
     def test_what_a_run_gathered_becomes_the_records_of_its_ram_regions(self):
         cpu = boards.BoardCpu(0, (ROM, RAM))
