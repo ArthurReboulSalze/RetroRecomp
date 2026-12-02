@@ -1,4 +1,4 @@
-/* See sys32_v25.h. The unscrambling of the address lines and the two opcode tables are MAME's (src/mame/sega/segas32_m.cpp).
+/* See sys32_v25.h. The two opcode tables are MAME's (src/mame/sega/segas32_m.cpp).
  * license:BSD-3-Clause, copyright-holders:Aaron Giles (licenses/sys32-mame.md). */
 #include "emu.h"
 #include "v25.h"
@@ -71,12 +71,7 @@ uint8_t sys32_v25_shared_read(uint32_t offset) { return shared[offset & 0x7ff]; 
 void sys32_v25_shared_write(uint32_t offset, uint8_t data) { shared[offset & 0x7ff] = data; }
 
 void sys32_v25_start(const uint8_t *rom, int table) {
-    static const int lines[16] = {0, 1, 6, 9, 8, 2, 10, 5, 7, 3, 4, 13, 12, 15, 11, 14};       /* address bit n comes from bit lines[n] */
-    for (uint32_t i = 0; i < 0x10000; ++i) {
-        uint32_t from = 0;
-        for (int bit = 0; bit < 16; ++bit) from |= (i >> lines[bit] & 1) << bit;
-        program[i] = rom[from];
-    }
+    std::memcpy(program, rom, sizeof(program));
     static v25_device device(config, "mcu", nullptr, SYS32_V25_HERTZ);
     cpu = &device;
     cpu->set_decryption_table(opcode_tables[table]);

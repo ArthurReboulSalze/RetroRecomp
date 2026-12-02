@@ -8,9 +8,10 @@ endian words, so nothing is swapped here.
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from zipfile import ZipFile
 
-from . import sys32_catalogue, zip_sets
+from . import sys32, sys32_catalogue, zip_sets
 
 # (bytes written together, bytes skipped after them, whether the group is written backwards) per load operation.
 LAYOUTS = {'load': (1, 0, False), 'load16_byte': (1, 1, False), 'load16_word': (2, 0, False), 'load16_word_swap': (2, 0, True),
@@ -41,6 +42,37 @@ def patched(game: dict, data: bytes) -> bytes:
     for offset, word in PATCHES.get(game['init'], ()):
         program[offset:offset + 2] = word.to_bytes(2, 'little')
     return bytes(program)
+
+
+# Where each address bit of the V25's program comes from in the chip as dumped (MAME's segas32_m.cpp), from bit 0.
+V25_LINES = (0, 1, 6, 9, 8, 2, 10, 5, 7, 3, 4, 13, 12, 15, 11, 14)
+
+
+def v25_program(chip: bytes) -> bytes:
+    """The V25's 64 KB in the order it reads them; its opcodes stay encrypted, as on the board."""
+    sources = [0] * 0x10000
+    for bit, line in enumerate(V25_LINES):
+        for address in range(0x10000):
+            if address >> line & 1:
+                sources[address] |= 1 << bit
+    return bytes(chip[source] for source in sources)
+
+
+def eeprom_image(found, game: dict) -> bytes | None:
+    """The first contents of the EEPROM for the three games whose romset may hold them, or None: they are never required."""
+    from . import capcom_sets
+    region = next((region for region in game['regions'] if region['tag'] == 'eeprom'), None)
+    if region is None or len(region['loads']) != 1:
+        return None
+    load = region['loads'][0]
+    for archive in dict.fromkeys([str(found.path), *(member['archive'] for member in found.members)]):
+        for record in capcom_sets.archive_members(Path(archive), sys32.FAMILY):
+            if (record['crc32'], record['bytes']) == (load['crc32'], load['bytes']):
+                with zip_sets.zip_errors('System 32'), ZipFile(archive) as source:
+                    payload = source.read(record['archive_path'])
+                if hashlib.sha1(payload).hexdigest() == load['sha1']:
+                    return payload
+    return None
 
 
 def read_members(found) -> dict[str, bytes]:
@@ -93,4 +125,6 @@ def regions(found, tags=('maincpu', 'soundcpu', 'tiles', 'sprites')) -> dict[str
     result = {tag: assemble(game, data, tag) for tag in tags}
     if 'maincpu' in result:
         result['maincpu'] = patched(game, result['maincpu'])
+    if 'mcu' in result:
+        result['mcu'] = v25_program(result['mcu'])
     return result
