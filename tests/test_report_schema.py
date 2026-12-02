@@ -642,6 +642,29 @@ class OtherProcessorsTests(unittest.TestCase):
         self.assertTrue(sub['fallback_present'])
         self.assertFalse(cpus[0]['fallback_present'])
 
+    def test_a_microcontroller_is_a_device_counted_apart(self):
+        rows = [{'name': 'attract', 'frames': 60, 'processors': [{'role': 'main', 'native': 9, 'interpreted': 0},
+                                                                 {'role': 'device', 'name': 'i8751', 'native': 0, 'interpreted': 40},
+                                                                 {'role': 'device', 'name': 'uPD7751', 'native': 0}]},
+                {'name': 'play', 'frames': 90, 'processors': [{'role': 'device', 'name': 'i8751', 'native': 0, 'interpreted': 70}]}]
+        mcu, speech = report_schema._emulated_processors(rows)
+        self.assertEqual((mcu['id'], mcu['kind'], mcu['unit'], mcu['fallback_present']), ('i8751', 'emulated_processor', 'i8751 instructions', None))
+        self.assertEqual([(s['name'], s['frames'], s['interpreted']) for s in mcu['scenarios']], [('attract', 60, 40), ('play', 90, 70)])
+        self.assertEqual([s['interpreted'] for s in speech['scenarios']], [None])              # not counted: never a zero
+
+    def test_a_microcontroller_changes_no_verdict_on_native_code(self):
+        raw = cps1_report()
+        without = read_report(raw)
+        raw['final_checks'][0]['processors'] = [{'role': 'device', 'name': 'i8751', 'native': 0, 'interpreted': 40}]
+        report = read_report(raw)
+        self.assertEqual(report['validation'], without['validation'])
+        self.assertEqual(report['cpus'], without['cpus'])
+        self.assertEqual([device['id'] for device in report['devices'] if device['kind'] == 'emulated_processor'], ['i8751'])
+        self.assertEqual(report_schema.fallback_summary(report)['emulated_processors'], {'i8751': 40})
+        self.assertNotIn('emulated_processors', report_schema.fallback_summary(without))
+        from tools.campaign import fallback_figures, fallback_text
+        self.assertIn('i8751: emulated (40 i8751 instructions)', fallback_text(fallback_figures(report)))
+
     def test_a_released_machine_has_no_such_section(self):
         from retrorecomp.systems import ALL_PROFILES
         found = {profile.id for profile in ALL_PROFILES if any(cpu.role in report_schema.OTHER_ROLES for cpu in profile.cpus)}
