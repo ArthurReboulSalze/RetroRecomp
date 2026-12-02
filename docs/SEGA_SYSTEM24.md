@@ -47,7 +47,7 @@ The other accesses of the second one to the main one's bus surely cost the same,
 | Stage | State |
 |---|---|
 | 1. Profile, catalogue, romset reader, registries | done; 16 romsets read |
-| 2. The board model, compared with MAME | begun: 15 sets compared, see below |
+| 2. The board model, compared with MAME | begun: 16 sets compared, see below |
 | 3. Conversions through the shared arcade player and loop | begun, see below |
 
 ### What was measured (3 December 2026, Windows)
@@ -69,16 +69,19 @@ The other accesses of the second one to the main one's bus surely cost the same,
 | Crack Down, US (FD1094) | 999 | 998 | 6 |
 | Gain Ground (FD1094) | 1,199 | 1,191 | 3 |
 | Super Masters Golf (FD1094) | 999 | 999 | 78 |
+| Super Masters Golf, the other set (FD1094) | 999 | 999 | 78 |
 | Quiz Syukudai wo Wasuremashita (FD1094) | 999 | 998 | 50 |
 | Rough Racer (FD1094) | 999 | 999 | 4 |
 
 A disk takes ten to thirty seconds to load: where few pictures differ from each other, little of the game was compared. Gain Ground's eight come from the two seconds MAME slows it. On Bonanza Bros.
-the 512 KiB of RAM were equal byte for byte on 897 of 1,200 pictures looked at. In its first 1,200 pictures no set read an unknown word or asked for a state without an image. The other set
-of Super Masters Golf was decrypted and not run. The sound was not compared.
+the 512 KiB of RAM were equal byte for byte on 897 of 1,200 pictures looked at. In its first 1,200 pictures no set read an unknown word or asked for a state without an image. The
+sound was heard once: the tone of the power-on test, the only sound of these runs, has the same wave as MAME's (correlation 1.000, same level) in Bonanza Bros., Scramble Spirits and Super
+Masters Golf. Music, effects and samples were not compared.
 
 **Conversions through the shared loop** (scan level quick, one scripted route of 3,600 frames): Bonanza Bros., Crack Down (FD1094) and Hot Rod. A first pass sees the code the disks put in RAM, the second one translates
 it; then no instruction was interpreted on that route. Native and reference runs have the same trace, a quick state continues in a fresh process, and the multiplayer snapshot check passes
-(36 of 36). On those three routes the coin fell while the disk was still loading, so they played little; the routes start later now, and the sets were not converted again since.
+(36 of 36). The route waits for the disk before its coin; it showed 1,460, 1,886 and 981 different pictures, and the games played sound on it. A longer game, or another
+route, may reach code that this one did not see: it is then interpreted and counted.
 
 **The directions**, read from pictures with a control moved by a script: Hot Rod's wheel (a dial) and its pedal go the right way. No real pad was used.
 
