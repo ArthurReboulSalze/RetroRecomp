@@ -132,7 +132,7 @@ static void picture(void)
 
     uint32_t colors[2 * SEGA16_COLORS];
     palette[1] = 0x7fff; palette[2] = 0x1000; palette[3] = 0x8000;
-    sega16_palette(palette, colors);
+    sega16_palette(palette, SEGA16_COLORS, colors);
     /* 1/3900 over the five conductances: 0.0331 x 255 = 8.4. The shadow's sixth arm takes 1/470 of the sum: 255 x 7.7564 / 9.8841 = 200.1 */
     check(colors[0] == 0 && colors[1] == 0xffffff && colors[2] == 0x080000, "the resistors: all, none, the smallest");
     check(colors[SEGA16_COLORS + 1] == 0xc8c8c8 && colors[SEGA16_COLORS + 3] == 0x373737, "the shadow of white and the highlight of black");

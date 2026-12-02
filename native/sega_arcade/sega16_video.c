@@ -42,7 +42,7 @@ static unsigned tile_pixel(tile_line line, unsigned x)
 
 /* One scrolling layer (0 foreground, 1 background) on one line. `opaque`: the background also shows its pixels 0. The marks are the bits the sprites are compared with.
  * A layer is four pages of 64 x 32 tiles. A flipped screen reads everything from the opposite corner, and the four page numbers in the opposite order. */
-static void layer_line(const sega16_video *video, int layer, int y, uint16_t *pixels, uint8_t *marks, uint8_t mark0, uint8_t mark1, int opaque)
+void sega16_layer_line(const sega16_video *video, int layer, int y, uint16_t *pixels, uint8_t *marks, uint8_t mark0, uint8_t mark1, int opaque)
 {
     const int row = video->flip ? 27 - (y >> 3) : y >> 3, by_column = video->yscroll[layer] >> 15;
     const uint16_t rowscroll = video->text_ram[0xf80 / 2 + 0x20 * layer + row];
@@ -77,7 +77,7 @@ static void layer_line(const sega16_video *video, int layer, int y, uint16_t *pi
     }
 }
 
-static void text_line(const sega16_video *video, int y, uint16_t *pixels, uint8_t *marks)
+void sega16_text_line(const sega16_video *video, int y, uint16_t *pixels, uint8_t *marks)
 {
     const int sy = video->flip ? SEGA16_HEIGHT - 1 - y : y;
     const uint32_t first = video->bank[0] * (0x2000 / video->banks);
@@ -157,9 +157,9 @@ void sega16_draw(sega16_video *video, int first, int last)
     for (int y = first; y <= last; ++y) {
         uint8_t marks[SEGA16_WIDTH] = {0};
         uint16_t *pixels = video->pixels[y];
-        layer_line(video, 1, y, pixels, marks, 1, 2, 1);
-        layer_line(video, 0, y, pixels, marks, 2, 4, 0);
-        text_line(video, y, pixels, marks);
+        sega16_layer_line(video, 1, y, pixels, marks, 1, 2, 1);
+        sega16_layer_line(video, 0, y, pixels, marks, 2, 4, 0);
+        sega16_text_line(video, y, pixels, marks);
         const uint16_t *sprite = video->sprite_pixels[y];
         for (int x = 0; x < SEGA16_WIDTH; ++x) {
             if (sprite[x] == 0xffff || 1u << (sprite[x] >> 10 & 3) <= marks[x]) continue;
@@ -183,16 +183,16 @@ static uint8_t level(unsigned value, int effect, int up)
     return (uint8_t)(255.0 * part / total + 0.5);
 }
 
-void sega16_palette(const uint16_t *palette_ram, uint32_t *colors)
+void sega16_palette(const uint16_t *palette_ram, unsigned entries, uint32_t *colors)
 {
     uint8_t table[3][32];
     for (unsigned n = 0; n < 32; ++n) { table[0][n] = level(n, 0, 0); table[1][n] = level(n, 1, 0); table[2][n] = level(n, 1, 1); }
-    for (unsigned n = 0; n < SEGA16_COLORS; ++n) {
+    for (unsigned n = 0; n < entries; ++n) {
         const unsigned word = palette_ram[n];
         const unsigned r = (word >> 12 & 1) | (word << 1 & 0x1e), g = (word >> 13 & 1) | (word >> 3 & 0x1e), b = (word >> 14 & 1) | (word >> 7 & 0x1e);
         const uint8_t *effect = table[word & 0x8000 ? 2 : 1];
         colors[n] = (uint32_t)table[0][r] << 16 | (uint32_t)table[0][g] << 8 | table[0][b];
-        colors[SEGA16_COLORS + n] = (uint32_t)effect[r] << 16 | (uint32_t)effect[g] << 8 | effect[b];
+        colors[entries + n] = (uint32_t)effect[r] << 16 | (uint32_t)effect[g] << 8 | effect[b];
     }
 }
 

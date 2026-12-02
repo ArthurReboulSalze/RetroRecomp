@@ -475,7 +475,7 @@ void sys16b_run_frame(const sys16b_inputs *given)
 void sys16b_color(const uint16_t *numbers, uint32_t *pixels)
 {
     static uint32_t colors[2 * SEGA16_COLORS];
-    sega16_palette(palette_ram, colors);
+    sega16_palette(palette_ram, SEGA16_COLORS, colors);
     for (unsigned n = 0; n < SYS16B_HEIGHT * SYS16B_WIDTH; ++n) pixels[n] = numbers[n] < 2 * SEGA16_COLORS ? colors[numbers[n]] : 0;     /* ffff: the display is off */
 }
 const uint16_t *sys16b_numbers(void) { return &video.pixels[0][0]; }

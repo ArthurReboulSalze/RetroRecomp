@@ -19,7 +19,6 @@ import json
 from pathlib import Path
 import random
 import re
-import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +31,7 @@ from retrorecomp.neogeo_z80 import adapt_source
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
 from cps1_z80_vector_selftest import AUTHORED, BASELINE, authored_cases, prepare, vectors_file
 from fetch_z80_vectors import fetch
+import m68000_boards_selftest
 
 PAGES = 4
 FIXED, PAGE = 0x8000, 0x2000
@@ -39,9 +39,6 @@ BOARD_ROM = FIXED + PAGES * PAGE
 CPUS = (z80_boards.BoardZ80(0, swept=((0, FIXED),), observed=((FIXED, BOARD_ROM),), ram=((0xe000, 0x10000),)),
         z80_boards.BoardZ80(1, swept=((0, FIXED), (FIXED, BOARD_ROM)), ram=((0xe000, 0x10000),), opcodes=True))
 VECTOR_CPUS = (z80_boards.BoardZ80(0, swept=((0, 0x8000),), ram=((0xd000, 0xd800),), seen_limit=65536), CPUS[1])
-# What a static library of an instance may ask for beside its board functions.
-C_LIBRARY = re.compile(r'_{0,3}(memset|memcpy|memmove|memcmp|fputs|fprintf|fputc|fwrite|vfprintf|__?mingw_\w+|exit|fflush|stderr|__acrt_iob_func|'
-                       r'imp___acrt_iob_func|stack_chk_\w+|chkstk\w*|_stdio_common_vfprintf|local_stdio_printf_options)(@.*)?$')
 
 
 def geolith() -> Path:
@@ -137,23 +134,17 @@ def board(project: Path, seed: int, clocks: int) -> list[str]:
 
 
 def audit(project: Path) -> list[str]:
-    tools = [Path(shutil.which('llvm-nm') or ''), *Path(toolchain()[0]).parents[2].glob('llvm-mingw/**/bin/llvm-nm*')]
-    tool = next((path for path in tools if path.is_file()), None)
-    if tool is None:
-        return ['no llvm-nm to audit the symbols with']
     problems = []
     for cpu in CPUS:
         library = next(path for path in (project / 'build').rglob(f'*z80_cpu{cpu.index}.*') if path.suffix in ('.a', '.lib'))
-        for line in run([tool, '--format=posix', library]).splitlines():
-            parts = line.split()
-            if len(parts) < 2 or not re.fullmatch('[A-Za-z]', parts[1]):
-                continue
-            name, kind = parts[0], parts[1]
-            if kind == 'U':
-                if not name.lstrip('_').startswith(f'rr_bz{cpu.index}_') and not C_LIBRARY.match(name):
-                    problems.append(f'z80_cpu{cpu.index} asks for {name}')
-            elif kind.isupper() and name.lstrip('_') != f'rr_bz{cpu.index}_ops' and not name.startswith(('.', '__mingw', '__stdio')):
-                problems.append(f'z80_cpu{cpu.index} defines {name}')
+        fields = [line.split() for line in run([m68000_boards_selftest.nm_tool(), '--format=posix', library]).splitlines()]
+        symbols = [(row[1], row[0]) for row in fields if len(row) >= 2 and re.fullmatch('[A-Za-z]', row[1])]
+        if not any(letter == 'U' for letter, _ in symbols):
+            problems.append(f'z80_cpu{cpu.index}: no symbol read')
+        # The shared audit accepts every name of the instance; this module promises more: its table is the only thing it defines.
+        problems += [f'z80_cpu{cpu.index}: {wrong}' for wrong in m68000_boards_selftest.audit(symbols, cpu.index, 'rr_bz')]
+        problems += [f'z80_cpu{cpu.index} defines {name}' for letter, name in symbols
+                     if letter in 'TDBRC' and name.lstrip('_').startswith(f'rr_bz{cpu.index}_') and name.lstrip('_') != f'rr_bz{cpu.index}_ops']
     return problems
 
 
