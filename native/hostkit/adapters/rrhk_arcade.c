@@ -54,6 +54,10 @@ static bool run_frame(uint16_t p1, uint16_t p2)
         for (int seat = 0; seat < players(); ++seat) if (held.pad[seat] >> ARCADE_START & 1) held.pad[seat] |= 1 << ARCADE_B1;
     arcade_step(&held);
     sound_waits = true;
+    static const char *told;
+    const char *reason = arcade_stopped();
+    if (reason && !told) rrhk_notice(reason, 15000);                     /* once, until a state or a restart takes it away */
+    told = reason;
     return true;
 }
 static uint64_t input_frame(void) { return arcade_frame_index(); }

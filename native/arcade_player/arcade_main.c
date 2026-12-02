@@ -396,17 +396,22 @@ static int execute(int argc, char **argv)
     else if (headless) {
         static const ArcadeHeld nothing;
         const uint64_t begun = SDL_GetPerformanceCounter();
-        for (long n = 0; n < frames; ++n) arcade_step(scripted ? scripted_held() : &nothing);
+        for (long n = 0; n < frames && !arcade_stopped(); ++n) arcade_step(scripted ? scripted_held() : &nothing);
+        if (arcade_stopped()) {
+            fprintf(stderr, "The board stopped at frame %u: %s\n", (unsigned)arcade_frame_index(), arcade_stopped());
+            result = 5;                                                   /* the report below is still written */
+        }
         loop_wall_seconds = (double)(SDL_GetPerformanceCounter() - begun) / (double)frequency;
     } else result = arcade_window();
     if (save_path && !save_at && !state_file(save_path, 0)) save_failed = 1;
+    const int stopped = result == 5;
     int okay = report() && !save_failed && !result;
     if (pcm && fclose(pcm)) okay = 0;
     if (trace_file && fclose(trace_file)) okay = 0;
     arcade_stop();
     free(content); free(script);
     SDL_Quit();
-    return okay ? 0 : 3;
+    return okay ? 0 : stopped ? 5 : 3;
 }
 
 static int started(int argc, char **argv)

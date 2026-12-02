@@ -22,6 +22,7 @@ void arcade_restart(void);              /* Shift+F1: frame 0 again, the position
 void arcade_frame(const ArcadeHeld *held);
 uint32_t arcade_frame_index(void);
 const ArcadeBoard *arcade_machine(void);
+const char *arcade_stopped(void);        /* ArcadeBoard.stopped, NULL without the function */
 
 /* A state is the player's block (frame, positions), then the board's. Refused whole, nothing changed: false. */
 size_t arcade_state_bytes(void);
