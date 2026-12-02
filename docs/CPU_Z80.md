@@ -70,6 +70,11 @@ Our adapters, all MIT:
   `md_z80_bus.inc`.
 - **Neo Geo:** `retrorecomp/neogeo_z80.py` (emitter and its word-read adaptation), `native/neogeo_z80_native.h`.
 - **CPS-1:** `generate_z80` in `retrorecomp/cps1_codegen.py` (it reuses the Neo Geo emitter), `native/cps1_z80_native.h`.
+- **The arcade boards that joined after 1.12.1** (in development; no game runs on it yet): `retrorecomp/z80_boards.py`, `native/z80_board_cpu.c`
+  and its header. One declaration (`BoardZ80`) per Z80 of a board, one compilation unit per Z80 with the pinned Geolith core inside, so two
+  Z80s of a board never share a symbol. The translated bodies are the CPS-1's. A step is one instruction or one accepted request, and requests are
+  taken before the next instruction. A step whose bytes in RAM changed, or a ROM position no run has shown, goes to the counted interpreter of
+  the same core. `tools/z80_boards_selftest.py` checks it without a ROM.
 
 Every file's role and owners are declared in `retrorecomp/stamp_inputs.py`; editing one moves the game stamps of the
 machines that own it ([UPGRADES.md](UPGRADES.md)).

@@ -49,7 +49,7 @@ class SegaBoardProfile(SystemProfile):
     # The per-game generated files of the simulation identity, to be confirmed with the conversion.
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The groups the 68000 and Z80 translation reads; nothing of them is edited for these machines.
-    stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
+    stamp_groups = ('z80_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
 
     def available(self) -> bool:

@@ -402,6 +402,7 @@ tools/build_sys16_catalogue.py tests/test_sys16.py native/hostkit/adapters/rrhk_
 native/upd7759/upd7759.h native/upd7759/upd7759.c native/upd7759_checks.c tools/upd7759_selftest.py licenses/sega-arcade.md tests/test_arcade_chips.py
 native/rf5c68/rf5c68.h native/rf5c68/rf5c68.c native/sega_arcade/sega_io_5296.h native/sega_arcade/sega_io_5296.c native/sega_chip_checks.c
 native/ym_opn/ym_opn.h native/ym_opn/ym_opn.cpp native/ym_opn_checks.cpp retrorecomp/ym_opn.py tools/ym_opn_selftest.py tools/sega_chips_selftest.py
+native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py
 retrorecomp/cps2.py retrorecomp/cps2_catalogue.py assets/cps2-catalogue.json tools/build_cps2_catalogue.py tests/test_cps2.py
 retrorecomp/cps2_crypt.py retrorecomp/cps2_knowledge.py retrorecomp/cps2_tables.py tools/build_cps2_tables.py tools/cps2_crypt_check.py tests/test_cps2_crypt.py tests/test_cps2_knowledge.py
 retrorecomp/zip_sets.py tests/test_zip_sets.py

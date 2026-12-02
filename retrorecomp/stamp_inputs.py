@@ -1412,6 +1412,12 @@ INPUTS = _resolve({
         'native/neogeo_native.c',
         'native/neogeo_native.h',
     ),
+    # The sound Z80 of the arcade boards that joined after 1.12.1 (docs/CPU_Z80.md): generator and instances. Game role.
+    'shares:z80_boards': (
+        'native/z80_board_cpu.c',
+        'native/z80_board_cpu.h',
+        'retrorecomp.z80_boards',
+    ),
     'shares:neogeo_build': (
         'retrorecomp.neogeo_z80',
         'retrorecomp.zip_sets',
