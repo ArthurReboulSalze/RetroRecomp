@@ -1,9 +1,9 @@
 # Sega X Board
 
 **Experimental, for developers only, and in development since 2 December 2026** (machine id `xboard`): the arcade board of After Burner II, Thunder
-Blade, Super Monaco GP, Line of Fire and six other games (1987 to 1991). Today the profile recognises romsets and **converts nothing**. No game has
-been converted, so the five measures of every machine (native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency) are all
-unknown here, and none is claimed.
+Blade, Super Monaco GP, Line of Fire and six other games (1987 to 1991). The profile recognises romsets and is offered in
+no installation: a development conversion of three plain sets runs without a window (section 3). Nobody has played one. Hardware fidelity, gameplay
+validation and physical latency are not claimed; what was measured is below, and equal to MAME means equal to an emulator.
 
 Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is planned as a board model of our own after MAME's BSD-3-Clause files,
 the shared 68000 translation for both 68000, and a counted interpreter for the rest.
@@ -54,7 +54,7 @@ and with the vectors, not evidence about a board.
 |---|---|
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
 | 2. The board model, compared with MAME | begun: four plain sets run without a window (`tools/xboard_probe.py`), see below; the sound is not compared yet |
-| 3. A first game converted (the shared arcade player and loop) | not started |
+| 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop without a window; the window's analogue controls, the save file and the DIP page are not there yet |
 | 4. Encrypted processors | not started |
 
 ### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
@@ -70,6 +70,13 @@ MAME lets the main 68000 run up to a line ahead of the sub one, and four clocks 
 picture of After Burner II that differs (frame 235) was traced to that: MAME's main processor reads an old value of a shared variable about a hundred clocks after the sub one
 wrote the new one. The other differences were not traced. MAME is an emulator, not the board: equal means equal to MAME. The chips were also checked against values worked out
 by hand (`tools/xboard_chips_selftest.py`, `tools/sega_math_selftest.py`).
+
+**A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. Its sound has the
+same level (ratio 1.006), but the median correlation of its 60 audible seconds is 0.86, and some seconds full of engine noise fall under 0.4: the cause is not known yet.
+
+**Conversions through the shared loop** (2 December 2026, Windows, scan level quick, one scripted route of 3,600 frames with the stick and the throttle): After Burner II, its German version and
+Thunder Blade (deluxe). Native and reference runs have the same trace (processors, memories, pictures, sound), no instruction of the two 68000 or of the Z80 was interpreted on that route, the
+compressed file replays it, a quick state continues in a fresh process, and the multiplayer snapshot check passes (36 of 36).
 
 The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
 names, sizes, hashes, layouts, switches and the description of the controls.
