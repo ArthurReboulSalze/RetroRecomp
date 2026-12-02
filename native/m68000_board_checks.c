@@ -312,9 +312,11 @@ static void small_cases(int reference) {
     cpus[0]->set_reg(16,0x11223344u);cpus[0]->set_reg(17,0x55667788u);
     rr_sched_state_save(&sched,stacks);
     cpus[0]->set_reg(16,0);cpus[0]->set_reg(17,0);
+    const uint64_t saved_now=sched.now;sched.now+=5000;
     expect("the state loads",(uint64_t)rr_sched_state_load(&sched,stacks,rr_sched_state_bytes(&sched)),1);
     expect("the user stack pointer comes back",cpus[0]->reg(16),0x11223344u);
     expect("the supervisor stack pointer comes back",cpus[0]->reg(17),0x55667788u);
+    expect("the clock of the last event comes back",sched.now,saved_now);
     /* A branch to itself (10 clocks) takes its turns one by one: a target on a multiple of 10 is not passed. */
     start_small(reference);current_case=CASES+2;
     rr_sched_set_reset(&sched,0,1);rr_sched_set_reset(&sched,0,0);
@@ -322,6 +324,17 @@ static void small_cases(int reference) {
     sched.clock[0]=sched.now=2000;
     rr_sched_run_until(&sched,3000);
     expect("BRA to itself: not one turn too many",sched.clock[0],3000);
+    /* Level 7 is taken on its rise, whatever the mask, once; a reset forgets a rise not taken yet. */
+    unsigned taken=reached.acknowledges;
+    cpus[0]->set_reg(18,0x2700);
+    rr_sched_set_level(&sched,0,7);rr_sched_run_until(&sched,3001);
+    expect("level 7 passes a mask of 7",reached.acknowledges,taken+1u);
+    rr_sched_set_level(&sched,0,0);rr_sched_run_until(&sched,5000);
+    expect("level 7 is taken once",reached.acknowledges,taken+1u);
+    taken=reached.acknowledges;
+    rr_sched_set_level(&sched,0,7);rr_sched_set_level(&sched,0,0);rr_sched_pulse_reset(&sched,0);
+    rr_sched_run_until(&sched,7000);
+    expect("a reset forgets a rise to level 7",reached.acknowledges,taken);
     /* An acknowledge that answers no vector is the spurious interrupt (vector 24), never an endless run. */
     start_small(reference);
     rr_sched_run_until(&sched,1000);
