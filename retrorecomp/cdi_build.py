@@ -13,7 +13,7 @@ from .conversion_common import write_if_changed
 from .core import ASSETS, executable_name
 
 BUILD_TIMEOUT = 2 * 3600
-STATE_SYSTEM = 7      # the quick-state header's machine number (1 MD, 2 SNES, 3 Neo Geo, 4 CPS-1, 5 PC Engine, 6 PlayStation)
+STATE_SYSTEM = 13     # the quick-state header's machine number (1 to 6: the released machines; 7 to 12: the arcade boards, arcade_machine.py)
 MACHINE = 'machine'   # folder of the adapted engine and of our own machine files, in the project
 STEPS = 'g'           # folder of the generated files
 # Files of native/ a CD-i game is built from beside the host kit (hostkit.stage), the machine (cdi_engine.stage) and the recorder (feedback.stage).

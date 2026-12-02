@@ -4,6 +4,7 @@ Every HuCard image is built here from synthetic bytes (a reset vector and zeros)
 ROM is read and nothing is written elsewhere. Nothing here reaches the user's preferences.
 """
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from retrorecomp import (compilation_inputs, hostkit, path_profiles, pce_build, pce_conversion, psx_build, report_schema,
+from retrorecomp import (compilation_inputs, hostkit, path_profiles, pce_build, pce_conversion, report_schema,
                          upstreams)
 from retrorecomp.core import ConversionError
 from retrorecomp.pce_rom import (BANK, HEADER, SF2_BYTES, HuCard, PcEngineRomError, board_for, decode,
@@ -941,14 +942,20 @@ class StateConfigTests(TempFiles):
             for line in path.read_text(encoding='utf-8').splitlines():
                 if 'RR16_STATE_SYSTEM' not in line:
                     continue
+                if '{machine.state_number}' in line:   # the shared arcade player: each board's own ArcadeMachine, read below
+                    continue
                 found = re.findall(r'RR16_STATE_SYSTEM (\d+)', line)
-                if '{STATE_SYSTEM}' in line:   # pce_build.py and psx_build.py name their constant
-                    found = [pce_build.STATE_SYSTEM if path.name == 'pce_build.py' else psx_build.STATE_SYSTEM]
+                if '{STATE_SYSTEM}' in line:   # a build module that names its constant
+                    found = [importlib.import_module('retrorecomp.' + path.stem).STATE_SYSTEM]
                 elif not found:                # console16_state.py picks it from the machine: '1' if md else '2'
                     found = re.findall(r"'(\d+)'", line)
                 numbers.setdefault(path.name, set()).update(int(number) for number in found)
-        self.assertEqual({'console16_state.py': {1, 2}, 'neogeo_build.py': {3}, 'cps1_build.py': {4},
-                          'pce_build.py': {5}, 'psx_build.py': {6}}, numbers)
+            for number in re.findall(r'state_number=(\d+)', path.read_text(encoding='utf-8')):
+                numbers.setdefault(path.name, set()).add(int(number))
+        released = {'console16_state.py': {1, 2}, 'neogeo_build.py': {3}, 'cps1_build.py': {4}, 'pce_build.py': {5}, 'psx_build.py': {6}}
+        self.assertEqual({name: numbers.get(name) for name in released}, released)
+        # The machines in development: 7 to 12 are the arcade boards' (11 the X Board, 12 the System 24), 13 the CD-i, 14 the Mega-CD.
+        self.assertLessEqual({number for name, found in numbers.items() if name not in released for number in found}, set(range(7, 15)))
         everything = [number for found in numbers.values() for number in sorted(found)]
         self.assertEqual(len(everything), len(set(everything)))     # one number per machine
 

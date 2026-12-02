@@ -20,7 +20,7 @@ GAME_FILES = ('cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_stat
               'game_options.h', 'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h')
 PLAYER = ('megacd_main.c', 'megacd_backup.c', 'megacd_sound.cpp', 'megacd_sound.h')
 ZONES = {'us': 'RR_MEGACD_US', 'eu': 'RR_MEGACD_EU', 'jp': 'RR_MEGACD_JP'}
-STATE_SYSTEM = 32        # the quick-state header's machine number (reserved: no state is written yet)
+STATE_SYSTEM = 14        # the quick-state header's machine number (reserved: no state is written yet)
 BUILD_TIMEOUT = 2 * 3600
 
 

@@ -117,7 +117,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_a_state_belongs_to_the_disc_the_rom_and_the_machine(self):
         first = cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True)
-        self.assertIn('#define RR16_STATE_SYSTEM 7\n', first)
+        self.assertIn('#define RR16_STATE_SYSTEM 13\n', first)
         self.assertNotEqual(first, cdi_build.state_config('a' * 64, 'Game', 'c' * 64, True))
         self.assertNotEqual(first, cdi_build.state_config('c' * 64, 'Game', 'b' * 64, True))
 

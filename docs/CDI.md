@@ -52,7 +52,7 @@ Refused, with the reason:
 | Controls | one player: the pointer and its two buttons. The mouse (captured while the game plays, a middle click releases it), the arrows or a pad's directions (faster the longer they are held) and the left stick all move the same pointer; S and D, or A and B of a pad, are buttons 1 and 2 |
 | Where the pointer is | the machine keeps it: some games put it back in the middle, so a hand's movement is added to where it is |
 | Saves | the player's 8 KiB of battery memory, beside the game (`datas/saves`), without the clock's eight registers: the clock starts from the PC's local date. It holds the player's own settings too, so each game has its own player |
-| Quick states | F8 and F9, the 16-bit family's file (machine number 7): the same disc, player ROM, engine and machine sources |
+| Quick states | F8 and F9, the 16-bit family's file (machine number 13): the same disc, player ROM, engine and machine sources |
 | Picture | up to 768 x 560 (two pixels per line of a field); PAL pixels are shown square (they are within 2 %), NTSC ones 13/16 as wide as tall |
 | Sound | 44.1 kHz stereo; the CD interface gives samples only while it plays, the silence between is added so that the stream is continuous |
 | PAL or NTSC | PAL by default, NTSC on request (`standard_override`); the engine runs both from the PAL crystal, so NTSC is about 0.7 % slow (section 7) |
