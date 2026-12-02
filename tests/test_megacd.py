@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from retrorecomp import firmware_search, megacd, megacd_bios, megacd_conversion, megacd_disc, megacd_engine, report_schema, upstreams  # noqa: E402
+from retrorecomp import firmware_search, megacd, megacd_bios, megacd_conversion, megacd_disc, megacd_engine, megacd_routes, report_schema, upstreams  # noqa: E402
 from retrorecomp.core import ConversionError  # noqa: E402
 from retrorecomp.systems import ALL_PROFILES, PROFILES, UnsupportedConsoleError, get_profile, profile_for_path, registry  # noqa: E402
 
@@ -159,12 +159,12 @@ class ProfileTests(Discs):
     def test_the_cpus_are_three_and_the_roles_are_the_decided_ones(self):
         self.assertEqual([(cpu.arch, cpu.role) for cpu in get_profile('megacd').cpus], [('m68000', 'main'), ('m68000', 'sub'), ('z80', 'sound')])
 
-    def test_nothing_converts_yet_and_the_refusals_come_in_order(self):
+    def test_the_refusals_come_before_anything_is_fetched_or_built(self):
         us, known = self.bios('us')
         disc = self.disc('Game')
-        with self.known(known):
-            with self.assertRaisesRegex(ConversionError, 'does not convert yet'):
-                megacd_conversion.convert(disc, megacd_bios=us)
+        with self.known(known), mock.patch.object(megacd_engine, 'checkout', side_effect=AssertionError('nothing is fetched')):
+            with self.assertRaisesRegex(ConversionError, 'Invalid'):
+                megacd_conversion.convert(disc, megacd_bios=us, title='a\nb')
             with self.assertRaisesRegex(ConversionError, 'needs your own US'):
                 megacd_conversion.convert(disc)
         with self.assertRaisesRegex(ConversionError, 'zone'):
@@ -179,6 +179,28 @@ class ProfileTests(Discs):
         self.assertEqual(report['final_checks'][0]['sub_interpreted_opcodes'], 5)
         self.assertIsNone(report['native_validation']['passed'])
         self.assertEqual(report_schema.read_report(path)['system']['id'], 'megacd')
+
+    def test_the_traces_of_a_probe_and_of_a_game_compare_by_the_machines_digest(self):
+        probe, game, other = self.root / 'a.trace', self.root / 'b.csv', self.root / 'c.csv'
+        probe.write_text('0 aa\n1 bb\n2 cc\n', encoding='ascii')
+        game.write_text('frame,machine,image,pcm,samples\n1,aa,1,2,3\n2,bb,4,5,6\n3,cc,7,8,9\n', encoding='ascii')
+        other.write_text('frame,machine,image,pcm,samples\n1,aa,1,2,3\n2,bd,4,5,6\n', encoding='ascii')
+        self.assertIsNone(megacd_conversion.first_difference(probe, game))
+        self.assertEqual(megacd_conversion.first_difference(probe, other), 1)
+        (self.root / 'empty').write_text('', encoding='ascii')
+        self.assertEqual(megacd_conversion.first_difference(self.root / 'empty', self.root / 'empty'), 0)      # nothing ran: never a match
+
+    def test_the_routes_are_the_discs_own_and_their_frames_never_go_back(self):
+        identity = 'a1' * 32
+        self.assertEqual([name for name, _, _ in megacd_routes.routes(identity, 'thorough')], ['attract', 'play', 'long-1', 'long-2', 'long-3'])
+        self.assertEqual([name for name, _, _ in megacd_routes.routes(identity, 'quick')], ['play'])
+        for name, frames, text in megacd_routes.routes(identity, 'extended'):
+            rows = [line.split() for line in text.splitlines()]
+            at = [int(row[0]) for row in rows]
+            self.assertEqual(at, sorted(at), name)
+            self.assertLess(at[-1], frames)
+            self.assertTrue(all(int(row[1], 16) < 0x100 for row in rows))
+        self.assertNotEqual(megacd_routes.routes(identity, 'quick'), megacd_routes.routes('b2' * 32, 'quick'))
 
 
 class PinTests(unittest.TestCase):

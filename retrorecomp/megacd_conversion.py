@@ -1,16 +1,22 @@
-"""Conversion of Mega-CD discs, stage 1 skeleton (docs/MEGACD.md): nothing is converted yet.
+"""Conversion of Mega-CD discs (docs/MEGACD.md). Retro-Recomp's own code, MIT.
 
-This module carries what the profile needs before a conversion exists: the one place the machine's report is written through the common
-builder, and `convert`, which reads the disc and the BIOS and refuses plainly. The engine, the native code and the comparison with the
-interpreted reference arrive with the next stages.
+Each route runs on the machine that interprets everything (the reference), which records the distinct instructions both 68000 ran. They become native steps, and
+the same routes must give, frame by frame, the same machine: both 68000, the memories, the VDP, the picture and every sound event. What a step does not
+cover runs on the interpreter, counted per processor; the Z80 is interpreted for now. The executable holds the program, the player's BIOS and the disc.
 
+The profile is developer-only: no installation lists it, and a conversion is started by its developer.
 The route: the devices, the scheduler and the interpreter of mstan's segacdrecomp, with the Genesis engine it pins, in checkouts of their own (PolyForm
-Noncommercial; parts of ares under ISC); the machine file, the native code and the player are ours. No GPL part goes into a game.
+Noncommercial; parts of ares under ISC); the machine around them, the native code and the player are ours. No GPL part goes into a game.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import time
 
 from . import __version__
 from .core import ConversionError
@@ -18,39 +24,212 @@ from .megacd import bios_for, read_input
 from .platforms import target_id
 from .report_schema import write_report
 
+CPUS = ('main', 'sub', 'sound')
+RUN_TIMEOUT = 3600
+
+
+def _system() -> dict:
+    from .systems import get_profile
+    profile = get_profile('megacd')
+    return {'id': profile.id, 'name': profile.name, 'status': profile.status}
+
+
+def check_row(name: str, frames: int, native, interpreted, match) -> dict:
+    """One route of a report: the three processors apart, never added (`native` and `interpreted`: main 68000, the CD unit's 68000, the Z80)."""
+    return {'scenario': name, 'name': name, 'frames': frames, 'native_entries': native[0], 'interpreted_opcodes': interpreted[0],
+            'sub_native_entries': native[1], 'sub_interpreted_opcodes': interpreted[1], 'audio_native_opcodes': native[2], 'audio_interpreted_opcodes': interpreted[2],
+            'interpreter_percent': round(100 * interpreted[0] / max(1, native[0] + interpreted[0]), 6),
+            'sub_interpreter_percent': round(100 * interpreted[1] / max(1, native[1] + interpreted[1]), 6), 'reference_match': match}
+
+
+def base_report(item, level: str, checks: list[dict]) -> dict:
+    """What every report of the machine says, whatever ran. The five measures stay apart and unclaimed."""
+    return {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(), 'system': _system(), 'status': 'experimental',
+            'target': target_id(), 'rom': item.metadata(), 'scan_level': level, 'audio_cpu': 'Z80', 'final_checks': checks, 'megacd_checks': checks,
+            'game_states': {'supported': False, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': False},
+            'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False}
+
 
 def skeleton_report(item, scenarios, level='standard') -> dict:
-    """The writer's own keys for a conversion that ran `scenarios` (name, frames, then native and interpreted instructions of the main 68000, of the
-    CD unit's 68000 and of the Z80).
-
-    The marker key of this shape is ``megacd_checks``. Nothing here is measured: the real writer replaces the numbers with the ones its runs
-    produced. The five measures stay apart and unclaimed, and the three processors are never added."""
-    checks = [{'scenario': name, 'frames': frames, 'native_entries': native, 'interpreted_opcodes': interpreted,
-               'sub_native_entries': sub_native, 'sub_interpreted_opcodes': sub_interpreted,
-               'audio_native_opcodes': sound_native, 'audio_interpreted_opcodes': sound_interpreted,
-               'interpreter_percent': round(100 * interpreted / max(1, native + interpreted), 6), 'reference_match': None}
-              for name, frames, native, interpreted, sub_native, sub_interpreted, sound_native, sound_interpreted in scenarios]
-    return {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
-            'system': {'id': 'megacd', 'name': 'Mega-CD'}, 'status': 'experimental',
-            'target': target_id(), 'rom': item.metadata(), 'scan_level': level,
-            'native_validation': {'passed': None, 'scope': 'stage 1 skeleton: nothing was compared',
-                                  'cpu_fidelity_validated': False, 'independent_cpu_oracle': False},
-            'native_coverage': 'not measured', 'audio_cpu': 'Z80', 'final_checks': checks, 'megacd_checks': checks,
-            'game_states': {'supported': False, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': False},
-            'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None}
+    """A report of runs nobody compared: (name, frames, then native and interpreted instructions of each processor) per scenario."""
+    checks = [check_row(name, frames, counts[0::2], counts[1::2], None) for name, frames, *counts in scenarios]
+    return {**base_report(item, level, checks), 'native_coverage': 'not measured',
+            'native_validation': {'passed': None, 'scope': 'nothing was compared', 'cpu_fidelity_validated': False, 'independent_cpu_oracle': False}}
 
 
 def write_skeleton_report(path, item, scenarios, level='standard') -> dict:
     return write_report(path, skeleton_report(item, scenarios, level))
 
 
-def convert(path: Path, **options) -> Path:
-    """Stage 1: read the disc, find the BIOS of its zone and refuse. The engine and its native code are the next stages."""
+def machine_rows(path: Path) -> list[str]:
+    """The digest of the machine at each frame, from a trace of the probe ("frame digest") or of a game (a CSV whose second column it is)."""
+    rows = []
+    for line in Path(path).read_text(encoding='ascii').splitlines():
+        cells = line.replace(',', ' ').split()
+        if cells and cells[0].isdigit():
+            rows.append(cells[1])
+    return rows
+
+
+def first_difference(reference: Path, other: Path) -> int | None:
+    """The first frame where two runs differ (a missing frame differs), None when they are the same machine throughout."""
+    a, b = machine_rows(reference), machine_rows(other)
+    return next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), None if len(a) == len(b) and a else min(len(a), len(b)))
+
+
+def _run(command: list, report: Path | None, label: str) -> dict:
+    from .core import run_process
+    done = run_process([str(part) for part in command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', errors='replace', timeout=RUN_TIMEOUT,
+                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    text = report.read_text(encoding='utf-8') if report and report.is_file() else done.stdout
+    try:
+        result = json.loads(text)
+    except ValueError:
+        raise ConversionError(f'Mega-CD {label}: the machine did not start ({done.stderr.strip()[-400:]}).') from None
+    if result.get('fault'):
+        raise ConversionError(f'Mega-CD {label}: the machine stopped at frame {result["frames"]}: {result["fault"]}.')
+    if done.returncode:
+        raise ConversionError(f'Mega-CD {label}: the run failed ({done.returncode}) {done.stderr.strip()[-400:]}')
+    return result
+
+
+def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None,
+            megacd_bios=None, engine=None, emit=print, **unused) -> Path:
+    """The executable of one disc. `engine`: a checkout of the pinned engine, when not the converter's own."""
+    from . import disc_pack, megacd_build, megacd_disc, megacd_engine, megacd_player, megacd_routes, timings as stages
+    from .conversion_common import resolve_scan_level
+    from .core import executable_name
+    from .delivery_evidence import deliver_packed, replay_packed
+    from .library import entry_lock, file_sha256
+    from .packing import refuse_compression
+    from .paths import ROOT, games_directory
+    from .toolchain import describe as toolchain_description
+    started = time.perf_counter()
     item = read_input(Path(path))
-    bios_for(item, options.get('megacd_bios'))
-    raise ConversionError('The Mega-CD profile is experimental and does not convert yet: it identifies discs and BIOS files only.')
+    bios = bios_for(item, megacd_bios)
+    level = resolve_scan_level(scan_level)
+    title = title or item.title
+    if any(ord(c) < 32 for c in title) or len(title) > 160:
+        raise ConversionError('Invalid Mega-CD game title.')
+    output = Path(output or games_directory(system_id='megacd') / 'datas/reports' / item.sha256).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    video = item.identity.video
+    plan = megacd_routes.routes(item.sha256, level, max(600, min(int(frames), 20000)) if frames else megacd_routes.PLAY_FRAMES)
+    work = ROOT / '.build' / 'megacd' / item.sha256[:12]
+    timings = {}
+    with entry_lock(work, timeout=1800):
+        checks = work / 'checks'
+        shutil.rmtree(checks, ignore_errors=True)
+        (checks / 'inputs').mkdir(parents=True)
+        scripts = {}
+        for name, _count, text in plan:
+            scripts[name] = checks / 'inputs' / f'{name}.txt'
+            scripts[name].write_text(text, encoding='ascii', newline='\n')
+        source = Path(engine) if engine else megacd_engine.checkout(emit)
+        emit(f'Mega-CD: {item.zone.upper()} disc, {video.upper()}, scan level {level}, routes ' + ', '.join(f'{name} ({count} frames)' for name, count, _ in plan) + '.')
+        phase = time.perf_counter()
+        with stages.phase('compile'):
+            reference, generator = megacd_build.reference(source, work / 'reference', video, emit)
+        pack = checks / 'disc.pack'
+        disc = megacd_disc.open_disc(item.path)
+        try:
+            disc_pack.write([disc], pack)
+        finally:
+            disc.close()
+        timings['reference_build'] = round(time.perf_counter() - phase, 3)
+
+        def probe(exe: Path, folder: str, row, *more) -> dict:
+            name, count, _text = row
+            (checks / folder).mkdir(parents=True, exist_ok=True)
+            trace = checks / folder / f'{name}.trace'
+            result = _run([exe, '--bios', bios.path, '--zone', item.zone, '--disc', pack, '--frames', count, '--input', scripts[name], '--trace', trace, *more],
+                          None, f'{name} ({folder})')
+            return result | {'trace': trace}
+        phase = time.perf_counter()
+        emit('Mega-CD: reference runs (every instruction interpreted).')
+        expected, observed = {}, checks / 'observed.bin'
+        seen: set[bytes] = set()
+        with stages.phase('reference_and_native_runs'):
+            for row in plan:
+                part = checks / f'{row[0]}.observed'
+                expected[row[0]] = probe(reference, 'reference', row, '--observe', part)
+                data = part.read_bytes()
+                seen.update(data[at:at + 28] for at in range(0, len(data), 28))
+        observed.write_bytes(b''.join(sorted(seen)))
+        timings['reference_runs'] = round(time.perf_counter() - phase, 3)
+        phase = time.perf_counter()
+        emit(f'Mega-CD: {len(seen)} distinct instructions observed; emitting guarded native code.')
+        with stages.phase('code_generation'):
+            native, counted = megacd_build.native(source, work / 'native', video, generator, observed, emit)
+        timings['native_build'] = round(time.perf_counter() - phase, 3)
+        phase = time.perf_counter()
+        with stages.phase('reference_and_native_runs'):
+            for row in plan:
+                result = probe(native, 'native', row)
+                at = first_difference(expected[row[0]]['trace'], result['trace'])
+                if at is not None:
+                    raise ConversionError(f'Mega-CD {row[0]}: the native code and the interpreter differ from frame {at}; existing export preserved.')
+        timings['native_runs'] = round(time.perf_counter() - phase, 3)
+        phase = time.perf_counter()
+        emit('Mega-CD: building the game.')
+        project = work / 'game'
+        with stages.phase('compile'):
+            prepared = megacd_player.prepare(source, project, item, bios, title=title, steps=work / 'native/steps', presentation={
+                'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover, 'boxart_dir': boxart_dir, 'emit': emit})
+            program = megacd_player.build(project, emit)
+        suffix = '.exe' if os.name == 'nt' else ''
+        game = megacd_player.with_disc(program, pack, project / f'game-with-disc{suffix}')
+        pack.unlink()
+        refuse_compression(file_sha256(game), 'A Mega-CD game carries its disc after the program: it is published as built, uncompressed '
+                                              '(a compressed copy would move the bytes the program reads).')
+        packed = project / f'packed-game{suffix}'
+        delivered = deliver_packed(game, packed, 'Mega-CD', emit)
+        timings['game_build'] = round(time.perf_counter() - phase, 3)
+        phase = time.perf_counter()
+
+        def play(row) -> dict:
+            name, count, _text = row
+            (checks / 'game').mkdir(parents=True, exist_ok=True)
+            trace, report = checks / 'game' / f'{name}.csv', checks / 'game' / f'{name}.json'
+            return _run([packed, '--headless', '--frames', count, '--script', scripts[name], '--trace', trace, '--report', report], report, f'{name} (game)') | {'trace': trace}
+        emit('Mega-CD: playing the routes once more on the delivered game.')
+        with stages.phase('packed_replays'):
+            final = dict(zip((row[0] for row in plan), replay_packed(
+                delivered, plan, play, same=lambda row, result: first_difference(expected[row[0]]['trace'], result['trace']) is None,
+                mismatch=lambda row: ConversionError(f'Mega-CD {row[0]}: the delivered game differs from the reference; existing export preserved.'))))
+        timings['packed_replays'] = round(time.perf_counter() - phase, 3)
+    rows = []
+    for name, count, _text in plan:
+        result = final[name]
+        if not result['moving_pictures']:
+            raise ConversionError(f'Mega-CD {name}: no moving picture was produced; existing export preserved.')
+        rows.append(check_row(name, count, result['native'], result['interpreted'], True) | {
+            key: result[key] for key in ('open_bus', 'address_errors', 'cdda_faults', 'unknown_command', 'nonzero_samples', 'moving_pictures', 'pcm_hash', 'backup_written')})
+    covered = all(not row['interpreted_opcodes'] and not row['sub_interpreted_opcodes'] and not row['audio_interpreted_opcodes'] for row in rows)
+    report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered,
+              'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)'},
+              'bios': {**bios.metadata(), 'kind': 'player'},
+              'firmware': {'mega_cd_bios': {**bios.metadata(), 'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
+              'compiler': {'engine': megacd_engine.SEGACD_REPO, 'engine_revision': megacd_engine.SEGACD_REV, 'genesis_revision': megacd_engine.GENESIS_REV,
+                           'm68k_revision': megacd_engine.M68K_REV, 'native_cpu': 'guarded steps of both 68000, made from observed runs; the Z80 is interpreted',
+                           'observed_instructions': counted['observed'], 'native_steps': counted['native']},
+              'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True, 'cpu_agreement': True,
+                                    'reference_kind': 'the same machine with every instruction through the engine\'s interpreter',
+                                    'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
+              'video_model': {'standard': video, 'lines': 313 if video == 'pal' else 262, 'display_aspect': '4:3'},
+              'audio_model': {'kind': 'YM2612 (ymfm), PSG, RF5C164 and CD audio, levels not compared with a console', 'rate': 44100, 'channels': 2},
+              'counter_unit': 'retired instructions', 'runtime_learning': False,
+              'backup_ram': {'supported': True, 'bytes': 8192, 'formatted_without_a_save': True},
+              'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
+              'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
+              'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
+              'qualification_scope': {'controls': 'three-button pads; the routes drive player 1', 'universal_zero_fallback_claim': False}}
+    write_report(output / 'conversion-report.json', report)
+    emit(f'Mega-CD: {title} ready; the two 68000 ' + ('ran no interpreted instruction on the routes played.' if not any(
+        row['interpreted_opcodes'] or row['sub_interpreted_opcodes'] for row in rows) else 'used the interpreter (reported).') + ' The Z80 is interpreted.')
+    return game
 
 
 def developer_available() -> bool:
-    """True when this installation carries the Mega-CD converter files. Nothing converts yet, so none does."""
+    """Whether this installation offers the Mega-CD. Not yet: the profile stays developer-only until its stages are done."""
     return False

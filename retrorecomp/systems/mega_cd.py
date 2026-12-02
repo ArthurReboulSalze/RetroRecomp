@@ -38,13 +38,13 @@ class MegaCdProfile(SystemProfile):
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('disc',)
     firmware = ('bios',)
-    # The host-kit adapter and the 16-bit family ('rr16') come with the player's shell; until then the family is the machine's own name.
-    quick_state_family = 'megacd'
+    quick_state_family = 'rr16'          # the quick-state file of the 16-bit family; no state is written yet
     # The 8 KiB of backup RAM the CD unit keeps, formatted by the game's machine (a game refuses an unformatted one).
     capabilities = Capabilities(battery=True)
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
-    stamp_groups = ('conversion_gates',)
+    host_adapter = 'adapters/rrhk_megacd.c'
+    stamp_groups = ('conversion_gates', 'disc_pack')
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
     default_frames = 3600
