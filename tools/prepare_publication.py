@@ -414,6 +414,9 @@ tools/cps1_qsound_selftest.py native/cps1_qsound_checks.c tests/test_cps1_qsound
 tools/cps1_persistence_selftest.py native/cps1_persistence_checks.c tests/test_cps1_persistence.py tools/cps1_snap_check.py
 native/cps1_opm.cpp native/cps1_opm.h native/cps1_m68kconf.h native/cps1_probe.c
 native/cps1_native.c native/cps1_native.h native/cps1_z80_native.h
+retrorecomp/m68000_boards.py native/m68000_board_conf.h native/m68000_board_cpu.c native/m68000_board_cpu.h native/m68000_board_instance.h native/m68000_board_names.h
+native/m68000_board_observe.c native/m68000_board_observe.h native/m68000_board_sched.c native/m68000_board_sched.h
+native/m68000_board_checks.c native/m68000_board_forms_checks.c tools/m68000_boards_selftest.py tests/test_m68000_boards.py
 native/cps1_vector_checks.c tools/cps1_vector_selftest.py tests/test_cps1_vectors.py tests/test_cps1_liveness.py
 native/neogeo_vector_checks.c tools/neogeo_vector_selftest.py tests/test_neogeo_vectors.py tests/test_neogeo_liveness.py tests/test_neogeo_discovery_limits.py tests/test_neogeo_snapshot.py tools/neogeo_snapshot_probe.py tests/test_musashi_fixes.py
 native/x68000_vector_checks.c tools/x68000_vector_selftest.py tests/test_x68000_vectors.py

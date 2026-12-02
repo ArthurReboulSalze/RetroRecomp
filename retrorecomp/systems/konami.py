@@ -58,7 +58,8 @@ class KonamiProfile(SystemProfile):
                             arcadeitalia=True, local_catalogue='assets/konami-catalogue.json')
     library_layout = LibraryLayout(folder='konami')
     # The bounded reading of arcade ZIPs, the pinned Musashi and Z80 cores; the 68000 groups join with the native code.
-    stamp_groups = ('neogeo_build', 'conversion_gates')
+    stamp_groups = ('neogeo_build', 'conversion_gates', 'm68000_boards', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
+                    'm68000_state_rules', 'md_prefetch')
     # After the Capcom boards and before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=28)
 
