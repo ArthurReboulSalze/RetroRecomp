@@ -59,8 +59,8 @@ The Super Visual Football sets run with nothing installed in that slot.
 * The eighth addressing mode as an address operand: MAME logs it and goes on with what the operand before it left. It stays on the core,
   counted as interpreted, and stops where the left-over would be no register. MAME's note says F1 Super Lap meets it: to be looked at
   when that game comes.
-* The sound Z80 runs whole instructions; MAME's stops and goes on inside one. A port write lands a few T-states away from MAME's. On the
-  routes below no difference came of it.
+* The sound Z80 runs whole instructions; MAME's stops and goes on inside one. A port write lands a few T-states away from MAME's. What came
+  of it on the routes below: no difference in the memories the V60 sees, and voices of `svf` that begin up to some milliseconds away.
 * MAME's picture code at the pinned revision is newer than 0.289's (clip windows line by line, sprite group bits, flipped background): a game
   that uses those would differ from 0.289's pictures. None of the runs below does.
 
@@ -72,16 +72,25 @@ of every blanking: the V60's PC, a checksum of the work RAM, the video RAM and t
 | Set | Run | Memory and PC | Pictures | V60 instructions, native / interpreted |
 |---|---|---|---|---|
 | `spidman` | a credited play route of two players, 6,000 frames | all equal | all equal (5,999 compared) | 201,349,375 / 0 |
-| `holo` | the same route file, 4,800 frames (memory), attract, 1,800 frames (pictures) | all equal | all equal | 80,539,750 / 0 over 2,400 frames |
-| `svf` | the same route file, 4,800 frames (memory), attract, 1,800 frames (pictures) | all equal | all equal | 80,539,750 / 0 over 2,400 frames |
+| `holo` | the same route file, 4,800 frames | all equal | all equal (4,799 compared) | 161,079,500 / 0 |
+| `svf` | the same route file, 4,800 frames | all equal | all equal (4,799 compared) | 161,079,500 / 0 |
 
 A frame where the board changes its width is left out: MAME hands out the old picture cut to the new width. The first 2,013,494
 instructions of `spidman` (60 frames) were also compared one by one between the native steps and the core: equal. The sound Z80 ran
-85,065,269 instructions on the 6,000 frames, all native.
+85,065,269 instructions on `spidman`'s route, 73,323,970 on `holo`'s and 65,728,854 on `svf`'s, all native.
 
-On `spidman`'s route the recordings' levels are 0.97 to 1.01 of MAME's second by second, the waves' correlation 0.94 to 0.999 and the lag
-0.1 ms (two mixers and two resamplers: never equal). On `svf`'s they are 0.98 and, but for one of the six windows measured (0.55, not explained),
-0.98.
+The sound, second by second on those routes (two mixers and two resamplers: the waves are never equal):
+
+| Set | Level against MAME's | Correlation of the waves | Lag |
+|---|---|---|---|
+| `spidman` | 0.98 to 1.03 | 0.91 to 0.999 | 0.06 to 0.1 ms |
+| `holo` | 0.92 to 1.02 | 0.89 to 0.998 | 0.06 to 0.12 ms |
+| `svf` | 0.96 to 1.03 | 0.83 to 0.998 up to second 26, then 0.18 to 0.998 | -0.17 to 0.17 ms |
+
+`svf`'s low figures were looked at voice by voice, on ten moments of 0.2 s: given a delay of its own, each voice is MAME's again (what is left falls
+from about the size of the sound to a tenth of it). The voices begin at other moments than in MAME, mostly within 2 ms of it, one 5 ms, and a few
+very quiet ones where the measure says nothing. The sound program's main loop picks its next note a pass earlier or later; the
+Z80 that runs whole instructions is the likely cause, not proven. The V60, the memories and the pictures do not see it on those routes.
 
 The eight sets of the panel's census, 2,400 frames of the route each, native steps against the core with the same build: the same checksums
 in every frame, no V60 instruction interpreted. Five of those sets miss a part of their board today (the V25 of `ga2` and `arabfgt`, the
