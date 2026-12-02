@@ -113,6 +113,9 @@ missing, because the old readers take a null for a value)::
                   ({'kind': 'cartridge_mapper' | 'audio_unit', 'unit': None, 'fallback_present': None,
                   'scenarios': [], 'details': {...}}, from the writer's ``hardware_devices``; Game Boy: the mapper
                   and the sound unit, C models of the runtime). They are not part of the native-code verdict.
+                  Last, {'kind': 'emulated_processor', 'mode': 'emulated', 'unit': '<name> instructions'}: a
+                  microcontroller an arcade board runs in an emulator on purpose (i8751, uPD7751, V25), counted per
+                  scenario ({'name', 'frames', 'interpreted'}), one entry per chip, not part of that verdict either.
     validation    {'native_code', 'cpu_fidelity', 'hardware_fidelity',
                    'gameplay', 'latency'}
     honesty       the writer's own claim flags, as stored (None when absent)
@@ -482,6 +485,23 @@ def _hardware_devices(data):
              'fallback_present': None, 'scenarios': [], 'details': _copy(_dict(entry.get('details')))}
             for entry in entries
             if isinstance(entry, dict) and isinstance(entry.get('id'), str) and entry.get('kind') in HARDWARE_KINDS]
+
+
+def _emulated_processors(rows):
+    """The microcontrollers of an arcade board, run by an emulator on purpose: the `device` entries of the rows' `processors` lists, one
+    device per name. Counted apart from every CPU and never in the native-code verdict; `fallback_present` is None (an emulated chip
+    has no native code to fall back from), and a count a row does not hold is None, never 0."""
+    found = {}
+    for row in rows:
+        for entry in row.get('processors') or ():
+            if not isinstance(entry, dict) or entry.get('role') != 'device' or not isinstance(entry.get('name'), str):
+                continue
+            device = found.setdefault(entry['name'], {
+                'id': entry['name'], 'kind': 'emulated_processor', 'unit': f"{entry['name']} instructions", 'mode': 'emulated',
+                'failed': None, 'fallback_present': None, 'scenarios': []})
+            device['scenarios'].append({'name': _scenario_name(row), 'frames': _count(row.get('frames')),
+                                        'interpreted': _count(entry.get('interpreted'))})
+    return list(found.values())
 
 
 def _coprocessor(report):
@@ -927,7 +947,7 @@ def _from_legacy(data, *, lenient=False, schema_version=1):
     coprocessors = [device] if device else []
     # The units that are not a CPU or a coprocessor and carry no counter (Game Boy: the mapper and the sound unit) are listed after
     # it and take no part in the native-code verdict.
-    devices = [*coprocessors, *_hardware_devices(data)]
+    devices = [*coprocessors, *_hardware_devices(data), *_emulated_processors(rows)]
     validation = _validation(shape, data, rows, cpus, coprocessors)
     if shape.emulated:
         # Nothing is recompiled: the share of native code is 0 by design, not a gap to close.
@@ -1153,6 +1173,11 @@ def fallback_summary(report, *, lenient=False) -> dict:
         # A machine with more than a main and a sound processor: each one's own maximum, never added to another's.
         summary['other_cpus'] = {cpu['role']: {'arch': cpu['arch'], 'interpreted_opcodes': max((s['interpreted'] or 0 for s in cpu['scenarios']), default=0)}
                                  for cpu in others}
+    emulated = [device for device in report['devices'] if device.get('kind') == 'emulated_processor']
+    if emulated:
+        # The microcontrollers of an arcade board: emulated on purpose, shown with their own count, never as the fallback of a CPU.
+        summary['emulated_processors'] = {device['id']: max((s['interpreted'] or 0 for s in device['scenarios']), default=0)
+                                          for device in emulated}
     if any('compiled_unobserved' in scenario for scenario in scenarios):
         # Super Nintendo since 1.6.7: compiled bodies run where no earlier run had seen code, neither native code
         # observed nor interpreter; a maximum over the scenarios, kept per CPU. The keys exist only for a writer that
