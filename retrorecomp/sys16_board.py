@@ -7,17 +7,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import m68000_boards, sys16, sys16_catalogue, z80_boards
+from . import arcade_regions, m68000_boards, sys16, sys16_catalogue, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
-from .cps1_board import assemble, member_bytes
-from .cps1_build import YMFM_FILES, sources, ymfm_source
+from .neogeo_build import GEOLITH_REV, pinned_dependency
 from .paths import ASSETS
 
 # sys16b_machine.h, by the ROM board's name in the catalogue.
 ROM_BOARDS = {'171-5358-small': 0, '171-5358': 1, '171-5521': 2, '171-5704': 3}
 REGION_ROM, REGION_WORK = 1, 2                          # sys16b_machine.c
-NATIVE_FILES = ('sys16b_machine.c', 'sys16b_machine.h', 'cps1_opm.cpp', 'cps1_opm.h', 'upd7759/upd7759.c', 'upd7759/upd7759.h',
+NATIVE_FILES = ('sys16b_machine.c', 'sys16b_machine.h', 'upd7759/upd7759.c', 'upd7759/upd7759.h',
                 'sega_arcade/sega_315_5195.c', 'sega_arcade/sega_315_5195.h', 'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h')
 PORTS = ('SERVICE', 'P1', 'P2', 'DSW1', 'DSW2')         # sys16b_board.c
 IMAGES = ('maincpu', 'soundcpu', 'tiles', 'sprites')
@@ -39,8 +38,14 @@ def convertible(game: dict) -> str:
 def regions(found) -> dict[str, bytes]:
     """The four images of a set (sys16.read_set), read again from the player's archive and checked again."""
     game = sys16_catalogue.by_set()[found.set_name]
-    built = assemble(game, member_bytes(found))
-    return {name: bytes(built[name]) for name in IMAGES}
+    built = arcade_regions.assemble(game, arcade_regions.members(found, 'System 16'), 'System 16')
+    return {name: built[name] for name in IMAGES}
+
+
+def sources() -> tuple[Path, Path]:
+    """The pinned checkouts: Geolith (the two processor cores) and ymfm."""
+    return (pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV),
+            pinned_dependency('ymfm', ym_opm.REPOSITORY, ym_opm.REVISION))
 
 
 def cpus(images: dict[str, bytes]) -> tuple[tuple, tuple]:
@@ -63,10 +68,7 @@ def write_project(project: Path, images: dict[str, bytes], observed: dict | None
         target = project / name
         target.parent.mkdir(parents=True, exist_ok=True)
         write_if_changed(target, (ASSETS / 'native' / name).read_bytes())
-    for name in YMFM_FILES:
-        target = project / 'ymfm' / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_if_changed(target, ymfm_source(name, (ymfm / 'src' / name).read_text(encoding='utf-8')).encode('utf-8'))
+    ym_opm.stage(project, ymfm)
     m68000_boards.stage(project, main)
     rows = m68000_boards.observed_rows(main[0], observed['m68k']) if observed.get('m68k') else {}
     analysis = {'m68k': m68000_boards.generate(project, main, {0: {'rom': images['maincpu']}}, {0: rows})[0]}
@@ -95,7 +97,7 @@ def prepare(project: Path, found, game: dict, observations: dict) -> Build:
     geolith, _ = sources()
     return Build(analysis, cmake(images) + 'add_library(board STATIC sys16b_board.c)\ntarget_include_directories(board PRIVATE .)\ntarget_link_libraries(board PUBLIC sys16b)\n',
                  {**images, 'board': bytes((ROM_BOARDS[game['board']], int(game['alternate_tiles'])))},
-                 tuple(project / name for name in (*NATIVE_FILES, 'sys16b_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
+                 tuple(project / name for name in (*NATIVE_FILES, 'cps1_opm.cpp', 'sys16b_board.c', 'm68000_board_cpu.c', 'm68000_board_sched.c', 'z80_board_cpu.c')),
                  (('m68k/readme.txt', (geolith / 'src/m68k/readme.txt').read_text(encoding='utf-8')),
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
@@ -120,9 +122,7 @@ def merge(known: dict, new: dict) -> bool:
 
 
 def revisions() -> dict:
-    from .cps1_build import YMFM_REVISION
-    from .neogeo_build import GEOLITH_REV
-    return {'mame_revision': sys16_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': YMFM_REVISION,
+    return {'mame_revision': sys16_catalogue.MAME_REVISION, 'cpu_cores_revision': GEOLITH_REV, 'ymfm_revision': ym_opm.REVISION,
             'native_cpu': 'guarded 68000 (static sweep of the program ROM) and guarded Z80 at every byte of its program ROM'}
 
 

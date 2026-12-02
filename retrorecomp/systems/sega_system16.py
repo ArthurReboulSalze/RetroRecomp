@@ -49,7 +49,7 @@ class SegaBoardProfile(SystemProfile):
     # The per-game generated files of the simulation identity, to be confirmed with the conversion.
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The groups the 68000 and Z80 translation reads; nothing of them is edited for these machines.
-    stamp_groups = ('z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
+    stamp_groups = ('arcade_player', 'z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
 
     def available(self) -> bool:
@@ -105,6 +105,12 @@ class SegaSystem16Profile(SegaBoardProfile):
     library_layout = LibraryLayout(folder='sys16')
     # A romset ZIP whose program ROMs are in the catalogue of the machine (by CRC, never by name).
     identify = Identify(path_order=26)
+
+    def convert(self, path: Path, **options) -> Path:
+        """For development: `available()` still says no, so the interface offers nothing."""
+        from ..arcade_conversion import convert
+        from ..sys16_board import MACHINE
+        return convert(MACHINE, path, **options)
 
 
 class SegaSystem18Profile(SegaBoardProfile):

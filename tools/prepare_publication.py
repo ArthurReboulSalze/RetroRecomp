@@ -399,11 +399,14 @@ retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_par
 retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_conversion.py assets/konami-catalogue.json
 tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
 retrorecomp/systems/sega_system16.py retrorecomp/sys16.py retrorecomp/sys16_catalogue.py retrorecomp/sys18_catalogue.py assets/sys16-catalogue.json assets/sys18-catalogue.json
-tools/build_sys16_catalogue.py tests/test_sys16.py native/hostkit/adapters/rrhk_sys16.c docs/SEGA_SYSTEM16.md licenses/sega-system16.md
+tools/build_sys16_catalogue.py tests/test_sys16.py docs/SEGA_SYSTEM16.md licenses/sega-system16.md
 native/upd7759/upd7759.h native/upd7759/upd7759.c native/upd7759_checks.c tools/upd7759_selftest.py licenses/sega-arcade.md tests/test_arcade_chips.py
 native/rf5c68/rf5c68.h native/rf5c68/rf5c68.c native/sega_arcade/sega_io_5296.h native/sega_arcade/sega_io_5296.c native/sega_chip_checks.c
-native/ym_opn/ym_opn.h native/ym_opn/ym_opn.cpp native/ym_opn_checks.cpp retrorecomp/ym_opn.py tools/ym_opn_selftest.py tools/sega_chips_selftest.py
+native/ym_opn/ym_opn.h native/ym_opn/ym_opn.cpp native/ym_opn_checks.cpp retrorecomp/ym_opm.py retrorecomp/ym_opn.py tools/ym_opn_selftest.py tools/sega_chips_selftest.py
 native/sega_arcade/sega_315_5195.h native/sega_arcade/sega_315_5195.c native/sega_arcade/sega16_video.h native/sega_arcade/sega16_video.c native/sega16_checks.c
+native/arcade_player/arcade_board.h native/arcade_player/arcade_core.h native/arcade_player/arcade_core.c native/arcade_player/arcade_main.c native/arcade_player/arcade_window.h
+native/hostkit/adapters/rrhk_arcade.c native/arcade_player_checks.c retrorecomp/arcade_machine.py retrorecomp/arcade_regions.py retrorecomp/arcade_game.py retrorecomp/arcade_conversion.py
+tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16b_board.c
 native/sys16b_machine.h native/sys16b_machine.c native/sys16b_probe.c retrorecomp/sys16_board.py tools/sys16b_probe.py tools/sys16b_mame_compare.py tools/sega16_selftest.py
 native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py
 retrorecomp/cps2.py retrorecomp/cps2_catalogue.py assets/cps2-catalogue.json tools/build_cps2_catalogue.py tests/test_cps2.py

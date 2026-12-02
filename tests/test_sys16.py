@@ -160,9 +160,9 @@ class ProfileTests(unittest.TestCase):
             self.assertNotIn(profile, registry.convertible_profiles())
             self.assertNotIn(profile, registry.listed_profiles())
             self.assertEqual(profile.feedback_kinds, frozenset())
-            with self.assertRaises(Exception) as caught:
+            with self.assertRaises(Exception) as caught:        # the System 16 reads the file; the System 18 converts nothing
                 profile.convert(Path('x.zip'))
-            self.assertIn('in development', str(caught.exception))
+            self.assertIn('Cannot read' if profile is SEGA_SYSTEM16 else 'in development', str(caught.exception))
 
     def test_an_archive_is_claimed_only_when_the_machine_can_be_converted(self):
         sets = SyntheticSets()

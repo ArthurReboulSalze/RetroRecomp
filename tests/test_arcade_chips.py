@@ -6,7 +6,7 @@ import io
 from pathlib import Path
 import unittest
 
-from retrorecomp import cps1_build, ym_opn
+from retrorecomp import cps1_build, ym_opm, ym_opn
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,8 +40,19 @@ class ArcadeChipTests(unittest.TestCase):
             self.skipTest('ymfm is not here: a conversion of an arcade game fetches it')
         self.run_tool('ym_opn_selftest')
 
+    def test_the_ym2151_text_is_the_cps1s(self):
+        ymfm = ROOT / '.deps/ymfm/src'
+        if not ymfm.is_dir():
+            self.skipTest('ymfm is not here: a conversion of an arcade game fetches it')
+        self.assertEqual(ym_opm.YMFM_FILES, cps1_build.YMFM_FILES)
+        code = lambda text: [line for line in text.splitlines() if not line.strip().startswith('// Retro-Recomp')]
+        for name in ym_opm.YMFM_FILES:
+            original = (ymfm / name).read_text(encoding='utf-8')
+            with self.subTest(name=name):
+                self.assertEqual(code(ym_opm.ymfm_text(name, original)), code(cps1_build.ymfm_source(name, original)))
+
     def test_one_ymfm_revision_for_both_chips(self):
-        self.assertEqual(ym_opn.REVISION, cps1_build.YMFM_REVISION)
+        self.assertEqual((ym_opm.REVISION, ym_opn.REVISION), (cps1_build.YMFM_REVISION,) * 2)
 
 
 if __name__ == '__main__':

@@ -9,7 +9,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-from retrorecomp import arcade_conversion, arcade_game
+from retrorecomp import arcade_conversion, arcade_game, arcade_regions
 from retrorecomp.arcade_machine import Build, CpuRow
 from retrorecomp.core import ConversionError
 
@@ -51,6 +51,35 @@ class TableTests(unittest.TestCase):
             self.assertNotEqual(first, text(number=98))
             source.write_bytes(b'two')
             self.assertNotEqual(first, text())
+
+
+class RegionTests(unittest.TestCase):
+    """Small regions written by hand, and the CPS-1's loader as the second opinion on every layout it has."""
+    def game(self, size, *loads, erase=None):
+        return {'set': 'made_up', 'regions': [{'tag': 'cpu', 'bytes': size, 'erase': erase, 'loads': list(loads)}]}
+
+    def test_the_loads_of_the_mame_loader(self):
+        data = {'a': bytes(range(1, 9)), 'b': bytes(range(0x11, 0x19))}
+        load = lambda op, name, offset, size: {'op': op, 'name': name, 'offset': offset, 'bytes': size}
+        more = lambda op, offset, size: {'op': op, 'offset': offset, 'bytes': size}
+        rows = {'bytes': (self.game(16, load('load16_byte', 'a', 1, 8), load('load16_byte', 'b', 0, 8)), '1101120213031404150516061707' + '1808'),
+                'swap': (self.game(8, load('load16_word_swap', 'a', 0, 8)), '0201040306050807'),
+                'continue': (self.game(12, load('load', 'a', 8, 4), more('continue', 0, 4), erase=0xff), '05060708ffffffff01020304'),
+                'reload': (self.game(8, load('load', 'a', 0, 4), more('reload', 4, 4)), '0102030401020304'),
+                'ignore': (self.game(4, load('load', 'a', 0, 2), more('ignore', 0, 4), more('continue', 2, 2)), '01020708'),
+                'fill and copy': (self.game(8, load('load', 'a', 0, 2), {'op': 'fill', 'offset': 2, 'bytes': 2, 'value': 0xee},
+                                            {'op': 'copy', 'offset': 4, 'bytes': 4, 'source': 'cpu', 'source_offset': 0}), '0102eeee0102eeee')}
+        from retrorecomp import cps1_board
+        for name, (game, expected) in rows.items():
+            with self.subTest(name=name):
+                self.assertEqual(arcade_regions.assemble(game, data, 'Made up')['cpu'].hex(), expected)
+                self.assertEqual(bytes(cps1_board.assemble(game, data)['cpu']).hex(), expected)
+
+    def test_what_does_not_fit_or_is_unknown_is_refused(self):
+        data = {'a': bytes(8)}
+        for loads in ([{'op': 'load', 'name': 'a', 'offset': 1, 'bytes': 8}], [{'op': 'load', 'name': 'a', 'offset': 0, 'bytes': 9}], [{'op': 'other', 'offset': 0, 'bytes': 1}]):
+            with self.subTest(loads=loads), self.assertRaises(ValueError):
+                arcade_regions.assemble(self.game(8, *loads), data, 'Made up')
 
 
 class LoopTests(unittest.TestCase):
