@@ -107,6 +107,9 @@ the Junker headquarters, the delivered executable equals the reference, and noth
 processors on it; the quick state written at frame 3,600 gives the reference's machine in a fresh process for the 3,600 frames left; the snapshot probe passes over 300 frames (1.5 MB), and
 the sound after a loaded state is the same, sample by sample, as that of a run that never saved.
 
+**Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
+digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
+
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
 
@@ -167,7 +170,7 @@ middle value of the three. **No real console was measured and nobody has listene
 | Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |
 | Speed measured | next, on a quiet PC |
 | Reset keeping the disc's state, light guns, mouse, RAM cartridge, per-game profiles, the features the other machines have | after it |
-| Linux | not built yet |
+| Linux | built and checked on one game under WSL Debian (below); nothing played there, no other distribution |
 
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
 exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: nobody has played a converted game. Physical
