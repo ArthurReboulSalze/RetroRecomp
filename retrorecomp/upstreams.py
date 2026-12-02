@@ -167,9 +167,9 @@ LITHOGEN = Upstream(
     _py('retrorecomp/neogeo_build.py', 'LITHOGEN_REV'), also=(_py('retrorecomp/neogeo_catalogue.py', 'LOADER'),),
     checkout='lithogen')
 YMFM = Upstream(
-    'ymfm', 'aaronsgiles/ymfm', 'main', 'YM2151 (OPM) emulation for CPS-1', 'BSD-3-Clause',
-    'ymfm.h, ymfm_fm.h, ymfm_fm.ipp, ymfm_opm.h, ymfm_opm.cpp',
-    _py('retrorecomp/cps1_build.py', 'YMFM_REVISION'), checkout='ymfm')
+    'ymfm', 'aaronsgiles/ymfm', 'main', 'YM2151 (OPM) emulation for CPS-1 and, for the Sega arcade boards, the YM3438 (OPN2C)', 'BSD-3-Clause',
+    'ymfm.h, ymfm_fm.h, ymfm_fm.ipp, ymfm_opm.h, ymfm_opm.cpp, and ymfm_opn, ymfm_ssg and ymfm_adpcm for the YM3438',
+    _py('retrorecomp/cps1_build.py', 'YMFM_REVISION'), also=(_py('retrorecomp/ym_opn.py', 'REVISION'),), checkout='ymfm')
 MAME = Upstream(
     'mame', 'mamedev/mame', 'master', 'CPS-1 board catalogue, Kabuki keys, QSound model, EEPROM and OKI MSM6295, adapted from the driver', 'BSD-3-Clause',
     'no code is built from the checkout; the ROM-free CPS-1 catalogue, the Kabuki decryption, the QSound and EEPROM models and the OKI model are adapted from it',
@@ -181,7 +181,8 @@ MAME = Upstream(
            'src/devices/sound/okim6295.cpp', 'src/mame/capcom/kabuki.cpp', 'src/devices/sound/qsoundhle.cpp',
            'src/devices/sound/qsoundhle.h', 'src/devices/machine/eepromser.cpp', 'src/devices/machine/eeprom.cpp',
            'src/mame/konami/tmnt.cpp', 'src/mame/konami/tmnt2.cpp', 'src/mame/konami/konamipt.h',
-           'src/mame/sega/segas16a.cpp', 'src/mame/sega/segas16b.cpp', 'src/mame/sega/segas18.cpp', 'src/mame/sega/segaipt.h'))
+           'src/mame/sega/segas16a.cpp', 'src/mame/sega/segas16b.cpp', 'src/mame/sega/segas18.cpp', 'src/mame/sega/segaipt.h',
+           'src/mame/sega/315_5296.cpp', 'src/devices/sound/rf5c68.cpp', 'src/devices/sound/upd7759.cpp'))
 GBARECOMP = Upstream(
     'gbarecomp', 'mstan/gbarecomp', 'main', 'Game Boy Advance recompiler and machine runtime', 'PolyForm Noncommercial 1.0.0 plus two MPL-2.0 files',
     'the recompiler and the machine runtime (picture, DMA, timers, sound, saves, real-time clock); the netplay, mod, upscaling and '
@@ -373,8 +374,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The Konami 68000 boards (in development): the parts of the Capcom boards; MAME's Konami drivers and chips are the model.
     'konami': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # The Sega System 16 and System 18 (in development): the catalogues today, the CPS-1's route for the games.
-    'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, MAME),
-    'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, MAME),
+    'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'x68': (PX68K_HISSORII, PX68K_LIBRETRO, SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH),
     'gba': (GBARECOMP, ARM_RECOMP_CORE),
     'pce': (PCENGINERECOMP,),

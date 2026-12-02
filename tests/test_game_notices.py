@@ -27,7 +27,7 @@ UPSTREAM_NOTICES = {
     'geolith-libretro': ('licenses/geolith.md', 'licenses/musashi.md'),
     'lithogen': ('licenses/lithogen.md',),
     'cdipc': ('licenses/cdipc.md',),
-    'ymfm': ('licenses/cps1-ymfm.md',),
+    'ymfm': ('licenses/cps1-ymfm.md', 'licenses/sega-arcade.md'),
     'mame': ('licenses/cps1-machine.md', 'licenses/konami-machine.md', 'licenses/sega-system16.md'),
     'gbarecomp': ('licenses/gbarecomp.md',),
     'arm-recomp-core': ('licenses/gbarecomp.md',),               # the page holds the submodule's MIT terms too

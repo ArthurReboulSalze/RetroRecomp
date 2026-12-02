@@ -4,7 +4,7 @@
 of 1985 to 1992. Today the two profiles recognise romsets and **convert nothing**. No game has been converted, so the five measures of every
 machine (native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency) are all unknown here, and none is claimed.
 
-Sources and licences: [sega-system16.md](../licenses/sega-system16.md). The machine is planned as the CPS-1's twin ([CPS1.md](CPS1.md)): a
+Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is planned as the CPS-1's twin ([CPS1.md](CPS1.md)): a
 board model of our own after MAME's BSD-3-Clause drivers, the shared 68000 and Z80 translation, and a counted interpreter for the rest.
 
 ## 1. What is converted and what is not
@@ -52,6 +52,20 @@ called unverified or guessed there.
 
 The catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) are written by `tools/build_sys16_catalogue.py` from the
 pinned drivers. They hold no ROM data, no key and no MCU program: only names, sizes, hashes, layouts and input descriptions.
+
+### The shared chips
+
+Four modules that know nothing of a machine, so that every board that has the chip uses the same copy. No game runs on them yet.
+
+| Module | Chip | Checked today by |
+|---|---|---|
+| `native/upd7759/` | NEC uPD7759, with its ROM or fed by the processor | `tools/upd7759_selftest.py`: delays and values worked out by hand, runs cut in slices and through saved states |
+| `native/ym_opn/` | YM3438, over the pinned ymfm | `tools/ym_opn_selftest.py`: the same sound as ymfm alone, states that go on identically |
+| `native/rf5c68/` | Ricoh RF5C68 | `tools/sega_chips_selftest.py`: values worked out by hand, states that go on identically |
+| `native/sega_arcade/sega_io_5296` | Sega 315-5296 | the same tool |
+
+They follow MAME's model and are not yet compared with its output or with real chips. The uPD7759's slave mode has one known limit: a step shorter
+than the 21 clocks of its request (a rate under 6) ends with the request.
 
 ## 4. Controls
 

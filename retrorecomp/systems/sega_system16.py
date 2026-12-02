@@ -45,7 +45,7 @@ class SegaBoardProfile(SystemProfile):
     host_adapter = 'adapters/rrhk_sys16.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     input_layout = InputLayout(('b1', 'b2', 'b3'), (), None, 720, script_format='cps1', script_suffix='.inputs')
-    notice_files = ('licenses/sega-system16.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md', 'licenses/segagenesisrecomp.md')
+    notice_files = ('licenses/sega-system16.md', 'licenses/sega-arcade.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md', 'licenses/segagenesisrecomp.md')
     # The per-game generated files of the simulation identity, to be confirmed with the conversion.
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The groups the 68000 and Z80 translation reads; nothing of them is edited for these machines.
