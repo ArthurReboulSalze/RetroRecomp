@@ -1182,6 +1182,10 @@ INPUTS = _resolve({
         'assets/cps2-catalogue.json',
         'retrorecomp.cps2_knowledge',
     ),
+    # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
+    ('konami',): (
+        'retrorecomp.konami_conversion',
+    ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
     # machine, like native/x68000_machine); scummvm_build decides the runtime (build role, BUILD_MODULES).
