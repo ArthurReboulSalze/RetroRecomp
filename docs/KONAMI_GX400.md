@@ -85,6 +85,23 @@ Scan level Standard, Windows x64, 2 December 2026, two routes of 3,600 frames ea
 
 The play routes put a coin in for each of two players and play at random; the pictures of each one were looked at, and the game plays.
 
+### 4.1 Linux
+
+In WSL (Debian 13), from the commit `3c33cd41`: `salamand` and `twinbee` convert with nothing interpreted on their routes, and the traces of both routes are byte for byte those of Windows (3,600 frames each).
+The chips' 44 checks and the 23 of the save files pass there too. No real Linux window was opened.
+
+### 4.2 Matches on one PC
+
+`tools/netplay_game_smoke.py`, two copies of the Windows game on this PC, the play route, 2,400 frames, a digest every 60 frames, equal on both seats in each run:
+
+| Set | Link simulated | Asked of the host | Result |
+|---|---|---|---|
+| `salamand` | none, delay tier | nothing | pass |
+| `salamand` | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load | pass |
+| `twinbee` | the same | a save, a load | pass |
+
+Not tried: two PCs, two people, the other sets.
+
 ## 5. Known limits
 
 * The memories of a board are 0 at power-on and the picture's palette black; MAME's are 0 and its palette a default one.
