@@ -138,10 +138,40 @@ whatever it is: no timing of the processor is claimed.
 
 ### The conversions (2 December 2026, Windows, development only)
 
-`spidman` was converted through the shared loop at the standard level, 2,400 frames of an attract and of a play route: no V60 or Z80 instruction interpreted,
-the same traces as the fresh reference (registers, RAM, pictures, sound) before and after the compression, F9 in a fresh process and 36 of 36 snapshots
-passing. Nine sets (`ga2`, `arabfgt`, `holo`, `svf`, `darkedge`, `sonic`, `jpark`, `slipstrm` and `spidman`) had gone through the same checks on an earlier
-version of the player; the conversion of these and of `f1lap`, `radm` and `alien3` on this version is not done yet.
+Twelve sets were converted through the shared loop at the standard level, 2,400 frames of an attract route and of a play route each (the machine's own script
+moves the wheels, pedals, guns and trackballs). On every one of them **no V60 or Z80 instruction was interpreted**, the native traces (registers, RAM,
+pictures, sound) were the fresh reference's before and after the compression, F9 went on in a fresh process, a truncated state was refused and 36 of 36 multiplayer
+snapshots replayed. The V60 runs 80,539,750 instructions a route, the same number everywhere since each costs 8 clocks.
+
+| Set | Z80 instructions, attract / play | V25 (**emulated**), attract / play | Compressed program |
+|---|---|---|---|
+| `spidman` | 37,673,113 / 34,751,770 | - | 9.6 MB |
+| `ga2` | 39,938,609 / 37,811,293 | 16,668,181 / 16,668,181 | 10.1 MB |
+| `arabfgtu` | 37,686,567 / 36,912,712 | 24,775,974 / 24,753,679 | 10.0 MB |
+| `holo` | 37,726,447 / 37,046,710 | - | 6.2 MB |
+| `svf` | 34,658,970 / 33,407,810 | - | 9.0 MB |
+| `darkedgej` | 37,533,083 / 35,317,983 | - | 8.0 MB |
+| `sonic` | 33,075,745 / 32,369,274 | - | 6.9 MB |
+| `jpark` | 34,152,453 / 33,030,180 | - | 10.4 MB |
+| `slipstrm` | 31,835,636 / 31,727,372 | - | 4.6 MB |
+| `f1lapj` | 39,720,298 / 37,876,875 | - | 8.2 MB |
+| `radmu` | 36,616,538 / 35,716,198 | - | 7.6 MB |
+| `alien3` | 35,582,306 / 34,421,180 | - | 11.0 MB |
+
+These are short scripted routes: they say nothing of a whole game. A pass is enough on all of them, since the whole program is translated at once.
+
+### Matches on one PC (2 December 2026)
+
+`tools/netplay_game_smoke.py`, hidden copies of one game with scripted pads, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames:
+
+| Game | Seats | What |
+|---|---|---|
+| `spidman` | 2 | delay tier; delay tier with a match's state saved and loaded; rollback with latency, jitter and loss |
+| `spidman` | 4 | rollback with loss, and a restart for everyone |
+| `sonic` | 3 | rollback with loss, the sticks turning three trackballs |
+| `alien3` | 2 | rollback, two guns aiming at random |
+
+No two PCs, no person, no Internet.
 
 Player features that come with the shared player: quick states (machine number 10 of the 16-bit family's file), the controls and autofire pages, the
 CRT looks, fast forward, the switch page with the four unnamed switches of the board, the cabinet's Test and Service buttons that open a game's test
