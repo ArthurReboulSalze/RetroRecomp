@@ -861,7 +861,7 @@ X68000 too, without asking again**.
     `[Interface] language` (the converter keeps every console folder's language), `[<Console>.Gamepad.PlayerN] device` and
     `name` (which pad is which player, written by the Gamepad row and by a pin that unpins another player; hot-plug writes
     nothing), `[<Console>.Options] audio_device` (this PC's output), `[NeoGeo.Runtime] aes` (`neogeo_main.c` reads it before
-    the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) and `[Mice]` (the two-gun games' mice, D37). They are read through `rrhk_base_read_file` (the
+    the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) , `[Mice]` (the two-gun games' mice, D37), `[Wheel.<device>]` (D40) and `[LightGun]` (a gun's border, D41). They are read through `rrhk_base_read_file` (the
     base file, or the machine's former file while there is no base file) and written to `rrhk_base_file` after
     `rrhk_base_write_ready`. Only these keys: `[Interface] start_help` and `turn_badge` follow the profile. The base file's
     bytes never move in a profile session except for these keys.
@@ -1020,6 +1020,53 @@ X68000 too, without asking again**.
   * **Computers with a captured mouse** (Amiga, Atari ST, X68000, the CPS-1 spinner): relative mode hides the cursor as
     before. Once released (Ctrl+Alt+M or a middle click), the cursor follows this rule.
   * **ScummVM** is not on the kit: its own backend draws the game's cursor and hides the system one, unchanged.
+* <a id="d40"></a>**D40 — Wheels and pedals** (a player's request, Arthur's go of 2 December 2026: « un système simple, un peu universel »;
+  study `.build/next-version/real-light-guns.md`, section 5). `native/hostkit/shell/rrhk_wheel.inc`, included by `rrhk_input.c`.
+  * **Any joystick, learned by moving it.** F2 › Controls › **Wheel and pedals**: no list of models and no degrees, which the PC does
+    not know. Four steps, each ended by Enter or by any button: at rest, the wheel turned right **to the full lock the player wants**,
+    the accelerator, the brake. The axis that moved most since the rest is the one. A control that did not move is left out, so a
+    gamepad player learns the two triggers only and keeps the stick. Esc drops everything.
+  * **An axis is (device, axis, rest, end)** and its value `(now - rest) / (end - rest)`: a pedal resting at either end, an inverted one,
+    two pedals on one axis (the same rest, opposite ends; pressed together they cancel out), pedals plugged beside the wheel. A pedal
+    counts as released until its axis has moved once, because SDL may not know its real rest before.
+  * **The device joins the players' list.** A wheel SDL has no gamepad mapping for gets a plain one of its first sixteen buttons and its
+    hat, only once it was set up; it is then a pad like another (the Gamepad row, F2's bindings, hot-plug, D11) and becomes the
+    player's. A wheel nobody set up is ignored, as before. Buttons past the sixteenth are not read.
+  * **Where the steering goes.** A machine that reads sticks (`analog_sticks`): the left stick's X, in proportion. A digital pad, or a
+    DualShock in digital mode (`RrhkMachine.digital_pad`): **pulses**, the direction held during a share of the frames equal to the
+    turn (two frames at least, by a remainder carried from one to the next, always past 80 % of the lock), or a **threshold** (held
+    past 10 % of the lock). Pulses are the default by reasoning, not by a test: in most of these games the car moves while the
+    direction is held. A wheel owner must compare the two.
+  * **Where the pedals go.** `RrhkMachine.pedals` (a cabinet): two analogue words, `RRHK_AXIS_RX` the accelerator and `RRHK_AXIS_RY` the
+    brake, 0 released to 32767 pressed, both at once; without learned pedals the right stick up and down. Otherwise two buttons of the
+    game (the first two face buttons until the rows say otherwise, past 30 %, held and never pulsed), or the right stick when the player
+    chose it on a two-stick machine.
+  * **A trigger used as a pedal** leaves its own binding and its speed shortcut (Fast forward, Max speed); the page says so.
+  * **All of it is made on this PC before the pad word and the sticks**, so a session, a replay and a rollback carry the result and no
+    protocol changes. The word asked twice in a frame is the same.
+  * **Kept** in `[Wheel.<device>]` (`steer`, `accelerator`, `brake` = device axis rest end, `sensitivity`, `deadzone`, `threshold`,
+    `right_stick`, `on`), base-only keys (D36). The device is its GUID without the CRC of its name; another SDL driver numbers the axes its own way and
+    is another device. The base file is the one beside the game, so a wheel is set up once per machine's folder. The two buttons the pedals press
+    are the machine's: `[<Console>.Wheel] accelerator`, `brake`, in the profile when there is one.
+  * **Not done:** force feedback, the PlayStation's neGcon, a clutch. No real wheel has been tried.
+  * Self-test: `tools/hostkit_wheel_selftest.py` (virtual wheels, pads and pedals through the real loop).
+* <a id="d41"></a>**D41 — Real light guns** (the same request and go; sections 1 to 3 of the same study).
+  * **One gun acting as an absolute mouse** aims with the system cursor, as any mouse since 1.6.x: nothing changes there.
+  * **In a two-gun game a device that reports positions aims where it points** (D37's two mice): Windows Raw Input with
+    `MOUSE_MOVE_ABSOLUTE` (over the primary screen, or the whole desktop with its flag), X11 axes in absolute mode (over the whole
+    desktop: a device mapped to one screen by hand is not followed). Before, positions were turned into motions with a drift on
+    Windows, and read as motions on X11. Outside the window or the picture is off the screen. An ordinary mouse beside a gun keeps
+    its motion. A gun whose cursor is moved by software names no device in Raw Input and cannot be told from another.
+  * **The side button** of a gun's own mouse shoots off the screen, as D37 said: the two readers gave three buttons only.
+  * **The reticle has a third shape, Hidden.** The gun page scrolls past ten rows.
+  * **The border** of a gun with a camera: a closed frame of one colour at the edges of the output, then black, then the picture.
+    In fullscreen only: in a window the gun's software would spread the window's border over the whole screen. The sizes (thousandths of the height) and the
+    colours are a table at the top of the gun page's code in `rrhk_pointer.c`, to be settled with players who have such a gun; Off by
+    default. `rrhk_game_rect` places the picture in what remains, so the display modes, the machines' own placement, the looks,
+    rotated cabinets, the aim and the reticle follow, and the machine's picture and digests do not move. The frame is drawn last
+    (`rrhk_border_draw`), menus included, so that the gun keeps finding the screen. `[LightGun] border`, `border_color`, base-only.
+  * **No vendor's software, driver or protocol**: recoil stays the gun's own.
+  * Self-test: `tools/hostkit_guns_selftest.py` (cases `absolute` and `border`). No real gun has been tried.
 
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
@@ -1798,8 +1845,10 @@ CPS-1 and X68000 queue output and the NES ring (they call the same stage; the NE
       `native/hostkit/adapters/rrhk_amiga.inc` (the same five languages in another order, en, fr, de, es, it) become
       `RrhkText` rows read with `rrhk_text`, and the Amiga joins `shares:hostkit_text` (the third copy of the lookup,
       STANDARDS rule 1, the lead's list of 22 Nov 2026).
-    - When the shell next moves: the keypad's per-player release rule (`rrhk_keypad_pad_released`) and the chat's
-      (`chat_anything_held`, `rrhk_chat.inc`) become one shell function taking a player.
+    - Done on 2 December 2026 with D40 and D41: the keypad's per-player release rule and the chat's are one shell function,
+      `rrhk_pad_released(player)`.
+    - The two others stay: the build modules of the machines concerned list `rrhk_text.h` (`coleco_build.py`, `cpc_build.py`,
+      `msx_build.py`), and they are game inputs. Taking it out would move those game stamps.
 
 The kit's own effort estimates stay in the local plan (`hosts.md:513-531`);
 they are not part of this public contract.

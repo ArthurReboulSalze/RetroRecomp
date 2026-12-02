@@ -475,6 +475,7 @@ RrhkUi *rrhk_ui(void);
 void rrhk_bind(const RrhkMachine *machine);        /* default bindings; rrhk_main does it */
 void rrhk_load_bindings(void);                     /* preferences, after SDL video init */
 uint16_t rrhk_pad_word(int player, uint64_t frame);
+bool rrhk_pad_released(int player);                /* no button and no trigger of that player's pad is down (no pad: true) */
 /* The sticks of a player for the frame being run (RrhkMachine.analog_sticks), after the player's dead zone (0 % by default: the
  * raw values). false: no gamepad for that player, the axes are 0 (centred). Never a cost for a machine that does not call it. */
 bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);

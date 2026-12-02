@@ -313,7 +313,8 @@ The pages:
    ones on the gamepad page; the X68000 has the same pages since 1.6.3 (it
    used one page per player, keys and buttons side by side);
 2. on recognised gun games, the gun page (Light Phaser, Zapper, Menacer,
-   Justifier or Super Scope): cross or dot, size, colour, and Super Scope turbo;
+   Justifier, GunCon or Super Scope): cross, dot or hidden, size, colour, Super Scope turbo, the pad's aim and buttons, the
+   border of a real gun with a camera ([Real light guns](#real-light-guns)); ten rows at once, then it scrolls;
 3. **Options**: the function-key settings with their current value (F3
    filter, F4 display mode, F5 sprite reduction, Game Boy palette or Neo Geo
    enhanced mode where they exist, F6 autofire, F7 language, F11 Neo Geo
@@ -350,6 +351,41 @@ leaves the stick alone.
 F10 is free on every console, and so are the former gun shortcuts: F10 and G on
 the Master System, F5 on Mega Drive and SNES gun games. The controller Guide
 button opens F2 on its options page.
+
+### Wheels and pedals
+
+F2 › **Controls** › **Wheel and pedals** sets up any steering wheel Windows or Linux sees as a joystick, and turns a gamepad's triggers into
+pedals. Choose **Set up**, then follow the four steps; Enter, or any button of the wheel or the pad, goes to the next one:
+
+1. wheel straight, pedals free;
+2. turn right to the full lock you want, and hold. Stop where your arms like it: 135 degrees makes a 900-degree wheel feel like a cabinet's;
+3. press the accelerator fully, and hold;
+4. press the brake fully, and hold.
+
+A control you do not move is left out: with a gamepad, leave the wheel out and pull R2 and L2. The wheel then belongs to that player
+(the **Gamepad** row), its buttons are bound in F2 like a pad's, and the bars at the bottom of the page show what the game gets. The
+other rows: **The wheel is straight now** (centre), sensitivity, dead zone, how it steers a game made for a d-pad (**Pulses**: a small
+turn stays small; **Threshold**: all or nothing), the buttons the pedals press, or the right stick on the PlayStation, and
+**Forget this set-up**. The set-up is kept for that device beside the games of the same machine.
+
+- The wheel steers in proportion on the Nintendo 64, on a PlayStation pad in analogue mode and on the arcade cabinets with a wheel.
+- A trigger used as a pedal no longer speeds the game up (Fast forward, Max speed).
+- Two pedals that the driver puts on one axis cancel out when both are pressed: choose « separate pedals » in the wheel's software if it offers it.
+- The wheel's rotation and its force belong to its driver. Games do not drive its force feedback.
+- Nobody has tried a real wheel yet: tell us how yours behaves.
+
+### Real light guns
+
+A light gun that acts as a mouse (OpenFIRE, GUN4IR, Sinden with its own software) aims the games that have a gun page. Nobody has tried one
+with this version yet. Its trigger is the left button; the right, middle and side buttons are in the table of each console's page.
+
+- **Reticle:** choose the shape **Hidden**.
+- **Border:** a gun with a camera needs a frame around the screen. **Border** (Off, Thin, Medium, Wide) and **Border color** (white, red, green,
+  blue) are rows of the gun page. It shows in fullscreen only, at the edges of the screen, and the game is drawn inside it. Switch off the
+  border of the gun's own software then.
+- **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
+  absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.
+- **Recoil** is the gun's own: nothing is sent to it.
 
 ### Computer function keys (X68000)
 
