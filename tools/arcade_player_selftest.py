@@ -31,7 +31,8 @@ def machine(**changes) -> ArcadeMachine:
         system='sys16', label='Made up', state_number=99, read_set=never, game=never, refusal=never, cpus=lambda game: (CpuRow('main', 'none'),), prepare=never, merge=never,
         ports=('P1', 'SYSTEM', 'DSW'), dips=lambda game: DIPS, audio_model=never, video_model=never, board_text='', revisions=dict,
         controls=lambda game: {'analogs': [['ARCADE_WHEEL', 0, 0, 0, 0, 0x20, 0xe0, 0x80, 50, 10], ['ARCADE_DIAL', 0, 1, 0, 0, 0, 0, 0, 25, 4], ['ARCADE_PEDAL', 0, 2, 0, 1, 0, 0xff, 0, 50, 10],
-                                              ['ARCADE_THROTTLE', 0, 3, 0, 0, 0, 0xff, 0x80, 50, 8]]}), **changes})
+                                              ['ARCADE_THROTTLE', 0, 3, 0, 0, 0, 0xff, 0x80, 50, 8],
+                                              ['ARCADE_PEDAL', 0, 4, 0, 0, 0, 0xff, 0xff, 50, 10]]}), **changes})
 
 
 def main() -> int:
