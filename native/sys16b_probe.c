@@ -10,7 +10,7 @@
  *     -w <file>     the sound, 16 bits mono, 62,500 Hz
  *     -j <file>     counters and the places seen, for the next conversion pass
  *     -s            a state is saved and loaded at every frame
- * <folder> holds maincpu.bin, soundcpu.bin, tiles.bin and sprites.bin, and for encrypted processors opcodes.bin, states.bin and soundopcodes.bin, and for an i8751 mcu.bin. */
+ * <folder> holds maincpu.bin, soundcpu.bin, tiles.bin and sprites.bin, and for encrypted processors opcodes.bin, states.bin and soundopcodes.bin, and for an i8751 i8751_program.bin. */
 #include "sys16b_machine.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,7 +66,7 @@ int main(int argc, char **argv)
     size_t bytes;
     config.opcodes = maybe(argv[1], "opcodes", &bytes); config.images = (unsigned)(bytes / config.program_bytes);
     config.states = maybe(argv[1], "states", &bytes); config.sound_opcodes = maybe(argv[1], "soundopcodes", &bytes);
-    config.mcu = maybe(argv[1], "mcu", &bytes);
+    config.mcu = maybe(argv[1], "i8751_program", &bytes);
     sys16b_inputs inputs = {0xff, 0xff, 0xff, (uint8_t)strtol(argv[4], NULL, 16), (uint8_t)strtol(argv[5], NULL, 16), 0xff, 0xff};
     const long frames = atol(argv[6]);
     FILE *script = NULL, *trace = NULL, *wave = NULL, *film = NULL, *memory = NULL;

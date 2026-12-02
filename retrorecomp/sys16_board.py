@@ -67,7 +67,7 @@ def regions(found) -> dict[str, bytes]:
         images['soundopcodes'], data = sega_decrypt.two_images('mc8123', sound[:0x8000], built['soundcpu:key'], label)
         images['soundcpu'] = data + sound[0x8000:]
     elif game['mapper'] == 'i8751':
-        images['mcu'] = built['mcu']
+        images['i8751_program'] = built['mcu']          # the game cannot run without it: it goes with the player's other ROMs, as the V25's on the System 32
     return images
 
 

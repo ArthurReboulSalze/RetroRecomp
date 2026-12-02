@@ -11,7 +11,7 @@ static uint8_t *scratch;                        /* one state, for the hashes: al
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
-    static const char *const names[] = {"board", "maincpu", "soundcpu", "tiles", "sprites", "opcodes", "soundopcodes", "mcu"};
+    static const char *const names[] = {"board", "maincpu", "soundcpu", "tiles", "sprites", "opcodes", "soundopcodes", "i8751_program"};
     ArcadeRegion found[8] = {{0}};
     for (int n = 0; n < count; ++n) for (int k = 0; k < 8; ++k) if (!strcmp(regions[n].name, names[k])) found[k] = regions[n];
     for (int k = 0; k < 5; ++k) if (!found[k].size) { snprintf(error, error_bytes, "The game holds no %s.", names[k]); return false; }
