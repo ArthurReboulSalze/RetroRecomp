@@ -57,6 +57,10 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(controls('pdrift'), [(3, 'pedal2', 0, 0, 0xff, False), (4, 'pedal', 0, 0, 0xff, False), (5, 'paddle', 0x80, 0x20, 0xe0, False)])
         self.assertEqual(sega_cabinets.controls(yboard_catalogue.by_set()['rchase']), {'analogs': [], 'guns': 2})
 
+    def test_the_gear_lever_of_power_drift_is_the_only_button_that_stays(self):
+        self.assertEqual({item['set'] for item in yboard_catalogue.games() if item['toggles']}, {item['set'] for item in yboard_catalogue.games() if item['set'].startswith('pdrift')})
+        self.assertEqual(yboard_catalogue.by_set()['pdrift']['toggles'], [['GENERAL', 0x20]])
+
     def test_the_bundled_file_is_what_the_builder_writes(self):
         if not CACHE.is_dir():
             self.skipTest('the pinned MAME driver is not cached')

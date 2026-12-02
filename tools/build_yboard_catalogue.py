@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from build_xboard_catalogue import analogue_inputs, encode  # noqa: E402
 from mame_driver_parse import (MAME_REPOSITORY, MAME_REVISION, default_strings, drivers, input_ports, object_macros, rom_sets, source_text,  # noqa: E402
-                               strip_comments)
+                               strip_comments, toggles)
 
 SOURCES = {'src/mame/sega/segaybd.cpp': '0bfd60fa462a9f7e61a7c7b1d9096e7b651c1506c0346e671118c3de3469a566',
            'src/mame/sega/segaipt.h': 'e5adc6801642b886929e8dff8aa9b7d0803454dc95797f25a87aa677c287bfd9',
@@ -50,7 +50,7 @@ def build(cache: Path, *, offline: bool = False) -> dict:
     macros = object_macros(text)
     sets, rows = rom_sets(text, macros, OPTIONAL_REGIONS), drivers(text)
     ports, switches = input_ports(text, macros, strings)
-    analogue = analogue_inputs(text, macros, '')
+    analogue, levers = analogue_inputs(text, macros, ''), toggles(text, macros)
     used = {row['input'] for row in rows}
     catalogue = {'schema': 1, 'notice': NOTICE,
                  'source': {'repository': MAME_REPOSITORY, 'revision': MAME_REVISION, 'sha256': SOURCES, 'license': 'BSD-3-Clause'},
@@ -63,7 +63,7 @@ def build(cache: Path, *, offline: bool = False) -> dict:
         block = ports[row['input']]
         players = max((player for port in block.values() for _, kind, player in port['inputs'] if kind.startswith(('joystick', 'button'))), default=1)
         catalogue['games'].append(dict(row, support=status, reason=reason, regions=regions, board='yboard', mapper='none', players=players, inputs=block,
-                                       analogue=analogue[row['input']]))
+                                       analogue=analogue[row['input']], toggles=levers[row['input']]))
     names = [game['set'] for game in catalogue['games']]
     if len(set(names)) != len(names) or {game['parent'] for game in catalogue['games'] if game['parent']} - set(names):
         raise SystemExit('Duplicate set or unknown parent.')
