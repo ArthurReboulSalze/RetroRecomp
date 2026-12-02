@@ -1188,10 +1188,10 @@ INPUTS = _resolve({
         'native/cps1_eeprom.h',
     ),
     # The Sega System 32 (in development, developer only): its catalogue and romset reader, the
-    # staged V60 core of MAME with its stand-in for emu.h, the board and its scheduler, the V60 decoder. No game is built yet: these move
-    # only its own stamp.
-    # Its bounded ZIP reading (`zip_sets`, which capcom_sets calls) and the sound Z80's generator come from the shared group 'neogeo_build'
-    # (the profile's `stamp_groups`).
+    # staged V60 core of MAME with its stand-in for emu.h, the board with its picture and its sound, the V60 decoder and the generator of the
+    # native steps. No game is delivered yet: these move only its own stamp.
+    # Its bounded ZIP reading and its sound Z80 come from the shared groups its profile names (`stamp_groups`), its sound and I/O chips from the
+    # neutral chips below.
     ('sys32',): (
         'assets/sys32-catalogue.json',
         'native/sys32_machine/mame/corefloat.h',
@@ -1199,13 +1199,20 @@ INPUTS = _resolve({
         'native/sys32_machine/sys32_board.c',
         'native/sys32_machine/sys32_board.h',
         'native/sys32_machine/sys32_eeprom.c',
+        'native/sys32_machine/sys32_native.cpp',
+        'native/sys32_machine/sys32_native.h',
         'native/sys32_machine/sys32_sched.c',
         'native/sys32_machine/sys32_sched.h',
+        'native/sys32_machine/sys32_sound.c',
+        'native/sys32_machine/sys32_sound.h',
         'native/sys32_machine/sys32_v60.cpp',
         'native/sys32_machine/sys32_v60.h',
+        'native/sys32_machine/sys32_video.c',
+        'native/sys32_machine/sys32_video.h',
         'retrorecomp.sys32',
         'retrorecomp.sys32_board',
         'retrorecomp.sys32_catalogue',
+        'retrorecomp.sys32_codegen',
         'retrorecomp.sys32_mame',
         'retrorecomp.sys32_v60',
     ),
@@ -1233,7 +1240,7 @@ INPUTS = _resolve({
         'native/sys16b_machine.h',
         'retrorecomp.sys16_board',
     ),
-    ('sys18',): (
+    ('sys18', 'sys32'): (
         'native/rf5c68/rf5c68.c',
         'native/rf5c68/rf5c68.h',
         'native/sega_arcade/sega_io_5296.c',

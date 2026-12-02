@@ -434,7 +434,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # floooh/chips (zlib) and Clock Signal (MIT) read as documentation, nothing of them compiled.
     'cpc': (SMSGGRECOMP, Z80_RECOMP_CORE, AMSTRAD_CPC_ROMS),
     # The Sega System 32 (in development): MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
-    'sys32': (MAME_SYS32,),
+    'sys32': (MAME_SYS32, GEOLITH, YMFM),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).
 NO_UPSTREAM: dict[str, str] = {}

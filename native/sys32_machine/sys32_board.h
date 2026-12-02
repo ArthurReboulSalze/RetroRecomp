@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "sega_io_5296.h"
 #include "sys32_v60.h"
 
 #ifdef __cplusplus
@@ -51,7 +52,7 @@ typedef struct Sys32Board {
     uint8_t sprite_control[8], sprite_latched[8];
     int sprite_render_count, sprite_buffer;         /* which of the two frame buffers is shown */
     uint8_t tilebank_external, display_enable;
-    uint8_t io_latch[8], io_cnt, io_direction;
+    sega_io_5296 io;
     uint8_t comm_shared[0x800], comm_cn, comm_fg;
     uint32_t random_seed;
 
@@ -93,8 +94,9 @@ void sys32_sound_reset_line(bool asserted);
 void sys32_eeprom_write(uint8_t port_d);
 uint8_t sys32_eeprom_output(void);
 
-/* The sprite chip's work at the end of the blanking (the picture part comes with the video). */
-void sys32_video_sprites(int erase, int swap);
+/* The sprite chip's work after the blanking (sys32_video.c): erase the shown frame buffer, draw the list into the hidden one. */
+void sys32_video_erase_sprites(void);
+void sys32_video_draw_sprites(void);
 
 #ifdef __cplusplus
 }

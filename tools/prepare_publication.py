@@ -422,6 +422,8 @@ retrorecomp/sys32_board.py retrorecomp/sys32_mame.py retrorecomp/sys32_v60.py to
 native/sys32_machine/mame/corefloat.h native/sys32_machine/mame/emu.h native/sys32_machine/sys32_board.c native/sys32_machine/sys32_board.h
 native/sys32_machine/sys32_eeprom.c native/sys32_machine/sys32_probe.c native/sys32_machine/sys32_sched.c native/sys32_machine/sys32_sched.h
 native/sys32_machine/sys32_v60.cpp native/sys32_machine/sys32_v60.h native/sys32_machine/sys32_v60_checks.cpp
+native/sys32_machine/sys32_native.cpp native/sys32_machine/sys32_native.h native/sys32_machine/sys32_sound.c native/sys32_machine/sys32_sound.h
+native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py
 retrorecomp/cps1_board.py retrorecomp/cps1_build.py tests/test_cps1_board.py licenses/cps1-ymfm.md
 native/cps1_machine.c native/cps1_cps2_board.inc native/cps1_machine.h native/cps1_oki.c native/cps1_oki.h native/cps1_eeprom.c native/cps1_eeprom.h native/cps1_persistence.c native/cps1_persistence.h

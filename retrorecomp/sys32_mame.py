@@ -39,6 +39,9 @@ EDITS = {
     'v60.h': (
         ('private:\n', 'public:\n', 1),
         ('protected:\n', 'public:\n', 1),
+        # The registers and the flags live where the native steps reach them too (sys32_v60.h): one copy for both paths.
+        ('\tuint32_t              m_reg[68];\n\tstruct {\n\t\tuint8_t CY;\n\t\tuint8_t OV;\n\t\tuint8_t S;\n\t\tuint8_t Z;\n\t}                   m_flags;\n',
+         '\tuint32_t              (&m_reg)[68] = sys32_v60_live.reg;\n\tSys32V60Flags         &m_flags = sys32_v60_live.flags;\n', 1),
     ),
     'v60.cpp': (
         ('#include "v60d.h"\n', '', 1),

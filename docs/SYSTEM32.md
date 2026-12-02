@@ -11,8 +11,8 @@ planned and what is left out. No game is claimed to run.
 | The single-board System 32 games: 39 sets (15 parents) of the 63 the driver lists (24 parents), read from the player's own MAME romset ZIPs | the games on two linked boards (`f1en`, `arescue`), the quiz boards with a CD-ROM drive and a printer, the sets MAME marks as not working, the Multi 32 |
 
 The board is a NEC V60 main CPU, a sound Z80, two YM3438 and an RF5C68, tilemaps, zoomed sprites and a mixer with blending, and a
-93C46 EEPROM for the settings and the scores. The V60 runs on a pinned copy of MAME's own core (BSD-3-Clause), the reference and the
-counted fallback; native code is planned as one guarded step per instruction and does not exist yet.
+93C46 EEPROM for the settings and the scores. The V60 runs as native steps, one an instruction, with a pinned copy of MAME's own core
+(BSD-3-Clause) as the reference and the counted fallback. This runs in the development programs only: no game is delivered yet.
 
 ### What is left out, and why
 
@@ -45,30 +45,73 @@ The Super Visual Football sets run with nothing installed in that slot.
 
 | The V60: MAME's core fetched file by file at the pinned revision, staged with anchored edits (what C leaves undefined is fixed to what MAME's x86-64 build gives; what would crash the program is fenced), compiled behind a stand-in for `emu.h` | `retrorecomp/sys32_mame.py`, `native/sys32_machine/mame/`, `sys32_v60.*` | `tools/sys32_v60_selftest.py`: 10,955 cases of random and authored encodings, 0 failed; and 6,000 single instructions (110 handlers, register and immediate operands) run in the MAME 0.289 program itself, one difference: `SHL.B` by -128, undefined in C, where its compiler made a flag that does not match the byte |
 | The V60 decoder, its tables read from the executor's own handlers | `retrorecomp/sys32_v60.py` | the same self-test (each length is what the core adds to the PC; what it calls invalid is what the core stops on), `tests/test_sys32_v60.py` |
-| The board without its sound and its picture: memory maps, interrupt controller, timers, I/O chip, EEPROM, and the order of the processors and timers after MAME's scheduler | `native/sys32_machine/sys32_board.*`, `sys32_sched.*`, `sys32_eeprom.c` | `tools/sys32_probe.py`, below |
+| The native V60 steps: every byte position of the program ROM has its step. A body is the handler of the staged core compiled for one form of instruction (handler, addressing modes); registers, displacements and immediates are read from the program | `retrorecomp/sys32_codegen.py`, `native/sys32_machine/sys32_native.*` | the same self-test: 69,056 cases of 5,094 forms with random registers and flags, each on the step and on the core; every register, the flags and each bus cycle in its order equal, 0 failed. Four errors put in on purpose (an increment, the sign of a displacement, a carry, an extra read) were each seen |
+| The board: memory maps, interrupt controller, timers, EEPROM, and the order of the processors and timers after MAME's scheduler; its I/O chip is the 315-5296 module of the Sega arcade boards | `native/sys32_machine/sys32_board.*`, `sys32_sched.*`, `sys32_eeprom.c` | `tools/sys32_mame_compare.py`, below |
+| The picture: tile planes with zoom and row scroll, clip windows, text, bitmap, sprites with zoom and shadows in two frame buffers, the mixer with blending | `native/sys32_machine/sys32_video.*` | pictures compared with MAME's, below |
+| The sound board: the Z80 (the shared module of the arcade boards: its fixed ROM translated at every byte position), two YM3438 and the RF5C68 (shared modules), the sound interrupt controller | `native/sys32_machine/sys32_sound.*` | shared RAM and recordings compared with MAME's, below |
 | The assembly of a set's memory regions from the player's archives | `retrorecomp/sys32_board.py` | `tests/test_sys32_v60.py` (authored bytes) |
 
-### The reference against MAME 0.289 (2 December 2026, Windows)
+### Where MAME is not followed, and where nothing can be
 
-`tools/sys32_probe.py` runs a set headless on the staged core; MAME 0.289 runs the same set with the same port values. Compared at the start
-of every blanking: the V60's PC and a checksum of the work RAM, the video RAM and the sprite RAM.
+* **`DIVX` and `DIVUX` whose quotient does not fit, or by zero** (« manual wins », the one case): MAME's program stops with the host's own
+  exception there (seen on the 0.289 binary), so it gives no result to follow. The destination is kept and OV is set, after the NEC manual.
+* `SHL.B` by -128 is undefined in MAME's C; its compiler made a flag that does not match the byte. Not imitated.
+* The eighth addressing mode as an address operand: MAME logs it and goes on with what the operand before it left. It stays on the core,
+  counted as interpreted, and stops where the left-over would be no register. MAME's note says F1 Super Lap meets it: to be looked at
+  when that game comes.
+* The sound Z80 runs whole instructions; MAME's stops and goes on inside one. A port write lands a few T-states away from MAME's. What came
+  of it on the routes below: no difference in the memories the V60 sees, and voices of `svf` that begin up to some milliseconds away.
+* MAME's picture code at the pinned revision is newer than 0.289's (clip windows line by line, sprite group bits, flipped background): a game
+  that uses those would differ from 0.289's pictures. None of the runs below does.
 
-| Set | Run | Result |
-|---|---|---|
-| `spidman` | the first 60 frames, every instruction (PC, R0, R1, SP) | 2,013,494 of 2,013,494 instructions equal |
-| `spidman` | attract, 3,600 frames | all equal |
-| `spidman` | a credited play route of two players, 6,000 frames | all equal; the route differs from the attract run from frame 401 on |
-| `holo` | the same route file, 4,800 frames | all equal |
-| `svf` | the same route file, 4,800 frames | parts at frame 427: the V60 reads a command the sound Z80 has answered in MAME (shared RAM 700700), and the sound board is not there yet |
+### The board against MAME 0.289 (2 December 2026, Windows)
 
-What this says: on those runs our staged V60, its interrupts and the order of events agree with MAME. The V60 **is** MAME's core, so it is no
-independent evidence of a V60, and nothing here was compared with a board. A V60 instruction costs MAME's average of 8 clocks, whatever it
-is: no timing of the processor is claimed. Nothing is native yet, no picture and no sound exist.
+`tools/sys32_mame_compare.py` runs a set headless on the board with its native steps, and MAME 0.289 with the same port values. Compared at the start
+of every blanking: the V60's PC, a checksum of the work RAM, the video RAM and the sprite RAM, and one of all the pixels.
+
+| Set | Run | Memory and PC | Pictures | V60 instructions, native / interpreted |
+|---|---|---|---|---|
+| `spidman` | a credited play route of two players, 6,000 frames | all equal | all equal (5,999 compared) | 201,349,375 / 0 |
+| `holo` | the same route file, 4,800 frames | all equal | all equal (4,799 compared) | 161,079,500 / 0 |
+| `svf` | the same route file, 4,800 frames | all equal | all equal (4,799 compared) | 161,079,500 / 0 |
+
+A frame where the board changes its width is left out: MAME hands out the old picture cut to the new width. The first 2,013,494
+instructions of `spidman` (60 frames) were also compared one by one between the native steps and the core: equal. The sound Z80 ran
+85,065,269 instructions on `spidman`'s route, 73,323,970 on `holo`'s and 65,728,854 on `svf`'s, all native.
+
+The sound, second by second on those routes (two mixers and two resamplers: the waves are never equal):
+
+| Set | Level against MAME's | Correlation of the waves | Lag |
+|---|---|---|---|
+| `spidman` | 0.98 to 1.03 | 0.91 to 0.999 | 0.06 to 0.1 ms |
+| `holo` | 0.92 to 1.02 | 0.89 to 0.998 | 0.06 to 0.12 ms |
+| `svf` | 0.96 to 1.03 | 0.83 to 0.998 up to second 26, then 0.18 to 0.998 | -0.17 to 0.17 ms |
+
+`svf`'s low figures were looked at voice by voice, on ten moments of 0.2 s: given a delay of its own, each voice is MAME's again (what is left falls
+from about the size of the sound to a tenth of it). The voices begin at other moments than in MAME, mostly within 2 ms of it, one 5 ms, and a few
+very quiet ones where the measure says nothing. The sound program's main loop picks its next note a pass earlier or later; the
+Z80 that runs whole instructions is the likely cause, not proven. The V60, the memories and the pictures do not see it on those routes.
+
+The eight sets of the panel's census, 2,400 frames of the route each, native steps against the core with the same build: the same checksums
+in every frame, no V60 instruction interpreted. Five of those sets miss a part of their board today (the V25 of `ga2` and `arabfgt`, the
+converter of `jpark` and `slipstrm`, the trackballs of `sonic`, whose program leaves its code at frame 641 without them, on the core as well):
+that says the steps agree with the core, not that those games run.
+
+| Set | Forms | Generated source | Program |
+|---|---|---|---|
+| `holo` / `arabfgt` / `jpark` / `sonic` | 6,951 / 8,997 / 9,781 / 10,219 | 5.4 / 6.7 / 7.5 / 8.0 MB | 3.5 / 4.1 / 4.6 / 4.8 MB |
+| `slipstrm` / `spidman` / `svf` / `ga2` | 10,304 / 10,743 / 11,265 / 11,824 | 9.7 / 7.4 / 8.6 / 8.7 MB | 6.0 / 4.3 / 5.1 / 4.9 MB |
+
+Translation, build and run took 19 to 30 seconds a set on a busy PC (no timing).
+
+What this says: on those runs our board, its native steps and the order of events agree with MAME. The V60 steps **are** MAME's handlers, so they
+are no independent evidence of a V60, and nothing here was compared with a board. A V60 instruction costs MAME's average of 8 clocks,
+whatever it is: no timing of the processor is claimed.
 
 ## 3. The five measures
 
 Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures. None is claimed
-for the Sega System 32: no game is converted. What exists is an agreement with MAME on a few runs (section 2).
+for the Sega System 32: no game is delivered. What exists is an agreement with MAME on a few runs, with every V60 and Z80 instruction of them native (section 2).
 
 ## 4. Licences and upstreams
 
