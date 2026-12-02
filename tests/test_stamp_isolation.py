@@ -38,9 +38,6 @@ TO_REVIEW = {
     **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md')},
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
-    # The uPD7759 was written for the System 16, whose build does not exist yet (its adapter is an empty file); the Konami boards read it
-    # already. The scan asks for the removal of this line when the System 16 build uses the chip.
-    **{(f'native/upd7759/upd7759.{suffix}', 'sys16'): 'no build yet' for suffix in 'ch'},
 }
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
 # (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).
