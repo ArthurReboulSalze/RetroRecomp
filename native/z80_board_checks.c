@@ -130,6 +130,36 @@ static void from_block(const uint8_t *block, uint32_t *r)
     r[0] = w[7]; r[1] = w[6]; r[12] = w[4]; r[13] = w[5]; r[14] = w[12];
     for (unsigned n = 0; n < 4; ++n) { r[2 + 2 * n] = w[n] >> 8; r[3 + 2 * n] = w[n] & 255; r[15 + n] = w[8 + n]; }
     r[10] = f[0]; r[11] = f[1]; r[19] = f[3]; r[20] = f[7]; r[21] = f[8];
+    /* After EI the core holds the delay (f[2]) and sets both bits at the head of the next step, before anything can read them: the chip's bits are set. */
+    if (f[2]) r[20] = r[21] = 1;
+}
+/* What the line above takes for granted: EI, then LD A,I sees IFF2 set and runs although a request waits, and the request comes right after it. The same with an
+ * NMI, as in the pinned core. Control: without EI the request is never taken. */
+static int ei_delay(void)
+{
+    const RrBoardZ80Ops *cpu = &rr_bz0_ops;
+    int wrong = 0;
+    for (int kind = 0; kind < 3; ++kind) {                              /* 0: /INT, 1: NMI, 2: /INT without EI */
+        uint32_t r[FIELDS] = {0};
+        uint8_t block[RR_BOARD_Z80_STATE_BYTES];
+        memset(memory, 0, sizeof memory);
+        memory[0x1000] = kind == 2 ? 0x00 : 0xfb; memory[0x1001] = 0xed; memory[0x1002] = 0x57;
+        r[0] = 0x1000; r[1] = 0x4000; r[10] = 0x12; r[19] = 1;
+        flat_slot = UINT32_MAX; flat_pc = 0x1000;
+        to_block(r, block);
+        cpu->init();
+        if (!cpu->state_set(block)) return 0;
+        if (kind != 1) cpu->set_irq(1);                                 /* waits with the bits clear */
+        wrong |= cpu->step() != 4;
+        if (kind == 1) cpu->pulse_nmi();
+        wrong |= cpu->step() != 9;
+        cpu->state_get(block); from_block(block, r);
+        wrong |= r[0] != 0x1003 || r[2] != 0x12 || !!(r[3] & 4) != (kind != 2);
+        const unsigned used = cpu->step();
+        cpu->state_get(block); from_block(block, r);
+        wrong |= kind == 0 ? used != 13 || r[0] != 0x38 || r[20] || r[21] : kind == 1 ? used != 11 || r[0] != 0x66 || r[20] || !r[21] : used != 4 || r[0] != 0x1004;
+    }
+    return !wrong;
 }
 static int vectors(const char *path)
 {
@@ -139,6 +169,7 @@ static int vectors(const char *path)
     static uint8_t start[65536], expected[65536];
     const RrBoardZ80Ops *cpu = &rr_bz0_ops;
     unsigned state[2] = {0}, clock[2] = {0}, equal = 0, equal_clock = 0, native = 0, mapped = 0, only_f = 0, missed = 0;
+    const int ei = ei_delay();
     const uint32_t count = word(file);
     for (uint32_t n = 0; n < count; ++n) {
         const uint32_t slot = word(file), cycles = word(file);
@@ -183,8 +214,8 @@ static int vectors(const char *path)
     }
     fclose(file);
     printf("{\"cases\":%u,\"native\":%u,\"mapped\":%u,\"wrong_path\":%u,\"native_state\":%u,\"reference_state\":%u,\"native_clock\":%u,\"reference_clock\":%u,"
-           "\"only_flags_differ\":%u,\"paths_equal\":%u,\"paths_clock_equal\":%u}\n", count, native, mapped, missed, state[0], state[1], clock[0], clock[1],
-           only_f, equal, equal_clock);
+           "\"only_flags_differ\":%u,\"paths_equal\":%u,\"paths_clock_equal\":%u,\"ei_delay\":%d}\n", count, native, mapped, missed, state[0], state[1], clock[0], clock[1],
+           only_f, equal, equal_clock, ei);
     return 0;
 }
 

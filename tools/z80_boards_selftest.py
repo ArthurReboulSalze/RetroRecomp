@@ -75,6 +75,8 @@ def vectors(project: Path, samples: int = 32) -> list[str]:
     result = json.loads(run([build(project, VECTOR_CPUS), 'vectors', project / 'vectors.bin'], timeout=900))
     print('vectors:', json.dumps(result))
     problems = []
+    if not result['ei_delay']:
+        problems.append('the instruction after EI, IFF or the request that waits for it is wrong')
     if result['wrong_path']:
         problems.append(f"{result['wrong_path']} vector(s) ran on the wrong path")
     if result['paths_equal'] != len(cases) or result['paths_clock_equal'] != len(cases):

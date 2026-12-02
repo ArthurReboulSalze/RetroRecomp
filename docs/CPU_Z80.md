@@ -74,7 +74,9 @@ Our adapters, all MIT:
   and its header. One declaration (`BoardZ80`) per Z80 of a board, one compilation unit per Z80 with the pinned Geolith core inside, so two
   Z80s of a board never share a symbol. The translated bodies are the CPS-1's. A step is one instruction or one accepted request, and requests are
   taken before the next instruction. A step whose bytes in RAM changed, or a ROM position no run has shown, goes to the counted interpreter of
-  the same core. `tools/z80_boards_selftest.py` checks it without a ROM.
+  the same core. `tools/z80_boards_selftest.py` checks it without a ROM. On the pinned sample (51,328 vectors and the 12
+  of the CPS-1's tool), both paths are equal on every vector, every clock agrees, and 51,272 states agree: the CPS-1's result, with the same
+  68 exceptions (X and Y after SCF and CCF).
 
 Every file's role and owners are declared in `retrorecomp/stamp_inputs.py`; editing one moves the game stamps of the
 machines that own it ([UPGRADES.md](UPGRADES.md)).
