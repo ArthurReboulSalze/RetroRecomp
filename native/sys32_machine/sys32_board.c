@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "sys32_sched.h"
+#include "sys32_video.h"
 
 Sys32Board sys32_board;
 #define B sys32_board
@@ -304,8 +305,18 @@ static void io_space_write(void *context, uint32_t address, uint16_t data, uint1
 
 static Sys32V60Bus bus = {NULL, sys32_read16, sys32_write16, sys32_fetch16, io_space_read, io_space_write, irq_acknowledge, NULL};
 
+static void power_on(void) {
+    /* What is neither a ROM, an input nor a set's own constant. */
+    memset(B.workram, 0, (size_t)((uint8_t *)&B.inputs - (uint8_t *)B.workram));
+    B.extra = (Sys32Extra){.module = B.extra.module};
+    B.frame = 0;
+    memset(sys32_sprite_frame, 0, sizeof(sys32_sprite_frame));
+    sys32_eeprom_power_on();
+}
+
 void sys32_board_start(void) {
     sys32_sched_reset();
+    power_on();
     sys32_v60_start(&bus);
     sys32_sched_cpu(SYS32_V60_CPU, SYS32_V60_HERTZ, sys32_v60_run, sys32_v60_end_slice, sys32_v60_left);
     sys32_sched_timer(SYS32_T_VBLANK, vblank_start);

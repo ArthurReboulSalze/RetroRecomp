@@ -2,6 +2,8 @@
 #include "emu.h"
 #include "v60.h"
 
+#include "sys32_state.h"
+
 Sys32V60Live sys32_v60_live;
 Sys32V60Counts sys32_v60_counts;
 void (*sys32_v60_note_interpreted)(uint32_t pc);
@@ -9,7 +11,8 @@ void (*sys32_v60_note_interpreted)(uint32_t pc);
 namespace {
 machine_config config;
 v60_device *cpu;
-int stolen;
+int stolen, held;
+char held_reason[160];
 const Sys32V60Native *game;
 const uint8_t *game_rom;
 
@@ -69,13 +72,25 @@ void sys32_v60_native(const Sys32V60Native *native, const uint8_t *rom) {
     game_rom = rom;
 }
 
-void sys32_v60_reset(void) { cpu->device_reset(); }
+void sys32_v60_reset(void) {
+    held = 0;
+    cpu->device_reset();
+}
+
+const char *sys32_v60_stop_reason(void) { return held ? held_reason : nullptr; }
 
 int sys32_v60_run(int cycles) {
+    if (held) return cycles;
     stolen = 0;
     *cpu->icount = cycles;
-    if (game) run_native();
-    else cpu->execute_run();
+    try {
+        if (game) run_native();
+        else cpu->execute_run();
+    } catch (const Sys32V60Stop &stop) {
+        held = 1;
+        std::snprintf(held_reason, sizeof(held_reason), "%s", stop.reason);
+        *cpu->icount = 0;
+    }
     return cycles - *cpu->icount - stolen;
 }
 
@@ -87,7 +102,23 @@ void sys32_v60_end_slice(void) {
 }
 
 int sys32_v60_left(void) { return *cpu->icount; }
-void sys32_v60_set_irq(int asserted) { cpu->execute_set_input(0, asserted ? ASSERT_LINE : CLEAR_LINE); }
+void sys32_v60_set_irq(int asserted) {
+    if (held) cpu->m_irq_line = asserted ? ASSERT_LINE : CLEAR_LINE;
+    else cpu->execute_set_input(0, asserted ? ASSERT_LINE : CLEAR_LINE);
+}
+
+void sys32_v60_walk(Sys32StateWalk *w) {
+    Sys32V60State state;
+    sys32_v60_get(&state);
+    SYS32_STATE_ARRAY(w, state.reg);
+    SYS32_STATE(w, state.irq_line);
+    SYS32_STATE(w, state.nmi_line);
+    sys32_state_small(w, &held, 1);
+    if (w->mode == SYS32_STATE_LOAD) {
+        sys32_v60_set(&state);
+        if (held && !held_reason[0]) std::snprintf(held_reason, sizeof(held_reason), "the saved game had stopped");
+    }
+}
 
 void sys32_v60_get(Sys32V60State *state) {
     for (int i = 0; i < SYS32_V60_REGISTERS; ++i) state->reg[i] = cpu->m_reg[i];

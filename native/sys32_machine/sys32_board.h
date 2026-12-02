@@ -50,7 +50,6 @@ typedef struct Sys32Board {
     uint16_t paletteram[0x4000];
     uint16_t mixer[0x40];
     uint8_t shared[0x2000];
-    uint8_t sound_wave[0x10000];
 
     uint8_t irq_control[16];
     uint8_t sound_irq_control[4], sound_irq_input, sound_irq_vector, sound_dummy;
@@ -77,6 +76,7 @@ typedef struct Sys32Board {
 
 extern Sys32Board sys32_board;
 
+/* As at power-on: every memory cleared but the EEPROM. Also the second time (the cabinet switched off and on). */
 void sys32_board_start(void);
 void sys32_board_reset(void);
 /* A function called before each V60 instruction (development tools), or null. */
@@ -100,6 +100,10 @@ void sys32_sound_reset_line(bool asserted);
 /* The 93C46, 16-bit organisation, behind the I/O chip. */
 void sys32_eeprom_write(uint8_t port_d);
 uint8_t sys32_eeprom_output(void);
+void sys32_eeprom_get(uint8_t *out);                /* 128 bytes */
+void sys32_eeprom_put(const uint8_t *in);
+bool sys32_eeprom_changed(void);
+void sys32_eeprom_power_on(void);
 
 /* The sprite chip's work after the blanking (sys32_video.c): erase the shown frame buffer, draw the list into the hidden one. */
 void sys32_video_erase_sprites(void);

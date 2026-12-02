@@ -3,6 +3,9 @@
 #include "cps1_eeprom.h"
 #include "sys32_board.h"
 #include "sys32_sched.h"
+#include "sys32_state.h"
+
+#include <string.h>
 
 static cps1_eeprom chip;
 static int started, clock_line;
@@ -32,4 +35,33 @@ void sys32_eeprom_write(uint8_t port) {
 uint8_t sys32_eeprom_output(void) {
     start();
     return (uint8_t)(cps1_eeprom_read_port(&chip, now()) & 1);
+}
+
+/* What the cabinet keeps without power, as the 64 words of the chip, high byte first. */
+void sys32_eeprom_get(uint8_t *out) {
+    start();
+    memcpy(out, chip.data, CPS1_EEPROM_BYTES);
+}
+
+void sys32_eeprom_put(const uint8_t *in) {
+    start();
+    memcpy(chip.data, in, CPS1_EEPROM_BYTES);
+}
+
+bool sys32_eeprom_changed(void) { return cps1_eeprom_take_changed(&chip) != 0; }
+
+void sys32_eeprom_power_on(void) {
+    uint8_t kept[CPS1_EEPROM_BYTES];
+    sys32_eeprom_get(kept);
+    started = clock_line = 0;
+    sys32_eeprom_put(kept);
+}
+
+void sys32_eeprom_walk(Sys32StateWalk *w) {
+    uint8_t block[CPS1_EEPROM_STATE_BYTES];
+    start();
+    cps1_eeprom_state_put(&chip, block);
+    SYS32_STATE_ARRAY(w, block);
+    if (w->mode == SYS32_STATE_LOAD && !cps1_eeprom_state_get(&chip, block, 1000)) w->good = false;
+    sys32_state_small(w, &clock_line, 1);
 }

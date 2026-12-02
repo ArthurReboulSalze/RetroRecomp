@@ -2,7 +2,7 @@
  * V60 did. No window, no sound output, no pacing. Original RetroRecomp code: MIT.
  *
  *   sys32_probe <maincpu.bin> <soundcpu.bin> <kind> <frames> [--trace FILE FRAMES] [--census FILE] [--hash FILE] [--inputs FILE]
- *               [--graphics tiles.bin sprites.bin [--pictures FILE] [--picture FRAME FILE.ppm]...] [--sound FILE] [--memory FRAME FILE] [--reference] [--module NUMBER] [--mcu FILE TABLE] [--analog A1 A2 A3 A4]
+ *               [--graphics tiles.bin sprites.bin [--pictures FILE] [--picture FRAME FILE.ppm]...] [--sound FILE] [--memory FRAME FILE] [--reference] [--state-check FRAME FRAMES] [--module NUMBER] [--mcu FILE TABLE] [--analog A1 A2 A3 A4]
  *
  * An input script has lines « frame p1 p2 service12 extra1 extra2 extra3 » (hexadecimal port values but the frame), and more when the board
  * has them: « a1 a2 a3 a4 » the converter's inputs, then « x1 y1 x2 y2 x3 y3 » the trackballs' positions. */
@@ -14,6 +14,7 @@
 #include "sys32_board.h"
 #include "sys32_sched.h"
 #include "sys32_sound.h"
+#include "sys32_state.h"
 #include "sys32_v25.h"
 #include "sys32_video.h"
 #include "z80_board_cpu.h"
@@ -26,7 +27,9 @@ static uint64_t trace_frames;
 /* How many times each address began an instruction. The code is in the ROM (two windows) or in the work RAM. */
 static uint32_t *executed_rom, executed_ram[0x10000];
 static uint64_t executed_other, instructions;
-static const char *census_path;
+static const char *census_path, *inputs_path;
+static uint64_t state_frame, state_span;
+static int second_run, rewound;
 /* Pictures: a checksum line a frame, and whole ones asked by number. */
 static FILE *pictures, *sound;
 extern const Sys32V60Native sys32_v60_game;
@@ -108,6 +111,7 @@ static void next_inputs(void) {
     static unsigned at, v[16];
     static char line[256];
     static int pending;
+    if (rewound) pending = rewound = 0;                 /* the route starts again: its lines are read up to the present frame */
     while (inputs) {
         if (!pending) {
             if (!fgets(line, sizeof(line), inputs)) { fclose(inputs); inputs = NULL; return; }
@@ -179,7 +183,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--trace") && i + 2 < argc) { trace = fopen(argv[++i], "w"); trace_frames = strtoull(argv[++i], NULL, 10); }
         else if (!strcmp(argv[i], "--census") && i + 1 < argc) census_path = argv[++i];
         else if (!strcmp(argv[i], "--hash") && i + 1 < argc) hashes = fopen(argv[++i], "w");
-        else if (!strcmp(argv[i], "--inputs") && i + 1 < argc) inputs = fopen(argv[++i], "r");
+        else if (!strcmp(argv[i], "--inputs") && i + 1 < argc) inputs = fopen(inputs_path = argv[++i], "r");
         else if (!strcmp(argv[i], "--graphics") && i + 2 < argc) {
             sys32_graphics.tiles = load(argv[++i], &sys32_graphics.tiles_bytes);
             sys32_graphics.sprites = load(argv[++i], &sys32_graphics.sprites_bytes);
@@ -188,6 +192,9 @@ int main(int argc, char **argv) {
             sys32_board.mcu = load(argv[++i], &bytes);
             if (bytes != 0x10000) { fprintf(stderr, "the V25's program has %u bytes\n", bytes); return 2; }
             sys32_board.mcu_table = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--state-check") && i + 2 < argc) {
+            state_frame = strtoull(argv[++i], NULL, 10);
+            state_span = strtoull(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--module") && i + 1 < argc) sys32_board.extra.module = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--analog") && i + 4 < argc) { for (int n = 0; n < 4; ++n) sys32_board.inputs.analog[n] = (uint8_t)atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--reference")) reference = 1;              /* every instruction on the core */
@@ -207,11 +214,39 @@ int main(int argc, char **argv) {
     sys32_board_trace(before);
     if (!reference) sys32_v60_native(&sys32_v60_game, sys32_board.maincpu);
     sys32_board_start();
+    static uint8_t *block;
+    static uint64_t digests[4096];
     while (sys32_board.frame < frames) {
         sys32_board_frame();
         size_t count;
         const int16_t *samples = sys32_sound_take(&count);
         if (sound) fwrite(samples, 4, count, sound);
+        if (!state_frame || sys32_board.frame < state_frame) continue;
+        /* --state-check N M: the M frames after frame N run twice, the second time from the state saved at N after the board went elsewhere. */
+        uint64_t at = sys32_board.frame - state_frame;
+        uint64_t digest = sys32_state_cpu_hash() * 31 + sys32_state_ram_hash();
+        for (size_t i = 0; i < count * 2; ++i) digest = digest * 31 + (uint16_t)samples[i];
+        if (!at && !block) {
+            block = malloc(sys32_state_bytes());
+            if (!block) return 2;
+            sys32_state_save(block);
+            printf("state: %zu bytes at frame %" PRIu64 "\n", sys32_state_bytes(), sys32_board.frame);
+            if (sys32_state_load(block, sys32_state_bytes() - 1)) { printf("STATE: a short one was taken\n"); return 4; }
+            block[0] ^= 1;
+            if (sys32_state_load(block, sys32_state_bytes())) { printf("STATE: a wrong one was taken\n"); return 4; }
+            block[0] ^= 1;
+        }
+        if (at < 4096 && !second_run) digests[at] = digest;
+        else if (at < 4096 && at && digests[at] != digest) { printf("STATE: frame %" PRIu64 " after the load differs\n", at); return 4; }
+        if (at == state_span && !second_run) {
+            second_run = 1;
+            if (!sys32_state_load(block, sys32_state_bytes())) { printf("STATE: refused\n"); return 4; }
+            frames_begun = sys32_board.frame;
+            if (inputs_path) { fclose(inputs ? inputs : fopen(inputs_path, "r")); inputs = fopen(inputs_path, "r"); rewound = 1; next_inputs(); }
+        } else if (at == state_span) {
+            printf("state check: %" PRIu64 " frames equal after the load\n", state_span);
+            break;
+        }
     }
     if (census_path) write_census();
     if (trace) fclose(trace);

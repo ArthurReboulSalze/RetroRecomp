@@ -5,6 +5,8 @@
 
 #include <cstring>
 
+#include "sys32_state.h"
+
 uint64_t sys32_v25_instructions;
 
 namespace {
@@ -12,6 +14,7 @@ machine_config config;
 v25_common_device *cpu;
 uint8_t program[0x10000], shared[0x800];
 int stolen;
+bool started;
 
 /* What an encrypted opcode byte stands for, per game; 00 where no program used it (an opcode only: operands are not encrypted). */
 const uint8_t opcode_tables[2][256] = {
@@ -77,8 +80,13 @@ void sys32_v25_start(const uint8_t *rom, int table) {
     static v25_device device(config, "mcu", nullptr, SYS32_V25_HERTZ);
     cpu = &device;
     cpu->set_decryption_table(opcode_tables[table]);
-    cpu->build_spaces();
+    if (!started) cpu->build_spaces();
+    started = true;
     cpu->spaces[AS_DATA].internal_ram = cpu->m_internal_ram.bytes();
+    cpu->timers.clear();
+    cpu->saved.clear();
+    std::memset(cpu->m_internal_ram.bytes(), 0, 0x100);
+    std::memset(shared, 0, sizeof(shared));
     cpu->device_start();
 }
 
@@ -103,5 +111,14 @@ void sys32_v25_end_slice(void) {
 
 int sys32_v25_left(void) { return *cpu->icount; }
 void sys32_v25_fire(int timer, int parameter) { cpu->timers[size_t(timer)]->fire(parameter); }
+
+void sys32_v25_walk(Sys32StateWalk *w) {
+    if (!started) return;                       /* a board without one */
+    for (const auto &field : cpu->saved) sys32_state_values(w, field.data, field.size, field.count);
+    sys32_state_values(w, cpu->m_internal_ram.bytes(), 1, 0x100);
+    SYS32_STATE_ARRAY(w, shared);
+    for (const auto &timer : cpu->timers) SYS32_STATE(w, timer->set_at);
+    if (w->mode == SYS32_STATE_LOAD) cpu->device_post_load();      /* the clock divider is one of the fields */
+}
 
 }

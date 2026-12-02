@@ -309,7 +309,13 @@ public:
     void notify_clock_changed() { sys32_v25_clock_changed(int(execute_cycles_to_clocks(1))); }
     bool access_to_be_redone() { return false; }
     bool access_to_be_redone_noclear() { return false; }
-    template <typename T> void save_item(T &) {}
+    /* MAME's own list of what decides the next instruction: each field with the size of its elements. */
+    struct saved_field { void *data; size_t size, count; };
+    std::vector<saved_field> saved;
+    template <typename T> void save_item(T &field) {
+        typedef std::remove_all_extents_t<T> element;
+        saved.push_back({&field, sizeof(element), sizeof(T) / sizeof(element)});
+    }
     template <typename T = void, typename... Args> device_state_entry &state_add(Args &&...) { return m_entry; }
     template <typename... Args> void logerror(const char *, Args...) const {}
     int standard_irq_callback(int, offs_t) { return 0xff; }
