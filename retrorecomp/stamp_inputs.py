@@ -1326,6 +1326,7 @@ INPUTS = _resolve({
     ('xboard', 'yboard'): (
         'native/segapcm/segapcm.c',
         'native/segapcm/segapcm.h',
+        'retrorecomp.board_places',       # neutral: a board that calls it adds its id
         'retrorecomp.sega_cabinets',
     ),
     # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).

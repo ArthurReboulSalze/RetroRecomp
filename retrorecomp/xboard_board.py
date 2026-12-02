@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import arcade_regions, m68000_boards, sega_cabinets, sega_decrypt, xboard, xboard_catalogue, ym_opm, z80_boards
+from . import arcade_regions, board_places, m68000_boards, sega_cabinets, sega_decrypt, xboard, xboard_catalogue, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -147,7 +147,7 @@ def revisions() -> dict:
 
 MACHINE = ArcadeMachine(
     system='xboard', label='X Board', state_number=11, read_set=xboard.read_set, game=lambda found: xboard_catalogue.by_set()[found.set_name], refusal=convertible,
-    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sound', 'Z80'), *((CpuRow('sound2', 'Z80'),) if game['cabinet'] == 'smgp' else ())), prepare=prepare, merge=lambda known, new: sega_cabinets.merge(known, new, ('main', 'sub'), ('z80', 'z80_2') if 'z80_2' in new else ('z80',)), ports=PORTS, dips=xboard_catalogue.dips,
+    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sound', 'Z80'), *((CpuRow('sound2', 'Z80'),) if game['cabinet'] == 'smgp' else ())), prepare=prepare, merge=lambda known, new: board_places.merge(known, new, ('main', 'sub'), ('z80', 'z80_2') if 'z80_2' in new else ('z80',)), ports=PORTS, dips=xboard_catalogue.dips,
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 12500000 / (800 * 262), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
     board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=lambda *given: sega_cabinets.routes('xboard', *given), controls=sega_cabinets.controls)

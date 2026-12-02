@@ -55,7 +55,8 @@ class CatalogueTests(unittest.TestCase):
     def test_the_controls_of_three_cabinets(self):
         self.assertEqual(controls('gloc'), [(3, 'ad_stick_y', 0x80, 0x40, 0xc0, True), (4, 'ad_stick_z', 0x80, 0, 0xff, False), (5, 'ad_stick_x', 0x80, 0x20, 0xe0, False)])
         self.assertEqual(controls('pdrift'), [(3, 'pedal2', 0, 0, 0xff, False), (4, 'pedal', 0, 0, 0xff, False), (5, 'paddle', 0x80, 0x20, 0xe0, False)])
-        self.assertEqual(sega_cabinets.controls(yboard_catalogue.by_set()['rchase']), {'analogs': [], 'guns': 2})
+        self.assertEqual(yboard_board.controls(yboard_catalogue.by_set()['rchase']), {'analogs': [], 'guns': 2, 'toggles': []})
+        self.assertEqual(yboard_board.controls(yboard_catalogue.by_set()['pdrift'])['toggles'], [('GENERAL', 0x20)])
 
     def test_the_gear_lever_of_power_drift_is_the_only_button_that_stays(self):
         self.assertEqual({item['set'] for item in yboard_catalogue.games() if item['toggles']}, {item['set'] for item in yboard_catalogue.games() if item['set'].startswith('pdrift')})
@@ -96,13 +97,6 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(first, sega_cabinets.walk('yboard', game, 'a' * 64, 0, 2400))
         self.assertNotEqual(first, sega_cabinets.walk('xboard', game, 'a' * 64, 0, 2400))
         self.assertIn('a4=255', first)          # the accelerator
-
-    def test_the_places_of_two_runs_are_merged_once(self):
-        known, row = {}, {'region': 1, 'offset': 2, 'words': '4e71'}
-        new = {'sub2': {'rows': [row]}, 'z80': {'ram': [{'address': 0xf800, 'bytes': '00'}]}}
-        self.assertTrue(sega_cabinets.merge(known, new, yboard_board.PROCESSORS))
-        self.assertFalse(sega_cabinets.merge(known, new, yboard_board.PROCESSORS))
-        self.assertEqual((known['sub2']['rows'], known['main']['rows'], len(known['z80']['ram'])), ([row], [], 1))
 
 
 class RomsetTests(unittest.TestCase):

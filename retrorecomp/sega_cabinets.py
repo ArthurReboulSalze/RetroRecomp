@@ -1,4 +1,4 @@
-"""What the Python sides of the X Board and the Y Board share: their analogue controls for the arcade player, their scripted routes, and the merge of the places a run saw.
+"""What the Python sides of the X Board and the Y Board share: their analogue controls for the arcade player and their scripted routes.
 
 The routes: a coin, Start, then the stick, the wheel and the pedals, or the guns. The scripts are the arcade player's (docs/ARCADE_PLAYER.md):
 « frame p1 p2 [aSLOT=VALUE ...] [gN=X,Y ...] », held until the next line. Every route is a function of the set's own identity and of its number: the same
@@ -21,24 +21,6 @@ def controls(game: dict) -> dict:
     rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
             for c in game['analogue'] if c['kind'] in KINDS]
     return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
-
-
-def merge(known: dict, new: dict, processors: tuple[str, ...], sounds: tuple[str, ...] = ('z80',)) -> bool:
-    """The places interpreted instructions ran, as a board's write_observed gives them: rows of each 68000 by region, offset and words, RAM bytes of each Z80."""
-    changed = False
-    for name in processors:
-        rows = known.setdefault(name, {'rows': []})['rows']
-        seen = {(row['region'], row['offset'], row['words']) for row in rows}
-        for row in new.get(name, {}).get('rows', ()):
-            if (row['region'], row['offset'], row['words']) not in seen:
-                seen.add((row['region'], row['offset'], row['words'])); rows.append(dict(row)); changed = True
-    for name in sounds:
-        z80 = known.setdefault(name, {'rom': [], 'ram': []})
-        ram = {(row['address'], row['bytes']) for row in z80['ram']}
-        for row in new.get(name, {}).get('ram', ()):
-            if (row['address'], row['bytes']) not in ram:
-                ram.add((row['address'], row['bytes'])); z80['ram'].append(dict(row)); changed = True
-    return changed
 
 
 # The bits of a player's pad word (arcade_board.h).

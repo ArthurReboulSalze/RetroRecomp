@@ -445,7 +445,7 @@ licenses/sega-yboard.md docs/SEGA_YBOARD.md tests/test_yboard.py tools/yboard_ch
 native/sega_arcade/sega_ysprite.c native/sega_arcade/sega_ysprite.h
 retrorecomp/systems/sega_xboard.py retrorecomp/xboard.py retrorecomp/xboard_catalogue.py assets/xboard-catalogue.json tools/build_xboard_catalogue.py
 licenses/sega-xboard.md docs/SEGA_XBOARD.md tests/test_xboard.py tools/xboard_chips_selftest.py native/sega_xboard_chip_checks.c
-retrorecomp/xboard_board.py retrorecomp/sega_cabinets.py native/xboard_board.c native/xboard_machine.c native/xboard_machine.h native/sega_cabinet_probe.c tools/sega_cabinet_probe.py
+retrorecomp/xboard_board.py retrorecomp/board_places.py tests/test_board_places.py retrorecomp/sega_cabinets.py native/xboard_board.c native/xboard_machine.c native/xboard_machine.h native/sega_cabinet_probe.c tools/sega_cabinet_probe.py
 native/mcs51/mcs51.c native/mcs51/mcs51.h native/sega_arcade/decrypt_tool.c native/sega_arcade/fd1089.c native/sega_arcade/fd1089.h native/sega_arcade/fd1094.c
 native/sega_arcade/fd1094.h native/sega_arcade/sega_encrypted_68000.h native/sega_arcade/mc8123.c native/sega_arcade/mc8123.h native/sega_protection_checks.c tools/sega_protection_selftest.py retrorecomp/sega_decrypt.py
 native/sega_arcade/sega_math.c native/sega_arcade/sega_math.h native/sega_math_checks.c tools/sega_math_selftest.py

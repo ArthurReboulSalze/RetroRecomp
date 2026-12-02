@@ -65,11 +65,11 @@ continues in a fresh process, and the multiplayer snapshot check passes (36 of 3
 and Strike Fighter were not converted yet.
 
 **The directions**, read from pictures with one control held by a script: Galaxy Force 2, the stick moves the ship the right way on both axes; its throttle is fast at the LOW value, unlike
-After Burner II's, so the player's row is turned for that cabinet (`yboard_board.FAST_IS_LOW`). Power Drift: the wheel, the accelerator, the brake and the gear. No real pad was used, and the
+After Burner II's, so the player's row is turned for that cabinet (`yboard_board.FAST_IS_LOW`). Power Drift: the wheel, the accelerator, the brake and the gear lever (one press: 212 km/h at the first bend, none or two: about 165). No real pad was used, and the
 throttles of G-LOC and Strike Fighter were not read.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every 60 frames): Galaxy Force 2
-on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), and in turns with a restart. No two PCs, no person, no Internet.
+on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), also with a state saved and loaded and the gear lever pressed at random, and in turns with a restart. No two PCs, no person, no Internet.
 
 The battery RAM goes to the save file of the shared player; that a game keeps its scores from it was not checked.
 
@@ -77,5 +77,4 @@ The battery RAM goes to the save file of the shared player; that a game keeps it
 
 With the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)): the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the
 cabinet); the right stick's height moves the throttle, which stays where it is put, or the pedals; so do the first buttons of the pad that the game does not
-read. Rail Chase has two guns. Power Drift's gear lever keeps its place on the cabinet (MAME: a toggle) and is a held button here: Button 3 pressed is the
-other gear, until the player learns to keep one.
+read. Rail Chase has two guns. Power Drift's gear lever keeps its place, as on the cabinet: each press of Button 3 moves it. The screen does not show where it is.
