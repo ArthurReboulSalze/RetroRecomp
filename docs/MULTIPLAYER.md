@@ -61,6 +61,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | PC Engine CD | smooth | the game's own count: up to 4 for Dungeon Explorer II (a reviewed table keyed by the disc), 2 for every other disc | the System Card, the drive and the backup memory travel with the snapshot; the backup memory is the session's save; the room refuses another System Card (« firmware »); automatic runs on one PC and on two (Dungeon Explorer II, four seats), not yet played on two PCs |
 | Neo Geo | smooth | 2 | |
 | CPS-1, CPS-1.5, CPS-2 | smooth | up to 4 | |
+| Sega System 16, Sega System 18 | smooth | the set's own number, up to 4 | in development, offered in no installation; automatic runs on one PC only |
 | MSX, MSX2, MSX2+ | smooth | 2 | the host types on the keyboard |
 | SG-1000 | smooth | 2 | Pause is a bit of each seat's word |
 | ColecoVision | smooth | 2 | the keypad's keys travel in the word, both PCs need the same BIOS |

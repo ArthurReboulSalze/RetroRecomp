@@ -1,8 +1,7 @@
 # Sega System 16 and System 18
 
 **Experimental, for developers only, and in development since 2 December 2026** (machine ids `sys16` and `sys18`): Sega's arcade boards
-of 1985 to 1992. The interface does not offer them. System 16A and 16B sets convert through the shared arcade player in the developer's hands; **the System 18 converts
-nothing yet**. No person has played a converted game: gameplay validation and physical latency are unknown, and none is claimed.
+of 1985 to 1992. The interface does not offer them. System 16A, 16B and System 18 sets convert through the shared arcade player in the developer's hands. No person has played a converted game: gameplay validation and physical latency are unknown, and none is claimed.
 
 Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is planned as the CPS-1's twin ([CPS1.md](CPS1.md)): a
 board model of our own after MAME's BSD-3-Clause drivers, the shared 68000 and Z80 translation, and a counted interpreter for the rest.
@@ -49,7 +48,8 @@ called unverified or guessed there.
 | 4. Encrypted processors | FD1094 and MC-8123 done and compared on real sets. FD1089 written and **never run on a real set**: no romset at hand holds its key |
 | 5. Microcontrollers, the maths chips of the 171-5797 board | done |
 | 6. System 16A | done: the board, the uPD7751, the i8751; compared with MAME |
-| 7. System 18 | started |
+| 7. System 18 | done: the board and its VDP, compared with MAME on the eight games the library holds |
+| 8. Linux, matches on one PC | done for three and five games |
 
 The catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) are written by `tools/build_sys16_catalogue.py` from the
 pinned drivers. They hold no ROM data, no key and no MCU program: only names, sizes, hashes, layouts and input descriptions.
@@ -143,6 +143,45 @@ Pictures equal to MAME 0.289's, pixel by pixel, from power-on. « Attract » is 
   instruction here. Moving that date by 8 clocks brought one second from 0.86 to 0.999 and changed others less; the common rule of the Z80 boards was kept. The 16B's filters hide the same thing.
 - **The 16A's timing** (60 Hz, 262 lines) is « to be verified » in MAME, and is copied as it is.
 
+### What stages 7 and 8 measured (2 December 2026)
+
+**The System 18**, attract mode, 1,800 frames, against MAME 0.289. 0 interpreted instruction of the 68000 and of the Z80 in every row.
+
+| Set | What it has | Pictures equal | Sound: median correlation |
+|---|---|---|---|
+| Shadow Dancer (`shdancer`) | 171-5873, no encryption | 1,799 (13 pixels in one) | 0.995 |
+| Alien Storm (`astorm`) | 171-5874, FD1094 | 1,800 | 0.969 |
+| Moonwalker (`mwalk`) | 171-5874, FD1094 and i8751 | 1,800 | 0.991 |
+| Bloxeed (`bloxeed`) | 171-5874, FD1094 | 1,798 (8 pixels at most) | 0.999 |
+| Clutch Hitter (`cltchitr`) | 171-5987, FD1094 | 1,800 | 0.993 |
+| D. D. Crew (`ddcrew`) | 171-5987, FD1094 | 1,799 (see below) | 0.964 |
+| Desert Breaker (`desertbr`) | 171-5987, FD1094, 2 MB, vertical | 1,800 | 0.997 |
+| Hamaway (`hamaway`) | 837-7525 | 1,794 (8 pixels at most) | 0.996 |
+
+- **The VDP is our adaptation of MAME's**, not the Mega Drive's of our own machine. The question was left for this stage: the games write its registers, its memory and DMAs, and a comparison with MAME needs
+  MAME's status and counters, which the other file does not have. No PolyForm file is added. MAME calls two of its mixes unseen and its clock « a complete guess »: equal to MAME is no proof of a board.
+- **One frame of D. D. Crew** differs whole: MAME's own screen is 256 pixels wide for that frame. The same would happen to any game whose VDP is still in its 32-cell mode.
+- Not modelled, as in MAME's picture: the grey levels a control bit asks for, the VDP's shadow and highlight, its interlaced modes (counted), its sound and its interrupts.
+- A sprite's shadow over a VDP pixel is black here; MAME reads past its palette there.
+
+**The conversion loop** (standard level): `shdancer` (12.4 MB), `ddcrew` (39.6 MB), `mwalk` (34.6 MB) and `astorm` (54.4 MB), 0 interpreted on their two routes, quick states and multiplayer snapshots good.
+The size is the price of whole images: one translation of the program for each state of the FD1094.
+
+**Linux** (Debian 13 under WSL, the real converter): `shinobi`, `altbeast` and `mwalk` ran 1,500 frames with a scripted play on Windows and on Linux. The picture, the work RAM, the video RAMs, the program
+counter and the sound are the same bytes at every frame. The three then converted there at the standard level, 0 interpreted. No window was opened: SDL's dummy drivers.
+
+**Matches on one PC** (`tools/netplay_game_smoke.py`: hidden copies, random buttons, 2,000 frames, the digests of every seat equal every 60 frames):
+
+| Game | What |
+|---|---|
+| Altered Beast (`altbeast`) | delay tier; rollback with 40 ms, jitter and 2 % loss (166 rollbacks, 3 frames at most) |
+| Body Slam (System 16A) | rollback with the same link and a restart for everyone |
+| Moonwalker | three seats, rollback with the same link |
+| Alien Storm | delay tier, the match's state saved at frame 700 and loaded at 1,100 |
+| Shadow Dancer | rollback with the same link and a restart for everyone |
+
+No two PCs, no person, no Internet.
+
 ### The shared chips
 
 Modules that know nothing of a machine, so that every board that has the chip uses the same copy.
@@ -170,8 +209,9 @@ players play most sets, three or four some of them (D. D. Crew, Michael Jackson'
 Nothing below was done. Each line needs a person, the window, or hardware.
 
 1. Play each kind of game for a few minutes in a real window, with a real pad: a plain 16B set, an FD1094 one, an i8751 one (Golden Axe, where the 2 ms rule matters most), a 16A one.
-2. Listen: the balance of the music and the voices on the 16B (filters from the circuit) and on the 16A (MAME's gains), and clicks over a long time.
-3. The vertical games (`wrestwar`, `passsht`): the rotated picture on the screen it will be played on.
-4. A match over a network between two PCs, and Passing Shot with four players.
-5. Whether a real board kept its work RAM without power.
-6. A System 16A or 16B board beside the game, for the speed and the timing MAME calls unverified.
+2. Play the System 18: Shadow Dancer, Alien Storm (its first-person stages use the VDP), Moonwalker with three, Clutch Hitter, and look at what passes in front of what.
+3. Listen: the balance of the music and the voices on the 16B (filters from the circuit) and on the 16A (MAME's gains), and clicks over a long time.
+4. The vertical games (`wrestwar`, `passsht`, `desertbr`, `hamaway`): the rotated picture on the screen it will be played on.
+5. A match over a network between two PCs, and Passing Shot or D. D. Crew with four players.
+6. Whether a real board kept its work RAM without power.
+7. A real board beside the game, for the speed and the timing MAME calls unverified.

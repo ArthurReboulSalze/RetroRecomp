@@ -29,6 +29,9 @@ class SegaBoardProfile(SystemProfile):
     extensions = ('.zip',)
     video_modes = ('arcade',)
     status = 'experimental'
+    netplay_session = True
+    netplay_seats = 4               # what the arcade player seats; a set says its own number (Passing Shot and D. D. Crew have four, Moonwalker three)
+    netplay_seats_ceiling = True
     linux = 'pending'
     developer_only = True
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
