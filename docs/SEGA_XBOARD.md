@@ -2,7 +2,7 @@
 
 **Experimental, for developers only, and in development since 2 December 2026** (machine id `xboard`): the arcade board of After Burner II, Thunder
 Blade, Super Monaco GP, Line of Fire and six other games (1987 to 1991). The profile recognises romsets and is offered in
-no installation: a development conversion of three plain sets passes its checks (section 3). Nobody has played one. Hardware fidelity, gameplay
+no installation: development conversions pass their checks (section 3). Nobody has played one. Hardware fidelity, gameplay
 validation and physical latency are not claimed; what was measured is below, and equal to MAME means equal to an emulator.
 
 Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is planned as a board model of our own after MAME's BSD-3-Clause files,
@@ -53,9 +53,9 @@ and with the vectors, not evidence about a board.
 | Stage | State |
 |---|---|
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
-| 2. The board model, compared with MAME | begun: four plain sets run without a window (`tools/xboard_probe.py`), see below |
+| 2. The board model, compared with MAME | begun: ten games or versions run without a window (`tools/sega_cabinet_probe.py`), see below |
 | 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop; the window's loop runs two of them on SDL's offscreen driver, with the analogue controls, the save file and the DIP page of the shared player. Nobody has played them with a pad |
-| 4. Encrypted processors | not started |
+| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, one converted |
 
 ### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
 
@@ -70,6 +70,23 @@ MAME lets the main 68000 run up to a line ahead of the sub one, and four clocks 
 picture of After Burner II that differs (frame 235) was traced to that: MAME's main processor reads an old value of a shared variable about a hundred clocks after the sub one
 wrote the new one. The other differences were not traced. MAME is an emulator, not the board: equal means equal to MAME. The chips were also checked against values worked out
 by hand (`tools/xboard_chips_selftest.py`, `tools/sega_math_selftest.py`).
+
+**The encrypted sets** (2 December 2026, Windows, attract mode without inputs). The main 68000 executes images of its ROM decrypted at the conversion, one for each state its program can
+reach (3 to 6 in the sets looked at). The key is read from the player's own romset and stays there: a search of the build folders of Super Monaco GP found none of its bytes.
+
+| Game | frames | pictures equal to MAME 0.289's |
+|---|---|---|
+| Super Monaco GP (with its second sound board) | 1,500 | 1,500 |
+| Line of Fire | 1,200 | 1,200 |
+| GP Rider (single cabinet) | 1,200 | 1,200 |
+| A.B. Cop | 1,200 | 1,200 |
+| Racing Hero | 1,200 | 1,198 |
+| Thunder Blade (FD1094) | 1,500 | 1,451 |
+
+No instruction was without a native step in these runs, and no state without an image was asked for. Super Monaco GP (900 frames), A.B. Cop, Racing Hero and Line of Fire (1,200 each): native equals interpreted, and
+a run whose state is saved and loaded at every frame. Super Monaco GP converts (scan level quick, one route of 3,600 frames, nothing interpreted on the two 68000 and the two Z80, quick state,
+36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. The other five were not converted yet, and no sound of an encrypted set was compared.
+Super Monaco GP's rear speakers are added to the front ones.
 
 **A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. The registers of the
 sound chips were compared over its first 1,300 frames: 31,913 writes to the SegaPCM and 43,586 to the YM2151, the same values in the same order, within about 0.1 ms. The sound itself has
@@ -106,4 +123,4 @@ names, sizes, hashes, layouts, switches and the description of the controls.
 
 In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
 Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
-height moves the throttle, which stays where it is put, and so do the first two buttons of the pad that the game does not read. Last Survivor's eight-position knob is not there yet.
+height moves the throttle, which stays where it is put, and so do the first two buttons of the pad that the game does not read. Last Survivor's eight-position knob is not there yet, so that set is refused.
