@@ -1,8 +1,8 @@
 # Sega System 16 and System 18
 
 **Experimental, for developers only, and in development since 2 December 2026** (machine ids `sys16` and `sys18`): Sega's arcade boards
-of 1985 to 1992. Today the two profiles recognise romsets and **convert nothing**. No game has been converted, so the five measures of every
-machine (native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency) are all unknown here, and none is claimed.
+of 1985 to 1992. The interface does not offer them. System 16A and 16B sets convert through the shared arcade player in the developer's hands; **the System 18 converts
+nothing yet**. No person has played a converted game: gameplay validation and physical latency are unknown, and none is claimed.
 
 Sources and licences: [sega-system16.md](../licenses/sega-system16.md) and [sega-arcade.md](../licenses/sega-arcade.md). The machine is planned as the CPS-1's twin ([CPS1.md](CPS1.md)): a
 board model of our own after MAME's BSD-3-Clause drivers, the shared 68000 and Z80 translation, and a counted interpreter for the rest.
@@ -19,8 +19,9 @@ The first version aims at the boards and sets below. « In the scope » means th
 
 **Keys and microcontroller programs.** Many sets use an encrypted 68000 (FD1094 or FD1089) or an encrypted Z80 (MC-8123), and some a
 microcontroller (i8751). Their key and program are files of **the player's own romset** (`317-0130.key`, `317-0078.c2`): the converter
-reads them from that archive and never supplies, embeds or downloads one. A set whose file is missing is refused by name. FBNeo romsets hold the FD1094
-files and not those of the FD1089. The key files never appear in a report, not even by name or hash.
+reads them from that archive and never supplies or downloads one. A set whose file is missing is refused by name. FBNeo romsets hold the FD1094
+files and not those of the FD1089. **A key is used at the conversion only**: the game carries what it decrypts, never the key. **The program of an i8751 or of a uPD7751 goes
+in the game**, with the player's other ROMs: the game cannot run without it, as the V25's on the System 32. The key files never appear in a report, not even by name or hash.
 
 **No firmware** is needed. A romset is a MAME or FBNeo ZIP, recognised by the CRC of its program ROMs and checked by SHA-1, never by its name.
 A merged ZIP converts the set that carries the ZIP's name: `shinobi.zip` is the System 16A game.
@@ -43,12 +44,12 @@ called unverified or guessed there.
 | Stage | State |
 |---|---|
 | 1. Profiles, catalogues, romset reader, registries | done: romsets are recognised, nothing is converted |
-| 2. The System 16B board model, compared with MAME | done for the plain sets of the ROM boards 171-5358 (both sizes), 5521 and 5704 |
-| 3. Native 68000 and Z80, a first game | in progress: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)); not offered by the interface |
-| 4. Encrypted processors | not started |
-| 5. Microcontrollers, the maths chips of the 171-5797 board | not started |
-| 6. System 16A | not started |
-| 7. System 18 | not started |
+| 2. The System 16B board model, compared with MAME | done for its five ROM boards |
+| 3. Native 68000 and Z80, a first game | done: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)); not offered by the interface |
+| 4. Encrypted processors | FD1094 and MC-8123 done and compared on real sets. FD1089 written and **never run on a real set**: no romset at hand holds its key |
+| 5. Microcontrollers, the maths chips of the 171-5797 board | done |
+| 6. System 16A | done: the board, the uPD7751, the i8751; compared with MAME |
+| 7. System 18 | started |
 
 The catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) are written by `tools/build_sys16_catalogue.py` from the
 pinned drivers. They hold no ROM data, no key and no MCU program: only names, sizes, hashes, layouts and input descriptions.
@@ -91,6 +92,10 @@ Three sets were converted through the shared loop, at the standard scan level, i
 |---|---|---|---|---|
 | `aliensyn`, `aurail`, `riotcity` | 0 / 0 on both routes | identical, and again after the compression | identical | 36 of 36 |
 
+Later sets through the same loop (standard level, two routes of 1,800 frames each, 0 interpreted on both processors, quick states and snapshots good): `altbeast` and
+`goldnaxe` (i8751), `eswat` (FD1094, on the 5797), `shinobi` (System 16A) and `bodyslam` (System 16A, i8751). `eswat` is a 28.7 MB executable: its program is translated once for
+each of its five images. The others are 6.7 to 10.1 MB.
+
 The windowed loop ran 300 frames of `aliensyn` on SDL's offscreen driver. No person has looked at the window or played, no network match was made, and no Linux build
 exists. The cabinet's test and service buttons are keys (0 and 9): on `aliensyn` the first opened the input test and the second moved its sound code, in a scripted run.
 
@@ -106,9 +111,41 @@ shown to. A pattern put in the work RAM before a start, then 300 frames of attra
 
 An untouched byte may be one the game never uses.
 
+### What stages 4 to 6 measured (2 December 2026)
+
+Pictures equal to MAME 0.289's, pixel by pixel, from power-on. « Attract » is 1,800 frames without a touch, « played » 2,400 frames with a credit, a start and scripted moves. In every row
+**0 instruction of the 68000 and of the Z80 was interpreted**. A set not named here was not run.
+
+| Set | What it has | Route | Pictures equal |
+|---|---|---|---|
+| `toryumon` | 171-5797 and its maths chips | attract | 1,799 (64 pixels in one) |
+| `timescan` | the older tile format | attract | 1,800 |
+| `shinobi2` | FD1094 | attract | 1,798 (45 pixels at most) |
+| `passshtj` | FD1094, four players | attract | 1,800 |
+| `altbeast5` | FD1094 | attract | 1,800 |
+| `shinobi3` | MC-8123 | attract | 1,800 |
+| `altbeast` | i8751 | attract | 1,799 (59 pixels in one) |
+| `goldnaxe` | i8751, 171-5797 | attract | 1,800 |
+| `tturfu` | i8751 | attract | 1,800 |
+| `fantzone`, `alexkidd` | System 16A | attract and played | 1,800 and 2,400 |
+| `shinobi` | System 16A, uPD7751 | attract, played | 1,800, 2,398 (16 pixels at most) |
+| `bodyslam` | System 16A, i8751, uPD7751 | played | 2,400 |
+| `tetris`, `passsht16a` | System 16A, FD1094 | played | 2,400 |
+
+- **FD1094.** The chip reads each instruction word through a key and a state the program changes as it runs. The conversion closes the set of states from the decrypted images
+  (three to seven by set here) and translates every image whole. Whole images were measured before anything finer was tried: for `shinobi2`, six images give 4 times the
+  descriptors and 2.4 times the bodies of one, and the translated part builds in 27 s instead of 12 s with four jobs, on a busy PC. Reachable code only would give smaller games. A state the program asks for
+  and no image was made for is counted in the report (`unknown_states`), 0 so far.
+- **i8751.** An 8051 after MAME, counted apart as an emulated device and never native. On the 16B it leads and the 68000 runs up to each access it makes; on the 16A the two take turns, as the
+  68000 also interrupts it. MAME holds the 68000 for 2 ms at each write of its port 1 on the 16B, « probably a hack » in its own words: the same rule is here, under that name.
+- **uPD7751.** An 8048 after MAME with its port expander, also an emulated device. The converter's value is taken with each FM sample.
+- **Sound of the 16A:** the level is MAME's. Over a second the waves correlate from 0.56 to 0.99: notes start a sample (16 microseconds) apart, as a Z80 port write is dated at the start of its
+  instruction here. Moving that date by 8 clocks brought one second from 0.86 to 0.999 and changed others less; the common rule of the Z80 boards was kept. The 16B's filters hide the same thing.
+- **The 16A's timing** (60 Hz, 262 lines) is « to be verified » in MAME, and is copied as it is.
+
 ### The shared chips
 
-Four modules that know nothing of a machine, so that every board that has the chip uses the same copy. No game runs on them yet.
+Modules that know nothing of a machine, so that every board that has the chip uses the same copy.
 
 | Module | Chip | Checked today by |
 |---|---|---|
@@ -117,10 +154,24 @@ Four modules that know nothing of a machine, so that every board that has the ch
 | `native/rf5c68/` | Ricoh RF5C68 | `tools/sega_chips_selftest.py`: values worked out by hand, states that go on identically |
 | `native/sega_arcade/sega_io_5296` | Sega 315-5296 | the same tool |
 
-They follow MAME's model and are not yet compared with its output or with real chips. The uPD7759's slave mode has one known limit: a step shorter
+| `native/sega_arcade/fd1094`, `fd1089`, `mc8123` | the encrypted processors, at the conversion only | `tools/sega_protection_selftest.py`, with invented keys: two words never read the same, pinned sums |
+| `native/mcs51/`, `native/mcs48/` | Intel 8051 (i8751) and 8048 (uPD7751) | the same tool: small programs written by hand, states that go on identically |
+
+They follow MAME's model and are not compared with real chips. The uPD7759's slave mode has one known limit: a step shorter
 than the 21 clocks of its request (a rate under 6) ends with the request.
 
 ## 4. Controls
 
-In development: there are no keys to list. The boards have a joystick, up to three buttons, coins and Start for each player. Two
+In development: the keys are the arcade player's ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). The boards have a joystick, up to three buttons, coins and Start for each player. Two
 players play most sets, three or four some of them (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot, Quartet).
+
+## 5. What only a person can check
+
+Nothing below was done. Each line needs a person, the window, or hardware.
+
+1. Play each kind of game for a few minutes in a real window, with a real pad: a plain 16B set, an FD1094 one, an i8751 one (Golden Axe, where the 2 ms rule matters most), a 16A one.
+2. Listen: the balance of the music and the voices on the 16B (filters from the circuit) and on the 16A (MAME's gains), and clicks over a long time.
+3. The vertical games (`wrestwar`, `passsht`): the rotated picture on the screen it will be played on.
+4. A match over a network between two PCs, and Passing Shot with four players.
+5. Whether a real board kept its work RAM without power.
+6. A System 16A or 16B board beside the game, for the speed and the timing MAME calls unverified.
