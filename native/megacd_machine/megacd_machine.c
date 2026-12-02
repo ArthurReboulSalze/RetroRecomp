@@ -2,7 +2,7 @@
 #include "megacd_machine.h"
 #include "m68k_decoder.h"
 #include "m68k_floor.h"
-#include "z80.h"
+#include "megacd_z80.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,9 +10,8 @@
 extern uint8_t g_ram[0x10000];
 
 static SegaCDMachine machine;
-static z80 sound;                                    /* the Z80 interpreter, on the engine's register file */
 static RrMegaCdSound sink;
-static uint64_t z80_interpreted, sound_hash;
+static uint64_t sound_hash, z80_before[2];            /* the Z80 counts from the start of the process */
 static int running;
 static uint8_t first_backup[RR_MEGACD_BACKUP];
 
@@ -26,45 +25,6 @@ static uint64_t mix64(uint64_t h, uint64_t value)
 {
     for (int i = 0; i < 8; ++i) h = (h ^ (uint8_t)(value >> 8 * i)) * 1099511628211ull;
     return h;
-}
-
-/* ------------------------------------------------------------------ the sound CPU */
-
-static uint8_t z_read(void *user, uint16_t a) { (void)user; return sms_read8(a); }
-static void z_write(void *user, uint16_t a, uint8_t v) { (void)user; sms_write8(a, v); }
-static uint8_t z_in(z80 *z, uint8_t p) { (void)z; (void)p; return 0xff; }       /* no I/O space on this machine */
-static void z_out(z80 *z, uint8_t p, uint8_t v) { (void)z; (void)p; (void)v; }
-
-static uint8_t flags_of(const z80 *z)
-{
-    return (uint8_t)(z->cf | z->nf << 1 | z->pf << 2 | z->xf << 3 | z->hf << 4 | z->yf << 5 | z->zf << 6 | z->sf << 7);
-}
-static void set_flags(z80 *z, uint8_t f)
-{
-    z->cf = f & 1; z->nf = f >> 1 & 1; z->pf = f >> 2 & 1; z->xf = f >> 3 & 1;
-    z->hf = f >> 4 & 1; z->yf = f >> 5 & 1; z->zf = f >> 6 & 1; z->sf = f >> 7 & 1;
-}
-/* One interpreted Z80 instruction on the register file the engine schedules. */
-static void z80_interpreted_step(void)
-{
-    Z80State *s = &g_z80;
-    sound.read_byte = z_read; sound.write_byte = z_write; sound.port_in = z_in; sound.port_out = z_out;
-    sound.cyc = 0; sound.pc = s->pc; sound.sp = s->sp; sound.ix = s->ix; sound.iy = s->iy; sound.mem_ptr = s->wz;
-    sound.a = s->a; sound.b = s->b; sound.c = s->c; sound.d = s->d; sound.e = s->e; sound.h = s->h; sound.l = s->l; set_flags(&sound, s->f);
-    sound.a_ = s->a_; sound.b_ = s->b_; sound.c_ = s->c_; sound.d_ = s->d_; sound.e_ = s->e_; sound.h_ = s->h_; sound.l_ = s->l_; sound.f_ = s->f_;
-    sound.i = s->i; sound.r = s->r; sound.iff1 = s->iff1; sound.iff2 = s->iff2; sound.interrupt_mode = s->im; sound.halted = s->halted;
-    sound.iff_delay = 0; sound.int_pending = sound.nmi_pending = 0;
-    /* EI takes effect after the next instruction: the opcode is read here without side effects, from the sound RAM only. */
-    uint8_t opcode = s->pc < 0x4000 ? machine.bus.z80_ram[s->pc & 0x1fff] : 0;
-    (void)z80_step_no_interrupts(&sound);
-    s->pc = sound.pc; s->sp = sound.sp; s->ix = sound.ix; s->iy = sound.iy; s->wz = sound.mem_ptr;
-    s->a = sound.a; s->b = sound.b; s->c = sound.c; s->d = sound.d; s->e = sound.e; s->h = sound.h; s->l = sound.l; s->f = flags_of(&sound);
-    s->a_ = sound.a_; s->b_ = sound.b_; s->c_ = sound.c_; s->d_ = sound.d_; s->e_ = sound.e_; s->h_ = sound.h_; s->l_ = sound.l_; s->f_ = sound.f_;
-    s->i = sound.i; s->r = sound.r; s->im = sound.interrupt_mode; s->halted = sound.halted;
-    if (opcode == 0xfb) { s->iff1 = s->iff2 = true; s->ei_block = 1; }
-    else { s->iff1 = sound.iff1; s->iff2 = sound.iff2; }
-    s->cyc += sound.cyc ? sound.cyc : 4;
-    ++z80_interpreted;
 }
 
 /* ------------------------------------------------------------------ sound events */
@@ -128,6 +88,7 @@ static M68kStepResult interpreted_step(M68kStepContext *c)
 void rr_megacd_observe(void)
 {
     if (!seen) seen = calloc(SEEN_SLOTS, sizeof *seen);
+    rr_megacd_z80_observe(1);
 }
 int rr_megacd_observed(const char *path, uint32_t *count)
 {
@@ -145,11 +106,13 @@ int rr_megacd_observed(const char *path, uint32_t *count)
 int rr_megacd_start(const uint8_t bios[RR_MEGACD_BIOS], uint8_t zone, const uint8_t *backup, const RrMegaCdSound *events)
 {
     if (running) return 0;
-    z80_init(&sound);
-    z80_interpreted = 0; sound_hash = 1469598103934665603ull;
+    rr_megacd_z80_start();
+    rr_megacd_z80_observe(seen != NULL);
+    rr_megacd_z80_counts(&z80_before[0], &z80_before[1]);
+    sound_hash = 1469598103934665603ull;
     if (events) sink = *events; else memset(&sink, 0, sizeof sink);
     SegaCDNativeProgram program = rr_megacd_program;
-    if (!program.z80_step) program.z80_step = z80_interpreted_step;
+    program.z80_step = rr_megacd_z80_step;
     if (!segacd_machine_init(&machine, bios, RR_MEGACD_BIOS, &program)) return 0;
     if (!segacd_coordinator_floor(&machine.coordinator, interpreted_step)) return 0;
     machine.bus.version = zone;
@@ -192,7 +155,7 @@ void rr_megacd_fault(char *text, size_t size)
     snprintf(text, size, "%s (main 68000 at %06X, opcode %04X; CD unit's 68000 at %06X, opcode %04X; address %06X / %06X; Z80 at %04X)",
              reasons[reason < sizeof reasons / sizeof *reasons ? reason : 0],
              (unsigned)c->cpu[0].state.instruction_pc, c->cpu[0].state.fault_opcode, (unsigned)c->cpu[1].state.instruction_pc, c->cpu[1].state.fault_opcode,
-             (unsigned)c->cpu[0].state.fault_address, (unsigned)c->cpu[1].state.fault_address, machine.z80.state.pc);
+             (unsigned)c->cpu[0].state.fault_address, (unsigned)c->cpu[1].state.fault_address, (unsigned)rr_megacd_z80_pc());
 }
 void rr_megacd_counts(RrMegaCdCounts *counts)
 {
@@ -202,9 +165,8 @@ void rr_megacd_counts(RrMegaCdCounts *counts)
         counts->native[n] = c->native_steps[n]; counts->interpreted[n] = c->floor_steps[n];
         counts->open_bus[n] = c->open_bus[n]; counts->address_errors[n] = c->address_errors[n];
     }
-    counts->native[2] = machine.z80.retired > z80_interpreted ? machine.z80.retired - z80_interpreted : 0;
-    counts->interpreted[2] = z80_interpreted;
-    if (!rr_megacd_program.z80_step) counts->native[2] = 0;      /* `retired` also counts the halted Z80's idle steps */
+    rr_megacd_z80_counts(&counts->native[2], &counts->interpreted[2]);
+    counts->native[2] -= z80_before[0]; counts->interpreted[2] -= z80_before[1];
     counts->cdda_faults = machine.devices.cdda_faults;
     counts->unknown_command = machine.devices.drive.unsupported_command;
 }
@@ -221,7 +183,9 @@ uint64_t rr_megacd_hash(void)
     h = mix(h, d->prg, sizeof d->prg); h = mix(h, d->word, sizeof d->word); h = mix(h, d->backup, sizeof d->backup);
     h = mix(h, g_ram, sizeof g_ram); h = mix(h, machine.vdp.vram, sizeof machine.vdp.vram); h = mix(h, machine.vdp.cram, sizeof machine.vdp.cram);
     h = mix(h, machine.vdp.reg, sizeof machine.vdp.reg); h = mix(h, machine.bus.z80_ram, sizeof machine.bus.z80_ram);
-    h = mix64(h, (uint64_t)machine.z80.state.pc << 48 | (uint64_t)machine.z80.state.sp << 32 | (uint32_t)machine.z80.state.cyc);
+    uint8_t z80_state[RR_MEGACD_Z80_STATE];
+    rr_megacd_z80_state(z80_state);
+    h = mix(h, z80_state, sizeof z80_state); h = mix64(h, machine.z80.state.cyc);
     h = mix64(h, (uint64_t)d->drive.status << 32 | (uint32_t)d->drive.lba); h = mix64(h, sound_hash);
     for (unsigned y = 0; y < machine.height; ++y) h = mix(h, machine.pixels[y], machine.width * 4);
     return h;

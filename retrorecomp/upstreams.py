@@ -403,7 +403,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # The Mega-CD (in development): its own pins, beside the Mega Drive's and never in place of them.
-    'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K),
+    'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K, GEOLITH),       # of Geolith, its Z80 core only (z80_boards)
     'x68': (PX68K_HISSORII, PX68K_LIBRETRO, SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH),
     'gba': (GBARECOMP, ARM_RECOMP_CORE),
     'pce': (PCENGINERECOMP,),

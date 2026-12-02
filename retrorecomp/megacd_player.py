@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, hostkit, megacd_build, megacd_engine
+from . import __version__, hostkit, megacd_build, megacd_engine, z80_boards
 from .conversion_common import export_identity_marker, write_if_changed
 from .core import ASSETS, ConversionError, executable_name, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args
@@ -32,6 +32,7 @@ def cmake(pal: bool, steps: list[str]) -> str:
              'set(CMAKE_CXX_STANDARD_REQUIRED ON)', 'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")',
              'if(MSVC)', '  add_compile_options(/utf-8 /wd4996 /wd4244 /wd4267)', 'endif()',
              'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()', 'find_package(SDL2 CONFIG REQUIRED)',
+             z80_boards.cmake(megacd_build.Z80S).rstrip(),
              'add_executable(game ' + '\n  '.join([*(name for name in (*megacd_build.MACHINE, *PLAYER) if not name.endswith('.h')), 'disc_pack.c', 'cart_save.c',
                                                    'console16_state.c', 'retro_menu.c', *kit, *(steps or ['megacd_no_steps.c']), *engine]) + ')',
              'target_include_directories(game PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ' + ' '.join(f'engine/{name}' for name in (*megacd_engine.INCLUDES, megacd_engine.YMFM)) + ')',
@@ -40,13 +41,14 @@ def cmake(pal: bool, steps: list[str]) -> str:
         lines.append('if(NOT MSVC)\n  set_source_files_properties(' + ' '.join(steps) + ' PROPERTIES COMPILE_OPTIONS "-O1")\nendif()')
     lines += ['if(WIN32)', '  target_sources(game PRIVATE content.rc)', '  target_link_libraries(game PRIVATE shell32 user32 gdi32)',
               'else()', '  target_sources(game PRIVATE embedded_resources.c embedded_resources.S)', '  target_link_libraries(game PRIVATE m)', 'endif()',
-              'target_link_libraries(game PRIVATE SDL2::SDL2-static)',
+              'target_link_libraries(game PRIVATE z80_cpu0 SDL2::SDL2-static)',
               'if(MSVC)', '  target_link_options(game PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)',
               'elseif(WIN32)', '  target_link_options(game PRIVATE -static -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)', 'endif()']
     return '\n'.join(lines) + '\n'
 
 
-def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path | None, presentation: dict | None = None) -> dict:
+def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path | None, z80_seen: dict | None = None,
+            presentation: dict | None = None, geolith: Path | None = None) -> dict:
     """The game's project folder. `steps`: the folder of the generated native steps (megacd_build.native), or none."""
     from .feedback import stage as stage_feedback
     from .metadata import write_game_metadata
@@ -59,6 +61,7 @@ def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path 
             write_if_changed(project / name, (ASSETS / folder / name).read_bytes().replace(b'\r\n', b'\n'))
     body = megacd_build.step_body((project / 'engine/runner/cd/m68k_floor.c').read_text(encoding='utf-8'))
     write_if_changed(project / 'megacd_step_body.h', body.encode('utf-8'))
+    megacd_build.stage_z80(project, geolith or megacd_build.z80_core(), z80_seen)
     names = []
     for source in sorted(steps.glob('steps_*.c')) if steps else ():
         write_if_changed(project / 'steps' / source.name, source.read_bytes())

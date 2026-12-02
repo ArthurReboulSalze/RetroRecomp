@@ -86,8 +86,8 @@ code included, with two positive controls.
 
 `megacd_conversion.convert`, started by a developer: the routes (no input; Start through the titles, then a deterministic walk) run on the machine that
 interprets everything and records the distinct instructions of both 68000; these become native steps; the same routes must then give, at every frame, the same
-digest of both processors, the memories, the VDP, the picture and every sound event, first on a probe without a window, then on the delivered executable. The
-Z80 is **interpreted** for now. The executable holds the program, the player's BIOS and the disc's sectors (the common pack: about 600 MB for a full disc).
+digest of the three processors, the memories, the VDP, the picture and every sound event, first on a probe without a window, then on the delivered executable. The
+Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8 KiB of RAM, each step is guarded by the live bytes. The executable holds the program, the player's BIOS and the disc's sectors (the common pack: about 600 MB for a full disc).
 
 2 December 2026, the maintainer's discs, Windows, portable toolchain, four compiler jobs:
 
@@ -98,6 +98,12 @@ Z80 is **interpreted** for now. The executable holds the program, the player's B
 | Sonic CD converted the same way | executable built and equal to the reference on its route; no interpreted instruction of the two 68000 on it |
 | Sonic CD, its executable in a hidden window (software renderer, no sound device) | 600 frames, the loop runs to its end |
 | The three BIOS, without a disc | the European one at 50 Hz, the Japanese and the US one at 60 Hz, each to its player screen |
+
+With the native Z80 (same day, probes only, 2,400 frames, Start at the title): Sonic CD and Batman Returns equal their interpreted runs at every frame with **no
+interpreted instruction on any of the three processors** (12.6 and 25.0 million Z80 instructions). The table above dates from before it.
+
+The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
+allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
 
 ## 5. Saves
 
@@ -118,7 +124,8 @@ our own, the RF5C164 and the CD audio. The **levels between them are not compare
 | Engine staged with its corrections, halting faults turned into behaviour or a clear refusal | done |
 | Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US discs only |
 | A European and a Japanese disc | none in hand |
-| Native Z80, sound checked against MAME, speed measured | next |
+| Native Z80 | done on the probes; no game exported with it yet |
+| Sound checked against MAME, speed measured | next |
 | Quick states, six-button pad, reset keeping the disc's state, multiplayer, light guns, per-game profiles, the features the other machines have | after it |
 | Linux | not built yet |
 

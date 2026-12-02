@@ -44,7 +44,7 @@ class MegaCdProfile(SystemProfile):
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
     host_adapter = 'adapters/rrhk_megacd.c'
-    stamp_groups = ('conversion_gates', 'disc_pack')
+    stamp_groups = ('conversion_gates', 'disc_pack', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build')
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
     default_frames = 3600
@@ -52,7 +52,7 @@ class MegaCdProfile(SystemProfile):
     fallback_display = 'opcodes'
     # The per-game generated files of the simulation identity, below the build project (the next stages write them).
     simulation_sources = (SimulationSource('g/rr_megacd_steps*.c'), SimulationSource('g/megacd_game.h', drop=('RR_MEGACD_TITLE', 'RR_MEGACD_VERSION')))
-    notice_files = ('licenses/segacdrecomp.md',)
+    notice_files = ('licenses/segacdrecomp.md', 'licenses/superzazu-z80.md', 'licenses/geolith.md')
     option_keys = (OptionKey('megacd_bios', kind='path', label='megacd_bios'),)
     # A path is an instruction's address, its length and the bytes' place in the disc or the BIOS: numbers, no byte of either.
     path_spec = PathSpec(order=31, sections=(('m68k', 'megacd'), ('m68k-sub', 'megacd-sub'), ('z80', 'megacd-sound')),

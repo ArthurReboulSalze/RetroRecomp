@@ -66,13 +66,26 @@ SUB_PROGRAM = [
 SUB_HANDLER = [*b(0xff800f, 0x5a), *LOOP]
 
 
+# The Z80: interrupt mode 1, a counter that runs at 1000, and one at 1001 that the vertical interrupt moves.
+SOUND = {0x00: '3100 20ed56fb21001034 18fd', 0x38: 'f53a01103c320110f1fbc9'}
+
+
+def sound_program() -> list[int]:
+    code = [*w(0xa11100, 0x0100), *w(0xa11200, 0x0100)]          # the bus taken, the reset released
+    for at, text in SOUND.items():
+        for n, value in enumerate(bytes.fromhex(text.replace(' ', ''))):
+            code += b(0xa00000 + at + n, value)
+    return [*code, *w(0xa11200, 0x0000), *w(0xa11200, 0x0100), *w(0xa11100, 0x0000)]
+
+
 def bios(ending: list[int]) -> bytes:
     main = [*w(0xa12000, 0x0002),                            # the CD unit's 68000 off the bus: its program RAM is seen through the window
             *longs(0x020000, [0, 0x7000, 0, 0x0100, 0, 0x0180, 0, 0x0180]),
             *longs(0x020100, SUB_PROGRAM), *longs(0x020180, SUB_HANDLER), *w(0xa12000, 0x0001),
+            *sound_program(),
             *read(0xa12040), *store(0xa12042),               # two accesses of the CD port that nothing answers
             *ending]
-    vectors = [0, 0] * 64
+    vectors = [0, 0x1000] * 64
     for number, value in ((0, 0xfffff0), (1, 0x200), (2, 0x1000), (3, 0x1000)):
         vectors[2 * number:2 * number + 2] = [value >> 16, value & 0xffff]
     return image({0: vectors, 0x200: main, 0x1000: [*w(0xff0010, 0x1234), *LOOP]}, BIOS_BYTES)
@@ -105,6 +118,7 @@ def probe(exe: Path, work: Path, data: bytes, *more: str) -> tuple[int, dict, st
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--engine', type=Path)
+    parser.add_argument('--geolith', type=Path)
     parser.add_argument('--work', type=Path)
     options = parser.parse_args()
     failures = []
@@ -118,20 +132,23 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as folder:
         work = options.work or Path(folder)
         work.mkdir(parents=True, exist_ok=True)
-        reference, generator = megacd_build.reference(engine, work / 'reference', 'ntsc')
+        reference, generator = megacd_build.reference(engine, work / 'reference', 'ntsc', geolith=options.geolith)
         observed = work / 'observed.bin'
         program = bios([*read(0xff0001), *LOOP])
         pack = ('--disc', str(disc(work)))
-        code, report, trace = probe(reference, work, program, *pack, '--observe', str(observed))
+        code, report, trace = probe(reference, work, program, *pack, '--observe', str(observed), '--observe-z80', str(work / 'z80.json'))
         check('the program runs to its end', (code, report['frames'], report['fault']), (0, 20, ''))
         check('accesses nothing answers are counted, per processor', report['open_bus'], [2, 2])
         check('a word at an odd address takes vector 3, once each', report['address_errors'], [1, 1])
         check('an unknown drive command is an answer, and is noted', report['unknown_command'], 14)
-        check('everything was interpreted', report['native'], [0, 0, 0])
-        native, counted = megacd_build.native(engine, work / 'native', 'ntsc', generator, observed)
+        check('everything was interpreted', (report['native'], report['interpreted'][2] > 10000), ([0, 0, 0], True))
+        sound = json.loads((work / 'z80.json').read_text(encoding='ascii'))
+        places = {row['address'] for row in sound['ram']}
+        check('the Z80 ran its loop and its interrupt handler', (0x0a in places, 0x38 in places, sound['truncated']), (True, True, 0))
+        native, counted = megacd_build.native(engine, work / 'native', 'ntsc', generator, observed, megacd_build.merge_z80([sound]), geolith=options.geolith)
         code, fast, same = probe(native, work, program, *pack)
         check('the native steps run the same machine', (code, fast['hash'], same == trace), (0, report['hash'], True))
-        check('and nothing of the two 68000 is interpreted', fast['interpreted'][:2], [0, 0])
+        check('and nothing is interpreted, the Z80 included', fast['interpreted'], [0, 0, 0])
         check('every observed instruction became a step', counted['interpreter'], 0)
         changed = bios([*read(0xff0001), 0x4e71, *LOOP]).replace(struct.pack('>H', 0x1234), struct.pack('>H', 0x4321))
         code, other, _trace = probe(native, work, changed)

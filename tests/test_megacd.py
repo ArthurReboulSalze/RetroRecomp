@@ -208,7 +208,7 @@ class PinTests(unittest.TestCase):
         for revision in (megacd_engine.SEGACD_REV, megacd_engine.GENESIS_REV, megacd_engine.M68K_REV):
             self.assertRegex(revision, r'^[0-9a-f]{40}$')
         keys = [item.key for item in upstreams.MACHINE_UPSTREAMS['megacd']]
-        self.assertEqual(keys, ['segacdrecomp', 'segagenesisrecomp-cd', 'm68k-recomp-core-cd'])
+        self.assertEqual(keys, ['segacdrecomp', 'segagenesisrecomp-cd', 'm68k-recomp-core-cd', 'geolith-libretro'])
         # The Mega Drive's own pin is another revision of the same repository, and stays.
         self.assertNotEqual(upstreams.pin_of(upstreams.SEGAGENESISRECOMP), megacd_engine.GENESIS_REV)
 

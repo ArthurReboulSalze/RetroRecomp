@@ -13,18 +13,38 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from . import megacd_engine
+from . import megacd_engine, z80_boards
 from .conversion_common import write_if_changed
 from .core import ASSETS, ConversionError, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args
 
-MACHINE = ('megacd_machine.c', 'megacd_disc.c', 'megacd_format.c')
-MACHINE_HEADERS = ('megacd_machine.h', 'megacd_disc.h', 'megacd_backup.h')
+MACHINE = ('megacd_machine.c', 'megacd_disc.c', 'megacd_format.c', 'megacd_z80.c')
+MACHINE_HEADERS = ('megacd_machine.h', 'megacd_disc.h', 'megacd_backup.h', 'megacd_z80.h')
+# The sound Z80: no ROM, its 8 KiB of RAM (seen twice) may run code, every step guarded by the live bytes.
+Z80S = (z80_boards.BoardZ80(swept=(), ram=((0, 0x4000),)),)
 PROBE = ('megacd_probe.c', 'megacd_steps.c', 'megacd_no_steps.c')
 PACK = ('disc_pack.c', 'disc_pack.h')
 STEPS_PER_FILE = 1500
 BUILD_TIMEOUT = 3600
 VERSIONS = {'us': 'ntsc', 'jp': 'ntsc', 'eu': 'pal'}
+
+
+def z80_core() -> Path:
+    """The pinned checkout that holds the Z80 core the boards share (Geolith's copy of superzazu's, MIT; nothing else of it is used)."""
+    from .neogeo_build import GEOLITH_REV, pinned_dependency
+    return pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV)
+
+
+def stage_z80(project: Path, geolith: Path, seen: dict | None) -> dict:
+    """The shared runner of the Z80 and its steps, from what the reference runs saw in its RAM (None: everything is interpreted)."""
+    z80_boards.stage(project, Z80S, geolith)
+    return z80_boards.generate(project, Z80S[0], geolith, b'', seen)
+
+
+def merge_z80(parts) -> dict:
+    """What several runs saw, once each (z80_boards.generate's `seen`)."""
+    ram = {(row['address'], row['bytes']): row for part in parts for row in part['ram']}
+    return {'rom': [], 'ram': [ram[key] for key in sorted(ram)], 'truncated': sum(part['truncated'] for part in parts)}
 
 
 def step_body(floor: str) -> str:
@@ -52,11 +72,12 @@ def cmake(pal: bool, steps: list[str]) -> str:
     m68k = f'engine/{megacd_engine.M68K}'
     lines = ['cmake_minimum_required(VERSION 3.16)', 'project(megacd C)', 'set(CMAKE_C_STANDARD 11)',
              'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")',
+             z80_boards.cmake(Z80S).rstrip(),
              'add_library(machine OBJECT ' + '\n  '.join([*MACHINE, 'disc_pack.c', *engine]) + ')',
              'target_include_directories(machine PUBLIC . ' + ' '.join(f'engine/{name}' for name in megacd_engine.INCLUDES) + ')',
              f'target_compile_definitions(machine PUBLIC RR_MEGACD_PAL={int(pal)})',
              'add_executable(megacd_probe megacd_probe.c ' + ' '.join(steps or ['megacd_no_steps.c']) + ' $<TARGET_OBJECTS:machine>)',
-             'target_link_libraries(megacd_probe PRIVATE machine)']
+             'target_link_libraries(megacd_probe PRIVATE machine z80_cpu0)']
     if steps:
         lines.append('if(NOT MSVC)\n  set_source_files_properties(' + ' '.join(steps) + ' PROPERTIES COMPILE_OPTIONS "-O1")\nendif()')
     else:
@@ -67,7 +88,7 @@ def cmake(pal: bool, steps: list[str]) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def stage(engine: Path, project: Path, video: str, steps: list[str] = ()) -> Path:
+def stage(engine: Path, project: Path, video: str, steps: list[str] = (), z80_seen: dict | None = None, geolith: Path | None = None) -> Path:
     """Everything a probe is built from, in `project`."""
     megacd_engine.stage(engine, project / 'engine')
     for name in (*MACHINE, *MACHINE_HEADERS, *PROBE):
@@ -76,6 +97,7 @@ def stage(engine: Path, project: Path, video: str, steps: list[str] = ()) -> Pat
         write_if_changed(project / name, (ASSETS / 'native' / name).read_bytes().replace(b'\r\n', b'\n'))
     body = step_body((project / 'engine/runner/cd/m68k_floor.c').read_text(encoding='utf-8'))
     write_if_changed(project / 'megacd_step_body.h', body.encode('utf-8'))
+    stage_z80(project, geolith or z80_core(), z80_seen)
     write_if_changed(project / 'CMakeLists.txt', cmake(video == 'pal', list(steps)).encode('utf-8'))
     return project
 
@@ -92,13 +114,14 @@ def build(project: Path, targets: tuple[str, ...], emit: Callable[[str], None] =
     return built
 
 
-def reference(engine: Path, project: Path, video: str, emit: Callable[[str], None] = print) -> tuple[Path, Path]:
+def reference(engine: Path, project: Path, video: str, emit: Callable[[str], None] = print, geolith: Path | None = None) -> tuple[Path, Path]:
     """The machine that interprets everything, and the generator of the steps."""
-    probe, steps = build(stage(engine, project, video), ('megacd_probe', 'megacd_steps'), emit)
+    probe, steps = build(stage(engine, project, video, geolith=geolith), ('megacd_probe', 'megacd_steps'), emit)
     return probe, steps
 
 
-def native(engine: Path, project: Path, video: str, generator: Path, observed: Path, emit: Callable[[str], None] = print) -> tuple[Path, dict]:
+def native(engine: Path, project: Path, video: str, generator: Path, observed: Path, z80_seen: dict | None = None,
+           emit: Callable[[str], None] = print, geolith: Path | None = None) -> tuple[Path, dict]:
     """The same machine with the steps of the instructions recorded in `observed`; what the generator counted."""
     folder = project / 'steps'
     folder.mkdir(parents=True, exist_ok=True)
@@ -107,5 +130,6 @@ def native(engine: Path, project: Path, video: str, generator: Path, observed: P
     parts = observed.stat().st_size // 28 // STEPS_PER_FILE + 1
     counted = json.loads(run([generator, observed, folder, str(parts)], timeout=600).strip().splitlines()[-1])
     names = [f'steps/{path.name}' for path in sorted(folder.glob('steps_*.c'))]
-    probe, = build(stage(engine, project, video, names), ('megacd_probe',), emit)
+    probe, = build(stage(engine, project, video, names, z80_seen, geolith), ('megacd_probe',), emit)
+    counted['z80_steps'] = len((z80_seen or {}).get('ram', ()))
     return probe, counted

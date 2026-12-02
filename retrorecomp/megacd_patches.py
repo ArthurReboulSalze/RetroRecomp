@@ -19,6 +19,7 @@ SNATCHER = 'Snatcher: polls the blanking flag that its own interrupt handler alw
 FINAL_FIGHT = 'Final Fight CD: a track jump took 2 s, and the old position was reported during it'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
 STOPS = 'stopped the game; no game of the gate needed it'
+Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
 
 WAIT_WORD = '            if(segacd_sub_runnable(s))return SEGACD_WAIT;\n'
 BANKED = '            p=s->prg+(size_t)s->prg_bank*0x20000u+a-0x020000u;\n        }\n    } else {\n'
@@ -120,15 +121,18 @@ PATCHES = (
 
     # ------------------------------------------------------------------ the vertical interrupt, 588 master clocks (137 of the CD unit's) after its flag
     (CD + 'machine.h', '    unsigned width,height,irq4,irq6;\n',
-     '    unsigned width,height,irq4,irq6;\n    uint64_t vint_due;                 /* Retro-Recomp: when the vertical interrupt follows its flag */\n', 1, SNATCHER),
-    (CD + 'machine.c', '    m->width=320;m->height=224;\n', '    m->width=320;m->height=224;m->vint_due=UINT64_MAX;\n', 1, SNATCHER),
+     '    unsigned width,height,irq4,irq6;\n    uint64_t vint_due;                 /* Retro-Recomp: when the vertical interrupt follows its flag */\n'
+     '    uint64_t z80_drop;                 /* Retro-Recomp: when the line of the Z80 falls again, one line later */\n    uint8_t vint_main;\n', 1, SNATCHER),
+    (CD + 'machine.c', '    m->width=320;m->height=224;\n', '    m->width=320;m->height=224;m->vint_due=m->z80_drop=UINT64_MAX;\n', 1, SNATCHER),
     (CD + 'machine.c', 'static uint64_t next_host_event(void *u)\n{return line_deadline(((SegaCDMachine*)u)->line);}',
      'enum { RR_VINT_DELAY=137 };\nstatic uint64_t next_host_event(void *u)\n'
-     '{SegaCDMachine*m=u;uint64_t line=line_deadline(m->line);return m->vint_due<line?m->vint_due:line;}', 1, SNATCHER),
+     '{SegaCDMachine*m=u;uint64_t next=line_deadline(m->line);if(m->vint_due<next)next=m->vint_due;return m->z80_drop<next?m->z80_drop:next;}', 1, SNATCHER),
     (CD + 'machine.c', '        if(irq&GVDP_IRQ_VBLANK){m->irq6=1;segacd_z80_irq(&m->z80);}\n',
-     '        if(irq&GVDP_IRQ_VBLANK)m->vint_due=line_deadline(m->line)+RR_VINT_DELAY;\n', 1, SNATCHER),
+     '        if((int)line==gvdp_screen_height(&m->vdp)){m->vint_due=line_deadline(m->line)+RR_VINT_DELAY;m->vint_main=(irq&GVDP_IRQ_VBLANK)!=0;}\n', 1, SNATCHER),
     (CD + 'machine.c', '    segacd_coordinator_main_irq(&m->coordinator,m->irq6?6u:m->irq4?4u:0u);\n',
-     '    if(m->vint_due<=clock){m->vint_due=UINT64_MAX;m->irq6=1;segacd_z80_irq(&m->z80);}\n'
+     # the line of the Z80 rises at every blanking, whatever the VDP's register says, and falls one line later (ares: the same)
+     '    if(m->vint_due<=clock){m->z80_drop=line_deadline(m->line);m->vint_due=UINT64_MAX;if(m->vint_main)m->irq6=1;segacd_z80_irq(&m->z80);}\n'
+     '    if(m->z80_drop<=clock){m->z80_drop=UINT64_MAX;rr_megacd_z80_irq(0);}\n'
      '    segacd_coordinator_main_irq(&m->coordinator,m->irq6?6u:m->irq4?4u:0u);\n', 1, SNATCHER),
 
     # ------------------------------------------------------------------ the drive: the seek, and what it reports during one
@@ -146,7 +150,7 @@ PATCHES = (
     (CD + 'machine.c', '262u', '(unsigned)RR_LINES', 5, PAL),
     (CD + 'machine.c', '261u', '(unsigned)(RR_LINES-1)', 1, PAL),
     (CD + 'machine.c', '#include "machine.h"\n',
-     '#include "machine.h"\n#if RR_MEGACD_PAL\nenum { RR_MASTER=53203424, RR_LINES=313 };\n#else\nenum { RR_MASTER=53693175, RR_LINES=262 };\n#endif\n', 1, PAL),
+     '#include "machine.h"\n#include "megacd_z80.h"\n#if RR_MEGACD_PAL\nenum { RR_MASTER=53203424, RR_LINES=313 };\n#else\nenum { RR_MASTER=53693175, RR_LINES=262 };\n#endif\n', 1, PAL),
     (CD + 'segacd_coordinator.c', MAIN_NTSC, _both(MAIN_NTSC), 1, PAL),
     (CD + 'z80_native.c', Z80_NTSC, _both(Z80_NTSC), 1, PAL),
     (VDP, '    uint16_t s = 0x3400;                 /* open-bus pattern in the high bits  */\n',
@@ -179,6 +183,16 @@ PATCHES = (
     (CD + 'segacd.c', 'if(result!=SEGACD_CDDA_OK)s->cdda_error=(uint8_t)result;', 'if(result!=SEGACD_CDDA_OK)++s->cdda_faults;', 1, STOPS),
     # De-emphasis and double speed: played as plain CD audio (the engine went silent for good). ares filters the first; ours is not done.
     (CD + 'cdda.c', 'segacd_cdda_set_modes(s,(raw&0x000Cu)!=0,(raw&0x0002u)!=0)', 'segacd_cdda_set_modes(s,0,0)', 1, STOPS),
+    # ------------------------------------------------------------------ the sound Z80: registers, interrupt and reset belong to our instance
+    (CD + 'z80_native.c', '#include "z80_native.h"\n', '#include "z80_native.h"\n#include "megacd_z80.h"\n', 1, Z80),
+    (CD + 'z80_native.c', 'static void accept_irq(void)\n{\n    if(g_z80.ei_block){g_z80.ei_block=0;return;}\n    if(!active->irq_pending || !g_z80.iff1)return;\n'
+     '    active->irq_pending=0;g_z80.halted=false;g_z80.iff1=g_z80.iff2=false;\n    g_z80.r=(uint8_t)((g_z80.r&0x80u)|((g_z80.r+1u)&0x7fu));\n    uint16_t target;\n'
+     '    if(g_z80.im<=1){g_z80.cyc+=13;target=0x38;}\n    else if(g_z80.im==2){\n'
+     '        g_z80.cyc+=19;target=sms_read16((uint16_t)((g_z80.i<<8)|0xff));\n    }else{fail(SEGACD_Z80_BAD_MODULE,M68K_STEP_MISS);return;}\n'
+     '    g_z80.sp=(uint16_t)(g_z80.sp-2u);sms_write16(g_z80.sp,g_z80.pc);\n    g_z80.pc=target;g_z80.wz=target;\n}\n', '', 1, Z80),
+    (CD + 'z80_native.c', 'synchronize(0);accept_irq();synchronize(0);', 'synchronize(0);', 1, Z80),
+    (CD + 'z80_native.c', 'void segacd_z80_irq(SegaCDZ80 *s){if(s)s->irq_pending=1;}', 'void segacd_z80_irq(SegaCDZ80 *s){if(s)rr_megacd_z80_irq(1);}', 1, Z80),
+    (CD + 'z80_native.c', '    s->state.pc=0;s->state.iff1=s->state.iff2=false;s->state.halted=false;\n', '    rr_megacd_z80_reset();\n', 1, Z80),
     # The Z80 has no I/O space on this machine: reads are open bus, writes do nothing.
     (CD + 'z80_native.c', '    if(active) {\n        synchronize(1);\n        fail(SEGACD_Z80_BUS_ERROR,M68K_STEP_UNSUPPORTED);\n    }\n    return 0xff;\n',
      '    if(active)synchronize(1);\n    return 0xff;\n', 1, STOPS),

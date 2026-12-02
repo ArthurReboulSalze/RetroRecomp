@@ -1266,6 +1266,8 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_no_steps.c',
         'native/megacd_machine/megacd_probe.c',
         'native/megacd_machine/megacd_steps.c',
+        'native/megacd_machine/megacd_z80.c',
+        'native/megacd_machine/megacd_z80.h',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the

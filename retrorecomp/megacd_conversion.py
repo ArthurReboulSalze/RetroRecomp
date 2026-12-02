@@ -2,7 +2,7 @@
 
 Each route runs on the machine that interprets everything (the reference), which records the distinct instructions both 68000 ran. They become native steps, and
 the same routes must give, frame by frame, the same machine: both 68000, the memories, the VDP, the picture and every sound event. What a step does not
-cover runs on the interpreter, counted per processor; the Z80 is interpreted for now. The executable holds the program, the player's BIOS and the disc.
+cover runs on the interpreter, counted per processor. The Z80's code is made native the same way (z80_boards). The executable holds the program, the player's BIOS and the disc.
 
 The profile is developer-only: no installation lists it, and a conversion is started by its developer.
 The route: the devices, the scheduler and the interpreter of mstan's segacdrecomp, with the Genesis engine it pins, in checkouts of their own (PolyForm
@@ -149,18 +149,21 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit('Mega-CD: reference runs (every instruction interpreted).')
         expected, observed = {}, checks / 'observed.bin'
         seen: set[bytes] = set()
+        z80_parts = []
         with stages.phase('reference_and_native_runs'):
             for row in plan:
                 part = checks / f'{row[0]}.observed'
-                expected[row[0]] = probe(reference, 'reference', row, '--observe', part)
+                expected[row[0]] = probe(reference, 'reference', row, '--observe', part, '--observe-z80', checks / f'{row[0]}.z80.json')
+                z80_parts.append(json.loads((checks / f'{row[0]}.z80.json').read_text(encoding='ascii')))
                 data = part.read_bytes()
                 seen.update(data[at:at + 28] for at in range(0, len(data), 28))
         observed.write_bytes(b''.join(sorted(seen)))
+        z80_seen = megacd_build.merge_z80(z80_parts)
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        emit(f'Mega-CD: {len(seen)} distinct instructions observed; emitting guarded native code.')
+        emit(f'Mega-CD: {len(seen)} distinct instructions of the 68000s and {len(z80_seen["ram"])} of the Z80 observed; emitting guarded native code.')
         with stages.phase('code_generation'):
-            native, counted = megacd_build.native(source, work / 'native', video, generator, observed, emit)
+            native, counted = megacd_build.native(source, work / 'native', video, generator, observed, z80_seen, emit)
         timings['native_build'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         with stages.phase('reference_and_native_runs'):
@@ -174,7 +177,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit('Mega-CD: building the game.')
         project = work / 'game'
         with stages.phase('compile'):
-            prepared = megacd_player.prepare(source, project, item, bios, title=title, steps=work / 'native/steps', presentation={
+            prepared = megacd_player.prepare(source, project, item, bios, title=title, steps=work / 'native/steps', z80_seen=z80_seen, presentation={
                 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover, 'boxart_dir': boxart_dir, 'emit': emit})
             program = megacd_player.build(project, emit)
         suffix = '.exe' if os.name == 'nt' else ''
@@ -211,8 +214,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'bios': {**bios.metadata(), 'kind': 'player'},
               'firmware': {'mega_cd_bios': {**bios.metadata(), 'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'compiler': {'engine': megacd_engine.SEGACD_REPO, 'engine_revision': megacd_engine.SEGACD_REV, 'genesis_revision': megacd_engine.GENESIS_REV,
-                           'm68k_revision': megacd_engine.M68K_REV, 'native_cpu': 'guarded steps of both 68000, made from observed runs; the Z80 is interpreted',
-                           'observed_instructions': counted['observed'], 'native_steps': counted['native']},
+                           'm68k_revision': megacd_engine.M68K_REV, 'native_cpu': 'guarded steps of both 68000 and of the Z80, made from observed runs',
+                           'observed_instructions': counted['observed'], 'native_steps': counted['native'],
+                           'z80_observed_places': counted['z80_steps'], 'z80_observations_lost': z80_seen['truncated']},
               'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True, 'cpu_agreement': True,
                                     'reference_kind': 'the same machine with every instruction through the engine\'s interpreter',
                                     'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
@@ -225,8 +229,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
               'qualification_scope': {'controls': 'three-button pads; the routes drive player 1', 'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
-    emit(f'Mega-CD: {title} ready; the two 68000 ' + ('ran no interpreted instruction on the routes played.' if not any(
-        row['interpreted_opcodes'] or row['sub_interpreted_opcodes'] for row in rows) else 'used the interpreter (reported).') + ' The Z80 is interpreted.')
+    emit(f'Mega-CD: {title} ready; ' + ('no interpreted instruction on the routes played.' if covered else 'the interpreter was used on the routes played (counted per processor).'))
     return game
 
 

@@ -37,16 +37,16 @@ SUBMODULES = (
 # What a build reads, as patterns below the checkout. The standalone runner, the disc archive, the audio mixer and the BIOS services are not taken.
 COMPILED = tuple(f'runner/cd/{name}.c' for name in (
     'machine', 'segacd', 'segacd_coordinator', 'z80_native', 'rf5c164', 'cdd', 'cdc', 'sector', 'stamp', 'dma', 'fader', 'cdda', 'm68k_floor')) + (
-    f'{GENESIS}/runner/video/genesis_bus.c', f'{GENESIS}/runner/video/genesis_vdp.c', f'{GENESIS}/runner/external/superzazu/z80.c',
+    f'{GENESIS}/runner/video/genesis_bus.c', f'{GENESIS}/runner/video/genesis_vdp.c', 
     f'{GENESIS}/recompiler/src/rom_parser.c', f'{M68K}/runtime/m68k_step.c', f'{M68K}/common/m68k_decoder.c', f'{M68K}/common/m68k_validator.c',
     f'{M68K}/common/m68k_timing.c')
 # The YM2612 of a game's sound (megacd_sound.cpp): ymfm (BSD-3-Clause), as the Genesis engine carries it.
 YMFM = f'{GENESIS}/runner/external/ymfm/src'
 SOUND = (f'{YMFM}/ymfm_opn.cpp', f'{YMFM}/ymfm_adpcm.cpp', f'{YMFM}/ymfm_ssg.cpp')
-READ = (f'{YMFM}/*.h', f'{YMFM}/*.ipp', 'runner/cd/*.h', 'runner/cd/*.inc', f'{GENESIS}/runner/*.h', f'{GENESIS}/runner/audio/event_queue.h', f'{GENESIS}/runner/video/*.h', f'{GENESIS}/runner/external/superzazu/*.h',
+READ = (f'{YMFM}/*.h', f'{YMFM}/*.ipp', 'runner/cd/*.h', 'runner/cd/*.inc', f'{GENESIS}/runner/*.h', f'{GENESIS}/runner/audio/event_queue.h', f'{GENESIS}/runner/video/*.h', 
         f'{GENESIS}/recompiler/src/rom_parser.h', f'{M68K}/runtime/*.h', f'{M68K}/common/*.h', f'{GENESIS}/external/z80-recomp-core/include/**/*.h',
         'external/recomp-image-core/include/**/*.h')
-INCLUDES = ('runner/cd', f'{GENESIS}/runner', f'{GENESIS}/runner/video', f'{GENESIS}/runner/external/superzazu', f'{GENESIS}/recompiler/src', f'{M68K}/runtime',
+INCLUDES = ('runner/cd', f'{GENESIS}/runner', f'{GENESIS}/runner/video', f'{GENESIS}/recompiler/src', f'{M68K}/runtime',
             f'{M68K}/common', f'{GENESIS}/external/z80-recomp-core/include', 'external/recomp-image-core/include')
 
 
