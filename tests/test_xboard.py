@@ -135,5 +135,21 @@ class RomsetTests(unittest.TestCase):
         self.assertFalse(SEGA_XBOARD.available())
 
 
+class ChipTests(unittest.TestCase):
+    def test_the_chips_of_the_board(self):
+        try:
+            from retrorecomp.core import toolchain
+            toolchain()
+        except Exception as error:      # no compiler in this installation
+            self.skipTest(f'no C toolchain: {error}')
+        import contextlib
+        import io
+        from tools import xboard_chips_selftest
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = xboard_chips_selftest.main()
+        self.assertEqual(code, 0, output.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,4 +1,4 @@
-# Sega X Board board data (MAME)
+# Sega X Board board data and chip models (MAME)
 
 Retro-Recomp's X Board catalogue (`assets/xboard-catalogue.json`) is derived from MAME's driver at revision
 [`61a222977fd29f22ce11fbea3f7c290fd7ced091`](https://github.com/mamedev/mame/tree/61a222977fd29f22ce11fbea3f7c290fd7ced091/src/mame/sega):
@@ -11,11 +11,18 @@ records the same revision and notice.
 holds, so that they can be recognised. The encryption keys (`317-xxxx.key`) are data of that romset: Retro-Recomp supplies, embeds, publishes and
 downloads none, and refuses a set whose file is missing. The key file is not copied into a report.
 
-The board model is not written yet. Its sources and notices will be added here with it.
+Three chips of the board were adapted to C from MAME at the same revision; each file states `license:BSD-3-Clause`. The rest of the board model is not
+written yet; its sources and notices will be added here with it.
+
+| Module | MAME file | Copyright holders |
+|---|---|---|
+| `native/segapcm/` (Sega 315-5218 PCM chip) | `src/devices/sound/segapcm.cpp` | Hiromitsu Shioya, Olivier Galibert |
+| `native/sega_arcade/sega_road` (road generator) | `src/mame/sega/segaic16_road.cpp` | Aaron Giles |
+| `native/sega_arcade/sega_xsprite` (zoomed sprites) | `src/mame/sega/sega16sp.cpp` | Aaron Giles |
 
 ## BSD-3-Clause licence of the MAME files above
 
-Copyright Aaron Giles
+Copyright the holders named above
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are
 met:

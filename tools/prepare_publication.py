@@ -438,7 +438,8 @@ native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys
 native/sys32_machine/sys32_arcade.cpp retrorecomp/sys32_machine.py tests/test_sys32_machine.py
 native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
 retrorecomp/systems/sega_xboard.py retrorecomp/xboard.py retrorecomp/xboard_catalogue.py assets/xboard-catalogue.json tools/build_xboard_catalogue.py
-licenses/sega-xboard.md docs/SEGA_XBOARD.md tests/test_xboard.py
+licenses/sega-xboard.md docs/SEGA_XBOARD.md tests/test_xboard.py tools/xboard_chips_selftest.py native/sega_xboard_chip_checks.c
+native/segapcm/segapcm.c native/segapcm/segapcm.h native/sega_arcade/sega_road.c native/sega_arcade/sega_road.h native/sega_arcade/sega_xsprite.c native/sega_arcade/sega_xsprite.h
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py
 retrorecomp/cps1_board.py retrorecomp/cps1_build.py tests/test_cps1_board.py licenses/cps1-ymfm.md
 native/cps1_machine.c native/cps1_cps2_board.inc native/cps1_machine.h native/cps1_oki.c native/cps1_oki.h native/cps1_eeprom.c native/cps1_eeprom.h native/cps1_persistence.c native/cps1_persistence.h

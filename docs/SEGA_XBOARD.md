@@ -53,7 +53,7 @@ and with the vectors, not evidence about a board; no X Board program has run on 
 | Stage | State |
 |---|---|
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
-| 2. The board model, interpreted, compared with MAME on After Burner II | not started |
+| 2. The board model, interpreted, compared with MAME on After Burner II | begun: the SegaPCM, the road and the zoomed sprites are written, and checked against values worked out by hand (`tools/xboard_chips_selftest.py`); not compared with MAME's output or with a board |
 | 3. Native 68000 and Z80, a first game | not started |
 | 4. Encrypted processors | not started |
 

@@ -1287,10 +1287,17 @@ INPUTS = _resolve({
         'native/ym_opn/ym_opn.h',
         'retrorecomp.ym_opn',
     ),
-    # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue and its romset reader. Its 68000 instances come from the shared group
+    # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
+    # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
     # 'm68000_boards' (the profile's `stamp_groups`).
     ('xboard',): (
         'assets/xboard-catalogue.json',
+        'native/sega_arcade/sega_road.c',
+        'native/sega_arcade/sega_road.h',
+        'native/sega_arcade/sega_xsprite.c',
+        'native/sega_arcade/sega_xsprite.h',
+        'native/segapcm/segapcm.c',
+        'native/segapcm/segapcm.h',
         'retrorecomp.xboard',
         'retrorecomp.xboard_catalogue',
     ),
