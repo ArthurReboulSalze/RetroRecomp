@@ -248,7 +248,7 @@ def join_pack(program: bytes, old: bytes, entries: list[tuple[str, int, int]]) -
     return bytes(out)
 
 
-# --- a disc held after the program (PlayStation, PC Engine CD) ----------------------------------------------------------
+# --- a disc held after the program (PlayStation, PC Engine CD, the neutral disc pack) ----------------------------------------------------------
 
 PSX_MAGIC, PCECD_MAGIC = b'RRPSXPK1', b'RRPCECD1'
 PSX_TRAILER, PCECD_TRAILER = 24, 88
@@ -260,12 +260,12 @@ class HeldDisc:
     """The disc a PlayStation game (psx_pack.write_embedded) or a PC Engine CD game (pcecd_build.append_disc) holds after its
     program: [program][disc data][psx: manifest + trailer | pcecd: trailer]. Every offset the runtime reads is absolute in the
     file, so a program of another length moves them all by the same amount; the data between them is never rewritten."""
-    kind: str                     # 'psx' or 'pcecd'
+    kind: str                     # 'psx', 'pcecd' or 'pack' (disc_pack.py: its offsets are its own, so nothing is rewritten)
     program: bytes                # the program's own bytes (image_end): the disc's data starts right after them
-    body_end: int                 # where the disc's data ends (psx: the manifest's offset; pcecd: the trailer's)
+    body_end: int                 # where the disc's data ends (psx: the manifest's offset; pcecd and pack: the trailer's)
     files: list                   # psx: (name, kind, offsets, size, blocks) per `file` line; pcecd: one ('disc', ...)
     lines: list                   # psx: the manifest's lines after its format line, `file` lines as None
-    sha256: bytes = b''           # pcecd: the 64 hex digits the trailer carries
+    sha256: bytes = b''           # pcecd: the 64 hex digits the trailer carries; pack: the whole trailer
 
     @property
     def program_end(self) -> int:
@@ -341,7 +341,15 @@ def held_disc(path: Path, end: int | None = None) -> HeldDisc | None:
                 raise ApplyRefused('cover_apply_overlay', 'a PC Engine CD disc that does not end at its trailer')
             files, lines = [('disc', 'raw', [first], length, 0)], []
         else:
-            return None
+            from . import disc_pack
+            try:
+                pack = disc_pack.find(path, end)
+            except disc_pack.PackError as error:
+                raise ApplyRefused('cover_apply_overlay', str(error)) from None
+            if pack is None:
+                return None
+            first, body_end, kind = pack.base, pack.base + pack.size, 'pack'
+            files, lines, sha = [('discs', 'raw', [first], pack.size, 0)], [], _read_at(stream, body_end, end - body_end)
         head = _read_at(stream, 0, first)
     program_end = image_end(head)
     if program_end is None or program_end > first:
@@ -408,6 +416,8 @@ def append_disc(staged: Path, published: Path, disc: HeldDisc) -> dict:
         if disc.kind == 'psx':
             manifest = _psx_manifest(disc.lines, disc.files, moved)
             out.write(manifest + PSX_MAGIC + struct.pack('<QQ', disc.body_end + moved, len(manifest)))
+        elif disc.kind == 'pack':
+            out.write(disc.sha256)
         else:
             (name, _, (offset,), length, _), = disc.files
             out.write(disc.sha256 + struct.pack('<QQ', offset + moved, length) + PCECD_MAGIC)

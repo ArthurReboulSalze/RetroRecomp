@@ -17,6 +17,7 @@ NOT_INPUTS = (
     # and is already in the game key (the disc's digest) and in the packed game's bytes; listed as a game input it moved the
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
+    'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
     'assets/RetroRecomp-UI-JP.otf', 'assets/RetroRecomp-UI-SC.otf', 'assets/RetroRecomp-Mono.ttf', 'assets/board-',
     # Discord's white symbol on the toolbar's Discord button (gui_icons.discord_picture): read by the interface only.

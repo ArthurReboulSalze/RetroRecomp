@@ -1,0 +1,47 @@
+/* The discs a game holds, read in place: one format for the machines that join it (Retro-Recomp's own code, MIT; written by retrorecomp/disc_pack.py, which
+ * describes the layout). The pack follows the program in the executable, or is a file of its own for the conversion's runs. Every offset inside it
+ * counts from its own start, so it can follow a program of another length unchanged.
+ *
+ * Sectors are numbered as the disc counts them: 0 is 00:02:00. A track's sectors are those of the player's dump, byte for byte (CD audio little-endian), of
+ * 2,352, 2,336 or 2,048 bytes. One reader is used by one thread. */
+#ifndef RR_DISC_PACK_H
+#define RR_DISC_PACK_H
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { RR_DISC_AUDIO = 0, RR_DISC_MODE1 = 1, RR_DISC_MODE2 = 2 };
+
+typedef struct {
+    uint32_t number;
+    uint32_t kind;            /* RR_DISC_AUDIO, MODE1 or MODE2, as the dump says */
+    uint32_t sector_bytes;    /* 2352, 2336 or 2048 */
+    int32_t index0;           /* first sector of the track's pregap, stored or not (= start when it has none) */
+    int32_t stored;           /* first sector of the track the pack holds: from index0 to start */
+    int32_t start;            /* index 01 */
+    int32_t length;           /* sectors from start to the next track's index0, or to the lead-out */
+    uint64_t offset;          /* of the sector `stored`, from the start of the pack */
+} RrDiscTrack;
+
+typedef struct RrDiscPack RrDiscPack;
+
+/* The pack at the end of the file at `path` (UTF-8), or of the running executable when `path` is NULL. NULL and a reason in `error` when there is none or
+ * when it is damaged: the table is checked against its SHA-256, and every track must lie inside the pack. */
+RrDiscPack *rr_disc_pack_open(const char *path, char *error, size_t error_size);
+void rr_disc_pack_close(RrDiscPack *pack);
+
+int rr_disc_pack_discs(const RrDiscPack *pack);
+int rr_disc_pack_tracks(const RrDiscPack *pack, int disc);
+const RrDiscTrack *rr_disc_pack_track(const RrDiscPack *pack, int disc, int index);      /* index from 0 */
+int32_t rr_disc_pack_leadout(const RrDiscPack *pack, int disc);
+
+/* The stored bytes of a sector into `out` (2,352 bytes of room): how many (the track's sector_bytes), 0 for a sector the pack does not hold (outside the disc, a
+ * pregap the dump left out), -1 on a read error. `track`, when not NULL, receives the track the sector belongs to (NULL: none). */
+int rr_disc_pack_read(RrDiscPack *pack, int disc, int32_t sector, uint8_t *out, const RrDiscTrack **track);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

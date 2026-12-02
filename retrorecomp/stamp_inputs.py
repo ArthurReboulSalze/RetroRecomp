@@ -1429,6 +1429,13 @@ INPUTS = _resolve({
     'shares:hostkit_sprite_option': (
         'native/hostkit/adapters/rrhk_sprite_option.inc',
     ),
+    # The discs a game holds, one format for the machines that join it (retrorecomp/disc_pack.py): the profile lists the group. Its
+    # Python side reads through `psx_disc`, so a machine that joins is in that module's owners too.
+    'shares:disc_pack': (
+        'native/disc_pack.c',
+        'native/disc_pack.h',
+        'retrorecomp.disc_pack',
+    ),
     # One adapter text in the five game languages, read for the current game language (docs/HOST_KIT.md 2.6): header only, included by
     # the adapters whose own words are not in the catalogue yet; hashed by the machines that include it (the ColecoVision, through the
     # on-screen keypad; the Amstrad CPC; the MSX family, its sprite option's row). Host role (in HOST_NATIVE above).
