@@ -1,7 +1,8 @@
-"""The scripted routes of the X Board's cabinets: a coin, Start, then the stick, the wheel and the pedals, or the guns.
+"""What the Python sides of the X Board and the Y Board share: their analogue controls for the arcade player and their scripted routes.
 
-The scripts are the arcade player's (docs/ARCADE_PLAYER.md): « frame p1 p2 [aSLOT=VALUE ...] [gN=X,Y ...] », held until the next line. Every route is a function of the
-set's own identity and of its number: the same conversion plays the same route on every PC. They say what ran, not that a game was played well.
+The routes: a coin, Start, then the stick, the wheel and the pedals, or the guns. The scripts are the arcade player's (docs/ARCADE_PLAYER.md):
+« frame p1 p2 [aSLOT=VALUE ...] [gN=X,Y ...] », held until the next line. Every route is a function of the set's own identity and of its number: the same
+conversion plays the same route on every PC. They say what ran, not that a game was played well.
 """
 from __future__ import annotations
 
@@ -10,19 +11,31 @@ import random
 
 from .scan_levels import cps1_budget
 
+# The catalogue's analogue controls as the player's (arcade_board.h). A `custom` channel is the cabinet's own motor: the board gives its resting value.
+KINDS = {'ad_stick_x': 'ARCADE_STICK_X', 'ad_stick_y': 'ARCADE_STICK_Y', 'ad_stick_z': 'ARCADE_THROTTLE', 'paddle': 'ARCADE_WHEEL', 'pedal': 'ARCADE_PEDAL',
+         'pedal2': 'ARCADE_PEDAL'}
+
+
+def controls(game: dict) -> dict:
+    """The analogue controls and the guns of a set: (kind, player, slot, reversed, accelerator, minimum, maximum, centre, sensitivity, key delta)."""
+    rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
+            for c in game['analogue'] if c['kind'] in KINDS]
+    return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
+
+
 # The bits of a player's pad word (arcade_board.h).
 BUTTON_1, BUTTON_2, START, COIN, UP, DOWN, LEFT, RIGHT = 0x001, 0x002, 0x040, 0x080, 0x100, 0x200, 0x400, 0x800
 COIN_AT, START_AT, PLAY_AT = 600, 720, 900      # frames: the boards test themselves for some seconds before they read a coin
 WIDTH, HEIGHT = 320, 224
 
 
-def _random(identity: str, number: int) -> random.Random:
-    return random.Random(int.from_bytes(hashlib.sha256(f'xboard:{identity}:{number}'.encode()).digest()[:8], 'big'))
+def _random(system: str, identity: str, number: int) -> random.Random:
+    return random.Random(int.from_bytes(hashlib.sha256(f'{system}:{identity}:{number}'.encode()).digest()[:8], 'big'))
 
 
-def walk(game: dict, identity: str, number: int, frames: int) -> str:
+def walk(system: str, game: dict, identity: str, number: int, frames: int) -> str:
     """One credited route. Absolute controls go to a new place every half second to two seconds; an accelerator stays down four times out of five."""
-    rng, rows = _random(identity, number), ['0 000 000']
+    rng, rows = _random(system, identity, number), ['0 000 000']
     for at in (COIN_AT, COIN_AT + 60):
         rows += [f'{at} {COIN:03x} 000', f'{at + 6} 000 000']
     for at in range(START_AT, PLAY_AT, 60):     # Start is asked again: a title or a choice may come first
@@ -53,9 +66,9 @@ def walk(game: dict, identity: str, number: int, frames: int) -> str:
     return '\n'.join(row for row in rows if int(row.split()[0]) < frames) + '\n'
 
 
-def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
+def routes(system: str, game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
     """(name, frames, script) of a conversion at a scan level: attract, a play route, the long routes."""
     budget, play = cps1_budget(level), max(frames, 2400)
     rows = [('attract', frames, '0 000 000\n')] if budget['attract'] else []
-    rows.append(('play', play, walk(game, identity, 0, play)))
-    return rows + [(f'long-{number}', budget['route_frames'], walk(game, identity, number, budget['route_frames'])) for number in range(1, budget['route_count'] + 1)]
+    rows.append(('play', play, walk(system, game, identity, 0, play)))
+    return rows + [(f'long-{number}', budget['route_frames'], walk(system, game, identity, number, budget['route_frames'])) for number in range(1, budget['route_count'] + 1)]

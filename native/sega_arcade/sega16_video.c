@@ -117,7 +117,7 @@ void sega16_text_line(const sega16_video *video, int y, uint16_t *pixels, uint8_
 
 /* --- sprites ----------------------------------------------------------------------------------------------------------------- */
 #define ORIGIN 184                                      /* the horizontal position of the picture's left edge */
-static void sprites(sega16_video *video, int first, int last)
+void sega16_sprites(sega16_video *video, int first, int last)
 {
     for (int y = first; y <= last; ++y) memset(video->sprite_pixels[y], 0xff, sizeof video->sprite_pixels[y]);
     const unsigned rom_banks = (unsigned)(video->sprite_bytes / 0x20000);
@@ -217,7 +217,7 @@ void sega16_draw(sega16_video *video, int first, int last)
         for (int y = first; y <= last; ++y) memset(video->pixels[y], 0xff, sizeof video->pixels[y]);
         return;
     }
-    if (video->system_a) sprites_a(video, first, last); else sprites(video, first, last);
+    if (video->system_a) sprites_a(video, first, last); else sega16_sprites(video, first, last);
     for (int y = first; y <= last; ++y) {
         uint8_t marks[SEGA16_WIDTH] = {0};
         uint16_t *pixels = video->pixels[y];

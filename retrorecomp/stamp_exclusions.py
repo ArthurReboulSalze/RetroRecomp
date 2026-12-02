@@ -47,8 +47,8 @@ NOT_INPUTS = (
     # tools/cps1_persistence_selftest.py, tools/x68000_vector_selftest.py, tools/gameboy_sm83_vector_selftest.py, tools/pce_huc6280_vector_selftest.py, tools/pce_huc6280_native_vector_selftest.py): never built
     # into a game, so they move no stamp.
     'native/cps1_vector_checks.c', 'native/cps1_z80_vector_checks.c', 'native/neogeo_vector_checks.c',
-    # tools/xboard_chips_selftest.py and tools/sega_math_selftest.py: hand-worked values of the chips; tools/xboard_probe.py: the headless runner; never in a game
-    'native/sega_xboard_chip_checks.c', 'native/sega_math_checks.c', 'native/xboard_probe.c',
+    # tools/xboard_chips_selftest.py and tools/sega_math_selftest.py: hand-worked values of the chips; tools/sega_cabinet_probe.py: the headless runner; never in a game
+    'native/sega_xboard_chip_checks.c', 'native/sega_math_checks.c', 'native/sega_cabinet_probe.c', 'native/sega_yboard_chip_checks.c',
     'native/m68000_board_checks.c', 'native/m68000_board_forms_checks.c',       # tools/m68000_boards_selftest.py: authored order programs, every form; never in a game
     'native/neogeo_z80_vector_checks.c', 'native/cps1_kabuki_checks.c',
     'native/cps1_eeprom_checks.c', 'native/cps1_qsound_checks.c', 'native/cps1_persistence_checks.c',

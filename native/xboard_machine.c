@@ -12,14 +12,22 @@
 #include "sega_road.h"
 #include "sega_xsprite.h"
 #include "sega16_video.h"
+#include "sega_encrypted_68000.h"
 #include <string.h>
 
-RR_BOARD_CPU(0)
+RR_BOARD_CPU_ENCRYPTED(0)
 RR_BOARD_CPU(1)
 RR_BOARD_Z80(0)
 #define Z (&rr_bz0_ops)
+#ifdef XBOARD_SOUND2
+RR_BOARD_Z80(1)
+#define Z2 (&rr_bz1_ops)
+#define FOR_Z2(text) text
+#else
+#define FOR_Z2(text)
+#endif
 
-enum { REGION_ROM = 1, REGION_RAM_A, REGION_RAM_B };    /* the code regions of each 68000 (retrorecomp/xboard_board.py) */
+enum { REGION_ROM = 1, REGION_RAM_A, REGION_RAM_B, REGION_IMAGE };    /* the code regions of each 68000 (retrorecomp/xboard_board.py) */
 #define OBSERVED_ROWS 16384u
 #define COLORS 8192u
 #define TILE_BASE 0x1c00u                               /* the first palette number of the tilemaps */
@@ -38,6 +46,7 @@ static sega_multiplier multiplier[2];                   /* 0 the main one's, 1 t
 static sega_divider divider[2];
 static sega_compare_timer timer[2];
 static segapcm pcm;
+static sega_encrypted_68000 encrypted;                  /* what the main 68000 executes of its ROM */
 static cps1_opm *opm;
 static size_t opm_bytes;
 static struct { uint8_t latch[5], input[5]; } io[2];    /* the two CXD1095; a bit set in `input` is an input */
@@ -45,6 +54,12 @@ static struct { uint64_t done; uint8_t busy, value, ready; } adc;
 static uint8_t port_c, port_d, timer_irq, vblank_irq, sound_held;
 static uint64_t line_count, samples_made;               /* lines since power-on, which starts with line 224 as in MAME; YM2151 samples */
 static int32_t pcm_left, pcm_right;
+#ifdef XBOARD_SOUND2
+static uint8_t sound2_ram[0x800];
+static segapcm pcm2;
+static uint64_t pcm2_made;                              /* its samples, one for two of the YM2151 */
+static int32_t pcm2_left, pcm2_right;
+#endif
 static int drawn;                                       /* the next line to draw; 224 after the vertical blank */
 static uint16_t numbers[XBOARD_HEIGHT][XBOARD_WIDTH], sprite_pixels[XBOARD_HEIGHT][XBOARD_WIDTH];
 static uint32_t frame[XBOARD_HEIGHT * XBOARD_WIDTH];
@@ -103,7 +118,7 @@ static void draw_now(void) { draw_to(beam(rr_sched_now(&sched))); }
 
 /* --- sound ----------------------------------------------------------------------------------------------------------------------- */
 static void opm_irq(void *context, int asserted) { (void)context; Z->set_irq(asserted); }
-static int16_t mix(int32_t fm, int32_t sample)          /* MAME's gains: 0.15 and 0.35 */
+static int16_t mix(int32_t fm, int32_t sample)          /* MAME's gains: 0.15 and 0.35; `sample` is the sum of the PCM chips */
 {
     const int32_t value = (fm * 15 + sample * 35) / 100;
     return (int16_t)(!(port_d & 0x80) ? 0 : value > 32767 ? 32767 : value < -32768 ? -32768 : value);
@@ -115,15 +130,45 @@ static void sound_until(uint64_t z)                     /* every YM2151 sample t
         if (!(samples_made & 1)) segapcm_generate(&pcm, &pcm_left, &pcm_right);
         ++samples_made;
         cps1_opm_generate(opm, &left, &right);
-        if (sample_count < XBOARD_MAX_SAMPLES) { samples[2 * sample_count] = mix(left, pcm_left); samples[2 * sample_count++ + 1] = mix(right, pcm_right); }
+        int32_t sample_left = pcm_left, sample_right = pcm_right;
+        FOR_Z2(sample_left += pcm2_left; sample_right += pcm2_right;)
+        if (sample_count < XBOARD_MAX_SAMPLES) { samples[2 * sample_count] = mix(left, sample_left); samples[2 * sample_count++ + 1] = mix(right, sample_right); }
     }
 }
-/* The Z80 up to a 68000 clock, stopped at each sample so that a timer of the YM2151 interrupts it at the next instruction. */
+#ifdef XBOARD_SOUND2
+static void pcm2_until(uint64_t z) { while ((2 * pcm2_made + 1) * 64 <= z) { segapcm_generate(&pcm2, &pcm2_left, &pcm2_right); ++pcm2_made; } }
+uint8_t rr_bz1_read(uint16_t address)
+{
+    if (address < 0xf000) return config.sound2[address];
+    if (address >= 0xf800) return sound2_ram[address - 0xf800];
+    pcm2_until(Z2->now());
+    return segapcm_read(&pcm2, (uint8_t)address);
+}
+void rr_bz1_write(uint16_t address, uint8_t value)
+{
+    if (address >= 0xf800) sound2_ram[address - 0xf800] = value;
+    else if (address >= 0xf000) { pcm2_until(Z2->now()); segapcm_write(&pcm2, (uint8_t)address, value); }
+}
+uint8_t rr_bz1_port_in(uint16_t port) { return (port & 0xc0) == 0x40 ? sega_compare_timer_sound_read(&timer[0]) : 0xff; }
+void rr_bz1_port_out(uint16_t port, uint8_t value) { (void)port; (void)value; }
+int rr_bz1_code_location(uint16_t address, uint32_t *offset) { *offset = address; return address < 0xf000; }
+int rr_bz1_code_byte(uint16_t address, int m1, uint8_t *byte)
+{
+    (void)m1;
+    if (address >= 0xf000 && address < 0xf800) return 0;
+    *byte = address < 0xf000 ? config.sound2[address] : sound2_ram[address - 0xf800];
+    return 1;
+}
+uint8_t rr_bz1_irq_acknowledge(void) { return 0xff; }
+#endif
+/* The Z80 up to a 68000 clock, stopped at each sample so that a timer of the YM2151 interrupts it at the next instruction. The second one goes first in each
+ * piece: the sample of its chip is then ready for the sum. */
 static void z80_until(uint64_t clock)
 {
     const uint64_t target = z80_clock(clock);
     while (Z->now() < target) {
         const uint64_t next = (samples_made + 1) * 64;
+        FOR_Z2(Z2->run_until(next < target ? next : target); pcm2_until(Z2->now());)
         Z->run_until(next < target ? next : target);
         sound_until(Z->now());
     }
@@ -175,7 +220,7 @@ static void timer_to_sound(void *context, uint8_t data)
 {
     (void)context;
     z80_until(rr_sched_now(&sched));
-    if (sega_compare_timer_sound_arrived(&timer[0], data)) Z->pulse_nmi();       /* the edge of its line to the Z80 */
+    if (sega_compare_timer_sound_arrived(&timer[0], data)) { Z->pulse_nmi(); FOR_Z2(Z2->pulse_nmi();) }       /* the edge of its line to the Z80 */
 }
 
 /* The converter takes its value at the END of a conversion (73 clocks of the 68000's E clock), from the channel port C of the first chip then selects. */
@@ -194,7 +239,7 @@ static uint8_t io_input(unsigned chip, unsigned port)
     if (port == 0) {
         adc_until(rr_sched_now(&sched));
         const uint8_t value = (uint8_t)((inputs.port_0a & ~0x40) | (adc.ready ? 0 : 0x40));
-        return config.motor_port ? value | 0x3f : value;
+        return config.motor_port == 1 ? value | 0x3f : config.motor_port == 2 ? value & 0xc0 : value;
     }
     return port == 1 ? inputs.port_0b : 0;
 }
@@ -223,6 +268,7 @@ static void io_write(unsigned chip, unsigned reg, uint8_t data)
                 sound_held = held;
                 if (held) Z->reset();
                 Z->hold(held);
+                FOR_Z2(if (held) Z2->reset(); Z2->hold(held);)
             }
         } else if (reg == 3) { z80_until(rr_sched_now(&sched)); port_d = out; }
     } else if (reg == 6) {
@@ -360,14 +406,32 @@ static void write_word(uint32_t address, uint16_t data, uint16_t mask)
     { write_word(ADDRESS_##n(address), (uint16_t)(value << 8 | value), address & 1 ? 0x00ff : 0xff00); } \
     int rr_bd##n##_code_location(uint32_t address, RrBoardCode *code) { return code_at(n, ADDRESS_##n(address) & 0x3ffffe, code); } \
     int rr_bd##n##_live_word(uint32_t address, uint16_t *word) { return live_at(ADDRESS_##n(address) & 0x3ffffe, word); } \
-    int rr_bd##n##_int_ack(int level) { (void)level; rr_sched_autovector_wait(&sched, n); return RR_BOARD_AUTOVECTOR; } \
+    int rr_bd##n##_int_ack(int level) { (void)level; if (!n) sega_encrypted_interrupt(&encrypted); rr_sched_autovector_wait(&sched, n); return RR_BOARD_AUTOVECTOR; } \
     void rr_bd##n##_note_interpreted(uint32_t pc) { if (observing) rr_board_observe(&seen[n], pc, rr_bd##n##_code_location, rr_bd##n##_live_word); }
+
+/* --- the encrypted main 68000 ----------------------------------------------------------------------------------------------------------- */
+static const uint8_t *executed(void) { return sega_encrypted_executed(&encrypted, config.program); }
+uint16_t rr_bd0_fetch16(uint32_t address)
+{
+    address &= 0x3ffffe;
+    return address < 0x80000 ? word_at(executed() + address) : read_word(address, 0xffff);
+}
+uint16_t rr_bd0_fetch_relative16(uint32_t address) { return rr_bd0_fetch16(address); }
+uint8_t rr_bd0_fetch_relative8(uint32_t address) { return (uint8_t)(address & 1 ? rr_bd0_fetch16(address) : rr_bd0_fetch16(address) >> 8); }
+void rr_bd0_state_compare(unsigned value, unsigned reg) { sega_encrypted_compare(&encrypted, value, reg); }
+void rr_bd0_state_rte(void) { sega_encrypted_rte(&encrypted); }
+void rr_bd0_state_reset(void) { sega_encrypted_reset(&encrypted); }
 
 static int code_at(int cpu, uint32_t address, RrBoardCode *code)
 {
-    const uint8_t *program = cpu ? config.sub_program : config.program;
+    const uint8_t *program = cpu ? config.sub_program : executed();
     const uint32_t base = cpu ? 0x200000 : 0, at = address - base;
-    if (at < 0x80000) { *code = (RrBoardCode){REGION_ROM, at, 0x80000 - at, program + at}; return 1; }
+    if (at < 0x80000) {
+        const unsigned image = cpu ? 0 : sega_encrypted_image(&encrypted);
+        if (!cpu && sega_encrypted_vector(&encrypted, at)) return 0;
+        *code = (RrBoardCode){image ? REGION_IMAGE + image - 1 : REGION_ROM, at, 0x80000 - at, program + at};
+        return 1;
+    }
     const uint8_t *const *rams = cpu ? (const uint8_t *const[2]){sub_ram[0], sub_ram[1]} : (const uint8_t *const[2]){backup[0], backup[1]};
     const uint8_t *ram = ram_at(address);
     for (unsigned n = 0; ram && n < 2; ++n)
@@ -381,7 +445,7 @@ static int code_at(int cpu, uint32_t address, RrBoardCode *code)
 static int live_at(uint32_t address, uint16_t *word)
 {
     const uint8_t *ram = ram_at(address);
-    if (address < 0x80000) *word = word_at(config.program + address);
+    if (address < 0x80000) *word = word_at(executed() + address);
     else if (address >= 0x200000 && address < 0x280000) *word = word_at(config.sub_program + (address - 0x200000));
     else if (ram) *word = word_at(ram);
     else return 0;
@@ -403,7 +467,8 @@ int xboard_init(const xboard_config *given)
 {
     config = *given;
     if (!config.program || !config.sub_program || !config.sound || !config.tiles || !config.sprites || !config.road || !config.pcm || !config.road_bytes ||
-        !config.pcm_bytes || (config.pcm_bytes & (config.pcm_bytes - 1))) return 0;
+        !config.pcm_bytes || (config.pcm_bytes & (config.pcm_bytes - 1)) || (config.images && (!config.opcodes || !config.states))) return 0;
+    FOR_Z2(if (!config.sound2 || !config.pcm2 || !config.pcm2_bytes || (config.pcm2_bytes & (config.pcm2_bytes - 1))) return 0;)
     if (!opm && !(opm = cps1_opm_create(opm_irq, NULL))) return 0;
     opm_bytes = cps1_opm_save(opm, NULL, 0);
     if (opm_bytes > OPM_STATE_LIMIT) return 0;
@@ -440,6 +505,14 @@ void xboard_power_on(void)
     segapcm_init(&pcm, config.pcm, config.pcm_bytes, SEGAPCM_BANK_512, SEGAPCM_MASK_7);
     Z->init();
     Z->reset();
+    encrypted = (sega_encrypted_68000){config.opcodes, config.states, config.images, 0x80000, 0, 0, 0};
+#ifdef XBOARD_SOUND2
+    memset(sound2_ram, 0, sizeof sound2_ram);
+    segapcm_init(&pcm2, config.pcm2, config.pcm2_bytes, SEGAPCM_BANK_512, SEGAPCM_MASK_7);
+    Z2->init();
+    Z2->reset();
+    pcm2_made = 0; pcm2_left = pcm2_right = 0;
+#endif
     cps1_opm_reset(opm);
     line_count = samples_made = 0;
     drawn = XBOARD_HEIGHT;
@@ -458,14 +531,17 @@ void xboard_run_frame(const xboard_inputs *given)
         const uint64_t clock = line_clock(line_count);
         rr_sched_run_until(&sched, clock);
         z80_until(clock);
+        /* The vertical blank and the timer change at the same moment: a 68000 stopped by STOP must see their sum, never one of them alone (A.B. Cop, whose
+         * encrypted handler is lost when a second interrupt comes before its first instruction). */
+        if (line == 223) vblank_irq = 1;
+        else if (line == 224) vblank_irq = 0;
         /* MAME's line timer starts with the first line 0 after power-on. */
         if (line_count + XBOARD_HEIGHT >= XBOARD_LINES) sega_compare_timer_clock(&timer[0], line & 1);
         if (line == 0) drawn = 0;
-        else if (line == 223) { vblank_irq = 1; update_levels(); }
+        else if (line == 223) update_levels();
         else if (line == 261) sega16_latch(&video);
         else if (line == 224) {
             draw_to(XBOARD_HEIGHT - 1);
-            vblank_irq = 0;
             update_levels();
             break;
         }
@@ -484,13 +560,15 @@ const uint32_t *xboard_frame(void) { return frame; }
 const int16_t *xboard_samples(unsigned *count) { *count = sample_count; return samples; }
 unsigned xboard_lamps(void) { return (port_d >> 5 & 1u) | (port_d >> 6 & 1u) << 1 | (port_d >> 1 & 1u) << 2 | (port_d >> 2 & 1u) << 3; }
 const uint8_t *xboard_ram(unsigned which, uint32_t *bytes) { *bytes = RAM; return which < 2 ? backup[which] : sub_ram[which & 1]; }
-void xboard_observe(int on) { observing = on; *Z->observe = on; }
-void xboard_force_reference(int on) { *rr_bd0_ops.force_reference = on; *rr_bd1_ops.force_reference = on; *Z->force_reference = on; }
+void xboard_observe(int on) { observing = on; *Z->observe = on; FOR_Z2(*Z2->observe = on;) }
+void xboard_force_reference(int on) { *rr_bd0_ops.force_reference = on; *rr_bd1_ops.force_reference = on; *Z->force_reference = on; FOR_Z2(*Z2->force_reference = on;) }
 void xboard_write_observed(FILE *file)
 {
     fputs("{\"main\":", file); rr_observed_write(&seen[0], file);
     fputs(",\"sub\":", file); rr_observed_write(&seen[1], file);
-    fputs(",\"z80\":{", file); Z->report_seen(file); fputs("}}\n", file);
+    fputs(",\"z80\":{", file); Z->report_seen(file);
+    FOR_Z2(fputs("},\"z80_2\":{", file); Z2->report_seen(file);)
+    fputs("}}\n", file);
 }
 void xboard_get_counters(xboard_counters *out)
 {
@@ -498,11 +576,19 @@ void xboard_get_counters(xboard_counters *out)
     out->native_main = *rr_bd0_ops.native_instructions; out->interpreted_main = *rr_bd0_ops.interpreted_instructions;
     out->native_sub = *rr_bd1_ops.native_instructions; out->interpreted_sub = *rr_bd1_ops.interpreted_instructions;
     out->native_z80 = *Z->native_instructions; out->interpreted_z80 = *Z->interpreted_instructions;
+    FOR_Z2(out->native_z80_2 = *Z2->native_instructions; out->interpreted_z80_2 = *Z2->interpreted_instructions; out->pc_z80_2 = Z2->reg(7);)
+    out->unknown_states = encrypted.unknown;
     out->pc_main = rr_bd0_ops.reg(19); out->pc_sub = rr_bd1_ops.reg(19); out->pc_z80 = Z->reg(7);
 }
 
 /* --- state --------------------------------------------------------------------------------------------------------------------------- */
-#define STATE_MAGIC "RRXB0001"
+#ifdef XBOARD_SOUND2
+#define STATE_MAGIC "RRXB0003"                          /* with the second sound board */
+#define SOUND2_BYTES (sizeof sound2_ram + SEGAPCM_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES + 16u)
+#else
+#define STATE_MAGIC "RRXB0002"
+#define SOUND2_BYTES 0u
+#endif
 #define STATE_HEAD 96u
 #define MATH_BYTES (2u * (SEGA_MULTIPLIER_STATE_BYTES + SEGA_DIVIDER_STATE_BYTES + SEGA_COMPARE_TIMER_STATE_BYTES))
 static size_t fixed_bytes(void)
@@ -510,7 +596,7 @@ static size_t fixed_bytes(void)
     return STATE_HEAD + sizeof backup + sizeof sub_ram + sizeof sound_ram + sizeof tile_ram + sizeof text_ram + sizeof palette_ram + sizeof road.ram +
            sizeof road.shown + sizeof sprite.ram + sizeof sprite.shown + MATH_BYTES + SEGA16_VIDEO_STATE_BYTES + SEGAPCM_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES;
 }
-size_t xboard_state_bytes(void) { return fixed_bytes() + rr_sched_state_bytes(&sched) + opm_bytes; }
+size_t xboard_state_bytes(void) { return fixed_bytes() + rr_sched_state_bytes(&sched) + opm_bytes + SOUND2_BYTES; }
 xboard_state_parts xboard_state_layout(void)
 {
     return (xboard_state_parts){STATE_HEAD, fixed_bytes() - STATE_HEAD - MATH_BYTES - SEGA16_VIDEO_STATE_BYTES - SEGAPCM_STATE_BYTES - RR_BOARD_Z80_STATE_BYTES};
@@ -529,7 +615,7 @@ void xboard_state_save(uint8_t *block)
     uint8_t *p = put(block + 8, xboard_state_bytes(), 8);
     p = put(p, line_count, 8); p = put(p, samples_made, 8); p = put(p, adc.done, 8);
     p = put(p, (uint32_t)pcm_left, 4); p = put(p, (uint32_t)pcm_right, 4); p = put(p, (uint32_t)drawn, 4);
-    const uint8_t small[] = {adc.busy, adc.value, adc.ready, port_c, port_d, timer_irq, vblank_irq, sound_held, road.control};
+    const uint8_t small[] = {adc.busy, adc.value, adc.ready, port_c, port_d, timer_irq, vblank_irq, sound_held, road.control, encrypted.state, encrypted.interrupt};
     memcpy(p, small, sizeof small); p += sizeof small;
     memcpy(p, io, sizeof io);
     p = block + STATE_HEAD;
@@ -547,6 +633,13 @@ void xboard_state_save(uint8_t *block)
     Z->state_get(p); p += RR_BOARD_Z80_STATE_BYTES;
     rr_sched_state_save(&sched, p); p += rr_sched_state_bytes(&sched);
     cps1_opm_save(opm, p, opm_bytes);
+#ifdef XBOARD_SOUND2
+    p += opm_bytes;
+    memcpy(p, sound2_ram, sizeof sound2_ram); p += sizeof sound2_ram;
+    segapcm_state_get(&pcm2, p); p += SEGAPCM_STATE_BYTES;
+    Z2->state_get(p); p += RR_BOARD_Z80_STATE_BYTES;
+    p = put(p, pcm2_made, 8); p = put(p, (uint32_t)pcm2_left, 4); put(p, (uint32_t)pcm2_right, 4);
+#endif
 }
 
 /* What can refuse is checked before anything of the board is written; a refusal after a CPU is put back. */
@@ -557,8 +650,8 @@ int xboard_state_load(const uint8_t *block, size_t size)
     const uint64_t lines = take(&p, 8), made = take(&p, 8), done = take(&p, 8);
     const int32_t left = (int32_t)(uint32_t)take(&p, 4), right = (int32_t)(uint32_t)take(&p, 4);
     const uint32_t next_line = (uint32_t)take(&p, 4);
-    const uint8_t *small = p, *chips = p + 9;
-    if (next_line > XBOARD_HEIGHT || small[0] > 1 || small[2] > 1 || small[5] > 1 || small[6] > 1 || small[7] > 1 || small[8] > 7) return 0;
+    const uint8_t *small = p, *chips = p + 11;
+    if (next_line > XBOARD_HEIGHT || small[0] > 1 || small[2] > 1 || small[5] > 1 || small[6] > 1 || small[7] > 1 || small[8] > 7 || !sega_encrypted_check(&encrypted, small[9], small[10])) return 0;
     const uint8_t *sched_block = block + fixed_bytes(), *z80_block = sched_block - RR_BOARD_Z80_STATE_BYTES, *pcm_block = z80_block - SEGAPCM_STATE_BYTES;
     const uint8_t *video_block = pcm_block - SEGA16_VIDEO_STATE_BYTES, *math_block = video_block - MATH_BYTES;
     for (unsigned n = 0; n < 2; ++n) {                  /* the timers can refuse: on a copy first */
@@ -567,15 +660,28 @@ int xboard_state_load(const uint8_t *block, size_t size)
     }
     uint8_t old_z80[RR_BOARD_Z80_STATE_BYTES], old_video[SEGA16_VIDEO_STATE_BYTES], old_pcm[SEGAPCM_STATE_BYTES];
     Z->state_get(old_z80); sega16_video_state_get(&video, old_video); segapcm_state_get(&pcm, old_pcm);
-    if (!Z->state_set(z80_block)) return 0;
+#ifdef XBOARD_SOUND2
+    const uint8_t *second = sched_block + rr_sched_state_bytes(&sched) + opm_bytes, *pcm2_block = second + sizeof sound2_ram, *z2_block = pcm2_block + SEGAPCM_STATE_BYTES;
+    uint8_t old_z2[RR_BOARD_Z80_STATE_BYTES], old_pcm2[SEGAPCM_STATE_BYTES];
+    Z2->state_get(old_z2); segapcm_state_get(&pcm2, old_pcm2);
+    if (!Z2->state_set(z2_block)) return 0;
+    if (!segapcm_state_set(&pcm2, pcm2_block)) { Z2->state_set(old_z2); return 0; }
+#endif
+    if (!Z->state_set(z80_block)) { FOR_Z2(Z2->state_set(old_z2); segapcm_state_set(&pcm2, old_pcm2);) return 0; }
     if (!sega16_video_state_set(&video, video_block) || !segapcm_state_set(&pcm, pcm_block) || !rr_sched_state_load(&sched, sched_block, rr_sched_state_bytes(&sched))) {
         Z->state_set(old_z80); sega16_video_state_set(&video, old_video); segapcm_state_set(&pcm, old_pcm);
+        FOR_Z2(Z2->state_set(old_z2); segapcm_state_set(&pcm2, old_pcm2);)
         return 0;
     }
     cps1_opm_load(opm, sched_block + rr_sched_state_bytes(&sched), opm_bytes);
+#ifdef XBOARD_SOUND2
+    memcpy(sound2_ram, second, sizeof sound2_ram);
+    p = z2_block + RR_BOARD_Z80_STATE_BYTES;
+    pcm2_made = take(&p, 8); pcm2_left = (int32_t)(uint32_t)take(&p, 4); pcm2_right = (int32_t)(uint32_t)take(&p, 4);
+#endif
     line_count = lines; samples_made = made; adc.done = done; pcm_left = left; pcm_right = right; drawn = (int)next_line;
     adc.busy = small[0]; adc.value = small[1]; adc.ready = small[2]; port_c = small[3]; port_d = small[4];
-    timer_irq = small[5]; vblank_irq = small[6]; sound_held = small[7]; road.control = small[8];
+    timer_irq = small[5]; vblank_irq = small[6]; sound_held = small[7]; road.control = small[8]; encrypted.state = small[9]; encrypted.interrupt = small[10];
     memcpy(io, chips, sizeof io);
     p = block + STATE_HEAD;
     memcpy(backup, p, sizeof backup); p += sizeof backup;

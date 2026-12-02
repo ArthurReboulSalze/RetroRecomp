@@ -355,3 +355,27 @@ def input_ports(text: str, macros: dict, strings: dict) -> dict:
             if f['type'] == 'dip' and f['name'] not in (None, strings['Unused'], strings['Unknown'])
             and len(f['settings']) > 1]
     return result, switches
+
+
+def toggles(text: str, macros: dict) -> dict[str, list[list]]:
+    """The buttons that keep their place (PORT_TOGGLE), per input block: [port, mask]. Apart from `input_ports`, whose rows every catalogue keeps as they are."""
+    blocks = {m.group(1): m.group(2) for m in re.finditer(r'INPUT_PORTS_START\(\s*(\w+)\s*\)(.*?)INPUT_PORTS_END', text, re.S)}
+    bare = re.compile(r'\bPORT_TOGGLE\b(?!\s*\()')
+
+    def read(name: str) -> dict[tuple[str, int], bool]:
+        found: dict[tuple[str, int], bool] = {}
+        port, mask = None, 0
+        for call, raw in calls(bare.sub('PORT_TOGGLE()', blocks[name])):
+            args = split_arguments(raw)
+            if call == 'PORT_INCLUDE':
+                found.update(read(args[0]))
+            elif call in ('PORT_START', 'PORT_MODIFY'):
+                port = string(args[0])
+            elif call == 'PORT_BIT':
+                mask = number(args[0], macros)
+                for key in [key for key in found if key[0] == port and key[1] & mask]:       # a later description replaces an included one
+                    del found[key]
+            elif call == 'PORT_TOGGLE':
+                found[port, mask] = True
+        return found
+    return {name: [[port, mask] for port, mask in sorted(read(name))] for name in blocks}

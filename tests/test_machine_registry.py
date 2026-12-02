@@ -59,7 +59,7 @@ DECLINED = {
     # The Mega-CD (in development, 2 Dec 2026) waits with it: its routes come with the player.
     # The Philips CD-i (in development, 2 Dec 2026): nothing converts, so no route is played; its routes will aim a pointer, in a script of its own.
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'cdi', 'megacd', 's32x', 'xboard'},
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails).
     'artwork': set(),
@@ -70,7 +70,7 @@ DECLINED = {
     # The Konami boards and the Sega System 16 and 18 (in development) keep no record yet.
     # The Philips CD-i and the Mega-CD (in development): no conversion writes a library record yet, so there is nothing to summarise.
     # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
-    'memory_view': {'cps1', 'cps2', 'konami', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard'},
+    'memory_view': {'cps1', 'cps2', 'konami', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -109,7 +109,7 @@ DECLINED = {
     # game stamp of every machine, so the lead reserves it, in one change, with the release that first needs it (nothing is recorded yet).
     # The Sega 32X (in development, 2 Dec 2026): nothing converts, so nothing is played, recorded or summarised yet; its kind waits too.
     # The Sega X Board (in development, 2 Dec 2026) waits for the same answer.
-    'feedback_kind': {'konami', 'sys16', 'sys18', 'cdi', 'sys32', 'megacd', 's32x', 'xboard'},
+    'feedback_kind': {'konami', 'sys16', 'sys18', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

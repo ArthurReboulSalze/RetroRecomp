@@ -30,7 +30,9 @@ assets/konami-catalogue.json -text whitespace=cr-at-eol
 assets/sys16-catalogue.json -text whitespace=cr-at-eol
 assets/sys18-catalogue.json -text whitespace=cr-at-eol
 assets/sys32-catalogue.json -text whitespace=cr-at-eol
+assets/sys24-catalogue.json -text whitespace=cr-at-eol
 assets/xboard-catalogue.json -text whitespace=cr-at-eol
+assets/yboard-catalogue.json -text whitespace=cr-at-eol
 # The ScummVM patch series is applied byte for byte with git apply: never converted.
 native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch -text
 native/scummvm/patches/0002-retrorecomp-options-page.patch -text

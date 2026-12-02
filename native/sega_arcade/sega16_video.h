@@ -45,6 +45,9 @@ void sega16_draw(sega16_video *video, int first, int last);              /* line
  * a mark. The text layer marks 4 or 8. `pixels` and `marks` have SEGA16_WIDTH entries. */
 void sega16_layer_line(const sega16_video *video, int layer, int y, uint16_t *pixels, uint8_t *marks, uint8_t mark0, uint8_t mark1, int opaque);
 void sega16_text_line(const sega16_video *video, int y, uint16_t *pixels, uint8_t *marks);
+/* The sprites alone, lines first to last included of `sprite_pixels` (FFFF where there is none): bits 15-12 priority, 11-4 palette, 3-0 the pen. For the Y Board,
+ * which mixes them itself. */
+void sega16_sprites(sega16_video *video, int first, int last);
 /* 32-bit colours (0xRRGGBB) from a palette RAM of `entries` words: the colours, then as many shadows and highlights. */
 void sega16_palette(const uint16_t *palette_ram, unsigned entries, uint32_t *colors);
 void sega16_video_state_get(const sega16_video *video, uint8_t *block);

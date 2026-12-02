@@ -105,13 +105,19 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(xboard_board.settings(sets['gpriders'])['level_6_is_4'], 1)
         self.assertEqual(xboard_board.resting_ports(sets['aburner2']).hex(), 'bfffffffffdd' + '8080808080' + '101010')
 
-    def test_the_stage_converts_the_plain_sets_of_one_sound_board(self):
+    def test_the_processors_and_the_sets_the_stage_converts(self):
         can = sorted(item['set'] for item in xboard_catalogue.games() if not xboard_board.convertible(item))
-        self.assertEqual(can, ['aburner131', 'aburner2', 'aburner2g', 'thndrbld1'])
-        (main, sub), (sound,) = xboard_board.cpus()
+        self.assertEqual(sorted(item['set'] for item in xboard_catalogue.games() if xboard_catalogue.supported(item) and item['set'] not in can), ['lastsurv'])      # its knob
+        (main, sub), (sound,) = xboard_board.cpus({})
         self.assertEqual((main.index, sub.index, [region.base for region in sub.regions]), (0, 1, [0, 0x80000, 0xa0000]))
         for text in ('m68000_cpu0', 'm68000_cpu1', 'z80_cpu0', 'sega_arcade/sega_math.c'):
-            self.assertIn(text, xboard_board.cmake())
+            self.assertIn(text, xboard_board.cmake({}))
+        # an encrypted main 68000 has one swept region an image, and a second sound board a Z80 of its own
+        images = {'opcodes': bytes(3 * xboard_board.PROGRAM), 'soundcpu2': b''}
+        (main, sub), sounds = xboard_board.cpus(images)
+        self.assertEqual((main.encrypted, sub.encrypted, len(sounds)), (True, False, 2))
+        self.assertEqual([(region.name, region.number) for region in main.regions if region.swept], [('rom', 1), ('rom1', 4), ('rom2', 5)])
+        self.assertIn('XBOARD_SOUND2', xboard_board.cmake(images))
 
 
 class RomsetTests(unittest.TestCase):
