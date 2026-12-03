@@ -273,7 +273,7 @@ The page of each console, which the README links its line to (a console of the m
 - Mega-CD, the panel of real conversions (3 December 2026, later the same day; e6d1a271 on Windows; the specialist's reading, the lead merges and the owner may take any of it back): **G3, G4 and G5 move from `P` to `Y`**, the others do not move.
   Eleven discs (eight US, Final Fight CD and Sonic CD of Europe, Final Fight CD of Japan), nine at the extended level (32,400 frames), two at the standard one (14,400): nothing interpreted on the three processors, every route equal to its fresh
   interpreted reference, and the delivered file replayed with the same result. **G8, G9 `P`**: seven discs reach play by themselves; AH-3, Lunar and Silpheed stay in a menu or on the title. **G12 `P`**: no disc was dropped, but the Japanese one does
-  not start (BIOS 1.00P). The two European ones are to be converted again with the 50 Hz timers of `spec/megacd-6`. Table in [MEGACD.md](MEGACD.md).
+  not start (BIOS 1.00P). The two European ones were converted again with the 50 Hz timers (6c29e63c), with the same result. Table in [MEGACD.md](MEGACD.md).
 - Philips CD-i (3 December 2026; branch `spec/cdi-1`, Windows and Debian 13 in WSL, an empty scratch library; the specialist's reading, the lead merges and the owner may take any of them back):
   **G3 to G7 and G13 move to `Y`, G2, G8, G9, G12 and G15 to `P`**. The evidence is in [CDI.md](CDI.md#6-the-five-measures-and-what-was-checked-on-2-december-2026): seven discs converted, none dropped, 0 interpreted
   instructions on their two final routes, each delivered file equal to its interpreted reference on every field (G3 to G5); F8 and F9 in fresh processes with thirteen damaged states refused (G6); the battery memory
