@@ -9,6 +9,7 @@ collection and the front-end), [BOXART.md](BOXART.md) (covers and icons), [CREDI
 [GAME_STATES.md](GAME_STATES.md) (saves and « Resume last session ») and [LANGUAGES.md](LANGUAGES.md); playing together is
 in [MULTIPLAYER.md](MULTIPLAYER.md). The converter's window is also in the [README](../README.md), which links the first video below.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Videos
 
 Each video opens on the website, in the language you choose.

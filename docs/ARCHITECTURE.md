@@ -3,6 +3,7 @@
 A [video of under three minutes](https://retro-recomp.com/#video-architecture) on the website shows how RetroRecomp is built and how it works
 ([other languages](SCREENSHOTS.md#videos)).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Offline conversion
 
 The Python converter identifies the ROM, loads verified compilation facts,
@@ -73,6 +74,7 @@ physical ROM banks. Guest PC and mapper state select the appropriate native
 body, reducing dependence on discovering every indirect destination. The
 classic function backend remains available via `--backend functions`.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Runtime and fallback
 
 The runtime maintains guest CPU state, bus, VDP, PSG, input ports, timing and
@@ -81,6 +83,7 @@ RAM variants can use the corrected reference interpreter. Fallback cycles,
 in-memory dispatch observations and the window title make that use visible. Fullscreen
 does not overlay interpreter diagnostics on gameplay.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines that run on an emulator core
 
 Most machines are recompiled: the converter translates the game's own code into C, and the game is that C plus a hardware runtime. Four machines work differently: the

@@ -6,6 +6,7 @@ tells you which file to download, how to install it, and how to make your first
 game. If you know nothing about it yet, read the first two sections and stop
 there.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Which file do I download?
 
 Open the [latest release](https://github.com/ArthurReboulSalze/RetroRecomp/releases/latest)
@@ -48,6 +49,7 @@ alert.
 Playing a converted game needs no development tools. ROMs and downloaded box art
 are never included with Retro-Recomp: bring your own.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Files some machines need from you
 
 Nothing in this table comes with Retro-Recomp. You choose the file in the machine's
@@ -125,6 +127,7 @@ account can write to, so the in-app updater can replace the converter.
 The installer is not code-signed. Windows may show its usual downloaded-app
 warning (see below). Release checksums are provided in `SHA256SUMS.txt`.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Windows security warnings
 
 Retro-Recomp is not signed with a paid code-signing certificate yet. On first
@@ -169,6 +172,7 @@ keep them and want the space back later, delete those three folders by hand or
 use **Options > Common > Disk space > Remove build tools and caches** (below).
 The next conversion offers to install the tools again.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Linux x86-64
 
 **Debian, Ubuntu and derivatives (simplest):** download

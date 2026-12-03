@@ -46,6 +46,7 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 - **The version** is the converter's that built the game, with its commit when it was not a published release; the date
   is the day of the timed pass.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## The figures
 
 | Machine id | Machine | System | Game | Median ms per frame | Spread | Runs x frames | Version | Date |
