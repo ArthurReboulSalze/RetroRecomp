@@ -769,6 +769,41 @@ static void stretched_script(void) {
     }
 }
 
+/* D45: Alt+Enter: the last fullscreen mode the player used, the window from any of them; nothing in a menu or the chat reads its Enter, and a
+ * computer with the whole keyboard keeps it. */
+static void alt_enter(void) {
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED;
+    event.key.keysym.scancode = SDL_SCANCODE_RETURN; event.key.keysym.sym = SDLK_RETURN; event.key.keysym.mod = KMOD_LALT;
+    SDL_PushEvent(&event);
+    event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+    SDL_PushEvent(&event);
+}
+static bool whole_keyboard;
+static bool keyboard_pad(void) { return !whole_keyboard; }
+static void alt_enter_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(ui->fullscreen == 0 && ui->fullscreen_last == 1); alt_enter(); break;
+    case 1: CHECK(ui->fullscreen == 1 && ini(L"Test3D.Video", L"display_mode") == 1 && !strcmp(ui->status, "Pixel perfect")); alt_enter(); break;
+    case 2: CHECK(ui->fullscreen == 0 && ini(L"Test3D.Video", L"fullscreen_mode") == 1); key(SDL_SCANCODE_F4); key(SDL_SCANCODE_F4); break;
+    case 3: CHECK(ui->fullscreen == 2); alt_enter(); break;
+    case 4: CHECK(ui->fullscreen == 0 && ui->menu == 0); key(SDL_SCANCODE_F2); break;
+    case 5: CHECK(ui->menu == RRHK_MENU_HUB); alt_enter(); break;
+    case 6: CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 2); alt_enter(); key(SDL_SCANCODE_F2); break;      /* Fit again, no tile opened */
+    case 7: CHECK(ui->menu == 0 && ui->fullscreen == 0); whole_keyboard = true; alt_enter(); break;
+    case 8: CHECK(ui->fullscreen == 0); whole_keyboard = false; stop = true; break;
+    default: break;
+    }
+}
+static void alt_enter_again(void) {       /* the next start remembers it from the window */
+    if (step++) return;
+    CHECK(rrhk_ui()->fullscreen == 0 && rrhk_ui()->fullscreen_last == 2);
+    CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"9", rrhk_ui()->ini_file));
+    stop = true;
+}
+
 /* 1.7.5: Quick save and Quick load on player 1's pad. The machine counts the requests it receives (F8 and F9's own). */
 static int quick_saves, quick_loads;
 static Uint64 quick_t0;
@@ -1988,6 +2023,17 @@ int main(int argc, char **argv) {
     begin(stretched_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 3);
+    /* 5b. D45: Alt+Enter. */
+    plain.settings_loaded = NULL; plain.keyboard_pad = keyboard_pad;
+    CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */
+    begin(alt_enter_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 9);
+    begin(alt_enter_again);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    rrhk_bind(&plain); rrhk_load_bindings();
+    CHECK(rrhk_ui()->fullscreen_last == 1);                /* an unknown value is the pixel-perfect one */
+    plain.keyboard_pad = NULL;
     /* 6. 1.7.5: Quick save and Quick load bound on player 1's pad, then held in play. */
     plain.settings_loaded = NULL;
     plain.state_path = quick_path; plain.state_ready = quick_ready; plain.state_file = quick_file;

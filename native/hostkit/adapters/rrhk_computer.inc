@@ -150,7 +150,7 @@ static int player_mouse(unsigned id, int value) {
 /* Keyboard and mouse of this frame. */
 static void player_poll(void) {
    static const Uint8 no_keys[SDL_NUM_SCANCODES];
-   keys = SDL_GetKeyboardState(NULL);
+   keys = rrhk_keyboard_state();
    /* In a session the movement is read once, for the LOCAL (x_session_mouse): a second read here would take some of it. */
    if (rrc_session()) { mouse_dx = mouse_dy = 0; mouse_buttons = 0; }
    else mouse_buttons = SDL_GetRelativeMouseState(&mouse_dx, &mouse_dy);
@@ -185,7 +185,7 @@ static bool x_game_rect(int rw, int rh, int mode, SDL_Rect *rect) {
 
 /* ---- the machine ---- */
 static bool x_fast_forward(void) {
-   const Uint8 *state = SDL_GetKeyboardState(NULL);
+   const Uint8 *state = rrhk_keyboard_state();
    return !rrc_session() && input_focus && !player_blocked() && state && state[SDL_SCANCODE_F5] && player_host_fkey(SDL_SCANCODE_F5, SDL_GetModState());
 }
 
@@ -199,7 +199,7 @@ static bool x_keyboard_pad(void) {
  * Ctrl+Alt chord nor a function key (in a session they are all Retro-Recomp's: F8/F9 are the match's state), nothing while
  * its window has not the focus. false: it does not type. */
 static bool x_session_keys(uint8_t *bits) {
-   const Uint8 *state = SDL_GetKeyboardState(NULL);
+   const Uint8 *state = rrhk_keyboard_state();
    SDL_Keymod mod = SDL_GetModState();
    int k;
    if (!session_typing) return false;

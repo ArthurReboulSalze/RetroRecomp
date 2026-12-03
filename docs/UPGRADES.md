@@ -206,6 +206,7 @@ Small debts kept since November so that no host stamp moved, paid with the secti
   when the row had been moved), and player 2's line no longer names one.
 - **Two fields of `RrhkMachine` that nothing read** (`bindings_clearable`, `trigger_buttons`) are gone.
 - **One diagnostic tag**, `[host]` (a Game Boy line said `[SDL]`).
+- **Alt+Enter** enters and leaves the fullscreen ([HOST_KIT D45](HOST_KIT.md#d45)); the new key `fullscreen_mode` is ignored by an earlier release.
 - **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
   `rrhk_text.h`. No quick state and no saved setting changes.
 

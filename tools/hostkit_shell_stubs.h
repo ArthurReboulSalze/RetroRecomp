@@ -12,11 +12,19 @@ const char *rr_menu_pad_name(int button) {(void)button;return "";}
 void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)milliseconds;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
+static int rrhk_stub_fullscreens;      /* Alt+Enter (D45) */
+void rrhk_toggle_fullscreen(void) {++rrhk_stub_fullscreens;}
 int rrhk_action_row(void) {return -1;}
 bool rrhk_trigger_step(bool down,int value) {(void)down;(void)value;return false;}
 void rrhk_option_row_run(RrhkOptionRows *rows,int key,int icon,const char *format,const char *value)
     {(void)rows;(void)key;(void)icon;(void)format;(void)value;}
+/* guns and a restarted process: none here */
+void rrhk_border_load(void) {}
+bool rrhk_gun_pad(int p) {(void)p;return false;}
+bool rrhk_gun_button(int p,int button) {(void)p;(void)button;return false;}
+void rrhk_resume_fresh_child(void) {}
 /* the CRT and LCD looks (HOST_KIT D35) */
+const char *rrhk_crt_picture_name(int picture) {(void)picture;return "";}
 const char *rrhk_crt_style_name(int style) {(void)style;return "";}
 const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 /* multiplayer */

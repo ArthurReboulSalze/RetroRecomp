@@ -948,18 +948,21 @@ bool rrhk_picture_limit(int *width, int *height) {
 
 /* F4 and the computers' own display shortcut. Window, then integer-scale fullscreen, then fit fullscreen, then the window
  * again at the position and size it had (divergence 8). Going from one fullscreen mode to the other keeps the window as it is. */
-void rrhk_cycle_display(void) {
-    int wanted = (rrhk.fullscreen + 1) % RR_DISPLAY_MODES;      /* window, pixel-perfect, fit, stretched (1.7.4) */
+static void display_mode(int wanted) {
     bool leaving_window = rrhk.fullscreen == 0, entering_window = wanted == 0;
     if (leaving_window) remember_window();
     if ((leaving_window || entering_window) &&
         SDL_SetWindowFullscreen(run.win, wanted ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) return;
     rrhk.fullscreen = wanted;
+    if (wanted) rrhk.fullscreen_last = wanted;
     if (entering_window) restore_window();
     rrhk_notice(rrhk_display_name(wanted), 1800);       /* 1.7.4: the mode is named, as F3 names the filter */
-    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"display_mode", wanted))
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"display_mode", wanted) ||
+        (wanted && !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fullscreen_mode", wanted)))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
+void rrhk_cycle_display(void) { display_mode((rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
+void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.fullscreen_last); }      /* Alt+Enter (D45) */
 
 void rrhk_notice(const char *text, Uint64 milliseconds) {
     snprintf(rrhk.status, sizeof rrhk.status, "%s", text);

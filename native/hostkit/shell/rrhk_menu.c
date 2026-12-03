@@ -568,7 +568,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         lines[count++] = rr_tr(rrhk_session_guest() ? "F1  Help" : "F1  Help | Shift+F1 Restart");
         lines[count++] = rr_tr("F2  Controls & options");
         lines[count++] = rr_tr(m->gfx_option_count > 0 ? "F3  Graphics options" : "F3  Next filter");
-        lines[count++] = rr_tr("F4  Window / Pixel / Fit / Stretched");
+        lines[count++] = rr_tr("F4  Display mode | Alt+Enter  Fullscreen");
         if (m->help_lines) m->help_lines(0, lines, &count);
         lines[count++] = fire;
         /* F7 and the screenshot key, where the player has it, share a line (as F8 and F9 do) */

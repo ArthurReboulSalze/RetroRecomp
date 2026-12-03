@@ -1115,6 +1115,15 @@ X68000 too, without asking again**.
   * **How a fired action reaches the machine:** as an event of the kit's own in the loop's order, answered by `rrhk_action_pressed`; an adapter reads its
     host-side row with that call, never `ui->buttons`.
   * Self-tests: `tools/game_options_selftest.py` (`nested`) and `tools/hostkit_capabilities_selftest.py` (`host_combo_script`: the real loop and one virtual pad).
+* <a id="d45"></a>**D45 — Alt+Enter** (players on Discord, Arthur, 3 December 2026). On every machine on the kit: from the window to the last fullscreen mode used
+  (`[<Console>.Video] fullscreen_mode`, 1 to 3, pixel-perfect by default, written by F4 and Alt+Enter alike), from any fullscreen to the window. F4 keeps its cycle.
+  * **Taken before everything else** (`rrhk_alt_enter`, first in the event loop): no row, chat line or machine hook sees its Enter. The pad word, the rows a machine
+    reads itself and a computer's guest keyboard read `rrhk_keyboard_state()`, where Enter and Alt are up until both are let go. Nothing waits: an Alt
+    held alone reaches a computer's program until Enter is pressed.
+  * **A computer with the whole keyboard** (Ctrl+Alt+K, or the host's typing in a match) keeps Alt+Enter, except under a menu; Ctrl+Alt+Enter stays the kit's there. AltGr (Ctrl+Alt on
+    Windows), Shift and the Windows key are not this shortcut.
+  * **Adventure (ScummVM)** is not on the kit: the engine's own default is Alt+Enter too.
+  * Self-tests: `tools/hostkit_capabilities_selftest.py` (`alt_enter_script`) and `native/neogeo_controls_checks.c` (the words, with a keyboard of its own).
 
 
 Rows marked **pending** have no decision yet; the kit rule above applies to

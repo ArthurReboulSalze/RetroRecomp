@@ -147,6 +147,7 @@ typedef struct RrhkUi {
     wchar_t read_file[32768];  /* where the preferences are read from: ini_file, or the machine's former file until the first write */
     wchar_t video_section[64], pointer_section[64];
     int menu, parent_menu, player, row, gamepad_page, capturing, filter, fullscreen, language, autofire;
+    int fullscreen_last;       /* D45: the fullscreen mode Alt+Enter goes to (1 to 3), [<Console>.Video] fullscreen_mode */
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
     int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
     /* parent_menu: the menu a menu opened from the Pause menu returns to (Help or F2 from Pause, then back to Pause) */
@@ -486,6 +487,9 @@ bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
  * Held: on the keyboard while the window has the focus, or on that player's gamepad. */
 unsigned rrhk_action_pressed(const SDL_Event *event, int action);
 bool rrhk_action_held(int player, int action);
+/* SDL's array of the keys held, for an adapter that reads the keyboard itself (the computers): without the keys of an Alt+Enter the kit took,
+ * until they are let go (D45). Never SDL_GetKeyboardState. */
+const Uint8 *rrhk_keyboard_state(void);
 /* A vibration on a player's gamepad: low = large motor, high = small motor (0..65535), for `milliseconds`. Nothing without a
  * gamepad, without RrhkMachine.rumble, or with the Vibration row off; never fed back to the machine. */
 void rrhk_rumble(int player, uint16_t low, uint16_t high, uint32_t milliseconds);

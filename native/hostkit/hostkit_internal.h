@@ -312,6 +312,8 @@ bool rrhk_action_set_pad(int player, int action, unsigned pad);
 bool rrhk_pad_mask(int player, unsigned *held);
 bool rrhk_pad_longer(int player, unsigned pad, unsigned held, bool whole);
 bool rrhk_pad_taken(int player, unsigned pad);
+bool rrhk_alt_enter(const SDL_Event *event);        /* input.c, D45: the event is an Alt+Enter's; its press toggled the fullscreen */
+void rrhk_toggle_fullscreen(void);
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);

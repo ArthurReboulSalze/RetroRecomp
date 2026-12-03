@@ -123,7 +123,7 @@ unsigned rrhk_action_pressed(const SDL_Event *event, int action) {
 bool rrhk_action_held(int player, int action) {
     const SDL_Scancode key = rrhk.keys[player][action];
     const SDL_GameControllerButton button = rrhk.buttons[player][action];
-    if (key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardFocus() == rrhk_window() && SDL_GetKeyboardState(NULL)[key]) return true;
+    if (key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardFocus() == rrhk_window() && rrhk_keyboard_state()[key]) return true;
     return rrhk.pads[player] && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && SDL_GameControllerGetButton(rrhk.pads[player], button);
 }
 
@@ -290,6 +290,7 @@ void rrhk_poll_events(RrhkRun *run) {
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
+        if (rrhk_alt_enter(&event)) continue;       /* D45: before everything that reads Enter */
         /* Multiplayer: the chat's entry, while open, takes every key and button; closed, the keys that open it. */
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
