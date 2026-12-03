@@ -159,7 +159,7 @@ eight languages; `--json` carries `route_verdict` on the game's row. It is a war
 - **With it,** when half of the processor's work or more was interpreted, that share.
 - **Measured** on the reports of the owner's PC ([retrorecomp/route_verdict.py](../retrorecomp/route_verdict.py) has the figures): no game known to play is named.
 - **Where.** `batch.py`, the one place every machine's report passes. It needs `last_picture_change_frame` or `nonblack_frames` in the machine's
-  liveness record. The 32X's and the adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
+  liveness record. The adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
 
 **What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
 conversion.
@@ -183,6 +183,19 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
 - **Settings:** new sections `[Wheel.<device>]`, `[<Console>.Wheel]` and `[LightGun]`. `shape=2` is new in the gun sections: an earlier
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
+
+## Every machine on the kit: a lighter CRT style (next release)
+
+The CRT style row gains **Light**, beside Soft, Sharp and Arcade, for CRT flat and CRT curved: shallow gaps between the lines, a faint mask,
+hardly any darkening toward the edges, almost the brightness of the plain picture (a player's request; [HOST_KIT D35](HOST_KIT.md#d35),
+[VIDEO.md](VIDEO.md#crt-and-lcd-looks)). Presentation only, on the graphics card and without it.
+
+- **Nothing moves for a player who does not choose it:** the defaults are the same (arcade boards Arcade, the rest Soft) and the pictures of the
+  three first styles do not move (144 compared before and after, D35). `[<Console>.Video] crt_style` keeps its numbers; 3 is new. A 1.12.1 export that reads
+  3 shows its machine's default style.
+- **Adventure (ScummVM)** has the style too: a seventh patch (`0007-retrorecomp-crt-light.patch`); its runtimes are built again.
+- **Stamps:** `scanlines.h`, `scanline_sdl.h`, `hostkit.h`, `rrhk_crts.inc`, `rrhk_options.c` and `rrhk_video.c` move the **host** stamp of every
+  machine on the kit. The patch moves the **game** stamp of Adventure (ScummVM) only. No build stamp moves.
 
 ## Master System and Game Gear: the runtime saves and loads a state at a path it is given (next release)
 
@@ -317,6 +330,29 @@ the published executable (byte for byte) and the conversion report outside its t
 
 **Stamps:** the PlayStation game stamp (`psx_conversion.py`); no host file, no other machine. The executable itself does not change.
 
+## Game Boy Advance: every part of a conversion has its phase name (next release)
+
+The report's `timings` booked most of a Game Boy Advance conversion as `other`: the routes run in pool threads, whose phases the recorder ignores, and
+the player's build had no phase. The native runs, the interpreter's replay, the packed replays, the configures and the player's build now have
+their names, opened in the thread that converts. Nothing else changes: the same runs in the same order.
+
+**Checked** on 3 December 2026: Zapper and Zoids Legacy converted at 900 frames by the code before this change and by this code, with emptied
+libraries and no compiled-code cache: the published executables are the same byte for byte, and every check matches its reference. `other` goes from
+89 % and 56 % of the conversion to under 1 % on both. The PC was not quiet: shares only, no time is claimed.
+
+**Stamps:** the Game Boy Advance game stamp (`gba_build.py`, `gba_conversion.py`); no host file, no other machine. The executable itself does not change.
+
+## Game Boy Advance: the interpreter replay no longer asks the environment at every instruction (next release)
+
+The interpreter's reference replay is most of a Game Boy Advance conversion (86 % on Zapper, 72 % on Zoids Legacy, 3 December 2026, PC not quiet: shares only).
+The engine called `getenv` once per interpreted instruction for a switch no run of ours sets; one anchored patch reads it once ([UPSTREAMS.md](UPSTREAMS.md)).
+
+**Checked:** Zapper, boot replay of 600 frames: 38,536,608 `getenv` calls before, 88 after, with the same 38,536,521 interpreted instructions. Its six runs of a
+900-frame conversion (native and reference) end in the same state with the patch and without it: cycles, memory, CPU registers, sound and picture. No time is claimed before a quiet PC.
+
+**What moves:** the Game Boy Advance game stamp only (`gba_patches.py`; it moves in this release anyway). The executable of every game changes (the engine is in it); what
+it does is the same unless somebody sets `GBARECOMP_STRICT_STATIC` while it runs. The patches of the recompiler do not change, nor the shared paths (`PATH_REVISION`).
+
 ## Super Nintendo: the MSU-1, with the player's own pack (next release)
 
 A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([SNES.md](SNES.md#msu-1-the-players-own-pack)).
@@ -328,6 +364,19 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
   effect any more.
 - A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
 
+## PC Engine and PC Engine CD: more of a conversion runs side by side (next release)
+
+The routes on the reference and on the native build, the CD's exploration styles (fixed at two at a time before), the replays of the published executable, and the quick state and
+Backup RAM checks now run side by side within the conversion's core budget (`retrorecomp/core_budget.py`) and the free memory. One run is counted as 64 MB, or 128 MB when it captures its code;
+the peaks measured are 30 MB and 72 MB. A route whose capture does not fit the ordinary format sends the routes after it to the larger one, as before, so the result does not depend on how many run
+at once. The report has one time, `state_and_backup_checks`, instead of `state_checks` and `backup_checks`.
+
+Results are the same. Blazing Lazers and Akumajou Dracula X - Chi no Rondo were converted from an empty library at the extended level, before and after, at the same folder path: the published
+executables are byte-identical, and so are the traces, captures, quick states and generated modules; the reports differ only in their times, dates and stamps. The two conversions took 11 min 7 s
+then 9 min 23 s, and 24 min 56 s then 13 min 2 s, on a PC that was not kept quiet: an indication, not a measure.
+
+Only the game stamps of the PC Engine and the PC Engine CD move: their exports are offered a reconversion, which gives the same game.
+
 ## Super Nintendo: two header rules (next release)
 
 - **Batman: Revenge of the Joker** (prototype) stopped with « the picture never changed during the route », reported by the owner on
@@ -337,6 +386,71 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
   1,360 dumps checked changes.
 
 **What moves:** the Super Nintendo game stamp only.
+
+## Nintendo 64: a half-emptied core folder is made again (next release)
+
+The converter keeps the adapted Mupen64Plus-Next tree in its build folder and trusted a small marker beside it. A cleaner that emptied the tree and left
+the marker broke every Nintendo 64 conversion (30 November 2026: `n64_exec.h` missing). The tree's file list, with sizes, is now kept beside it (`files.json`)
+and checked before the tree is used again; a missing or shortened file makes it again. Nothing changes in a game.
+
+**What moves:** the Nintendo 64 game stamp only (`n64_core.py`).
+
+## PlayStation and Nintendo 64: the renderer's picture converted a word at a time (next release)
+
+`rr_vk_host_picture` (`native/libretro_vulkan_host.c`) turns the bytes read back from the GPU into the host's picture. It built each pixel from three bytes; it
+now masks or swaps one 32-bit word, two plain loops the compiler can vectorise. The values are the same: `tests/test_vulkan_picture.py` compiles the
+function alone and compares it with the byte rule on both byte orders, odd sizes and an unaligned source. The gain is not measured yet.
+
+**What moves:** the PlayStation and Nintendo 64 game stamps. The file is in the Nintendo 64's quick-state key (an earlier build's states are refused cleanly), not in the
+PlayStation's.
+
+## Nintendo 64: the game records what its interpreter ran (F12) (next release)
+
+Until now a Nintendo 64 game recorded nothing from play: F12's row said « Fallback hints unavailable » and what a player met outside the conversion's routes
+stayed on the interpreter at every conversion. The exported game now starts the common recorder (kind 25, already reserved: neither the shared
+header nor the shared recorder changes) and, on a normal exit, writes the straight runs of code its interpreter started, the most run first
+([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). The next conversion makes guarded native blocks of them, checked by the same replays against a fresh reference as
+before; they are not written into the library's observations and never shared. A conversion's own headless runs record nothing, and in a match only the host's game does.
+
+**What it measured** (Perfect Dark PAL, one scripted session of 4,800 frames: the menus, then the first mission; the conversion's routes stay in the menus; headless):
+
+| | Interpreted VR4300 instructions | Native blocks | Executable before its compression | Trace against the pure interpreter |
+|---|---|---|---|---|
+| Converted without a record | 90,826,143 (5.688 %) | 8,269 | 44.5 MB | equal on the 4,800 frames, recorder off or on |
+| Converted with that session's record (796,512 bytes, 13,089 runs) | 610,891 (0.038 %) | 21,358 | 50.0 MB | equal on the 4,800 frames |
+
+Native code, and nothing else: the machine's fidelity and the latency are the same, and no host cost was measured (recording adds work where the interpreter runs).
+It was the session that had been recorded; another one in the same mission meets other code. One game was converted twice.
+
+**What it also changes:** the report carries the record's fingerprint, without which a batch writes no export receipt: an N64 export could never be read as
+current; from this release it can.
+
+**What moves:** the Nintendo 64 game stamp only. Its quick states of an earlier build are refused cleanly.
+
+## Nintendo 64: a fetch from an unmapped page is no longer counted as a guard miss (next release)
+
+GoldenEye 007 reported 494,307 guard misses on its main route, « a block's words were not the live ones ». Every one of them was a fetch at an address of
+TLB-mapped code whose page the TLB did not map at that moment: the game pages its code in, the console takes a TLB exception there, and so does the
+core's interpreter. No code differed and no block could have run. They now have their own class in the report (`tlb_unmapped`), still counted as interpreted,
+and are not guard misses. GoldenEye's guard misses are 0 in the run below and on its two routes; F-Zero X, Banjo-Tooie, Majora's Mask and Ocarina of Time run KSEG0 code: theirs were not
+looked at again.
+
+| GoldenEye 007 (PAL), main route script, 4,800 frames, headless | Interpreted | Guard misses | Trace against the pure interpreter |
+|---|---|---|---|
+| Converted without a record, as before | 26,620,052 (1.863 %) | 844,774 | equal |
+| Converted with that session's F12 record (12,534 records), and the new class | 984,205 (0.069 %), of which unmapped fetches 581,922 | 0 | equal |
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
+
+## Nintendo 64: a route whose picture stopped is recorded (next release)
+
+The warning about a game whose every test route is still or black (`route_verdict.py`) reads `last_picture_change_frame`, which a Nintendo 64 report did not
+have. The trace's picture cannot give it: the video interface's dither noise changes it every field, a stuck game's too. The headless player also hashes the frame
+buffer the VI shows, before that noise, and the report keeps the earlier of the two. Checked headless over 2,400 fields with the cached interpreter: the four games tried move to the
+end (2,399 or 2,400); a copy of Super Mario 64 damaged on purpose, stuck on its picture, says 113 where the trace says 2,400; a black one is black. Nothing
+changes in play: only a run that writes its evidence hashes it.
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
 
 ## Every machine: a complete path base is kept as its archive (next release)
 
@@ -409,6 +523,36 @@ too, so a renamed file keeps its gun. Nothing changes for a file that had its us
 **What moves:** the PlayStation game stamp (`psx_guns.py`, `psx_build.py`, `psx_conversion.py`, `psx_main.c`, `psx_session.c`,
 `psx_session.h`) and host stamp (`rrhk_psx.c`). The quick-state key moves with the session's sources: a PlayStation quick state of
 1.12.1 is refused cleanly; memory cards are kept.
+
+## Super Nintendo: the learned RAM code is kept by address and opcode (next release)
+
+The converter remembers where a game runs code from RAM (`datas/library/snes/<ROM>/native-ram.json`, 16,384 rows at most). A row was an
+address and the four bytes found there, although the generated code guards only the address and the opcode and reads the operands live:
+a self-modified operand took a row each time (Earthworm Jim: 81 rows at 2 addresses), could fill the table, and counted as something new,
+which asked for another pass. A row is now one address and one opcode.
+
+- **Old records are read, not lost:** the file keeps its format (schema 1); a record with a row per operand comes out reduced, every
+  address and opcode kept, and the next thing learned writes it reduced. An older converter reads the new file too.
+- **The game's own hints** (F12, `datas/fallbacks`) follow the same rule, so operands no longer fill them.
+- **Nothing else in the game changes:** the guards compiled from a given record are the same as before.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
+
+## Super Nintendo: the sound's time advances the same way on Windows and Linux (next release)
+
+The engine has two ways of moving the sound chip's clock: one clock at a time, or by spans from one SPC700 instruction, sample or port write
+to the next. It chooses the spans on Windows x64 and the other way elsewhere, and we had left it the choice: since 1.6.8 a Windows game and a
+Linux game of the same cartridge did not run the same code there. Both use the spans now (`snes_timing.build_choices`).
+
+- **Windows games sound as before:** their choice does not change.
+- **The two ways gave the same thing** wherever they were compared, 3,600 frames each of Super Mario World, Secret of Mana, Star Ocean (S-DD1)
+  and Asterix (PAL): the picture and sound of every frame, and the multiplayer digest of a two-pad route with its seven parts; on Windows,
+  on Linux (Debian 13 in WSL), and between the two. No Super FX, SA-1 or CX4 game was compared this time.
+- **Matches:** a two-seat session on one PC (1,800 frames, Super Mario World and Secret of Mana) passes on each system and gives the same
+  digests on both. No session was played between a Windows PC and a Linux PC with this change.
+- Nothing was timed.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
 
 ## Every machine: other players' paths kept one file per game (1.12.1)
 

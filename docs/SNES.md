@@ -81,8 +81,9 @@ nothing about fidelity beyond what the interpreter has: the bodies are shared, n
 
 Code that stays on the counted path: ROM bytes changed at run time, instruction fetches from volatile I/O (MMIO), and device
 instructions. A RAM instruction is checked against its fetched opcode on the timed bus fetch (done once, never from a stale
-preview). At most 16,384 variants are kept per cartridge as observations; since 1.6.7 the cap limits what is recorded, not
-what runs natively. The discovery runs only in the converter: a generated game never writes learning files.
+preview). At most 16,384 places (an address and an opcode, whatever the operands) are kept per cartridge as observations; since 1.6.7
+the cap limits what is recorded, not what runs natively. The discovery runs only in the converter: a generated game never writes
+learning files.
 
 ## Engine and upstream
 
@@ -282,10 +283,10 @@ one reconversion with the 1.6.4 tree found **no unexplained interpreted 65816 or
 - So RAM-resident code is the only class that can reach the interpreter on an ordinary cartridge, and it does so by design:
   a RAM instruction was native only where a scan observed it; since 1.6.7 an unobserved one is compiled and counted apart
   (see "What is native, what is counted"). Nothing is hidden. Nothing here is a hardware-fidelity, gameplay or latency claim.
-- Open, not fixed: the learned set is capped at 16,384 variants per cartridge, keyed by address and four bytes although the
-  native table uses only address and opcode (Earthworm Jim: 81 variants at 2 addresses; Secret of Mana: 9,208 variants at
-  8,725 address and opcode pairs in the maintainer's library). Past the cap, the highest addresses are dropped when the
-  library is read, and the overflow counter is only in the scenario reports, not in the conversion log.
+- The learned set is capped at 16,384 rows per cartridge. Until 1.12.1 a row was an address and four bytes, so each operand took
+  one (Earthworm Jim: 81 rows at 2 addresses; Secret of Mana: 9,208 rows at 8,725 address and opcode pairs in the maintainer's
+  library); it is an address and an opcode now, what the native table uses. Past the cap, the highest addresses are dropped when
+  the library is read; the conversion's log and report say how many.
 
 ### HiROM DSP-1 boards without RAM (29 October 2026)
 

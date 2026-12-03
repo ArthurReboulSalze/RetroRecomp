@@ -25,6 +25,12 @@ class Sega32XProfile(SystemProfile):
     export_folder = 'Sega 32X'
     video_modes = ('ntsc', 'pal')
     status = 'experimental'
+    # Multiplayer: the delay tier, every PC waiting for every pad. The machine has its in-process snapshot (the host's F8 and F9 in a match, and a correction when it is
+    # asked for by hand), but a frame of four processors is too dear to be run again five times in one (docs/SEGA_32X.md). Two pads, four for a cartridge that declares the Team Player.
+    netplay_session = True
+    netplay_rollback = False
+    netplay_seats = 4
+    netplay_seats_ceiling = True
     linux = 'pending'
     developer_only = True
     scope_note = 'Sega 32X cartridges; not converted yet: the machine is in development'
@@ -42,17 +48,17 @@ class Sega32XProfile(SystemProfile):
     feedback_kinds = frozenset()
     # The third-party components its games will hold (the Mega Drive half, the SH-2); the others join with what is compiled.
     notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md', 'licenses/s32x-machine.md')
-    # What a conversion will write that decides the run (planned; nothing is written yet): the Mega Drive half's files as the Mega Drive's own
-    # profile lists them, the SH-2 runs (retrorecomp/sh2_chain.py) and the machine's settings.
-    simulation_sources = (SimulationSource('steps/*.c'),
-                          SimulationSource('generated/*_layout.c', drop=('AUTO-GENERATED',)),
-                          SimulationSource('md_z80_generated.c'),
-                          SimulationSource('md_step_semantics.h'),
-                          SimulationSource('m68000_state_helpers.h'),
-                          SimulationSource('retro_md_game.h', drop=('RR_MD_TITLE',)),
-                          SimulationSource('sh2/runs*.c'),
-                          SimulationSource('sh2/install.c'),
-                          SimulationSource('s32x_game.h', drop=('RR_S32X_TITLE', 'RR_S32X_VERSION')))
+    # What a conversion writes that decides the run, below the folder of a game's build (build_cleanup.report_project: s32x/<sha12>, whose `project` is the generated
+    # one): the Mega Drive half's files as the Mega Drive's own profile lists them, the SH-2 runs (retrorecomp/s32x_sh2.py) and the machine's settings.
+    simulation_sources = (SimulationSource('project/steps/*.c'),
+                          SimulationSource('project/generated/*_layout.c', drop=('AUTO-GENERATED',)),
+                          SimulationSource('project/md_z80_generated.c'),
+                          SimulationSource('project/md_step_semantics.h'),
+                          SimulationSource('project/m68000_state_helpers.h'),
+                          SimulationSource('project/retro_md_game.h', drop=('RR_MD_TITLE',)),
+                          SimulationSource('project/sh2/runs*.c'),
+                          SimulationSource('project/sh2/install.c'),
+                          SimulationSource('project/s32x_game.h', drop=('RR_S32X_TITLE', 'RR_S32X_VERSION')))
     default_frames = 3600
     quick_frames = 1200
     fallback_display = 'opcodes'

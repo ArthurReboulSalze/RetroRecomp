@@ -116,7 +116,8 @@ def sound_processor(text: str) -> str:
 
 
 def adapter(text: str) -> str:
-    """The host kit's table: the snapshot and the digest with the adapter's, and the SH-2 in what the title and the menu call interpreted."""
+    """The host kit's table: the machine's own name and preferences, the snapshot and the digest with the adapter's, and the SH-2 in what the title and the menu call interpreted."""
+    text = replace_once(text, '.ini_section = RR16_SECTION, .console_name = RR16_CONSOLE,', '.ini_section = L"Sega32X", .console_name = "Sega 32X",')
     text = replace_once(text, '.interpreted = rr16_interpreted,', '.interpreted = rr_s32x_interpreted,')
     text = replace_once(text, '.digest = rr16_md_digest,', '.digest = rr_s32x_digest,')
     return '#include "s32x_md.h"\n' + replace_once(

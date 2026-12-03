@@ -94,6 +94,12 @@ CRT curved (no Scale2x or xBR, pixel-art filters; a saved one reads as sharp pix
 picture, the CRT looks keep the internal resolution, and a **CRT picture** row chooses Internal resolution (the default) or
 Console resolution ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)).
 
+**What you play helps the next conversion (F12).** A game with native blocks records, by default, the straight runs of code its interpreter
+started, the most run first, and writes them when it is closed normally ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)); the next conversion of the same
+cartridge makes blocks of them. On one scripted session of Perfect Dark (the menus, then 1,300 frames of the first mission, which no route of the conversion reaches) the
+interpreted share went from 5.688 % to 0.038 % once the session's record had been used, the trace equal to the interpreter's both times. F12 turns
+the recording off; in a match only the host's game records.
+
 **The pak of each pad.** Each player's gamepad page (F2) starts with a **Controller pak** row: *Memory pak* (the default, the one
 every check of a conversion uses: games keep notes and ghosts on it), *Rumble pak* or *No pak*. Before this row only the command line
 (`--pak`) could give a Rumble Pak. The choice is kept per game in `datas/games/n64-<identity>/pak.cfg` and applied at once, like a pak
@@ -279,7 +285,8 @@ The classes: "boot" is the boot code in the RSP's memory (uncached KSEG1, always
 reference never observed as a run; "guard misses" are stretches that started where a block's words were not the live ones (an overlay
 or a remapped page with code no observation holds); "cut" is code the reference ran whose runs the generator left out (it keeps the
 runs that make 99.5 % of the executions: covering all of them triples the blocks of Super Mario 64 for half a point). No interpreted
-instruction is unclassified and none is "unseen". The play routes reach play: Mario in the castle grounds, Link in his house and in the
+instruction is unclassified and none is "unseen". **GoldenEye's guard misses were not guard misses** (3 December 2026): each was a fetch from a page
+the TLB did not map at that moment, where the console takes a TLB exception; they have their own class since, `tlb_unmapped`, and its guard misses are 0. The play routes reach play: Mario in the castle grounds, Link in his house and in the
 forest, Rayman in the prison ship; the main route reaches a race in Mario Kart 64 and F-Zero X, Spiral Mountain in Banjo-Tooie and the Dam
 in GoldenEye 007. Two coverage gaps were found by the listing and fixed before this panel: the run after an MFC0 (Super Mario 64's wait
 on the Count register; 94.2 % native before) and TLB-mapped code (GoldenEye 007: 1.1 % before).
@@ -328,4 +335,4 @@ the panel. None of the gates measures hardware fidelity, gameplay coverage or la
 - Linux is witnessed on two games, headless, one of them delivered unpacked (section 6). The owner played three games on Windows
   ([QUALIFICATION.md](QUALIFICATION.md)); no game has been played on Linux, and rumble has not been exercised.
 - Frame pacing is uneven on Ocarina of Time (section 6); no speed requirement is claimed.
-- The fallback hints of F12 are not recorded yet.
+- F12's record is bounded (65,536 records of four words) and keeps the hot runs only; the rare rest stays on the interpreter, counted.

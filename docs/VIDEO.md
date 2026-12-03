@@ -52,8 +52,9 @@ the same two looks are drawn the simpler way described here.
 Each look has a **style**, chosen on the options page (F2, then Options) and kept for each console:
 
 - **CRT style**: **Soft** (the look above), **Sharp** (much less horizontal blur, a lighter mask: pixel edges stay crisp
-  between the lines) or **Arcade** (a cabinet monitor: thinner beams with deeper gaps, a strong slot mask, more colour and
-  light, a slighter curve). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo) start in the arcade style, the others in soft.
+  between the lines) **Arcade** (a cabinet monitor: thinner beams with deeper gaps, a strong slot mask, more colour and
+  light, a slighter curve) or **Light** (next release: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
+  the brightness of the plain picture). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo) start in the arcade style, the others in soft.
   On a 3D machine the row is on the graphics page.
 - **LCD style**, on the handhelds: **Real screen** (the default) or **Grid** (the cells above). The real screen imitates
   the handheld's own panel: on the Game Boy, a dot matrix whose gaps show a pale screen behind dark dots; on the Game Boy
