@@ -128,7 +128,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
                                # socket): the invitation, the keys and handshake, the control and datagram codecs, the limits,
                                # the host's log, the room's worker and the command line of the two-PC test.
-                               'invitation', 'internet_key', 'reach', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport',
+                               'invitation', 'internet_key', 'reach', 'adapters', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport',
                                'room_worker', 'room_cli', 'lag_link',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
@@ -147,7 +147,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','online','shared_batch',
                                # How the converter's own requests to the service are opened and tried again.
-                               'service_link',
+                               'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
                                'tls_roots',
                                # Removes build folders once a game is published;
@@ -1717,12 +1717,15 @@ INPUTS = _resolve({
         'native/arcade_player/arcade_core.h',
         'native/arcade_player/arcade_dip_page.c',
         'native/arcade_player/arcade_dip_page.h',
+        'native/arcade_player/arcade_hints.c',
+        'native/arcade_player/arcade_hints.h',
         'native/arcade_player/arcade_main.c',
         'native/arcade_player/arcade_saves.c',
         'native/arcade_player/arcade_saves.h',
         'native/arcade_player/arcade_window.h',
         'retrorecomp.arcade_conversion',
         'retrorecomp.arcade_game',
+        'retrorecomp.arcade_hints',
         'retrorecomp.arcade_machine',
         'retrorecomp.arcade_regions',
     ),

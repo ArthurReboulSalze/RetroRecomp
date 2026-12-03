@@ -135,8 +135,9 @@ class RomsetTests(unittest.TestCase):
 
     def test_the_profile_refuses_with_a_sentence_and_leaves_other_archives(self):
         with patch.object(sys24_catalogue, 'games', lambda: GAMES):
+            self.assertIsNone(SEGA_SYSTEM24.identify_path(self.zip('alpha', ['bios1', 'bios2', 'alpha.img']), '.zip', None))      # nothing is announced to a player
             with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                SEGA_SYSTEM24.identify_path(self.zip('alpha', ['bios1', 'bios2', 'alpha.img']), '.zip', None)
+                SEGA_SYSTEM24.identify_path(self.zip('alpha', ['bios1', 'bios2', 'alpha.img']), '.zip', 'sys24')
             self.assertIsNone(SEGA_SYSTEM24.identify_path(self.zip('other', ['alpha']), '.zip', None))
         self.assertTrue(SEGA_SYSTEM24.developer_only)
         self.assertFalse(SEGA_SYSTEM24.available())

@@ -182,6 +182,12 @@ No window was opened: the display and the sound device are SDL's dummy drivers. 
 The session fields of the profile stay unset: no room offers the machine. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
 
+### 5.3 What a play teaches (F12)
+
+The program ROM is translated whole, so a play can teach code in RAM and places of the sound ROM's banks ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). Shown on 3 December 2026 on `tmnt2`, with the translation cut on purpose since nothing is
+left to the interpreter otherwise: the sound program on its first 1 KiB only, and a conversion that played the attract mode only. A scripted play of 3,600 frames ran 1,008,780 instructions of the Z80 interpreted. A window on SDL's
+offscreen driver, with keys pressed by a program, recorded 687 places; after the next conversion the same play left 17,020. Its trace is the same before, after, and against the fresh reference. No person played it.
+
 ## 6. Known limits of the route
 
 * The protections of Sunset Riders and Turtles in Time are simulated in MAME, not known: a model after MAME's inherits its approximations.

@@ -55,7 +55,7 @@ and with the vectors, not evidence about a board.
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
 | 2. The board model, compared with MAME | begun: ten games or versions run without a window (`tools/sega_cabinet_probe.py`), see below |
 | 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop; the window's loop runs two of them on SDL's offscreen driver, with the analogue controls, the save file and the DIP page of the shared player. Nobody has played them with a pad |
-| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, two converted |
+| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, all six converted |
 
 ### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
 
@@ -83,9 +83,15 @@ reach (3 to 6 in the sets looked at). The key is read from the player's own roms
 | Racing Hero | 1,200 | 1,198 |
 | Thunder Blade (FD1094) | 1,500 | 1,451 |
 
+**The 49 pictures of Thunder Blade** (looked at on 3 December 2026, a bounded look). The encryption is not the cause: the plain deluxe set misses 49 of the same 1,500, 37 of them the same
+ones. They are single pictures or short groups, the next ones are equal again. In a trial build that gives the two 68000 their turns roughly as MAME does (slices of 1/6000 s, the main one first),
+the encrypted set misses 32 and the plain one 44, with 21 and 23 of the former ones still among them and others new. So the order of the two processors decides a good part of them, as traced in After Burner II; which of the two orders
+is the board's is not known, and the 21 and 23 that stay were not traced to an instruction.
+
 No instruction was without a native step in these runs, and no state without an image was asked for. Super Monaco GP (900 frames), A.B. Cop, Racing Hero and Line of Fire (1,200 each): native equals interpreted, and
 a run whose state is saved and loaded at every frame. Super Monaco GP converts (scan level quick, one route of 3,600 frames, nothing interpreted on the two 68000 and the two Z80, quick state,
-36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. A.B. Cop converts in the same way (3 December 2026, 2,241 different pictures). The other four were not converted yet, and no sound of an encrypted set was compared.
+36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. A.B. Cop converts in the same way (3 December 2026, 2,241 different pictures). Thunder Blade (2,715), Racing Hero (2,591), GP Rider (2,316) and Line of Fire (726, its guns set first, below) followed
+in the night of 3 December, so the six encrypted games of the board in the available romsets have each been converted once; no sound of an encrypted set was compared.
 Super Monaco GP's rear speakers are added to the front ones.
 
 **A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. The registers of the
@@ -99,11 +105,16 @@ Thunder Blade (deluxe). Native and reference runs have the same trace (processor
 compressed file replays it, a quick state continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). After Burner II and Thunder Blade were converted
 again on the player that has the window's side; the German version was not. Thunder Blade (deluxe) was converted once more on 3 December, after the changes the System 24 brought to the loop.
 
+**Line of Fire's guns.** The game stops at its first start on « GUN ADJUSTMENT », its battery being blank, in MAME too: pull the trigger, shoot at the two flashing points (top left,
+bottom right), the same for the second gun, then both missile buttons together. Its battery keeps the setting. The scripted routes do this first; without it the conversion was refused, since no sound came. Once set,
+the shots of gun 1 fall within 8 pixels of the two places aimed at. Start is the trigger.
+
 **The window's loop, without a screen** (2 December 2026, SDL's offscreen driver, software renderer, real pads hidden, 300 frames each): both games end normally. Thunder Blade
 writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal.
 **Neither game was seen to keep its scores**, here or in MAME 0.289: a table edited in the save comes back as the default one. Thunder Blade clears `$8100` to `$FFFF` and copies
 its table from the ROM at every start, without a condition, so it keeps none. For After Burner II the program was not read, and a checksum that refuses the edit is not excluded; 1,982
-bytes of its RAM do survive a start. No game of the board was found yet that uses the battery. **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
+bytes of its RAM do survive a start. Super Monaco GP and A.B. Cop do use the battery: in three starts of 700 frames their counters go on
+from those of the start before (3 December 2026; a high score was not followed). **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
 climbs, the throttle pushed up flies faster, given what the player's core sends for these movements. No real pad was used.
 
 **Matches on one PC** (2 December 2026, `tools/netplay_game_smoke.py`: two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every
@@ -113,6 +124,8 @@ climbs, the throttle pushed up flies faster, given what the player's core sends 
 |---|---|
 | After Burner II | delay tier; delay tier with the match's state saved at frame 700 and loaded at 1,100; rollback with 40 ms, jitter and 2 % loss |
 | Thunder Blade (deluxe) | rollback with the same link and a restart for everyone; turns, the controls passed at frame 800 |
+| Line of Fire (3 December 2026) | rollback (40 ms, 2 % loss), two guns that aim at random; the random shots may not have left the gun setting of the first start |
+| GP Rider (3 December 2026) | in turns, the sticks moved, the controls passed at frame 900 |
 
 No two PCs, no person, no Internet.
 
@@ -124,3 +137,28 @@ names, sizes, hashes, layouts, switches and the description of the controls.
 In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
 Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
 height moves the throttle, which stays where it is put, and so do the first two buttons of the pad that the game does not read. Last Survivor's eight-position knob is not there yet, so that set is refused.
+
+## 5. What a player finds, on the three boards
+
+For the X Board, the [Y Board](SEGA_YBOARD.md) and the [System 24](SEGA_SYSTEM24.md), read on 3 December 2026 against what the other machines have. « Shared » means: it comes with the
+arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too; here it was run by the checks named in the pages, and no person has used it in a window.
+
+| Feature | State |
+|---|---|
+| Quick states, resume, fresh process | shared; checked in every conversion |
+| What the cabinet keeps | the battery RAM (X and Y Board), the disk's two kept tracks (System 24), in one file; read back by the games named in each page |
+| Pads, keyboard, autofire pages, looks, fast forward, display sync, per-game settings | shared, not tried on these boards one by one |
+| Sticks, wheels, throttles, pedals, dials, gear lever | shared; directions read from pictures for the games named in each page. No analogue trigger and no real wheel. GP Rider's pedals are reversed, at rest at their high end: until 3 December the game received full gas and full brake with nothing touched |
+| Guns | Line of Fire and Rail Chase, by the mouse or the pad's pointer; Line of Fire asks to be set first. A gun set has the reticle's page in the place of the switch page |
+| Hints of a play (F12) | on the three boards. Shown on System 24 games ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)); on the X and Y Board no set left anything to the interpreter, so only the rows and their reading are tested |
+| DIP switches, test menu, service | shared (not in the window for a gun set) |
+| Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
+| Box art, front-end, command line | shared; the machines are offered nowhere, so the converter's own list does not show them |
+| Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. No Linux game was run in a window |
+
+Left out, with the reason:
+
+- **The mahjong panel** (Tokoro San no MahMahjan, two System 24 sets): fourteen keys and five calls that the shared player has no rows for. The board reads them.
+- **Last Survivor's knob** (X Board): eight positions, which no control of the player gives.
+- **The link between cabinets** (Power Drift's link version, twin GP Rider, Super Monaco GP, Last Survivor) and **the motors** of the moving cabinets.
+- **Shared paths**: none at first, on the lead's word. Force feedback, lamps and the rumble of a gun: not carried by the shared player.

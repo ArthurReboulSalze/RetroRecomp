@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from . import arcade_regions, board_places, m68000_boards, sega_cabinets, sega_decrypt, sys24, sys24_catalogue, ym_opm
+from . import arcade_hints, arcade_regions, board_places, m68000_boards, sega_cabinets, sega_decrypt, sys24, sys24_catalogue, ym_opm
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .core import run, toolchain
@@ -83,6 +83,29 @@ def cpus(images: dict[str, bytes], *, native: bool = True) -> tuple[m68000_board
     return board_cpu(0), board_cpu(1)
 
 
+def merge(known: dict, new: dict) -> bool:
+    """board_places.merge, and the places that a play gives without their bytes (`rom`: sys24_board.c note_offset)."""
+    changed = board_places.merge(known, new, ('main', 'sub'), ())
+    for name in ('main', 'sub'):
+        if fresh := [place for place in new.get(name, {}).get('rom', ()) if place not in known[name].get('rom', ())]:
+            known[name].setdefault('rom', []).extend(fresh)
+            changed = True
+    return changed
+
+
+def hinted(images: dict[str, bytes], document: dict) -> dict:
+    """`document` with the rows of its `rom` places, whose words are read here in the ROM board or in the decrypted image of the player's own romset."""
+    rows = list(document.get('rows', ()))
+    known = {(row['region'], row['offset'], row['words']) for row in rows}
+    for place in document.get('rom', ()):
+        region, offset = place >> 24, place & 0xffffff
+        data = images.get('romboard', b'') if region == REGION_BOARD else images.get('opcodes', b'')[(region - REGION_IMAGE) * RAM:][:RAM] if region >= REGION_IMAGE else b''
+        words = data[offset:offset + 10].hex()
+        if words and not offset & 1 and (region, offset, words) not in known:
+            rows.append({'region': region, 'offset': offset, 'words': words, 'times': 0})
+    return {**document, 'rows': rows}
+
+
 def write_project(project: Path, images: dict[str, bytes], observed: dict | None = None) -> dict:
     """The sources of one set's board, with the native steps of its processors. `observed`: {'main', 'sub'} as the program reports them."""
     project = Path(project)
@@ -96,7 +119,7 @@ def write_project(project: Path, images: dict[str, bytes], observed: dict | None
         write_if_changed(target, (ASSETS / 'native' / name).read_bytes())
     ym_opm.stage(project, ymfm)
     m68000_boards.stage(project, main)
-    rows = {cpu.index: m68000_boards.observed_rows(cpu, observed[name]) if observed.get(name) else {} for cpu, name in zip(main, ('main', 'sub'))}
+    rows = {cpu.index: m68000_boards.observed_rows(cpu, hinted(images, observed[name])) if observed.get(name) else {} for cpu, name in zip(main, ('main', 'sub'))}
     analyses = m68000_boards.generate(project, main, {index: {'rom': images['maincpu']} for index in range(2)}, rows)
     return {'main': analyses[0], 'sub': analyses[1]}
 
@@ -195,7 +218,8 @@ def revisions() -> dict:
 
 MACHINE = ArcadeMachine(
     system='sys24', label='System 24', state_number=12, read_set=sys24.read_set, game=played, refusal=convertible,
-    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000')), prepare=prepare, merge=lambda known, new: board_places.merge(known, new, ('main', 'sub'), ()), ports=PORTS,
+    cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000')), prepare=prepare, merge=merge,
+    hints=lambda identity: arcade_hints.document('sys24', identity, ('main', 'sub')), ports=PORTS,
     dips=sys24_catalogue.dips, audio_model=lambda game: {'chips': ['YM2151 (ymfm)', '8-bit DAC'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [496, 384], 'hz': 10000000 / (410 * 424), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
     board_text='Retro-Recomp System 24 model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=lambda *given: sega_cabinets.routes('sys24', *given, late=1300), controls=controls)

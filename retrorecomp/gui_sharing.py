@@ -504,7 +504,7 @@ class SharingMixin:
             self.sending_finished()
         if self.compiled_view is not None:self.compiled_view.progress.stop()
         if self.closing_anyway():
-            self.syncing = False
+            self.update_stopped()
             return
         if error:
             text = self.tr('knowledge_failed', error=error)

@@ -31,8 +31,7 @@ class SegaYBoardProfile(SystemProfile):
     quick_state_family = 'rr16'            # the envelope of console16_state.c, as the other arcade boards
     # 16 KiB of the X processor's RAM are battery-backed.
     capabilities = Capabilities(battery=True)
-    # No kind in native/runtime_feedback.h (it is in every game stamp): DECLINED['feedback_kind'] until the new machines share one answer.
-    feedback_kinds = frozenset()
+    feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     developer_only = True
     title_from_romset = True
     fallback_display = 'opcodes'
@@ -65,7 +64,8 @@ class SegaYBoardProfile(SystemProfile):
         return False                    # for development only (docs/SEGA_YBOARD.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix != '.zip' or selected_system not in (None, self.id):
+        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
             return None
         from ..yboard import looks_like_zip
         try:

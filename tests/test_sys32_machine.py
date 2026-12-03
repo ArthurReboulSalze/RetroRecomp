@@ -1,8 +1,12 @@
 """The Sega System 32's side of the shared arcade loop (retrorecomp/sys32_machine.py): what it declares of a set. No ROM, no compiler."""
+import os
+from pathlib import Path
 import re
+import tempfile
 import unittest
+from unittest import mock
 
-from retrorecomp import compilation_inputs, sys32_board, sys32_catalogue, sys32_machine as machine
+from retrorecomp import arcade_game, arcade_hints, compilation_inputs, feedback, sys32_board, sys32_catalogue, sys32_machine as machine
 from retrorecomp.paths import ASSETS
 
 
@@ -14,13 +18,14 @@ class MachineTests(unittest.TestCase):
         for name, game in self.games.items():
             with self.subTest(name):
                 described = machine.controls(game)
-                self.assertEqual(len(machine.config(game)), 9)
+                self.assertEqual(len(machine.config(game)), 10)
                 if described['guns']:
                     self.assertEqual(described['analogs'], [])
                 for row in described['analogs']:
                     self.assertEqual(len(row), 10)
                     self.assertLess(row[2], 10)
                 self.assertEqual(machine.refusal(game), '')
+        self.assertEqual([name for name, game in self.games.items() if machine.config(game)[-1]], ['holo'])     # a mirror in the cabinet: drawn upside down
         self.assertEqual({name for name, game in self.games.items() if machine.guns(game)},
                          {'jpark', 'jparkj', 'jparkja', 'jparkjc', 'alien3', 'alien3u', 'alien3j'})
         self.assertEqual([row[0] for row in machine.controls(self.games['slipstrm'])['analogs']], ['ARCADE_WHEEL', 'ARCADE_PEDAL', 'ARCADE_PEDAL'])
@@ -45,6 +50,31 @@ class MachineTests(unittest.TestCase):
         files = {'native/' + name for name in machine.native_files()}
         self.assertEqual(files - set(compilation_inputs.manifest_names('sys32')), set())
         self.assertLessEqual({'native/sys32_machine/' + name for name in machine.NATIVE} | {'native/' + name for name in machine.SHARED}, files)
+
+    def test_a_play_teaches_the_sound_processor_only(self):
+        identity = 'cd' * 32
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, RETRO_RECOMP_LIBRARY_DIR=str(Path(folder) / 'library')):
+            rows = [feedback.Observation(arcade_hints.ROM, 0x12345, 1 << 24, bytes(1)), feedback.Observation(arcade_hints.SOUND_RAM, 0xe100, 1 << 24, bytes((1, 2, 3, 4))),
+                    feedback.Observation(arcade_hints.ROM, 0x100, 1 << 24, bytes(1)),         # in the fixed ROM: it has its step already
+                    feedback.Observation(arcade_hints.PLACE, 0x1234, 2, bytes(4)),        # the V60 and the V25 have no rows, whatever a file says
+                    feedback.Observation(arcade_hints.PLACE, 0x1234, 2 << 24 | 2, bytes(4))]
+            target = Path(folder) / 'game/datas/fallbacks' / f'sys32-{identity}.rrfb'
+            target.parent.mkdir(parents=True)
+            target.write_bytes(feedback.encode(rows, 'sys32', identity))
+            feedback.ingest('sys32', identity, Path(folder) / 'game/datas/reports/x')
+            hints = machine.MACHINE.hints(identity)
+            self.assertEqual(sorted(hints), ['z80'])
+            known = {}
+            self.assertTrue(machine.merge(known, hints))
+            self.assertEqual(known, {'z80': {'rom': [0x12345], 'ram': [{'address': 0xe100, 'bytes': '01020304'}]}})
+            self.assertFalse(machine.merge(known, hints))
+
+    def test_the_gear_lever_of_a_driving_game_keeps_its_place(self):
+        games = self.games
+        for name, levers in (('slipstrm', 1), ('slipstrmh', 1), ('radrj', 1), ('radm', 0), ('spidman', 0)):
+            extra = machine.controls(games[name])
+            mapped = arcade_game.controls(machine.MACHINE, games[name])
+            self.assertEqual(len(arcade_game.toggle_numbers(machine.MACHINE, mapped, extra)), levers, name)
 
     def test_a_gun_game_has_its_aim(self):
         for name, game in self.games.items():

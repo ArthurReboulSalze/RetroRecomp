@@ -570,6 +570,13 @@ void xboard_write_observed(FILE *file)
     FOR_Z2(fputs("},\"z80_2\":{", file); Z2->report_seen(file);)
     fputs("}}\n", file);
 }
+void xboard_each_observed(void (*place)(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length),
+                          void (*const sound_rom[2])(uint32_t offset), void (*const sound_ram[2])(uint16_t address, const uint8_t bytes[4]))
+{
+    for (int cpu = 0; cpu < 2; ++cpu) rr_observed_each(&seen[cpu], REGION_RAM_A, REGION_RAM_B, place, &cpu);
+    Z->each_seen(sound_rom[0], sound_ram[0]);
+    FOR_Z2(Z2->each_seen(sound_rom[1], sound_ram[1]);)
+}
 void xboard_get_counters(xboard_counters *out)
 {
     *out = counters;

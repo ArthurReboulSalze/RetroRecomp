@@ -542,6 +542,21 @@ void sys24_write_observed(FILE *file)
     fputs(",\"sub\":", file); rr_observed_write(&seen[SUB], file);
     fputs("}\n", file);
 }
+static void (*offset_told)(int cpu, uint32_t region, uint32_t offset);
+static void offset_only(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length)
+{
+    (void)bytes; (void)length;
+    offset_told(*(const int *)cpu, region, offset);
+}
+void sys24_each_observed(void (*place)(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length),
+                         void (*offset)(int cpu, uint32_t region, uint32_t offset))
+{
+    offset_told = offset;
+    for (int cpu = 0; cpu < CPUS; ++cpu) {
+        rr_observed_each(&seen[cpu], REGION_RAM_MAIN, REGION_RAM_SUB, place, &cpu);
+        rr_observed_each(&seen[cpu], REGION_BOARD, UINT32_MAX, offset_only, &cpu);
+    }
+}
 void sys24_get_counters(sys24_counters *out)
 {
     *out = counters;

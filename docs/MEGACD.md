@@ -16,8 +16,8 @@ field, which says "J" on US discs (Snatcher, Super Strike Trilogy).
 | Zone | Mark | Evidence | BIOS | Video |
 |---|---|---|---|---|
 | US | `7A` | the 64 US discs of the maintainer's library | US | NTSC |
-| Europe | `64` | the security block inside the European BIOS 1.00; no European disc tried yet | European | PAL |
-| Japan | `A1` | known from emulators' documentation; **no Japanese disc seen yet** | Japanese | NTSC |
+| Europe | `64` | three European discs as CUE/BIN (Sonic CD, Final Fight CD, Batman Returns); the security block inside the European BIOS 1.00 | European | PAL |
+| Japan | `A1` | one Japanese disc (Final Fight CD, CHD), and the emulators' documentation | Japanese | NTSC |
 
 A disc whose mark is none of these is refused with the mark. The BIOS is the player's own 128 KiB file, checked by its SHA-1 against the table of
 `megacd_bios.py` (the values of MAME 0.289), and it must be of the disc's own zone: a disc whose zone has no BIOS given is refused with that sentence. A BIOS of
@@ -99,8 +99,9 @@ Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8
 | Sonic CD, its executable in a hidden window (software renderer, no sound device) | 600 frames, the loop runs to its end |
 | The three BIOS, without a disc | the European one at 50 Hz, the Japanese and the US one at 60 Hz, each to its player screen |
 
-With the native Z80 (same day, probes only, 2,400 frames, Start at the title): Sonic CD and Batman Returns equal their interpreted runs at every frame with **no
-interpreted instruction on any of the three processors** (12.6 and 25.0 million Z80 instructions). The table above dates from before it. **Snatcher** was then converted (quick level, 7,200 frames): the route starts a new game and reaches
+The same eight US discs **with the native Z80** (2 to 3 December 2026, probes only, 9,000 frames each, one press of Start at the title): no stop, the native machine equals the interpreted one at every frame,
+and **no instruction is interpreted on any of the three processors on these routes** (400 million of the Z80, 5.3 to 122.8 per disc). With one press of Start they show title screens,
+introductions and demonstrations, not play. The table above dates from before the native Z80. **Snatcher** was then converted (quick level, 7,200 frames): the route starts a new game and reaches
 the Junker headquarters, the delivered executable equals the reference, and nothing is interpreted on the three processors **on that route**.
 
 **Eternal Champions: Challenge from the Dark Side**, with its six-button pads (same day, quick level, 7,200 frames): the route reaches the choice of the fighters; nothing interpreted on the three
@@ -110,6 +111,34 @@ the sound after a loaded state is the same, sample by sample, as that of a run t
 **Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
 
+**The 68000 against independent vectors** (3 December 2026, `tools/megacd_m68000_vectors.py`): the interpreter both 68000 fall back to, from whose text the native steps are made, runs the
+repository's 6,764 vectors (SingleStepTests selections of 85 instruction groups, the shifts, 864 exceptions, the variable multiplications and divisions, and 82 authored ones) with no difference in the
+final state, the clocks of the instruction or the bytes written. Before the corrections 33 of the first 2,895 differed in the state (`LINK` and `UNLK` on A7, `NEGX` when the result is zero,
+decimal instructions on bytes that are not digits) and 10 in the clocks (bit instructions); of the others, `CHK`'s flags and every multiplication and division, which cost a fixed
+number of clocks, whatever the operands. The corrections are the rules and the functions the project's other 68000 machines already use (`m68000_state_rules`, `native/md_prefetch.inc`); the clocks
+of the bit instructions and `CHK` are written for this engine. Not compared: the order of the bus transactions and the prefetch queue, which this engine does not model. The vectors were
+made with a software model (MAME), not silicon.
+
+**The track jump** (3 December 2026). Final Fight CD (Europe) showed a black introduction after its credits, with its music, where MAME shows the pictures: the BIOS 1.00 (European and Japanese) sends
+a track jump before each seek, the engine moved the head turn by turn (1.1 s) and then counted the same distance again in the seek, and the game's script read a time of before the jump. The jump now
+moves nothing, as in ares and Genesis Plus GX. Every frame of the native run had been equal to the interpreted one: that comparison cannot see a fault both share.
+
+**Japanese discs do not start with the BIOS 1.00P** (the file RetroArch asks for, the only Japanese one tried; open, 3 December 2026). Its player screen comes, without its hand-shaped cursor, and no button answers: MAME
+0.289 has the same fault with that version and starts discs with the 1.00G. The word `$200400` of the first bank still holds a piece of the title's drawing when the screen starts, and its bits 7 and 3 of the
+high byte, which nothing clears, hold the whole screen. With that word put to zero by hand the cursor comes and Final Fight CD (Japan) starts and plays its introduction. The main 68000 does clear it, at a moment when
+the CD unit holds the word RAM, and the write is dropped, as ares and MAME drop it. Tried: making the main 68000 wait (a deadlock: the CD unit waits for the interrupt the main 68000 sends), comparing the layout of the
+two banks and the control bits with ares (the same), four moments of the Start button (no change). What a real console does at that moment is not known here, and no word is forced to zero.
+
+**What your own game teaches the next conversion** (F12, on by default in play; 3 December 2026). The game keeps where an instruction was interpreted and writes it once, when it closes, in
+`datas/fallbacks/megacd-<disc>.rrfb`: the address and the words of a 68000 instruction in RAM, four bytes at a Z80 address, and for the BIOS the address and the length only, no byte. The numbers are the Mega Drive's (5, 6, 7), in
+this machine's own file. The next conversion of the disc makes those places native and checks its result as always; a row that is not one of ours is left out. Measured on Final Fight CD (USA): a game converted from a route
+of 900 frames played a 4,200-frame session with 36.2 and 53.1 million interpreted instructions of the two 68000; converted again with the record of that session, the same session has none on the three processors and the
+same machine at every frame. The record stays on your PC: the machine shares nothing. A multiplayer match records nothing.
+
+The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
+3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
+(`tools/megadrive_shadow_selftest.py`'s pattern), in its batched and its scalar rows: nothing to carry.
+
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
 
@@ -117,12 +146,12 @@ allowed the main 68000's, and kept it until taken. An authored program showed it
 
 The CD unit keeps 8 KiB of backup memory, which a game refuses when it is not formatted. The machine **formats it itself** (`megacd_format.c`), and Sonic CD wrote its
 own save in a memory formatted that way. One file per game, `datas/saves/<game>-<disc>.rrsram`, survives a rebuild of the game; an unusable file is set aside,
-never deleted.
+never deleted. Each conversion checks it in fresh processes: a valid file reaches the game, eleven damaged ones are set aside whole, and what the route wrote is there the next time.
 
 **Quick states** (F8, F9, "Resume last session") hold the whole machine between two frames: both 68000, the Z80, the memories, the CD unit's devices and the place on the disc, the
 VDP, the picture and the sound under construction, the backup memory included (`megacd_state.c`). A state belongs to one disc and one build: any other is refused and
 nothing changes. Each conversion checks one: the delivered game writes a state at half of its first route, a fresh process loads it and must give the reference's machine at every
-remaining frame. The **multiplayer snapshot** is the same bytes in memory; `--snap-probe AT:N` takes one, runs N frames, loads it and compares the digest and the sound of
+remaining frame; thirteen damaged copies and a missing file must be refused. The **multiplayer snapshot** is the same bytes in memory; `--snap-probe AT:N` takes one, runs N frames, loads it and compares the digest and the sound of
 every frame. No match has been played: `netplay_session` stays off until the multiplayer step.
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
@@ -163,8 +192,8 @@ middle value of the three. **No real console was measured and nobody has listene
 |---|---|
 | Profile, disc and BIOS identification, report skeleton | done (stage 1a) |
 | Engine staged with its corrections, halting faults turned into behaviour or a clear refusal | done |
-| Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US discs only |
-| A European and a Japanese disc | none in hand |
+| Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US and European discs |
+| A European and a Japanese disc | three European discs converted; the Japanese one waits at the BIOS 1.00P screen (above) |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
 | Each sound source compared with MAME; proportions chosen | done; nobody has listened |
 | Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |

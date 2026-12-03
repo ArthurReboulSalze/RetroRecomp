@@ -299,7 +299,23 @@ class SearchTests(unittest.TestCase):
 
     def test_every_firmware_option_of_the_profiles_has_a_recogniser(self):
         self.assertEqual(fs.missing_recognisers(), [])
-        self.assertEqual(set(fs.RECOGNISERS), {name for name, _, _ in fs.path_options()})
+        self.assertEqual(set(fs.RECOGNISERS), {name for name, _, _ in fs.path_options(everything=True)})
+
+    def test_a_machine_in_development_is_neither_searched_nor_named(self):
+        from retrorecomp.systems import ALL_PROFILES
+        from retrorecomp.systems.registry import in_development
+        hidden = {profile.name for profile in ALL_PROFILES if in_development(profile)}
+        self.assertIn('Philips CD-i', hidden)
+        self.assertNotIn('Sharp X68000', hidden)                  # developer only, and published
+        shown = fs.path_options()
+        self.assertFalse(hidden & {machine for _, _, machines in shown for machine in machines})
+        self.assertNotIn('cdi_player_rom', [name for name, _, _ in shown])
+        self.assertIn('x68_ipl', [name for name, _, _ in shown])
+        asked = []
+        unused = fs.Check(lambda size, suffix: asked.append(size) or False, lambda path: [])
+        with patch.dict(fs.RECOGNISERS, cdi_player_rom=fs.Recogniser(unused, 'test')):
+            fs.search(self.folder.root)
+        self.assertEqual(asked, [])
 
 
 class ReviewTests(unittest.TestCase):

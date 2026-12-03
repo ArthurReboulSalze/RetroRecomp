@@ -69,6 +69,10 @@ typedef struct {
 void sys24_get_counters(sys24_counters *counters);
 const uint8_t *sys24_ram(unsigned which, uint32_t *bytes);              /* 0 the main one's, 1 the second one's: 256 KiB each, big-endian */
 void sys24_write_observed(FILE *file);                  /* {"main":{...},"sub":{...}} */
+/* The same places, without those of the program ROM, which is translated whole. `cpu` points to the number of the 68000. `place`: code in a RAM, with its bytes.
+ * `offset`: code of the ROM board or of a decrypted image, as its region and its offset only: those bytes are in the player's romset, or come from it and its key. */
+void sys24_each_observed(void (*place)(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length),
+                         void (*offset)(int cpu, uint32_t region, uint32_t offset));
 void sys24_observe(int on);
 void sys24_force_reference(int on);
 #endif

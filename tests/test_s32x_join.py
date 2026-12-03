@@ -35,6 +35,12 @@ class PatchTests(unittest.TestCase):
             with self.assertRaises(ConversionError, msg=edit.__name__):
                 edit('int nothing_here;\n')
 
+    def test_the_picture_chips_tables_are_fixed_once_whoever_fixed_them(self):
+        pinned = ''.join(old + ';' for old, _ in s32x_patch.TABLES)
+        fixed = s32x_patch.tables(pinned)
+        self.assertEqual(fixed, ''.join(new + ';' for _, new in s32x_patch.TABLES))
+        self.assertEqual(s32x_patch.tables(fixed), fixed)
+
     def test_the_mega_drive_files_of_the_repository_hold_no_call_of_the_adapter(self):
         """Their stamps may not move: only the copies staged for a 32X game are edited."""
         for path in [*(ROOT / 'native').glob('md_*'), *(ROOT / 'retrorecomp').glob('megadrive*.py'), ROOT / 'retrorecomp/console16.py']:

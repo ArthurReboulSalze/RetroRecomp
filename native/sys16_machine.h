@@ -101,6 +101,9 @@ void sys16_set_work_ram(const uint8_t *bytes);         /* all of it, between two
 uint32_t sys16_video_crc(uint32_t (*crc)(uint32_t value, const void *data, size_t bytes));
 /* What ran without a native step, for the next conversion pass: {"m68k":{...},"z80":{...}} */
 void sys16_write_observed(FILE *file);
+/* The same places, without those of the program ROM: it is translated whole. */
+void sys16_each_observed(void (*ram)(void *context, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length), void (*sound_rom)(uint32_t offset),
+                         void (*sound_ram)(uint16_t address, const uint8_t bytes[4]));
 void sys16_observe(int on);                            /* 0: interpreted instructions are counted and their places are not kept */
 void sys16_force_reference(int on);                    /* both CPUs interpreted */
 #endif
