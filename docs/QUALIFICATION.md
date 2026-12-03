@@ -83,7 +83,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Amstrad CPC | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Konami 68000 | experimental | `███████░░░` 72 % | ✅ 9 · 🟡 5 · ❔ 2 |
 | Philips CD-i | experimental | `██████░░░░` 56 % | ✅ 6 · 🟡 6 · ❔ 4 |
-| Sega System 16 | experimental | `███████░░░` 66 % | ✅ 7 · 🟡 7 · ❔ 2 |
+| Sega System 16 | experimental | `███████░░░` 69 % | ✅ 8 · 🟡 6 · ❔ 2 |
 | Sega System 18 | experimental | `███████░░░` 69 % | ✅ 8 · 🟡 6 · ❔ 2 |
 | Sega System 32 | experimental | `██████░░░░` 63 % | ✅ 7 · 🟡 6 · ❔ 3 |
 | Mega-CD | experimental | `██████░░░░` 59 % | ✅ 5 · 🟡 9 · ❔ 2 |
@@ -109,7 +109,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | ❔ | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 |
 | G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
-| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
+| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
@@ -139,7 +139,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | ? | Y | Y | ? | P | ? | Y | Y | Y | Y |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | ? | P | P | P | P |
 | G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | P | P | P | P | P | P | Y |
-| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | ? | P | P | P | Y |
+| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | ? | P | P | P | Y |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | P | P | P | P |
 | G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
@@ -238,6 +238,10 @@ The page of each console, which the README links its line to (a console of the m
   No Linux window, and eight games over three machines are not the panel. **G15**: the pages claim
   nothing beyond the measures and the machines are offered nowhere. **G16** stays `?`: nothing is shared yet, and no set needed a hint; the System 24 needs two passes since its code is on a disk, which the converter sees by itself. **G14** is the owner's: Power Drift, Bonanza Bros. and After Burner II
   wait for his play test. Not claimed: hardware fidelity, gameplay validation, physical latency.
+- Sega System 16 and Sega System 18, Linux (3 December 2026, afternoon; branch `spec/sys16-13`, both systems converted from `ecf69857`; the specialist's reading, the lead merges and the owner may take any of it back): **G13 moves from `P` to
+  `Y` on the System 16** and stays `P` on the System 18. Nine sets at the extended level on Windows and in WSL (Debian 13), each system with its own empty library: 819 values of the final checks (hashes, counters, liveness, SHA-256 of the traces) equal, 0 different, on 27 routes and
+  226,800 frames, 0 interpreted; `release_check.check_report` passes the 18 reports. The six System 16 sets hold its 16A board, its five ROM boards and every protection but the FD1089; the three of the System 18 (`mwalk`, `ddcrew`, `lghost`) hold two of its four ROM boards, so `P`. No
+  Linux PC with a real display was used. **G7 stays `P`**: Laser Ghost's gun adjustment goes through the window's save file into a second start, the only game followed.
 - Sega System 16 and Sega System 18, the panel (3 December 2026, later; branch `spec/sys16-10`, Windows, an empty scratch library, one conversion at a time; the specialist's reading, the lead merges and the owner may take any of
   it back): **G3, G4, G5, G6, G8 and G9 move from `P` to `Y` on both**. Twelve sets at the extended level from one tree (`4f8b95d8`): eight of the System 16, four of the System 18 ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) names them with
   their boards), through the real batch. **G3 to G6**: 36 routes, 302,400 frames, 0 interpreted instructions of the 68000 and of the Z80 (the i8751 and the uPD7751 are emulated on purpose and counted apart), native and delivered file equal to the
