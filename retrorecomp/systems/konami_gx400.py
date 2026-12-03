@@ -36,6 +36,7 @@ class KonamiGx400Profile(SystemProfile):
     developer_only = True
     host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
+    feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     # The per-game generated files of the simulation identity: the translated steps and the set's board description.
     simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The 68000 program as the CPU addresses it and the sound program. The GX400 runs its game and its loader from RAM.

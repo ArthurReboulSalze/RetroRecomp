@@ -34,6 +34,19 @@ EVERY_KEY = set().union(*OPTION_KEYS.values())
 # The machines that recompile their games (an emulated one, registry.emulated, has no CPU, path or quick state).
 RECOMPILED = [profile for profile in ALL_PROFILES if not getattr(profile, 'emulated', '')]
 
+# A kind number belongs to its machine's own file (the header of a record names the machine: feedback.decode), so machines may use the same numbers. They do it on purpose only:
+# (the machine whose numbers they are, the others, the record format or the family).
+FEEDBACK_FAMILIES = (
+    ('sms', ('gg',), 'one Z80 record'),
+    ('msx2', ('msx2plus',), 'one MSX2 record'),
+    ('amiga', ('a1200',), 'one window of code'),
+    ('pce', ('pcecd',), 'one HuC6280 record'),
+    ('gb', ('gbc',), 'one SM83 record'),
+    # The arcade player's « arcade places » (native/arcade_player/arcade_hints.h) in the numbers of the CPS-1, whose own records have another meaning and stay in the CPS-1's files.
+    ('cps1', ('konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'), 'the numbers 14, 15 and 16'),
+)
+
+
 class RegistryTests(unittest.TestCase):
     def test_nine_profiles_in_the_documented_order(self):
         self.assertEqual(system_ids()[:len(IDS)], IDS)  # a machine registered later follows the nine
@@ -77,18 +90,15 @@ class RegistryTests(unittest.TestCase):
                 self.assertTrue(set(listed) <= ids, set(listed) - ids)
 
     def test_feedback_kinds_are_disjoint_and_come_from_the_profiles(self):
-        seen = set()
+        seen, shared = set(), {other for _, others, _ in FEEDBACK_FAMILIES for other in others}
         for profile in ALL_PROFILES:
             self.assertEqual(feedback.KINDS[profile.id], set(profile.feedback_kinds))
-            # The Game Gear shares kind 1 with the Master System, the MSX2+ kind 27 with the MSX2, the Amiga 1200 kind 22 with the Amiga 500, the PC Engine CD kind 20 with the PC Engine, the Game Boy Color kind 2 with the Game Boy (one record format each pair).
-            if profile.id not in ('gg', 'msx2plus', 'a1200', 'pcecd', 'gbc'):
+            if profile.id not in shared:
                 self.assertFalse(seen & set(profile.feedback_kinds), profile.id)
             seen |= set(profile.feedback_kinds)
-        self.assertEqual(feedback.KINDS['sms'], feedback.KINDS['gg'])
-        self.assertEqual(feedback.KINDS['msx2'], feedback.KINDS['msx2plus'])
-        self.assertEqual(feedback.KINDS['amiga'], feedback.KINDS['a1200'])
-        self.assertEqual(feedback.KINDS['pce'], feedback.KINDS['pcecd'])
-        self.assertEqual(feedback.KINDS['gb'], feedback.KINDS['gbc'])
+        for owner, others, note in FEEDBACK_FAMILIES:
+            for other in others:
+                self.assertEqual(feedback.KINDS[owner], feedback.KINDS[other], note)
         # The runtime recorder refuses a kind above RR_FB_MAX_KIND: every declared kind must fit under it
         # (until 1.7.0 the bound was the CPS-1's last kind, 16, and the CPS-2 and PC Engine hints were dropped).
         import re
