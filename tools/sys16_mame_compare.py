@@ -5,7 +5,7 @@
 The same set runs with the same inputs in both. Every picture and the work RAM at every frame end are compared, with the sound. A picture is « equal » only when its
 71,680 pixels are. MAME is an emulator, not the hardware: equal means equal to MAME. The captures stay under .build/sys16-mame/<set>/ and are deleted at the end.
 
-The inputs script is the probe's: lines « frame service p1 p2 », in hexadecimal after the frame.
+The inputs script is the probe's: lines « frame service p1 p2 [gunx1 guny1 gunx2 guny2 gunx3 guny3] », in hexadecimal after the frame.
 """
 from __future__ import annotations
 
@@ -40,6 +40,8 @@ script = { %(script)s }
 position = 1
 count = 0
 masks = {}
+guns = {}
+aimed = 1
 for _, tag in ipairs({":SERVICE", ":P1", ":P2"}) do masks[tag] = 255 end
 function apply()
   -- MAME reads its fields at the end of a frame: a value set now is seen by the frame after the next one
@@ -51,6 +53,14 @@ function apply()
     for _, field in pairs(manager.machine.ioport.ports[tag].fields) do
       field:set_value((value & field.mask) == 0 and 1 or 0)
     end
+  end
+  -- and its positions one frame sooner
+  while script[aimed] and script[aimed][1] <= count do
+    for n, tag in ipairs({":GUNX1", ":GUNY1", ":GUNX2", ":GUNY2", ":GUNX3", ":GUNY3"}) do guns[tag] = script[aimed][4 + n] or guns[tag] end
+    aimed = aimed + 1
+  end
+  for tag, value in pairs(guns) do
+    for _, field in pairs(manager.machine.ioport.ports[tag].fields) do field:set_value(value) end
   end
 end
 function frame()
@@ -81,7 +91,7 @@ def mame_run(options, name: str, folder: Path) -> None:
     script = ''
     if options.inputs:
         rows = [line.split() for line in options.inputs.read_text(encoding='utf-8').splitlines() if line.strip()]
-        script = ', '.join(f'{{{int(row[0])}, 0x{row[1]}, 0x{row[2]}, 0x{row[3]}}}' for row in rows)
+        script = ', '.join('{' + ', '.join([str(int(row[0])), *('0x' + value for value in row[1:])]) + '}' for row in rows)
     lua = folder / 'capture.lua'
     lua.write_text(LUA % {'out': folder.as_posix(), 'script': script, 'last': options.frames + 4, 'work': options.work, 'bytes': WORK}, encoding='utf-8', newline='\n')
     done = subprocess.run([str(options.mame), name, '-rompath', ';'.join(str(path) for path in (*options.roms, folder / 'blank')), '-video', 'none', '-sound', 'none', '-nothrottle',

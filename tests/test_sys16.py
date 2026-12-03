@@ -56,7 +56,7 @@ class SyntheticSets:
 
 class BundledCatalogueTests(unittest.TestCase):
     def test_integrity_scope_and_reasons(self):
-        expected = {'sys16': (184, 93), 'sys18': (52, 23)}
+        expected = {'sys16': (184, 93), 'sys18': (52, 26)}
         for system, catalogue in CATALOGUES.items():
             data = catalogue.catalogue()
             self.assertEqual(data['source']['revision'], builder.MAME_REVISION)
@@ -96,7 +96,8 @@ class BundledCatalogueTests(unittest.TestCase):
         sets = sys18_catalogue.by_set()
         self.assertEqual([(sets[name]['board'], sets[name]['mapper'], sets[name]['players']) for name in ('shdancer', 'astorm', 'mwalk', 'ddcrewu')],
                          [('171-5873', 'none', 2), ('171-5874', 'fd1094', 2), ('171-5874', 'fd1094+i8751', 3), ('171-5987', 'fd1094', 4)])
-        self.assertEqual(sets['lghost']['reason'], 'special_input')
+        self.assertEqual([(sets[name]['support'], sets[name]['reason']) for name in ('lghost', 'lghostd', 'wwallyj')],
+                         [('phase1', ''), ('excluded', 'bootleg_or_hack'), ('excluded', 'special_input')])
 
     def test_the_coin_switches_of_the_shared_header_are_whole(self):
         for games, catalogue, port in ((sys16_catalogue.by_set()['aliensyn'], sys16_catalogue, 'DSW1'), (next(g for g in sys18_catalogue.games() if g['support'] == 'phase1'), sys18_catalogue, 'COINAGE')):
