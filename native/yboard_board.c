@@ -6,8 +6,8 @@
 
 /* The ports in the order of yboard_board.PORTS. The analogue slots are the converter's inputs, the multiplexed ones from 3. */
 enum { PORT_A, PORT_B, PORT_C, DSW, COINAGE, CHANNELS = 7 };
-/* The « board » region (yboard_board.prepare): the guns, which inputs a control moves, and what the others read. */
-enum { GUNS, MOVED, RESTING, BOARD_BYTES = RESTING + CHANNELS };
+/* The « board » region (yboard_board.prepare): the guns, which inputs a control moves, what the others read, and the guns' values for each column and row of the picture. */
+enum { GUNS, MOVED, RESTING, AIM_X = RESTING + CHANNELS, AIM_Y = AIM_X + YBOARD_WIDTH, BOARD_BYTES = AIM_Y + YBOARD_HEIGHT };
 static uint8_t settings[BOARD_BYTES];
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
 
@@ -30,15 +30,15 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     return true;
 }
 static void finish(void) { free(scratch); scratch = NULL; }
-static uint8_t scaled(int value, int size) { return (uint8_t)(value <= 0 ? 0 : value >= size - 1 ? 255 : (value * 255 + (size - 1) / 2) / (size - 1)); }
+static int within(int value, int size) { return value < 0 ? 0 : value >= size ? size - 1 : value; }
 static void run_frame(const ArcadeInputs *in)
 {
     yboard_inputs inputs = {(uint8_t)in->port[PORT_A], (uint8_t)in->port[PORT_B], (uint8_t)in->port[PORT_C], (uint8_t)in->port[DSW], (uint8_t)in->port[COINAGE], {0}};
     for (unsigned n = 0; n < CHANNELS; ++n) inputs.analogue[n] = settings[MOVED] >> n & 1 ? (uint8_t)in->analog[n] : settings[RESTING + n];
-    /* A gun is two channels: its place on the picture, as the cabinet's potentiometers give it. */
+    /* A gun is two channels: the values the game takes for that place of the picture (sega_cabinets.aim). */
     for (unsigned n = 0; n < settings[GUNS]; ++n) if (!in->gun[n].offscreen) {
-        inputs.analogue[2 * n] = scaled(in->gun[n].x, YBOARD_WIDTH);
-        inputs.analogue[2 * n + 1] = scaled(in->gun[n].y, YBOARD_HEIGHT);
+        inputs.analogue[2 * n] = settings[AIM_X + within(in->gun[n].x, YBOARD_WIDTH)];
+        inputs.analogue[2 * n + 1] = settings[AIM_Y + within(in->gun[n].y, YBOARD_HEIGHT)];
     }
     yboard_run_frame(&inputs);
 }
