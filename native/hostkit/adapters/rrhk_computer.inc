@@ -302,7 +302,6 @@ static void x_frame_start(void *window, void *renderer) {
 static bool x_event(const SDL_Event *e, bool *running) {
    RrhkUi *ui = rrhk_ui();
    int key = e->type == SDL_KEYDOWN && !e->key.repeat ? e->key.keysym.scancode : 0;
-   int button = e->type == SDL_CONTROLLERBUTTONDOWN ? e->cbutton.button : -1;
    SDL_Keymod mod = key ? (SDL_Keymod)e->key.keysym.mod : KMOD_NONE;
    /* Any input interrupts an automatic fast loading. */
    if ((e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.sym != SDLK_F5) || e->type == SDL_MOUSEBUTTONDOWN ||
@@ -356,14 +355,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
    if (key == SDL_SCANCODE_F11) { ui->paused = !ui->paused; return true; }
    if (key == SDL_SCANCODE_TAB && ui->menu == RRHK_MENU_HELP) { ca.help_page ^= 1; return true; }
    /* The Pause binding of either player, when no menu is open and the guest does not have the keyboard. */
-   if (!ui->menu && !(rrc_session() ? session_typing : guest_keyboard) && (key || button >= 0)) {
-      unsigned p;
-      for (p = 0; p < 2; p++) {
-         int match = key ? ui->keys[p][RRC_PAUSE] == key : ui->buttons[p][RRC_PAUSE] == button;
-         if (button >= 0 && (!ui->pads[p] || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ui->pads[p])) != e->cbutton.which)) continue;
-         if (match) { ui->paused = !ui->paused; return true; }
-      }
-   }
+   if (!(rrc_session() ? session_typing : guest_keyboard) && rrhk_action_pressed(e, RRC_PAUSE)) { ui->paused = !ui->paused; return true; }
    return false;
 }
 

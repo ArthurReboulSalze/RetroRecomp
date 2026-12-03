@@ -313,6 +313,9 @@ static uint16_t stick_directions(int player, uint16_t pad, const int16_t axes[4]
     return pad;
 }
 
+/* A wheel (the kit's, HOST_KIT D40): in digital mode the stick is the d-pad, so the kit gives its X all or nothing. */
+static bool digital_pad(int player) { return rr_psx_pad_analog_mode(rr_psx_host_session(), player) != 1; }
+
 /* The console runs at 59.826 frames a second with a progressive picture and 59.94 with an interlaced one (PAL: 49.761 and
  * 50.0); its sound is 44,100 Hz either way, so a frame carries 737 or 736 samples. The kit paces the frames at the rate the
  * core states (it reads frame_seconds every frame): paced at the progressive rate, an interlaced game gave the sound device
@@ -517,7 +520,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
             .input_frame = input_frame, .help_controls = help_controls, .event = event,
-            .analog_sticks = 2, .trigger_buttons = true, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
+            .analog_sticks = 2, .digital_pad = digital_pad, .trigger_buttons = true, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
             .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply,
             /* Some games have their own 16:9 option and draw a squeezed (anamorphic) picture: the options page offers "Screen
              * format: 4:3 / 16:9", kept per game (D27). At 16:9 the kit shows the picture 16 wide for 9 high, whatever the
@@ -527,7 +530,7 @@ const RrhkMachine *rrhk_adapter(void) {
              * with pad 2's stick or a second mouse); in a one-gun game the second pad stays player 2's. */
             .pointer = RR_PSX_GUN1 == 1 ? RRHK_POINTER_GUNCON : RR_PSX_GUN1 == 2 ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE,
             .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
-            .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
+            .combo_actions = 1u << ANALOG, .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,
             .session_options = rr_psx_session_values, .session_save = session_save, .session_save_put = session_save_put,
             .session_save_commit = session_save_commit,

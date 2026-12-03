@@ -464,7 +464,7 @@ const RrhkMachine *rrhk_adapter(void) {
          .help_lines = x_help_lines, .help_controls = x_help_controls,
          .frame_start = x_frame_start, .finished = x_finished,
          .event = x_event, .keyboard_pad = x_keyboard_pad, .fast_forward = x_fast_forward, .game_rect = x_game_rect,
-         .help_page = x_help_page, .action_held = x_action_held,
+         .help_page = x_help_page, .action_held = x_action_held, .combo_actions = 1u << RRC_PAUSE,
 #ifdef RR_X68000_LINKED
          .snap_bound = x_snap_bound, .snap_save = x_snap_save, .snap_load = x_snap_load,
          .digest = x_digest, .session_begin = x_session_begin, .session_keys = x_session_keys, .session_mouse = x_session_mouse,

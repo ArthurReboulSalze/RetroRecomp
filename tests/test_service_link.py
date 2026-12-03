@@ -201,19 +201,21 @@ class Trying(unittest.TestCase):
             online._call('GET', 'status', timeout=0.5)
         self.assertEqual(len(calls), 2)
 
-    def test_the_uploads_and_the_bases_files_keep_one_plain_try(self):
+    def test_the_uploads_keep_one_plain_try_and_a_difference_is_tried_again(self):
         server = Server(self, cut=1)
         with patch.object(service_link, 'dial', side_effect=AssertionError('the former connection is used')):
             with self.assertRaises(online.ServiceConnectionError):
-                online._call('GET', 'base3/files/x', retry=False)
+                online._call('GET', 'a/get', retry=False)
             self.assertEqual(online._call('POST', 'contributions', body=b'x', retry=False)[0], 200)
         self.assertEqual(len(server.connections), 2)
-        # Who asks for it: the three sends of paths and the difference files.
+        # Who asks for it: the three sends of paths. A difference of the base is a GET: nothing can be done twice (3 December 2026).
         import inspect
         text = inspect.getsource(online)
         for start in ("_call('POST', 'contributions'", "f'contributions/{int(contribution)}/claims'",
-                      "f'contributions/{contribution}/levels'", 'f"{BASE_ROUTE}/files/{item[\'file\']}"'):
+                      "f'contributions/{contribution}/levels'"):
             self.assertIn('retry=False', text[text.index(start):text.index(start) + 260], start)
+        difference = text.index('f"{BASE_ROUTE}/files/{item[\'file\']}"')
+        self.assertNotIn('retry=False', text[difference:difference + 260])
 
     def test_a_tls_handshake_nobody_answers_is_tried_again_for_a_get_only(self):
         silent, accepted, held = socket.create_server(('127.0.0.1', 0)), [], []

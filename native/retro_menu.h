@@ -71,6 +71,7 @@ enum { RR_ICON_KEYBOARD, RR_ICON_GAMEPAD, RR_ICON_OPTIONS, RR_ICON_POINTER, RR_I
        RR_ICON_CONTROLS,  /* 1.9.0: the F2 tile of the players' controls (a keyboard and a pad) */
        RR_ICON_DISPLAY_WINDOW, RR_ICON_DISPLAY_PIXEL, RR_ICON_DISPLAY_FIT, RR_ICON_DISPLAY_STRETCH,   /* 1.9.0: the F2 display
                           * mode tile, one a mode in display_mode's order (RR_ICON_DISPLAY_WINDOW + mode) */
+       RR_ICON_WHEEL,     /* D40: the F2 Controls tile of the wheel and the pedals */
        /* <row enum> */
        RR_ICON_ROW_UP, RR_ICON_ROW_DOWN, RR_ICON_ROW_LEFT, RR_ICON_ROW_RIGHT, RR_ICON_ROW_BUTTON, RR_ICON_ROW_START,
        RR_ICON_ROW_SELECT, RR_ICON_ROW_COIN, RR_ICON_ROW_PAUSE, RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE,
@@ -80,7 +81,7 @@ enum { RR_ICON_KEYBOARD, RR_ICON_GAMEPAD, RR_ICON_OPTIONS, RR_ICON_POINTER, RR_I
        RR_ICON_ROW_SPEED, RR_ICON_ROW_RUMBLE, RR_ICON_ROW_RESTORE, RR_ICON_ROW_PORT_MOUSE, RR_ICON_ROW_PORT_JOYSTICK,
        RR_ICON_ROW_EXIT, RR_ICON_ROW_PALETTE, RR_ICON_ROW_SPRITE, RR_ICON_ROW_DIP, RR_ICON_ROW_DISK, RR_ICON_ROW_MOUSE,
        RR_ICON_ROW_HELP, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_GRAPHICS, RR_ICON_ROW_WIDESCREEN,
-       RR_ICON_ROW_SYNC, RR_ICON_ROW_GENERIC,
+       RR_ICON_ROW_SYNC, RR_ICON_ROW_CAMERA, RR_ICON_ROW_GENERIC,
        /* </row enum> */ RR_ICON_COUNT };
 int rr_menu_icon_width(int icon);
 /* A face button's row icon (1.7.5): the ring with up to three letters inside ("A", "3", "L1", "ii" for II, "^" "o" "[" "x" for the
