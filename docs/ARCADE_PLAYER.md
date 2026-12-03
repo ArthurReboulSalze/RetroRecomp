@@ -80,6 +80,8 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 - Screen 0 only.
 - **A spring** (`ARCADE_SPRING`: a bat, a handle that comes back): the right stick's X or Y says where it goes, or two buttons the game does not read, and it moves by `key_delta` a frame at most, so a
   lever whose notches the game counts passes every one. A set with pedals cannot have one (they use the same two words of a seat): the generator refuses it. Nobody has tried one by hand.
+- **A gun off the picture keeps its place** and the board is told (`ArcadeGun.offscreen`). The place is the core's (`arcade_core.c`), in the quick states, the snapshots and, in a gun set,
+  the digest: a frame that a match runs again gives the board the place it had. A quick state of an earlier development build is refused.
 - **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
   Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
 - **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's

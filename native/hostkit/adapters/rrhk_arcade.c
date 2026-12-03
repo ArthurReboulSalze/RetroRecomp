@@ -67,9 +67,8 @@ static void pointer_input(int player, RrhkPointer p)
     case 270: x = picture.width - 1 - p.y; y = p.x; break;
     default: break;
     }
-    /* Off the screen the board keeps the last position and is told. */
-    if (p.offscreen) aim[player].offscreen = 1;
-    else aim[player] = (ArcadeGun){(int16_t)x, (int16_t)y, 0};
+    /* Off the screen the core keeps the last position (arcade_core.c: it is in the states, so a frame that runs again has the same) and the board is told. */
+    aim[player] = p.offscreen ? (ArcadeGun){0, 0, 1} : (ArcadeGun){(int16_t)x, (int16_t)y, 0};
     trigger[player] = (uint16_t)((p.fire ? 1 << ARCADE_B1 : 0) | (p.aux ? 1 << ARCADE_B2 : 0) | (p.secondary ? 1 << ARCADE_B3 : 0) | (p.start ? 1 << ARCADE_START : 0));
 }
 /* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */

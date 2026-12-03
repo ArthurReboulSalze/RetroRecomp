@@ -166,6 +166,18 @@ int main(void)
     check(arcade_digest() == end, "and the same frames give the same digest");
     arcade_snap_save(again);
     check(arcade_snap_bytes() == arcade_state_bytes() && arcade_snap_load(again, arcade_snap_bytes()), "without a faster pair a snapshot is the state");
+    /* A gun off the picture keeps its place, and a frame run again from a snapshot has the place of that moment, not a later one. */
+    held.gun[0] = (ArcadeGun){100, 50, 0}; arcade_frame(&held);
+    arcade_snap_save(again);
+    const uint64_t pointing = arcade_digest();
+    held.gun[0] = (ArcadeGun){0, 0, 1}; arcade_frame(&held);
+    const uint64_t off = arcade_digest();
+    check(last.gun[0].x == 100 && last.gun[0].y == 50 && last.gun[0].offscreen, "off the picture a gun keeps its place, and the board is told");
+    held.gun[0] = (ArcadeGun){7, 9, 0}; arcade_frame(&held);
+    check(arcade_snap_load(again, arcade_snap_bytes()) && arcade_digest() == pointing, "the snapshot comes back with the guns");
+    held.gun[0] = (ArcadeGun){0, 0, 1}; arcade_frame(&held);
+    check(last.gun[0].x == 100 && last.gun[0].y == 50 && arcade_digest() == off, "and the frame run again has that place");
+    memset(&held.gun[0], 0, sizeof held.gun[0]);
     arcade_dip_set(0, 2);
     arcade_restart();
     check(!arcade_frame_index() && arcade_dip_bits(0) == 2 && !memory[0], "a restart keeps the switches");
