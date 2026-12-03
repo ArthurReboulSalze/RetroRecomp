@@ -372,11 +372,11 @@ retrorecomp/m68000.py native/m68000_state_helpers.h native/m68000_backend.h nati
 native/m68000_backend_checks.c tools/m68000_backend_selftest.py
 native/m68000_decode_rules_checks.c tools/m68000_decode_rules_selftest.py
 retrorecomp/neogeo.py retrorecomp/neogeo_build.py retrorecomp/systems/neogeo.py
-retrorecomp/neogeo_catalogue.py retrorecomp/neogeo_conversion.py
+retrorecomp/neogeo_catalogue.py retrorecomp/neogeo_conversion.py retrorecomp/neogeo_enhanced_sound.py
 retrorecomp/neogeo_state_checks.py retrorecomp/neogeo_knowledge.py
 retrorecomp/neogeo_optimization.py
 retrorecomp/neogeo_persistence_checks.py
-tests/test_neogeo_converter.py tools/build_neogeo_knowledge.py
+tests/test_neogeo_enhanced_sound.py tests/test_neogeo_converter.py tools/build_neogeo_knowledge.py
 assets/neogeo-catalogue.json
 native/neogeo_input.h native/neogeo_lithogen.c native/neogeo_main.c native/neogeo_reference.h native/neogeo_reference.c
 tools/neogeo_prototype.py tools/neogeo_qualification.py tests/test_neogeo.py docs/NEOGEO.md

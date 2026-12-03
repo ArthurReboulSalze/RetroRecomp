@@ -811,6 +811,7 @@ INPUTS = _resolve({
         'retrorecomp.neogeo',
         'retrorecomp.neogeo_catalogue',
         'retrorecomp.neogeo_conversion',
+        'retrorecomp.neogeo_enhanced_sound',
         'retrorecomp.neogeo_knowledge',
         'retrorecomp.neogeo_optimization',
         'retrorecomp.neogeo_persistence_checks',

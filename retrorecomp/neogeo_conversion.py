@@ -207,6 +207,8 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
     # convert_reference runs the whole preparation in one call. Its steps are named from here, without editing
     # neogeo_build, neogeo_codegen or neogeo_z80: the key of the quick states hashes their code.
     from . import neogeo_build, neogeo_codegen, neogeo_z80
+    from . import neogeo_enhanced_sound
+    neogeo_enhanced_sound.install(neogeo_build)   # the enhanced-mode sound rule, staged from here: see that module
     stages.instrument(neogeo_build, 'configure_build', 'compile')
     stages.instrument(neogeo_build, 'compile_native', 'reference_runs')
     stages.instrument(neogeo_codegen, 'generate', 'code_generation')

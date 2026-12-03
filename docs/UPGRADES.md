@@ -162,10 +162,14 @@ audio of Street Hoop (3,600 frames) is byte-identical to the build before, and n
 863,408 (silent from frame ~1,200), enhanced after 4,666,575. This is the sound the engine produces, not what a player hears on a
 device, and it is the one game tried: other games in enhanced mode get the same timing rule and are not measured.
 
-**What moves:** `neogeo_build.py` is the staging of the Geolith engine for every machine that builds on it, so the **game stamps of
-thirteen machines** move with it (`ng`, `cps1`, `cps2`, `gx400`, `konami`, `megacd`, `sys16`, `sys18`, `sys24`, `sys32`, `x68`, `xboard`,
-`yboard`), although only the Neo Geo executes the hook (the others' engines carry a call that never runs). No host file. Quick states:
-the layout is unchanged. Merge it in a release that moves those stamps anyway.
+**Where it lives.** `neogeo_build.py` stages the Geolith engine for every machine that builds on it, and its text is in the stamps of
+thirteen machines. So the patch is not in that file: `retrorecomp/neogeo_enhanced_sound.py` (Neo Geo only) wraps
+`neogeo_build.prepare_project` from `neogeo_conversion`, as that module already names its steps without editing `neogeo_build`.
+The stamp guard (`.build/stamp-guard/stamps.py`) shows `ng` / `game` as the only stamp that moves, with this change and the message
+below.
+
+**What moves:** the Neo Geo game stamp only; no host file, no other console. **Quick states:** a game stamp that moves refuses the
+states of the earlier build cleanly (no compatibility key is written); the saved state itself gets no new field.
 
 ## Neo Geo: the message for a dump that differs from the catalogue's (next release)
 
