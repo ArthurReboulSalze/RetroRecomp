@@ -119,4 +119,4 @@ def slave() -> bytes:
 def vectors() -> bytes:
     """The 68000's: the stack 0, then each vector, the reset's first, goes to the cartridge's jump table at $880200."""
     table = [0] + [0x880200 + 6 * (index - 1) for index in range(1, 48)]
-    return b''.join(value.to_bytes(4, 'big') for value in table) + b'\x4E\x71' * 31 + b'\x4E\x75'         # $C0: NOPs and RTS, which the start code calls
+    return b''.join(value.to_bytes(4, 'big') for value in table) + b'\x4E\x75' * 32       # $C0, which the start code calls: RTS wherever it enters

@@ -47,6 +47,8 @@ def probe(executable: Path, folder: Path, name: str, frames: int, *, reference=F
     done = spawn(command, cwd=folder, env=probe_environment(remove=('GENESIS_FORCE_INTERP', 'RR_S32X_OBSERVE'), **values), timeout=RUN_TIMEOUT,
                  phase='reference_runs' if reference else 'native_runs', capture_output=True, text=True, encoding='utf-8', errors='replace')
     (folder / f'{name}.log').write_text(done.stdout + done.stderr, encoding='utf-8')
+    if done.returncode == 8 and '--save-state' in more:
+        raise NotReady(f'Sega 32X {name}: no quick state can be taken at frame {frames}.')
     if done.returncode or not report.is_file():
         raise ConversionError(f'Sega 32X {name}: the run stopped with code {done.returncode} ({done.stderr.strip()[-300:]}). See {folder}.')
     data = json.loads(report.read_text(encoding='utf-8'))
@@ -76,6 +78,10 @@ def differences(run: dict, reference: dict) -> list[str]:
     if len(a) != len(b) or first:
         found.append(f'frame {first or min(len(a), len(b))}')
     return found
+
+
+class NotReady(ConversionError):
+    """A quick state was asked at a frame where a processor is inside a bus access: the player's shell waits for the next frame."""
 
 
 class Learned:
@@ -147,14 +153,21 @@ def state_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
     """A quick state of the delivered game at half of the route without input, then the rest in a fresh process: the reference's frames."""
     half, file = frames // 2, folder / 'game.rrstate'
     folder.mkdir(parents=True, exist_ok=True)
-    probe(game, folder, 'save', half, more=('--save-state', file))
+    for tries in range(60):
+        try:
+            probe(game, folder, 'save', half, more=('--save-state', file))
+            break
+        except NotReady:
+            if tries == 59:
+                raise
+            half += 1
     run = probe(game, folder, 'load', frames - half, more=('--load-state', file, '--frame-offset', half))
     same = rows_of(run['trace']) == rows_of(expected['trace'])[half:]
     size = file.stat().st_size
     file.unlink()
     if not same:
         raise ConversionError('Sega 32X: the game loaded from a quick state differs from the reference; existing export preserved.')
-    return {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'slots': 1, 'fresh_process_verified': True, 'saved_at_frame': half, 'compared_frames': frames - half, 'bytes': size}
+    return {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'slots': 1, 'fresh_process_verified': True, 'saved_at_frame': half, 'frames_not_ready_before_it': tries, 'compared_frames': frames - half, 'bytes': size}
 
 
 def rollback_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
