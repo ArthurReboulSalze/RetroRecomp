@@ -16,6 +16,7 @@ extern "C" {
 }
 #include "amiga_savefile.h"
 #include "amiga_session.h"
+#include "../wide_digest.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -971,11 +972,11 @@ extern "C" void rr_amiga_frame_info(const RrAmigaSession *s, RrAmigaFrameInfo *i
     // The picture the player shows (every row of it is drawn each frame), not vAmiga's whole texture: the texture's
     // blanking lines are not redrawn every frame, so after a quick state is loaded they still hold what the new process
     // drew before (North And South showed it on the first frame after a load), which is no part of the game's picture.
-    info->video = fnv(basis, s->picture.data(), (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows * sizeof(uint32_t));
-    info->pcm = fnv(basis, s->pcm.data(), s->pcm.size() * sizeof(int16_t));
-    uint64_t ram = fnv(basis, amiga.mem.chip, (size_t)amiga.mem.chipRamSize());
-    if (amiga.mem.slow) ram = fnv(ram, amiga.mem.slow, (size_t)amiga.mem.slowRamSize());
-    if (amiga.mem.fast && amiga.mem.fastRamSize()) ram = fnv(ram, amiga.mem.fast, (size_t)amiga.mem.fastRamSize());
+    info->video = rr_wide_digest(basis, s->picture.data(), (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows * sizeof(uint32_t));
+    info->pcm = rr_wide_digest(basis, s->pcm.data(), s->pcm.size() * sizeof(int16_t));
+    uint64_t ram = rr_wide_digest(basis, amiga.mem.chip, (size_t)amiga.mem.chipRamSize());
+    if (amiga.mem.slow) ram = rr_wide_digest(ram, amiga.mem.slow, (size_t)amiga.mem.slowRamSize());
+    if (amiga.mem.fast && amiga.mem.fastRamSize()) ram = rr_wide_digest(ram, amiga.mem.fast, (size_t)amiga.mem.fastRamSize());
     info->ram = ram;
 }
 
@@ -1353,7 +1354,7 @@ extern "C" uint64_t rr_amiga_digest(RrAmigaSession *s) {
         try { s->amiga->agnus.rrBeforeSave(); n = s->amiga->rrSave(scratch.data(), (isize)scratch.size()); } catch (...) { kick_window(true); throw; }
         kick_window(true);
         put_le(h, (uint64_t)n, 8);
-        h = fnv(h, scratch.data(), (size_t)std::max<isize>(n, 0));
+        h = rr_wide_digest(h, scratch.data(), (size_t)std::max<isize>(n, 0));
     } catch (std::exception &) {
         put_le(h, 0, 8);
     }

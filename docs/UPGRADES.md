@@ -260,6 +260,24 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
+## Commodore Amiga 500 and 1200: the digest of a run reads eight bytes at a time (next release)
+
+The digests a run's evidence is made of (the picture, the sound and the RAM of every frame of a validation run, and a machine's state in a
+match) were computed byte by byte. They now use `native/wide_digest.h`, 64-bit words in four lanes, the text the Atari ST already had (its own
+copy stays: that file is part of its engine identity, and an edit that changes no value would put its qualified paths back to waiting).
+
+Nothing compares these values with those of another version. They are written in the conversion report (`trace_sha256` and the four route
+digests), which only displays them; a conversion compares its own runs with each other; the quick state's checksum is not one of them and keeps
+its format; and two seats whose converters differ are refused before a match, so their digests never meet. What the old digest told apart the
+new one tells apart: on 19,500 frames of five games (Lotus 2, Superfrog, Super Stardust AGA, Impact, Sensible World of Soccer 96/97), each old value of the
+picture, the sound and the RAM has exactly one new value and the reverse, and the other columns of the trace are the same.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp, no other machine. Quick states of an earlier export are
+refused cleanly, as after any game stamp. `GENERATOR_REVISION` stays 3 (no generator source is touched). No time is claimed: the PC was not quiet.
+
+**Proof:** `tools/wide_digest_selftest.py` (every changed bit of a block changes the value, sizes, alignment, one value pinned for every host) and
+`tools/amiga_rollback_selftest.py` on both models.
+
 ## Commodore Amiga 500 and 1200: the ROM overlay ends before the slave starts (next release)
 
 A player's report on 1.12.1: Impact (1987) showed a black screen. Its slave turns CIA-A's PA0 into an input by mistake, vAmiga then maps the ROM
