@@ -357,7 +357,8 @@ button opens F2 on its options page.
 **F10** in play writes the picture to a PNG file in the **Retro-Recomp** folder of the system's Pictures folder (Windows: Pictures; Linux:
 the desktop's own setting, else `~/Pictures`), named after the game and the time; a short notice says so. The **Screenshot** rows of
 player 1's keyboard and gamepad pages (F2) move it, clear it (Delete) or give it a gamepad button: a press, not a hold; no gamepad
-button by default. F1 to F9, F11, F12, Tab and the backquote are refused there: Retro-Recomp uses them.
+button by default. F1 to F9, F11, F12, Tab and the backquote are refused there: Retro-Recomp uses them. A player whose Quit or Restart
+combination already has F10 keeps it: Screenshot then starts without a key.
 
 - The file holds the machine's own picture: no menu, notice, reticle, filter, CRT or LCD look, or border. An internal resolution chosen on a graphics
   page is kept. Where the machine's pixels are half as wide as tall (or half as tall as wide), rows (or columns) are repeated a whole number of

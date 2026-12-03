@@ -165,8 +165,12 @@ static void rr_options_init_in(const wchar_t *console, const wchar_t *file, cons
     SDL_AtomicSet(&rr_options.audio_mode, mode >= 0 && mode <= 2 ? mode : 0);
     for (int c = 0; c < RR_COMBO_ROWS; ++c) {
         if (rr_combo_info[c].keys[0]) rr_options_load_keys(rr_combo_info[c].keys, rr_options.combo[c].key);
-        if (rr_combo_info[c].key_default && rr_ini_int(rr_options.section, rr_combo_info[c].keys[0], -1, rr_options.file) == -1)
-            rr_options.combo[c].key[0] = rr_combo_info[c].key_default;
+        if (rr_combo_info[c].key_default && rr_ini_int(rr_options.section, rr_combo_info[c].keys[0], -1, rr_options.file) == -1) {
+            int key = rr_combo_info[c].key_default;      /* unless the player already has it in another combination */
+            for (int other = 0; other < c; ++other)
+                for (int i = 0; i < 3; ++i) if (rr_options.combo[other].key[i] == key) key = 0;
+            rr_options.combo[c].key[0] = key;
+        }
         rr_options.combo[c].pad = rr_options_load_pad(rr_combo_info[c].pad, rr_combo_info[c].pad_default);
     }
 }

@@ -497,6 +497,11 @@ static void profiles(void) {
     static char before[65536],after[65536];
     const size_t size=file_bytes(base,before,sizeof before);assert(size>0);
     rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
+    assert(rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_F10);      /* no entry: the default; not where Quit already has that key */
+    rr_ini_set(L"Fixture.Options",L"quit_key0",L"67",profile);assert(SDL_SCANCODE_F10==67);
+    rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
+    assert(rr_options.combo[0].key[0]==SDL_SCANCODE_F10 && !rr_options.combo[RR_COMBO_SHOT].key[0]);
+    rr_ini_set(L"Fixture.Options",L"quit_key0",L"0",profile);rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
     assert(!wcscmp(rr_options.file,profile) && !wcscmp(rr_options.base,base));
     assert(rr_options.combo[RR_COMBO_QUIT].pad==2 && SDL_AtomicGet(&rr_options.audio_mode)==2);
     /* an older profile: a key it lacks takes the default, not the base file's value */
