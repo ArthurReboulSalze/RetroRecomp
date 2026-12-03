@@ -154,7 +154,7 @@ arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too
 | DIP switches, test menu, service | shared (not in the window for a gun set) |
 | Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
 | Box art, front-end, command line | shared; the machines are offered nowhere, so the converter's own list does not show them |
-| Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. No Linux game was run in a window |
+| Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. The same five, Super Monaco GP, Galaxy Force 2 and Hot Rod at the extended level (three routes each, one of 18,000 frames): the 24 traces are equal too. No Linux game was run in a window |
 
 Left out, with the reason:
 
