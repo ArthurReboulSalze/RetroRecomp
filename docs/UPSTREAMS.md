@@ -587,7 +587,7 @@ fixes we offered upstream. Both are in v5.1 (pull requests #1036 and #1039, merg
   (Pinball Illusions' title was black).
 
 Our two other pull requests of the same day (#1037, the A1200 scheme choosing its bank map, and #1038, a manual page) are in v5.1 too; the A1200's
-bank map is still set explicitly by `amiga_session.cpp`, now redundant and harmless.
+bank map is no longer set by `amiga_session.cpp` as well.
 
 ## NES: a PAL NES 2.0 header carried on nesrecomp (1.7.9)
 

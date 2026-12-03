@@ -635,10 +635,9 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->emu = new Emulator;
         S->emu->initialize();
         if (S->model == RR_AMIGA_MODEL_A1200) {
-            // vAmiga's A1200 scheme sets the CPU, the chips, the 32-bit bus and the chip RAM, not the A1200 bank map (its own
-            // window sets that separately). An A1200 always has 2 MiB of chip RAM.
+            // vAmiga's A1200 scheme sets the CPU, the chips, the 32-bit bus, the bank map (since v5.1) and the chip RAM. An A1200 always
+            // has 2 MiB of chip RAM.
             S->emu->set(ConfigScheme::A1200_2MB);
-            S->emu->set(Opt::MEM_BANKMAP, (i64)BankMap::A1200);
             chip_kb = 2048;
         } else {
             S->emu->set(ConfigScheme::A500_ECS_1MB);

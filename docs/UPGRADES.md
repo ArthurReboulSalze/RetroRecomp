@@ -260,6 +260,15 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
+## Commodore Amiga 500 and 1200: what the report says (next release)
+
+- The conversion report names the slaves an archive holds beside the one used (`whdload.other_slaves`); it did not carry them.
+- An Amiga 1200 game's report no longer says « Amiga 500-class (ECS, 68000) »: it names the AGA machine and its 68EC020, and so does the log's line.
+- `amiga_session.cpp` no longer sets the A1200's bank map a second time: vAmiga's own scheme sets it since v5.1. Super Stardust AGA gives the same
+  trace, byte for byte, over 3,000 frames, and Alien Breed 2 AGA the same picture, sound, RAM and registers.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; nothing a game does.
+
 ## Commodore Amiga 500 and 1200: the digest of a run reads eight bytes at a time (next release)
 
 The digests a run's evidence is made of (the picture, the sound and the RAM of every frame of a validation run, and a machine's state in a

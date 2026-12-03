@@ -23,7 +23,7 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
 
 A `.lha` that holds no slave is refused with a sentence. With several slaves (40 of the 4,788 archives of the maintainer's library), the one
-named as the install's folder is the game and its intro, editor or helper slaves stay aside (25 of the 40; the report names the slave used);
+named as the install's folder is the game and its intro, editor or helper slaves stay aside (25 of the 40; the report names the slave used, and the others in `other_slaves`);
 when that same slave is also kept in the data folder, the copy in the install's folder is taken (4 of the 40). An archive where no single
 slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge Games or Time Runners Series (11 of the 40), is refused
 with a sentence that says it holds several slaves, never guessed. The detection and the conversion choose with the same rule
