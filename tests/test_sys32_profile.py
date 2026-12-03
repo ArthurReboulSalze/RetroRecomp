@@ -219,9 +219,8 @@ class ProfileTests(unittest.TestCase):
 
     def test_a_romset_is_claimed_and_refused_in_development(self):
         path = self.zip('demo.zip', self.members)
+        self.assertIsNone(self.profile.identify_path(path, '.zip', None))         # nothing is announced to a player
         with self.assertRaisesRegex(UnsupportedConsoleError, r'Sega System 32 romset.*in development and not offered yet'):
-            self.profile.identify_path(path, '.zip', None)
-        with self.assertRaises(UnsupportedConsoleError):
             self.profile.identify_path(path, '.zip', 'sys32')
 
     def test_it_steals_nothing_from_another_machine(self):

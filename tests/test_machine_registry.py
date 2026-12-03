@@ -28,6 +28,7 @@ from retrorecomp import hostkit, path_profiles, random_routes, report_schema, sc
 from retrorecomp import compilation_inputs, feedback  # noqa: E402
 from retrorecomp.i18n import STRINGS, catalog  # noqa: E402
 from retrorecomp.languages import LANGUAGES  # noqa: E402
+from retrorecomp.systems.registry import in_development  # noqa: E402
 from retrorecomp.systems import (ALL_PROFILES, ROM_CANDIDATE_EXTENSIONS, STATUSES, Cpu,  # noqa: E402
                                  SystemProfile, system_ids)
 import campaign  # noqa: E402
@@ -176,7 +177,8 @@ def registry_problems(profile: SystemProfile) -> list[str]:
         add('an emulated profile declares no CPU and says why in a sentence (SystemProfile.emulated)')
     if not emulated and sum(cpu.role == 'main' for cpu in cpus) != 1:
         add('the profile must declare exactly one main CPU')
-    if not (profile.extensions or getattr(profile, 'accepts_folders', False)) or not set(profile.extensions) <= ROM_CANDIDATE_EXTENSIONS:
+    if not (profile.extensions or getattr(profile, 'accepts_folders', False)) \
+            or not in_development(profile) and not set(profile.extensions) <= ROM_CANDIDATE_EXTENSIONS:
         add('extensions missing from systems.ROM_CANDIDATE_EXTENSIONS (discover_roms would skip them)')
     waiting = system in DECLINED['feedback_kind']
     if not profile.video_modes or not emulated and (not (profile.feedback_kinds or waiting) or not profile.quick_state_family):

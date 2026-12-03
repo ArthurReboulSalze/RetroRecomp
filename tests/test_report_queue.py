@@ -55,6 +55,20 @@ class QueueTests(unittest.TestCase):
         with patch.object(online, 'post_report', side_effect=[INVALID, 5]):
             self.assertEqual(report_queue.send_waiting(NOW + 10), {'sent': [5], 'refused': 1, 'left': 0})
 
+    def test_two_workers_never_send_the_same_file(self):
+        report_queue.keep(self.body(), NOW)
+        with report_queue._SENDING, patch.object(online, 'post_report') as post:
+            self.assertEqual(report_queue.send_waiting(NOW), {'sent': [], 'refused': 0, 'left': 0})
+        post.assert_not_called()
+        self.assertEqual(len(report_queue.waiting(NOW)), 1)
+
+    def test_signing_out_removes_what_waits(self):
+        import time
+        report_queue.keep(self.body(), time.time())
+        with patch.object(online, 'account', return_value=None), patch.object(online, '_save_account'):
+            online.sign_out()
+        self.assertEqual(report_queue.waiting(), [])
+
     def test_nothing_leaves_without_an_account(self):
         report_queue.keep(self.body(), NOW)
         with patch.object(online, 'account', return_value=None), patch.object(online, 'post_report') as post:
@@ -86,7 +100,7 @@ class WindowTests(unittest.TestCase):
 
     def send(self, app, error, kept=True):
         with patch_gui('SENDING_AVAILABLE', True), patch.object(online, 'account', return_value={'token': 'rr1_x'}), \
-                patch.object(online, 'send_report', side_effect=error), patch.object(report_queue, 'keep', return_value=kept) as keep:
+                patch.object(online, 'post_report', side_effect=error), patch.object(report_queue, 'keep', return_value=kept) as keep:
             app.report_problem('manual')
             return app.messages.get(timeout=5), keep
 

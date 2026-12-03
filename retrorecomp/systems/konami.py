@@ -70,7 +70,8 @@ class KonamiProfile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Recognised by the CRC of the program ROMs, never by name.
-        if suffix != '.zip' or selected_system not in (None, self.id):
+        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
             return None
         from ..konami_sets import looks_like_konami_zip
         try:

@@ -288,6 +288,24 @@ class ClosingDuringAnUpdateTests(unittest.TestCase):
         self.assertEqual(boxes.mock_calls, [])
         download.assert_not_called()
 
+    def test_a_window_that_stays_after_all_is_as_before_the_update(self):
+        # The closing card cancelled, or a match that goes on: the buttons come back and the next update is heard.
+        window, _, _ = self.closing()
+        for handler, arguments in ((window.base_update_done, ({'error': 'stopped'},)), (window._update_error, (OSError('stopped'),)),
+                                   (window._offer_update, (None,)), (window.manual_check_done, (None, None))):
+            with self.subTest(handler.__name__):
+                window.stop_update.set()
+                window.closing_update, window.updating = time.monotonic() + 5, True
+                window.start_button.reset_mock()
+                with patch_gui('messagebox') as boxes:
+                    handler(*arguments)
+                self.assertEqual(boxes.mock_calls, [])
+                self.assertFalse(window.stop_update.is_set() or window.closing_anyway() or window.updating)
+                window.start_button.configure.assert_called_with(state='normal')
+        with patch_gui('messagebox') as boxes, patch.object(Application, 'refresh_update_badge'):
+            window.manual_check_done(None, None)
+        boxes.showinfo.assert_called_once()
+
     def test_a_worker_that_does_not_answer_holds_the_window_five_seconds_at_most(self):
         window, _, _ = self.closing(updating=False, syncing=True, busy=True)          # Knowledge > Sync is « busy » too
         self.assertFalse(window.update_may_close())

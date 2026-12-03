@@ -71,7 +71,8 @@ class SegaSystem32Profile(SystemProfile):
         return False                    # converted for development only (docs/SYSTEM32.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix != '.zip' or selected_system not in (None, self.id):
+        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
             return None
         from ..sys32 import looks_like_sys32_zip
         try:

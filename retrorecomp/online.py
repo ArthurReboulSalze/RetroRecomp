@@ -861,6 +861,8 @@ def set_pseudonym(name: str) -> dict:
 
 def sign_out() -> None:
     """Forget the token here; revoking it on the server is best effort."""
+    from . import report_queue
+    report_queue.clear()        # they would leave under the next account
     current = account()
     if current:
         try:
@@ -1981,8 +1983,8 @@ def update_base(progress=None, now: float | None = None) -> dict:
     base is newer than the local one, that base from its direct address, then
     the difference that leads on from it. Sizes and SHA-256 are checked and the
     result applied atomically (knowledge_exchange.apply_base_archive); the
-    earlier base stays whenever something fails. Never raises, never uses the
-    GitHub API. `progress(stage, done, total)` hears each step on this thread:
+    earlier base stays whenever something fails. Never raises of itself (an `UpdateStopped` that
+    `progress` raises passes through), never uses the GitHub API. `progress(stage, done, total)` hears each step on this thread:
     'base_ask' (0, 0); 'base_plan' (the version in use or None, {'version',
     'bytes'}: where it leads and all it downloads); 'base_delta' or 'base_full',
     then 'base_follow' for the difference after a complete base (bytes);

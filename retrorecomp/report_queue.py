@@ -3,12 +3,17 @@ unreachable server was lost with the player's message).
 
 What is kept is the body `online.build_report` made: already scrubbed, already shown to the player, who asked for it to be
 sent. One JSON file each in `datas/reports-to-send`, oldest first, at most KEEP_FILES of them for KEEP_DAYS days. Nothing is
-kept without a first try, and nothing leaves without a signed-in account.
+kept without a first try, nothing leaves without a signed-in account, and signing out removes what waits (it
+would leave under the next account).
+
+A report can reach the service twice: when the service took it and only its answer was lost, this PC cannot know. The
+maintainer sees two equal reports; nothing else happens.
 """
 from __future__ import annotations
 
 import json
 import secrets
+import threading
 import time
 from pathlib import Path
 
@@ -18,6 +23,7 @@ from .paths import data_directory
 FOLDER = 'reports-to-send'
 KEEP_FILES = 20
 KEEP_DAYS = 30
+_SENDING = threading.Lock()     # two workers of one converter never read the same files at once
 
 
 def folder() -> Path:
@@ -66,6 +72,20 @@ def send_waiting(now: float | None = None) -> dict:
     """Send the kept reports, oldest first: {'sent' (their ids at the service), 'refused' (how many the service will never
     take: removed), 'left' (still here)}. It stops at the first one that cannot pass now. Never raises."""
     result = {'sent': [], 'refused': 0, 'left': 0}
+    if not _SENDING.acquire(blocking=False):
+        return result
+    try:
+        return _send(result, now)
+    finally:
+        _SENDING.release()
+
+
+def clear() -> None:
+    for path in waiting():
+        _forget(path)
+
+
+def _send(result: dict, now: float | None) -> dict:
     paths = waiting(now)
     for number, path in enumerate(paths):
         if not online.account():

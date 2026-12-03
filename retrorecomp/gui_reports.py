@@ -108,10 +108,12 @@ class ReportsMixin:
                        report=context.get('report'), message=message, language=self.language,
                        roots=context.get('roots', ()))
         def worker():
+            body = None
             try:
-                identifier = online.send_report(kind, **carried)
+                body = online.build_report(kind, **carried)
+                identifier = online.post_report(body)
             except Exception as error:
-                if report_queue.worth_keeping(error) and report_queue.keep(online.build_report(kind, **carried)):
+                if body is not None and report_queue.worth_keeping(error) and report_queue.keep(body):
                     self.messages.put(('report_kept', error))
                 else:
                     self.messages.put(('report_sent', None, error))

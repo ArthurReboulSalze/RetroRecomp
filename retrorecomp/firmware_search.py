@@ -346,17 +346,20 @@ RECOGNISERS = {
 }
 
 
-def path_options() -> tuple:
-    """The firmware options of the registered profiles, in registration order: (option name, OptionKey, machine names)."""
+def path_options(everything: bool = False) -> tuple:
+    """The firmware options of the registered profiles, in registration order: (option name, OptionKey, machine names).
+    Those of machines in development only are left out, except with `everything` (the registry's own check)."""
     from .systems import ALL_PROFILES
+    from .systems.registry import in_development
     from .paths import console_options
-    return tuple((key.name, key, tuple(p.name for p in ALL_PROFILES if key.name in p.option_key_names))
-                 for _, key in console_options('path'))
+    shown = [profile for profile in ALL_PROFILES if everything or not in_development(profile)]
+    found = ((key.name, key, tuple(p.name for p in shown if key.name in p.option_key_names)) for _, key in console_options('path'))
+    return tuple(entry for entry in found if entry[2])
 
 
 def missing_recognisers() -> list:
     """The firmware options no recogniser covers (empty when every machine joined the registry)."""
-    return [name for name, _, _ in path_options() if name not in RECOGNISERS]
+    return [name for name, _, _ in path_options(everything=True) if name not in RECOGNISERS]
 
 
 # --- the walk ------------------------------------------------------------------------------------------------------------
@@ -459,7 +462,8 @@ def search(root, cancel=None, progress=None) -> Search:
     root = Path(root)
     result = Search(root)
     checks = {}
-    for name, recogniser in RECOGNISERS.items():
+    recognisers = {name: RECOGNISERS[name] for name, _, _ in path_options() if name in RECOGNISERS}
+    for name, recogniser in recognisers.items():
         checks.setdefault(id(recogniser.check), recogniser.check)
     raw: dict = {}
     for path, size in _walk(root, result, cancel, progress):
@@ -477,7 +481,7 @@ def search(root, cancel=None, progress=None) -> Search:
         return result
     chosen = _msx_mains(raw)
     strong = {hit.path for option, hits in raw.items() if RECOGNISERS[option].near is None for hit in hits}
-    for option, recogniser in RECOGNISERS.items():
+    for option, recogniser in recognisers.items():
         hits = raw.get(option, [])
         anchor = recogniser.near or recogniser.beside
         if anchor is not None:

@@ -104,6 +104,12 @@ def listed_profiles() -> tuple[SystemProfile, ...]:
     return tuple(profile for profile in _REGISTERED if not profile.developer_only)
 
 
+def in_development(profile: SystemProfile) -> bool:
+    """A machine nobody is offered yet: developer only, experimental, and not opened on this PC. The X68000 is developer
+    only too (it needs files of its player) but published: it is none of these."""
+    return profile.developer_only and profile.status == 'experimental' and not profile.available()
+
+
 def convertible_profiles() -> tuple[SystemProfile, ...]:
     """The profiles this installation can convert: the developer-only ones only with their files."""
     return listed_profiles() + tuple(profile for profile in _REGISTERED
@@ -118,7 +124,8 @@ def experimental_profiles() -> tuple[SystemProfile, ...]:
 
 def rom_candidate_extensions() -> frozenset:
     """Every extension `discover_roms` lists: the machines' own and the foreign ones."""
-    return frozenset(extension for profile in _REGISTERED for extension in profile.extensions) | FOREIGN_EXTENSIONS
+    return frozenset(extension for profile in _REGISTERED if not in_development(profile)
+                     for extension in profile.extensions) | FOREIGN_EXTENSIONS
 
 
 def path_stage() -> tuple[SystemProfile, ...]:

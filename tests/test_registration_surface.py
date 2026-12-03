@@ -186,10 +186,12 @@ class ExtensionSetTests(unittest.TestCase):
     def test_they_are_the_profiles_extensions_and_a_literal_foreign_list(self):
         own = frozenset(extension for profile in ALL_PROFILES for extension in profile.extensions)
         self.assertEqual((own | registry.FOREIGN_EXTENSIONS) & TODAYS_EXTENSIONS, TODAYS_EXTENSIONS)
-        self.assertEqual(own | registry.FOREIGN_EXTENSIONS, systems.ROM_CANDIDATE_EXTENSIONS)
+        # A machine in development lists no file of its own in a player's folder (2 and 3 December 2026: `.32x`).
+        listed = frozenset(extension for profile in ALL_PROFILES if not registry.in_development(profile) for extension in profile.extensions)
+        self.assertEqual(listed | registry.FOREIGN_EXTENSIONS, systems.ROM_CANDIDATE_EXTENSIONS)
         # Nothing of the foreign list is something a profile reads, but the containers and headerless names.
         self.assertTrue(registry.FOREIGN_EXTENSIONS.isdisjoint(own - {'.zip'}))
-        self.assertLessEqual(own, systems.ROM_CANDIDATE_EXTENSIONS)
+        self.assertLessEqual(listed, systems.ROM_CANDIDATE_EXTENSIONS)
         self.assertLessEqual({'.sms', '.gg', '.gb', '.nes', '.md', '.gen', '.sfc', '.smc', '.neo',
                               '.dim', '.xdf', '.m3u'}, own)
 
