@@ -62,7 +62,12 @@ def prepare(keys, enabled: bool, progress=None) -> dict:
 BASE_PROBLEM_KEYS = {'offline': 'online_unreachable', 'unavailable': 'base_error_unavailable',
                      'no_base': 'base_error_nobase', 'no_path': 'base_error_nopath', 'format': 'base_error_format',
                      'verify': 'base_error_verify', 'checksum': 'base_error_verify', 'incomplete': 'base_error_verify',
-                     'disk': 'base_error_disk', 'too_large': 'base_error_toolarge'}
+                     'disk': 'base_error_disk', 'room': 'base_error_disk', 'too_large': 'base_error_toolarge'}
+
+
+def room_sentence(needed, free, tr) -> str:
+    """A disk without the room a base needs, with both figures (bytes)."""
+    return tr('base_error_room', needed=byte_size(needed), free=byte_size(free))
 
 
 def base_problem(error, tr) -> str | None:
@@ -72,6 +77,8 @@ def base_problem(error, tr) -> str | None:
     if isinstance(error, online.ServiceConnectionError):
         return tr('online_unreachable')
     code = error if isinstance(error, str) else getattr(error, 'reason', '')
+    if code == 'room' and hasattr(error, 'needed'):
+        return room_sentence(error.needed, error.free, tr)
     key = BASE_PROBLEM_KEYS.get(code)
     return tr(key) if key else None
 

@@ -1618,7 +1618,7 @@ _SHA256 = re.compile(r'[0-9a-f]{64}')
 _DELTA_FILE = re.compile(r'retro-recomp-base3-\d{1,9}-\d{1,9}\.zip')
 _NETWORK_ERRORS = (ServiceError, ServiceConnectionError, OSError, ValueError)
 # The reasons update_base and check_base give for a failure.
-BASE_ERRORS = ('offline', 'unavailable', 'no_base', 'no_path', 'format', 'verify', 'service', 'disk', 'too_large')
+BASE_ERRORS = ('offline', 'unavailable', 'no_base', 'no_path', 'format', 'verify', 'service', 'disk', 'room', 'too_large')
 
 
 def _is_count(value) -> bool:
@@ -1760,7 +1760,7 @@ def _error_code(error) -> str | None:
     if isinstance(error, ValueError):
         from .knowledge_exchange import BaseArchiveError
         return 'too_large' if isinstance(error, BaseArchiveError) and error.reason == 'too_large' else 'verify'
-    return 'disk'
+    return 'room' if getattr(error, 'reason', None) == 'room' else 'disk'
 
 
 def local_base_version() -> int | None:
@@ -1899,10 +1899,11 @@ def _fetch_archive(kind: str, item: dict, progress, result: dict, stage: str) ->
         raise
 
 
-def _apply_archive(path: Path, version: int, cursor: int, progress=None) -> dict:
+def _apply_archive(path: Path, version: int, cursor: int, progress=None, complete: bool = False) -> dict:
     from .knowledge_exchange import apply_base_archive
     try:
-        return apply_base_archive(path, version=version, service=service_url(), cursor=cursor, progress=progress)
+        return apply_base_archive(path, version=version, service=service_url(), cursor=cursor, progress=progress,
+                                  complete=complete)
     finally:
         path.unlink(missing_ok=True)
 
@@ -1925,7 +1926,7 @@ def _plan(manifest: dict, previous: int | None):
 
 def _update(result: dict, progress, now: float) -> None:
     """The work of `update_base`; raises what went wrong."""
-    from .knowledge_exchange import settle_local_base
+    from .knowledge_exchange import base_directory, require_room_for, settle_local_base
     if not service_url():
         raise ServiceError(0, 'unavailable')
     _told(progress, 'base_ask', 0, 0)
@@ -1951,13 +1952,16 @@ def _update(result: dict, progress, now: float) -> None:
     # What is about to happen, once: the version in use, then where the update leads and all it downloads.
     _told(progress, 'base_plan', previous, {'version': latest if kind == 'delta' or follow else item['version'],
                                             'bytes': item['bytes'] + (follow['bytes'] if follow else 0)})
+    if kind == 'full':
+        # A complete base is kept as it is: the room is asked before the first byte, the difference that follows included.
+        require_room_for(base_directory(), item['bytes'] + (follow['bytes'] if follow else 0))
     if kind == 'delta':
         path = _fetch_archive('delta', item, progress, result, 'base_delta')
         base = _apply_archive(path, latest, manifest['cursor'], progress)
         result.update(version=base['version'], source='delta')
     else:
         path = _fetch_archive('full', item, progress, result, 'base_full')
-        base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0, progress)
+        base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0, progress, complete=True)
         result.update(version=base['version'], source='full')
         if follow is not None:
             path = _fetch_archive('delta', follow, progress, result, 'base_follow')
@@ -1992,10 +1996,13 @@ def update_base(progress=None, now: float | None = None) -> dict:
     version, bytes downloaded). Returns {'version' (the version in use now, or
     None), 'previous' (before, or None), 'downloaded_bytes', 'source'
     ('delta', 'full' or None when nothing was downloaded), 'error' (None, or
-    one of BASE_ERRORS)}."""
+    one of BASE_ERRORS; with 'room', also 'needed_bytes' and 'free_bytes')}."""
     now = time.time() if now is None else now
     result = {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': None}
-    result['error'] = _error_code(_run_update(result, progress, now))
+    caught = _run_update(result, progress, now)
+    result['error'] = _error_code(caught)
+    if result['error'] == 'room':
+        result.update(needed_bytes=caught.needed, free_bytes=caught.free)
     result.pop('format', None)
     return result
 

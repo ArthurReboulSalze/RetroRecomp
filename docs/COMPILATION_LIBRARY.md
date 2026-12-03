@@ -2298,8 +2298,20 @@ day beside the executable (`Retro-Recomp-base.zip`); it is only ever read, and
 the built-in update replaces it with the file attached to the same release.
 The converter keeps what is newer in `datas/knowledge/base/`: `state.json`
 (version, hash of the index, whether the index is the copy's or a download's),
-the newer `index.json` and, in `entries/`, only the entries the copy lacks. An
-entry is looked up in that folder first, then in the copy, and each is verified
+the newer `index.json` and, in `entries/`, only the entries the copy lacks. **A
+complete base that is downloaded is kept as its archive** (1.15.0,
+`retrorecomp/kept_base.py`) and read in place, in a folder of its own that an
+earlier release neither reads nor cleans: `v2/store.json` (the commit point,
+written last), `v2/base-<hash>.zip`, `v2/index-<hash>.json` and, in
+`v2/entries/`, what differences brought since. The base in use is the one of
+the highest version among this archive, an unpacked base an earlier release left
+(it goes when the next complete base is in use) and the program's copy. The room
+is asked before the download (the archive's size, the difference that follows it
+and 256 MB). An entry that is not what its name says leaves a mark: the next
+start hashes the archive and, when it is damaged, forgets it, so a complete base
+is downloaded again. A release before 1.15.0 on the same folder uses the
+program's copy or downloads a base again. An entry is looked up in the local
+folder first, then in the kept archive, then in the copy, and each is verified
 by the hash that names it and by its shape. An entry holds the qualified paths
 per engine revision and, per upload, the pending record and its ROM-free
 observation rows, so that a revocation or a rejection targets one upload and

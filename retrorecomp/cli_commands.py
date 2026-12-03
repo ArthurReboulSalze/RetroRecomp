@@ -312,6 +312,9 @@ def base_steps(say):
 
 def cmd_sync(args, sync=None) -> int:
     from . import base_sync
+    from .i18n import tr
+    from .knowledge_exchange import base_facts
+    from .shared_batch import room_sentence
     inventory, preferences = load_inventory(False)
     say = cli.log_line(args)
     record = (sync or base_sync.sync)(inventory, preferences, threading.Event(), send=not args.no_send,
@@ -321,11 +324,15 @@ def cmd_sync(args, sync=None) -> int:
     base = record.get('base') or {}
     result = {'base_version': base.get('version'), 'base_previous': base.get('previous'),
               'base_downloaded_bytes': base.get('downloaded_bytes', 0), 'base_error': base.get('error'),
+              'base_needed_bytes': base.get('needed_bytes'), 'base_free_bytes': base.get('free_bytes'),      # with the error 'room'
+              'base_store': base_facts()['store'],
               'signed_in': record['signed_in'], 'sign_in_needed': record['sign_in_needed'],
               'pending_games': record['pending_games'], 'sent': record['sent'], 'error': record['error']}
 
     def text(r):
-        lines = [f"Shared base: version {r['base_version']}" if not r['base_error'] else f"Shared base: {r['base_error']}"]
+        problem = r['base_error'] if r['base_needed_bytes'] is None else \
+            room_sentence(r['base_needed_bytes'], r['base_free_bytes'], lambda key, **values: tr(key, 'en', **values))
+        lines = [f"Shared base: version {r['base_version']}" if not r['base_error'] else f"Shared base: {problem}"]
         if r['sign_in_needed']:
             lines.append('Not signed in: sending needs a sign-in (Knowledge menu in the window); the base is up to date.')
         elif r['sent'] is not None:
