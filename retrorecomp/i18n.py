@@ -44,6 +44,8 @@ STRINGS = {
     'mp_gun_mode_two_guns': ('Two guns', 'Deux pistolets'),
     'mp_gun_note_two_guns': ("This game reads two guns: each of the first two players aims one.",
                             "Ce jeu lit deux pistolets : chacun des deux premiers joueurs vise avec le sien."),
+    'mp_gun_note_third': ("In multiplayer the first two players aim; player 3 shoots without aiming.",
+                         "En multijoueur les deux premiers joueurs visent ; le joueur 3 tire sans viser."),
     'mp_gun_note_one_gun': ("This game reads one gun: « Two guns » is not offered.",
                            "Ce jeu lit un seul pistolet : « Deux pistolets » n'est pas proposé."),
     'mp_gun_note_no_pad': ("This game reads one gun, and this console reads no pad beside it: turn by turn only.",

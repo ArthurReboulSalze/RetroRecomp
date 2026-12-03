@@ -125,8 +125,9 @@ typedef struct {
 } RrhkGfxOption;
 
 /* A gun's aim in picture coordinates, for light guns and scopes: from the mouse, or from a pad's left stick and d-pad (28 November
- * 2026). One per gun: a two-gun game (two Justifiers) reads player 2's too (RrhkMachine.pointer_players). */
-#define RRHK_GUNS 2
+ * 2026). One per gun: a two-gun game (two Justifiers) reads player 2's too, Laser Ghost's board a third (RrhkMachine.pointer_players). */
+#define RRHK_GUNS 3
+#define RRHK_MATCH_GUNS 2            /* a session carries two (session ABI 10): a third player shoots there and does not aim */
 /* The pad's gun buttons (RrhkUi.pointer_pad): as the mouse's left, right and middle buttons, the precision button held, and the
  * shot off the screen of a gun whose second button is its own (RrhkMachine.pointer_trigger_only false). */
 enum { RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_PRECISE, RRHK_GUN_PAD_RELOAD, RRHK_GUN_PAD_ROLES };
@@ -240,7 +241,7 @@ typedef struct RrhkMachine {
     bool pointer_keeps_player2;    /* a pointer game still reads the second pad (Zapper) */
     const wchar_t *pointer_section;   /* preferences section of the pointer page, NULL: <ini_section>.Gun */
     int pointer_max;               /* largest reticle size of the page, 0: 12 */
-    int pointer_players;           /* guns the game reads: 0 or 1 one (player 1's), 2 two (player 2's from pad 2's stick) */
+    int pointer_players;           /* guns the game reads: 0 or 1 one (player 1's), 2 two, 3 three (players 2 and 3 from their pads' sticks; two in a session) */
     /* A pad game with the gun as an option (per-game data of the machine's catalogue, never a game condition): the pad plays the
      * game until F2 turns pad aiming on; the mouse still aims. */
     bool pointer_optional;
@@ -291,7 +292,7 @@ typedef struct RrhkMachine {
     /* D38, optional: true in a run of the converter's own that has no hidden-window frame limit of the kit (a computer's
      * --frames, a script): such a run never resumes and never writes a last session. */
     bool (*unattended)(void);
-    void (*pointer_input)(int player, RrhkPointer pointer);   /* player 0 or 1 (1 only when pointer_players is 2) */
+    void (*pointer_input)(int player, RrhkPointer pointer);   /* player 0 to pointer_players - 1 */
     uint64_t (*input_frame)(void);          /* guest frame counter; NULL: the kit counts */
 
     /* optional capabilities (NULL when the machine has none) */

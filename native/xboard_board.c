@@ -42,8 +42,8 @@ static void run_frame(const ArcadeInputs *in)
     for (unsigned n = 0; n < 8; ++n) inputs.analogue[n] = settings[MOVED] >> n & 1 ? (uint8_t)in->analog[n] : settings[RESTING + n];
     /* A gun is two channels: the values the game takes for that place of the picture (sega_cabinets.aim). */
     for (unsigned n = 0; n < settings[GUNS]; ++n) if (!in->gun[n].offscreen) {
-        inputs.analogue[2 * n] = settings[AIM_X + within(in->gun[n].x, XBOARD_WIDTH)];
-        inputs.analogue[2 * n + 1] = settings[AIM_Y + within(in->gun[n].y, XBOARD_HEIGHT)];
+        inputs.analogue[2 * n] = settings[AIM_X + within(arcade_gun_x(&in->gun[n], XBOARD_WIDTH), XBOARD_WIDTH)];
+        inputs.analogue[2 * n + 1] = settings[AIM_Y + within(arcade_gun_y(&in->gun[n], XBOARD_HEIGHT), XBOARD_HEIGHT)];
     }
     xboard_run_frame(&inputs);
 }

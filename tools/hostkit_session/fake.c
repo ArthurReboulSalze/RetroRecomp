@@ -336,12 +336,23 @@ int main(int argc, char **argv) {
     sticks = stick && *stick == '1';
     if (sticks) machine.analog_sticks = 2;
     const char *gun = getenv("SESSION_FAKE_GUNS");
-    gun_count = gun && (*gun == '1' || *gun == '2') ? *gun - '0' : 0;
+    gun_count = gun && *gun >= '1' && *gun <= '3' ? *gun - '0' : 0;
     if (gun_count) { machine.pointer = RRHK_POINTER_MENACER; machine.pointer_input = gun_input; machine.pointer_players = gun_count; }
     /* SESSION_FAKE_GUN_PAD=1: the gun game still reads port 2's pad (pointer_keeps_player2, as the Zapper): HELLO's
      * RRHK_CAP_GUN_PAD (with one gun: the shell never says it for two). */
     const char *gun_pad = getenv("SESSION_FAKE_GUN_PAD");
     if (gun_count && gun_pad && *gun_pad == '1') machine.pointer_keeps_player2 = true;
+    /* SESSION_FAKE_PAD_HELD=1: this PC's gamepad, a virtual one, holds A and its stick to the right: a gun's, or its own pad's when the seat has none. */
+    const char *pad_held = getenv("SESSION_FAKE_PAD_HELD");
+    if (pad_held && *pad_held == '1') {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+        const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+        SDL_Joystick *held_pad = index < 0 ? NULL : SDL_JoystickOpen(index);
+        if (!held_pad) return 3;
+        SDL_JoystickSetVirtualAxis(held_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); SDL_JoystickSetVirtualAxis(held_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+        SDL_JoystickSetVirtualAxis(held_pad, SDL_CONTROLLER_AXIS_LEFTX, 32767); SDL_JoystickSetVirtualButton(held_pad, SDL_CONTROLLER_BUTTON_A, 1);
+    }
     const char *gun_menu = getenv("SESSION_FAKE_GUN_MENU");
     gun_menu_always = gun_menu && *gun_menu == '1';
     const char *look = getenv("SESSION_FAKE_FILTER");

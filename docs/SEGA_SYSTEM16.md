@@ -294,7 +294,8 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
   The routes set the guns first, or attract would stay on the adjustment screen.
 - **The save file of the window** keeps the adjustment: hidden runs of the window's own loop, the adjustment brought in by a quick state, the file written at the close, and a new start that goes to the presentation; without the file the same start stays on the
   adjustment screen.
-- **Not done**: the window with a mouse, a pad or a real gun; the third gun in the window (the host kit has two, `RRHK_GUNS`: player 3 can shoot and not aim there; scripts have the three); a match.
+- **A match:** three seats, 2,000 frames, random aims, equal digests (a match carries two guns: player 3 shoots and does not aim); two seats with rollback and off-picture aims, digests compared every two frames.
+- **Not done**: the window with a mouse, a pad or a real gun (the kit gives the third gun to pad 3, [HOST_KIT D37](HOST_KIT.md#d37), checked on a stand-in and not on this game); the extended level; Linux.
 
 ### Three baseball games (3 December 2026)
 
