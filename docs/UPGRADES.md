@@ -147,6 +147,26 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Neo Geo: the sound of Street Hoop in enhanced mode (next release)
+
+**What changes (enhanced mode only).** Enhanced mode doubles the 68000 clock, so the code between two writes of the sound command takes
+half the time the Z80 sound driver was written for. In Street Hoop the pair 22, 2 came 38 us apart instead of 75 (original clock): the
+driver never answered (no 0xFE reply), and the game stopped sending sound for the rest of the run (1.8.0 report 18, « no game
+sound »). The engine now runs the Z80 and the YM2610 for that gap again before a command that follows another of the same frame by less
+than 130 us reaches the latch, so it arrives when it would have at the original clock (`rr_ng_sound_write_hook`, patched into `geo.c` and
+the two REG_SOUND writes of `geo_m68k.c` by `neogeo_build.py`, our patch). The history is cleared at the start of each frame: a state,
+a rollback and a replay see the same, and nothing is added to the saved state. **Nothing changes at the original clock**: the standard
+audio of Street Hoop (3,600 frames) is byte-identical to the build before, and native and reference agree in both modes.
+
+**What it measured** (Street Hoop, headless, 3,600 frames of attract, non-zero samples of the PCM): standard 4,735,971; enhanced before
+863,408 (silent from frame ~1,200), enhanced after 4,666,575. This is the sound the engine produces, not what a player hears on a
+device, and it is the one game tried: other games in enhanced mode get the same timing rule and are not measured.
+
+**What moves:** `neogeo_build.py` is the staging of the Geolith engine for every machine that builds on it, so the **game stamps of
+thirteen machines** move with it (`ng`, `cps1`, `cps2`, `gx400`, `konami`, `megacd`, `sys16`, `sys18`, `sys24`, `sys32`, `x68`, `xboard`,
+`yboard`), although only the Neo Geo executes the hook (the others' engines carry a call that never runs). No host file. Quick states:
+the layout is unchanged. Merge it in a release that moves those stamps anyway.
+
 ## Neo Geo: the message for a dump that differs from the catalogue's (next release)
 
 Report 31 (Fight Fever). `fightfev.zip` is a merged archive whose `060-s1.s1` has CRC `7f012104`, not the catalogue's `d62a72e9`; the

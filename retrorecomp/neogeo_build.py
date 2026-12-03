@@ -134,15 +134,45 @@ def prepare_project(project: Path, *, content: Path | None = None, bios: Path | 
         'static void rr_ng_irq2_advance(unsigned icycs) {\n'+timer+'}\n\nvoid geo_exec(void) {',count=1)
     # Odd instruction costs at 24 MHz must retain the half peripheral cycle.
     # The serialized master counter already holds that phase (frame size even).
-    source=_replace(source,'void geo_exec(void) {','''static unsigned rr_ng_master_step(unsigned cpu_clocks) {
+    source=_replace(source,'void geo_exec(void) {','''static uint64_t rr_ng_sound_clock, rr_ng_sound_last;
+static unsigned rr_ng_sound_seen;
+
+static unsigned rr_ng_master_step(unsigned cpu_clocks) {
     unsigned master = (cpu_clocks * DIV_M68K) >> oc;
     unsigned peripheral = ((mcycs & 1u) + master) >> 1;
     mcycs += master;
+    rr_ng_sound_clock += cpu_clocks;
     geo_watchdog_increment(master);
     return peripheral;
 }
 
+/* Enhanced mode, 1.12.2: called at each write of REG_SOUND, before the command reaches the latch. The doubled 68000 clock halves the
+ * time the code between two writes takes, and the Z80 sound driver was written for the original: Street Hoop's pair 22, 2 came 38 us
+ * apart instead of 75 and the driver never answered, so the game stopped sending sound. When a write follows another of the same
+ * frame closer than 130 us (3120 clocks at 24 MHz), the Z80 and the YM2610 are first run for that gap again, so that the command
+ * arrives when it would have at the original clock. Nothing is kept from one frame to the next (the history is cleared when a
+ * frame starts: a state, a rollback and a replay see the same), and nothing changes at the original clock. */
+void rr_ng_sound_write_hook(void) {
+    if (!oc) return;
+    const uint64_t gap = rr_ng_sound_clock - rr_ng_sound_last;
+    const unsigned first = !rr_ng_sound_seen;
+    rr_ng_sound_seen = 1;
+    rr_ng_sound_last = rr_ng_sound_clock;
+    if (first || !gap || gap >= 3120u) return;
+    const uint32_t target = mcycs + (uint32_t)gap;       /* master clocks: 68000 clocks at 24 MHz */
+    while (zcycs < target) {
+        size_t scycs = geo_z80_run(1);
+        zcycs += scycs * DIV_Z80;
+        ymcycs += scycs;
+        if (ymcycs >= DIV_YM2610) {
+            ymcycs -= DIV_YM2610;
+            ymsamps += geo_ymfm_exec();
+        }
+    }
+}
+
 void geo_exec(void) {''',count=1)
+    source=_replace(source,'    while (mcycs < MCYC_PER_FRAME) {','    rr_ng_sound_seen = 0;\n    while (mcycs < MCYC_PER_FRAME) {',count=1)
     source=_replace(source,'''        mcycs += (icycs * DIV_M68K) >> oc;
 
         // Watchdog counts real time, always at the base clock rate
@@ -158,7 +188,12 @@ void geo_exec(void) {''',count=1)
     source=_replace(source,'ngsys.irq2_counter = ngsys.irq2_reload;',
                     'ngsys.irq2_counter = ngsys.irq2_reload + 1u;',count=1)
     source = _replace(source, '#include "geo_m68k.h"',
-        '#include "geo_m68k.h"\n#include "neogeo_reference.h"', count=1)
+        '#include "geo_m68k.h"\n#include "neogeo_reference.h"\nvoid rr_ng_sound_write_hook(void);', count=1)
+    # The sound command write: see rr_ng_sound_write_hook in geo.c (enhanced mode only).
+    source = _replace(source, '                ngsys.sound_code = value & 0xff;',
+        '                rr_ng_sound_write_hook();\n                ngsys.sound_code = value & 0xff;', count=1)
+    source = _replace(source, '                ngsys.sound_code = (value >> 8) & 0xff; // Use the upper byte',
+        '                rr_ng_sound_write_hook();\n                ngsys.sound_code = (value >> 8) & 0xff; // Use the upper byte', count=1)
     source = _replace(source,'static uint32_t protreg = 0x00000000;',
         'static uint32_t protreg = 0x00000000;\nstatic uint8_t rr_ng_kof98_overlay;',count=1)
     source = _replace(source,'    cartreg[0] = cartreg[1] = 0;',
