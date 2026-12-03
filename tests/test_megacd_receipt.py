@@ -139,7 +139,7 @@ class ReceiptTests(Discs):
                     Path(options['--observe']).write_bytes(struct.pack('<BBHI10H', 0, 1, 0, 0x1000 if label.startswith('attract') else 0x2000, *range(10)))
                 return result
 
-            def native(source, project, video, generator, observed, z80_seen, emit):
+            def native(source, project, video, generator, observed, z80_seen, emit, gun=None):
                 built.append(Path(observed).read_bytes())
                 return self.root / 'native', {'observed': 2, 'native': 2, 'interpreter': 0, 'z80_steps': 0}
             with mock.patch('retrorecomp.core_budget.workers', return_value=workers), mock.patch('retrorecomp.megacd_conversion._run', run),                     mock.patch('retrorecomp.megacd_build.native', native):
