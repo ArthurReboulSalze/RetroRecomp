@@ -17,7 +17,7 @@ STATE_SYSTEM = 13     # the quick-state header's machine number (1 to 6: the rel
 MACHINE = 'machine'   # folder of the adapted engine and of our own machine files, in the project
 STEPS = 'g'           # folder of the generated files
 # Files of native/ a CD-i game is built from beside the host kit (hostkit.stage), the machine (cdi_engine.stage) and the recorder (feedback.stage).
-GAME_FILES = ('cdi_machine/cdi_game.c', 'cdi_machine/cdi_host.h', 'disc_pack.c', 'disc_pack.h', 'cart_save.c', 'cart_save.h', 'console16_state.c',
+GAME_FILES = ('cdi_machine/cdi_game.c', 'cdi_machine/cdi_host.h', *disc_pack.FILES, 'cart_save.c', 'cart_save.h', 'console16_state.c',
               'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h',
               'font6x10.h', 'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h',
               'game_options.h', 'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h')
@@ -53,7 +53,7 @@ def game_cmake() -> str:
         f'add_library(cdi_machine OBJECT {machine} ${{RR_STEPS}})',
         f'target_include_directories(cdi_machine PRIVATE {MACHINE} "${{CMAKE_CURRENT_SOURCE_DIR}}")',
         'target_compile_options(cdi_machine PRIVATE -O2 -w)',
-        f'add_executable(game cdi_game.c disc_pack.c {disc_pack.DECODER} cart_save.c {" ".join(hostkit.sources("cdi"))} console16_state.c retro_menu.c',
+        f'add_executable(game cdi_game.c {" ".join(disc_pack.SOURCES)} cart_save.c {" ".join(hostkit.sources("cdi"))} console16_state.c retro_menu.c',
         '  $<TARGET_OBJECTS:cdi_machine>)',
         f'target_include_directories(game PRIVATE "${{CMAKE_CURRENT_SOURCE_DIR}}" {MACHINE} {STEPS})',
         'if(WIN32)', '  target_sources(game PRIVATE content.rc)', '  target_link_libraries(game PRIVATE shell32 user32 gdi32)',

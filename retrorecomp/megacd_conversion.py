@@ -259,7 +259,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         pack = checks / 'disc.pack'
         disc = megacd_disc.open_disc(item.path)
         try:
-            held = disc_pack.write([disc], pack, compress=True, workers=core_budget.workers(64))
+            held = disc_pack.write_for_game([disc], pack, emit)
         except disc_pack.PackError as error:
             raise ConversionError(f'The Mega-CD disc cannot be held by the game: {error}') from None
         finally:

@@ -25,7 +25,7 @@ GUN = ('gun16.c', 'gun16.h', 'md_timing.h')
 # The sound Z80: no ROM, its 8 KiB of RAM (seen twice) may run code, every step guarded by the live bytes.
 Z80S = (z80_boards.BoardZ80(swept=(), ram=((0, 0x4000),)),)
 PROBE = ('megacd_probe.c', 'megacd_steps.c', 'megacd_no_steps.c')
-PACK = ('disc_pack.c', 'disc_pack.h')
+PACK = disc_pack.FILES
 STEPS_PER_FILE = 1500
 BUILD_TIMEOUT = 3600
 VERSIONS = {'us': 'ntsc', 'jp': 'ntsc', 'eu': 'pal'}
@@ -84,7 +84,7 @@ def cmake(pal: bool, steps: list[str]) -> str:
              'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")',
              z80_boards.cmake(Z80S).rstrip(),
              disc_pack.DECODER_CMAKE,
-             'add_library(machine OBJECT ' + '\n  '.join([*MACHINE, 'gun16.c', 'disc_pack.c', disc_pack.DECODER, *engine]) + ')',
+             'add_library(machine OBJECT ' + '\n  '.join([*MACHINE, 'gun16.c', *disc_pack.SOURCES, *engine]) + ')',
              'target_include_directories(machine PUBLIC . ' + ' '.join(f'engine/{name}' for name in megacd_engine.INCLUDES) + ')',
              f'target_compile_definitions(machine PUBLIC RR_MEGACD_PAL={int(pal)})',
              'add_executable(megacd_probe megacd_probe.c ' + ' '.join(steps or ['megacd_no_steps.c']) + ' $<TARGET_OBJECTS:machine>)',

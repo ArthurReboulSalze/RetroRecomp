@@ -56,7 +56,7 @@ class PhilipsCdiProfile(SystemProfile):
     # The per-game generated files of the simulation identity, below the build project (its native steps and its translated regions).
     simulation_sources = (SimulationSource('g/rr_cdi_forms*.c'), SimulationSource('g/rr_cdi_region*.c'), SimulationSource('g/cdi_game.h', drop=('RR_CDI_TITLE', 'RR_CDI_VERSION')))
     # The third-party component compiled into its games (retrorecomp/notices.py); the player shell's are added.
-    notice_files = ('licenses/cdipc.md', 'licenses/zstd.md')
+    notice_files = ('licenses/cdipc.md', 'licenses/disc-decoders.md')
     option_keys = (OptionKey('cdi_player_rom', kind='path', label='cdi_player_rom'),)
     # A path is an instruction's address and length where it was seen, and its place in the disc or the ROM: numbers, no ROM byte.
     path_spec = PathSpec(order=27, sections=(('scc68070', 'cdi'),),

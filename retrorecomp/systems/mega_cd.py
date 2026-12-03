@@ -55,7 +55,7 @@ class MegaCdProfile(SystemProfile):
     # The per-game generated files of the simulation identity, below the build project (the next stages write them).
     simulation_sources = (SimulationSource('g/rr_megacd_steps*.c'), SimulationSource('g/megacd_game.h', drop=('RR_MEGACD_TITLE', 'RR_MEGACD_VERSION')),
                           SimulationSource('retro_gun_game.h'))
-    notice_files = ('licenses/segacdrecomp.md', 'licenses/superzazu-z80.md', 'licenses/geolith.md', 'licenses/zstd.md')
+    notice_files = ('licenses/segacdrecomp.md', 'licenses/superzazu-z80.md', 'licenses/geolith.md', 'licenses/disc-decoders.md')
     option_keys = (OptionKey('megacd_bios', kind='path', label='megacd_bios'),)
     # A path is an instruction's address, its length and the bytes' place in the disc or the BIOS: numbers, no byte of either.
     path_spec = PathSpec(order=31, sections=(('m68k', 'megacd'), ('m68k-sub', 'megacd-sub'), ('z80', 'megacd-sound')),

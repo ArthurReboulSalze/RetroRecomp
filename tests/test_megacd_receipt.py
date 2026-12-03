@@ -41,7 +41,7 @@ class ReceiptTests(Discs):
                             ('retrorecomp.library.library_root', self.root / 'bank'), ('retrorecomp.megacd_engine.checkout', self.root / 'engine'),
                             ('retrorecomp.megacd_build.reference', (self.root / 'reference', self.root / 'generator')),
                             ('retrorecomp.megacd_build.native', (self.root / 'native', {'observed': 1, 'native': 1, 'interpreter': 0, 'z80_steps': 1})),
-                            ('retrorecomp.disc_pack.write', None), ('retrorecomp.megacd_player.prepare', {'artwork': {}, 'windows_metadata': {}}),
+                            ('retrorecomp.disc_pack.write_for_game', None), ('retrorecomp.megacd_player.prepare', {'artwork': {}, 'windows_metadata': {}}),
                             ('retrorecomp.megacd_player.build', None), ('retrorecomp.packing.refuse_compression', None),
                             ('retrorecomp.megacd_conversion.state_check', {'supported': True}), ('retrorecomp.megacd_conversion.backup_check', {'supported': True})):
             mocked = mock.patch(name, return_value=value)
@@ -52,7 +52,7 @@ class ReceiptTests(Discs):
         def convert(profile, path, **options):
             self.conversions += 1
             return real(path, **options)
-        for name, value in (('retrorecomp.megacd_conversion._run', self.run_machine), ('retrorecomp.megacd_player.with_disc', self.with_disc), ('retrorecomp.disc_pack.write', self.pack),
+        for name, value in (('retrorecomp.megacd_conversion._run', self.run_machine), ('retrorecomp.megacd_player.with_disc', self.with_disc), ('retrorecomp.disc_pack.write_for_game', self.pack),
                             ('retrorecomp.delivery_evidence.deliver_packed', self.deliver), ('retrorecomp.systems.mega_cd.MegaCdProfile.convert', convert)):
             mocked = mock.patch(name, value)
             mocked.start()
@@ -61,7 +61,7 @@ class ReceiptTests(Discs):
         mocked.start()
         self.addCleanup(mocked.stop)
 
-    def pack(self, discs, output, **options):
+    def pack(self, discs, output, emit):
         Path(output).write_bytes(b'a made-up pack')
         return Pack(0, 14, '', ())
 

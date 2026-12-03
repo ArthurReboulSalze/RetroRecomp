@@ -18,7 +18,7 @@
 #include "zstd.h"
 
 enum { TRAILER = 64, DISC_ROW = 8, TRACK_ROW = 36, MAX_DISCS = 16, MAX_TRACKS = 99, SECTORS = 1, BLOCKS = 2 };
-enum { BLOCK_SECTORS = 8, BLOCK_BYTES = BLOCK_SECTORS * 2352, INDEX_HEAD = 16, INDEX_ROW = 8, STORED = 0, ZSTD = 1, KEPT = 4 };
+enum { BLOCK_SECTORS = 8, BLOCK_BYTES = BLOCK_SECTORS * 2352, INDEX_HEAD = 16, INDEX_ROW = 8, STORED = 0, ZSTD = 1, FLAC = 2, KEPT = 4, SOUND_MEMORY = 256 << 10 };
 #define TABLE_MOST (8u + MAX_DISCS * (DISC_ROW + MAX_TRACKS * TRACK_ROW) + INDEX_HEAD + (8u << 20))
 
 typedef struct {
@@ -40,7 +40,8 @@ struct RrDiscPack {
     Block *block;
     ZSTD_DCtx *zstd;
     uint32_t tick, used[KEPT], kept[KEPT];          /* when each block in memory was last read, and which it is */
-    uint8_t in[BLOCK_BYTES], data[KEPT][BLOCK_BYTES];
+    uint8_t in[RR_DISC_FLAC_HEADER + BLOCK_BYTES], data[KEPT][BLOCK_BYTES];
+    uint8_t sound[SOUND_MEMORY];    /* dr_flac's */
 };
 
 static uint32_t le32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -128,7 +129,7 @@ static const char *read_index(RrDiscPack *pack, const uint8_t *p, size_t size, u
     for (uint32_t n = 0; n < blocks; n++, p += INDEX_ROW) {
         Block *block = &pack->block[n];
         *block = (Block){at, le32(p) & 0xffffff, le32(p + 4), le32(p) >> 24};
-        if (block->codec > ZSTD || !block->held || block->held > BLOCK_BYTES) return "a damaged disc index";
+        if (block->codec > FLAC || !block->held || block->held > BLOCK_BYTES) return "a damaged disc index";
         at += block->held;
     }
     if (at != body) return "a damaged disc index";
@@ -234,13 +235,15 @@ static const uint8_t *read_block(RrDiscPack *pack, uint32_t number, uint32_t byt
         if (pack->used[n] < pack->used[slot]) slot = n;
     }
     const Block *block = &pack->block[number];
-    uint8_t *out = pack->data[slot], *in = block->codec == STORED ? out : pack->in;
+    uint8_t *out = pack->data[slot], *in = block->codec == STORED ? out : pack->in + RR_DISC_FLAC_HEADER;
     pack->kept[slot] = ~0u;                         /* until it is whole */
     if (seek64(pack->file, pack->base + (long long)block->at, SEEK_SET) || fread(in, 1, block->held, pack->file) != block->held) {
         failed(pack, "the disc in this file cannot be read");
         return NULL;
     }
-    if ((block->codec == STORED ? block->held : ZSTD_decompressDCtx(pack->zstd, out, bytes, in, block->held)) != bytes || crc32(out, bytes) != block->check) {
+    const int whole = block->codec == STORED ? block->held == bytes : block->codec == ZSTD ? ZSTD_decompressDCtx(pack->zstd, out, bytes, in, block->held) == bytes
+                                                                                           : rr_disc_pack_flac(pack->in, block->held, out, bytes, pack->sound, sizeof pack->sound);
+    if (!whole || crc32(out, bytes) != block->check) {
         failed(pack, "the disc in this file is damaged");
         return NULL;
     }

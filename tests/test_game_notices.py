@@ -20,7 +20,7 @@ UPSTREAM_NOTICES = {
     'm68k-recomp-core': ('licenses/segagenesisrecomp.md',),      # the page holds the submodule's terms too
     'snesrecomp': ('licenses/snesrecomp.md',),
     'pcenginerecomp': ('licenses/pcenginerecomp.md',),
-    'libchdr': ('licenses/libchdr.md', 'licenses/zstd.md'),       # the CD-i compiles its zstd decoder alone
+    'libchdr': ('licenses/libchdr.md', 'licenses/disc-decoders.md'),       # the CD-i and the Mega-CD compile two of its decoders alone
     'beetle-psx-libretro': ('licenses/beetle-psx.md',),
     'Vulkan-Headers': ('licenses/beetle-psx.md',),                # the page holds Khronos's MIT terms too
     # Geolith's own BSD terms cover the Neo Geo machine; the CPS family and the X68000 compile only its Musashi copy, with the Z80 beside it

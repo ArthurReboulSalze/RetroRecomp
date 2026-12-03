@@ -298,7 +298,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         pack = checks / 'disc.pack'
         disc = cdi_disc.open_disc(item.path)
         try:
-            held = disc_pack.write([disc], pack, compress=True, workers=core_budget.workers(64))
+            held = disc_pack.write_for_game([disc], pack, emit)
         except (disc_pack.PackError, cdi_disc.DiscError) as error:
             raise ConversionError(f'The CD-i disc cannot be read whole: {error}') from None
         finally:

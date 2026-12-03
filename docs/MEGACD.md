@@ -87,7 +87,7 @@ code included, with two positive controls.
 `megacd_conversion.convert`, started by a developer: the routes (no input; Start through the titles, then a deterministic walk) run on the machine that
 interprets everything and records the distinct instructions of both 68000; these become native steps; the same routes must then give, at every frame, the same
 digest of the three processors, the memories, the VDP, the picture and every sound event, first on a probe without a window, then on the delivered executable. The
-Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8 KiB of RAM, each step is guarded by the live bytes. The executable holds the program, the player's BIOS and the disc's sectors (the common pack: blocks of eight sectors, each compressed with zstd 1.5.7; CD audio hardly shrinks this way).
+Z80 is the piece the arcade boards share (`z80_boards`): its code lives in its 8 KiB of RAM, each step is guarded by the live bytes. The executable holds the program, the player's BIOS and the disc's sectors (the common pack: blocks of eight sectors, each compressed on its own, the data with zstd 1.5.7 and the CD audio in FLAC).
 Each block is checked when it is decoded, and the last four are kept, outside the machine's state: a state gives the same bytes after a load. A damaged block is an unreadable sector, which
 stops the game with that reason, or is silence in a CD audio track, which the game says once.
 

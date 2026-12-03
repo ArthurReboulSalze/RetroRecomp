@@ -22,7 +22,8 @@ does not make it smaller:
 
     table    as version 1's, byte for byte: a track's `offset` is its place in the stream of sectors, not in the file
     index    u32 sectors in a block (8), u32 blocks, u32 zstd version (10507 for 1.5.7), u32 level; per block, in the stream's order: u32 (codec << 24 | bytes held),
-             u32 CRC-32 of the block's sectors. Codec 0: held as they are, 1: zstd. A block holds sectors of one track; a track's last one may be shorter
+             u32 CRC-32 of the block's sectors. Codec 0: held as they are, 1: zstd, 2: one FLAC frame without the
+             stream's beginning (CD audio only, disc_flac.py). A block holds sectors of one track; a track's last one may be shorter
     trailer  as version 1's, version 2: its digest and its length cover the table and the index; the blocks follow one another from the start of the pack
 
 A game reads both. The converter's own Python compresses (`compression.zstd`, 3.14 and later) and only with the pinned release of zstd, so a disc gives one
@@ -34,6 +35,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import hashlib
+from itertools import repeat
 from pathlib import Path
 import shutil
 import struct
@@ -51,7 +53,7 @@ MAGIC = b'RRDISCP1'
 VERSION, COMPRESSED = 1, 2     # the sectors as they are; in blocks
 BLOCK_SECTORS = 8
 ZSTD_VERSION, ZSTD_LEVEL = (1, 5, 7), 12      # in the stamp with this file: another release or level may give other bytes for the same disc
-STORED, ZSTD = 0, 1            # a block's codec
+STORED, ZSTD, FLAC = 0, 1, 2   # a block's codec
 SPARE = 64 << 20               # left free on the disk beside what a pack needs
 TRAILER = struct.Struct('<32sQQII8s')
 _HEAD, _DISC, _TRACK = struct.Struct('<II'), struct.Struct('<Ii'), struct.Struct('<IIIiiiiQ')
@@ -107,7 +109,7 @@ class Pack:
         row = {'format': MAGIC.decode(), 'version': self.version, 'sector_bytes': self.sector_bytes, 'pack_bytes': self.size + TRAILER.size}
         if self.version == COMPRESSED:
             row |= {'codec': 'zstd ' + '.'.join(map(str, ZSTD_VERSION)), 'level': ZSTD_LEVEL, 'block_sectors': self.block_sectors, 'blocks': len(self.blocks),
-                    'blocks_held_as_they_are': sum(codec == STORED for codec, _, _ in self.blocks)}
+                    'blocks_held_as_they_are': sum(codec == STORED for codec, _, _ in self.blocks), 'blocks_in_flac': sum(codec == FLAC for codec, _, _ in self.blocks)}
         return row
 
 
@@ -116,17 +118,20 @@ def can_compress() -> bool:
 
 
 # native/disc_pack.c is compiled with the decoder beside it: one C file, zstd's own single-file decoder (BSD), from the pinned libchdr.
-DECODER = 'zstddeclib.c'
-DECODER_CMAKE = f'set_source_files_properties({DECODER} PROPERTIES COMPILE_OPTIONS "-O2;-w")'
+# The CD audio's decoder is dr_flac, a header of the same checkout, around native/disc_pack_sound.c.
+SOURCES = ('disc_pack.c', 'disc_pack_sound.c', 'zstddeclib.c')
+FILES = ('disc_pack.c', 'disc_pack.h', 'disc_pack_sound.c')       # of native/
+DECODER_CMAKE = 'set_source_files_properties(zstddeclib.c disc_pack_sound.c PROPERTIES COMPILE_OPTIONS "-O2;-w")'
 
 
 def stage_decoder(project: Path, emit: Callable[[str], None] = print) -> None:
-    """The decoder and its headers in a project that compiles `disc_pack.c`, written only when they change."""
+    """The decoders and their headers in a project that compiles `disc_pack.c`, written only when they change."""
     from . import pcecd_build
     from .conversion_common import write_if_changed
-    folder = pcecd_build.ensure_libchdr(emit) / 'deps' / ('zstd-' + '.'.join(map(str, ZSTD_VERSION)))
-    for name in (DECODER, 'zstd.h', 'zstd_errors.h'):
-        write_if_changed(Path(project) / name, (folder / name).read_bytes())
+    checkout = pcecd_build.ensure_libchdr(emit)
+    zstd_folder = checkout / 'deps' / ('zstd-' + '.'.join(map(str, ZSTD_VERSION)))
+    for path in (zstd_folder / 'zstddeclib.c', zstd_folder / 'zstd.h', zstd_folder / 'zstd_errors.h', checkout / 'include/dr_libs/dr_flac.h'):
+        write_if_changed(Path(project) / path.name, path.read_bytes())
 
 
 def shift_of(disc: psx_disc.Disc) -> int:
@@ -163,8 +168,11 @@ def _sectors(track: psx_disc.Track, unit: int):
         left -= count
 
 
-def _block(data: bytes) -> tuple[int, bytes, int]:
-    """(codec, the bytes held, the CRC-32 of the sectors) of a block, decoded again before it is believed."""
+def _block(data: bytes, sound=None) -> tuple[int, bytes, int]:
+    """(codec, the bytes held, the CRC-32 of the sectors) of a block, decoded again before it is believed (by the encoder itself for a FLAC frame)."""
+    if sound is not None:
+        held = sound(data)
+        return (FLAC, held, zlib.crc32(data)) if len(held) < len(data) else (STORED, data, zlib.crc32(data))
     held = zstd.compress(data, level=ZSTD_LEVEL)
     if len(held) >= len(data):
         return STORED, data, zlib.crc32(data)
@@ -179,9 +187,9 @@ def _require_room(folder: Path, size: int, name: str) -> None:
         raise PackError(f'{name}: not enough free space: {(size + SPARE) / 1e6:.0f} MB needed, {free / 1e6:.0f} MB free')
 
 
-def write(discs: Iterable[psx_disc.Disc], output: Path, program: Path | None = None, *, compress: bool = False, workers: int = 1) -> Pack:
+def write(discs: Iterable[psx_disc.Disc], output: Path, program: Path | None = None, *, compress: bool = False, workers: int = 1, sound: Callable[[bytes], bytes] | None = None) -> Pack:
     """The pack of these discs at `output`, after a copy of `program` when there is one: version 1, or version 2 with `compress` when this Python can
-    (`can_compress`), its blocks made by `workers` threads (the same bytes for any number). The free space is checked for the whole discs first. Written beside and
+    (`can_compress`), its blocks made by `workers` threads (the same bytes for any number) and its CD audio encoded by `sound` (disc_flac.Encoder.encode; zstd without it). The free space is checked for the whole discs first. Written beside and
     moved into place: an interrupted write leaves no file that looks complete. The player's files are only read."""
     discs, output = list(discs), Path(output)
     if not 1 <= len(discs) <= MAX_DISCS:
@@ -210,7 +218,7 @@ def write(discs: Iterable[psx_disc.Disc], output: Path, program: Path | None = N
                         if not compress:
                             stream.write(data)
                             continue
-                        for codec, held, check in pool.map(_block, [data[i:i + size] for i in range(0, len(data), size)]):
+                        for codec, held, check in pool.map(_block, [data[i:i + size] for i in range(0, len(data), size)], repeat(sound if packed.kind == 0 else None)):
                             stream.write(held)
                             blocks.append((codec, len(held), check))
             at = stream.tell() - base
@@ -230,6 +238,17 @@ def write(discs: Iterable[psx_disc.Disc], output: Path, program: Path | None = N
     if pack is None or pack.discs != tuple(rows) or pack.base != base or pack.blocks != tuple(blocks):
         raise PackError(f'{output.name}: the pack does not read back as it was written')
     return pack
+
+
+def write_for_game(discs: Iterable[psx_disc.Disc], output: Path, emit: Callable[[str], None] = print) -> Pack:
+    """The pack a conversion gives its runs and its game: compressed when this Python can, the CD audio in FLAC, as many threads as the PC's common budget gives."""
+    from . import core_budget
+    discs, workers = list(discs), core_budget.workers(64)
+    if not can_compress() or not any(track.mode == 'AUDIO' for disc in discs for track in disc.tracks):
+        return write(discs, output, compress=True, workers=workers)
+    from .disc_flac import Encoder
+    with Encoder(workers, emit) as encoder:
+        return write(discs, output, compress=True, workers=workers, sound=encoder.encode)
 
 
 def attach(program: Path, pack: Path, output: Path) -> Pack:
@@ -287,7 +306,7 @@ def find(path: Path, end: int | None = None) -> Pack | None:
     if position != length or zero:
         raise PackError(f'{Path(path).name}: a damaged disc table')
     pack = Pack(base, size, digest.hex(), tuple(discs), version, block_sectors, blocks)
-    if version == COMPRESSED and (block_sectors != BLOCK_SECTORS or any(codec not in (STORED, ZSTD) for codec, _, _ in blocks) or sum(held for _, held, _ in blocks) != at
+    if version == COMPRESSED and (block_sectors != BLOCK_SECTORS or any(codec not in (STORED, ZSTD, FLAC) for codec, _, _ in blocks) or sum(held for _, held, _ in blocks) != at
                                   or len(blocks) != sum(-(-track.sectors // block_sectors) for tracks, _ in pack.discs for track in tracks)):
         raise PackError(f'{Path(path).name}: a damaged disc index')
     return pack
@@ -324,6 +343,8 @@ class Reader:
         data = self._kept.pop(number, None)
         if data is None:
             codec, held, check = self.pack.blocks[number]
+            if codec == FLAC:
+                raise PackError(f'{self.name}: CD audio is decoded by the games only')
             self._stream.seek(self._at[number])
             data = self._stream.read(held)
             try:

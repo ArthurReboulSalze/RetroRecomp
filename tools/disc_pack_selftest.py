@@ -31,7 +31,7 @@ def build() -> Path:
     native = (ROOT / 'native').as_posix()
     (project / 'CMakeLists.txt').write_text(
         'cmake_minimum_required(VERSION 3.16)\nproject(disc_pack_checks C)\nset(CMAKE_C_STANDARD 11)\n'
-        f'add_executable(disc_pack_checks "{native}/disc_pack_checks.c" "{native}/disc_pack.c" zstddeclib.c)\n'
+        f'add_executable(disc_pack_checks "{native}/disc_pack_checks.c" "{native}/disc_pack.c" "{native}/disc_pack_sound.c" zstddeclib.c)\n'
         'target_include_directories(disc_pack_checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")\n', encoding='utf-8', newline='\n')
     cmake, generator = toolchain()
     run([cmake, '-S', project, '-B', project / 'build', '-G', generator, *cmake_target_args()], log=project / 'build.log')
@@ -109,7 +109,8 @@ def main() -> int:
                 checks += 1
             # Version 2: the same lines from the compressed pack, alone and inside the program.
             small = folder / 'small.pack'
-            packed = disc_pack.write(discs, small, compress=True)
+            packed = disc_pack.write_for_game(discs, small)
+            assert {codec for codec, _, _ in packed.blocks} == {disc_pack.STORED, disc_pack.ZSTD, disc_pack.FLAC}, 'every codec'
             assert packed.version == disc_pack.COMPRESSED and packed.discs == pack.discs, 'this Python does not compress'
             disc_pack.attach(exe, small, game)
             for done in (read(small), read('-', game)):

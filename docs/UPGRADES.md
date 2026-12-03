@@ -331,13 +331,13 @@ libraries and no compiled-code cache: the published executables are the same byt
 
 ## Philips CD-i and Mega-CD: the disc inside the game is compressed (next release)
 
-The disc pack these two machines share (`disc_pack`) has a version 2: the same sectors, cut in blocks of eight, each compressed with zstd and checked by its own CRC-32 when a game
+The disc pack these two machines share (`disc_pack`) has a version 2: the same sectors, cut in blocks of eight, each compressed on its own (the data with zstd, the CD audio in FLAC) and checked by its own CRC-32 when a game
 decodes it. A block that does not get smaller is held as it is. Version 1 (the sectors as they are) is still written when the converter's Python has not the pinned zstd, still read by the games, and by the cover
 change. The PlayStation and the PC Engine CD have formats of their own: theirs do not change.
 
 PANEL
 
-**Stamps:** the game stamps of the Philips CD-i and of the Mega-CD, which no release offers yet (`disc_pack.py`, `disc_pack.c`, the zstd decoder of the pinned libchdr); the zstd release, the level and the
+**Stamps:** the game stamps of the Philips CD-i and of the Mega-CD, which no release offers yet (`disc_pack.py`, `disc_pack.c`, the two decoders of the pinned libchdr, the encoder built around libFLAC 1.4.3); the zstd release, the level and the
 size of a block are constants of `disc_pack.py`, so a change of one moves these stamps. No other machine's stamp. Quick states and saves are not concerned: the identity of a state is the machine's, not the pack's.
 
 ## Super Nintendo: the MSU-1, with the player's own pack (next release)

@@ -35,7 +35,7 @@ def cmake(pal: bool, steps: list[str]) -> str:
              'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()', 'find_package(SDL2 CONFIG REQUIRED)',
              z80_boards.cmake(megacd_build.Z80S).rstrip(),
              disc_pack.DECODER_CMAKE,
-             'add_executable(game ' + '\n  '.join([*(name for name in (*megacd_build.MACHINE, *PLAYER) if not name.endswith('.h')), 'gun16.c', 'disc_pack.c', disc_pack.DECODER, 'cart_save.c',
+             'add_executable(game ' + '\n  '.join([*(name for name in (*megacd_build.MACHINE, *PLAYER) if not name.endswith('.h')), 'gun16.c', *disc_pack.SOURCES, 'cart_save.c',
                                                    'console16_state.c', 'retro_menu.c', *kit, *(steps or ['megacd_no_steps.c']), *engine]) + ')',
              'target_include_directories(game PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ' + ' '.join(f'engine/{name}' for name in (*megacd_engine.INCLUDES, megacd_engine.YMFM)) + ')',
              f'target_compile_definitions(game PRIVATE SDL_MAIN_HANDLED RR_MEGACD_PAL={int(pal)} [[RR_RECOMP_VERSION="{__version__}"]])']
