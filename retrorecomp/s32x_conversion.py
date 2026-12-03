@@ -208,12 +208,12 @@ def state_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
 
 
 def rollback_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
-    """Every half second six frames are played, taken back and played again (the snapshot of a multiplayer match): the same frames each time, and the route is the reference's."""
+    """Every half second eight frames are played, taken back and played again (the snapshot of a multiplayer match): the same digests, pictures, sound and snapshot each time,
+    and the route is the reference's, sound included."""
     run = probe(game, folder, 'rollback', frames, more=('--rollback-check',))
-    if [{key: value for key, value in row.items() if key != 'audio_hash'} for row in rows_of(run['trace'])] != [
-            {key: value for key, value in row.items() if key != 'audio_hash'} for row in rows_of(expected['trace'])[:frames]]:
+    if rows_of(run['trace']) != rows_of(expected['trace'])[:frames]:
         raise ConversionError('Sega 32X: a run that was taken back differs from the reference; existing export preserved.')
-    return {'checked': True, 'frames': frames, 'taken_back': (frames - 8) // 30 + 1, 'replayed_frames_each': 6}
+    return {'checked': True, 'frames': frames, 'taken_back': (frames - 8) // 30 + 1, 'replayed_frames_each': 8}
 
 
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None, standard_override=None,
@@ -317,7 +317,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     for words in said:
         emit(f'Warning: {words}. To be looked at.')
     covered = all(not row[key] for row in rows for key in ('interpreted_opcodes', 'sub_interpreted_opcodes', 'sub2_interpreted_opcodes', 'audio_interpreted_opcodes'))
-    from .console16 import REPOSITORIES
+    from .console16 import REPOSITORIES, md_controls, md_multitap
     from .megadrive_sram import layout
     from .sh2_core import REVISION as SH2_REVISION
     memory = layout(rom)
@@ -335,7 +335,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'artwork': analysis['artwork'], 'windows_metadata': analysis['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
               'validation_workers': side_by_side, 'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
-              'qualification_scope': {'controls': 'player 1: pad, Start; the routes drive player 1', 'universal_zero_fallback_claim': False}}
+              'input_players': md_multitap(rom)['players'], 'multitap': md_multitap(rom)['multitap'],
+              'qualification_scope': {'controls': md_controls(rom), 'routes': 'no input, Start then a direction and a button, pseudo-random pads from the extended level on: player 1 only, not a full playthrough',
+                                      'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     emit(f'Sega 32X: {title} ready; ' + ('no interpreted instruction on the routes played.' if covered else 'the interpreter was used on the routes played (counted per processor).'))
     return game

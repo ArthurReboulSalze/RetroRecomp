@@ -255,6 +255,7 @@ extern bool rr16_md_snap_load(const void *buffer, size_t size);
 extern uint64_t rr16_md_digest(void);
 extern bool rr16_frame(uint16_t p1, uint16_t p2);
 extern const uint32_t *rr16_pixels(void);
+extern uint64_t rr16_audio_frame_fingerprint(void);
 size_t rr_s32x_snap_bound(void) { return rr16_md_snap_bound() + rr_s32x_state_size(); }
 size_t rr_s32x_snap_save(void *buffer, size_t capacity)
 {
@@ -278,38 +279,121 @@ static uint64_t hash(uint64_t h, const void *data, size_t size)
     while (size--) h = (h ^ *p++) * 1099511628211ull;
     return h;
 }
-/* Named fields in one order: the two SH-2's registers and clocks, SDRAM, the frame buffers, the palette and the ports, then the Mega Drive's own digest. */
+/* What two PCs compare: named fields in one order, never a structure with its holes, no address, no count of how the code was run. The Mega Drive's own digest, then each
+   SH-2 (registers, cache, on-chip modules at the CPU's own time, transfers under way), the memories, the registers, the FIFOs, the events and the board's clock. */
+#define ONE(v) (h = number(h, (uint64_t)(v)))
+static uint64_t number(uint64_t h, uint64_t v) { for (unsigned i = 0; i < 64; i += 8) h = (h ^ (v >> i & 255)) * 1099511628211ull; return h; }
+static uint64_t digest_cpu(uint64_t h, const Sh7604 *live)
+{
+    static Sh7604 c;
+    memcpy(&c, live, sizeof c);
+    sh2c_settle(&c);
+    const Sh2State *s = &c.core.state;
+    for (unsigned i = 0; i < 16; ++i) ONE(s->r[i]);
+    ONE(s->pc); ONE(s->pr); ONE(s->sr); ONE(s->gbr); ONE(s->vbr); ONE(s->mach); ONE(s->macl); ONE(s->delay_target); ONE(s->delay_pending); ONE(s->irq_inhibit); ONE(s->sleeping); ONE(s->cycles);
+    ONE(c.started); ONE(c.word); ONE(c.fault); ONE(c.irl); ONE(c.dreq); ONE(c.reset_request);
+    for (unsigned i = 0; i < 64; ++i) {
+        const Sh7604CacheSet *set = &c.cache.set[i];
+        for (unsigned w = 0; w < 4; ++w) ONE(set->tag[w]);
+        h = hash(h, set->line, sizeof set->line);
+        ONE(set->valid); ONE(set->lru);
+    }
+    ONE(c.frt.counter); ONE(c.frt.compare[0]); ONE(c.frt.compare[1]); ONE(c.frt.capture); ONE(c.frt.enable); ONE(c.frt.status); ONE(c.frt.control); ONE(c.frt.output);
+    ONE(c.frt.temporary); ONE(c.frt.observed_flags);
+    ONE(c.sys.standby_control); ONE(c.sys.cache_control); ONE(c.sys.interrupt_control); ONE(c.sys.interrupt_priority_a); ONE(c.sys.interrupt_priority_b);
+    for (unsigned i = 0; i < 5; ++i) ONE(c.sys.interrupt_vectors[i]);
+    ONE(c.sys.serial_mode); ONE(c.sys.serial_baud); ONE(c.sys.serial_control); ONE(c.sys.serial_tx); ONE(c.sys.serial_buffered); ONE(c.sys.serial_deadline);
+    ONE(c.sys.watchdog_control); ONE(c.sys.watchdog_count); ONE(c.sys.watchdog_reset); ONE(c.sys.watchdog_read_flags);
+    ONE(c.divu.divisor); ONE(c.divu.dividend_high); ONE(c.divu.dividend_low); ONE(c.divu.quotient); ONE(c.divu.remainder); ONE(c.divu.ready_cycle); ONE(c.divu.control);
+    ONE(c.divu.vector); ONE(c.divu.pending); ONE(c.divu.overflow);
+    ONE(c.bsc.bcr1); ONE(c.bsc.bcr2); ONE(c.bsc.wcr); ONE(c.bsc.mcr); ONE(c.bsc.rtcsr); ONE(c.bsc.rtcnt); ONE(c.bsc.rtcor); ONE(c.bsc.clock_phase); ONE(c.bsc.compare_read);
+    for (unsigned i = 0; i < 2; ++i) {
+        const Sh7604DmaChannel *d = &c.dma.channels[i];
+        ONE(d->source); ONE(d->destination); ONE(d->count); ONE(d->control); ONE(d->vector); ONE(d->request_source); ONE(d->end_read);
+    }
+    ONE(c.dma.operation); ONE(c.dma.operation_read); ONE(c.dma.last_channel); ONE(c.dma_unit); ONE(c.dma_done); ONE(c.dma_held); ONE(c.dma_next);
+    for (unsigned i = 0; i < 4; ++i) ONE(c.dma_data[i]);
+    return hash(h, c.breaks, sizeof c.breaks);
+}
 uint64_t rr_s32x_digest(void)
 {
-    uint64_t h = rr16_md_digest();
-    for (unsigned i = 0; i < 2; ++i) {
-        const Sh2State *s = &board.cpu[i].core.state;
-        const uint32_t rest[] = {s->pc, s->pr, s->sr, s->gbr, s->vbr, s->mach, s->macl, (uint32_t)s->cycles, (uint32_t)(s->cycles >> 32)};
-        h = hash(hash(h, s->r, sizeof s->r), rest, sizeof rest);
-    }
+    uint64_t h = digest_cpu(digest_cpu(rr16_md_digest(), &board.cpu[0]), &board.cpu[1]);
     h = hash(hash(h, board.sdram, sizeof board.sdram), board.fb, sizeof board.fb);
-    h = hash(hash(h, board.palette, sizeof board.palette), board.comm, sizeof board.comm);
-    const uint32_t few[] = {board.mode, board.fs, board.fm, board.bank, board.rv, board.enable[0], board.enable[1], board.active[0], board.active[1], (uint32_t)lines_end};
-    return hash(h, few, sizeof few);
+    for (unsigned i = 0; i < 256; ++i) ONE(board.palette[i]);
+    for (unsigned i = 0; i < 8; ++i) ONE(board.comm[i]);
+    ONE(board.aden); ONE(board.running); ONE(board.fm); ONE(board.bank); ONE(board.tv); ONE(board.hen); ONE(board.h_period); ONE(board.h_count);
+    for (unsigned i = 0; i < 4; ++i) ONE(board.hint[i]);
+    for (unsigned i = 0; i < 2; ++i) { ONE(board.enable[i]); ONE(board.active[i]); }
+    ONE(board.rv); ONE(board.dreq_dma); ONE(board.dreq_on); ONE(board.dreq_source); ONE(board.dreq_target); ONE(board.dreq_length); ONE(board.dreq_write); ONE(board.dreq_read);
+    for (unsigned i = 0; i < 2; ++i) { ONE(board.dreq_count[i]); for (unsigned k = 0; k < 4; ++k) ONE(board.dreq_word[i][k]); }
+    ONE(board.mode); ONE(board.mode_now); ONE(board.shift); ONE(board.shift_now); ONE(board.fs); ONE(board.fs_asked); ONE(board.hblank); ONE(board.vblank);
+    ONE(board.fill_length); ONE(board.fill_address); ONE(board.fill_data); ONE(board.busy_until); ONE(board.events);
+    for (unsigned i = 0; i < board.events; ++i) { ONE(board.event[i].time); ONE(board.event[i].kind); }
+    ONE(board.pwm_control); ONE(board.pwm_cycle); ONE(board.pwm_periods); ONE(board.pwm_next);
+    for (unsigned i = 0; i < 2; ++i) { for (unsigned k = 0; k < 3; ++k) ONE(board.pwm[i].value[k]); ONE(board.pwm[i].last); ONE(board.pwm[i].latch); ONE(board.pwm[i].count); }
+    ONE(board.now); ONE(lines_end);
+    return h;
 }
+/* One byte of each part is changed, then put back: the digest must move each time, and come back. */
+static bool digest_sees(void)
+{
+    uint8_t *const part[] = {board.sdram + 0x1234, board.fb[0] + 5, board.fb[1] + 0x1fffe, (uint8_t *)&board.palette[9], (uint8_t *)&board.comm[3], &board.mode, &board.bank, &board.enable[1],
+        (uint8_t *)&board.dreq_word[1][2], (uint8_t *)&board.pwm[1].value[2], (uint8_t *)&board.pwm_next, (uint8_t *)&board.now, (uint8_t *)&board.cpu[0].core.state.r[7],
+        (uint8_t *)&board.cpu[1].core.state.macl, board.cpu[0].cache.set[17].line[2] + 3, (uint8_t *)&board.cpu[1].cache.set[63].tag[1], (uint8_t *)&board.cpu[0].frt.compare[1],
+        (uint8_t *)&board.cpu[1].divu.quotient, (uint8_t *)&board.cpu[0].dma.channels[1].source, (uint8_t *)&board.cpu[1].sys.interrupt_priority_b, (uint8_t *)&lines_end};
+    const uint64_t whole = rr_s32x_digest();
+    for (size_t i = 0; i < sizeof part / sizeof *part; ++i) {
+        *part[i] ^= 1;
+        const bool seen = rr_s32x_digest() != whole;
+        *part[i] ^= 1;
+        if (!seen || rr_s32x_digest() != whole) { fprintf(stderr, "rollback: the digest does not see part %zu\n", i); return false; }
+    }
+    return true;
+}
+/* A snapshot as it is compared: when a timer was last looked at is left out. */
+static void settled(uint8_t *snapshot)
+{
+    static S32xBoard copy;
+    memcpy(&copy, snapshot, sizeof copy);
+    for (unsigned i = 0; i < 2; ++i) sh2c_settle(&copy.cpu[i]);
+    memcpy(snapshot, &copy, sizeof copy);
+}
+/* Eight frames, then the same eight from the snapshot: each frame's digest, picture and sound, and the whole snapshot taken after them, byte for byte. */
 bool rr_s32x_rollback(uint16_t p1, uint16_t p2)
 {
-    enum { FRAMES = 6, POINTS = 320 * 224 * 4 };
-    const size_t bound = rr_s32x_snap_bound();
-    uint8_t *const block = malloc(bound);
-    uint64_t seen[2] = {1469, 1469};
-    const size_t size = block ? rr_s32x_snap_save(block, bound) : 0;
-    bool good = size != 0;
+    enum { FRAMES = 8, POINTS = 320 * 224 * 4 };
+    const size_t bound = rr_s32x_snap_bound(), own = rr_s32x_state_size();
+    uint8_t *const block = malloc(3 * bound);                               /* before, after the first turn, after the second */
+    uint64_t seen[2][3][FRAMES];
+    size_t size[3] = {block ? rr_s32x_snap_save(block, bound) : 0};
+    static bool looked;
+    bool good = size[0] != 0;
     for (unsigned turn = 0; turn < 2 && good; ++turn) {
         for (unsigned i = 0; i < FRAMES && good; ++i) {
             good = rr16_frame(p1, p2);
-            const uint64_t state = rr_s32x_digest();
-            seen[turn] = hash(hash(seen[turn], &state, sizeof state), rr16_pixels(), POINTS);
+            seen[turn][0][i] = rr_s32x_digest();
+            seen[turn][1][i] = hash(1469, rr16_pixels(), POINTS);
+            seen[turn][2][i] = rr16_audio_frame_fingerprint();
         }
-        good = good && rr_s32x_snap_load(block, size);
+        size[1 + turn] = good ? rr_s32x_snap_save(block + (1 + turn) * bound, bound) : 0;
+        good = good && size[1 + turn] && rr_s32x_snap_load(block, size[0]);
+        if (size[1 + turn]) settled(block + (1 + turn) * bound);
+    }
+    if (!good) fprintf(stderr, "rollback: no frame or no snapshot (%zu, %zu, %zu bytes of %zu)\n", size[0], size[1], size[2], bound);
+    static const char *const what[3] = {"digest", "picture", "sound"};
+    for (unsigned k = 0; good && k < 3; ++k) for (unsigned i = 0; i < FRAMES; ++i) if (seen[0][k][i] != seen[1][k][i]) {
+        fprintf(stderr, "rollback: another %s, frame %u of the replay\n", what[k], i + 1);
+        good = false;
+        break;
+    }
+    for (size_t i = 0; good && (i < size[1] || size[1] != size[2]); ++i) if (size[1] != size[2] || block[bound + i] != block[2 * bound + i]) {
+        fprintf(stderr, "rollback: another snapshot, byte %zu of %s (%zu and %zu bytes)\n", i < own ? i : i - own, i < own ? "the board" : "the Mega Drive half", size[1], size[2]);
+        good = false;
     }
     free(block);
-    return good && seen[0] == seen[1];
+    good = good && (looked || digest_sees());
+    looked = true;
+    return good;
 }
 
 /* ---- what a run leaves */

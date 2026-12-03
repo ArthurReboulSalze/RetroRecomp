@@ -25,6 +25,12 @@ class Sega32XProfile(SystemProfile):
     export_folder = 'Sega 32X'
     video_modes = ('ntsc', 'pal')
     status = 'experimental'
+    # Multiplayer: the delay tier, every PC waiting for every pad. The machine has its in-process snapshot (the host's F8 and F9 in a match, and a correction when it is
+    # asked for by hand), but a frame of four processors is too dear to be run again five times in one (docs/SEGA_32X.md). Two pads, four for a cartridge that declares the Team Player.
+    netplay_session = True
+    netplay_rollback = False
+    netplay_seats = 4
+    netplay_seats_ceiling = True
     linux = 'pending'
     developer_only = True
     scope_note = 'Sega 32X cartridges; not converted yet: the machine is in development'
