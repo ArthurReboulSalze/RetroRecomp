@@ -212,7 +212,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_it_is_an_experimental_developer_only_machine_offered_nowhere(self):
         self.assertEqual((self.profile.status, self.profile.developer_only, self.profile.available()), ('experimental', True, False))
-        self.assertEqual(self.profile.linux, 'pending')
+        self.assertEqual(self.profile.linux, 'witnessed')
         self.assertEqual([cpu.arch for cpu in self.profile.cpus], ['v60', 'z80'])
         self.assertEqual(self.profile.feedback_kinds, frozenset({14, 15, 16}))
         self.assertEqual((self.profile.host_adapter, self.profile.quick_state_family), ('adapters/rrhk_arcade.c', 'rr16'))

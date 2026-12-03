@@ -48,7 +48,7 @@ def controls(game: dict) -> dict:
         for _, name, player in game['inputs'].get(port, {}).get('inputs', ()):
             kind = 'ARCADE_TRACKBALL_X' if name == 'trackball_x' else 'ARCADE_TRACKBALL_Y'
             rows.append((kind, player - 1, len(CONVERTER) + number, int(kind.endswith('X')), 0, 0, 0, 0, 100, 30))
-    return {'analogs': rows, 'guns': guns(game)}
+    return {'analogs': rows, 'guns': guns(game), 'toggles': sys32_board.LEVERS.get(game['input'], ())}
 
 
 def dips(game: dict) -> list[dict]:
@@ -82,7 +82,7 @@ def merge(known: dict, new: dict) -> bool:
 
 
 def config(game: dict) -> bytes:
-    return bytes((KINDS[game['board']], sys32_board.module(game), int(game['board'] == 'v25-arf'), guns(game), *sys32_board.analog_start(game), sys32_board.link(game)))
+    return bytes((KINDS[game['board']], sys32_board.module(game), int(game['board'] == 'v25-arf'), guns(game), *sys32_board.analog_start(game), sys32_board.link(game), int(game['flip_y'])))
 
 
 def cmake(project: Path, steps: list[str]) -> str:

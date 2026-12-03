@@ -67,7 +67,7 @@ The Super Visual Football sets run with nothing installed in that slot.
   that uses those differs from 0.289's pictures. `f1lapj` does: 239 of its 2,999 pictures have a sprite group another way round, and with 0.289's
   rule put back for one run all are equal. The newer rule is kept.
 * The cabinet link board is MAME's simulation as a ring of one cabinet, which is what MAME does by default (its board joined to itself). F1 Super Lap waits for ever
-  without a ring. Two cabinets are never linked. Rad Rally's program of that board is written the same way and was never run.
+  without a ring. Two cabinets are never linked. Rad Rally's program of that board is written the same way and was never seen working (below).
 
 ### The board against MAME 0.289 (2 December 2026, Windows)
 
@@ -118,7 +118,23 @@ do not hold the EEPROM of the factory that MAME 0.289 wants for `radmu` and `ali
 | `f1lapj` | the FD1149 module, the cabinet link board | all equal | 2,760 equal, 239 differ (above) | 100,674,688 / 0 |
 | `alien3` | two guns | all equal | 2,999 equal | 100,674,688 / 0 |
 
-Never run here for want of a romset that matches the catalogue: `brival`, `dbzvrvs`, `jleague`, `radr` and the clones of their families.
+Five more sets, 3,000 frames each of a credited route (3 December 2026), read out of the maintainer's family ZIPs:
+
+| Set | Memory and PC | Pictures | V60 native / interpreted | Sound: level, correlation, lag |
+|---|---|---|---|---|
+| `ga2u` (the V25 **emulated**, 20,834,848 instructions) | all equal | 2,999 equal | 100,674,688 / 0 | 0.995 to 1.000, 0.998 to 1.000, -0.10 to -0.06 ms |
+| `spidmanu` | all equal | 2,999 equal | 100,674,688 / 0 | 0.982 to 0.997, 0.915 to 1.000, -0.10 to -0.06 ms |
+| `svs` | all equal | 2,999 equal | not kept / not kept | 0.977 to 1.021, 0.366 to 0.998, -0.17 to 0.12 ms: `svf`'s case (above) |
+| `jleagueo` | all equal | 2,999 equal | not kept / not kept | 0.977 to 0.999, 0.961 to 0.999, -0.10 to -0.06 ms |
+| `sonicp` | all equal | 2,997 equal | not kept / not kept | 0.972 to 0.998, 0.944 to 0.996, -0.08 to -0.06 ms |
+
+The line with the V60's counts was cut out of the log on three of them; their conversions below have theirs.
+
+**Rad Rally (`radr`) has not been seen working.** Its ZIP lacks two sound ROMs, which are those of Rad Mobile, and the EEPROM of the factory. A scratch copy put
+together from the two, with a blank EEPROM, gives a black picture and no sound for 3,000 frames in MAME 0.289 and on our board alike (the memories are equal), and
+still no picture after 9,000 frames on ours. The converter refuses it: « no picture was produced ». With its real EEPROM it was never tried.
+
+Never run here for want of a romset that matches the catalogue: `brival`, `dbzvrvs`, `jleague` and the other clones of these families.
 
 The sound of six of them, second by second on those 3,000 frames (left channel; whole band, then both recordings cut above 6 kHz):
 
@@ -131,10 +147,23 @@ The sound of six of them, second by second on those 3,000 frames (left channel; 
 | `jpark` | 0.983 to 1.004 | 0.955 to 0.997 | 0.989 to 1.000 | 0.980 to 0.999 | -0.10 to -0.08 ms |
 | `slipstrm` | 0.991 to 1.009 | 0.944 to 0.995 | 0.995 to 1.006 | 0.972 to 0.998 | -0.15 to -0.06 ms |
 
-`arabfgtu` is brighter than MAME's recording: within 0.4 dB up to 6 kHz, about 2 dB more from 6 to 10 kHz, 1 to 6 dB more from 10 to 14 kHz and more above.
-Our board draws a straight line between two samples of the RF5C68 (32,552 Hz) at the YM3438s' rate, and MAME has its own converter, which cuts more of
-the treble; a route of that game that plays little but this chip is the likely reason it shows there, not proven. Which one is nearer a board is not known: neither
-has been compared with one. The sound of `radmu`, `f1lapj` and `alien3` was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
+`arabfgtu` is brighter than MAME's recording: within 0.4 dB up to 6 kHz, 1 to 2 dB more from 6 to 10 kHz, more above. The cause is MAME's converter, not the
+board: on that route the RF5C68 is silent, and MAME's default converter averages the YM3438s' samples (55,930 Hz) two by two before it makes 48,000 Hz. With
+that formula on our own samples (3 December 2026, five seconds of the route) the level is 0.99 to 1.01 of MAME's instead of 1.13 to 1.19; the eight bands from
+0 to 24 kHz are within 0.3 dB on four of the seconds, and within 3.6 dB on the quietest. The correlation goes from 0.77-0.90 to 0.86-0.94; what is left may be the
+sub-sample phase of two converters and was not looked at. Our board hands the player the chips' own 55,930 Hz samples, so nothing was changed. Neither
+has been compared with a board. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
+
+The three others, the same measure (left channel, whole band), both recordings made in one run (3 December 2026):
+
+| Set | Level | Correlation | Lag |
+|---|---|---|---|
+| `alien3` | 0.991 to 0.998 | 0.981 to 0.999 | -0.10 to -0.06 ms |
+| `f1lapj` | 0.987 to 0.998 | 0.967 to 1.000 | -0.10 to -0.06 ms |
+| `radmu` | 0.986 to 1.024 | 0.870 to 0.992 up to second 40, then down to 0.393 at second 47 | -0.17 to -0.06 ms |
+
+The memories the V60 sees and the pictures of `radmu` are equal all the while and the level stays MAME's: it looks like `svf`'s case (voices that begin a little earlier or
+later, above), but it was not looked at voice by voice.
 
 On the eight sets of the panel's census, 2,400 frames each, the native steps were also compared with the core in the same build: the same
 checksums in every frame. That comparison was made before five of those boards were complete.
@@ -150,9 +179,9 @@ What this says: on those runs our board, its native steps and the order of event
 are no independent evidence of a V60, and nothing here was compared with a board. A V60 instruction costs MAME's average of 8 clocks,
 whatever it is: no timing of the processor is claimed.
 
-### The conversions (2 December 2026, Windows, development only)
+### The conversions (2 and 3 December 2026, Windows and Linux, development only)
 
-Twelve sets were converted through the shared loop at the standard level, 2,400 frames of an attract route and of a play route each (the machine's own script
+Seventeen sets were converted through the shared loop at the standard level, 2,400 frames of an attract route and of a play route each (the machine's own script
 moves the wheels, pedals, guns and trackballs). On every one of them **no V60 or Z80 instruction was interpreted**, the native traces (registers, RAM,
 pictures, sound) were the fresh reference's before and after the compression, F9 went on in a fresh process, a truncated state was refused and 36 of 36 multiplayer
 snapshots replayed. The V60 runs 80,539,750 instructions a route, the same number everywhere since each costs 8 clocks.
@@ -171,8 +200,42 @@ snapshots replayed. The V60 runs 80,539,750 instructions a route, the same numbe
 | `f1lapj` | 39,720,298 / 37,876,875 | - | 8.2 MB |
 | `radmu` | 36,616,538 / 35,716,198 | - | 7.6 MB |
 | `alien3` | 35,582,306 / 34,421,180 | - | 11.0 MB |
+| `ga2u` | 39,938,609 / 38,660,255 | 16,668,181 / 16,668,181 | 10.1 MB |
+| `spidmanu` | 37,673,113 / 35,956,173 | - | 9.6 MB |
+| `svs` | 34,658,970 / 33,449,878 | - | 8.9 MB |
+| `jleagueo` | 35,577,212 / 34,298,110 | - | 8.4 MB |
+| `sonicp` | 33,491,788 / 32,113,841 | - | 5.7 MB |
+
+The last five are of 3 December 2026, on Windows only. Pictures of their play routes were looked at: a fight, a street, two football matches and a trap level.
 
 These are short scripted routes: they say nothing of a whole game. A pass is enough on all of them, since the whole program is translated at once.
+
+**The extended level** (3 December 2026, Windows, eight sets one after the other, each with a third route of 18,000 frames, five minutes of scripted play with a few coins):
+
+| Set | Z80 instructions of the long route | V25 (**emulated**) | Distinct pictures | Last frame heard |
+|---|---|---|---|---|
+| `spidman` | 271,137,596 | - | 9,561 | 8,119 |
+| `ga2` | 282,837,560 | 125,001,515 | 13,124 | 11,290 |
+| `slipstrm` | 239,642,388 | - | 8,908 | 18,000 |
+| `holo` | 276,440,945 | - | 5,077 | 15,926 |
+| `sonic` | 234,952,866 | - | 14,056 | 12,690 |
+| `jpark` | 244,446,461 | - | 10,780 | 13,937 |
+| `arabfgtu` | 270,392,910 | 179,546,470 | 10,125 | 9,008 |
+| `svf` | 252,578,587 | - | 13,368 | 18,000 |
+
+The V60 ran 604,048,125 instructions on each, all native, the Z80 all native too, and the traces are the fresh reference's, before and after the compression; the picture moves to the end. Ten captures a
+route were looked at: every set plays (a street, a forest, a race, rounds, a trap level, a jeep ride, a ship, two matches). Where the sound stops early, the captures after it show the game over
+and the demonstration. The short attract routes of those six sets are silent too, and on the runs compared with MAME its recording was silent before the first coin. `alien3`, `f1lapj`, `radmu`,
+`darkedgej` and the five sets of 3 December were not run at this level. The eight runs are from before Holosseum's picture was turned over.
+
+**Holosseum** shows its monitor in a mirror, so its program draws upside down. The player showed it so until 3 December 2026, when a long route's captures were looked
+at; the board now turns the picture over (MAME's `ORIENTATION_FLIP_Y`, the catalogue's `flip_y`, this set alone). Converted again: 2,400 frames of each route, no
+V60 or Z80 instruction interpreted, the title, the choice of the fighter and a fight upright. The comparison with MAME above is of the pixels before it.
+
+**Linux** (Debian 13 under WSL, 2 and 3 December 2026, the same loop on the first twelve sets, before the accelerator and the brake had their own words): on both
+routes of every set the hashes of the registers, the RAM, the pictures and the sound, the whole trace and the number of instructions of each processor (the
+emulated V25 included) are those of Windows, with no V60 or Z80 instruction interpreted. F9 went on in a fresh process and 36 of 36 multiplayer snapshots
+replayed. Nobody has seen a window of them, and no match was run on Linux. This compares two builds of one source: it says nothing of a board.
 
 ### Matches on one PC (2 December 2026)
 
@@ -206,6 +269,14 @@ eight sets of the census, nor since. The V25 is emulated and gives none. No set 
 translated on its first 1 KiB only, and conversions whose route only inserts a coin: a played session of 1,800 frames ran 6,324,788 Z80 instructions interpreted; recorded, it gave 843 offsets, and the next
 conversion ran the same session with none, with the trace of before and of the reference. A damaged file and another machine's gave nothing, and the library kept no row. Code in the
 RAM was not met by a game.
+
+**The gear lever** of Slip Stream and Rad Rally keeps its place since 3 December 2026 (MAME's `PORT_TOGGLE`; before, the car stayed in one gear unless button 1 was
+held). Seen on Slip Stream: button 1 pressed for five frames in a race moves the game's dial from LOW to HIGH, and it still says HIGH 800 frames later. The
+conversions, the matches and the Linux runs above are from before that: their scripts pressed a plain button. Rad Rally's lever was not tried.
+
+**The EEPROM** was followed through its save file on the delivered `ga2` and `spidman` (SDL's hidden driver, 3 December 2026): the file is written when the game
+closes, a second process leaves it as it is, a byte changed in both of its copies is noticed by the game, and on `spidman` one such byte survived. A
+damaged file is set aside under another name and the game starts with a blank EEPROM. No setting or score was made and found again by a person.
 
 What a player's window lacks today is the shared player's (its « Limits today »): seats beyond four, a mouse for the trackballs, an analogue trigger
 for the pedals, and the switch page of a gun set.

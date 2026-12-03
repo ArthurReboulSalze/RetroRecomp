@@ -25,7 +25,7 @@ class SegaSystem32Profile(SystemProfile):
     export_folder = 'System 32'
     video_modes = ('arcade',)
     status = 'experimental'
-    linux = 'pending'
+    linux = 'witnessed'             # twelve sets converted on Debian 13 (WSL), 2 and 3 December 2026: every route's hashes are those of Windows (docs/SYSTEM32.md)
     scope_note = 'Sega System 32 romsets (single board, MAME ZIP); offered in no installation: the machine is in development'
     cpus = (Cpu('v60', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
