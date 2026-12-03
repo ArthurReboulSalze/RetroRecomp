@@ -62,7 +62,8 @@ MULTIPLAYER_NOTE = (
 # 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « in progress »:
 # no gauge, no multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn
 # waits (Arthur, 2 and 3 December 2026): no work is under way on it, and its line says so. The Commodore 64 is studied (players asked for it on 3 December).
-COMING_MACHINES = {'Sega Multi 32': 'in progress', 'Sega Saturn': 'waiting', 'Commodore 64': 'studied'}
+COMING_MACHINES = {'Sega Saturn': 'waiting', 'Commodore 64': 'studied'}
+COMING_NOTES = {'Commodore 64': 'first tests'}       # a cell that is not « not started »: its first tests run, no gate is passed
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 
 
@@ -272,7 +273,7 @@ def short(text: str) -> str:
         lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
                      f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
     for name, status in COMING_MACHINES.items():
-        lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | not started | — | — |")
+        lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {COMING_NOTES.get(name, 'not started')} | — | — |")
     lines += ['',
               EMULATOR_CORE_NOTE,
               '',
