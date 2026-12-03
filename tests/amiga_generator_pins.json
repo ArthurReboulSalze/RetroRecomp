@@ -1,9 +1,13 @@
 {
  "revision": 3,
+ "digest_changes_without_a_new_revision": {
+  "28 November 2026": "amiga_vamiga.py: how the vAmiga checkout is fetched, nothing generated",
+  "3 December 2026": "amiga_vamiga.py: the ROM overlay is over once the slave runs (Memory.cpp). A RAM path is an instruction seen running from RAM; behind the overlay the CPU reads the ROM, so no path was ever recorded there and none can notice the change. Agreed by the lead, docs/AMIGA.md"
+ },
  "sources": {
   "retrorecomp/amiga_codegen.py": "adca6d8327b28910538eece5358dc8979af54efc95eb56f0c5bdd89f24abcfbc",
   "retrorecomp/amiga_translate.py": "70c1b1a787555b574da91fe448aa91f6c7698a236381af56874874cfba090378",
-  "retrorecomp/amiga_vamiga.py": "d52f16f833eb33c272ae527a88c30d963f65d26f77f29646768cec5e859707d3",
+  "retrorecomp/amiga_vamiga.py": "a337c4b6bf014defe05104b4cca726552e7333f29e1377ff8abcfb8d9948ddd9",
   "retrorecomp/m68k_observed.py": "fea2669cae49f6a42d81742b70b32b722cbbfd3f38c34cd6865600108c23becc",
   "retrorecomp/m68020_lengths.py": "b7fed82386143eddc3b2d8d9dfa288a3b27e42272b249b430681ee0a100a62b0"
  }
