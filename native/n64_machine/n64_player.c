@@ -51,6 +51,9 @@ static char state_slot[PATH_CAP], save_path[PATH_CAP];
  * all four for one run, not saved. */
 static char pak_config[PATH_CAP];
 static const char *pak_option;
+/* The CPU's speed (rrhk_n64.inc): kept per game in cpu.cfg (windowed play only); --cpu-factor is for one run, not saved. */
+static char cpu_config[PATH_CAP];
+static int cpu_option;
 static uint64_t save_hash;
 static int16_t frame_audio[2 * 8192];
 static size_t frame_audio_count, frame_audio_read;
@@ -483,7 +486,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--interpreted-sites")) game.interpreted_sites = interpreted_sites_on = 1;
         else if (!strcmp(a, "--help")) {
             puts("Retro-Recomp Nintendo 64 player\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM\n"
-                 "--observations FILE --frame-times TSV --cpu cached|pure|observe|native --gpu NAME --gfx KEY=INDEX --threaded-rdp\n"
+                 "--observations FILE --frame-times TSV --cpu cached|pure|observe|native --cpu-factor 1|2|4 --gpu NAME --gfx KEY=INDEX --threaded-rdp\n"
                  "--gfx-at FRAME:KEY=INDEX --pak memory|rumble|none --saves FILE --state-slot FILE --state-save-at FRAME --state-load-start --verbose\n"
                  "--digests TSV --session-clock SECONDS\n"
                  "a build without an embedded game: --rom FILE");
@@ -505,6 +508,10 @@ int main(int argc, char **argv) {
             else if (!strcmp(a, "--observations")) observe_path = v;
             else if (!strcmp(a, "--frame-times")) times_path = v;
             else if (!strcmp(a, "--cpu")) { if ((game.cpu = cpu_mode(v)) < 0) { fail("Unknown CPU mode"); return 1; } }
+            else if (!strcmp(a, "--cpu-factor")) {
+                if (strcmp(v, "1") && strcmp(v, "2") && strcmp(v, "4")) { fail("Unknown CPU speed"); return 1; }
+                cpu_option = v[0] - '0';
+            }
             else if (!strcmp(a, "--gpu")) game.gpu = v;
             else if (!strcmp(a, "--pak")) {
                 if (strcmp(v, "memory") && strcmp(v, "rumble") && strcmp(v, "none")) { fail("Unknown pak"); return 1; }
@@ -556,6 +563,7 @@ int main(int argc, char **argv) {
     if (saves_file) snprintf(save_path, sizeof save_path, "%s", saves_file);
     else if (!headless) snprintf(save_path, sizeof save_path, "%s/saves.bin", game_dir);
     if (!headless) snprintf(pak_config, sizeof pak_config, "%s/pak.cfg", game_dir);
+    if (!headless) snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);
     if (events_path && !load_events(events_path)) { fail("Invalid input event file"); return 1; }
     game.rom = rom;
     game.rom_size = rom_size;
@@ -575,6 +583,7 @@ int main(int argc, char **argv) {
     if (!session) { fail(error); return 1; }
     saves_load();
     if (headless) {
+        if (cpu_option) rr_n64_cpu_factor(session, cpu_option);   /* a headless run never reads cpu.cfg: Normal unless asked */
         n64_gfx_defaults();
         for (k = 0; k < gfx_count; k++) if (!n64_gfx_assign(gfx[k], false)) { fail("Unknown --gfx option or value"); return 1; }
         result = run_headless(trace_path, report_path, capture_path, observe_path, times_path, save_at, load_start);

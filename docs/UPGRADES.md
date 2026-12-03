@@ -223,6 +223,12 @@ ignored bit of the sprite table for a few seconds (Growl, Bonanza Bros., Arrow F
 in mid-match, and one taken on the black screen, load in the new one and go on (the chip is freed at the next frame). An `.rrsram` file of the old game is accepted as it is.
 What the old game failed to write is not in it.
 
+## Nintendo 64: a CPU speed row (next release)
+
+A « CPU speed: Normal / x2 / x4 » row on F2's options page of the Nintendo 64 ([NINTENDO_64.md](NINTENDO_64.md), section 4), Normal by
+default. It moves the Nintendo 64's **game** and **host** stamps and no other machine's (the row's words are in the adapter, so no catalogue
+changes); its exports are converted again in full, and the quick states of an older export are refused. At Normal, a game's run is the same as before.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

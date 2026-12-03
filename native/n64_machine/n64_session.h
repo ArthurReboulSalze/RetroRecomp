@@ -60,6 +60,10 @@ RrN64Session *rr_n64_open(const RrN64Game *game, char *error, size_t error_size)
 
 /* Inputs of the next frame: the pad bits and the sticks (-32768..32767: left X, left Y, right X, right Y; the right stick is the C
  * buttons) of a player (0..3). */
+/* The CPU's speed: 1 (the core's own, the default and what every check uses), 2 or 4 times the instructions in the same emulated time;
+ * the video, the sound and the timers keep their pace. Any other value is 1. Takes effect at the next frame. */
+void rr_n64_cpu_factor(RrN64Session *session, int factor);
+
 void rr_n64_pad(RrN64Session *s, int player, unsigned bits, const int16_t sticks[4]);
 
 /* Runs one frame (one vertical interrupt of the console). 0: done; -1: the machine stopped (rr_n64_error). */

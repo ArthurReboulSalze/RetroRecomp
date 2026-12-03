@@ -293,6 +293,16 @@ void rr_n64_core_extra(void *out, const void *in)
     }
 }
 
+/* ---- the CPU's speed ----
+ * The core's Count Per Op divider: main.c reads the global when the machine starts (its first frame), cp0_update_count the running
+ * machine's own. Both are set, so that a choice made before or after the first frame holds. */
+extern uint32_t CountPerOpDenomPot;
+void rr_n64_cpu_count_divider(unsigned divider)
+{
+    CountPerOpDenomPot = divider;
+    g_dev.r4300.cp0.count_per_op_denom_pot = divider;
+}
+
 /* ---- evidence ---- */
 uint64_t rr_n64_cpu_state_hash(void)
 {
