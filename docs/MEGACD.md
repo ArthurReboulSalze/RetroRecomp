@@ -215,7 +215,9 @@ start; a measure on a quiet PC, the silent frame and the snapshot apart, decides
 The digest of a match holds more than the conversion's: the sample chip, the CD controller, the rotation chip, the drive's dates, the gate array and the gun as well, as named fields. The first four runs of this table
 are of the digest before that widening, the last three of the new one.
 
-**The snapshot at many points** (`--snap-probe 300:20:60`): Snatcher, pads and an aim that leaves the picture and comes back, 41 snapshots from frame 300 to 3,500, each loaded and its 20 frames run again: the same digests and the same sound.
+**The snapshot at many points** (`--snap-probe 300:20:60`): Snatcher, pads and an aim that leaves the picture and comes back, 41 snapshots from frame 300 to 3,500, each loaded and its 20 frames run again: the same digests and the same sound. **What a load leaves behind**, read in the whole writable memory of the interpreting probe (Final Fight CD, Sonic CD, Batman Returns
+and Snatcher with its gun, six points, 40 to 90 frames later): the copy of `.data` and `.bss` taken with the state is compared after the load, and every place that is not back is named. Only these: the counters of instructions and
+interrupts, the engine's journal of drive commands and of VDP events, its code lookup, the clocks' working copies that each step sets again, and the sprite line's colours, which a mask cleared at each line hides. No field of the machine.
 
 **Learned paths.** What a player's own game taught the next conversion (F12) changes the generated code, so two players whose games learned different things are refused (« learned paths »), as on the other machines without
 `netplay_portable`; that stays false here: the mixed-build gate does not know this machine.
