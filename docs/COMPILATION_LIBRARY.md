@@ -1801,7 +1801,7 @@ Version 3 is written only when asked for (`version=3`). An account upload is alw
 its only way in). Raw gameplay observations are never shared for CPS-1. A conversion that fails with
 the imported paths starts again without them and the paths leave the imported side bank (the batch's retry covers
 `imported_game`; `discard_imported` removes the game from `imported-v3.json.gz` and logs it in `imported-rejected.json`).
-The qualification rule of `AGENTS.md` is the base's own (`player_qualified`): a path is qualified for a `cores` when a
+The project's qualification rule is the base's own (`player_qualified`): a path is qualified for a `cores` when a
 conversion of another player reached it, validated against the fresh reference (their record is made only from their own
 fresh reference runs, so an upload holding the path proves it), for CPS-1 from converter 1.6.0 on; discoveries wait until then.
 
