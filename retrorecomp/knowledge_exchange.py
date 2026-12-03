@@ -1550,14 +1550,15 @@ def _downloaded_base(state: dict | None) -> dict | None:
 def local_base() -> dict | None:
     """The base in use: {'version', 'built_utc', 'games', 'index_sha256',
     'index', 'origin', 'cursor'} or None. The downloaded one, unless the
-    installer's copy is newer (a program update brought a later base) or the
-    download is damaged; without either, the copy. `cursor` is the highest record id the base is known to hold
-    (0 when not known). Reads only."""
+    installer's copy is newer (a program update brought a later base), is the very same base (the same index file: the
+    copy needs nothing unpacked) or the download is damaged; without either, the copy. `cursor` is the highest record id the
+    base is known to hold (0 when not known). Reads only."""
     state = read_base_state()
     local = _downloaded_base(state)
     installer = installer_base()
-    if installer and (local is None or installer['version'] > local['version']):
-        cursor = state['cursor'] if state and state['origin'] == 'installer' \
+    if installer and (local is None or installer['version'] > local['version']
+                      or (installer['version'] == local['version'] and installer['index_sha256'] == local['index_sha256'])):
+        cursor = state['cursor'] if state and state['version'] == installer['version'] \
             and state['index_sha256'] == installer['index_sha256'] else 0
         return {'format': installer['format'], 'version': installer['version'], 'built_utc': installer['built_utc'],
                 'games': installer['games'], 'index_sha256': installer['index_sha256'], 'index': installer['index'],
@@ -1568,7 +1569,9 @@ def local_base() -> dict | None:
 def settle_local_base(service: str = '') -> dict | None:
     """`local_base`, with the store made to say so: the first run on the
     installer's copy points state.json at it (nothing is copied), a newer copy
-    replaces the download, and the entries no index names any more are removed."""
+    replaces the download, and the entries no index names any more are removed.
+    When the copy is the base in use, the entries it holds itself go too: a
+    complete base downloaded before a program update leaves about 1 GB of them."""
     base = local_base()
     if base is None:
         return None
@@ -1582,6 +1585,8 @@ def settle_local_base(service: str = '') -> dict | None:
                 pass
         write_base_state(base, service)
         prune_entries(base['index'])
+    if base['origin'] == 'installer':
+        drop_held_entries()
     return base
 
 
@@ -1661,6 +1666,37 @@ def prune_entries(index: dict) -> int:
                 removed += 1
             except OSError:
                 pass
+    return removed
+
+
+def drop_held_entries() -> int:
+    """Remove the local entries the installer's copy holds too. Only for a base in use that is that copy: one that came later
+    by differences keeps them, so that a program put back to an older copy still finds every entry its index names. Each entry is
+    read from the copy and its hash checked before the local file goes. The count removed."""
+    folder, removed = base_directory() / 'entries', 0
+    try:
+        names = {match.group(1) for match in (re.fullmatch(r'([0-9a-f]{64})\.json', path.name) for path in folder.iterdir()) if match}
+    except OSError:
+        return 0
+    head = installer_base() if names else None
+    if head is None:
+        return 0
+    try:
+        with zipfile.ZipFile(installer_base_path()) as archive:
+            for sha in sorted(names & head['entries']):
+                try:
+                    raw = _member(archive, f'entries/{sha}.json', BASE_ENTRY_LIMIT)
+                except (zipfile.BadZipFile, zlib.error, BaseArchiveError, RuntimeError, NotImplementedError):
+                    continue             # the copy's is damaged: the local one stays, and is read first
+                if raw is None or hashlib.sha256(raw).hexdigest() != sha:
+                    continue
+                try:
+                    (folder / f'{sha}.json').unlink()
+                    removed += 1
+                except OSError:
+                    pass
+    except (OSError, zipfile.BadZipFile):
+        pass
     return removed
 
 

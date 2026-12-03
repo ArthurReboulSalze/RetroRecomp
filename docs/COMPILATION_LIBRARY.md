@@ -2303,8 +2303,13 @@ entry is looked up in that folder first, then in the copy, and each is verified
 by the hash that names it and by its shape. An entry holds the qualified paths
 per engine revision and, per upload, the pending record and its ROM-free
 observation rows, so that a revocation or a rejection targets one upload and
-not the whole game. Entries no index names any more are deleted. Removing the
-`datas/knowledge` folder starts the local state over.
+not the whole game. Entries no index names any more are deleted. When the copy
+itself is the base in use (a program update brought a newer one, or the very
+same one), the entries it holds are deleted too, each after the copy's was read
+and its hash checked: what a complete base had left unpacked goes. A base that
+came later by differences keeps its entries, so that a program put back to an
+older copy finds them. Removing the `datas/knowledge` folder starts the local
+state over.
 
 **When it is updated.** Never when the program opens, apart from an optional,
 read-only check (below). The base is brought up to date **before a batch, at
