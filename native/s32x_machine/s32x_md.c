@@ -334,21 +334,35 @@ uint64_t rr_s32x_digest(void)
     ONE(board.now); ONE(lines_end);
     return h;
 }
-/* One byte of each part is changed, then put back: the digest must move each time, and come back. */
-static bool digest_sees(void)
+/* One byte of each part of the machine, for the two checks below. */
+static uint8_t *part(size_t i)
 {
-    uint8_t *const part[] = {board.sdram + 0x1234, board.fb[0] + 5, board.fb[1] + 0x1fffe, (uint8_t *)&board.palette[9], (uint8_t *)&board.comm[3], &board.mode, &board.bank, &board.enable[1],
+    uint8_t *const all[] = {board.sdram + 0x1234, board.fb[0] + 5, board.fb[1] + 0x1fffe, (uint8_t *)&board.palette[9], (uint8_t *)&board.comm[3], &board.mode, &board.bank, &board.enable[1],
         (uint8_t *)&board.dreq_word[1][2], (uint8_t *)&board.pwm[1].value[2], (uint8_t *)&board.pwm_next, (uint8_t *)&board.now, (uint8_t *)&board.cpu[0].core.state.r[7],
         (uint8_t *)&board.cpu[1].core.state.macl, board.cpu[0].cache.set[17].line[2] + 3, (uint8_t *)&board.cpu[1].cache.set[63].tag[1], (uint8_t *)&board.cpu[0].frt.compare[1],
         (uint8_t *)&board.cpu[1].divu.quotient, (uint8_t *)&board.cpu[0].dma.channels[1].source, (uint8_t *)&board.cpu[1].sys.interrupt_priority_b, (uint8_t *)&lines_end};
+    return i < sizeof all / sizeof *all ? all[i] : NULL;
+}
+/* The digest must move when a part does, and come back with it. */
+static bool digest_sees(void)
+{
     const uint64_t whole = rr_s32x_digest();
-    for (size_t i = 0; i < sizeof part / sizeof *part; ++i) {
-        *part[i] ^= 1;
+    for (size_t i = 0; part(i); ++i) {
+        *part(i) ^= 1;
         const bool seen = rr_s32x_digest() != whole;
-        *part[i] ^= 1;
+        *part(i) ^= 1;
         if (!seen || rr_s32x_digest() != whole) { fprintf(stderr, "rollback: the digest does not see part %zu\n", i); return false; }
     }
     return true;
+}
+/* A load into a machine where every part was changed: what was not in the snapshot stays changed, whatever the program does. */
+static bool load_over_changes(const uint8_t *snapshot, size_t size, uint64_t wanted)
+{
+    for (size_t i = 0; part(i); ++i) *part(i) ^= 1;
+    if (!rr_s32x_snap_load(snapshot, size)) { fprintf(stderr, "rollback: the snapshot was refused\n"); return false; }
+    if (rr_s32x_digest() == wanted) return true;
+    fprintf(stderr, "rollback: a load does not bring back every part\n");
+    return false;
 }
 /* A snapshot as it is compared: when a timer was last looked at is left out. */
 static void settled(uint8_t *snapshot)
@@ -367,6 +381,7 @@ bool rr_s32x_rollback(uint16_t p1, uint16_t p2)
     uint64_t seen[2][3][FRAMES];
     size_t size[3] = {block ? rr_s32x_snap_save(block, bound) : 0};
     static bool looked;
+    const uint64_t before = rr_s32x_digest();
     bool good = size[0] != 0;
     for (unsigned turn = 0; turn < 2 && good; ++turn) {
         for (unsigned i = 0; i < FRAMES && good; ++i) {
@@ -376,7 +391,7 @@ bool rr_s32x_rollback(uint16_t p1, uint16_t p2)
             seen[turn][2][i] = rr16_audio_frame_fingerprint();
         }
         size[1 + turn] = good ? rr_s32x_snap_save(block + (1 + turn) * bound, bound) : 0;
-        good = good && size[1 + turn] && rr_s32x_snap_load(block, size[0]);
+        good = good && size[1 + turn] && load_over_changes(block, size[0], before);
         if (size[1 + turn]) settled(block + (1 + turn) * bound);
     }
     if (!good) fprintf(stderr, "rollback: no frame or no snapshot (%zu, %zu, %zu bytes of %zu)\n", size[0], size[1], size[2], bound);
