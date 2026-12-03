@@ -22,7 +22,7 @@ from . import __version__, core_budget, timings as stages
 from .arcade_game import build_game, controls, write_game
 from .arcade_machine import ArcadeMachine
 from .conversion_common import check_exit, resolve_scan_level, spawn
-from .conversion_gates import continuation_difference, require, require_same_file
+from .conversion_gates import continuation_difference, require, require_same_file, route_warnings
 from .core import ConversionError, executable_name
 from .delivery_evidence import FrameRow, deliver_packed, liveness_summary, replay_packed, report_fields, require_moving_picture, same_trace, silent_hash
 from .library import atomic_json, entry_lock, file_sha256, library_root
@@ -42,6 +42,14 @@ def liveness(trace: Path) -> dict:
             frame, _, _, image, sound, values = line.split(',')
             yield FrameRow(int(frame), image, sound=sound, audible=sound != silent_hash(int(values)))
     return report_fields(liveness_summary(rows()), LIVENESS_FIELDS)
+
+
+def unanswered(traces: dict[str, Path]) -> list[str]:
+    """Words about the routes that leave the game exactly as « attract » does, registers and RAM included: nothing they pressed reached it (a coin slot it does not read)."""
+    rows = {name: Path(trace).read_bytes().splitlines() for name, trace in traces.items()}
+    idle = rows.pop('attract', None)
+    return [f'{name}: the {min(len(idle), len(route)) - 1} frames compared are those of attract: the game did not answer the controls'
+            for name, route in rows.items() if idle and all(one == other for one, other in zip(idle, route))]
 
 
 def pad_routes(machine: ArcadeMachine, game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
@@ -262,12 +270,15 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
                                                   'fresh_reference_passed': True, 'version': __version__})
     rows = [check_row(machine, game, name, count, text, final[name]) for name, count, text in plan]
     covered = all(not row['interpreted'] for check in rows for row in check['processors'] if row['role'] != 'device')
+    warnings = route_warnings([{**row, 'scenario': row['name']} for row in rows]) + unanswered({name: Path(final[name]['trace']) for name, _, _ in plan})
+    for words in warnings:
+        emit(f'{label}: {words}.')
     described = get_profile(machine.system)
     sound = next((cpu.name for cpu in machine.cpus(game) if cpu.role == 'sound'), None)
     report = {
         'tool': 'Retro-Recomp', 'version': __version__, 'status': 'completed' if covered and not described.experimental else 'experimental',
         'created_utc': datetime.now(timezone.utc).isoformat(), 'system': {'id': machine.system, 'name': described.name, 'board': found.board}, 'rom': found.metadata(),
-        'compiler': {'board': machine.board_text, **machine.revisions()}, 'native_analysis': prepared['analysis'], 'final_checks': rows,
+        'compiler': {'board': machine.board_text, **machine.revisions()}, 'native_analysis': prepared['analysis'], 'final_checks': rows, 'route_warnings': warnings,
         'processors': [{'role': cpu.role, 'name': cpu.name, 'native_steps': cpu.native} for cpu in machine.cpus(game)],
         'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True,
                               'reference_kind': 'the same board model with every instruction interpreted', 'cpu_agreement': True, 'hardware_fidelity_validated': False,
