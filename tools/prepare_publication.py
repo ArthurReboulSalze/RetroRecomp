@@ -426,7 +426,7 @@ retrorecomp/systems/mega_cd.py retrorecomp/megacd.py retrorecomp/megacd_bios.py 
 licenses/segacdrecomp.md docs/MEGACD.md tests/test_megacd.py retrorecomp/megacd_build.py retrorecomp/megacd_patches.py retrorecomp/megacd_player.py retrorecomp/megacd_routes.py native/hostkit/adapters/rrhk_megacd.c
 native/megacd_machine/megacd_backup.c native/megacd_machine/megacd_backup.h native/megacd_machine/megacd_format.c native/megacd_machine/megacd_main.c native/megacd_machine/megacd_sound.cpp native/megacd_machine/megacd_sound.h
 native/megacd_machine/megacd_disc.c native/megacd_machine/megacd_disc.h native/megacd_machine/megacd_machine.c native/megacd_machine/megacd_machine.h native/megacd_machine/megacd_no_steps.c native/megacd_machine/megacd_probe.c native/megacd_machine/megacd_state.c native/megacd_machine/megacd_steps.c native/megacd_machine/megacd_z80.c native/megacd_machine/megacd_z80.h
-tests/test_megacd_engine.py tools/megacd_machine_selftest.py tools/megacd_m68000_vectors.py
+tests/test_megacd_engine.py tests/test_megacd_receipt.py tools/megacd_machine_selftest.py tools/megacd_m68000_vectors.py
 retrorecomp/cps2.py retrorecomp/cps2_catalogue.py assets/cps2-catalogue.json tools/build_cps2_catalogue.py tests/test_cps2.py
 retrorecomp/cps2_crypt.py retrorecomp/cps2_knowledge.py retrorecomp/cps2_tables.py tools/build_cps2_tables.py tools/cps2_crypt_check.py tests/test_cps2_crypt.py tests/test_cps2_knowledge.py
 retrorecomp/zip_sets.py tests/test_zip_sets.py

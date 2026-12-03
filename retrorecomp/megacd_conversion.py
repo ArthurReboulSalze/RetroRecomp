@@ -207,6 +207,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         raise ConversionError('Invalid Mega-CD game title.')
     output = Path(output or games_directory(system_id='megacd') / 'datas/reports' / item.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    from .feedback import ingest
+    # The player's own record of interpreted code: none is written for this machine yet, but its (empty) fingerprint is what an export's receipt needs.
+    feedback = {**ingest('megacd', item.sha256, output, emit=emit), 'recording_default': False, 'recording': 'not available yet on this machine'}
     video = item.identity.video
     plan = megacd_routes.routes(item.sha256, level, max(600, min(int(frames), 20000)) if frames else megacd_routes.PLAY_FRAMES)
     work = ROOT / '.build' / 'megacd' / item.sha256[:12]
@@ -331,7 +334,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                     'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
               'video_model': {'standard': video, 'lines': 313 if video == 'pal' else 262, 'display_aspect': '4:3'},
               'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
-              'counter_unit': 'retired instructions', 'runtime_learning': False,
+              'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': feedback,
               'backup_ram': backup,
               'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
