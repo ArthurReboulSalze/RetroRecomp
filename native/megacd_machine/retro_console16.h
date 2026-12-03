@@ -7,9 +7,12 @@
 #include "megacd_machine.h"
 #include "genesis_machine.h"
 #define g_machine (*rr_megacd())
-/* The Menacer's dots on this machine: 304 of 320 (Genesis Plus GX; 289 on the Mega Drive). */
+/* The sensor's scale is the disc's own, measured (guns16.py); none: the picture's dots as they are. */
+#ifndef RR16_GUN_X_SCALE
+#define RR16_GUN_X_SCALE 320
+#endif
 static inline uint8_t rr_megacd_gun_hcounter(int x, int width, int offset, bool menacer)
-{ return rr_md_gun_hcounter(menacer ? x * 304 / 320 : x, width, offset, false); }
+{ (void)menacer; return rr_md_gun_hcounter(x * RR16_GUN_X_SCALE / 320, width, offset, false); }
 #define rr_md_gun_hcounter rr_megacd_gun_hcounter
 int rr16_visible_width(void);
 int rr16_raster_height(void);
