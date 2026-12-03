@@ -123,8 +123,9 @@ Sets with the monitor on its side: `twinbee` (ROT90), `citybomb` and `citybombj`
 
 ### 4.1 Linux
 
-In WSL (Debian 13), from the commit `3c33cd41`: `salamand` and `twinbee` convert with nothing interpreted on their routes, and the traces of both routes are byte for byte those of Windows (3,600 frames each).
-The chips' 44 checks and the 23 of the save files pass there too. No real Linux window was opened.
+In WSL (Debian 13), 3 December 2026, from main `f27bca80` as on Windows: the eleven sets of the table convert at the extended level with nothing interpreted on their routes, and the traces of the three routes of each one (registers, memories, picture
+and sound of every frame: 3,600, 3,600 and 18,000) are equal to those of Windows, 33 of 33, line ends apart. They are the routes of that commit, before the long routes and City Bomber's controls were corrected.
+The chips' 52 checks and the 23 of the save files pass there too. No real Linux window was opened and the WSL has no display of its own.
 
 ### 4.2 Matches on one PC
 

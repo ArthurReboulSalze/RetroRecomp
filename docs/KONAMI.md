@@ -168,9 +168,9 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 
 ### 5.1 Linux
 
-`mia`, `tmnt2` and `xmen` convert under WSL (Debian 13) at the standard level, with no interpreted instruction on the routes played. The traces of their delivered executables (processors,
-memories, picture and sound of each of the 3,600 frames, attract and play) are byte for byte those of the Windows ones. The chips' checks (64 with the first two sets, 89 with `xmen`) and the saves' (23) pass there too.
-No window was opened: the display and the sound device are SDL's dummy drivers. The other sets were not converted on Linux.
+In WSL (Debian 13), 3 December 2026, from main `f27bca80` as on Windows: the nine sets of the table convert at the extended level with nothing interpreted on their routes. The traces of their delivered executables (processors, memories, picture and
+sound of every frame of the three routes: 3,600, 3,600 and 18,000) are equal to those of the Windows ones, 27 of 27, line ends apart. They are the routes of that commit. The chips' 89 checks and the saves' 23 pass there too.
+No window was opened: the display and the sound device are SDL's dummy drivers.
 
 ### 5.2 Matches on one PC
 
