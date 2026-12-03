@@ -150,7 +150,7 @@ What this says: on those runs our board, its native steps and the order of event
 are no independent evidence of a V60, and nothing here was compared with a board. A V60 instruction costs MAME's average of 8 clocks,
 whatever it is: no timing of the processor is claimed.
 
-### The conversions (2 December 2026, Windows, development only)
+### The conversions (2 December 2026, Windows and Linux, development only)
 
 Twelve sets were converted through the shared loop at the standard level, 2,400 frames of an attract route and of a play route each (the machine's own script
 moves the wheels, pedals, guns and trackballs). On every one of them **no V60 or Z80 instruction was interpreted**, the native traces (registers, RAM,
@@ -177,6 +177,11 @@ These are short scripted routes: they say nothing of a whole game. A pass is eno
 **Holosseum** shows its monitor in a mirror, so its program draws upside down. The player showed it so until 3 December 2026, when a long route's captures were looked
 at; the board now turns the picture over (MAME's `ORIENTATION_FLIP_Y`, the catalogue's `flip_y`, this set alone). Converted again: 2,400 frames of each route, no
 V60 or Z80 instruction interpreted, the title, the choice of the fighter and a fight upright. The comparison with MAME above is of the pixels before it.
+
+**Linux** (Debian 13 under WSL, 2 and 3 December 2026, the same loop on the same twelve sets, before the accelerator and the brake had their own words): on both
+routes of every set the hashes of the registers, the RAM, the pictures and the sound, the whole trace and the number of instructions of each processor (the
+emulated V25 included) are those of Windows, with no V60 or Z80 instruction interpreted. F9 went on in a fresh process and 36 of 36 multiplayer snapshots
+replayed. Nobody has seen a window of them, and no match was run on Linux. This compares two builds of one source: it says nothing of a board.
 
 ### Matches on one PC (2 December 2026)
 
