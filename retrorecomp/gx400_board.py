@@ -29,7 +29,7 @@ BOARDS = {name: {'program': program, 'data': data, 'ram': ram, 'sound_rom': soun
     ('salamand', 0x80000, None, (('work', REGION_WORK, 0x080000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)),
     ('blkpnthr', 0x80000, None, (('work', REGION_WORK, 0x090000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)))}
 CHANNELS = ('WHEEL', 'ACCEL')                          # the port of each analogue control, by its number
-COIN_FRAME = {'gx400': 1300, 'rf2_gx400': 1300, 'gradius': 1700}          # the routes' first coin: 600, but the GX400 counts its « warming up » first
+COIN_FRAME = {'gx400': 1300, 'rf2_gx400': 1500, 'gradius': 1700}          # the routes' first coin: 600, but the GX400 counts its « warming up » first
 PORTS = ('IN0', 'IN1', 'IN2', 'IN3', 'DSW0', 'DSW1', 'TEST', 'WHEEL', 'ACCEL')
 IMAGES = ('maincpu', 'maindata', 'audiocpu', 'k007232', 'vlm', 'k005289')      # the catalogue's regions a game carries, when the set has them
 NATIVE_FILES = (*(f'gx400_machine/{name}' for name in ('gx400_board.c', 'gx400_board.h', 'gx400_video.c', 'gx400_video.h', 'gx400_psg.c', 'gx400_psg.h', 'gx400_arcade.c',
