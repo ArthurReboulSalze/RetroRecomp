@@ -1580,6 +1580,7 @@
     "Hold quit combo for 1 second": "按住退出组合键一秒",
     "Enter / A: change | X: clear": "回车 / A：修改 | X：清除",
     "Esc / B: close": "Esc / B：关闭",
+    "Tab / LB / RB: page | Esc / B: close": "Tab / LB / RB: 页面 | Esc / B：关闭",
     "O / Guide: options | Esc: close": "O / Guide：选项 | Esc：关闭",
     "F2 + Tab: Zapper options": "F2 + Tab：Zapper 设置",
     "F1  Help | Shift+F1 Restart": "F1  帮助 | Shift+F1 重新开始",

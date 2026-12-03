@@ -386,6 +386,13 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
         }
+        /* The graphics and the wheel pages are pages of the ring too (Arthur, 3 December 2026), but their Left and Right change a
+         * value: Tab / Shift+Tab and LB / RB turn them. */
+        if ((rrhk.menu == RRHK_MENU_GRAPHICS || (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning())) &&
+            !rrhk.capturing) {
+            const int step = rrhk_pages_step_shoulders(&event);
+            if (step) { rrhk_turn_page(step); continue; }
+        }
         /* The graphics page with a gamepad: the D-pad chooses and changes, A changes or restores, B closes. */
         if (rrhk.menu == RRHK_MENU_GRAPHICS && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
             int b = event.cbutton.button;

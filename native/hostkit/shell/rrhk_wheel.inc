@@ -498,6 +498,8 @@ bool rrhk_wheel_offered(void) {
     for (int i = 0; i < SDL_NumJoysticks(); ++i) if (SDL_JoystickGetDeviceType(i) == SDL_JOYSTICK_TYPE_WHEEL) return true;
     return false;
 }
+/* Setting a wheel up takes every button in turn: the ring does not turn meanwhile. */
+bool rrhk_wheel_learning(void) { return learn.step != 0; }
 void rrhk_wheel_open(void) {
     rrhk.menu = RRHK_MENU_WHEEL; rrhk.parent_menu = 0; rrhk.status[0] = 0;
     wheel_row = 0;
