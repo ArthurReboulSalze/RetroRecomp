@@ -191,6 +191,9 @@ JUDGE_MODULES = frozenset((
     # Reproducible pseudo-random controller routes for the long discovery scans (extended, thorough): which routes are
     # tried. Host inputs only; no guest memory or game code is patched.
     'random_routes',
+    # Reads a finished report and says in words that every test route of the game is still or black (3 December 2026): it
+    # changes no check and no game.
+    'route_verdict',
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',

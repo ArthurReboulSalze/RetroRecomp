@@ -147,6 +147,22 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine: a game whose every test route is still or black is said so (next release)
+
+A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact
+on the Amiga, a player's report). The report now says it, and so do the log and the status of the game in the window (« Ready · check the picture »), in the
+eight languages; `--json` carries `route_verdict` on the game's row. It is a warning: the game is delivered as before and nothing is refused.
+
+- **When.** Every route that can be judged (300 frames or more) is still (its picture last changed in the first tenth) or nearly all black (fewer
+  than one non-black picture in twenty, on the machines that count them). One still route says nothing: a title or a menu may be real.
+- **With it,** when half of the processor's work or more was interpreted, that share.
+- **Measured** on the reports of the owner's PC ([retrorecomp/route_verdict.py](../retrorecomp/route_verdict.py) has the figures): no game known to play is named.
+- **Where.** `batch.py`, the one place every machine's report passes. It needs `last_picture_change_frame` or `nonblack_frames` in the machine's
+  liveness record. The 32X's and the adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
+
+**What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
+conversion.
+
 ## Every machine on the kit: wheels and pedals, real light guns, players' requests (next release)
 
 A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
