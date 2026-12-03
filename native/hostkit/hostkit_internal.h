@@ -229,6 +229,7 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
 /* A game without a gun: the system cursor hides after 2 s without a movement, shown again by one, and over a menu or the chat. */
 void rrhk_cursor_idle(void);
 /* Player p's pad aims a gun of this game: its directions, stick and gun buttons are the gun's, not the pad word's. */
+bool rrhk_session_no_gun(void);               /* in a match, one controller per player: this seat's port has no gun, its pad plays */
 int rrhk_session_own_port(void);              /* in a session, the port this PC's own controls reach; 0 when they are shared or in turns */
 bool rrhk_gun_plugged(void);                  /* a declared gun, and plugged now (RrhkMachine.pointer_active) */
 bool rrhk_gun_pad(int p);

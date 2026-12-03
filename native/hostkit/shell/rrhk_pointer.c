@@ -75,7 +75,7 @@ static RrhkPointer off_screen_shot(RrhkPointer in, bool reload) {
 
 #include "rrhk_mice.inc"
 
-bool rrhk_gun_pad(int p) { return p >= 0 && p < guns() && rrhk.pointer_speed > 0; }
+bool rrhk_gun_pad(int p) { return p >= 0 && p < guns() && rrhk.pointer_speed > 0 && !rrhk_session_no_gun(); }
 
 /* A pad button (or a left stick direction bound as one) the gun takes from player p's pad. */
 bool rrhk_gun_button(int p, int button) {
@@ -242,7 +242,7 @@ static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player,
     RrhkPointer off = {.x = -1, .y = -1, .offscreen = true};
     if (player == 0) mouse_off = true;
     if (player < 0 || player >= guns() || rrhk.menu) return off;
-    SDL_GameController *controller = rrhk.pointer_speed > 0 ? rrhk.pads[player] : NULL;
+    SDL_GameController *controller = rrhk_gun_pad(player) ? rrhk.pads[player] : NULL;
     const bool pad_now = pad_used(controller);
     const uint16_t word = player == 0 ? pad : start_word(player);
     const int was = aim[player].source;

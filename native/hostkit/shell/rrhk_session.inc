@@ -584,6 +584,9 @@ static int own_gun(const RrhkMachine *m) {
     return s.sharing == RRHK_SHARING_PER_PLAYER && s.seat < guns ? s.seat : -1;
 }
 
+bool rrhk_session_no_gun(void) {
+    return rrhk_session_on && !s.link && s.sharing == RRHK_SHARING_PER_PLAYER && s.seat >= (rrhk.machine->pointer_players >= 2 ? 2 : 1);
+}
 int rrhk_session_own_port(void) {
     return !s.link && s.sharing == RRHK_SHARING_PER_PLAYER && s.seat >= 0 && s.seat < RRHK_MAX_PLAYERS ? s.seat : 0;
 }
