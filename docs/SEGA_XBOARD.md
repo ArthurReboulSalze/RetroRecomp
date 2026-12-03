@@ -55,7 +55,7 @@ and with the vectors, not evidence about a board.
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
 | 2. The board model, compared with MAME | begun: ten games or versions run without a window (`tools/sega_cabinet_probe.py`), see below |
 | 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop; the window's loop runs two of them on SDL's offscreen driver, with the analogue controls, the save file and the DIP page of the shared player. Nobody has played them with a pad |
-| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, two converted |
+| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, all six converted |
 
 ### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
 
@@ -90,7 +90,8 @@ is the board's is not known, and the 21 and 23 that stay were not traced to an i
 
 No instruction was without a native step in these runs, and no state without an image was asked for. Super Monaco GP (900 frames), A.B. Cop, Racing Hero and Line of Fire (1,200 each): native equals interpreted, and
 a run whose state is saved and loaded at every frame. Super Monaco GP converts (scan level quick, one route of 3,600 frames, nothing interpreted on the two 68000 and the two Z80, quick state,
-36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. A.B. Cop converts in the same way (3 December 2026, 2,241 different pictures). The other four were not converted yet, and no sound of an encrypted set was compared.
+36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. A.B. Cop converts in the same way (3 December 2026, 2,241 different pictures). Thunder Blade (2,715), Racing Hero (2,591), GP Rider (2,316) and Line of Fire (726, its guns set first, below) followed
+in the night of 3 December, so the six encrypted games of the board in the available romsets have each been converted once; no sound of an encrypted set was compared.
 Super Monaco GP's rear speakers are added to the front ones.
 
 **A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. The registers of the
