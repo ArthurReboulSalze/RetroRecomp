@@ -147,6 +147,15 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Neo Geo: the message for a dump that differs from the catalogue's (next release)
+
+Report 31 (Fight Fever). `fightfev.zip` is a merged archive whose `060-s1.s1` has CRC `7f012104`, not the catalogue's `d62a72e9`; the
+converter read it as the clone and asked for « a separate fightfev.zip parent » although the archive was the parent. It now says a
+component is in the archive with another CRC (another dump, or a damaged file) and that another dump is needed; when a parent really is
+missing it says to put it in the same folder as the clone. The refusal itself is unchanged: no game starts to convert that did not.
+
+**What moves:** the Neo Geo game stamp only (`neogeo.py`); no host file, no other console. Quick states: not concerned.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
