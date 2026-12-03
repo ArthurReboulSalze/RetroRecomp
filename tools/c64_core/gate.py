@@ -25,7 +25,7 @@ MULTI = ['Airborne Ranger.d64', 'Armalyte.d64', 'California Games.d64', 'Creatur
          'GI Joe - A Real American Hero.d64', 'Law Of The West.d64', 'Predator.d64', 'Winter Games.d64', 'Summer Games II/Disk 1.d64',
          'The Last Ninja/Disk 1.d64', 'The Last Ninja 2/Disk 1.d64', 'The Last Ninja 3/Disk 1.d64', 'Turrican/Disk 1.d64',
          'Turbo Charge/Disk 1.d64', 'Myth - History in the Making/Disk 1.d64', 'Project Firestart/Disk 1.d64', 'World Games/Disk 1.d64',
-         'Skate Or Die/Disk 1.d64', 'The Castles Of Doctor Creep.d64']
+         'Skate Or Die/Disk 1.d64', 'The Castles Of Doctor Creep.d64', 'Archon.d64']
 # What each crack's intro and menus ask, at frames counted from RUN (gate.cpp); a disk not listed gets the default cycle of keys.
 # « diskN » puts in the N-th image of the same folder.
 ROUTES = {
@@ -34,6 +34,7 @@ ROUTES = {
     'Impossible Mission.d64': '400 space,1500 space,2700 space,3500 t,3800 n,4000 n,4200 n,4400 n,4600 n,5200 l,6800 cycle',
     'Elite.d64': '2000 space,2600 n,2800 n,3000 8,3200 n,3400 n,3600 n,4600 n,4800 space,5600 f1,7000 cycle',
     'Turrican II - The Final Fight/Disk 1.d64': '500 disk2,1000 fire2,1200 space,4000 cycle',
+    'Archon.d64': '700 space,1300 space,1900 space,2600 g,3000 g,3600 cycle',
     'Airborne Ranger.d64': '1000 stop,1600 cycle', 'Armalyte.d64': '1500 stop,2000 cycle', 'California Games.d64': '800 stop,1400 cycle',
     'Creatures.d64': '2200 down2,2300 down2,2400 down2,2500 fire2,2700 return,3600 cycle',
     "Flimbo's Quest.d64": '700 space,1500 n,1800 n,2100 n,2400 n,2700 n,3000 n,3900 cycle',
@@ -47,7 +48,7 @@ ROUTES = {
     'Project Firestart/Disk 1.d64': '1200 stop,1800 cycle', 'World Games/Disk 1.d64': '1000 stop,1600 cycle',
     'Skate Or Die/Disk 1.d64': '1000 f7,1600 cycle', 'The Castles Of Doctor Creep.d64': '1000 stop,1600 cycle',
 }
-FRAMES = {'The Last Ninja 3/Disk 1.d64': 18500, 'Turrican/Disk 1.d64': 14000}        # longer loads or more questions
+FRAMES = {'The Last Ninja 3/Disk 1.d64': 18500, 'Turrican/Disk 1.d64': 14000, 'Archon.d64': 13000}        # longer loads or more questions
 LOW = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
