@@ -17,6 +17,7 @@ from .m68000_state_rules import RULES
 CD = 'runner/cd/'
 OPS = CD + 'm68k_floor_ops.inc'
 VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
+BUS = 'external/segagenesisrecomp/runner/video/genesis_bus.c'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
 TABLES = 'Rolling Thunder 2 (Mega Drive): the status bar, in the window plane, read $800 too high'
@@ -201,6 +202,8 @@ PATCHES = (
     (CD + 'machine.c', '#include "machine.h"\n',
      '#include "machine.h"\n#include "megacd_z80.h"\n#if RR_MEGACD_PAL\nenum { RR_MASTER=53203424, RR_LINES=313 };\n#else\nenum { RR_MASTER=53693175, RR_LINES=262 };\n#endif\n', 1, PAL),
     (CD + 'segacd_coordinator.c', MAIN_NTSC, _both(MAIN_NTSC), 1, PAL),
+    # The YM2612's timers rebuild their time from the number of the frame: with 262 lines in a frame of 313 it went back at each frame and they ran 16 % slow.
+    (BUS, '(262ull * 3420ull)', '((RR_MEGACD_PAL ? 313ull : 262ull) * 3420ull)', 1, PAL),
     (CD + 'z80_native.c', Z80_NTSC, _both(Z80_NTSC), 1, PAL),
     (VDP, '    uint16_t s = 0x3400;                 /* open-bus pattern in the high bits  */\n',
      '    uint16_t s = 0x3400;                 /* open-bus pattern in the high bits  */\n#if RR_MEGACD_PAL\n    s |= 1;                              /* PAL */\n#endif\n', 1, PAL),

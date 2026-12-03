@@ -108,6 +108,26 @@ the Junker headquarters, the delivered executable equals the reference, and noth
 processors on it; the quick state written at frame 3,600 gives the reference's machine in a fresh process for the 3,600 frames left; the snapshot probe passes over 300 frames (1.5 MB), and
 the sound after a loaded state is the same, sample by sample, as that of a run that never saved.
 
+**The panel of real conversions** (3 December 2026, Windows, `spec/megacd-5` at e6d1a271). Eleven discs, eleven executables. On every route **nothing is interpreted on the three processors**, the native probe and the delivered file equal the
+interpreted reference at every frame, a quick state written at frame 3,600 continues in a fresh process and thirteen damaged ones are refused. Extended level: 7,200 frames without input, 7,200 and 18,000 of Start and walk (32,400 in all); standard:
+the first two. What the captures show of the route that plays (looked at; nobody has listened or played):
+
+| Disc | Level | Where the route goes |
+|---|---|---|
+| Sonic CD (US) | extended | the first zone |
+| Final Fight CD (US) | extended | the first street, then the warehouse |
+| Batman Returns (US) | extended | the first road, until the time is up, then again |
+| Sewer Shark (US) | extended | the tunnels, its video behind the cockpit |
+| Snatcher (US) | extended | the Junker headquarters |
+| AH-3 Thunderstrike (US) | extended | **no play**: its options, which answer |
+| Lunar: Eternal Blue (US) | extended | **no play**: its save menu, which answers |
+| Silpheed (US) | extended | **no play**: its title. With four slower presses of Start the interpreting machine starts the game and plays stage 1: the route is the limit |
+| Sonic CD (Europe) | extended | the first zone |
+| Final Fight CD (Europe) | standard | the first street |
+| Final Fight CD (Japan) | standard | **no play**: the BIOS 1.00P (below); the conversion warns that the picture stops at frame 542 |
+
+The two European ones were made before the YM2612's timers were corrected at 50 Hz (below). A route whose Start presses go on longer is the next thing to try for the three US discs that do not reach play.
+
 **Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
 
@@ -134,6 +154,15 @@ two banks and the control bits with ares (the same), four moments of the Start b
 this machine's own file. The next conversion of the disc makes those places native and checks its result as always; a row that is not one of ours is left out. Measured on Final Fight CD (USA): a game converted from a route
 of 900 frames played a 4,200-frame session with 36.2 and 53.1 million interpreted instructions of the two 68000; converted again with the record of that session, the same session has none on the three processors and the
 same machine at every frame. The record stays on your PC: the machine shares nothing. A multiplayer match records nothing.
+
+**The clocks that turn over** (3 December 2026, after the 32X froze on a 32-bit count of master clocks, 80 s into a game). Read: every absolute time of this machine has 64 bits (the two 68000, the Z80, the drive, the CD controller,
+the PCM, the CD audio, the sound output); the bus's 32-bit stamps begin again at each frame. Run: the self-test begins a machine's clocks just before they turn over, and 1,200 frames are those of a machine begun at zero;
+Final Fight CD (USA), interpreted, gives the same 7,200 frames from zero and from 59,736 s, the master clock turning over at frames 1,032 and 5,826 and the CD unit's at 2,993. A master clock cut to 32 bits is seen (positive control).
+From zero, the games of Sonic CD and Final Fight CD (USA) ran 26,000 frames each (434 s), without input and with a walk: pictures and sound go on past 80, 160, 240 and 344 s. Final Fight CD is silent on its title and its
+profiles, the same at both rounds of its demonstration; that silence was not compared with MAME. Those runs go further than the conversions' routes: up to 98.8 million instructions were interpreted, and counted. The sound was measured as a whole, not heard.
+
+**The YM2612's timers at 50 Hz** (same day, found by that reading): the engine rebuilt their time from the number of the frame with 262 lines, so it went back at each frame of 313 and the timers ran 16 % slow. An authored
+program polls timer A: 2,782 overflows in 100 frames where 3,318 are due, and now 3,318. European games made before this correction have the fault.
 
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
 3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid

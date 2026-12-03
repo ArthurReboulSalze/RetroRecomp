@@ -36,7 +36,7 @@ class PatchTests(unittest.TestCase):
     def test_every_patch_names_a_file_a_count_and_what_showed_it(self):
         for file, old, new, count, reason in megacd_patches.PATCHES:
             with self.subTest(old[:60]):
-                self.assertRegex(file, r'^(runner/cd/\w+\.([ch]|inc)|external/segagenesisrecomp/runner/video/genesis_vdp\.c)$')
+                self.assertRegex(file, r'^(runner/cd/\w+\.([ch]|inc)|external/segagenesisrecomp/runner/video/genesis_(vdp|bus)\.c)$')
                 self.assertNotEqual(old, new)
                 self.assertGreater(count, 0)
                 self.assertGreater(len(reason), 20)
@@ -44,7 +44,7 @@ class PatchTests(unittest.TestCase):
 
     def test_the_50_hz_machine_is_the_60_hz_one_with_other_constants(self):
         pal = [patch for patch in megacd_patches.PATCHES if patch[4] == megacd_patches.PAL]
-        self.assertEqual(sum(patch[3] for patch in pal), 16)
+        self.assertEqual(sum(patch[3] for patch in pal), 17)
         for text in (megacd_patches._both(megacd_patches.MAIN_NTSC), megacd_patches._both(megacd_patches.Z80_NTSC)):
             self.assertIn('53203424', text)
             self.assertIn('53693175', text)

@@ -145,7 +145,7 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `███░░` 66 % | Advanced rollback | not measured |
 | [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `███░░` 63 % | Advanced rollback | not measured |
-| [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 50 % | not offered | not measured |
+| [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | not offered | not measured |
 | [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
 | [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | not offered | not measured |
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `██░░░` 47 % | Advanced rollback | not measured |
