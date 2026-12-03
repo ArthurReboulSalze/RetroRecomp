@@ -2,7 +2,7 @@
  * (28 November 2026), the reticles, and the gun page of F2. The sensor and port emulation stay in the machine.
  *
  * Player 1's gun follows whichever was used last: the mouse (its position in the picture, as before) or pad 1 (the stick moves
- * a crosshair). Player 2's gun, in a game that reads two (pointer_players 2), is pad 2's. While a pad aims a gun its
+ * a crosshair). Player 2's gun, in a game that reads two (pointer_players 2), is pad 2's; player 3's is pad 3's. While a pad aims a gun its
  * directions, its stick and its gun buttons belong to the gun, not to the pad word (rrhk_gun_pad, rrhk_gun_button); a pad
  * aiming speed of 0 (Off) gives the pad back to the game, and a game where the gun is only an option starts so
  * (RrhkMachine.pointer_optional). With two mice the platform tells apart, each aims its own gun (rrhk_mice.inc). Every source
@@ -52,7 +52,10 @@ bool rrhk_gun_plugged(void) {
     const RrhkMachine *m = rrhk.machine;
     return m && m->pointer && (!m->pointer_active || m->pointer_active());
 }
-static int guns(void) { return !rrhk_gun_plugged() ? 0 : rrhk.machine->pointer_players >= 2 ? 2 : 1; }
+static int guns(void) {
+    const int most = rrhk_session_on ? RRHK_MATCH_GUNS : RRHK_GUNS;
+    return !rrhk_gun_plugged() ? 0 : SDL_clamp(rrhk.machine->pointer_players, 1, most);
+}
 
 static bool trigger_only(void) { return rrhk.machine && rrhk.machine->pointer_trigger_only; }
 
@@ -190,7 +193,7 @@ static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_
     return in;
 }
 
-/* Player 2's Start, read on its own pad (the pad word of player 2 is not sampled here: autofire keeps its own state there). */
+/* Player 2's or 3's Start, read on its own pad (that player's pad word is not sampled here: autofire keeps its own state there). */
 static uint16_t start_word(int player) {
     const RrhkMachine *m = rrhk.machine;
     SDL_GameController *pad = rrhk.pads[player];
@@ -561,7 +564,8 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         rr_menu_text(ren, ox, oy, unit, 14, y + 1, line, RR_MENU_GOLD);
     }
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE - 12, 228,
-                  ui->pointer_speed > 0 ? (guns() > 1 ? rr_tr("Mouse or left stick: gun 1; pad 2: gun 2") : rr_tr("Mouse or pad: left stick / d-pad aims"))
+                  m->pointer_players > RRHK_MATCH_GUNS && rrhk_session_on ? rr_tr("Player 3 shoots here, but cannot aim") :
+                  ui->pointer_speed > 0 ? (guns() > 2 ? rr_tr("Gun 1: mouse or pad 1; 2 and 3: pads 2, 3") : guns() > 1 ? rr_tr("Mouse or left stick: gun 1; pad 2: gun 2") : rr_tr("Mouse or pad: left stick / d-pad aims"))
                                         : rr_tr("Pad aiming off: the pad plays the game"), RR_MENU_HINT);
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, kinds[ui->row] == ROW_MICE ? rr_tr("Enter: swap the mice | Delete: forget them") :
                   rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);

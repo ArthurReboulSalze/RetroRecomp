@@ -153,7 +153,7 @@ def game_dict(game: control.Game | None) -> dict | None:
             'game_options': game.game_options, 'gun_mode': gun_modes.NAMES[game.gun_mode],
             # what the host may choose instead (gun_modes.choices) and why the others are not offered (an interface key, or None)
             'gun_choices': [gun_modes.NAMES[mode] for mode in gun_modes.choices(game.gun_mode, game.machine)],
-            'gun_note': gun_modes.note(game.gun_mode, game.machine), 'digest': game.digest().hex()}
+            'gun_note': gun_modes.note(game.gun_mode, game.machine, game.seats_max), 'digest': game.digest().hex()}
 
 
 def game_from_dict(data) -> control.Game:

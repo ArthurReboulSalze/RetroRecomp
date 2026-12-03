@@ -136,11 +136,12 @@ def refusal(mode: int, chosen: int, machine: str | None) -> str | None:
     return 'mp_gun_refused_no_pad'
 
 
-def note(mode: int, machine: str | None) -> str | None:
-    """The line the host's choice shows under the modes it offers: why the others are missing (an i18n key), None when all are."""
+def note(mode: int, machine: str | None, seats: int = 0) -> str | None:
+    """The line the host's choice shows under the modes it offers: why the others are missing (an i18n key), None when all are. A two-gun
+    match of a game for three players says instead what its third player does."""
     offered = choices(mode, machine)
     if not offered or len(offered) == 3:
         return None
     if mode == TWO_GUNS:
-        return 'mp_gun_note_two_guns'
+        return 'mp_gun_note_third' if seats == 3 else 'mp_gun_note_two_guns'      # 3 is a report's: a machine's own table never says it
     return 'mp_gun_note_one_gun' if GUN_AND_PAD in offered else 'mp_gun_note_no_pad'

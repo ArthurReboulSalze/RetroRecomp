@@ -14,6 +14,7 @@
  * and so does the self-test. */
 
 #define MICE_MAX 8
+#define MICE_GUNS 2                  /* a third gun is its player's pad alone */
 #define MICE_NAME 160
 
 typedef struct {
@@ -30,7 +31,7 @@ typedef struct {
 } Mouse;
 
 static Mouse mice[MICE_MAX];
-static char remembered[RRHK_GUNS][MICE_NAME];
+static char remembered[MICE_GUNS][MICE_NAME];
 static bool mice_loaded, mice_platform;
 
 static int mice_guns(void) { return guns() >= 2 ? 2 : 0; }
@@ -46,7 +47,7 @@ static bool two_mice(void) { return mice_guns() && mouse_of_gun(0) && mouse_of_g
 static void mice_load(void) {
     if (mice_loaded) return;
     mice_loaded = true;
-    for (int g = 0; g < RRHK_GUNS; ++g) {
+    for (int g = 0; g < MICE_GUNS; ++g) {
         wchar_t key[8], wide[MICE_NAME];
         swprintf(key, 8, L"gun%d", g + 1);
         rr_ini_get(L"Mice", key, L"", wide, MICE_NAME, rrhk_base_read_file());     /* base-only (D36): this PC's mice */
@@ -57,7 +58,7 @@ static void mice_load(void) {
 
 static void mice_save(void) {
     if (!rrhk_base_write_ready()) return;
-    for (int g = 0; g < RRHK_GUNS; ++g) {
+    for (int g = 0; g < MICE_GUNS; ++g) {
         wchar_t key[8], wide[MICE_NAME];
         swprintf(key, 8, L"gun%d", g + 1);
         if (!rr_from_utf8(remembered[g], wide, MICE_NAME)) wide[0] = 0;
@@ -71,7 +72,7 @@ static void take_gun(Mouse *mouse, int gun) {
     mouse->rest_x = mouse->rest_y = 0;
     if (mouse->name[0] && strcmp(remembered[gun], mouse->name)) {
         snprintf(remembered[gun], MICE_NAME, "%s", mouse->name);
-        for (int g = 0; g < RRHK_GUNS; ++g) if (g != gun && !strcmp(remembered[g], mouse->name)) remembered[g][0] = 0;
+        for (int g = 0; g < MICE_GUNS; ++g) if (g != gun && !strcmp(remembered[g], mouse->name)) remembered[g][0] = 0;
         mice_save();
     }
     fprintf(stderr, "[host] gun %d: mouse %s\n", gun + 1, mouse->name[0] ? mouse->name : "(no name)");

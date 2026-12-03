@@ -230,6 +230,7 @@ Small debts kept since November so that no host stamp moved, paid with the secti
   gun nobody read ([HOST_KIT D37](HOST_KIT.md#d37)).
 - **The arcade boards' gun sets read player 2's pad** (its coin, its joystick, the buttons a gun does not have), alone and in a match, and their report says their guns, so the lobby offers
   « two guns » as for the consoles. A converted set is converted again to have both.
+- **A third gun, alone** ([HOST_KIT D37](HOST_KIT.md#d37)): pad 3 aims the third gun of Laser Ghost (System 18). A match carries two.
 - **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
   `rrhk_text.h`, and the Neo Geo's (its controls check, `neogeo_controls_checks.c`, is one of its inputs; no game code of it changes). No quick state and no saved setting changes.
 

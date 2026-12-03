@@ -941,7 +941,9 @@ X68000 too, without asking again**.
   * **One gun per player.** `RrhkUi.gun[RRHK_GUNS]` replaces the single `mouse`; `pointer_input` takes the player
     (`RrhkMachine.pointer_players` 2: the game reads two guns; the Mega Drive and Super Nintendo adapters read both
     in a two-Justifier game, the others read player 1's only).
-    * Player 1's gun is the mouse or pad 1; player 2's is pad 2.
+    * Player 1's gun is the mouse or pad 1; player 2's is pad 2. A third (`pointer_players` 3, the arcade board of Laser Ghost; 3 December 2026) is pad 3's:
+      its reticle has the third colour, no mouse takes it, and the gun page says which pad aims which gun. **In a match two guns at most** (`RRHK_MATCH_GUNS`, the
+      session's format): the third player shoots and does not aim, the gun page and the lobby say it.
     * **The pad of a seat that has no gun plays**, in a match with one controller per player (`rrhk_session_no_gun`): from 1.11.0 to 1.12.1 its stick, its d-pad and
       its A went to a gun nobody read, for the second player of « a gun and a pad » too.
     * The reticles are drawn in the colour chosen and the next one.

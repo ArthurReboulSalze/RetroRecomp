@@ -1067,8 +1067,8 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
                   'from port 1 (two guns), a forged pointer cleaned, the word of port 2 never given, again after a correction, digests equal')
 
     # One controller per player: the pad of a seat that has a gun is that gun's (its stick and A never reach the word, A is the trigger); the pad
-    # of a seat that has none plays (the second player of « a gun and a pad », a third beside two guns).
-    for guns, seat, own in ((1, 0, True), (1, 1, False), (2, 1, True), (2, 2, False)):
+    # of a seat that has none plays (the second player of « a gun and a pad », the third of a game with three guns, two of which a match carries).
+    for guns, seat, own in ((1, 0, True), (1, 1, False), (2, 1, True), (3, 1, True), (3, 2, False)):
         game = Game(executable, out, guns=guns, gun_pad=guns == 1, pad_held=True)
         hello = game.expect('RRHK_MSG_HELLO')
         assert hello[-1] == min(guns, 2), ('the HELLO says more guns than a match carries', hello[-1], guns)
@@ -1082,7 +1082,7 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
         assert (word == 0) == own and bool(bits & CONSTANTS['RRHK_PTR_FIRE']) == own, ('the pad of a seat', guns, seat, word, bits)
         stop(game)
         assert game.finish()[0] == 0
-    passed.append("guns: the pad of a seat without a gun plays, a seat's gun takes its own")
+    passed.append("guns: the pad of a seat without a gun plays, a seat's gun takes its own; three guns are two in a match")
 
     # This PC's menu is local state: open, the seat sends its gun at rest (what it sends is blanked, not what it applies), and a
     # correction run while it is open still gives the machine every frame's pointer. The positive control (the adapters' rule

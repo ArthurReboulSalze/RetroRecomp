@@ -243,8 +243,10 @@ class LobbyTests(unittest.TestCase):
                   'rom': {'sha256': self.SHA}}
         self.assertEqual(gun_modes.of_report(europe, 'md'), gun_modes.TWO_GUNS)
         self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'justifier'}}), 1)       # a report before guns
-        # an arcade board's set says its guns; a match carries two of three
+        # an arcade board's set says its guns; a match carries two of three, and the third player of such a game is told
         self.assertEqual([gun_modes.guns_of_report({'peripheral': {'device': 'cabinet_gun', 'guns': guns}}) for guns in (1, 2, 3)], [1, 2, 2])
+        self.assertEqual([gun_modes.note(gun_modes.TWO_GUNS, 'sys18', seats) for seats in (0, 2, 3, 4)],
+                         ['mp_gun_note_two_guns', 'mp_gun_note_two_guns', 'mp_gun_note_third', 'mp_gun_note_two_guns'])      # 4: an old report without its players
         for wrong in (0, -1, True, '2', None):
             self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'menacer', 'guns': wrong}}), 1, wrong)
 

@@ -460,6 +460,8 @@
     "Pad precision (held): %s": "Précision manette (maintenu) : %s",
     "Mouse or pad: left stick / d-pad aims": "Souris ou manette : stick/croix pour viser",
     "Mouse or left stick: gun 1; pad 2: gun 2": "Pistolet 1 : souris/stick ; 2 : manette 2",
+    "Player 3 shoots here, but cannot aim": "Ici le joueur 3 tire, mais ne vise pas",
+    "Gun 1: mouse or pad 1; 2 and 3: pads 2, 3": "Pistolet 1 : souris/manette 1 ; 2, 3 : manettes 2, 3",
     "Pad aiming off: the pad plays the game": "Visée manette coupée : la manette joue",
     "F2: aim the gun with the pad": "F2 : viser avec la manette",
     "Mice: gun 1 %s, gun 2 %s": "Souris : pistolet 1 %s, 2 %s",
