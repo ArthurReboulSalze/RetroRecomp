@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/ArthurReboulSalze/RetroRecomp/releases">Download</a> ·
+  <a href="docs/FAQ.md#questions"><b>FAQ</b></a> ·
   <a href="docs/BUILDING.md">Build from source</a> ·
   <a href="docs/COMPATIBILITY.md#current-scope">Compatibility</a> ·
   <a href="docs/RELEASE_NOTES.md">What's new</a> ·
@@ -25,7 +26,9 @@
   <a href="https://retro-recomp.com">Website</a>
 </p>
 
-AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). [AGENTS.md](AGENTS.md) is the short version.
+Questions? The [FAQ](docs/FAQ.md#questions) answers the ones players ask most.
+
+AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). [AGENTS.md](AGENTS.md) is the short version, and the [FAQ](docs/FAQ.md) answers users' questions.
 
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
