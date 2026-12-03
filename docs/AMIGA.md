@@ -131,6 +131,13 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   **Legion (PL) does not**: it stays black and repeats one resload call (`$7C`) without end over 9,000 frames, not explained. Its Kickstart instructions are native but
   stay private: the shared rows of the Amiga 500 are those of a 256 KiB image.
 - An install that accepts the Amiga 1200's image alone is refused on the Amiga 500 with a sentence that says to convert it for the Amiga 1200.
+- **Seven native conversions** through the converter (3 December 2026, tree `b2f4105a`, the standard level, two routes of 3,600 frames each, a scratch library): Xenon and
+  World Trophy Soccer (Kickstart 1.2), Valhalla and the Lord of Infinity and Enemy 2 (the Amiga 600's 3.1), Impact, Lotus 2 and Super Stardust AGA (Amiga 1200).
+  All seven are ready. Both routes of each equal the interpreted reference machine (picture, sound, RAM, registers), and so does the packed copy. None gets the warning
+  about a still or black game. Impact shows a picture on 3,450 and 3,433 frames of 3,600 (it was black on 1.12.1). Lotus 2, Impact and Super Stardust run 0 instructions
+  on the interpreter. The four Kickstart installs run 1 per route, the Kickstart's own (`kickstart_interpreted`). Native Kickstart instructions per route: Xenon 2.20 M
+  and 2.23 M, World Trophy Soccer 1.00 M and 1.00 M, Valhalla 389 k and 372 k, Enemy 2 275 k and 224 k. The 3.1's are native in the export and stay private, as above.
+  These are runs by script, not a person's play, and no time is claimed (the PC was not quiet).
 
 ## 3. The five measures
 

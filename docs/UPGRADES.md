@@ -332,6 +332,9 @@ start, Legion does not. The counts, the four 1.2 installs that stop by themselve
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp.
 
+**Proof:** seven native conversions through the converter (two Kickstart 1.2 installs, two on the Amiga 600's 3.1, Impact, Lotus 2, Super Stardust AGA). All are
+ready and equal the interpreted reference on both routes, and so does the packed copy. The only interpreted instruction of each Kickstart route is the Kickstart's (AMIGA.md 2c).
+
 ## Commodore Amiga 500 and 1200: what the report says (next release)
 
 - The conversion report names the slaves an archive holds beside the one used (`whdload.other_slaves`); it did not carry them.
