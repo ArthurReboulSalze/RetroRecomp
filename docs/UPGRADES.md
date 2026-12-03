@@ -159,7 +159,7 @@ eight languages; `--json` carries `route_verdict` on the game's row. It is a war
 - **With it,** when half of the processor's work or more was interpreted, that share.
 - **Measured** on the reports of the owner's PC ([retrorecomp/route_verdict.py](../retrorecomp/route_verdict.py) has the figures): no game known to play is named.
 - **Where.** `batch.py`, the one place every machine's report passes. It needs `last_picture_change_frame` or `nonblack_frames` in the machine's
-  liveness record. The 32X's and the adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
+  liveness record. The 32X's and the adventures' reports have neither here; the Amigas have the second only.
 
 **What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
 conversion.
@@ -173,6 +173,32 @@ The host maps none of the new ones yet: the keys of the pad (HOST_KIT D47) are w
 
 The X68000's game stamp moves, and no other machine's. A quick state of an earlier export is refused cleanly.
 `tests/test_x68000_keyboard.py` presses each host key alone and reads the codes the machine is sent; it fails on the former table.
+**It was a real fault for anyone who typed on the X68000:** a 0 typed on the PC keyboard also typed « _ » in a name or a command.
+
+## Sharp X68000: a route whose picture stopped is recorded (next release)
+
+The warning about a game whose every test route is still or black (`route_verdict.py`) reads `last_picture_change_frame`, which an X68000 report did
+not have. Each route's liveness record now carries it, read from the trace the conversion already compares (no change in the machine or the player).
+A picture equal to the previous frame's or to the one before it is no change, so a still picture shown one field at a time is still.
+
+Checked on the interpreted reference, 4,000 frames, on the owner's disks and on scratch copies made to branch to themselves in the game's code:
+
+| Disk | Healthy: last change | Stuck copy: last change |
+|---|---:|---:|
+| Bosconian | 3,999 | 956 |
+| Star Force | 3,999 | 1,317 |
+| Quarth | 3,999 | 557 |
+| Puzznick | 3,991 | 1,230 |
+| Arkanoid Revenge of Doh | 3,969 | 3,977 |
+
+- The picture has no noise of its own: after the first four hangs the hash never moved again.
+- Two real conversions: Bosconian says 3,999 on its three routes; the stuck copy of Quarth says 557 on its three routes, and is converted as before
+  (0 interpreted instructions on both).
+- **Limits.** Arkanoid's stuck copy keeps the system's blinking cursor, and a disk whose files are gone can end at Human68k's prompt, where the route's
+  keys write: both go on changing the picture, so they read as moving. And `route_verdict` calls a route still when its picture stopped in the first
+  tenth, frame 400 of 4,000, while an X68000 game may still be loading then: a game that hangs later, like that copy of Quarth, is recorded, not warned about.
+
+**What moves:** the X68000 game stamp only, with the section above. The silent-route rule does not change.
 
 ## Every machine on the kit: wheels and pedals, real light guns, players' requests (next release)
 
