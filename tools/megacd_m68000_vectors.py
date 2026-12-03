@@ -2,8 +2,8 @@
 
     python -B tools/megacd_m68000_vectors.py [--engine CHECKOUT] [--work FOLDER] [--write FILE]
 
-The vectors are the repository's own selection of SingleStepTests/m68000 (`tests/fixtures/m68k-groups`, MIT, made with MAME's microcoded 68000: 85 instruction
-groups). Each runs once through `segacd_m68k_floor_step` of the pinned engine, with the project's corrections, on a flat 24-bit memory. Three things are compared
+The vectors are the repository's own: selections of SingleStepTests/m68000 (MIT, made with MAME's microcoded 68000: 85 instruction groups, the shifts, the exceptions, the
+variable multiplications and divisions) and a few authored ones (`FIXTURES`). Each runs once through `segacd_m68k_floor_step` of the pinned engine, with the project's corrections, on a flat 24-bit memory. Three things are compared
 and counted apart:
 
 * **state**: the registers, both stacks, the flags the manual defines (the fixture's mask), the next program counter and every byte the vector names;
@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 
 # group -> (vectors whose state differs, vectors whose clocks differ): what the pinned engine is known to do, with its reason in docs/MEGACD.md.
 KNOWN: dict[str, tuple[int, int]] = {}
+FIXTURES = ('m68k-groups/cases.json', 'm68k-shifts/cases.json', 'md-prefetch/cases.json', 'md-prefetch/authored.json', 'md-exceptions/cases.json')
 REGISTERS = [f'd{n}' for n in range(8)] + [f'a{n}' for n in range(7)]
 HARNESS = r'''/* One vector a line: the state before, the bytes of memory; the state after comes back, then every byte written. */
 #include "m68k_floor.h"
@@ -99,11 +100,13 @@ def compare(test: dict, got: list[int]) -> list[str]:
     usp, ssp, sr, pc, clocks, count = got[16:22]
     writes = {got[22 + 2 * n]: got[23 + 2 * n] for n in range(count)}
     mask = test.get('sr_mask', 0xFFFF)
+    # A STOP that stops has fetched nothing ahead: the vector's program counter is already the next instruction's.
+    ahead = 0 if test['group'].endswith(' STOP') and test['initial']['sr'] & 0x2000 else 4
     memory = {at: value for at, value in test['initial']['ram']} | writes
     if (got[0] != 0 or registers != [want[name] for name in REGISTERS] or (usp, ssp) != (want['usp'], want['ssp']) or (sr ^ want['sr']) & mask or
-            pc != (want['pc'] - 4) & 0xFFFFFF or any(memory.get(at, 0) != value for at, value in want['ram'])):
+            pc & 0xFFFFFF != (want['pc'] - ahead) & 0xFFFFFF or any(memory.get(at, 0) != value for at, value in want['ram'])):
         differences.append('state')
-    if clocks != test['length']:
+    if clocks != test.get('length', test.get('cycles')):
         differences.append('clocks')
     if set(writes) - {at for at, _value in want['ram']}:
         differences.append('writes')
@@ -137,7 +140,10 @@ def main() -> int:
     parser.add_argument('--write', type=Path, help='the counts and every differing vector, as JSON')
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
-    tests = json.loads((ROOT / 'tests/fixtures/m68k-groups/cases.json').read_text(encoding='utf-8'))['tests']
+    tests = []
+    for name in FIXTURES:
+        rows = json.loads((ROOT / 'tests/fixtures' / name).read_text(encoding='utf-8'))['tests']
+        tests += [test | {'group': f'{name.partition("/")[0]} {test["group"]}'} for test in rows]
     program = build(args.engine, args.work)
     given = args.work / 'vectors.txt'
     given.write_text(' '.join([str(len(tests)), *map(line, tests)]), encoding='ascii')
@@ -154,7 +160,7 @@ def main() -> int:
         for name in differences:
             by_group[test['group']][name] += 1
         if differences:
-            listed.append({'name': test['name'], 'group': test['group'], 'differences': differences, 'result': got[0], 'clocks': [got[20], test['length']],
+            listed.append({'name': test['name'], 'group': test['group'], 'differences': differences, 'result': got[0], 'clocks': [got[20], test.get('length', test.get('cycles'))],
                            'sr': [got[18], test['final']['sr'], test.get('sr_mask', 0xFFFF)]})
     total = {name: sum(counts[name] for counts in by_group.values()) for name in ('state', 'clocks', 'writes')}
     print(f'{len(tests)} vectors, {len(by_group)} groups: {total["state"]} differ in the state, {total["clocks"]} in the clocks, {total["writes"]} write somewhere else')
@@ -162,7 +168,7 @@ def main() -> int:
     for group, counts in sorted(by_group.items()):
         if counts['state'] or counts['clocks'] or counts['writes']:
             found[group] = (counts['state'], counts['clocks'])
-            print(f'  {group:14} {counts["vectors"]:3} vectors: state {counts["state"]}, clocks {counts["clocks"]}, writes {counts["writes"]}')
+            print(f'  {group:36} {counts["vectors"]:3} vectors: state {counts["state"]}, clocks {counts["clocks"]}, writes {counts["writes"]}')
     if args.write:
         args.write.write_text(json.dumps({'total': total, 'differences': listed}, indent=1) + '\n', encoding='utf-8', newline='\n')
     same = found == KNOWN and not total['writes']

@@ -67,6 +67,22 @@ BITS = ('''    case MN_BCHG:case MN_BCLR:case MN_BSET:
         break;
 ''')
 
+# The clocks of a multiplication or a division depend on its operands; the project's other 68000 share the two functions (native/md_prefetch.inc), and
+# `megacd_engine.stage` puts their text where this line stands. CHK: the flags and the clocks MAME's chip gives.
+CLOCKS = '/* the clocks of MULU, MULS, DIVU and DIVS: native/md_prefetch.inc */\n'
+EXTRA = 'm68k_68000_operand_cycles((unsigned)ins->src_ea,0)'
+MULU = '        uint32_t source = read_ea(ctx, ins, ins->src_ea, M68K_SIZE_W, &er) & 0xFFFFu;\n'
+MULS = ('        int32_t source = (int32_t)(int16_t)(read_ea(ctx, ins, ins->src_ea,\n'
+        '                                                   M68K_SIZE_W, &er) & 0xFFFFu);\n')
+CHK = ('''        ctx->charge=10u+extra;
+        if(value<0){g_cpu.SR|=8;m68k_step_exception(ctx,6,next,40u+extra);}
+        else if(value>bound){g_cpu.SR&=0xFFF7u;m68k_step_exception(ctx,6,next,40u+extra);}
+''', '''        ctx->charge=10u+extra;g_cpu.SR&=0xFFF0u;
+        if(!value)g_cpu.SR|=4;
+        if(value<0)g_cpu.SR|=8;
+        if(value>bound || value<0)m68k_step_exception(ctx,6,next,(value>bound || (int32_t)value-bound<-32768?38u:40u)+extra);
+''')
+
 ADDRESS_ERROR = '''static M68kStepResult rr_address_error(SegaCDCoordinator *c,unsigned which)
 {
     M68kStepContext *cpu=&c->cpu[which];M68kStepState *s=&cpu->state;
@@ -188,6 +204,12 @@ PATCHES = (
     # ------------------------------------------------------------------ the 68000: LINK and UNLK on A7, NEGX, the decimal instructions, the bit instructions' clocks
     *((OPS, _rule(old), _rule(new), 1, VECTORS) for old, new in RULES.values()),
     (CD + 'm68k_floor.c', SCC, SCC + BITS, 1, VECTORS),
+    (CD + 'm68k_floor.c', '#include "m68k_floor_ops.inc"\n', CLOCKS + '#include "m68k_floor_ops.inc"\n', 1, VECTORS),
+    (OPS, MULU, MULU + f'        ctx->charge = rr_multiply_clocks((uint16_t)source, 0) + {EXTRA};\n', 1, VECTORS),
+    (OPS, MULS, MULS + f'        ctx->charge = rr_multiply_clocks((uint16_t)source, 1) + {EXTRA};\n', 1, VECTORS),
+    (CD + 'm68k_floor.c', '    ctx->charge=(ins->mnemonic==MN_DIVU?140u:158u)+extra;\n',
+     '    ctx->charge=rr_divide_clocks(g_cpu.D[ins->reg],source,ins->mnemonic==MN_DIVS)+extra;\n', 1, VECTORS),
+    (CD + 'm68k_floor.c', *CHK, 1, VECTORS),
 
     # ------------------------------------------------------------------ what stopped the game
     # A register or an address nothing answers: open bus on a read, nothing on a write (ares: the same), counted per processor.

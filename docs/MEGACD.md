@@ -112,10 +112,12 @@ the sound after a loaded state is the same, sample by sample, as that of a run t
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
 
 **The 68000 against independent vectors** (3 December 2026, `tools/megacd_m68000_vectors.py`): the interpreter both 68000 fall back to, from whose text the native steps are made, runs the
-repository's 2,895 SingleStepTests vectors (85 instruction groups) with no difference in the final state, the clocks of the instruction or the bytes written. Before the corrections 33 differed in
-the state (`LINK` and `UNLK` on A7, `NEGX` when the result is zero, decimal instructions on bytes that are not digits) and 10 in the clocks (bit instructions): the first are the rules
-the project's other 68000 machines already apply (`m68000_state_rules`), the clocks are this engine's. Not compared: the order of the bus transactions and the prefetch queue, which this engine does not model;
-the exception vectors; the Z80's vectors are those of the arcade boards' piece. The vectors were made with a software model (MAME), not silicon.
+repository's 6,764 vectors (SingleStepTests selections of 85 instruction groups, the shifts, 864 exceptions, the variable multiplications and divisions, and 82 authored ones) with no difference in the
+final state, the clocks of the instruction or the bytes written. Before the corrections 33 of the first 2,895 differed in the state (`LINK` and `UNLK` on A7, `NEGX` when the result is zero,
+decimal instructions on bytes that are not digits) and 10 in the clocks (bit instructions); of the others, `CHK`'s flags and every multiplication and division, which cost a fixed
+number of clocks, whatever the operands. The corrections are the rules and the functions the project's other 68000 machines already use (`m68000_state_rules`, `native/md_prefetch.inc`); the clocks
+of the bit instructions and `CHK` are written for this engine. Not compared: the order of the bus transactions and the prefetch queue, which this engine does not model. The vectors were
+made with a software model (MAME), not silicon.
 
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
 3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
