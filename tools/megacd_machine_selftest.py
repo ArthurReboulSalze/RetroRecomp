@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -83,6 +84,11 @@ PAD = [*b(0xa10009, 0x40), *[word for _ in range(3) for word in (*b(0xa10003, 0x
        0x1039, 0x00a1, 0x0003, 0x0800, 0x0002, 0x6606, *read(0xa12040)]
 
 
+# Timer A of the YM2612 every 32 of its ticks (32,256 master clocks), polled; each overflow reads a register nothing answers, which the probe counts.
+TIMER = [*w(0xa11100, 0x0100), *w(0xa11200, 0x0100), *[word for register, value in ((0x24, 248), (0x25, 0), (0x27, 0x15)) for word in (*b(0xa04000, register), *b(0xa04001, value))],
+         0x1039, 0x00a0, 0x4000, 0x0800, 0x0000, 0x67f4, *b(0xa04000, 0x27), *b(0xa04001, 0x15), *read(0xa12040), 0x60dc]
+
+
 def bios(ending: list[int]) -> bytes:
     main = [*w(0xa12000, 0x0002),                            # the CD unit's 68000 off the bus: its program RAM is seen through the window
             *longs(0x020000, [0, 0x7000, 0, 0x0100, 0, 0x0180, 0, 0x0180]),
@@ -107,6 +113,35 @@ def disc(work: Path) -> Path:
     pack = work / 'disc.pack'
     disc_pack.write([megacd_disc.open_disc(sheet)], pack)
     return pack
+
+
+# Every clock of a 60 Hz machine begun at N times 59,736 seconds: there a line of the Mega Drive, a frame and a clock of the CD unit fall together, so the same
+# program must give the same frames as from zero, whatever turns over on the way. The times are told to the hash less that origin.
+CLOCKS, LINES = 'rr_origin() * 746700000000u', 'rr_origin() * 937840790u'
+LATE = (
+    ('engine/runner/cd/machine.c', '#include "machine.h"\n',
+     '#include <stdlib.h>\nunsigned long long rr_origin(void){const char *t=getenv("RR_MEGACD_ORIGIN");return t?strtoull(t,0,10):0;}\n#include "machine.h"\n'),
+    ('engine/runner/cd/machine.c', 'video_observer=NULL;video_user=NULL;observing_video=0;current=m;return 1;',
+     f'uint64_t at={CLOCKS};m->line={LINES};'
+     'm->devices.sub_cycles+=at;m->devices.stopwatch_origin+=at;m->devices.timer_origin+=at;m->devices.peripheral_ready+=at;m->devices.drive.cycles+=at;'
+     'm->devices.cdda.clock_now+=at;m->devices.cdda.epoch_origin+=at;m->coordinator.device_time+=at;m->coordinator.time[0]+=at;m->coordinator.time[1]+=at;m->z80.time+=at;'
+     'video_observer=NULL;video_user=NULL;observing_video=0;current=m;return 1;'),
+    ('engine/runner/cd/machine.c', '        if(m->line) {\n', f'        if(m->line!={LINES}) {{\n'),
+    ('engine/runner/cd/machine.c', 'if(!line&&m->line)', f'if(!line&&m->line!={LINES})'),
+    ('megacd_machine.c', 'static void on_pcm(', 'unsigned long long rr_origin(void);\nstatic void on_pcm('),
+    ('megacd_machine.c', 'mix64(sound_hash, clock)', f'mix64(sound_hash, clock - {CLOCKS})'),
+    ('megacd_machine.c', 'mix64(h, machine.coordinator.time[n])', f'mix64(h, machine.coordinator.time[n] - {CLOCKS})'))
+
+
+def late_machine(engine: Path, project: Path, geolith: Path | None) -> Path:
+    """The interpreting machine of a 60 Hz console whose clocks begin where RR_MEGACD_ORIGIN says."""
+    megacd_build.stage(engine, project, 'ntsc', geolith=geolith)
+    for name, old, new in LATE:
+        text = (project / name).read_text(encoding='utf-8')
+        if old not in text:
+            raise SystemExit(f'the place where the clocks begin moved: {name}, {old!r}')
+        (project / name).write_text(text.replace(old, new), encoding='utf-8', newline='\n')
+    return megacd_build.build(project, ('megacd_probe',))[0]
 
 
 def probe(exe: Path, work: Path, data: bytes, *more: str) -> tuple[int, dict, str]:
@@ -164,6 +199,18 @@ def main() -> int:
         for pads, wanted in (('6', 3), ('3', 2)):
             _code, pad, _trace = probe(reference, work, bios([*PAD, *LOOP]), '--input', str(script), '--pads', pads)
             check(f'X held on a {pads}-button pad is ' + ('read' if pads == '6' else 'not there (positive control)'), pad['open_bus'][0], wanted)
+        late, frames, timer = late_machine(engine, work / 'late', options.geolith), ('--frames', '1200'), bios(TIMER)
+        _code, zero, begun = probe(reference, work, timer, *pack, *frames)
+        for origin, what in (('0', 'from zero, the copy is the same machine'), ('1', "the master clock's 32 bits turn over at frame 1,032"), ('1885', "the CD unit's 32 bits turn over at frame 11")):
+            os.environ['RR_MEGACD_ORIGIN'] = origin
+            code, then, rows = probe(late, work, timer, *pack, *frames)
+            check(f'the same frames whenever the clocks begin: {what}', (code, then['hash'], rows == begun), (0, zero['hash'], True))
+        del os.environ['RR_MEGACD_ORIGIN']
+        pal, _generator = megacd_build.reference(engine, work / 'pal', 'pal', geolith=options.geolith)
+        for exe, zone, lines in ((reference, 'us', 262), (pal, 'eu', 313)):
+            _code, timed, _trace = probe(exe, work, timer, '--zone', zone, '--frames', '100')
+            wanted = 100 * lines * 3420 / 32256
+            check(f'timer A of the YM2612 keeps its pace, {lines} lines a frame', abs(timed['open_bus'][0] - 2 - wanted) < wanted / 200, True)
         changed = bios([*read(0xff0001), 0x4e71, *LOOP]).replace(struct.pack('>H', 0x1234), struct.pack('>H', 0x4321))
         code, other, _trace = probe(native, work, changed)
         check('changed code falls to the interpreter, counted (positive control)', (code, other['interpreted'][0] > 0), (0, True))
