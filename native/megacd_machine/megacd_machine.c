@@ -204,6 +204,41 @@ uint64_t rr_megacd_hash(void)
     for (unsigned y = 0; y < machine.height; ++y) h = mix(h, machine.pixels[y], machine.width * 4);
     return h;
 }
+uint64_t rr_megacd_session_hash(void)
+{
+    uint64_t h = rr_megacd_hash();
+    const SegaCD *d = &machine.devices;
+    const Rf5c164 *pcm = &d->pcm;
+    h = mix(h, pcm->wave, sizeof pcm->wave);
+    for (int n = 0; n < 8; ++n) {
+        const Rf5c164Channel *c = &pcm->channel[n];
+        h = mix64(h, (uint64_t)c->env << 56 | (uint64_t)c->pan << 48 | (uint64_t)c->fdl << 40 | (uint64_t)c->fdh << 32 | (uint64_t)c->lsl << 24 | (uint64_t)c->lsh << 16 | (uint64_t)c->start << 8 | c->on);
+        h = mix64(h, c->address);
+    }
+    h = mix64(h, (uint64_t)pcm->selected << 40 | (uint64_t)pcm->bank << 32 | (uint64_t)pcm->enabled << 24 | (uint64_t)pcm->disabled << 16 | pcm->phase);
+    const SegaCDCdc *cdc = &d->cdc;
+    h = mix(h, cdc->ram, sizeof cdc->ram);
+    h = mix64(h, (uint64_t)cdc->ar << 56 | (uint64_t)cdc->ifstat << 48 | (uint64_t)cdc->ifctrl << 40 | (uint64_t)cdc->ctrl0 << 32 | (uint64_t)cdc->ctrl1 << 24 | (uint64_t)cdc->fifo_count << 16 | (uint64_t)cdc->transfer_active << 8 | cdc->transfer_end);
+    h = mix64(h, (uint64_t)cdc->dbc << 48 | (uint64_t)cdc->dac << 32 | (uint64_t)cdc->write_address << 16 | cdc->block_pointer);
+    h = mix64(h, (uint64_t)cdc->remaining << 32 | cdc->decoder_irq_clocks);
+    for (int n = 0; n < 8; ++n) h = mix64(h, (uint64_t)d->stamp.reg[n] << 48 | (uint64_t)d->command[n] << 32 | (uint64_t)d->status[n] << 16 | (n < 7 ? d->stamp.active[n] : d->stamp.busy));
+    h = mix64(h, (uint64_t)d->stamp.vector << 32 | d->stamp.line); h = mix64(h, (uint64_t)d->stamp.line_clocks << 32 | d->stamp.remaining_clocks);
+    h = mix64(h, (uint64_t)d->dma.address << 16 | (uint64_t)d->dma.phase << 8 | d->dma.active);
+    h = mix64(h, (uint64_t)d->main_control << 56 | (uint64_t)d->write_protect << 48 | (uint64_t)d->prg_bank << 40 | (uint64_t)d->memory_mode << 32 | (uint64_t)d->irq_mask << 24 | (uint64_t)d->irq_pending << 16 | (uint64_t)d->flags[0] << 8 | d->flags[1]);
+    h = mix64(h, (uint64_t)d->timer_reload << 48 | (uint64_t)d->hint_vector << 32 | (uint64_t)d->font_color << 16 | d->font_bits);
+    h = mix64(h, d->timer_origin); h = mix64(h, d->stopwatch_origin);
+    const SegaCDDrive *drive = &d->drive;
+    h = mix(h, drive->rx, sizeof drive->rx); h = mix(h, drive->tx, sizeof drive->tx);
+    h = mix64(h, (uint64_t)(uint32_t)drive->seek_target << 32 | (uint64_t)drive->fader << 16 | drive->control); h = mix64(h, drive->seek_deadline); h = mix64(h, drive->frame_origin);
+    h = mix64(h, (uint64_t)d->cdda.fader_raw_target << 32 | (uint64_t)d->cdda.fifo_head << 24 | (uint64_t)d->cdda.fifo_count << 16 | d->cdda.fifo_frame); h = mix64(h, d->cdda.phase);
+    h = mix64(h, (uint64_t)machine.bus.io_data[0] << 40 | (uint64_t)machine.bus.io_data[1] << 32 | (uint64_t)machine.bus.io_ctrl[0] << 24 | (uint64_t)machine.bus.io_ctrl[1] << 16 | machine.irq4 << 8 | machine.irq6);
+#if RR16_GUN
+    uint8_t gun[512] = {0};
+    const size_t size = rr16_gun_state_save(NULL, 0);
+    if (size <= sizeof gun && rr16_gun_state_save(gun, sizeof gun)) h = mix(h, gun, size);       /* a cleared structure of integers: the same bytes on every build */
+#endif
+    return h;
+}
 SegaCDMachine *rr_megacd(void) { return &machine; }
 uint64_t rr_megacd_sound_digest(const uint64_t *value) { if (value) sound_hash = *value; return sound_hash; }
 const uint8_t *rr_megacd_backup(void) { return machine.devices.backup; }
