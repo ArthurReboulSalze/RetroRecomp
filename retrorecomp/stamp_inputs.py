@@ -147,7 +147,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','online','shared_batch',
                                # How the converter's own requests to the service are opened and tried again.
-                               'service_link',
+                               'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
                                'tls_roots',
                                # Removes build folders once a game is published;
@@ -1708,12 +1708,15 @@ INPUTS = _resolve({
         'native/arcade_player/arcade_core.h',
         'native/arcade_player/arcade_dip_page.c',
         'native/arcade_player/arcade_dip_page.h',
+        'native/arcade_player/arcade_hints.c',
+        'native/arcade_player/arcade_hints.h',
         'native/arcade_player/arcade_main.c',
         'native/arcade_player/arcade_saves.c',
         'native/arcade_player/arcade_saves.h',
         'native/arcade_player/arcade_window.h',
         'retrorecomp.arcade_conversion',
         'retrorecomp.arcade_game',
+        'retrorecomp.arcade_hints',
         'retrorecomp.arcade_machine',
         'retrorecomp.arcade_regions',
     ),

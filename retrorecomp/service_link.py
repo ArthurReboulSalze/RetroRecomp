@@ -151,7 +151,8 @@ def exchange(opener, make, timeout: float, read, *, retry: bool = True):
         repeatable, line = request.get_method() == 'GET', None
         if retry:
             left = timeout - (time.monotonic() - started)
-            line = request.line = Line(number - 1, min(CONNECT, max(1.0, left)), repeatable)
+            # The last try gives a slow line the caller's own time for the TLS handshake.
+            line = request.line = Line(number - 1, min(CONNECT, max(1.0, left)), repeatable and number < TRIES)
         try:
             try:
                 response = opener.open(request, timeout=timeout)

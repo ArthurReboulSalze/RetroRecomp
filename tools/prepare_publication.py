@@ -280,7 +280,7 @@ assets/compilation-knowledge.json.gz tools/build_compilation_knowledge.py tests/
 tests/test_qualified_bank.py
 retrorecomp/knowledge_build.py retrorecomp/knowledge_exchange.py tests/test_knowledge_exchange.py
 retrorecomp/path_profiles.py tests/test_paths_schema.py tests/test_paths_exchange.py
-retrorecomp/online.py retrorecomp/service_link.py tests/test_service_link.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
+retrorecomp/online.py retrorecomp/service_link.py retrorecomp/report_queue.py tests/test_report_queue.py tests/test_service_link.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
 tests/test_problem_reports.py tests/test_gui_player.py tests/test_gui_state.py tests/test_gui_pulse_logo.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py
 retrorecomp/gameboy_host.py
 retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_writers.py
@@ -413,6 +413,7 @@ native/ym_opn/ym_opn.h native/ym_opn/ym_opn.cpp native/ym_opn_checks.cpp retrore
 native/sega_arcade/sega_315_5195.h native/sega_arcade/sega_315_5195.c native/sega_arcade/sega16_video.h native/sega_arcade/sega16_video.c native/sega16_checks.c
 native/arcade_player/arcade_board.h native/arcade_player/arcade_core.h native/arcade_player/arcade_core.c native/arcade_player/arcade_main.c native/arcade_player/arcade_window.h
 native/arcade_player/arcade_dip_page.h native/arcade_player/arcade_dip_page.c native/arcade_player/arcade_saves.h native/arcade_player/arcade_saves.c
+native/arcade_player/arcade_hints.h native/arcade_player/arcade_hints.c retrorecomp/arcade_hints.py tests/test_arcade_hints.py tests/test_arcade_receipt.py
 native/arcade_player/arcade_saves_checks.c tools/arcade_saves_selftest.py tests/test_arcade_saves.py
 native/hostkit/adapters/rrhk_arcade.c native/arcade_player_checks.c retrorecomp/arcade_machine.py retrorecomp/arcade_regions.py retrorecomp/arcade_game.py retrorecomp/arcade_conversion.py
 tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16_board.c

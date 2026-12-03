@@ -64,6 +64,18 @@ class CompiledGamesTests(TestCase):
             self.report.write_text(json.dumps(self.data),encoding='utf8')
             self.assertEqual(game_from_report(self.report).tested_fallback, expected)
 
+    def test_another_processor_is_fallback_and_a_microcontroller_emulated_on_purpose_is_not(self):
+        clean = {'interpreter_percent': 0, 'interpreted_opcodes': 0, 'audio_interpreted_opcodes': 0}
+        device = {'role': 'device', 'name': 'i8751', 'native': 0, 'emulated': 40}
+        for extra, expected in (({'processors': [{'role': 'main', 'native': 9, 'interpreted': 0}, device]}, False),
+                                ({'processors': [{'role': 'sub', 'native': 9, 'interpreted': 3}, device]}, True),
+                                ({'sub_native_entries': 8, 'sub_interpreted_opcodes': 1}, True),      # the Mega-CD's form
+                                ({'sub_native_entries': 8, 'sub_interpreted_opcodes': 0}, False)):
+            self.data['final_checks'] = [{**clean, **extra}]
+            self.report.write_text(json.dumps(self.data), encoding='utf8')
+            with self.subTest(extra):
+                self.assertEqual(game_from_report(self.report).tested_fallback, expected)
+
     def test_complete_scan_never_runs_executables_and_prunes_deleted_entries(self):
         with patch('subprocess.Popen',side_effect=AssertionError('Never run a scanned binary')):
             count = scan(self.inventory,[self.root/'Games'],{})

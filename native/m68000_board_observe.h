@@ -29,6 +29,8 @@ void rr_board_observe(RrObserved *store,uint32_t pc,int (*location)(uint32_t,RrB
 /* One JSON object: {"rows":[{"region":n,"offset":n,"words":"4e71","times":n},...],"not_kept":n,"nowhere":n}, rows sorted by region, offset and words:
  * the document retrorecomp.m68000_boards.observed_rows reads. */
 void rr_observed_write(const RrObserved *store,FILE *file);
+/* Every row of the regions first to last, in the store's own order: its words as bytes, high byte first (2 to 10). */
+void rr_observed_each(const RrObserved *store,uint32_t first,uint32_t last,void (*row)(void *context,uint32_t region,uint32_t offset,const uint8_t *bytes,unsigned length),void *context);
 #ifdef __cplusplus
 }
 #endif

@@ -8,6 +8,7 @@
 #include <string.h>
 #include "arcade_window.h"
 #include "arcade_dip_page.h"
+#include "arcade_hints.h"
 #include "arcade_saves.h"
 #include "console16_state.h"
 #include "retro_menu.h"
@@ -89,6 +90,7 @@ static bool run_frame(uint16_t p1, uint16_t p2)
         held.gun[gun] = aim[gun];
         held.pad[gun] |= trigger[gun];
     }
+    arcade_hints_frame();
     arcade_step(&held);
     if (!rrhk_session_silent()) arcade_saves_frame(SDL_GetTicks64());
     sound_waits = true;
@@ -253,6 +255,9 @@ static bool snap_load(const void *buffer, size_t size)
     return true;
 }
 
+static void side_effects(bool allowed) { arcade_saves_side_effects(allowed); arcade_hints_side_effects(allowed); }
+static void finished(double elapsed) { (void)elapsed; arcade_hints_keep(); }
+
 const RrhkMachine *rrhk_adapter(void)
 {
     static RrhkMachine machine;
@@ -276,7 +281,7 @@ const RrhkMachine *rrhk_adapter(void)
             .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
             .session_option = session_option, .session_options = session_options, /* one page of the machine: a gun set has the reticle's, and its switches from the command line only for now */
             .page = arcade_game.guns ? &rrhk_pointer_page : arcade_game.dip_count ? &arcade_dip_page : NULL,
-            .side_effects = arcade_saves_side_effects,
+            .side_effects = side_effects, .finished = finished,
             /* a cabinet that keeps nothing has no save to send or to write back: the kit then does what it does for a machine without the hooks */
             .session_save = board->save_count ? arcade_saves_session : NULL, .session_save_put = board->save_count ? arcade_saves_session_put : NULL,
             .session_save_commit = board->save_count ? arcade_saves_commit : NULL,

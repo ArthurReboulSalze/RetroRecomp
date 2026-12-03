@@ -79,7 +79,8 @@ class Sega32XProfile(SystemProfile):
         return False                    # no conversion loop yet (docs/SEGA_32X.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix not in self.extensions:
+        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        if suffix not in self.extensions or selected_system != self.id and not self.available():
             return None
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Sega 32X; choose Automatic or Sega 32X.', self.id)

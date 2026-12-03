@@ -159,13 +159,14 @@ class ProfileTests(RomsetCase):
                          ('Konami 68000', 'experimental', 'pending', True, False))
         self.assertIn(profile, ALL_PROFILES)
         self.assertNotIn(profile, PROFILES)
-        self.assertEqual(profile.feedback_kinds, frozenset())
+        self.assertEqual(profile.feedback_kinds, frozenset({14, 15, 16}))
 
     def test_a_romset_is_claimed_by_its_roms_and_said_unavailable(self):
         path = self.archive('demo.zip', *self.PARENT)
         with mock.patch.object(konami_catalogue, 'games', return_value=self.games):
+            self.assertIsNone(get_profile('konami').identify_path(path, '.zip', None))      # nothing is announced to a player
             with self.assertRaisesRegex(UnsupportedConsoleError, 'Konami 68000 profile is unavailable'):
-                profile_for_path(path)
+                profile_for_path(path, 'konami')
         # with the real catalogue the same archive is nobody's, and the Konami profile does not claim it
         self.assertIsNone(get_profile('konami').identify_path(path, '.zip', None))
 

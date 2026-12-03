@@ -101,7 +101,7 @@ class SetTests(unittest.TestCase):
     def test_the_profile_recognises_and_refuses(self):
         path = archive(self.folder, ('a1', 'a2', 'snd'))
         with patch.object(capcom_sets, 'looks_like_zip', return_value=True), self.assertRaises(UnsupportedConsoleError):
-            KONAMI_GX400.identify_path(path, '.zip', None)
+            KONAMI_GX400.identify_path(path, '.zip', 'gx400')
         self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', None))
         self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', 'konami'))
         self.assertFalse(KONAMI_GX400.available())
