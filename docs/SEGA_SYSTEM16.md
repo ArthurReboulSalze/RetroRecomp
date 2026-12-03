@@ -223,6 +223,17 @@ fresh process, 36 of 36 multiplayer snapshots, `release_check.check_report` with
   routes and `mwalk` gives the same numbers as before. `astorm3` and `desertbr` take all their slots; player 3's in `bullet` gives nothing with the cabinet's setting, and was left as MAME has it.
 - The loop had said nothing. A route whose trace equals attract's is now named in the report (`route_warnings`) and in the log, for every machine of the arcade player. On the traces of this panel it names `ddcrew` and no other.
 
+**Six more sets for the boards these twelve had not** (the same day, tree `7176ed67`, the same batch and level): **6 of 6 converted**, 18 routes, 151,200 frames, with the same results on every point: 0 interpreted, native, delivered file and
+reference equal, the state continued, 36 of 36 snapshots, no problem for `release_check.check_report`, nothing learned, no `route_warnings`.
+
+| Machine | Sets (board, protection, MAME's rotation) |
+|---|---|
+| System 16 | `sonicbom` (5358, FD1094, ROT270), `cencourt` (5358, MC-8123, ROT270), `bullet` (5358 small, FD1094), `afightera` (16A, ROT270) |
+| System 18 | `hamaway` (837-7525, ROT90), `desertbr` (5987, FD1094, ROT270) |
+
+The captures of their play and long routes, turned upright for the look, show the six games played. `sonicbom` is silent in attract, and `afightera` after its first 490 frames. With them every ROM board of the scope has been through the batch. **The FD1089 has not**: no romset at hand holds
+its key, so `afighter.zip` gave the unprotected set.
+
 ### The shared chips
 
 Modules that know nothing of a machine, so that every board that has the chip uses the same copy.
