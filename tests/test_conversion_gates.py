@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -854,6 +855,14 @@ class GateTests(unittest.TestCase):
                 return True
             with self.assertRaisesRegex(RuntimeError, r'^Loading a missing quick state created a file\.$'):
                 check_quick_states(folder, state, **args(refused=create))
+            # Side by side: the same answer, and the first failure in the list's order whichever ends first.
+            self.assertEqual(check_quick_states(folder, state, **args(workers=4)), check_quick_states(folder, state, **args()))
+
+            def late(path):
+                time.sleep(0.05 if path.name == 'invalid-empty.rrstate' else 0)
+                return path.name == 'missing.rrstate'
+            with self.assertRaisesRegex(RuntimeError, r'^Machine accepted a damaged quick state \(empty\)\.$'):
+                check_quick_states(folder, state, **args(refused=late, workers=4))
 
 
 class PinnedCheckoutTests(unittest.TestCase):
