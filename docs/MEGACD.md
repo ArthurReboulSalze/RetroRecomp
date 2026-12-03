@@ -126,7 +126,8 @@ the first two. What the captures show of the route that plays (looked at; nobody
 | Final Fight CD (Europe) | standard | the first street |
 | Final Fight CD (Japan) | standard | **no play**: the BIOS 1.00P (below); the conversion warns that the picture stops at frame 542 |
 
-The two European ones were made before the YM2612's timers were corrected at 50 Hz (below). A route whose Start presses go on longer is the next thing to try for the three US discs that do not reach play.
+The two European ones were made before the YM2612's timers were corrected at 50 Hz (below), then **converted again with the correction** (6c29e63c, same day, same levels: Sonic CD 32,400 frames, Final Fight CD 14,400): nothing
+interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. A route whose Start presses go on longer is the next thing to try for the three US discs that do not reach play.
 
 **Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
