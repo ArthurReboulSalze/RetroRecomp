@@ -53,8 +53,8 @@ class PhilipsCdiProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 3600
     fallback_display = 'opcodes'
-    # The per-game generated files of the simulation identity, below the build project (stage 1c writes them).
-    simulation_sources = (SimulationSource('g/rr_cdi_forms*.c'), SimulationSource('g/cdi_game.h', drop=('RR_CDI_TITLE', 'RR_CDI_VERSION')))
+    # The per-game generated files of the simulation identity, below the build project (its native steps and its translated regions).
+    simulation_sources = (SimulationSource('g/rr_cdi_forms*.c'), SimulationSource('g/rr_cdi_region*.c'), SimulationSource('g/cdi_game.h', drop=('RR_CDI_TITLE', 'RR_CDI_VERSION')))
     # The third-party component compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/cdipc.md',)
     option_keys = (OptionKey('cdi_player_rom', kind='path', label='cdi_player_rom'),)

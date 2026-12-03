@@ -57,7 +57,7 @@ DECLINED = {
     # the reference, then a walk seeded by the cartridge; the ColecoVision's ends with a keypad tour), no random pad layout.
     # The Konami boards (in development): their routes (four-player sets have no Start button) come with their conversion.
     # The Mega-CD (in development, 2 Dec 2026) waits with it: its routes come with the player.
-    # The Philips CD-i (in development, 2 Dec 2026): nothing converts, so no route is played; its routes will aim a pointer, in a script of its own.
+    # The Philips CD-i (in development): its routes aim a pointer, in a script of its own (cdi_conversion.routes).
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
     'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one

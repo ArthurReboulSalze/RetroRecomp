@@ -83,7 +83,7 @@ LEFT_OUT = {
     'msx2': _OWN_RECORD, 'msx2plus': _OWN_RECORD, 'amiga': _OWN_RECORD, 'a1200': _OWN_RECORD,
     'atarist': _OWN_RECORD, 'gba': _OWN_RECORD, 'psx': _OWN_RECORD,
     'pcecd': 'it shares no path (declined on its measure, docs/PC_ENGINE_CD.md) and its disc has no ROM hash a recipe could carry; recipe mode is not established for it',
-    'cdi': 'in development: the Philips CD-i converts nothing yet, so there is no conversion to replay; recipe mode is not established for it',
+    'cdi': 'in development: the Philips CD-i shares no path, so a recipe has nothing to carry; recipe mode is not established for it',
     'n64': 'its conversion keeps its own files in the library folder of the game; recipe mode is not established for it',
     'sg1000': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
     'coleco': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
