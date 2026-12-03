@@ -859,6 +859,7 @@ INPUTS = _resolve({
         'native/amiga_whdload/rr_resload.c',
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
+        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_translate',

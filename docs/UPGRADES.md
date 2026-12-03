@@ -486,6 +486,45 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
+## Commodore Amiga 500: Kickstart 1.2 and the 3.1 of the Amiga 600 (next release)
+
+Installs that ask for Kickstart 1.2 convert (no code was needed), and six more installs that accept the Amiga 600's 3.1 are no longer refused; five of the six
+start, Legion does not. The counts, the four 1.2 installs that stop by themselves and the reason are in
+[AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-of-the-amiga-600-next-release). The abort « reason 15 » has a sentence. The liveness record of both Amigas gains
+`picture_changes` and `last_picture_change_frame`, which the warning about a still game reads.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp.
+
+**Proof:** seven native conversions through the converter (two Kickstart 1.2 installs, two on the Amiga 600's 3.1, Impact, Lotus 2, Super Stardust AGA). All are
+ready and equal the interpreted reference on both routes, and so does the packed copy. The only interpreted instruction of each Kickstart route is the Kickstart's (AMIGA.md 2c).
+
+## Commodore Amiga 500 and 1200: what the report says (next release)
+
+- The conversion report names the slaves an archive holds beside the one used (`whdload.other_slaves`); it did not carry them.
+- An Amiga 1200 game's report no longer says « Amiga 500-class (ECS, 68000) »: it names the AGA machine and its 68EC020, and so does the log's line.
+- `amiga_session.cpp` no longer sets the A1200's bank map a second time: vAmiga's own scheme sets it since v5.1. Super Stardust AGA gives the same
+  trace, byte for byte, over 3,000 frames, and Alien Breed 2 AGA the same picture, sound, RAM and registers.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; nothing a game does.
+
+## Commodore Amiga 500 and 1200: the digest of a run reads eight bytes at a time (next release)
+
+The digests a run's evidence is made of (the picture, the sound and the RAM of every frame of a validation run, and a machine's state in a
+match) were computed byte by byte. They now use `native/wide_digest.h`, 64-bit words in four lanes, the text the Atari ST already had (its own
+copy stays: that file is part of its engine identity, and an edit that changes no value would put its qualified paths back to waiting).
+
+Nothing compares these values with those of another version. They are written in the conversion report (`trace_sha256` and the four route
+digests), which only displays them; a conversion compares its own runs with each other; the quick state's checksum is not one of them and keeps
+its format; and two seats whose converters differ are refused before a match, so their digests never meet. What the old digest told apart the
+new one tells apart: on 19,500 frames of five games (Lotus 2, Superfrog, Super Stardust AGA, Impact, Sensible World of Soccer 96/97), each old value of the
+picture, the sound and the RAM has exactly one new value and the reverse, and the other columns of the trace are the same.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp, no other machine. Quick states of an earlier export are
+refused cleanly, as after any game stamp. `GENERATOR_REVISION` stays 3 (no generator source is touched). No time is claimed: the PC was not quiet.
+
+**Proof:** `tools/wide_digest_selftest.py` (every changed bit of a block changes the value, sizes, alignment, one value pinned for every host) and
+`tools/amiga_rollback_selftest.py` on both models.
+
 ## Commodore Amiga 500 and 1200: the ROM overlay ends before the slave starts (next release)
 
 A player's report on 1.12.1: Impact (1987) showed a black screen. Its slave turns CIA-A's PA0 into an input by mistake, vAmiga then maps the ROM
