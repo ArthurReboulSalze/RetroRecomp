@@ -223,6 +223,17 @@ ignored bit of the sprite table for a few seconds (Growl, Bonanza Bros., Arrow F
 in mid-match, and one taken on the black screen, load in the new one and go on (the chip is freed at the next frame). An `.rrsram` file of the old game is accepted as it is.
 What the old game failed to write is not in it.
 
+## Super Nintendo: the MSU-1, with the player's own pack (next release)
+
+A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([SNES.md](SNES.md#msu-1-the-players-own-pack)).
+
+- **The Super Nintendo's game and host stamps move, no other machine's.** The feature is game code, so every Super Nintendo export is
+  rebuilt once, with or without a pack. Without a pack the chip answers nothing and the game is as before.
+- **Quick states of a Super Nintendo game made before are refused cleanly** (the state holds 64 more bytes). Battery saves are kept.
+- **The variable `SNESRECOMP_MSU1`** of the pinned engine, which earlier exports still read although it was never supported, has no
+  effect any more.
+- A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
