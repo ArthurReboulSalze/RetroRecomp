@@ -1,6 +1,7 @@
 #include "s32x_board.h"
 
 enum { PWM_IRQ = 1, CMD_IRQ = 2, H_IRQ = 4, V_IRQ = 8, VRES_IRQ = 16 };
+enum { REFRESH = 40 };                  /* each line; the official figure ares' source gives in a comment. Programs wait for FEN to rise: Metal Head */
 enum { QUANTUM = 16 };                  /* states one SH-2 may lead the other by: shared SDRAM is ordered to this, the registers exactly */
 enum { REGISTER_COST = 1, FB_READ_COST = 5, FB_WRITE_COST = 4, PALETTE_COST = 5, ROM_COST = 8, SDRAM_READ_COST = 10, SDRAM_WRITE_COST = 1 };     /* ares; SDRAM to be measured */
 
@@ -72,7 +73,7 @@ static void fill(S32xBoard *b, uint64_t now)
         sh2c_store(drawn(b) + 2 * b->fill_address, 2, b->fill_data);
         b->fill_address = (uint16_t)((b->fill_address & 0xff00) | ((b->fill_address + 1) & 0xff));      /* stays in its 256 words */
     }
-    b->fill_until = now + 7 + 3 * words;
+    b->busy_until = (b->busy_until > now ? b->busy_until : now) + 7 + 3 * words;
 }
 
 static void apply(S32xBoard *b, const S32xEvent *e)
@@ -80,6 +81,7 @@ static void apply(S32xBoard *b, const S32xEvent *e)
     switch (e->kind) {
     case S32X_HBLANK_ON:
         b->hblank = true;
+        if (b->busy_until < e->time + REFRESH) b->busy_until = e->time + REFRESH;
         raise_both(b, H_IRQ, false);
         if ((!b->vblank || b->hen) && b->h_count++ >= b->h_period) { b->h_count = 0; raise_both(b, H_IRQ, true); }
         break;
@@ -154,7 +156,7 @@ static uint16_t shared_read(S32xBoard *b, unsigned r, uint64_t now)
     case 0x104: return b->fill_length;
     case 0x106: return b->fill_address;
     case 0x108: return b->fill_data;
-    case 0x10a: return (uint16_t)(b->fs | (swap_waits(b) || now < b->fill_until) << 1 | !palette_busy(b) << 13 | b->hblank << 14 | b->vblank << 15);
+    case 0x10a: return (uint16_t)(b->fs | (swap_waits(b) || now < b->busy_until) << 1 | !palette_busy(b) << 13 | b->hblank << 14 | b->vblank << 15);
     default: return 0;
     }
 }
@@ -198,7 +200,7 @@ static void shared_write(S32xBoard *b, unsigned who, unsigned r, uint16_t v, boo
 static bool fb_access(S32xBoard *b, unsigned who, bool write, uint32_t a, unsigned n, uint32_t *v, uint64_t now, uint32_t *wait)
 {
     if (b->fm != (who < 2) || swap_waits(b)) { ++b->fb_refused; if (!write) *v = n == 4 ? 0xffffffffu : (1u << 8 * n) - 1; return false; }   /* ares: no effect; the hardware's answer is not known */
-    if (now < b->fill_until) *wait += (uint32_t)(b->fill_until - now);
+    if (now < b->busy_until) *wait += (uint32_t)(b->busy_until - now);
     uint8_t *p = drawn(b) + (a & 0x1ffff);
     if (!write) *v = sh2c_load(p, n);
     else if (n > 1 && !(a & 0x20000)) sh2c_store(p, n, *v);

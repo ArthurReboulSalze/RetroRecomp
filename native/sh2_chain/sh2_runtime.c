@@ -184,7 +184,7 @@ void sh2c_reset(Sh7604 *c, bool slave, uint64_t now)
 {
     memset(&c->cache, 0, sizeof c->cache);
     memset(&c->divu, 0, sizeof c->divu);
-    memset(&c->dma, 0, sizeof c->dma);
+    memset(&c->dma, 0, sizeof c->dma); memset(c->breaks, 0, sizeof c->breaks);
     c->started = c->fault = c->irq_level = c->irq_vector = c->irl = c->dreq = 0;
     c->dma_unit = c->dma_done = c->dma_held = c->dma_due = c->reset_request = 0;
     c->dma_next = 0;

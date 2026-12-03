@@ -1,6 +1,6 @@
 /* The on-chip modules of one SH7604: which register an access reaches, the interrupt controller, the DMA transfers, and one time at which they must
    be looked at again. The registers of the timers, the bus controller, the divider and the DMAC are the pinned core's models; the arbitration
-   and the transfers are written from the SH7604 Hardware Manual (sections 4.3, 5 and 9). Not modelled: NMI, user breaks, external interrupt
+   and the transfers are written from the SH7604 Hardware Manual (sections 4.3, 5 and 9). Not modelled: NMI, user breaks (their registers only keep their words), external interrupt
    vectors, the serial interface's interrupts and receiver, DACK and single address mode, standby. An access that reaches nothing is counted. */
 #include "sh2_runtime.h"
 
@@ -32,8 +32,29 @@ static void watchdog(Sh7604 *c, uint64_t now)
 }
 
 /* ---- registers */
+/* The user break controller (6.2): words, alone or in pairs, with their reserved bits at 0. Programs use them as storage; a break asked for is counted. */
+static uint16_t break_bits(uint32_t a)
+{
+    if (a < 0x48 || (a >= 0x60 && a < 0x68) || (a >= 0x70 && a < 0x78)) return 0xffff;
+    return a == 0x48 || a == 0x68 ? 0x00ff : a == 0x78 ? 0xf4dc : 0;
+}
+static bool break_register(Sh7604 *c, bool write, uint32_t a, unsigned n, uint32_t *v)
+{
+    a &= 0xff;
+    if (a < 0x40 || a >= 0x7a || !break_bits(a & ~1u)) return false;
+    for (unsigned i = 0; i < n; i += 2) {
+        const uint16_t bits = break_bits(a + i);
+        uint8_t *p = bits ? c->breaks + (a + i - 0x40) : NULL;
+        const unsigned shift = 8 * (n - 2 - i);
+        if (write && p) sh2c_store(p, 2, *v >> shift & bits);
+        if (write && (a + i == 0x48 || a + i == 0x68) && (*v >> shift & 0xc0)) ++c->refused;      /* CPx: a break is wanted */
+        if (!write) *v = (i ? *v : 0) | (p ? sh2c_load(p, 2) << shift : 0);
+    }
+    return true;
+}
 static bool read_one(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v)
 {
+    if (a >= 0xffffff40u && a < 0xffffff7au) return break_register(c, false, a, n, v);
     const uint64_t now = c->core.state.cycles;
     if (a >= 0xfffffe10u && a < 0xfffffe1au) return sh7604_frt_read(&c->frt, a, n, now, v);
     if (a >= 0xfffffe80u && a < 0xfffffe90u) { watchdog(c, now); return sh7604_system_read_watchdog(&c->sys, a, n, v); }
@@ -44,6 +65,7 @@ static bool read_one(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v)
 
 static bool write_one(Sh7604 *c, uint32_t a, unsigned n, uint32_t v)
 {
+    if (a >= 0xffffff40u && a < 0xffffff7au) return break_register(c, true, a, n, &v);
     const uint64_t now = c->core.state.cycles;
     if (a >= 0xfffffe10u && a < 0xfffffe1au) return sh7604_frt_write(&c->frt, a, n, now, v);
     if (a >= 0xfffffe80u && a < 0xfffffe90u) { watchdog(c, now); return sh7604_system_write_watchdog(&c->sys, a, n, v); }

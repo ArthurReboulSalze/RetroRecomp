@@ -61,6 +61,7 @@ struct Sh7604 {
     uint8_t dma_held;                /* channels whose burst an edge started */
     uint8_t dma_due;
     uint8_t irl, dreq;               /* the board's lines: sh2c_irl, sh2c_dreq */
+    uint8_t breaks[0x3a];            /* the user break controller's registers, FFFFFF40 to FFFFFF79: they keep what is written, no break is made */
     uint8_t reset_request;           /* the watchdog's (Sh7604WatchdogEvent): the board's to take */
 };
 

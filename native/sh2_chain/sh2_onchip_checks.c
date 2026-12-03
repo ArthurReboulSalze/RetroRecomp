@@ -273,8 +273,20 @@ static void timers(void)
     CHECK("refresh timer: time", taken_at, 160);
     /* A register nobody models is counted, never silent. */
     c = fresh(sleeping, 3);
-    at(c, 0xffffff40u, 4);
+    at(c, 0xffffff50u, 4);
     CHECK("an access that reaches nothing is counted", c->refused, 1);
+    /* The user break controller's registers keep their words, the reserved bits at 0 (6.2). */
+    c = fresh(sleeping, 3);
+    on(c, 0xffffff60u, 4, 0x12345678); on(c, 0xffffff46u, 2, 0x9abc); on(c, 0xffffff78u, 4, 0xffffffff); on(c, 0xffffff48u, 2, 0xff3f);
+    CHECK("BARB: a long", at(c, 0xffffff60u, 4), 0x12345678);
+    CHECK("BARBL: its low word", at(c, 0xffffff62u, 2), 0x5678);
+    CHECK("BAMRAL: a word", at(c, 0xffffff46u, 2), 0x9abc);
+    CHECK("BAMRAH: not written", at(c, 0xffffff44u, 2), 0);
+    CHECK("BRCR: its reserved bits, and nothing behind it", at(c, 0xffffff78u, 4), 0xf4dc0000);
+    CHECK("BBRA: its reserved bits", at(c, 0xffffff48u, 2), 0x003f);
+    CHECK("no break asked: nothing counted", c->refused, 0);
+    on(c, 0xffffff68u, 2, 0x0054);
+    CHECK("a break that is asked is counted", c->refused, 1);
 }
 
 int main(void)

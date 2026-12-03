@@ -42,7 +42,7 @@ typedef struct {
     bool hblank, vblank;
     uint8_t fill_length;
     uint16_t fill_address, fill_data;
-    uint64_t fill_until;
+    uint64_t busy_until;                /* the frame buffer: a fill, or its refresh at the start of a blanking */
     S32xEvent event[S32X_EVENTS];
     uint8_t events;
 

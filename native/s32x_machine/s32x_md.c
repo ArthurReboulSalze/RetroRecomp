@@ -30,7 +30,7 @@ static uint64_t notes_lost;
 static void observe(Sh7604 *c, uint32_t pc, uint16_t word, bool slot)
 {
     (void)c;
-    uint32_t i = ((pc >> 1) * 2654435761u ^ word * 40503u ^ slot) >> 3 & (NOTES - 1);
+    uint32_t i = (uint32_t)(((uint64_t)pc << 17 ^ (uint64_t)word << 1 ^ slot) * 0x9e3779b97f4a7c15ull >> 44);
     while (notes[i].count && (notes[i].pc != pc || notes[i].word != word || notes[i].slot != slot)) i = (i + 1) & (NOTES - 1);
     if (!notes[i].count) {
         if (noted == NOTES / 2) { ++notes_lost; return; }
