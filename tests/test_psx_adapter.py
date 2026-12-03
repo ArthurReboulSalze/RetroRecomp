@@ -204,7 +204,7 @@ class PsxAdapterTest(unittest.TestCase):
         main = (ROOT / 'native/psx_machine/psx_main.c').read_text(encoding='utf-8')
         # The host's card travels (session ABI 8): put before the boot digest, the match's card after a reset, a guest never writes.
         self.assertIn('.session_save = session_save, .session_save_put = session_save_put,', ADAPTER)
-        self.assertIn('void rr_psx_host_match(void) { matched = 1; match_card(); }', main)
+        self.assertIn('void rr_psx_host_match(void) { matched = 1; analog_held[0] = analog_held[1] = 0; match_card(); }', main)
         self.assertIn('    if (matched) match_card();\n    else if (!headless || card_option) card_sync(1);', main)
         self.assertIn('if (matched && !effects_allowed) return;', main)
         # The host's card written back once at a clean end (the owner, 19 Nov 2026), atomically, the old file kept as .bak.

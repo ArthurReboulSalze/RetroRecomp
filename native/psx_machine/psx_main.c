@@ -416,7 +416,8 @@ static void keep_match_card(void) {
     const uint8_t *card = rr_psx_card(session, &size);
     if (matched && card && host_card && size == host_card_size) memcpy(host_card, card, size);
 }
-void rr_psx_host_match(void) { matched = 1; match_card(); }
+/* The Analog button pressed while the seats waited for the match reaches no seat's first frames. */
+void rr_psx_host_match(void) { matched = 1; analog_held[0] = analog_held[1] = 0; match_card(); }
 /* The host's card written back once when the match ends cleanly (RrhkMachine.session_save_commit; the owner, 19 November 2026:
  * « Oui, réécris la carte de l'hôte à la fin »): the card in memory, with the progress made together, into the host's own card
  * file, atomically; the file it replaces is kept as `<card>.bak` (one step). 1 written. */
@@ -449,25 +450,28 @@ static int open_session(void);
 static int plugged[2] = {RR_PSX_GUN_CHOICE == 2 ? RR_PSX_PAD : RR_PSX_GUN1, RR_PSX_GUN2};
 static wchar_t port1_path[4096];
 int rr_psx_host_gun_plugged(void) { return plugged[0] != RR_PSX_PAD; }
-/* `keep`: written for the next start (a choice made in the window), or this run only (a match, a test). */
-void rr_psx_host_plug_gun(int gun, int keep) {
-    if (!RR_PSX_GUN_CHOICE) return;
-    plugged[0] = gun ? RR_PSX_GUN1 : RR_PSX_PAD;
-    rr_psx_plug(session, 0, plugged[0]);
-    host_guns[0] = (GunInput){-1, -1, RR_PSX_GUN_OFFSCREEN};       /* unplugged with the trigger held: at rest */
-    if (!keep || !port1_path[0]) return;
+/* The choice written for the next start; nothing is plugged (a match's host: the change comes with the match started again). */
+void rr_psx_host_keep_port1(int gun) {
+    if (!RR_PSX_GUN_CHOICE || !port1_path[0]) return;
     make_game_folders(port1_path);
     FILE *f = rr_fopen(port1_path, L"wb");
     if (!f) return;
     fprintf(f, "port1=%s\n", gun ? "gun" : "pad");
     fclose(f);
 }
+/* Plugged now, between two frames, for this run only. */
+void rr_psx_host_plug_gun(int gun) {
+    if (!RR_PSX_GUN_CHOICE) return;
+    plugged[0] = gun ? RR_PSX_GUN1 : RR_PSX_PAD;
+    rr_psx_plug(session, 0, plugged[0]);
+    host_guns[0] = (GunInput){-1, -1, RR_PSX_GUN_OFFSCREEN};       /* unplugged with the trigger held: at rest */
+}
 static void load_port1(void) {
     char word[8] = "";
     if (!RR_PSX_GUN_CHOICE || !rr_game_data_file(port1_path, 4096, "ports", RR16_STATE_NAME, RR16_STATE_ROM, ".cfg")) return;
     FILE *f = rr_fopen(port1_path, L"rb");
     if (!f) return;
-    if (fscanf(f, "port1=%7s", word) == 1 && (!strcmp(word, "gun") || !strcmp(word, "pad"))) rr_psx_host_plug_gun(word[0] == 'g', 0);
+    if (fscanf(f, "port1=%7s", word) == 1 && (!strcmp(word, "gun") || !strcmp(word, "pad"))) rr_psx_host_plug_gun(word[0] == 'g');
     fclose(f);                          /* anything else: the default */
 }
 /* The renderer asked for (1.7.7): 1 the graphics card (Vulkan), 0 the CPU. A window starts with the card (the saved choice of F3 then
@@ -678,7 +682,7 @@ static int execute(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--port1")) {
             const char *device = argv[++i];
             if (!RR_PSX_GUN_CHOICE || (strcmp(device, "gun") && strcmp(device, "pad"))) return 2;
-            rr_psx_host_plug_gun(device[0] == 'g', 0);
+            rr_psx_host_plug_gun(device[0] == 'g');
         }
         else if (i + 1 < argc && !strcmp(argv[i], "--port1-at") && port1_at_count < 8) {
             const char *spec = argv[++i], *colon = strchr(spec, ':');
@@ -710,7 +714,7 @@ static int execute(int argc, char **argv) {
     if (input_check) {
         int failures = rr_psx_input_check(session, stdout);
         if (RR_PSX_GUN_CHOICE) {            /* the other device too */
-            rr_psx_host_plug_gun(!rr_psx_host_gun_plugged(), 0);
+            rr_psx_host_plug_gun(!rr_psx_host_gun_plugged());
             failures += rr_psx_input_check(session, stdout);
         }
         rr_psx_close(session);
@@ -752,7 +756,7 @@ static int execute(int argc, char **argv) {
                     fprintf(stderr, "graphics option %s at frame %u failed%s%s\n", gfx_at[k], frame, fault[0] ? ": " : "", fault);
                     ran = 0;
                 }
-            for (int k = 0; k < port1_at_count; ++k) if (port1_at_frame[k] == frame) rr_psx_host_plug_gun(port1_at[k], 0);
+            for (int k = 0; k < port1_at_count; ++k) if (port1_at_frame[k] == frame) rr_psx_host_plug_gun(port1_at[k]);
             if (ran) ran = rr_psx_host_frame(released, NULL);
             if (ran && digests_file && (frame % 60 == 0 || n + 1 == frames))
                 fprintf(digests_file, "%u,%016llx\n", frame, (unsigned long long)rr_psx_digest(session));

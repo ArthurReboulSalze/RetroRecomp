@@ -281,7 +281,7 @@ of `RrhkMachine` that carry them:
 | `run_frame` | every input of the frame, players 3 and 4 included (`rrhk_pad_word(2/3)`), is read here: a silent frame calls `run_frame` only, never `before_frame`. |
 | `driven` | a machine whose guest owns its loop takes silent frames too: `rrhk_frame_done` returns as for a live frame, the guest runs one frame, and its next `rrhk_frame_done` ends it without a picture. It must call `rrhk_frame_done` on a complete state. |
 | `side_effects` | cartridge-save writes, recordings and rumble only when allowed: never in a silent frame, never on a guest. |
-| `session_options`, `session_option` | the run-changing options as `key=value` lines: the host's go to every seat at SETUP and are locked for the match (F-keys and rows of those options are refused). |
+| `session_options`, `session_option` | the run-changing options as `key=value` lines: the host's go to every seat at SETUP; a guest's rows and F-keys of those options are refused, and the host's change starts the match again (session ABI 9, D32). |
 | `session_save`, `session_save_put` | the game's own save image (battery, EEPROM, memory card, save files): the host's is handed to every guest before SETUP and played in memory only. |
 | `session_begin` | the session's clock (1 January 2000 UTC on every seat) for a machine with a real-time clock, at SETUP and after a restart. |
 | `stick_actions` | the actions that push the left stick from keys: the kit folds them into the sticks this PC sends (sticks travel as int8, the original pads' precision). |

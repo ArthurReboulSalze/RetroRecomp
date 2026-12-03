@@ -74,6 +74,8 @@ def main() -> int:
     parser.add_argument('--save-image', type=Path, help='what the guests are handed instead of --host-save, when the machine session '
                         'session image (RrhkMachine.session_save) is not the save file itself')
     parser.add_argument('--save-name', default='', help='the file, relative to a seat folder, that the game reads its save from')
+    parser.add_argument('--seat-file', action='append', default=[], metavar='SEAT:FILE:NAME',
+                        help="FILE is copied into seat SEAT's folder (1-based) as NAME before its game starts: a setting that differs from a PC to another")
     parser.add_argument('--sticks', action='store_true', help='the scripted pads move the sticks too (a game with sticks)')
     parser.add_argument('--machine', default=None, help='the profile id (gb, gg, gba: a handheld is played in input sharing)')
     parser.add_argument('--sharing', choices=('per_player', 'everyone', 'turns', 'link'), default=None,
@@ -138,6 +140,12 @@ def main() -> int:
             del env['SDL_AUDIODRIVER']
             (folder / 'datas').mkdir(exist_ok=True)
             (folder / 'datas' / 'Retro-Recomp.ini').write_text(f'[{args.real_audio}.Options]\naudio_muted=1\n', encoding='ascii')
+        for item in args.seat_file:
+            seat_text, rest = item.split(':', 1)
+            source, name = rest.rsplit(':', 1)
+            if int(seat_text) - 1 == seat:
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, folder / name)
         if args.host_save and seat == 0:       # the host plays on its own save file, as a host does
             target = folder / args.save_name
             target.parent.mkdir(parents=True, exist_ok=True)

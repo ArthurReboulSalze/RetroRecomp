@@ -47,7 +47,8 @@ compared with the figures of a machine whose game code is translated, and it say
   Shooting 2 (GunCon). A game that takes either gun gets the GunCon, Maximum Force aside. A game
   that the gun serves only in part (Star Wars Rebel Assault II, Extreme Ghostbusters, Gunbare! Game Tengoku 2, Puffy no P.S. I Love You,
   Cellophanes) has a **« Port 1 » row** on F2's options page, the gun or the pad (`psx_guns.CHOICE`): the pad first, kept per game, plugged
-  at once between two frames as on the console. In a match it is the host's and fixed before the first frame. A quick state holds the
+  at once between two frames as on the console. In a match it is the host's, on every PC before the first frame; when the host changes it the match starts again, as for the other
+  settings that change the run. A quick state holds the
   device of each port and plugs it again. A conversion's routes run with the default, and its input check reads both devices. The cover
   icon of a gun game carries the « shooting » badge (unless icon badges are off). The gun's state is in
   the core's own quick state. The conversion's input check tests a gun port as a gun (each button, the middle of the picture, a
