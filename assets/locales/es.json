@@ -1862,6 +1862,10 @@
     "Enter / A: move it here | Esc / B: keep": "Intro / A: mover aquí | Esc / B: dejar",
     "Nothing changed": "Nada ha cambiado",
     "Hold 0.5 s: quick save": "Mantén 0,5 s: guardar",
-    "Hold 1 s: quick load": "Mantén 1 s: cargar"
+    "Hold 1 s: quick load": "Mantén 1 s: cargar",
+    "Screenshot": "Captura",
+    "Press: screenshot": "Pulsa: captura",
+    "Screenshot saved in Pictures": "Captura guardada en Imágenes",
+    "Screenshot not saved": "Captura no guardada"
   }
 }

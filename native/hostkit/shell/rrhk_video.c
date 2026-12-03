@@ -55,6 +55,15 @@ static SDL_Rect placed(int w, int h) {
     return rect;
 }
 
+/* The picture's shape as Fit shows it, width over height (the screenshots, D43). */
+double rrhk_picture_shape(void) {
+    const RrhkMachine *m = rrhk.machine;
+    SDL_Rect own;
+    if (m->game_rect && m->game_rect(4000, 4000, 2, &own) && own.w > 0 && own.h > 0) return (double)own.w / own.h;
+    const int w = m->display_width(), h = m->raster_height();
+    return w > 0 && h > 0 ? (m->widescreen && rrhk.widescreen ? 16.0 / 9.0 : (double)w / h) : 0.0;
+}
+
 /* The picture's place in the output; inside the border of a camera gun when there is one (D41), else the whole output as always. */
 SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
     int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);

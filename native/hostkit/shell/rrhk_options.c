@@ -14,7 +14,7 @@
 typedef char rrhk_menu_numbers_follow_game_options[
     (RRHK_MENU_CONTROLS == RR_CONTROLS_MENU && RRHK_MENU_PAGE == RR_GUN_MENU &&
      RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS == RR_COMBO_ROWS &&
-     RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
+     RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
 
 /* The options page holds more rows than the fourteen game_options.h draws at once (1.7.0: the kit's own rows, the shared ones
  * and a machine's): the kit keeps them all here and hands game_options.h a window of fourteen around the selected row, which
@@ -121,6 +121,17 @@ bool rrhk_options_quit(int menu) { return player1_only(rr_options_quit, menu); }
 bool rrhk_options_restart(int menu) { return player1_only(rr_options_restart, menu); }
 bool rrhk_options_quick_save(int menu) { return player1_only(rr_options_quick_save, menu); }
 bool rrhk_options_quick_load(int menu) { return player1_only(rr_options_quick_load, menu); }
+/* Screenshot (D43). On a computer the guest may have the key: with the function keys handed to it or the full typing, only Ctrl+F1 to F12 are ours
+ * (rr_options_host_fkey's rule), and no other key with the full typing. */
+bool rrhk_options_screenshot(int menu) {
+    if (!player1_only(rr_options_screenshot, menu)) return false;
+    const RrCombo *combo = &rr_options.combo[RR_COMBO_SHOT];
+    if (combo->held != 1) return true;                       /* a pad's */
+    const SDL_Keymod mod = SDL_GetModState();
+    const bool typing = rrhk.machine->keyboard_pad && !rrhk.machine->keyboard_pad(), ctrl = (mod & KMOD_CTRL) && !(mod & KMOD_ALT);
+    if (combo->key[0] < SDL_SCANCODE_F1 || combo->key[0] > SDL_SCANCODE_F12) return !typing;
+    return rr_options_host_fkey(combo->key[0], mod, false) && (!typing || ctrl);
+}
 /* Issue 8 (3 December 2026): Quick save or Quick load let go before its hold was over, in play: one short notice says to hold longer.
  * Not when the game itself has one of these buttons on player 1's pad: there a short press is the game's. */
 void rrhk_options_let_go(bool playing) {
@@ -345,8 +356,10 @@ void rrhk_combo_restore(bool gamepad) {
         RrCombo *combo = &rr_options.combo[c];
         if (!gamepad) {
             const wchar_t *const *entries = rr_combo_info[c].keys;
-            if (rr_options_store(entries[0], 0) && rr_options_store(entries[1], 0) && rr_options_store(entries[2], 0))
+            if (rr_options_store(entries[0], rr_combo_info[c].key_default) && rr_options_store(entries[1], 0) && rr_options_store(entries[2], 0)) {
                 memset(combo->key, 0, sizeof combo->key);
+                combo->key[0] = rr_combo_info[c].key_default;
+            }
         } else if (rr_options_store(rr_combo_info[c].pad, (int)rr_combo_info[c].pad_default)) combo->pad = (int)rr_combo_info[c].pad_default;
     }
     rr_options.status[0] = 0;

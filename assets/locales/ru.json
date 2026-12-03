@@ -1862,6 +1862,10 @@
     "Enter / A: move it here | Esc / B: keep": "Enter / A: перенести | Esc / B: оставить",
     "Nothing changed": "Ничего не изменилось",
     "Hold 0.5 s: quick save": "Держать 0,5 с: сохранить",
-    "Hold 1 s: quick load": "Держать 1 с: загрузить"
+    "Hold 1 s: quick load": "Держать 1 с: загрузить",
+    "Screenshot": "Снимок экрана",
+    "Press: screenshot": "Нажать: снимок экрана",
+    "Screenshot saved in Pictures": "Снимок сохранён в Изображениях",
+    "Screenshot not saved": "Снимок не сохранён"
   }
 }

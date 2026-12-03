@@ -1862,6 +1862,10 @@
     "Enter / A: move it here | Esc / B: keep": "Enter / A: ここに移す | Esc / B: そのまま",
     "Nothing changed": "変更なし",
     "Hold 0.5 s: quick save": "0.5秒押し続ける: セーブ",
-    "Hold 1 s: quick load": "1秒押し続ける: ロード"
+    "Hold 1 s: quick load": "1秒押し続ける: ロード",
+    "Screenshot": "スクリーンショット",
+    "Press: screenshot": "押す: スクリーンショット",
+    "Screenshot saved in Pictures": "ピクチャに保存しました",
+    "Screenshot not saved": "保存できませんでした"
   }
 }

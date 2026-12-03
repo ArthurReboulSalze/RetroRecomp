@@ -571,7 +571,13 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         lines[count++] = rr_tr("F4  Window / Pixel / Fit / Stretched");
         if (m->help_lines) m->help_lines(0, lines, &count);
         lines[count++] = fire;
-        lines[count++] = rr_tr("F7  Next language");
+        /* F7 and the screenshot key, where the player has it, share a line (as F8 and F9 do) */
+        char language[120], screenshot[40];
+        rrhk_combo_value(screenshot, sizeof screenshot, RRHK_COMBO_SHOT, false);
+        if (rrhk_combo_set(RRHK_COMBO_SHOT, false) && !strchr(screenshot, ' '))
+            snprintf(language, sizeof language, "%s | %s  %s", rr_tr("F7  Next language"), screenshot, rr_tr("Screenshot"));
+        else snprintf(language, sizeof language, "%s", rr_tr("F7  Next language"));
+        lines[count++] = language;
         /* F8 and F9 share a line (1.7.4): the head of the page is taller, and the longest help (a console with four lines of
          * its own, then two of controls) still ends inside the panel. */
         char states[120];
@@ -754,7 +760,7 @@ void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon) {
 /* The combinations below player 1's controls: Quit, Restart (1.7.5: then Quick save and Quick load). */
 int rrhk_combo_icon(int index) {
     static const int icons[] = {RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE, RR_ICON_ROW_LOAD, RR_ICON_ROW_SPEED,
-                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS};
+                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA};
     return index >= 0 && index < (int)(sizeof icons / sizeof icons[0]) ? icons[index] : RR_ICON_ROW_GENERIC;
 }
 

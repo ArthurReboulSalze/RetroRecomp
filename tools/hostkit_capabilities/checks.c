@@ -248,6 +248,13 @@ static void key(SDL_Scancode code) {
     event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
     SDL_PushEvent(&event);
 }
+static void hold_key(SDL_Scancode code, bool down) {      /* a real press lasts more than one iteration */
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = down ? SDL_KEYDOWN : SDL_KEYUP; event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
+    SDL_PushEvent(&event);
+}
 static int ini(const wchar_t *section, const wchar_t *name) { return rr_ini_int(section, name, -1000, rrhk_ui()->ini_file); }
 
 /* ---- the scripts, one step per loop iteration (frame_start runs even while a menu is open) ---- */
@@ -1710,6 +1717,42 @@ static void launcher_checks(void) {
 #endif
 }
 
+/* D43 (issue 7): a screenshot of a patterned picture. F10 in play writes one, nothing in a menu; then, with a pixel twice as tall as wide, the pad's
+ * button writes another with its rows doubled. hostkit_capabilities_selftest.py decodes both PNG files and compares every pixel. */
+static int shots_saved;
+static bool shot_pad;
+static Uint64 shot_t0;
+static int half_width(void) { return BASE_W / 2; }
+static void pattern(void) {
+    for (int y = 0; y < BASE_H; ++y) for (int x = 0; x < BASE_W; ++x)
+        picture[(size_t)y * BASE_W + x] = 0xff000000u | (y < 40 ? 0x203040u : ((Uint32)(x * x + y * 3) & 255u) << 16 | ((Uint32)(x ^ y) & 255u) << 8 | ((Uint32)(x * y) >> 3 & 255u));
+}
+static void shot_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: pattern(); key(SDL_SCANCODE_F2); break;
+    case 1: CHECK(ui->menu != 0); hold_key(SDL_SCANCODE_F10, true); shot_t0 = SDL_GetTicks64(); break;
+    case 2:
+        if (SDL_GetTicks64() - shot_t0 < 200) { --step; break; }
+        CHECK(strcmp(ui->status, "Screenshot saved in Pictures") != 0);             /* nothing under a menu */
+        hold_key(SDL_SCANCODE_F10, false); key(SDL_SCANCODE_F2);
+        break;
+    case 3: CHECK(ui->menu == 0); break;
+    case 4:
+        if (shot_pad) button(SDL_CONTROLLER_BUTTON_LEFTSTICK, true); else hold_key(SDL_SCANCODE_F10, true);
+        shot_t0 = SDL_GetTicks64();
+        break;
+    case 5:
+        if (strcmp(ui->status, "Screenshot saved in Pictures") && SDL_GetTicks64() - shot_t0 < 5000) { --step; break; }
+        CHECK(!strcmp(ui->status, "Screenshot saved in Pictures"));
+        shots_saved += !strcmp(ui->status, "Screenshot saved in Pictures");
+        if (shot_pad) button(SDL_CONTROLLER_BUTTON_LEFTSTICK, false); else hold_key(SDL_SCANCODE_F10, false);
+        stop = true;
+        break;
+    default: break;
+    }
+}
+
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     launcher_checks();
@@ -1843,6 +1886,20 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 20);
     plain.host_pause = 0;
+    /* 6c. D43: the screenshots. */
+    if (getenv("RETRORECOMP_HOST_PICTURES")) {
+        begin(shot_script);
+        CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+        CHECK(step >= 6);
+        CHECK(rr_ini_set(L"Test3D.Options", L"screenshot_pad", L"128", rrhk_ui()->ini_file));      /* L3 */
+        plain.display_width = half_width; shot_pad = true;
+        begin(shot_script);
+        CHECK(rrhk_main(&plain, "Capabilities: \"A/B\"", 2) == 0);
+        CHECK(step >= 6 && shots_saved == 2);
+        CHECK(rr_ini_set(L"Test3D.Options", L"screenshot_pad", L"0", rrhk_ui()->ini_file));
+        plain.display_width = base_width; shot_pad = false;
+        draw_picture();
+    }
     /* 7. 1.7.5: a game row on R2 on a console profile. */
     begin(r2_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);

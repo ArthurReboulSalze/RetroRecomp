@@ -27,7 +27,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | Gamepad | Since 1.7.5, **Quick save** and **Quick load** can be bound on player 1's gamepad page (F2): held 0.5 s saves, held 1 s loads, once per hold; unassigned by default |
 | Gamepad | Since 1.7.6 a control can also be bound to a stick direction (left or right stick), on every console |
 | Gamepad | Since 1.7.6, **Fast forward** (held, R2 by default) and **Max speed** (a press toggles it, L2 by default) are rows of player 1's gamepad page too: move them, or clear them (Delete) to leave L2 and R2 to the game. Tab and ` stay the keys |
-| F10 | Free: the options are the last F2 page |
+| F10 | **Screenshot**: the machine's picture goes to the system's Pictures folder ([Screenshots](#screenshots)); the key can be moved or cleared, and a gamepad button added. Games exported by an earlier release: free |
 | F11 | Neo Geo: switch arcade MVS / console AES and restart (compatible cartridge and AES BIOS required); arcade-only cartridges show "Arcade Only" without restarting |
 | F12 | Toggle shutdown-only fallback recording; on by default, remembered for this exact game. On the machines of the shared Z80 chain (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC) the kind is reserved and nothing is recorded from play: the row stays off ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)) |
 | Enter / keypad Enter / P | Pause/resume: the Master System uses Enter, its default Start/Menu key (its Pause button is on the console). Game Gear and Game Boy use P. On Mega Drive, SNES, NES, Neo Geo and CPS-1, P is free: Enter (the cartridge Start) pauses the game itself |
@@ -348,9 +348,23 @@ a stick (the Nintendo 64's Stick rows: "Left stick") keeps that stick; a button
 bound there is a second way to push it ("X / Left stick"), and clearing it
 leaves the stick alone.
 
-F10 is free on every console, and so are the former gun shortcuts: F10 and G on
+The former gun shortcuts are gone: F10 and G on
 the Master System, F5 on Mega Drive and SNES gun games. The controller Guide
 button opens F2 on its options page.
+
+### Screenshots
+
+**F10** in play writes the picture to a PNG file in the **Retro-Recomp** folder of the system's Pictures folder (Windows: Pictures; Linux:
+the desktop's own setting, else `~/Pictures`), named after the game and the time; a short notice says so. The **Screenshot** rows of
+player 1's keyboard and gamepad pages (F2) move it, clear it (Delete) or give it a gamepad button: a press, not a hold; no gamepad
+button by default. F1 to F9, F11, F12, Tab and the backquote are refused there: Retro-Recomp uses them.
+
+- The file holds the machine's own picture: no menu, notice, reticle, filter, CRT or LCD look, or border. An internal resolution chosen on a graphics
+  page is kept. Where the machine's pixels are half as wide as tall (or half as tall as wide), rows (or columns) are repeated a whole number of
+  times, so that the picture is not squashed; nothing is smoothed.
+- It does nothing under a menu. The game does not wait: the file is written by a thread of its own.
+- On a computer that has the function keys (the F1-F10 row, or the full guest typing), F10 is the computer's and **Ctrl+F10** is the
+  screenshot; any other key chosen for it is the computer's while the full guest typing is on.
 
 ### Wheels and pedals
 
@@ -460,8 +474,10 @@ pages.
   Quit and Restart; a trigger used by one of these combinations no longer changes the speed. Since 1.7.5 a game control
   can also be bound to L2 or R2 on every console's gamepad page (before, on the PlayStation and the Nintendo 64 only). Unassigned by default. In play, held half a second
   the Quick save combination saves the quick state, held one second the Quick load combination loads it,
-  once per hold, as F8 and F9 do; inside a menu they do nothing. A combination already used by Quit,
-  Restart or the other quick one is refused and the page says by which.
+  once per hold, as F8 and F9 do; inside a menu they do nothing. Their rows say the time, and a hold let go too soon is told once in play
+  (unless the game uses one of these buttons itself).
+- **A combination another row already has** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot): the page names that row and asks
+  to move it here. Enter or A moves it and frees the other row; Esc, B or anything else changes nothing. Until 1.12.1 it was refused.
 - **Hold the key, button or combination for one second** to quit through the normal shutdown
   path, preserving ordinary saves and shutdown-only fallback hints. Configured
   quit buttons take priority over host pause/reset shortcuts; cartridge inputs

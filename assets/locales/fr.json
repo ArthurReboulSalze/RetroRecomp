@@ -509,6 +509,10 @@
     "Enter / A: move it here | Esc / B: keep": "Entrée / A : déplacer ici | Échap / B : laisser",
     "Nothing changed": "Rien de changé",
     "Hold 0.5 s: quick save": "Maintenir 0,5 s : sauvegarder",
-    "Hold 1 s: quick load": "Maintenir 1 s : charger"
+    "Hold 1 s: quick load": "Maintenir 1 s : charger",
+    "Screenshot": "Capture",
+    "Press: screenshot": "Appuyer : capture",
+    "Screenshot saved in Pictures": "Capture enregistrée dans Images",
+    "Screenshot not saved": "Capture non enregistrée"
   }
 }

@@ -1077,6 +1077,23 @@ X68000 too, without asking again**.
     quick combination let go before its hold was over says so once (`rrhk_options_let_go`), except a brush (under 60 ms) and
     except when the game itself has one of its buttons or triggers on player 1's pad: there a short press is the game's.
   * `game_options.h` is a host file and is in no quick-state key (`console16_state.state_layout_files`, `tests/test_legacy_compat.py`).
+* <a id="d43"></a>**D43 — Screenshots** (a player's request, GitHub issue 7, accepted by Arthur on 2 December 2026). `native/hostkit/shell/rrhk_shot.inc`,
+  included by `rrhk_main.c`.
+  * **The row.** `RR_COMBO_SHOT` (`game_options.h`), the eighth combination of player 1's pages, fired by a press: **F10** by default, no pad button.
+    `[<Console>.Options] screenshot_key0` to `2` and `screenshot_pad`; a missing key entry reads as the default, a 0 as cleared. The keys the
+    kit uses alone are refused. F10 was free: the kit and the adapters use it nowhere, except as a guest's key of a computer, which keeps it
+    (`rrhk_options_screenshot`: `rr_options_host_fkey`'s rule, then Ctrl+F10).
+  * **The picture** is the machine's (`pixels()`), taken after the present: no menu, notice, reticle, filter, look or border, at its internal
+    resolution. Where its pixels are far from square its rows or columns are repeated (`rrhk_picture_shape`, from 1.5 up, the nearest whole number, 4 at most).
+    A machine without a picture says « Screenshot not saved ».
+  * **The frame loop only copies it** (one copy at the press). A thread turns it into a PNG and writes it, one at a time; a second press
+    meanwhile does nothing; the window's close waits for it. The PNG and its deflate (fixed codes, a short match search) are written in the file:
+    no library joins the games.
+  * **Where:** `<Pictures>/Retro-Recomp/<game> <date> <time>.png` (Windows: the shell's My Pictures folder; Linux: `XDG_PICTURES_DIR` of `user-dirs.dirs`, else
+    `~/Pictures`), the characters a file name cannot hold replaced. `RETRORECOMP_HOST_PICTURES` names another folder (self-tests); without it a
+    hidden-window test run writes nothing.
+  * Self-tests: `tools/game_options_selftest.py` (the row) and `tools/hostkit_capabilities_selftest.py` (key and pad in the real loop, both files decoded and
+    compared pixel by pixel).
 
 
 Rows marked **pending** have no decision yet; the kit rule above applies to

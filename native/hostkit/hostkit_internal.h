@@ -7,7 +7,8 @@
 #include "xbr_sdl.h"
 
 bool rrhk_options_hidden(int button);  /* options.c: a button of the Options combination still held from the menu's press */
-#define RRHK_COMBO_ROWS 7     /* Quit, Restart, Quick save, Quick load (1.7.5), Fast forward, Max speed (1.7.6), Options (1.9.0) */
+#define RRHK_COMBO_ROWS 8     /* Quit, Restart, Quick save, Quick load (1.7.5), Fast forward, Max speed (1.7.6), Options (1.9.0), Screenshot (D43) */
+#define RRHK_COMBO_SHOT 7
 #define RRHK_COMBO_FAST 4
 #define RRHK_COMBO_MAX 5
 
@@ -166,6 +167,8 @@ void rrhk_restore_page(void);
 bool rrhk_restore_row(void);
 bool rrhk_combo_plain(int index, bool gamepad);
 bool rrhk_combo_moving(void);            /* options.c: the question « move it here? » waits for its answer */
+double rrhk_picture_shape(void);         /* video.c: width over height as Fit shows it */
+bool rrhk_options_screenshot(int menu);  /* options.c: pressed once, and the key is the player's, not the computer's */
 void rrhk_options_let_go(bool playing);  /* options.c: a quick combination let go too soon, said once */
 void rrhk_combo_restore(bool gamepad);
 const wchar_t *rrhk_autofire_section(void);

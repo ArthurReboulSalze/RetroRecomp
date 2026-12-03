@@ -44,8 +44,9 @@ static inline bool rr_trigger_step(bool down, int value) {return down ? value >=
  * L2 and R2 are free for the game. */
 /* 1.9.0: Options, last (the stored entries and the capture ids of the others do not move): a press of its buttons opens the F2
  * tiles, F2 itself on the keyboard. It replaces the Guide button's fixed opening of the options page. */
-#define RR_COMBO_ROWS 7
-enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_FAST, RR_COMBO_MAX, RR_COMBO_OPTIONS };
+#define RR_COMBO_ROWS 8
+enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_FAST, RR_COMBO_MAX, RR_COMBO_OPTIONS,
+       RR_COMBO_SHOT };      /* Screenshot (issue 7), after Options: a press; F10 unless the player moved it, no pad button by default */
 #define RR_COMBO_SAVE_MS 500
 #define RR_COMBO_LOAD_MS 1000
 #define RR_COMBO_BRUSH_MS 60     /* a shorter press is a brush, not a hold let go too soon */
@@ -57,6 +58,7 @@ static const struct {
     SDL_Scancode fixed_key;
     Uint64 hold_ms;
     const char *label, *hint, *fixed_hint;
+    SDL_Scancode key_default;    /* the key of a row that can be moved, when its entries are missing (a stored 0: cleared) */
 } rr_combo_info[RR_COMBO_ROWS] = {
     {{L"quit_key0", L"quit_key1", L"quit_key2"}, L"quit_pad", RR_OPTIONS_QUIT_PAD, SDL_SCANCODE_UNKNOWN, 1000,
      "Quit", "Hold quit combo for 1 second", NULL},
@@ -71,7 +73,9 @@ static const struct {
     {{NULL, NULL, NULL}, L"max_speed_pad", RR_PAD_L2, SDL_SCANCODE_GRAVE, 0, "Max speed", "Press: maximum speed on/off",
      "Tab and `: fixed keys"},
     {{NULL, NULL, NULL}, L"options_pad", RR_OPTIONS_MENU_PAD, SDL_SCANCODE_F2, 0, "Options", "Press: open the menu",
-     "F2: fixed key"}};
+     "F2: fixed key"},
+    {{L"screenshot_key0", L"screenshot_key1", L"screenshot_key2"}, L"screenshot_pad", 0, SDL_SCANCODE_UNKNOWN, 0, "Screenshot",
+     "Press: screenshot", NULL, SDL_SCANCODE_F10}};
 static struct {
     /* file: where the options are read and written, the machine's datas/Retro-Recomp.ini or the game's profile (docs/HOST_KIT.md
      * D36); base: always datas/Retro-Recomp.ini, which keeps the base-only audio_device. Without a profile they are the same. */
@@ -143,7 +147,10 @@ static void rr_options_init_in(const wchar_t *console, const wchar_t *file, cons
     rr_options_audio_epoch = 0;
     SDL_AtomicSet(&rr_options.volume, 100);
     rr_options.focused = 1;
-    for (int c = 0; c < RR_COMBO_ROWS; ++c) rr_options.combo[c].pad = (int)rr_combo_info[c].pad_default;
+    for (int c = 0; c < RR_COMBO_ROWS; ++c) {
+        rr_options.combo[c].pad = (int)rr_combo_info[c].pad_default;
+        rr_options.combo[c].key[0] = rr_combo_info[c].key_default;
+    }
     for (int i = 0; i < 4; ++i) rr_options.pads[i].id = -1;
     if (!rr_executable_directory(rr_options.dir, 32600)) return;
     rr_wide_append(rr_options.dir, 32768, RR_SLASH_W L"datas");
@@ -158,6 +165,8 @@ static void rr_options_init_in(const wchar_t *console, const wchar_t *file, cons
     SDL_AtomicSet(&rr_options.audio_mode, mode >= 0 && mode <= 2 ? mode : 0);
     for (int c = 0; c < RR_COMBO_ROWS; ++c) {
         if (rr_combo_info[c].keys[0]) rr_options_load_keys(rr_combo_info[c].keys, rr_options.combo[c].key);
+        if (rr_combo_info[c].key_default && rr_ini_int(rr_options.section, rr_combo_info[c].keys[0], -1, rr_options.file) == -1)
+            rr_options.combo[c].key[0] = rr_combo_info[c].key_default;
         rr_options.combo[c].pad = rr_options_load_pad(rr_combo_info[c].pad, rr_combo_info[c].pad_default);
     }
 }
@@ -300,6 +309,7 @@ static bool rr_options_any_down(void) {
 static bool rr_options_component(int key, int button) {
     for (int i = 0; i < 3; ++i)
         if (key && (rr_options.combo[RR_COMBO_QUIT].key[i] == key || rr_options.combo[RR_COMBO_RESTART].key[i] == key)) return true;
+    if (key && rr_options.combo[RR_COMBO_SHOT].key[0] == key && !rr_options.combo[RR_COMBO_SHOT].key[1]) return true;
     return button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && (rr_options.combo[RR_COMBO_QUIT].pad & (1u << button)) != 0;
 }
 
@@ -376,9 +386,19 @@ static int rr_combo_used_by(int index, bool gamepad, const int *keys, Uint32 pad
     }
     return -1;
 }
+/* Screenshot is a press, so it cannot be a key the kit uses alone: the function keys but F10, Tab, the backquote. */
+static bool rr_shot_key_taken(const int *keys, int count) {
+    return count == 1 && ((keys[0] >= SDL_SCANCODE_F1 && keys[0] <= SDL_SCANCODE_F12 && keys[0] != SDL_SCANCODE_F10) ||
+                          keys[0] == SDL_SCANCODE_TAB || keys[0] == SDL_SCANCODE_GRAVE);
+}
 static void rr_options_capture_done(void) {
     const int index = (rr_options.capture - 1) / 2;
     const bool gamepad = rr_options.capture % 2 == 0;
+    if (index == RR_COMBO_SHOT && !gamepad && rr_shot_key_taken(rr_options.pending_key, rr_options.count)) {
+        snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr("Reserved key or config unavailable"));
+        rr_options.notice = 1; rr_options.capture = 0; rr_options.suppressed = 1;
+        return;
+    }
     RrCombo *combo = &rr_options.combo[index];
     const int used = rr_combo_used_by(index, gamepad, rr_options.pending_key, rr_options.pending_pad);
     if ((gamepad ? rr_options.pending_pad != 0 : rr_options.count != 0) && used >= 0) {
@@ -740,6 +760,7 @@ static bool rr_options_fired(int index) {
 static bool rr_options_restart(int menu) {(void)menu; return rr_options_fired(RR_COMBO_RESTART);}
 static bool rr_options_quick_save(int menu) {(void)menu; return rr_options_fired(RR_COMBO_SAVE);}
 static bool rr_options_quick_load(int menu) {(void)menu; return rr_options_fired(RR_COMBO_LOAD);}
+static bool rr_options_screenshot(int menu) {(void)menu; return rr_options_fired(RR_COMBO_SHOT);}
 /* 1.7.6: Max speed toggles on the press (no hold); Fast forward lasts while the whole combination is held. */
 static bool rr_options_max_speed(int menu) {(void)menu; return rr_options_fired(RR_COMBO_MAX);}
 static bool rr_options_fast_forward(int menu) {

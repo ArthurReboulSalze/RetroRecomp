@@ -1862,6 +1862,10 @@
     "Enter / A: move it here | Esc / B: keep": "回车 / A: 移到这里 | Esc / B: 保持",
     "Nothing changed": "未作更改",
     "Hold 0.5 s: quick save": "按住 0.5 秒: 保存",
-    "Hold 1 s: quick load": "按住 1 秒: 载入"
+    "Hold 1 s: quick load": "按住 1 秒: 载入",
+    "Screenshot": "截图",
+    "Press: screenshot": "按下: 截图",
+    "Screenshot saved in Pictures": "截图已保存到图片文件夹",
+    "Screenshot not saved": "截图未保存"
   }
 }

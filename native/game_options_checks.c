@@ -269,6 +269,21 @@ static void chords(void) {
     now_ms=53998;assert(!rr_options_quick_load(menu));now_ms=53999;assert(rr_options_quick_load(menu));
     now_ms=56000;assert(!rr_options_quick_load(menu));
     button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);button(8,SDL_CONTROLLER_BUTTON_BACK,0);
+    /* Issue 7, Screenshot: F10 without an entry, a press and once per press; not a key the kit uses alone; cleared it stays cleared; a pad
+     * button. */
+    assert(rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_F10 && !rr_options.combo[RR_COMBO_SHOT].pad);
+    key(SDL_SCANCODE_F10,1);assert(rr_options_screenshot(0) && !rr_options_screenshot(0));
+    key(SDL_SCANCODE_F10,0);assert(!rr_options_screenshot(0));
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(RR_COMBO_SHOT,false);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_F5,1);key(SDL_SCANCODE_F5,0);
+    assert(!rr_options.capture && !rr_options.move_to && rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_F10 &&
+           !strcmp(rr_options.status,"Reserved key or config unavailable"));
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(RR_COMBO_SHOT,false);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_P,1);key(SDL_SCANCODE_P,0);
+    assert(rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_P && rr_options_component(SDL_SCANCODE_P,-1));
+    rr_combo_clear(RR_COMBO_SHOT,false);assert(!rr_options.combo[RR_COMBO_SHOT].key[0] && rr_ini_int(L"Fixture.Options",L"screenshot_key0",-1,rr_options.file)==0);
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SHOT,true);button(8,SDL_CONTROLLER_BUTTON_A,0);button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,1);button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,0);
+    assert(rr_options.combo[RR_COMBO_SHOT].pad==(1<<SDL_CONTROLLER_BUTTON_LEFTSTICK) && !rr_options_screenshot(0));
+    button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,1);assert(rr_options_screenshot(0) && !rr_options_screenshot(0));
+    button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,0);rr_combo_clear(RR_COMBO_SHOT,true);assert(!rr_options_screenshot(0));
     /* Issue 8: a hold that was over says nothing more when it is let go; one let go too soon is told once, a brush is not. */
     assert(!rr_options_quick_load(menu) && !rr_options.let_go);
     button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);assert(!rr_options_quick_load(menu));
