@@ -178,12 +178,15 @@ documentation and original implementation sources were consulted for protocol
 facts; no external emulator gun implementation was copied:
 
 - [Eke-Eke's Mega Drive lightgun hardware notes](https://gendev.spritesmind.net/mirrors/eke/gen_lightgun.pdf):
-  Menacer/Justifier pins, supported games, counters and game offsets.
+  Menacer/Justifier pins, supported games, counters and game offsets. **The Mega Drive catalogue's offsets are the ones these notes give** (H counter `$52` for the Menacer
+  cartridge, `$84` for T2, `$44` for Body Count, `$18` for Lethal Enforcers II; 8 lines for T2, 16 for Body Count); we did not measure them. Looked up on 3 December 2026 in the
+  history of release 0.20.0.
 - [fullsnes, SNES controllers: Konami Justifier](https://problemkaputt.de/fullsnes.htm) and the
   [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers): the Super Nintendo Justifier's serial
   word, gun selection and latch line; [bsnes](https://github.com/bsnes-emu/bsnes) consulted for its behaviour only.
 - [Genesis Plus GX lightgun implementation](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/input_hw/lightgun.c):
-  comparison of documented Menacer counter conversion. Read for facts only, as `core/loadrom.c` of the same project for the Mega-CD's discs ([MEGACD.md](MEGACD.md)): its terms are noncommercial, no code was copied.
+  comparison of documented Menacer counter conversion, for facts only: its terms are noncommercial and no code was copied. One number is its own: the Menacer's 289 dots of 320 on the Mega Drive (the
+  notes above say 290). The Mega-CD's numbers are measured by us ([MEGACD.md](MEGACD.md)).
 - [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers):
   Scope serial data, auto-read, one-shot buttons and latch line.
 - [Super Famicom register documentation](https://wiki.superfamicom.org/registers):

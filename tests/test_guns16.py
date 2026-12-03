@@ -36,6 +36,10 @@ class Gun16Tests(unittest.TestCase):
             self.assertIn(game.device, ('menacer', 'justifier'))
             self.assertTrue(game.optional)                              # every one of these discs also plays on the pad
             self.assertEqual(game.guns, 2 if game.title.startswith('Lethal Enforcers') else 1)
+            # Only a disc that was measured has numbers (docs/MEGACD.md); the others have the sensor's plain answer.
+            self.assertEqual(bool(game.x_offset or game.y_offset or game.x_scale), number in ('T-11105', 'T-111015', 'T-111065', 'T-111045'), number)
+        self.assertIn('#define RR16_GUN_X_SCALE 301\n', header_text(disc_gun('GM T-111065 -00')))
+        self.assertNotIn('X_SCALE', header_text(disc_gun('GM T-95035 -00')) + header_text(gun_game('md', 0x936B85F7, 'x.md')))
         self.assertLessEqual(MEGACD_READ, set(MEGACD))
         self.assertLessEqual(set(MEGACD_HELD), set(MEGACD))
         # The headers as the discs have them (the maintainer's library, 3 December 2026).
