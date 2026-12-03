@@ -304,7 +304,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->option_rows = c_option_rows; t->key_event = c_key_event;   /* the computers' keyboard row, then the sound's output */
       t->frame_start = x_frame_start; t->finished = x_finished;
       t->event = x_event; t->keyboard_pad = x_keyboard_pad; t->fast_forward = x_fast_forward; t->game_rect = x_game_rect;
-      t->help_page = x_help_page; t->action_held = x_action_held;
+      t->help_page = x_help_page; t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
    }
    return &machine_table;
 }

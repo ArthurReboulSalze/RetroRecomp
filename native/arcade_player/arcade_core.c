@@ -110,13 +110,6 @@ bool arcade_has_pedals(void)
     for (int n = 0; n < arcade_game.analog_count; ++n) if (arcade_game.analogs[n].kind == ARCADE_PEDAL) return true;
     return false;
 }
-void arcade_seat_words(const int16_t sticks[4], int16_t words[4])
-{
-    const int16_t up = (int16_t)(sticks[3] < 0 ? -sticks[3] : 0), down = (int16_t)(sticks[3] > 0 ? sticks[3] : 0), right = sticks[2];
-    words[0] = sticks[0]; words[1] = sticks[1];
-    if (arcade_has_pedals()) { words[2] = up; words[3] = down; }
-    else { const int16_t y = sticks[3]; words[2] = right; words[3] = y; }
-}
 static int32_t button(uint16_t pad, int8_t action) { return action >= 0 ? pad >> action & 1 : 0; }
 static void move_controls(const ArcadeHeld *held)
 {
