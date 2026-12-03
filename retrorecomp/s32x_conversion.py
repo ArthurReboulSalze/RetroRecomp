@@ -124,7 +124,7 @@ def check_row(run: dict, match) -> dict:
             'audio_native_cycles': run['audio_native_cycles'], 'audio_interpreted_cycles': run['audio_interpreted_cycles'],
             'interpreter_percent': percent(run['native_entries'], run['interpreted_opcodes']), 'sub_interpreter_percent': percent(master['native'], master['interpreted']),
             'sub2_interpreter_percent': percent(slave['native'], slave['interpreted']), 'reference_match': match,
-            'last_picture_change_frame': run['last_picture_change_frame'], 'pwm_changes': run['s32x']['pwm_changes'],
+            'last_picture_change_frame': run['last_picture_change_frame'], **{name: run['s32x'][name] for name in ('pwm_changes', 'pwm_peak', 'fm_peak', 'mix_clipped')},
             'adapter_counts': {name: run['s32x'][name] for name in ('fb_refused', 'fifo_lost', 'stopped', 'pwm_lost')}
             | {f'{cpu}_{name}': run['s32x'][cpu][name] for cpu in ('master', 'slave') for name in ('refused', 'exceptions')}}
 

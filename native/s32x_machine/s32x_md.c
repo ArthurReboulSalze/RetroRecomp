@@ -18,7 +18,8 @@ static uint64_t line_start;                             /* of the line under way
 static bool wide, interpret;
 static int16_t held[2];                                 /* the PWM's last pair */
 static int32_t rest_level[2];                           /* its constant part, times 65536 / 2 */
-static uint64_t sounded, sound_hash, pwm_samples, pwm_changes;
+static uint64_t sounded, sound_hash, pwm_samples, pwm_changes, clipped;
+static int32_t pwm_peak, fm_peak;                       /* what the two parts of the mix reached */
 
 /* The SH-2 run at 3/7 of the master clock. */
 static uint64_t clock32(uint64_t master) { return master * 3 / 7; }
@@ -79,7 +80,8 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
 #endif
     if (getenv("RR_S32X_OBSERVE") && !notes) notes = calloc(NOTES, sizeof *notes);
     if (notes) for (unsigned i = 0; i < 2; ++i) board.cpu[i].observe = observe;
-    line_start = sounded = pwm_samples = pwm_changes = 0;
+    line_start = sounded = pwm_samples = pwm_changes = clipped = 0;
+    pwm_peak = fm_peak = 0;
     sound_hash = 14695981039346656037ull;
     held[0] = held[1] = 0;
     rest_level[0] = rest_level[1] = 0;
@@ -166,7 +168,10 @@ void rr_s32x_sound(int16_t *fm, size_t frames)
         for (unsigned s = 0; s < 2; ++s) {
             const int32_t level = held[s] * 32768, moving = level - rest_level[s];      /* its constant part leaves slowly (about 17 Hz), as ares filters it */
             rest_level[s] += moving / 512;
-            const int32_t v = fm[2 * i + s] + moving / 65536;               /* half its full scale beside the FM: ares's share */
+            const int32_t part = moving / 65536, v = fm[2 * i + s] + part;  /* half its full scale beside the FM: ares's share */
+            if (abs(part) > pwm_peak) pwm_peak = abs(part);
+            if (abs(fm[2 * i + s]) > fm_peak) fm_peak = abs(fm[2 * i + s]);
+            clipped += v > 32767 || v < -32768;
             fm[2 * i + s] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
         }
     }
@@ -275,9 +280,9 @@ void rr_s32x_report(FILE *f)
     static const char *const names[2] = {"master", "slave"};
     write_notes();
     fprintf(f, ",\"s32x\":{\"adapter\":%d,\"running\":%d,\"fm\":%d,\"mode\":%u,\"fs\":%u,\"rv\":%d,\"bank\":%u,\"time\":%llu,\"fb_refused\":%llu,\"fifo_lost\":%llu,\"stopped\":%llu,"
-            "\"observed\":%u,\"observed_lost\":%llu,\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
+            "\"observed\":%u,\"observed_lost\":%llu,\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_peak\":%d,\"fm_peak\":%d,\"mix_clipped\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
             board.aden, board.running, board.fm, board.mode, board.fs, board.rv, board.bank, (unsigned long long)board.now, (unsigned long long)board.fb_refused,
-            (unsigned long long)board.fifo_lost, (unsigned long long)board.stopped, noted, (unsigned long long)notes_lost, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, board.samples_lost,
+            (unsigned long long)board.fifo_lost, (unsigned long long)board.stopped, noted, (unsigned long long)notes_lost, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, pwm_peak, fm_peak, (unsigned long long)clipped, board.samples_lost,
             (unsigned long long)sound_hash, (unsigned long long)hash(14695981039346656037ull, board.sdram, sizeof board.sdram),
             (unsigned long long)hash(14695981039346656037ull, board.fb, sizeof board.fb), (unsigned long long)hash(14695981039346656037ull, board.palette, sizeof board.palette));
     for (unsigned i = 0; i < 8; ++i) fprintf(f, "%04x", board.comm[i]);
