@@ -70,7 +70,8 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 
 - The window reads four pads. Boards may have six players: the two last ones do nothing.
 - Analogue controls move from the two sticks and the keys (the rules are in `arcade_core.h`). The accelerator and the brake are one analogue word each, and a session carries both
-  (words 2 and 3 of the seat's four). The kit has no analogue trigger and no wheel: on a pad the right stick pushed up is the accelerator and pulled down the brake, or a button the game
+  (words 2 and 3 of the seat's four). The host kit makes them ([HOST_KIT.md](HOST_KIT.md#d40)): a wheel's pedals or a
+  gamepad's triggers once set up on F2's « Wheel and pedals » page, else the right stick pushed up and pulled down, or a button the game
   itself does not read (the first free one: Button 3 on a game of two buttons); nothing on the screen says which. A
   mouse does not turn a dial or a trackball yet, and no person has driven a game.
 - A gun set shows the reticle's page of F2 in the place of the switch page: its DIP switches cannot be changed in the window yet. Its test menu can be opened.

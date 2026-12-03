@@ -179,7 +179,7 @@ const RrhkMachine *rrhk_adapter(void) {
       adapter.snap_bound = cv_snap_bound; adapter.snap_save = cv_snap_save; adapter.snap_load = cv_snap_load; adapter.digest = cv_snap_digest;
       adapter.help_lines = s_help_lines; adapter.help_controls = s_help_controls;
       adapter.key_event = s_key_event; adapter.settings_loaded = s_settings_loaded; adapter.option_rows = s_option_rows;
-      adapter.event = s_event; adapter.action_held = s_action_held; adapter.before_present = s_before_present;
+      adapter.event = s_event; adapter.action_held = s_action_held; adapter.combo_actions = 1u << C_KEYPAD; adapter.before_present = s_before_present;
    }
    return &adapter;
 }

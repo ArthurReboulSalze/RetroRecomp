@@ -60,17 +60,6 @@ static int rrhk_keypad_player(SDL_JoystickID which) {
     return -1;
 }
 
-/* Every button and trigger of player p's pad is up. The same rule as the chat's chat_anything_held (rrhk_chat.inc), for one
- * player's pad instead of player 1's and the keyboard: the shell's copy is static, and sharing it would move every host stamp;
- * both become one the next time the shell moves. */
-static bool rrhk_keypad_pad_released(int p) {
-    SDL_GameController *pad = rrhk_ui()->pads[p];
-    if (!pad) return true;
-    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) return false;
-    return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) < 8000 &&
-           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) < 8000;
-}
-
 static void rrhk_keypad_close_player(int p) {
     if (rrhk_keypad_state[p].open) rrhk_keypad_state[p].release = true;
     rrhk_keypad_state[p].open = false;
@@ -147,7 +136,7 @@ static bool rrhk_keypad_held(const RrhkKeypad *keypad, int player, int action) {
     if (player < 0 || player >= RRHK_MAX_PLAYERS) return false;
     if (!rrhk_keypad_state[player].open) {
         if (!rrhk_keypad_state[player].release) return false;
-        if (rrhk_keypad_pad_released(player)) { rrhk_keypad_state[player].release = false; return false; }
+        if (rrhk_pad_released(player)) { rrhk_keypad_state[player].release = false; return false; }
     }
     if (action == keypad->open_action) return true;
     const int cell = rrhk_keypad_state[player].pressed;

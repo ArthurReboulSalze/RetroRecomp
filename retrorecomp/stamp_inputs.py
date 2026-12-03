@@ -145,7 +145,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'timings',
                                'game_details','game_metadata','game_card_view','rom_sources',
                                # Sharing discoveries never runs during a conversion.
-                               'knowledge_build','knowledge_exchange','online','shared_batch',
+                               'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
                                # How the converter's own requests to the service are opened and tried again.
                                'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
@@ -191,6 +191,9 @@ JUDGE_MODULES = frozenset((
     # Reproducible pseudo-random controller routes for the long discovery scans (extended, thorough): which routes are
     # tried. Host inputs only; no guest memory or game code is patched.
     'random_routes',
+    # Reads a finished report and says in words that every test route of the game is still or black (3 December 2026): it
+    # changes no check and no game.
+    'route_verdict',
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
@@ -354,7 +357,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc',
-    'hostkit/shell/rrhk_resume.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_shot.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -484,6 +487,9 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
+        'native/hostkit/shell/rrhk_script.inc',
+        'native/hostkit/shell/rrhk_wheel.inc',
+        'native/hostkit/shell/rrhk_shot.inc',
         'native/hostkit/shell/rrhk_chat.inc',
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
@@ -1291,6 +1297,7 @@ INPUTS = _resolve({
         'native/sys16_board.c',
         'native/sys16_core.inc',
         'native/sys16_machine.h',
+        'native/sys18_guns.h',
     ),
     # Each machine's own boards: sys16_project is what they share.
     ('sys16',): (

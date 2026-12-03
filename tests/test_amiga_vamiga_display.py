@@ -104,6 +104,27 @@ class PictureChangesTests(unittest.TestCase):
             self.assertIn('state.zpf2 || isAGA() ? 0xFF : 0x00', text)
 
 
+class OverlayTests(unittest.TestCase):
+    """The ROM overlay is over once the slave runs: a slave that turns CIA-A's PA0 into an input (Impact v1.1, its right-button read) keeps
+    the game's memory. The flag is the host's, set after our boot ROM has run and before the slave starts."""
+
+    @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
+    def test_the_adapted_memory_map_asks_the_flag(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text = (amiga_vamiga.adapt(PINNED.parent, Path(folder)) / 'Components/Memory/Memory.cpp').read_text(encoding='utf-8')
+        self.assertIn('bool rr_overlay_over = false;', text)
+        self.assertEqual(text.count('if (ovl && !rr_overlay_over) {'), 1)
+        self.assertNotIn('if (ovl) {', text)
+
+    def test_the_session_ends_the_overlay_between_the_boot_and_the_slave(self):
+        text = (ROOT / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
+        boot = text.index('S->amiga->computeFrame(); } catch (StateChangeException &) {}   // the boot ROM')
+        off, on = text.index('rr_overlay_over = false;'), text.index('rr_overlay_over = true;')
+        self.assertLess(off, text.index('S->amiga->powerOn();'))
+        self.assertLess(boot, on)
+        self.assertLess(on, text.index('if (!enter_slave(game, error, error_size)) return nullptr;'))
+
+
 class PinTests(unittest.TestCase):
     """An installation keeps `.deps/vamiga` across updates: a checkout at an earlier release's pin is brought to this one, never
     refused; one carrying edits is left alone. On a repository the test makes, no network."""

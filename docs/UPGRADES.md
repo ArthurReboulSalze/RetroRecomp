@@ -147,6 +147,53 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine: a game whose every test route is still or black is said so (next release)
+
+A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact
+on the Amiga, a player's report). The report now says it, and so do the log and the status of the game in the window (« Ready · check the picture »), in the
+eight languages; `--json` carries `route_verdict` on the game's row. It is a warning: the game is delivered as before and nothing is refused.
+
+- **When.** Every route that can be judged (300 frames or more) is still (its picture last changed in the first tenth) or nearly all black (fewer
+  than one non-black picture in twenty, on the machines that count them). One still route says nothing: a title or a menu may be real.
+- **With it,** when half of the processor's work or more was interpreted, that share.
+- **Measured** on the reports of the owner's PC ([retrorecomp/route_verdict.py](../retrorecomp/route_verdict.py) has the figures): no game known to play is named.
+- **Where.** `batch.py`, the one place every machine's report passes. It needs `last_picture_change_frame` or `nonblack_frames` in the machine's
+  liveness record. The 32X's and the adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
+
+**What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
+conversion.
+
+## Every machine on the kit: wheels and pedals, real light guns, players' requests (next release)
+
+A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
+there; the gun page gains a hidden reticle and the border a camera gun needs ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41)).
+Three requests of players come with them: a combination already used asks to move it, the quick combinations say how long to hold ([D42](HOST_KIT.md#d42)),
+and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad takes a combination of buttons, and the longest one held wins ([D44](HOST_KIT.md#d44)).
+
+- **Every published machine moves its host stamp, once** (decided by Arthur on 2 December 2026; Adventure (ScummVM) too, whose stamp lists the
+  kit's files although its games are not on the kit: its runtime is not built again): `rrhk_input.c` and its new
+  `rrhk_wheel.inc`, the new `rrhk_shot.inc`, `rrhk_options.c`, `game_options.h`, `rrhk_pointer.c`, `rrhk_mice.inc`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c`, `rrhk_main.c`, `retro_menu.c`,
+  the text catalogue and the adapters of the PlayStation, the ColecoVision, the Game Boy and the computers. No published game stamp moves: an export takes the quick upgrade, from the
+  paths it already learned.
+- **What a player sees without touching it:** the same game. One tile more on F2's Controls page (Wheel and pedals), and on a gun
+  page the rows of the border and the shape « Hidden »; the rows Screenshot and Autofire on player 1's pages, and F10, free until then, writes a picture; a control page shows fourteen
+  rows instead of fifteen, so that its last line stays in the panel. The buttons of a combination that acted (Start + Select after its second, a quick load) are kept
+  from the game until they are up. On the Game Boy, Pause/Menu shows no pad button by default (it was Guide, which opens F2 since 1.9.0); a saved one stays. The bindings, the gamepads, the keyboard and the mouse are read as before.
+- **Settings:** new sections `[Wheel.<device>]`, `[<Console>.Wheel]` and `[LightGun]`. `shape=2` is new in the gun sections: an earlier
+  release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
+  Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
+
+## Every machine on the kit: tools to time a game (next release)
+
+For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report
+(`RETRORECOMP_TIMING_REPORT`) now gives the main thread's CPU time on Windows too, without the pacing's spin, and the spread of the frames'
+work (median, 95th and 99th percentiles, longest, frames over the machine's period). A hidden-window test run can play a script of the controls
+(`RETRORECOMP_HOST_TEST_INPUT`) instead of the attract mode. Without these variables, a game does one false test more each time
+it reads a player's pad or sticks, and one more each frame: not timed, and no work else.
+
+**Stamps:** the host stamp of every machine on the kit (`rrhk_timing.c`, `rrhk_input.c`, `rrhk_main.c`, `hostkit_internal.h`, the new `rrhk_script.inc`); no game or
+build stamp. Quick states and preferences are unchanged.
+
 ## Neo Geo: the sound of Street Hoop and Blazing Star in enhanced mode (next release)
 
 **What changes (enhanced mode only).** Enhanced mode doubles the 68000 clock, so the code between two writes of the sound command takes
@@ -243,6 +290,52 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
   1,360 dumps checked changes.
 
 **What moves:** the Super Nintendo game stamp only.
+
+## Every machine: a complete path base is kept as its archive (next release)
+
+The converter's own storage, no export concerned and **no stamp moved** (`kept_base.py` is an interface module). A complete base that is downloaded is no longer
+unpacked: the archive stays as it is and is read in place (base 30: 209 MiB for one file, instead of 1,002 MiB in 6,515). Same archive, same service, same differences, same paths for a game.
+
+- **The release before, on the same folder**: it does not know `base/v2/`. It uses the program's copy beside it, or downloads a base again, and removes nothing of this one. `tests/test_kept_base.py` runs
+  the 1.12.1 tag's own code on the folder, then this version again.
+- **A process that dies**: the same tests end the update just before each of its changes on the disk, in turn, for a complete base over an unpacked one, over a kept one, and for a difference: the earlier base or the new one is in use, whole. A
+  power cut itself was not simulated.
+- **An unpacked base of an earlier release** stays in use and takes its differences until the next complete base or the next program copy.
+- **No room**: the window, the batch and the command line say what is needed and what is free, before the download.
+- **A line that cuts** (a player in Hong Kong, 3 December 2026; the cause at that player's is not established): the complete base goes on where it stopped, and the difference, a GET, is tried again. The message names the host that
+  failed: the service, or GitHub's, where the complete base is. Before, any failure there said that the Retro-Recomp server could not be reached, and a difference cut in the middle could read as a file that had not passed its checks.
+- **Command line**: `--json` is schema 2 (`sync` and `doctor` say how the base is kept; [COMMAND_LINE.md](COMMAND_LINE.md)).
+- The time was not measured on a quiet PC (2 December, busy PC, three rounds: 22 s of writing files against about 3 s).
+
+## Every machine: the damaged quick states may be refused side by side (next release)
+
+The shared check of quick states (`conversion_gates.check_quick_states`) takes `workers`: how many of its refusals (the damaged copies and the missing state, one
+short process each) run side by side. It is 1 by default, and a machine that does not pass it makes the same runs in the same order, with the same report. With more,
+the result is the same and the first failure in the list's order is the one raised.
+
+**What moves:** the game stamp of every machine that hashes the shared gates (all but ScummVM), no host and no build stamp. No shared path and no quick state changes.
+
+## Every machine: the unpacked base goes when the program's copy holds it (next release)
+
+The converter's own storage, no export concerned and **no stamp moved**. A complete path base that had been downloaded stayed unpacked in
+`datas/knowledge/base/entries/` (base 30: 6,515 files, 1,002 MiB) after a program update had laid the same entries in the copy beside the program,
+because only the entries no game names were removed. Now the entries the copy holds go too, once, when the copy is the base in use; each is read
+from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
+release before, on the same folder, reads the same copy; nothing it wrote is needed.
+
+## Commodore Amiga 500 and 1200: the ROM overlay ends before the slave starts (next release)
+
+A player's report on 1.12.1: Impact (1987) showed a black screen. Its slave turns CIA-A's PA0 into an input by mistake, vAmiga then maps the ROM
+over the game's memory, and the game was gone ([AMIGA.md](AMIGA.md)). The overlay is now over once our boot ROM has cleared it.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp, no other machine. Their exports are converted again in
+full. A quick state of an earlier export is refused cleanly, as after any game stamp. `GENERATOR_REVISION` stays 3: no RAM path can notice the
+change, so the qualified paths stay qualified; `tests/amiga_generator_pins.json` holds the new digest of `amiga_vamiga.py`.
+
+**Proof:** on the reference machine (interpreted 68000), `Impact.lha` and `Impact 95.lha` show their title and play on the Amiga 500, and
+`Impact.lha` on the Amiga 1200 (black from frame 132 before). Six installs give the same trace, picture, sound, RAM and registers at every frame, with
+and without the change: Lotus 2, Superfrog, Turrican 2 and Sensible World of Soccer 96/97 on the Amiga 500, Alien Breed 2 and Super Stardust
+on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer). So do 60 installs drawn at random (600 frames each). States, rollback, the self-test, four native conversions and a two-seat match: AMIGA.md.
 
 ## Every machine: other players' paths kept one file per game (1.12.1)
 

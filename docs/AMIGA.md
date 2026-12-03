@@ -161,6 +161,44 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
   the machine runs vAmiga's most precise mode (its default 2, which vAmiga calls cycle-exact; not checked here against hardware). A faster CPU changes the course of the game, so that run
   cannot be compared and nothing is claimed from it. Whether a real Amiga 500 shows it as strongly is not measured here (hardware
   fidelity is not claimed).
+- **Impact: a black screen, fixed (next release).** Reported by a player on 1.12.1, on the Amiga 500 and the Amiga 1200, the reference machine
+  and the native game alike. The slave (v1.1, 2003, both `Impact.lha` and `Impact 95.lha`) reads the right mouse button with the CD32 pad
+  routine and never sets the number of the CIA bit it works on (D3): it takes what the game left there. On the title's first interrupt that
+  is 0, the ROM overlay's line, which it makes an input; the line goes high, the ROM covers the first 512 KiB and the game's code is gone
+  (frame 132, in our boot ROM's idle loop for ever). Our 1.5 MiB of slow RAM plays no part, nor does a Kickstart: the slave asks for none.
+  The overlay is now over once our boot ROM has cleared it, before the slave starts (`rr_overlay_over`, `amiga_vamiga.py` and
+  `amiga_session.cpp`): the documentation of the A600 and the A1200 describes it so, Gayle ending the overlay at the first access to a CIA
+  (read, not measured here). On an Amiga 500, where PA0 drives the overlay, this slave would cover its own memory: our machine departs
+  from that A500 here, for every install, because nothing an install needs is behind the overlay (it would only show our boot ROM).
+  Who can meet it: of the 2,631 distinct slaves of 4,788 installs, two hold that routine without D3 set, Impact's (4 archives) and
+  Pick'N'Pile's (1 archive; the same run with and without the change on the standard route). The search reads the slaves, not the games'
+  own code. 60 installs drawn at random, 600 frames each, gave the same trace with and without the change (42 others drawn did not run:
+  a Kickstart not given, or a refusal). `GENERATOR_REVISION` stays 3: a RAM path is an instruction seen running from RAM, and behind the
+  overlay the CPU reads the ROM (the reason is beside the digest in `tests/amiga_generator_pins.json`). The flag belongs to the process, not
+  to a state: it is set before the slave's first frame, so no state exists from before it. On the reference, Impact's states taken at frames 60, 400
+  and 1,200 and loaded by a fresh process continue the unbroken run exactly, every column of the trace, and a rollback every 25 frames
+  changes nothing. `tools/amiga_rollback_selftest.py` now turns PA0 into an input and back in its loop, on both models: it passes
+  with the change and fails without it (the program's saves are never made). The native game, converted at the standard level on Windows:
+  Impact, Impact 95, Sensible World of Soccer 96/97 and Lotus 2 equal the fresh reference on both routes, the packed copy too, with 0
+  interpreted instructions. A two-seat match of Impact on one PC (`tools/netplay_game_smoke.py`, no network) passes with rollback, with a restart, a
+  save and a load, and on the delay tier with 2 % of packets lost. Without the change the same conversion ended as « validated » on a black picture (1
+  picture not black in 3,600 frames, 97 % interpreted): native and reference agreed on the fault, and no route warning is raised for it.
+- **Sensible World of Soccer 96/97 on the Amiga 500 is slower than on the A1200, and so is the machine.** The install's slave (v1.7, Galahad,
+  2001, BaseMem 2 MiB, no ExpMem) runs the whole game from chip RAM, where the 68000 at 7 MHz shares the bus with the bitplanes and the
+  Blitter. Measured on a match between two computer teams (vAmiga's interpreted 68000, guest frames, no host time; matches of
+  different course, frames 5400-9000, 7400-11000 on the A1200; a picture held up to four frames counts as motion):
+
+  | Machine | New pictures per second in motion (50 at most) | Late pictures |
+  |---|---|---|
+  | Amiga 500, Normal | 41.9 | 18 % (510 of 2,897) |
+  | Amiga 500, « CPU speed x2 » | 47.5 | 5 % (160 of 3,213) |
+  | Amiga 500, « CPU speed x4 » | 47.4 | 4 % (127 of 3,066) |
+  | Amiga 1200, Normal | 48.8 | 2 % (73 of 3,502) |
+
+  The match clock moves at most 3 minutes between two captures 250 frames apart, at x1, x2 and x4 alike: it follows the frames, not the CPU's speed. The music
+  at x2 was not listened to. The slow RAM holds only the slave and its stack. The newer slaves (2.0 to 2.3, 2021-2024, JOTD) say that
+  they cure « the long-standing slowdown » by running the game in fast RAM and ask for 1,280 KiB of ExpMem, which our Amiga 500 puts on
+  its fast RAM board; that install was not at hand and is not tested here.
 - The chipset's collision detection (CLXCON/CLXDAT: sprite-sprite, sprite-playfield, playfield-playfield) is on since 1.7.1; vAmiga ships
   it off for speed (`DENISE_CLX_SPR_SPR`, `DENISE_CLX_SPR_PLF`, `DENISE_CLX_PLF_PLF`), which would have hidden every collision from a game
   that reads CLXDAT. Apidya reads it never (0 reads in 1,700 frames); Blood Money does (36 reads over the 2,500 frames of the standard
