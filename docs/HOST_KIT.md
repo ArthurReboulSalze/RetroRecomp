@@ -456,7 +456,10 @@ X68000 too, without asking again**.
   accelerator card was the real machine's answer. The row « CPU speed: Normal / x2 / x4 » is on F2's options page of both Amiga
   models, under the computers' keyboard row (`rrhk_amiga.inc`), Normal by default, kept per game; the conversion's checks, routes
   and state proofs run at Normal, and a quick state loads at the player's current choice ([AMIGA.md](AMIGA.md), section 2). It is
-  not on the graphics page and stays the only timing option; another machine asking for one is a new decision.
+  not on the graphics page. **A second one, the Nintendo 64's CPU speed** (tried on 3 December 2026 on the owner's word, « fournir une
+  machine virtuellement plus puissante »): the same row, the same rules
+  (`rrhk_n64.inc`, [NINTENDO_64.md](NINTENDO_64.md), section 4). Older than both, the Neo Geo's « Enhanced mode (F5) », 24 MHz
+  ([NEOGEO.md](NEOGEO.md)), is an option of the machine's own page. Another machine asking for one is a new decision.
 
 * <a id="d15"></a>**D15 — F2 opens a menu of tiles** (owner's decision of 13 November 2026, 1.7.4), on every machine. One tile
   per page, with an icon: each player's keyboard and gamepad, the machine's own page when it has one (guns, DIP switches), the

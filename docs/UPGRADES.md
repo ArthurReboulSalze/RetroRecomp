@@ -321,6 +321,28 @@ ignored bit of the sprite table for a few seconds (Growl, Bonanza Bros., Arrow F
 in mid-match, and one taken on the black screen, load in the new one and go on (the chip is freed at the next frame). An `.rrsram` file of the old game is accepted as it is.
 What the old game failed to write is not in it.
 
+## Nintendo 64: a CPU speed row (next release)
+
+A « CPU speed: Normal / x2 / x4 » row on F2's options page of the Nintendo 64 ([NINTENDO_64.md](NINTENDO_64.md), section 4), Normal by
+default. It moves the Nintendo 64's **game** and **host** stamps and no other machine's (the row's words are in the adapter, so no catalogue
+changes); its exports are converted again in full, and the quick states of an older export are refused. At Normal, a game's run is the same as before.
+
+## Nintendo 64: a field lasts the console's Count (next release)
+
+The core gave a VI field the VI's clock over the refresh rate in Count ticks, as if Count ran at the VI's clock: 992,836 on PAL and 811,092
+on NTSC, where the console's Count, at 46,875,000 a second in every region, gives 937,122 and 781,110 (our patch on the pinned core,
+[NINTENDO_64.md](NINTENDO_64.md), section 2). A game that times itself by Count ran ahead of its pictures and sound.
+
+- **What changes in a game:** Perfect Dark (PAL) counts 100, 120 and 400 a second where it counted 105.8, 127.1 and 423.5, and its opening
+  scene lasts 3,205 fields where it lasted 3,027; GoldenEye's clock moves the same way. Games that count fields (Super Mario 64, Ocarina of
+  Time, Banjo-Kazooie, Mario Kart 64, Star Fox 64 in the panel) do not change, nor does the sound of any game of the panel.
+- **What it costs:** a field gives the CPU 5.6 % less work at Normal, as on the console: CPU-heavy scenes show a few fewer pictures
+  (GoldenEye's Dam 30.1 pictures a second where it showed 31.4). The CPU speed row more than makes up for it.
+- **Not shown:** no comparison with a console; the evidence is the games' own clocks.
+
+**What moves:** the Nintendo 64 game stamp (`n64_core.py`; it moves in this release anyway). Its exports are converted again; its quick states of
+an earlier build are refused cleanly. No other machine.
+
 ## Sony PlayStation: the routes of a conversion run side by side (next release)
 
 The reference routes (the observing build), then the routes of the native game, run as many at a time as the conversion's core budget and
