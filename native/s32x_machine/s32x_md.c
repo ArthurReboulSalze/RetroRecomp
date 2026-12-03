@@ -212,12 +212,12 @@ void rr_s32x_sound(int16_t *fm, size_t frames)
 }
 
 /* ---- states: the board, then the little this file keeps */
-typedef struct { uint64_t lines_end, sounded; int32_t rest_level[2]; int16_t held[2]; uint32_t wide; } Rest;
+typedef struct { uint64_t line_start, lines_end, sounded; int32_t rest_level[2]; int16_t held[2]; uint32_t wide; } Rest;
 size_t rr_s32x_state_size(void) { return sizeof(S32xBoard) + sizeof(Rest); }
 void rr_s32x_state_save(void *out)
 {
     static S32xBoard copy;                                                  /* the block may stand at any address */
-    const Rest rest = {lines_end, sounded, {rest_level[0], rest_level[1]}, {held[0], held[1]}, wide};
+    const Rest rest = {line_start, lines_end, sounded, {rest_level[0], rest_level[1]}, {held[0], held[1]}, wide};
     s32x_save(&board, &copy);
     memcpy(out, &copy, sizeof copy);
     memcpy((uint8_t *)out + sizeof copy, &rest, sizeof rest);
@@ -232,13 +232,13 @@ static const S32xBoard *block(const void *in, Rest *rest)
 bool rr_s32x_state_valid(const void *in)
 {
     Rest rest;
-    return s32x_valid(&board, block(in, &rest)) && rest.wide <= 1 && rest.sounded <= clock32(rest.lines_end);
+    return s32x_valid(&board, block(in, &rest)) && rest.wide <= 1 && rest.line_start <= rest.lines_end && rest.sounded <= clock32(rest.lines_end);
 }
 void rr_s32x_state_load(const void *in)
 {
     Rest rest;
     s32x_load(&board, block(in, &rest));
-    line_start = lines_end = rest.lines_end; sounded = rest.sounded; held[0] = rest.held[0]; held[1] = rest.held[1]; wide = rest.wide;
+    line_start = rest.line_start; lines_end = rest.lines_end; sounded = rest.sounded; held[0] = rest.held[0]; held[1] = rest.held[1]; wide = rest.wide;
     rest_level[0] = rest.rest_level[0]; rest_level[1] = rest.rest_level[1];
 }
 
@@ -331,7 +331,7 @@ uint64_t rr_s32x_digest(void)
     for (unsigned i = 0; i < board.events; ++i) { ONE(board.event[i].time); ONE(board.event[i].kind); }
     ONE(board.pwm_control); ONE(board.pwm_cycle); ONE(board.pwm_periods); ONE(board.pwm_next);
     for (unsigned i = 0; i < 2; ++i) { for (unsigned k = 0; k < 3; ++k) ONE(board.pwm[i].value[k]); ONE(board.pwm[i].last); ONE(board.pwm[i].latch); ONE(board.pwm[i].count); }
-    ONE(board.now); ONE(lines_end);
+    ONE(board.now); ONE(line_start); ONE(lines_end);
     return h;
 }
 /* One byte of each part of the machine, for the two checks below. */
@@ -340,7 +340,7 @@ static uint8_t *part(size_t i)
     uint8_t *const all[] = {board.sdram + 0x1234, board.fb[0] + 5, board.fb[1] + 0x1fffe, (uint8_t *)&board.palette[9], (uint8_t *)&board.comm[3], &board.mode, &board.bank, &board.enable[1],
         (uint8_t *)&board.dreq_word[1][2], (uint8_t *)&board.pwm[1].value[2], (uint8_t *)&board.pwm_next, (uint8_t *)&board.now, (uint8_t *)&board.cpu[0].core.state.r[7],
         (uint8_t *)&board.cpu[1].core.state.macl, board.cpu[0].cache.set[17].line[2] + 3, (uint8_t *)&board.cpu[1].cache.set[63].tag[1], (uint8_t *)&board.cpu[0].frt.compare[1],
-        (uint8_t *)&board.cpu[1].divu.quotient, (uint8_t *)&board.cpu[0].dma.channels[1].source, (uint8_t *)&board.cpu[1].sys.interrupt_priority_b, (uint8_t *)&lines_end};
+        (uint8_t *)&board.cpu[1].divu.quotient, (uint8_t *)&board.cpu[0].dma.channels[1].source, (uint8_t *)&board.cpu[1].sys.interrupt_priority_b, (uint8_t *)&line_start, (uint8_t *)&lines_end};
     return i < sizeof all / sizeof *all ? all[i] : NULL;
 }
 /* The digest must move when a part does, and come back with it. */
