@@ -511,9 +511,8 @@ DEFECTS = (
     ('the slot of a rewritten branch leaves to the old target', 'sh2_chain.py', 'if (__builtin_expect(dest != 0x{static:08x}u, 0)) JUMP(dest);', ''),
     ('a divider interrupt that was withdrawn is taken', 'sh2_onchip.c', 'if ((divider | c->divu.control) & 2)', 'if (c->divu.control & 2)'),
     ('TAS.B reads its byte in the cache', 'sh2_native_ops.h', '(set_flag) ? to | 0x20000000u : to', 'to'),
-    ('a version of the data array is taken without looking at its words', 'sh2_runtime.c', 'if (!(((a ^ g->w0) & g->m0) | ((b ^ g->w1) & g->m1))) return c->versions->item[i].run;',
-     'if (g || a || b) return c->versions->item[i].run;'),
-    ('a version that waited is finished by another', 'sh2_runtime.c', 'if (c->started == 1 && several(c)) c->started = 3;', ''),
+    ('a version of the data array is taken without looking at its words', 'sh2_runtime.c', '&& !(((a ^ g->w0) & g->m0) | ((b ^ g->w1) & g->m1))) return', '&& (g || a || b)) return'),
+    ('a version that waited is finished by another', 'sh2_runtime.c', 'if (c->started == 1 && version_at(c, s->pc | s->delay_pending) != UINT16_MAX) c->started = 3;', ''),
     ('a DMA unit that waited begins again', 'sh2_onchip.c', 'if (r == SH2_STEP_WAIT) return r;', 'if (r == SH2_STEP_WAIT) { c->dma_done = 0; return r; }'),
 )
 

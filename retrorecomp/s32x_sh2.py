@@ -1,11 +1,11 @@
 """What the two SH-2 of a 32X game were seen to run, and the native runs made from it (docs/SEGA_32X.md).
 
-A probe writes one row for each instruction an interpreter began: the address, its word, how often, whether it was a delay slot and, in the cache's data
-array, which bytes the whole line held then. Both CPUs run the same code from the same addresses: their rows are added.
+A probe writes one row for each instruction an interpreter began: the address, its word, how often, whether it was a delay slot and which bytes its cache line
+held then. Both CPUs run the same code from the same addresses: their rows are added.
 
-An address of the cartridge or of SDRAM that held several words keeps the one seen most; the others stay with the interpreter, which is what the guards of the
-runs do whenever the words are not theirs. In the data array games load small routines over each other: there each content of a line is kept whole, the one
-seen most in the first set of words, the others in further sets (`sh2_chain.write`, images).
+A line may have held several codes: routines loaded over each other in SDRAM or in the cache's data array, code that rewrites itself. Each content is kept whole,
+the one that ran most in the first set of words, the others in further sets (`sh2_chain.write`, images). Outside the data array two contents that never disagree
+on a word that ran are one: what differs is data. Code run around the cache keeps the word seen most at each address; whatever is in no set is interpreted.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from . import sh2_chain, sh2_decode
 from .core import ConversionError
 
-VIEWS = (0, 1)                          # the top three bits of an address outside the data array that can hold a run: through the cache, around it
+AROUND = 1                              # the top three bits of an address seen around the cache; 0 is through it
 ARRAY = 0xC0000000
 FILES = 8                               # run files, so that a build uses several cores
 
@@ -33,8 +33,8 @@ def _entered(words: dict[int, int], rows) -> set[int]:
 
 
 def selection(rows) -> tuple[dict[int, int], set[int]]:
-    """Outside the data array: the word of each address, and the addresses that are entered."""
-    rows = [row for row in rows if row[0] >> 29 in VIEWS and not row[0] & 1]
+    """The word seen most at each address, and the addresses that are entered: what is not told apart by line."""
+    rows = [row for row in rows if row[0] >> 29 == AROUND and not row[0] & 1]
     total: dict[tuple[int, int], int] = {}
     for pc, word, count, _, _ in rows:
         total[pc, word] = total.get((pc, word), 0) + count
@@ -45,29 +45,44 @@ def selection(rows) -> tuple[dict[int, int], set[int]]:
     return words, _entered(words, rows)
 
 
+def _line_codes(contents) -> list[tuple[dict[int, int], list]]:
+    """The codes one line held, the one that ran most first: (its words, its rows)."""
+    codes: list[tuple[dict[int, int], list]] = []
+    for content in sorted(contents.values(), key=lambda content: -sum(row[2] for row in content)):
+        words: dict[int, int] = {}
+        for row in sorted(content, key=lambda row: row[2]):             # contents no longer told apart may disagree: the word seen most stays
+            words[row[0]] = row[1]
+        for known, kept in codes:
+            alike = known == words if content[0][0] >> 12 == ARRAY >> 12 else all(known.get(pc, word) == word for pc, word in words.items())
+            if alike:
+                known.update(words)
+                kept.extend(content)
+                break
+        else:
+            codes.append((words, list(content)))
+    return sorted(codes, key=lambda code: -sum(row[2] for row in code[1]))
+
+
 def images(rows) -> list[tuple[dict[int, int], set[int]]]:
-    """The data array's sets of words: each line's contents by how much they ran. Two contents whose code that ran is the same are one."""
+    """The sets of words of the code run through the cache and from its data array."""
     lines: dict[int, dict[int, list]] = {}
     for row in rows:
-        if row[0] >> 12 == ARRAY >> 12 and not row[0] & 1:
+        if (row[0] >> 12 == ARRAY >> 12 or row[0] >> 29 == 0) and not row[0] & 1:
             lines.setdefault(row[0] & ~15, {}).setdefault(row[4], []).append(row)
-    sets: list[tuple[dict[int, int], set[int]]] = []
+    sets: list[tuple[dict[int, int], set[int]]] = [({}, set())] if lines else []
     for line in sorted(lines):
-        merged: dict[tuple, list] = {}
-        for content in lines[line].values():
-            merged.setdefault(tuple(sorted({(pc, word) for pc, word, *_ in content})), []).extend(content)
-        for rank, code in enumerate(sorted(merged, key=lambda code: (-sum(row[2] for row in merged[code]), code))):
+        for rank, (words, content) in enumerate(_line_codes(lines[line])):
             if rank == len(sets):
                 sets.append(({}, set()))
-            sets[rank][0].update(dict(code))
-            sets[rank][1].update(_entered(dict(code), merged[code]))
+            sets[rank][0].update(words)
+            sets[rank][1].update(_entered(words, content))
     return sets + _pairs(rows, sets)
 
 
 def _pairs(rows, sets) -> list[tuple[dict[int, int], set[int]]]:
     """A delay slot that is the first word of a line belongs to a branch whose line may have had any content: the pairs that no set holds, each where it fits."""
-    array = {row[:2] for row in rows if row[0] >> 12 == ARRAY >> 12}
-    wanted = {(pc, word) for pc, word, _, slot, _ in rows if slot and pc >> 12 == ARRAY >> 12 and not pc & 15}
+    array = {row[:2] for row in rows if row[0] >> 12 == ARRAY >> 12 or row[0] >> 29 == 0}
+    wanted = {(pc, word) for pc, word, _, slot, _ in rows if slot and (pc >> 12 == ARRAY >> 12 or pc >> 29 == 0) and not pc & 15}
     extra: list[tuple[dict[int, int], set[int]]] = []
     for pc, word in sorted(wanted):
         branches = sorted(code for at, code in array if at == pc - 2 and (op := sh2_decode.decode(code)) and op.delayed)
@@ -85,16 +100,15 @@ def _pairs(rows, sets) -> list[tuple[dict[int, int], set[int]]]:
 def generate(folder: Path, rows) -> dict:
     """`runs<n>.c` and `install.c` in `folder`, and what they hold."""
     words, plain = selection(rows)
-    array = images(rows)
-    if array:
-        words |= array[0][0]
-        plain |= array[0][1]
+    sets = images(rows)
+    if sets:
+        words |= sets[0][0]
+        plain |= sets[0][1]
     if not plain:
         raise ConversionError('No SH-2 instruction was observed: there is nothing to translate.')
-    runs = sh2_chain.write(folder, words, plain, sh2_chain.core_cases(), FILES, array[1:])
-    outside = [row for row in rows if row[0] >> 29 in VIEWS]
-    return {'sh2_instructions': len(plain) + sum(len(entered) for _, entered in array[1:]), 'sh2_runs': runs, 'sh2_data_array_sets': len(array),
-            'sh2_addresses_with_several_words': len({row[:2] for row in outside}) - len({row[0] for row in outside})}
+    runs = sh2_chain.write(folder, words, plain, sh2_chain.core_cases(), FILES, sets[1:])
+    return {'sh2_instructions': len(plain) + sum(len(entered) for _, entered in sets[1:]), 'sh2_runs': runs, 'sh2_further_sets': max(0, len(sets) - 1),
+            'sh2_instructions_in_further_sets': sum(len(entered) for _, entered in sets[1:])}
 
 
 def sources() -> list[str]:

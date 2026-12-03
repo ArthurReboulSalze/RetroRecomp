@@ -43,18 +43,23 @@ class PatchTests(unittest.TestCase):
 
 class SelectionTests(unittest.TestCase):
     def test_the_word_seen_most_is_kept_and_a_pure_delay_slot_is_not_entered(self):
-        rows = [(0x06000400, 0x0009, 5, False, 0), (0x06000400, 0x7001, 9, False, 0), (0x06000402, 0xAFFC, 14, False, 0), (0x06000404, 0x0009, 14, True, 0)]
-        words, plain = s32x_sh2.selection(rows)
-        self.assertEqual(words, {0x06000400: 0x7001, 0x06000402: 0xAFFC, 0x06000404: 0x0009})
-        self.assertEqual(plain, {0x06000400, 0x06000402})
+        rows = [(0x26000400, 0x0009, 5, False, 0), (0x26000400, 0x7001, 9, False, 0), (0x26000402, 0xAFFC, 14, False, 0), (0x26000404, 0x0009, 14, True, 0)]
+        for view in (0, 0x20000000):                                    # contents no longer told apart, then code seen around the cache
+            wanted = ({0x26000400 - view: 0x7001, 0x26000402 - view: 0xAFFC, 0x26000404 - view: 0x0009}, {0x26000400 - view, 0x26000402 - view})
+            seen = [(row[0] - view, *row[1:]) for row in rows]
+            self.assertEqual(s32x_sh2.images(seen)[0] if view else s32x_sh2.selection(seen), wanted)
 
     def test_both_processors_rows_are_added(self):
-        words, plain = s32x_sh2.selection([(0x02000800, 0x0009, 3, False, 0), (0x02000800, 0x7001, 4, False, 0), (0x02000800, 0x0009, 3, False, 0)])
-        self.assertEqual((words, plain), ({0x02000800: 0x0009}, {0x02000800}))
+        words, plain = s32x_sh2.selection([(0x22000800, 0x0009, 3, False, 0), (0x22000800, 0x7001, 4, False, 0), (0x22000800, 0x0009, 3, False, 0)])
+        self.assertEqual((words, plain), ({0x22000800: 0x0009}, {0x22000800}))
 
     def test_an_address_no_run_can_start_at_and_a_word_that_is_no_instruction_are_left_to_the_interpreter(self):
-        words, plain = s32x_sh2.selection([(0x80000000, 0x0009, 1, False, 0), (0x06000001, 0x0009, 1, False, 0), (0x06000500, 0xFFFF, 1, False, 0)])
-        self.assertEqual((words, plain), ({0x06000500: 0xFFFF}, set()))
+        found = s32x_sh2.images([(0x80000000, 0x0009, 1, False, 0), (0x06000001, 0x0009, 1, False, 0), (0x06000500, 0xFFFF, 1, False, 0)])
+        self.assertEqual(found, [({0x06000500: 0xFFFF}, set())])
+
+    def test_a_line_of_sdram_that_holds_code_and_changing_data_is_one_code(self):
+        rows = [(0x06000400, 0x7001, 9, False, 1), (0x06000400, 0x7001, 9, False, 2), (0x06000402, 0x7002, 9, False, 2), (0x06000402, 0x7003, 4, False, 3)]
+        self.assertEqual([words for words, _ in s32x_sh2.images(rows)], [{0x06000400: 0x7001, 0x06000402: 0x7002}, {0x06000402: 0x7003}])
 
     def test_the_contents_of_a_data_array_line_stay_whole(self):
         """Two routines at one address: never a set with words of both. A line whose code that ran is the same twice is one content."""

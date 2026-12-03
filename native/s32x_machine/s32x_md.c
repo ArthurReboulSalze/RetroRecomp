@@ -28,7 +28,23 @@ static uint64_t now(void) { const uint64_t t = clock32(machine_cart_stamp()); re
 
 /* ---- what the SH-2 run, for a conversion: asked by a probe's environment, never by a game a player starts */
 enum { NOTES = 1 << 20 };
-static struct Note { uint32_t pc, line; uint16_t word; uint8_t slot; uint64_t count; } *notes;         /* line: in the data array, which bytes its line held */
+static struct Note { uint32_t pc, line; uint16_t word; uint8_t slot; uint64_t count; } *notes;         /* line: which bytes its cache line held */
+/* A line of SDRAM or of the cartridge may hold code and changing data: past a few contents they are no more told apart (0). */
+enum { LINES = 1 << 16, CONTENTS = 8 };
+static struct { uint32_t line, content[CONTENTS]; } (*contents)[1];
+static uint32_t told_apart(uint32_t line, uint32_t content)
+{
+    uint32_t i = (line >> 4) * 2654435761u >> 16;
+    for (unsigned tries = 0; contents[i]->line != line; i = (i + 1) & (LINES - 1), ++tries) {
+        if (!contents[i]->line) { contents[i]->line = line; break; }
+        if (tries == 64) return 0;
+    }
+    for (unsigned k = 0; k < CONTENTS; ++k) {
+        if (!contents[i]->content[k]) contents[i]->content[k] = content;
+        if (contents[i]->content[k] == content) return content;
+    }
+    return 0;
+}
 static unsigned noted;
 static uint64_t notes_lost;
 static void observe(Sh7604 *c, uint32_t pc, uint16_t word, bool slot)
@@ -38,6 +54,10 @@ static void observe(Sh7604 *c, uint32_t pc, uint16_t word, bool slot)
         uint64_t two[2];
         memcpy(two, c->cache.set[(pc >> 4) & 63].line[(pc >> 10) & 3], sizeof two);
         line = (uint32_t)((two[0] * 0x9e3779b97f4a7c15ull ^ two[1]) * 0xff51afd7ed558ccdull >> 32);
+    } else if (pc >> 29 == 0 && c->fl_addr == (pc & ~15u)) {
+        uint64_t two[2];
+        memcpy(two, c->cache.set[c->fl_set].line[c->fl_way], sizeof two);
+        line = told_apart(pc & ~15u, (uint32_t)((two[0] * 0x9e3779b97f4a7c15ull ^ two[1]) * 0xff51afd7ed558ccdull >> 32) | 1);
     }
     uint32_t i = (uint32_t)((((uint64_t)pc << 17 ^ (uint64_t)word << 1 ^ slot) * 0x9e3779b97f4a7c15ull + line) * 0xff51afd7ed558ccdull >> 44);
     while (notes[i].count && (notes[i].pc != pc || notes[i].word != word || notes[i].slot != slot || notes[i].line != line)) i = (i + 1) & (NOTES - 1);
@@ -78,7 +98,7 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
     board.native = !interpret;
     for (unsigned i = 0; i < 2; ++i) sh2c_install(&board.cpu[i]);
 #endif
-    if (getenv("RR_S32X_OBSERVE") && !notes) notes = calloc(NOTES, sizeof *notes);
+    if (getenv("RR_S32X_OBSERVE") && !notes) { notes = calloc(NOTES, sizeof *notes); contents = calloc(LINES, sizeof *contents); }
     if (notes) for (unsigned i = 0; i < 2; ++i) board.cpu[i].observe = observe;
     line_start = sounded = pwm_samples = pwm_changes = clipped = 0;
     pwm_peak = fm_peak = 0;
