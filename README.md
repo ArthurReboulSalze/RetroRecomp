@@ -58,6 +58,7 @@ AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_G
 
 | Question | Go to |
 | --- | --- |
+| What do players ask most? | [FAQ, short answers](docs/FAQ.md#questions) |
 | Which machines are supported? | [Table of the machines](#console-support) |
 | What does each machine take, and what are its limits? | [One page per machine](docs/INDEX.md#machines) |
 | Which games fail? | [The list](docs/KNOWN_FAILURES.md#the-list) |
