@@ -352,7 +352,7 @@ class ExchangeTests(unittest.TestCase):
             stub = found['converted']['ng'][IDENTITY]
             self.assertEqual((stub['record']['rom_entries'], stub['record']['ram_refs'], stub['title']),
                              ([], [], 'Test Game'))
-            with patch('retrorecomp.online._converted_queue', return_value=[GAME_KEY]):
+            with patch('retrorecomp.online_sharing._converted_queue', return_value=[GAME_KEY]):
                 sent = online._with_conversions(online._restrict(found, set()), found)
         self.assertEqual(sent['converted_keys'], [GAME_KEY])
         shared = self.root / 'converted.rrknowledge'

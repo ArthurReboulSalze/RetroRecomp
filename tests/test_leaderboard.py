@@ -10,7 +10,7 @@ import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
-from retrorecomp import online
+from retrorecomp import online, online_board
 from retrorecomp.gui import Application
 from retrorecomp.gui_leaderboard import board_messages, next_place, podium_paths
 from tests.tk_cleanup import release_tk
@@ -56,7 +56,9 @@ class BoardPortraits(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         for patcher in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}),
-                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json')):
+                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json'),
+                        patch('retrorecomp.online_account._account_path', return_value=self.folder / 'account.json'),
+                        patch('retrorecomp.online_board._account_path', return_value=self.folder / 'account.json')):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -175,7 +177,7 @@ class KeptBoard(unittest.TestCase):
 
     def fetch(self, period='all', **fields):
         answer = {'entries': [entry for entry, _ in rows(900, 800, 700)], 'you': {'rank': 4, 'total': 12}, **fields}
-        with patch.object(online, '_call', return_value=(200, answer)), patch.object(online.time, 'time', return_value=1764700000.9):
+        with patch.object(online_board, '_call', return_value=(200, answer)), patch.object(online_board.time, 'time', return_value=1764700000.9):
             return online.board(period)
 
     def test_the_public_part_is_kept_by_period_and_by_service_never_the_players_own(self):

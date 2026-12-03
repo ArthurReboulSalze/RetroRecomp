@@ -16,7 +16,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from retrorecomp import knowledge, knowledge_exchange, online, shared_batch
+from retrorecomp import knowledge, knowledge_exchange, online, online_base, shared_batch
 from retrorecomp import imported_store
 from tests.test_shared_base import (ENGINE, IDENTITY, KEY, OTHER_ENGINE, OTHER_KEY, BaseHarness, base_archive, entry,
                                     part, qualified)
@@ -616,7 +616,7 @@ class StoreTests(BaseHarness):
     def test_a_batch_updates_at_most_once_a_day_and_only_with_the_option(self):
         built = entry(part(1, 'standard', (0x100,)))
         self.publish(1, {KEY: (built[0], [1])}, entries=[built])
-        with patch.object(online, '_run_update', wraps=online._run_update) as run:
+        with patch.object(online_base, '_run_update', wraps=online._run_update) as run:
             online.prepare_batch([KEY], enabled=False)
             self.assertEqual(run.call_count, 0)
             online.prepare_batch([KEY])
