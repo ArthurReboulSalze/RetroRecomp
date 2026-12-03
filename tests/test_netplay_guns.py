@@ -243,7 +243,9 @@ class LobbyTests(unittest.TestCase):
                   'rom': {'sha256': self.SHA}}
         self.assertEqual(gun_modes.of_report(europe, 'md'), gun_modes.TWO_GUNS)
         self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'justifier'}}), 1)       # a report before guns
-        for wrong in (0, 3, True, '2', None):
+        # an arcade board's set says its guns; a match carries two of three
+        self.assertEqual([gun_modes.guns_of_report({'peripheral': {'device': 'cabinet_gun', 'guns': guns}}) for guns in (1, 2, 3)], [1, 2, 2])
+        for wrong in (0, -1, True, '2', None):
             self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'menacer', 'guns': wrong}}), 1, wrong)
 
     def test_only_the_modes_a_game_can_play_are_offered_and_the_others_refused_with_why(self):

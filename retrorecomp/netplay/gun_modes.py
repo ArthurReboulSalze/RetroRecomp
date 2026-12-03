@@ -13,7 +13,7 @@ given to the match as its input mode (`sharing`):
   Enforcers I and II with two Justifiers, Point Blank).
 
 How many guns a game reads has one source per machine, the one its adapter is built from, written in its report: the Mega Drive's
-and the Super Nintendo's `peripheral.guns` (guns16.py, RR16_GUNS), the PlayStation's `light_guns` ports (psx_guns.py); the Master
+and the Super Nintendo's `peripheral.guns` (guns16.py, RR16_GUNS), an arcade set's `peripheral.guns` (arcade_conversion.py), the PlayStation's `light_guns` ports (psx_guns.py); the Master
 System's `peripheral.type` and the NES's `zapper` are one gun. A two-gun game plays TWO_GUNS and nothing else; a one-gun game plays
 TURNS, or GUN_AND_PAD where the machine allows it (`choices`). What no machine can know, a one-gun game whose second player plays a
 pad, is REVIEWED, data keyed by the dump (its SHA-256, the report's `rom.sha256`), never game conditions in code; the host may
@@ -34,7 +34,7 @@ BY_NAME = {name: mode for mode, name in NAMES.items()}
 
 # The devices a report names for a light gun (core.py, nes.py, console16.py, guns16.py), and the PlayStation's gun names of a
 # port (psx_guns.NAMES).
-GUN_DEVICES = frozenset(('light_phaser', 'zapper', 'menacer', 'justifier', 'super_scope'))
+GUN_DEVICES = frozenset(('light_phaser', 'zapper', 'menacer', 'justifier', 'super_scope', 'cabinet_gun'))
 PORT_GUNS = frozenset(('GunCon', 'Justifier'))
 
 # Reviewed (the machines' specialists, from conversions they already ran; Arthur's rule of 14 Nov 2026: rare cases as data keyed
@@ -56,7 +56,8 @@ def valid(mode) -> bool:
 def guns_of_report(raw) -> int:
     """The light guns a conversion report says its game reads: 0 (anything it does not say, or says otherwise), 1, or 2 when the
     machine's own device table says two (the PlayStation's `light_guns` ports, from psx_guns.py by serial; the Mega Drive's and
-    the Super Nintendo's `peripheral.guns`, from guns16.py). A report from before `peripheral.guns` says one."""
+    the Super Nintendo's `peripheral.guns`, from guns16.py; an arcade board's, from its set). A match carries two, so the third gun of
+    a set that has three is not counted. A report from before `peripheral.guns` says one."""
     if not isinstance(raw, dict):
         return 0
     ports = raw.get('light_guns')
@@ -72,7 +73,7 @@ def guns_of_report(raw) -> int:
     if peripheral.get('type') not in GUN_DEVICES and peripheral.get('device') not in GUN_DEVICES:
         return 0
     guns = peripheral.get('guns')
-    return guns if isinstance(guns, int) and not isinstance(guns, bool) and 1 <= guns <= 2 else 1
+    return min(guns, 2) if isinstance(guns, int) and not isinstance(guns, bool) and guns >= 1 else 1
 
 
 def has_gun(raw) -> bool:

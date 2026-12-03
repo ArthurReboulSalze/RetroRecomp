@@ -272,6 +272,7 @@ const RrhkMachine *rrhk_adapter(void)
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
             .analog_sticks = arcade_game.analog_count ? 2 : 0, .pedals = arcade_has_pedals(),
             .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
+            .pointer_keeps_player2 = arcade_game.guns > 0,          /* a coin, the joystick and the buttons a gun does not have */
             .session_option = session_option, .session_options = session_options, /* a gun set has the reticle's page, then its switches' */
             .page = arcade_game.guns ? &rrhk_pointer_page : NULL, .page2 = arcade_game.dip_count ? &arcade_dip_page : NULL,
             .pointer_name = "Light gun", .wheel = driven(),

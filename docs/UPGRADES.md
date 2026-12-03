@@ -228,6 +228,8 @@ Small debts kept since November so that no host stamp moved, paid with the secti
   ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41), [D43](HOST_KIT.md#d43), [D44](HOST_KIT.md#d44)). No saved setting changes.
 - **In a match, one controller per player, the pad of a seat that has no gun plays again** (the second player of « a gun and a pad », 1.11.0 to 1.12.1): its stick and its A went to a
   gun nobody read ([HOST_KIT D37](HOST_KIT.md#d37)).
+- **The arcade boards' gun sets read player 2's pad** (its coin, its joystick, the buttons a gun does not have), alone and in a match, and their report says their guns, so the lobby offers
+  « two guns » as for the consoles. A converted set is converted again to have both.
 - **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
   `rrhk_text.h`, and the Neo Geo's (its controls check, `neogeo_controls_checks.c`, is one of its inputs; no game code of it changes). No quick state and no saved setting changes.
 
