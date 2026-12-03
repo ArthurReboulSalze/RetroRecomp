@@ -15,27 +15,51 @@
 #include <string.h>
 
 #include "disc_pack.h"
+#include "zstd.h"
 
-enum { TRAILER = 64, DISC_ROW = 8, TRACK_ROW = 36, MAX_DISCS = 16, MAX_TRACKS = 99, VERSION = 1 };
-#define TABLE_MOST (8u + MAX_DISCS * (DISC_ROW + MAX_TRACKS * TRACK_ROW))
+enum { TRAILER = 64, DISC_ROW = 8, TRACK_ROW = 36, MAX_DISCS = 16, MAX_TRACKS = 99, SECTORS = 1, BLOCKS = 2 };
+enum { BLOCK_SECTORS = 8, BLOCK_BYTES = BLOCK_SECTORS * 2352, INDEX_HEAD = 16, INDEX_ROW = 8, STORED = 0, ZSTD = 1, KEPT = 4 };
+#define TABLE_MOST (8u + MAX_DISCS * (DISC_ROW + MAX_TRACKS * TRACK_ROW) + INDEX_HEAD + (8u << 20))
 
 typedef struct {
     int tracks;
     int32_t leadout;
     RrDiscTrack track[MAX_TRACKS];
+    uint32_t block[MAX_TRACKS];     /* version 2: the first block of each track */
 } Disc;
+
+typedef struct { uint64_t at; uint32_t held, check, codec; } Block;       /* its place from the start of the pack */
 
 struct RrDiscPack {
     FILE *file;
     long long base;                 /* of the pack in the file */
     int discs;
     Disc disc[MAX_DISCS];
+    const char *fault;
+    uint32_t blocks;                /* 0 in version 1 */
+    Block *block;
+    ZSTD_DCtx *zstd;
+    uint32_t tick, used[KEPT], kept[KEPT];          /* when each block in memory was last read, and which it is */
+    uint8_t in[BLOCK_BYTES], data[KEPT][BLOCK_BYTES];
 };
 
 static uint32_t le32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t le64(const uint8_t *p) { return le32(p) | (uint64_t)le32(p + 4) << 32; }
 
-/* SHA-256 (FIPS 180-4) of the table, at most a few tens of KiB. */
+static uint32_t crc32(const uint8_t *data, uint32_t size) {
+    static uint32_t table[256];
+    if (!table[1])
+        for (uint32_t n = 256; n--;) {              /* table[1] last */
+            uint32_t v = n;
+            for (int bit = 0; bit < 8; bit++) v = v >> 1 ^ (v & 1 ? 0xedb88320u : 0);
+            table[n] = v;
+        }
+    uint32_t v = ~0u;
+    while (size--) v = v >> 8 ^ table[(v ^ *data++) & 255];
+    return ~v;
+}
+
+/* SHA-256 (FIPS 180-4) of the table and the index: a few hundred KiB for a full disc. */
 static uint32_t turn(uint32_t x, int n) { return x >> n | x << (32 - n); }
 
 static void sha256_block(uint32_t state[8], const uint8_t *p) {
@@ -86,7 +110,35 @@ static FILE *open_file(const char *path) {
 #endif
 }
 
-static const char *read_table(RrDiscPack *pack, const uint8_t *table, uint32_t size, uint64_t body) {
+/* Version 2: the index after the table. `body` is what the blocks take. */
+static const char *read_index(RrDiscPack *pack, const uint8_t *p, size_t size, uint64_t body) {
+    uint32_t blocks = 0;
+    uint64_t at = 0;
+    for (int d = 0; d < pack->discs; d++)
+        for (int t = 0; t < pack->disc[d].tracks; t++) {
+            const RrDiscTrack *track = &pack->disc[d].track[t];
+            pack->disc[d].block[t] = blocks;
+            blocks += (uint32_t)(track->start - track->stored + track->length + BLOCK_SECTORS - 1) / BLOCK_SECTORS;
+        }
+    if (size < INDEX_HEAD || le32(p) != BLOCK_SECTORS || le32(p + 4) != blocks || size - INDEX_HEAD != (size_t)blocks * INDEX_ROW) return "a disc index of another form";
+    pack->block = malloc(blocks * sizeof *pack->block);
+    if (!pack->block) return "no memory for the disc index";
+    pack->blocks = blocks;
+    p += INDEX_HEAD;
+    for (uint32_t n = 0; n < blocks; n++, p += INDEX_ROW) {
+        Block *block = &pack->block[n];
+        *block = (Block){at, le32(p) & 0xffffff, le32(p + 4), le32(p) >> 24};
+        if (block->codec > ZSTD || !block->held || block->held > BLOCK_BYTES) return "a damaged disc index";
+        at += block->held;
+    }
+    if (at != body) return "a damaged disc index";
+    memset(pack->kept, 0xff, sizeof pack->kept);
+    pack->zstd = ZSTD_createDCtx();
+    return pack->zstd ? NULL : "no memory to read the disc";
+}
+
+static const char *read_table(RrDiscPack *pack, const uint8_t *table, uint32_t size, uint64_t body, uint32_t version) {
+    uint64_t stream = 0;                            /* version 2: the sectors, one track after another */
     const uint8_t *p = table, *end = table + size;
     if (size < 8 || le32(p + 4)) return "a disc table of another form";
     pack->discs = (int)le32(p);
@@ -108,11 +160,13 @@ static const char *read_table(RrDiscPack *pack, const uint8_t *table, uint32_t s
                 || track->index0 < -150 || track->start > 450000 || track->length > 450000 || track->index0 < after)
                 return "a damaged track in the disc table";
             const uint64_t bytes = (uint64_t)(track->start - track->stored + track->length) * track->sector_bytes;
-            if (track->offset > body || bytes > body - track->offset) return "a track outside the disc pack";
+            if (version == SECTORS ? track->offset > body || bytes > body - track->offset : track->offset != stream) return "a track outside the disc pack";
+            stream += bytes;
             after = track->start + track->length;
         }
         if (disc->leadout < after) return "a lead-out before the last track's end";
     }
+    if (version == BLOCKS) return read_index(pack, p, (size_t)(end - p), body);
     return p == end ? NULL : "a disc table with something after it";
 }
 
@@ -127,8 +181,8 @@ RrDiscPack *rr_disc_pack_open(const char *path, char *error, size_t error_size) 
         why = "this file holds no disc";
     else {
         const uint64_t size = le64(trailer + 32), at = le64(trailer + 40);
-        const uint32_t length = le32(trailer + 48);
-        if (le32(trailer + 52) != VERSION) why = "a disc pack of another version";
+        const uint32_t length = le32(trailer + 48), version = le32(trailer + 52);
+        if (version != SECTORS && version != BLOCKS) why = "a disc pack of another version";
         else if (size > (uint64_t)pack->base || length > TABLE_MOST || at > size || size - at != length) why = "a damaged disc pack";
         else {
             pack->base -= (long long)size;
@@ -136,7 +190,7 @@ RrDiscPack *rr_disc_pack_open(const char *path, char *error, size_t error_size) 
             if (!table || seek64(pack->file, pack->base + (long long)at, SEEK_SET) || fread(table, 1, length, pack->file) != length) why = "the disc table cannot be read";
             else {
                 sha256(table, length, digest);
-                why = memcmp(digest, trailer, sizeof digest) ? "a damaged disc table" : read_table(pack, table, length, at);
+                why = memcmp(digest, trailer, sizeof digest) ? "a damaged disc table" : read_table(pack, table, length, at, version);
             }
         }
     }
@@ -148,15 +202,51 @@ RrDiscPack *rr_disc_pack_open(const char *path, char *error, size_t error_size) 
 }
 
 void rr_disc_pack_close(RrDiscPack *pack) {
-    if (pack && pack->file) fclose(pack->file);
+    if (!pack) return;
+    if (pack->file) fclose(pack->file);
+    ZSTD_freeDCtx(pack->zstd);
+    free(pack->block);
     free(pack);
 }
+
+const char *rr_disc_pack_fault(const RrDiscPack *pack) { return pack->fault; }
 
 int rr_disc_pack_discs(const RrDiscPack *pack) { return pack->discs; }
 int rr_disc_pack_tracks(const RrDiscPack *pack, int disc) { return disc >= 0 && disc < pack->discs ? pack->disc[disc].tracks : 0; }
 int32_t rr_disc_pack_leadout(const RrDiscPack *pack, int disc) { return disc >= 0 && disc < pack->discs ? pack->disc[disc].leadout : 0; }
 const RrDiscTrack *rr_disc_pack_track(const RrDiscPack *pack, int disc, int index) {
     return index >= 0 && index < rr_disc_pack_tracks(pack, disc) ? &pack->disc[disc].track[index] : NULL;
+}
+
+static int failed(RrDiscPack *pack, const char *why) {
+    if (!pack->fault) pack->fault = why;
+    return -1;
+}
+
+/* A block of `bytes` bytes of sectors, from memory or from the file; NULL when it is damaged. */
+static const uint8_t *read_block(RrDiscPack *pack, uint32_t number, uint32_t bytes) {
+    int slot = 0;
+    for (int n = 0; n < KEPT; n++) {
+        if (pack->kept[n] == number) {
+            pack->used[n] = ++pack->tick;
+            return pack->data[n];
+        }
+        if (pack->used[n] < pack->used[slot]) slot = n;
+    }
+    const Block *block = &pack->block[number];
+    uint8_t *out = pack->data[slot], *in = block->codec == STORED ? out : pack->in;
+    pack->kept[slot] = ~0u;                         /* until it is whole */
+    if (seek64(pack->file, pack->base + (long long)block->at, SEEK_SET) || fread(in, 1, block->held, pack->file) != block->held) {
+        failed(pack, "the disc in this file cannot be read");
+        return NULL;
+    }
+    if ((block->codec == STORED ? block->held : ZSTD_decompressDCtx(pack->zstd, out, bytes, in, block->held)) != bytes || crc32(out, bytes) != block->check) {
+        failed(pack, "the disc in this file is damaged");
+        return NULL;
+    }
+    pack->kept[slot] = number;
+    pack->used[slot] = ++pack->tick;
+    return out;
 }
 
 int rr_disc_pack_read(RrDiscPack *pack, int disc, int32_t sector, uint8_t *out, const RrDiscTrack **track) {
@@ -167,8 +257,16 @@ int rr_disc_pack_read(RrDiscPack *pack, int disc, int32_t sector, uint8_t *out, 
         if (sector >= at->start + at->length) return 0;
         if (track) *track = at;
         if (sector < at->stored) return 0;
-        const long long offset = pack->base + (long long)at->offset + (long long)(sector - at->stored) * at->sector_bytes;
-        if (seek64(pack->file, offset, SEEK_SET) || fread(out, 1, at->sector_bytes, pack->file) != at->sector_bytes) return -1;
+        const uint32_t within = (uint32_t)(sector - at->stored);
+        if (pack->blocks) {
+            const uint32_t first = within / BLOCK_SECTORS * BLOCK_SECTORS, left = (uint32_t)(at->start + at->length - at->stored) - first;
+            const uint8_t *block = read_block(pack, pack->disc[disc].block[t] + within / BLOCK_SECTORS, (left < BLOCK_SECTORS ? left : BLOCK_SECTORS) * at->sector_bytes);
+            if (!block) return -1;
+            memcpy(out, block + (within - first) * at->sector_bytes, at->sector_bytes);
+            return (int)at->sector_bytes;
+        }
+        const long long offset = pack->base + (long long)at->offset + (long long)within * at->sector_bytes;
+        if (seek64(pack->file, offset, SEEK_SET) || fread(out, 1, at->sector_bytes, pack->file) != at->sector_bytes) return failed(pack, "the disc in this file cannot be read");
         return (int)at->sector_bytes;
     }
     return 0;

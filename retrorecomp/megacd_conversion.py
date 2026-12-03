@@ -259,9 +259,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         pack = checks / 'disc.pack'
         disc = megacd_disc.open_disc(item.path)
         try:
-            disc_pack.write([disc], pack)
+            held = disc_pack.write([disc], pack, compress=True, workers=core_budget.workers(64))
+        except disc_pack.PackError as error:
+            raise ConversionError(f'The Mega-CD disc cannot be held by the game: {error}') from None
         finally:
             disc.close()
+        emit(f'Mega-CD: {held.describe()}')
         timings['reference_build'] = round(time.perf_counter() - phase, 3)
 
         def probe(exe: Path, folder: str, row, *more) -> dict:
@@ -361,7 +364,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit(f'Mega-CD {text}: the game may not have started on this route.')
     covered = all(not row['interpreted_opcodes'] and not row['sub_interpreted_opcodes'] and not row['audio_interpreted_opcodes'] for row in rows)
     report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'game_states': quick_state,
-              'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)'},
+              'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)', 'pack': held.metadata()},
               'bios': {**bios.metadata(), 'kind': 'player'},
               'firmware': {'mega_cd_bios': {**bios.metadata(), 'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'compiler': {'engine': megacd_engine.SEGACD_REPO, 'engine_revision': megacd_engine.SEGACD_REV, 'genesis_revision': megacd_engine.GENESIS_REV,

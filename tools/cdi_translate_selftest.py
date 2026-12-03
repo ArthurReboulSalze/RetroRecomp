@@ -101,12 +101,14 @@ def prepare(project: Path) -> None:
     cdi_engine.stage(cdi_engine.source(), machine)
     for name in ('native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc', 'native/disc_pack.c', 'native/disc_pack.h'):
         write_if_changed(machine / Path(name).name, (ROOT / name).read_bytes())
+    from retrorecomp import disc_pack
+    disc_pack.stage_decoder(machine)
     text = (machine / 'cdi.c').read_text(encoding='utf-8')
     write_if_changed(machine / 'cdi_checked.c', (text + '\n#include "cdi_translate_checks.inc"\n').encode('utf-8'))
     (project / 'g').mkdir(exist_ok=True)
     cdi_codegen.write_steps(project / 'g', (), [''] * 65536)
     write_if_changed(project / 'main.c', MAIN.encode('ascii'))
-    sources = ' '.join(f'machine/{name}' for name in (*(n for n in cdi_engine.SOURCES if n != 'cdi.c'), *cdi_engine.OWN_SOURCES)) + ' machine/cdi_checked.c machine/disc_pack.c'
+    sources = ' '.join(f'machine/{name}' for name in (*(n for n in cdi_engine.SOURCES if n != 'cdi.c'), *cdi_engine.OWN_SOURCES)) + ' machine/cdi_checked.c machine/disc_pack.c machine/zstddeclib.c'
     write_if_changed(project / 'CMakeLists.txt', f'''cmake_minimum_required(VERSION 3.16)
 project(cdi_translate_checks C)
 set(CMAKE_C_STANDARD 11)

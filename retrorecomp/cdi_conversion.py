@@ -298,12 +298,13 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         pack = checks / 'disc.pack'
         disc = cdi_disc.open_disc(item.path)
         try:
-            disc_pack.write([disc], pack)
+            held = disc_pack.write([disc], pack, compress=True, workers=core_budget.workers(64))
         except (disc_pack.PackError, cdi_disc.DiscError) as error:
             raise ConversionError(f'The CD-i disc cannot be read whole: {error}') from None
         finally:
             disc.close()
         timings['disc'] = round(time.perf_counter() - phase, 3)
+        emit(f'Philips CD-i: {held.describe()}')
         phase = time.perf_counter()
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                         'boxart_dir': boxart_dir, 'emit': emit}
@@ -338,7 +339,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             require(stopped is None, lambda: ConversionError(f'Philips CD-i {name}: the machine stopped for good at field {stopped} of the route.'))
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
         with stages.phase('code_generation'):
-            modules, static = cdi_static.read_modules(rom.data(), pack, disc_pack.find(pack).discs[0][0])
+            modules, static = cdi_static.read_modules(rom.data(), pack)
             candidates, more = cdi_static.candidates(modules, names)
             regions, translation = cdi_translate.plan(modules, places, names)
             static |= more
@@ -414,7 +415,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
               'system': {'id': PHILIPS_CDI.id, 'name': PHILIPS_CDI.name, 'status': PHILIPS_CDI.status}, 'target': target_id(),
               'rom': item.metadata(), 'converted': True,
-              'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place'},
+              'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place', 'pack': held.metadata()},
               'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'bios': player,
               'compiler': {'engine': 'cdiPC (MIT)', 'engine_repository': cdi_engine.ENGINE_URL, 'engine_revision': cdi_engine.ENGINE_REV,

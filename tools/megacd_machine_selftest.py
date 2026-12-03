@@ -116,7 +116,7 @@ def disc(work: Path) -> Path:
     sheet.write_text('FILE "data.iso" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\nFILE "audio.bin" BINARY\n  TRACK 02 AUDIO\n'
                      '    PREGAP 00:02:00\n    INDEX 01 00:00:00\n', encoding='ascii')
     pack = work / 'disc.pack'
-    disc_pack.write([megacd_disc.open_disc(sheet)], pack)
+    disc_pack.write([megacd_disc.open_disc(sheet)], pack, compress=True)
     return pack
 
 

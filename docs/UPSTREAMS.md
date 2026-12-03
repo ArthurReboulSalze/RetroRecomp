@@ -43,7 +43,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [hissorii/px68k](https://github.com/hissorii/px68k) | x68 | `74ddbb3` | `74ddbb37b4e12b77362a4e12f28ceb5aaa593684` | `tools/x68000_reference.HISSORII_REV` (also `tools/x68000_base74.COMMIT`) |
 | [libretro/px68k-libretro](https://github.com/libretro/px68k-libretro) | x68 | `0ad84d7` | `0ad84d7058a12b7db4f7f7a906e87fad4e2f26f6` | `tools/x68000_reference.PX68K_REV` (also `native/x68000_machine/provenance.json`) |
 | [rages4calm/pcenginerecomp](https://github.com/rages4calm/pcenginerecomp) | pce, pcecd | `14098c9` | `14098c985384279071380d918e88fa304d33ee62` | `pce_conversion.ENGINE_REV` |
-| [rtissera/libchdr](https://github.com/rtissera/libchdr) | pcecd | `47d7941` | `47d794151b2b64f6aba60304e6480f4f5a2bc24b` | `pcecd_build.LIBCHDR_REV` |
+| [rtissera/libchdr](https://github.com/rtissera/libchdr) | pcecd; cdi and megacd (the zstd decoder it bundles) | `47d7941` | `47d794151b2b64f6aba60304e6480f4f5a2bc24b` | `pcecd_build.LIBCHDR_REV` |
 | [vs-sr-dev/cdipc](https://github.com/vs-sr-dev/cdipc) | cdi | `e1f57c9` | `e1f57c9d40fa52ea97e05ef66d17086137ae92fa` | `cdi_engine.ENGINE_REV` |
 | [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) | s32x | `2b2c7f9` | `2b2c7f9e3fe54989bad02cefe4d2115bb7b59df9` | `sh2_core.REVISION` |
 | [ares-emulator/ares](https://github.com/ares-emulator/ares) | s32x | `1875ec6` | `1875ec6ec4942e162b1ac84ed482dc8d960ed69f` | `s32x_board.ARES_REVISION` |

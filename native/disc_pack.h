@@ -3,7 +3,10 @@
  * counts from its own start, so it can follow a program of another length unchanged.
  *
  * Sectors are numbered as the disc counts them: 0 is 00:02:00. A track's sectors are those of the player's dump, byte for byte (CD audio little-endian), of
- * 2,352, 2,336 or 2,048 bytes. One reader is used by one thread. */
+ * 2,352, 2,336 or 2,048 bytes. One reader is used by one thread.
+ *
+ * Version 1 of the pack holds the sectors as they are; version 2 in compressed blocks, each checked when it is decoded. A reader keeps the last few blocks: they are
+ * not part of a machine's state, and what a sector reads never depends on them. */
 #ifndef RR_DISC_PACK_H
 #define RR_DISC_PACK_H
 #include <stddef.h>
@@ -38,8 +41,11 @@ const RrDiscTrack *rr_disc_pack_track(const RrDiscPack *pack, int disc, int inde
 int32_t rr_disc_pack_leadout(const RrDiscPack *pack, int disc);
 
 /* The stored bytes of a sector into `out` (2,352 bytes of room): how many (the track's sector_bytes), 0 for a sector the pack does not hold (outside the disc, a
- * pregap the dump left out), -1 on a read error. `track`, when not NULL, receives the track the sector belongs to (NULL: none). */
+ * pregap the dump left out), -1 when it cannot be read or its block is damaged (rr_disc_pack_fault). `track`, when not NULL, receives the track the sector belongs to (NULL: none). */
 int rr_disc_pack_read(RrDiscPack *pack, int disc, int32_t sector, uint8_t *out, const RrDiscTrack **track);
+
+/* Why the first sector that could not be read was not, in English; NULL as long as all could. */
+const char *rr_disc_pack_fault(const RrDiscPack *pack);
 
 #ifdef __cplusplus
 }

@@ -25,6 +25,7 @@
 
 int rr_megacd_sdl_main(const char *title, int scale);
 void rrhk_notice(const char *text, Uint64 milliseconds);
+const char *rrhk_tr(const char *english, const char *french);
 
 enum { AUDIO_FRAMES = 4096 };
 static int headless, frames;
@@ -96,8 +97,16 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
         pad1 = held1; pad2 = held2;
     }
     follow_recording();
-    if (rr_megacd_frame(pad1, pad2)) { rr_megacd_fault(fault, sizeof fault); return 0; }
+    const int stopped = rr_megacd_frame(pad1, pad2) != 0;
+    const char *damaged = rr_disc_pack_fault(disc.pack);     /* a part of the game's own file: its sectors stop the machine, or are silence in a CD audio track */
+    if (damaged && (stopped || headless)) { snprintf(fault, sizeof fault, "%s (frame %u)", damaged, frame); return 0; }
+    if (stopped) { rr_megacd_fault(fault, sizeof fault); return 0; }
     ++frame;
+    if (damaged) {
+        static int said;
+        if (!said) rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again", "Le disque de ce fichier de jeu est abime : reconvertissez-le"), 12000);
+        said = 1;
+    }
     audio_count = 2 * rr_megacd_sound_take(rr_megacd_clock(), frame_audio, AUDIO_FRAMES);
     audio_read = 0;
     if (!headless) {

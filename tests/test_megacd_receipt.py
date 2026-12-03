@@ -13,6 +13,7 @@ from unittest import mock
 from retrorecomp import megacd_conversion
 from retrorecomp.batch import convert_batch, identify
 from retrorecomp.delivery_evidence import DeliveredFile
+from retrorecomp.disc_pack import Pack
 from retrorecomp.feedback import Observation, encode, stage
 from retrorecomp.library import file_sha256
 
@@ -60,8 +61,9 @@ class ReceiptTests(Discs):
         mocked.start()
         self.addCleanup(mocked.stop)
 
-    def pack(self, discs, output):
+    def pack(self, discs, output, **options):
         Path(output).write_bytes(b'a made-up pack')
+        return Pack(0, 14, '', ())
 
     def with_disc(self, program, pack, output):
         output.parent.mkdir(parents=True, exist_ok=True)

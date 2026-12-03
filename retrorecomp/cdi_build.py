@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Callable, Iterable
 
-from . import __version__, cdi_codegen, cdi_engine, cdi_translate, hostkit
+from . import __version__, cdi_codegen, cdi_engine, cdi_translate, disc_pack, hostkit
 from .conversion_common import write_if_changed
 from .core import ASSETS, executable_name
 
@@ -47,12 +47,13 @@ def game_cmake() -> str:
         'cmake_minimum_required(VERSION 3.20)', 'project(RetroCdi LANGUAGES C)', 'set(CMAKE_C_STANDARD 11)',
         'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()',
         'find_package(SDL2 CONFIG REQUIRED)',
+        disc_pack.DECODER_CMAKE,
         # The machine and its steps: the engine's own warnings are its author's; the steps are optimised like the interpreter they come from.
         f'file(GLOB RR_STEPS CONFIGURE_DEPENDS "${{CMAKE_CURRENT_SOURCE_DIR}}/{STEPS}/rr_cdi_*.c")',
         f'add_library(cdi_machine OBJECT {machine} ${{RR_STEPS}})',
         f'target_include_directories(cdi_machine PRIVATE {MACHINE} "${{CMAKE_CURRENT_SOURCE_DIR}}")',
         'target_compile_options(cdi_machine PRIVATE -O2 -w)',
-        f'add_executable(game cdi_game.c disc_pack.c cart_save.c {" ".join(hostkit.sources("cdi"))} console16_state.c retro_menu.c',
+        f'add_executable(game cdi_game.c disc_pack.c {disc_pack.DECODER} cart_save.c {" ".join(hostkit.sources("cdi"))} console16_state.c retro_menu.c',
         '  $<TARGET_OBJECTS:cdi_machine>)',
         f'target_include_directories(game PRIVATE "${{CMAKE_CURRENT_SOURCE_DIR}}" {MACHINE} {STEPS})',
         'if(WIN32)', '  target_sources(game PRIVATE content.rc)', '  target_link_libraries(game PRIVATE shell32 user32 gdi32)',
@@ -80,6 +81,7 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
     cdi_engine.stage(checkout, project / MACHINE)
     for name in GAME_FILES:
         _write(project / Path(name).name, (ASSETS / 'native' / name).read_text(encoding='utf-8'))
+    disc_pack.stage_decoder(project)
     hostkit.stage(project, 'cdi')
     _write(project / 'notices.txt', notice_text('cdi'))
     if write_if_changed(project / 'player.rom', rom.data()) and (project / 'content.rc').is_file():

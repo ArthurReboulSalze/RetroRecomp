@@ -8,11 +8,12 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from retrorecomp import cdi_build, cdi_conversion, cdi_engine, cdi_static, compilation_inputs, disc_pack, hostkit  # noqa: E402
+from retrorecomp import cdi_build, cdi_conversion, cdi_engine, cdi_static, compilation_inputs, disc_pack, hostkit, psx_disc  # noqa: E402
 from tests.test_cdi_codegen import names  # noqa: E402
 
 LISTED = names(op_link=0x4E55, op_moveq=0x7001, op_rts=0x4E75, op_bcc=0x6100, op_trap=0x4E40, op_lea=0x41FA, op_unlk=0x4E5D)
@@ -147,11 +148,16 @@ class StaticTests(unittest.TestCase):
             for submode in ((0x64, 0x08) if number == 2 else (0x08,))[-1:]:
                 sectors.append(b'\x00' + b'\xff' * 10 + b'\x00\0\2\0\2' + bytes((0, 0, submode, 0)) * 2 + stream[2048 * number:2048 * number + 2048] + b'\0' * 280)
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / 'disc'
-            path.write_bytes(b''.join(sectors))
-            track = disc_pack.PackTrack(1, 2, 2352, 0, 0, 0, len(sectors), 0)
-            self.assertEqual(list(cdi_static.modules_of_disc(path, [track])), [body])
-            modules, counts = cdi_static.read_modules(body, path, [track])
+            path, image = Path(folder) / 'disc', Path(folder) / 'disc.bin'
+            image.write_bytes(b''.join(sectors))
+            image.with_suffix('.cue').write_text('FILE "disc.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+            for compress, run in ((False, 4096), (True, 4096), (True, 2)):              # 2: a module larger than what is looked at together
+                disc = psx_disc.read_cue(image.with_suffix('.cue'))
+                disc_pack.write([disc], path, compress=compress)
+                disc.close()
+                with mock.patch.object(cdi_static, 'RUN', run):
+                    self.assertEqual(list(cdi_static.modules_of_disc(path)), [body])
+            modules, counts = cdi_static.read_modules(body, path)
             self.assertEqual((modules, counts), ([body], {'rom_modules': 1, 'disc_modules': 0}))                              # the same module is read once
             found, counts = cdi_static.candidates(modules, LISTED)
             self.assertEqual(counts, {'modules_left_out': 0, 'instructions': len(found)})

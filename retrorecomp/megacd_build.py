@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from . import guns16, megacd_engine, z80_boards
+from . import disc_pack, guns16, megacd_engine, z80_boards
 from .conversion_common import write_if_changed
 from .core import ASSETS, ConversionError, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args
@@ -83,7 +83,8 @@ def cmake(pal: bool, steps: list[str]) -> str:
     lines = ['cmake_minimum_required(VERSION 3.16)', 'project(megacd C)', 'set(CMAKE_C_STANDARD 11)',
              'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")',
              z80_boards.cmake(Z80S).rstrip(),
-             'add_library(machine OBJECT ' + '\n  '.join([*MACHINE, 'gun16.c', 'disc_pack.c', *engine]) + ')',
+             disc_pack.DECODER_CMAKE,
+             'add_library(machine OBJECT ' + '\n  '.join([*MACHINE, 'gun16.c', 'disc_pack.c', disc_pack.DECODER, *engine]) + ')',
              'target_include_directories(machine PUBLIC . ' + ' '.join(f'engine/{name}' for name in megacd_engine.INCLUDES) + ')',
              f'target_compile_definitions(machine PUBLIC RR_MEGACD_PAL={int(pal)})',
              'add_executable(megacd_probe megacd_probe.c ' + ' '.join(steps or ['megacd_no_steps.c']) + ' $<TARGET_OBJECTS:machine>)',
@@ -107,6 +108,7 @@ def stage(engine: Path, project: Path, video: str, steps: list[str] = (), z80_se
     stage_gun(project, gun)
     for name in PACK:
         write_if_changed(project / name, (ASSETS / 'native' / name).read_bytes().replace(b'\r\n', b'\n'))
+    disc_pack.stage_decoder(project)
     body = step_body((project / 'engine/runner/cd/m68k_floor.c').read_text(encoding='utf-8'))
     write_if_changed(project / 'megacd_step_body.h', body.encode('utf-8'))
     stage_z80(project, geolith or z80_core(), z80_seen)

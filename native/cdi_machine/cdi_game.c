@@ -27,6 +27,8 @@
 #include "runtime_i18n.h"
 
 void rrhk_notice(const char *text, Uint64 milliseconds);
+const char *rrhk_tr(const char *english, const char *french);
+const char *rr_cdi_disc_fault(const disc *d);      /* cdi_disc.c */
 
 #define FNV_BASIS 14695981039346656037ull
 #define FNV_PRIME 1099511628211ull
@@ -276,6 +278,16 @@ int rr_cdi_host_frame(const RrCdiInput *in) {
         return 0;
     }
     frame++;
+    if (rr_cdi_disc_fault(media)) {
+        /* A part of the game's own file is damaged: a run without a window fails, a player is told once and the machine goes on as with a scratched disc. */
+        static int said;
+        if (headless) {
+            snprintf(fault, sizeof fault, "%s (field %u)", rr_cdi_disc_fault(media), frame);
+            return 0;
+        }
+        if (!said) rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again", "Le disque de ce fichier de jeu est abime : reconvertissez-le"), 12000);
+        said = 1;
+    }
     if (!headless) {
         /* A save the game could not use never stops it: it is set aside, the game starts with a blank memory, the player is told once. */
         static int told;
@@ -491,7 +503,7 @@ static int execute(int argc, char **argv) {
 
 static int run(int argc, char **argv) {
     const int result = execute(argc, argv);
-    if (result && argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Philips CD-i", "Unable to start this Philips CD-i game.", NULL);
+    if (result && argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Philips CD-i", fault[0] ? fault : "Unable to start this Philips CD-i game.", NULL);
     return result;
 }
 

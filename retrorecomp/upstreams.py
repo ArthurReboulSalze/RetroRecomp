@@ -431,13 +431,13 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # The Mega-CD (in development): its own pins, beside the Mega Drive's and never in place of them.
-    'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K, GEOLITH),       # of Geolith, its Z80 core only (z80_boards)
+    'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K, GEOLITH, LIBCHDR),       # of Geolith, its Z80 core only (z80_boards); of libchdr, its zstd decoder (disc_pack)
     'x68': (PX68K_HISSORII, PX68K_LIBRETRO, SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH),
     'gba': (GBARECOMP, ARM_RECOMP_CORE),
     'pce': (PCENGINERECOMP,),
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
-    'cdi': (CDIPC, M68K_CORE_CDI),
+    'cdi': (CDIPC, M68K_CORE_CDI, LIBCHDR),          # of libchdr, the zstd decoder it bundles (disc_pack.stage_decoder)
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
