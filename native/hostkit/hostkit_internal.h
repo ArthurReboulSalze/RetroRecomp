@@ -207,6 +207,9 @@ bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a cont
 bool rrhk_wheel_event(const SDL_Event *event);
 bool rrhk_wheel_plugged(int joystick_index);   /* SDL_JOYDEVICEADDED: a wheel set up before */
 void rrhk_wheel_open(void);
+bool rrhk_wheel_offered(void);                /* D46: the tile of the Controls page */
+const RrhkPage *rrhk_machine_page(int index);  /* options.c: the machine's own pages that are available now, NULL past them */
+extern int rrhk_page_at;                       /* which of them RRHK_MENU_PAGE shows */
 void rrhk_wheel_key(SDL_Scancode key);
 void rrhk_wheel_draw(const RrhkMenuCtx *ctx);
 

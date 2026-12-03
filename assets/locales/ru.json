@@ -1893,6 +1893,7 @@
     "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
     "CPU speed: %s": "Скорость ЦП: %s",
     "Normal": "Обычная",
-    "Normal (this game)": "Обычная (эта игра)"
+    "Normal (this game)": "Обычная (эта игра)",
+    "Light gun": "Световой пистолет"
   }
 }

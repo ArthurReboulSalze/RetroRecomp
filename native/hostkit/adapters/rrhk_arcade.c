@@ -241,6 +241,13 @@ static bool snap_load(const void *buffer, size_t size)
     return true;
 }
 
+/* A cabinet driven with a wheel or with pedals: its catalogue's controls (D46). */
+static int driven(void)
+{
+    for (int n = 0; n < arcade_game.analog_count; ++n)
+        if (arcade_game.analogs[n].kind == ARCADE_WHEEL || arcade_game.analogs[n].kind == ARCADE_PEDAL) return RRHK_WHEEL_GAME;
+    return RRHK_WHEEL_NONE;
+}
 static void side_effects(bool allowed) { arcade_saves_side_effects(allowed); arcade_hints_side_effects(allowed); }
 static void finished(double elapsed) { (void)elapsed; arcade_hints_keep(); }
 
@@ -265,8 +272,9 @@ const RrhkMachine *rrhk_adapter(void)
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
             .analog_sticks = arcade_game.analog_count ? 2 : 0, .pedals = arcade_has_pedals(),
             .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
-            .session_option = session_option, .session_options = session_options, /* one page of the machine: a gun set has the reticle's, and its switches from the command line only for now */
-            .page = arcade_game.guns ? &rrhk_pointer_page : arcade_game.dip_count ? &arcade_dip_page : NULL,
+            .session_option = session_option, .session_options = session_options, /* a gun set has the reticle's page, then its switches' */
+            .page = arcade_game.guns ? &rrhk_pointer_page : NULL, .page2 = arcade_game.dip_count ? &arcade_dip_page : NULL,
+            .pointer_name = "Light gun", .wheel = driven(),
             .side_effects = side_effects, .finished = finished,
             /* a cabinet that keeps nothing has no save to send or to write back: the kit then does what it does for a machine without the hooks */
             .session_save = board->save_count ? arcade_saves_session : NULL, .session_save_put = board->save_count ? arcade_saves_session_put : NULL,

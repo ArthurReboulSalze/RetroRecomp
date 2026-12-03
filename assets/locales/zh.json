@@ -1893,6 +1893,7 @@
     "2 players: game menu | pad 2: mouse port": "双人: 游戏菜单 | 手柄2: 鼠标端口",
     "CPU speed: %s": "CPU 速度: %s",
     "Normal": "正常",
-    "Normal (this game)": "正常 (此游戏)"
+    "Normal (this game)": "正常 (此游戏)",
+    "Light gun": "光枪"
   }
 }

@@ -203,6 +203,8 @@ typedef struct {
     int (*icon)(void);             /* the row's icon now (retro_menu.h RR_ICON_ROW_*); NULL: the generic one */
 } RrhkPadRow;
 
+enum { RRHK_WHEEL_NONE, RRHK_WHEEL_PLUGGED, RRHK_WHEEL_GAME };
+
 /* An extra F2 page of the machine, after the controls (DIP switches, guns). */
 typedef struct {
     const char *title;                                   /* English, translated */
@@ -293,7 +295,12 @@ typedef struct RrhkMachine {
     uint64_t (*input_frame)(void);          /* guest frame counter; NULL: the kit counts */
 
     /* optional capabilities (NULL when the machine has none) */
-    const RrhkPage *page;                   /* gun page or DIP switches */
+    const RrhkPage *page;                   /* gun page or DIP switches; rrhk_pointer_page only with a declared gun (`pointer`, D46) */
+    const RrhkPage *page2;                  /* a second one, after it: an arcade gun set has both (D46) */
+    const char *pointer_name;               /* the gun on its page; NULL: by `pointer` ("Zapper", "GunCon"...). An arcade cabinet's: "Light gun" */
+    /* The « Wheel and pedals » tile (D46): RRHK_WHEEL_NONE, never; RRHK_WHEEL_PLUGGED, while SDL sees a steering wheel or a device was set up;
+     * RRHK_WHEEL_GAME, this game is driven with a wheel. */
+    int wheel;
     void (*settings_loaded)(RrhkUi *ui);    /* preferences read: machine options */
     void (*option_rows)(int slot, RrhkOptionRows *rows);   /* slot 0 after F4, 1 after F7 */
     void (*help_lines)(int slot, const char **lines, int *count);   /* slot 0 after F4, 1 after F9 */

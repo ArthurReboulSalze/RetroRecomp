@@ -529,6 +529,7 @@ const RrhkMachine *rrhk_adapter(void) {
             /* A light-gun game: the kit's pointer page and reticles, one gun per player for a two-gun game (the second aimed
              * with pad 2's stick or a second mouse); in a one-gun game the second pad stays player 2's. */
             .pointer = RR_PSX_GUN1 == 1 ? RRHK_POINTER_GUNCON : RR_PSX_GUN1 == 2 ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE,
+            .page = RR_PSX_GUN1 ? &rrhk_pointer_page : NULL, .wheel = RRHK_WHEEL_PLUGGED,
             .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
             .combo_actions = 1u << ANALOG, .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,

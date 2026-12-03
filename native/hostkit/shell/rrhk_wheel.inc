@@ -480,6 +480,13 @@ static int wheel_rows(int kinds[WHEEL_ROWS]) {
     if (w->on) kinds[n++] = WHEEL_ROW_FORGET;
     return n;
 }
+bool rrhk_wheel_offered(void) {
+    const int wheel = rrhk.machine->wheel;
+    if (wheel != RRHK_WHEEL_PLUGGED) return wheel == RRHK_WHEEL_GAME;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (wheels[p].on) return true;
+    for (int i = 0; i < SDL_NumJoysticks(); ++i) if (SDL_JoystickGetDeviceType(i) == SDL_JOYSTICK_TYPE_WHEEL) return true;
+    return false;
+}
 void rrhk_wheel_open(void) {
     rrhk.menu = RRHK_MENU_WHEEL; rrhk.parent_menu = 0; rrhk.status[0] = 0;
     wheel_row = 0;

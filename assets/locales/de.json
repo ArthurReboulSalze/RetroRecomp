@@ -1893,6 +1893,7 @@
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
     "CPU speed: %s": "CPU-Takt: %s",
     "Normal": "Normal",
-    "Normal (this game)": "Normal (dieses Spiel)"
+    "Normal (this game)": "Normal (dieses Spiel)",
+    "Light gun": "Lichtpistole"
   }
 }

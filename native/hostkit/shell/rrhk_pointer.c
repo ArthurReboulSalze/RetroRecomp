@@ -500,7 +500,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     int kinds[ROW_KINDS];
     const int rows = page_rows(ui, kinds);
     if (ui->row >= rows) ui->row = rows - 1;
-    rr_menu_text(ren, ox, oy, unit, 14, 26, m->pointer == RRHK_POINTER_SCOPE ? "Super Scope" :
+    rr_menu_text(ren, ox, oy, unit, 14, 26, m->pointer_name ? rr_tr(m->pointer_name) : m->pointer == RRHK_POINTER_SCOPE ? "Super Scope" :
         m->pointer == RRHK_POINTER_JUSTIFIER ? "Justifier" :
         m->pointer == RRHK_POINTER_ZAPPER ? "Zapper" :
         m->pointer == RRHK_POINTER_PHASER ? "Light Phaser" : m->pointer == RRHK_POINTER_GUNCON ? "GunCon" : "Menacer", RR_MENU_ACCENT);

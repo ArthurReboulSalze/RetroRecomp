@@ -1124,7 +1124,15 @@ X68000 too, without asking again**.
     Windows), Shift and the Windows key are not this shortcut.
   * **Adventure (ScummVM)** is not on the kit: the engine's own default is Alt+Enter too.
   * Self-tests: `tools/hostkit_capabilities_selftest.py` (`alt_enter_script`) and `native/neogeo_controls_checks.c` (the words, with a keyboard of its own).
-
+* <a id="d46"></a>**D46 — A gun or wheel page only where the game takes one** (Arthur, 3 December 2026).
+  * **Guns.** `rrhk_pointer_page` (reticle, pad aim, border of a camera gun) exists only in a game whose adapter declares `pointer`, which the converter decided for that game:
+    a game whose adapter declares none has no gun setting anywhere. `tests/test_gun_declarations.py` makes every machine of the registry answer « yes, by this list » or « no ».
+    The PlayStation's gun games have the page now (until 1.12.1: the gun without its page). The page names the gun (`pointer_name`, else by `pointer`); an arcade cabinet's is « Light gun », no longer « GunCon ».
+  * **Two pages of the machine** (`page`, `page2`): an arcade gun set has the gun's page and its DIP switches'. Each has its tile; Left and Right turn them.
+  * **The « Wheel and pedals » tile** (`wheel`): never by default; `RRHK_WHEEL_GAME`, an arcade set whose catalogue has a wheel or a pedal; `RRHK_WHEEL_PLUGGED` on the Mega Drive, the
+    Super Nintendo, the PlayStation and the Nintendo 64, until a reviewed list names their driving games: the tile shows while SDL sees a steering wheel or a device was set up. What
+    was set up before keeps working wherever the player holds that device.
+  * **One gun, a light gun beside a mouse:** both move the system's one cursor, so the device that moved last aims; a camera gun reports all the time, so it wins. No choice is offered.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

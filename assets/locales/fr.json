@@ -532,6 +532,7 @@
     "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
     "CPU speed: %s": "Vitesse du processeur : %s",
     "Normal": "Normale",
-    "Normal (this game)": "Normale (ce jeu)"
+    "Normal (this game)": "Normale (ce jeu)",
+    "Light gun": "Pistolet optique"
   }
 }

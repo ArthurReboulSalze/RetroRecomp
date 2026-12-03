@@ -421,13 +421,14 @@ void rrhk_poll_events(RrhkRun *run) {
          * (the kit's and the machine's key_event): F8/F9, the Max speed key, Change disc, the shortcut of an option
          * row the host sets, a key of a machine page that changes the run (DIP switches). Menus, bindings, filters, sound,
          * language and Quit stay this player's own. */
+        const RrhkPage *page = rrhk.menu == RRHK_MENU_PAGE ? rrhk_machine_page(rrhk_page_at) : NULL;
         if (rrhk_session_on) {
             /* F8 / F9 go on to the request below: in a session the host's are for everyone (rrhk_session_state). */
             const bool refused =
                 (key == SDL_SCANCODE_GRAVE && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) ||
                 (media_pressed(&event, key) && !rrhk_options_component(key, -1)) ||
                 (rrhk_option_key_run(key) && (rrhk_session_guest() || key == SDL_SCANCODE_GRAVE)) ||
-                (rrhk_session_guest() && rrhk.menu == RRHK_MENU_PAGE && m->page && m->page->run_changing && key != SDL_SCANCODE_ESCAPE &&
+                (rrhk_session_guest() && rrhk.menu == RRHK_MENU_PAGE && page && page->run_changing && key != SDL_SCANCODE_ESCAPE &&
                  key != SDL_SCANCODE_F2 && key != SDL_SCANCODE_F1 && key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN &&
                  key != SDL_SCANCODE_PAGEUP && key != SDL_SCANCODE_PAGEDOWN);
             if (refused) {
@@ -439,7 +440,7 @@ void rrhk_poll_events(RrhkRun *run) {
              * speed) stays refused above. */
             const bool relaunches =
                 (rrhk_option_key_run(key) && key != SDL_SCANCODE_GRAVE) ||
-                (rrhk.menu == RRHK_MENU_PAGE && m->page && m->page->run_changing && key != SDL_SCANCODE_ESCAPE &&
+                (rrhk.menu == RRHK_MENU_PAGE && page && page->run_changing && key != SDL_SCANCODE_ESCAPE &&
                  key != SDL_SCANCODE_F2 && key != SDL_SCANCODE_F1 && key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN &&
                  key != SDL_SCANCODE_PAGEUP && key != SDL_SCANCODE_PAGEDOWN);
             if (relaunches && !rrhk_session_guest() && rrhk_relaunch_ask(key)) continue;
@@ -518,7 +519,7 @@ void rrhk_poll_events(RrhkRun *run) {
         } else if (rrhk.menu == RRHK_MENU_QUIT) {
             if (rrhk_quit_key(key)) run->running = false;
         } else if (rrhk.menu == RRHK_MENU_PAGE) {
-            if (m->page && m->page->key) m->page->key(&rrhk, key);
+            if (page && page->key) page->key(&rrhk, key);
         } else if (rrhk.menu == RRHK_MENU_CONTROLS) {
             bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
             if (key == SDL_SCANCODE_UP) rrhk.row = (rrhk.row + rrhk_page_rows() - 1) % rrhk_page_rows();

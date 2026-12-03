@@ -278,6 +278,7 @@ static const char *const rr_translations[][5] = {
     {"Light","Leger","Leggero","Ligero","Leicht"},
     {"Light Phaser: mouse | F10: options","Light Phaser : souris | F10 : options","Light Phaser: mouse | F10: opzioni","Light Phaser: raton | F10: ajustes","Light Phaser: Maus | F10: Optionen"},
     {"Light Phaser: mouse | F2: options","Light Phaser : souris | F2 : options","Light Phaser: mouse | F2: opzioni","Light Phaser: raton | F2: ajustes","Light Phaser: Maus | F2: Optionen"},
+    {"Light gun","Pistolet optique","Pistola ottica","Pistola optica","Lichtpistole"},
     {"Locked","Cale","Agganciato","Anclado","Gekoppelt"},
     {"Locked (free)","Cale (libre)","Agganciato (libero)","Anclado (libre)","Gekoppelt (frei)"},
     {"Locked: %s Hz, game %s Hz (%s)","Cale : %s Hz, jeu %s Hz (%s)","Agganciato: %s Hz, gioco %s Hz (%s)","Anclado: %s Hz, juego %s Hz (%s)","Gekoppelt: %s Hz, Spiel %s Hz (%s)"},

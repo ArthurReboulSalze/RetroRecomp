@@ -207,13 +207,20 @@ unsigned rrhk_audio_device_serial(void) { return rr_sound_device_serial(); }
 /* F2 pages: each player's keyboard then gamepad, the machine's own page, then
  * the options. */
 static RrPages settings_pages(void) {
-    const RrhkMachine *m = rrhk.machine;
-    bool page = m->page && (!m->page->available || m->page->available());
-    return (RrPages){2 * m->players(), page ? 1 : 0};
+    int pages = 0;
+    while (rrhk_machine_page(pages)) ++pages;
+    return (RrPages){2 * rrhk.machine->players(), pages};
+}
+int rrhk_page_at;
+const RrhkPage *rrhk_machine_page(int index) {
+    const RrhkPage *const own[2] = {rrhk.machine->page, rrhk.machine->page2};
+    for (int i = 0; i < 2; ++i)
+        if (own[i] && (!own[i]->available || own[i]->available()) && index-- == 0) return own[i];
+    return NULL;
 }
 int rrhk_pages_count(void) { return rr_pages_count(settings_pages()); }
 int rrhk_pages_index(void) {
-    return rr_pages_index(settings_pages(), rrhk.menu, rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0));
+    return rr_pages_index(settings_pages(), rrhk.menu, rrhk.menu == RRHK_MENU_PAGE ? rrhk_page_at : rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0));
 }
 int rrhk_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
 bool rrhk_pages_open(int menu) { return rr_pages_open(menu); }

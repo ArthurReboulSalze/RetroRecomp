@@ -373,7 +373,8 @@ combination already has F10 keeps it: Screenshot then starts without a key.
 A wheel set up in one game is known by the games of every other console of the same folder, when Retro-Recomp starts them; a console where you set it up
 again keeps its own.
 
-F2 › **Controls** › **Wheel and pedals** sets up any steering wheel Windows or Linux sees as a joystick, and turns a gamepad's triggers into
+The tile shows in an arcade game driven with a wheel, and on the Mega Drive, the Super Nintendo, the PlayStation and the Nintendo 64 while a steering wheel is plugged in
+(or was set up before). F2 › **Controls** › **Wheel and pedals** sets up any steering wheel Windows or Linux sees as a joystick, and turns a gamepad's triggers into
 pedals. Choose **Set up**, then follow the four steps; Enter, or any button of the wheel or the pad, goes to the next one:
 
 1. wheel straight, pedals free;

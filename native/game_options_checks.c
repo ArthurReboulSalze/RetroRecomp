@@ -509,6 +509,9 @@ static void pages(void) {
     assert(rr_pages_goto(gun,2,&control)==RR_CONTROLS_MENU && control==2);
     assert(rr_pages_goto(gun,4,&control)==RR_GUN_MENU && !control);
     assert(rr_pages_goto(gun,6,&control)==RR_CONTROLS_MENU && !control);
+    RrPages two={2,2};      /* D46: a gun's page, then the DIP switches */
+    assert(rr_pages_count(two)==5 && rr_pages_goto(two,2,&control)==RR_GUN_MENU && control==0 && rr_pages_goto(two,3,&control)==RR_GUN_MENU && control==1);
+    assert(rr_pages_index(two,RR_GUN_MENU,1)==3 && rr_pages_index(two,RR_OPTIONS_MENU,0)==4 && rr_pages_goto(two,4,&control)==RR_OPTIONS_MENU);
     assert(rr_pages_goto(gun,-1,&control)==RR_OPTIONS_MENU && rr_pages_goto(plain,-1,&control)==RR_OPTIONS_MENU);
     assert(rr_pages_goto(plain,2,&control)==RR_OPTIONS_MENU && rr_pages_goto(plain,1,&control)==RR_CONTROLS_MENU && control==1);
     SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_KEYDOWN;

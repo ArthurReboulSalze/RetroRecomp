@@ -1893,6 +1893,7 @@
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
     "CPU speed: %s": "CPU速度: %s",
     "Normal": "標準",
-    "Normal (this game)": "標準 (このゲーム)"
+    "Normal (this game)": "標準 (このゲーム)",
+    "Light gun": "光線銃"
   }
 }

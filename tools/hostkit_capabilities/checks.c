@@ -1248,6 +1248,33 @@ static void controls_tile_script(void) {
     }
 }
 
+/* D46: a machine whose game is not driven with a wheel has no wheel tile (with a wheel plugged neither: RRHK_WHEEL_NONE); a machine with two
+ * pages of its own has a tile for each, in their order, and each keeps its own keys. */
+static int page_drawn, page_pressed;
+static void first_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) { (void)ui; (void)ctx; page_drawn = 1; }
+static void second_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) { (void)ui; (void)ctx; page_drawn = 2; }
+static void first_key(RrhkUi *ui, SDL_Scancode code) { (void)ui; if (code == SDL_SCANCODE_RETURN) page_pressed = 1; }
+static void second_key(RrhkUi *ui, SDL_Scancode code) { (void)ui; if (code == SDL_SCANCODE_RETURN) page_pressed = 2; }
+static const RrhkPage first_page = {"Retro-Recomp - Gun", NULL, first_draw, first_key, false}, second_page = {"DIP switches", NULL, second_draw, second_key, false};
+static void two_pages_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(!rrhk_wheel_offered() && rrhk_machine_page(0) == &first_page && rrhk_machine_page(1) == &second_page && !rrhk_machine_page(2));
+        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); break;
+    case 1: CHECK(rrhk_hub_in_controls()); key(SDL_SCANCODE_LEFT); break;      /* from the first tile: the last one, player 2's gamepad */
+    case 2: CHECK(rrhk_hub_selected() == 3); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_RETURN); break;
+    case 4: CHECK(page_drawn == 1 && page_pressed == 1); key(SDL_SCANCODE_RIGHT); break;
+    case 5: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_RETURN); break;
+    case 6: CHECK(page_drawn == 2 && page_pressed == 2); key(SDL_SCANCODE_RIGHT); break;
+    case 7: CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_LEFT); break;
+    case 8: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 9: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1 && page_drawn == 2); key(SDL_SCANCODE_F2); break;      /* its tile */
+    case 10: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 /* 1.9.0: the F2 menu's last tile, Quit: the same "Quit? No / Yes" as Esc (No selected); No and Esc come back to the tiles, a
  * second Esc to the game. (1.7.6 to 1.8.0 had it as the options page's last row.) */
 static void quit_row_script(void) {
@@ -2084,9 +2111,18 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 10);
     /* 8b. 1.9.0: the F2 main page, its Controls sub-page and its Display mode tile. */
+    plain.wheel = RRHK_WHEEL_GAME;
     begin(controls_tile_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 15);
+    plain.wheel = RRHK_WHEEL_PLUGGED; CHECK(!rrhk_wheel_offered());      /* the virtual pad is no wheel, and nothing was set up */
+    plain.wheel = RRHK_WHEEL_NONE;
+    {   const RrhkPage *const kept = plain.page;
+        plain.page = &first_page; plain.page2 = &second_page;
+        begin(two_pages_script);
+        CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+        CHECK(step >= 11);
+        plain.page = kept; plain.page2 = NULL; }
     /* 9. 1.9.0: the F2 menu's Quit tile (1.7.6: the options page's Quit row). */
     plain.pad_rows = NULL; plain.pad_row_count = 0;
     begin(quit_row_script);
