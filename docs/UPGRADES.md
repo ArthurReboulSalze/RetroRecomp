@@ -317,6 +317,18 @@ the published executable (byte for byte) and the conversion report outside its t
 
 **Stamps:** the PlayStation game stamp (`psx_conversion.py`); no host file, no other machine. The executable itself does not change.
 
+## Game Boy Advance: every part of a conversion has its phase name (next release)
+
+The report's `timings` booked most of a Game Boy Advance conversion as `other`: the routes run in pool threads, whose phases the recorder ignores, and
+the player's build had no phase. The native runs, the interpreter's replay, the packed replays, the configures and the player's build now have
+their names, opened in the thread that converts. Nothing else changes: the same runs in the same order.
+
+**Checked** on 3 December 2026: Zapper and Zoids Legacy converted at 900 frames by the code before this change and by this code, with emptied
+libraries and no compiled-code cache: the published executables are the same byte for byte, and every check matches its reference. `other` goes from
+89 % and 56 % of the conversion to under 1 % on both. The PC was not quiet: shares only, no time is claimed.
+
+**Stamps:** the Game Boy Advance game stamp (`gba_build.py`, `gba_conversion.py`); no host file, no other machine. The executable itself does not change.
+
 ## Super Nintendo: the MSU-1, with the player's own pack (next release)
 
 A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([SNES.md](SNES.md#msu-1-the-players-own-pack)).
