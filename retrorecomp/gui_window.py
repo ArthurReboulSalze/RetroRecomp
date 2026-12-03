@@ -314,6 +314,7 @@ class WindowMixin:
                 widget.configure(text=self.tr(key))
             except tk.TclError:
                 pass
+        self.convert_face_update()          # Convert's word is drawn in its picture
         # After the fonts followed the language: the fields keep room for their longest entry.
         self.size_header_fields()
         self.layout_header()
@@ -498,6 +499,25 @@ class WindowMixin:
                          fill=COLORS['text'])
         if not pill.winfo_manager():
             self.place_queue_pill()
+
+    def convert_face_update(self):
+        """Convert's picture with its word under it, in the interface language (gui_icons.convert_face): gold picture and light
+        word, both greyed when the button is; its text stays the word, for the screen reader and the hint."""
+        button = getattr(self, 'start_button', None)
+        if button is None:
+            return
+        from PIL import ImageTk
+        from .ui_fonts import font_file, toolbar_scale, ui_scale
+        size = round(gui_icons.CONVERT_SIZE * toolbar_scale(self.app))
+        pixels = round(9 * 96 / 72 * ui_scale(self.app))      # the toolbar's 9 pt
+        word, path = self.tr('start_word'), font_file(self.language)
+        pictures = tuple(ImageTk.PhotoImage(gui_icons.convert_face(word, icon, text, path, pixels, size), master=self.app)
+                         for icon, text in ((COLORS['gold'], COLORS['text']), (COLORS['disabled'], COLORS['disabled'])))
+        self.button_images[(HERO_CONVERT, 'hero')] = pictures
+        try:
+            button.configure(image=(pictures[0], 'disabled', pictures[1]), compound='image')
+        except tk.TclError:
+            pass
 
     def name_picture(self, widget, name):
         """Remember that `widget` shows only a picture and that its text is the string `name`, which refresh_language
@@ -712,37 +732,38 @@ class WindowMixin:
                 return ImageTk.PhotoImage(gui_icons.draw_picture(symbol, colour, 24), master=window)
             from .gui_drawing import hero_icon
             return hero_icon(window, symbol, colour)
+        # Each step: its number and title, its text, then the buttons it names under the text (Arthur, 3 December 2026: the texts
+        # are long, a picture under them reads better than one beside them).
         rows = []
-        badge_width = 96
         for index, symbols in enumerate(steps_buttons, 1):
-            row = tk.Frame(steps, bg=card, padx=10, pady=8, highlightthickness=1, highlightbackground=edge)
-            badge = tk.Canvas(row, width=badge_width, height=46, bg=card, highlightthickness=0)
-            badge.pack(side='left', anchor='n')
-            # the step's number, then each button as the toolbar draws it: a dark face, gold rim for the gold ones
-            badge.create_text(7, 9, text=str(index), fill=HELP_INK['gold'], font=(self.ui_font, 9, 'bold'))
-            left = 18
+            row = tk.Frame(steps, bg=card, padx=12, pady=8, highlightthickness=1, highlightbackground=edge)
+            head = tk.Frame(row, bg=card)
+            head.pack(anchor='w', fill='x')
+            tk.Label(head, text=str(index), bg=card, fg=HELP_INK['gold'], font=(self.ui_font, 10, 'bold')).pack(side='left')
+            tk.Label(head, text=self.tr(f'help_step{index}'), bg=card, fg=HELP_INK['text'],
+                     font=(self.ui_font, 10, 'bold')).pack(side='left', padx=(8, 0))
+            tk.Label(row, text=self.tr(f'help_step{index}_text'), bg=card, fg=HELP_INK['muted'],
+                     font=(self.ui_font, 9), wraplength=600, justify='left').pack(anchor='w', pady=(2, 6))
+            # each button as the toolbar draws it: a dark face, a gold rim for the gold ones
+            badge = tk.Canvas(row, width=42 * len(symbols), height=38, bg=card, highlightthickness=0)
+            badge.pack(anchor='w')
+            left = 1
             for symbol in symbols:
                 gold = symbol in gold_buttons
-                badge.create_rectangle(left, 5, left + 36, 41, fill=face, outline=HELP_INK['gold'] if gold else rim,
+                badge.create_rectangle(left, 1, left + 36, 37, fill=face, outline=HELP_INK['gold'] if gold else rim,
                                        width=2 if gold else 1)
                 picture = button_picture(symbol, HELP_INK['gold'] if gold else HELP_INK['text'])
                 window.pictures.append(picture)
-                badge.create_image(left + 18, 23, image=picture)
+                badge.create_image(left + 18, 19, image=picture)
                 left += 42
-            text = tk.Frame(row, bg=card)
-            text.pack(side='left', fill='x', padx=(12, 0))
-            tk.Label(text, text=self.tr(f'help_step{index}'), bg=card, fg=HELP_INK['text'],
-                     font=(self.ui_font, 10, 'bold')).pack(anchor='w', pady=(2, 0))
-            tk.Label(text, text=self.tr(f'help_step{index}_text'), bg=card, fg=HELP_INK['muted'],
-                     font=(self.ui_font, 9), wraplength=500, justify='left').pack(anchor='w')
             rows.append(row)
         keys = tk.Frame(body, bg=card, highlightthickness=1, highlightbackground=tile, padx=12, pady=10)
         tk.Label(keys, text=self.tr('help_keys'), bg=card, fg=HELP_INK['gold'],
-                 font=(self.ui_font, 9, 'bold')).grid(row=0, column=0, columnspan=7, sticky='w', pady=(0, 6))
+                 font=(self.ui_font, 9, 'bold')).grid(row=0, column=0, columnspan=8, sticky='w', pady=(0, 6))
         # The keys every game shares, checked against the host kit (3 December 2026): F2 and the pad's Home (Guide) button open
         # the same menu (game_options.h, the Options combination); Ctrl+Alt+K hands the keyboard to a computer (rrhk_computer.inc:
         # ZX Spectrum, CPC, MSX, Amiga, Atari ST, X68000). The key caps are not translated, as on the keyboard.
-        for column, (caps, label) in enumerate(((('F1',), 'help_key_help'), (('F2', 'Home'), 'help_key_menu'),
+        for column, (caps, label) in enumerate(((('F1',), 'help_key_help'), (('F2',), 'help_key_menu'), (('Home',), 'help_key_pad'),
                                                 (('F3',), 'help_key_filters'), (('F4',), 'help_key_fullscreen'),
                                                 (('F8 F9',), 'help_key_states'), (('F12',), 'help_key_learning'),
                                                 (('Ctrl+Alt+K',), 'help_key_keyboard'))):
@@ -756,7 +777,7 @@ class WindowMixin:
             tk.Label(cell, text=self.tr(label), bg=card, fg=HELP_INK['text'],
                      font=(self.ui_font, 8)).pack(anchor='w', pady=(3, 0))
         tk.Label(keys, text=self.tr('help_keys_note'), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
-                 wraplength=600, justify='left').grid(row=2, column=0, columnspan=7, sticky='w', pady=(8, 0))
+                 wraplength=600, justify='left').grid(row=2, column=0, columnspan=8, sticky='w', pady=(8, 0))
         players = self.help_multiplayer(body, card, tile, background)
         foot = tk.Frame(body, bg=background)
         tk.Label(foot, text=self.tr('help_private'), bg=background, fg=HELP_INK['muted'],

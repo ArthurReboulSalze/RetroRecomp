@@ -392,6 +392,8 @@ CORNER = 2.5
 # Convert / regenerate: 32 px at 100 % (CONVERT_BASE; 25 % more than its neighbours' 24 px picture, so the button is about 25 %
 # larger), a cartridge in outline with its label window and three contacts, one gear over its bottom right corner in a clear ring.
 CONVERT_BASE = 32
+# The size it is shown at, 100 %: 40 px since Arthur's choice of 3 December 2026 (form B: a larger picture, the word under it).
+CONVERT_SIZE = 40
 
 
 def _gear(p, cx, cy, body, tip, half, hole, teeth=8):
@@ -997,6 +999,30 @@ def draw_picture(name, colour, size=GLYPH_BASE):
     return draw_glyph(name, colour, size)
 
 
+def convert_face(word, icon_colour, text_colour, font_path, font_pixels, size):
+    """Convert's picture with its word under it, as one Pillow RGBA image (Arthur's form B, 3 December 2026, and « rapproche le
+    mot »): the `size` px picture, then the word, its ink CONVERT_WORD_GAP px under the picture's, centred. Tk puts some 9 px
+    between a picture and its text and has no setting for it, so the word is drawn here, in the interface's face
+    (ui_fonts.font_file) at `font_pixels`. Without a font file the picture alone."""
+    from PIL import Image, ImageDraw, ImageFont
+    icon = draw_picture(HERO_CONVERT, icon_colour, size)
+    if not word or font_path is None:
+        return icon
+    font = ImageFont.truetype(str(font_path), font_pixels)
+    left, top, right, bottom = font.getbbox(word)
+    icon_bottom = icon.getchannel('A').getbbox()[3]
+    width = max(size, right - left + 2)
+    height = icon_bottom + CONVERT_WORD_GAP + (bottom - top) + 1
+    face = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    face.alpha_composite(icon, ((width - size) // 2, 0))
+    ImageDraw.Draw(face).text(((width - (right - left)) // 2 - left, icon_bottom + CONVERT_WORD_GAP - top), word,
+                              font=font, fill=text_colour)
+    return face
+
+
+CONVERT_WORD_GAP = 3
+
+
 def hero_picture(master, symbol, colour):
     """The picture of `symbol` for a main button of a row (Add ROMs, Play game of Compiled Games, Convert / regenerate), as a
     Tk image: drawn by _Canvas (draw_picture), else its polylines drawn larger and thicker (gui_drawing.hero_icon). HERO_SIZE
@@ -1010,7 +1036,7 @@ def hero_picture(master, symbol, colour):
     size = HERO_SIZE
     if symbol == HERO_CONVERT:
         from .ui_fonts import toolbar_scale
-        size = round(CONVERT_BASE * toolbar_scale(master))
+        size = round(CONVERT_SIZE * toolbar_scale(master))
     return ImageTk.PhotoImage(draw_picture(symbol, colour, size), master=master)
 
 

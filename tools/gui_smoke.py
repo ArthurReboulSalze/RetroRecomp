@@ -798,9 +798,12 @@ def smoke(window):
                                   (application.video_label, 'video_timing', 'tip_video_timing'),
                                   (application.compiled_button, 'compiled_games', 'tip_compiled_games')):
             assert hints.get(id(widget)) == application.tr(name).rstrip('…') + '\n' + application.tr(key), (language, key)
-            word = widget is application.start_button            # the one that also shows a word, at the right of its picture
+            word = widget is application.start_button            # the one that also shows a word, drawn under its picture (form B)
             assert widget.cget('text').removesuffix(' ▾') == application.tr('start_word' if word else name), (language, name, widget.cget('text'))     # the accessible name follows the language
-            assert str(widget.cget('compound')) == ('left' if word else 'image'), (language, name)
+            assert str(widget.cget('compound')) == 'image', (language, name)
+            if word:      # its picture was drawn again with the word of this language
+                from retrorecomp.gui_icons import HERO_CONVERT
+                assert widget.cget('image')[0] == str(application.button_images[(HERO_CONVERT, 'hero')][0]), language
         new_paths = application.new_paths_buttons[0]
         assert hints[id(new_paths)] == application.tr('recompile_new_paths', count=application.new_paths_count) + '\n' \
             + application.tr('tip_recompile_new_paths'), language

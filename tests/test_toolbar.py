@@ -139,12 +139,12 @@ class PicturesOnly(ToolbarWindow):
             root.tk.call('tk', 'scaling', before)
 
     def test_convert_s_picture_is_drawn_at_each_scale_of_its_own(self):
-        """Each toolbar scale gets Convert's picture drawn at its own size (32 px at 100 %, 40 at 125 %), never a resampled one."""
+        """Each toolbar scale gets Convert's picture drawn at its own size (40 px at 100 %, 50 at 125 %: form B, 3 December 2026), never a resampled one."""
         from retrorecomp import gui_icons
         root = self.root
         before = float(root.tk.call('tk', 'scaling'))
         try:
-            for factor, side in ((1.0, 32), (1.25, 40), (2.0, 40)):
+            for factor, side in ((1.0, 40), (1.25, 50), (2.0, 50)):
                 root.tk.call('tk', 'scaling', 96 / 72 * factor)
                 picture = gui_icons.hero_picture(root, gui_icons.HERO_CONVERT, '#d4a737')
                 self.assertEqual((picture.width(), picture.height()), (side, side))
@@ -191,7 +191,7 @@ class PicturesOnly(ToolbarWindow):
                 (app.stop_button, 'stop', 'tip_stop', 'stop'),
                 (app.retry_button, 'retry', 'tip_retry', 'retry_failed')):
             word = button is app.start_button
-            self.assertEqual(str(button.cget('compound')), 'left' if word else 'image', name)
+            self.assertEqual(str(button.cget('compound')), 'image', name)      # Convert's word is drawn in its picture
             self.assertEqual(button.cget('text'), app.tr('start_word' if word else name))
             self.assertEqual(hints[id(button)], app.tr(name).rstrip('…') + '\n' + app.tr(tip))
             normal, disabled = (str(image) for image in next(v for k, v in app.button_images.items()
@@ -258,7 +258,8 @@ class PicturesOnly(ToolbarWindow):
             # about 25 % larger than its neighbours (36 x 34 -> 44 x 42), as it grew with its 32 px picture
             self.assertGreaterEqual(start.winfo_reqwidth(), 1.2 * neighbour.winfo_reqwidth())
             self.assertGreaterEqual(start.winfo_reqheight(), 1.2 * neighbour.winfo_reqheight())
-            self.assertLessEqual(start.winfo_reqheight(), 1.3 * neighbour.winfo_reqheight())
+            # form B (Arthur, 3 December 2026): its word under a 40 px picture, so it stands about twice as tall
+            self.assertLessEqual(start.winfo_reqheight(), 2.0 * neighbour.winfo_reqheight())
         style = app.style
         for option in ('background', 'lightcolor', 'darkcolor'):
             self.assertEqual(style.lookup('Convert.Toolbar.TButton', option), style.lookup('Toolbar.TButton', option), option)
@@ -276,7 +277,7 @@ class PicturesOnly(ToolbarWindow):
         from retrorecomp import gui_icons
         from retrorecomp.ui_fonts import toolbar_scale
         app = self.app
-        convert_side = round(gui_icons.CONVERT_BASE * toolbar_scale(self.root))      # 32 at 96 dpi, the screen's scale otherwise
+        convert_side = round(gui_icons.CONVERT_SIZE * toolbar_scale(self.root))      # 40 at 96 dpi, the screen's scale otherwise
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
             app.toggle_compiled_games()
             app.toggle_compiled_games()
@@ -292,8 +293,10 @@ class PicturesOnly(ToolbarWindow):
                 continue
             self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.HERO_DRAWERS, (symbol, 'is not of the set'))
             for picture in (normal, disabled):
-                self.assertEqual((picture.width(), picture.height()),
-                                 (convert_side, convert_side) if symbol == gui_icons.HERO_CONVERT else (24, 24), symbol)
+                if symbol == gui_icons.HERO_CONVERT:     # the picture, its word under it (form B)
+                    self.assertTrue(picture.width() >= convert_side and convert_side + 8 < picture.height() < convert_side + 24, symbol)
+                    continue
+                self.assertEqual((picture.width(), picture.height()), (24, 24), symbol)
         small = [app.new_paths_buttons[0], app.add_folder_button, app.options_button, app.knowledge_button, app.discord_button,
                  app.update_button, app.credits_button, app.help_button, app.report_button, app.selected_button,
                  app.stop_button, app.retry_button, app.cover_button, app.auto_cover_button, app.memory_button]
