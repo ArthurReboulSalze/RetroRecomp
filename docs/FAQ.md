@@ -94,8 +94,7 @@ today, but F2 has several [display sync modes](CONTROLS.md#sync-to-display-177),
 
 ### Is it legal? Where are the ROMs?
 
-There are none here: RetroRecomp works with copies of your own games. The law on those copies depends on your country, and I'm not
-a lawyer. Please don't ask for ROMs, BIOS files or converted games on Discord or GitHub, and don't post any. A converted game
+There are none here: RetroRecomp works with copies of your own games. The law on those copies depends on your country. Please don't ask for ROMs, BIOS files or converted games on Discord or GitHub, and don't post any. A converted game
 contains the game, so keep it for yourself.
 
 ## Machines and files
@@ -233,8 +232,9 @@ joystick. Nobody has tried a real one with it yet, so if you have a wheel, tell 
 
 ### Can I play keyboard games with a pad?
 
-On the computers (Amiga, ZX Spectrum, Atari ST...), the pad is the joystick today. For a game played at the keyboard, a row in F2
-[gives the whole keyboard to the computer](CONTROLS.md#keyboard-games-on-a-computer). Putting any key of the computer on a pad
+On the computers (Amiga, ZX Spectrum, Atari ST...), the pad is the joystick today. For a game played at the keyboard, press **Ctrl+Alt+K**,
+or use the **Keyboard** row in F2, then Options: the real keyboard goes to the computer and a real pad keeps the joystick. Press it again to go back to the
+game controls ([how it works](CONTROLS.md#keyboard-games-on-a-computer)). The choice is kept for each game. Putting any key of the computer on a pad
 button is planned for 1.15.0.
 
 ## Windows, Linux and the rest
