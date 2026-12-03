@@ -120,6 +120,21 @@ target_link_libraries(xboard PUBLIC m68000_cpu0 m68000_cpu1 m68000_sched z80_cpu
 
 # ---------------------------------------------------------------- the shared arcade player
 
+def gun_setting() -> str:
+    """What Line of Fire asks at its first start, its memory being blank: each gun in turn at the two flashing points, top left then bottom right, then both missile buttons."""
+    rows, low, high = ['0 000 000 g0=8,8 g1=8,8'], 'g0=8,8 g1=8,8', 'g0=312,216 g1=312,216'
+    for start, pads in ((300, '001 000'), (600, '000 001')):
+        for at, aim in ((start, low), (start + 100, low), (start + 200, high)):
+            rows += [f'{at - 40} 000 000 {aim}', f'{at} {pads} {aim}', f'{at + 6} 000 000 {aim}']
+    return '\n'.join((*rows, '900 002 002', '912 000 000'))
+
+
+def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
+    """A cabinet with guns is set first; its Start is the trigger, which a route pulls all the time."""
+    guns = any(control['kind'] == 'lightgun_x' for control in game['analogue'])
+    return sega_cabinets.routes('xboard', game, identity, level, frames, **({'late': 1000, 'first': gun_setting()} if guns else {}))
+
+
 def board_region(game: dict) -> bytes:
     """What xboard_board.c reads of the set: its settings, the guns, the channels a control moves, the resting value of the eight channels, the guns' values."""
     board, described = settings(game), sega_cabinets.controls(game)
@@ -150,4 +165,4 @@ MACHINE = ArcadeMachine(
     cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sound', 'Z80'), *((CpuRow('sound2', 'Z80'),) if game['cabinet'] == 'smgp' else ())), prepare=prepare, merge=lambda known, new: board_places.merge(known, new, ('main', 'sub'), ('z80', 'z80_2') if 'z80_2' in new else ('z80',)), ports=PORTS, dips=xboard_catalogue.dips,
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62500, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 12500000 / (800 * 262), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
-    board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=lambda *given: sega_cabinets.routes('xboard', *given), controls=sega_cabinets.controls)
+    board_text='Retro-Recomp X Board model adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes, controls=sega_cabinets.controls)

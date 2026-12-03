@@ -47,9 +47,9 @@ def _random(system: str, identity: str, number: int) -> random.Random:
     return random.Random(int.from_bytes(hashlib.sha256(f'{system}:{identity}:{number}'.encode()).digest()[:8], 'big'))
 
 
-def walk(system: str, game: dict, identity: str, number: int, frames: int, late: int = 0) -> str:
-    """One credited route, `late` frames later than usual on a board that loads a disk first. Absolute controls go to a new place every half second to two seconds; an accelerator stays down four times out of five."""
-    rng, rows = _random(system, identity, number), ['0 000 000']
+def walk(system: str, game: dict, identity: str, number: int, frames: int, late: int = 0, first: str = '0 000 000') -> str:
+    """One credited route, `late` frames later than usual on a board that loads a disk or after `first`, the lines of what the cabinet asks before. Absolute controls go to a new place every half second to two seconds; an accelerator stays down four times out of five."""
+    rng, rows = _random(system, identity, number), first.splitlines()
     for at in (late + COIN_AT, late + COIN_AT + 60):
         rows += [f'{at} {COIN:03x} 000', f'{at + 6} 000 000']
     for at in range(late + START_AT, late + PLAY_AT, 60):     # Start is asked again: a title or a choice may come first
@@ -83,9 +83,9 @@ def walk(system: str, game: dict, identity: str, number: int, frames: int, late:
     return '\n'.join(row for row in rows if int(row.split()[0]) < frames) + '\n'
 
 
-def routes(system: str, game: dict, identity: str, level: str, frames: int, *, late: int = 0) -> list[tuple[str, int, str]]:
+def routes(system: str, game: dict, identity: str, level: str, frames: int, *, late: int = 0, first: str = '0 000 000') -> list[tuple[str, int, str]]:
     """(name, frames, script) of a conversion at a scan level: attract, a play route, the long routes."""
     budget, play = cps1_budget(level), max(frames, 2400)
-    rows = [('attract', frames, '0 000 000\n')] if budget['attract'] else []
-    rows.append(('play', play, walk(system, game, identity, 0, play, late)))
-    return rows + [(f'long-{number}', budget['route_frames'], walk(system, game, identity, number, budget['route_frames'], late)) for number in range(1, budget['route_count'] + 1)]
+    rows = [('attract', frames, first + '\n')] if budget['attract'] else []
+    rows.append(('play', play, walk(system, game, identity, 0, play, late, first)))
+    return rows + [(f'long-{number}', budget['route_frames'], walk(system, game, identity, number, budget['route_frames'], late, first)) for number in range(1, budget['route_count'] + 1)]

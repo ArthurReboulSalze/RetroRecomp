@@ -105,6 +105,15 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(xboard_board.settings(sets['gpriders'])['level_6_is_4'], 1)
         self.assertEqual(xboard_board.resting_ports(sets['aburner2']).hex(), 'bfffffffffdd' + '8080808080' + '101010')
 
+    def test_the_guns_of_line_of_fire_are_set_before_a_route(self):
+        sets = xboard_catalogue.by_set()
+        for name, set_first in (('loffire', True), ('aburner2', False)):
+            for _, frames, text in xboard_board.routes(sets[name], 'a' * 64, 'standard', 3600):
+                at = [int(row.split()[0]) for row in text.splitlines()]
+                self.assertEqual(at, sorted(at))
+                self.assertLess(at[-1], frames)
+                self.assertEqual(text.startswith(xboard_board.gun_setting()), set_first)
+
     def test_the_processors_and_the_sets_the_stage_converts(self):
         can = sorted(item['set'] for item in xboard_catalogue.games() if not xboard_board.convertible(item))
         self.assertEqual(sorted(item['set'] for item in xboard_catalogue.games() if xboard_catalogue.supported(item) and item['set'] not in can), ['lastsurv'])      # its knob

@@ -104,6 +104,10 @@ Thunder Blade (deluxe). Native and reference runs have the same trace (processor
 compressed file replays it, a quick state continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). After Burner II and Thunder Blade were converted
 again on the player that has the window's side; the German version was not. Thunder Blade (deluxe) was converted once more on 3 December, after the changes the System 24 brought to the loop.
 
+**Line of Fire's guns.** The game stops at its first start on « GUN ADJUSTMENT », its battery being blank, in MAME too: pull the trigger, shoot at the two flashing points (top left,
+bottom right), the same for the second gun, then both missile buttons together. Its battery keeps the setting. The scripted routes do this first; without it the conversion was refused, since no sound came. Once set,
+the shots of gun 1 fall within 8 pixels of the two places aimed at. Start is the trigger.
+
 **The window's loop, without a screen** (2 December 2026, SDL's offscreen driver, software renderer, real pads hidden, 300 frames each): both games end normally. Thunder Blade
 writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal.
 **Neither game was seen to keep its scores**, here or in MAME 0.289: a table edited in the save comes back as the default one. Thunder Blade clears `$8100` to `$FFFF` and copies
