@@ -32,6 +32,9 @@ using namespace vamiga;
 
 namespace vamiga::moira { extern bool (*rr_moira_native)(Moira &, u32 pc, u16 opcode); extern u32 rr_moira_trap_base, rr_moira_trap_size; }
 
+// The ROM overlay is over for good (amiga_vamiga.py, Memory.cpp): set once our boot ROM has cleared it, before the slave starts.
+namespace vamiga { extern bool rr_overlay_over; }
+
 static constexpr uint32_t SLOW_BASE = 0xC00000;
 static constexpr uint32_t SLOW_SIZE = 0x180000;     // 1.5 MiB of slow RAM: ExpMem, then the slave area
 // An ExpMem too large for the slow RAM goes to a Zorro II fast RAM board configured at $200000 (up to 8 MiB, as an A500 with a
@@ -673,12 +676,14 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->amiga->audioPort.setSampleRate((double)RR_AMIGA_AUDIO_RATE);
         auto rom = boot_rom();
         S->amiga->mem.loadRom(rom.data(), (isize)rom.size());
+        rr_overlay_over = false;
         S->amiga->powerOn();
         S->amiga->run();
         S->amiga->keyboard.rrHandshakeOver();   // as on a machine long up: its power-up codes do not reach the game (amiga_vamiga.py)
         S->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
         S->amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
         try { S->amiga->computeFrame(); } catch (StateChangeException &) {}   // the boot ROM quiets the machine
+        rr_overlay_over = true;
         S->amiga->audioPort.stream.clear(SamplePair{0, 0});
         if (!enter_slave(game, error, error_size)) return nullptr;
     } catch (std::exception &e) {
