@@ -271,7 +271,7 @@ retrorecomp/gui_firmware.py retrorecomp/firmware_search.py tests/test_firmware_s
 retrorecomp/gui_covers.py tests/test_gui_covers.py
 retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py retrorecomp/front_end_menu.py tests/test_front_end.py retrorecomp/gui_icons.py
 retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py tests/test_multiplayer_view.py tests/test_toolbar.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/pinned_sources.py tests/test_data_directory_guard.py
-retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py tests/test_game_profiles.py
+retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md
 retrorecomp/closing_card_view.py tests/test_closing_card.py
 retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/themes.py tests/test_themes.py tests/test_options_restart.py
@@ -511,7 +511,7 @@ tools/hostkit_profiles_selftest.py tools/hostkit_profiles/checks.c tests/test_ho
 tools/hostkit_renderer_selftest.py tools/hostkit_renderer/checks.c tests/test_hostkit_renderer.py
 tools/hostkit_guns_selftest.py tools/hostkit_guns/checks.c tests/test_hostkit_guns.py
 tests/test_hidden_windows.py
-native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_text.h native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_text.py tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py
+native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py
 tools/hostkit_session_selftest.py tools/hostkit_session/fake.c tests/test_hostkit_session.py
 native/scanline_sdl.h native/display_settings.h
 native/display_settings_checks.c tools/display_settings_selftest.py

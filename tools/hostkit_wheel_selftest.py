@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -25,8 +26,8 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'digital': 1200, 'again': 120, 'combined': 600, 'sticks': 700, 'trigger': 400}      # frames a case may run
-KEPT = ('again',)           # starts with the preferences of the case before it
+FRAMES = {'digital': 1200, 'damaged': 60, 'again': 120, 'combined': 600, 'sticks': 700, 'trigger': 400, 'script': 60}      # frames a case may run
+KEPT = ('damaged', 'again')      # start with the preferences of the case « digital »
 def ready() -> str | None:
     """Why the check cannot run here (no compiler, no SDL build), or None."""
     try:
@@ -73,17 +74,31 @@ def run_case(executable: Path, name: str, timeout: int = HANG_SECONDS) -> tuple[
     """One process: the JSON line of checks.c, the kit's [host] lines and the base file it left."""
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', SDL_RENDER_VSYNC='0',
                RETRORECOMP_HOST_TEST_FRAMES=str(FRAMES[name]), RETRORECOMP_HOST_TEST_NO_AUDIO='1', **REAL_PADS_OFF)
+    if name == 'script':        # a test run's script plays a pedal cabinet with the right stick: up, then down
+        script = executable.parent / 'script.txt'
+        script.write_text('0 1 - 100 0 0 -20000\n30 1 - 0 0 0 10000\n', encoding='ascii')
+        env['RETRORECOMP_HOST_TEST_INPUT'] = str(script)
+    else:
+        env.pop('RETRORECOMP_HOST_TEST_INPUT', None)
     for key in ('SDL_RENDER_DRIVER', 'RETRORECOMP_HOST_TEST_RENDERER_FAIL', 'RETRORECOMP_HOST_TEST_RETRY_DRIVER',
                 'RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_TIMING_REPORT', 'RETRO_RECOMP_SETTINGS', 'RETRORECOMP_NETPLAY_PIPE'):
         env.pop(key, None)
     datas = executable.parent / 'datas'
     if name not in KEPT:
         shutil.rmtree(datas, ignore_errors=True)    # the preferences live beside the executable
+    base = datas / 'Retro-Recomp.ini'
+    kept = base.read_bytes() if name == 'damaged' and base.exists() else None
+    if kept:        # the wheel's axis is one it does not have, resting far from 0
+        base.write_bytes(re.sub(rb'(?m)^(steer\s*=\s*\w{32}) .*?(\r?)$', rb'\1 200 -20000 30000\2', kept))
     result = subprocess.run([str(executable), name], cwd=executable.parent, env=env, capture_output=True, text=True,
                             timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-    base = datas / 'Retro-Recomp.ini'
+    damaged = kept is not None and b' 200 -20000 30000' in base.read_bytes()
+    if kept:
+        base.write_bytes(kept)
     settings = base.read_text(encoding='utf-8', errors='replace') if base.exists() else ''
     rows = [line for line in result.stdout.splitlines() if line.startswith('{"case"')]
+    if name == 'damaged' and not damaged:
+        rows = []       # nothing was tested
     report = json.loads(rows[-1]) if rows else {'case': name, 'exit': None, 'process': result.returncode,
                                                 'stderr': result.stderr[-1500:]}
     return report, [line for line in result.stderr.splitlines() if line.startswith('[host]')], settings

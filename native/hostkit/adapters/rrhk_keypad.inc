@@ -19,13 +19,10 @@
  * The keypad closes on any menu, the Pause, a pause asked by another seat, the multiplayer chat, a restart and a quick-state
  * load; in a session whose controls are taken in turns, a seat that does not hold them cannot open it. Autofire never pulses a
  * keypad key (the keys are SYSTEM rows; A's own bit is masked by the flag).
- * Its two texts (title, hint) are in the five game languages in this file, read with rrhk_text (rrhk_text.h): native/runtime_catalog.inc
- * is a host file of every machine, and adding them there would move every machine's host stamp. They join the catalogue the next time
- * it moves. */
+ * Its texts are the catalogue's (assets/locales), like every other. */
 #include "hostkit/hostkit.h"
 #include "hostkit/hostkit_internal.h"      /* rrhk_chat_open, rrhk_session_paused: read only, never changed by this file */
 #include "hostkit/hostkit_session.h"
-#include "hostkit/adapters/rrhk_text.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
 #include <string.h>
@@ -46,11 +43,6 @@ static struct {
     int row, column;
     int pressed;                            /* the cell A holds down, -1: none */
 } rrhk_keypad_state[RRHK_MAX_PLAYERS];
-
-/* The keypad's texts in the five game languages (rrhk_text.h: en, fr, it, es, de; ASCII, as the catalogue writes them). */
-static const RrhkText rrhk_keypad_title = {"Keypad", "Pave numerique", "Tastierino", "Teclado numerico", "Tastenfeld"};
-static const RrhkText rrhk_keypad_hint = {"A: press | B: close", "A : appuyer | B : fermer", "A: premi | B: chiudi",
-                                          "A: pulsar | B: cerrar", "A: druecken | B: schliessen"};
 
 /* The player whose gamepad sent the event, -1: none of the machine's players. */
 static int rrhk_keypad_player(SDL_JoystickID which) {
@@ -85,6 +77,14 @@ static bool rrhk_keypad_may_open(int p) {
         return false;
     }
     return true;
+}
+
+/* The help's line for a gamepad player, with the button or combination player 1 bound (F2); false: none, no line. */
+static bool rrhk_keypad_help(const RrhkKeypad *keypad, char *out, size_t size) {
+    char bound[64];
+    rrhk_pad_names(bound, sizeof bound, rrhk_action_pad(0, keypad->open_action));
+    if (bound[0]) snprintf(out, size, rr_tr("Gamepad %s  On-screen keypad"), bound);
+    return bound[0] != 0;
 }
 
 /* From the machine's `event` hook, before its own handling: true when the keypad took the event. */
@@ -158,8 +158,8 @@ static void rrhk_keypad_draw_player(SDL_Renderer *ren, const RrhkKeypad *keypad,
     rr_menu_box(ren, ox, oy, unit, left, top, RRHK_KEYPAD_PANEL_W, panel_h, RR_MENU_PANEL_RGB, 235);
     rr_menu_box(ren, ox, oy, unit, left, top, RRHK_KEYPAD_PANEL_W, 1, RR_MENU_GOLD, 255);
     char title[48];
-    if (numbered) snprintf(title, sizeof title, "%s %d", rrhk_text(&rrhk_keypad_title), p + 1);
-    else snprintf(title, sizeof title, "%s", rrhk_text(&rrhk_keypad_title));
+    if (numbered) snprintf(title, sizeof title, "%s %d", rr_tr("Keypad"), p + 1);
+    else snprintf(title, sizeof title, "%s", rr_tr("Keypad"));
     int width = rr_menu_text_width(title);
     if (width > RRHK_KEYPAD_PANEL_W - 8) width = RRHK_KEYPAD_PANEL_W - 8;
     rr_menu_text_plain(ren, ox, oy, unit, left + (RRHK_KEYPAD_PANEL_W - width) / 2, top + 3, width, title, RR_MENU_GOLD);
@@ -184,7 +184,7 @@ static void rrhk_keypad_draw_player(SDL_Renderer *ren, const RrhkKeypad *keypad,
         else if (selected) rr_menu_text_plain(ren, ox, oy, unit, label_x, y + 1, label_w, label, RR_MENU_ACCENT);
         else rr_menu_text_plain(ren, ox, oy, unit, label_x, y + 1, label_w, label, RR_MENU_GOLD);
     }
-    rr_menu_hints(ren, ox, oy, unit, left + 4, top + panel_h - 13, RRHK_KEYPAD_PANEL_W - 8, rrhk_text(&rrhk_keypad_hint),
+    rr_menu_hints(ren, ox, oy, unit, left + 4, top + panel_h - 13, RRHK_KEYPAD_PANEL_W - 8, rr_tr("A: press | B: close"),
                   RR_MENU_HINT);
 }
 

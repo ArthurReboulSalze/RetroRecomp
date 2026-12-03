@@ -137,7 +137,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .session_save = rr16_snes_session_save, .session_save_put = rr16_snes_session_save_put,
             .session_save_commit = rr16_snes_battery_board() ? rr16_snes_session_save_commit : NULL,   /* no battery: the kit lets the machine exit as alone */
             .snap_bound = rr16_snes_snap_bound, .snap_save = rr16_snes_snap_save, .snap_load = rr16_snes_snap_load,
-            .page = RR16_GUN ? &rrhk_pointer_page : NULL,
+            .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .help_lines = help_lines, .before_frame = before_frame,

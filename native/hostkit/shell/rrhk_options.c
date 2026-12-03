@@ -116,6 +116,17 @@ static void host_actions_start(void) {
 void rrhk_pad_hide(int p, unsigned pad) {
     if (p >= 0 && p < RRHK_MAX_PLAYERS && (pad & (pad - 1))) hidden[p] |= pad;
 }
+/* Another pad, or none, in the player's hands: nothing of the former one's is kept back. */
+void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = 0; }
+/* As the pad itself says, not as the events told: a window that lost the focus forgets what is held, the player still holds it. */
+static bool hidden_down(int p) {
+    SDL_GameController *pad = rrhk.pads[p];
+    if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b)
+        if ((hidden[p] & (1u << b)) && SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) return true;
+    return ((hidden[p] & RR_PAD_L2) && rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT))) ||
+           ((hidden[p] & RR_PAD_R2) && rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT)));
+}
 void rrhk_combo_hide(int index) {
     if (rr_options.combo[index].held >= 2) rrhk_pad_hide(0, (Uint32)rr_options.combo[index].pad);
 }
@@ -130,8 +141,7 @@ bool rrhk_options_hidden(int p, int button) {
     Uint32 held = 0;
     for (int i = 0; i < 4; ++i) held |= rr_options.pads[i].mask;
     if (!(held & rr_options.menu_hold)) rr_options.menu_hold = 0;
-    unsigned own = 0;
-    if (hidden[p] && rrhk_pad_mask(p, &own) && !(own & hidden[p])) hidden[p] = 0;       /* D44: that player's pad alone */
+    if (hidden[p] && !hidden_down(p)) hidden[p] = 0;       /* D44: that player's pad alone */
     return (bit & (rr_options.menu_hold | hidden[p])) != 0;
 }
 /* The gamepad Quit and Restart combinations are held on player 1's pad only, as the F2 capture takes the selected player's:
@@ -207,13 +217,20 @@ unsigned rrhk_audio_device_serial(void) { return rr_sound_device_serial(); }
 /* F2 pages: each player's keyboard then gamepad, the machine's own page, then
  * the options. */
 static RrPages settings_pages(void) {
-    const RrhkMachine *m = rrhk.machine;
-    bool page = m->page && (!m->page->available || m->page->available());
-    return (RrPages){2 * m->players(), page ? 1 : 0};
+    int pages = 0;
+    while (rrhk_machine_page(pages)) ++pages;
+    return (RrPages){2 * rrhk.machine->players(), pages};
+}
+int rrhk_page_at;
+const RrhkPage *rrhk_machine_page(int index) {
+    const RrhkPage *const own[2] = {rrhk.machine->page, rrhk.machine->page2};
+    for (int i = 0; i < 2; ++i)
+        if (own[i] && (!own[i]->available || own[i]->available()) && index-- == 0) return own[i];
+    return NULL;
 }
 int rrhk_pages_count(void) { return rr_pages_count(settings_pages()); }
 int rrhk_pages_index(void) {
-    return rr_pages_index(settings_pages(), rrhk.menu, rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0));
+    return rr_pages_index(settings_pages(), rrhk.menu, rrhk.menu == RRHK_MENU_PAGE ? rrhk_page_at : rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0));
 }
 int rrhk_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
 bool rrhk_pages_open(int menu) { return rr_pages_open(menu); }

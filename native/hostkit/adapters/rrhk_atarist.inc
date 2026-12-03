@@ -333,7 +333,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.max_width = RR_ST_PICTURE_MAX_WIDTH; machine.max_height = RR_ST_PICTURE_MAX_HEIGHT;
       machine.frame_seconds = 1.0 / 50.0;
       machine.audio_model = RRHK_AUDIO_QUEUE; machine.audio_rate = 44100; machine.audio_chunked = true;
-      machine.video_section = L"AtariST"; machine.autofire_section = L"AtariST"; machine.indexed_bindings = true; machine.bindings_clearable = true;
+      machine.video_section = L"AtariST"; machine.autofire_section = L"AtariST"; machine.indexed_bindings = true;
       machine.machine_fkeys = 10;
       machine.save_failed_en = "Cannot save game state"; machine.save_failed_fr = "Impossible de sauvegarder";
       machine.reset = s_reset; machine.run_frame = s_run_frame; machine.pause = s_pause;

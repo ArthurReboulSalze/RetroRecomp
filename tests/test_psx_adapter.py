@@ -40,7 +40,7 @@ class PsxAdapterTest(unittest.TestCase):
         self.assertLessEqual(len(self.order), 20)                   # RRHK_MAX_ACTIONS
 
     def test_capabilities_declared(self):
-        for field in ('.analog_sticks = 2', '.trigger_buttons = true', '.rumble = true', '.gfx_apply = gfx_apply',
+        for field in ('.analog_sticks = 2', '.rumble = true', '.gfx_apply = gfx_apply',
                       '.pixel_pitch = pixel_pitch', '.event = event'):
             self.assertIn(field, ADAPTER)
         self.assertIn('PADS(RRHK_PAD_LEFT_TRIGGER)', ADAPTER)

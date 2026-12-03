@@ -9,8 +9,8 @@
  *     the dead zone row of F2 (Enter, Delete) and its preference, the round dead zone and its rescaling, a player without a
  *     pad, a script's axes;
  *   - a pad of seventeen controls (a PlayStation's, eighteen rows with Change disc, past the old limit of twelve): the F2 page
- *     scrolls fourteen rows at a time, the triggers are L2 and R2 (trigger_buttons: held past the threshold, captured by F2,
- *     read back, no longer the speed controls of player 1), and without trigger_buttons they are the speed controls again;
+ *     scrolls fourteen rows at a time, the triggers are L2 and R2 (held past the threshold, captured by F2,
+ *     read back, no longer the speed controls of player 1), and on a pad that binds neither they are the speed controls again;
  *   - the graphics page: F3 opens and closes it, the machine does not run meanwhile, Left/Right change and apply an option at
  *     once, the kit's Filter row, Restore defaults, the preferences ([Test3D.Video]), an out-of-range saved value, a
  *     hidden-window test run on the defaults, --gfx, the timing report;
@@ -769,6 +769,41 @@ static void stretched_script(void) {
     }
 }
 
+/* D45: Alt+Enter: the last fullscreen mode the player used, the window from any of them; nothing in a menu or the chat reads its Enter, and a
+ * computer with the whole keyboard keeps it. */
+static void alt_enter(void) {
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED;
+    event.key.keysym.scancode = SDL_SCANCODE_RETURN; event.key.keysym.sym = SDLK_RETURN; event.key.keysym.mod = KMOD_LALT;
+    SDL_PushEvent(&event);
+    event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+    SDL_PushEvent(&event);
+}
+static bool whole_keyboard;
+static bool keyboard_pad(void) { return !whole_keyboard; }
+static void alt_enter_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(ui->fullscreen == 0 && ui->fullscreen_last == 1); alt_enter(); break;
+    case 1: CHECK(ui->fullscreen == 1 && ini(L"Test3D.Video", L"display_mode") == 1 && !strcmp(ui->status, "Pixel perfect")); alt_enter(); break;
+    case 2: CHECK(ui->fullscreen == 0 && ini(L"Test3D.Video", L"fullscreen_mode") == 1); key(SDL_SCANCODE_F4); key(SDL_SCANCODE_F4); break;
+    case 3: CHECK(ui->fullscreen == 2); alt_enter(); break;
+    case 4: CHECK(ui->fullscreen == 0 && ui->menu == 0); key(SDL_SCANCODE_F2); break;
+    case 5: CHECK(ui->menu == RRHK_MENU_HUB); alt_enter(); break;
+    case 6: CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 2); alt_enter(); key(SDL_SCANCODE_F2); break;      /* Fit again, no tile opened */
+    case 7: CHECK(ui->menu == 0 && ui->fullscreen == 0); whole_keyboard = true; alt_enter(); break;
+    case 8: CHECK(ui->fullscreen == 0); whole_keyboard = false; stop = true; break;
+    default: break;
+    }
+}
+static void alt_enter_again(void) {       /* the next start remembers it from the window */
+    if (step++) return;
+    CHECK(rrhk_ui()->fullscreen == 0 && rrhk_ui()->fullscreen_last == 2);
+    CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"9", rrhk_ui()->ini_file));
+    stop = true;
+}
+
 /* 1.7.5: Quick save and Quick load on player 1's pad. The machine counts the requests it receives (F8 and F9's own). */
 static int quick_saves, quick_loads;
 static Uint64 quick_t0;
@@ -978,6 +1013,12 @@ static void hc_row(int row) {      /* F2, player 1's gamepad page, a row of it, 
     for (int r = 0; r < row; ++r) key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_RETURN);
 }
+static void hc_focus(Uint8 what) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_WINDOWEVENT; e.window.event = what; e.window.windowID = SDL_GetWindowID(rrhk_window());
+    SDL_PushEvent(&e);
+}
 static void host_combo_script(void) {
     RrhkUi *ui = rrhk_ui();
     const Uint64 now = SDL_GetTicks64();
@@ -1061,7 +1102,32 @@ static void host_combo_script(void) {
     case 41: CHECK(ui->autofire == 1); break;
     case 42: CHECK(ui->autofire == 1); button(HC_SEL, false); button(SDL_CONTROLLER_BUTTON_LEFTSTICK, false); break;
     case 43: key(SDL_SCANCODE_F6); break;
-    case 44: CHECK(ui->autofire == 0); stop = true; break;
+    case 44: CHECK(ui->autofire == 0); button(HC_SEL, true); button(HC_R1, true); break;
+    /* kept back through a focus lost and found again, the buttons still held: the game does not get them back */
+    case 45: break;
+    case 46: CHECK(disc_calls == hc_discs + 4 && last_pad[0] == 0); hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); break;
+    case 47: break;
+    case 48: CHECK(last_pad[0] == 0); button(HC_SEL, false); button(HC_R1, false); break;
+    case 49: button(HC_R1, true); break;
+    case 50: break;
+    case 51: CHECK(last_pad[0] == 0x200); button(HC_R1, false);
+        /* the Pause on L1, inside Select + L1 (Autofire), so at its release: never from the F2 tiles, « Quit? » or the wheel's page */
+        CHECK(rrhk_action_set_pad(0, A_ANALOG, 1u << HC_L1)); key(SDL_SCANCODE_F2); break;
+    case 52: CHECK(ui->menu == RRHK_MENU_HUB); button(HC_L1, true); break;
+    case 53: break;
+    case 54: button(HC_L1, false); break;
+    case 55: break;
+    case 56: CHECK(ui->menu == RRHK_MENU_HUB); ui->menu = RRHK_MENU_QUIT; button(HC_L1, true); break;
+    case 57: hc_t0 = now; break;
+    case 58: if (now - hc_t0 < 300) { --step; break; } CHECK(ui->menu == RRHK_MENU_QUIT); button(HC_L1, false); break;
+    case 59: CHECK(ui->menu == RRHK_MENU_QUIT); ui->menu = RRHK_MENU_WHEEL; button(HC_L1, true); break;
+    case 60: button(HC_L1, false); break;
+    case 61: break;
+    case 62: CHECK(ui->menu == RRHK_MENU_WHEEL); ui->menu = 0; button(HC_L1, true); break;
+    case 63: button(HC_L1, false); break;
+    case 64: break;
+    case 65: CHECK(ui->menu == RRHK_MENU_PAUSE); key(SDL_SCANCODE_ESCAPE); break;       /* in play it is there */
+    case 66: CHECK(rrhk_action_set_pad(0, A_ANALOG, 1u << SDL_CONTROLLER_BUTTON_MISC1)); stop = true; break;
     default: break;
     }
 }
@@ -1076,7 +1142,7 @@ static void host_combo_reload(void) {
     stop = true;
 }
 
-/* 1.7.5: on a console profile (no trigger_buttons), a game row bound to R2 by F2, then held in play: the row's bit, no speed. */
+/* 1.7.5: on a console profile (its triggers bound to nothing), a game row bound to R2 by F2, then held in play: the row's bit, no speed. */
 static void r2_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
@@ -1213,6 +1279,33 @@ static void controls_tile_script(void) {
     }
 }
 
+/* D46: a machine whose game is not driven with a wheel has no wheel tile (with a wheel plugged neither: RRHK_WHEEL_NONE); a machine with two
+ * pages of its own has a tile for each, in their order, and each keeps its own keys. */
+static int page_drawn, page_pressed;
+static void first_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) { (void)ui; (void)ctx; page_drawn = 1; }
+static void second_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) { (void)ui; (void)ctx; page_drawn = 2; }
+static void first_key(RrhkUi *ui, SDL_Scancode code) { (void)ui; if (code == SDL_SCANCODE_RETURN) page_pressed = 1; }
+static void second_key(RrhkUi *ui, SDL_Scancode code) { (void)ui; if (code == SDL_SCANCODE_RETURN) page_pressed = 2; }
+static const RrhkPage first_page = {"Retro-Recomp - Gun", NULL, first_draw, first_key, false}, second_page = {"DIP switches", NULL, second_draw, second_key, false};
+static void two_pages_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(!rrhk_wheel_offered() && rrhk_machine_page(0) == &first_page && rrhk_machine_page(1) == &second_page && !rrhk_machine_page(2));
+        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); break;
+    case 1: CHECK(rrhk_hub_in_controls()); key(SDL_SCANCODE_LEFT); break;      /* from the first tile: the last one, player 2's gamepad */
+    case 2: CHECK(rrhk_hub_selected() == 3); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_RETURN); break;
+    case 4: CHECK(page_drawn == 1 && page_pressed == 1); key(SDL_SCANCODE_RIGHT); break;
+    case 5: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_RETURN); break;
+    case 6: CHECK(page_drawn == 2 && page_pressed == 2); key(SDL_SCANCODE_RIGHT); break;
+    case 7: CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_LEFT); break;
+    case 8: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 9: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1 && page_drawn == 2); key(SDL_SCANCODE_F2); break;      /* its tile */
+    case 10: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 /* 1.9.0: the F2 menu's last tile, Quit: the same "Quit? No / Yes" as Esc (No selected); No and Esc come back to the tiles, a
  * second Esc to the game. (1.7.6 to 1.8.0 had it as the options page's last row.) */
 static void quit_row_script(void) {
@@ -1336,7 +1429,7 @@ static void stick_script(void) {
     }
 }
 
-/* 1.7.6: any binding row of any machine (this one sets no bindings_clearable) is cleared without a capture: Delete and Backspace on
+/* 1.7.6: any binding row of any machine is cleared without a capture: Delete and Backspace on
  * a keyboard page, the pad's X on a gamepad page, a combination too; each is written as cleared and the next start keeps it so
  * (clear_again). There, Restore defaults (the last row) gives the page's defaults back, swapping a default another action holds;
  * the other player's keys are untouched. */
@@ -1663,7 +1756,7 @@ static RrhkMachine full = {
     .visible_width = width, .visible_height = height, .raster_height = base_height, .display_width = base_width,
     .audio = audio, .interpreted = zero, .audio_interpreted = zero, .help_controls = help_controls,
     .frame_start = frame_start, .before_present = before_present, .option_rows = option_rows_hook, .key_event = key_event,
-    .analog_sticks = 2, .script_axes = script_axes, .trigger_buttons = true,
+    .analog_sticks = 2, .script_axes = script_axes,
     .gfx_options = options, .gfx_option_count = 2, .gfx_apply = gfx_apply,
     .pixel_pitch = width, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
     .host_media = 1 + A_DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select};
@@ -1962,7 +2055,7 @@ int main(int argc, char **argv) {
     memcpy(plain_actions, actions, sizeof actions);
     plain_actions[A_L2].pad[0] = SDL_CONTROLLER_BUTTON_PADDLE2; plain_actions[A_R2].pad[0] = SDL_CONTROLLER_BUTTON_PADDLE3;
     plain.actions = plain_actions;
-    plain.analog_sticks = 0; plain.script_axes = NULL; plain.trigger_buttons = false;
+    plain.analog_sticks = 0; plain.script_axes = NULL;
     plain.gfx_options = NULL; plain.gfx_option_count = 0; plain.gfx_apply = NULL;
     plain.pixel_pitch = NULL; plain.rumble = false;
     plain.host_media = 0; plain.media_count = NULL; plain.media_current = NULL; plain.media_select = NULL;
@@ -1988,6 +2081,17 @@ int main(int argc, char **argv) {
     begin(stretched_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 3);
+    /* 5b. D45: Alt+Enter. */
+    plain.settings_loaded = NULL; plain.keyboard_pad = keyboard_pad;
+    CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */
+    begin(alt_enter_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 9);
+    begin(alt_enter_again);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    rrhk_bind(&plain); rrhk_load_bindings();
+    CHECK(rrhk_ui()->fullscreen_last == 1);                /* an unknown value is the pixel-perfect one */
+    plain.keyboard_pad = NULL;
     /* 6. 1.7.5: Quick save and Quick load bound on player 1's pad, then held in play. */
     plain.settings_loaded = NULL;
     plain.state_path = quick_path; plain.state_ready = quick_ready; plain.state_file = quick_file;
@@ -2004,7 +2108,7 @@ int main(int argc, char **argv) {
     disc = 0; refuse_disc = false;
     begin(host_combo_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 45);
+    CHECK(step >= 67);
     {
         char text[32]; wchar_t wide[32];
         snprintf(text, sizeof text, "%d", RRHK_PAD_COMBO | 3); CHECK(rr_from_utf8(text, wide, 32));
@@ -2038,9 +2142,18 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 10);
     /* 8b. 1.9.0: the F2 main page, its Controls sub-page and its Display mode tile. */
+    plain.wheel = RRHK_WHEEL_GAME;
     begin(controls_tile_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 15);
+    plain.wheel = RRHK_WHEEL_PLUGGED; CHECK(!rrhk_wheel_offered());      /* the virtual pad is no wheel, and nothing was set up */
+    plain.wheel = RRHK_WHEEL_NONE;
+    {   const RrhkPage *const kept = plain.page;
+        plain.page = &first_page; plain.page2 = &second_page;
+        begin(two_pages_script);
+        CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+        CHECK(step >= 11);
+        plain.page = kept; plain.page2 = NULL; }
     /* 9. 1.9.0: the F2 menu's Quit tile (1.7.6: the options page's Quit row). */
     plain.pad_rows = NULL; plain.pad_row_count = 0;
     begin(quit_row_script);

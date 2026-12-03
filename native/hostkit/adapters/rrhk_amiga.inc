@@ -128,25 +128,12 @@ static void a_port1_load(void) {
    a_set_port1_mode(mode, false);
 }
 
-/* The adapter's own texts are in the five languages of the games, without accents (as the games write their texts): en, fr, de, es,
- * it, the index of the game's language now (English for any other). */
-static int a_language(void) {
-   static const char *const codes[5] = {"en", "fr", "de", "es", "it"};
-   const char *code = rr_language_code(rr_language_get());
-   int n;
-   for (n = 0; n < 5; n++) if (code && !strcmp(code, codes[n])) return n;
-   return 0;
-}
-
 /* The plate when port 1 changes device. */
 static void a_port1_notice(void) {
-   static const char *const text[2][5] = {
-      {"Mouse port: mouse", "Port souris : souris", "Mausport: Maus", "Puerto del raton: raton", "Porta del mouse: mouse"},
-      {"Mouse port: pad 2", "Port souris : manette 2", "Mausport: Pad 2", "Puerto del raton: mando 2", "Porta del mouse: pad 2"}};
    int device = a_port1_device();
    if (device == a_port1_shown) return;
    a_port1_shown = device;
-   if (ca.windowed) rrhk_notice(text[device][a_language()], 3500);
+   if (ca.windowed) rrhk_notice(rr_tr(device ? "Mouse port: pad 2" : "Mouse port: mouse"), 3500);
 }
 
 /* The F1 help's two lines under the keys: the computers' Tab line (rrhk_computer.inc), then how two players play, in place of the
@@ -155,13 +142,10 @@ static void a_port1_notice(void) {
  * joystick of port 1, where the mouse usually is: player 2's pad plays there (a_port1_*; in a session port 1 is the joystick on every
  * seat). Arthur did not find Alien Breed 2's two-player mode (19 Nov 2026): it is its title screen's "Number Of Players", 1 by default. */
 static void a_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-   static const char *const two_players[5] = {
-      "2 players: game menu | pad 2: mouse port", "2 joueurs : menu du jeu | manette 2 : port souris",
-      "2 Spieler: Spielmenue | Pad 2: Mausport", "2 jugadores: menu del juego | mando 2: puerto raton",
-      "2 giocatori: menu del gioco | pad 2: porta mouse"};
    (void)ui;
    rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
-   rr_menu_text_plain(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y + RR_MENU_LINE, 242 - 14, two_players[a_language()], RR_MENU_GOLD);
+   rr_menu_text_plain(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y + RR_MENU_LINE, 242 - 14,
+                      rr_tr("2 players: game menu | pad 2: mouse port"), RR_MENU_GOLD);
 }
 
 /* The row "Mouse port" at the top of player 2's gamepad page (the shell's RrhkPadRow): its value is the player's choice, kept per game; its
@@ -175,7 +159,7 @@ static const RrhkPadRow a_pad_rows[1] = {{2, "Mouse port", 3, a_port1_values, a_
  * own clock, the default), x2 or x4, as an accelerator card gave. The row on F2's options page cycles it; the choice is kept per game in
  * cpu.cfg ("cpu=N") and holds across quick states (the session sets it again after a load). --cpu-factor sets it for one run, not saved.
  * A game the conversion lists as needing the normal speed (cpu_stock_only) stays at Normal and says so. Headless runs never read cpu.cfg:
- * the conversion's routes and checks run at Normal. Texts in the five languages of the games, without accents. */
+ * the conversion's routes and checks run at Normal. */
 #define A_ROW_CPU (SDL_NUM_SCANCODES + 2)   /* the row's key: past the computers' keyboard row (+1), before the kit's own rows (+16) */
 static int a_cpu_choice = 1;
 
@@ -204,27 +188,18 @@ static void a_cpu_load(void) {
    a_set_cpu(factor, false);
 }
 
-/* The row's label (a format with one %s) and its value now, e.g. "CPU speed: x2 (28 MHz)". */
-static const char *a_cpu_label(void) {
-   static const char *const label[5] = {"CPU speed: %s", "Vitesse du processeur : %s", "CPU-Takt: %s", "Velocidad de la CPU: %s",
-                                        "Velocita della CPU: %s"};
-   return label[a_language()];
-}
+/* The row's value now, e.g. "x2 (28 MHz)". */
 static const char *a_cpu_value(void) {
-   static const char *const normal[5] = {"Normal", "Normale", "Normal", "Normal", "Normale"};
-   static const char *const only[5] = {"Normal (this game)", "Normale (ce jeu)", "Normal (dieses Spiel)", "Normal (este juego)",
-                                       "Normale (questo gioco)"};
    static char text[64];
-   int language = a_language();
-   if (cpu_stock_only) return only[language];
-   if (a_cpu_choice == 1) snprintf(text, sizeof text, "%s (%d MHz)", normal[language], cpu_mhz);
+   if (cpu_stock_only) return rr_tr("Normal (this game)");
+   if (a_cpu_choice == 1) snprintf(text, sizeof text, "%s (%d MHz)", rr_tr("Normal"), cpu_mhz);
    else snprintf(text, sizeof text, "x%d (%d MHz)", a_cpu_choice, cpu_mhz * a_cpu_choice);
    return text;
 }
 
 static void a_option_rows(int slot, RrhkOptionRows *rows) {
    x_option_rows(slot, rows);
-   if (slot == 1) rrhk_option_row_run(rows, A_ROW_CPU, RR_ICON_ROW_SPEED, a_cpu_label(), a_cpu_value());
+   if (slot == 1) rrhk_option_row_run(rows, A_ROW_CPU, RR_ICON_ROW_SPEED, "CPU speed: %s", a_cpu_value());
 }
 
 /* The row cycles Normal, x2, x4; a plate says the new speed (or, for a game listed as needing it, that it stays at Normal). */
@@ -235,7 +210,7 @@ static bool a_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
     * starts again for everyone at the new speed (session ABI 9: its session_options changed). */
    if (rrhk_session_guest()) return true;
    if (!cpu_stock_only) a_set_cpu(a_cpu_choice == 1 ? 2 : a_cpu_choice == 2 ? 4 : 1, true);
-   snprintf(plate, sizeof plate, a_cpu_label(), a_cpu_value());
+   snprintf(plate, sizeof plate, rr_tr("CPU speed: %s"), a_cpu_value());
    rrhk_notice(plate, 2500);
    return true;
 }
@@ -470,7 +445,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.max_width = RR_AMIGA_PICTURE_WIDTH; machine.max_height = RR_AMIGA_PICTURE_MAX_ROWS;
       machine.frame_seconds = 1.0 / 50.0;
       machine.audio_model = RRHK_AUDIO_QUEUE; machine.audio_rate = RR_AMIGA_AUDIO_RATE; machine.audio_chunked = true;
-      machine.video_section = L"Amiga"; machine.autofire_section = L"Amiga"; machine.indexed_bindings = true; machine.bindings_clearable = true;
+      machine.video_section = L"Amiga"; machine.autofire_section = L"Amiga"; machine.indexed_bindings = true;
       machine.machine_fkeys = 10;
       machine.save_failed_en = "Cannot save game state"; machine.save_failed_fr = "Impossible de sauvegarder";
       machine.reset = a_reset; machine.run_frame = a_run_frame; machine.pause = a_pause;

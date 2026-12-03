@@ -681,7 +681,7 @@ bool gb_platform_init(int scale) {
         if (!SDL_getenv("SDL_VIDEODRIVER")) SDL_setenv("SDL_VIDEODRIVER", "dummy", 0);
         if (!SDL_getenv("SDL_AUDIODRIVER")) SDL_setenv("SDL_AUDIODRIVER", "dummy", 0);
         if (SDL_Init(SDL_INIT_TIMER) < 0) {
-            fprintf(stderr, "[SDL] SDL_Init failed in benchmark mode: %s\n", SDL_GetError());
+            fprintf(stderr, "[host] SDL_Init failed in benchmark mode: %s\n", SDL_GetError());
             return false;
         }
         return true;

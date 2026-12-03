@@ -50,9 +50,13 @@ static int button_pressed(const SDL_Event *event, int action) {
     return p >= 0 && p < rrhk.machine->players() && rrhk.buttons[p][action] == (SDL_GameControllerButton)event->cbutton.button &&
         by_event(p, action) ? p : -1;
 }
+/* The F2 tiles, « Quit? », Give and the wheel's page: their buttons are theirs, no host-side action comes from there, at the press or later. */
+static bool tiles_open(void) {
+    return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL;
+}
 static void host_press_step(void) {
     const RrhkMachine *m = rrhk.machine;
-    const bool closed = rrhk.capturing || rrhk_combo_busy() || rrhk_chat_open();
+    const bool closed = rrhk.capturing || rrhk_combo_busy() || rrhk_chat_open() || tiles_open();
     for (int p = 0; p < m->players() && p < RRHK_MAX_PLAYERS; ++p) {
         unsigned held;
         const bool known = rrhk_pad_mask(p, &held);
@@ -123,7 +127,7 @@ unsigned rrhk_action_pressed(const SDL_Event *event, int action) {
 bool rrhk_action_held(int player, int action) {
     const SDL_Scancode key = rrhk.keys[player][action];
     const SDL_GameControllerButton button = rrhk.buttons[player][action];
-    if (key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardFocus() == rrhk_window() && SDL_GetKeyboardState(NULL)[key]) return true;
+    if (key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardFocus() == rrhk_window() && rrhk_keyboard_state()[key]) return true;
     return rrhk.pads[player] && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && SDL_GameControllerGetButton(rrhk.pads[player], button);
 }
 
@@ -290,6 +294,7 @@ void rrhk_poll_events(RrhkRun *run) {
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
+        if (rrhk_alt_enter(&event)) continue;       /* D45: before everything that reads Enter */
         /* Multiplayer: the chat's entry, while open, takes every key and button; closed, the keys that open it. */
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
@@ -313,8 +318,7 @@ void rrhk_poll_events(RrhkRun *run) {
             }
             continue;
         }
-        /* A trigger pulled on the selected player's pad binds it like a button, on every machine (1.7.5; before, only on those
-         * with trigger_buttons). */
+        /* A trigger pulled on the selected player's pad binds it like a button, on every machine (1.7.5). */
         if (event.type == SDL_CONTROLLERAXISMOTION && rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing &&
             rrhk.gamepad_page == 1 && rrhk_trigger_step(false, event.caxis.value) &&
             (event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) {
@@ -407,7 +411,7 @@ void rrhk_poll_events(RrhkRun *run) {
             continue;
         }
         /* A gamepad button or combination bound to Pause/Menu opens or closes the Pause menu (a key does after the binding capture below). */
-        if (pad_press && pause_pressed(&event, key)) { toggle_pause(); continue; }
+        if (pad_press && !tiles_open() && pause_pressed(&event, key)) { toggle_pause(); continue; }
         if (key == SDL_SCANCODE_UNKNOWN) continue;
         if (rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing) {
             if (key == SDL_SCANCODE_ESCAPE) rrhk.capturing = 0;
@@ -421,13 +425,14 @@ void rrhk_poll_events(RrhkRun *run) {
          * (the kit's and the machine's key_event): F8/F9, the Max speed key, Change disc, the shortcut of an option
          * row the host sets, a key of a machine page that changes the run (DIP switches). Menus, bindings, filters, sound,
          * language and Quit stay this player's own. */
+        const RrhkPage *page = rrhk.menu == RRHK_MENU_PAGE ? rrhk_machine_page(rrhk_page_at) : NULL;
         if (rrhk_session_on) {
             /* F8 / F9 go on to the request below: in a session the host's are for everyone (rrhk_session_state). */
             const bool refused =
                 (key == SDL_SCANCODE_GRAVE && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) ||
                 (media_pressed(&event, key) && !rrhk_options_component(key, -1)) ||
                 (rrhk_option_key_run(key) && (rrhk_session_guest() || key == SDL_SCANCODE_GRAVE)) ||
-                (rrhk_session_guest() && rrhk.menu == RRHK_MENU_PAGE && m->page && m->page->run_changing && key != SDL_SCANCODE_ESCAPE &&
+                (rrhk_session_guest() && rrhk.menu == RRHK_MENU_PAGE && page && page->run_changing && key != SDL_SCANCODE_ESCAPE &&
                  key != SDL_SCANCODE_F2 && key != SDL_SCANCODE_F1 && key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN &&
                  key != SDL_SCANCODE_PAGEUP && key != SDL_SCANCODE_PAGEDOWN);
             if (refused) {
@@ -439,7 +444,7 @@ void rrhk_poll_events(RrhkRun *run) {
              * speed) stays refused above. */
             const bool relaunches =
                 (rrhk_option_key_run(key) && key != SDL_SCANCODE_GRAVE) ||
-                (rrhk.menu == RRHK_MENU_PAGE && m->page && m->page->run_changing && key != SDL_SCANCODE_ESCAPE &&
+                (rrhk.menu == RRHK_MENU_PAGE && page && page->run_changing && key != SDL_SCANCODE_ESCAPE &&
                  key != SDL_SCANCODE_F2 && key != SDL_SCANCODE_F1 && key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN &&
                  key != SDL_SCANCODE_PAGEUP && key != SDL_SCANCODE_PAGEDOWN);
             if (relaunches && !rrhk_session_guest() && rrhk_relaunch_ask(key)) continue;
@@ -518,7 +523,7 @@ void rrhk_poll_events(RrhkRun *run) {
         } else if (rrhk.menu == RRHK_MENU_QUIT) {
             if (rrhk_quit_key(key)) run->running = false;
         } else if (rrhk.menu == RRHK_MENU_PAGE) {
-            if (m->page && m->page->key) m->page->key(&rrhk, key);
+            if (page && page->key) page->key(&rrhk, key);
         } else if (rrhk.menu == RRHK_MENU_CONTROLS) {
             bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
             if (key == SDL_SCANCODE_UP) rrhk.row = (rrhk.row + rrhk_page_rows() - 1) % rrhk_page_rows();

@@ -471,20 +471,22 @@ static void rr_options_capture_done(void) {
 static bool rr_pages_open(int menu) {
     return menu == RR_CONTROLS_MENU || menu == RR_GUN_MENU || menu == RR_OPTIONS_MENU;
 }
-static int rr_pages_count(RrPages pages) {return pages.controls + (pages.gun ? 1 : 0) + 1;}
+/* pages.gun: the machine's own pages (a gun's, its DIP switches), 0 to 2; `control` numbers them on RR_GUN_MENU (D46). */
+static int rr_pages_count(RrPages pages) {return pages.controls + pages.gun + 1;}
 static int rr_pages_index(RrPages pages, int menu, int control) {
     if (menu == RR_CONTROLS_MENU) return control >= 0 && control < pages.controls ? control : 0;
-    return pages.controls + (pages.gun && menu != RR_GUN_MENU ? 1 : 0);
+    if (menu == RR_GUN_MENU) return pages.controls + (control >= 0 && control < pages.gun ? control : 0);
+    return pages.controls + pages.gun;
 }
 /* Returns the menu of `page` (wrapping both ways) and sets its control page.
  * Each page opens on its first row. */
 static int rr_pages_goto(RrPages pages, int page, int *control) {
     int count = rr_pages_count(pages);
     page = (page % count + count) % count;
-    *control = page < pages.controls ? page : 0;
+    *control = page < pages.controls ? page : page < pages.controls + pages.gun ? page - pages.controls : 0;
     rr_options.row = 0; rr_options.status[0] = 0;
     if (page < pages.controls) return RR_CONTROLS_MENU;
-    return pages.gun && page == pages.controls ? RR_GUN_MENU : RR_OPTIONS_MENU;
+    return page < pages.controls + pages.gun ? RR_GUN_MENU : RR_OPTIONS_MENU;
 }
 /* -1 or 1 to turn the page, 0 otherwise. Hosts call it outside binding capture. */
 static int rr_pages_step(const SDL_Event *e) {
@@ -739,7 +741,9 @@ static bool rr_options_event(const SDL_Event *e, int *menu, bool binding_capture
         else if ((held & menu_mask) != menu_mask) {
             rr_options.menu_wait = 0;
             rr_options_menu_press(menu_mask);
-            return true;
+            /* the release that lets it go is used; any other event that finds it let go (a pad plugged in) is still the host's */
+            if ((e->type == SDL_CONTROLLERBUTTONUP && e->cbutton.which == rr_options.menu_from) ||
+                (e->type == SDL_CONTROLLERAXISMOTION && e->caxis.which == rr_options.menu_from)) return true;
         }
     }
     if (rr_options.capture) {

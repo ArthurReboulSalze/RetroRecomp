@@ -201,12 +201,15 @@ void rrhk_speed_combos(void);
 void rrhk_open_graphics(void);
 void rrhk_widescreen_load(const char *title);   /* input.c: this game's screen format, at start */
 void rrhk_widescreen_toggle(void);              /* input.c: 4:3 <-> 16:9, kept for this game, named by a notice */              /* events.c: the graphics page, back to the menu it was opened from */               /* events.c: the pad's speed combinations, each frame */
-bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger (trigger_buttons) */
+bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger */
 
 /* wheel.inc (input.c): wheels and pedals, D40. rrhk_wheel_event comes before every other reader while the page learns. */
 bool rrhk_wheel_event(const SDL_Event *event);
 bool rrhk_wheel_plugged(int joystick_index);   /* SDL_JOYDEVICEADDED: a wheel set up before */
 void rrhk_wheel_open(void);
+bool rrhk_wheel_offered(void);                /* D46: the tile of the Controls page */
+const RrhkPage *rrhk_machine_page(int index);  /* options.c: the machine's own pages that are available now, NULL past them */
+extern int rrhk_page_at;                       /* which of them RRHK_MENU_PAGE shows */
 void rrhk_wheel_key(SDL_Scancode key);
 void rrhk_wheel_draw(const RrhkMenuCtx *ctx);
 
@@ -225,6 +228,8 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
 /* A game without a gun: the system cursor hides after 2 s without a movement, shown again by one, and over a menu or the chat. */
 void rrhk_cursor_idle(void);
 /* Player p's pad aims a gun of this game: its directions, stick and gun buttons are the gun's, not the pad word's. */
+int rrhk_session_own_port(void);              /* in a session, the port this PC's own controls reach; 0 when they are shared or in turns */
+bool rrhk_gun_plugged(void);                  /* a declared gun, and plugged now (RrhkMachine.pointer_active) */
 bool rrhk_gun_pad(int p);
 bool rrhk_gun_button(int p, int button);
 /* Two mice (rrhk_mice.inc): one report of one mouse the platform tells apart (motion in window pixels, buttons pressed and
@@ -312,6 +317,9 @@ bool rrhk_action_set_pad(int player, int action, unsigned pad);
 bool rrhk_pad_mask(int player, unsigned *held);
 bool rrhk_pad_longer(int player, unsigned pad, unsigned held, bool whole);
 bool rrhk_pad_taken(int player, unsigned pad);
+bool rrhk_alt_enter(const SDL_Event *event);        /* input.c, D45: the event is an Alt+Enter's; its press toggled the fullscreen */
+void rrhk_toggle_fullscreen(void);
+void rrhk_pad_unhide(int player);                    /* the player holds another pad now, or none */
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);
