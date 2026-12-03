@@ -4,6 +4,7 @@
 2. A game with native code made from that plays the same routes: every frame, sound and memory must be the reference's. What it still interpreted (the Z80's code is
    only recorded by such a run) is learned, and the pass is made again, a few times at most.
 3. The file a player receives plays them once more, and loads a quick state in a fresh process.
+The routes of one phase run side by side (core_budget); what they show is put together in the order of the plan.
 Each processor's interpreted instructions are counted apart. The reference is our own interpreters on one model of the machine: no hardware is compared.
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, s32x_build, s32x_sh2
+from . import __version__, core_budget, s32x_build, s32x_sh2, timings as stages
 from .console16 import md_ordinary_saves, reference_differences
 from .conversion_common import probe_environment, resolve_scan_level, spawn
 from .core import ConversionError
@@ -25,6 +26,7 @@ from .report_schema import write_report
 
 PASSES = 4
 RUN_TIMEOUT = 3600
+PROBE_MB = 128        # core_budget; the peak committed memory of one run, measured on 3 December 2026 (Doom, 11 runs): 60 to 84 MB
 COUNTS = ('native', 'interpreted', 'observed', 'observed_lost')     # how a run was made, and the totals of a process: nothing two runs must share
 
 
@@ -182,9 +184,9 @@ def rollback_check(game: Path, folder: Path, expected: dict, frames: int) -> dic
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None, standard_override=None,
             dependencies=None, emit=print, **unused) -> Path:
     """The executable of one cartridge. `dependencies`: (engine, its compiler, the SDL installation), when not the converter's own."""
-    from .console16 import dependencies16
+    from .console16 import dependencies16, stop_after_failure
     from .core import executable_name
-    from .delivery_evidence import deliver_packed, replay_packed
+    from .delivery_evidence import deliver_packed, replay_packed, replay_routes
     from .library import entry_lock
     from .paths import ROOT, games_directory
     from .s32x import read_32x_rom
@@ -200,7 +202,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     output = Path(output or games_directory(system_id='s32x') / 'datas/reports' / rom.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
     work = ROOT / '.build' / 's32x' / rom.sha256[:12]
-    timings, history, learned, references = {}, [], Learned(), {}
+    timings, history, learned, references, side_by_side = {}, [], Learned(), {}, 1
     with entry_lock(work, timeout=1800):
         checks, project = work / 'checks', work / 'project'
         shutil.rmtree(checks, ignore_errors=True)
@@ -211,6 +213,13 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit(f'Sega 32X: {standard.upper()}, scan level {level}, routes ' + ', '.join(f'{name} ({count} frames)' for name, count, _ in plan) + '.')
         presentation = {'cover': cover, 'use_cover': use_cover, 'online_cover': online_cover, 'boxart_dir': boxart_dir}
 
+        def workers(count: int) -> int:
+            """How many runs go side by side, asked again at each phase: each is a process of its own, without a battery file, and writes its own files."""
+            nonlocal side_by_side
+            found = core_budget.workers(count, per_worker_mb=PROBE_MB)
+            side_by_side = max(side_by_side, found)
+            return found
+
         def built(what: str) -> tuple[Path, dict]:
             phase = time.perf_counter()
             analysis = s32x_build.stage(project, rom, engine, compiler, standard=standard, title=title, presentation=presentation, emit=emit, **learned.arguments())
@@ -220,25 +229,29 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         game, _ = built('reference_build')
         emit('Sega 32X: reference runs (every instruction of the four processors interpreted).')
         phase = time.perf_counter()
-        for name, count, script in plan:
-            observed = checks / 'reference' / f'{name}.observed'
-            references[name] = probe(game, checks / 'reference', name, count, reference=True, observe=observed, script=script)
-            if references[name]['s32x']['observed_lost']:
+
+        def observed(name: str) -> Path:
+            return checks / 'reference' / f'{name}.observed'
+        with stages.phase('reference_runs'):
+            runs = replay_routes(plan, stop_after_failure(
+                lambda row: probe(game, checks / 'reference', row[0], row[1], reference=True, observe=observed(row[0]), script=row[2])), workers=workers(len(plan)))
+        for (name, _, _), run in zip(plan, runs):                    # what was seen is put together in the order of the routes, whichever ended first
+            references[name] = run
+            if run['s32x']['observed_lost']:
                 raise ConversionError(f'Sega 32X {name}: more SH-2 code was seen than the table of observations holds.')
-            learned.add(references[name], observed)
+            learned.add(run, observed(name))
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
         for number in range(1, PASSES + 1):
             known = learned.size()
             game, analysis = built(f'native_build_{number}')
             phase = time.perf_counter()
-            runs = []
-            for name, count, script in plan:
-                run = probe(game, checks / 'native', name, count, script=script)
+            with stages.phase('native_runs'):
+                runs = replay_routes(plan, stop_after_failure(lambda row: probe(game, checks / 'native', row[0], row[1], script=row[2])), workers=workers(len(plan)))
+            for (name, _, _), run in zip(plan, runs):
                 wrong = differences(run, references[name])
                 if wrong:
                     raise ConversionError(f'Sega 32X {name}: the native code and the interpreters differ ({", ".join(wrong[:6])}); existing export preserved. See {checks}.')
                 learned.add(run)
-                runs.append(run)
             timings[f'native_runs_{number}'] = round(time.perf_counter() - phase, 3)
             history.append({'pass': number, 'checks': [check_row(run, True) for run in runs]})
             emit(f'Sega 32X pass {number}: the routes match the reference; interpreted 68000 {sum(run["interpreted_opcodes"] for run in runs)}, '
@@ -249,13 +262,15 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         phase = time.perf_counter()
         packed = project / ('packed-game' + game.suffix)
         delivered = deliver_packed(game, packed, 'Sega 32X', emit)
-        final = dict(zip((row[0] for row in plan), replay_packed(
-            delivered, plan, lambda row: probe(packed, checks / 'packed', row[0], row[1], script=row[2]),
-            same=lambda row, run: not differences(run, references[row[0]]),
-            mismatch=lambda row: ConversionError(f'Sega 32X {row[0]}: the delivered game differs from the reference; existing export preserved.'))))
+        with stages.phase('packed_replays'):
+            final = dict(zip((row[0] for row in plan), replay_packed(
+                delivered, plan, lambda row: probe(packed, checks / 'packed', row[0], row[1], script=row[2]),
+                same=lambda row, run: not differences(run, references[row[0]]),
+                mismatch=lambda row: ConversionError(f'Sega 32X {row[0]}: the delivered game differs from the reference; existing export preserved.'), workers=workers(len(plan)))))
         emit('Sega 32X: a quick state written by the delivered game, then loaded by a fresh one.')
-        quick_state = state_check(packed, checks / 'state', references['demo'], plan[0][1])
-        rollback = rollback_check(packed, checks / 'state', references['demo'], min(900, plan[0][1]))
+        with stages.phase('state_checks'):
+            quick_state, rollback = replay_routes(((state_check, plan[0][1]), (rollback_check, min(900, plan[0][1]))),
+                                                  lambda row: row[0](packed, checks / 'state', references['demo'], row[1]), workers=workers(2))
         timings['delivered_runs'] = round(time.perf_counter() - phase, 3)
     for name, run in final.items():
         if not run['s32x']['adapter'] or run['last_picture_change_frame'] < 2:
@@ -283,7 +298,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'counter_unit': 'retired instructions', 'runtime_learning': False, 'cartridge_memory': memory, 'ordinary_saves': md_ordinary_saves(memory),
               'artwork': analysis['artwork'], 'windows_metadata': analysis['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
-              'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
+              'validation_workers': side_by_side, 'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
               'qualification_scope': {'controls': 'player 1: pad, Start; the routes drive player 1', 'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     emit(f'Sega 32X: {title} ready; ' + ('no interpreted instruction on the routes played.' if covered else 'the interpreter was used on the routes played (counted per processor).'))

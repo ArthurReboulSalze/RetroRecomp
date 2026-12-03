@@ -122,7 +122,8 @@ that was computed by hand; the interpreted machine and the native one must give 
 
 **Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
 everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on
-from it; and 900 frames are played with a rewind of six frames every half second (the snapshot a match needs). All of it passed on these:
+from it; and 900 frames are played with a rewind of six frames every half second (the snapshot a match needs). The runs of one phase go side by side, as many as the PC's cores and memory allow
+(`core_budget`, 84 MB at most for a run of Doom); what they show is put together in the order of the routes. All of it passed on these:
 
 | Cartridge | Frames | 68000 interpreted | Master SH-2 interpreted | Slave SH-2 interpreted | Z80 interpreted |
 |---|---|---|---|---|---|
