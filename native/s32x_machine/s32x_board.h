@@ -56,6 +56,7 @@ typedef struct {
 
     uint64_t now;                       /* the SH-2 were run up to here */
     uint64_t fb_refused, fifo_lost;     /* accesses made when the hardware gives no answer we know: counted */
+    uint64_t fifo_surplus;              /* words the 68000 wrote to the data port after the length it had declared: nobody asked for them */
     uint64_t stopped;                   /* times a SH-2 was held because it could not even enter an exception */
 } S32xBoard;
 

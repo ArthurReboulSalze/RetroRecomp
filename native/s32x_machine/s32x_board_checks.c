@@ -188,20 +188,23 @@ static void data_port(uint32_t control)
     on_chip(0, 0xffffff8c, 4, 0);
     on_chip(0, 0xffffff80, 4, 0x20004012); on_chip(0, 0xffffff84, 4, 0x26010000); on_chip(0, 0xffffff88, 4, 64);
     on_chip(0, 0xffffff8c, 4, control); on_chip(0, 0xffffffb0, 4, 1);
-    put(0xa15110, 2, 64);
+    put(0xa15110, 2, 0x41);                                     /* as Virtua Racing Deluxe: the two low bits are always 0, so 64 */
     put(0xa15106, 2, 4);
-    for (unsigned i = 0; i < 65; ++i) put(0xa15112, 2, 0x5000 + i);                  /* one more than said: lost */
+    CHECK("the length is a multiple of four", get(0xa15110, 2), 64);
+    for (unsigned i = 0; i < 65; ++i) put(0xa15112, 2, 0x5000 + i);                  /* one more than said */
     pass(2000);
     unsigned wrong = 0;
     for (unsigned i = 0; i < 64; ++i) wrong += sdram(0x06010000 + 2 * i, 2) != 0x5000 + i;
     CHECK("the data port by DMA: words wrong", wrong, 0);
     CHECK("the channel is done", b->cpu[0].dma.channels[0].control >> 1 & 1, 1);
-    CHECK("the 65th word is lost, and counted", b->fifo_lost, 1);
+    CHECK("the 65th word is a surplus, counted apart", b->fifo_surplus << 8 | b->fifo_lost, 0x100);
     CHECK("the port closed itself", get(0xa15106, 2) & 4, 0);
     CHECK("and is empty", b->dreq_count[0] | b->dreq_count[1], 0);
     put(0xa15110, 2, 64); put(0xa15106, 2, 4);
     for (unsigned i = 0; i < 8; ++i) put(0xa15112, 2, i);
     CHECK("eight words with nobody reading: full", get(0xa15106, 2) >> 7 & 1, 1);
+    put(0xa15112, 2, 9);
+    CHECK("a ninth is a loss", b->fifo_surplus << 8 | b->fifo_lost, 0x101);
     put(0xa15106, 2, 0);
     CHECK("closed by the 68000: emptied", get(0xa15106, 2) >> 7 & 1, 0);
 }

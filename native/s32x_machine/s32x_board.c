@@ -119,7 +119,8 @@ static bool dreq_full(const S32xBoard *b) { return b->dreq_count[0] == 4 && b->d
 static void dreq_clear(S32xBoard *b) { b->dreq_count[0] = b->dreq_count[1] = b->dreq_write = b->dreq_read = 0; dreq_lines(b); }
 static void dreq_push(S32xBoard *b, uint16_t v)
 {
-    if (!b->dreq_on || b->dreq_count[b->dreq_write] == 4) { ++b->fifo_lost; return; }           /* Virtua Racing Deluxe writes one word more than it said */
+    if (!b->dreq_on) { ++b->fifo_surplus; return; }                                             /* Virtua Racing Deluxe: 65 words for a length of $41, which is 64 */
+    if (b->dreq_count[b->dreq_write] == 4) { ++b->fifo_lost; return; }
     b->dreq_word[b->dreq_write][b->dreq_count[b->dreq_write]++] = v;
     if (b->dreq_count[b->dreq_write] == 4 && !b->dreq_count[b->dreq_write ^ 1]) b->dreq_write ^= 1;
     if (b->dreq_length && !--b->dreq_length) b->dreq_on = false;
