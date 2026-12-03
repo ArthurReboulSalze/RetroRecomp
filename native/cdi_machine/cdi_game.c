@@ -151,9 +151,10 @@ static uint64_t picture_hash(void) {
 /* ------------------------------------------------------------ the pointer */
 
 /* The pad is a pointing device that only says where it is pushed. In units of the machine (768 across) and 1/256: a stick (its dead zone is the adapter's)
- * goes as far as it is pushed, 14 a field at full tilt; the directions are a stick pushed to the end: a small step of 6 on their first field, so that a tap
- * is a step the game sees, then 8, 10, 12 and the full-tilt 14 from the fifth field (0.1 second) for as long as they are held. Integers only, so that every
- * seat of a match moves the same. */
+ * goes as far as it is pushed, 14 a field at full tilt; the directions are that stick pushed to the end, 14 from their first field. A game that reads the
+ * pointer's travel (Hotel Mario's menu steps once per 50 units) then answers the directions as it answers the stick. Integers only, so that every seat of a
+ * match moves the same. */
+enum { FULL_TILT = 14 * 256 };
 static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
     const int left_right = (in->pad & RR_CDI_RIGHT ? 1 : 0) - (in->pad & RR_CDI_LEFT ? 1 : 0);
     const int up_down = (in->pad & RR_CDI_DOWN ? 1 : 0) - (in->pad & RR_CDI_UP ? 1 : 0);
@@ -162,19 +163,22 @@ static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
         host.fx = host.fy = 0;
         return;
     }
-    if (left_right || up_down) { if (host.held < 5) host.held++; } else host.held = 0;
-    const int32_t speed = host.held ? (4 + 2 * (int32_t)host.held) * 256 : 0;      /* 6, 8, 10, 12, 14 */
-    host.fx += left_right * speed + in->stick_x * 14 * 256 / 32767;
-    host.fy += up_down * speed + in->stick_y * 14 * 256 / 32767;
+    if (left_right || up_down) { if (host.held < 5) host.held++; } else host.held = 0;     /* fields a direction is held, up to 5 (in the digest) */
+    host.fx += left_right * FULL_TILT + in->stick_x * FULL_TILT / 32767;
+    host.fy += up_down * FULL_TILT + in->stick_y * FULL_TILT / 32767;
     *x += host.fx / 256;
     *y += host.fy / 256;
     host.fx %= 256;
     host.fy %= 256;
 }
 
+static int pointed[4];                           /* where the last field's hand took the pointer from and to (rr_cdi_pointed) */
+void rr_cdi_pointed(int moved[4]) { for (int i = 0; i < 4; i++) moved[i] = pointed[i]; }
+
 static void point(const RrCdiInput *in) {
     int x, y, buttons = in->pad & (RR_CDI_BUTTON_1 | RR_CDI_BUTTON_2);
     cdi_get_pointer(machine, &x, &y);            /* the game may have moved it: what the hand does is added to where it is */
+    const int from_x = x, from_y = y;
     if (scripted) {
         for (; script_pos < script_count && script[script_pos].frame <= frame; script_pos++) {
             x = script[script_pos].x;
@@ -187,7 +191,9 @@ static void point(const RrCdiInput *in) {
         x += in->mouse_x;
         y += in->mouse_y;
     }
+    pointed[0] = from_x; pointed[1] = from_y;
     cdi_set_pointer(machine, x, y, buttons);
+    cdi_get_pointer(machine, &pointed[2], &pointed[3]);
 }
 
 /* ------------------------------------------------------------ the battery memory (cart_save.c: the rules; its first 8,184 bytes, the clock is not saved) */
