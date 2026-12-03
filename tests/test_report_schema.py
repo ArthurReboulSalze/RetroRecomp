@@ -666,6 +666,16 @@ class OtherProcessorsTests(unittest.TestCase):
         from tools.campaign import fallback_figures, fallback_text
         self.assertIn('i8751: emulated (40 i8751 instructions)', fallback_text(fallback_figures(report)))
 
+    def test_the_queue_says_each_other_processor_and_each_emulated_chip(self):
+        from retrorecomp.gui import Application
+        window = Application.__new__(Application)
+        window.language = 'en'
+        self.assertEqual(window.other_processors({}), [])
+        self.assertEqual(window.other_processors({'other_cpus': {'sub': {'arch': 'm68000', 'interpreted_opcodes': 0}, 'sub2': {'arch': 'sh2', 'interpreted_opcodes': 7}},
+                                                  'emulated_processors': {'i8751': 40, 'V25': None}}),
+                         ['processor 2 (68000) 0 instructions', 'processor 3 (SH-2) 7 instructions',
+                          'i8751 emulated on purpose: 40 instructions', 'V25 emulated on purpose: ? instructions'])
+
     def test_a_released_machine_has_no_such_section(self):
         from retrorecomp.systems import ALL_PROFILES
         found = {profile.id for profile in ALL_PROFILES if any(cpu.role in report_schema.OTHER_ROLES for cpu in profile.cpus)}

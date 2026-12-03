@@ -276,6 +276,8 @@
     "credits_cps1_cpu": "CPU di riferimento 68000 (Musashi, Karl Stenerud) e Z80",
     "created_experimental": "Creato · sperimentale",
     "fallback16": "Fallback sui percorsi provati, al massimo: CPU principale {opcodes} istruzioni · CPU audio {audio_opcodes} istruzioni · hardware non verificato",
+    "fallback_other_cpu": "processore {number} ({name}) {opcodes} istruzioni",
+    "emulated_chip": "{chip} emulato di proposito: {count} istruzioni",
     "fallback_device": "Chip della cartuccia {chip}: {instructions} istruzioni del chip interpretate ({per_frame:g} per fotogramma)",
     "options_sega": "Master System / Game Gear",
     "options_master_system": "Master System",

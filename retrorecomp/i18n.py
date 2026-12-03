@@ -1015,6 +1015,8 @@ STRINGS = {
     'credits_cps1_cpu': ('Reference 68000 (Musashi, Karl Stenerud) and Z80 CPUs', 'CPU de référence 68000 (Musashi, Karl Stenerud) et Z80'),
     'created_experimental': ('Created · experimental', 'Créé · expérimental'),
     'fallback16': ('Fallback on the tested routes, at most: main CPU {opcodes} instructions · sound CPU {audio_opcodes} instructions · hardware unverified', 'Secours sur les parcours testés, au plus : CPU principal {opcodes} instructions · CPU audio {audio_opcodes} instructions · matériel non validé'),
+    'fallback_other_cpu': ('processor {number} ({name}) {opcodes} instructions', 'processeur {number} ({name}) {opcodes} instructions'),
+    'emulated_chip': ('{chip} emulated on purpose: {count} instructions', '{chip} émulé exprès : {count} instructions'),
     'fallback_device': ('Cartridge chip {chip}: {instructions} interpreted device instructions ({per_frame:g} per frame)', 'Puce de la cartouche {chip} : {instructions} instructions de puce interprétées ({per_frame:g} par image)'),
     'options_snes': ('Super Nintendo', 'Super Nintendo'),
     'options_md_note': ('Standard Mega Drive cartridges in PAL or NTSC, with SRAM, supported EEPROM, quick states and Menacer. New games are analyzed automatically. Other cartridge hardware may require additional support.', 'Cartouches Mega Drive standard en PAL ou NTSC, avec SRAM, EEPROM compatibles, sauvegardes rapides et Menacer. Les nouveaux jeux sont analysés automatiquement. Certains autres circuits de cartouche demandent une prise en charge supplémentaire.'),

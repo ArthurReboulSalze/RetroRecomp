@@ -276,6 +276,8 @@
     "credits_cps1_cpu": "Эталонные CPU 68000 (Musashi, Karl Stenerud) и Z80",
     "created_experimental": "Создано · экспериментально",
     "fallback16": "Интерпретатор на проверенных маршрутах, максимум: основной CPU — {opcodes} инструкций · звуковой CPU — {audio_opcodes} инструкций · аппаратура не проверена",
+    "fallback_other_cpu": "процессор {number} ({name}) {opcodes} инструкций",
+    "emulated_chip": "{chip} намеренно эмулируется: {count} инструкций",
     "fallback_device": "Чип картриджа {chip}: {instructions} интерпретированных инструкций чипа ({per_frame:g} за кадр)",
     "options_sega": "Master System / Game Gear",
     "options_master_system": "Master System",

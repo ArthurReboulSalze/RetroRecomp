@@ -586,6 +586,8 @@ class QueueMixin:
                     if device and (device.get('instructions') or device.get('mode') == 'interpreted'):
                         text += ' · ' + self.tr('fallback_device', chip=str(device['chip']).upper(),
                             instructions=device['instructions'], per_frame=device['per_frame'])
+                    for extra in self.other_processors(result):
+                        text += ' · ' + extra
                 elif result.get('interpreter_percent') is None or comparison is None:
                     text = self.tr('fallback_cycles', cycles=result.get('interpreter_cycles', 0))
                 else:
@@ -599,6 +601,19 @@ class QueueMixin:
         else:
             estimate = self.queue_estimate_text()
             self.detail.set(self.tr('shared') + ('\n' + estimate if estimate else ''))
+
+    CPU_NAMES = {'m68000': '68000', 'z80': 'Z80', 'sh2': 'SH-2', 'v60': 'V60'}
+
+    def other_processors(self, result):
+        """What a machine with more than a main and a sound processor adds to the line: each other processor's interpreted
+        instructions, then each microcontroller emulated on purpose, with its own count. Never added to another's."""
+        lines = []
+        for number, (role, cpu) in enumerate((result.get('other_cpus') or {}).items(), 2):
+            lines.append(self.tr('fallback_other_cpu', number=number, name=self.CPU_NAMES.get(cpu['arch'], cpu['arch']),
+                                 opcodes=cpu['interpreted_opcodes']))
+        for chip, count in (result.get('emulated_processors') or {}).items():
+            lines.append(self.tr('emulated_chip', chip=chip, count='?' if count is None else count))
+        return lines
 
     # --- sorting the list by a column (Arthur, 30 November 2026: « trier les ROM par catégorie, par console ») ----------
     # A click on a caption sorts by that column, a second click reverses it; equal values keep the titles' order. The
