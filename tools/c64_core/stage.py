@@ -58,6 +58,36 @@ EDITS = [
     ('rvlib/Roms/RomManager.cpp', '    registerAmigaRoms();\n', ''),
     ('rvlib/Devices/DeviceDescriptors.cpp', '#include "FileSystems/Amiga/FSTypes.h"\n', ''),
     ('Infrastructure/Option.cpp', '        case Opt::SRV_TRANSPORT:              return enumParser.template operator()<TransportProtocolEnum,TransportProtocol>();\n', ''),
+    # reSID: its constructor leaves members unset, so the sound (and a saved state) depended on what the memory held before; and its own
+    # State leaves out what a game can read back (osc3, the pipelines), the filter and the sampler. Zeroed memory and the whole object.
+    ('Components/SID/resid/sid.h', '#include "pot.h"\n\nnamespace reSID\n',
+     '#include "pot.h"\n#include <cstdlib>\n#include <cstring>\n#include <new>\n\nnamespace reSID\n'),
+    ('Components/SID/resid/sid.h', 'class SID\n{\npublic:\n  SID();\n  ~SID();\n',
+     'class SID\n{\npublic:\n  SID();\n  ~SID();\n\n'
+     '  // Retro-Recomp modification (GPL-2.0-or-later, like this file): the object starts from zeroed memory, and its whole content\n'
+     '  // can be saved. The pointers stay those of the living object; the sample ring of SAMPLE_RESAMPLE is not in it.\n'
+     '  static void* operator new(size_t size) { void* p = calloc(1, size); if (!p) throw std::bad_alloc(); return p; }\n'
+     '  static void operator delete(void* p) { free(p); }\n'
+     '  void rr_save(unsigned char* to) const\n  {\n'
+     '    SID* copy = reinterpret_cast<SID*>(to);\n'
+     '    memcpy(to, this, sizeof(SID));\n'
+     '    for (int i = 0; i < 3; i++) {\n'
+     '      copy->voice[i].wave.sync_source = 0; copy->voice[i].wave.sync_dest = 0; copy->voice[i].wave.wave = 0;\n    }\n'
+     '    copy->sample = 0; copy->fir = 0;\n  }\n'
+     '  void rr_load(const unsigned char* from)\n  {\n'
+     '    const WaveformGenerator* source[3]; WaveformGenerator* dest[3]; short* kept_sample = sample; short* kept_fir = fir;\n'
+     '    for (int i = 0; i < 3; i++) { source[i] = voice[i].wave.sync_source; dest[i] = voice[i].wave.sync_dest; }\n'
+     '    memcpy(static_cast<void*>(this), from, sizeof(SID));\n'
+     '    for (int i = 0; i < 3; i++) {\n'
+     '      WaveformGenerator& w = voice[i].wave;\n'
+     '      w.sync_source = source[i]; w.sync_dest = dest[i]; w.wave = WaveformGenerator::model_wave[w.sid_model][w.waveform & 0x7];\n    }\n'
+     '    sample = kept_sample; fir = kept_fir;\n  }\n'),
+    ('Components/SID/ReSID.h', '    reSID::SID::State st = { };\n',
+     '    reSID::SID::State st = { };\n\n    ' + OURS + 'the whole reSID object.\n    alignas(16) u8 rrWhole[sizeof(reSID::SID)] = { };\n'),
+    ('Components/SID/ReSID.h', '        << st.envelope_pipeline\n', '        << st.envelope_pipeline\n        << rrWhole\n'),
+    ('Components/SID/ReSID.cpp', '    sid->write_state(st);\n', '    sid->write_state(st);\n    sid->rr_load(rrWhole);\n'),
+    ('Components/SID/ReSID.cpp', '    st = sid->read_state();\n    serialize(worker);\n',
+     '    st = sid->read_state();\n    sid->rr_save(rrWhole);\n    serialize(worker);\n'),
     # No PNG writer (miniz).
     ('Ports/VideoPort.cpp', '#include "utl/gfx/Images.h"\n', ''),
     ('Ports/VideoPort.cpp',

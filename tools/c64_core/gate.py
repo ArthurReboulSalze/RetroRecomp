@@ -1,7 +1,7 @@
 """Run the stage 1a gate of the Commodore 64 on a list of disks, one headless process at a time, below normal priority.
 
     python -B tools/c64_core/gate.py --gate <c64_gate.exe> --roms <folder> --library <folder> --out <folder> [--only TEXT] [--frames N]
-                                     [--mode run|twice|state|cost] [--save-at N]
+                                     [--mode run|twice|state|full|cost] [--save-at N]
 
 The disks are read in place and never written. The ROMs are found by SHA-1, not by name. A route is: LOAD of the first real program of
 the directory, RUN when BASIC waits again, then Space, fire, N, fire and Return in turn. Pictures and results stay in --out (private).
@@ -47,6 +47,7 @@ ROUTES = {
     'Project Firestart/Disk 1.d64': '1200 stop,1800 cycle', 'World Games/Disk 1.d64': '1000 stop,1600 cycle',
     'Skate Or Die/Disk 1.d64': '1000 f7,1600 cycle', 'The Castles Of Doctor Creep.d64': '1000 stop,1600 cycle',
 }
+FRAMES = {'The Last Ninja 3/Disk 1.d64': 18500, 'Turrican/Disk 1.d64': 14000}        # longer loads or more questions
 LOW = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
@@ -101,6 +102,17 @@ def run(gate: Path, roms: dict[str, Path], library: Path, name: str, out: Path, 
     return {**json.loads(done.stdout.splitlines()[-1]), 'typed': typed, 'seconds': round(time.perf_counter() - started, 1)}
 
 
+def first_load(result: dict) -> int:
+    return 1200 if result.get('run_at', 0) > 1300 else 600
+
+
+def middle_of_a_load(result: dict) -> tuple[int, str]:
+    # « 9757 drive stopped after 5084 frames, ... »
+    stops = [(int(e.split()[0]), int(e.split()[4])) for e in result.get('events', []) if 'drive stopped after' in e]
+    later = [(end, length) for end, length in stops[1:] if length >= 60]
+    return (later[-1][0] - later[-1][1] // 2, 'a later load') if later else (first_load(result), 'the first load')
+
+
 def same(one: dict, other: dict) -> str:
     """« all », or what differs between two runs of the same route."""
     keys = ('picture', 'sound', 'samples', 'machine', 'ram', 'state', 'run_at', 'pc', 'jams')
@@ -115,7 +127,7 @@ def main() -> None:
         parser.add_argument(f'--{name}', type=Path, required=True)
     parser.add_argument('--only', default='')
     parser.add_argument('--frames', type=int, default=9000)
-    parser.add_argument('--mode', choices=('run', 'twice', 'state', 'cost'), default='run')
+    parser.add_argument('--mode', choices=('run', 'twice', 'state', 'full', 'cost'), default='run')
     parser.add_argument('--save-at', type=int, default=0)
     parser.add_argument('--list', choices=('panel', 'multi', 'all'), default='all')
     parser.add_argument('--extra', default='', help='more options for the gate, separated by spaces')
@@ -125,7 +137,7 @@ def main() -> None:
     disks = {'panel': PANEL, 'multi': MULTI, 'all': PANEL + MULTI}[a.list]
     for name in [d for d in disks if a.only.lower() in d.lower()]:
         folder = a.out / name.replace('/', ' - ').removesuffix('.d64')
-        more = ['--frames', a.frames, *a.extra.split()]
+        more = ['--frames', max(a.frames, FRAMES.get(name, 0)) if a.mode == 'full' else a.frames, *a.extra.split()]
         if a.mode == 'run':
             result = run(a.gate, roms, a.library, name, folder, *more, '--shots', 300)
         elif a.mode == 'cost':
@@ -134,13 +146,23 @@ def main() -> None:
             first = run(a.gate, roms, a.library, name, folder, *more, '--shots', 300)
             second = run(a.gate, roms, a.library, name, folder, *more)
             result = {'same': same(first, second), 'first': first, 'second': second}
+        elif a.mode == 'full':
+            # Gates 1 to 3 in four runs: the route with its pictures; the same again, saving a state in the middle of the last load that
+            # ended after RUN (else of the first load); another process resuming that state; a run that goes back in place there.
+            plain = run(a.gate, roms, a.library, name, folder, *more, '--shots', 300)
+            at, where = middle_of_a_load(plain)
+            saver = run(a.gate, roms, a.library, name, folder, *more, '--save-at', at)
+            resumed = run(a.gate, roms, a.library, name, folder, *more, '--resume', folder / 'state.bin')
+            back = run(a.gate, roms, a.library, name, folder, *more, '--reload-at', at)
+            result = {'same': {'again': same(plain, saver), 'resumed': same(plain, resumed), 'back': same(plain, back), 'at': at, 'in': where,
+                               'saved_with': next((e for e in saver.get('events', []) if 'state saved' in e), saver.get('error')),
+                               **{k: plain.get(k) for k in ('run_at', 'jams', 'at_ready', 'different_of_last_500', 'motor_periods', 'track_moves')}},
+                      'plain': plain, 'saver': saver, 'resumed': resumed, 'back': back}
         else:
             # A state in the middle of the first load, and one in the middle of the last load that ended after RUN. For each: the run
             # that saves, another process that resumes the file, and a run that goes back in place, all against the undisturbed run.
             plain = run(a.gate, roms, a.library, name, folder, *more)
-            stops = [(int(e.split()[0]), int(e.split()[4])) for e in plain.get('events', []) if 'drive stopped after' in e]
-            later = [s for s in stops[1:] if s[1] >= 60]
-            points = [a.save_at] if a.save_at else [1200 if plain.get('run_at', 0) > 1300 else 600] + [end - length // 2 for end, length in later[-1:]]
+            points = [a.save_at] if a.save_at else sorted({first_load(plain), middle_of_a_load(plain)[0]})
             result = {'same': {}, 'plain': plain, 'points': {}}
             for at in points:
                 saver = run(a.gate, roms, a.library, name, folder, *more, '--save-at', at)

@@ -249,7 +249,10 @@ struct Gate {
         recent.push_back(hash);
         if (recent.size() > 500) recent.erase(recent.begin());
         watchDrive();
+        if (trace) fprintf(trace, "%lld %016llx %016llx %lld\n", (long long)host.frame, (unsigned long long)host.picture, (unsigned long long)host.sound, (long long)host.samples);
     }
+
+    FILE *trace = nullptr;              // --trace FILE: the running hashes after each frame
 
     Bytes save()
     {
@@ -275,6 +278,7 @@ struct Gate {
         auto file = readFile(name);
         memcpy(&host, file.data(), sizeof host);
         load(Bytes(file.begin() + sizeof host, file.end()));
+        while (!c64.audioPort.stream.isEmpty()) c64.audioPort.stream.read();        // the silence a new sound buffer is filled with, not the machine's
         motor = c64.drive8.isRotating();
         lastTrack = c64.drive8.getHalftrack();
         motorFrom = host.frame;
@@ -349,6 +353,7 @@ int main(int count, char **argument)
         isize costAt = number("cost", -1);
         string costs = "null";
 
+        if (option.count("trace")) gate->trace = fopen(option["trace"].c_str(), "w");
         if (option.count("resume")) gate->readState(option["resume"]);
         while (gate->host.frame < frames) {
             if (!option.count("resume") && gate->host.frame == 30) gate->c64.drive8.insertDisk(fs::path(option["disk"]), false);
@@ -362,6 +367,8 @@ int main(int count, char **argument)
         std::sort(gate->recent.begin(), gate->recent.end());
         isize different = std::unique(gate->recent.begin(), gate->recent.end()) - gate->recent.begin();
         auto &c64 = gate->c64;
+        if (gate->trace) fclose(gate->trace);
+        if (option.count("last-state")) gate->writeState(option["last-state"]);
         printf("{\"frames\": %lld, \"run_at\": %lld, \"picture\": \"%016llx\", \"sound\": \"%016llx\", \"samples\": %lld, \"machine\": \"%016llx\", "
                "\"ram\": \"%016llx\", \"state\": \"%016llx\", \"different_of_last_500\": %td, \"jams\": %lld, \"at_ready\": %s, \"pc\": %d, "
                "\"motor\": %s, \"motor_periods\": %td, \"track_moves\": %td, \"cost\": %s, \"screen\": %s, \"events\": [",
