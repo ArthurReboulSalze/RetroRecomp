@@ -289,9 +289,7 @@ def payload(project: Path, source, title: str, native: bool) -> dict:
               'static const volatile unsigned char rr_n64_export_marker[]={' + ','.join(str(c) for c in marker) + '};', '#endif']
     (project / 'n64_payload.h').write_text('\n'.join(header) + '\n', encoding='utf-8')
     from . import feedback
-    (project / 'runtime_feedback_config.h').write_text(
-        f'#define RR_FEEDBACK_SYSTEM "n64"\n#define RR_FEEDBACK_IDENTITY "{source.sha256}"\n#define RR_FEEDBACK_LIMIT {feedback.limit("n64")}u\n',
-        encoding='ascii')
+    feedback.stage(project, 'n64', source.sha256, cmake=False)         # its config header; n64_machine/CMakeLists.txt names the recorder's source
     if not (project / 'game.ico').is_file():
         shutil.copy2(ASSETS / 'assets/Retro-Recomp.ico', project / 'game.ico')
     metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=True,
