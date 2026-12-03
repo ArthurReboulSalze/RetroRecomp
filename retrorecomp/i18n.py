@@ -611,6 +611,7 @@ STRINGS = {
     'help_key_learning': ('Learning', 'Apprentissage'),
     'help_key_keyboard': ('Keyboard', 'Clavier'),
     'help_key_pad': ('Pad', 'Manette'),
+    'help_faq': ('Frequently asked questions', 'Questions fréquentes'),
     'help_keys_note': ('Home on the pad opens the menu as F2 does. Ctrl+Alt+K hands the whole keyboard to the computer, and back: Amiga, Atari ST, MSX, ZX Spectrum, Amstrad CPC, X68000.', 'Le bouton Home de la manette ouvre le menu comme F2. Ctrl+Alt+K donne tout le clavier à l’ordinateur, puis le rend : Amiga, Atari ST, MSX, ZX Spectrum, Amstrad CPC, X68000.'),
     'help_private': ('Your ROMs never leave your computer.', 'Tes ROMs ne quittent jamais ton ordinateur.'),
     'help_guides': ('Full guides', 'Guides complets'),

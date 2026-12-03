@@ -226,6 +226,7 @@ class _Canvas:
 
     def __init__(self, width, colour, scale=1.0, height=None):
         self.width, self.height, self.scale = width, height or width, scale
+        self.stroke_scale = scale            # a stroke's width: the drawing's scale, or 1 to keep its design width (convert_face)
         self.rgb = _rgb(colour)
         self.colours = set()
         self.ink = self.rgb                  # a second colour some drawings use (the pad letters)
@@ -249,7 +250,9 @@ class _Canvas:
 
     def thick(self, width):
         """A stroke width: whole design pixels give whole real pixels (at least one); a fraction stays as it is."""
-        return max(1, self.u(width)) if float(width).is_integer() else width * self.scale
+        if float(width).is_integer():
+            return max(1, math.floor(width * self.stroke_scale + 0.5))
+        return width * self.stroke_scale
 
     def round_box(self, cx, cy, rx, ry):
         """The real centre and radii of a circle or an ellipse whose extremes fall on the grid: each diameter a whole number of
@@ -985,17 +988,20 @@ def switch_picture(master, variant, greyed=False):
 
 
 @functools.lru_cache(maxsize=128)
-def _hero_image(name, colour, size):
+def _hero_image(name, colour, size, design_strokes=False):
     drawer, base = HERO_DRAWERS[name]
     p = _Canvas(size, colour, size / base)
+    if design_strokes:
+        p.stroke_scale = 1.0
     drawer(p)
     return p.image()
 
 
-def draw_picture(name, colour, size=GLYPH_BASE):
-    """The hero picture or pictogram `name` as a Pillow RGBA image of `size` px, drawn at `size` itself."""
+def draw_picture(name, colour, size=GLYPH_BASE, design_strokes=False):
+    """The hero picture or pictogram `name` as a Pillow RGBA image of `size` px, drawn at `size` itself; `design_strokes`
+    keeps a hero picture's outlines at their design width (2 px) however large it is drawn."""
     if name in HERO_DRAWERS:
-        return _hero_image(name, colour, size).copy()
+        return _hero_image(name, colour, size, design_strokes).copy()
     return draw_glyph(name, colour, size)
 
 
@@ -1005,7 +1011,8 @@ def convert_face(word, icon_colour, text_colour, font_path, font_pixels, size):
     between a picture and its text and has no setting for it, so the word is drawn here, in the interface's face
     (ui_fonts.font_file) at `font_pixels`. Without a font file the picture alone."""
     from PIL import Image, ImageDraw, ImageFont
-    icon = draw_picture(HERO_CONVERT, icon_colour, size)
+    # Arthur, 3 December 2026: the picture keeps the weight it had at 32 px, its outlines 2 px, only its shapes grow
+    icon = draw_picture(HERO_CONVERT, icon_colour, size, design_strokes=True)
     if not word or font_path is None:
         return icon
     font = ImageFont.truetype(str(font_path), font_pixels)

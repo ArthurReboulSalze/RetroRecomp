@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 import tkinter as tk
 import webbrowser
 from tkinter import font as tkfont, messagebox, ttk
@@ -23,7 +24,7 @@ from .rounded_skin import skin_of
 from .dialogs import center_dialog, fit_screen, screen_room, fit_size
 from . import gui_icons   # registers the toolbar's and the queue's pictures in ICON_PATHS
 from .gui_icons import GLYPHS, HERO_CONVERT, glyph_picture, hero_picture
-from .gui_common import (EDGE, HELP_URL, MULTIPLAYER_URL, PLATFORMS, PROFILES, SENDING_AVAILABLE, UPSTREAM_CREDITS,
+from .gui_common import (EDGE, FAQ_FALLBACK_URL, HELP_URL, MULTIPLAYER_URL, PLATFORMS, PROFILES, SENDING_AVAILABLE, UPSTREAM_CREDITS,
                          UPSTREAM_CREDIT_NOTES, UPX_SOURCE_URL)
 from .gui_drawing import (
     HATCH_SPACING, HEADER_HEIGHT, PIN_SIZE, PORTRAIT_SIZE, badges_width, draw_badges, draw_pin, draw_styled_text,
@@ -637,6 +638,27 @@ class WindowMixin:
         setattr(self, name, None)
         return False
 
+    def open_faq(self):
+        """The FAQ in the web browser: the site's page in the interface language when it answers (a quick look, off the window's
+        thread), else docs/FAQ.md on GitHub."""
+        address = online.site_page('faq', self.language)
+        def check():
+            target = FAQ_FALLBACK_URL
+            if address:
+                try:
+                    import urllib.request
+                    request = urllib.request.Request(address, method='HEAD', headers={'User-Agent': 'Retro-Recomp'})
+                    with urllib.request.urlopen(request, timeout=4) as answer:
+                        if answer.status == 200:
+                            target = address
+                except Exception:
+                    pass
+            try:
+                self.app.after(0, lambda: webbrowser.open_new_tab(target))
+            except Exception:
+                pass
+        threading.Thread(target=check, daemon=True).start()
+
     def help_multiplayer(self, parent, card, tile, background):
         """Help's Multiplayer card (Arthur, 20 Nov 2026): the same game in the same version, the three ways to meet (the local
         network, the Internet, a VPN between friends), the controller modes under the Multiplayer window's own names, and its
@@ -732,30 +754,29 @@ class WindowMixin:
                 return ImageTk.PhotoImage(gui_icons.draw_picture(symbol, colour, 24), master=window)
             from .gui_drawing import hero_icon
             return hero_icon(window, symbol, colour)
-        # Each step: its number and title, its text, then the buttons it names under the text (Arthur, 3 December 2026: the texts
-        # are long, a picture under them reads better than one beside them).
+        # Each step: its number and the buttons it names on the left, in one column (step 3's Play over the Front-end), its title
+        # and text on the right, close to them (Arthur, 3 December 2026).
         rows = []
         for index, symbols in enumerate(steps_buttons, 1):
-            row = tk.Frame(steps, bg=card, padx=12, pady=8, highlightthickness=1, highlightbackground=edge)
-            head = tk.Frame(row, bg=card)
-            head.pack(anchor='w', fill='x')
-            tk.Label(head, text=str(index), bg=card, fg=HELP_INK['gold'], font=(self.ui_font, 10, 'bold')).pack(side='left')
-            tk.Label(head, text=self.tr(f'help_step{index}'), bg=card, fg=HELP_INK['text'],
-                     font=(self.ui_font, 10, 'bold')).pack(side='left', padx=(8, 0))
-            tk.Label(row, text=self.tr(f'help_step{index}_text'), bg=card, fg=HELP_INK['muted'],
-                     font=(self.ui_font, 9), wraplength=600, justify='left').pack(anchor='w', pady=(2, 6))
-            # each button as the toolbar draws it: a dark face, a gold rim for the gold ones
-            badge = tk.Canvas(row, width=42 * len(symbols), height=38, bg=card, highlightthickness=0)
-            badge.pack(anchor='w')
-            left = 1
+            row = tk.Frame(steps, bg=card, padx=10, pady=8, highlightthickness=1, highlightbackground=edge)
+            badge = tk.Canvas(row, width=56, height=4 + 42 * len(symbols), bg=card, highlightthickness=0)
+            badge.pack(side='left', anchor='n')
+            badge.create_text(6, 9, text=str(index), fill=HELP_INK['gold'], font=(self.ui_font, 9, 'bold'))
+            top = 2
             for symbol in symbols:
                 gold = symbol in gold_buttons
-                badge.create_rectangle(left, 1, left + 36, 37, fill=face, outline=HELP_INK['gold'] if gold else rim,
+                badge.create_rectangle(17, top, 53, top + 36, fill=face, outline=HELP_INK['gold'] if gold else rim,
                                        width=2 if gold else 1)
                 picture = button_picture(symbol, HELP_INK['gold'] if gold else HELP_INK['text'])
                 window.pictures.append(picture)
-                badge.create_image(left + 18, 19, image=picture)
-                left += 42
+                badge.create_image(35, top + 18, image=picture)
+                top += 42
+            text = tk.Frame(row, bg=card)
+            text.pack(side='left', fill='x', padx=(8, 0))
+            tk.Label(text, text=self.tr(f'help_step{index}'), bg=card, fg=HELP_INK['text'],
+                     font=(self.ui_font, 10, 'bold')).pack(anchor='w', pady=(2, 0))
+            tk.Label(text, text=self.tr(f'help_step{index}_text'), bg=card, fg=HELP_INK['muted'],
+                     font=(self.ui_font, 9), wraplength=560, justify='left').pack(anchor='w')
             rows.append(row)
         keys = tk.Frame(body, bg=card, highlightthickness=1, highlightbackground=tile, padx=12, pady=10)
         tk.Label(keys, text=self.tr('help_keys'), bg=card, fg=HELP_INK['gold'],
@@ -768,14 +789,14 @@ class WindowMixin:
                                                 (('F8 F9',), 'help_key_states'), (('F12',), 'help_key_learning'),
                                                 (('Ctrl+Alt+K',), 'help_key_keyboard'))):
             cell = tk.Frame(keys, bg=card)
-            cell.grid(row=1, column=column, sticky='w', padx=(0, 14))
+            cell.grid(row=1, column=column, sticky='n', padx=(0, 0 if column == 7 else 16))   # one even gap, each key centred over its word
             line = tk.Frame(cell, bg=card)
-            line.pack(anchor='w')
+            line.pack()
             for number, cap in enumerate(caps):
                 tk.Label(line, text=cap, bg=background, fg=HELP_INK['gold'], font=(self.ui_font, 8, 'bold'),
                          padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(side='left', padx=(4 if number else 0, 0))
             tk.Label(cell, text=self.tr(label), bg=card, fg=HELP_INK['text'],
-                     font=(self.ui_font, 8)).pack(anchor='w', pady=(3, 0))
+                     font=(self.ui_font, 8)).pack(pady=(3, 0))
         tk.Label(keys, text=self.tr('help_keys_note'), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
                  wraplength=600, justify='left').grid(row=2, column=0, columnspan=8, sticky='w', pady=(8, 0))
         players = self.help_multiplayer(body, card, tile, background)
@@ -785,6 +806,10 @@ class WindowMixin:
         ttk.Button(foot, text=self.tr('close'), command=window.destroy).pack(side='right')
         ttk.Button(foot, text=self.tr('help_guides'), command=lambda: webbrowser.open_new_tab(HELP_URL)).pack(
             side='right', padx=(0, 8))
+        # The last line: the site's FAQ in the player's language (online.site_page), else docs/FAQ.md (Arthur, 3 December 2026).
+        faq = tk.Label(body, text=self.tr('help_faq'), bg=background, fg=HELP_INK['gold'], cursor='hand2',
+                       font=(self.ui_font, 9, 'underline'))
+        faq.bind('<Button-1>', lambda event: self.open_faq())
         # A free-text report to the maintainer (needs the shared base's account).
         if SENDING_AVAILABLE:
             ttk.Button(foot, text=self.tr('report_title'), command=lambda: self.report_problem('manual')).pack(
@@ -800,14 +825,16 @@ class WindowMixin:
                 keys.pack(fill='x', pady=(12, 0))
                 players.pack(fill='x', pady=(10, 0))
                 foot.pack(fill='x', pady=(14, 0))
+                faq.pack(anchor='w', pady=(10, 0))
         for row in rows:
             row.pack(fill='x', pady=(0, 6))
         keys.pack(fill='x', pady=(12, 0))
         players.pack(fill='x', pady=(10, 0))
         foot.pack(fill='x', pady=(14, 0))
+        faq.pack(anchor='w', pady=(10, 0))
         window.update_idletasks()
         width, height = body.winfo_reqwidth() + 2, body.winfo_reqheight() + 2
-        for widget in (*rows, keys, players, foot):
+        for widget in (*rows, keys, players, foot, faq):
             widget.pack_forget()
         room_width, room_height = screen_room(self.app)
         if height > room_height:
