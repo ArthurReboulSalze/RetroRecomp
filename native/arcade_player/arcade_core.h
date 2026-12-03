@@ -24,6 +24,8 @@ typedef struct {
  * - Wheel, stick: the left stick gives the position; Left and Right (Up and Down) move it by `key_delta` a frame, and it comes back as fast when they are let go.
  * - Pedal: word 2 the accelerator, word 3 the brake, or a button the game does not use (ArcadeAnalog.more); a key adds `key_delta` a frame, and let go it falls.
  * - Throttle: the right stick's Y (in a set without pedals) or two buttons the game does not use (`more`, `less`) move it by up to `key_delta` a frame; it stays where it is put.
+ * - Spring (a bat, a handle): the right stick's X (`accelerator` 1) or Y (0) says where it goes, or the buttons, and it comes back to its centre when they are let go. It moves by
+ *   `key_delta` a frame at most, the stick's order too: a lever whose notches the game counts passes every one of them. Not in a set with pedals, which have those two words.
  * - Dial, trackball: the left stick or the directions turn it by up to `key_delta` a frame. `reversed` turns every one of them the other way. */
 
 /* The host kit makes the words on the player's own PC before a session carries them (RrhkMachine.pedals, docs/HOST_KIT.md D40): in a set with pedals, the player's wheel and

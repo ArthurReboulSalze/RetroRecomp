@@ -49,6 +49,14 @@ class TableTests(unittest.TestCase):
         self.assertEqual(buttons(reads(0, 1, 2, 3, 4), pedal(), pedal()), [(5, -1), (-1, -1)])
         self.assertEqual(buttons(reads(0, 1), pedal(1)), [(0, -1)])          # the other player's buttons are free
 
+    def test_a_spring_takes_a_button_for_each_way_it_moves(self):
+        spring = lambda turned, low, high, centre: ('ARCADE_SPRING', 0, 0, turned, 1, low, high, centre, 50, 1)
+        buttons = lambda *rows: [row[-2:] for row in arcade_game.analog_rows([(0, 0, action, 1) for action in (0, 1, 2)], {'analogs': list(rows)})]
+        self.assertEqual(buttons(spring(0, 0, 3, 0), spring(1, 1, 5, 3), spring(1, 0, 5, 0)), [(3, -1), (4, 5), (-1, -1)])
+        self.assertEqual(buttons(spring(1, 0, 5, 0)), [(-1, 3)])             # reversed and one-sided: the other way of the stick
+        with self.assertRaises(ValueError):
+            buttons(spring(0, 0, 3, 0), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 255, 0, 50, 10))
+
     def test_what_the_tables_cannot_hold_is_an_error(self):
         for wrong in ([{**selftest.DIPS[0], 'port': 'NONE'}], [{**selftest.DIPS[0], 'settings': [[0, 'One']]}], [{**selftest.DIPS[0], 'condition': ['NONE', 1, True, 1]}],
                       [{**selftest.DIPS[0], 'name': 'Dur\xe9e'}]):
