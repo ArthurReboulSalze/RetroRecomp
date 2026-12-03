@@ -41,6 +41,8 @@ In the repository since 2 December 2026. It knows no machine: a board gives its 
 - **Native runs.** A run is a straight sequence of instructions, entered at any of them. The bytes the CPU really fetches, through the cache model, are compared with the
   words the run was made from, a cache line at a time; when they differ the interpreter takes the instruction and counts it. Code run from the cartridge or SDRAM,
   through the cache or around it, and from the cache's data array can have native runs; each view has its own. Around the cache they run one instruction at a time.
+- **Code that changes.** Games load small routines over each other, in the cache's data array above all, and some code rewrites itself. An address may then have several runs: when the words are not those of the
+  run that was entered, the one whose words fill the line is taken, else the interpreter. Virtua Fighter interpreted 15.1 M SH-2 instructions on its first route before, none since.
 - **Waits.** A device may ask the CPU to wait, so that two processors can be ordered without a thread. The instruction keeps its word and what it has already read.
 
 `tools/sh2_chain_selftest.py` runs random programs in the interpreter and in the native runs, with and without waits, and compares registers, states, the cache, memory, device
@@ -116,13 +118,19 @@ from it; and 900 frames are played with a rewind of six frames every half second
 | Cartridge | Frames | 68000 interpreted | Master SH-2 interpreted | Slave SH-2 interpreted | Z80 interpreted |
 |---|---|---|---|---|---|
 | Doom | 1800 + 1800 | 0 of 35.6 M | 0 of 939.3 M | 0 of 881.1 M | 0 of 17.5 M |
-| Star Wars Arcade | 900 + 900 | 0 of 21.1 M | 0 of 503.9 M | 0 of 466.6 M | 0 of 10.0 M |
-| Knuckles' Chaotix | 1800 + 1800 | 64 of 39.5 M | 0 of 791.3 M | 0 of 755.7 M | 0 of 31.0 M |
-| Virtua Fighter | 1200 + 1200 | 0 of 26.6 M | 18,404,484 of 725.0 M | 11,748,090 of 559.8 M | 0 of 11.5 M |
+| Star Wars Arcade | 1200 + 1200 | 0 of 28.1 M | 0 of 659.1 M | 0 of 626.7 M | 0 of 13.4 M |
+| Knuckles' Chaotix | 1200 + 1200 | 2 of 26.0 M | 0 of 523.0 M | 0 of 502.0 M | 0 of 21.0 M |
+| Virtua Fighter | 1200 + 1200 | 0 of 26.6 M | 0 of 725.0 M | 0 of 559.8 M | 0 of 11.5 M |
+| Virtua Racing Deluxe | 1200 + 1200 | 2 of 27.1 M | 0 of 523.9 M | 0 of 567.8 M | 0 of 15.8 M |
+| Metal Head | 1200 + 1200 | 0 of 20.5 M | 1 of 639.6 M | 0 of 488.5 M | 0 of 16.8 M |
+| After Burner Complete | 1200 + 1200 | 0 of 23.3 M | 2,452 of 521.8 M | 0 of 718.8 M | 0 of 18.1 M |
+| Kolibri | 1200 + 1200 | 0 of 21.1 M | 0 of 328.8 M | 0 of 345.7 M | 0 of 8.5 M |
 
-The 32 of the 68000 in Knuckles' Chaotix are the code of our own boot at `$C0`. What Virtua Fighter interprets is in the cache's data array, where it loads several routines at the same addresses: the native code keeps one per address.
-In both games the second route changed little: their titles came later than its key presses. The rewind check did not exist yet when Star Wars Arcade and Knuckles' Chaotix were converted.
-Metal Head, After Burner, Kolibri and Virtua Racing Deluxe ran 900 frames on the interpreted machine without a fault and show their titles or introductions; they were not converted yet.
+The one instruction of the 68000 on a route of Knuckles' Chaotix and of Virtua Racing Deluxe is our own boot's `RTS` at `$C0`. After Burner and Metal Head keep a little code that rewrites itself.
+The routes are short: 20 to 30 seconds of titles, attract scenes and first menus, some of them little changed by the key presses. A longer play meets code nobody has seen, which the interpreters run and count.
+After these eight runs only the level of the PWM was changed (next line); Kolibri was converted once more with it, with the same result.
+
+**Sound, measured and not heard.** The mix never clipped on these routes. In Doom, after the first ten seconds, the PWM reaches 12,851 of 32,767 and the FM 3,396.
 
 This compares our native code with our interpreters in one model of the machine. **It is no comparison with a real 32X nor with another implementation.**
 
