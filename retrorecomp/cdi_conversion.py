@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import time
 
-from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_static, cdi_translate, disc_pack
+from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_static, cdi_translate, core_budget, disc_pack
 from .core import ASSETS, ConversionError, executable_name
 from .platforms import target_id
 from .report_schema import write_report
@@ -41,6 +41,7 @@ LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 FEEDBACK_KIND = 22          # the Amiga's number in native/runtime_feedback.h: bytes of code
 STATE_SETTLE = 600
+ROUTE_PEAK_MB = 128          # core_budget: one headless run, counted generously (30 MB of working set at most, measured 3 December 2026 on two discs; the disc is read in place)
 STOPPED_FIELDS = 100
 QUIET_FIELDS = 1000          # twenty seconds without a new picture and without a sound, under a hand that moves the pointer and presses
 NVRAM_BYTES, NVRAM_MAGIC, NVRAM_FRAMES = 0x1ff8, b'RRCDINV1', 60
@@ -124,6 +125,14 @@ def run(executable: Path, folder: Path, name: str, frames: int, script: Path, *e
     if result['frames'] != (frames if ends_at is None else ends_at) or result['save_failed']:
         raise ConversionError(f'Philips CD-i {name} run ended early or could not save its state.')
     return {**result, 'trace': trace}
+
+
+def side_by_side(rows, replay) -> list:
+    """Runs that need nothing from each other, as many at once as the PC's budget gives now (core_budget), their results in the order of `rows`: what is learned from
+    them is folded in that order afterwards, so the game does not depend on which run ended first."""
+    from .delivery_evidence import replay_routes
+    rows = list(rows)
+    return replay_routes(rows, replay, workers=core_budget.workers(len(rows), per_worker_mb=ROUTE_PEAK_MB))
 
 
 def trace_rows(trace: Path):
@@ -315,13 +324,13 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         def learn(record: Path) -> None:
             known.update(row[:cdi_codegen.words_of(row[0], names[row[0]])] for row in cdi_codegen.read_seen(record))
         emit('Philips CD-i: fresh reference runs (every instruction interpreted).')
-        for name, count, _ in plan:
-            record, arrived = checks / f'{name}.seen', checks / f'{name}.places'
-            with stages.phase('reference_runs'):
-                reference[name] = run(observer, checks / 'reference', name, count, scripts[name], '--reference', '--observe', str(record), '--places', str(arrived),
-                                      '--disc', str(pack))
-            learn(record)
-            places += cdi_translate.read_places(arrived)
+        with stages.phase('reference_runs'):
+            reference.update(zip(scripts, side_by_side(plan, lambda row: run(
+                observer, checks / 'reference', row[0], row[1], scripts[row[0]], '--reference', '--observe', str(checks / f'{row[0]}.seen'),
+                '--places', str(checks / f'{row[0]}.places'), '--disc', str(pack)))))
+        for name, _, _ in plan:
+            learn(checks / f'{name}.seen')
+            places += cdi_translate.read_places(checks / f'{name}.places')
             require(reference[name]['nonuniform_frames'] > 0, lambda: ConversionError(f'Philips CD-i {name}: no picture was produced.'))
             require_moving_picture(route_liveness(reference[name]['trace']), lambda: ConversionError(
                 f'Philips CD-i {name}: the picture never changed during the route; the game is stuck.'))
@@ -348,11 +357,12 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             timings[f'translate_and_build_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
             phase, results = time.perf_counter(), {}
             before = len(known)
-            for name, count, _ in plan:
-                record = checks / f'{name}-{attempt + 1}.seen'
-                with stages.phase('native_runs'):
-                    results[name] = run(executable, checks / f'native-{attempt + 1}', name, count, scripts[name], '--observe', str(record), '--disc', str(pack))
-                learn(record)
+            with stages.phase('native_runs'):
+                results.update(zip(scripts, side_by_side(plan, lambda row: run(
+                    executable, checks / f'native-{attempt + 1}', row[0], row[1], scripts[row[0]], '--observe', str(checks / f'{row[0]}-{attempt + 1}.seen'),
+                    '--disc', str(pack)))))
+            for name, _, _ in plan:
+                learn(checks / f'{name}-{attempt + 1}.seen')
                 require_same_file(results[name]['trace'], reference[name]['trace'], lambda: ConversionError(
                     f'Philips CD-i {name}: native and reference CPU, RAM, picture and sound differ; existing export preserved.'))
             timings[f'routes_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
@@ -373,15 +383,16 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         with stages.phase('packed_replays'):
             replayed = replay_packed(delivered, plan, lambda row: run(packed, checks / 'packed', row[0], row[1], scripts[row[0]]),
                                      same=lambda row, result: same_trace(result['trace'], reference[row[0]]['trace']),
-                                     mismatch=lambda row: ConversionError(f'Philips CD-i {row[0]}: the delivered game differs from the reference.'))
+                                     mismatch=lambda row: ConversionError(f'Philips CD-i {row[0]}: the delivered game differs from the reference.'),
+                                     workers=core_budget.workers(len(plan), per_worker_mb=ROUTE_PEAK_MB))
         final = {row[0]: result for row, result in zip(plan, replayed)}
         timings['packed_replays'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         emit('Philips CD-i: checking F8/F9 and the battery memory in fresh processes, and refusing damaged files.')
         play = next(row for row in plan if row[0] == 'play')
         with stages.phase('state_checks'):
-            states = check_states(packed, checks / 'states', play[1], scripts['play'], final['play']['trace'])
-            nvram = check_nvram(packed, checks / 'nvram', play[1], scripts['play'], item.sha256)
+            states, nvram = side_by_side((lambda: check_states(packed, checks / 'states', play[1], scripts['play'], final['play']['trace']),
+                                          lambda: check_nvram(packed, checks / 'nvram', play[1], scripts['play'], item.sha256)), lambda check: check())
         timings['state_checks'] = round(time.perf_counter() - phase, 3)
     rows = []
     for name, count, text in plan:
