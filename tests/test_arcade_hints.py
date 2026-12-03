@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from retrorecomp import arcade_hints, feedback, gx400_board, konami_machine, sys16_board, sys18_board
+from retrorecomp import arcade_hints, feedback, gx400_board, konami_machine, sys16_board, sys18_board, sys24_board, xboard_board, yboard_board
 
 IDENTITY = 'ab' * 32
 
@@ -47,6 +47,34 @@ class ArcadeHintTests(unittest.TestCase):
         known = {}
         self.assertTrue(sys16_board.MACHINE.merge(known, hints))
         self.assertFalse(sys16_board.MACHINE.merge(known, hints))
+
+    def test_the_boards_of_several_68000_name_each_processor(self):
+        for system, machine, names, sounds in (('xboard', xboard_board.MACHINE, ('main', 'sub'), ('z80', 'z80_2')), ('yboard', yboard_board.MACHINE, ('main', 'sub', 'sub2'), ('z80',))):
+            self.keep([*(row(arcade_hints.PLACE, 0x10, n, 2, (0x4e, 0x71)) for n in range(len(names))), *(row(arcade_hints.SOUND_RAM, 0xf800, len(names) + n, 0, (1, 2, 3, 4)) for n in range(len(sounds)))], system)
+            self.ingest(system)
+            hints = machine.hints(IDENTITY)
+            self.assertEqual(set(hints), {*names, *sounds})
+            known = {}
+            self.assertTrue(machine.merge(known, hints))
+            self.assertFalse(machine.merge(known, hints))
+
+    def test_the_system_24_reads_the_words_of_a_place_in_the_players_romset(self):
+        board, image = sys24_board.REGION_BOARD, sys24_board.REGION_IMAGE
+        places = [board << 24 | 0x123456, (image + 1) << 24 | 0x100, (image + 9) << 24 | 0x100, board << 24 | 0x101]
+        self.keep([row(arcade_hints.PLACE, 0x10, 1, sys24_board.REGION_RAM_SUB, (0x4e, 0x71)), *(row(arcade_hints.ROM, place, 1, 0, (0,)) for place in places)], 'sys24')
+        self.ingest('sys24')
+        machine, known = sys24_board.MACHINE, {}
+        hints = machine.hints(IDENTITY)
+        self.assertEqual(set(hints), {'sub'})
+        self.assertEqual(sorted(hints['sub']['rom']), sorted(places))
+        self.assertTrue(machine.merge(known, hints))
+        self.assertFalse(machine.merge(known, hints))
+        images = {'romboard': bytes(0x123456) + bytes(range(1, 11)) + bytes(0x100), 'opcodes': bytes(0x40000) + bytes(0x100) + bytes(range(21, 31)) + bytes(0x40000 - 0x10a)}
+        rows = [(found['region'], found['offset'], found['words']) for found in sys24_board.hinted(images, known['sub'])['rows']]
+        # An image the set does not have and an odd offset give nothing.
+        self.assertEqual(sorted(rows), sorted([(sys24_board.REGION_RAM_SUB, 0x10, '4e71'), (board, 0x123456, bytes(range(1, 11)).hex()), (image + 1, 0x100, bytes(range(21, 31)).hex())]))
+        self.assertEqual(sys24_board.hinted({}, known['sub'])['rows'], known['sub']['rows'])
+        self.assertEqual(sys24_board.hinted(images, {'rows': [], 'not_kept': 0})['rows'], [])
 
     def test_a_row_that_cannot_be_one_is_left_out(self):
         self.keep([row(arcade_hints.PLACE, 1, 0, 2, (0x4e, 0x71)),                  # an odd address

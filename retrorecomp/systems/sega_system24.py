@@ -31,6 +31,7 @@ class SegaSystem24Profile(SystemProfile):
     # The disk's first two tracks, which the games write, are the save (MAME keeps them too).
     capabilities = Capabilities(battery=True)
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
+    feedback_limit = 65536                  # the games run from RAM: a minute of a new part brought 2,900 distinct places
     developer_only = True
     title_from_romset = True
     fallback_display = 'opcodes'

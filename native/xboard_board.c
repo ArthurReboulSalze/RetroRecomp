@@ -6,8 +6,8 @@
 
 /* The ports in the order of xboard_board.PORTS. The analogue slots are the converter's channels. */
 enum { PORT_0A, PORT_0B, PORT_1A, PORT_1B, DSW_A, DSW_B };
-/* The « board » region (xboard_board.prepare): the set's settings, the guns, which channels a control moves, and what the others read. */
-enum { ROAD_BEHIND, LEVEL_6_IS_4, MOTOR_PORT, ADC_REVERSE, GUNS, MOVED, RESTING, BOARD_BYTES = RESTING + 8 };      /* then the table of an encrypted main 68000 */
+/* The « board » region (xboard_board.prepare): the set's settings, the guns, which channels a control moves, what the others read, and the guns' values for each column and row of the picture. */
+enum { ROAD_BEHIND, LEVEL_6_IS_4, MOTOR_PORT, ADC_REVERSE, GUNS, MOVED, RESTING, AIM_X = RESTING + 8, AIM_Y = AIM_X + XBOARD_WIDTH, BOARD_BYTES = AIM_Y + XBOARD_HEIGHT };      /* then the table of an encrypted main 68000 */
 static uint8_t settings[BOARD_BYTES];
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
 
@@ -34,16 +34,16 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     return true;
 }
 static void finish(void) { free(scratch); scratch = NULL; }
-static uint8_t scaled(int value, int size) { return (uint8_t)(value <= 0 ? 0 : value >= size - 1 ? 255 : (value * 255 + (size - 1) / 2) / (size - 1)); }
+static int within(int value, int size) { return value < 0 ? 0 : value >= size ? size - 1 : value; }
 static void run_frame(const ArcadeInputs *in)
 {
     xboard_inputs inputs = {(uint8_t)in->port[PORT_0A], (uint8_t)in->port[PORT_0B], (uint8_t)in->port[PORT_1A], (uint8_t)in->port[PORT_1B],
                             (uint8_t)in->port[DSW_A], (uint8_t)in->port[DSW_B], {0}};
     for (unsigned n = 0; n < 8; ++n) inputs.analogue[n] = settings[MOVED] >> n & 1 ? (uint8_t)in->analog[n] : settings[RESTING + n];
-    /* A gun is two channels: its place on the picture, as the cabinet's potentiometers give it. */
+    /* A gun is two channels: the values the game takes for that place of the picture (sega_cabinets.aim). */
     for (unsigned n = 0; n < settings[GUNS]; ++n) if (!in->gun[n].offscreen) {
-        inputs.analogue[2 * n] = scaled(in->gun[n].x, XBOARD_WIDTH);
-        inputs.analogue[2 * n + 1] = scaled(in->gun[n].y, XBOARD_HEIGHT);
+        inputs.analogue[2 * n] = settings[AIM_X + within(in->gun[n].x, XBOARD_WIDTH)];
+        inputs.analogue[2 * n + 1] = settings[AIM_Y + within(in->gun[n].y, XBOARD_HEIGHT)];
     }
     xboard_run_frame(&inputs);
 }
@@ -103,6 +103,18 @@ static void get_2(uint8_t *out) { get_ram(1, out); }
 static void put_1(const uint8_t *in) { xboard_put_backup(0, in); }
 static void put_2(const uint8_t *in) { xboard_put_backup(1, in); }
 
+static ArcadeNote noted;
+static void note_place(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length) { noted(*(const int *)cpu, ARCADE_HINT_PLACE, offset, region, bytes, length); }
+static void note_rom2(uint32_t offset) { noted(2, ARCADE_HINT_ROM, offset, 0, (const uint8_t[1]){0}, 1); }
+static void note_ram2(uint16_t address, const uint8_t bytes[4]) { noted(2, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+static void note_rom3(uint32_t offset) { noted(3, ARCADE_HINT_ROM, offset, 0, (const uint8_t[1]){0}, 1); }
+static void note_ram3(uint16_t address, const uint8_t bytes[4]) { noted(3, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+static void each_observed(ArcadeNote note)
+{
+    noted = note;
+    xboard_each_observed(note_place, (void (*const[2])(uint32_t)){note_rom2, note_rom3}, (void (*const[2])(uint16_t, const uint8_t[4])){note_ram2, note_ram3});
+}
+
 const ArcadeBoard *arcade_board(void)
 {
     static const ArcadeBoard board = {
@@ -110,7 +122,7 @@ const ArcadeBoard *arcade_board(void)
         .frames_numerator = XBOARD_CLOCK_HZ, .frames_denominator = XBOARD_LINE_CLOCKS * XBOARD_LINES, .screens = 1, .max_width = XBOARD_WIDTH,
         .max_height = XBOARD_HEIGHT, .picture = picture, .audio_numerator = XBOARD_SAMPLE_HZ, .audio_denominator = 1, .audio_channels = 2, .audio = audio,
         .state_bytes = xboard_state_bytes, .state_save = xboard_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus,
-        .force_reference = force_reference, .observe = observe, .write_observed = xboard_write_observed, .report = report,
+        .force_reference = force_reference, .observe = observe, .write_observed = xboard_write_observed, .each_observed = each_observed, .report = report,
         .saves = {{"backup1", "battery RAM", 0x4000, get_1, put_1}, {"backup2", "battery RAM", 0x4000, get_2, put_2}}, .save_count = 2};
     return &board;
 }

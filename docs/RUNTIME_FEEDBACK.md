@@ -56,7 +56,7 @@ exact game identity**, across all sessions:
 
 | Machine | Most observations | Largest file | Recorder memory |
 | --- | ---: | ---: | ---: |
-| Mega Drive | 65,536 | 2,097,248 bytes (2 MiB) | 2.6 MiB |
+| Mega Drive, Mega-CD, System 24 | 65,536 | 2,097,248 bytes (2 MiB) | 2.6 MiB |
 | Every other machine | 4,096 | 131,168 bytes (128.094 KiB) | 152 KiB |
 | Adventure (ScummVM) | none | none | none |
 
@@ -70,12 +70,12 @@ A Mega Drive game can meet far more unknown ROM entries in one walk than 4,096
 | 100 | 3,296 bytes |
 | 1,000 | 32,096 bytes |
 | 4,096 | 131,168 bytes |
-| 9,000 (Mega Drive only) | 288,096 bytes |
-| 65,536 (Mega Drive only) | 2,097,248 bytes |
+| 9,000 (these three only) | 288,096 bytes |
+| 65,536 (these three only) | 2,097,248 bytes |
 
 The file has two versions with the same layout. **Version 1** holds up to 4,096
 observations and is byte for byte what release 1.7.2 wrote. **Version 2** holds
-4,097 to 65,536 and is written only above 4,096, so today by the Mega Drive only
+4,097 to 65,536 and is written only above 4,096, so today by these three only
 (a version 2 file with 4,096 or fewer observations is invalid: each count has one
 form). Readers (the game's recorder and the converter) accept both versions up to
 65,536; the machine's bound applies to what a writer keeps. A 1.7.2 game or

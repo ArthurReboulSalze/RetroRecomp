@@ -383,6 +383,12 @@ void yboard_write_observed(FILE *file)
     for (int cpu = 0; cpu < CPUS; ++cpu) { fprintf(file, "%s\"%s\":", cpu ? "," : "{", names[cpu]); rr_observed_write(&seen[cpu], file); }
     fputs(",\"z80\":{", file); Z->report_seen(file); fputs("}}\n", file);
 }
+void yboard_each_observed(void (*place)(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length),
+                          void (*sound_rom)(uint32_t offset), void (*sound_ram)(uint16_t address, const uint8_t bytes[4]))
+{
+    for (int cpu = 0; cpu < CPUS; ++cpu) rr_observed_each(&seen[cpu], REGION_SHARED, REGION_RAM, place, &cpu);
+    Z->each_seen(sound_rom, sound_ram);
+}
 void yboard_get_counters(yboard_counters *out)
 {
     *out = counters;

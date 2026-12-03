@@ -80,6 +80,23 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(yboard_board.board_region(sets['pdrift'])[:2], bytes((0, 0b111000)))
         self.assertEqual(yboard_board.board_region(sets['rchase'])[:2], bytes((2, 0)))
 
+    def test_a_gun_aims_where_the_game_shows_its_marker(self):
+        sets = yboard_catalogue.by_set()
+        tables = lambda name: yboard_board.board_region(sets[name])[9:]
+        plain = tables('gforce2')           # the whole picture, from 0 to 255
+        self.assertEqual((len(plain), plain[0], plain[319], plain[320], plain[-1]), (320 + 224, 0, 255, 0, 255))
+        low_x, high_x, low_y, high_y = (*yboard_board.AIM['rchase'][0][0], *yboard_board.AIM['rchase'][0][1])
+        found = tables('rchase')
+        for x in range(low_x + 6, high_x - 4):
+            self.assertLess(abs(low_x + found[x] * (high_x - low_x) / 255 - x), 1)
+        for y in range(low_y + 4, high_y - 4):
+            self.assertLess(abs(low_y + found[320 + y] * (high_y - low_y) / 255 - y), 1)
+        self.assertEqual((found[0], found[319], found[320], found[-1]), (4, 251, 4, 251))
+
+    def test_the_accelerator_comes_before_the_brake(self):
+        rows = yboard_board.controls(yboard_catalogue.by_set()['pdrift'])['analogs']
+        self.assertEqual([(row[0], row[2], row[4]) for row in rows], [('ARCADE_PEDAL', 4, 1), ('ARCADE_PEDAL', 3, 0), ('ARCADE_WHEEL', 5, 0)])
+
     def test_the_throttle_of_galaxy_force_is_turned(self):
         sets = yboard_catalogue.by_set()
         turned = {name: [row[3] for row in yboard_board.controls(sets[name])['analogs'] if row[0] == 'ARCADE_THROTTLE'] for name in ('gforce2', 'gloc')}
