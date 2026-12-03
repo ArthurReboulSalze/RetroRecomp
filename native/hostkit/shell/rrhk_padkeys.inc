@@ -32,7 +32,7 @@ int rrhk_pad_key(int p, int action) {
 }
 uint16_t rrhk_pad_keys(int p, uint16_t word, uint8_t *held) {
     const RrhkMachine *m = rrhk.machine;
-    if (!m->guest_keys) return word;
+    if (!m || !m->guest_keys) return word;      /* a headless run (the X68000's reference replay) has no machine on the kit */
     uint16_t rest = word;
     for (int a = 0; a < m->action_count; ++a) {
         const int scan = rrhk_pad_key(p, a);

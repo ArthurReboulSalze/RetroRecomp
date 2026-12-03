@@ -77,8 +77,9 @@ static int player_start(void) {
 static int player_pad_start(void) {
    /* A key given to what the Start button presses (D47) is that key alone. */
    int a;
-   for (a = 0; a < rrhk_ui()->machine->action_count; a++)
-      if (rrhk_ui()->buttons[0][a] == SDL_CONTROLLER_BUTTON_START && rrhk_pad_key(0, a)) return 0;
+   if (rrhk_ui()->machine)       /* a headless run has no machine on the kit, and no pad */
+      for (a = 0; a < rrhk_ui()->machine->action_count; a++)
+         if (rrhk_ui()->buttons[0][a] == SDL_CONTROLLER_BUTTON_START && rrhk_pad_key(0, a)) return 0;
    SDL_GameController *pad = ca.windowed && !rrc_session() ? rrhk_ui()->pads[0] : NULL;
    return pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
 }
@@ -191,6 +192,7 @@ static void player_poll(void) {
 static int rrc_bound(int k) {
    const RrhkUi *ui = rrhk_ui();
    int p, a;
+   if (!ui->machine) return 0;
    for (p = 0; p < 2; p++) for (a = 0; a < ui->machine->action_count; a++) if ((int)ui->keys[p][a] == k && k != SDL_SCANCODE_UNKNOWN) return 1;
    return 0;
 }
