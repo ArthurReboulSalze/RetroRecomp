@@ -14,6 +14,7 @@
 #include <string.h>
 #include "console16_state.h"
 #include "megacd_backup.h"
+#include "runtime_feedback.h"
 #include "megacd_disc.h"
 #include "megacd_game.h"
 #include "megacd_machine.h"
@@ -63,6 +64,27 @@ static int load_script(const char *path)
 }
 
 /* One frame with the pads of the script or of the window; 0 when the machine stopped for good. */
+/* The player's own record (F12, runtime_feedback.c): where an instruction was interpreted, kept by the machine during play and given once, at the end. The
+ * kinds are the Mega Drive's numbers (megacd_conversion.py reads them back), the processor is in the high byte of the auxiliary word: 0 the console's 68000, 1 the CD
+ * unit's, 2 the Z80. An instruction of the BIOS leaves its address and its length, no byte. */
+static int recording;
+static void follow_recording(void)
+{
+    const int wanted = effects_allowed && rr_feedback_enabled();
+    if (wanted == recording) return;
+    recording = wanted;
+    if (recording) rr_megacd_observe(); else rr_megacd_observe_pause();
+}
+static void keep_m68k(unsigned cpu, uint32_t pc, const uint16_t *words, unsigned count)
+{
+    uint8_t bytes[10];
+    if (!count || count > 5) return;
+    if (!cpu && pc < RR_MEGACD_BIOS) { bytes[0] = (uint8_t)count; rr_feedback_note(RR_FB_MD_ROM, pc, 0, bytes, 1); return; }
+    for (unsigned n = 0; n < count; ++n) { bytes[2 * n] = (uint8_t)(words[n] >> 8); bytes[2 * n + 1] = (uint8_t)words[n]; }
+    rr_feedback_note(RR_FB_MD_RAM, pc, cpu << 24, bytes, 2 * count);
+}
+static void keep_z80(uint16_t address, const uint8_t bytes[4]) { rr_feedback_note(RR_FB_MD_Z80, address, 2u << 24, bytes, 4); }
+
 int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
 {
     if (script_count) {
@@ -71,6 +93,7 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
         }
         pad1 = held1; pad2 = held2;
     }
+    follow_recording();
     if (rr_megacd_frame(pad1, pad2)) { rr_megacd_fault(fault, sizeof fault); return 0; }
     ++frame;
     audio_count = 2 * rr_megacd_sound_take(rr_megacd_clock(), frame_audio, AUDIO_FRAMES);
@@ -302,6 +325,7 @@ static int execute(int argc, char **argv)
     if (trace_path && !(trace_file = fopen(trace_path, "wb"))) return 3;
     if (trace_file) fprintf(trace_file, "frame,machine,image,sound,samples,swing\n");
     int ran = 1, host_result = 0;
+    rr_feedback_start(!headless);          /* a run without a window records only with RETRO_RECOMP_FEEDBACK=1 */
     if (load_path && !state_file(load_path, 1)) { fprintf(stderr, "the quick state is refused\n"); state_failed = 1; }
     if (headless) for (int n = 0; n < frames && ran && !state_failed; n++) {
         ran = rr_megacd_host_frame(0, 0);
@@ -310,6 +334,7 @@ static int execute(int argc, char **argv)
     }
     else { host_result = rr_megacd_sdl_main(RR_MEGACD_TITLE, 3); ran = !fault[0]; }
     if (effects_allowed) rr_megacd_backup_flush(SDL_GetTicks64(), true);
+    if (rr_feedback_enabled()) rr_megacd_each_observed(keep_m68k, keep_z80);
     if (!ran) fprintf(stderr, "%s\n", fault);
     int good = report() && ran && !host_result && !state_failed;
     if (pcm_file && fclose(pcm_file)) good = 0;

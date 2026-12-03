@@ -45,8 +45,10 @@ class MegaCdProfile(SystemProfile):
     identity_trailer = False
     host_adapter = 'adapters/rrhk_megacd.c'
     stamp_groups = ('conversion_gates', 'disc_pack', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch')
-    # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
-    feedback_kinds = frozenset()
+    # The Mega Drive's numbers in this machine's own file: 5 an instruction of the BIOS (its address and its length, no byte), 6 a 68000 instruction in RAM, 7 the Z80's
+    # RAM; the processor is in the high byte of the auxiliary word (native/megacd_machine/megacd_main.c, megacd_conversion.hints).
+    feedback_kinds = frozenset({5, 6, 7})
+    feedback_limit = 65536                  # a new part of a game brings thousands of distinct instructions at once
     default_frames = 3600
     quick_frames = 2400
     fallback_display = 'opcodes'

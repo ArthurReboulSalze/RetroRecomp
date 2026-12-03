@@ -60,6 +60,9 @@ uint64_t rr_megacd_clock(void);
 
 /* Records every distinct instruction the interpreter runs (processor, address, words), for the native steps of a conversion; 0 when the file cannot be written. */
 void rr_megacd_observe(void);
+/* Stops keeping them (what was kept stays), and walks what was kept: the words of each 68000 instruction, four bytes at each Z80 address. */
+void rr_megacd_observe_pause(void);
+void rr_megacd_each_observed(void (*m68k)(unsigned cpu, uint32_t pc, const uint16_t *words, unsigned count), void (*z80)(uint16_t address, const uint8_t bytes[4]));
 int rr_megacd_observed(const char *path, uint32_t *count);
 
 #ifdef __cplusplus

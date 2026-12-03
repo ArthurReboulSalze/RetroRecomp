@@ -129,6 +129,12 @@ high byte, which nothing clears, hold the whole screen. With that word put to ze
 the CD unit holds the word RAM, and the write is dropped, as ares and MAME drop it. Tried: making the main 68000 wait (a deadlock: the CD unit waits for the interrupt the main 68000 sends), comparing the layout of the
 two banks and the control bits with ares (the same), four moments of the Start button (no change). What a real console does at that moment is not known here, and no word is forced to zero.
 
+**What your own game teaches the next conversion** (F12, on by default in play; 3 December 2026). The game keeps where an instruction was interpreted and writes it once, when it closes, in
+`datas/fallbacks/megacd-<disc>.rrfb`: the address and the words of a 68000 instruction in RAM, four bytes at a Z80 address, and for the BIOS the address and the length only, no byte. The numbers are the Mega Drive's (5, 6, 7), in
+this machine's own file. The next conversion of the disc makes those places native and checks its result as always; a row that is not one of ours is left out. Measured on Final Fight CD (USA): a game converted from a route
+of 900 frames played a 4,200-frame session with 36.2 and 53.1 million interpreted instructions of the two 68000; converted again with the record of that session, the same session has none on the three processors and the
+same machine at every frame. The record stays on your PC: the machine shares nothing. A multiplayer match records nothing.
+
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
 3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
 (`tools/megadrive_shadow_selftest.py`'s pattern), in its batched and its scalar rows: nothing to carry.

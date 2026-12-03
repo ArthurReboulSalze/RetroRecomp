@@ -30,6 +30,8 @@ void rr_megacd_z80_counts(uint64_t *native, uint64_t *interpreted)
     *native = *rr_bz0_ops.native_instructions;
     *interpreted = *rr_bz0_ops.interpreted_instructions;
 }
+static void no_rom(uint32_t offset) { (void)offset; }              /* this Z80 runs its RAM only */
+void rr_megacd_z80_each(void (*ram)(uint16_t address, const uint8_t bytes[4])) { rr_bz0_ops.each_seen(no_rom, ram); }
 void rr_megacd_z80_observe(int on) { *rr_bz0_ops.observe = on; }
 void rr_megacd_z80_seen(FILE *file) { rr_bz0_ops.report_seen(file); }
 void rr_megacd_z80_state(uint8_t block[RR_MEGACD_Z80_STATE]) { rr_bz0_ops.state_get(block); }

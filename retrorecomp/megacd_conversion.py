@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import time
 
@@ -187,6 +188,28 @@ def backup_check(game: Path, checks: Path, identity: str, played: dict, file: Pa
             'route_wrote_memory': changed, 'written_memory_survives_a_fresh_process': changed or None}
 
 
+def hints(rows, bios: bytes) -> tuple[set[bytes], dict]:
+    """What the player's own game interpreted, in the form of a run's observations (the 28 bytes of `Seen`, megacd_machine.c, and the Z80's places). A hint only says where to
+    make native code: a step runs when the words in memory are its own, and the conversion checks the result like any other. A row that is not one of ours is left out."""
+    seen, ram = set(), {}
+    for row in rows:
+        cpu, rest, size = row.auxiliary >> 24, row.auxiliary & 0xFFFFFF, len(row.data)
+        if rest or row.address >= 1 << 24:
+            continue
+        if row.kind == 7 and cpu == 2 and size == 4 and row.address < 0x2000:
+            ram[row.address, row.data.hex()] = {'address': row.address, 'bytes': row.data.hex()}
+            continue
+        words = b''
+        if row.kind == 5 and cpu == 0 and size == 1 and 1 <= row.data[0] <= 5 and row.address + 2 * row.data[0] <= len(bios):
+            words = bios[row.address:row.address + 2 * row.data[0]]
+        elif row.kind == 6 and cpu in (0, 1) and 2 <= size <= 10 and not size & 1:
+            words = row.data
+        if words and not row.address & 1:
+            values = [int.from_bytes(words[n:n + 2], 'big') for n in range(0, len(words), 2)]
+            seen.add(struct.pack('<BBHI10H', cpu, len(values), 0, row.address, *values, *[0] * (10 - len(values))))
+    return seen, {'rom': [], 'ram': [ram[key] for key in sorted(ram)], 'truncated': 0}
+
+
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None,
             megacd_bios=None, engine=None, emit=print, **unused) -> Path:
     """The executable of one disc. `engine`: a checkout of the pinned engine, when not the converter's own."""
@@ -207,9 +230,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         raise ConversionError('Invalid Mega-CD game title.')
     output = Path(output or games_directory(system_id='megacd') / 'datas/reports' / item.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    from .feedback import ingest
-    # The player's own record of interpreted code: none is written for this machine yet, but its (empty) fingerprint is what an export's receipt needs.
-    feedback = {**ingest('megacd', item.sha256, output, emit=emit), 'recording_default': False, 'recording': 'not available yet on this machine'}
+    from .feedback import ingest, records
+    feedback = ingest('megacd', item.sha256, output, emit=emit)           # the record of the player's own game, and what an export's receipt needs
+    offered, offered_z80 = hints(records('megacd', item.sha256), bios.path.read_bytes())
     video = item.identity.video
     plan = megacd_routes.routes(item.sha256, level, max(600, min(int(frames), 20000)) if frames else megacd_routes.PLAY_FRAMES)
     work = ROOT / '.build' / 'megacd' / item.sha256[:12]
@@ -255,8 +278,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 z80_parts.append(json.loads((checks / f'{row[0]}.z80.json').read_text(encoding='ascii')))
                 data = part.read_bytes()
                 seen.update(data[at:at + 28] for at in range(0, len(data), 28))
+        played = len(seen)
+        seen |= offered
+        if len(seen) > played or offered_z80['ram']:
+            emit(f'Mega-CD: {len(seen) - played} instructions of the 68000s and {len(offered_z80["ram"])} places of the Z80 more, from the record of your own game.')
         observed.write_bytes(b''.join(sorted(seen)))
-        z80_seen = megacd_build.merge_z80(z80_parts)
+        z80_seen = megacd_build.merge_z80([*z80_parts, offered_z80])
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         emit(f'Mega-CD: {len(seen)} distinct instructions of the 68000s and {len(z80_seen["ram"])} of the Z80 observed; emitting guarded native code.')
@@ -334,7 +361,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                     'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
               'video_model': {'standard': video, 'lines': 313 if video == 'pal' else 262, 'display_aspect': '4:3'},
               'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
-              'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': feedback,
+              'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': len(seen) > played or bool(offered_z80['ram'])},
               'backup_ram': backup,
               'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),

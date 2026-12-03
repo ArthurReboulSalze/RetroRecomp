@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import struct
 from pathlib import Path
 from unittest import mock
 
 from retrorecomp import megacd_conversion
 from retrorecomp.batch import convert_batch, identify
 from retrorecomp.delivery_evidence import DeliveredFile
+from retrorecomp.feedback import Observation, encode, stage
 from retrorecomp.library import file_sha256
 
 try:
@@ -102,6 +104,36 @@ class ReceiptTests(Discs):
         self.assertEqual(self.batch(frames=1200)['status'], 'success')
         self.assertEqual(self.batch(frames=1200)['status'], 'current')
         self.assertEqual(self.conversions, 2)
+
+    def test_a_new_hint_converts_again_and_reaches_the_native_build(self):
+        first = self.batch()
+        identity = json.loads(Path(first['report']).read_text(encoding='utf-8'))['rom']['sha256']
+        kept = Path(first['executable']).parent / 'datas/fallbacks' / f'megacd-{identity}.rrfb'
+        kept.parent.mkdir(parents=True)
+        kept.write_bytes(encode([Observation(6, 0xFF1000, 1 << 24, bytes.fromhex('4e71')), Observation(7, 0x100, 2 << 24, bytes(4))], 'megacd', identity))
+        second = self.batch()
+        self.assertEqual(second['status'], 'success')
+        self.assertTrue(json.loads(Path(second['report']).read_text(encoding='utf-8'))['runtime_feedback']['used'])
+        self.assertEqual(self.batch()['status'], 'current')
+
+    def test_a_hint_says_where_and_one_that_is_not_ours_is_left_out(self):
+        bios = bytes(range(256)) * 512
+        good = [Observation(5, 0x200, 0, bytes([2])), Observation(6, 0xFF1000, 0, bytes.fromhex('4e71')), Observation(6, 0x6000, 1 << 24, bytes.fromhex('4eb900010000')),
+                Observation(7, 0x38, 2 << 24, bytes.fromhex('c9000000'))]
+        seen, z80 = megacd_conversion.hints(good, bios)
+        rows = {struct.unpack('<BBHI10H', row)[:4]: struct.unpack('<BBHI10H', row)[4:] for row in seen}
+        self.assertEqual(set(rows), {(0, 2, 0, 0x200), (0, 1, 0, 0xFF1000), (1, 3, 0, 0x6000)})
+        self.assertEqual(rows[0, 2, 0, 0x200][:3], (0x0001, 0x0203, 0))             # read back from the player's BIOS: the record holds no byte of it
+        self.assertEqual(z80['ram'], [{'address': 0x38, 'bytes': 'c9000000'}])
+        bad = [Observation(5, 0x200, 1 << 24, bytes([2])), Observation(5, 0x1FFFE, 0, bytes([5])), Observation(5, 0x200, 0, bytes([9])), Observation(6, 0x1001, 0, bytes(2)),
+               Observation(6, 0x1000, 3 << 24, bytes(2)), Observation(6, 0x1000, 0, bytes(3)), Observation(6, 0x1000, 5, bytes(2)), Observation(6, 1 << 24, 0, bytes(2)),
+               Observation(7, 0x2000, 2 << 24, bytes(4)), Observation(7, 0x100, 0, bytes(4)), Observation(7, 0x100, 2 << 24, bytes(3))]
+        self.assertEqual(megacd_conversion.hints(bad, bios), (set(), {'rom': [], 'ram': [], 'truncated': 0}))
+
+    def test_the_games_recorder_takes_the_profiles_bound(self):
+        """One session of Final Fight CD kept 12,295 places: the C default of 4,096 would lose two thirds of them."""
+        stage(self.root, 'megacd', 'a' * 64, cmake=False)
+        self.assertIn('#define RR_FEEDBACK_LIMIT 65536u', (self.root / 'runtime_feedback_config.h').read_text(encoding='ascii'))
 
     def test_without_the_feedback_record_the_export_has_no_receipt(self):
         """The positive control: what the report lacked until 3 December 2026."""
