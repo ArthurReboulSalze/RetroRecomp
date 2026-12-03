@@ -42,7 +42,7 @@ PROTECTIONS = (('fd1094_i8751', 'fd1094+i8751'), ('fd1094', 'fd1094'), ('fd1089a
 OTHER_MACHINES = {
     'system16a_no7751p': 'sound_encryption',               # a 315-5177 sound CPU
     'aceattaca_fd1094': 'special_input', 'aceattacb_fd1094': 'special_input', 'hwchamp': 'special_input', 'hwchamp_fd1094': 'special_input',
-    'lghost': 'special_input', 'lghost_fd1094': 'special_input', 'wwally': 'special_input', 'wwally_fd1094': 'special_input',
+    'wwally': 'special_input', 'wwally_fd1094': 'special_input',
     'wfishing': 'special_input', 'system16c': 'other_hardware', 'atomicp': 'other_hardware', 'lockonph': 'other_hardware',
     'dfjail': 'other_hardware', 'fpointbl': 'bootleg_or_hack', 'fpointbla': 'bootleg_or_hack', 'system16b_split': 'bootleg_or_hack'}
 MACHINES = frozenset((
@@ -50,9 +50,9 @@ MACHINES = frozenset((
     'system16a_fd1094', 'system16a_fd1094_no7751', 'system16a_i8751',
     'system16b', 'system16b_mc8123', 'system16b_fd1089a', 'system16b_fd1089b', 'system16b_fd1094', 'system16b_i8751', 'system16b_5797',
     'system16b_i8751_5797', 'system16b_fd1094_5797',
-    'system18', 'system18_fd1094', 'system18_fd1094_i8751', 'system18_i8751', 'ddcrew4p', 'ddcrew4p_fd1094'))
-# Input types that need a control the first version does not have.
-SPECIAL_INPUTS = re.compile(r'trackball|dial|paddle|pedal|ad_stick|lightgun|positional|mahjong|hanafuda')
+    'system18', 'system18_fd1094', 'system18_fd1094_i8751', 'system18_i8751', 'ddcrew4p', 'ddcrew4p_fd1094', 'lghost', 'lghost_fd1094'))
+# Input types that need a control the converter does not have. Light guns: Laser Ghost's, the only ones of the three drivers, are in the System 18 board.
+SPECIAL_INPUTS = re.compile(r'trackball|dial|paddle|pedal|ad_stick|positional|mahjong|hanafuda')
 ROM_BOARDS_16B = re.compile(r'_(5358_small|5358|5521|5704|5797)$')
 ROM_BOARDS_18 = {'init_generic_shad': '171-5873', 'init_generic_5874': '171-5874', 'init_generic_5987': '171-5987',
                  'init_ddcrew4p': '171-5987', 'init_lghost': '171-5987', 'init_wwally': '171-5987', 'init_hamaway': '837-7525'}
