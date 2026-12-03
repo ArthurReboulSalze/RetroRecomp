@@ -195,14 +195,19 @@ these games also play with the pad (the gun is optional in the gun page of F2).
 
 | Disc | Gun | What was seen |
 |---|---|---|
-| Mad Dog II (US) | Menacer | its menu goes from "Control Pad / Mouse" to the gun; seven shots read on the picture fall within two dots and two lines of the aim. A real conversion (quick level, with a walk that aims and fires): nothing interpreted, equal to its reference, the quick state passes |
+| Mad Dog II (US) | Menacer | its menu says "Menacer" with the gun and "Control Pad / Mouse" without; seven shots read on the picture fall within two dots and two lines of the aim. A real conversion (quick level, with a walk that aims and fires): nothing interpreted, equal to its reference, the quick state passes |
 | Who Shot Johnny Rock? (US) | Menacer | in "1 Player Gun/Mouse" nine shots of nine are taken; the mark is within two dots on the left and ten dots short on the right (x 260 gives 250): the sensor's scale of this game is not found |
 | Snatcher (US) | Justifier | its options offer "JOYPAD & GUN" and "GUN ADJUST"; after its own calibration two shots fall at the calibrated offset, to the dot. The game starts on "JOYPAD ONLY" |
 | Corpse Killer (US) | Menacer | **left out** (`guns16.MEGACD_HELD`): it finds the gun and reads it, then stops answering (frame 3,096 when the trigger skips a film, near frame 5,700 without a shot). The CD unit's 68000 waits for the word RAM the main one keeps, and the frame never ends. With two pads it ran 7,500 frames. Letting the clock go on while the Z80 stands still did not help |
 | Mad Dog McCree (US) | Menacer | the picture stays black after the Sega screen, **with and without the gun**: a fault of the machine, not looked into |
 | Lethal Enforcers I and II, Crime Patrol | Justifier (two), Menacer | listed, no disc here: their header numbers are MAME's box numbers, not read on a disc |
 
-Nobody has aimed with a mouse, and nothing was compared with a console. Not done: the mouse, the second Justifier on a disc, a converter's offer of "Justifier or Menacer" where MAME says both (the Menacer is plugged).
+Nobody has aimed with a mouse, and nothing was compared with a console. **The second Justifier was tried on no disc**: only Lethal Enforcers I and II read two, and neither is here.
+
+**What was read, for facts only** (3 December 2026). Genesis Plus GX (noncommercial terms, not a free licence), two files: `core/loadrom.c` (which title reads which gun, and the sensor's offset of each, which are the numbers of
+`guns16.MEGACD`) and `core/input_hw/lightgun.c` (the line the sensor answers on, 304 dots of 320 for the Menacer on this machine). `core/input_hw/input.c` was fetched and not opened. MAME's list
+`hash/megacd.xml` (CC0), of which MAME 0.289 has its own copy: the box numbers and the guns. **No code was copied**, no file of either is in the repository or in a game, and the fetched copies are deleted. The offsets were then
+tried on three discs (the table above); those of the discs not at hand are as read. Not done: the mouse, the second Justifier on a disc, a converter's offer of "Justifier or Menacer" where MAME says both (the Menacer is plugged).
 
 ## 6. Sound
 
