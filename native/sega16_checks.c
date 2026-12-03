@@ -197,9 +197,33 @@ static void vdp_checks(void)
     check(!memcmp(block, again, sizeof block), "VDP: the state comes back");
 }
 
+/* The table bits each width ignores (in 40 columns, bit 1 of register 3 and bit 0 of register 5; bit 0 of register 3 always): the same picture whatever they hold, and a bit in
+ * use moves the table (the control). On the Mega Drive's own chip their lack cost a game its status bar. Window at 8000 from line 200, sprites at c000. */
+static void vdp_tables(int wide)
+{
+    static const sega_vdp18_board board = {vdp_source, vdp_wait, NULL};
+    static const uint16_t setup[] = {0x8174, 0x8230, 0x8407, 0x8f02, 0x9001, 0x8d3f, 0x8b00, 0x8700, 0x9299};
+    static sega_vdp18 v;
+    const unsigned window_ignored = wide ? 3 : 1, window_used = wide ? 4 : 2, sprite_used = wide ? 2 : 1;
+    for (unsigned n = 0; n < 16; ++n) {
+        const unsigned ignored = n & window_ignored, sprite_ignored = wide ? n & 1 : 0, moved = n & 4, sprite_moved = n & 8;
+        sega_vdp18_init(&v, &board);
+        for (unsigned k = 0; k < sizeof setup / sizeof *setup; ++k) sega_vdp18_write(&v, 4, setup[k]);
+        sega_vdp18_write(&v, 4, wide ? 0x8c81 : 0x8c00);
+        sega_vdp18_write(&v, 4, (uint16_t)(0x8320 | ignored | (moved ? window_used : 0)));
+        sega_vdp18_write(&v, 4, (uint16_t)(0x8560 | sprite_ignored | (sprite_moved ? sprite_used : 0)));
+        vdp_command(&v, 1, 0x20); for (unsigned k = 0; k < 16; ++k) sega_vdp18_write(&v, 0, 0x5555);         /* tile 1 */
+        vdp_command(&v, 1, 0x8000 + 25 * (wide ? 128 : 64)); for (unsigned k = 0; k < 32; ++k) sega_vdp18_write(&v, 0, 1);
+        vdp_command(&v, 1, 0xc000); sega_vdp18_write(&v, 0, 128 + 8); sega_vdp18_write(&v, 0, 0); sega_vdp18_write(&v, 0, 1); sega_vdp18_write(&v, 0, 128 + 16);
+        sega_vdp18_render(&v, 199); check(!(v.line[16] & 0x100), "VDP: no window above its line");
+        sega_vdp18_render(&v, 200); check(moved ? !(v.line[16] & 0x100) : v.line[16] == 0x105, "VDP: the window's table, whatever the bits the width ignores");
+        sega_vdp18_render(&v, 8); check(sprite_moved ? !(v.line[16] & 0x100) : v.line[16] == 0x105, "VDP: the sprite table, whatever the bit the width ignores");
+    }
+}
+
 int main(void)
 {
-    vdp_checks();
+    vdp_checks(); vdp_tables(0); vdp_tables(1);
     mapper();
     picture();
     printf(failures ? "FAIL %d\n" : "PASS\n", failures);
