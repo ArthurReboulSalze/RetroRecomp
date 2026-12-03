@@ -1026,6 +1026,10 @@ STRINGS = {
     'credits_cps1_sound': ('YM2151 sound · Aaron Giles', 'Son YM2151 · Aaron Giles'),
     'credits_cps1_cpu': ('Reference 68000 (Musashi, Karl Stenerud) and Z80 CPUs', 'CPU de référence 68000 (Musashi, Karl Stenerud) et Z80'),
     'created_experimental': ('Created · experimental', 'Créé · expérimental'),
+    'created_look': ('Ready · check the picture', 'Créé · image à vérifier'),
+    'route_verdict_black': ('Check this game before counting on it: the picture is nearly always black on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image est presque toujours noire sur tous les parcours de test (parcours : {log})."),
+    'route_verdict_still': ('Check this game before counting on it: the picture stops moving very early on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image se fige très tôt sur tous les parcours de test (parcours : {log})."),
+    'route_verdict_interpreted': ('up to {percent} % of the processor was interpreted there', "jusqu'à {percent} % du processeur y était interprété"),
     'fallback16': ('Fallback on the tested routes, at most: main CPU {opcodes} instructions · sound CPU {audio_opcodes} instructions · hardware unverified', 'Secours sur les parcours testés, au plus : CPU principal {opcodes} instructions · CPU audio {audio_opcodes} instructions · matériel non validé'),
     'fallback_other_cpu': ('processor {number} ({name}) {opcodes} instructions', 'processeur {number} ({name}) {opcodes} instructions'),
     'emulated_chip': ('{chip} emulated on purpose: {count} instructions', '{chip} émulé exprès : {count} instructions'),
@@ -1581,7 +1585,8 @@ LOG_PATTERNS = [
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
-                 'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header')
+                 'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header', 'route_verdict_black',
+                 'route_verdict_still')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.
