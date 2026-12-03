@@ -8,8 +8,9 @@ release. What I say is planned has no date, and a plan can change.
 
 **The project**
 
+- [Will you add the Switch, the PlayStation 5...?](#will-you-add-the-switch-the-playstation-5)
+- [And the Dreamcast, the GameCube, the PlayStation 2?](#and-the-dreamcast-the-gamecube-the-playstation-2)
 - [Is it an emulator?](#is-it-an-emulator)
-- [Can you add a recent console?](#can-you-add-a-recent-console)
 - [Is it just RetroArch?](#is-it-just-retroarch)
 - [Does it feel faster? What about latency?](#does-it-feel-faster-what-about-latency)
 - [Is it legal? Where are the ROMs?](#is-it-legal-where-are-the-roms)
@@ -60,6 +61,16 @@ release. What I say is planned has no date, and a plan can change.
 
 ## The project
 
+### Will you add the Switch, the PlayStation 5...?
+
+No, never, and there's no need to ask. No recent console, none that's still sold, and the same goes for their games. RetroRecomp
+is about retro gaming: playing the old games you own. It's not here for piracy.
+
+### And the Dreamcast, the GameCube, the PlayStation 2?
+
+Not planned. They're built very differently, there isn't always a base to start from, and a PlayStation 2 disc would give an
+executable of several gigabytes. Maybe one day for some of them, but please don't wait for it.
+
 ### Is it an emulator?
 
 On most machines, no: the game's own code is [translated to C and compiled](ARCHITECTURE.md#offline-conversion) on your PC, and
@@ -68,11 +79,6 @@ the machine's chips (picture, sound...) are modelled in software. The machines w
 core](ARCHITECTURE.md#machines-that-run-on-an-emulator-core) in the game, with native code for the main CPU only. The ScummVM
 adventures are emulated. What isn't native runs in an [interpreter](ARCHITECTURE.md#runtime-and-fallback), and the game's report
 counts it.
-
-### Can you add a recent console?
-
-No need to ask: we only do retro gaming here. Recompiling recent consoles, or ones still on sale, isn't what this project is for.
-The retro machines I'm working on are in the [roadmap](ROADMAP.md#next-machines-order-of-1-december-2026).
 
 ### Is it just RetroArch?
 
