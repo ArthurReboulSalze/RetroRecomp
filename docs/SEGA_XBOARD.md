@@ -55,7 +55,7 @@ and with the vectors, not evidence about a board.
 | 1. Profile, catalogue, romset reader, registries; the 68000 instances and their scheduler | done: romsets are recognised, nothing is converted |
 | 2. The board model, compared with MAME | begun: ten games or versions run without a window (`tools/sega_cabinet_probe.py`), see below |
 | 3. A first game converted (the shared arcade player and loop) | begun: three plain sets go through the loop; the window's loop runs two of them on SDL's offscreen driver, with the analogue controls, the save file and the DIP page of the shared player. Nobody has played them with a pad |
-| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, one converted |
+| 4. Encrypted processors | begun: six games with an FD1094 compared with MAME, two converted |
 
 ### What was measured (2 December 2026, Windows, attract mode without inputs, 1,800 frames)
 
@@ -85,7 +85,7 @@ reach (3 to 6 in the sets looked at). The key is read from the player's own roms
 
 No instruction was without a native step in these runs, and no state without an image was asked for. Super Monaco GP (900 frames), A.B. Cop, Racing Hero and Line of Fire (1,200 each): native equals interpreted, and
 a run whose state is saved and loaded at every frame. Super Monaco GP converts (scan level quick, one route of 3,600 frames, nothing interpreted on the two 68000 and the two Z80, quick state,
-36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. The other five were not converted yet, and no sound of an encrypted set was compared.
+36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. A.B. Cop converts in the same way (3 December 2026, 2,241 different pictures). The other four were not converted yet, and no sound of an encrypted set was compared.
 Super Monaco GP's rear speakers are added to the front ones.
 
 **A played route** (After Burner II, 2,400 frames: coin, Start, take-off, flight with the guns and the missiles, the stick at rest): 2,285 pictures equal to MAME 0.289's. The registers of the
@@ -97,7 +97,7 @@ explained second by second; our two sources are mixed with MAME's gains and no f
 **Conversions through the shared loop** (2 December 2026, Windows, scan level quick, one scripted route of 3,600 frames with the stick and the throttle): After Burner II, its German version and
 Thunder Blade (deluxe). Native and reference runs have the same trace (processors, memories, pictures, sound), no instruction of the two 68000 or of the Z80 was interpreted on that route, the
 compressed file replays it, a quick state continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). After Burner II and Thunder Blade were converted
-again on the player that has the window's side; the German version was not.
+again on the player that has the window's side; the German version was not. Thunder Blade (deluxe) was converted once more on 3 December, after the changes the System 24 brought to the loop.
 
 **The window's loop, without a screen** (2 December 2026, SDL's offscreen driver, software renderer, real pads hidden, 300 frames each): both games end normally. Thunder Blade
 writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal.

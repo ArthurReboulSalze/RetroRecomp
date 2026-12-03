@@ -60,9 +60,9 @@ here. Rail Chase is one frame apart on every second picture; its cause was not t
 **The board against itself** (Galaxy Force 2 and Power Drift, attract mode, 1,800 frames: picture, the four RAMs, sound, two PCs): native equals interpreted, and equals a run whose state is
 saved and loaded at every frame. No instruction of the three 68000 or of the Z80 was without a native step in the five games.
 
-**Conversions through the shared loop** (scan level quick, one scripted route of 3,600 frames): Galaxy Force 2 and Power Drift. No instruction was interpreted on that route, a quick state
-continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). The window's loop of Galaxy Force 2 ran 300 frames on SDL's offscreen driver. G-LOC, Rail Chase
-and Strike Fighter were not converted yet.
+**Conversions through the shared loop** (scan level quick, one scripted route of 3,600 frames): Galaxy Force 2, Power Drift and, on 3 December 2026, G-LOC, Rail Chase
+and Strike Fighter: the five games of the board. No instruction was interpreted on that route, a quick state
+continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). The window's loop of Galaxy Force 2 ran 300 frames on SDL's offscreen driver. The last three showed 3,160, 2,962 and 3,312 different pictures on their route; their own controls (throttles, guns) were not looked into.
 
 **The directions**, read from pictures with one control held by a script: Galaxy Force 2, the stick moves the ship the right way on both axes; its throttle is fast at the LOW value, unlike
 After Burner II's, so the player's row is turned for that cabinet (`yboard_board.FAST_IS_LOW`). Power Drift: the wheel, the accelerator, the brake and the gear lever (one press: 212 km/h at the first bend, none or two: about 165). No real pad was used, and the
