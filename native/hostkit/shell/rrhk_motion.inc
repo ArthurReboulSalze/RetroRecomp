@@ -256,6 +256,24 @@ bool rrhk_motion_mouse(int player, int *dx, int *dy, unsigned *buttons) {
     return *dx || *dy || *buttons;
 }
 
+/* ---- the stick as a pointer reads it (hostkit.h; first written for the CD-i, 3 December 2026) ---- */
+static uint32_t stick_root(uint64_t n) {
+    uint64_t r = 0;
+    for (uint64_t bit = (uint64_t)1 << 32; bit; bit >>= 2) {
+        if (n >= r + bit) { n -= r + bit; r = (r >> 1) + bit; } else r >>= 1;
+    }
+    return (uint32_t)r;
+}
+void rrhk_stick_travel(int x, int y, int *out_x, int *out_y) {
+    const int64_t length = stick_root((uint64_t)((int64_t)x * x + (int64_t)y * y));
+    *out_x = *out_y = 0;
+    if (length <= RRHK_STICK_THRESHOLD) return;
+    int64_t travel = (length - RRHK_STICK_THRESHOLD) * 32767 / (32767 - RRHK_STICK_THRESHOLD);
+    if (travel > 32767) travel = 32767;
+    *out_x = (int)(x * travel / length);
+    *out_y = (int)(y * travel / length);
+}
+
 /* ---- the rows (the end of a gun's page, a mouse game's « Pointer » page), kept in the pointer section ---- */
 enum { MOTION_GYRO, MOTION_HOLD, MOTION_INVERT, MOTION_RECENTRE, MOTION_TOUCHPAD, MOTION_ROWS };
 static const int hold_choices[] = {-1, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,

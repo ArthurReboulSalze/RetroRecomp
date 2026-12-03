@@ -189,6 +189,8 @@ CD-i, and turn the CPS-2 dials; touchpad click is the left button, with two fing
   build stamp moves; no quick state, no session ABI.
 - **What a player sees without touching it:** on a pad with a touchpad, a finger on it moves a gun's crosshair or a game's mouse, and pressing it clicks (the touchpad's
   row, on at 5). A pad without a gyro or a touchpad sees nothing new. The gyro waits for its row.
+- **The stick as a mouse on the computers** is read as a gun's is (`rrhk_stick_travel`): round instead of each axis on its own, and from nothing at the threshold up to the
+  same five counts a frame (it jumped to two at once before): small pushes are slower, full pushes the same.
 - **Settings:** `gyro`, `gyro_hold`, `gyro_invert`, `gyro_recentre`, `touchpad`, `full_mode` and `gyro_speed_before` in the pointer section (`[<Console>.Gun]`, the
   same in a mouse game); an earlier release ignores them.
 

@@ -105,17 +105,15 @@ static void log_source(int player, int source) {
     fprintf(stderr, "[host] gun %d: aimed with %s\n", player + 1, source_names[source]);
 }
 
-/* The pad's travel this sample: the stick past the threshold (round), else the d-pad; 0 when neither is pushed. */
+/* The pad's travel this sample: the stick past the threshold (round, rrhk_stick_travel), else the d-pad; 0 when neither is pushed. */
 static double pad_travel(SDL_GameController *pad, double *dx, double *dy) {
     *dx = *dy = 0;
-    const double x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
-    const double y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
-    const double length = SDL_sqrt(x * x + y * y);
-    if (length > RRHK_STICK_THRESHOLD) {
-        double travel = (length - RRHK_STICK_THRESHOLD) / (32767.0 - RRHK_STICK_THRESHOLD);
-        if (travel > 1) travel = 1;
+    int x, y;
+    rrhk_stick_travel(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY), &x, &y);
+    if (x || y) {
+        const double length = SDL_sqrt((double)x * x + (double)y * y);
         *dx = x / length; *dy = y / length;
-        return travel;
+        return length / 32767.0;
     }
     const int h = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) - SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
     const int v = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN) - SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP);
