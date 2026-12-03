@@ -162,7 +162,7 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `████░` 73 % | Advanced rollback | not measured |
 | [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | not offered | not measured |
 | [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
-| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | not offered | not measured |
+| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | Standard synchronised | not measured |
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `███░░` 69 % | Advanced rollback | not measured |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `███░░` 69 % | Advanced rollback | not measured |
 | [Sega System 24](docs/SEGA_SYSTEM24.md) | experimental (developer-only) | `██░░░` 47 % | Advanced rollback | not measured |

@@ -159,7 +159,7 @@ eight languages; `--json` carries `route_verdict` on the game's row. It is a war
 - **With it,** when half of the processor's work or more was interpreted, that share.
 - **Measured** on the reports of the owner's PC ([retrorecomp/route_verdict.py](../retrorecomp/route_verdict.py) has the figures): no game known to play is named.
 - **Where.** `batch.py`, the one place every machine's report passes. It needs `last_picture_change_frame` or `nonblack_frames` in the machine's
-  liveness record. The 32X's and the adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
+  liveness record. The adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
 
 **What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
 conversion.
