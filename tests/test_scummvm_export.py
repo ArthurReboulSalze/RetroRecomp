@@ -1484,6 +1484,41 @@ class ScreenEffectRow(unittest.TestCase):
         self.assertIn('_(modes->description)', self.added)
 
 
+class PatchLineEndings(unittest.TestCase):
+    """The series is applied with `git apply` to ScummVM's own sources, whose files hold LF only (on Linux as they are cloned, on
+    Windows after git's conversion of a CRLF checkout). A patch written from a Windows checkout kept CR in some context lines
+    (0004, backends/module.mk) and git refused it on Linux: 1.10.0 to 1.12.1 could not build an adventure there. The files are read
+    as bytes: reading as text turns CRLF into LF and hides the fault."""
+
+    def folders(self):
+        folders = [scummvm_build.PATCH_DIRECTORY]
+        libmad = getattr(scummvm_build, 'LIBMAD_PATCH_DIRECTORY', None)
+        return folders + ([libmad] if libmad and libmad.is_dir() else [])
+
+    def test_no_patch_holds_a_carriage_return(self):
+        checked = 0
+        for folder in self.folders():
+            for path in sorted(p for p in folder.iterdir() if p.suffix in ('.patch', '.diff')):
+                self.assertNotIn(b'\r', path.read_bytes(), path.name + ' holds a CR (a file it creates would be CRLF, a context line would not match)')
+                checked += 1
+        self.assertGreaterEqual(checked, 7)
+
+    def test_no_file_the_series_touches_holds_a_carriage_return_upstream(self):
+        import re
+        import subprocess
+        tree = scummvm_build.scummvm_checkout()
+        if not (tree / '.git').exists():
+            self.skipTest('no ScummVM checkout in .deps')
+        names = set()
+        for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'):
+            names.update(re.findall(r'^diff --git a/(\S+) b/', path.read_text(encoding='utf-8'), re.M))
+        self.assertGreater(len(names), 20)
+        for name in sorted(names):
+            blob = subprocess.run(['git', '-C', str(tree), 'show', f'{scummvm_build.SCUMMVM_REV}:{name}'], capture_output=True)
+            if blob.returncode == 0:           # a file the series creates has no blob
+                self.assertNotIn(b'\r', blob.stdout, name + ' holds CR upstream: its patches may need them')
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""
