@@ -91,6 +91,7 @@ NOT_INPUTS = (
     'native/sh2_chain/sh2_chain_checks.c',
     'native/sh2_chain/sh2_decode_dump.c',
     'native/sh2_chain/sh2_onchip_checks.c',
+    'native/s32x_machine/s32x_vdp_checks.c',        # tools/s32x_join_selftest.py: the staged picture chip's tables, never in a game
     'native/s32x_machine/s32x_board_checks.c',      # tools/s32x_board_selftest.py: the adapter on an authored cartridge, never in a game
     'native/z80_learned_set_checks.c',   # tools/z80_learn_cap_selftest.py: the learned-window set has no bound, never in a game
     # Developer harnesses that no game build compiles (they were game inputs of every machine): the banked CPU's differential

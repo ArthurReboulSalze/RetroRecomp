@@ -147,7 +147,7 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
 | [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
-| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
+| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | not offered | not measured |
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | Advanced rollback | not measured |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `░░░░░` 3 % | Advanced rollback | not measured |
 | [Sega System 24](docs/SEGA_SYSTEM24.md) | experimental (developer-only) | `░░░░░` 3 % | Advanced rollback | not measured |
