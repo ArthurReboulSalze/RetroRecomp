@@ -26,7 +26,7 @@
   <a href="https://retro-recomp.com">Website</a>
 </p>
 
-AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) and [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent).
+<p align="center">AI agents and coding assistants: start with <a href="docs/AGENTS_GUIDE.md">docs/AGENTS_GUIDE.md</a> and <a href="docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent">docs/COMMAND_LINE.md</a>.</p>
 
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
