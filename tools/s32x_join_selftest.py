@@ -47,12 +47,13 @@ def main_programs() -> tuple[bytes, bytes]:
     second = _words(0x1B7C, 0x0003, 0x0001,                             # MOVE.B #3,1(A5): the SH-2 leave their reset
                     0x0CAD, 0x4D5F, 0x4F4B, 0x0020, 0x66F6,             # CMPI.L #'M_OK',$20(A5) ; BNE
                     0x0CAD, 0x535F, 0x4F4B, 0x0024, 0x66F6,             # CMPI.L #'S_OK',$24(A5) ; BNE
+                    0x4EB9, 0x0000, 0x00C0,                             # JSR $C0: the adapter's own code
                     0x426D, 0x002C, 0x42AD, 0x0020,                     # CLR.W $2C(A5) ; CLR.L $20(A5): go
                     0x7000, 0x7200,                                     # MOVEQ #0,D0 ; MOVEQ #0,D1
                     0x5240, 0x3B40, 0x0028,                             # ADDQ.W #1,D0 ; MOVE.W D0,$28(A5)
                     0xD26D, 0x002A, 0x342D, 0x002E, 0xB541, 0xE359,     # ADD.W $2A(A5),D1 ; MOVE.W $2E(A5),D2 ; EOR.W D2,D1 ; ROL.W #1,D1
                     0x0C40, ROUNDS, 0x66E8,                             # CMPI.W #ROUNDS,D0 ; BNE
-                    0x3B41, 0x002C, 0x60FE)                             # MOVE.W D1,$2C(A5) ; BRA here
+                    0x3B41, 0x002C, 0x60FE, 0x4E75)                             # MOVE.W D1,$2C(A5) ; BRA here
     return first, second
 
 

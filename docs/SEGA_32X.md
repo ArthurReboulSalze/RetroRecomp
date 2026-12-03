@@ -77,14 +77,14 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
 - **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
 - **The PWM** keeps one pair of samples a period, for the player to resample.
 
-`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts nine mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
+`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts ten mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
 
 Where the references disagree or say nothing, the choice made, to be settled by games or hardware:
 
 | Question | Here | Otherwise |
 |---|---|---|
 | The screen shift register | the packed mode only, as ares | all three modes in MAME |
-| The 68000's data port | two blocks of four words, as MAME; a word too many is lost and counted | one queue of eight in ares |
+| The 68000's data port | two blocks of four words, as MAME. A word into a full port is a loss and counted; one after the declared length is a surplus, counted apart: Virtua Racing Deluxe writes 65 words for a length of `$41`, which the register makes 64, and its SH-2 asks for 64 | one queue of eight in ares |
 | The vertical interrupt of a SH-2 that did not clear it | ends with the blanking, as ares | kept in MAME |
 | A frame buffer access while a swap waits | the buffer in use answers, as MAME. Doom keeps its data behind the picture and stopped with a bus error (its own message) when it was refused | no effect in ares, which doubts it |
 | A frame buffer access by the side that does not own it | no effect, counted | not known |
@@ -111,6 +111,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 - **Quick states** hold the Mega Drive's state and the whole board; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
 - **Multiplayer**: the snapshot and the digest of a match cover the adapter. No match was played, and what a match needs beside them is not looked at yet.
 - **Saves**: battery RAM is the Mega Drive's. The serial EEPROM of NBA Jam Tournament Edition and NFL Quarterback Club is not known: the conversion says so, quick states work.
+- **Our own `RTS` at `$C0`** (the adapter's vector ROM, where the start code calls) runs as the native step of an RTS of the cartridge, guarded by the word that is there: nothing of the boot is interpreted.
 - **What the player is told**: the window's title and the F1 page say « interpreter fallback » as soon as the 68000 or one of the two SH-2 interpreted an instruction.
 - **Player feedback** is off: its rows would be the Mega Drive's.
 - **The PWM** holds each sample until the next. Its constant part is filtered out and half its full scale is added to the FM samples, both as in ares; the FM of the two programs may not have the same
@@ -134,7 +135,7 @@ from it; and 900 frames are played with a rewind of six frames every half second
 | After Burner Complete | 1200 + 1200 | 0 of 23.3 M | 2,452 of 521.8 M | 0 of 718.8 M | 0 of 18.1 M |
 | Kolibri | 1200 + 1200 | 0 of 21.1 M | 0 of 328.8 M | 0 of 345.7 M | 0 of 8.5 M |
 
-The one instruction of the 68000 on a route of Knuckles' Chaotix and of Virtua Racing Deluxe is our own boot's `RTS` at `$C0`. After Burner and Metal Head keep a little code that rewrites itself.
+The one instruction of the 68000 on a route of Knuckles' Chaotix and of Virtua Racing Deluxe was our own boot's `RTS` at `$C0`, native since. After Burner and Metal Head keep a little code that rewrites itself.
 The routes are short: 20 to 30 seconds of titles, attract scenes and first menus, some of them little changed by the key presses. A longer play meets code nobody has seen, which the interpreters run and count.
 After these eight runs only the level of the PWM was changed (next line); Kolibri was converted once more with it, with the same result.
 

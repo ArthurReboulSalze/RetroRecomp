@@ -93,6 +93,11 @@ class CartridgeTests(unittest.TestCase):
         self.assertEqual([len(s32x_build._padded(bytes(size))) for size in (0x100, 0x40000, 0x280000, 0x400000)], [0x40000, 0x40000, 0x400000, 0x400000])
         self.assertEqual(s32x_build._padded(b'\1\2')[:4], b'\1\2\xff\xff')
 
+    def test_an_rts_is_looked_for_at_even_places_behind_the_header(self):
+        data = bytes(0x1FE) + b'\x4E\x75' + bytes(1) + b'\x4E\x75' + bytes(1) + b'\x4E\x75'
+        self.assertEqual(s32x_build._rts(data), 0x204)
+        self.assertIsNone(s32x_build._rts(data[:0x204]))
+
     def test_the_authored_cartridge_is_one_a_converter_accepts(self):
         data = tool().cartridge()
         self.assertTrue(s32x.is_32x(data))

@@ -39,6 +39,14 @@ def _padded(data: bytes) -> bytes:
     return data + b'\xFF' * (size - len(data))
 
 
+def _rts(data: bytes) -> int | None:
+    """The place of one RTS of the cartridge (an even offset behind the header): its native step also serves the adapter's vector ROM (s32x_md.c)."""
+    at = data.find(b'\x4E\x75', 0x200)
+    while at >= 0 and at & 1:
+        at = data.find(b'\x4E\x75', at + 1)
+    return at if at >= 0 else None
+
+
 def _by_place(rom: Cartridge16) -> Cartridge16:
     """The cartridge as the 68000's step generator must see it: code reached through windows, so keyed by its place. The generator knows that shape by one
     console name; it reads nothing else of the header."""
@@ -75,7 +83,7 @@ def _boot_header(project: Path, rom: Cartridge16, title: str, standard: str, run
         return f'static const uint8_t {name}[{len(data)}] = {{\n{rows}}};\n'
     text = ('#pragma once\n#include <stdint.h>\n'
             f'#define RR_S32X_TITLE {json.dumps(title, ensure_ascii=True)}\n#define RR_S32X_VERSION {json.dumps(__version__)}\n'
-            f'#define RR_S32X_RUNS {int(runs)}\n#define RR_S32X_PAL {int(standard == "pal")}\n#define RR_S32X_ROM_BYTES {len(_padded(rom.data))}u\n' +
+            f'#define RR_S32X_RUNS {int(runs)}\n#define RR_S32X_RTS {"UINT32_MAX" if _rts(rom.data) is None else _rts(rom.data)}\n#define RR_S32X_PAL {int(standard == "pal")}\n#define RR_S32X_ROM_BYTES {len(_padded(rom.data))}u\n' +
             image('rr_s32x_boot_master', s32x_board.master(rom.data)) + image('rr_s32x_boot_slave', s32x_board.slave()) +
             image('rr_s32x_vectors', s32x_board.vectors()))
     write_if_changed(project / 's32x_game.h', text.encode('utf-8'))
@@ -136,7 +144,7 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
     _specification(project, rom, title, standard)
     if not any((project / 'generated').glob('*_layout.c')):
         _layout(project, compiler, rom)
-    analysis = megadrive_codegen.generate_steps(engine, project, _by_place(half), {ENTRY} | set(entries), ram_variants)
+    analysis = megadrive_codegen.generate_steps(engine, project, _by_place(half), {ENTRY} | set(entries) | {at for at in (_rts(rom.data),) if at is not None}, ram_variants)
     console16._write_build(project, engine, 'md', title, half)
     _boot_header(project, rom, title, standard, bool(sh2_rows))
     megadrive_z80.generate(project, engine, z80_variants)                   # the Mega Drive's own pass reads the player's Mega Drive library: nothing of a 32X is there

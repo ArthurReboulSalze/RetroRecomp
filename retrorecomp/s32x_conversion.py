@@ -125,7 +125,7 @@ def check_row(run: dict, match) -> dict:
             'interpreter_percent': percent(run['native_entries'], run['interpreted_opcodes']), 'sub_interpreter_percent': percent(master['native'], master['interpreted']),
             'sub2_interpreter_percent': percent(slave['native'], slave['interpreted']), 'reference_match': match,
             'last_picture_change_frame': run['last_picture_change_frame'], **{name: run['s32x'][name] for name in ('pwm_changes', 'pwm_peak', 'fm_peak', 'mix_clipped')},
-            'adapter_counts': {name: run['s32x'][name] for name in ('fb_refused', 'fifo_lost', 'stopped', 'pwm_lost', 'late_accesses', 'late_most')}
+            'adapter_counts': {name: run['s32x'][name] for name in ('fb_refused', 'fifo_lost', 'fifo_surplus', 'stopped', 'pwm_lost', 'late_accesses', 'late_most')}
             | {f'{cpu}_{name}': run['s32x'][cpu][name] for cpu in ('master', 'slave') for name in ('refused', 'exceptions')}}
 
 
