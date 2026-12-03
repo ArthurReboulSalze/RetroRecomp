@@ -4,18 +4,55 @@
     <img src="MEDIAS/RetroRecomp_header_light.png?v=2b2c99e819e9" alt="RetroRecomp: rediscover your games" width="720">
   </picture>
 </h1>
+<p align="center"><strong>Static recompiler for 26 retro consoles and computers. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
+<p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
-**RetroRecomp turns your own game dumps into standalone Windows and Linux programs, with as much native code as possible: 26 consoles, computers and arcade boards so far.**
+<p align="center">
+  <img src="https://img.shields.io/badge/release-1.12.1-d4a737" alt="Release version 1.12.1">
+  <img src="https://img.shields.io/badge/machines-26_%2B_Adventure-626262" alt="Twenty-six machines, and Adventure (ScummVM) as a category of its own">
+  <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
+  <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
+  <img src="https://img.shields.io/badge/original_code-MIT-d4a737" alt="Original contributions: MIT">
+  <a href="https://discord.gg/VZeJYfNZgz"><img src="https://img.shields.io/badge/Discord-join_the_community-5865F2?logo=discord&logoColor=white" alt="Join the RetroRecomp Discord server"></a>
+</p>
 
-**[Download](https://github.com/ArthurReboulSalze/RetroRecomp/releases/latest)** · [Website](https://retro-recomp.com) · [What's new](docs/RELEASE_NOTES.md) · [Discord](https://discord.gg/VZeJYfNZgz)
+<p align="center">
+  <a href="https://github.com/ArthurReboulSalze/RetroRecomp/releases">Download</a> ·
+  <a href="docs/BUILDING.md">Build from source</a> ·
+  <a href="docs/COMPATIBILITY.md#current-scope">Compatibility</a> ·
+  <a href="docs/RELEASE_NOTES.md">What's new</a> ·
+  <a href="THIRD_PARTY_NOTICES.md#components-terms-and-notices">Credits and licensing</a> ·
+  <a href="https://retro-recomp.com">Website</a>
+</p>
 
 AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). [AGENTS.md](AGENTS.md) is the short version.
 
-![Release version 1.12.1](https://img.shields.io/badge/release-1.12.1-d4a737)
-![Windows x64 and Linux x86-64](https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434)
-![Original contributions: MIT](https://img.shields.io/badge/original_code-MIT-d4a737)
+<p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
-<sub>Powered by [mstan](https://github.com/mstan) and [RetroPortingToolKit](https://github.com/RetroPortingToolKit)</sub>
+<p align="center">
+  <a href="https://retro-recomp.com/#video-explainer"><img src="MEDIAS/RetroRecomp_Video_Explainer.jpg" alt="Play the video: RetroRecomp in under two minutes, on the website" width="640"></a>
+</p>
+<p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-explainer">English</a> · <a href="https://retro-recomp.com/fr/#video-explainer">Français</a> · <a href="https://retro-recomp.com/de/#video-explainer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-explainer">Español</a> · <a href="https://retro-recomp.com/it/#video-explainer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-explainer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-explainer">中文</a> · <a href="https://retro-recomp.com/ru/#video-explainer">Русский</a></sub></p>
+
+<p align="center">
+  <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
+</p>
+<p align="center"><sub><em>Compiled Games: your converted games, their scan level and fallback status, and the chosen game's cover and card.</em></sub></p>
+
+<p align="center">
+  <img src="MEDIAS/RetroRecomp_FrontEnd_fr.jpg" alt="The front-end in French: the Master System shelf, seven covers per row, The Addams Family chosen, with the pad's hints at the bottom" width="860">
+</p>
+<p align="center"><sub><em>The front-end: a wall of covers per machine, played with a gamepad or the mouse, full screen or in the window.</em></sub></p>
+
+<p align="center">
+  <img src="MEDIAS/RetroRecomp_Looks.jpg" alt="F3 looks on five converted games, each with a zoom on its pixels: curved CRT, flat sharp CRT, and the LCD screens of the Game Boy, Game Gear and Game Boy Advance" width="640">
+</p>
+<p align="center"><sub><em>F3 looks in every game: CRT curved or flat, and the handhelds' LCD screens (zooms on the pixels).</em></sub></p>
+
+<p align="center">
+  <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="The Multiplayer window: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="640">
+</p>
+<p align="center"><sub><em>Multiplayer: a room, an invitation, and up to four players (sample players).</em></sub></p>
 
 ## Find it fast
 
@@ -56,8 +93,9 @@ Games share the same [menus](docs/CONTROLS.md#f2-settings-pages), with quick sav
 [CRT or LCD looks](docs/VIDEO.md#crt-and-lcd-looks). You can also play from a
 [wall of covers](docs/COMPILED_GAMES.md#front-end-180) with a gamepad.
 
-Watch the [video](https://retro-recomp.com/#video-explainer) (under two minutes), or look at the
-[screenshots](docs/SCREENSHOTS.md#the-converter) and the [other videos](docs/SCREENSHOTS.md#videos).
+More to watch: [under the hood](https://retro-recomp.com/#video-architecture) and
+[multiplayer](https://retro-recomp.com/#video-multiplayer), [in eight languages](docs/SCREENSHOTS.md#videos). More to see: the
+[screenshots](docs/SCREENSHOTS.md#the-converter).
 
 ## Install in 3 steps
 
@@ -84,7 +122,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 ## Console support
 
-The 26 supported machines are in 1.12.1, the current release, with Adventure (ScummVM) beside them: point-and-click games,
+The 26 supported machines are in 1.12.1, the current release ([what each version brought](docs/RELEASE_NOTES.md)), with Adventure (ScummVM) beside them: point-and-click games,
 emulated, [a category of its own](docs/SCUMMVM.md). The experimental ones are still being built and no installation offers them. The next
 version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
