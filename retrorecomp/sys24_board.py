@@ -188,9 +188,14 @@ def played(found) -> dict:
     return {**game, 'inputs': {name: {**port, 'inputs': [row for row in port['inputs'] if kept(row)]} for name, port in game['inputs'].items()}}
 
 
+# Quiz Rouka Ni Tattenasai, « Coin Chute » (DSW bit 3): players 1 and 2 have the first two slots when it says « Common », their own ones (bits 7 and 6) when it says « Separate »
+# (MAME's PORT_CONDITION, the only one on a control of the three drivers). Players 3 and 4 keep the first two slots with both settings: with « Common » the credits are everyone's.
+CHUTES = {'qrouka': [('SERVICE', player, 'coin', mask, 'DSW', 0x08, value) for player, mask, value in ((0, 0x01, 0x08), (1, 0x02, 0x08), (0, 0x80, 0), (1, 0x40, 0))]}
+
+
 def controls(game: dict) -> dict:
-    """The dials, the pedals and the golf club of a set, in the slots of sys24_board.c."""
-    return {'analogs': [('ARCADE_DIAL' if c['kind'] == 'dial' else 'ARCADE_PEDAL', c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] != 'dial'), c['min'], c['max'], c['default'],
+    """The dials, the pedals and the golf club of a set, in the slots of sys24_board.c, and the coin slots that depend on a switch."""
+    return {'when': CHUTES.get(game['input'], []), 'analogs': [('ARCADE_DIAL' if c['kind'] == 'dial' else 'ARCADE_PEDAL', c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] != 'dial'), c['min'], c['max'], c['default'],
                          c['sensitivity'], c['key_delta']) for c in game['analogue']]}
 
 

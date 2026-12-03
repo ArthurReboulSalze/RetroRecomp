@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import sys24, sys24_board, sys24_catalogue
+from retrorecomp import arcade_game, sys24, sys24_board, sys24_catalogue
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_system24 import SEGA_SYSTEM24
@@ -100,6 +100,19 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(coins, {'coin1', 'coin2'})
         Found.set_name = 'hotrod'
         self.assertEqual({row[1] for port in sys24_board.played(Found)['inputs'].values() for row in port['inputs'] if row[1].startswith('coin')}, {'coin1', 'coin2', 'coin3', 'coin4'})
+
+    def test_the_coin_slots_of_quiz_rouka_follow_its_chute_switch(self):
+        class Found:
+            set_name = 'qrouka'
+        game = sys24_board.played(Found)
+        mapped = arcade_game.controls(sys24_board.MACHINE, game)
+        when = arcade_game.conditions(sys24_board.MACHINE, mapped, sys24_board.controls(game))
+        service, switches = sys24_board.PORTS.index('SERVICE'), sys24_board.PORTS.index('DSW')
+        self.assertEqual(len(mapped), len(set(mapped)))
+        for chute, slots in ((8, {0: 0x01, 1: 0x02, 2: 0x02, 3: 0x01}), (0, {0: 0x80, 1: 0x40, 2: 0x02, 3: 0x01})):
+            read = [row for row in mapped if row[0] == service and row[2] == arcade_game.ACTIONS['coin'] and (row not in when or when[row] == (switches, 8, chute))]
+            self.assertEqual({player: sum(mask for _, seat, _, mask in read if seat == player) for player in range(4)}, slots)
+        self.assertEqual([item['set'] for item in sys24_catalogue.games() if sys24_board.controls(item)['when']], ['qrouka'])
 
     def test_the_names_are_file_names(self):
         for item in filter(sys24_catalogue.supported, sys24_catalogue.games()):
