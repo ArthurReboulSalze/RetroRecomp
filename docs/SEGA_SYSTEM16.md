@@ -162,7 +162,9 @@ Attract mode, 1,800 frames, against MAME 0.289; four of them were measured befor
   in 0.37 s our ticks had gained 0.5 ms on MAME's. The 68000 gives its music command at 0.36657 s in both. MAME's Z80 is then still in the moment where it takes a command, and reads it 60 microseconds later;
   ours has just left it, reads it 10 ms later, and has just missed the tick of 52.2 ms where the music starts. **Why the ticks gain**: a timer started inside a sample counts that sample whole here, so it ends 0
   to 16 microseconds early; MAME counts from the write. Which one the chip does is not known: its prescaler runs all the time, which would also make a first tick short, and ymfm says so of timer B. So this is a
-  difference with MAME, not a fault shown. The wrapper belongs to published machines and was left as it is. The delay grows to about 57 ms by the thirteenth second; that part was not followed.
+  difference with MAME, not a fault shown. The wrapper belongs to published machines and was left as it is. The delay grows to about 57 ms by the thirteenth second.
+  A log of every YM2151 write over 14 s: of MAME's 3,477 writes outside the timers, 3,476 come here with the same values in the same order. The delay stays at 52.0 ms for five seconds, then moves by steps
+  (54.5, 55, 56, 57 ms), while our timers' restarts come 0.3 to 0.5 % closer together than MAME's: it does not follow them. That part was left there.
 
 ### What stages 7 and 8 measured (2 December 2026)
 
