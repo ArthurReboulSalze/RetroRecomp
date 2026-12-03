@@ -119,6 +119,10 @@ number of clocks, whatever the operands. The corrections are the rules and the f
 of the bit instructions and `CHK` are written for this engine. Not compared: the order of the bus transactions and the prefetch queue, which this engine does not model. The vectors were
 made with a software model (MAME), not silicon.
 
+**The track jump** (3 December 2026). Final Fight CD (Europe) showed a black introduction after its credits, with its music, where MAME shows the pictures: the BIOS 1.00 (European and Japanese) sends
+a track jump before each seek, the engine moved the head turn by turn (1.1 s) and then counted the same distance again in the seek, and the game's script read a time of before the jump. The jump now
+moves nothing, as in ares and Genesis Plus GX. Every frame of the native run had been equal to the interpreted one: that comparison cannot see a fault both share.
+
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
 3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
 (`tools/megadrive_shadow_selftest.py`'s pattern), in its batched and its scalar rows: nothing to carry.

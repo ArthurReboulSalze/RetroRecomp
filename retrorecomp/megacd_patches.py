@@ -23,6 +23,7 @@ TABLES = 'Rolling Thunder 2 (Mega Drive): the status bar, in the window plane, r
 BATMAN = 'Batman Returns: the interrupt handler of the CD controller ran again until it overwrote its stack'
 SNATCHER = 'Snatcher: polls the blanking flag that its own interrupt handler always consumed first'
 FINAL_FIGHT = 'Final Fight CD: a track jump took 2 s, and the old position was reported during it'
+FINAL_FIGHT_EU = 'Final Fight CD (Europe, BIOS 1.00): the introduction stayed black, its script read a time from before a track jump of 1.1 s'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
@@ -183,6 +184,14 @@ PATCHES = (
     (CD + 'cdd.c', '        d->status=SEEK;d->scan=0;d->report=2;d->report_valid=1;reply(d,0);return;\n',
      '        d->status=SEEK;d->scan=0;d->report=2;d->report_valid=1;reply(d,0);\n'
      '        memset(d->rx+2,0,7);d->rx[1]=15;d->rx[9]=checksum(d->rx);return;\n', 1, FINAL_FIGHT),
+
+    # The track jump (command 10) comes before a seek that counts the whole distance (the BIOS 1.00 sends both): it moves nothing and ends with the next
+    # period of the drive. ares and Genesis Plus GX: the same; the engine moved the head turn by turn, then the seek counted the way again.
+    (CD + 'cdd.c', '        cancel_track_skip(d);d->scan=0;d->seek_deadline=0;\n        d->track_skip_inward=',
+     '        cancel_track_skip(d);d->scan=0;\n'
+     '        if(count) {\n            d->seek_target=d->lba;d->after_seek=PAUSE;d->seek_deadline=d->cycles+CLOCK/75;d->status=TRACKING;reply(d,0);\n'
+     '            memset(d->rx+2,0,7);d->rx[1]=15;d->rx[9]=checksum(d->rx);return;\n        }\n'
+     '        d->seek_deadline=0;\n        d->track_skip_inward=', 1, FINAL_FIGHT_EU),
 
     # ------------------------------------------------------------------ 50 Hz: the clock and the lines of the Mega Drive side; the CD unit has its own crystal
     (CD + 'machine.c', '53693175u', '(uint64_t)RR_MASTER', 5, PAL),
