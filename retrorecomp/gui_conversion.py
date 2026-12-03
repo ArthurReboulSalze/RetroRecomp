@@ -805,6 +805,10 @@ class ConversionMixin:
                     self.auto_sent(event[1], event[2])
                 elif kind == 'report_sent':
                     self.report_sent(event[1], event[2])
+                elif kind == 'report_kept':
+                    self.report_kept(event[1])
+                elif kind == 'kept_reports':
+                    self.kept_reports_done(event[1])
         except queue.Empty:
             pass
         self.write_log(lines)

@@ -251,10 +251,12 @@ class ProfileTests(Scratch):
             cdi_conversion.convert(write_cue(self.folder, label()))
 
     def test_a_disc_is_claimed_by_what_it_holds_and_refused_with_its_reason(self):
+        disc = write_cue(self.folder, label())
+        self.assertIsNone(get_profile('cdi').identify_path(disc, '.cue', None))    # nothing is announced to a player
         with self.assertRaisesRegex(UnsupportedConsoleError, 'Philips CD-i disc; the CD-i is in development'):
-            profile_for_path(write_cue(self.folder, label()))
+            get_profile('cdi').identify_path(disc, '.cue', 'cdi')
         with self.assertRaisesRegex(UnsupportedConsoleError, 'Bridge'):
-            profile_for_path(write_cue(self.folder, label(b'CD001', b'CD-RTOS CD-BRIDGE'), name='bridge'))
+            get_profile('cdi').identify_path(write_cue(self.folder, label(b'CD001', b'CD-RTOS CD-BRIDGE'), name='bridge'), '.cue', 'cdi')
 
     def test_the_known_rom_table_accepts_the_mono_i_players_and_has_no_duplicate(self):
         self.assertEqual([rom.model for rom in cdi_rom.KNOWN if not rom.refused], ['Philips CD-i 220 F2', 'Magnavox CD-i 200'])

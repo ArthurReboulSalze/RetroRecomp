@@ -192,7 +192,7 @@ class ProfileTests(unittest.TestCase):
                              (name, 'experimental', 'pending', True, False))
             self.assertNotIn(profile, registry.convertible_profiles())
             self.assertNotIn(profile, registry.listed_profiles())
-            self.assertEqual(profile.feedback_kinds, frozenset())
+            self.assertEqual(profile.feedback_kinds, frozenset({14, 15, 16}))
             with self.assertRaises(Exception) as caught:        # for development, the conversion reads the file
                 profile.convert(Path('x.zip'))
             self.assertIn('Cannot read', str(caught.exception))

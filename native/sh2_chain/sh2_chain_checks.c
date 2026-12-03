@@ -24,10 +24,11 @@ typedef struct {
 } Board;
 
 static uint8_t seen[65536], reached[0x20000];
+static unsigned long long through_run, through_left;                                 /* the same for the code seen around the cache */
 static unsigned long long array_run, array_left;        /* instructions in the cache data array: all, and left to the interpreter beside native runs */
-static void observe(Sh7604 *c, uint32_t pc, uint16_t word, bool slot) { (void)c; (void)slot; seen[word] = 1; if (pc >> 24 == 6) reached[(pc & 0x3ffff) >> 1] = 1; array_run += pc >> 24 == 0xc0; }
+static void observe(Sh7604 *c, uint32_t pc, uint16_t word, bool slot) { (void)c; (void)slot; seen[word] = 1; through_run += pc >> 24 == 0x26; if ((pc >> 24 | 0x20) == 0x26) reached[(pc & 0x3ffff) >> 1] = 1; array_run += pc >> 24 == 0xc0; }
 /* What the native machine leaves to the interpreter. */
-static void observe_native(Sh7604 *c, uint32_t pc, uint16_t word, bool slot) { (void)c; (void)word; (void)slot; array_left += pc >> 24 == 0xc0; }
+static void observe_native(Sh7604 *c, uint32_t pc, uint16_t word, bool slot) { (void)c; (void)word; (void)slot; array_left += pc >> 24 == 0xc0; through_left += pc >> 24 == 0x26; }
 
 static Sh2BusResult device(Sh7604 *c, bool write, uint32_t a, unsigned n, uint32_t *v, unsigned *cost)
 {
@@ -44,6 +45,9 @@ static Sh2BusResult device(Sh7604 *c, bool write, uint32_t a, unsigned n, uint32
     return SH2_BUS_OK;
 }
 
+/* A source that drops its line when it is taken. */
+static void accepted(Sh7604 *c, unsigned level, unsigned vector) { (void)vector; if (c->irl == level) sh2c_irl(c, 0); }
+
 static void map_ram(Sh7604 *c, uint8_t *ram)
 {
     c->rpage[0x06000000 >> PAGE_SHIFT] = c->wpage[0x06000000 >> PAGE_SHIFT] = ram;
@@ -57,8 +61,9 @@ static Sh7604 *make(const uint8_t *image, uint32_t start, uint32_t ccr)
     Board *b = calloc(1, sizeof *b);
     memcpy(b->ram, image, sizeof b->ram);
     b->value = 7;
-    sh2c_init(c);
+    sh2c_init(c, false);
     c->board = b;
+    c->accepted = accepted;
     c->device = device;
     map_ram(c, b->ram);
     Sh2State *s = &c->core.state;
@@ -69,15 +74,25 @@ static Sh7604 *make(const uint8_t *image, uint32_t start, uint32_t ccr)
 }
 
 /* Everything a later instruction can see, and the counts. */
-static uint64_t digest(const Sh7604 *c)
+enum { FIELDS = 40 };
+static const char *const field[FIELDS] = {"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "pc", "pr", "sr", "gbr", "vbr",
+    "mach", "macl", "states", "slot", "slot target", "asleep", "exceptions", "interrupts", "instructions", "device trace", "device accesses", "DMA units", "refused",
+    "DMA 0 addresses", "DMA 0 count and control", "DMA 1 addresses", "DMA 1 count and control", "cache", "memory"};
+
+static void look(const Sh7604 *c, uint64_t *f)
 {
     const Board *b = c->board;
     const Sh2State *s = &c->core.state;
-    uint64_t h = 1469598103934665603ull;
-    for (int i = 0; i < 16; ++i) h = mix(h, s->r[i]);
+    for (int i = 0; i < 16; ++i) f[i] = s->r[i];
     const uint64_t rest[] = {s->pc, s->pr, s->sr, s->gbr, s->vbr, s->mach, s->macl, s->cycles, s->delay_pending, s->delay_pending ? s->delay_target : 0, s->sleeping,
-                             c->exceptions, c->interrupts, c->native + c->interpreted, b->trace, b->accesses};
-    for (size_t i = 0; i < sizeof rest / sizeof *rest; ++i) h = mix(h, rest[i]);
+                             c->exceptions, c->interrupts, c->native + c->interpreted, b->trace, b->accesses, c->dma_units, c->refused};
+    memcpy(f + 16, rest, sizeof rest);
+    uint64_t h = 1469598103934665603ull, m = h;
+    for (int i = 0; i < 2; ++i) {
+        const Sh7604DmaChannel *d = &c->dma.channels[i];
+        f[34 + 2 * i] = (uint64_t)d->source << 32 | d->destination;
+        f[35 + 2 * i] = (uint64_t)d->count << 32 | d->control;
+    }
     for (int i = 0; i < 64; ++i) {
         const Sh7604CacheSet *e = &c->cache.set[i];
         h = mix(h, e->lru | e->valid << 8);
@@ -91,9 +106,9 @@ static uint64_t digest(const Sh7604 *c)
     for (size_t i = 0; i < sizeof b->ram; i += 8) {
         uint64_t v;
         memcpy(&v, b->ram + i, 8);
-        if (v) h = mix(h, v ^ i);
+        if (v) m = mix(m, v ^ i);
     }
-    return h;
+    f[38] = h; f[39] = m;
 }
 
 /* A program may turn in a corner: every RESTART slices all the machines, equal then, go on from another of its blocks. */
@@ -108,7 +123,7 @@ static void restart(Sh7604 *c, uint32_t pc)
     s->delay_pending = s->sleeping = s->irq_inhibit = false;
     c->core.interrupt_stage = c->core.exception_stage = 0;
     c->core.mac_opcode = c->core.byte_write_opcode = 0;
-    c->fault = c->started = c->irq_level = 0;
+    c->fault = c->started = 0;
     sh2c_after_load(c);
 }
 
@@ -127,9 +142,10 @@ static int play(const uint8_t *image, uint32_t start, int slices, uint32_t ccr, 
     for (int k = 0; k < slices; ++k) {
         t += 37 + next_random(&s) % 1500;
         const uint32_t irq = next_random(&s) % 4 ? 0 : 1 + next_random(&s) % 15;
-        if (k % RESTART == 0) for (int i = 0; i < MACHINES; ++i) restart(c[i], starts[k / RESTART % start_count]);
+        if (k % RESTART == 0) for (int i = 0; i < MACHINES; ++i) restart(c[i], starts[k / RESTART % start_count] | (k / RESTART % 3 == 2 ? 0x20000000u : 0));
         for (int i = 0; i < MACHINES; ++i) {
-            if (irq) { c[i]->irq_level = (uint8_t)irq; c[i]->irq_vector = (uint8_t)(64 + irq / 2); }
+            if (irq) sh2c_irl(c[i], irq);
+            for (unsigned d = 0; d < 2; ++d) if (s >> (9 + d) & 1) sh2c_dreq(c[i], d, s >> (11 + d) & 1);
             if (i != RELOADED) {
                 while (sh2c_run(c[i], t, i == 1 || i == 3) == SH2_STEP_WAIT) {}
                 continue;
@@ -148,11 +164,14 @@ static int play(const uint8_t *image, uint32_t start, int slices, uint32_t ccr, 
             }
         }
         if (corrupt && k == slices / 2) c[1]->core.state.r[3] ^= 1;
-        const uint64_t want = digest(c[0]);
+        uint64_t want[FIELDS], got[FIELDS];
+        look(c[0], want);
         for (int i = 1; i < MACHINES; ++i) {
-            const Sh2State *a = &c[0]->core.state, *b = &c[i]->core.state;
-            if (digest(c[i]) == want) continue;
-            printf("slice %d: %s differs from the interpreter: pc %08x/%08x states %llu/%llu\n", k, name[i], a->pc, b->pc, (unsigned long long)a->cycles, (unsigned long long)b->cycles);
+            look(c[i], got);
+            if (!memcmp(want, got, sizeof want)) continue;
+            printf("slice %d: %s differs from the interpreter:", k, name[i]);
+            for (int j = 0; j < FIELDS; ++j) if (want[j] != got[j]) printf(" %s %llx/%llx", field[j], (unsigned long long)want[j], (unsigned long long)got[j]);
+            printf("\n");
             return 1;
         }
     }
@@ -162,6 +181,9 @@ static int play(const uint8_t *image, uint32_t start, int slices, uint32_t ccr, 
     for (unsigned i = 0x400; i < 0x20000; ++i) addresses += reached[i];
     printf("addresses %u\n", addresses);
     printf("array %llu %llu\n", array_run, array_left);
+    printf("through %llu %llu\n", through_run, through_left);
+    printf("dma %llu refused %llu interrupts %llu exceptions %llu\n", (unsigned long long)c[1]->dma_units, (unsigned long long)c[1]->refused,
+           (unsigned long long)c[1]->interrupts, (unsigned long long)c[1]->exceptions);
     for (unsigned w = 0; w < 65536; ++w) if (seen[w]) printf("word %04x\n", w);
     return 0;
 }
@@ -200,7 +222,7 @@ static int two(const uint8_t *image)
         memcpy(p->ram, image, sizeof p->ram);
         for (int i = 0; i < 2; ++i) {
             Sh7604 *c = p->cpu[i] = calloc(1, sizeof *c);
-            sh2c_init(c);
+            sh2c_init(c, i);
             c->board = p;
             c->device = registers;
             map_ram(c, p->ram);

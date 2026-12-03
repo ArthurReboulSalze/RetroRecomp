@@ -572,6 +572,8 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 ## 8. Known limits
 
 - Dendy timing is not supported; select NTSC or PAL.
+- iNES mapper 6 (dumps made by a Front Fareast « Magic Card » copier, with a 512-byte trainer) is refused: « unsupported mapper 6 ». It is a
+  copier's image, not the cartridge's board; a dump of the cartridge itself is the one to use.
 - Only one Zapper is implemented, as an approximate optical response; dual guns, the Famicom's four-player adapter and
   other special controllers are not (the Four Score is).
 - Fine 2C07 register races, complete OAM-refresh circuitry, analogue PAL colour reproduction and

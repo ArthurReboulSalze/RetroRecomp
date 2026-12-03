@@ -157,8 +157,9 @@ class ProfileTests(Discs):
         self.assertIn(profile, ALL_PROFILES)
         self.assertIn(profile, registry.path_stage())
         disc = self.disc('Game')
+        self.assertIsNone(profile.identify_path(disc, '.cue', None))               # nothing is announced to a player
         with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-            profile_for_path(disc)
+            profile.identify_path(disc, '.cue', 'megacd')
         with self.assertRaises(UnsupportedConsoleError) as refused:
             profile_for_path(self.disc('Nobody', system=b'PLAYSTATIO'))
         self.assertNotIn('Mega-CD', str(refused.exception))

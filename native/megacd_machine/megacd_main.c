@@ -14,6 +14,7 @@
 #include <string.h>
 #include "console16_state.h"
 #include "megacd_backup.h"
+#include "runtime_feedback.h"
 #include "megacd_disc.h"
 #include "megacd_game.h"
 #include "megacd_machine.h"
@@ -33,6 +34,13 @@ static int16_t frame_audio[2 * AUDIO_FRAMES];
 static size_t audio_count, audio_read;
 static uint64_t pcm_hash = 14695981039346656037ull, nonzero_samples;
 static unsigned moving_pictures;
+static uint64_t backup_start;
+static uint64_t fnv64(const uint8_t *data, size_t size)
+{
+    uint64_t value = 14695981039346656037ull;
+    for (size_t n = 0; n < size; ++n) value = (value ^ data[n]) * 1099511628211ull;
+    return value;
+}
 static char fault[512];
 typedef struct { unsigned frame, pad1, pad2; } Input;
 static Input script[8192];
@@ -56,6 +64,27 @@ static int load_script(const char *path)
 }
 
 /* One frame with the pads of the script or of the window; 0 when the machine stopped for good. */
+/* The player's own record (F12, runtime_feedback.c): where an instruction was interpreted, kept by the machine during play and given once, at the end. The
+ * kinds are the Mega Drive's numbers (megacd_conversion.py reads them back), the processor is in the high byte of the auxiliary word: 0 the console's 68000, 1 the CD
+ * unit's, 2 the Z80. An instruction of the BIOS leaves its address and its length, no byte. */
+static int recording;
+static void follow_recording(void)
+{
+    const int wanted = effects_allowed && rr_feedback_enabled();
+    if (wanted == recording) return;
+    recording = wanted;
+    if (recording) rr_megacd_observe(); else rr_megacd_observe_pause();
+}
+static void keep_m68k(unsigned cpu, uint32_t pc, const uint16_t *words, unsigned count)
+{
+    uint8_t bytes[10];
+    if (!count || count > 5) return;
+    if (!cpu && pc < RR_MEGACD_BIOS) { bytes[0] = (uint8_t)count; rr_feedback_note(RR_FB_MD_ROM, pc, 0, bytes, 1); return; }
+    for (unsigned n = 0; n < count; ++n) { bytes[2 * n] = (uint8_t)(words[n] >> 8); bytes[2 * n + 1] = (uint8_t)words[n]; }
+    rr_feedback_note(RR_FB_MD_RAM, pc, cpu << 24, bytes, 2 * count);
+}
+static void keep_z80(uint16_t address, const uint8_t bytes[4]) { rr_feedback_note(RR_FB_MD_Z80, address, 2u << 24, bytes, 4); }
+
 int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
 {
     if (script_count) {
@@ -64,6 +93,7 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
         }
         pad1 = held1; pad2 = held2;
     }
+    follow_recording();
     if (rr_megacd_frame(pad1, pad2)) { rr_megacd_fault(fault, sizeof fault); return 0; }
     ++frame;
     audio_count = 2 * rr_megacd_sound_take(rr_megacd_clock(), frame_audio, AUDIO_FRAMES);
@@ -78,7 +108,12 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
         if (effects_allowed) rr_megacd_backup_flush(SDL_GetTicks64(), false);
         return 1;
     }
+    uint64_t sound = 14695981039346656037ull;                  /* this frame's alone */
+    int low = audio_count ? frame_audio[0] : 0, high = low;    /* a silent frame is a level that does not move, not zeros: the chips rest on an offset */
     for (size_t n = 0; n < audio_count; ++n) {
+        sound = (sound ^ (uint16_t)frame_audio[n]) * 1099511628211ull;
+        if (!(n & 1) && frame_audio[n] < low) low = frame_audio[n];
+        if (!(n & 1) && frame_audio[n] > high) high = frame_audio[n];
         pcm_hash = (pcm_hash ^ (uint16_t)frame_audio[n]) * 1099511628211ull;
         nonzero_samples += frame_audio[n] != 0;
     }
@@ -92,8 +127,8 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
     if (trace_file) {
         if (!uniform && picture != last) moving_pictures++;
         last = picture;
-        fprintf(trace_file, "%u,%016llx,%016llx,%016llx,%zu\n", frame, (unsigned long long)rr_megacd_hash(), (unsigned long long)picture,
-                (unsigned long long)pcm_hash, audio_count);
+        fprintf(trace_file, "%u,%016llx,%016llx,%016llx,%zu,%d\n", frame, (unsigned long long)rr_megacd_hash(), (unsigned long long)picture,
+                (unsigned long long)sound, audio_count, high - low);
     }
     if (capture_dir && !(frame % capture_every)) {
         char path[4096];
@@ -243,12 +278,14 @@ static int report(void)
     rr_megacd_counts(&n);
     fprintf(f, "{\"stage\": \"megacd\", \"frames\": %u, \"native\": [%llu, %llu, %llu], \"interpreted\": [%llu, %llu, %llu], \"open_bus\": [%llu, %llu], "
                "\"address_errors\": [%llu, %llu], \"cdda_faults\": %u, \"unknown_command\": %u, \"hash\": \"%016llx\", \"pcm_hash\": \"%016llx\", "
-               "\"nonzero_samples\": %llu, \"moving_pictures\": %u, \"backup_written\": %s, \"fault\": \"%s\"}\n", frame,
+               "\"nonzero_samples\": %llu, \"moving_pictures\": %u, \"backup_written\": %s, "
+               "\"backup_start_hash\": \"%016llx\", \"backup_hash\": \"%016llx\", \"backup_notice\": %u, \"fault\": \"%s\"}\n", frame,
             (unsigned long long)n.native[0], (unsigned long long)n.native[1], (unsigned long long)n.native[2], (unsigned long long)n.interpreted[0],
             (unsigned long long)n.interpreted[1], (unsigned long long)n.interpreted[2], (unsigned long long)n.open_bus[0], (unsigned long long)n.open_bus[1],
             (unsigned long long)n.address_errors[0], (unsigned long long)n.address_errors[1], n.cdda_faults, n.unknown_command,
             (unsigned long long)rr_megacd_hash(), (unsigned long long)pcm_hash, (unsigned long long)nonzero_samples, moving_pictures,
-            rr_megacd_backup_changed() ? "true" : "false", fault);
+            rr_megacd_backup_changed() ? "true" : "false", (unsigned long long)backup_start,
+            (unsigned long long)fnv64(rr_megacd_backup(), RR_MEGACD_BACKUP_BYTES), rr_megacd_backup_notice(), fault);
     return fclose(f) == 0;
 }
 
@@ -283,10 +320,12 @@ static int execute(int argc, char **argv)
     static wchar_t backup_file[32768];
     if (backup_path ? rr_from_utf8(backup_path, backup_file, 32768) : !headless && rr_megacd_backup_path(backup_file, 32768))
         rr_megacd_backup_open(backup_file, rr_megacd()->devices.backup);
+    backup_start = fnv64(rr_megacd()->devices.backup, RR_MEGACD_BACKUP_BYTES);
     if (pcm_path && !(pcm_file = fopen(pcm_path, "wb"))) return 3;
     if (trace_path && !(trace_file = fopen(trace_path, "wb"))) return 3;
-    if (trace_file) fprintf(trace_file, "frame,machine,image,pcm,samples\n");
+    if (trace_file) fprintf(trace_file, "frame,machine,image,sound,samples,swing\n");
     int ran = 1, host_result = 0;
+    rr_feedback_start(!headless);          /* a run without a window records only with RETRO_RECOMP_FEEDBACK=1 */
     if (load_path && !state_file(load_path, 1)) { fprintf(stderr, "the quick state is refused\n"); state_failed = 1; }
     if (headless) for (int n = 0; n < frames && ran && !state_failed; n++) {
         ran = rr_megacd_host_frame(0, 0);
@@ -295,6 +334,7 @@ static int execute(int argc, char **argv)
     }
     else { host_result = rr_megacd_sdl_main(RR_MEGACD_TITLE, 3); ran = !fault[0]; }
     if (effects_allowed) rr_megacd_backup_flush(SDL_GetTicks64(), true);
+    if (rr_feedback_enabled()) rr_megacd_each_observed(keep_m68k, keep_z80);
     if (!ran) fprintf(stderr, "%s\n", fault);
     int good = report() && ran && !host_result && !state_failed;
     if (pcm_file && fclose(pcm_file)) good = 0;

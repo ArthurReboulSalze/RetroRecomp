@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from . import board_places, konami_board, konami_catalogue, konami_routes, konami_sets, m68000_boards, ym_opm, z80_boards
+from . import arcade_hints, board_places, konami_board, konami_catalogue, konami_routes, konami_sets, m68000_boards, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .core import ConversionError
@@ -106,7 +106,7 @@ def audio_model(game: dict) -> dict:
 MACHINE = ArcadeMachine(
     system='konami', label='Konami 68000', state_number=9, read_set=konami_sets.read_set, game=lambda found: konami_catalogue.by_set()[found.set_name],
     refusal=refusal, cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sound', 'Z80')), prepare=prepare,
-    merge=lambda known, new: board_places.merge(known, new, ('m68k',)), ports=PORTS,
+    merge=lambda known, new: board_places.merge(known, new, ('m68k',)), hints=lambda identity: arcade_hints.document('konami', identity, ('m68k', 'z80')), ports=PORTS,
     dips=lambda game: game['switches'], audio_model=audio_model,
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [BOARDS[game['board']]['width'], 224], 'hz': 6000000 / 101376,
                               'rotation': game['rotation'], 'display_aspect': '4:3'},

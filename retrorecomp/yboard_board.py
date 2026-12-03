@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import arcade_regions, board_places, m68000_boards, sega_cabinets, yboard, yboard_catalogue, ym_opm, z80_boards
+from . import arcade_hints, arcade_regions, board_places, m68000_boards, sega_cabinets, yboard, yboard_catalogue, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -31,7 +31,7 @@ def convertible(game: dict) -> str:
 
 def resting_channels(game: dict) -> bytes:
     """The seven analogue inputs with nothing touched: the three direct ones read FF when nothing is wired to them, the multiplexed ones 80 (MAME)."""
-    channels = {control['channel']: control['default'] for control in game['analogue']}
+    channels = {control['channel']: sega_cabinets.rest(control) for control in game['analogue']}
     return bytes(channels.get(number, 0xff if number < 3 else 0x80) for number in range(7))
 
 
@@ -97,6 +97,9 @@ target_link_libraries(yboard PUBLIC m68000_cpu0 m68000_cpu1 m68000_cpu2 m68000_s
 # The throttles whose LOW value is the fast one, by MAME's input block: read from pictures of the running game (docs/SEGA_YBOARD.md). MAME's description says nothing of it.
 FAST_IS_LOW = frozenset(('gforce2',))
 
+# Where a game shows the values 0 and 255 of its guns, read from its own marker at fourteen places (docs/SEGA_YBOARD.md): the place aimed at is then the place hit.
+AIM = {'rchase': (((10, 307), (40, 210)),)}
+
 
 def controls(game: dict) -> dict:
     """The set's controls for the player; a throttle pushed up flies faster on every cabinet, and Power Drift's gear lever keeps its place."""
@@ -107,9 +110,9 @@ def controls(game: dict) -> dict:
 
 
 def board_region(game: dict) -> bytes:
-    """What yboard_board.c reads of the set: the guns, the analogue inputs a control moves, the resting value of the seven."""
+    """What yboard_board.c reads of the set: the guns, the analogue inputs a control moves, the resting value of the seven, the guns' values."""
     described = controls(game)
-    return bytes((described['guns'], sum(1 << row[2] for row in described['analogs']))) + resting_channels(game)
+    return bytes((described['guns'], sum(1 << row[2] for row in described['analogs']))) + resting_channels(game) + sega_cabinets.aim(*AIM.get(game['input'], ()))
 
 
 def prepare(project: Path, found, game: dict, observations: dict) -> Build:
@@ -133,7 +136,8 @@ def revisions() -> dict:
 MACHINE = ArcadeMachine(
     system='yboard', label='Y Board', state_number=15, read_set=yboard.read_set, game=lambda found: yboard_catalogue.by_set()[found.set_name], refusal=convertible,
     cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sub2', '68000'), CpuRow('sound', 'Z80')), prepare=prepare,
-    merge=lambda known, new: board_places.merge(known, new, PROCESSORS), ports=PORTS, dips=yboard_catalogue.dips,
+    merge=lambda known, new: board_places.merge(known, new, PROCESSORS),
+    hints=lambda identity: arcade_hints.document('yboard', identity, (*PROCESSORS, 'z80')), ports=PORTS, dips=yboard_catalogue.dips,
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62922, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 60.0, 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
     board_text='Retro-Recomp Y Board model adapted from MAME (BSD-3-Clause)', revisions=revisions,

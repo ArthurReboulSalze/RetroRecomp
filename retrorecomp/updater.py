@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -245,6 +246,20 @@ def _remove_job_dir(job_dir: Path, target: Path) -> None:
         shutil.rmtree(root, onexc=_make_writable)
     else:
         shutil.rmtree(root, onerror=_make_writable)
+
+
+def clean_leftovers(executable: Path, older: float = 86400.0, now: float | None = None) -> int:
+    """Remove the update folders a converter closed during a download left beside `executable`, once a day old (a running
+    update takes minutes). How many were removed; a folder that cannot be removed is left."""
+    now, removed = time.time() if now is None else now, 0
+    for folder in executable.resolve().parent.glob(UPDATE_PREFIX + '*'):
+        try:
+            if folder.is_dir() and now - folder.stat().st_mtime > older:
+                _remove_job_dir(folder, executable)
+                removed += 1
+        except (OSError, ValueError):
+            pass
+    return removed
 
 
 def discard_update(job_dir: Path, executable: Path) -> None:

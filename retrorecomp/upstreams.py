@@ -162,8 +162,8 @@ M68K_CORE_CDI = Upstream(
     'nothing: the rules of profiles/scc68070/function_finder.c are written again in retrorecomp/cdi_static.py', _py('retrorecomp/cdi_static.py', 'OS9_RULES_REV'))
 SH2_CORE = Upstream(
     'sh2-recomp-core', 'mstan/sh2-recomp-core', 'main',
-    'SH-2 decoder, operations, interpreter and SH7604 cache, divider and register models (Sega 32X)', 'MIT (LICENSE, LICENSE-SCOPE.md)',
-    'fifteen files of include/ and src/ with their licence, fetched one by one at the pin, checked by SHA-256 and adapted by '
+    'SH-2 decoder, operations, interpreter and the models of the SH7604 cache and on-chip registers (Sega 32X)', 'MIT (LICENSE, LICENSE-SCOPE.md)',
+    'twenty-one files of include/ and src/ with their licence, fetched one by one at the pin, checked by SHA-256 and adapted by '
     'retrorecomp/sh2_core.py; not its code generators (no copy in the repository)',
     _py('retrorecomp/sh2_core.py', 'REVISION'))
 BEETLE_PSX = Upstream(
@@ -222,6 +222,19 @@ MAME_SYS32 = Upstream(
     _py('retrorecomp/sys32_catalogue.py', 'MAME_REVISION'),
     watch=('src/mame/sega/segas32.cpp', 'src/mame/sega/segas32_v.cpp', 'src/mame/sega/segas32_m.cpp',
            'src/devices/cpu/v60/v60.cpp', 'src/devices/cpu/v60/op12.hxx'))
+# The adapter of the Sega 32X is written here after three projects; no file of them is compiled.
+ARES_S32X = Upstream(
+    'ares-s32x', 'ares-emulator/ares', 'master', 'Sega 32X adapter: the registers, the video chip and the PWM our board follows', 'ISC',
+    'nothing is compiled: native/s32x_machine/s32x_board.c follows ares/md/m32x', _py('retrorecomp/s32x_board.py', 'ARES_REVISION'),
+    watch=('ares/md/m32x/vdp.cpp', 'ares/md/m32x/pwm.cpp', 'ares/md/m32x/io-internal.cpp', 'ares/md/m32x/io-external.cpp', 'ares/md/m32x/m32x.cpp'))
+MAME_S32X = Upstream(
+    'mame-s32x', 'mamedev/mame', 'master', 'Sega 32X adapter: the data port and the frame buffer\'s byte writes our board follows', 'BSD-3-Clause',
+    'nothing is compiled: native/s32x_machine/s32x_board.c follows mega32x.cpp on two points', _py('retrorecomp/s32x_board.py', 'MAME_REVISION'),
+    watch=('src/mame/shared/mega32x.cpp',))
+CHAOTIX_RECOMPILED = Upstream(
+    'chaotix-recompiled', 'YuutaTsubasa/ChaotixRecompiled', 'main', 'Sega 32X: what the boot of the adapter leaves', 'MIT',
+    'nothing is compiled: retrorecomp/s32x_board.py follows its description of the start', _py('retrorecomp/s32x_board.py', 'CHAOTIX_REVISION'),
+    watch=('src/runtime/system.cpp', 'src/runtime/md_bus.cpp'))
 GBARECOMP = Upstream(
     'gbarecomp', 'mstan/gbarecomp', 'main', 'Game Boy Advance recompiler and machine runtime', 'PolyForm Noncommercial 1.0.0 plus two MPL-2.0 files',
     'the recompiler and the machine runtime (picture, DMA, timers, sound, saves, real-time clock); the netplay, mod, upscaling and '
@@ -450,7 +463,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'cpc': (SMSGGRECOMP, Z80_RECOMP_CORE, AMSTRAD_CPC_ROMS),
     # The Sega System 32 (in development): MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
     'sys32': (MAME_SYS32, GEOLITH, YMFM),
-    's32x': (SH2_CORE,),
+    's32x': (SH2_CORE, ARES_S32X, MAME_S32X, CHAOTIX_RECOMPILED),
     # The Sega X Board (in development): the 68000 chain, the YM2151, the catalogue and the board model from MAME's driver.
     'xboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # The Sega Y Board (in development): the same.

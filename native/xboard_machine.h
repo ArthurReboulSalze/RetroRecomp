@@ -67,6 +67,10 @@ void xboard_get_counters(xboard_counters *counters);
 /* The memories a check compares: 0 and 1 the battery RAMs, 2 and 3 the sub's RAMs (16 KiB each, big-endian). */
 const uint8_t *xboard_ram(unsigned which, uint32_t *bytes);
 void xboard_write_observed(FILE *file);                 /* {"main":{...},"sub":{...},"z80":{...}}, and "z80_2" */
+/* The same places, without those of the program ROMs and of their decrypted images, which are translated whole. `cpu` points to the number of the 68000, the two
+ * functions of a Z80 have the number of the board's (the second one's are not called without it). */
+void xboard_each_observed(void (*place)(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length),
+                          void (*const sound_rom[2])(uint32_t offset), void (*const sound_ram[2])(uint16_t address, const uint8_t bytes[4]));
 void xboard_observe(int on);                            /* 0: interpreted instructions are counted and their places are not kept */
 void xboard_force_reference(int on);                    /* every CPU interpreted */
 #endif

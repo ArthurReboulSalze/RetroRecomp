@@ -1,6 +1,7 @@
 /* The Sega System 32 as the shared arcade player sees it (native/arcade_player/arcade_board.h). Original RetroRecomp code: MIT. */
 #include "arcade_board.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -29,10 +30,11 @@ enum { P1, P2, PORTC, SERVICE12, SERVICE34, EXTRA1, EXTRA2, EXTRA3 };
 /* The slots of ArcadeInputs.analog: the converter's four inputs, then x and y of three trackballs. */
 enum { CONVERTER = 0, TRACKBALLS = 4 };
 
-struct Config {                     /* the region « config », nine bytes written by sys32_machine.py */
+struct Config {                     /* the region « config », ten bytes written by sys32_machine.py */
     uint8_t kind, module, v25_table, guns;
     uint8_t analog_rest[4];         /* what an input of the converter reads when no control of the set feeds it */
     uint8_t link;
+    uint8_t flip;                   /* the cabinet shows the monitor in a mirror, so the program draws upside down (MAME's ORIENTATION_FLIP_Y) */
 } config;
 enum { AIM_WIDTH = 320, AIM_HEIGHT = SYS32_HEIGHT, AIM = AIM_WIDTH + AIM_HEIGHT };
 const uint8_t *aim;                 /* for each of the two guns, the potentiometers' values that put the game's cursor on a pixel (sys32_board.aim) */
@@ -59,7 +61,11 @@ void note_interpreted(uint32_t pc) {
 }
 
 /* MAME draws the picture when the blanking starts, before its interrupt. */
-void at_vblank() { width = sys32_video_draw(pixels); }
+void at_vblank() {
+    width = sys32_video_draw(pixels);
+    if (config.flip)
+        for (int y = 0; y < SYS32_HEIGHT / 2; ++y) std::swap_ranges(pixels + y * SYS32_WIDTH, pixels + (y + 1) * SYS32_WIDTH, pixels + (SYS32_HEIGHT - 1 - y) * SYS32_WIDTH);
+}
 
 bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes) {
     const ArcadeRegion *eeprom = nullptr;
@@ -165,6 +171,19 @@ void write_observed(FILE *file) {
     std::fputs("}}", file);
 }
 
+/* What a play teaches: the sound Z80's places in a sample bank or in the RAM shared with the V60. The V60 gives none: its whole program ROM has its steps, and the
+ * translation has no form for an instruction in RAM, so that no row of it could change the next conversion. */
+ArcadeNote noted;
+void note_sound_rom(uint32_t offset) {
+    static const uint8_t none[1] = {0};
+    noted(1, ARCADE_HINT_ROM, offset, 0, none, 1);
+}
+void note_sound_ram(uint16_t address, const uint8_t bytes[4]) { noted(1, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+void each_observed(ArcadeNote note) {
+    noted = note;
+    rr_bz0_ops.each_seen(note_sound_rom, note_sound_ram);
+}
+
 }
 
 extern "C" const ArcadeBoard *arcade_board(void) {
@@ -193,6 +212,7 @@ extern "C" const ArcadeBoard *arcade_board(void) {
     board.force_reference = force_reference;
     board.observe = observe;
     board.write_observed = write_observed;
+    board.each_observed = each_observed;
     board.stopped = sys32_v60_stop_reason;
     board.saves[0] = {"eeprom", "93C46 EEPROM", 128, sys32_eeprom_get, sys32_eeprom_put};
     board.save_count = 1;

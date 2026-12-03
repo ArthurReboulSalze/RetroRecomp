@@ -21,8 +21,15 @@ which is not the same measure.
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
-  installer offers an optional rule for it (unticked by default); when Windows' firewall would block the guests anyway, the
-  host's room says so plainly.
+  installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
+  block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
+  covers another kind of network than the room's (a hotspot may count as public). It only reads the firewall; it never
+  changes it.
+- **This PC's address** lists each address with its adapter's name and says which one is a hotspot this PC makes, a VPN or a
+  virtual machine's network. The network with a gateway comes first, then a hotspot this PC makes. Choose the network your
+  friends are on. A local room needs neither a box nor the Internet, so a hotspot should do; this has not been tried on a
+  real hotspot yet. On Linux with firewalld, the PC that makes the hotspot usually refuses the room's port there: let the
+  other PC host.
 
 ## How a match plays
 

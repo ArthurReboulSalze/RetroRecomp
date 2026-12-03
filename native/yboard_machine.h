@@ -61,6 +61,9 @@ void yboard_get_counters(yboard_counters *counters);
 /* The memories a check compares, big-endian: 0 shared, 1 the main one's, 2 X's with the battery RAM behind, 3 Y's. */
 const uint8_t *yboard_ram(unsigned which, uint32_t *bytes);
 void yboard_write_observed(FILE *file);                 /* {"main":{...},"sub":{...},"sub2":{...},"z80":{...}} */
+/* The same places, without those of the program ROMs, which are translated whole. `cpu` points to the number of the 68000. */
+void yboard_each_observed(void (*place)(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length),
+                          void (*sound_rom)(uint32_t offset), void (*sound_ram)(uint16_t address, const uint8_t bytes[4]));
 void yboard_observe(int on);                            /* 0: interpreted instructions are counted and their places are not kept */
 void yboard_force_reference(int on);                    /* every CPU interpreted */
 #endif
