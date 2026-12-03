@@ -163,6 +163,11 @@ These shares describe one random walk each and nothing else: a walk that leaves 
 The walk holds a button for 70 to 140 fields one time in eight, which launches Pinball's balls. Zelda's Adventure has an opening of nine presses that creates a game and enters it: the conversion's
 routes use it, and so does its row here, since the same walk without it stays on the page that asks for a name (9,000 fields, nothing interpreted, which says nothing).
 
+**Runs side by side.** The routes of a phase need nothing from each other: the reference runs, the native runs and the replays of the delivered file start together, as many as the PC's common
+budget gives (`delivery_evidence.replay_routes`, `core_budget.workers`), and so do the quick-state and battery-memory checks. What they learned is folded in the order of the routes afterwards.
+Rise of the Robots converted at the standard level by the serial converter and by this one, in the same folder emptied in between (3 December 2026, Windows, one pass, two routes): the 214 files kept
+(sources, traces, counters, states, program, game with its disc) have the same bytes, and the report differs only by its dates and durations. No timing in quiet was made.
+
 **No machine stops any more.** On 2 December seven discs (all but Burn:Cycle), fully interpreted, played three more routes of 9,000 fields (21 runs): the memory was still changing on the last field of each, and was never
 still for more than two fields. Before the sound decoder's idle bit (section 1), two of seven had stopped on one such route.
 
