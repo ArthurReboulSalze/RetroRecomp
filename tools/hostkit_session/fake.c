@@ -281,7 +281,7 @@ static RrhkMachine machine = {
 const RrhkMachine *rrhk_adapter(void) { return &machine; }
 
 /* SESSION_FAKE_FILTER=n: this copy shows its picture with filter n (HOST_KIT D35: 5 is the curved CRT look), in the CRT style
- * SESSION_FAKE_CRT_STYLE (0 soft, 1 sharp, 2 arcade). Presentation only: the digests of a match must not change with it, nor
+ * SESSION_FAKE_CRT_STYLE (0 soft, 1 sharp, 2 arcade, 3 light). Presentation only: the digests of a match must not change with it, nor
  * differ between two seats that chose different filters. */
 static int look_filter, look_style;
 static void look_settings(RrhkUi *ui) { ui->filter = look_filter; ui->crt_style = look_style; }
