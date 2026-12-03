@@ -69,45 +69,55 @@ GUNS: dict[str, tuple[int, int, str, str]] = {
     'SLES-02747': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (France)'),
     'SLES-02748': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Germany)'),
     'SLES-02749': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Italy)'),
-    # Added on 3 December 2026: light-gun games (no part known to need a pad; none played here). Serials and titles from database/psx_games.inc; the gun
-    # from two sources read that day, Wikipedia's "List of light-gun games" (PlayStation section) and the edition's own page on
-    # psxdatacenter.com ("Compatible Light Guns"). Where both name either gun, the GunCon is plugged. Port 2 stays a pad: no source
-    # says which of these games read a second GunCon. "Yes" is what psxdatacenter prints for Horned Owl and Rescue Shot.
+    # Added on 3 December 2026 (none tested on a disc). Serials and titles: database/psx_games.inc. The gun is the one the edition's own
+    # page on psxdatacenter.com names ("Compatible Light Guns" and the fields after it; P), and Wikipedia's "List of light-gun games",
+    # PlayStation section (W), both opened that day; each comment says what they print. A game that takes either gun gets the GunCon.
+    # No source says which of these read a second GunCon, so port 2 stays a pad.
+    # P: "Konami HyperBlaster" on each of the five pages; W: Justifier/Hyperblaster.
     'SLUS-00164': (JUSTIFIER, PAD, 'listed', 'Area 51 (USA)'),
     'SLES-00578': (JUSTIFIER, PAD, 'listed', 'Area 51 (Europe) (En,Fr,De,Es)'),
     'SLES-03783': (JUSTIFIER, PAD, 'listed', 'Area 51 (Europe) (En,Fr,De,Es) (Midway Classics)'),
     'SLPS-00726': (JUSTIFIER, PAD, 'listed', 'Area 51 (Japan)'),
     'SLPS-00725': (JUSTIFIER, PAD, 'listed', 'Area 51 (Japan) (Special Pack)'),
+    # P: "Yes", and its text "KONAMI ENFORCER Gun support" (Konami's gun); W: Justifier/Hyperblaster.
     'SCUS-94408': (JUSTIFIER, PAD, 'listed', 'Project - Horned Owl (USA)'),
     'SCPS-10016': (JUSTIFIER, PAD, 'listed', 'Horned Owl (Japan)'),
     'SCPS-10017': (JUSTIFIER, PAD, 'listed', 'Horned Owl (Japan)'),
-    # Resident Evil Survivor: the European and Japanese editions only. The US one (SLUS-01087) keeps the pad: Wikipedia lists the gun
-    # for Europe and Japan only, and psxdatacenter's text says Capcom took it out (its field still prints GunCon, against that text).
+    # P: "GunCon / Synchronized LightGun" on each page; W: GunCon, Europe and Japan only. The US edition (SLUS-01087) is left out: W
+    # does not list it and P's own text says Capcom took the gun out of it, although its field prints the GunCon.
     'SLES-02732': (GUNCON, PAD, 'listed', 'Resident Evil - Survivor (Europe)'),
     'SLES-02744': (GUNCON, PAD, 'listed', 'Resident Evil - Survivor (France)'),
     'SLPS-02553': (GUNCON, PAD, 'listed', 'Biohazard - Gun Survivor (Japan)'),
     'SLPM-86749': (GUNCON, PAD, 'listed', 'Biohazard - Gun Survivor (Japan)'),
+    # P: "Synchronized LightGun", other controllers "GunCon"; W: GunCon.
     'SCES-02543': (GUNCON, PAD, 'listed', 'Ghoul Panic (Europe) (En,Fr,De,Es,It)'),
     'SLPS-02680': (GUNCON, PAD, 'listed', 'Oh! Bakyuuun (Japan)'),
+    # P: "Yes", other controllers "Guncon"; W: GunCon.
     'SCES-02569': (GUNCON, PAD, 'listed', 'Rescue Shot (Europe) (En,Fr,De,Es,It)'),
     'SLPS-02555': (GUNCON, PAD, 'listed', 'Rescue Shot Bubibo (Japan)'),
+    # P: "Namco Guncon"; W: either gun.
     'SLUS-00630': (GUNCON, PAD, 'listed', 'Judge Dredd (USA)'),
     'SLES-00755': (GUNCON, PAD, 'listed', 'Judge Dredd (Europe)'),
+    # P: "Guncon / Standard Light Gun"; W: GunCon.
     'SLUS-01398': (GUNCON, PAD, 'listed', 'Gunfighter - The Legend of Jesse James (USA)'),
     'SLES-03689': (GUNCON, PAD, 'listed', 'Gunfighter - The Legend of Jesse James (Europe) (En,Fr,De,Es,It)'),
+    # P: "Yes (Konami Hyper Blaster)"; W: Justifier/Hyperblaster.
     'SLPS-00583': (JUSTIFIER, PAD, 'listed', 'Mighty Hits (Japan)'),
+    # P: "Synchronized Light Gun Controller / Standard light Gun"; W: either gun.
     'SLES-02244': (GUNCON, PAD, 'listed', 'Mighty Hits Special (Europe) (En,Fr,De)'),
     'SLPS-02165': (GUNCON, PAD, 'listed', 'Mighty Hits Special (Japan)'),
+    # P: "Synchronised Light Gun Controller [SLEH-00007]", the GunCon's number on P's own Rescue Shot page; W: either gun.
     'SLES-03278': (GUNCON, PAD, 'listed', 'Moorhuhn 2 - Die Jagd Geht Weiter (Germany)'),
     'SLES-03846': (GUNCON, PAD, 'listed', 'Moorhen 3 - Chicken Chase (Europe) (En,Fr,De)'),
     'SLES-03898': (GUNCON, PAD, 'listed', 'Moorhen 3 - Chicken Chase (Europe) (Es,It)'),
     'SLES-04174': (GUNCON, PAD, 'listed', 'Moorhuhn X (Germany) (En,De)'),
+    # P: "GunCon (SLPH-00034)"; W: GunCon.
     'SLPM-86816': (GUNCON, PAD, 'listed', 'Simple 1500 Series Vol. 63 - The Gun Shooting 2 (Japan)'),
-    # psxdatacenter contradicts itself on this one (its field says No, its special-controller line names the GunCon).
-    'SLPS-02474': (GUNCON, PAD, 'listed', 'Simple 1500 Series Vol. 24 - The Gun Shooting (Japan)'),
-    # Left out on purpose: games where the gun serves part of the game and the rest needs a pad, or where the sources do not settle it.
-    # A row would take the pad of port 1 away for the whole game: Star Wars Rebel Assault II, Extreme Ghostbusters, Gunbare! Game Tengoku
-    # 2, Puffy no P.S. I Love You, Cellophanes, Guntu.
+    # Not here, because the sources do not say it plainly: The Gun Shooting (SLPS-02474; P prints "No" and, two fields on, "GunCon") and
+    # Guntu (SLPS-01106; P prints "None", W the GunCon). Not here either, because the gun serves only part of the play or its share is
+    # not stated, and a gun takes port 1's pad away for the whole game: Star Wars Rebel Assault II (W: the Justifier, chapters 2, 11 and
+    # 12), Extreme Ghostbusters, Gunbare! Game Tengoku 2, Puffy no P.S. I Love You, Cellophanes. They wait for the choice of port 1's
+    # device in F2.
 }
 
 

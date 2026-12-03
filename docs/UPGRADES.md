@@ -379,9 +379,9 @@ too, so a renamed file keeps its gun. Nothing changes for a file that had its us
 
 ## Sony PlayStation: more light-gun games, and their icon badge (next release)
 
-- **29 more serials** in the gun table (70 instead of 41), each listed from two sources named in `retrorecomp/psx_guns.py`, none
+- **28 more serials** in the gun table (69 instead of 41), each listed from two sources named in `retrorecomp/psx_guns.py`, none
   tested on a disc: Area 51, Project Horned Owl, Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan), Ghoul Panic, Rescue
-  Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X, The Gun Shooting 1 and 2 (GunCon).
+  Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X, The Gun Shooting 2 (GunCon).
   An export of one of these games becomes a gun game when it is converted again: port 1 then holds the gun, not the pad.
 - **The « shooting » badge** is drawn on the cover icon of a PlayStation gun game, as on the other machines.
 

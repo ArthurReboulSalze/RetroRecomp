@@ -39,12 +39,12 @@ compared with the figures of a machine whose game code is translated, and it say
   serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
   (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
   menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
-  selected: the game reads the Justifier). The other rows are **listed**, not tested: 70 serials in all, the US, European and
+  selected: the game reads the Justifier). The other rows are **listed**, not tested: 69 serials in all, the US, European and
   Japanese editions in Beetle's disc catalogue. From the games' packaging: Time Crisis 1 and Project Titan, Point Blank 1 to 3,
   Elemental Gearbolt, Lethal Enforcers, Crypt Killer, Die Hard Trilogy 1 and 2. From two reviewed lists (named in the table), in the
   next release: Area 51, Project Horned Owl and Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan; the US edition has
   no gun), Ghoul Panic, Rescue Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X and The Gun
-  Shooting 1 and 2 (GunCon). A game that takes either gun gets the GunCon, Maximum Force aside. A game where the gun serves only
+  Shooting 2 (GunCon). A game that takes either gun gets the GunCon, Maximum Force aside. A game where the gun serves only
   part of the play (Star Wars Rebel Assault II) keeps the pad: a gun takes the place of port 1's pad for the whole game. The cover
   icon of a gun game carries the « shooting » badge (unless icon badges are off). The gun's state is in
   the core's own quick state. The conversion's input check tests a gun port as a gun (each button, the middle of the picture, a
