@@ -77,7 +77,7 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
 - **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
 - **The PWM** keeps one pair of samples a period, for the player to resample.
 
-`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts six mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
+`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts eight mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
 
 Where the references disagree or say nothing, the choice made, to be settled by games or hardware:
 
@@ -129,6 +129,9 @@ from it; and 900 frames are played with a rewind of six frames every half second
 The one instruction of the 68000 on a route of Knuckles' Chaotix and of Virtua Racing Deluxe is our own boot's `RTS` at `$C0`. After Burner and Metal Head keep a little code that rewrites itself.
 The routes are short: 20 to 30 seconds of titles, attract scenes and first menus, some of them little changed by the key presses. A longer play meets code nobody has seen, which the interpreters run and count.
 After these eight runs only the level of the PWM was changed (next line); Kolibri was converted once more with it, with the same result.
+
+Seven more ran for 900 to 2,000 frames on the interpreted machine alone, without a fault, and show their logos, introductions or first scenes: WWF Raw, Pitfall, Mortal Kombat II, Tempo, Space Harrier,
+Cosmic Carnage and Blackthorne. They were not converted. The other cartridges were not tried.
 
 **Sound, measured and not heard.** The mix never clipped on these routes. In Doom, after the first ten seconds, the PWM reaches 12,851 of 32,767 and the FM 3,396.
 
