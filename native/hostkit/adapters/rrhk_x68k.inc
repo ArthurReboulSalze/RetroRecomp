@@ -80,7 +80,7 @@ static int x_pad_key(unsigned id) {
       {RETROK_LEFTBRACKET, SDL_SCANCODE_LEFTBRACKET}, {RETROK_RIGHTBRACKET, SDL_SCANCODE_RIGHTBRACKET}, {RETROK_SEMICOLON, SDL_SCANCODE_SEMICOLON},
       {RETROK_QUOTE, SDL_SCANCODE_APOSTROPHE}, {RETROK_BACKSLASH, SDL_SCANCODE_BACKSLASH}, {RETROK_COMMA, SDL_SCANCODE_COMMA}, {RETROK_PERIOD, SDL_SCANCODE_PERIOD},
       {RETROK_SLASH, SDL_SCANCODE_SLASH}, {RETROK_DELETE, SDL_SCANCODE_DELETE}, {RETROK_PAUSE, SDL_SCANCODE_PAUSE}, {RETROK_CAPSLOCK, SDL_SCANCODE_CAPSLOCK},
-      {RETROK_0, SDL_SCANCODE_0}};
+      {RETROK_0, SDL_SCANCODE_0}, {RETROK_UNDERSCORE, SDL_SCANCODE_INTERNATIONAL1}, {RETROK_CLEAR, SDL_SCANCODE_F18}};
    unsigned n;
    if (id >= RETROK_a && id <= RETROK_z) return ca.pad_key[SDL_SCANCODE_A + (id - RETROK_a)];
    if (id >= RETROK_1 && id <= RETROK_9) return ca.pad_key[SDL_SCANCODE_1 + (id - RETROK_1)];
@@ -461,7 +461,7 @@ static bool x_unattended(void) { return unattended_run(); }
 
 
 
-/* The X68000's keys (those its COMPOSE key reaches are not here) as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
+/* The X68000's keys (without COPY, the keypad's comma and the kana keys, which its input does not read or reads with COMPOSE only) as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
 #define X_KEY_COLUMNS 13
 static const RrhkGuestKey x_guest_keys[] = {
    {"BRK", "BREAK", SDL_SCANCODE_PAUSE}, {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4},
@@ -482,7 +482,15 @@ static const RrhkGuestKey x_guest_keys[] = {
    {"O1", "OPT.1", SDL_SCANCODE_LALT}, {"O2", "OPT.2", SDL_SCANCODE_RALT}, {"SPC", "SPACE", SDL_SCANCODE_SPACE}, {"BS", "BACKSPACE", SDL_SCANCODE_BACKSPACE},
    {"DEL", "DEL", SDL_SCANCODE_DELETE}, {"INS", "INS", SDL_SCANCODE_INSERT}, {"HOM", "HOME", SDL_SCANCODE_HOME}, {"UND", "UNDO", SDL_SCANCODE_END},
    {"RUP", "ROLL UP", SDL_SCANCODE_PAGEDOWN}, {"RDN", "ROLL DOWN", SDL_SCANCODE_PAGEUP}, {0}, {0}, {0},
-   {"^", "CURSOR UP", SDL_SCANCODE_UP}, {"v", "CURSOR DOWN", SDL_SCANCODE_DOWN}, {"<", "CURSOR LEFT", SDL_SCANCODE_LEFT}, {">", "CURSOR RIGHT", SDL_SCANCODE_RIGHT}};
+   {"^", "CURSOR UP", SDL_SCANCODE_UP}, {"v", "CURSOR DOWN", SDL_SCANCODE_DOWN}, {"<", "CURSOR LEFT", SDL_SCANCODE_LEFT},
+   {">", "CURSOR RIGHT", SDL_SCANCODE_RIGHT}, {0}, {"XF1", "XF1", SDL_SCANCODE_F13}, {"XF2", "XF2", SDL_SCANCODE_F14}, {"XF3", "XF3", SDL_SCANCODE_F15},
+   {"XF4", "XF4", SDL_SCANCODE_F16}, {"XF5", "XF5", SDL_SCANCODE_F17}, {0}, {"_", NULL, SDL_SCANCODE_INTERNATIONAL1}, {0},
+   {"CLR", "KEYPAD CLR", SDL_SCANCODE_F18}, {"k7", "KEYPAD 7", SDL_SCANCODE_KP_7}, {"k8", "KEYPAD 8", SDL_SCANCODE_KP_8},
+   {"k9", "KEYPAD 9", SDL_SCANCODE_KP_9}, {"k4", "KEYPAD 4", SDL_SCANCODE_KP_4}, {"k5", "KEYPAD 5", SDL_SCANCODE_KP_5}, {"k6", "KEYPAD 6", SDL_SCANCODE_KP_6},
+   {"k/", "KEYPAD /", SDL_SCANCODE_KP_DIVIDE}, {"k*", "KEYPAD *", SDL_SCANCODE_KP_MULTIPLY}, {"k-", "KEYPAD -", SDL_SCANCODE_KP_MINUS},
+   {"k+", "KEYPAD +", SDL_SCANCODE_KP_PLUS}, {"k=", "KEYPAD =", SDL_SCANCODE_KP_EQUALS}, {0},
+   {"k1", "KEYPAD 1", SDL_SCANCODE_KP_1}, {"k2", "KEYPAD 2", SDL_SCANCODE_KP_2}, {"k3", "KEYPAD 3", SDL_SCANCODE_KP_3}, {"k0", "KEYPAD 0", SDL_SCANCODE_KP_0},
+   {"k.", "KEYPAD .", SDL_SCANCODE_KP_PERIOD}, {"kE", "KEYPAD ENTER", SDL_SCANCODE_KP_ENTER}};
 static const char *x_pad_default(int player, int action) { (void)player; return action == X_ENTER ? "RETURN" : NULL; }
 
 const RrhkMachine *rrhk_adapter(void) {

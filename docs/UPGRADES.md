@@ -169,7 +169,8 @@ conversion.
 `native/x68000_machine/input.c` gives XF1 to XF5 host keys of their own (`RETROK_F13`, `F14`, `F15`, `MODE`, `MENU`). They were
 reachable only with COMPOSE, which stops every other key while held and which the player's host never sends. The 0 key sent two keys,
 0 (`0x0b`) and « _ » (`0x34`), as specification 3.2 recorded it; it is now 0 alone, and « _ » has its own (`RETROK_UNDERSCORE`).
-The host maps none of the new ones yet: the keys of the pad (HOST_KIT D47) are what they are for.
+They are for the keys of the pad (HOST_KIT D47), whose table has them; a PC keyboard types them where it has F13 to F17, the JIS « _ » and F18 (the keypad's CLR).
+The PC's numeric keypad now types the X68000's too.
 
 The X68000's game stamp moves, and no other machine's. A quick state of an earlier export is refused cleanly.
 `tests/test_x68000_keyboard.py` presses each host key alone and reads the codes the machine is sent; it fails on the former table.
