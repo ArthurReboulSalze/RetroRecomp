@@ -28,7 +28,7 @@ Metal Combat, Bazooka Blitzkrieg, X Zone and Tin Star. Catalogue recognition
 does not mean these additional ROMs have been gameplay-tested. Every gun sits on controller port 2; the standard
 controller remains on port 1.
 
-**Mega Drive Konami Justifier** (28 November 2026): checked on one cartridge, Lethal Enforcers (USA, CRC32 CA2BF99D), headless with a
+**Mega Drive Konami Justifier** (28 November 2026): checked on one cartridge, Lethal Enforcers (the European dump, CRC32 CA2BF99D, long called USA here), headless with a
 scripted aim given to the core. The conversion is 100 % native on its demo and play routes. In "2 PLAYERS GUN & GUN" each gun's shot
 lands on its aim to the pixel (two points each, from the game's own hit spark), each player scores, the native and
 reference runs of the same two-gun script match, and a save state taken in the middle gives the same picture and counters.
@@ -39,6 +39,12 @@ instructions interpreted in 3,300 frames). Nobody has played it by hand, and no 
 entry (`pointer_input(player, ...)`, HOST_KIT D37), so alone it is the second pad's stick or a second mouse. The core has
 no plug switch: a second gun that is never aimed answers exactly as an unplugged one (buttons released, no light). The
 multiplayer wiring of the two guns belongs to the multiplayer work.
+
+**Regional dumps** (3 December 2026). The Mega Drive catalogue knows a cartridge by its CRC32 under any file name: Lethal Enforcers (Europe, USA, Japan, a prototype), Lethal Enforcers II (Europe, USA), T2
+(World, Japan, a prototype) and Body Count (Europe, Brazil, five prototypes), from MAME 0.289's list. Before, the dumps other than the one tried were known by their file name only.
+Only the one that was tried is tried: the sensor's offsets of the others are taken to be the same. Gunfight 3 in 1 (Taiwan), Death Caliber and Deer Hunter (Russia) read a gun or a mouse nobody has described: no gun.
+
+**Mega-CD**: the same model, by the disc's header number ([MEGACD.md](MEGACD.md)).
 
 ## Super Nintendo Konami Justifier (one or two guns)
 

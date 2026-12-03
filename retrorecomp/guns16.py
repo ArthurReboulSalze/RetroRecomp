@@ -4,6 +4,7 @@ Hardware references and validation scope are in docs/GUNS_16BIT.md.
 Names identify a peripheral, never authorize another cartridge's native code.
 """
 from dataclasses import dataclass
+import re
 from pathlib import Path
 from .peripherals import _name
 
@@ -48,14 +49,38 @@ SNES_SCOPE = {
 }
 
 
+# The Mega-CD discs that read a gun on port 2, as reviewed data keyed by the number of the disc's header, without what follows it (T-95035 is Snatcher's in the
+# US and in Europe). The device and the menu's words "optional" are MAME 0.289's (hash/megacd.xml), the sensor's offsets Genesis Plus GX's. A header's own list of
+# devices says `G` on four of the five discs of the maintainer's library and not on Snatcher, and never which gun: it is checked against this table, it fills none of it.
+# "Menacer or Justifier" in MAME's list: the Menacer, which Genesis Plus GX plugs too. Headers read: MEGACD_READ. The others are listed, their headers not seen.
+MEGACD = {
+    'T-162055': GunGame('megacd', 'Corpse Killer', 'menacer', x_offset=0x40, y_offset=-8, optional=True),
+    'T-111055': GunGame('megacd', 'Crime Patrol', 'menacer', x_offset=0x3D, optional=True),
+    'T-11105': GunGame('megacd', 'Mad Dog McCree', 'menacer', x_offset=0x31, optional=True),         # the disc's own number: MAME's list has T-111015
+    'T-111015': GunGame('megacd', 'Mad Dog McCree', 'menacer', x_offset=0x31, optional=True),
+    'T-111065': GunGame('megacd', 'Mad Dog II - The Lost Gold', 'menacer', x_offset=0x46, y_offset=18, optional=True),
+    'T-111045': GunGame('megacd', 'Who Shot Johnny Rock?', 'menacer', x_offset=0x3C, y_offset=30, optional=True),
+    'T-95015': GunGame('megacd', 'Lethal Enforcers', 'justifier', guns=2, optional=True),
+    'T-95014': GunGame('megacd', 'Lethal Enforcers', 'justifier', guns=2, optional=True),
+    'T-95025': GunGame('megacd', 'Lethal Enforcers II - Gun Fighters', 'justifier', x_offset=0x18, guns=2, optional=True),
+    'T-95034': GunGame('megacd', 'Lethal Enforcers II - The Western', 'justifier', x_offset=0x18, guns=2, optional=True),
+    'T-95035': GunGame('megacd', 'Snatcher', 'justifier', optional=True),
+}
+# Known to read a gun, and converted with two pads all the same: the reason.
+MEGACD_HELD = {'T-162055': 'with the Menacer the game stops answering (frame 3,096 when the trigger skips a film, near 5,700 without a shot); with two pads it ran 7,500 frames'}
+MEGACD_READ = frozenset(('T-162055', 'T-11105', 'T-111065', 'T-111045', 'T-95035'))          # the maintainer's discs, 3 December 2026
+
+
 GAMES = (
     GunGame('md', 'Menacer 6-Game Cartridge', 'menacer', (0x936B85F7,), 0x52),
-    GunGame('md', 'T2 - The Arcade Game', 'menacer', (0xA1264F17,), 0x84, 8, optional=True),
-    GunGame('md', 'Body Count', 'menacer', (), 0x44, 16, optional=True),
+    # The dumps of each Mega Drive title as MAME 0.289 lists them (hash/megadriv.xml): the first one is the one that was tried, a renamed file keeps its gun.
+    GunGame('md', 'T2 - The Arcade Game', 'menacer', (0xA1264F17, 0x5E6FE52C, 0x94255703), 0x84, 8, optional=True),          # World, Japan, a prototype
+    GunGame('md', 'Body Count', 'menacer', (0x3575A030, 0x649607D1, 0xB4FFB6CE, 0xC5FED897, 0x66CA4E71, 0x6ABC6E77, 0x8965213F), 0x44, 16,
+            optional=True),                                                                                                   # Europe, Brazil, five prototypes
     # The two Mega Drive Justifier games read two guns, the second chained to the first (« 2 players gun & gun » checked on
-    # Lethal Enforcers USA by the md specialist, 28 Nov 2026; Gun Fighters by the catalogue and the series).
-    GunGame('md', 'Lethal Enforcers', 'justifier', (0xCA2BF99D,), 0, guns=2),
-    GunGame('md', 'Lethal Enforcers II - Gun Fighters', 'justifier', (0x4BFE045C,), 0x18, guns=2),
+    # Lethal Enforcers, the European dump CA2BF99D, by the md specialist, 28 Nov 2026; Gun Fighters by the catalogue and the series).
+    GunGame('md', 'Lethal Enforcers', 'justifier', (0xCA2BF99D, 0x51D9A84A, 0xF25F1E49, 0xF4010503), 0, guns=2),              # Europe, USA, Japan, a prototype
+    GunGame('md', 'Lethal Enforcers II - Gun Fighters', 'justifier', (0x4BFE045C, 0xE5FDD28B), 0x18, guns=2),                 # Europe, USA
     GunGame('snes', 'Super Scope 6', 'super_scope', (0xB141EA99,)),
     GunGame('snes', "Yoshi's Safari", 'super_scope'),
     GunGame('snes', 'Yoshi no Road Hunting', 'super_scope'),
@@ -85,14 +110,38 @@ def gun_game(system: str, crc32: int, filename: str, sha256: str = '') -> GunGam
     return next((game for game in games if _name(game.title) == name), None)
 
 
-def write_header(project: Path, rom) -> GunGame | None:
-    game = gun_game(rom.system_id, rom.crc32, rom.path.name, getattr(rom, 'sha256', ''))
-    # Qualification is performed before this; never select by ROM name alone.
-    (project / 'retro_gun_game.h').write_text(
-        '/* Generated cartridge peripheral, selected before compilation. */\n'
+def disc_number(serial: str) -> str:
+    found = re.search(r'\b(T-\d+)', serial)
+    return found[1] if found else ''
+
+
+def disc_gun(serial: str) -> GunGame | None:
+    """The gun port 2 of a Mega-CD disc holds, from the number in its header ("GM T-95035 -00"); None without one, or when the gun is held back (MEGACD_HELD)."""
+    number = disc_number(serial)
+    return None if number in MEGACD_HELD else MEGACD.get(number)
+
+
+def disc_gun_notice(serial: str, named: bool) -> str:
+    """What to say of a disc converted without a gun though it reads one, '' when there is nothing to say. `named`: the header's own list has a gun."""
+    number = disc_number(serial)
+    if number in MEGACD_HELD:
+        return f'{MEGACD[number].title} reads a light gun, left out: {MEGACD_HELD[number]}.'
+    if named and number not in MEGACD:
+        return f'the header of {serial} names a light gun, and the disc is not in the reviewed list: two pads, no gun.'
+    return ''
+
+
+def header_text(game: GunGame | None) -> str:
+    return ('/* Generated cartridge peripheral, selected before compilation. */\n'
         f'#define RR16_GUN {DEVICES[game.device] if game else 0}\n'
         f'#define RR16_GUNS {game.guns if game else 1}\n'
         f'#define RR16_GUN_OPTIONAL {int(game.optional) if game else 0}\n'
         f'#define RR16_GUN_X_OFFSET {game.x_offset if game else 0}\n'
-        f'#define RR16_GUN_Y_OFFSET {game.y_offset if game else 0}\n', encoding='ascii')
+        f'#define RR16_GUN_Y_OFFSET {game.y_offset if game else 0}\n')
+
+
+def write_header(project: Path, rom) -> GunGame | None:
+    game = gun_game(rom.system_id, rom.crc32, rom.path.name, getattr(rom, 'sha256', ''))
+    # Qualification is performed before this; never select by ROM name alone.
+    (project / 'retro_gun_game.h').write_text(header_text(game), encoding='ascii')
     return game

@@ -1476,6 +1476,8 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_sound.h',
         'native/megacd_machine/megacd_disc.c',
         'native/megacd_machine/megacd_disc.h',
+        'native/megacd_machine/megacd_gun.c',
+        'native/megacd_machine/megacd_gun.h',
         'native/megacd_machine/megacd_machine.c',
         'native/megacd_machine/megacd_machine.h',
         'native/megacd_machine/megacd_no_steps.c',
@@ -1484,6 +1486,7 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_steps.c',
         'native/megacd_machine/megacd_z80.c',
         'native/megacd_machine/megacd_z80.h',
+        'native/megacd_machine/retro_console16.h',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
@@ -1626,7 +1629,7 @@ INPUTS = _resolve({
     ),
     # The Light Phaser catalogue of the Master System (`light_phaser_game`, `game_tags`); the 16-bit guns (`guns16`) reuse its
     # title normaliser. Game role.
-    ('sms', 'gg', 'md', 'snes', 's32x'): (
+    ('sms', 'gg', 'md', 'snes', 's32x', 'megacd'): (
         'retrorecomp.peripherals',
     ),
     ('sms', 'gg'): (
@@ -1875,6 +1878,11 @@ INPUTS = _resolve({
         'retrorecomp.m68000',
         'native/md_exception_decode.h',
     ),
+    # The guns of the 16-bit consoles: the Mega-CD compiles the Mega Drive's model as it is. Game role.
+    ('family:rr16', 'megacd'): (
+        'native/gun16.c',
+        'native/gun16.h',
+    ),
     # The guns' runtime helpers of the 16-bit host (the 68000 core's adaptation reuses its `replace`). Game role.
     ('family:rr16', 'family:m68000', 'a1200'): (
         'retrorecomp.gun16_runtime',
@@ -1918,8 +1926,6 @@ INPUTS = _resolve({
         'native/console16_main.c',
         'native/console16_state.c',
         'native/console16_state.h',
-        'native/gun16.c',
-        'native/gun16.h',
         'native/gun16_checks.c',
         'native/retro_console16.h',
         'retrorecomp.console16_optimization',

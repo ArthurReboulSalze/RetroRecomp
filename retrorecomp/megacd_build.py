@@ -13,13 +13,15 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from . import megacd_engine, z80_boards
+from . import guns16, megacd_engine, z80_boards
 from .conversion_common import write_if_changed
 from .core import ASSETS, ConversionError, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args
 
-MACHINE = ('megacd_machine.c', 'megacd_disc.c', 'megacd_format.c', 'megacd_z80.c', 'megacd_state.c')
-MACHINE_HEADERS = ('megacd_machine.h', 'megacd_disc.h', 'megacd_backup.h', 'megacd_z80.h')
+MACHINE = ('megacd_machine.c', 'megacd_disc.c', 'megacd_format.c', 'megacd_z80.c', 'megacd_state.c', 'megacd_gun.c')
+MACHINE_HEADERS = ('megacd_machine.h', 'megacd_disc.h', 'megacd_backup.h', 'megacd_z80.h', 'megacd_gun.h', 'retro_console16.h')
+# The light guns: the Mega Drive's own model, as it is.
+GUN = ('gun16.c', 'gun16.h')
 # The sound Z80: no ROM, its 8 KiB of RAM (seen twice) may run code, every step guarded by the live bytes.
 Z80S = (z80_boards.BoardZ80(swept=(), ram=((0, 0x4000),)),)
 PROBE = ('megacd_probe.c', 'megacd_steps.c', 'megacd_no_steps.c')
@@ -39,6 +41,14 @@ def stage_z80(project: Path, geolith: Path, seen: dict | None) -> dict:
     """The shared runner of the Z80 and its steps, from what the reference runs saw in its RAM (None: everything is interpreted)."""
     z80_boards.stage(project, Z80S, geolith)
     return z80_boards.generate(project, Z80S[0], geolith, b'', seen)
+
+
+def stage_gun(project: Path, gun: guns16.GunGame | None) -> None:
+    """What port 2 holds: the disc's gun or, with None, the second pad (native/gun16.c then compiles to nothing the machine reads)."""
+    for name in GUN:
+        write_if_changed(project / name, (ASSETS / 'native' / name).read_bytes().replace(b'\r\n', b'\n'))
+    write_if_changed(project / 'genesis_runtime.h', b'/* gun16.c includes the Mega Drive runtime by this name; retro_console16.h gives what it reads. */\n')
+    write_if_changed(project / 'retro_gun_game.h', guns16.header_text(gun).encode('ascii'))
 
 
 def merge_z80(parts) -> dict:
@@ -73,7 +83,7 @@ def cmake(pal: bool, steps: list[str]) -> str:
     lines = ['cmake_minimum_required(VERSION 3.16)', 'project(megacd C)', 'set(CMAKE_C_STANDARD 11)',
              'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")',
              z80_boards.cmake(Z80S).rstrip(),
-             'add_library(machine OBJECT ' + '\n  '.join([*MACHINE, 'disc_pack.c', *engine]) + ')',
+             'add_library(machine OBJECT ' + '\n  '.join([*MACHINE, 'gun16.c', 'disc_pack.c', *engine]) + ')',
              'target_include_directories(machine PUBLIC . ' + ' '.join(f'engine/{name}' for name in megacd_engine.INCLUDES) + ')',
              f'target_compile_definitions(machine PUBLIC RR_MEGACD_PAL={int(pal)})',
              'add_executable(megacd_probe megacd_probe.c ' + ' '.join(steps or ['megacd_no_steps.c']) + ' $<TARGET_OBJECTS:machine>)',
@@ -88,11 +98,13 @@ def cmake(pal: bool, steps: list[str]) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def stage(engine: Path, project: Path, video: str, steps: list[str] = (), z80_seen: dict | None = None, geolith: Path | None = None) -> Path:
-    """Everything a probe is built from, in `project`."""
+def stage(engine: Path, project: Path, video: str, steps: list[str] = (), z80_seen: dict | None = None, geolith: Path | None = None,
+          gun: guns16.GunGame | None = None) -> Path:
+    """Everything a probe is built from, in `project`. `gun`: what port 2 holds, a pad when None."""
     megacd_engine.stage(engine, project / 'engine')
     for name in (*MACHINE, *MACHINE_HEADERS, *PROBE):
         write_if_changed(project / name, (ASSETS / 'native/megacd_machine' / name).read_bytes().replace(b'\r\n', b'\n'))
+    stage_gun(project, gun)
     for name in PACK:
         write_if_changed(project / name, (ASSETS / 'native' / name).read_bytes().replace(b'\r\n', b'\n'))
     body = step_body((project / 'engine/runner/cd/m68k_floor.c').read_text(encoding='utf-8'))
@@ -114,14 +126,15 @@ def build(project: Path, targets: tuple[str, ...], emit: Callable[[str], None] =
     return built
 
 
-def reference(engine: Path, project: Path, video: str, emit: Callable[[str], None] = print, geolith: Path | None = None) -> tuple[Path, Path]:
+def reference(engine: Path, project: Path, video: str, emit: Callable[[str], None] = print, geolith: Path | None = None,
+              gun: guns16.GunGame | None = None) -> tuple[Path, Path]:
     """The machine that interprets everything, and the generator of the steps."""
-    probe, steps = build(stage(engine, project, video, geolith=geolith), ('megacd_probe', 'megacd_steps'), emit)
+    probe, steps = build(stage(engine, project, video, geolith=geolith, gun=gun), ('megacd_probe', 'megacd_steps'), emit)
     return probe, steps
 
 
 def native(engine: Path, project: Path, video: str, generator: Path, observed: Path, z80_seen: dict | None = None,
-           emit: Callable[[str], None] = print, geolith: Path | None = None) -> tuple[Path, dict]:
+           emit: Callable[[str], None] = print, geolith: Path | None = None, gun: guns16.GunGame | None = None) -> tuple[Path, dict]:
     """The same machine with the steps of the instructions recorded in `observed`; what the generator counted."""
     folder = project / 'steps'
     folder.mkdir(parents=True, exist_ok=True)
@@ -130,6 +143,6 @@ def native(engine: Path, project: Path, video: str, generator: Path, observed: P
     parts = observed.stat().st_size // 28 // STEPS_PER_FILE + 1
     counted = json.loads(run([generator, observed, folder, str(parts)], timeout=600).strip().splitlines()[-1])
     names = [f'steps/{path.name}' for path in sorted(folder.glob('steps_*.c'))]
-    probe, = build(stage(engine, project, video, names, z80_seen, geolith), ('megacd_probe',), emit)
+    probe, = build(stage(engine, project, video, names, z80_seen, geolith, gun), ('megacd_probe',), emit)
     counted['z80_steps'] = len((z80_seen or {}).get('ram', ()))
     return probe, counted
