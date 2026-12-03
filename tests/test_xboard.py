@@ -174,8 +174,9 @@ class RomsetTests(unittest.TestCase):
 
     def test_the_profile_refuses_with_a_sentence_and_leaves_other_archives(self):
         with patch.object(xboard_catalogue, 'games', lambda: GAMES):
+            self.assertIsNone(SEGA_XBOARD.identify_path(self.zip('alpha', ['a1', 'a2', 'gfx']), '.zip', None))      # nothing is announced to a player
             with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                SEGA_XBOARD.identify_path(self.zip('alpha', ['a1', 'a2', 'gfx']), '.zip', None)
+                SEGA_XBOARD.identify_path(self.zip('alpha', ['a1', 'a2', 'gfx']), '.zip', 'xboard')
             self.assertIsNone(SEGA_XBOARD.identify_path(self.zip('other', ['gfx']), '.zip', None))
         self.assertTrue(SEGA_XBOARD.developer_only)
         self.assertFalse(SEGA_XBOARD.available())

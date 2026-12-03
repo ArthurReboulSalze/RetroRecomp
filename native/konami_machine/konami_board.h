@@ -71,5 +71,8 @@ typedef struct { uint64_t native_68k, interpreted_68k, native_z80, interpreted_z
 void konami_get_counters(konami_counters *out);
 void konami_force_reference(int on);                    /* every instruction interpreted */
 void konami_observe(int on);                            /* keep where interpreted instructions run, for the next pass of a conversion */
+/* The same rows, for the player's own hints (arcade_board.h, each_observed): those a conversion reads back. */
+void konami_each_observed(void (*place)(void *context, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length), void (*sound_rom)(uint32_t offset),
+                          void (*sound_ram)(uint16_t address, const uint8_t bytes[4]));
 void konami_write_observed(FILE *file);                 /* {"m68k": ..., "z80": ...} */
 #endif

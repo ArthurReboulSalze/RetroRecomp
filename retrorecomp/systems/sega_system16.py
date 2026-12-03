@@ -39,8 +39,7 @@ class SegaBoardProfile(SystemProfile):
     quick_state_family = 'rr16'
     # The 16 KiB of work RAM are battery-backed in the reference description.
     capabilities = Capabilities(battery=True)
-    # No kind in native/runtime_feedback.h (a file of every game stamp): DECLINED['feedback_kind'] until the new machines share one answer.
-    feedback_kinds = frozenset()
+    feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     fallback_display = 'opcodes'
     default_frames = 3600
     quick_frames = 2400

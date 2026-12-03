@@ -16,6 +16,7 @@
 #include "arcade_core.h"
 #include "arcade_window.h"
 #include "console16_state.h"
+#include "arcade_hints.h"
 #include "runtime_feedback.h"
 
 #define FNV_BASIS 14695981039346656037ull
@@ -367,7 +368,7 @@ static int execute(int argc, char **argv)
     }
     if (frames < 0 || frames > 1000000 || !capture_every || (headless && !frames)) return 2;
     diagnostics = (report_path && !performance_only) || trace_path;         /* normal play keeps the honest counters, without hashes or discovery */
-    rr_feedback_start(!headless);
+    rr_feedback_start(!headless && arcade_board()->each_observed);          /* F12 says OFF on a board whose play teaches nothing yet */
     if (SDL_Init(SDL_INIT_TIMER)) return 3;
     frequency = SDL_GetPerformanceFrequency();
     ArcadeRegion regions[REGIONS];
@@ -381,7 +382,7 @@ static int execute(int argc, char **argv)
     }
     const ArcadeBoard *board = arcade_machine();
     board->force_reference(reference != 0);
-    if (board->observe) board->observe(diagnostics != 0);
+    arcade_hints_begin(diagnostics != 0);
     if (dips && !arcade_dips_parse(dips)) return 2;
     if (pcm_path && !(pcm = file_open(pcm_path, L"wb"))) return 3;
     if (trace_path) {
@@ -405,6 +406,7 @@ static int execute(int argc, char **argv)
         }
         loop_wall_seconds = (double)(SDL_GetPerformanceCounter() - begun) / (double)frequency;
     } else result = arcade_window();
+    if (headless) arcade_hints_keep();                                      /* only with RETRO_RECOMP_FEEDBACK=1; the window did it when it closed */
     if (save_path && !save_at && !state_file(save_path, 0)) save_failed = 1;
     const int stopped = result == 5;
     int okay = report() && !save_failed && !result;

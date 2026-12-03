@@ -71,6 +71,15 @@ class UpdatesMixin:
         last = self.last_update_check
         return not isinstance(last, (int, float)) or last > now or now - last >= UPDATE_CHECK_EVERY
 
+    def clean_update_leftovers(self):
+        """Once the window is open: what an earlier converter closed during an update left on the disk, in a worker."""
+        def worker():
+            from . import knowledge_exchange, updater
+            knowledge_exchange.clean_leftovers()
+            if getattr(sys, 'frozen', False):
+                updater.clean_leftovers(Path(sys.executable))
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-leftovers').start()
+
     def startup_update_check(self):
         """When the window has opened: look for a new version of the software
         and of the base in a worker, silently (nothing is said offline), and
@@ -128,6 +137,7 @@ class UpdatesMixin:
         is remembered, then offered, or "up to date"."""
         self.updating = False
         if self.closing_anyway():
+            self.update_stopped()
             return
         self.update_button.configure(state='normal')
         self.set_status('ready')
@@ -236,6 +246,17 @@ class UpdatesMixin:
         """Closing was confirmed during the update: its result is not shown, the next step not taken."""
         return getattr(self, 'closing_update', None) is not None
 
+    def update_stopped(self):
+        """The worker of a confirmed close has ended. The window may still stay (a match going on, the closing card), so
+        everything is as before that update: nothing left to stop, the buttons back."""
+        self.updating = self.syncing = False
+        self.stop_update.clear()
+        self.closing_update = None
+        if not self.busy:
+            self.update_button.configure(state='normal')
+            self.start_button.configure(state='normal')
+            self.set_status('ready')
+
     def update_base_now(self, then=None):
         """Bring the base up to date in a worker (online.update_base). `then` is
         the software Update to install straight after, when both were chosen."""
@@ -255,6 +276,7 @@ class UpdatesMixin:
     def base_update_done(self, result, then=None):
         self.updating = False
         if self.closing_anyway():
+            self.update_stopped()
             return
         self.update_button.configure(state='normal')
         self.start_button.configure(state='normal')
@@ -288,6 +310,7 @@ class UpdatesMixin:
     def _offer_update(self, update):
         self.updating = False
         if self.closing_anyway():
+            self.update_stopped()
             return
         self.update_button.configure(state='normal')
         self.set_status('ready')
@@ -371,7 +394,7 @@ class UpdatesMixin:
     def _start_prepared_update(self, job_dir: Path, token: str):
         from .updater import discard_update, start_update_helper
         if self.closing_anyway():
-            self.updating = False
+            self.update_stopped()
             try:
                 discard_update(job_dir, Path(sys.executable))
             except OSError:
@@ -396,6 +419,7 @@ class UpdatesMixin:
     def _update_error(self, error: Exception | str):
         self.updating = False
         if self.closing_anyway():
+            self.update_stopped()
             return
         self.update_button.configure(state='normal')
         self.start_button.configure(state='normal')

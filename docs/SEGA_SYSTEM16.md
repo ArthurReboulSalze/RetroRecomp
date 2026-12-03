@@ -49,7 +49,7 @@ called unverified or guessed there.
 | 5. Microcontrollers, the maths chips of the 171-5797 board | done |
 | 6. System 16A | done: the board, the uPD7751, the i8751; compared with MAME |
 | 7. System 18 | done: the board and its VDP, compared with MAME on the eight games the library holds |
-| 8. Linux, matches on one PC | done for three and five games |
+| 8. Linux, matches on one PC | done: three games with the same final checks on both systems (again on 3 December), five games in matches |
 
 The catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) are written by `tools/build_sys16_catalogue.py` from the
 pinned drivers. They hold no ROM data, no key and no MCU program: only names, sizes, hashes, layouts and input descriptions.
@@ -158,9 +158,13 @@ Attract mode, 1,800 frames, against MAME 0.289; four of them were measured befor
 - In the pictures of `wrestwar` that were looked at, a few pixels of the first line differ. The probable cause is the clocks between the two interrupts, as above; not proven.
 - **`cotton`, `bayroute` and `ryukyua` map their work RAM elsewhere** than where the tool reads it in MAME: their work RAM was not compared.
 - **Sound** (median correlation): 0.92 to 0.998 for eighteen sets and 0.73 for `quartet2` (System 16A, see above); `wb31`, `wb32`, `mvp` and `sonicbom` made no sound long enough to compare. **`cotton` has 0.17**: its
-  music starts about 52 ms after MAME's and is some 57 ms late at the thirteenth second. A log of the Z80's ports in both shows the start: its program starts the YM2151's timer again at
-  each tick, our ticks gained 0.5 ms in the first 0.37 s, and a command was then taken 10 ms later, at another tick. The probable cause is the shared YM2151 wrapper, which counts a timer by whole
-  samples, so that one started inside a sample ends 0 to 16 microseconds early. The rest of the 52 ms was not followed. The wrapper belongs to published machines and was left as it is.
+  music starts about 52 ms after MAME's. The cause was followed on a log of the Z80's ports and of the command line in both (3 December 2026). The sound program starts the YM2151's timers again at each tick;
+  in 0.37 s our ticks had gained 0.5 ms on MAME's. The 68000 gives its music command at 0.36657 s in both. MAME's Z80 is then still in the moment where it takes a command, and reads it 60 microseconds later;
+  ours has just left it, reads it 10 ms later, and has just missed the tick of 52.2 ms where the music starts. **Why the ticks gain**: a timer started inside a sample counts that sample whole here, so it ends 0
+  to 16 microseconds early; MAME counts from the write. Which one the chip does is not known: its prescaler runs all the time, which would also make a first tick short, and ymfm says so of timer B. So this is a
+  difference with MAME, not a fault shown. The wrapper belongs to published machines and was left as it is. The delay grows to about 57 ms by the thirteenth second.
+  A log of every YM2151 write over 14 s: of MAME's 3,477 writes outside the timers, 3,476 come here with the same values in the same order. The delay stays at 52.0 ms for five seconds, then moves by steps
+  (54.5, 55, 56, 57 ms), while our timers' restarts come 0.3 to 0.5 % closer together than MAME's: it does not follow them. That part was left there.
 
 ### What stages 7 and 8 measured (2 December 2026)
 

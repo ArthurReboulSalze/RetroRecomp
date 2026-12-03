@@ -1629,6 +1629,22 @@ class BaseEntries:
         return None
 
 
+def clean_leftovers(older: float = 3600.0, now: float | None = None) -> int:
+    """Remove the unfinished files of a base update that ended with its process: a download never applied, an entry never
+    put in place. Only files this module and online.py name so, and not touched for `older` seconds."""
+    import time
+    now, removed = time.time() if now is None else now, 0
+    for folder, pattern in ((base_directory(), 'download-*.part'), (base_directory() / 'entries', '*.tmp')):
+        for path in folder.glob(pattern):
+            try:
+                if now - path.stat().st_mtime > older:
+                    path.unlink()
+                    removed += 1
+            except OSError:
+                pass
+    return removed
+
+
 def prune_entries(index: dict) -> int:
     """Remove the local entries no game of `index` names. The count removed."""
     wanted = {game['entry'] for game in index['games'].values()}

@@ -40,6 +40,8 @@ typedef struct {
     int *observe;                           /* 1 (default): keep where interpreted instructions ran, for the next conversion pass */
     /* The places seen, as the members of a JSON object: "rom":[offset...],"ram":[{"address":n,"bytes":"hex"}...],"truncated":n */
     void (*report_seen)(FILE *file);
+    /* The same rows: a ROM offset with no bytes, a RAM address with its four. */
+    void (*each_seen)(void (*rom)(uint32_t offset), void (*ram)(uint16_t address, const uint8_t bytes[4]));
 } RrBoardZ80Ops;
 
 #define RR_BOARD_Z80(n) \

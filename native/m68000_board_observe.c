@@ -54,3 +54,12 @@ void rr_observed_write(const RrObserved *store,FILE *file) {
     }
     fprintf(file,"],\"not_kept\":%llu,\"nowhere\":%llu}\n",(unsigned long long)store->not_kept,(unsigned long long)store->nowhere);
 }
+void rr_observed_each(const RrObserved *store,uint32_t first,uint32_t last,void (*row)(void*,uint32_t,uint32_t,const uint8_t*,unsigned),void *context) {
+    for(unsigned n=0;n<store->capacity;++n) {
+        const RrObservedRow *one=&store->rows[n];
+        if(!one->region || one->region<first || one->region>last)continue;
+        uint8_t bytes[2*RR_OBSERVED_WORDS];
+        for(unsigned i=0;i<one->count;++i) {bytes[2*i]=(uint8_t)(one->words[i]>>8);bytes[2*i+1]=(uint8_t)one->words[i];}
+        row(context,one->region,one->offset,bytes,2u*one->count);
+    }
+}

@@ -83,8 +83,8 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Amstrad CPC | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Konami 68000 | experimental | `░░░░░░░░░░` 3 % | ✅ 0 · 🟡 1 · ❔ 15 |
 | Philips CD-i | experimental | `██████░░░░` 56 % | ✅ 6 · 🟡 6 · ❔ 4 |
-| Sega System 16 | experimental | `░░░░░░░░░░` 3 % | ✅ 0 · 🟡 1 · ❔ 15 |
-| Sega System 18 | experimental | `░░░░░░░░░░` 3 % | ✅ 0 · 🟡 1 · ❔ 15 |
+| Sega System 16 | experimental | `█████░░░░░` 47 % | ✅ 1 · 🟡 13 · ❔ 2 |
+| Sega System 18 | experimental | `█████░░░░░` 47 % | ✅ 1 · 🟡 13 · ❔ 2 |
 | Sega System 32 | experimental | `░░░░░░░░░░` 3 % | ✅ 0 · 🟡 1 · ❔ 15 |
 | Mega-CD | experimental | `░░░░░░░░░░` 3 % | ✅ 0 · 🟡 1 · ❔ 15 |
 | Sega 32X | experimental | `░░░░░░░░░░` 3 % | ✅ 0 · 🟡 1 · ❔ 15 |
@@ -98,20 +98,20 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Gate (short name) | Master System | Game Gear | Game Boy | Nintendo NES | Mega Drive | Super Nintendo | Neo Geo | Capcom CPS-1 | Sharp X68000 | Capcom CPS-2 | PC Engine / TurboGrafx-16 | Game Boy Advance | Commodore Amiga | Atari ST | Nintendo 64 | Sony PlayStation | MSX | MSX2 | MSX2+ | Commodore Amiga 1200 | ZX Spectrum | PC Engine CD / TurboGrafx-CD | SG-1000 | Game Boy Color | ColecoVision | Amstrad CPC | Konami 68000 | Philips CD-i | Sega System 16 | Sega System 18 | Sega System 32 | Mega-CD | Sega 32X | Sega X Board | Sega Y Board | Sega System 24 | Konami GX400 |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G3 Native code | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G4 CPU check | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G5 Delivered file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G6 States | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G8 Liveness | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ❔ | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G3 Native code | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G4 CPU check | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ❔ | ✅ | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G5 Delivered file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G6 States | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | ❔ | ✅ | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G8 Liveness | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ❔ | 🟡 | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ❔ | ❔ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | ❔ | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
+| G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 | 🟡 | 🟡 | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 
 <!-- qualification-gauges:end -->
@@ -128,20 +128,20 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | Gate | sms | gg | gb | nes | md | snes | ng | cps1 | x68 | cps2 | pce | gba | amiga | atarist | n64 | psx | msx | msx2 | msx2plus | a1200 | zxs | pcecd | sg1000 | gbc | coleco | cpc | konami | cdi | sys16 | sys18 | sys32 | megacd | s32x | xboard | yboard | sys24 | gx400 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | P | P | P | P | P | P | P | P | P | P | P |
-| G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | P | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G3 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G4 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | ? | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G5 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G6 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | ? | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G8 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | ? | P | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | Y | P | Y | Y | ? | P | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | P | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | P | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G3 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G4 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | ? | Y | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G5 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G6 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | ? | Y | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G8 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | ? | P | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | Y | P | Y | Y | ? | P | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | ? | ? | Y | Y | ? | ? | ? | ? | ? | ? | ? |
+| G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | ? | ? | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | P | P | P | ? | ? | ? | ? | ? | ? | ? |
+| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | P | P | ? | ? | ? | ? | ? | ? | ? |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
-| G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | ? | P | ? | ? | ? | ? | ? | ? | ? | ? | ? |
+| G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | ? | P | P | P | ? | ? | ? | ? | ? | ? | ? |
 | G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
 
 The page of each console, which the README links its line to (a console of the matrix needs one):
@@ -192,6 +192,20 @@ The page of each console, which the README links its line to (a console of the m
 
 - SG-1000 and ColecoVision (27 November 2026; branch `spec/sg1000-coleco-supported`): **both leave the experimental status** (`supported`), on the owner's G14 of the same day and his word that they leave it in this release; G1 and G15 move from `P` to `Y`. **G1**: the two profiles say `supported` (listed to players, `linux = 'witnessed'` on the WSL witness of 22 November below), and the machine pages, MULTIPLAYER, ROADMAP, SYSTEM_PROFILES, the interface notes in the eight languages and the converter's own delivery notes say the same; the README, COMPATIBILITY, INDEX, release notes and credits are the documentation specialist's, and `tools/status_lint.py` is the check that they agree. **G15**: the two machine pages, their rows on the shared pages and the interface notes were read for « exact », « accurate », « perfect », latency and hardware claims: none. **G11 stays `P`** (MAME comparisons only, no hardware), **G7** and **G16** stay `-` (`DECLINED['path_sharing']`, with its reason). No other cell moved, and no panel was converted again for the flip: G2 to G13 are the readings of 22 November on `08196a91`. **G13 witnessed again** the same day on the release candidate's tree (`738e8075`, with F5 and the F3 looks): Flicky, Congo Bongo, Donkey Kong and Bump 'N' Jump converted by one script on Windows and on Debian 13 in WSL, empty scratch libraries: 146 values a game of the final checks (picture, RAM, VRAM and sound hashes, the frame trace, the native steps, the route script) and the snapshot digests of two probes each are equal, native equals the reference with 0 interpreted steps on both routes. Headless: no window, look or F5 on a Linux screen. Not claimed: hardware fidelity, gameplay beyond the games the owner tried, physical latency.
 - SG-1000, ColecoVision, Amstrad CPC and Game Boy Color (27 November 2026; branch `spec/docs-g14-27nov`): **G14 moves from `?` to `Y`** on the owner's play test of the games delivered in `Export\Games` (three per console, the owner-acceptance table below): « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » His remarks of the same day were handled before it: the Game Boy Color's sound stays as it is, on his word; Flicky and Bump 'N' Jump show the same picture in MAME, and an F5 sprite flicker reduction was added (off by default, [CONTROLS.md](CONTROLS.md)). A play impression, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. **The four stay experimental**: no profile moves to `supported` here and G1 stays `P`; the flip comes with the release, on his word. **The ZX Spectrum's G14 stays `?`**: he held it back because Arkanoid's paddle still moves faster to the right than to the left on his pad.
+- Sega System 16 and Sega System 18 (3 December 2026; branch `spec/sys16-8`, games built from `lead/wave3` 4f8b95d8, Windows and Debian 13 in WSL, empty scratch libraries; the specialist's reading, the lead
+  merges and the owner may take any of it back): **G10 moves to `Y`; G2 to G9, G11 to G13 and G15 to `P`; G14 and G16 stay `?`**. The evidence is in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md).
+  **G2 to G6**: Golden Axe (16B, i8751), Shinobi (16A, uPD7751) and Moonwalker (System 18, FD1094 and i8751) went through the real batch at the standard level; `release_check.check_report` passes
+  conversion, native_reference, fallback, packed and states on the three. 0 interpreted instructions of the 68000 and of the Z80 on two routes of 3,600 frames each; the i8751 and the uPD7751 are emulated on purpose and
+  counted apart. Earlier trees gave the same on ten other sets (`eswat`, `altbeast`, `bodyslam`, `fantzone`, `aliensyn`, `aurail`, `riotcity` on the System 16, `shdancer`, `ddcrew`, `astorm` on the System 18 at two routes of 1,800 frames).
+  They stay `P` because a panel of one tree has not been converted yet, and no player has read a report. **G7**: the 16 KiB of work RAM are written when the window closes (hidden runs of the three games built from 42ac055f);
+  `tools/arcade_saves_selftest.py` checks the file and its reading back with a stand-in board; whether any game keeps its scores there is not shown. **G8, G9**: every route of the three moves and sounds to its end, and the captures at six moments
+  of each play route show all three in play; no route of 18,000 frames was run and nobody has played. **G10**: the 68000 instance, plain and encrypted, agrees with 6,762 of the 6,764 vectors of the pinned fixtures (the two others
+  disagree in both paths alike) and both paths with each other on all; the Z80 instance agrees on 51,272 of 51,340 states and on every clock, the CPS-1's 68 exceptions (X and Y after SCF and CCF). Emulators' vectors, not
+  hardware captures, and nothing of the i8751 and the uPD7751, whose checks are small authored programs. **G11**: MAME 0.289 only, no hardware. On the System 16, 39 of the 47 set and route pairs in the tables of the page
+  had every picture equal, on the System 18 four of eight; the others are off by 1 to 7 frames. **G12**: boards and protections vary, a panel of twelve is prepared and has not run. **G13**: the three games converted on Windows and in
+  WSL from one commit: the 198 values of their final checks (hashes of the registers, RAM, picture and sound, the counters, the liveness, the trace and the script) are equal, native equals the reference, the snapshots 36 of 36 on both. `P`: part of the
+  panel, and no Linux PC with a real display. **G15**: the page claims nothing beyond the measures, and the machines are offered nowhere. **G16** stays `?`: 0 interpreted in the first pass on every set suggests that shared paths would serve no purpose;
+  the panel has to show it. **G14** is the owner's: the three games wait for his play test. Not claimed: hardware fidelity, gameplay validation, physical latency.
 - Philips CD-i (3 December 2026; branch `spec/cdi-1`, Windows and Debian 13 in WSL, an empty scratch library; the specialist's reading, the lead merges and the owner may take any of them back):
   **G3 to G7 and G13 move to `Y`, G2, G8, G9, G12 and G15 to `P`**. The evidence is in [CDI.md](CDI.md#6-the-five-measures-and-what-was-checked-on-2-december-2026): seven discs converted, none dropped, 0 interpreted
   instructions on their two final routes, each delivered file equal to its interpreted reference on every field (G3 to G5); F8 and F9 in fresh processes with thirteen damaged states refused (G6); the battery memory

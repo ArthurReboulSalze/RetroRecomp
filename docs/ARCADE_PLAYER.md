@@ -16,6 +16,7 @@ In development since 2 December 2026. The System 16B is the first machine on it 
 | `native/arcade_player/arcade_main.c` | the program: ROMs out of the executable, headless runs, traces, report, quick states, snapshot check |
 | `native/arcade_player/arcade_dip_page.c` | the page of the DIP switches |
 | `native/arcade_player/arcade_saves.c` | what a cabinet keeps without power, in one file a set, over the cartridge machines' `cart_save.c` |
+| `native/arcade_player/arcade_hints.c`, `retrorecomp/arcade_hints.py` | what a play teaches the next conversion (F12): the game's side and the converter's |
 | `native/hostkit/adapters/rrhk_arcade.c` | the host kit's contract over the core ([HOST_KIT.md](HOST_KIT.md)) |
 | `retrorecomp/arcade_game.py` | the set's tables (`arcade_game.c`), the ROM pack, the resources, the CMake text |
 | `retrorecomp/arcade_conversion.py` | the loop and the report |
@@ -39,6 +40,22 @@ truncated one is refused, and the multiplayer snapshots replay 120 frames from f
 
 Each processor has its own two counters, by role (main, sub, sound...), and they are never added. A device run by an emulator on purpose has the role `device`: the report
 says « emulated » and it is in no native share. All this says nothing of hardware, of a whole game or of latency.
+
+## What a play teaches (F12)
+
+While « Record fallback hints » is on, the board keeps the places where a processor ran an instruction without a native step, as in a conversion's run. When the game closes, one walk
+gives them to the recorder, which writes the private file beside the game (`datas/fallbacks`). Nothing is written during a frame, a game with nothing to say writes no
+file, and a match teaches nothing. The next conversion takes the file in and gives its rows to the translation. It then checks the native code against its fresh reference as always.
+
+- **The format is one for every board** (`arcade_hints.h`), in the numbers 14 to 16, which the CPS-1 uses in its own files with another meaning.
+- **A board gives its rows in `each_observed`**, with `rr_observed_each` for a 68000 and `each_seen` for a Z80. It leaves out the ROM regions the conversion translates whole: they
+  would teach nothing and put program bytes in a file, decrypted ones on an encrypted board. An offset in a banked sound ROM carries no byte of it. Code in RAM is kept as its instruction's bytes.
+- **A machine names its reader in `ArcadeMachine.hints`** (`arcade_hints.document` for the common rows). Without `each_observed` a play teaches nothing and F12 stays off: today the System 16 and 18, the Konami 68000 boards and the GX400 have both.
+- **The rows have no provenance.** They serve the conversion that reads them. The library's observations do not receive them, and they are never shared.
+- **Shown on one set (3 December 2026).** No set of the library leaves anything to the interpreter, so the sound program of Aurail was translated on its first 1 KiB only, and the conversions
+  played the attract mode only. A played session of 1,800 frames ran 13,483,569 Z80 instructions interpreted. Recorded, it gave 944 offsets, and none after the next conversion, with the same trace as before and as the
+  reference. A window closed normally (hidden, SDL's dummy drivers) also wrote its file. Rows of code in RAM are checked by `tools/arcade_player_selftest.py` and `tests/test_arcade_hints.py`, and by a game: TwinBee ([KONAMI_GX400.md](KONAMI_GX400.md), section 4.3).
+- A file of another machine or a damaged one gives nothing. A row for an unknown processor, or an impossible one, is left out. If the rows exceed a bound of the translation, the conversion goes on without them and says so.
 
 ## Command line of a game
 

@@ -71,6 +71,10 @@ typedef struct {
     void (*put)(const uint8_t *in);     /* after init or reset, before the next frame. A reset itself keeps what these pieces hold. */
 } ArcadeSave;
 
+enum { ARCADE_HINT_ROM = 14, ARCADE_HINT_PLACE = 15, ARCADE_HINT_SOUND_RAM = 16 };
+/* One place a processor ran an instruction without a native step, for the player's own hints (arcade_hints.h has the kinds and what each one holds). */
+typedef void (*ArcadeNote)(int processor, int kind, uint32_t address, uint32_t region, const uint8_t *bytes, unsigned length);
+
 typedef struct ArcadeBoard {
     const char *name;                   /* « System 16B »: windows, notices, the report's « stage » */
     const wchar_t *ini_section;         /* « System16 »: preferences; never changed once released */
@@ -106,8 +110,9 @@ typedef struct ArcadeBoard {
 
     int (*cpus)(ArcadeCpu *out);        /* at most ARCADE_CPUS; the same count and order for the whole run */
     void (*force_reference)(bool on);   /* every processor with native steps interpreted: the fresh reference */
-    void (*observe)(bool on);           /* keep where interpreted instructions run (a conversion's runs only; off in play) */
+    void (*observe)(bool on);           /* keep where interpreted instructions run: a conversion's runs, and a play while F12 records */
     void (*write_observed)(FILE *file); /* one JSON object: { "<key>": [rows] or {object}, ... }. The machine's own Python reads it. */
+    void (*each_observed)(ArcadeNote note);  /* NULL: a play teaches nothing. The same rows, those the machine's Python reads back: never a ROM it translates whole. */
     void (*report)(FILE *file);         /* more members of the run's report, each « ,"name":value »; NULL: none */
 
     ArcadeSave saves[ARCADE_SAVES];     /* save_count of them; 0: the cabinet keeps nothing */

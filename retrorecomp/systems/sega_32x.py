@@ -39,7 +39,7 @@ class Sega32XProfile(SystemProfile):
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
     # The third-party components its games will hold (the Mega Drive half, the SH-2); the others join with what is compiled.
-    notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md')
+    notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md', 'licenses/s32x-machine.md')
     # What a conversion will write that decides the run (planned; nothing is written yet): the Mega Drive half's files as the Mega Drive's own
     # profile lists them, the SH-2 runs (retrorecomp/sh2_chain.py) and the machine's settings.
     simulation_sources = (SimulationSource('steps/*.c'),
@@ -79,7 +79,8 @@ class Sega32XProfile(SystemProfile):
         return False                    # no conversion loop yet (docs/SEGA_32X.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix not in self.extensions:
+        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        if suffix not in self.extensions or selected_system != self.id and not self.available():
             return None
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Sega 32X; choose Automatic or Sega 32X.', self.id)
