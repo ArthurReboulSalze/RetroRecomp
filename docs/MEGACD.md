@@ -199,8 +199,12 @@ these games also play with the pad (the gun is optional in the gun page of F2).
 | Who Shot Johnny Rock? (US) | Menacer | in "1 Player Gun/Mouse" nine shots of nine are taken; the mark is within two dots on the left and ten dots short on the right (x 260 gives 250): the sensor's scale of this game is not found |
 | Snatcher (US) | Justifier | its options offer "JOYPAD & GUN" and "GUN ADJUST"; after its own calibration two shots fall at the calibrated offset, to the dot. The game starts on "JOYPAD ONLY" |
 | Corpse Killer (US) | Menacer | **left out** (`guns16.MEGACD_HELD`): it finds the gun and reads it, then stops answering (frame 3,096 when the trigger skips a film, near frame 5,700 without a shot). The CD unit's 68000 waits for the word RAM the main one keeps, and the frame never ends. With two pads it ran 7,500 frames. Letting the clock go on while the Z80 stands still did not help |
-| Mad Dog McCree (US) | Menacer | the picture stays black after the Sega screen, **with and without the gun**: a fault of the machine, not looked into |
+| Mad Dog McCree (US) | Menacer | its menu says "1 Player Menacer"; six shots of six fall within two dots and a line on the left and six dots on the right (x 160 gives 154) |
 | Lethal Enforcers I and II, Crime Patrol | Justifier (two), Menacer | listed, no disc here: their header numbers are MAME's box numbers, not read on a disc |
+
+**The H counter** (same day). Mad Dog McCree stayed black after the Sega screen, with and without the gun: before it writes its colours it waits for a place in the line on the H counter, which the engine
+gave as 0 or 128. The HV counter is now the beam's place at the time of the bus access (`native/md_timing.h`, the Mega Drive's own file). The horizontal blanking bit of the status still changes at each read, as the
+engine has it. Colours that this game writes in mid-line come out a line at a time, so short coloured dashes show in its pictures.
 
 Nobody has aimed with a mouse, and nothing was compared with a console. **The second Justifier was tried on no disc**: only Lethal Enforcers I and II read two, and neither is here.
 
