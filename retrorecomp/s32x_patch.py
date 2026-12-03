@@ -119,7 +119,8 @@ def sound_processor(text: str) -> str:
 
 
 def adapter(text: str) -> str:
-    """The host kit's table: the snapshot and the digest with the adapter's."""
+    """The host kit's table: the snapshot and the digest with the adapter's, and the SH-2 in what the title and the menu call interpreted."""
+    text = replace_once(text, '.interpreted = rr16_interpreted,', '.interpreted = rr_s32x_interpreted,')
     text = replace_once(text, '.digest = rr16_md_digest,', '.digest = rr_s32x_digest,')
     return '#include "s32x_md.h"\n' + replace_once(
         text, '.snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,\n            .snap_load = rr16_md_snap_load,',

@@ -35,6 +35,9 @@ void rr_s32x_state_save(void *out);
 bool rr_s32x_state_valid(const void *in);
 void rr_s32x_state_load(const void *in);
 
+/* What the player's title and menu ask: the 68000's interpreted instructions, else those of the two SH-2. Never added: the report has each apart. */
+uint64_t rr_s32x_interpreted(void);
+
 /* Multiplayer: the Mega Drive half's in-process snapshot and digest (md_backend.c, glue.c), with the adapter's. */
 size_t rr_s32x_snap_bound(void);
 size_t rr_s32x_snap_save(void *buffer, size_t capacity);
