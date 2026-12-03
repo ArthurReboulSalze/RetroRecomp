@@ -252,6 +252,15 @@ and checked before the tree is used again; a missing or shortened file makes it 
 
 **What moves:** the Nintendo 64 game stamp only (`n64_core.py`).
 
+## PlayStation and Nintendo 64: the renderer's picture converted a word at a time (next release)
+
+`rr_vk_host_picture` (`native/libretro_vulkan_host.c`) turns the bytes read back from the GPU into the host's picture. It built each pixel from three bytes; it
+now masks or swaps one 32-bit word, two plain loops the compiler can vectorise. The values are the same: `tests/test_vulkan_picture.py` compiles the
+function alone and compares it with the byte rule on both byte orders, odd sizes and an unaligned source. The gain is not measured yet.
+
+**What moves:** the PlayStation and Nintendo 64 game stamps. The file is in the Nintendo 64's quick-state key (an earlier build's states are refused cleanly), not in the
+PlayStation's.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
