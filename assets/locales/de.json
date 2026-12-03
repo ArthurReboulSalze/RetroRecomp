@@ -388,6 +388,7 @@
     "scan_note_n64": "Empfohlen: Standard: Hauptroute plus eine Erkundung mit dem Stick, je 3.600 Frames. Schnell spielt nur die Hauptroute; die anderen Stufen sind für das Nintendo 64 noch nicht abgestimmt.",
     "jobs": "Parallele Spiele",
     "start": "Konvertieren / neu erstellen",
+    "start_word": "Konvertieren",
     "start_selected": "Auswahl konvertieren",
     "current": "Aktuell",
     "force": "Aktuelle Spiele trotzdem neu erstellen",

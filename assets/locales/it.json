@@ -388,6 +388,7 @@
     "scan_note_n64": "Consigliato: Standard: il percorso principale più un percorso di esplorazione con lo stick, 3.600 fotogrammi ciascuno. Rapido mantiene solo il percorso principale; gli altri livelli non sono ancora regolati per il Nintendo 64.",
     "jobs": "Giochi simultanei",
     "start": "Converti / rigenera",
+    "start_word": "Converti",
     "start_selected": "Converti selezionati",
     "current": "Aggiornato",
     "force": "Forza rigenerazione dei giochi aggiornati",

@@ -746,7 +746,7 @@ def smoke(window):
     for language in (*LANGUAGES[1:], 'en'):
         application.language = language
         application.refresh_language()
-        assert application.start_button.cget('text') == application.tr('start')
+        assert application.start_button.cget('text') == application.tr('start_word')
         assert application.selected_button.cget('text') == application.tr('start_selected')
         assert len(application.items) == before
         assert application.options_button.cget('text') == application.tr('options')
@@ -798,8 +798,9 @@ def smoke(window):
                                   (application.video_label, 'video_timing', 'tip_video_timing'),
                                   (application.compiled_button, 'compiled_games', 'tip_compiled_games')):
             assert hints.get(id(widget)) == application.tr(name).rstrip('…') + '\n' + application.tr(key), (language, key)
-            assert widget.cget('text').removesuffix(' ▾') == application.tr(name), (language, name, widget.cget('text'))     # the accessible name follows the language
-            assert str(widget.cget('compound')) == 'image', (language, name)
+            word = widget is application.start_button            # the one that also shows a word, at the right of its picture
+            assert widget.cget('text').removesuffix(' ▾') == application.tr('start_word' if word else name), (language, name, widget.cget('text'))     # the accessible name follows the language
+            assert str(widget.cget('compound')) == ('left' if word else 'image'), (language, name)
         new_paths = application.new_paths_buttons[0]
         assert hints[id(new_paths)] == application.tr('recompile_new_paths', count=application.new_paths_count) + '\n' \
             + application.tr('tip_recompile_new_paths'), language
