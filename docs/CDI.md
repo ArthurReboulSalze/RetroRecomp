@@ -75,7 +75,14 @@ loaded back, and a restart for everyone. Every digest was equal, and pictures ta
 first of these matches too (5,000 fields, 65 corrections). Not played on two PCs. The second controller of
 a real player is not modelled, so a two-player game that needs it is not playable by two.
 
-**Left out today**: gameplay records (F12) and path sharing, which wait for the machine's record kind; light guns (the CD-i's Peacekeeper is a pointer none of
+**The player's own hints** (F12): while the recorder is on, the game keeps the instructions its interpreter ran, at most 4,096 different ones, and writes them beside itself when it
+ends. The next conversion of the same disc builds a native step for each. An instruction is known by its words and never by an address, since CD-RTOS loads code wherever it has room; the record
+has the Amiga's number 22 in this machine's own files, which no other machine reads. They are build hints only: never counted as seen by a route, never shared, and a row that is not one whole
+instruction is left out. They make no translated region: a region needs more code than a record holds. Proved on 3 December 2026 with Lemmings on a route of 9,000 fields the game was not made from:
+143 instructions interpreted (35 different) before, none after the next conversion, the trace equal to the interpreted run both times; a damaged file, a cut one, another machine's and another
+disc's are refused. Nothing is recorded in frames a match runs again.
+
+**Left out today**: path sharing (what a disc's players would exchange is code of the disc, and no measure says what it would save); light guns (the CD-i's Peacekeeper is a pointer none of
 the panel uses).
 
 ## 5. The native code
