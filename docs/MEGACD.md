@@ -123,6 +123,12 @@ made with a software model (MAME), not silicon.
 a track jump before each seek, the engine moved the head turn by turn (1.1 s) and then counted the same distance again in the seek, and the game's script read a time of before the jump. The jump now
 moves nothing, as in ares and Genesis Plus GX. Every frame of the native run had been equal to the interpreted one: that comparison cannot see a fault both share.
 
+**Japanese discs do not start with the BIOS 1.00P** (the file RetroArch asks for, the only Japanese one tried; open, 3 December 2026). Its player screen comes, without its hand-shaped cursor, and no button answers: MAME
+0.289 has the same fault with that version and starts discs with the 1.00G. The word `$200400` of the first bank still holds a piece of the title's drawing when the screen starts, and its bits 7 and 3 of the
+high byte, which nothing clears, hold the whole screen. With that word put to zero by hand the cursor comes and Final Fight CD (Japan) starts and plays its introduction. The main 68000 does clear it, at a moment when
+the CD unit holds the word RAM, and the write is dropped, as ares and MAME drop it. Tried: making the main 68000 wait (a deadlock: the CD unit waits for the interrupt the main 68000 sends), comparing the layout of the
+two banks and the control bits with ares (the same), four moments of the Start button (no change). What a real console does at that moment is not known here, and no word is forced to zero.
+
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
 3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
 (`tools/megadrive_shadow_selftest.py`'s pattern), in its batched and its scalar rows: nothing to carry.
@@ -180,8 +186,8 @@ middle value of the three. **No real console was measured and nobody has listene
 |---|---|
 | Profile, disc and BIOS identification, report skeleton | done (stage 1a) |
 | Engine staged with its corrections, halting faults turned into behaviour or a clear refusal | done |
-| Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US discs only |
-| A European and a Japanese disc | none in hand |
+| Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US and European discs |
+| A European and a Japanese disc | three European discs converted; the Japanese one waits at the BIOS 1.00P screen (above) |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
 | Each sound source compared with MAME; proportions chosen | done; nobody has listened |
 | Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |

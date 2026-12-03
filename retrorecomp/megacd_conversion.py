@@ -313,8 +313,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             raise ConversionError(f'Mega-CD {name}: no moving picture was produced; existing export preserved.')
         rows.append(check_row(name, count, result['native'], result['interpreted'], True) | {
             key: result[key] for key in ('open_bus', 'address_errors', 'cdda_faults', 'unknown_command', 'nonzero_samples', 'moving_pictures', 'pcm_hash', 'backup_written')} | {'liveness': liveness(result['trace'])})
+    from .conversion_gates import route_warnings
+    warnings = route_warnings(rows)                    # a route that never left the BIOS or a title says so
+    for text in warnings:
+        emit(f'Mega-CD {text}: the game may not have started on this route.')
     covered = all(not row['interpreted_opcodes'] and not row['sub_interpreted_opcodes'] and not row['audio_interpreted_opcodes'] for row in rows)
-    report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered, 'game_states': quick_state,
+    report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'game_states': quick_state,
               'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)'},
               'bios': {**bios.metadata(), 'kind': 'player'},
               'firmware': {'mega_cd_bios': {**bios.metadata(), 'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
