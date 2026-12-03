@@ -208,6 +208,7 @@ bool rrhk_wheel_event(const SDL_Event *event);
 bool rrhk_wheel_plugged(int joystick_index);   /* SDL_JOYDEVICEADDED: a wheel set up before */
 void rrhk_wheel_open(void);
 bool rrhk_wheel_offered(void);                /* D46: the tile of the Controls page */
+bool rrhk_wheel_learning(void);               /* a wheel is being set up: every button is the setup's */
 const RrhkPage *rrhk_machine_page(int index);  /* options.c: the machine's own pages that are available now, NULL past them */
 extern int rrhk_page_at;                       /* which of them RRHK_MENU_PAGE shows */
 void rrhk_wheel_key(SDL_Scancode key);
@@ -332,7 +333,10 @@ bool rrhk_sound_toggle_mute(void);   /* M: flip, keep in the preferences, true w
 bool rrhk_sound_muted(void);
 void rrhk_sound_hold(bool held);     /* the speed is not 100%: the output is silent */
 unsigned rrhk_audio_device_serial(void);   /* moves when the output device asked for changes */
-int rrhk_pages_count(void);
+int rrhk_pages_count(void);                 /* the ring of every page (Left/Right, Tab, LB/RB), 3 December 2026 */
+int rrhk_hub_pages_count(void);             /* the F2 tiles' numbering: players, the machine's pages, the options */
+int rrhk_hub_pages_goto(int page, int *control);
+int rrhk_pages_step_shoulders(const SDL_Event *event);   /* Tab, LB/RB only: the graphics and wheel pages */
 int rrhk_pages_index(void);
 int rrhk_pages_goto(int page, int *control);
 bool rrhk_pages_open(int menu);

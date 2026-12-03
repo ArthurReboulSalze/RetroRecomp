@@ -1580,6 +1580,7 @@
     "Hold quit combo for 1 second": "Mantén la combinación 1 segundo",
     "Enter / A: change | X: clear": "Enter / A: cambiar | X: borrar",
     "Esc / B: close": "Esc / B: cerrar",
+    "Tab / LB / RB: page | Esc / B: close": "Tab / LB / RB: página | Esc / B: cerrar",
     "O / Guide: options | Esc: close": "O / Guide: opciones | Esc: cerrar",
     "F2 + Tab: Zapper options": "F2 + Tab: ajustes Zapper",
     "F1  Help | Shift+F1 Restart": "F1  Ayuda | Mayús+F1 Reiniciar",

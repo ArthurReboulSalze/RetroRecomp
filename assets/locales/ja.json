@@ -1580,6 +1580,7 @@
     "Hold quit combo for 1 second": "終了の組み合わせを1秒押す",
     "Enter / A: change | X: clear": "Enter / A：変更 | X：消去",
     "Esc / B: close": "Esc / B：閉じる",
+    "Tab / LB / RB: page | Esc / B: close": "Tab / LB / RB: ページ | Esc / B：閉じる",
     "O / Guide: options | Esc: close": "O / Guide：設定 | Esc：閉じる",
     "F2 + Tab: Zapper options": "F2 + Tab：Zapper 設定",
     "F1  Help | Shift+F1 Restart": "F1  ヘルプ | Shift+F1 再起動",

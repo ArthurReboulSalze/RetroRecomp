@@ -485,6 +485,7 @@ static const char *const rr_translations[][5] = {
     {"Sync to display: %s","Calage sur l'ecran : %s","Sincronia schermo: %s","Sincronizar pantalla: %s","Bildsynchronisation: %s"},
     {"System default","Defaut du systeme","Predefinito di sistema","Predeterminado del sistema","Systemstandard"},
     {"Tab  Fast-forward | `  Max speed | M  Mute","Tab  Avance rapide | `  Vitesse max | M  Muet","Tab  Avanti veloce | `  Velocita max | M  Muto","Tab  Avance rapido | `  Velocidad max. | M  Silencio","Tab  Vorlauf | `  Hoechsttempo | M  Stumm"},
+    {"Tab / LB / RB: page | Esc / B: close","Tab / LB / RB : page | Echap / B : fermer","Tab / LB / RB: pagina | Esc / B: chiudi","Tab / LB / RB: pagina | Esc / B: cerrar","Tab / LB / RB: Seite | Esc / B: schliessen"},
     {"Tab and `: fixed keys","Tab et ` : touches fixes","Tab e `: tasti fissi","Tab y `: teclas fijas","Tab und `: feste Tasten"},
     {"Take turns","Chacun son tour","A turno","Por turnos","Abwechselnd"},
     {"Texture filtering (GPU)","Filtrage des textures (GPU)","Filtro texture (GPU)","Filtrado de texturas (GPU)","Texturfilterung (GPU)"},

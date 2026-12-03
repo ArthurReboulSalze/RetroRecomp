@@ -1580,6 +1580,7 @@
     "Hold quit combo for 1 second": "Держи сочетание 1 секунду",
     "Enter / A: change | X: clear": "Enter / A: менять | X: очистить",
     "Esc / B: close": "Esc / B: закрыть",
+    "Tab / LB / RB: page | Esc / B: close": "Tab / LB / RB: страница | Esc / B: закрыть",
     "O / Guide: options | Esc: close": "O / Guide: настройки | Esc: закрыть",
     "F2 + Tab: Zapper options": "F2 + Tab: настройки Zapper",
     "F1  Help | Shift+F1 Restart": "F1  Справка | Shift+F1 Перезапуск",
