@@ -18,13 +18,14 @@ class MachineTests(unittest.TestCase):
         for name, game in self.games.items():
             with self.subTest(name):
                 described = machine.controls(game)
-                self.assertEqual(len(machine.config(game)), 9)
+                self.assertEqual(len(machine.config(game)), 10)
                 if described['guns']:
                     self.assertEqual(described['analogs'], [])
                 for row in described['analogs']:
                     self.assertEqual(len(row), 10)
                     self.assertLess(row[2], 10)
                 self.assertEqual(machine.refusal(game), '')
+        self.assertEqual([name for name, game in self.games.items() if machine.config(game)[-1]], ['holo'])     # a mirror in the cabinet: drawn upside down
         self.assertEqual({name for name, game in self.games.items() if machine.guns(game)},
                          {'jpark', 'jparkj', 'jparkja', 'jparkjc', 'alien3', 'alien3u', 'alien3j'})
         self.assertEqual([row[0] for row in machine.controls(self.games['slipstrm'])['analogs']], ['ARCADE_WHEEL', 'ARCADE_PEDAL', 'ARCADE_PEDAL'])

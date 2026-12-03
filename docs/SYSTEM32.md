@@ -174,6 +174,10 @@ snapshots replayed. The V60 runs 80,539,750 instructions a route, the same numbe
 
 These are short scripted routes: they say nothing of a whole game. A pass is enough on all of them, since the whole program is translated at once.
 
+**Holosseum** shows its monitor in a mirror, so its program draws upside down. The player showed it so until 3 December 2026, when a long route's captures were looked
+at; the board now turns the picture over (MAME's `ORIENTATION_FLIP_Y`, the catalogue's `flip_y`, this set alone). Converted again: 2,400 frames of each route, no
+V60 or Z80 instruction interpreted, the title, the choice of the fighter and a fight upright. The comparison with MAME above is of the pixels before it.
+
 ### Matches on one PC (2 December 2026)
 
 `tools/netplay_game_smoke.py`, hidden copies of one game with scripted pads, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames:

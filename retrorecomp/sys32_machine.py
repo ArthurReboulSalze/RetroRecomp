@@ -82,7 +82,7 @@ def merge(known: dict, new: dict) -> bool:
 
 
 def config(game: dict) -> bytes:
-    return bytes((KINDS[game['board']], sys32_board.module(game), int(game['board'] == 'v25-arf'), guns(game), *sys32_board.analog_start(game), sys32_board.link(game)))
+    return bytes((KINDS[game['board']], sys32_board.module(game), int(game['board'] == 'v25-arf'), guns(game), *sys32_board.analog_start(game), sys32_board.link(game), int(game['flip_y'])))
 
 
 def cmake(project: Path, steps: list[str]) -> str:
