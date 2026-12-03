@@ -163,7 +163,7 @@ def fetch(url: str, path: Path, total: int, sha256: str, *, agent: str, allowed,
     refusal (status 0: the file there is not the one announced). HostError when the line or the host fails."""
     arrived = arrived if arrived is not None else lambda done: None
     redirect = _Redirect(allowed)
-    opener = urllib.request.build_opener(redirect, service_link.LineHTTPHandler, service_link.LineHTTPSHandler)
+    opener = urllib.request.build_opener(redirect, service_link.LiveProxyHandler, service_link.LineHTTPHandler, service_link.LineHTTPSHandler)
     with open(path, 'r+b' if path.exists() else 'w+b') as out:
         part = _Part(out, total)
         received, failures, tries, resumed, again = 0, 0, 0, part.done > 0, False

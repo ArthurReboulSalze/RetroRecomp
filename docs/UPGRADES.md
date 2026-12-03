@@ -285,6 +285,8 @@ unpacked: the archive stays as it is and is read in place (base 30: 209 MiB for 
 - **A process that dies**: the same tests end the update just before each of its changes on the disk, in turn, for a complete base over an unpacked one, over a kept one, and for a difference: the earlier base or the new one is in use, whole. A
   power cut itself was not simulated.
 - **An unpacked base of an earlier release** stays in use and takes its differences until the next complete base or the next program copy.
+- **The system's proxy** (the manual one, or the `*_PROXY` variables) is read at each request of the converter instead of once when it opens: a VPN or a proxy program started afterwards is followed. Windows' automatic
+  proxy (a setup script, WPAD) still is not.
 - **No room**: the window, the batch and the command line say what is needed and what is free, before the download.
 - **A line that cuts** (a player in Hong Kong, 3 December 2026; the cause at that player's is not established): the complete base goes on where it stopped, and the difference, a GET, is tried again. The message names the host that
   failed: the service, or GitHub's, where the complete base is. Before, any failure there said that the Retro-Recomp server could not be reached, and a difference cut in the middle could read as a file that had not passed its checks.
