@@ -93,7 +93,7 @@ class BuildTests(unittest.TestCase):
 
     def test_the_game_links_the_machine_the_sound_the_kit_and_no_decoder_of_another_machine(self):
         text = megacd_player.cmake(False, ['steps/steps_000.c'])
-        for name in ('megacd_main.c', 'megacd_sound.cpp', 'ymfm_opn.cpp', 'adapters/rrhk_megacd.c', 'disc_pack.c', 'cart_save.c', 'steps/steps_000.c'):
+        for name in ('megacd_main.c', 'megacd_sound.cpp', 'ymfm_opn.cpp', 'adapters/rrhk_megacd.c', 'disc_pack.c', 'zstddeclib.c', 'cart_save.c', 'steps/steps_000.c'):
             self.assertIn(name, text)
         for name in ('megacd_probe', 'megacd_steps.c', 'megacd_no_steps.c', 'standalone', 'chdr'):
             self.assertNotIn(name, text)

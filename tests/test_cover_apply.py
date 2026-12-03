@@ -267,15 +267,18 @@ class ApplyTests(unittest.TestCase):
         self.exe.write_bytes(bytes(out))
         self.receipt_names_the_file()
 
-    def hold_disc_pack(self):
+    def hold_disc_pack(self, compress=False):
         from retrorecomp import disc_pack
         from tests.test_disc_pack import cooked
         disc = cooked(self.work)
         self.addCleanup(disc.close)
         program = self.work / 'program'
         program.write_bytes(self.exe.read_bytes())
-        disc_pack.write([disc], self.exe, program)
+        disc_pack.write([disc], self.exe, program, compress=compress)
         self.receipt_names_the_file()
+
+    def hold_small_pack(self):
+        self.hold_disc_pack(compress=True)
 
     def receipt_names_the_file(self):
         report = json.loads(self.report.read_text(encoding='utf-8'))
@@ -290,7 +293,7 @@ class ApplyTests(unittest.TestCase):
             return [(name, ap._read_at(stream, start, end - start)) for name, start, end in ap._member_ranges(stream, disc)]
 
     def test_a_held_disc_keeps_every_file_when_the_program_changes_length(self):
-        for hold, kind, count in ((self.hold_psx_disc, 'psx', 3), (self.hold_pcecd_disc, 'pcecd', 1), (self.hold_disc_pack, 'pack', 1)):
+        for hold, kind, count in ((self.hold_psx_disc, 'psx', 3), (self.hold_pcecd_disc, 'pcecd', 1), (self.hold_disc_pack, 'pack', 1), (self.hold_small_pack, 'pack', 1)):
             with self.subTest(kind):
                 self.setUp()
                 hold()

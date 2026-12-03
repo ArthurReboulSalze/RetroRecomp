@@ -28,6 +28,7 @@ int main(int argc, char **argv) {
             printf("%ld %u %d %016llx\n", (long)sector, k ? k->number : 0, n, (unsigned long long)(n > 0 ? hash : 0));
         }
     }
+    if (rr_disc_pack_fault(pack)) printf("fault: %s\n", rr_disc_pack_fault(pack));
     rr_disc_pack_close(pack);
     return 0;
 }

@@ -43,7 +43,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [hissorii/px68k](https://github.com/hissorii/px68k) | x68 | `74ddbb3` | `74ddbb37b4e12b77362a4e12f28ceb5aaa593684` | `tools/x68000_reference.HISSORII_REV` (also `tools/x68000_base74.COMMIT`) |
 | [libretro/px68k-libretro](https://github.com/libretro/px68k-libretro) | x68 | `0ad84d7` | `0ad84d7058a12b7db4f7f7a906e87fad4e2f26f6` | `tools/x68000_reference.PX68K_REV` (also `native/x68000_machine/provenance.json`) |
 | [rages4calm/pcenginerecomp](https://github.com/rages4calm/pcenginerecomp) | pce, pcecd | `14098c9` | `14098c985384279071380d918e88fa304d33ee62` | `pce_conversion.ENGINE_REV` |
-| [rtissera/libchdr](https://github.com/rtissera/libchdr) | pcecd | `47d7941` | `47d794151b2b64f6aba60304e6480f4f5a2bc24b` | `pcecd_build.LIBCHDR_REV` |
+| [rtissera/libchdr](https://github.com/rtissera/libchdr) | pcecd; cdi and megacd (the zstd and FLAC decoders it bundles) | `47d7941` | `47d794151b2b64f6aba60304e6480f4f5a2bc24b` | `pcecd_build.LIBCHDR_REV` |
 | [vs-sr-dev/cdipc](https://github.com/vs-sr-dev/cdipc) | cdi | `e1f57c9` | `e1f57c9d40fa52ea97e05ef66d17086137ae92fa` | `cdi_engine.ENGINE_REV` |
 | [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) | s32x | `2b2c7f9` | `2b2c7f9e3fe54989bad02cefe4d2115bb7b59df9` | `sh2_core.REVISION` |
 | [ares-emulator/ares](https://github.com/ares-emulator/ares) | s32x | `1875ec6` | `1875ec6ec4942e162b1ac84ed482dc8d960ed69f` | `s32x_board.ARES_REVISION` |
@@ -76,7 +76,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [freetype/freetype](https://github.com/freetype/freetype) | scummvm | `42608f7` (tag VER-2-13-3) | `42608f77f20749dd6ddc9e0536788eaad70ea4b5` | `scummvm_build.FREETYPE_REV` |
 | [xiph/ogg](https://github.com/xiph/ogg) | scummvm | `e1774cd` (tag v1.3.5) | `e1774cd77f471443541596e09078e78fdc342e4f` | `scummvm_build.OGG_REV` |
 | [xiph/vorbis](https://github.com/xiph/vorbis) | scummvm | `0657aee` (tag v1.3.7) | `0657aee69dec8508a0011f47f3b69d7538e9d262` | `scummvm_build.VORBIS_REV` |
-| [xiph/flac](https://github.com/xiph/flac) | scummvm | `28e4f05` (tag 1.4.3) | `28e4f0528c76b296c561e922ba67d43751990599` | `scummvm_build.FLAC_REV` |
+| [xiph/flac](https://github.com/xiph/flac) | scummvm | `28e4f05` (tag 1.4.3) | `28e4f0528c76b296c561e922ba67d43751990599` | `scummvm_build.FLAC_REV` (also `disc_encoder.FLAC_REV`, the encoder of a CD-i or Mega-CD disc, in no game) |
 | [mad/libmad](https://sourceforge.net/projects/mad/) (SourceForge) | scummvm | `0.15.1b` (release 0.15.1b) | `0.15.1b` | `scummvm_build.LIBMAD_VERSION` (also the tarball's SHA-256 in `scummvm_build.LIBMAD_SHA256`) |
 
 The three submodule pins are not in our code: they are recorded by the pinned tree of their parent. The tool reads

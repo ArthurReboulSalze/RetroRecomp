@@ -394,6 +394,38 @@ The engine called `getenv` once per interpreted instruction for a switch no run 
 
 **What moves:** the Game Boy Advance game stamp only (`gba_patches.py`; it moves in this release anyway). The executable of every game changes (the engine is in it); what
 it does is the same unless somebody sets `GBARECOMP_STRICT_STATIC` while it runs. The patches of the recompiler do not change, nor the shared paths (`PATH_REVISION`).
+## Philips CD-i and Mega-CD: the disc inside the game is compressed (next release)
+
+The disc pack these two machines share (`disc_pack`) has a version 2: the same sectors, cut in blocks of eight, each compressed on its own (the data with zstd, raw Mode 1 sectors without the 304 bytes that follow from their data, the CD audio in FLAC) and checked by its own CRC-32 when a game
+decodes it. A block that does not get smaller is held as it is. Version 1 (the sectors as they are) is still written when the converter's Python has not the pinned zstd, still read by the games, and by the cover
+change. The PlayStation and the PC Engine CD have formats of their own: theirs do not change.
+
+The pack alone (no game) of eight discs of the maintainer's, 3 December 2026, MB, one column a step:
+
+| Disc | Sectors | zstd | + CD audio in FLAC | + Mode 1 data alone |
+|---|---:|---:|---:|---:|
+| Hotel Mario (CD-i) | 367.2 | 131.9 | 131.9 | 131.9 |
+| Zelda's Adventure (CD-i) | 517.2 | 201.7 | 201.7 | 201.7 |
+| Burn:Cycle (CD-i, CUE) | 730.4 | 511.4 | 511.4 | 511.4 |
+| Lemmings (CD-i) | 136.9 | 37.4 | 37.4 | 37.4 |
+| Sonic CD (Mega-CD) | 601.3 | 474.6 | 357.1 | 340.0 |
+| Final Fight CD (Mega-CD) | 448.1 | 384.4 | 259.0 | 257.4 |
+| Batman Returns (Mega-CD, Europe, CUE) | 527.1 | 472.6 | 315.3 | 313.7 |
+| Sewer Shark (Mega-CD) | 488.4 | 342.0 | 342.0 | 273.3 |
+
+**Checked:** every sector of each of these packs, read by the games' own reader, has the SHA-256 of the raw disc's; the same disc gives the same file twice, with one thread or five. Lemmings and Final
+Fight CD converted from start to end; the same program with the raw pack and with the compressed one gives the same digests in a two-seat match on the rollback tier (3,000 frames, 30 ms, 2 % of
+packets lost, the match's state saved and loaded back). A damaged block of each kind and a cut file: the game says so and stops, or goes on with the sector unreadable, never a crash. The PC
+was not quiet: no time is claimed; what a block costs a frame is in the quiet-PC list.
+
+**Panel, 4 December 2026:** six discs converted from start to end twice in one folder, at the Standard level, the raw pack then the compressed one: Hotel Mario,
+Zelda's Adventure and Burn:Cycle (CUE) on the CD-i, Sonic CD, Final Fight CD and Batman Returns (Europe, CUE) on the Mega-CD. Every sector of the six games, read
+by the game's own reader, is equal; the two reports differ only by the pack's own fields and the digest of the game that holds it, and the work folders by the
+pack, that game and the build tools' caches. The games, MB, raw then compressed: Hotel Mario 386.6 / 151.3, Zelda's Adventure 536.3 / 220.8, Burn:Cycle
+748.7 / 529.7, Sonic CD 612.5 / 351.1, Final Fight CD 461.5 / 270.8, Batman Returns 541.7 / 328.3.
+
+**Stamps:** the game stamps of the Philips CD-i and of the Mega-CD, which no release offers yet (`disc_pack.py`, `disc_pack.c`, the two decoders of the pinned libchdr, the encoder built around libFLAC 1.4.3); the zstd release, the level and the
+size of a block are constants of `disc_pack.py`, so a change of one moves these stamps. No other machine's stamp. Quick states and saves are not concerned: the identity of a state is the machine's, not the pack's.
 
 ## Super Nintendo: the MSU-1, with the player's own pack (next release)
 

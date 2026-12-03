@@ -63,7 +63,7 @@ Refused, with the reason:
 | Picture | up to 768 x 560 (two pixels per line of a field); PAL pixels are shown square (they are within 2 %), NTSC ones 13/16 as wide as tall |
 | Sound | 44.1 kHz stereo; the CD interface gives samples only while it plays, the silence between is added so that the stream is continuous |
 | PAL or NTSC | PAL by default, NTSC on request (`standard_override`); the engine runs both from the PAL crystal, so NTSC is about 0.7 % slow (section 7) |
-| The disc | held by the game after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), read in place; the game is published as built, uncompressed |
+| The disc | held by the game after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), in blocks of eight sectors each compressed with zstd, decoded as the drive reads them; the program itself is published as built, uncompressed |
 
 The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.
 
@@ -162,6 +162,11 @@ Then each delivered file played **a route of 9,000 fields it was not made from**
 These shares describe one random walk each and nothing else: a walk that leaves the game early says little about it (Lemmings). What is left in Link was, when it was looked at on 2 December, code in real-time sectors, outside any module.
 The walk holds a button for 70 to 140 fields one time in eight, which launches Pinball's balls. Zelda's Adventure has an opening of nine presses that creates a game and enters it: the conversion's
 routes use it, and so does its row here, since the same walk without it stays on the page that asks for a name (9,000 fields, nothing interpreted, which says nothing).
+
+**The disc inside the game** (3 December 2026). Every sector is kept, in blocks of eight compressed on their own (zstd 1.5.7, level 12; FLAC for a CD audio track); a block that does not get smaller is held as it is. Hotel Mario 367 to 132 MB, Burn:Cycle 730 to 511 MB, Lemmings 137 to 37 MB. The game
+keeps its last four decoded blocks, outside the machine's state, and checks each block when it decodes it. At the drive's speed a field reads 1.5 sectors, so a block is decoded every five or six fields:
+a count, not a timing. A damaged block makes its sectors unreadable and the game says once that its file is damaged; a run without a window fails with that reason. A game whose file is cut does not start, and says
+why. A conversion stopped while it writes leaves only a `.partial` file in its own build folder, removed when it starts again. The converter needs the free space of the whole disc before it starts writing. On a Python without that release of zstd, the disc is held as it is and the conversion's messages and report say so; the game reads both forms.
 
 **Runs side by side.** The routes of a phase need nothing from each other: the reference runs, the native runs and the replays of the delivered file start together, as many as the PC's common
 budget gives (`delivery_evidence.replay_routes`, `core_budget.workers`), and so do the quick-state and battery-memory checks. What they learned is folded in the order of the routes afterwards.
