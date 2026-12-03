@@ -190,8 +190,8 @@ remaining frame; thirteen damaged copies and a missing file must be refused. The
 every frame.
 
 **Multiplayer** (3 December 2026, automatic runs on one PC). The session is on, in the **delay tier** (« Standard synchronised »), two players, as on the PlayStation and the Nintendo 64. The choice is a figure: a frame of Sonic CD costs 7.8 to 8.2 ms and
-of Final Fight CD 6.9 to 7.2 ms, headless, on a PC that was working on other things (an indication, to be read again on a quiet PC), so running five frames again costs about 40 ms and eight about 60, against 16.7 ms.
-The snapshot itself is right: Final Fight CD played 1,500 frames with at most five predicted, 98 and 32 corrections and equal digests; only the cost says no.
+of Final Fight CD 6.9 to 7.2 ms, headless, **indicative, loaded PC**. A correction runs up to four frames at that cost (the rollback tier lowers its own number of guesses), about 30 ms against 16.7 ms: late on this PC, more on a slower one. The delay tier is the prudent
+start; a measure on a quiet PC, the silent frame and the snapshot apart, decides whether it stays. The snapshot itself is right: Final Fight CD played 1,500 frames with at most five predicted, 98 and 32 corrections and equal digests.
 
 | What travels or is compared | How |
 |---|---|
@@ -208,6 +208,12 @@ The snapshot itself is right: Final Fight CD played 1,500 frames with at most fi
 | Sonic CD (US), two pads, delay | 2,400 | the same | 40 of 40 |
 | Snatcher (US), gun in turns, delay | 2,700 | save, load, the turn passed | 45 of 45 |
 | Final Fight CD (US), rollback of five | 1,500 | | 25 of 25 |
+
+The digest of a match holds more than the conversion's: the sample chip, the CD controller, the rotation chip, the drive's dates, the gate array and the gun as well, as named fields. The runs of this table are of the digest before
+that widening, but for the last lines of the checks below.
+
+**Learned paths.** What a player's own game taught the next conversion (F12) changes the generated code, so two players whose games learned different things are refused (« learned paths »), as on the other machines without
+`netplay_portable`; that stays false here: the mixed-build gate does not know this machine.
 
 The pads were scripted and no one has played. **Not done: two PCs, the Internet, Windows with Linux, Lethal Enforcers' two guns (no disc here).** When two machines' digests differ, the kit stops the match and says so, as on every machine.
 
