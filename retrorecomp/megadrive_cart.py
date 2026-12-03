@@ -3,6 +3,15 @@ from .gun16_runtime import replace
 
 REPORT_FIELDS = ('eeprom_kind', 'eeprom_writes', 'cartridge_state_hash')
 
+# The engine counts its master clocks in 32 bits: they turn over after 80 s of play, and the EEPROM ignores a time that goes back, so a write would never end.
+# Its time is the one nearest to its last one that the count can mean: it needs no field in a state, and frees the chip of an older state.
+CLOCK = '''static uint64_t rr_cart_time(uint32_t count) {
+    if(!RR_MD_EEPROM_KIND)return count;
+    uint64_t last=rr_md_cart_state()->eeprom.last_tick;
+    return last+(uint64_t)(int64_t)(int32_t)(count-(uint32_t)last);
+}
+'''
+
 
 def bus(source):
     # Header comes first for its compile-time clock/board declarations.
@@ -28,8 +37,8 @@ def bus(source):
 
 
 def machine(source):
-    source = '#include "md_cart.h"\n' + source
+    source = '#include "md_cart.h"\n' + CLOCK + source
     source = replace(source,'        m->master_cycle += MASTER_PER_LINE;',
                      '        m->master_cycle += MASTER_PER_LINE;\n'
-                     '        rr_md_cart_advance(&m->bus,m->master_cycle);')
-    return source + '\nuint64_t machine_cart_stamp(void) { return g_machine.master_cycle + machine_vdp_phase(); }\n'
+                     '        rr_md_cart_advance(&m->bus,rr_cart_time(m->master_cycle));')
+    return source + '\nuint64_t machine_cart_stamp(void) { return rr_cart_time(g_machine.master_cycle + machine_vdp_phase()); }\n'
