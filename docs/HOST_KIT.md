@@ -1063,6 +1063,9 @@ X68000 too, without asking again**.
     rotated cabinets, the aim and the reticle follow, and the machine's picture and digests do not move. The frame is drawn last
     (`rrhk_border_draw`), menus included, so that the gun keeps finding the screen. `[LightGun] border`, `border_color`, base-only.
   * **No vendor's software, driver or protocol**: recoil stays the gun's own.
+  * **Set up once, for every console**: before Retro-Recomp starts a game, its console's base file receives the `[Wheel.<device>]` and `[LightGun]` sections it
+    lacks from the other consoles of the same Export folder (`retrorecomp/device_settings.py`; the latest written wins, nothing is replaced). A game
+    started by hand reads its own file only.
   * Self-test: `tools/hostkit_guns_selftest.py` (cases `absolute` and `border`). No real gun has been tried.
 * <a id="d42"></a>**D42 — « Move it here? », and the hold times said** (a player's requests, GitHub issues 6 and 8, accepted by Arthur on 2 and 3 December 2026).
   * **A combination another row holds** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot; keyboard or gamepad)

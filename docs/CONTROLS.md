@@ -369,6 +369,9 @@ combination already has F10 keeps it: Screenshot then starts without a key.
 
 ### Wheels and pedals
 
+A wheel set up in one game is known by the games of every other console of the same folder, when Retro-Recomp starts them; a console where you set it up
+again keeps its own.
+
 F2 › **Controls** › **Wheel and pedals** sets up any steering wheel Windows or Linux sees as a joystick, and turns a gamepad's triggers into
 pedals. Choose **Set up**, then follow the four steps; Enter, or any button of the wheel or the pad, goes to the next one:
 
