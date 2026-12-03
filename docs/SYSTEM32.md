@@ -136,7 +136,18 @@ board: on that route the RF5C68 is silent, and MAME's default converter averages
 that formula on our own samples (3 December 2026, five seconds of the route) the level is 0.99 to 1.01 of MAME's instead of 1.13 to 1.19; the eight bands from
 0 to 24 kHz are within 0.3 dB on four of the seconds, and within 3.6 dB on the quietest. The correlation goes from 0.77-0.90 to 0.86-0.94; what is left may be the
 sub-sample phase of two converters and was not looked at. Our board hands the player the chips' own 55,930 Hz samples, so nothing was changed. Neither
-has been compared with a board. The sound of `radmu`, `f1lapj` and `alien3` was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
+has been compared with a board. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
+
+The three others, the same measure (left channel, whole band), both recordings made in one run (3 December 2026):
+
+| Set | Level | Correlation | Lag |
+|---|---|---|---|
+| `alien3` | 0.991 to 0.998 | 0.981 to 0.999 | -0.10 to -0.06 ms |
+| `f1lapj` | 0.987 to 0.998 | 0.967 to 1.000 | -0.10 to -0.06 ms |
+| `radmu` | 0.986 to 1.024 | 0.870 to 0.992 up to second 40, then down to 0.393 at second 47 | -0.17 to -0.06 ms |
+
+The memories the V60 sees and the pictures of `radmu` are equal all the while and the level stays MAME's: it looks like `svf`'s case (voices that begin a little earlier or
+later, above), but it was not looked at voice by voice.
 
 On the eight sets of the panel's census, 2,400 frames each, the native steps were also compared with the core in the same build: the same
 checksums in every frame. That comparison was made before five of those boards were complete.
