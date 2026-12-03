@@ -206,6 +206,10 @@ bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a cont
 /* padkeys.inc (menu.c): a machine's key on a control of the pad, D47. rrhk_pad_key_event comes before every other reader while its chooser is open. */
 void rrhk_pad_keys_load(void);
 void rrhk_pad_keys_restore(int player);       /* with the gamepad page's Restore defaults */
+void rrhk_pad_keys_match(void);               /* a session's SETUP: no key, before the options' lines */
+size_t rrhk_pad_keys_options(char *out, size_t capacity);       /* the « padkeys » lines of the map in force; above capacity: no room */
+int rrhk_pad_keys_option(const char *key, const char *value);   /* 0 not one, 1 taken, -1 refused */
+bool rrhk_pad_keys_differ(void);               /* the match's map is not this PC's */
 void rrhk_pad_key_open(void);                  /* the chooser, on the selected row */
 void rrhk_pad_key_close(void);
 bool rrhk_pad_key_event(const SDL_Event *event);

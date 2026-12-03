@@ -1153,6 +1153,12 @@ X68000 too, without asking again**.
     game: none today) and `pad_keys_path`. `rrc_pad_key_table` of `rrhk_computer.inc` wires them. A key no PC keyboard has takes one of F13 to F24 in the adapter's table.
   * **One filter.** `rrc_guest_key` says whether the machine has a host key down: a key a pad holds, else the PC's by the rules of the guest keyboard. Every adapter asks it; their
     five copies of « is this key bound to the pad » are gone.
+  * **A match** (agreed with the multiplayer specialist; no change of the session's ABI): the host's map is every seat's, port by port; a guest keeps its own bindings. It travels as
+    two run-changing options the kit writes and reads itself, around the machine's: `padkeys1=` and `padkeys2=`, two hexadecimal digits per control, the map in force; an empty value is
+    no key. SETUP starts every seat from nothing, so a line that does not come is no key for everyone. HELLO, the match's baseline and the host's RELAUNCH
+    check write them through one helper. The map is frozen: the page refuses, nobody writes the file, and a guest whose keys differ is told once.
+    The keys a pad holds do not depend on this PC's focus or menu there. While the host types, Start's key and the aliases of a pad are left out, a key given to a control never is.
+  * **A mouse game of a computer:** a control with a key is no mouse button and moves no pointer, the stick's side of that direction included; the captured mouse keeps its own button.
   * **Six more controls,** « Key 1 » to « Key 6 » (`RRHK_KEY_ACTIONS`), after the machine's own, so that no saved binding changes place. They press nothing until a key is given to
     them, and start on X, Y, L1 and R1, the last two on nothing. A default button another control of the player has, or one of the player's combinations uses, is dropped
     (`rrhk_key_rows_settle`), never shared.

@@ -476,7 +476,10 @@ wait for the other keys of a game (P to pause, 1 to start): they are on X, Y, L1
 button or a combination you had already chosen keeps its button: the Key row that would have used it has none.
 
 A control with a key no longer presses the joystick. The keys work whatever **Ctrl+Alt+K** says. They are kept for each game, in `pad-keys.cfg` beside the game's `player.cfg`, for each player;
-**Restore defaults** on the page removes them.
+**Restore defaults** on the page removes them. The machine's own ESC can be given too (two presses break a BASIC program on a CPC). On a CPC, the keys 6 5 R T G F share the second
+joystick's line, as on the machine.
+
+In a multiplayer match everyone plays with the host's keys, for player 1 and for player 2; each player keeps their own buttons. The keys cannot be changed during the match.
 
 ### The pointer of a CD-i (in development)
 

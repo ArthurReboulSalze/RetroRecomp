@@ -159,7 +159,7 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_keys: Path | None = None):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
@@ -181,6 +181,9 @@ class Game:
         if gun_menu:
             env['SESSION_FAKE_GUN_MENU'] = '1'
         env.pop('SESSION_FAKE_GUN_PAD', None)
+        env.pop('SESSION_FAKE_PADKEYS', None)
+        if pad_keys:
+            env['SESSION_FAKE_PADKEYS'] = str(pad_keys)
         if gun_pad:
             env['SESSION_FAKE_GUN_PAD'] = '1'
         env.pop('SESSION_FAKE_SAVE', None)
@@ -1236,11 +1239,85 @@ def chat_scenarios(executable: Path, out: Path) -> list[str]:
     return passed
 
 
+def pad_key_scenarios(executable: Path, out: Path) -> list[str]:
+    """A key of the machine on a control of the pad (HOST_KIT D47) in a session: the host's map, port by port, on every seat."""
+    passed = []
+    head = b'Retro-Recomp pad keys 1\n'
+    files = {'host': head + b'p1_0=4\np2_6=224\n', 'guest': head + b'p1_0=5\np1_1=4\n', 'none': head}
+    for name, data in files.items():
+        (out / f'pad-keys-{name}.cfg').write_bytes(data)
+    file_of = lambda name: out / f'pad-keys-{name}.cfg'
+    host_lines = 'padkeys1=04\npadkeys2=000000000000e0\npadkeys3=\npadkeys4='
+
+    def hello_options(game: Game) -> str:
+        hello = game.expect('RRHK_MSG_HELLO')
+        at = 13 + hello[12]
+        length = struct.unpack_from('<H', hello, at)[0]
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        return hello[at + 2:at + 2 + length].decode('ascii')
+
+    def match(name: str, guest: bool, options: str, restart: bool = False, driven: bool = False) -> tuple[str, str, str]:
+        game = Game(executable, out, pad_keys=file_of(name), driven=driven)
+        said = hello_options(game)
+        setup(game, seat=1 if guest else 0, guest=guest, options=options, depth=8)
+        history: list = []
+        for frame in range(60):
+            # frame 40 is run again from the snapshot before it, as a correction does: a key held across it is the word's
+            if frame == 40:
+                game.send('RRHK_MSG_LOAD', struct.pack('<I', 38))
+                for again in (38, 39):
+                    game.send('RRHK_MSG_RUN', run_payload(again, history[again], silent=True))
+            live_frame(game, frame, (0x80 if frame % 9 < 6 else 0, 0x42 if frame % 7 < 4 else 0, 0, 0), history, save=frame >= 30,
+                       reset=restart and frame == 25)
+        game.send('RRHK_MSG_DIGEST')
+        digest = game.expect('RRHK_MSG_DIGEST_OF')
+        assert game.quiet(0.1), 'the match did not go on'          # no RELAUNCH: the lines never differ from the baseline
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and 'RELAUNCH' not in text, (code, text)
+        return said, result['keys'], digest.hex()
+
+    in_force = host_lines.replace('\n', ',').replace('=', ':')
+    host = match('host', False, host_lines)
+    assert host[0] == host_lines and host[1] == in_force, host
+    guest = match('guest', True, host_lines)
+    assert guest[0] == 'padkeys1=0504\npadkeys2=\npadkeys3=\npadkeys4=' and guest[1:] == host[1:], (guest, host)
+    passed.append('pad keys: HELLO says this game\'s, the guest with other keys plays the host\'s, equal digests over a correction')
+    for options in ('', 'padkeys1=\npadkeys2=\npadkeys3=\npadkeys4='):
+        bare = match('guest', True, options)
+        empty = match('none', False, options)
+        assert bare[1] == 'padkeys1:,padkeys2:,padkeys3:,padkeys4:' and bare[1:] == empty[1:] and bare[2] != host[2], (bare, empty, host)
+    passed.append('pad keys: no line or empty lines, a guest holds no key (never its own file\'s), as a host without any')
+    lost = match('host', False, '')
+    assert lost[1:] == empty[1:], (lost, empty)
+    passed.append('pad keys: a host whose lines do not come back holds no key either, as its guests')
+    for driven in (False, True):
+        pair = [match('host', False, host_lines, True, driven), match('guest', True, host_lines, True, driven)]
+        assert pair[0][1:] == pair[1][1:] and pair[0][1] == in_force, pair
+    passed.append('pad keys: the same map after a restart for everyone, a driven machine\'s included')
+    for value in ('4', '0g', '04' * 17, 'FF', '07', '0000000000000004'+'04'):
+        game = Game(executable, out, pad_keys=file_of('none'))
+        setup(game, seat=1, guest=True, options=f'padkeys1={value}')
+        refused = game.expect('RRHK_MSG_REFUSED')
+        code_refused, length = struct.unpack_from('<HB', refused)
+        assert code_refused == CONSTANTS['RRHK_REFUSED_OPTION'] and refused[3:3 + length] == b'padkeys1', (value, refused)
+        code, result, _text = game.finish()
+        assert int(result['frames']) == 0, (code, result)
+    game = Game(executable, out)      # a console: it knows no such line
+    setup(game, options='padkeys1=')
+    assert game.expect('RRHK_MSG_REFUSED')[3:] == b'padkeys1'
+    game.finish()
+    for name, data in files.items():
+        assert file_of(name).read_bytes() == data, name           # nobody writes it during a match
+    passed.append('pad keys: an odd, long, non-hexadecimal value, a key or a control the machine has not and a console refuse the line by its name; the files are untouched')
+    return passed
+
+
 def run_checks(out: Path) -> tuple[int, str, float]:
     started = time.perf_counter()
     try:
         executable = build(out)
-        lines = scenarios(executable, out)
+        lines = scenarios(executable, out) + pad_key_scenarios(executable, out)
     except Exception as error:   # report, do not hide
         import traceback
         return 1, f'FAIL: {error}\n{traceback.format_exc()}', time.perf_counter() - started

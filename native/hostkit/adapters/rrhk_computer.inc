@@ -111,7 +111,12 @@ static int session_mouse_value(unsigned id) {
  * Button B are its buttons: a host with a pad alone plays a mouse game in a match); false while neither moves it (not
  * captured and no mouse game, no focus, a menu): the seat sends a mouse at rest. The click that captured it stays the host's.
  * Read here only, so what the RUN carries is all the guest gets. */
-static int rrc_held(int action) { return !rrhk_pad_key(0, action) && rrhk_action_held(0, action); }      /* a control with a key is no mouse (D47) */
+/* In a mouse game a control with a key (D47) is that key alone: no mouse button and no movement, the stick's side of that direction included. */
+static int rrc_held(int action) { return !rrhk_pad_key(0, action) && rrhk_action_held(0, action); }
+static int rrc_mouse_axis(SDL_GameController *pad, bool horizontal) {
+   const int axis = pad ? SDL_GameControllerGetAxis(pad, horizontal ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY) : 0;
+   return rrhk_pad_key(0, horizontal ? (axis < 0 ? RRC_LEFT : RRC_RIGHT) : (axis < 0 ? RRC_UP : RRC_DOWN)) ? 0 : axis;
+}
 static bool x_session_mouse(RrhkPointer *mouse) {
    int dx = 0, dy = 0, axis;
    Uint32 buttons = SDL_GetRelativeMouseState(&dx, &dy);
@@ -131,10 +136,10 @@ static bool x_session_mouse(RrhkPointer *mouse) {
       controller = rrhk_ui()->pads[0];
       left = left || rrc_held(RRC_BUTTON_A);
       right = right || rrc_held(RRC_BUTTON_B);
-      axis = controller ? SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX) : 0;
+      axis = rrc_mouse_axis(controller, true);
       dx += axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD ? axis / 5500 :
             6 * (rrc_held(RRC_RIGHT) - rrc_held(RRC_LEFT));
-      axis = controller ? SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY) : 0;
+      axis = rrc_mouse_axis(controller, false);
       dy += axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD ? axis / 5500 :
             6 * (rrc_held(RRC_DOWN) - rrc_held(RRC_UP));
    }
@@ -147,13 +152,14 @@ static bool x_session_mouse(RrhkPointer *mouse) {
 static int player_mouse(unsigned id, int value) {
    if (rrc_session()) return session_mouse_value(id);      /* the frame's mouse (session ABI 10), whatever this PC's */
    if (!mouse_game || !ca.windowed || !input_focus || player_blocked()) return value;
-   if (id == RETRO_DEVICE_ID_MOUSE_LEFT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_A)) != 0;
-   if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_B)) != 0;
+   /* a button with a key leaves the captured mouse its own (D47; x_action_held then leaves it out of the pad word) */
+   if (id == RETRO_DEVICE_ID_MOUSE_LEFT) return rrhk_pad_key(0, RRC_BUTTON_A) ? value : (ca.pad[0] & RRC_BIT(RRC_BUTTON_A)) != 0;
+   if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return rrhk_pad_key(0, RRC_BUTTON_B) ? value : (ca.pad[0] & RRC_BIT(RRC_BUTTON_B)) != 0;
    if (id == RETRO_DEVICE_ID_MOUSE_X || id == RETRO_DEVICE_ID_MOUSE_Y) {
       int horizontal = id == RETRO_DEVICE_ID_MOUSE_X;
       SDL_GameController *pad = rrhk_ui()->pads[0];
       int step = ((ca.pad[0] & RRC_BIT(horizontal ? RRC_RIGHT : RRC_DOWN)) != 0) - ((ca.pad[0] & RRC_BIT(horizontal ? RRC_LEFT : RRC_UP)) != 0);
-      int axis = pad ? SDL_GameControllerGetAxis(pad, horizontal ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY) : 0;
+      int axis = rrc_mouse_axis(pad, horizontal != 0);
       int delta = step * 6;
       /* The stick of the kit's pad word has one dead zone for every console (decision D1, 28 October 2026). */
       if (axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD) delta = axis / 5500;
@@ -190,7 +196,9 @@ static int rrc_bound(int k) {
 }
 /* Whether the guest has host key `k` down this frame, once player_poll read the keyboard: a key a pad holds (D47), always; a key
  * of the PC, every one with full typing, else those no binding takes; never a Ctrl+Alt chord, Escape (full typing only) nor a
- * function key Retro-Recomp keeps. In a session, what the host types. The caller has checked the focus and the menus. */
+ * function key Retro-Recomp keeps. In a session, what the host types. The two add up, on every seat: while the host types, Start's key and the cursor
+ * and SPACE aliases of a pad are left out (each adapter, `guest_keyboard`), a key the player gave to a control never is.
+ * The caller asks in a session always, and alone with the focus and no menu only: in a match nothing of this PC may decide. */
 static int rrc_guest_key(int k, SDL_Keymod mod) {
    if (ca.pad_key[k]) return 1;
    if (!keys || !keys[k]) return 0;
@@ -265,7 +273,7 @@ static bool x_session_keys(uint8_t *bits) {
 /* The pointer's buttons are Button A and Button B of the first player while a mouse game holds the mouse. */
 static bool x_action_held(int player, int action) {
    Uint32 buttons;
-   if (player || !mouse_game || !mouse_grab || !input_focus || rrhk_ui()->menu || rrhk_ui()->paused) return false;
+   if (player || rrhk_pad_key(0, action) || !mouse_game || !mouse_grab || !input_focus || rrhk_ui()->menu || rrhk_ui()->paused) return false;
    buttons = SDL_GetMouseState(NULL, NULL);
    return action == RRC_BUTTON_A ? (buttons & SDL_BUTTON_LMASK) != 0 : action == RRC_BUTTON_B && (buttons & SDL_BUTTON_RMASK) != 0;
 }

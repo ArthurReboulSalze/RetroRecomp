@@ -226,6 +226,8 @@ F2's gamepad page of a computer says what each control presses, and a key of the
   sessions gave the same inputs before and after, on the Spectrum, the CPC, the MSX, the Amiga and the ST; the X68000 has its own checks.
 - **Settings:** a new file, `pad-keys.cfg`, in the game's folder of `datas`, only once a key was chosen. The new controls come after the old ones in the bindings (`p0_key<n>`, `p0_pad<n>`):
   every saved binding of 1.12.1 is where it was. An earlier release ignores both. A quick state carries none of it.
+- **Multiplayer:** no change of the session's ABI. Two options more on a computer, `padkeys1` and `padkeys2` ([HOST_KIT D47](HOST_KIT.md#d47)).
+- **Found on the way:** the keypad's `(` and `)` of the Amiga and of the Atari ST are read from a PC keyboard that has them.
 
 ## Every machine on the kit: tools to time a game (next release)
 

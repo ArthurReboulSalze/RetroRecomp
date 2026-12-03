@@ -42,7 +42,9 @@ UNUSED(tms9918_set_all_sprites) UNUSED(msx_v9938_set_all_sprites)
 #include "platform_io.h"
 static bool in_session, host_types;
 static Uint8 host_keys[SDL_NUM_SCANCODES];
-static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; return 0; }
+static Uint32 harness_buttons;
+static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; return harness_buttons; }
+#define SDL_GetMouseState harness_mouse
 bool harness_session_active(void) { return in_session; }
 bool harness_session_keys(uint8_t *state) { memcpy(state, host_keys, SDL_NUM_SCANCODES); return host_types; }
 bool harness_session_pointer(int port, RrhkPointer *pointer) { (void)port; memset(pointer, 0, sizeof *pointer); pointer->offscreen = true; return false; }
@@ -213,6 +215,7 @@ static int check(Uint8 *held) {
     map_one(0, up, 0);
     if (m->guest_key_columns > 13 || (m->guest_key_count + m->guest_key_columns - 1) / m->guest_key_columns > 9) { fprintf(stderr, "FAIL the grid is too large\n"); ++failures; }
     if (m->key_rows != old_controls + 2 || m->action_count != old_controls + 1 + RRHK_KEY_ROWS) { fprintf(stderr, "FAIL the « Key » rows\n"); ++failures; }
+    if (m->action_count > 16) { fprintf(stderr, "FAIL a match carries sixteen controls\n"); ++failures; }
     for (int a = 0; a < m->action_count; ++a) if (m->actions[a].bit != 1u << a) { fprintf(stderr, "FAIL action %d: its bit\n", a); ++failures; }
     frame(0, 0); memcpy(rest, given, sizeof given);
     for (int i = 0; i < m->guest_key_count; ++i) {
@@ -238,6 +241,20 @@ static int check(Uint8 *held) {
             if (memcmp(given, rest, sizeof given)) { fprintf(stderr, "FAIL %s: still held\n", key->label); ++failures; }
         }
     }
+#if defined(PADKEYS_AMIGA)
+    /* a mouse game, its mouse captured: the left click stays the mouse's while Button A holds a key, and the click types nothing */
+    mouse_game = mouse_grab = true;
+    map_one(0, RRC_BUTTON_A, SDL_SCANCODE_A);
+    harness_buttons = SDL_BUTTON_LMASK;
+    if (x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL the click is Button A, which holds a key\n"); ++failures; }
+    frame(0, 0);
+    if (given[204] != 1) { fprintf(stderr, "FAIL the click is lost\n"); ++failures; }
+    for (int k = 0; k < 128; ++k) if (given[k]) { fprintf(stderr, "FAIL the click types\n"); ++failures; }
+    map_one(0, RRC_BUTTON_A, 0);
+    if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL without a key the click is Button A\n"); ++failures; }
+    harness_buttons = 0; mouse_game = mouse_grab = false;
+    frame(0, 0);
+#endif
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
     input_focus = false; frame(1u << up, 0);

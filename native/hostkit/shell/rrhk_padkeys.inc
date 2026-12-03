@@ -73,7 +73,7 @@ void rrhk_pad_keys_load(void) {
 static void pad_keys_save(void) {
     const RrhkMachine *m = rrhk.machine;
     static wchar_t path[32768], part[32768];
-    if (!m->pad_keys_path || !m->pad_keys_path(path, 32768) || wcslen(path) + 5 > 32768) return;
+    if (rrhk_session_on || !m->pad_keys_path || !m->pad_keys_path(path, 32768) || wcslen(path) + 5 > 32768) return;      /* nobody writes it in a match */
     swprintf(part, 32768, L"%ls.tmp", path);
     FILE *f = rr_fopen(part, L"wb");
     bool ok = f && fprintf(f, PAD_KEYS_HEAD "\n") > 0;
@@ -88,6 +88,51 @@ void rrhk_pad_keys_restore(int p) {
     pad_keys_defaults(p);
     pad_keys_save();
 }
+
+/* ---- a multiplayer session ----
+ * The map changes the run, so every seat plays the host's, port by port (the pad word is all that travels). It goes with the run-changing options
+ * (session ABI 6), two lines the kit writes and reads itself: « padkeys<player>= », two hexadecimal digits per control in the
+ * table's order, the map in force (a reviewed default is written as the key it is), the controls at the end that hold none left out; an empty
+ * value is no key at all. It is frozen for the match: nobody writes the file, the F2 page refuses. */
+#define PAD_KEYS_DIGITS 32       /* the converter's longest option value: sixteen controls, one per bit of the word */
+/* Every seat starts from nothing, the host too: a line that does not come is no key for everyone, never one PC's file. A driven machine restarted
+ * in the match runs rrhk_pad_keys_load (nothing again) and then rrhk_session_open, which takes SETUP's options again: that order must stay. */
+void rrhk_pad_keys_match(void) { memset(match_keys, 0, sizeof match_keys); }
+/* HELLO is made before the session is on: the lines are then this game's own; afterwards the match's, so the baseline and the host's check agree. */
+size_t rrhk_pad_keys_options(char *out, size_t capacity) {
+    const RrhkMachine *m = rrhk.machine;
+    size_t length = 0;
+    if (!m->guest_keys) return 0;
+    for (int p = 0; p < m->players() && p < RRHK_MAX_PLAYERS; ++p) {
+        char digits[PAD_KEYS_DIGITS + 1] = "";
+        int used = 0;
+        for (int a = 0; a < m->action_count && a < PAD_KEYS_DIGITS / 2; ++a) {
+            snprintf(digits + 2 * a, 3, "%02x", rrhk_pad_key(p, a));
+            if (rrhk_pad_key(p, a)) used = a + 1;
+        }
+        const int n = snprintf(out + length, capacity - length, "%spadkeys%d=%.*s", length ? "\n" : "", p + 1, 2 * used, digits);
+        if (n < 0 || (size_t)n >= capacity - length) return capacity + 1;
+        length += (size_t)n;
+    }
+    return length;
+}
+/* 0: not one of these lines; 1: taken; -1: refused, nothing changed. */
+int rrhk_pad_keys_option(const char *key, const char *value) {
+    const RrhkMachine *m = rrhk.machine;
+    uint8_t keys[RRHK_MAX_ACTIONS] = {0};
+    if (!m->guest_keys || strncmp(key, "padkeys", 7) || key[7] < '1' || key[7] > '0' + SDL_min(m->players(), RRHK_MAX_PLAYERS) || key[8]) return 0;
+    const size_t digits = strlen(value);
+    if (digits % 2 || digits > PAD_KEYS_DIGITS || strspn(value, "0123456789abcdef") != digits) return -1;
+    for (int a = 0; a < (int)digits / 2; ++a) {
+        const char pair[3] = {value[2 * a], value[2 * a + 1], 0};
+        keys[a] = (uint8_t)strtol(pair, NULL, 16);
+        if (keys[a] && (!pad_key_control(a) || !guest_key(keys[a]))) return -1;
+    }
+    memcpy(match_keys[key[7] - '1'], keys, sizeof keys);
+    return 1;
+}
+/* Whether the guest is told that the host's keys are used: when it has some of its own, or the host has. */
+bool rrhk_pad_keys_differ(void) { return rrhk.machine->guest_keys && memcmp(match_keys, own_keys, sizeof own_keys) != 0; }
 
 /* ---- the page's column ---- */
 /* What the control presses, for the gamepad page; `chosen`: a key, drawn as a key cap. */

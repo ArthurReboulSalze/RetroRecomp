@@ -142,6 +142,9 @@ static bool session_keys(uint8_t *bits) {
     rrhk_keys_pack(state_keys, bits);
     return true;
 }
+size_t rrhk_pad_keys_options(char *out, size_t capacity);      /* hostkit_internal.h */
+static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2);
+static wchar_t pad_keys_file[1024];
 static int last_holder = -9, last_link = -1, last_seat = -9;
 static bool step(uint16_t p1, uint16_t p2) {
     last_holder = rrhk_session_holder();
@@ -173,6 +176,7 @@ static bool step(uint16_t p1, uint16_t p2) {
         state.acc = mix(state.acc ^ low ^ (on ? 1u : 0u));
         state.acc = mix(state.acc ^ high);
     }
+    if (pad_keys_file[0]) state.acc = mix(state.acc ^ pad_keys_frame(p1, p2));
     if (option_at && state.frames + 1 == option_at && !rrhk_session_silent()) speed = 2;
     if (pass_at && state.frames + 1 == pass_at && !rrhk_session_silent()) {
         if (pass_tile) tile_step = 1;
@@ -268,6 +272,22 @@ static size_t session_options(char *out, size_t capacity) {
     return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
 }
 
+/* SESSION_FAKE_PADKEYS=<file>: a computer whose pad keys (HOST_KIT D47) are that file's, without any option of its own, as the ST, the MSX, the Spectrum, the
+ * CPC and the X68000. The keys a frame holds are in its state, so in the digest; the map in force is in the RESULT. */
+static const RrhkGuestKey guest_keys[] = {{"A", NULL, 4}, {"B", NULL, 5}, {"SYM", "SYMBOL SHIFT", 224}};
+static char pad_keys_map[256] = "-";
+static bool pad_keys_path(wchar_t *path, size_t capacity) { return swprintf(path, capacity, L"%ls", pad_keys_file) > 0; }
+static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2) {
+    static Uint8 held[SDL_NUM_SCANCODES];
+    if (!pad_keys_file[0]) return 0;
+    memset(held, 0, sizeof held);
+    const uint64_t rest = rrhk_pad_keys(0, p1, held) | (uint64_t)rrhk_pad_keys(1, p2, held) << 16;
+    const size_t n = rrhk_pad_keys_options(pad_keys_map, sizeof pad_keys_map - 1);
+    pad_keys_map[n < sizeof pad_keys_map ? n : 0] = 0;
+    for (char *c = pad_keys_map; *c; ++c) if (*c == '\n' || *c == '=') *c = *c == '=' ? ':' : ',';
+    return rest | (uint64_t)held[4] << 40 | (uint64_t)held[5] << 41 | (uint64_t)held[224] << 42;
+}
+
 static RrhkMachine machine = {
     .ini_section = L"SessionFake", .console_name = "Session fake", .table_players = 4, .players = players,
     .actions = actions, .action_count = ACTIONS, .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
@@ -348,6 +368,11 @@ int main(int argc, char **argv) {
     if (look && atoi(look) > 0 && atoi(look) < RR_FILTERS) { look_filter = atoi(look); machine.settings_loaded = look_settings; }
     const char *style = getenv("SESSION_FAKE_CRT_STYLE");
     if (style && atoi(style) >= 0 && atoi(style) <= RRHK_CRT_ARCADE) look_style = atoi(style);
+    const char *pad_keys = getenv("SESSION_FAKE_PADKEYS");
+    if (pad_keys && *pad_keys && rr_from_utf8(pad_keys, pad_keys_file, 1024)) {
+        machine.guest_keys = guest_keys; machine.guest_key_count = 3; machine.guest_key_columns = 3; machine.pad_keys_path = pad_keys_path;
+        machine.session_option = NULL; machine.session_options = NULL;
+    }
     const char *own_loop = getenv("SESSION_FAKE_DRIVEN");
     driven = own_loop && *own_loop == '1';
     int status = 0;
@@ -360,9 +385,9 @@ int main(int argc, char **argv) {
             rrhk_close();
         } while (reopen);
     } else status = rrhk_main(&machine, "Session fake", 1);
-    printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d\n",
+    printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
-           (unsigned long long)digest(), last_holder, last_link, last_seat);
+           (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map);
     fflush(stdout);
     SDL_Quit();
     return status;
