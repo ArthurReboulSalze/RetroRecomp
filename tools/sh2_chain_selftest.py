@@ -49,7 +49,10 @@ class Program:
         self.data: dict[int, int] = {}                                       # words that are no code
         self.rows = [row for row in sh2_decode.ROWS if row[4] in ('plain', 'mem', 'ctlmem', 'ctl')]
         self.kinds = Counter()
-        self.array = self._array_routine()
+        self.arrays = [self._array_routine(0)]
+        own, self.r, self.called = self.r, random.Random(seed + 1000), 0          # the others do not shift the program's own choices
+        self.arrays += [self._array_routine(1), self._array_routine(2)]
+        self.r = own
         self.subroutines = []
         for _ in range(8):
             self.subroutines.append(self.pc)
@@ -165,14 +168,15 @@ class Program:
                       0x7000 | register << 8 | self.r.randrange(32) * 4)
         self.emit(0xEB26, 0x4B18, 0x7B02, 0x4B28, 0xEA40, 0x4A18)
 
-    def _array_routine(self) -> list[int]:
-        """Sixteen words that every program copies to the cache's data array and calls: the same for all, so that native runs exist for them."""
-        words = []
-        while len(words) < 12:
+    def _array_routine(self, index: int) -> list[int]:
+        """Sixteen words that a program copies to the cache's data array and calls: three routines loaded over each other, each with its native runs. The second
+        reads a device that may wait and returns from the end of a line, its slot in the next; the third reads memory."""
+        words = [[], [0x61A1, 0x62A0, 0x6393], [0x6182, 0x6292]][index]
+        while len(words) < (12 if index != 1 else 7):
             word = self.random_word()
             if word is not None and sh2_decode.decode(word).kind == 'plain':
                 words.append(word)
-        return [*words, 0x000B, 0x7101, 0x0009, 0x0009]
+        return [*words, 0x000B, 0x7101 + index, *[0x0009] * (14 - len(words))]
 
     def special(self, kind: int | None = None) -> None:
         """What needs a setup: indexed and GBR forms, control registers, SLEEP, calls, code written while it runs, the data array."""
@@ -299,7 +303,8 @@ class Program:
         self.emit(0xC709, 0xEDC0, 0x4D18, 0x4D28, 0xEC08, 0x6106, 0x2D12, 0x7D04, 0x4C10, 0x8BFA)
         self.emit(0xEDC0, 0x4D18, 0x4D28, 0x4D0B, 0x0009, 0xA013, 0x0009, 0x0009, 0x0009, 0x0009)
         assert self.pc % 4 == 0
-        self.emit(*self.array)
+        self.emit(*self.arrays[self.called % 3])
+        self.called += 1
 
     def block(self, kind: int | None = None) -> None:
         r = self.r
@@ -342,19 +347,23 @@ class Program:
         fill = random.Random(5)
         image[0x20000:0x21000] = bytes(fill.randrange(256) for _ in range(0x1000))
         words = {address | view: word for view in (0, THROUGH) for address, word in self.words.items()}
-        words.update({ARRAY + 2 * index: word for index, word in enumerate(self.array)})
-        plain, skip = set(), False
-        for address in sorted(words):
-            if skip and address - 2 in words:
-                skip = False
-                continue
-            plain.add(address)
-            instruction = sh2_decode.decode(words[address])
-            skip = bool(instruction and instruction.delayed)
+        images = [{ARRAY + 2 * index: word for index, word in enumerate(routine)} for routine in self.arrays]
+        words.update(images[0])
+
+        def entered(words: dict[int, int]) -> set[int]:
+            plain, skip = set(), False
+            for address in sorted(words):
+                if skip and address - 2 in words:
+                    skip = False
+                    continue
+                plain.add(address)
+                instruction = sh2_decode.decode(words[address])
+                skip = bool(instruction and instruction.delayed)
+            return plain
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'image.bin').write_bytes(image)
         (folder / 'start.txt').write_text(''.join(f'{address:08x}\n' for address in self.starts), encoding='ascii')
-        chain.write(folder, words, plain, cases)
+        chain.write(folder, words, entered(words), cases, images=[(image, entered(image)) for image in images[1:]])
 
 
 def _handshake(folder: Path, cases: dict[str, str]) -> None:
@@ -502,6 +511,8 @@ DEFECTS = (
     ('the slot of a rewritten branch leaves to the old target', 'sh2_chain.py', 'if (__builtin_expect(dest != 0x{static:08x}u, 0)) JUMP(dest);', ''),
     ('a divider interrupt that was withdrawn is taken', 'sh2_onchip.c', 'if ((divider | c->divu.control) & 2)', 'if (c->divu.control & 2)'),
     ('TAS.B reads its byte in the cache', 'sh2_native_ops.h', '(set_flag) ? to | 0x20000000u : to', 'to'),
+    ('a version of the data array is taken without looking at its words', 'sh2_runtime.c', '&& !(((a ^ g->w0) & g->m0) | ((b ^ g->w1) & g->m1))) return', '&& (g || a || b)) return'),
+    ('a version that waited is finished by another', 'sh2_runtime.c', 'if (c->started == 1 && version_at(c, s->pc | s->delay_pending) != UINT16_MAX) c->started = 3;', ''),
     ('a DMA unit that waited begins again', 'sh2_onchip.c', 'if (r == SH2_STEP_WAIT) return r;', 'if (r == SH2_STEP_WAIT) { c->dma_done = 0; return r; }'),
 )
 

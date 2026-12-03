@@ -565,7 +565,7 @@ INPUTS = _resolve({
     ),
     # The planar row helpers of the Master System's mode 4 (video_mode4.inc) and of the 16-bit build (console16 copies it for
     # the Mega Drive and the Super Nintendo; snes_ppu_cache.inc includes it). Game role.
-    ('md', 'snes', 'sms', 'gg'): (
+    ('md', 'snes', 'sms', 'gg', 's32x'): (
         'native/planar_rows.h',
     ),
     # The engine, the runtime parts and the tools of the two Game Boy machines (the Color is a variant of the same modules).
@@ -638,11 +638,12 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 'cdi', 'shares:arcade_player'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
-    ('md',): (
+    # The Mega Drive, and the Sega 32X whose Mega Drive half is staged by the same modules (s32x_build.py). Game role.
+    ('md', 's32x'): (
         'native/md_audio_bridge_checks.c',
         'native/md_audio_loop.inc',
         'native/md_audio_mix.h',
@@ -695,6 +696,7 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_bus',
         'retrorecomp.megadrive_bus_rules',
         'retrorecomp.megadrive_cart',
+        'retrorecomp.megadrive_cartridges',
         'retrorecomp.megadrive_dma',
         'retrorecomp.megadrive_evidence',
         'retrorecomp.megadrive_fifo',
@@ -703,6 +705,7 @@ INPUTS = _resolve({
         'retrorecomp.megadrive_multitap',
         'retrorecomp.megadrive_read',
         'retrorecomp.megadrive_rollback',
+        'retrorecomp.megadrive_rom',
         'retrorecomp.megadrive_runtime',
         'retrorecomp.megadrive_sram',
         'retrorecomp.megadrive_static',
@@ -713,22 +716,24 @@ INPUTS = _resolve({
     ('md', 'snes', 's32x'): (
         'retrorecomp.cartridge16',
     ),
-    # The Mega Drive header rules, read by the Sega 32X too (its cartridges carry the same header).
-    ('md', 's32x'): (
-        'retrorecomp.megadrive_cartridges',
-        'retrorecomp.megadrive_rom',
-    ),
     # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader and the
-    # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine. Nothing is converted yet.
+    # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine, the adapter's board and its join
+    # to the staged Mega Drive. Nothing is offered yet.
     ('s32x',): (
         'native/s32x_machine/s32x_board.c',
         'native/s32x_machine/s32x_board.h',
+        'native/s32x_machine/s32x_md.c',
+        'native/s32x_machine/s32x_md.h',
         'native/sh2_chain/sh2_native_ops.h',
         'native/sh2_chain/sh2_onchip.c',
         'native/sh2_chain/sh2_runtime.c',
         'native/sh2_chain/sh2_runtime.h',
         'retrorecomp.s32x',
         'retrorecomp.s32x_board',
+        'retrorecomp.s32x_build',
+        'retrorecomp.s32x_conversion',
+        'retrorecomp.s32x_patch',
+        'retrorecomp.s32x_sh2',
         'retrorecomp.sh2_chain',
         'retrorecomp.sh2_core',
         'retrorecomp.sh2_decode',
@@ -1613,7 +1618,7 @@ INPUTS = _resolve({
     ),
     # The Light Phaser catalogue of the Master System (`light_phaser_game`, `game_tags`); the 16-bit guns (`guns16`) reuse its
     # title normaliser. Game role.
-    ('sms', 'gg', 'md', 'snes'): (
+    ('sms', 'gg', 'md', 'snes', 's32x'): (
         'retrorecomp.peripherals',
     ),
     ('sms', 'gg'): (
@@ -1853,7 +1858,7 @@ INPUTS = _resolve({
     ),
     # The Mega Drive's rules text the shared state-rule module reads (m68000_state_rules), for the Mega Drive and every
     # machine whose steps apply it. Game role.
-    ('shares:m68000_state_rules', 'md'): (
+    ('shares:m68000_state_rules', 'md', 's32x'): (
         'retrorecomp.megadrive_rules',
     ),
     # The 68000's instruction semantics and the decoder's exception table: the 68000 family and the Amiga 1200, whose

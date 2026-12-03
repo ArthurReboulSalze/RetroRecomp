@@ -184,7 +184,7 @@ void sh2c_reset(Sh7604 *c, bool slave, uint64_t now)
 {
     memset(&c->cache, 0, sizeof c->cache);
     memset(&c->divu, 0, sizeof c->divu);
-    memset(&c->dma, 0, sizeof c->dma);
+    memset(&c->dma, 0, sizeof c->dma); memset(c->breaks, 0, sizeof c->breaks);
     c->started = c->fault = c->irq_level = c->irq_vector = c->irl = c->dreq = 0;
     c->dma_unit = c->dma_done = c->dma_held = c->dma_due = c->reset_request = 0;
     c->dma_next = 0;
@@ -229,6 +229,27 @@ static Sh2StepResult interpret(Sh7604 *c)
     return SH2_STEP_OK;
 }
 
+/* Another run for the instruction a run just fetched in vain: the first whose words are those of the line it was fetched from, whole. */
+static unsigned version_at(const Sh7604 *c, uint32_t at)
+{
+    if (!c->versions) return UINT16_MAX;
+    for (unsigned i = c->versions->first[at & 0xfff]; i < c->versions->first[(at & 0xfff) + 1]; ++i) if (c->versions->item[i].at == at) return i;
+    return UINT16_MAX;
+}
+static Sh2Run version_of(const Sh7604 *c)
+{
+    const uint32_t pc = c->core.state.pc, at = pc | c->core.state.delay_pending;
+    unsigned i = version_at(c, at);
+    if (i == UINT16_MAX || c->fl_addr != (pc & ~15u)) return NULL;
+    uint64_t a, b;
+    memcpy(&a, c->cache.set[c->fl_set].line[c->fl_way], 8); memcpy(&b, c->cache.set[c->fl_set].line[c->fl_way] + 8, 8);
+    for (; i < c->versions->first[(at & 0xfff) + 1]; ++i) {
+        const Sh2Line *g = c->versions->item[i].line;
+        if (c->versions->item[i].at == at && !(((a ^ g->w0) & g->m0) | ((b ^ g->w1) & g->m1))) return c->versions->item[i].run;
+    }
+    return NULL;
+}
+
 Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native)
 {
     Sh2State *s = &c->core.state;
@@ -261,12 +282,17 @@ Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native)
         else hold = c->irq_level > ((s->sr >> 4) & 15);      /* a retried instruction or a slot: one instruction, then the interrupt is looked at again */
         c->deadline = hold ? 0 : until < c->onchip_next ? until : c->onchip_next;
         Sh2Run run = use_native && c->started < 2 ? sh2c_lookup(c, s->pc) : NULL;
+        if (use_native && c->started == 3 && (run = version_of(c))) c->started = 1;             /* fetched: it goes on from there */
         r = run ? run(c) : SH2_STEP_NATIVE_MISS;
         if (r == SH2_STEP_NATIVE_MISS) {          /* no run here, or none that starts at this slot: the interpreter, counted */
             c->started = c->started == 3 ? 3 : c->started != 0;
             do r = interpret(c); while (r == SH2_STEP_OK && !c->fault && ((s->cycles < c->deadline && !hold && !use_native) || (s->delay_pending && !use_native)));
         }
-        if (r == SH2_STEP_WAIT) { ++c->waits; return r; }
+        if (r == SH2_STEP_WAIT) {
+            if (c->started == 1 && version_at(c, s->pc | s->delay_pending) != UINT16_MAX) c->started = 3;              /* the retry looks for its own version again */
+            ++c->waits;
+            return r;
+        }
         if (r != SH2_STEP_OK) raise(c, r);
     }
 }

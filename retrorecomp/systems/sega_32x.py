@@ -32,8 +32,10 @@ class Sega32XProfile(SystemProfile):
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('sh2', 'sub', 'instructions'), Cpu('sh2', 'sub2', 'instructions'),
             Cpu('z80', 'sound', 'cycles'))
     media_kinds = ('cartridge',)
-    # The 16-bit host kit and its state family ('rr16') come with the player's shell; until then the family is the machine's own name.
-    quick_state_family = 's32x'
+    # The Mega Drive half is staged by the Mega Drive's own modules, with its host (s32x_build.py).
+    quick_state_family = 'rr16'
+    host_adapter = 'adapters/rrhk_md.c'
+    stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'md_prefetch', 'guns16', 'conversion_gates')
     # Battery RAM and serial EEPROM cartridges.
     capabilities = Capabilities(battery=True)
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
@@ -76,7 +78,7 @@ class Sega32XProfile(SystemProfile):
     identify = Identify(path_order=70)
 
     def available(self) -> bool:
-        return False                    # no conversion loop yet (docs/SEGA_32X.md)
+        return False                    # developer only: a conversion is started by its developer (docs/SEGA_32X.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
@@ -97,8 +99,8 @@ class Sega32XProfile(SystemProfile):
         return 'pal' if standard == 'pal' else 'ntsc'
 
     def convert(self, path: Path, **options) -> Path:
-        from ..core import ConversionError
-        raise ConversionError('The Sega 32X is in development: its cartridges are recognised, not converted yet.')
+        from ..s32x_conversion import convert
+        return convert(path, **options)
 
 
 SEGA_32X = Sega32XProfile()

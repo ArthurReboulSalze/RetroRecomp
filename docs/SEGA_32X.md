@@ -1,7 +1,7 @@
 # Sega 32X
 
-**Status: in development (experimental, developer only).** The profile `s32x` reads a Sega 32X cartridge and converts nothing yet;
-it is offered in no installation. This page says what is in the repository, what is planned and what is left out. No game is claimed to run.
+**Status: in development (experimental, developer only).** A developer can convert a cartridge (section 5);
+the machine is offered in no installation. This page says what is in the repository, what is planned and what is left out. Nobody has played a converted game, and none is claimed to work.
 
 ## 1. Scope
 
@@ -20,7 +20,7 @@ The name in front of the module header is not checked: some cartridges write the
 
 ## 2. The planned route
 
-- **The Mega Drive half** is the Mega Drive's own adapted runtime, used as it is.
+- **The Mega Drive half** is the Mega Drive's own adapted runtime: its files are staged by its own modules and the copies of this one game are edited (section 5). No file of the Mega Drive changes.
 - **The SH-2** are translated ahead of time to guarded native runs, with a counted interpreter fallback (section 3).
 - **The 32X half** (registers, video chip, PWM, the order between the processors) is written here, after permissively licensed references (section 4).
 - **The boot ROMs** of the adapter: a replacement written for this project, driven by the module header, is the default, so that no file is asked of the player. The player's own three files
@@ -28,7 +28,7 @@ The name in front of the module header is not checked: some cartridges write the
 
 ## 3. The SH-2 chain
 
-In the repository since 2 December 2026 and used by no conversion yet. It knows no machine: a board gives its memory and a device function.
+In the repository since 2 December 2026. It knows no machine: a board gives its memory and a device function.
 
 - **The core.** The operations, the interpreter and the models of the cache and on-chip registers come from the pinned
   [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) (MIT). Our edits, in `retrorecomp/sh2_core.py`, follow the Hitachi SH-1/SH-2 Programming Manual:
@@ -37,10 +37,12 @@ In the repository since 2 December 2026 and used by no conversion yet. It knows 
 - **On the chip** (`native/sh2_chain/sh2_onchip.c`, from the hardware manual). The interrupt controller with its priorities and vectors; the DMA controller with its two
   channels, every unit size, both bus modes and requests by level or edge; the free-running timer, the watchdog and interval timer, the refresh timer and the divider with their
   interrupts; the address errors of a wrong access size. An access to a register that nothing models is counted. Not modelled: NMI, user breaks, external interrupt vectors,
-  receiving or interrupting through the serial interface, single address DMA. During a burst the CPU waits, where a real one may go on from its cache.
+  receiving or interrupting through the serial interface, single address DMA. The user break controller's registers keep their words, as the manual says, and no break is made: After Burner uses them as storage. During a burst the CPU waits, where a real one may go on from its cache.
 - **Native runs.** A run is a straight sequence of instructions, entered at any of them. The bytes the CPU really fetches, through the cache model, are compared with the
   words the run was made from, a cache line at a time; when they differ the interpreter takes the instruction and counts it. Code run from the cartridge or SDRAM,
   through the cache or around it, and from the cache's data array can have native runs; each view has its own. Around the cache they run one instruction at a time.
+- **Code that changes.** Games load small routines over each other, in the cache's data array above all, and some code rewrites itself. An address may then have several runs: when the words are not those of the
+  run that was entered, the one whose words fill the line is taken, else the interpreter. Virtua Fighter interpreted 15.1 M SH-2 instructions on its first route before, none since.
 - **Waits.** A device may ask the CPU to wait, so that two processors can be ordered without a thread. The instruction keeps its word and what it has already read.
 
 `tools/sh2_chain_selftest.py` runs random programs in the interpreter and in the native runs, with and without waits, and compares registers, states, the cache, memory, device
@@ -56,7 +58,7 @@ addresses whose word was no longer the one the run was made from. The native cod
 
 ## 4. The adapter
 
-In the repository since 2 December 2026, joined to no Mega Drive and used by no conversion yet: `native/s32x_machine/s32x_board.c` and the boot of `retrorecomp/s32x_board.py`,
+In the repository since 2 December 2026: `native/s32x_machine/s32x_board.c` and the boot of `retrorecomp/s32x_board.py`,
 written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecompiled (MIT)](../licenses/s32x-machine.md).
 
 - **Order.** Time is the SH-2's clock. The 68000 leads; each of its accesses first runs the two SH-2 up to it. An access of a SH-2 to a register, the palette or the frame buffer is applied
@@ -64,6 +66,7 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
   in SDRAM is ordered to 16 states only.
 - **The boot** is two small SH-2 programs and a 68000 vector table, real code that our SH-2 run. The master sets the bus registers, clears SDRAM, copies the program the module header names, writes
   the cartridge's sum and `M_OK` to the communication ports, turns the cache on and starts; the slave answers `S_OK`.
+  The two programs never share an address, so that each has its own native code.
 - **The boot beside the player's own files.** On 2 December 2026 the three known files (CRC `5c12eae8`, `dd9c46b8`, `bfda1fe5`) were run on this board, read from outside the project, and only their effects
   were looked at: on the 33 cartridges tried, the two boots leave the same stacks, status, GBR, vector base,
   R14, bus and on-chip registers, communication ports, frame buffers and SDRAM when the master enters the cartridge's program (one more access counted on one cartridge, whose header names a source outside the cartridge).
@@ -74,7 +77,7 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
 - **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
 - **The PWM** keeps one pair of samples a period, for the player to resample.
 
-`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts six mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
+`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts eight mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
 
 Where the references disagree or say nothing, the choice made, to be settled by games or hardware:
 
@@ -84,28 +87,84 @@ Where the references disagree or say nothing, the choice made, to be settled by 
 | The 68000's data port | two blocks of four words, as MAME; a word too many is lost and counted | one queue of eight in ares |
 | The vertical interrupt of a SH-2 that did not clear it | ends with the blanking, as ares | kept in MAME |
 | A frame buffer access while a swap waits, or by the side that does not own it | no effect, counted | not known |
-| SDRAM, cartridge and frame buffer times, the palette's and the DRAM refresh's effect on `FEN` | a fixed cost, refresh left out | to be measured |
+| `FEN` and the frame buffer's refresh | raised for 40 clocks at the start of each horizontal blanking, the figure ares quotes from the official manual; an access then waits. Metal Head waits for it to rise | ares raises it with the Mega Drive's own refresh slots; MAME in the vertical blanking only |
+| SDRAM, cartridge and frame buffer times, the palette's effect on an access | a fixed cost | to be measured |
 | The ROM-to-VRAM bit (`RV`) | both SH-2 wait | a real one goes on from its SDRAM and cache |
 | The time of the start | a few hundred thousand states to 3 million | longer on the real one, not measured on hardware |
 
-## 5. The five measures
+## 5. The joined machine
+
+In the repository since 3 December 2026, offered nowhere: `retrorecomp/s32x_build.py` has the Mega Drive's modules stage its half for the cartridge, `retrorecomp/s32x_patch.py` edits those
+copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` holds what they call.
+
+- **One scheduler, one thread.** The Mega Drive's raster driver leads, with its own rendezvous of the 68000, the Z80 and the video chip. Each access of the 68000, of the Z80's window or of the
+  VDP's DMA to the adapter first brings the two SH-2 to that moment; each line ends with them at its end. The blanking edges of the next line are told ahead. The SH-2 clock is 3/7 of the master's.
+  **Its cost is an open measure**: a 68000 that polls a port pays one rendezvous with the two SH-2 for each read, and so does each word of a DMA from the frame buffer. No time was taken yet; it waits for a quiet PC.
+  **Its limit**: the order between a SH-2 and the 68000 follows the time of each bus access of the 68000, to three SH-2 clocks (one of the 68000's); inside one instruction of the 68000 its several accesses have
+  the times the Mega Drive's bus model gives them, and two accesses closer than that clock have our order, which a real machine may not have.
+- **The 68000's code** is keyed by its place in the cartridge, since it runs at `$000000`, `$880000` and `$900000`; each native step keeps the guard of its words. The interrupt vectors are read on the bus.
+- **The picture chip's tables.** The pinned engine keeps bits of registers 3 and 5 that the chip ignores (bits 0 and 1 of register 3 and bit 0 of register 5 in 40 columns, bit 0 of register 3 in 32): the three masks
+  are in the 32X's staged copy, as in the Mega Drive's own fix for Rolling Thunder 2, which waits for a release that moves its stamp. Checked on authored tables: 24 answers, 4 of them wrong with the pinned text.
+- **The picture** is mixed line by line at 320 points. A 256-point Mega Drive line keeps 256 of its points spread over 320: the player's shell is to do better.
+- **Quick states** hold the Mega Drive's state and the whole board; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
+- **Multiplayer**: the snapshot and the digest of a match cover the adapter. No match was played, and what a match needs beside them is not looked at yet.
+- **Saves**: battery RAM is the Mega Drive's. The serial EEPROM of NBA Jam Tournament Edition and NFL Quarterback Club is not known: the conversion says so, quick states work.
+- **Player feedback** is off: its rows would be the Mega Drive's.
+- **The PWM** holds each sample until the next. Its constant part is filtered out and half its full scale is added to the FM samples, both as in ares; the FM of the two programs may not have the same
+  scale. Nothing is measured on a real 32X and no one has listened to it.
+
+`tools/s32x_join_selftest.py` runs it on a cartridge written there, without a ROM: the three programs start by our boot, talk through the ports and draw a picture whose every point is compared with the one
+that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts six mistakes back, the pinned tables among them, and must see each.
+
+**Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
+everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on
+from it; and 900 frames are played with a rewind of six frames every half second (the snapshot a match needs). All of it passed on these:
+
+| Cartridge | Frames | 68000 interpreted | Master SH-2 interpreted | Slave SH-2 interpreted | Z80 interpreted |
+|---|---|---|---|---|---|
+| Doom | 1800 + 1800 | 0 of 35.6 M | 0 of 939.3 M | 0 of 881.1 M | 0 of 17.5 M |
+| Star Wars Arcade | 1200 + 1200 | 0 of 28.1 M | 0 of 659.1 M | 0 of 626.7 M | 0 of 13.4 M |
+| Knuckles' Chaotix | 1200 + 1200 | 2 of 26.0 M | 0 of 523.0 M | 0 of 502.0 M | 0 of 21.0 M |
+| Virtua Fighter | 1200 + 1200 | 0 of 26.6 M | 0 of 725.0 M | 0 of 559.8 M | 0 of 11.5 M |
+| Virtua Racing Deluxe | 1200 + 1200 | 2 of 27.1 M | 0 of 523.9 M | 0 of 567.8 M | 0 of 15.8 M |
+| Metal Head | 1200 + 1200 | 0 of 20.5 M | 1 of 639.6 M | 0 of 488.5 M | 0 of 16.8 M |
+| After Burner Complete | 1200 + 1200 | 0 of 23.3 M | 2,452 of 521.8 M | 0 of 718.8 M | 0 of 18.1 M |
+| Kolibri | 1200 + 1200 | 0 of 21.1 M | 0 of 328.8 M | 0 of 345.7 M | 0 of 8.5 M |
+
+The one instruction of the 68000 on a route of Knuckles' Chaotix and of Virtua Racing Deluxe is our own boot's `RTS` at `$C0`. After Burner and Metal Head keep a little code that rewrites itself.
+The routes are short: 20 to 30 seconds of titles, attract scenes and first menus, some of them little changed by the key presses. A longer play meets code nobody has seen, which the interpreters run and count.
+After these eight runs only the level of the PWM was changed (next line); Kolibri was converted once more with it, with the same result.
+
+Seven more ran for 900 to 2,000 frames on the interpreted machine alone, without a fault, and show their logos, introductions or first scenes: WWF Raw, Pitfall, Mortal Kombat II, Tempo, Space Harrier,
+Cosmic Carnage and Blackthorne. They were not converted. The other cartridges were not tried.
+
+**The player's own BIOS in a running game** (3 December 2026, the three files read in place at power on by a local copy of the program, interpreted, no input). Knuckles' Chaotix and Kolibri start with them and
+show the same pictures as with our boot, 73 frames later: 1,424 and 1,425 of 1,427 frames compared are equal at that shift. The time is the real start's on our board; its length on hardware is not known.
+
+**Sound, measured and not heard.** The sound of every frame, FM, PSG and PWM mixed, and the hash of all PWM samples are the same in the native game and in the reference on each route of the table, and the PWM moves
+in each game (27,996 to 655,760 changes of a sample on the routes without input). The mix never clipped on these routes. In Doom, after the first ten seconds, the PWM reaches 12,851 of 32,767 and the FM 3,396.
+
+This compares our native code with our interpreters in one model of the machine. **It is no comparison with a real 32X nor with another implementation.**
+
+## 6. The five measures
 
 | Measure | Today |
 |---|---|
-| Native code | none: nothing is converted |
-| CPU fidelity | not measured in this repository |
-| Hardware fidelity | not measured |
-| Gameplay validation | none |
+| Native code | on the paths of the table in section 5, the counts are there; elsewhere the interpreters take over and are counted |
+| CPU fidelity | the SH-2: the checks of section 3; the native code gives what the interpreters give |
+| Hardware fidelity | the directed checks of section 4; not compared with another implementation in a game, nor with a real machine |
+| Gameplay validation | none: nobody has played |
 | Physical latency | not measured |
 
-The interpreter fallback will be counted per processor: the 68000, the master SH-2, the slave SH-2 and the sound Z80, never added together.
+The interpreter is counted per processor: the 68000, the master SH-2, the slave SH-2 and the sound Z80, never added together.
 
-## 6. In the project
+## 7. In the project
 
 | Area | Files |
 |---|---|
 | Profile | `retrorecomp/systems/sega_32x.py` |
 | Cartridge reader | `retrorecomp/s32x.py` |
 | SH-2 chain | `retrorecomp/sh2_core.py` (the pinned core), `retrorecomp/sh2_decode.py` (the instruction set as data), `retrorecomp/sh2_chain.py` (the native runs), `native/sh2_chain/` |
-| The adapter | `native/s32x_machine/` (the board), `retrorecomp/s32x_board.py` (the boot) |
-| Tests (no ROM) | `tests/test_s32x_profile.py`, `tests/test_sh2_chain.py`, `tests/test_s32x_board.py`, `tools/sh2_chain_selftest.py`, `tools/s32x_board_selftest.py` |
+| The adapter | `native/s32x_machine/` (the board, and what the Mega Drive half calls), `retrorecomp/s32x_board.py` (the boot) |
+| The joined machine | `retrorecomp/s32x_conversion.py` (the loop and the report), `retrorecomp/s32x_build.py` (the project), `retrorecomp/s32x_patch.py` (the edits), `retrorecomp/s32x_sh2.py` (from what the SH-2 were seen to run to their native runs) |
+| Tests (no ROM) | `tests/test_s32x_profile.py`, `tests/test_sh2_chain.py`, `tests/test_s32x_board.py`, `tests/test_s32x_join.py`, `tools/sh2_chain_selftest.py`, `tools/s32x_board_selftest.py`, `tools/s32x_join_selftest.py` (with the pinned engine) |

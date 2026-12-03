@@ -32,11 +32,16 @@ class BootTests(unittest.TestCase):
                 at += 2
             self.assertLess(len(names), 96)
 
+    def test_the_two_programs_never_share_an_address(self):
+        """A conversion keeps one word an address for both SH-2."""
+        master, slave = s32x_board.master(ROM), s32x_board.slave()
+        self.assertLessEqual(len(master.rstrip(bytes(1))), int.from_bytes(slave[:4], 'big'))
+
     def test_the_68000_vectors(self):
         table = s32x_board.vectors()
         self.assertEqual(int.from_bytes(table[:8], 'big'), 0x880200)
         self.assertEqual(int.from_bytes(table[0x78:0x7C], 'big'), 0x880200 + 6 * 29)
-        self.assertEqual(table[0xC0:0xC2] + table[-2:], b'\x4e\x71\x4e\x75')
+        self.assertEqual(table[0xC0:0xC2] + table[-2:], b'\x4e\x75\x4e\x75')
 
     def test_the_images_do_not_change_by_themselves(self):
         self.assertEqual(s32x_board.master(ROM), s32x_board.master(ROM))

@@ -1,6 +1,7 @@
 #include "s32x_board.h"
 
 enum { PWM_IRQ = 1, CMD_IRQ = 2, H_IRQ = 4, V_IRQ = 8, VRES_IRQ = 16 };
+enum { REFRESH = 40 };                  /* each line; the official figure ares' source gives in a comment. Programs wait for FEN to rise: Metal Head */
 enum { QUANTUM = 16 };                  /* states one SH-2 may lead the other by: shared SDRAM is ordered to this, the registers exactly */
 enum { REGISTER_COST = 1, FB_READ_COST = 5, FB_WRITE_COST = 4, PALETTE_COST = 5, ROM_COST = 8, SDRAM_READ_COST = 10, SDRAM_WRITE_COST = 1 };     /* ares; SDRAM to be measured */
 
@@ -37,11 +38,12 @@ static void fifo_put(S32xFifo *f, uint16_t v)
     if (f->count == 3) fifo_take(f);                                        /* full: the oldest goes */
     f->value[f->count++] = v;
 }
+/* The share of the period the output is high, 0 to 32767: a side that is off and one that has nothing to say are the same silence. */
 static int16_t level(const S32xBoard *b, unsigned mode, uint16_t same, uint16_t other)
 {
     const int32_t period = (int32_t)pwm_period(b);
     if (!side_on(mode)) return 0;
-    const int32_t v = (int32_t)(((int64_t)(mode == 1 ? same : other) * 65535) / period) - 32768;
+    const int32_t v = (int32_t)(((int64_t)(mode == 1 ? same : other) * 32767) / period);
     return (int16_t)(v > 32767 ? 32767 : v);
 }
 static void pwm_sample(S32xBoard *b)
@@ -72,7 +74,7 @@ static void fill(S32xBoard *b, uint64_t now)
         sh2c_store(drawn(b) + 2 * b->fill_address, 2, b->fill_data);
         b->fill_address = (uint16_t)((b->fill_address & 0xff00) | ((b->fill_address + 1) & 0xff));      /* stays in its 256 words */
     }
-    b->fill_until = now + 7 + 3 * words;
+    b->busy_until = (b->busy_until > now ? b->busy_until : now) + 7 + 3 * words;
 }
 
 static void apply(S32xBoard *b, const S32xEvent *e)
@@ -80,6 +82,7 @@ static void apply(S32xBoard *b, const S32xEvent *e)
     switch (e->kind) {
     case S32X_HBLANK_ON:
         b->hblank = true;
+        if (b->busy_until < e->time + REFRESH) b->busy_until = e->time + REFRESH;
         raise_both(b, H_IRQ, false);
         if ((!b->vblank || b->hen) && b->h_count++ >= b->h_period) { b->h_count = 0; raise_both(b, H_IRQ, true); }
         break;
@@ -154,7 +157,7 @@ static uint16_t shared_read(S32xBoard *b, unsigned r, uint64_t now)
     case 0x104: return b->fill_length;
     case 0x106: return b->fill_address;
     case 0x108: return b->fill_data;
-    case 0x10a: return (uint16_t)(b->fs | (swap_waits(b) || now < b->fill_until) << 1 | !palette_busy(b) << 13 | b->hblank << 14 | b->vblank << 15);
+    case 0x10a: return (uint16_t)(b->fs | (swap_waits(b) || now < b->busy_until) << 1 | !palette_busy(b) << 13 | b->hblank << 14 | b->vblank << 15);
     default: return 0;
     }
 }
@@ -198,7 +201,7 @@ static void shared_write(S32xBoard *b, unsigned who, unsigned r, uint16_t v, boo
 static bool fb_access(S32xBoard *b, unsigned who, bool write, uint32_t a, unsigned n, uint32_t *v, uint64_t now, uint32_t *wait)
 {
     if (b->fm != (who < 2) || swap_waits(b)) { ++b->fb_refused; if (!write) *v = n == 4 ? 0xffffffffu : (1u << 8 * n) - 1; return false; }   /* ares: no effect; the hardware's answer is not known */
-    if (now < b->fill_until) *wait += (uint32_t)(b->fill_until - now);
+    if (now < b->busy_until) *wait += (uint32_t)(b->busy_until - now);
     uint8_t *p = drawn(b) + (a & 0x1ffff);
     if (!write) *v = sh2c_load(p, n);
     else if (n > 1 && !(a & 0x20000)) sh2c_store(p, n, *v);
@@ -447,4 +450,45 @@ unsigned s32x_mix(const S32xBoard *b, unsigned y, const uint32_t *md, const uint
         out[i] = on && s32x_over(b, line[x], backdrop[m]) ? rgb(line[x]) : md[m];
     }
     return total;
+}
+
+/* ---- states */
+#define CPU_ADDRESSES(X) X(rpage) X(wpage) X(low) X(runs) X(array_runs) X(versions) X(device) X(observe) X(accepted) X(dma_taken) X(board) X(fl_lru) X(core.bus) X(core.user)
+void s32x_save(const S32xBoard *b, void *out)
+{
+    S32xBoard *s = out;
+    memcpy(s, b, sizeof *s);
+    s->rom = NULL;
+    for (unsigned i = 0; i < 2; ++i) {
+#define CLEAR(field) memset(&s->cpu[i].field, 0, sizeof s->cpu[i].field);
+        CPU_ADDRESSES(CLEAR)
+#undef CLEAR
+        s->cpu[i].native = s->cpu[i].interpreted = 0;                       /* how it was run is no state */
+        s->cpu[i].fl_addr = SH2C_NO_LINE; s->cpu[i].fl_mask = s->cpu[i].fl_val = s->cpu[i].fl_none = s->cpu[i].fl_set = s->cpu[i].fl_way = 0;
+        s->cpu[i].deadline = s->cpu[i].onchip_next = 0;                     /* looked at again at once: sh2c_after_load */
+    }
+}
+bool s32x_valid(const S32xBoard *b, const void *in)
+{
+    const S32xBoard *s = in;
+    if (s->rom || s->rom_size != b->rom_size || s->pal != b->pal || s->events > S32X_EVENTS || s->samples > S32X_SAMPLES || s->bank > 3 || s->fs > 1 || s->fs_asked > 1 ||
+        s->dreq_count[0] > 4 || s->dreq_count[1] > 4 || s->dreq_write > 1 || s->dreq_read > 1 || s->pwm[0].count > 3 || s->pwm[1].count > 3) return false;
+    for (unsigned i = 0; i < 2; ++i) if (s->cpu[i].board || s->cpu[i].dma_unit > 2 || s->cpu[i].started > 3 || s->cpu[i].irl > 15) return false;
+    return true;
+}
+void s32x_load(S32xBoard *b, const void *in)
+{
+    static Sh7604 live[2];
+    const uint8_t *const rom = b->rom;
+    const bool native = b->native;
+    memcpy(live, b->cpu, sizeof live);
+    memcpy(b, in, sizeof *b);
+    b->rom = rom; b->native = native;
+    for (unsigned i = 0; i < 2; ++i) {
+#define KEEP(field) memcpy(&b->cpu[i].field, &live[i].field, sizeof live[i].field);
+        CPU_ADDRESSES(KEEP)
+        KEEP(native) KEEP(interpreted)
+#undef KEEP
+        sh2c_after_load(&b->cpu[i]);
+    }
 }
