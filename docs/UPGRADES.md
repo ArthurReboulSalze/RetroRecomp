@@ -216,6 +216,17 @@ Small debts kept since November so that no host stamp moved, paid with the secti
 - **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
   `rrhk_text.h`, and the Neo Geo's (its controls check, `neogeo_controls_checks.c`, is one of its inputs; no game code of it changes). No quick state and no saved setting changes.
 
+## The computers: a key of the machine on a control of the pad (next release)
+
+F2's gamepad page of a computer says what each control presses, and a key of the machine's keyboard can take the joystick's place; six controls « Key 1 » to « Key 6 » are added
+([HOST_KIT D47](HOST_KIT.md#d47), [CONTROLS](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
+
+- **What moves:** every **host** stamp, with the sections above (the shell and the text catalogue), and the X68000's **game** stamp: its frontend, `reference_host.c`, reads the keys. No build stamp.
+- **What a player sees without touching it:** the same game. Without a chosen key the machine is given the same inputs, frame for frame: 200,000 pseudo-random frames of pads, keys, focus, menus and
+  sessions gave the same inputs before and after, on the Spectrum, the CPC, the MSX, the Amiga and the ST; the X68000 has its own checks.
+- **Settings:** a new file, `pad-keys.cfg`, in the game's folder of `datas`, only once a key was chosen. The new controls come after the old ones in the bindings (`p0_key<n>`, `p0_pad<n>`):
+  every saved binding of 1.12.1 is where it was. An earlier release ignores both. A quick state carries none of it.
+
 ## Every machine on the kit: tools to time a game (next release)
 
 For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report

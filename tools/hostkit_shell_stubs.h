@@ -24,6 +24,7 @@ void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)millise
 void rrhk_pad_unhide(int p) {(void)p;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
+unsigned rrhk_combo_buttons(void) {return 0;}
 static int rrhk_stub_fullscreens;      /* Alt+Enter (D45) */
 void rrhk_toggle_fullscreen(void) {++rrhk_stub_fullscreens;}
 int rrhk_action_row(void) {return -1;}

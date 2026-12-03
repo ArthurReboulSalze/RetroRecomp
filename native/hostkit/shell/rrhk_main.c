@@ -396,6 +396,8 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     rrhk_load_bindings();
     rrhk_widescreen_load(title);      /* 1.7.6: this game's screen format (RrhkMachine.widescreen) */
     rrhk_options_init(m->ini_section);
+    rrhk_key_rows_settle();
+    rrhk_pad_keys_load();             /* D47 */
     {   /* D36: a game started on its custom settings says so at start; a named profile that is missing, or a name that is
          * refused, says the default settings are used */
         const int profile = rrhk_settings_profile();

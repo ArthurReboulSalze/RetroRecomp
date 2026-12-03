@@ -161,6 +161,7 @@ static void media_log_scan(bool host){
    media_log_seen=now;
 }
 /* The host kit's side (rrhk_x68k.inc). */
+static int x_pad_key(unsigned id);
 static void player_picture(const void *,unsigned,unsigned,size_t);
 static int player_blocked(void),player_joy(unsigned),player_start(void),player_pad_start(void),player_escape_held(void);
 static int player_face_alias(unsigned);
@@ -350,12 +351,14 @@ static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned
    if(rrhk_session_active()){
       if(device==RETRO_DEVICE_KEYBOARD){
          if(port||id==RETROK_F12)return 0;
+         if(x_pad_key(id))return 1;      /* a key on a control of the pad, the same on every seat (HOST_KIT D47) */
          if(guest_keyboard){SDL_Scancode scan=key_scan(id);return (int16_t)(scan!=SDL_SCANCODE_UNKNOWN&&keys&&keys[scan]!=0);}
          return (int16_t)(id==RETROK_RETURN&&player_start()>0);
       }
       if(device==RETRO_DEVICE_MOUSE)return (int16_t)(port==0?player_mouse(id,0):0);
       if(device!=RETRO_DEVICE_JOYPAD)return 0;
    } else if(player_blocked())return 0;
+   if(device==RETRO_DEVICE_KEYBOARD&&!port&&input_focus&&x_pad_key(id))return 1;
    if(device==RETRO_DEVICE_KEYBOARD) {
       /* Function keys reach the X68000 only when handed to it (options or
        * full typing) and never with Ctrl; the X68000 has no F12. */

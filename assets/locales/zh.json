@@ -1895,6 +1895,19 @@
     "CPU speed: %s": "CPU 速度: %s",
     "Normal": "正常",
     "Normal (this game)": "正常 (此游戏)",
-    "Light gun": "光枪"
+    "Light gun": "光枪",
+    "No key": "无按键",
+    "Joystick": "摇杆",
+    "Key for: %s": "按键: %s",
+    "Press the key | A: choose | B: back": "按下按键 | A: 选择 | B: 返回",
+    "Enter: remap | K/Y: key | Del/X: clear": "Enter：重新映射 | K/Y：按键 | Del/X：清除",
+    "Not a key of this computer": "此电脑没有该按键",
+    "The host's pad keys are used in this match": "本局使用主机的按键设置",
+    "Key 1": "按键 1",
+    "Key 2": "按键 2",
+    "Key 3": "按键 3",
+    "Key 4": "按键 4",
+    "Key 5": "按键 5",
+    "Key 6": "按键 6"
   }
 }

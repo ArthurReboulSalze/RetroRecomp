@@ -534,6 +534,19 @@
     "CPU speed: %s": "Vitesse du processeur : %s",
     "Normal": "Normale",
     "Normal (this game)": "Normale (ce jeu)",
-    "Light gun": "Pistolet optique"
+    "Light gun": "Pistolet optique",
+    "No key": "Aucune touche",
+    "Joystick": "Joystick",
+    "Key for: %s": "Touche pour : %s",
+    "Press the key | A: choose | B: back": "Appuie sur la touche | A : choisir | B : retour",
+    "Enter: remap | K/Y: key | Del/X: clear": "Entrée : attribuer | K/Y : touche | Suppr/X : effacer",
+    "Not a key of this computer": "Cet ordinateur n'a pas cette touche",
+    "The host's pad keys are used in this match": "Touches de manette de l'hôte pour cette partie",
+    "Key 1": "Touche 1",
+    "Key 2": "Touche 2",
+    "Key 3": "Touche 3",
+    "Key 4": "Touche 4",
+    "Key 5": "Touche 5",
+    "Key 6": "Touche 6"
   }
 }

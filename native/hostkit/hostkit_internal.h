@@ -203,6 +203,15 @@ void rrhk_widescreen_load(const char *title);   /* input.c: this game's screen f
 void rrhk_widescreen_toggle(void);              /* input.c: 4:3 <-> 16:9, kept for this game, named by a notice */              /* events.c: the graphics page, back to the menu it was opened from */               /* events.c: the pad's speed combinations, each frame */
 bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger */
 
+/* padkeys.inc (menu.c): a machine's key on a control of the pad, D47. rrhk_pad_key_event comes before every other reader while its chooser is open. */
+void rrhk_pad_keys_load(void);
+void rrhk_pad_keys_restore(int player);       /* with the gamepad page's Restore defaults */
+void rrhk_pad_key_open(void);                  /* the chooser, on the selected row */
+void rrhk_pad_key_close(void);
+bool rrhk_pad_key_event(const SDL_Event *event);
+void rrhk_key_rows_settle(void);               /* input.c: a « Key » row's default button that something else uses is dropped */
+unsigned rrhk_combo_buttons(void);             /* options.c: every pad button the player's combinations use */
+
 /* wheel.inc (input.c): wheels and pedals, D40. rrhk_wheel_event comes before every other reader while the page learns. */
 bool rrhk_wheel_event(const SDL_Event *event);
 bool rrhk_wheel_plugged(int joystick_index);   /* SDL_JOYDEVICEADDED: a wheel set up before */

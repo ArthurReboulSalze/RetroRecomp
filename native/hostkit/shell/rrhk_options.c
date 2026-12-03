@@ -395,6 +395,11 @@ void rrhk_combo_start(int index, bool gamepad) {
     rr_options.capture_from = pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
 }
 void rrhk_action_combo_start(int action) { rrhk_combo_start(RR_COMBO_HOST + action, true); }
+unsigned rrhk_combo_buttons(void) {
+    unsigned used = 0;
+    for (int c = 0; c < RR_COMBO_ROWS; ++c) used |= (unsigned)rr_options.combo[c].pad;
+    return used;
+}
 bool rrhk_action_combo_here(int action) { return rrhk_combo_capturing(RR_COMBO_HOST + action, true); }
 bool rrhk_combo_capturing_pad(void) { return rr_options.capture && rr_options.capture % 2 == 0; }
 bool rrhk_combo_capturing(int index, bool gamepad) { return rr_options.capture == rr_combo_id(index, gamepad); }

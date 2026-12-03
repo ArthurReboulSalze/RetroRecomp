@@ -177,6 +177,24 @@ typedef struct RrhkUi {
     int widescreen;                        /* 1.7.6: this game shown at 16:9 ([<Console>.Widescreen] <game>=1) */
 } RrhkUi;
 
+/* D47: a key of a computer's keyboard, for the chooser of the gamepad page. The table is the keyboard as it is drawn, row by row, `guest_key_columns`
+ * places a row; a NULL label is an empty place. The scancode is the host key that stands for this key in the adapter's own table (the
+ * adapter's path from a host key to the machine's is the only one); a key no PC keyboard has takes one of SDL's F13 to F24 there. */
+typedef struct {
+    const char *label;             /* as printed on the key, at most three characters: "Q", "SYM" (ASCII, not translated) */
+    const char *name;              /* the whole name, "SYMBOL SHIFT"; NULL: the label */
+    uint8_t scan;
+} RrhkGuestKey;
+/* Six more controls on a computer, after its own: they press nothing until a key is given to them (D47). `first` is the index of
+ * the first in the action table, whose bit is 1 << index as the others'. RrhkMachine.key_rows is 1 + that index. */
+#define RRHK_KEY_ROWS 6
+#define RRHK_KEY_ROW_(n, first, button) {"Key " #n, L"Key" #n, (uint16_t)(1u << ((first) + n - 1)), RRHK_SYSTEM, 0, \
+                                         {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {button, button}}
+#define RRHK_KEY_ACTIONS(first) \
+    RRHK_KEY_ROW_(1, first, SDL_CONTROLLER_BUTTON_X), RRHK_KEY_ROW_(2, first, SDL_CONTROLLER_BUTTON_Y), \
+    RRHK_KEY_ROW_(3, first, SDL_CONTROLLER_BUTTON_LEFTSHOULDER), RRHK_KEY_ROW_(4, first, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), \
+    RRHK_KEY_ROW_(5, first, SDL_CONTROLLER_BUTTON_INVALID), RRHK_KEY_ROW_(6, first, SDL_CONTROLLER_BUTTON_INVALID)
+
 /* Where the loop is, for the machine hooks that run inside it. */
 typedef struct {
     bool audio_playing;
@@ -384,6 +402,13 @@ typedef struct RrhkMachine {
     /* D44: more host-side actions whose gamepad row takes a combination of buttons, one bit per row of `actions` (the keypad's open row,
      * a computer's Pause, the PlayStation's Analog); host_pause and host_media always do. They are read with rrhk_action_pressed. */
     uint32_t combo_actions;
+    /* D47, computers: a control of the pad may press a key of the machine instead of the joystick. NULL: none of it. */
+    const RrhkGuestKey *guest_keys;
+    int guest_key_count, guest_key_columns;      /* at most 13 columns and 9 rows */
+    int key_rows;                                /* 1 + the index of « Key 1 » (RRHK_KEY_ACTIONS), 0: no such control */
+    const char *(*pad_default)(int player, int action);      /* what the control presses without a key ("5", "ENTER"); NULL or a NULL answer: « Joystick » */
+    const uint8_t *pad_key_defaults;             /* this game's reviewed keys, players x action_count scancodes (0 the joystick); NULL: none */
+    bool (*pad_keys_path)(wchar_t *path, size_t capacity);   /* the game's pad-keys.cfg; false: nothing is kept */
     /* 1.7.6: the machine's games may draw an anamorphic widescreen picture (squeezed by their own 16:9 option): the options page
      * offers "Screen format: 4:3 / 16:9", kept per game, and at 16:9 the kit shows the picture 16 wide for 9 high. Only the
      * displayed rectangle changes; the machine and its picture do not. false: no row. */
@@ -498,6 +523,10 @@ bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
  * Held: on the keyboard while the window has the focus, or on that player's gamepad. */
 unsigned rrhk_action_pressed(const SDL_Event *event, int action);
 bool rrhk_action_held(int player, int action);
+/* D47: the host scancode the control presses instead of the joystick, 0 for none; and a frame's pad word without those controls, the
+ * keys they hold added to `held` (SDL_NUM_SCANCODES bytes). */
+int rrhk_pad_key(int player, int action);
+uint16_t rrhk_pad_keys(int player, uint16_t word, uint8_t *held);
 /* SDL's array of the keys held, for an adapter that reads the keyboard itself (the computers): without the keys of an Alt+Enter the kit took,
  * until they are let go (D45). Never SDL_GetKeyboardState. */
 const Uint8 *rrhk_keyboard_state(void);
