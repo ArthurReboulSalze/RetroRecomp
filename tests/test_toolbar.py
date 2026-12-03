@@ -202,8 +202,9 @@ class PicturesOnly(ToolbarWindow):
         # Every item of the queue against the selected rows: two different pictures.
         self.assertNotEqual(pictures['start'], pictures['start_selected'])
         self.assertEqual(str(app.start_button.cget('style')), 'Convert.Toolbar.TButton')   # the accent outline
-        # Add ROMs is the queue's main button as Play is Compiled Games': the same style, a 24 px picture (Arthur, 29 Nov 2026)
-        self.assertEqual(str(app.add_roms_button.cget('style')), 'Hero.Toolbar.Primary.TButton')
+        # Add ROMs is the queue's main button as Play is Compiled Games': a 24 px picture (Arthur, 29 Nov 2026), on the plain dark
+        # button of the row with a light picture (3 December 2026: gold is Convert's alone)
+        self.assertEqual(str(app.add_roms_button.cget('style')), 'Toolbar.TButton')
         from retrorecomp.gui_drawing import HERO_SIZE
         picture = app.button_images[('add_roms', 'hero')][0]
         self.assertEqual((picture.width(), picture.height()), (HERO_SIZE, HERO_SIZE))
@@ -240,7 +241,7 @@ class PicturesOnly(ToolbarWindow):
             app.toggle_compiled_games()
         self.root.update_idletasks()
         play = app.compiled_view.play_button
-        self.assertEqual(str(play.cget('style')), 'Hero.Toolbar.Primary.TButton')
+        self.assertEqual(str(play.cget('style')), 'Toolbar.TButton')
         # Back to the size of the other toolbar buttons (Arthur, 29 Nov 2026): as large as the queue's gold Add ROMs, as tall
         # as its neighbours, with a larger picture than theirs.
         self.assertEqual((play.winfo_reqwidth(), play.winfo_reqheight()),
@@ -345,7 +346,7 @@ class PicturesOnly(ToolbarWindow):
         button = app.compiled_view.play_button
         self.assertIs(button.master, app.collection_actions)
         self.assertEqual(str(button.cget('compound')), 'image')
-        self.assertEqual(str(button.cget('style')), 'Hero.Toolbar.Primary.TButton')   # gold, and more imposing
+        self.assertEqual(str(button.cget('style')), 'Toolbar.TButton')   # the plain button, its own drawing (3 December 2026)
         self.assertEqual(button.cget('text'), app.tr('play'))                          # the accessible name
         hint = next(h for h in app.tooltips if h.widget is button)
         self.assertEqual(hint.text(), app.tr('play') + '\n' + app.tr('tip_play'))

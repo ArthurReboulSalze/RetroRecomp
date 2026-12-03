@@ -375,12 +375,14 @@ class WindowMixin:
 
     def decorate_button(self, button, symbol, primary=False, accent=False, hero=False, feature=False):
         """The picture of `symbol` on `button`: dark on the gold primary buttons, gold on the accent ones (the toolbar's
-        Multiplayer and Front-end), light on the others; a hero button (the main one of a row) has a larger, thicker one."""
+        Multiplayer and Front-end) and on Convert, light on the others; a hero button (the main one of a row) has its own
+        drawing. Since 3 December 2026 (Arthur: « l'orange nuit à la compréhension ») Add ROMs and Play game are drawn as the
+        other buttons, a light picture on the dark face: gold is Convert's alone."""
         key = (symbol, 'hero') if hero else (symbol, 'feature') if feature else (symbol, 'accent') if accent else (symbol, primary)
         if key not in self.button_images:
             # Convert is gold line art on its dark face (Arthur's mock-up, 20 Nov 2026), the other heroes dark on the gold;
             # Help keeps the accent its « ? » always had (29 Nov 2026).
-            colour = (COLORS['gold'] if accent or symbol in (HERO_CONVERT, 'help') else COLORS['gold_text'] if primary or hero
+            colour = (COLORS['gold'] if accent or symbol in (HERO_CONVERT, 'help') else COLORS['gold_text'] if primary
                       else COLORS['text'])
             if feature:
                 # Front-end and Multiplayer, in the middle of the bar (Arthur, 20 Nov 2026: « un peu plus grands »): their
@@ -439,11 +441,11 @@ class WindowMixin:
         """A toolbar button showing only its picture; its hint starts with
         its name (the text stays set on the widget). Managed buttons follow
         set_controls like the others; an accent button has a gold picture
-        and border, a primary one is gold with a dark picture, a hero one (the main button of a row: Convert /
-        regenerate, Play game of Compiled Games) is gold too and larger than the others, with a larger picture."""
+        and border, a primary one is gold with a dark picture. A hero one (the main button of a row: Convert / regenerate,
+        Add ROMs, Play game of Compiled Games) has its own drawing; only Convert keeps a gold frame, the others are the plain
+        dark button of the row with a light picture (Arthur, 3 December 2026)."""
         button = ttk.Button(parent, text=self.tr(name), command=command,
                             style='Convert.Toolbar.TButton' if hero and symbol == HERO_CONVERT else
-                            'Hero.Toolbar.Primary.TButton' if hero else
                             'Feature.Toolbar.TButton' if accent else
                             'Toolbar.Primary.TButton' if primary else 'Toolbar.TButton')
         self.decorate_button(button, symbol, primary=primary, accent=accent, hero=hero)
@@ -698,26 +700,35 @@ class WindowMixin:
         bar.configure(style='Help.Vertical.TScrollbar')
         if skin_of(bar):
             skin_of(bar).restyle(bar)     # a style set after the widget was built is skinned here
-        icons = ('add_rom_folder', 'refresh', gui_icons.HERO_PLAY, 'new_paths', None)
+        # Each step shows the toolbar's own button it names, its picture in that button's colour on the dark face (Arthur,
+        # 3 December 2026: « que ça corresponde aux icônes qu'on a »): Add ROMs, Convert (gold), Play game and the Front-end
+        # (gold, the other way to play), New paths, Knowledge. Gold marks the same buttons as on the toolbar.
+        steps_buttons = (('add_roms',), (HERO_CONVERT,), (gui_icons.HERO_PLAY, 'front_end'), ('new_paths',), ('network',))
+        gold_buttons = {HERO_CONVERT, 'front_end'}
+        face, rim = '#262626', '#4a4a4a'
+        def button_picture(symbol, colour):
+            from PIL import ImageTk
+            if symbol in gui_icons.HERO_DRAWERS or symbol in GLYPHS:
+                return ImageTk.PhotoImage(gui_icons.draw_picture(symbol, colour, 24), master=window)
+            from .gui_drawing import hero_icon
+            return hero_icon(window, symbol, colour)
         rows = []
-        for index, icon in enumerate(icons, 1):
+        badge_width = 96
+        for index, symbols in enumerate(steps_buttons, 1):
             row = tk.Frame(steps, bg=card, padx=10, pady=8, highlightthickness=1, highlightbackground=edge)
-            badge = tk.Canvas(row, width=46, height=46, bg=card, highlightthickness=0)
+            badge = tk.Canvas(row, width=badge_width, height=46, bg=card, highlightthickness=0)
             badge.pack(side='left', anchor='n')
-            # A gold pixel tile with the step's picture, on a card.
-            badge.create_rectangle(4, 4, 42, 42, fill='#141414', outline=HELP_INK['gold'], width=2)
-            badge.create_rectangle(4, 4, 12, 12, fill=HELP_INK['gold'], outline='')
-            badge.create_text(8, 8, text=str(index), fill=HELP_INK['gold_text'], font=(self.ui_font, 7, 'bold'))
-            if icon:
-                # The same pixel pictures as the buttons they describe (gui_icons), in the scene's readable ink.
-                picture = glyph_picture(window, icon, HELP_INK['gold']) if icon in GLYPHS else make_icon(window, icon, HELP_INK['gold'], size=22)
-            else:
-                try:
-                    picture = _scaled_photo(ASSETS / 'assets/board-trophy.png', window, 26 / 72)
-                except (OSError, ValueError, tk.TclError):
-                    picture = ''
-            window.pictures.append(picture)
-            badge.create_image(24, 25, image=picture)
+            # the step's number, then each button as the toolbar draws it: a dark face, gold rim for the gold ones
+            badge.create_text(7, 9, text=str(index), fill=HELP_INK['gold'], font=(self.ui_font, 9, 'bold'))
+            left = 18
+            for symbol in symbols:
+                gold = symbol in gold_buttons
+                badge.create_rectangle(left, 5, left + 36, 41, fill=face, outline=HELP_INK['gold'] if gold else rim,
+                                       width=2 if gold else 1)
+                picture = button_picture(symbol, HELP_INK['gold'] if gold else HELP_INK['text'])
+                window.pictures.append(picture)
+                badge.create_image(left + 18, 23, image=picture)
+                left += 42
             text = tk.Frame(row, bg=card)
             text.pack(side='left', fill='x', padx=(12, 0))
             tk.Label(text, text=self.tr(f'help_step{index}'), bg=card, fg=HELP_INK['text'],
@@ -727,16 +738,25 @@ class WindowMixin:
             rows.append(row)
         keys = tk.Frame(body, bg=card, highlightthickness=1, highlightbackground=tile, padx=12, pady=10)
         tk.Label(keys, text=self.tr('help_keys'), bg=card, fg=HELP_INK['gold'],
-                 font=(self.ui_font, 9, 'bold')).grid(row=0, column=0, columnspan=6, sticky='w', pady=(0, 6))
-        for column, (key, label) in enumerate((('F1', 'help_key_help'), ('F2', 'help_key_menu'),
-                                               ('F3', 'help_key_filters'), ('F4', 'help_key_fullscreen'),
-                                               ('F8 F9', 'help_key_states'), ('F12', 'help_key_learning'))):
+                 font=(self.ui_font, 9, 'bold')).grid(row=0, column=0, columnspan=7, sticky='w', pady=(0, 6))
+        # The keys every game shares, checked against the host kit (3 December 2026): F2 and the pad's Home (Guide) button open
+        # the same menu (game_options.h, the Options combination); Ctrl+Alt+K hands the keyboard to a computer (rrhk_computer.inc:
+        # ZX Spectrum, CPC, MSX, Amiga, Atari ST, X68000). The key caps are not translated, as on the keyboard.
+        for column, (caps, label) in enumerate(((('F1',), 'help_key_help'), (('F2', 'Home'), 'help_key_menu'),
+                                                (('F3',), 'help_key_filters'), (('F4',), 'help_key_fullscreen'),
+                                                (('F8 F9',), 'help_key_states'), (('F12',), 'help_key_learning'),
+                                                (('Ctrl+Alt+K',), 'help_key_keyboard'))):
             cell = tk.Frame(keys, bg=card)
             cell.grid(row=1, column=column, sticky='w', padx=(0, 14))
-            tk.Label(cell, text=key, bg=background, fg=HELP_INK['gold'], font=(self.ui_font, 8, 'bold'),
-                     padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(anchor='w')
+            line = tk.Frame(cell, bg=card)
+            line.pack(anchor='w')
+            for number, cap in enumerate(caps):
+                tk.Label(line, text=cap, bg=background, fg=HELP_INK['gold'], font=(self.ui_font, 8, 'bold'),
+                         padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(side='left', padx=(4 if number else 0, 0))
             tk.Label(cell, text=self.tr(label), bg=card, fg=HELP_INK['text'],
                      font=(self.ui_font, 8)).pack(anchor='w', pady=(3, 0))
+        tk.Label(keys, text=self.tr('help_keys_note'), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
+                 wraplength=600, justify='left').grid(row=2, column=0, columnspan=7, sticky='w', pady=(8, 0))
         players = self.help_multiplayer(body, card, tile, background)
         foot = tk.Frame(body, bg=background)
         tk.Label(foot, text=self.tr('help_private'), bg=background, fg=HELP_INK['muted'],
