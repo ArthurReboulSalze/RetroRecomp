@@ -64,24 +64,21 @@ def machine(text: str) -> str:
     return '#include "s32x_md.h"\nextern uint8_t rr_s32x_backdrop[];\n' + text
 
 
-# In 40 columns the chip ignores bits 0 and 1 of register 3 (window) and bit 0 of register 5 (sprites), in 32 columns bit 0 of register 3 (MAME and Genesis
-# Plus GX agree); the pinned engine keeps one more of each. The Mega Drive's own fix moves its stamp and comes later: either text is accepted.
-TABLES = (('(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)\n', '(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)\n'),
-          ('(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)'),
-          ('(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)', '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)'))
+# The address bits of the window's and the sprites' tables in each width, as the Mega Drive's own runtime writes them (megadrive_video.table_bases, checked there
+# on authored tables). The 32X takes that text as it is; another one stops the conversion.
+TABLES = ('(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)',
+          '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)')
 
 
-def tables(text: str) -> str:
-    if all(new in text for _, new in TABLES) and not any(old in text for old, _ in TABLES[1:]):
-        return text
-    for old, new in TABLES:
-        text = replace_once(text, old, new)
-    return text
+def check_tables(text: str) -> None:
+    for wanted in TABLES:
+        if text.count(wanted) != 1:
+            raise ConversionError(f'The Mega Drive picture chip is not the one the 32X expects: {wanted}.')
 
 
 def video(text: str) -> str:
     """Which points of the line no plane and no sprite covers."""
-    text = tables(text)
+    check_tables(text)
     text = replace_once(text, '    if (!gvdp_display_enabled(v)) {\n        if (pillar > 0)', '    memset(rr_s32x_backdrop, 1, sizeof rr_s32x_backdrop);\n    if (!gvdp_display_enabled(v)) {\n        if (pillar > 0)')
     text = replace_once(text, '    int composed=content_start;\n',
                            '    for (int xo = content_start; xo < content_end; ++xo)\n'

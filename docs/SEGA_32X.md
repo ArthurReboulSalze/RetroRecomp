@@ -105,8 +105,8 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
   **Its limit**: the order between a SH-2 and the 68000 follows the time of each bus access of the 68000, to three SH-2 clocks (one of the 68000's); inside one instruction of the 68000 its several accesses have
   the times the Mega Drive's bus model gives them, and two accesses closer than that clock have our order, which a real machine may not have.
 - **The 68000's code** is keyed by its place in the cartridge, since it runs at `$000000`, `$880000` and `$900000`; each native step keeps the guard of its words. The interrupt vectors are read on the bus.
-- **The picture chip's tables.** The pinned engine keeps bits of registers 3 and 5 that the chip ignores (bits 0 and 1 of register 3 and bit 0 of register 5 in 40 columns, bit 0 of register 3 in 32): the three masks
-  are in the 32X's staged copy, as in the Mega Drive's own fix for Rolling Thunder 2, which waits for a release that moves its stamp. Checked on authored tables: 24 answers, 4 of them wrong with the pinned text.
+- **The picture chip** is the Mega Drive's staged text, the address bits of its window and sprite tables included (the fix for Rolling Thunder 2, checked by `tools/megadrive_raster_selftest.py`). A conversion stops
+  when that text is not the one expected.
 - **The picture** is mixed line by line at 320 points. A 256-point Mega Drive line keeps 256 of its points spread over 320: the player's shell is to do better.
 - **Quick states** hold the Mega Drive's state and the whole board; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
 - **Multiplayer**: the snapshot and the digest of a match cover the adapter. No match was played, and what a match needs beside them is not looked at yet.
@@ -118,7 +118,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
   scale. Nothing is measured on a real 32X and no one has listened to it.
 
 `tools/s32x_join_selftest.py` runs it on a cartridge written there, without a ROM: the three programs start by our boot, talk through the ports and draw a picture whose every point is compared with the one
-that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts seven mistakes back, the pinned tables among them, and must see each.
+that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts six mistakes back and must see each.
 
 **Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
 everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on
