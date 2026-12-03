@@ -234,6 +234,16 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
   effect any more.
 - A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
 
+## Super Nintendo: two header rules (next release)
+
+- **Batman: Revenge of the Joker** (prototype) stopped with « the picture never changed during the route », reported by the owner on
+  1.11.2. It is a LoROM cartridge whose only title block sits at `$FFC0`: it was run as HiROM. The rule is narrow
+  (`snes_rom.lorom_with_high_title`); no other of the 1,343 dumps checked matches it.
+- A title padded with `$FF` bytes is read (the Mega Man 4 port with an MSU-1 was refused at its header); no other of the
+  1,360 dumps checked changes.
+
+**What moves:** the Super Nintendo game stamp only.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

@@ -10,10 +10,27 @@ from .cartridge16 import Cartridge16, cartridge_bytes
 
 def snes_title(data: bytes) -> str | None:
     """Validate the header's JIS X 0201 ASCII and single-byte katakana title."""
-    raw = data.rstrip(b'\0 ')
+    raw = data.rstrip(b'\0 \xff')            # $FF: the padding of some home-made headers (the Mega Man 4 port with an MSU-1)
     if not raw or not all(0x20 <= value <= 0x7e or 0xa1 <= value <= 0xdf for value in raw):
         return None
     return raw.decode('shift_jis')
+
+
+# What the first instruction after a reset can be: SEI, CLC, REP, SEP, JMP, JML; then what games of the library also start with:
+# STZ, CLD, NOP, LDA #, BRA, INC, CLI, JML [], LDY #, JSL, LDA.
+RESET_OPCODES = (0x18, 0x78, 0xc2, 0xe2, 0x4c, 0x5c)
+OTHER_RESET_OPCODES = (0x9c, 0xd8, 0xea, 0xa9, 0x80, 0xe6, 0x58, 0xdc, 0xa0, 0x22, 0xad)
+
+
+def lorom_with_high_title(data: bytes) -> bool:
+    """A chipless LoROM image whose title block sits at $FFC0 (Batman: Revenge of the Joker, prototype): its HiROM reset vector lands on
+    no possible first instruction, the place of a LoROM title is blank, and the LoROM reset vector lands on a usual one. Found nowhere
+    else in the 1,343 dumps of the owner's library (3 December 2026)."""
+    high = int.from_bytes(data[0xfffc:0xfffe], 'little')
+    low = int.from_bytes(data[0x7ffc:0x7ffe], 'little')
+    return (data[0xffc0 + 22] == 0 and data[0xffc0 + 24] == 0 and not any(data[0x7fc0:0x7fe0])
+            and data[high] not in RESET_OPCODES + OTHER_RESET_OPCODES
+            and low >= 0x8000 and data[low & 0x7fff] in RESET_OPCODES)
 
 
 def snes_header(data: bytes) -> tuple[int, str] | None:
@@ -38,7 +55,7 @@ def snes_header(data: bytes) -> tuple[int, str] | None:
         recovered=(mapping in ('lorom','hirom') and data[offset+21]>>4 not in (2,3)
                    and data[offset+22] in (0,1,2) and data[offset+23]<=12
                    and len(data)==1<<(10+data[offset+23])
-                   and reset_offset<len(data) and data[reset_offset] in (0x18,0x78,0xc2,0xe2,0x4c,0x5c)
+                   and reset_offset<len(data) and data[reset_offset] in RESET_OPCODES
                    and sum(data)&0xffff==checksum)
         # A header whose checksum was never filled in (the assembler's default $0000, with the complement $FFFF or also $0000:
         # Power Drive, Fireteam Rogue and several prototypes). It cannot be told from damage by its checksum, so it must pass
@@ -46,11 +63,13 @@ def snes_header(data: bytes) -> tuple[int, str] | None:
         # a plausible first instruction of the image.
         unset = (checksum == 0 and complement in (0, 0xffff) and regular
                  and (1 << (10 + data[offset + 23])) <= len(data) and reset_offset < len(data)
-                 and data[reset_offset] in (0x18, 0x78, 0xc2, 0xe2, 0x4c, 0x5c))
+                 and data[reset_offset] in RESET_OPCODES)
         if (title and (regular or recovered)
                 and ((checksum ^ complement == 0xffff and checksum != 0) or unset)
                 and vector >= 0x8000 and data[offset + 23] <= 13):
             matches.append((offset, mapping))
+    if matches == [(0xffc0, 'hirom')] and lorom_with_high_title(data):
+        return 0xffc0, 'lorom'
     return matches[0] if len(matches) == 1 else None
 
 
