@@ -123,6 +123,19 @@ class MappedCodeTests(unittest.TestCase):
             self.observe(f'7f000ffc 1 2 {ADDIU:08x} {NOP:08x}')
 
 
+class LivenessTests(unittest.TestCase):
+    def test_a_still_picture_under_the_dither_noise_is_seen(self):
+        from retrorecomp.delivery_evidence import FrameRow, liveness_summary
+        noisy = liveness_summary(FrameRow(n, f'{n:x}', sound='s', ram='r', pc='p') for n in range(1, 2401))
+        black = liveness_summary(FrameRow(n, '0', sound='s', ram='r', pc='p') for n in range(1, 2401))
+        result = {'nonblack_frames': 2285, 'audible_frames': 0, 'last_picture_change_frame': 113}
+        self.assertEqual(noisy['last_picture_change_frame'], 2400)                        # what the trace alone would say
+        self.assertEqual(n64_conversion.route_liveness('main', noisy, result)['last_picture_change_frame'], 113)
+        moving = dict(result, last_picture_change_frame=2399)
+        self.assertEqual(n64_conversion.route_liveness('main', noisy, moving)['last_picture_change_frame'], 2399)
+        self.assertEqual(n64_conversion.route_liveness('main', black, moving)['last_picture_change_frame'], 0)
+
+
 class SiteTests(unittest.TestCase):
     """Gate G3: every interpreted instruction of a run gets a class; the counts are kept as the player gave them."""
 

@@ -299,6 +299,16 @@ looked at again.
 
 **What moves:** the Nintendo 64 game stamp only, with the sections above.
 
+## Nintendo 64: a route whose picture stopped is recorded (next release)
+
+The warning about a game whose every test route is still or black (`route_verdict.py`) reads `last_picture_change_frame`, which a Nintendo 64 report did not
+have. The trace's picture cannot give it: the video interface's dither noise changes it every field, a stuck game's too. The headless player also hashes the frame
+buffer the VI shows, before that noise, and the report keeps the earlier of the two. Checked headless over 2,400 fields with the cached interpreter: the four games tried move to the
+end (2,399 or 2,400); a copy of Super Mario 64 damaged on purpose, stuck on its picture, says 113 where the trace says 2,400; a black one is black. Nothing
+changes in play: only a run that writes its evidence hashes it.
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

@@ -91,6 +91,7 @@ typedef struct RrN64FrameInfo {
     uint64_t frame, video, pcm, ram, cpu;   /* FNV-1a 64 of the picture, this frame's samples, RDRAM, the CPU registers */
     uint32_t pc, samples;                   /* the PC after the frame; stereo frames of sound this frame */
     int width, height, nonblack, audible;
+    uint64_t shown;                         /* the frame buffer the VI shows, before its dither noise (rr_n64_shown_hash; `evidence` only) */
 } RrN64FrameInfo;
 void rr_n64_frame_info(const RrN64Session *s, RrN64FrameInfo *info);
 const uint8_t *rr_n64_rdram(const RrN64Session *s, size_t *size);

@@ -47,7 +47,8 @@ NOTICE_RESOURCE = 203
 ROM_RESOURCE = 298
 MARKER_RESOURCE = 299
 OBSERVATIONS = 'converter-observations.txt'
-LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'distinct_audio_blocks': 'distinct_sound_blocks',
+LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'last_picture_change_frame': 'last_picture_change_frame',
+                   'distinct_audio_blocks': 'distinct_sound_blocks',
                    'distinct_ram_states': 'distinct_ram_states', 'distinct_program_counters': 'distinct_program_counters'}
 # Bits of the session's pad (n64_session.h).
 PAD_A, PAD_B, PAD_L, PAD_START, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT = 0, 1, 2, 3, 4, 5, 6, 7
@@ -352,6 +353,14 @@ def trace_rows(path: Path):
             yield FrameRow(int(values[0]), values[1], sound=values[2], ram=values[3], pc=values[5])
 
 
+def route_liveness(name: str, summary: dict, result: dict) -> dict:
+    """A route's liveness record. The trace's picture is the VI's, whose dither noise changes it every field, a stuck game's too: the player also
+    says when the frame buffer the VI shows changed last (n64_cpu.c rr_n64_shown_hash), and the picture stopped at the earlier of the two."""
+    live = dict(route=name, **report_fields(summary, LIVENESS_FIELDS), nonblack_frames=result['nonblack_frames'], audible_frames=result['audible_frames'])
+    live['last_picture_change_frame'] = min(live['last_picture_change_frame'], result['last_picture_change_frame'])
+    return live
+
+
 def trace_digests(path: Path) -> dict:
     """One digest per kind of evidence of a route's trace (CPU registers, RDRAM, picture, sound), over its frames in order."""
     rows = [line.split('\t') for line in Path(path).read_text(encoding='ascii').splitlines()]
@@ -548,8 +557,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             packed_results = replay_packed(delivered, packed_runs, replay_copy, workers=route_workers(len(packed_runs)),
                                            same=lambda run_, result: same_trace(run_[1] / 'trace.tsv', run_[2] / 'trace.tsv'),
                                            mismatch=lambda run_: ConversionError(f'Nintendo 64 {run_[0]}: the compressed executable differs from the fresh reference; existing export preserved.'))
-        liveness = [dict(route=name, **report_fields(liveness_summary(trace_rows(folder / 'trace.tsv')), LIVENESS_FIELDS),
-                         nonblack_frames=result['nonblack_frames'], audible_frames=result['audible_frames'])
+        liveness = [route_liveness(name, liveness_summary(trace_rows(folder / 'trace.tsv')), result)
                     for (name, folder, _, _, _), result in zip(packed_runs, packed_results)]
         require_moving_picture(liveness[0], lambda: ConversionError('Nintendo 64 main route: the picture never changed.'))
         # The quick state, loaded by a genuinely fresh process of the delivered file, continues the machine or the export is refused.

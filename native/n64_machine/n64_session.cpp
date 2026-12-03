@@ -387,6 +387,7 @@ void rr_n64_frame_info(const RrN64Session *s, RrN64FrameInfo *info)
     info->pcm = s->pcm_hash;
     info->ram = s->ram_hash;
     info->cpu = s->cpu_hash;
+    info->shown = s->game.evidence ? rr_n64_shown_hash() : 0;
     info->pc = rr_n64_cpu_pc();
     info->samples = uint32_t(s->audio.size() / 2);
     info->width = s->width;

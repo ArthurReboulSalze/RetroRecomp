@@ -424,6 +424,17 @@ uint64_t rr_n64_cpu_digest(const uint8_t *saves, size_t saves_size)
     return h;
 }
 
+uint64_t rr_n64_shown_hash(void)
+{
+    const uint32_t *vi = g_dev.vi.regs;
+    const uint32_t type = vi[VI_STATUS_REG] & 3, width = vi[VI_WIDTH_REG] & 0xFFF, top = vi[VI_V_START_REG] >> 16 & 0x3FF;
+    const uint32_t bottom = vi[VI_V_START_REG] & 0x3FF, origin = (vi[VI_ORIGIN_REG] & 0xFFFFFF) / 4;
+    const size_t lines = bottom > top ? (size_t)((bottom - top) / 2 * (vi[VI_Y_SCALE_REG] & 0xFFF)) >> 10 : 0;
+    const size_t count = width * lines * (type == 3 ? 4 : 2) / 4, end = g_dev.rdram.dram_size / 4;
+    if (type < 2 || !count || !g_dev.rdram.dram || origin >= end) return 0;
+    return mix_words(1469598103934665603ull, g_dev.rdram.dram + origin, origin + count > end ? end - origin : count);
+}
+
 /* The real-time clock of the cartridges that have one (Animal Forest's): in a session it reads the session's clock plus the
  * emulated seconds, not this PC's time, so every seat sees the same date. The core turns the time into a date with localtime(),
  * so the base is shifted by this PC's zone: every seat shows the session's UTC date, whatever its zone. */

@@ -356,7 +356,8 @@ static int run_headless(const char *trace_path, const char *report_path, const c
                         const char *times_path, unsigned save_at, bool load_start) {
     FILE *trace = trace_path ? open_utf8(trace_path, L"wb") : NULL;
     FILE *times = times_path ? open_utf8(times_path, L"wb") : NULL;
-    unsigned nonblack = 0, audible = 0, n;
+    unsigned nonblack = 0, audible = 0, last_change = 0, n;
+    uint64_t shown[2] = {0, 0};   /* of the last two fields: an interlaced still picture alternates between two */
     bool stopped = false;
     const char *error = "";
     const Uint64 frequency = SDL_GetPerformanceFrequency();
@@ -384,6 +385,8 @@ static int run_headless(const char *trace_path, const char *report_path, const c
                            1000.0 * (double)(SDL_GetPerformanceCounter() - start) / (double)frequency);
         rr_n64_frame_info(session, &info);
         nonblack += info.nonblack != 0;
+        if (n && info.shown != shown[0] && info.shown != shown[1]) last_change = n + 1;
+        shown[1] = shown[0]; shown[0] = info.shown;
         audible += info.audible != 0;
         if (trace)
             fprintf(trace, "%llu\t%016llx\t%016llx\t%016llx\t%016llx\t%08x\t%u\t%dx%d\n", (unsigned long long)info.frame,
@@ -434,11 +437,11 @@ static int run_headless(const char *trace_path, const char *report_path, const c
         fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":", n, stopped ? "true" : "false");
         json_text(r, error);
         fprintf(r, ",\"native\":%llu,\"interpreted\":%llu,\"block_entries\":%llu,\"guard_misses\":%llu,\"observed\":%llu,"
-                   "\"nonblack_frames\":%u,\"audible_frames\":%u,\"fps\":%.4f,\"audio_rate\":%u,\"picture\":[%d,%d],"
+                   "\"nonblack_frames\":%u,\"last_picture_change_frame\":%u,\"audible_frames\":%u,\"fps\":%.4f,\"audio_rate\":%u,\"picture\":[%d,%d],"
                    "\"state_loaded\":%s,\"gpu\":",
                 (unsigned long long)rr_n64_native_count(session), (unsigned long long)rr_n64_interpreted_count(session),
                 (unsigned long long)rr_n64_block_entry_count(session), (unsigned long long)rr_n64_guard_miss_count(session),
-                (unsigned long long)rr_n64_observed_count(session), nonblack, audible, rr_n64_fps(session),
+                (unsigned long long)rr_n64_observed_count(session), nonblack, last_change, audible, rr_n64_fps(session),
                 rr_n64_audio_rate(session), w, h, load_start ? "true" : "false");
         json_text(r, rr_n64_gpu_name(session));
         if (interpreted_sites_on) {
