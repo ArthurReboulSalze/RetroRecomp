@@ -84,7 +84,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Konami 68000 | experimental | `███████░░░` 72 % | ✅ 9 · 🟡 5 · ❔ 2 |
 | Philips CD-i | experimental | `██████░░░░` 56 % | ✅ 6 · 🟡 6 · ❔ 4 |
 | Sega System 16 | experimental | `███████░░░` 66 % | ✅ 7 · 🟡 7 · ❔ 2 |
-| Sega System 18 | experimental | `███████░░░` 66 % | ✅ 7 · 🟡 7 · ❔ 2 |
+| Sega System 18 | experimental | `███████░░░` 69 % | ✅ 8 · 🟡 6 · ❔ 2 |
 | Sega System 32 | experimental | `██████░░░░` 63 % | ✅ 7 · 🟡 6 · ❔ 3 |
 | Mega-CD | experimental | `██████░░░░` 59 % | ✅ 5 · 🟡 9 · ❔ 2 |
 | Sega 32X | experimental | `███░░░░░░░` 28 % | ✅ 0 · 🟡 9 · ❔ 7 |
@@ -108,7 +108,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | ❔ | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 |
-| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
+| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
 | G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
@@ -138,7 +138,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | Y | P | Y | Y | Y | P | Y | Y | Y | P | ? | P | P | P | Y |
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | ? | Y | Y | ? | P | ? | Y | Y | Y | Y |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | ? | P | P | P | P |
-| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | P | P | Y |
+| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | P | P | P | P | P | P | Y |
 | G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | ? | P | P | P | Y |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | P | P | P | P |
@@ -243,8 +243,9 @@ The page of each console, which the README links its line to (a console of the m
   their boards), through the real batch. **G3 to G6**: 36 routes, 302,400 frames, 0 interpreted instructions of the 68000 and of the Z80 (the i8751 and the uPD7751 are emulated on purpose and counted apart), native and delivered file equal to the
   fresh reference, which is our own model and no independent machine; a state continued in a fresh process and a truncated one refused; `release_check.check_report` passes the twelve reports. **G8, G9**: pictures move and sound is
   heard close to the end of the routes of 18,000 frames; six captures of each play route and ten of each long one were looked at, and the games are played. D. D. Crew was not: player 1's coin did nothing with the cabinet's factory switch. Fixed, and converted again with
-  Moonwalker from `184ec037` with the same checks: it is played. Nobody has listened, and no person has played. **G12 stays `P`**: no set of the ROM boards 5358, 5358 small and 837-7525, nor with an MC-8123, is in these twelve (a second panel
-  is queued), and no romset at hand holds an FD1089 key. **G2, G7, G11, G13 and G15 stay `P`**, as the entry below says. **G16** stays `?`: nothing was learned on any set, so shared paths would add nothing; the specialist recommends to
+  Moonwalker from `184ec037` with the same checks: it is played. Nobody has listened, and no person has played. **G12 moves to `Y` on the System 18** and stays `P` on the System 16: six more sets the same day (`7176ed67`: `sonicbom`, `cencourt`,
+  `bullet`, `afightera`; `hamaway`, `desertbr`), with the same results and their captures looked at, add the boards 5358, 5358 small and 837-7525 and the MC-8123. The eighteen sets hold every ROM board of both scopes and every protection but the
+  FD1089, whose key no romset at hand holds: that is what the System 16 still needs. The 18 sets come from the maintainer's library and none was dropped. **G2, G7, G11, G13 and G15 stay `P`**, as the entry below says. **G16** stays `?`: nothing was learned on any set, so shared paths would add nothing; the specialist recommends to
   decline, the owner decides. **G14** is the owner's. Not claimed: hardware fidelity, gameplay validation, physical latency.
 - Sega System 16 and Sega System 18 (3 December 2026; branch `spec/sys16-8`, games built from `lead/wave3` 4f8b95d8, Windows and Debian 13 in WSL, empty scratch libraries; the specialist's reading, the lead
   merges and the owner may take any of it back): **G10 moves to `Y`; G2 to G9, G11 to G13 and G15 to `P`; G14 and G16 stay `?`**. The evidence is in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md).
