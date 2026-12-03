@@ -147,20 +147,35 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## Neo Geo: the sound of Street Hoop in enhanced mode (next release)
+## Neo Geo: the sound of Street Hoop and Blazing Star in enhanced mode (next release)
 
 **What changes (enhanced mode only).** Enhanced mode doubles the 68000 clock, so the code between two writes of the sound command takes
 half the time the Z80 sound driver was written for. In Street Hoop the pair 22, 2 came 38 us apart instead of 75 (original clock): the
 driver never answered (no 0xFE reply), and the game stopped sending sound for the rest of the run (1.8.0 report 18, « no game
-sound »). The engine now runs the Z80 and the YM2610 for that gap again before a command that follows another of the same frame by less
-than 130 us reaches the latch, so it arrives when it would have at the original clock (`rr_ng_sound_write_hook`, patched into `geo.c` and
-the two REG_SOUND writes of `geo_m68k.c` by `neogeo_build.py`, our patch). The history is cleared at the start of each frame: a state,
-a rollback and a replay see the same, and nothing is added to the saved state. **Nothing changes at the original clock**: the standard
-audio of Street Hoop (3,600 frames) is byte-identical to the build before, and native and reference agree in both modes.
+sound »). Blazing Star lost its music the same way: its commands 7 and 47 came 1.7 ms apart instead of 3.4, the Z80 never replied to 7,
+and the attract was silent from about frame 1,200. When a command follows another of the same frame by less than 12 ms (code between
+the writes, not a wait for the frame), the engine first runs the Z80 and the YM2610 until the command is twice as far from the previous
+one as the 68000 left it, counted on the Z80's own clock from the previous delivery, so a whole burst keeps the spacing it has at the
+original clock (`rr_ng_sound_write_hook`, in `retrorecomp/neogeo_enhanced_sound.py`, our patch of the engine copy). The history is
+cleared at the start of each frame: a state, a rollback and a replay see the same, and the clocks it moves are already part of the saved
+state. **Nothing changes at the original clock**: the standard audio of the six games below is byte-identical to the build before, and
+native and reference agree in both modes.
 
-**What it measured** (Street Hoop, headless, 3,600 frames of attract, non-zero samples of the PCM): standard 4,735,971; enhanced before
-863,408 (silent from frame ~1,200), enhanced after 4,666,575. This is the sound the engine produces, not what a player hears on a
-device, and it is the one game tried: other games in enhanced mode get the same timing rule and are not measured.
+**What it measured** (headless, 3,600 frames of attract from the same seed, non-zero samples of the PCM; the sound the engine produces,
+not what a player hears on a device):
+
+| Game | standard before = after | enhanced before | enhanced after |
+|---|---|---|---|
+| Street Hoop | 4,735,971 | 863,408 (silent from frame ~1,200) | 4,666,536 |
+| Blazing Star | 5,762,966 | 792,143 (silent from frame ~1,200) | 6,041,291 |
+| Metal Slug 3 | 4,700,560 | 4,739,752 | 4,739,780 |
+| Garou: Mark of the Wolves | 5,366,667 | 5,655,202 | 5,655,227 |
+| Samurai Shodown | 6,052,830 | 6,295,881 | 6,295,887 |
+| Puzzle De Pon! | 5,950,273 | 6,104,420 | 6,104,413 |
+
+Metal Slug 3, Garou, Samurai Shodown and Puzzle De Pon! already sounded in enhanced mode: the rule moves their audio by a few tens of
+samples at most (a burst of commands at boot gets its original spacing), nothing else. Six games, one run each: another game with a
+sound driver that is slower to answer could still meet a gap the rule does not model.
 
 **Where it lives.** `neogeo_build.py` stages the Geolith engine for every machine that builds on it, and its text is in the stamps of
 thirteen machines. So the patch is not in that file: `retrorecomp/neogeo_enhanced_sound.py` (Neo Geo only) wraps
