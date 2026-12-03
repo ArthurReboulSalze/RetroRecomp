@@ -172,6 +172,11 @@ The VDP's window and sprite tables use the address bits of each width, as on the
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
 
+**The routes run side by side** (3 December 2026): the references, the native runs, the replays of the delivered file, then the quick states beside the backup memory, with the common `delivery_evidence.replay_routes` and
+the conversion's share of the PC (`core_budget.workers`, 64 MB counted for a run; 35 MB measured for the interpreting probe, 22 MB for a delivered game). What the runs observed is read afterwards in the order of the routes. Sonic CD (US)
+at the extended level, converted in the same folder one route after the other, then side by side: **the same executable byte for byte**, the same 25 files of the checks (traces, observations, reports of the runs), the same
+generated code and the same conversion report but for its durations. The two conversions' files differ by 155 objects, logs and caches of the compiler. The longest route bounds the gain.
+
 ## 5. Saves
 
 The CD unit keeps 8 KiB of backup memory, which a game refuses when it is not formatted. The machine **formats it itself** (`megacd_format.c`), and Sonic CD wrote its
