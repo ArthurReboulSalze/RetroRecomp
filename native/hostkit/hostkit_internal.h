@@ -201,7 +201,7 @@ void rrhk_speed_combos(void);
 void rrhk_open_graphics(void);
 void rrhk_widescreen_load(const char *title);   /* input.c: this game's screen format, at start */
 void rrhk_widescreen_toggle(void);              /* input.c: 4:3 <-> 16:9, kept for this game, named by a notice */              /* events.c: the graphics page, back to the menu it was opened from */               /* events.c: the pad's speed combinations, each frame */
-bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger (trigger_buttons) */
+bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger */
 
 /* wheel.inc (input.c): wheels and pedals, D40. rrhk_wheel_event comes before every other reader while the page learns. */
 bool rrhk_wheel_event(const SDL_Event *event);

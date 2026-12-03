@@ -9,8 +9,8 @@
  *     the dead zone row of F2 (Enter, Delete) and its preference, the round dead zone and its rescaling, a player without a
  *     pad, a script's axes;
  *   - a pad of seventeen controls (a PlayStation's, eighteen rows with Change disc, past the old limit of twelve): the F2 page
- *     scrolls fourteen rows at a time, the triggers are L2 and R2 (trigger_buttons: held past the threshold, captured by F2,
- *     read back, no longer the speed controls of player 1), and without trigger_buttons they are the speed controls again;
+ *     scrolls fourteen rows at a time, the triggers are L2 and R2 (held past the threshold, captured by F2,
+ *     read back, no longer the speed controls of player 1), and on a pad that binds neither they are the speed controls again;
  *   - the graphics page: F3 opens and closes it, the machine does not run meanwhile, Left/Right change and apply an option at
  *     once, the kit's Filter row, Restore defaults, the preferences ([Test3D.Video]), an out-of-range saved value, a
  *     hidden-window test run on the defaults, --gfx, the timing report;
@@ -1076,7 +1076,7 @@ static void host_combo_reload(void) {
     stop = true;
 }
 
-/* 1.7.5: on a console profile (no trigger_buttons), a game row bound to R2 by F2, then held in play: the row's bit, no speed. */
+/* 1.7.5: on a console profile (its triggers bound to nothing), a game row bound to R2 by F2, then held in play: the row's bit, no speed. */
 static void r2_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
@@ -1336,7 +1336,7 @@ static void stick_script(void) {
     }
 }
 
-/* 1.7.6: any binding row of any machine (this one sets no bindings_clearable) is cleared without a capture: Delete and Backspace on
+/* 1.7.6: any binding row of any machine is cleared without a capture: Delete and Backspace on
  * a keyboard page, the pad's X on a gamepad page, a combination too; each is written as cleared and the next start keeps it so
  * (clear_again). There, Restore defaults (the last row) gives the page's defaults back, swapping a default another action holds;
  * the other player's keys are untouched. */
@@ -1663,7 +1663,7 @@ static RrhkMachine full = {
     .visible_width = width, .visible_height = height, .raster_height = base_height, .display_width = base_width,
     .audio = audio, .interpreted = zero, .audio_interpreted = zero, .help_controls = help_controls,
     .frame_start = frame_start, .before_present = before_present, .option_rows = option_rows_hook, .key_event = key_event,
-    .analog_sticks = 2, .script_axes = script_axes, .trigger_buttons = true,
+    .analog_sticks = 2, .script_axes = script_axes,
     .gfx_options = options, .gfx_option_count = 2, .gfx_apply = gfx_apply,
     .pixel_pitch = width, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
     .host_media = 1 + A_DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select};
@@ -1962,7 +1962,7 @@ int main(int argc, char **argv) {
     memcpy(plain_actions, actions, sizeof actions);
     plain_actions[A_L2].pad[0] = SDL_CONTROLLER_BUTTON_PADDLE2; plain_actions[A_R2].pad[0] = SDL_CONTROLLER_BUTTON_PADDLE3;
     plain.actions = plain_actions;
-    plain.analog_sticks = 0; plain.script_axes = NULL; plain.trigger_buttons = false;
+    plain.analog_sticks = 0; plain.script_axes = NULL;
     plain.gfx_options = NULL; plain.gfx_option_count = 0; plain.gfx_apply = NULL;
     plain.pixel_pitch = NULL; plain.rumble = false;
     plain.host_media = 0; plain.media_count = NULL; plain.media_current = NULL; plain.media_select = NULL;

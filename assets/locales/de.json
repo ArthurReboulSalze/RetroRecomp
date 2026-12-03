@@ -1877,6 +1877,22 @@
     "Screenshot not saved": "Screenshot nicht gespeichert",
     "Autofire": "Dauerfeuer",
     "Press: autofire on/off": "Drücken: Dauerfeuer an/aus",
-    "F6: fixed key": "F6: feste Taste"
+    "F6: fixed key": "F6: feste Taste",
+    "Keypad": "Tastenfeld",
+    "On-screen keypad": "Tastenfeld im Bild",
+    "Gamepad %s  On-screen keypad": "Pad %s  Tastenfeld",
+    "A: press | B: close": "A: drücken | B: schließen",
+    "Player 2: I J K L, U O, numeric pad keys": "Spieler 2: I J K L, U O, Ziffernblock",
+    "Sound: %s": "Ton: %s",
+    "mono (built-in speaker)": "Mono (Lautsprecher)",
+    "stereo (headphone jack)": "Stereo (Kopfhörer)",
+    "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s",
+    "F2  Reduce sprite flicker (options)": "F2  Sprite-Flackern verringern (Optionen)",
+    "Mouse port: mouse": "Mausport: Maus",
+    "Mouse port: pad 2": "Mausport: Pad 2",
+    "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
+    "CPU speed: %s": "CPU-Takt: %s",
+    "Normal": "Normal",
+    "Normal (this game)": "Normal (dieses Spiel)"
   }
 }

@@ -250,7 +250,6 @@ typedef struct RrhkMachine {
     const wchar_t *video_section;     /* section of filter and display mode, NULL: <ini_section>.Video */
     const wchar_t *autofire_section;  /* section of the autofire key, NULL: Manettes */
     bool indexed_bindings;            /* bindings are [<ini_section>] p<player>_key<action index> / p<player>_pad<action index> */
-    bool bindings_clearable;          /* before 1.7.6, Delete / X cleared a binding on these machines only; every machine now (unread) */
     int machine_fkeys;                /* a computer's own F1..Fn: the options page offers to hand them to the guest, 0: none */
     bool audio_chunked;               /* queue model: the machine may hold more than one buffer of sound per frame */
     /* The guest owns the loop (Master System, Game Gear: the recompiled code calls the host once per frame). The adapter
@@ -352,11 +351,6 @@ typedef struct RrhkMachine {
      * LY down, -1 for none. In a multiplayer session the kit folds them into the sticks this PC sends, so a keyboard player's
      * stick reaches the other seats; alone the machine applies them as before. NULL: none. */
     const int *stick_actions;
-    /* The triggers are buttons of the machine's own pad (a PlayStation's L2 and R2), which its default bindings use. Since 1.7.5
-     * every machine accepts a trigger binding (RRHK_PAD_LEFT_TRIGGER, RRHK_PAD_RIGHT_TRIGGER: F2 captures a trigger pulled on
-     * the selected player's pad, the one trigger reading holds it), so the field only says so; a trigger that player 1 has
-     * bound is no longer a speed control (D12), an unbound one still is. */
-    bool trigger_buttons;
     /* The graphics page (D14). NULL: F3 cycles the 2D filters as on every other machine. Otherwise F3 opens the page; gfx_apply
      * is called between two frames, never inside run_frame: once per option when the window opens (the saved value, or the
      * default in a hidden-window test run) and then at each change. */

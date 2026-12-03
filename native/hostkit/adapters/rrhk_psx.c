@@ -520,7 +520,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
             .input_frame = input_frame, .help_controls = help_controls, .event = event,
-            .analog_sticks = 2, .digital_pad = digital_pad, .trigger_buttons = true, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
+            .analog_sticks = 2, .digital_pad = digital_pad, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
             .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply,
             /* Some games have their own 16:9 option and draw a squeezed (anamorphic) picture: the options page offers "Screen
              * format: 4:3 / 16:9", kept per game (D27). At 16:9 the kit shows the picture 16 wide for 9 high, whatever the

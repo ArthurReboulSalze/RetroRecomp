@@ -33,10 +33,10 @@ class DefaultsOffTests(unittest.TestCase):
     """Every new field is off when an adapter leaves it out: none of today's adapters declares one."""
 
     def test_no_adapter_of_today_declares_the_new_fields(self):
-        fields = ('.analog_sticks', '.script_axes', '.trigger_buttons', '.gfx_options', '.gfx_option_count', '.gfx_apply', '.pixel_pitch',
+        fields = ('.analog_sticks', '.script_axes', '.gfx_options', '.gfx_option_count', '.gfx_apply', '.pixel_pitch',
                   '.rumble', '.host_media', '.media_count', '.media_current', '.media_select')
         # The 3D machines are the ones that declare them (decision D14); every other adapter leaves them out.
-        declaring = {'rrhk_n64.inc': ('.analog_sticks', '.trigger_buttons', '.gfx_options', '.gfx_option_count', '.gfx_apply',
+        declaring = {'rrhk_n64.inc': ('.analog_sticks', '.gfx_options', '.gfx_option_count', '.gfx_apply',
                                       '.pixel_pitch', '.rumble'),
                      # The arcade player: a set with a wheel, a stick or a dial reads the two sticks; every other set declares none (the value is 0).
                      'rrhk_arcade.c': ('.analog_sticks',),
@@ -76,7 +76,6 @@ class DefaultsOffTests(unittest.TestCase):
         self.assertIn('if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;', input_c)
         self.assertIn('bool rrhk_trigger_bound(int side) {', input_c)
         self.assertIn('value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))', input_c)
-        self.assertNotIn('m->trigger_buttons', input_c)
         # The trigger values are fixed, outside SDL's buttons; an options page of fourteen rows or fewer is handed over whole.
         header = (KIT / 'hostkit.h').read_text(encoding='utf-8')
         self.assertIn('#define RRHK_PAD_LEFT_TRIGGER ((SDL_GameControllerButton)64)', header)

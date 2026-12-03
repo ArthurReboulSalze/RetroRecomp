@@ -313,8 +313,7 @@ void rrhk_poll_events(RrhkRun *run) {
             }
             continue;
         }
-        /* A trigger pulled on the selected player's pad binds it like a button, on every machine (1.7.5; before, only on those
-         * with trigger_buttons). */
+        /* A trigger pulled on the selected player's pad binds it like a button, on every machine (1.7.5). */
         if (event.type == SDL_CONTROLLERAXISMOTION && rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing &&
             rrhk.gamepad_page == 1 && rrhk_trigger_step(false, event.caxis.value) &&
             (event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) {

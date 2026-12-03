@@ -1877,6 +1877,22 @@
     "Screenshot not saved": "保存できませんでした",
     "Autofire": "連射",
     "Press: autofire on/off": "押す: 連射 オン/オフ",
-    "F6: fixed key": "F6: 固定キー"
+    "F6: fixed key": "F6: 固定キー",
+    "Keypad": "キーパッド",
+    "On-screen keypad": "画面キーパッド",
+    "Gamepad %s  On-screen keypad": "パッド %s  キーパッド",
+    "A: press | B: close": "A: 押す | B: 閉じる",
+    "Player 2: I J K L, U O, numeric pad keys": "プレイヤー2: I J K L, U O, テンキー",
+    "Sound: %s": "サウンド: %s",
+    "mono (built-in speaker)": "モノラル (内蔵スピーカー)",
+    "stereo (headphone jack)": "ステレオ (ヘッドホン)",
+    "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s",
+    "F2  Reduce sprite flicker (options)": "F2  ちらつき軽減 (オプション)",
+    "Mouse port: mouse": "マウスポート: マウス",
+    "Mouse port: pad 2": "マウスポート: パッド2",
+    "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
+    "CPU speed: %s": "CPU速度: %s",
+    "Normal": "標準",
+    "Normal (this game)": "標準 (このゲーム)"
   }
 }

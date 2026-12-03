@@ -197,7 +197,7 @@ field, so a machine that declares none of them pays no new per-frame cost (no al
 
 | Capability | `RrhkMachine` fields | Kit service | Player-facing |
 | --- | --- | --- | --- |
-| More controls | `RRHK_MAX_ACTIONS` 20 (12 before), `trigger_buttons` | | a pad of up to twenty controls (a PlayStation's seventeen: four directions, four face buttons, L1 to R3, Start, Select, and the Analog button as a host-side action); the pad word stays 16 bits. An F2 control page shows fourteen rows at once (fifteen until 1.12.1: its last line then fell under the panel) and scrolls past them around the selected row (`^` and `v` at the right edge). A binding may be a trigger (until 1.7.4 with `trigger_buttons` only, on every machine since 1.7.5) (`RRHK_PAD_LEFT_TRIGGER` 64, `RRHK_PAD_RIGHT_TRIGGER` 65: fixed values outside any range of SDL's buttons, stored as such, so a saved binding survives an SDL update), held past the D1 threshold, captured by F2 when pulled on the selected player's pad, shown by SDL's name (`lefttrigger`); a host-side row (`bit` 0) refuses a trigger with the kit's notice "Reserved button or config unavailable" and keeps waiting for a button; only a trigger player 1 has **bound** is no longer a speed control (D12), as a bound key is no longer a shortcut; an unbound trigger keeps its speed control |
+| More controls | `RRHK_MAX_ACTIONS` 20 (12 before) | | a pad of up to twenty controls (a PlayStation's seventeen: four directions, four face buttons, L1 to R3, Start, Select, and the Analog button as a host-side action); the pad word stays 16 bits. An F2 control page shows fourteen rows at once (fifteen until 1.12.1: its last line then fell under the panel) and scrolls past them around the selected row (`^` and `v` at the right edge). A binding may be a trigger (on every machine since 1.7.5; the field `trigger_buttons`, which nothing read since, is gone) (`RRHK_PAD_LEFT_TRIGGER` 64, `RRHK_PAD_RIGHT_TRIGGER` 65: fixed values outside any range of SDL's buttons, stored as such, so a saved binding survives an SDL update), held past the D1 threshold, captured by F2 when pulled on the selected player's pad, shown by SDL's name (`lefttrigger`); a host-side row (`bit` 0) outside [D44](#d44) (the Nintendo 64's stick rows) refuses a trigger with the kit's notice "Reserved button or config unavailable" and keeps waiting for a button; only a trigger player 1 has **bound** is no longer a speed control (D12), as a bound key is no longer a shortcut; an unbound trigger keeps its speed control |
 | Analog sticks | `analog_sticks` (1 or 2), `script_axes` | `rrhk_pad_axes(player, frame, axes[RRHK_AXES])`: LX, LY, RX, RY, -32768..32767, SDL's axes (Y down positive); false and centred without a pad | the left stick no longer drives the four directions on that machine (the d-pad does); a **Stick dead zone** row (0 to 30 %, Enter steps by 5 %, Delete: 0 %) at the end of each player's gamepad page of F2, `[<Console>.Gamepad.PlayerN] deadzone`, default 0 % (the raw values: the machine has its own calibration); a round dead zone, the travel left spread over the whole range, the length not clamped to the circle and each axis clamped to its own range, so a pad whose stick reaches the corners of a square still gives full scale on both axes there |
 | Graphics page (D14) | `gfx_options` (`RrhkGfxOption`: name, `ini_key`, values, count, default), `gfx_option_count` (at most 12), `gfx_apply(option, value)` | `rrhk_gfx_override(machine, "key=index")` for `--gfx`, `rrhk_gfx_value(option)` | F3 opens the page: one row per option (Left/Right, or Enter / A / + and -, change it at once), the kit's **Filter** row (the four filters, F3's order), **Restore defaults** (every option and the filter); Esc, B or F3 closes it, and the machine waits while it is open as in every menu; `[<Console>.Video] <ini_key>=<index>`, an unknown or out-of-range value keeps the default (`ini_key` must be plain ASCII: it is also the `--gfx` name and the timing report prints it with `%ls`, which glibc converts by the locale); the F1 line says "F3  Graphics options"; the Filter row adds "(not at this size)" when the chosen filter does nothing at the current size (xBR works up to 1024 x 1024 pixels of picture, scanlines need a window at least twice as tall as the picture's rows) |
 | Larger pictures | `pixel_pitch` | `rrhk_picture_limit(&w, &h)`: the renderer's largest texture (`SDL_RendererInfo`, 0 when SDL states none) | the texture grows when `visible_width`/`visible_height` pass it (never shrinks during a run); `max_width`/`max_height` are then the opening size only; Scale2x is left out for a picture past half the limit, or when its buffer cannot be made; a store that cannot grow (no texture, no Scale2x buffer) keeps its texture and buffer as they were, shows the part that fits, and is not tried again until the picture's size changes |
@@ -303,19 +303,15 @@ other machine's host stamp. What reaches the game is the pad word only: each key
 key's code, and the open row's bit is a flag the keypad holds while open and, after closing, until every button of that pad
 is released; the machine's input mapping takes the flag as « this pad's stick and fire buttons are not the game's ». So
 rollback, the digest and a session need nothing more. A menu, the Pause, another seat's pause, the chat, a restart or a
-quick-state load closes it; in turns, a seat without the controls cannot open it. Its title and hint are in the five game
-languages in the file itself until the catalogue next moves. `tools/hostkit_keypad_selftest.py` checks it ROM-free. The ColecoVision's
+quick-state load closes it; in turns, a seat without the controls cannot open it. Its title and hint are the
+catalogue's; the help line names the button or combination player 1 has bound. `tools/hostkit_keypad_selftest.py` checks it ROM-free. The ColecoVision's
 adapter (`rrhk_coleco.inc`) is its first user: each key's `bit` is the code of the four keypad lines it pulls (bits 6-9 of the word: two keys held
 merge, as on the real keypad), the open row's bit is bit 11, and the machine masks the stick and the fire buttons while it is set; the group
 `shares:hostkit_keypad` names the file for the machines that include it, and the machine's build stages it beside its adapter.
 
-An adapter's own words that are not in the catalogue yet (the keypad's title and hint, the CPC's sound row) are rows of
-`RrhkText` (`native/hostkit/adapters/rrhk_text.h`, header only): five strings in the order of the game languages (en, fr,
-it, es, de), printable ASCII as the games' menus write them, and `rrhk_text(&row)` returns the one of the current game
-language, English when it is missing or empty. A new string in `native/runtime_catalog.inc` would move every machine's host
-stamp; a row here moves only the stamps of the machines whose adapter has it. `tests/test_hostkit_text.py` checks every row
-of every adapter (five strings, none empty, ASCII). The group `shares:hostkit_text` names the file for the machines that
-include it (the ColecoVision, through the keypad), and their builds stage it beside the adapter.
+An adapter's own words are in the catalogue like the kit's: a row in `assets/locales/*.json` (`runtime`), `tools/build_languages.py`, then `rr_tr`. The
+rows some adapters kept in their own file, so that a new word moved no other machine's host stamp (`rrhk_text.h`, 22 November 2026, and the
+Amiga's own table), joined it in the release after 1.12.1.
 
 ## 3. Behaviour: one rule per divergence
 
@@ -440,7 +436,7 @@ X68000 too, without asking again**.
   * **No silent duplicate in F2**: binding a key that another action already uses, of any player in play (the keyboard is
     shared), swaps the two actions' keys; binding a pad button another action of the same player uses swaps the two buttons.
     Both entries are written (`rrhk_assign`). An action a swap leaves without a key or button is stored as key 0 / button -1,
-    which every machine reads back as "no binding" (only the X68000, `bindings_clearable`, did before 1.6.9). Since 1.7.6 every
+    which every machine reads back as "no binding" (only the X68000 did before 1.6.9). Since 1.7.6 every
     machine also clears a binding on purpose ([D28](#d28)).
   A ROM-free check runs the real loop with four virtual pads on a four- and a two-player CPS-1 adapter build
   (`tools/hostkit_players_selftest.py`, `tests/test_hostkit_players.py`).
@@ -1145,7 +1141,7 @@ section 8.
 | 15 | Autofire stored in `[Manettes]`, `[X68000]`, GB flat `input.autofire` | `[Options] autofire` for every family (D7) | `host-divergences.md:180-188`; `ini-migration.md:192,286,307,315,338` |
 | 16 | Title texts differ per family; the cartridge-device state is compiled away on NG/CPS/MD | One set of title states, worded once in the shared catalogue, identical for all families (D8); the cartridge-device state appears exactly when the machine's coverage reports a device; fallback always shown per CPU and per cartridge device | `host-divergences.md:190-200`; `hosts.md:142`; STANDARDS.md rule 8 |
 | 17 | "physical latency unmeasured" printed by SMS/GG, 16-bit, X68000; silent on NES and GB | Every family prints the same honesty line (D8). No other latency claim is allowed | `host-divergences.md:202-212`; `hosts.md:143` |
-| 18 | Diagnostic tags `[host]`, `[SDL]` (GB patches), `[player]` (X68000) | **Pending**: one tag or a fixed per-layer set; the shells moved so far keep their tags until it is decided | `host-divergences.md:214-225`; `hosts.md:144` |
+| 18 | Diagnostic tags `[host]`, `[SDL]` (GB patches), `[player]` (X68000) | **Decided on 3 December 2026 (the lead)**: `[host]` for every line of the kit and of its adapters; `[session]` and `[link]` for a match and its link cable; a line an upstream engine writes keeps the upstream's tag | `host-divergences.md:214-225`; `hosts.md:144` |
 | 19 | At least eight distinct ini writer paths | One kit ini layer: table-driven readers/writers; a write touches only the key being set and never deletes other sections; POSIX keeps lock-and-rename | `host-divergences.md:227-245`; `hosts.md:145`; `ini-migration.md:13-14,360-362` |
 | 20 | Dead second renderer block in the X68000 shell, unreachable | Removed when the X68000 shell moves; zero behaviour change, covered by the unchanged proof | `host-divergences.md:247-257`; `hosts.md:146` |
 | 21 | Help language lookup: inline `TR(en,fr)` pairs (SMS/GG), `tr()`+`rr_tr()` mix (NES, 16-bit), catalogue only (X68000, GB partly) | One lookup: the shared catalogue for everything; the inline pairs retire; rendered help must stay pixel-identical per language (EN, FR, IT, ES, DE) | `host-divergences.md:259-274`; `hosts.md:147,315-316,490-495` |
@@ -1456,7 +1452,7 @@ Divergences, for this family:
 | 14, 15 preference layout, autofire key | decided (D7), **later** with the preferences phase: the NES still writes `[Manettes] autofire` and `[NES.Zapper]` |
 | 16 title texts | decided (D8): the NES texts were already those of the kit |
 | 17 latency line | decided (D8), applied: the NES ring output's closing line ends with "physical latency unmeasured" |
-| 18 diagnostic tags | **pending**: `[host]` kept |
+| 18 diagnostic tags | decided since (one tag): `[host]` kept |
 | 19 ini writers | decided: the NES already used the shared ini layer |
 | 20 dead renderer block | X68000 only |
 | 21 help language lookup | decided: rendered help is identical in the five languages (A/B captures) |
@@ -1529,8 +1525,7 @@ Settings the kit gained for this family (each one a named per-machine field, non
 14 and 15 being "later": `[X68000] filter`, `display_mode`, `autofire`, `guest_keyboard` (until 1.6.8; since 1.6.9 the keyboard's
 owner is kept per game in `player.cfg` and chosen from an F2 row, [UPGRADES.md](UPGRADES.md)), `p<player>_key<n>`,
 `p<player>_pad<n>`, `[X68000.Options] fkeys_machine`), `bindings_clearable` (Delete clears a binding: the old page had
-it; the other consoles are not given it by this phase; since 1.7.6 every machine clears, [D28](#d28), and the field is no longer
-read), `audio_rate` for the queue model (44,100 Hz stereo), `audio_chunked`
+it; the other consoles are not given it by this phase; since 1.7.6 every machine clears, [D28](#d28), and the field is gone), `audio_rate` for the queue model (44,100 Hz stereo), `audio_chunked`
 (more than one buffer of sound per frame), `machine_fkeys`, and the hooks `event`, `keyboard_pad`, `action_held`,
 `fast_forward`, `game_rect`, `help_page`.
 
@@ -1552,8 +1547,8 @@ Divergences, for this family:
 | 13 gun page | not applicable (the mouse is the computer's, captured with Ctrl+Alt+M or a click) |
 | 14, 15 preference layout, autofire key | decided (D7), **later** with the preferences phase: the X68000 keeps its layout and `[X68000] autofire` (see above); the files of the old and the new host are identical on the Columns script |
 | 16 title texts | decided (D8), applied: "Native code" or "Interpreter fallback" after the title, counted from the CPU's own interpreter counters; the states "Starting" and "Native code + Interpreter fallback" are gone, and the reference prototype (no native CPU) always says "Interpreter fallback" |
-| 17 latency line | the kit prints its closing line only when the audio reserve was raised; the old host printed it always. Tag `[host]` instead of `[player]`; the tag decision (18) stays pending |
-| 18 diagnostic tags | **pending**: `[host]` through the kit |
+| 17 latency line | the kit prints its closing line only when the audio reserve was raised; the old host printed it always. Tag `[host]` instead of `[player]`; the tag decision (18) came later: `[host]` |
+| 18 diagnostic tags | decided since (one tag): `[host]` through the kit |
 | 19 ini writers | decided: the shared ini layer, as before |
 | 20 dead renderer block | removed (zero behaviour change: it was unreachable) |
 | 21 help language lookup | decided: the kit's lines come from the catalogue; the X68000's own lines had no translation before and have none now (English in every language) |
@@ -1647,7 +1642,7 @@ Divergences, for this family:
 | 14, 15 preference layout, autofire key | decided (D7), applied for these two consoles: `[MasterSystem.Keyboard.PlayerN]` and `.Gamepad.PlayerN` (numeric values, English action names `Up`, `Down`, `Left`, `Right`, `Button1`, `Button2`, `Pause`, and `Start` on the Game Gear), `[<Console>.Video]` (`filter`, `display_mode`, `reduce_sprite_flicker`), `[Manettes] autofire` as before. The French keys (`[Clavier]`, `[ClavierJ2]`, `[Manette]`, `[ManetteJ2]` and their Game Gear sections, `[Video] filtre`, `[LightPhaser]`, the 0.8 layout of player 2 ignored) are read where the new key is absent, never deleted; a change writes the new key only. A file written by 1.6.2 therefore keeps its meaning, and one written by 1.6.3 is not read by a 1.6.2 export for the bindings changed since |
 | 16 title texts | decided (D8), applied: "Native code" or "Interpreter fallback" counted from the guest's interpreter cycles (once it ran, for the rest of the session); "Fallback interpreter ACTIVE", "Native code \| fallback used earlier" and "Reference interpreter" are gone (the reference interpreter reports as a fallback). The window is first titled "<game> \| Native code" instead of the bare title |
 | 17 latency line | decided (D8): the renderer line and the audio line end with "physical latency unmeasured" |
-| 18 diagnostic tags | **pending**: `[host]` kept; the `[host] player N controller` line is gone |
+| 18 diagnostic tags | decided since (one tag): `[host]` kept; the `[host] player N controller` line is gone |
 | 19 ini writers | decided: the shared ini layer, as before; `controls_load` on every F2 is gone (the kit reads once) |
 | 21 help language lookup | decided: the catalogue; the inline `TR(en,fr)` pairs are the kit's `rrhk_tr` |
 
@@ -1750,7 +1745,7 @@ Divergences, for this family:
 | 14, 15 preference layout, autofire key | decided (D7), applied: `[GameBoy.Keyboard.Player1]`, `[GameBoy.Gamepad.Player1]` (numeric values, English action names `Up`, `Down`, `Left`, `Right`, `A`, `B`, `Start`, `Select`, `Pause`), `[GameBoy.Video] filter`, `display_mode` and `palette` (0 classic green, 1 monochrome), `[Manettes] autofire`, `[Interface] language`. The flat `datas/Retro-Recomp-GameBoy.ini` of 1.6.2 and before (`video.*`, `ui.language`, `input.autofire`, `keyboard.<action>.0`, `controller.<action>.0`) is read where the kit's key is absent, never written and never deleted; the second binding of an action, the axis bindings and the `audio.*` and `savestate.slot` keys are not read |
 | 16 title texts | decided (D8), applied: the window is first titled "<game> \| Native code" and says "Interpreter fallback" as soon as the guest uses it (the former host looked every 60 frames) |
 | 17 latency line | decided (D8), applied: the renderer line and the ring's closing line end with "physical latency unmeasured" (the Game Boy printed none) |
-| 18 diagnostic tags | **pending**: the `[SDL]` lines of the former platform layer are gone, `[host]` is the kit's; the `[AUTO]` and `[SDL]` lines of the retained persistence and screenshot code are upstream's and unchanged |
+| 18 diagnostic tags | decided since (one tag): the `[SDL]` lines of the former platform layer are gone, `[host]` is the kit's; the `[AUTO]` and `[SDL]` lines of the retained persistence and screenshot code are upstream's and unchanged |
 | 19 ini writers | decided: the shared ini layer (the former flat writer is gone) |
 | 21 help language lookup | decided: the catalogue; the F2, help and pause pages are the kit's drawing |
 
@@ -1869,8 +1864,7 @@ CPS-1 and X68000 queue output and the NES ring (they call the same stage; the NE
    28 October 2026 (Arthur)**: one short shared pop-up on every console,
    "Autofire ON" / "Autofire OFF" from the catalogue (D10), applied on the kit
    consoles and taken by the X68000 (phase 3) and SMS/GG (phase 4); Game Boy takes it when it migrates. The
-   diagnostic tag (one tag for all, or a fixed per-layer set,
-   `host-divergences.md:214-225`) is **still pending** (divergence 18).
+   diagnostic tag is **settled on 3 December 2026** (divergence 18).
 5. ~~**X68000 autofire aliases**: what guest-keyboard keys and mouse buttons do
    once autofire follows `rr_autofire` semantics (`host-divergences.md:32`).~~
    **Settled on 28 October 2026 (maintainer, "same rules on every machine")**: a
@@ -1889,18 +1883,9 @@ CPS-1 and X68000 queue output and the NES ring (they call the same stage; the NE
 10. ~~**Fast-forward and mute on every console**~~ **Settled on 29 October 2026 (maintainer, D12)**: the Game Boy's fast-forward (Tab held,
     right trigger), maximum-speed toggle (backquote, left trigger), mute (M), volume and output-device choice are kit features of every
     console, with the Game Boy's former keys and behaviour. The second binding of each action stays retired (it is a contract change).
-11. **Waiting for the next move of the catalogue or the shell** (the lead's list, 21 Nov 2026): work held so that no host stamp
-    moves, to be done in a change that moves every host stamp anyway.
-    - When `native/runtime_catalog.inc` next moves: the adapters' `RrhkText` rows (`rrhk_text.h`: the on-screen keypad's
-      title and hint in `rrhk_keypad.inc`, the CPC's in `rrhk_cpc.inc`) join `assets/locales` and are read with `rr_tr`.
-    - When the Amiga's host stamp next moves (the Amiga is released, so not before): `a_language` and its tables in
-      `native/hostkit/adapters/rrhk_amiga.inc` (the same five languages in another order, en, fr, de, es, it) become
-      `RrhkText` rows read with `rrhk_text`, and the Amiga joins `shares:hostkit_text` (the third copy of the lookup,
-      STANDARDS rule 1, the lead's list of 22 Nov 2026).
-    - Done on 2 December 2026 with D40 and D41: the keypad's per-player release rule and the chat's are one shell function,
-      `rrhk_pad_released(player)`.
-    - The two others stay: the build modules of the machines concerned list `rrhk_text.h` (`coleco_build.py`, `cpc_build.py`,
-      `msx_build.py`), and they are game inputs. Taking it out would move those game stamps.
+11. ~~**Waiting for the next move of the catalogue or the shell**~~ **Done for the release after 1.12.1**, whose host stamps all move: the adapters' rows and
+    the Amiga's table are in the catalogue, `rrhk_text.h` is gone, and the keypad's and the chat's release rule are one shell function,
+    `rrhk_pad_released(player)`.
 
 The kit's own effort estimates stay in the local plan (`hosts.md:513-531`);
 they are not part of this public contract.

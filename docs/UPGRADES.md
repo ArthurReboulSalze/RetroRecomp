@@ -183,6 +183,19 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
+## Every machine on the kit: the adapters' own words join the catalogue (next release)
+
+Small debts kept since November so that no host stamp moved, paid with the section above, whose host stamps move anyway ([HOST_KIT](HOST_KIT.md), section 8):
+
+- **The words of the on-screen keypad, the CPC's sound row, the MSX's sprite row and the Amiga's plates and rows** are in `assets/locales` and the game
+  catalogue. `native/hostkit/adapters/rrhk_text.h`, its group and its test are gone; so is the Amiga's own table, the third copy of the lookup. What a
+  player reads does not change, except two ColecoVision help lines: the keypad's names the button or combination bound to it (it said « Gamepad Y » even
+  when the row had been moved), and player 2's line no longer names one.
+- **Two fields of `RrhkMachine` that nothing read** (`bindings_clearable`, `trigger_buttons`) are gone.
+- **One diagnostic tag**, `[host]` (a Game Boy line said `[SDL]`).
+- **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
+  `rrhk_text.h`. No quick state and no saved setting changes.
+
 ## Every machine on the kit: tools to time a game (next release)
 
 For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report

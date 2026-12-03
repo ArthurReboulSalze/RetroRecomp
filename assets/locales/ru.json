@@ -1877,6 +1877,22 @@
     "Screenshot not saved": "Снимок не сохранён",
     "Autofire": "Автоогонь",
     "Press: autofire on/off": "Нажать: автоогонь вкл/выкл",
-    "F6: fixed key": "F6: фиксированная клавиша"
+    "F6: fixed key": "F6: фиксированная клавиша",
+    "Keypad": "Клавиатура пульта",
+    "On-screen keypad": "Экранная клавиатура",
+    "Gamepad %s  On-screen keypad": "Геймпад %s  Клавиатура",
+    "A: press | B: close": "A: нажать | B: закрыть",
+    "Player 2: I J K L, U O, numeric pad keys": "Игрок 2: I J K L, U O, цифровой блок",
+    "Sound: %s": "Звук: %s",
+    "mono (built-in speaker)": "моно (встроенный динамик)",
+    "stereo (headphone jack)": "стерео (наушники)",
+    "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s",
+    "F2  Reduce sprite flicker (options)": "F2  Меньше мерцания (настройки)",
+    "Mouse port: mouse": "Порт мыши: мышь",
+    "Mouse port: pad 2": "Порт мыши: геймпад 2",
+    "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
+    "CPU speed: %s": "Скорость ЦП: %s",
+    "Normal": "Обычная",
+    "Normal (this game)": "Обычная (эта игра)"
   }
 }
