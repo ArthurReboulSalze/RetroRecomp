@@ -155,13 +155,14 @@ This compares our native code with our interpreters in one model of the machine.
 
 ### Multiplayer
 
-State of 3 December 2026, commit `cb426b4b`. The machine is in development and offered in no installation.
+State of 3 December 2026, commit `54d91a71` (the code; later commits of the branch only touch pages). The machine is in development and offered in no installation.
 
 - **Mode: delay.** Every PC waits for every pad (`netplay_rollback = False`). The machine has an in-process snapshot, which the host's F8 and F9 use for everyone and which rollback would need, but one frame runs
   four processors: between 7 and 11 ms of processor time a frame on three games, on a **loaded PC, an indication only**. The five frames that the smooth mode may run again, and the live one, do not fit in 16.7 ms.
+  On the same loaded PC, the parts taken apart (medians): a frame 9.3 ms for Knuckles' Chaotix and 12.4 ms for Virtua Racing Deluxe, a save 0.2 ms, a load 0.1 ms: the frame is the cost, not the snapshot.
   A measure on a quiet PC (a live frame, a save, a load, each apart) waits for its moment; it may change the choice.
 - **What is the machine's state in a match.** Both SH-2 with their caches, timers, divider, DMA and interrupts, SDRAM, both frame buffers, palette, the ports, the FIFO, the PWM, the board's 64-bit clock and the events it
-  has been told of, then the Mega Drive half as its own games keep it. Nothing depends on the PC: no floating point in the board's code, no address or time of the host, one thread. A frame may end with the 68000 inside an
+  has been told of, then the Mega Drive half as its own games keep it. Read in the code of the board and of the SH-2 chain: no floating point, no address or clock of the host, one thread. The Mega Drive half is the Mega Drive's, proved by its own page. A frame may end with the 68000 inside an
   access, or with a SH-2 waiting for one: both are in the snapshot.
 - **What two PCs compare** (`rr_s32x_digest`) is made of named fields in one order, not of structures. The modules that advance only when they are looked at (timers, watchdog, bus refresh) are first brought to the CPU's own time,
   in a copy: the moment they were last looked at is no state, and it differed between a run and its replay while everything else was equal.
@@ -177,12 +178,12 @@ Matches on one PC (hidden copies, `tools/netplay_game_smoke.py --machine s32x`, 
 
 | Game | Seats | Delay 2, no lag | Delay, 30 ms one way, 10 ms jitter, 2 % loss, save at 600, load at 1500, restart at 2200 | The same with the rollback driver asked for by hand |
 |---|---|---|---|---|
-| Knuckles' Chaotix | 2 | 50 digests, equal | equal, save, load and restart at the same frames | equal, 104 and 148 corrections a seat |
-| Virtua Racing Deluxe | 2 | 50 digests, equal | equal, the same | equal, 121 and 157 corrections |
-| WWF Raw | 4 | 50 digests, equal | equal, the same | equal, 271 to 304 corrections |
+| Knuckles' Chaotix | 2 | 50 digests, equal | equal, save, load and restart at the same frames | equal, 132 and 125 corrections a seat |
+| Virtua Racing Deluxe | 2 | 50 digests, equal | equal, the same | equal, 129 and 146 corrections |
+| WWF Raw | 4 | 50 digests, equal | equal, the same | equal, 330 to 384 corrections |
 
 The game's log of WWF Raw says that it identifies the Team Player and reads players 3 and 4 through it. Knuckles' Chaotix was also played with the host's battery file: equal on both seats, written back to the host's file only.
-An earlier build of Doom, Knuckles' Chaotix and Virtua Racing Deluxe had passed the rollback run too.
+Doom (one player) passed the rollback run on an earlier build only. Two Chaotix conversions at the same level, in two folders, gave the same 48 compared files.
 
 **Not shown:** a match on two PCs, Windows against Linux, a match played by a person, the cost on a quiet PC, a conversion at another scan level meeting this one (the lobby may refuse two players whose games learned different things: no
 mixed-build gate was run, `netplay_portable` is false).
