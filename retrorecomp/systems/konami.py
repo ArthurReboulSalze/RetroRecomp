@@ -16,6 +16,9 @@ from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 class KonamiProfile(SystemProfile):
     id = 'konami'
+    netplay_session = True
+    netplay_seats = 4               # the four-player cabinets; a set says its own number
+    netplay_seats_ceiling = True
     name = 'Konami 68000'
     extensions = ('.zip',)
     export_folder = 'Konami 68000'

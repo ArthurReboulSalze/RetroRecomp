@@ -105,6 +105,7 @@ class SetTests(unittest.TestCase):
         self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', None))
         self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', 'konami'))
         self.assertFalse(KONAMI_GX400.available())
+        self.assertEqual((KONAMI_GX400.netplay_session, KONAMI_GX400.netplay_seats), (True, 2))         # docs/KONAMI_GX400.md, section 4.2
 
 
 class BoardTests(unittest.TestCase):

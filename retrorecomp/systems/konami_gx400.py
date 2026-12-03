@@ -16,6 +16,9 @@ from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 class KonamiGx400Profile(SystemProfile):
     id = 'gx400'
+    netplay_session = True
+    netplay_seats = 2               # the driving games have one player
+    netplay_seats_ceiling = True
     name = 'Konami GX400'
     extensions = ('.zip',)
     export_folder = 'Konami GX400'
