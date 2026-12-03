@@ -109,6 +109,10 @@ A session covers what it plays and no more.
 
 **The directions**, read from pictures with a control moved by a script: Hot Rod's wheel (a dial) and its pedal go the right way. No real pad was used.
 
+**The coin slots of Quiz Rouka Ni Tattenasai** depend on its switch « Coin Chute », the only control of the three drivers (System 24, X Board, Y Board) with a MAME PORT_CONDITION. Until 3 December 2026 the catalogue gave every
+slot at once: with « Common », the factory setting, the credits were right, but with « Separate » the coin of player 1 also paid player 4, and player 2's also player 3. `sys24_board.CHUTES` says the condition. Tried in the game with
+both settings and the coins of players 1 and 2: each credits its own chute now. The slots of players 3 and 4 are read from the driver; their coin was not pressed.
+
 **Matches on one PC** (`tools/netplay_game_smoke.py`, hidden copies, random buttons, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames): Bonanza Bros. with rollback; Crack Down with rollback
 and a state saved and loaded; Hot Rod and Gain Ground (FD1094) with three seats, rollback and a restart. Its World sets are cabinets for three: MAME
 gives them the four places of the Japanese ones, so a match offers a fourth seat that those sets may not use. No two PCs, no person, no Internet.
