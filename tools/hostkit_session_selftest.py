@@ -159,7 +159,7 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_keys: Path | None = None):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_keys: Path | None = None, own_option: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
@@ -182,6 +182,9 @@ class Game:
             env['SESSION_FAKE_GUN_MENU'] = '1'
         env.pop('SESSION_FAKE_GUN_PAD', None)
         env.pop('SESSION_FAKE_PADKEYS', None)
+        env.pop('SESSION_FAKE_PADKEYS_OPTION', None)
+        if own_option:
+            env['SESSION_FAKE_PADKEYS_OPTION'] = '1'
         if pad_keys:
             env['SESSION_FAKE_PADKEYS'] = str(pad_keys)
         if gun_pad:
@@ -1307,6 +1310,35 @@ def pad_key_scenarios(executable: Path, out: Path) -> list[str]:
     setup(game, options='padkeys1=')
     assert game.expect('RRHK_MSG_REFUSED')[3:] == b'padkeys1'
     game.finish()
+    # A computer with an option of its own too (the Amiga's « cpu »): one text, each reader its lines; the match's map is not the host's file's.
+    mine, room = 'padkeys1=0504\npadkeys2=\npadkeys3=\npadkeys4=', 'padkeys1=e0\npadkeys2=04\npadkeys3=\npadkeys4='
+    room_result = room.replace('\n', ',').replace('=', ':')
+    game = Game(executable, out, pad_keys=file_of('guest'), own_option=True, option_at=12)
+    said = hello_options(game)
+    assert said == mine + '\nspeed=1', said
+    setup(game, options=room + '\nspeed=1')
+    history = []
+    for frame in range(12):
+        live_frame(game, frame, (0x80, 0x80, 0, 0), history)
+    payload = game.expect('RRHK_MSG_RELAUNCH')
+    length = struct.unpack_from('<H', payload)[0]
+    assert payload[2:2 + length].decode('ascii') == room + '\nspeed=2', payload
+    assert game.quiet(0.3), 'a second RELAUNCH, or a frame after it'
+    game.send('RRHK_MSG_STOP', struct.pack('<H', CONSTANTS['RRHK_STOP_RELAUNCH']))
+    game.expect('RRHK_MSG_EXIT')
+    code, result, text = game.finish()
+    assert code == 0 and int(result['options']) == 1 and result['keys'] == room_result, (code, result, text)
+    # The next launch: SETUP has the relaunch's text, whatever the order of its lines; the host plays it and asks nothing more.
+    game = Game(executable, out, pad_keys=file_of('guest'), own_option=True)
+    setup(game, options='speed=2\n' + room)
+    history = []
+    for frame in range(20):
+        live_frame(game, frame, (0x80, 0x80, 0, 0), history)
+    stop(game)                                                        # expects the EXIT next: a RELAUNCH before it fails here
+    code, result, text = game.finish()
+    assert code == 0 and 'RELAUNCH' not in text and result['keys'] == room_result, (code, result, text)
+    passed.append("pad keys beside a machine's own option: one text in HELLO, each reader its lines, the host's change sends one RELAUNCH with the new "
+                  "option and the match's map, the next launch asks nothing")
     for name, data in files.items():
         assert file_of(name).read_bytes() == data, name           # nobody writes it during a match
     passed.append('pad keys: an odd, long, non-hexadecimal value, a key or a control the machine has not and a console refuse the line by its name; the files are untouched')

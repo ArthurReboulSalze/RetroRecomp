@@ -371,7 +371,8 @@ int main(int argc, char **argv) {
     const char *pad_keys = getenv("SESSION_FAKE_PADKEYS");
     if (pad_keys && *pad_keys && rr_from_utf8(pad_keys, pad_keys_file, 1024)) {
         machine.guest_keys = guest_keys; machine.guest_key_count = 3; machine.guest_key_columns = 3; machine.pad_keys_path = pad_keys_path;
-        machine.session_option = NULL; machine.session_options = NULL;
+        const char *both = getenv("SESSION_FAKE_PADKEYS_OPTION");      /* an option of its own too, as the Amiga's */
+        if (!both || *both != '1') { machine.session_option = NULL; machine.session_options = NULL; }
     }
     const char *own_loop = getenv("SESSION_FAKE_DRIVEN");
     driven = own_loop && *own_loop == '1';
