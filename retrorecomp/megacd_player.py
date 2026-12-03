@@ -97,7 +97,7 @@ def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path 
         icon = artwork['embedded']
     (project / 'artwork.json').write_text(json.dumps(artwork, indent=2), encoding='utf-8')
     video = item.identity.video
-    metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=icon, standard=video, system_id='megacd')
+    metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=icon, standard=video, system_id='megacd', gun_device=gun.device if gun else None)
     write_if_changed(project / 'export-identity.bin', export_identity_marker(item.sha256))
     write_if_changed(project / 'content.rc', b'#pragma code_page(65001)\n103 RCDATA "bios.bin"\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n'
                                              b'#include "game_resources.rc"\n')
