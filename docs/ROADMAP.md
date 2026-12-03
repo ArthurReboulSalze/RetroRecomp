@@ -233,8 +233,10 @@ hardware).
 | 6 | Sega System 32 and Multi 32 | in progress | NEC V60 (V70 on the Multi 32) + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
 | 7 | Sega Saturn | waiting | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
 | 8 | Philips CD-i | in progress | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
+| 9 | Commodore 64 | studied | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
-The Saturn is back on the list (it had been set aside in November 2026), and waiting. Every engine taken in keeps a licence that our
+The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its feasibility study is done; nothing is built yet, and
+it comes after the machines in progress. The Saturn is back on the list (it had been set aside in November 2026), and waiting. Every engine taken in keeps a licence that our
 rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 

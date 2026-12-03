@@ -96,6 +96,7 @@ class PageTests(unittest.TestCase):
         text = qg.short(_page())
         names = {profile.name.casefold() for profile in ALL_PROFILES}
         self.assertEqual(qg.COMING_MACHINES['Sega Saturn'], 'waiting')
+        self.assertEqual(qg.COMING_MACHINES['Commodore 64'], 'studied')
         for name, status in qg.COMING_MACHINES.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | not started | ', line)

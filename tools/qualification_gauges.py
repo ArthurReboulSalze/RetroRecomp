@@ -55,16 +55,16 @@ EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
 ADVANCED = 'Advanced rollback'
 STANDARD = 'Standard synchronised'
 MULTIPLAYER_NOTE = (
-    "**Multiplayer**: every machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
+    "**Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
     "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
     "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
 # The machines in progress, not yet machines of the converter (no profile, no column in the matrix), in the owner's order of
 # 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « in progress »:
 # no gauge, no multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn
-# waits (Arthur, 2 and 3 December 2026): no work is under way on it, and its line says so.
+# waits (Arthur, 2 and 3 December 2026): no work is under way on it, and its line says so. The Commodore 64 is studied (players asked for it on 3 December).
 COMING_MACHINES = {'Sega System 16 / 18': 'in progress', 'Mega-CD': 'in progress', 'Konami arcade (68000 + Z80)': 'in progress',
                    'Sega System 24, X Board and Y Board': 'in progress', 'Sega 32X': 'in progress', 'Sega System 32 / Multi 32': 'in progress',
-                   'Sega Saturn': 'waiting', 'Philips CD-i': 'in progress'}
+                   'Sega Saturn': 'waiting', 'Philips CD-i': 'in progress', 'Commodore 64': 'studied'}
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 
 
@@ -282,6 +282,7 @@ def short(text: str) -> str:
               '',
               f'**In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap]({COMING_ANCHOR}). It is not a machine of the',
               'converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.',
+              '**Studied**: the feasibility study is done and nothing is built yet.',
               '',
               '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a',
               f'partial one), drawn from the matrix of [QUALIFICATION.md]({ANCHOR}). It is not a quality score, it mixes none of the five',
