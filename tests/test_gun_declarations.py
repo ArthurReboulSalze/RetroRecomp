@@ -14,12 +14,12 @@ GUNS = {
     'sms': ('retrorecomp/peripherals.py', 'LIGHT_PHASER'), 'nes': ('retrorecomp/nes_catalog.py', 'ZAPPER'),
     'md': ('retrorecomp/guns16.py', 'GAMES'), 'snes': ('retrorecomp/guns16.py', 'GAMES'), 'psx': ('retrorecomp/psx_guns.py', 'GAMES'),
     'xboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'), 'yboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'),
-    'sys32': ('retrorecomp/sys32_machine.py', 'ad_stick'),
+    'sys32': ('retrorecomp/sys32_machine.py', 'ad_stick'), 'sys18': ('retrorecomp/sys18_board.py', 'guns'),       # Laser Ghost
+    'megacd': ('retrorecomp/guns16.py', 'MEGACD'),      # the serial of the disc's header
 }
 NO_GUN = {
     'gg', 'gb', 'gbc', 'gba', 'ng', 'cps1', 'cps2', 'pce', 'pcecd', 'n64', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'amiga',
-    'a1200', 'atarist', 'x68', 'scummvm', 'sys16', 'sys18', 'sys24', 'konami', 'gx400', 'cdi',
-    'megacd',      # the disc header's gun letter is read and not used yet
+    'a1200', 'atarist', 'x68', 'scummvm', 'sys16', 'sys24', 'konami', 'gx400', 'cdi',
     's32x',
 }
 
