@@ -137,12 +137,18 @@ class LoopTests(unittest.TestCase):
     def test_a_route_the_game_does_not_answer_is_said(self):
         with tempfile.TemporaryDirectory() as folder:
             traces = {}
-            for name, frames in (('attract', '1,a,b\n2,c,d\n'), ('play', '1,a,b\n2,c,d\n'), ('long-1', '1,a,b\n2,c,e\n3,f,g\n')):
+            # play: all equal; long-1: RAM holds the buttons and the picture is the same for the two common frames; long-2: the picture moves away
+            for name, frames in (('attract', '1,a,b,p\n2,c,d,q\n'), ('play', '1,a,b,p\n2,c,d,q\n'), ('long-1', '1,a,b,p\n2,c,e,q\n3,f,g,z\n'), ('long-2', '1,a,b,p\n2,c,e,r\n')):
                 traces[name] = Path(folder) / f'{name}.csv'
-                traces[name].write_text('frame,cpu,ram\n' + frames, encoding='ascii')
-            self.assertEqual([words.partition(':')[0] for words in arcade_conversion.unanswered(traces)], ['play'])
+                traces[name].write_text('frame,cpu,ram,image\n' + frames, encoding='ascii')
+            words = arcade_conversion.unanswered(traces)
+            self.assertEqual([line.partition(':')[0] for line in words], ['play', 'long-1'])
+            self.assertIn('did not answer', words[0])
+            self.assertIn("the picture never left attract's in the 2 frames", words[1])
             del traces['attract']                                                             # a level without it: nothing to compare with
             self.assertEqual(arcade_conversion.unanswered(traces), [])
+        self.assertIn('was not compared', arcade_conversion.routes_scope(['play']))
+        self.assertEqual(arcade_conversion.routes_scope(['attract', 'play']), 'attract, play; each play is compared with attract (route_warnings)')
 
     def test_the_pad_routes_have_a_play_route_and_the_level_adds_to_them(self):
         names = lambda level: [name for name, _, _ in arcade_conversion.pad_routes(selftest.machine(), selftest.GAME, 'a' * 64, level, 1800)]

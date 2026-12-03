@@ -81,7 +81,9 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
   Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
 - **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's
   conditions on controls: a machine whose driver has some names them there.
-- **A route the game does not answer** (its trace is attract's) is in the report's `route_warnings` and in the log. It is not refused.
+- **A route the game does not answer** is in the report's `route_warnings` and in the log. It is not refused. Two cases have words of their own: the whole trace is attract's, or only its pictures
+  are (many programs copy their input ports to RAM even when they ignore the player). The quick level has no attract route: nothing is compared there, and the report's
+  `qualification_scope.routes` says so. A game that answers and then stays on a set-up screen (the old build of Line of Fire) escapes both: **only the pictures show it**.
 - A cabinet's memory that changes at every frame is written once a minute and when the game closes: a crash loses up to a minute of it. Whether a game keeps its scores
   there is the game's own business (several rebuild their table at every start).
 - Lamps, motors and rumble are not carried.
