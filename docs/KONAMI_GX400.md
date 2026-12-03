@@ -18,7 +18,7 @@ recognised by the CRC of their program ROMs, never by name, then checked file by
 | `gx400`, `gradius` | 3 | TwinBee, Galactic Warriors, Gradius | 9.216 MHz, code in RAM | 1.79 MHz | the same, VLM5030 | convert for development |
 | `konamigt`, `rf2_gx400` | 2 | Konami GT, Red Fighter | 9.216 MHz | 1.79 MHz | the same, VLM5030 on the second | convert for development; a steering wheel |
 | `hcrash` | 2 | Hyper Crash | 6.144 MHz | 3.58 MHz | YM2151, K007232, VLM5030 | converts for development; a wheel and a pedal |
-| `citybomb`, `nyanpani` | 4 | City Bomber, Kitten Kaboodle | 9.216 MHz | 3.58 MHz | YM3812, K007232, K051649 | convert for development; City Bomber has a wheel and a pedal |
+| `citybomb`, `nyanpani` | 4 | City Bomber, Kitten Kaboodle | 9.216 MHz | 3.58 MHz | YM3812, K007232, K051649 | convert for development; City Bomber with its joysticks, not its wheel |
 
 That is 19 of the 24 sets of the driver; all 19 are on a board the model has. The five sets of the Bubble System (`bubsys`, `bs_gradius`, `bs_gwarrior`, `bs_rf2`, `bs_twinbee`) are identified and refused:
 MAME only simulates the controller of their bubble memory and marks them so.
@@ -42,7 +42,8 @@ Four things are particular to these boards:
 
 **Wheels and pedals.** Konami GT and Red Fighter read the wheel (a dial) and two buttons, the accelerator and the brake, in one word. Hyper Crash and City Bomber read a wheel and a pedal through an ADC0804, one at a time.
 The catalogue takes the controls of the cabinet that the switches' defaults choose: on Hyper Crash the WEC Le Mans 24 one. The two Konami GT cabinets, which the same switches name, have a dial and a button instead: with them the wheel here
-is wrong, and no one tried. The routes are those of the Sega cabinets (`sega_cabinets.py`).
+is wrong, and no one tried. City Bomber has joysticks too, and its « Device Type » switch is on Joystick by default: there the player has the joystick and three buttons, and no wheel. With that switch on « Handle » nothing turns the
+wheel here. The other three sets' routes are those of the Sega cabinets (`sega_cabinets.py`).
 
 **YM3812 and K051649.** The YM3812 is ymfm's, behind a wrapper of its own (`native/ym_opl`); it makes 49,716 samples a second and straight lines join them. The K051649 is a neutral module after MAME (`native/k051649`): the MSX's SCC
 is a part of its cartridges and stays as it is.
@@ -53,60 +54,72 @@ second pass translates every instruction position of the copy, not only those a 
 
 ## 3. The comparison with MAME
 
-Against MAME 0.289 (a local copy, `tools/konami_mame_compare.py`), which is older than the pinned source. 3,600 frames, one picture in ten, the interpreted probe, 2 December 2026:
+Against MAME 0.289 (a local copy, `tools/konami_mame_compare.py`), which is older than the pinned source. 3,600 frames, one picture in ten, the interpreted probe, the night of 3 December 2026, main `f27bca80` (the play route of `rf2`
+again at `dd586839`: its coin fell in the self-test before, and the comparison showed the attract mode twice):
 
 | Set | Route | Pictures identical | Last different picture | Sound windows | Level, median and worst | Spectrum cosine |
 |---|---|---|---|---|---|---|
 | `nemesis` | attract | 356 of 360 | 109 | 42 | +0.16 and +0.5 dB | 0.985 |
 | `nemesis` | play, two players | 356 of 360 | 109 | 36 | -0.01 and +0.6 dB | 0.996 |
-| `twinbee` | attract | 246 of 360 | 1149 | 33 | +0.06 and -13.4 dB | 0.996 |
-| `twinbee` | play, two players | 246 of 360 | 1149 | 55 | +0.06 and -13.4 dB | 0.993 |
-| `gwarrior` | attract | 351 of 360 | 99 | 42 | +0.08 and -13.4 dB | 0.986 |
-| `gwarrior` | play, two players | 351 of 360 | 99 | 56 | +0.01 and -13.4 dB | 0.996 |
 | `gradius` | attract | 358 of 360 | 39 | 43 | +0.09 and -13.4 dB | 0.986 |
 | `gradius` | play, two players | 358 of 360 | 39 | 53 | +0.01 and -13.4 dB | 0.998 |
+| `twinbee` | attract | 246 of 360 | 1149 | 33 | +0.06 and -13.4 dB | 0.996 |
+| `twinbee` | play, two players | 246 of 360 | 1149 | 55 | +0.09 and -13.4 dB | 0.990 |
+| `gwarrior` | attract | 351 of 360 | 99 | 42 | +0.08 and -13.4 dB | 0.986 |
+| `gwarrior` | play, two players | 351 of 360 | 99 | 56 | +0.01 and -13.4 dB | 0.996 |
 | `salamand` | attract | 356 of 360 | 109 | 28 | -0.00 and -0.3 dB | 0.992 |
 | `salamand` | play, two players | 356 of 360 | 109 | 50 | +0.00 and -0.6 dB | 0.998 |
 | `blkpnthr` | attract | 360 of 360 | none | 34 | -0.00 and +0.1 dB | 0.997 |
 | `blkpnthr` | play, two players | 360 of 360 | none | 50 | -0.00 and +0.2 dB | 0.998 |
+| `konamigt` | attract | 358 of 360 | 29 | 9 | +0.03 and -1.1 dB | 0.972 |
+| `konamigt` | play, the wheel turned | 358 of 360 | 29 | 50 | +0.02 and +2.9 dB | 0.999 |
+| `rf2` | attract | 360 of 360 | none | 19 | +0.03 and -9.0 dB | 0.996 |
+| `rf2` | play, the wheel turned | 360 of 360 | none | 52 | -0.00 and -9.0 dB | 0.999 |
+| `hcrash` | attract | 360 of 360 | none | 31 | +0.03 and +0.5 dB | 0.996 |
+| `hcrash` | play, the wheel and the pedal moved | 113 of 360 | 3599 | 40 | +0.00 and +18.9 dB | 0.993 |
+| `citybomb` | attract | 360 of 360 | none | 12 | +0.02 and -0.3 dB | 0.989 |
+| `citybomb` | play, the wheel and the pedal moved | 360 of 360 | none | 49 | +0.00 and +0.5 dB | 0.994 |
+| `kittenk` | attract | 360 of 360 | none | 32 | +0.01 and -0.1 dB | 0.992 |
+| `kittenk` | play, two players | 360 of 360 | none | 50 | -0.00 and +0.9 dB | 0.992 |
 
-Every different picture is early, and every different pixel of it is a colour the game has not written yet: MAME shows its own default colours there (each channel 0 or 255), ours are black. So « WARMING UP NOW », at the
+**One failure: the play route of `hcrash`.** It is identical to frame 1129. The two 68000 part in frame 1123, at a DIVS of 144 clocks: the interrupt of line 0 rises 95 clocks before its end, and MAME takes it one instruction later than
+ours. It is the limit of KONAMI.md, section 4, on one more instruction: MAME samples its lines at a place of its own for each instruction, the shared 68000 of the arcade boards at one distance from the end for all. A driving game does not
+come back from one such slip.
+
+On the other routes every different picture is early, and every different pixel of it is a colour the game has not written yet: MAME shows its own default colours there (each channel 0 or 255), ours are black. So « WARMING UP NOW », at the
 start of the GX400 games, is seen in part or not at all here; what the RAM of a real board shows then is not known. The worst sound level of the GX400 games is in the first second, where nothing plays yet and each side only settles at its resting level.
-The tool also checks that every input port rests at the same value on both sides.
+One sound window of Konami GT (both routes) and one of the play route of `hcrash` sounds on one side only.
+The tool also checks that every input port rests at the same value on both sides. On every set the pictures of the play route leave those of the attract mode at the first coin, or shortly after it.
 It is agreement with MAME, whose source this model was written from, not a measure of the boards themselves.
 
-The chips' own checks, on authored data: `tools/gx400_chips_selftest.py` (44 checks of the VLM5030, of the older sound chips and of the picture).
+The chips' own checks, on authored data: `tools/gx400_chips_selftest.py` (51 checks of the VLM5030, of the older sound chips, of the K051649 and of the picture).
 
-**Not measured again yet.** The table above is of `3c33cd41`. Since then three things changed: the directions of seven sets, left and right, were missing from the catalogue (a name C joins from two halves); the interrupt of every second vertical
-blank was raised at the wrong ones, which only Red Fighter shows; and an interrupt raised 3 clocks before the end of an instruction is now taken one instruction later, as MAME does (the Konami 68000 boards keep their own value). A panel of eleven
-sets, conversions and comparisons, is queued on `5201e598`. Seen so far with the new model, one picture in ten:
+## 4. The conversions
 
-| Set | Attract | Play |
-|---|---|---|
-| `rf2` | 240 of 240 | 240 of 240, the wheel turned |
-| `konamigt` | 238 of 240, default colours before frame 30 | 238 of 240, the same, the wheel turned |
-| `citybomb` | 180 of 180 | 240 of 240, the wheel and the pedal moved |
-| `kittenk`, `nyanpani` | `nyanpani` 180 of 180 | `kittenk` 360 of 360 |
-| `hcrash` | 180 of 180 | 113 of 240: identical to frame 1129 |
-| `twinbee`, `gradius`, `gwarrior` | 126, 238 and 231 of 240, default colours | 246, 358 and 351 of 360, default colours |
+Scan level Extended, Windows x64, 3 December 2026, main `f27bca80`: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. One set of each board type and more, eleven of eleven converted, none dropped.
+The reference is our own board model with every instruction interpreted. `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the eleven.
 
-On the play route of `hcrash` the two 68000 part in frame 1123, at a DIVS of 144 clocks: the interrupt of line 0 rises 95 clocks before its end, and MAME takes it one instruction later than ours. It is the limit of KONAMI.md, section 4, on one more
-instruction: MAME samples its lines at a place of its own for each instruction, the shared 68000 of the arcade boards at one distance from the end for all. A driving game does not come back from one such slip.
-
-## 4. The first conversions
-
-Scan level Standard, Windows x64, 2 December 2026, two routes of 3,600 frames each. The reference is our own board model with every instruction interpreted.
-
-| Set | 68000, native / interpreted | Z80, native / interpreted | Guarded steps of the RAM program | Replay of the compressed game | Quick state in a fresh process | Snapshot checks |
+| Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
 |---|---|---|---|---|---|---|
-| `nemesis` | 94,164,307 / 0 | 21,641,321 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
-| `twinbee` | 88,835,081 / 0 | 22,280,136 / 0 | 29,590 | identical | identical, the cut state refused | 36 of 36 |
-| `gwarrior` | 93,250,557 / 0 | 21,162,167 / 0 | 30,078 | identical | identical, the cut state refused | 36 of 36 |
-| `gradius` | 87,326,574 / 0 | 22,576,850 / 0 | 30,842 | identical | identical, the cut state refused | 36 of 36 |
-| `salamand` | 91,531,686 / 0 | 39,403,277 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
-| `blkpnthr` | 109,107,613 / 0 | 41,192,412 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
+| `nemesis` | 315,789,516 / 0 | 76,016,760 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `gradius` | 304,826,313 / 0 | 77,251,957 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `twinbee` | 315,493,738 / 0 | 75,631,002 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 5,820 |
+| `gwarrior` | 332,831,322 / 0 | 70,900,106 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,985 |
+| `salamand` | 312,409,114 / 0 | 139,392,521 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `blkpnthr` | 327,999,564 / 0 | 144,240,228 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `konamigt` | 333,098,959 / 0 | 68,700,334 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,998 |
+| `rf2` | 326,790,053 / 0 | 71,092,766 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,996 |
+| `hcrash` | 206,342,592 / 0 | 137,780,216 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `citybomb` | 322,098,936 / 0 | 145,937,827 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `kittenk` | 334,044,558 / 0 | 144,971,718 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,959 |
 
-The play routes put a coin in for each of two players and play at random; the pictures of each one were looked at, and the game plays.
+Looked at: the pictures of the eleven play routes, and of the long routes of `twinbee`, `kittenk`, `rf2` and `citybomb`. Two faults of the scripted routes came out of it and were corrected after this panel, so the table keeps them:
+the long routes of `twinbee` (its picture stops at frame 5,820) and `kittenk` sat on the title after the game over, and City Bomber was driven by a wheel its switches do not choose, so its car stood still. The corrected long routes ask for a
+new game every 1,200 frames. City Bomber converts again at the standard level and its car drives, shoots and bombs, with nothing interpreted; the stick games are to be converted again at the extended level.
+
+Damaged quick states, `salamand`, `twinbee`, `hcrash`, `citybomb`, `kittenk` and `konamigt`: seventeen bad ones (cut, lengthened, flipped bits, zeros, another game's) and a missing one are refused, the good one is taken, and no file is made.
+
+Sets with the monitor on its side: `twinbee` (ROT90), `citybomb` and `citybombj` (ROT270); `twinbee` and `citybomb` were looked at in the window and stand upright. No set of the driver is turned over (ROT180 or mirrored) and the 24 entries of the catalogue agree with MAME's.
 
 ### 4.1 Linux
 
@@ -143,7 +156,7 @@ same before, after, and against the fresh reference. No person played it.
 
 * **Native code:** the figures of section 4, on the routes played. The interpreter fallback is counted per processor in each report.
 * **CPU fidelity:** native steps against our own interpreted reference, equal frame by frame on those routes. No independent oracle for the whole board.
-* **Hardware fidelity:** not validated. Agreement with MAME on six sets, no comparison with a board.
+* **Hardware fidelity:** not validated. Agreement with MAME on eleven sets within the limits of section 3 (the play route of `hcrash` parts from it), no comparison with a board.
 * **Gameplay validation:** none. No person has played a converted game of this machine yet.
 * **Physical latency:** not measured.
 

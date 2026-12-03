@@ -105,6 +105,7 @@ class SetTests(unittest.TestCase):
         self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', None))
         self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', 'konami'))
         self.assertFalse(KONAMI_GX400.available())
+        self.assertEqual((KONAMI_GX400.netplay_session, KONAMI_GX400.netplay_seats), (True, 2))         # docs/KONAMI_GX400.md, section 4.2
 
 
 class BoardTests(unittest.TestCase):
@@ -176,9 +177,13 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(gx400_board.controls(sets['hcrash']), {'toggles': [], 'analogs': [('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 5), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 128, 0, 30, 10)]})
         self.assertEqual([row[0] for row in gx400_board.controls(sets['konamigt'])['analogs']], ['ARCADE_DIAL'])
         self.assertIn('input WHEEL 128\ninput ACCEL 0\n', gx400_board.descriptor(sets['citybomb']))
+        # City Bomber's cabinet has joysticks by default: declared as a wheel, a pad's left stick would not drive the car
+        self.assertEqual(gx400_board.controls(sets['citybomb'])['analogs'], [])
+        self.assertEqual(gx400_board.routes(sets['citybomb'], 'a' * 64, 'standard', 3600)[1][2].splitlines()[1], '600 080 000')
+        self.assertNotIn(' a0=', gx400_board.routes(sets['citybomb'], 'a' * 64, 'standard', 3600)[1][2])
         # the controls of the cabinet the switches choose: Hyper Crash in the WEC Le Mans one has a pedal, not a button, to accelerate
         self.assertEqual(sets['hcrash']['inputs']['IN3']['inputs'], [])
-        routes = gx400_board.routes(sets['citybomb'], 'ab', 'standard', 3600)
+        routes = gx400_board.routes(sets['hcrash'], 'ab', 'standard', 3600)
         self.assertTrue(all('a0=' in text and 'a1=' in text for name, _, text in routes if name == 'play'))
 
     def test_the_speech_chip_is_named_where_there_is_one(self):

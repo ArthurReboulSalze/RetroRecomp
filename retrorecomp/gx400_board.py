@@ -29,7 +29,7 @@ BOARDS = {name: {'program': program, 'data': data, 'ram': ram, 'sound_rom': soun
     ('salamand', 0x80000, None, (('work', REGION_WORK, 0x080000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)),
     ('blkpnthr', 0x80000, None, (('work', REGION_WORK, 0x090000, 0x8000, False),), 0x8000, ((0x8000, 0x8800),)))}
 CHANNELS = ('WHEEL', 'ACCEL')                          # the port of each analogue control, by its number
-COIN_FRAME = {'gx400': 1300, 'rf2_gx400': 1300, 'gradius': 1700}          # the routes' first coin: 600, but the GX400 counts its « warming up » first
+COIN_FRAME = {'gx400': 1300, 'rf2_gx400': 1500, 'gradius': 1700}          # the routes' first coin: 600, but the GX400 counts its « warming up » first
 PORTS = ('IN0', 'IN1', 'IN2', 'IN3', 'DSW0', 'DSW1', 'TEST', 'WHEEL', 'ACCEL')
 IMAGES = ('maincpu', 'maindata', 'audiocpu', 'k007232', 'vlm', 'k005289')      # the catalogue's regions a game carries, when the set has them
 NATIVE_FILES = (*(f'gx400_machine/{name}' for name in ('gx400_board.c', 'gx400_board.h', 'gx400_video.c', 'gx400_video.h', 'gx400_psg.c', 'gx400_psg.h', 'gx400_arcade.c',
@@ -147,8 +147,13 @@ target_link_libraries(board PUBLIC m68000_cpu0 m68000_sched z80_cpu0)
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
 
+def wheel(game: dict) -> list:
+    """The wheel and the pedal the player has: none on a cabinet with joysticks (City Bomber), whose « Device Type » switch is on Joystick by default."""
+    return [] if any(name.startswith('joystick') for entry in game['inputs'].values() for _, name, _ in entry['inputs']) else game['analogue']
+
+
 def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
-    if game['analogue']:                                    # a wheel: the routes of the Sega cabinets turn it and press the pedal
+    if wheel(game):                                         # a wheel: the routes of the Sega cabinets turn it and press the pedal
         return sega_cabinets.routes('gx400', game, identity, level, frames)
     return konami_routes.routes(game, identity, level, frames, COIN_FRAME.get(game['board'], 600))
 
@@ -160,7 +165,7 @@ def controls(game: dict) -> dict:
     """The gear levers that keep their place, the wheel (slot 0) and the pedal (slot 1) for the player."""
     return {'toggles': [tuple(row) for row in game['toggles']],
             'analogs': [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
-                        for c in game['analogue']]}
+                        for c in wheel(game)]}
 
 
 def revisions() -> dict:

@@ -11,12 +11,15 @@ from .scan_levels import cps1_budget
 B1, START, COIN, UP, DOWN, LEFT, RIGHT = 1 << 0, 1 << 6, 1 << 7, 1 << 8, 1 << 9, 1 << 10, 1 << 11      # arcade_board.h
 
 
+AGAIN_FROM, AGAIN_EVERY = 3600, 50         # a long route asks for a new game every 50 steps of 24 frames: otherwise it waits on a title after its first game over
+
+
 def has_start(game: dict) -> bool:
     return any(name.startswith('start') for port in game['inputs'].values() for _, name, _ in port['inputs'])
 
 
 def route(game: dict, seed: str, frames: int, coin_frame: int = 600) -> str:
-    """A coin and a start for each player, then directions (more often to the right) and buttons drawn from a seed. Words of the player's script."""
+    """A coin and a start for each player, again now and then after a minute, and directions (more often to the right) and buttons drawn from a seed. Words of the player's script."""
     players, rng = game['players'], random.Random(seed)
     rows = [(0, [0] * players)]
     at = coin_frame
@@ -24,7 +27,10 @@ def route(game: dict, seed: str, frames: int, coin_frame: int = 600) -> str:
         for offset, word in ((0, COIN), (8, 0), (40, START | B1), (48, 0)):
             rows.append((at + offset, [word if n == player else 0 for n in range(players)]))
         at += 60
-    for frame in range(at, frames - 24, 24):
+    for step, frame in enumerate(range(at, frames - 24, 24)):
+        if frame >= AGAIN_FROM and step % AGAIN_EVERY < 2:
+            rows += [(frame, [COIN if step % AGAIN_EVERY == 0 else START | B1] * players), (frame + 12, [0] * players)]
+            continue
         words = []
         for _ in range(players):
             move = rng.choice((RIGHT, RIGHT, LEFT, UP, DOWN))

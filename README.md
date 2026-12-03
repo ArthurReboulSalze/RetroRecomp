@@ -143,8 +143,8 @@ The full guide, with portable downloads, updates and uninstalling, is
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
-| [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
+| [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `███░░` 66 % | Advanced rollback | not measured |
+| [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `███░░` 63 % | Advanced rollback | not measured |
 | [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 50 % | not offered | not measured |
 | [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
 | [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `░░░░░` 3 % | not offered | not measured |
