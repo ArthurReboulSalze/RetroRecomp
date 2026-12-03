@@ -388,6 +388,7 @@
     "scan_note_n64": "Recomendado: Estándar: la ruta principal y una ruta de exploración con el stick, 3.600 fotogramas cada una. Rápido conserva solo la ruta principal; los demás niveles aún no están ajustados para la Nintendo 64.",
     "jobs": "Juegos simultáneos",
     "start": "Convertir / regenerar",
+    "start_word": "Convertir",
     "start_selected": "Convertir selección",
     "current": "Actualizado",
     "force": "Forzar regeneración de juegos actualizados",

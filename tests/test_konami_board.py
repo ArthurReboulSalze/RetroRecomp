@@ -84,6 +84,10 @@ class RouteTests(unittest.TestCase):
         long = konami_routes.route(game, 'a' * 64, 18000)       # a new coin and a new start every 20 seconds, after the first minute
         again = [int(line.split()[0]) for line in long.splitlines() if line.split()[1:] == ['080'] * 4]
         self.assertEqual((len(again), min(again) >= 3600, {b - a for a, b in zip(again, again[1:])}), (12, True, {1200}))
+        together = [[int(word, 16) for word in line.split()[1:]] for line in konami_routes.route(game, 'a' * 64, 18000, together=True).splitlines()]
+        start = konami_routes.START | konami_routes.B1
+        self.assertEqual([row.index(next(filter(None, row))) for row in together if any(row)][:8], [0, 1, 2, 3, 3, 2, 1, 0])     # the coins, then the last player starts first
+        self.assertEqual([row for row in together if start in row][4:6], [[0, 0, 0, start], [start, start, start, 0]])            # the same on every new game
         self.assertFalse(konami_routes.has_start(game))
         self.assertTrue(konami_routes.has_start(konami_catalogue.by_set()['mia']))
         self.assertEqual(konami_machine.MACHINE.controls(game), {'start_is_button1': True})

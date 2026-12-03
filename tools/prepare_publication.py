@@ -44,7 +44,7 @@ native/pce_backup.c native/pce_backup.h
 native/cart_save.c native/cart_save.h native/cart_save_checks.c tools/cart_save_selftest.py native/save_set_aside.c native/save_set_aside.h
 native/hostkit/adapters/rrhk_pce.c
 retrorecomp/systems/scummvm.py retrorecomp/scummvm_build.py retrorecomp/scummvm_disc.py retrorecomp/scummvm_export.py docs/SCUMMVM.md
-native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch native/scummvm/patches/0004-retrorecomp-crt-looks.patch native/scummvm/patches/0005-retrorecomp-game-profiles.patch native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch native/scummvm/libmad/md_size.diff native/scummvm/libmad/length-check.patch
+native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch native/scummvm/patches/0004-retrorecomp-crt-looks.patch native/scummvm/patches/0005-retrorecomp-game-profiles.patch native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch native/scummvm/patches/0007-retrorecomp-crt-light.patch native/scummvm/libmad/md_size.diff native/scummvm/libmad/length-check.patch
 licenses/scummvm.md licenses/freetype.md licenses/audio-decoders.md tools/build_scummvm_source_archive.py tests/test_scummvm_export.py
 retrorecomp/psx.py retrorecomp/psx_bios.py retrorecomp/psx_disc.py retrorecomp/systems/psx.py
 retrorecomp/chd_native.py native/chd_sectors/chd_sectors.c tests/test_psx_chd.py
@@ -145,7 +145,7 @@ native/n64_machine/n64_session.cpp native/n64_machine/n64_session.h native/libre
 native/n64_machine/glue/parallel_glue.cpp native/n64_machine/glue/parallel.h native/n64_machine/glue/libretro_private.h
 native/n64_machine/glue/libretro_memory.h native/n64_machine/glue/osal_export.h native/n64_machine/glue/GLideN64_libretro.h
 native/hostkit/adapters/rrhk_n64.inc licenses/mupen64plus-next.md tests/test_n64_profile.py tests/test_n64_native.py tools/n64_saves_check.py tools/n64_cpu_tests.py
-tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py
+tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py tests/test_vulkan_picture.py
 tools/x68000_fixtures.py tools/x68000_fixture_disk.py tools/x68000_programs.py
 tools/x68000_hardware_check.py tools/x68000_native_check.py tools/x68000_session_check.py
 tests/test_x68000_conversion.py tests/test_x68000_fixture_disk.py tests/test_x68000_fixtures.py
@@ -216,7 +216,7 @@ site/index.html site/styles.css site/404.html
 README.md LICENSE CONTRIBUTING.md AGENTS.md CLAUDE.md THIRD_PARTY_NOTICES.md
 RetroRecomp.py requirements.txt
 docs/ARCHITECTURE.md docs/STANDARDS.md docs/AGENTS_GUIDE.md docs/HOST_KIT.md docs/QUALIFICATION.md docs/NEW_MACHINE.md
-tests/test_machine_registry.py docs/BUILDING.md docs/COMPATIBILITY.md docs/KNOWN_FAILURES.md docs/BOXART.md docs/AUDIO.md
+tests/test_machine_registry.py docs/BUILDING.md docs/COMPATIBILITY.md docs/KNOWN_FAILURES.md docs/FAQ.md docs/BOXART.md docs/AUDIO.md
 docs/RUNTIME_FEEDBACK.md
 docs/INDEX.md tools/check_doc_links.py tools/status_lint.py tests/test_doc_links.py tests/test_status_lint.py
 docs/UPSTREAMS.md retrorecomp/upstreams.py tools/check_upstreams.py tests/test_upstreams.py
@@ -354,7 +354,7 @@ native/pce_huc6280_native_checks.cpp tools/pce_huc6280_native_vector_selftest.py
 native/pce_snapshot_checks.cpp tools/pce_snapshot_selftest.py tools/pce_snapshot_rom.py tests/test_pce_snapshot.py
 tools/gameboy_ei_check.py tests/test_gameboy_ei_delay.py
 native/gb_state_compare.h native/gb_halt_checks.c tools/gameboy_halt_selftest.py tests/test_gameboy_halt_bound.py
-native/gb_ppu_object_span.h native/gb_ppu_span_checks.c native/gbc_hardware_checks.c tools/gameboy_color_selftest.py tests/test_gameboy_color.py tests/test_gameboy_color_hardware.py tools/gameboy_ppu_span_selftest.py tests/test_gameboy_perf.py native/gb_digest.h native/gb_machine_state.h native/gb_machine_checks.c tools/gameboy_machine_selftest.py tests/test_gameboy_machine_state.py
+native/wide_digest.h tools/wide_digest_selftest.py tests/test_wide_digest.py native/gb_ppu_object_span.h native/gb_ppu_span_checks.c native/gbc_hardware_checks.c tools/gameboy_color_selftest.py tests/test_gameboy_color.py tests/test_gameboy_color_hardware.py tools/gameboy_ppu_span_selftest.py tests/test_gameboy_perf.py native/gb_digest.h native/gb_machine_state.h native/gb_machine_checks.c tools/gameboy_machine_selftest.py tests/test_gameboy_machine_state.py
 native/gb_link.h native/gb_link_checks.c native/gbc_link_checks.c tools/gameboy_link_selftest.py tools/gameboy_link_play.py tests/test_gameboy_link.py
 tests/test_gameboy_helper_counts.py
 tools/gameboy_campaign.py tools/gameboy_cross_os.py tests/test_gameboy_cross_os.py

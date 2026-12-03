@@ -606,8 +606,8 @@ def _toolbar_styles(style):
     # at 100 % against their 36 x 34: its 32 px pixel picture, gui_icons.CONVERT_BASE, with the padding cut by 3 px a side), set
     # apart by its solid accent outline, two pixels thick where the rounded skin draws `rrline` (one pixel, the theme's border
     # width, with square corners). Brighter under the pointer, the theme's border when greyed. A light focus ring: the accent one
-    # would not show on it.
-    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2))
+    # would not show on it. Its word stands at the right of the picture: more room on that side, so that it does not touch the outline.
+    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2, 8, 2))
     style.map('Convert.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])])

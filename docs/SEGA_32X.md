@@ -109,7 +109,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
   when that text is not the one expected.
 - **The picture** is mixed line by line at 320 points. A 256-point Mega Drive line keeps 256 of its points spread over 320: the player's shell is to do better.
 - **Quick states** hold the Mega Drive's state and the whole board; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
-- **Multiplayer**: the snapshot and the digest of a match cover the adapter. No match was played, and what a match needs beside them is not looked at yet.
+- **Multiplayer**: in the delay mode, two to four pads: [below](#multiplayer).
 - **Saves**: battery RAM is the Mega Drive's. The serial EEPROM of NBA Jam Tournament Edition and NFL Quarterback Club is not known: the conversion says so, quick states work.
 - **Our own `RTS` at `$C0`** (the adapter's vector ROM, where the start code calls) runs as the native step of an RTS of the cartridge, guarded by the word that is there: nothing of the boot is interpreted.
 - **What the player is told**: the window's title and the F1 page say « interpreter fallback » as soon as the 68000 or one of the two SH-2 interpreted an instruction.
@@ -118,11 +118,14 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
   scale. Nothing is measured on a real 32X and no one has listened to it.
 
 `tools/s32x_join_selftest.py` runs it on a cartridge written there, without a ROM: the three programs start by our boot, talk through the ports and draw a picture whose every point is compared with the one
-that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts six mistakes back and must see each.
+that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts eight mistakes back and must see each.
 
 **Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
 everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on
-from it; and 900 frames are played with a rewind of six frames every half second (the snapshot a match needs). All of it passed on these:
+from it; and 900 frames are played with a rewind of eight frames every half second (the snapshot a match needs): digests, pictures, sound and the whole snapshot must be the same. The runs of one phase go side by side, as many as the PC's cores and memory allow
+(`core_budget`, 84 MB at most for a run of Doom); what they show is put together in the order of the routes. Each route of the report has a liveness record (`final_checks[].liveness`:
+pictures, their last change, the ones that are not all black; no audible frame is claimed), and `route_warnings` names a route whose picture stops for good before two thirds of it.
+All of it passed on these:
 
 | Cartridge | Frames | 68000 interpreted | Master SH-2 interpreted | Slave SH-2 interpreted | Z80 interpreted |
 |---|---|---|---|---|---|
@@ -149,6 +152,47 @@ show the same pictures as with our boot, 73 frames later: 1,424 and 1,425 of 1,4
 in each game (27,996 to 655,760 changes of a sample on the routes without input). The mix never clipped on these routes. In Doom, after the first ten seconds, the PWM reaches 12,851 of 32,767 and the FM 3,396.
 
 This compares our native code with our interpreters in one model of the machine. **It is no comparison with a real 32X nor with another implementation.**
+
+### Multiplayer
+
+State of 3 December 2026, commit `54d91a71` (the code; later commits of the branch only touch pages). The machine is in development and offered in no installation.
+
+- **Mode: delay.** Every PC waits for every pad (`netplay_rollback = False`). The machine has an in-process snapshot, which the host's F8 and F9 use for everyone and which rollback would need, but one frame runs
+  four processors: between 7 and 11 ms of processor time a frame on three games, on a **loaded PC, an indication only**. The five frames that the smooth mode may run again, and the live one, do not fit in 16.7 ms.
+  On the same loaded PC, the parts taken apart (medians): a frame 9.3 ms for Knuckles' Chaotix and 12.4 ms for Virtua Racing Deluxe, a save 0.2 ms, a load 0.1 ms: the frame is the cost, not the snapshot.
+  A measure on a quiet PC (a live frame, a save, a load, each apart) waits for its moment; it may change the choice.
+- **What is the machine's state in a match.** Both SH-2 with their caches, timers, divider, DMA and interrupts, SDRAM, both frame buffers, palette, the ports, the FIFO, the PWM, the board's 64-bit clock and the events it
+  has been told of, then the Mega Drive half as its own games keep it. Read in the code of the board and of the SH-2 chain: no floating point, no address or clock of the host, one thread. The Mega Drive half is the Mega Drive's, proved by its own page. A frame may end with the 68000 inside an
+  access, or with a SH-2 waiting for one: both are in the snapshot.
+- **What two PCs compare** (`rr_s32x_digest`) is made of named fields in one order, not of structures. The modules that advance only when they are looked at (timers, watchdog, bus refresh) are first brought to the CPU's own time,
+  in a copy: the moment they were last looked at is no state, and it differed between a run and its replay while everything else was equal.
+- **How the snapshot is checked.** Every conversion plays 900 frames and, every half second, eight frames, takes them back and plays them again. Before each load, one byte of 22 parts of the live machine is changed, and the digest must
+  come back; a steady program had hidden a snapshot that forgot the caches. Once, a scratch copy of Knuckles' Chaotix also compared all its static memory before the save and after the load, at four points:
+  in the 32X's own files it named one forgotten value, the start of the line under way, saved since. What is left there only counts, or is looked at again after a load.
+  The heap was not covered, and the Mega Drive half's list was read only for names. The digest, the picture and the sound of each frame and, byte for byte, the snapshot after the eight must be the same.
+- **Seats.** Two pads. Four for a cartridge that declares the Team Player: FIFA Soccer '96, Golf Magazine 36 Great Holes, NBA Jam Tournament Edition, NFL Quarterback Club and WWF Raw. No cartridge of the 33 looked at is in the gun list.
+- **Settings and identity.** The region and the pad are built into the game. No firmware is compared, because none is used: our boot is in the sources the room compares. The host's battery memory is the match's save; the serial EEPROM
+  of NBA Jam Tournament Edition and NFL Quarterback Club has none to carry.
+
+Matches on one PC (hidden copies, `tools/netplay_game_smoke.py --machine s32x`, quick-level exports of that commit by the batch command, 3,000 frames, digest every 60 frames, one controller per player; 0 difference on every seat; the shared controls are the kit's and were not run here):
+
+| Game | Seats | Delay 2, no lag | Delay, 30 ms one way, 10 ms jitter, 2 % loss, save at 600, load at 1500, restart at 2200 | The same with the rollback driver asked for by hand |
+|---|---|---|---|---|
+| Knuckles' Chaotix | 2 | 50 digests, equal | equal, save, load and restart at the same frames | equal, 132 and 125 corrections a seat |
+| Virtua Racing Deluxe | 2 | 50 digests, equal | equal, the same | equal, 129 and 146 corrections |
+| WWF Raw | 4 | 50 digests, equal | equal, the same | equal, 330 to 384 corrections |
+
+The game's log of WWF Raw says that it identifies the Team Player and reads players 3 and 4 through it. Knuckles' Chaotix was also played with the host's battery file: equal on both seats, written back to the host's file only.
+Doom (one player) passed the rollback run on an earlier build only. Two Chaotix conversions at the same level, in two folders, gave the same 48 compared files.
+
+**Two PCs** (3 December 2026, the multiplayer specialist's tool, a laptop as the host and a desktop PC, both on Windows; both on the same tree, `54d91a71` with the netplay change that makes « automatic » follow the profile; the same exports
+by SHA-256; 3,000 frames, save at 600, load at 1500, restart at 2200). Knuckles' Chaotix and Virtua Racing Deluxe with two seats, WWF Raw with four, three of them on one PC: « automatic », which took the delay mode, then the rollback
+driver asked for by hand. Seven runs of eight passed: 50 digests equal on every seat and all different, the restart, the save and the load on the same frames, and each game's log says how many ports it read (2 or 4).
+In a Chaotix run where only the host had a battery file, the boot digests were equal and only the host's file was written. **The eighth, the first try of Chaotix with rollback, never joined**: « no answer » on the guest's side,
+no connection in the host's room log, so no game started. The same sequence run again passed. The cause is not known (the laptop is on Wi-Fi); it says nothing of the 32X.
+
+**Not shown:** Windows against Linux, the Internet, a match played by a person, the cost on a quiet PC, a conversion at another scan level meeting this one (the lobby may refuse two players whose games learned different things: no
+mixed-build gate was run, `netplay_portable` is false).
 
 ## 6. The five measures
 

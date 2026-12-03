@@ -28,6 +28,7 @@ SYSTEM_16B = Board(
     lambda size, encrypted: z80_boards.BoardZ80(0, swept=((0, 0x8000),), observed=((0x10000, size),) if size > 0x10000 else (), ram=((0xf800, 0x10000),), opcodes=encrypted),
     ym_opm.stage, 'cps1_opm.cpp', 'cps1_opm.cpp ymfm/ymfm_opm.cpp',
     rom_boards={'171-5358-small': 0, '171-5358': 1, '171-5521': 2, '171-5704': 3, '171-5797': 4},        # sys16_machine.h
+    second_rom={'171-5704': (0x40000, 0x80000)},                                                         # sys16b_machine.c says when a game puts them elsewhere
     starts=frozenset(('init_timescan_5358_small', 'init_passshtj_5358', 'init_cencourt_5358', 'init_shinobi3_5358', 'init_shinobi4_5521', 'init_aliensyn7_5358_small',
                       'init_altbeas4_5521', 'init_exctleag_5358')),
     mappers=frozenset(('none', 'fd1094', 'fd1089a', 'fd1089b', 'mc8123', 'i8751')), four_players=frozenset(('init_passshtj_5358', 'init_cencourt_5358')),

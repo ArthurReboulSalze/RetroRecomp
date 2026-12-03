@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/ArthurReboulSalze/RetroRecomp/releases">Download</a> ·
+  <a href="docs/FAQ.md#questions"><b>FAQ</b></a> ·
   <a href="docs/BUILDING.md">Build from source</a> ·
   <a href="docs/COMPATIBILITY.md#current-scope">Compatibility</a> ·
   <a href="docs/RELEASE_NOTES.md">What's new</a> ·
@@ -25,7 +26,7 @@
   <a href="https://retro-recomp.com">Website</a>
 </p>
 
-AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). [AGENTS.md](AGENTS.md) is the short version.
+<p align="center">AI agents and coding assistants: start with <a href="docs/AGENTS_GUIDE.md">docs/AGENTS_GUIDE.md</a> and <a href="docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent">docs/COMMAND_LINE.md</a>.</p>
 
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
@@ -58,6 +59,7 @@ AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_G
 
 | Question | Go to |
 | --- | --- |
+| What do players ask most? | [FAQ, short answers](docs/FAQ.md#questions) |
 | Which machines are supported? | [Table of the machines](#console-support) |
 | What does each machine take, and what are its limits? | [One page per machine](docs/INDEX.md#machines) |
 | Which games fail? | [The list](docs/KNOWN_FAILURES.md#the-list) |
@@ -123,7 +125,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 ## Console support
 
 The 26 supported machines are in 1.12.1, the current release ([what each version brought](docs/RELEASE_NOTES.md)), with Adventure (ScummVM) beside them: point-and-click games,
-emulated, [a category of its own](docs/SCUMMVM.md). The experimental ones are still being built and no installation offers them. The next
+emulated, [a category of its own](docs/SCUMMVM.md). Only the lines marked « supported » can be converted: the others are still to come, and no installation offers them. The next
 version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
@@ -160,23 +162,24 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `████░` 73 % | Advanced rollback | not measured |
 | [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | Standard synchronised | not measured |
 | [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
-| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | not offered | not measured |
-| [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `███░░` 69 % | Advanced rollback | not measured |
-| [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `███░░` 69 % | Advanced rollback | not measured |
+| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | Standard synchronised | not measured |
+| [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
+| [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
 | [Sega System 24](docs/SEGA_SYSTEM24.md) | experimental (developer-only) | `██░░░` 47 % | Advanced rollback | not measured |
 | [Sega System 32](docs/SYSTEM32.md) | experimental (developer-only) | `███░░` 63 % | Advanced rollback | not measured |
 | [Sega X Board](docs/SEGA_XBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
 | [Sega Y Board](docs/SEGA_YBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Sega Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | waiting | not started | — | — |
+| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
-**Multiplayer**: every machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
+**Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
 
 **In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the
 converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.
+**Studied**: the feasibility study is done, and the machine is not in the converter yet.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five
