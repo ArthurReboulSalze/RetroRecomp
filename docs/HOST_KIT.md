@@ -266,7 +266,7 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
 
-### 2.5 Multiplayer sessions (session ABI 9)
+### 2.5 Multiplayer sessions (session ABI 10)
 
 A game is in a session only when the converter's worker starts it with its two pipes (`RETRORECOMP_NETPLAY_PIPE`,
 `hostkit_session.h`); alone, none of this runs and the only cost is one flag test a frame. In a session the game decides
@@ -288,7 +288,7 @@ of `RrhkMachine` that carry them:
 | `session_no_restart` | a machine whose restart relaunches its process: the kit refuses the restart in a session with a notice. |
 | `rrhk_session_ports()` | the ports of the session, for an extra-player adapter plugged only when the session needs it (a multitap). |
 
-The kit refuses a session for a game that reads a pointer or a light gun (not carried yet). A computer's keyboard bindings
+A light gun's aim and a computer's mouse are carried since session ABI 10 (each seat's pointer, with its buttons). A computer's keyboard bindings
 feed the pad words like a pad's; the computer adapter gives its guest no key of this PC in a session. The public page is
 [MULTIPLAYER.md](MULTIPLAYER.md).
 

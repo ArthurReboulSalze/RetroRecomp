@@ -110,6 +110,12 @@ def main() -> int:
     if not game.is_file():
         print('no such game:', game)
         return 2
+    for item in args.seat_file:
+        seat_text = item.split(':', 1)[0]
+        source, _, name = item.partition(':')[2].rpartition(':')
+        if not seat_text.isdigit() or not 1 <= int(seat_text) <= args.seats or not name or not Path(source).is_file():
+            print('--seat-file takes SEAT:FILE:NAME, a seat from 1 to', args.seats, 'and an existing file:', item)
+            return 2
     aims = {}
     for item in args.aim:
         seat_text, path = item.split(':', 1)
