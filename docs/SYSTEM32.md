@@ -131,10 +131,12 @@ The sound of six of them, second by second on those 3,000 frames (left channel; 
 | `jpark` | 0.983 to 1.004 | 0.955 to 0.997 | 0.989 to 1.000 | 0.980 to 0.999 | -0.10 to -0.08 ms |
 | `slipstrm` | 0.991 to 1.009 | 0.944 to 0.995 | 0.995 to 1.006 | 0.972 to 0.998 | -0.15 to -0.06 ms |
 
-`arabfgtu` is brighter than MAME's recording: within 0.4 dB up to 6 kHz, about 2 dB more from 6 to 10 kHz, 1 to 6 dB more from 10 to 14 kHz and more above.
-Our board draws a straight line between two samples of the RF5C68 (32,552 Hz) at the YM3438s' rate, and MAME has its own converter, which cuts more of
-the treble; a route of that game that plays little but this chip is the likely reason it shows there, not proven. Which one is nearer a board is not known: neither
-has been compared with one. The sound of `radmu`, `f1lapj` and `alien3` was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
+`arabfgtu` is brighter than MAME's recording: within 0.4 dB up to 6 kHz, 1 to 2 dB more from 6 to 10 kHz, more above. The cause is MAME's converter, not the
+board: on that route the RF5C68 is silent, and MAME's default converter averages the YM3438s' samples (55,930 Hz) two by two before it makes 48,000 Hz. With
+that formula on our own samples (3 December 2026, five seconds of the route) the level is 0.99 to 1.01 of MAME's instead of 1.13 to 1.19; the eight bands from
+0 to 24 kHz are within 0.3 dB on four of the seconds, and within 3.6 dB on the quietest. The correlation goes from 0.77-0.90 to 0.86-0.94; what is left may be the
+sub-sample phase of two converters and was not looked at. Our board hands the player the chips' own 55,930 Hz samples, so nothing was changed. Neither
+has been compared with a board. The sound of `radmu`, `f1lapj` and `alien3` was not compared. The V25 of MAME 0.289 is an older text than the pinned one: on the two V25 runs nothing differs.
 
 On the eight sets of the panel's census, 2,400 frames each, the native steps were also compared with the core in the same build: the same
 checksums in every frame. That comparison was made before five of those boards were complete.
