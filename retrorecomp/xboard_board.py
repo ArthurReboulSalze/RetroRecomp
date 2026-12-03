@@ -44,7 +44,7 @@ def resting_ports(game: dict) -> bytes:
 
 
 def resting_channels(game: dict) -> bytes:
-    channels = {control['channel']: control['default'] for control in game['analogue']}
+    channels = {control['channel']: sega_cabinets.rest(control) for control in game['analogue']}
     return bytes(channels.get(number, 0x10) for number in range(8))      # 10h: MAME's value of a channel nothing is wired to
 
 

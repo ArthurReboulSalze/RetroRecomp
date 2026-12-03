@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import sys16_catalogue, sys18_catalogue, xboard, xboard_board, xboard_catalogue
+from retrorecomp import sega_cabinets, sys16_catalogue, sys18_catalogue, xboard, xboard_board, xboard_catalogue
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_xboard import SEGA_XBOARD
@@ -113,6 +113,15 @@ class BoardTests(unittest.TestCase):
                 self.assertEqual(at, sorted(at))
                 self.assertLess(at[-1], frames)
                 self.assertEqual(text.startswith(xboard_board.gun_setting()), set_first)
+
+    def test_a_reversed_pedal_rests_at_its_high_end(self):
+        sets = xboard_catalogue.by_set()
+        pedals = lambda name: [(row[4], row[5], row[6], row[7]) for row in sega_cabinets.controls(sets[name])['analogs'] if row[0] == 'ARCADE_PEDAL']
+        self.assertEqual(pedals('gpriders'), [(1, 16, 239, 239), (0, 16, 239, 239)])
+        self.assertEqual(pedals('smgp'), [(1, 56, 184, 56), (0, 40, 168, 40)])
+        self.assertEqual(xboard_board.resting_channels(sets['gpriders'])[1:3], bytes((239, 239)))
+        text = sega_cabinets.walk('xboard', sets['gpriders'], 'a' * 64, 1, 18000)
+        self.assertGreater(text.count('a1=16 '), 2 * text.count('a1=239 '))
 
     def test_the_processors_and_the_sets_the_stage_converts(self):
         can = sorted(item['set'] for item in xboard_catalogue.games() if not xboard_board.convertible(item))

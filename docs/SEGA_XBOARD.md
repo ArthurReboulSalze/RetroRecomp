@@ -135,3 +135,27 @@ names, sizes, hashes, layouts, switches and the description of the controls.
 In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
 Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
 height moves the throttle, which stays where it is put, and so do the first two buttons of the pad that the game does not read. Last Survivor's eight-position knob is not there yet, so that set is refused.
+
+## 5. What a player finds, on the three boards
+
+For the X Board, the [Y Board](SEGA_YBOARD.md) and the [System 24](SEGA_SYSTEM24.md), read on 3 December 2026 against what the other machines have. « Shared » means: it comes with the
+arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too; here it was run by the checks named in the pages, and no person has used it in a window.
+
+| Feature | State |
+|---|---|
+| Quick states, resume, fresh process | shared; checked in every conversion |
+| What the cabinet keeps | the battery RAM (X and Y Board), the disk's two kept tracks (System 24), in one file; read back by the games named in each page |
+| Pads, keyboard, autofire pages, looks, fast forward, display sync, per-game settings | shared, not tried on these boards one by one |
+| Sticks, wheels, throttles, pedals, dials, gear lever | shared; directions read from pictures for the games named in each page. No analogue trigger and no real wheel |
+| Guns | Line of Fire and Rail Chase, by the mouse or the pad's pointer; Line of Fire asks to be set first. A gun set has the reticle's page in the place of the switch page |
+| DIP switches, test menu, service | shared (not in the window for a gun set) |
+| Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
+| Box art, front-end, command line | shared; the machines are offered nowhere, so the converter's own list does not show them |
+| Windows and Linux | see the pages; no Linux game was run in a window |
+
+Left out, with the reason:
+
+- **The mahjong panel** (Tokoro San no MahMahjan, two System 24 sets): fourteen keys and five calls that the shared player has no rows for. The board reads them.
+- **Last Survivor's knob** (X Board): eight positions, which no control of the player gives.
+- **The link between cabinets** (Power Drift's link version, twin GP Rider, Super Monaco GP, Last Survivor) and **the motors** of the moving cabinets.
+- **Shared paths**: none at first, on the lead's word. Force feedback, lamps and the rumble of a gun: not carried by the shared player.

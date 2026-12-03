@@ -16,9 +16,14 @@ KINDS = {'ad_stick_x': 'ARCADE_STICK_X', 'ad_stick_y': 'ARCADE_STICK_Y', 'ad_sti
          'pedal2': 'ARCADE_PEDAL'}
 
 
+def rest(control: dict) -> int:
+    """A control with nothing touched. MAME turns the value of a reversed pedal over (GP Rider): its rest is then the high one, and it is pressed toward the low one."""
+    return control['min'] + control['max'] - control['default'] if control['reverse'] and control['kind'].startswith('pedal') else control['default']
+
+
 def controls(game: dict) -> dict:
     """The analogue controls and the guns of a set: (kind, player, slot, reversed, accelerator, minimum, maximum, centre, sensitivity, key delta)."""
-    rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
+    rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], rest(c), c['sensitivity'], c['key_delta'])
             for c in game['analogue'] if c['kind'] in KINDS]
     return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
 
@@ -69,6 +74,8 @@ def walk(system: str, game: dict, identity: str, number: int, frames: int, late:
                 continue
             if kind == 'dial':          # a place 300 steps away at most: the counter is what moves
                 turned[control['channel']] = (turned.get(control['channel'], 0) + rng.randint(-300, 300)) & high
+            if kind.startswith('pedal') and control['reverse']:
+                low, high = high, low
             value = (turned[control['channel']] if kind == 'dial' else (high if rng.random() < 0.8 else low) if kind == 'pedal' else (low if rng.random() < 0.8 else high) if kind == 'pedal2'
                      else rng.randint(low, high))
             extra.append(f"a{control['channel']}={value}")

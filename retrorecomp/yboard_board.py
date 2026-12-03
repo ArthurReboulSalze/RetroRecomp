@@ -31,7 +31,7 @@ def convertible(game: dict) -> str:
 
 def resting_channels(game: dict) -> bytes:
     """The seven analogue inputs with nothing touched: the three direct ones read FF when nothing is wired to them, the multiplexed ones 80 (MAME)."""
-    channels = {control['channel']: control['default'] for control in game['analogue']}
+    channels = {control['channel']: sega_cabinets.rest(control) for control in game['analogue']}
     return bytes(channels.get(number, 0xff if number < 3 else 0x80) for number in range(7))
 
 

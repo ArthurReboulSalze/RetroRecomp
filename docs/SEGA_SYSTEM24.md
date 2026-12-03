@@ -108,3 +108,5 @@ each, with its two checksums renewed. In longer scripted runs Bonanza Bros., Cra
 
 With the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). Hot Rod and Rough Racer have a wheel that turns without end: the left stick or the directions. Hot Rod's race starts with the
 pedal. The golf games' club is a pedal, pressed for the swing.
+
+What a player finds and what is left out, for the three boards: [SEGA_XBOARD.md](SEGA_XBOARD.md#5-what-a-player-finds-on-the-three-boards).
