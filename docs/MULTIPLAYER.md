@@ -6,6 +6,8 @@ continuously that it stays identical to the host's copy, and a match stops with 
 drift apart. Physical latency (from a button to the picture) is not measured. The input delay below is counted in frames,
 which is not the same measure.
 
+There is a [short video](https://retro-recomp.com/#video-multiplayer) on the website ([other languages](SCREENSHOTS.md#videos)), and the window is in the [screenshots](SCREENSHOTS.md#multiplayer).
+
 ## Hosting and joining
 
 - **Host:** in the converter, open **Multiplayer** and choose **Host**, or right-click a game in **Compiled Games** and
