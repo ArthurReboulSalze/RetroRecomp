@@ -136,22 +136,28 @@ entries included.
 
 15 of the 16 sets of the two board types start on the model and show a moving picture; the sixteenth (`tmntua`) was incomplete in the library read.
 
-## 5. The first conversions
+## 5. The conversions
 
-One set of each board type, on 2 December 2026, in scratch folders, at the standard scan level: an attract route and a scripted play route of 3,600 frames each. On the play
-route every player of the cabinet puts a coin in and moves.
+One set of each board type, on 3 December 2026, main `f27bca80`, at the extended scan level: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. On the play
+routes every player of the cabinet puts a coin in and moves. Nine of nine converted, none dropped; `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the nine.
 
-| Set | 68000 native / interpreted, both routes | Z80 native / interpreted | Native trace against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks |
-|---|---|---|---|---|---|
-| `tmnt` | 81,514,919 / 0 | 41,050,899 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `mia` | 87,522,439 / 0 | 42,114,726 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `punkshot` | 137,918,693 / 0 | 40,638,868 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `thndrx2` | 134,374,678 / 0 | 39,180,018 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `lgtnfght` | 123,938,731 / 0 | 43,773,455 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `blswhstl` | 161,499,263 / 0 | 46,030,326 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `ssriders` | 163,725,969 / 0 | 93,900,929 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `tmnt2` | 159,803,825 / 0 | 92,329,540 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
-| `xmen` | 182,868,825 / 0 | 88,683,875 / 0 | identical, and again after the compression | identical, the cut state refused | 36 of 36 |
+| Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
+|---|---|---|---|---|---|---|
+| `tmnt` | 265,628,075 / 0 | 143,014,022 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,978 |
+| `mia` | 304,751,253 / 0 | 147,650,654 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,502 |
+| `punkshot` | 480,296,398 / 0 | 141,513,614 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `thndrx2` | 468,601,675 / 0 | 135,755,644 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `lgtnfght` | 424,449,608 / 0 | 154,377,969 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `blswhstl` | 552,727,615 / 0 | 157,736,126 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `ssriders` | 560,340,960 / 0 | 324,642,837 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,984 |
+| `tmnt2` | 545,273,635 / 0 | 324,692,491 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `xmen` | 583,688,422 / 0 | 307,788,289 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,999 |
+
+The pictures of the nine play routes were looked at: each game is played. On `mia` only the first player is seen playing (the second stays at « PRESS START »). `lgtnfght`, `thndrx2` and `mia` reach the game over before the end of their play route. The long routes' pictures were not looked at yet.
+
+Damaged quick states, `xmen`, `tmnt2`, `tmnt` and `mia`: seventeen bad ones and a missing one are refused, the good one is taken, and no file is made.
+
+Sets with the monitor on its side: the seven of Lightning Fighters and Bells & Whistles (ROT90); `lgtnfght` and `blswhstl` were looked at and stand upright. No set is turned over (ROT180 or mirrored) and the 75 entries of the catalogue agree with MAME's.
 
 The sound program of X-Men has 128 KiB behind a bank: the first 32 KiB are translated at every byte, the banks only where a reference run executes code. None did on these routes. The first
 coin of its play route comes at frame 1,100 (600 on the others): its self-test takes none before.
@@ -200,7 +206,7 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 
 | Measure | Today |
 |---|---|
-| Native code | no interpreted instruction on the two routes of each of the nine converted sets (section 5), each processor counted apart; not a statement about a whole game |
+| Native code | no interpreted instruction on the three routes of each of the nine converted sets (section 5), each processor counted apart; not a statement about a whole game |
 | CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
 | Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
 | Gameplay validation | none |

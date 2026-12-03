@@ -94,20 +94,32 @@ It is agreement with MAME, whose source this model was written from, not a measu
 
 The chips' own checks, on authored data: `tools/gx400_chips_selftest.py` (51 checks of the VLM5030, of the older sound chips, of the K051649 and of the picture).
 
-## 4. The first conversions
+## 4. The conversions
 
-Scan level Standard, Windows x64, 2 December 2026, two routes of 3,600 frames each. The reference is our own board model with every instruction interpreted.
+Scan level Extended, Windows x64, 3 December 2026, main `f27bca80`: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. One set of each board type and more, eleven of eleven converted, none dropped.
+The reference is our own board model with every instruction interpreted. `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the eleven.
 
-| Set | 68000, native / interpreted | Z80, native / interpreted | Guarded steps of the RAM program | Replay of the compressed game | Quick state in a fresh process | Snapshot checks |
+| Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
 |---|---|---|---|---|---|---|
-| `nemesis` | 94,164,307 / 0 | 21,641,321 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
-| `twinbee` | 88,835,081 / 0 | 22,280,136 / 0 | 29,590 | identical | identical, the cut state refused | 36 of 36 |
-| `gwarrior` | 93,250,557 / 0 | 21,162,167 / 0 | 30,078 | identical | identical, the cut state refused | 36 of 36 |
-| `gradius` | 87,326,574 / 0 | 22,576,850 / 0 | 30,842 | identical | identical, the cut state refused | 36 of 36 |
-| `salamand` | 91,531,686 / 0 | 39,403,277 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
-| `blkpnthr` | 109,107,613 / 0 | 41,192,412 / 0 | 0 | identical | identical, the cut state refused | 36 of 36 |
+| `nemesis` | 315,789,516 / 0 | 76,016,760 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `gradius` | 304,826,313 / 0 | 77,251,957 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `twinbee` | 315,493,738 / 0 | 75,631,002 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 5,820 |
+| `gwarrior` | 332,831,322 / 0 | 70,900,106 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,985 |
+| `salamand` | 312,409,114 / 0 | 139,392,521 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `blkpnthr` | 327,999,564 / 0 | 144,240,228 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `konamigt` | 333,098,959 / 0 | 68,700,334 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,998 |
+| `rf2` | 326,790,053 / 0 | 71,092,766 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,996 |
+| `hcrash` | 206,342,592 / 0 | 137,780,216 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `citybomb` | 322,098,936 / 0 | 145,937,827 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `kittenk` | 334,044,558 / 0 | 144,971,718 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,959 |
 
-The play routes put a coin in for each of two players and play at random; the pictures of each one were looked at, and the game plays.
+Looked at: the pictures of the eleven play routes, and of the long routes of `twinbee`, `kittenk`, `rf2` and `citybomb`. Two faults of the scripted routes came out of it and were corrected after this panel, so the table keeps them:
+the long routes of `twinbee` (its picture stops at frame 5,820) and `kittenk` sat on the title after the game over, and City Bomber was driven by a wheel its switches do not choose, so its car stood still. The corrected long routes ask for a
+new game every 1,200 frames. City Bomber converts again at the standard level and its car drives, shoots and bombs, with nothing interpreted; the stick games are to be converted again at the extended level.
+
+Damaged quick states, `salamand`, `twinbee`, `hcrash`, `citybomb`, `kittenk` and `konamigt`: seventeen bad ones (cut, lengthened, flipped bits, zeros, another game's) and a missing one are refused, the good one is taken, and no file is made.
+
+Sets with the monitor on its side: `twinbee` (ROT90), `citybomb` and `citybombj` (ROT270); `twinbee` and `citybomb` were looked at in the window and stand upright. No set of the driver is turned over (ROT180 or mirrored) and the 24 entries of the catalogue agree with MAME's.
 
 ### 4.1 Linux
 
@@ -144,7 +156,7 @@ same before, after, and against the fresh reference. No person played it.
 
 * **Native code:** the figures of section 4, on the routes played. The interpreter fallback is counted per processor in each report.
 * **CPU fidelity:** native steps against our own interpreted reference, equal frame by frame on those routes. No independent oracle for the whole board.
-* **Hardware fidelity:** not validated. Agreement with MAME on six sets, no comparison with a board.
+* **Hardware fidelity:** not validated. Agreement with MAME on eleven sets within the limits of section 3 (the play route of `hcrash` parts from it), no comparison with a board.
 * **Gameplay validation:** none. No person has played a converted game of this machine yet.
 * **Physical latency:** not measured.
 
