@@ -65,6 +65,13 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual([words for words, _ in found], [{0xC0000000: 0x7001, 0xC0000002: 0x7002}, {0xC0000000: 0x7003, 0xC0000002: 0x7004}])
         self.assertEqual(s32x_sh2.selection(first), ({}, set()))
 
+    def test_a_delay_slot_in_the_next_line_finds_its_branch(self):
+        """RTS is the last word of a line that had two contents; its slot is the first of the next, which had two as well."""
+        rows = [(0xC000000C, 0x7001, 9, False, 1), (0xC000000E, 0x000B, 9, False, 1), (0xC0000010, 0x7002, 9, True, 2), (0xC0000010, 0x7003, 4, True, 3)]
+        found = s32x_sh2.images(rows)
+        for word in (0x7002, 0x7003):
+            self.assertTrue(any(words.get(0xC0000010) == word and words.get(0xC000000E) == 0x000B and 0xC000000E in entered for words, entered in found), hex(word))
+
     def test_nothing_observed_is_an_error_and_not_an_empty_game(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(ConversionError):
             s32x_sh2.generate(Path(folder), [])

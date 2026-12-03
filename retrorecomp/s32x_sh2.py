@@ -61,7 +61,25 @@ def images(rows) -> list[tuple[dict[int, int], set[int]]]:
                 sets.append(({}, set()))
             sets[rank][0].update(dict(code))
             sets[rank][1].update(_entered(dict(code), merged[code]))
-    return sets
+    return sets + _pairs(rows, sets)
+
+
+def _pairs(rows, sets) -> list[tuple[dict[int, int], set[int]]]:
+    """A delay slot that is the first word of a line belongs to a branch whose line may have had any content: the pairs that no set holds, each where it fits."""
+    array = {row[:2] for row in rows if row[0] >> 12 == ARRAY >> 12}
+    wanted = {(pc, word) for pc, word, _, slot, _ in rows if slot and pc >> 12 == ARRAY >> 12 and not pc & 15}
+    extra: list[tuple[dict[int, int], set[int]]] = []
+    for pc, word in sorted(wanted):
+        branches = sorted(code for at, code in array if at == pc - 2 and (op := sh2_decode.decode(code)) and op.delayed)
+        for branch in branches[:1]:                                     # one is enough: the branch is done when its slot is entered
+            if any(words.get(pc) == word and (op := sh2_decode.decode(words.get(pc - 2, 0))) and op.delayed and pc - 2 in entered for words, entered in sets):
+                continue
+            place = next((words for words in extra if pc not in words[0] and pc - 2 not in words[0] and pc + 2 not in words[0] and pc - 4 not in words[0]), None)
+            if place is None:
+                extra.append(place := ({}, set()))
+            place[0].update({pc - 2: branch, pc: word})
+            place[1].add(pc - 2)
+    return extra
 
 
 def generate(folder: Path, rows) -> dict:
