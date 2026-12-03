@@ -177,6 +177,19 @@ int main(void)
     check(arcade_snap_load(again, arcade_snap_bytes()) && arcade_digest() == pointing, "the snapshot comes back with the guns");
     held.gun[0] = (ArcadeGun){0, 0, 1}; arcade_frame(&held);
     check(last.gun[0].x == 100 && last.gun[0].y == 50 && arcade_digest() == off, "and the frame run again has that place");
+    /* The window's place: 299 x 224 units of a picture whose pixels are 320 (or 416) x 224, its four edges, turned or not; it comes back from a snapshot as a share. */
+    {
+        ArcadeGun at = arcade_gun_shown(298, 223, 299, 224, 0);
+        check(arcade_gun_x(&at, 320) == 319 && arcade_gun_x(&at, 416) == 415 && arcade_gun_y(&at, 224) == 223, "the last unit of the window is the last pixel of any width");
+        at = arcade_gun_shown(0, 0, 299, 224, 0); check(!arcade_gun_x(&at, 416) && !arcade_gun_y(&at, 224), "the first is the first");
+        at = arcade_gun_shown(149, 112, 299, 224, 0); check(arcade_gun_x(&at, 320) == 160 && arcade_gun_y(&at, 224) == 112, "the middle is the middle");
+        at = arcade_gun_shown(0, 0, 168, 224, 90); check(!arcade_gun_x(&at, 224) && arcade_gun_y(&at, 168) == 167, "turned a quarter");
+        at = arcade_gun_shown(0, 0, 168, 224, 270); check(arcade_gun_x(&at, 224) == 223 && !arcade_gun_y(&at, 168), "turned three quarters");
+        at = arcade_gun_shown(0, 0, 299, 224, 180); check(arcade_gun_x(&at, 320) == 319 && arcade_gun_y(&at, 224) == 223, "upside down");
+        held.gun[0] = arcade_gun_shown(298, 0, 299, 224, 0); arcade_frame(&held); arcade_snap_save(again);
+        held.gun[0] = (ArcadeGun){7, 9, 0, 0}; arcade_frame(&held); arcade_snap_load(again, arcade_snap_bytes());
+        held.gun[0] = (ArcadeGun){0, 0, 1, 0}; arcade_frame(&held); check(arcade_gun_x(&last.gun[0], 320) == 319, "a share stays one through a snapshot");
+    }
     memset(&held.gun[0], 0, sizeof held.gun[0]);
     arcade_dip_set(0, 2);
     arcade_restart();

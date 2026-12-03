@@ -82,6 +82,8 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
   lever whose notches the game counts passes every one. A set with pedals cannot have one (they use the same two words of a seat): the generator refuses it. Nobody has tried one by hand.
 - **A gun off the picture keeps its place** and the board is told (`ArcadeGun.offscreen`). The place is the core's (`arcade_core.c`), in the quick states, the snapshots and, in a gun set,
   the digest: a frame that a match runs again gives the board the place it had. A quick state of an earlier development build is refused.
+- **A gun in the window is a share of the picture** (`ArcadeGun.share`, `arcade_gun_x` and `arcade_gun_y` in a board), because the kit's units are a 4:3 picture's (299 across for 224 lines), not the
+  board's pixels: until 3 December 2026 the shots fell short of the reticle, by 21 pixels at the right edge of a 320-pixel picture. Scripts give pixels (`g0=X,Y`).
 - **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
   Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
 - **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's

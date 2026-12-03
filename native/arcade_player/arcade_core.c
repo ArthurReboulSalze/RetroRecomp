@@ -211,9 +211,21 @@ void arcade_frame(const ArcadeHeld *held)
     ++frame;
 }
 
+static int16_t part(int at, int size) { return (int16_t)(at <= 0 ? 16384 / size : at >= size ? 32767 : (2 * at + 1) * 16384 / size); }      /* the middle of that place */
+ArcadeGun arcade_gun_shown(int x, int y, int width, int height, int rotation)
+{
+    const int16_t across = part(x, width), down = part(y, height);
+    switch (rotation) {
+    case 90: return (ArcadeGun){down, (int16_t)(32767 - across), 0, 1};
+    case 180: return (ArcadeGun){(int16_t)(32767 - across), (int16_t)(32767 - down), 0, 1};
+    case 270: return (ArcadeGun){(int16_t)(32767 - down), across, 0, 1};
+    default: return (ArcadeGun){across, down, 0, 1};
+    }
+}
+
 /* ------------------------------------------------------------------ states */
 #define OWN_GUNS (12u + 4u * ARCADE_ANALOGS)
-#define OWN_BYTES (OWN_GUNS + 4u * ARCADE_GUNS + 8u)
+#define OWN_BYTES (OWN_GUNS + 4u * ARCADE_GUNS + 12u)
 static const uint8_t MAGIC[8] = {'R', 'R', 'A', 'R', 'C', '0', '0', '3'};
 static void put32(uint8_t *at, uint32_t value) { for (int n = 0; n < 4; ++n) at[n] = (uint8_t)(value >> (8 * n)); }
 static uint32_t get32(const uint8_t *at) { return (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24; }
@@ -222,6 +234,9 @@ static void own_save(uint8_t *block)
     memcpy(block, MAGIC, 8); put32(block + 8, frame);
     for (int n = 0; n < ARCADE_ANALOGS; ++n) put32(block + 12 + 4 * n, (uint32_t)position[n]);
     for (int gun = 0; gun < ARCADE_GUNS; ++gun) put32(block + OWN_GUNS + 4 * gun, (uint16_t)aimed[gun].x | (uint32_t)(uint16_t)aimed[gun].y << 16);
+    uint32_t shares = 0;
+    for (int gun = 0; gun < ARCADE_GUNS; ++gun) shares |= (uint32_t)(aimed[gun].share != 0) << gun;
+    put32(block + OWN_BYTES - 12, shares);
     put32(block + OWN_BYTES - 8, kept); put32(block + OWN_BYTES - 4, pressed);
 }
 static bool own_right(const uint8_t *block)
@@ -236,7 +251,7 @@ static void own_load(const uint8_t *block)
     for (int n = 0; n < ARCADE_ANALOGS; ++n) position[n] = (int32_t)get32(block + 12 + 4 * n);
     for (int gun = 0; gun < ARCADE_GUNS; ++gun) {
         const uint32_t at = get32(block + OWN_GUNS + 4 * gun);
-        aimed[gun] = (ArcadeGun){(int16_t)(uint16_t)at, (int16_t)(uint16_t)(at >> 16), 0};
+        aimed[gun] = (ArcadeGun){(int16_t)(uint16_t)at, (int16_t)(uint16_t)(at >> 16), 0, (uint8_t)(get32(block + OWN_BYTES - 12) >> gun & 1)};
     }
     kept = get32(block + OWN_BYTES - 8); pressed = get32(block + OWN_BYTES - 4);
 }

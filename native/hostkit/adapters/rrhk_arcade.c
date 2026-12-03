@@ -51,24 +51,18 @@ void arcade_window_discontinuity(void)
 /* ------------------------------------------------------------------ the frame */
 static int players(void) { return arcade_game.players < RRHK_MAX_PLAYERS ? arcade_game.players : RRHK_MAX_PLAYERS; }
 
-/* Light guns: the kit's reticle in the shown picture, turned back to the board's own pixels. The trigger is Button 1, the gun's other buttons 2 and 3. */
+/* Light guns: the kit's reticle in the shown picture (display_width() across, not the board's pixels), turned back to a place of the board's.
+ * display_width() follows the picture's height, the same on every seat. A TURNED gun set on a board whose width changes (System 32) would follow the last picture's
+ * width instead, which no state holds: there is none today. The trigger is Button 1, the gun's other buttons 2 and 3. */
 static ArcadeGun aim[ARCADE_GUNS];
 static uint16_t trigger[ARCADE_GUNS];
 static int guns(void) { return arcade_game.guns < RRHK_GUNS ? arcade_game.guns : RRHK_GUNS; }
+static int visible_height(void), display_width(void);
 static void pointer_input(int player, RrhkPointer p)
 {
     if (player < 0 || player >= guns()) return;
-    ArcadePicture picture;
-    arcade_machine()->picture(0, &picture);
-    int x = p.x, y = p.y;
-    switch (arcade_game.rotation) {
-    case 90: x = p.y; y = picture.height - 1 - p.x; break;
-    case 180: x = picture.width - 1 - p.x; y = picture.height - 1 - p.y; break;
-    case 270: x = picture.width - 1 - p.y; y = p.x; break;
-    default: break;
-    }
     /* Off the screen the core keeps the last position (arcade_core.c: it is in the states, so a frame that runs again has the same) and the board is told. */
-    aim[player] = p.offscreen ? (ArcadeGun){0, 0, 1} : (ArcadeGun){(int16_t)x, (int16_t)y, 0};
+    aim[player] = p.offscreen ? (ArcadeGun){0, 0, 1, 0} : arcade_gun_shown(p.x, p.y, display_width(), visible_height(), arcade_game.rotation);
     trigger[player] = (uint16_t)((p.fire ? 1 << ARCADE_B1 : 0) | (p.aux ? 1 << ARCADE_B2 : 0) | (p.secondary ? 1 << ARCADE_B3 : 0) | (p.start ? 1 << ARCADE_START : 0));
 }
 /* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */
