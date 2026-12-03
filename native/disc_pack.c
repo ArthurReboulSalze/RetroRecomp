@@ -18,7 +18,7 @@
 #include "zstd.h"
 
 enum { TRAILER = 64, DISC_ROW = 8, TRACK_ROW = 36, MAX_DISCS = 16, MAX_TRACKS = 99, SECTORS = 1, BLOCKS = 2 };
-enum { BLOCK_SECTORS = 8, BLOCK_BYTES = BLOCK_SECTORS * 2352, INDEX_HEAD = 16, INDEX_ROW = 8, STORED = 0, ZSTD = 1, FLAC = 2, KEPT = 4, SOUND_MEMORY = 256 << 10 };
+enum { BLOCK_SECTORS = 8, BLOCK_BYTES = BLOCK_SECTORS * 2352, INDEX_HEAD = 16, INDEX_ROW = 8, STORED = 0, ZSTD = 1, FLAC = 2, DATA = 3, KEPT = 4, SOUND_MEMORY = 256 << 10 };
 #define TABLE_MOST (8u + MAX_DISCS * (DISC_ROW + MAX_TRACKS * TRACK_ROW) + INDEX_HEAD + (8u << 20))
 
 typedef struct {
@@ -126,10 +126,14 @@ static const char *read_index(RrDiscPack *pack, const uint8_t *p, size_t size, u
     if (!pack->block) return "no memory for the disc index";
     pack->blocks = blocks;
     p += INDEX_HEAD;
+    int d = 0, t = 0;                               /* the track of the block */
     for (uint32_t n = 0; n < blocks; n++, p += INDEX_ROW) {
+        while (n == (t + 1 < pack->disc[d].tracks ? pack->disc[d].block[t + 1] : d + 1 < pack->discs ? pack->disc[d + 1].block[0] : blocks))
+            if (++t == pack->disc[d].tracks) { t = 0; d++; }
         Block *block = &pack->block[n];
         *block = (Block){at, le32(p) & 0xffffff, le32(p + 4), le32(p) >> 24};
-        if (block->codec > FLAC || !block->held || block->held > BLOCK_BYTES) return "a damaged disc index";
+        if (block->codec > DATA || !block->held || block->held > BLOCK_BYTES
+            || (block->codec == DATA && (pack->disc[d].track[t].kind != RR_DISC_MODE1 || pack->disc[d].track[t].sector_bytes != 2352))) return "a damaged disc index";
         at += block->held;
     }
     if (at != body) return "a damaged disc index";
@@ -224,7 +228,7 @@ static int failed(RrDiscPack *pack, const char *why) {
     return -1;
 }
 
-/* A block of `bytes` bytes of sectors, from memory or from the file; NULL when it is damaged. */
+/* A block of `bytes` bytes of sectors (or of the data of its sectors), from memory or from the file; NULL when it is damaged. */
 static const uint8_t *read_block(RrDiscPack *pack, uint32_t number, uint32_t bytes) {
     int slot = 0;
     for (int n = 0; n < KEPT; n++) {
@@ -241,7 +245,7 @@ static const uint8_t *read_block(RrDiscPack *pack, uint32_t number, uint32_t byt
         failed(pack, "the disc in this file cannot be read");
         return NULL;
     }
-    const int whole = block->codec == STORED ? block->held == bytes : block->codec == ZSTD ? ZSTD_decompressDCtx(pack->zstd, out, bytes, in, block->held) == bytes
+    const int whole = block->codec == STORED ? block->held == bytes : block->codec != FLAC ? ZSTD_decompressDCtx(pack->zstd, out, bytes, in, block->held) == bytes
                                                                                            : rr_disc_pack_flac(pack->in, block->held, out, bytes, pack->sound, sizeof pack->sound);
     if (!whole || crc32(out, bytes) != block->check) {
         failed(pack, "the disc in this file is damaged");
@@ -263,9 +267,13 @@ int rr_disc_pack_read(RrDiscPack *pack, int disc, int32_t sector, uint8_t *out, 
         const uint32_t within = (uint32_t)(sector - at->stored);
         if (pack->blocks) {
             const uint32_t first = within / BLOCK_SECTORS * BLOCK_SECTORS, left = (uint32_t)(at->start + at->length - at->stored) - first;
-            const uint8_t *block = read_block(pack, pack->disc[disc].block[t] + within / BLOCK_SECTORS, (left < BLOCK_SECTORS ? left : BLOCK_SECTORS) * at->sector_bytes);
+            const uint32_t number = pack->disc[disc].block[t] + within / BLOCK_SECTORS;
+            const int data = pack->block[number].codec == DATA;
+            const uint32_t unit = data ? 2048 : at->sector_bytes;
+            const uint8_t *block = read_block(pack, number, (left < BLOCK_SECTORS ? left : BLOCK_SECTORS) * unit);
             if (!block) return -1;
-            memcpy(out, block + (within - first) * at->sector_bytes, at->sector_bytes);
+            memcpy(out + (data ? 16 : 0), block + (within - first) * unit, unit);
+            if (data) rr_disc_pack_mode1(out, sector);
             return (int)at->sector_bytes;
         }
         const long long offset = pack->base + (long long)at->offset + (long long)within * at->sector_bytes;

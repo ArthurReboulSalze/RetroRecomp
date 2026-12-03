@@ -60,6 +60,25 @@ def noise(folder: Path) -> psx_disc.Disc:
     return sheet(folder, 'noise.cue', {'noise.bin': image(0, 8) + hard + image(60, 11)}, 'FILE "noise.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
 
 
+def mode1(folder: Path) -> psx_disc.Disc:
+    """Two seconds of pregap left out, then raw Mode 1 sectors with their real EDC and parity; one of them has a byte of parity wrong."""
+    from retrorecomp import cd_chd
+    rows = []
+    for number in range(19):
+        head = SYNC + bytes([0, 2 + number // 75, (number % 75 // 10) << 4 | number % 75 % 10, 1])
+        body = bytearray(head + bytes((number * 5 + n // 3) % 256 for n in range(2048)) + bytes(288))
+        value = 0
+        for byte in body[:2064]:
+            value ^= byte
+            for _ in range(8):
+                value = value >> 1 ^ (0xD8018001 if value & 1 else 0)
+        body[2064:2068] = value.to_bytes(4, 'little')
+        cd_chd._ecc_generate(body)
+        rows.append(body)
+    rows[17][2100] ^= 1
+    return sheet(folder, 'mode1.cue', {'mode1.bin': b''.join(rows)}, 'FILE "mode1.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+
+
 class DiscPackTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

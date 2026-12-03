@@ -331,7 +331,7 @@ libraries and no compiled-code cache: the published executables are the same byt
 
 ## Philips CD-i and Mega-CD: the disc inside the game is compressed (next release)
 
-The disc pack these two machines share (`disc_pack`) has a version 2: the same sectors, cut in blocks of eight, each compressed on its own (the data with zstd, the CD audio in FLAC) and checked by its own CRC-32 when a game
+The disc pack these two machines share (`disc_pack`) has a version 2: the same sectors, cut in blocks of eight, each compressed on its own (the data with zstd, raw Mode 1 sectors without the 304 bytes that follow from their data, the CD audio in FLAC) and checked by its own CRC-32 when a game
 decodes it. A block that does not get smaller is held as it is. Version 1 (the sectors as they are) is still written when the converter's Python has not the pinned zstd, still read by the games, and by the cover
 change. The PlayStation and the PC Engine CD have formats of their own: theirs do not change.
 

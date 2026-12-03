@@ -1787,9 +1787,10 @@ INPUTS = _resolve({
     'shares:disc_pack': (
         'native/disc_pack.c',
         'native/disc_pack.h',
+        'native/disc_pack_sector.c',
         'native/disc_pack_sound.c',
-        'native/disc_pack_flac/disc_pack_flac.c',
-        'retrorecomp.disc_flac',
+        'native/disc_pack_encoder/disc_pack_encoder.c',
+        'retrorecomp.disc_encoder',
         'retrorecomp.disc_pack',
     ),
     # The generator of guarded native code for the instructions a computer runs from RAM (the X68000 now, the Amiga when it joins). Game role.

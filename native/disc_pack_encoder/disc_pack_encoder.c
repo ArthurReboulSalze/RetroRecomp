@@ -1,10 +1,11 @@
-/* The converter's FLAC encoder for the CD audio of a game's disc pack (Retro-Recomp's own code, MIT, around libFLAC, BSD-3-Clause). Nothing of it goes into
- * a game: a game decodes with dr_flac (native/disc_pack_sound.c). See retrorecomp/disc_flac.py.
+/* The converter's helper for a game's disc pack: the FLAC frames of CD audio and the sectors whose headers and parity can be made again (Retro-Recomp's own code, MIT, around libFLAC, BSD-3-Clause). Nothing of it goes into
+ * a game: a game decodes with dr_flac (native/disc_pack_sound.c). See retrorecomp/disc_encoder.py.
  *
- *     disc_pack_flac
+ *     disc_pack_encoder
  *
  * It writes the line "RRFLAC 1 <libFLAC's version>", then answers requests from its input: a little-endian 32-bit number of bytes (a multiple of 4, 64 to 18,816),
- * then that many bytes of 16-bit little-endian stereo. The answer is a little-endian 32-bit length, then one FLAC frame of that length, alone: no marker and no
+ * then that many bytes of 16-bit little-endian stereo. With the number's bit 31 set, a 32-bit sector number follows and the bytes are raw Mode 1 sectors from that one: the answer's
+ * length is 0 when any of them is not what rr_disc_pack_mode1 makes from its data, or the data of all of them follows. For CD audio, the answer is a little-endian 32-bit length, then one FLAC frame of that length, alone: no marker and no
  * STREAMINFO, which the reader makes again from what it knows. The encoder decodes the frame and compares it before it answers (libFLAC's verification). Any
  * error, or the end of the input, ends the program. */
 #include <stdint.h>
@@ -13,6 +14,8 @@
 #include <string.h>
 
 #include <FLAC/stream_encoder.h>
+
+#include "disc_pack.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -51,6 +54,23 @@ static int encode(uint32_t bytes)
     return good && held;
 }
 
+static int data_of(uint32_t bytes, int32_t sector)
+{
+    held = 0;
+    if (bytes % 2352) return 0;
+    for (uint32_t n = 0; n < bytes / 2352; n++) {
+        uint8_t made[2352];
+        memcpy(made, in + 2352 * n, sizeof made);
+        rr_disc_pack_mode1(made, sector + (int32_t)n);
+        if (memcmp(made, in + 2352 * n, sizeof made)) { held = 0; return 1; }
+        memcpy(out + held, made + 16, 2048);
+        held += 2048;
+    }
+    return 1;
+}
+
+static uint32_t number_at(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+
 int main(void)
 {
 #ifdef _WIN32
@@ -61,8 +81,11 @@ int main(void)
     fflush(stdout);
     uint8_t word[4];
     while (fread(word, 1, 4, stdin) == 4) {
-        const uint32_t bytes = word[0] | word[1] << 8 | word[2] << 16 | (uint32_t)word[3] << 24;
-        if (bytes < 64 || bytes > MOST || bytes % 4 || fread(in, 1, bytes, stdin) != bytes || !encode(bytes)) return 1;
+        const uint32_t bytes = number_at(word) & 0x7fffffff, data = number_at(word) >> 31;
+        uint8_t place[4];
+        if (data && fread(place, 1, 4, stdin) != 4) return 1;
+        if (bytes < 64 || bytes > MOST || bytes % 4 || fread(in, 1, bytes, stdin) != bytes) return 1;
+        if (!(data ? data_of(bytes, (int32_t)number_at(place)) : encode(bytes))) return 1;
         for (int n = 0; n < 4; n++) word[n] = (uint8_t)(held >> 8 * n);
         if (fwrite(word, 1, 4, stdout) != 4 || fwrite(out, 1, held, stdout) != held || fflush(stdout)) return 1;
     }

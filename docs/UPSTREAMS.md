@@ -76,7 +76,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [freetype/freetype](https://github.com/freetype/freetype) | scummvm | `42608f7` (tag VER-2-13-3) | `42608f77f20749dd6ddc9e0536788eaad70ea4b5` | `scummvm_build.FREETYPE_REV` |
 | [xiph/ogg](https://github.com/xiph/ogg) | scummvm | `e1774cd` (tag v1.3.5) | `e1774cd77f471443541596e09078e78fdc342e4f` | `scummvm_build.OGG_REV` |
 | [xiph/vorbis](https://github.com/xiph/vorbis) | scummvm | `0657aee` (tag v1.3.7) | `0657aee69dec8508a0011f47f3b69d7538e9d262` | `scummvm_build.VORBIS_REV` |
-| [xiph/flac](https://github.com/xiph/flac) | scummvm | `28e4f05` (tag 1.4.3) | `28e4f0528c76b296c561e922ba67d43751990599` | `scummvm_build.FLAC_REV` (also `disc_flac.FLAC_REV`, the encoder of a CD-i or Mega-CD disc: in no game) |
+| [xiph/flac](https://github.com/xiph/flac) | scummvm | `28e4f05` (tag 1.4.3) | `28e4f0528c76b296c561e922ba67d43751990599` | `scummvm_build.FLAC_REV` (also `disc_encoder.FLAC_REV`, the encoder of a CD-i or Mega-CD disc, in no game) |
 | [mad/libmad](https://sourceforge.net/projects/mad/) (SourceForge) | scummvm | `0.15.1b` (release 0.15.1b) | `0.15.1b` | `scummvm_build.LIBMAD_VERSION` (also the tarball's SHA-256 in `scummvm_build.LIBMAD_SHA256`) |
 
 The three submodule pins are not in our code: they are recorded by the pinned tree of their parent. The tool reads

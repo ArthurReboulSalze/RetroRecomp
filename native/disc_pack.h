@@ -44,6 +44,9 @@ int32_t rr_disc_pack_leadout(const RrDiscPack *pack, int disc);
  * pregap the dump left out), -1 when it cannot be read or its block is damaged (rr_disc_pack_fault). `track`, when not NULL, receives the track the sector belongs to (NULL: none). */
 int rr_disc_pack_read(RrDiscPack *pack, int disc, int32_t sector, uint8_t *out, const RrDiscTrack **track);
 
+/* Inside the reader (disc_pack_sector.c): the 304 bytes a raw Mode 1 sector holds beside its data (raw[16] to raw[2063]). */
+void rr_disc_pack_mode1(uint8_t raw[2352], int32_t sector);
+
 /* Inside the reader (disc_pack_sound.c): one FLAC frame of CD audio. 0 when it is not what it should be. */
 enum { RR_DISC_FLAC_HEADER = 42 };
 int rr_disc_pack_flac(uint8_t *in, size_t frame_bytes, uint8_t *out, uint32_t bytes, uint8_t *memory, size_t memory_bytes);
