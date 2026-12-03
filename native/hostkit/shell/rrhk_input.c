@@ -748,6 +748,7 @@ uint16_t rrhk_pad_word(int p, uint64_t frame) {
 }
 
 uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
+    if (rrhk_script_on) return rrhk_script_word(p, frame);      /* a hidden-window test run with a script: rrhk_script.inc */
     const RrhkMachine *m = rrhk.machine;
     const Uint8 *state = SDL_GetKeyboardState(NULL);
     uint16_t value = 0;
@@ -834,6 +835,7 @@ bool rrhk_local_pad_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     if (!m || p < 0 || p >= RRHK_MAX_PLAYERS) return false;
     /* A replay inside the window: the recorded sticks, as they were recorded (after the dead zone of that run). */
     if (m->script_axes && m->script_axes(p, frame, axes)) return true;
+    if (rrhk_script_on) return rrhk_script_axes(p, frame, axes);      /* after it: a set with pedals turns these sticks too (rrhk_arcade.c) */
     for (int i = 0; i < RRHK_AXES; ++i) axes[i] = 0;
     SDL_GameController *pad = rrhk.pads[p];
     if (!pad || !SDL_GameControllerGetAttached(pad)) return false;

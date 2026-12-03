@@ -147,6 +147,17 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine on the kit: tools to time a game (next release)
+
+For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report
+(`RETRORECOMP_TIMING_REPORT`) now gives the main thread's CPU time on Windows too, without the pacing's spin, and the spread of the frames'
+work (median, 95th and 99th percentiles, longest, frames over the machine's period). A hidden-window test run can play a script of the controls
+(`RETRORECOMP_HOST_TEST_INPUT`) instead of the attract mode. Without these variables, a game does one false test more each time
+it reads a player's pad or sticks, and one more each frame: not timed, and no work else.
+
+**Stamps:** the host stamp of every machine on the kit (`rrhk_timing.c`, `rrhk_input.c`, `rrhk_main.c`, `hostkit_internal.h`, the new `rrhk_script.inc`); no game or
+build stamp. Quick states and preferences are unchanged.
+
 ## Neo Geo: the sound of Street Hoop and Blazing Star in enhanced mode (next release)
 
 **What changes (enhanced mode only).** Enhanced mode doubles the 68000 clock, so the code between two writes of the sound command takes

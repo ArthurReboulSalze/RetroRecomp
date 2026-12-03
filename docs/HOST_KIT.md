@@ -245,6 +245,26 @@ picture at 1x, 2x and 4x with and without Scale2x read back from the renderer, r
 key and button, then the same machine with every new field left out (F3 cycles the filters, the left stick is the
 directions, no dead zone row, no rumble, no disc).
 
+### 2.4b Timing a game: the report and a played scene
+
+Diagnostics for the timed passes of [PERFORMANCE.md](PERFORMANCE.md). A player's game writes no report and plays no script: both need the
+variables below, and the script needs a hidden-window test run besides. Host CPU cost only: never a latency.
+
+* **The report** (`RETRORECOMP_TIMING_REPORT=<path>`, any game, written when it closes). `sections` holds the seconds and the longest frame
+  of each part. `main_thread_cpu_seconds` is what the main thread worked from the start of each iteration to its picture's present, without the waits for
+  a driver and without the pacing: on Linux the thread's CPU clock; on Windows x64 the thread's cycles, turned into seconds with the rate of
+  the time stamp counter over the run (`GetThreadTimes` moves by steps longer than a frame). A core's clock that changes does not change it; a
+  spin wait counts as work. `work_ms` is the spread of the **whole frame's work** (`engine_and_delivery` + `audio_queue` + `drawing`, the published figure):
+  `median`, `p95`, `p99`, `max`, and `over_the_frame`, the frames whose work was longer than the machine's frame. At most an hour of frames is kept. A hidden-window test
+  run also lists them (`work_frames_ms`), so that a tool can leave a boot out.
+* **A played scene** (`RETRORECOMP_HOST_TEST_INPUT=<path>`, with `RETRORECOMP_HOST_TEST_FRAMES`): `rrhk_script.inc` plays a script of the controls instead of
+  the attract mode. One change a line, `FRAME PLAYER CONTROLS [LX LY RX RY]`: the frame is the machine's input frame, CONTROLS are the
+  action table's preference keys joined by `+` (`-`: none) or the machine's pad word (`0x1f`, as a conversion's routes hold), the sticks run from -32767 to 32767. A line holds until the player's next one. While it plays, the kit's pad
+  words and sticks come from it alone (no keyboard, pad or autofire). A control the machine does not have, or a wrong line, refuses the run. Not covered: a computer's
+  keyboard, a gun, a mouse, and the host-side actions (bit 0).
+
+ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
+
 ### 2.5 Multiplayer sessions (session ABI 9)
 
 A game is in a session only when the converter's worker starts it with its two pipes (`RETRORECOMP_NETPLAY_PIPE`,
