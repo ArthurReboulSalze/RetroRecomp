@@ -179,7 +179,7 @@ No window was opened: the display and the sound device are SDL's dummy drivers. 
 | `xmen` | 4 | 2,400 | none simulated, delay tier | nothing |
 | `xmen` | 4 | 2,400 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 
-The session fields of the profile stay unset: no room offers the machine. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
+The profile declares a session of four seats on this evidence; the machine is experimental and for developers only, so no player's room offers it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
 
 ### 5.3 What a play teaches (F12)
