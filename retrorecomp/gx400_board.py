@@ -147,8 +147,13 @@ target_link_libraries(board PUBLIC m68000_cpu0 m68000_sched z80_cpu0)
                   ('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/')))
 
 
+def wheel(game: dict) -> list:
+    """The wheel and the pedal the player has: none on a cabinet with joysticks (City Bomber), whose « Device Type » switch is on Joystick by default."""
+    return [] if any(name.startswith('joystick') for entry in game['inputs'].values() for _, name, _ in entry['inputs']) else game['analogue']
+
+
 def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
-    if game['analogue']:                                    # a wheel: the routes of the Sega cabinets turn it and press the pedal
+    if wheel(game):                                         # a wheel: the routes of the Sega cabinets turn it and press the pedal
         return sega_cabinets.routes('gx400', game, identity, level, frames)
     return konami_routes.routes(game, identity, level, frames, COIN_FRAME.get(game['board'], 600))
 
@@ -160,7 +165,7 @@ def controls(game: dict) -> dict:
     """The gear levers that keep their place, the wheel (slot 0) and the pedal (slot 1) for the player."""
     return {'toggles': [tuple(row) for row in game['toggles']],
             'analogs': [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
-                        for c in game['analogue']]}
+                        for c in wheel(game)]}
 
 
 def revisions() -> dict:
