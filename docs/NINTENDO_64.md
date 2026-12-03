@@ -38,7 +38,12 @@ image; Retro-Recomp publishes no game and no firmware (the console needs none: t
    its pinned text exactly once, so an upstream change fails loudly. The machine is the Mupen64Plus core (the VR4300 and the
    console's devices), ParaLLEl-RSP (the RSP's microcode, recompiled at run time) and ParaLLEl-RDP (the RDP, on the GPU with Vulkan
    compute, its commands recorded on the emulation thread so that two runs give the same pixels). The machine library is built once
-   per core revision; a game compiles only its own blocks, the session and the player against it.
+   per core revision; a game compiles only its own blocks, the session and the player against it. **A field lasts the console's Count**
+   (1.15.0): the core gave a VI field the VI's clock over the refresh rate in Count ticks (992,836 on PAL, 811,092 on NTSC), as if
+   Count ran at the VI's clock; the console's Count runs at 46,875,000 a second in every region, and a field now lasts that over the
+   refresh rate (937,122 and 781,110, as ares counts it). A game that times itself by Count ran ahead of its pictures and sound:
+   Perfect Dark's clocks went 5.8 % fast. Games that count fields do not change, nor does the sound. Our patch, in `n64_core.py`;
+   no comparison with a console was made.
 3. **Native blocks.** The fresh reference run of a conversion runs the VR4300 on the core's pure interpreter and observes, at every
    place the code jumps to, the straight run that starts there up to its first jump or branch and that instruction's delay slot,
    once per address and per code identity (overlays load different code at one place: each version is kept). A run also ends at
@@ -118,22 +123,31 @@ game the core's database counts at 1 gains less than the name says. Counted on P
 
 | Game (PAL, 50 fields a second) | Normal | x2 | x4 | The game's own clock |
 | --- | --- | --- | --- | --- |
-| GoldenEye 007, the Dam, 1,050 frames of play from one quick state | 31.4 | 48.5 | 49.9 | 107.2, 100.0 and 100.0 units per 100 frames (below) |
-| Perfect Dark, the opening scene (2,900 frames, no input) | 21.0 | 30.4 | 25.1 | the scene lasts 3,027 frames at all three |
-| Perfect Dark, the first mission, its heaviest 580 frames | 18.8 | 39.3 | 25.1 | 105.8, 106.1 and 105.8 units per 100 frames |
-| Ocarina of Time, the intro and Link's house (16,800 frames), the control | 15.6 to 16.7 | 16.2 to 16.7 | 16.5 to 16.7 | capped by the game: it gains only shorter loads |
-| Donkey Kong 64, the opening scene (2,400 frames from one quick state, no input) | 22.0 to 25.0 | 23.5 to 25.0 | 24.3 to 25.0 | 29 values that grow steadily in the RDRAM grow at the same rate at the three (50, 25 and 757.5 a second) |
+| GoldenEye 007, the Dam, 1,050 frames of play from one quick state | 30.1 | 48.4 | 49.9 | 104.1, 100.0 and 100.0 units per 100 frames (below) |
+| Perfect Dark, the opening scene (2,900 frames, no input) | 20.0 | 34.1 | 28.5 | the scene lasts 3,203 and 3,206 frames at x2 and x4 (at Normal it ends past the run) |
+| Perfect Dark, the first mission, its heaviest 580 frames | 22.0 | 34.7 | 50.0 | 100.1, 99.8 and 100.0 units per 100 frames |
+| Ocarina of Time, the intro and Link's house (16,800 frames), the control | 15.6 to 19.7 | 16.2 to 20.4 | 16.4 to 20.6 | capped by the game: it gains only shorter loads |
+| Donkey Kong 64, the opening scene (2,400 frames from one quick state, no input) | 23.7 to 25.1 | 24.3 to 25.1 | 24.7 to 25.1 | its values that grow steadily in the RDRAM grow at the same rate at the three (50 and 25 a second) |
 
-The game does not run faster. Perfect Dark's clock gives the same figures at the three speeds; GoldenEye's reads 7 % lower at x2 and x4, where
-the game draws a picture a field and its clock counts fields, than at Normal, where a picture that takes longer is timed by the Count register
-(the pinned core's PAL field is 5.9 % longer in Count than 1/50 s, at every speed). **x4 is not always better than x2**: Perfect Dark's 3D
-scenes fell back to one picture every second field at x4 and x8, and the cause was not found (not the RSP's or RDP's event delays, which
-were changed to check). Sound: the same number of samples, no silence over 5 ms, the same pitch within 1 cent on both games. The native game
-equals the interpreter at each speed (picture, sound, RDRAM and CPU registers), quick states saved at one speed and loaded at another
-continue as the same change made in play does. Not shown: any host cost, any NTSC game (none of these games was NTSC), a window, a two-PC
-match. A game that counts CPU cycles for its delays can break: the player goes back to Normal. A player reported (3 December 2026, not checked) that
-more pictures made two of Donkey Kong 64's minigames nearly impossible: in its opening scene its clocks count fields at every speed, and at Normal
-it already reaches its 25 pictures a second most of the time; the minigames were not reached, so the report stays open.
+These figures are those of 1.15.0, where a field lasts the console's Count (section 2). They were measured on 4 December 2026 with the scratch
+player of the study (the same core on its cached interpreter, which the native game equals), from states made after the change: the scripted
+paths are not the same scenes as before at every frame, so a row compares its three speeds, not the release before. The same runs with the
+earlier field gave the earlier table again to the tenth (GoldenEye 31.4, 48.5, 49.9; Perfect Dark's mission 18.8, 39.3, 25.1; its opening
+21.0, 30.4, 25.1 and 3,027 frames).
+
+The game does not run faster. Perfect Dark's clocks give 100, 120 and 400 a second at the three speeds (105.8, 127.1 and 423.5 with the earlier
+field), and its opening scene lasts 3,205 fields where it lasted 3,027: it ran 5.8 % fast before. GoldenEye's clock reads 100 at x2 and x4,
+where the game draws a picture a field and counts fields, and 4.1 % more at Normal, where a picture that takes longer is timed by the Count
+register (7.2 % with the earlier field; the cause of the rest was not looked for). At Normal a field gives the CPU 5.6 % less work than before,
+as on the console: GoldenEye shows 30.1 pictures a second where it showed 31.4. **x4 is not always better than x2**: in the first mission of
+Perfect Dark x4 now holds 50 pictures a second (it fell back to 25 with the earlier field), but in its opening scene x4 still gives fewer
+than x2, and the cause was not found. Sound: the same number of samples, no silence over 5 ms, the same pitch within 1 cent on both games;
+the native game equals the interpreter at each speed (picture, sound, RDRAM and CPU registers), and quick states saved at one speed and
+loaded at another continue as the same change made in play does: these were checked with the earlier field on 3 December 2026. Not shown:
+any host cost, any NTSC game (none of these games was NTSC), a window, a two-PC match. A game that counts CPU cycles for its delays can
+break: the player goes back to Normal. A player reported (3 December 2026, not checked) that more pictures made two of Donkey Kong 64's
+minigames nearly impossible: in its opening scene its clocks count fields at every speed, and at Normal it already reaches its 25 pictures a
+second most of the time; the minigames were not reached, so the report stays open.
 
 ## 5. Licences
 
