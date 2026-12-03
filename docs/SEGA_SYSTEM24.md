@@ -78,9 +78,10 @@ the 512 KiB of RAM were equal byte for byte on 897 of 1,200 pictures looked at. 
 sound was heard once: the tone of the power-on test, the only sound of these runs, has the same wave as MAME's (correlation 1.000, same level) in Bonanza Bros., Scramble Spirits and Super
 Masters Golf. Music, effects and samples were not compared.
 
-**Conversions through the shared loop** (scan level quick, one scripted route of 3,600 frames): Bonanza Bros., Crack Down (FD1094) and Hot Rod. A first pass sees the code the disks put in RAM, the second one translates
+**Conversions through the shared loop** (scan level quick, one scripted route of 3,600 frames): Bonanza Bros., Crack Down (FD1094), Hot Rod, Gain Ground (FD1094), Rough Racer (FD1094)
+and Dynamic Country Club. A first pass sees the code the disks put in RAM, the second one translates
 it; then no instruction was interpreted on that route. Native and reference runs have the same trace, a quick state continues in a fresh process, and the multiplayer snapshot check passes
-(36 of 36). The route waits for the disk before its coin; it showed 1,460, 1,886 and 981 different pictures, and the games played sound on it. A longer game, or another
+(36 of 36). The route waits for the disk before its coin; it showed, in that order, 1,460, 1,886, 981, 1,817, 1,181 and 1,594 different pictures, and the games played sound on it. A longer game, or another
 route, may reach code that this one did not see: it is then interpreted and counted.
 
 **The directions**, read from pictures with a control moved by a script: Hot Rod's wheel (a dial) and its pedal go the right way. No real pad was used.
