@@ -368,7 +368,7 @@ static int execute(int argc, char **argv)
     }
     if (frames < 0 || frames > 1000000 || !capture_every || (headless && !frames)) return 2;
     diagnostics = (report_path && !performance_only) || trace_path;         /* normal play keeps the honest counters, without hashes or discovery */
-    rr_feedback_start(!headless);
+    rr_feedback_start(!headless && arcade_board()->each_observed);          /* F12 says OFF on a board whose play teaches nothing yet */
     if (SDL_Init(SDL_INIT_TIMER)) return 3;
     frequency = SDL_GetPerformanceFrequency();
     ArcadeRegion regions[REGIONS];
