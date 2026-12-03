@@ -101,7 +101,7 @@ class PageTests(unittest.TestCase):
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             percent = qg.COMING_GAUGES.get(name)
             self.assertIn(f' | {status} | ', line)
-            self.assertIn(f' {percent} % † |' if percent is not None else ' | not started |', line)
+            self.assertIn(f' {percent} % † |' if percent is not None else f' | {qg.COMING_NOTES.get(name, "not started")} |', line)
             self.assertIn(qg.COMING_ANCHOR, line)
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
         self.assertIn('nothing of it can be converted', text)

@@ -170,9 +170,8 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [Sega System 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 63 % † | — | — |
 | [Sega X Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 50 % † | — | — |
 | [Sega Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 50 % † | — | — |
-| [Sega Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | waiting | not started | — | — |
-| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | not started | — | — |
+| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 

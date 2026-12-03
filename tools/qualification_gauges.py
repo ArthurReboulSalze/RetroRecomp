@@ -64,10 +64,11 @@ MULTIPLAYER_NOTE = (
 # waits (Arthur, 2 and 3 December 2026): no work is under way on it, and its line says so. The Commodore 64 is studied (players asked for it on 3 December).
 COMING_MACHINES = {'Konami 68000': 'in progress', 'Konami GX400': 'in progress', 'Mega-CD': 'in progress', 'Philips CD-i': 'in progress',
                    'Sega 32X': 'in progress', 'Sega System 16': 'in progress', 'Sega System 18': 'in progress', 'Sega System 24': 'in progress',
-                   'Sega System 32': 'in progress', 'Sega X Board': 'in progress', 'Sega Y Board': 'in progress', 'Sega Multi 32': 'in progress',
+                   'Sega System 32': 'in progress', 'Sega X Board': 'in progress', 'Sega Y Board': 'in progress',
                    'Sega Saturn': 'waiting', 'Commodore 64': 'studied'}
 # Their qualification, read on 3 December 2026 from the matrix of the next version, which is not published yet (Arthur: show it now). The
 # same computation as the rows above; it is replaced by the machines' own rows when their code is published. No entry: nothing measured.
+COMING_NOTES = {'Commodore 64': 'first tests'}       # a cell without a gauge that is not « not started »
 COMING_GAUGES = {'Konami 68000': 72, 'Konami GX400': 73, 'Mega-CD': 59, 'Philips CD-i': 56, 'Sega 32X': 28, 'Sega System 16': 69,
                  'Sega System 18': 69, 'Sega System 24': 47, 'Sega System 32': 63, 'Sega X Board': 50, 'Sega Y Board': 50}
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
@@ -281,7 +282,7 @@ def short(text: str) -> str:
     for name, status in COMING_MACHINES.items():
         percent = COMING_GAUGES.get(name)
         filled = int((percent or 0) / 100 * README_CELLS + 0.5)
-        gauge = f"`{'█' * filled + '░' * (README_CELLS - filled)}` {percent} % †" if percent is not None else 'not started'
+        gauge = f"`{'█' * filled + '░' * (README_CELLS - filled)}` {percent} % †" if percent is not None else COMING_NOTES.get(name, 'not started')
         lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {gauge} | — | — |")
     lines += ['',
               EMULATOR_CORE_NOTE,
