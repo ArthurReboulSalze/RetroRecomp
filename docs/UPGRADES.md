@@ -210,7 +210,7 @@ Small debts kept since November so that no host stamp moved, paid with the secti
   « Wheel and pedals » tile shows only in a game driven with a wheel.
 - **Alt+Enter** enters and leaves the fullscreen ([HOST_KIT D45](HOST_KIT.md#d45)); the new key `fullscreen_mode` is ignored by an earlier release.
 - **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
-  `rrhk_text.h`. No quick state and no saved setting changes.
+  `rrhk_text.h`, and the Neo Geo's (its controls check, `neogeo_controls_checks.c`, is one of its inputs; no game code of it changes). No quick state and no saved setting changes.
 
 ## Every machine on the kit: tools to time a game (next release)
 
