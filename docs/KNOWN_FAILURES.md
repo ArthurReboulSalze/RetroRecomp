@@ -16,6 +16,9 @@ Kinds of entry:
 Games that convert but run part of their code in the counted interpreter are not listed here: their reports show the
 counts (the five measures stay separate: native code, CPU fidelity, hardware fidelity, gameplay validation, latency).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## The list
+
 | Machine | Game (set or title) | Kind | What happens | What was tried | Since |
 |---|---|---|---|---|---|
 | Game Boy | Game Boy Color-only cartridges (header flag `0xC0`) | Refused by design | The Game Boy profile is DMG only; the cartridge goes to the Game Boy Color profile (experimental, not in a release yet); a Color-compatible `.gb` is accepted and runs as DMG | [GAME_BOY_COLOR.md](GAME_BOY_COLOR.md) | 0.12.0 |

@@ -238,9 +238,10 @@ static uint8_t write_kind(uint32_t address, uint32_t *offset) { return sega_5195
 static uint16_t io_read(uint32_t offset)
 {
     switch (offset >> 12 & 3) {
-    case 1: return (const uint8_t[4]){inputs.service, inputs.p1, 0xff, inputs.p2}[offset >> 1 & 3];
+    case 1: return (const uint8_t[4]){inputs.service, inputs.p1, inputs.p5, inputs.p2}[offset >> 1 & 3];
     case 2: return offset >> 1 & 1 ? inputs.dsw1 : inputs.dsw2;
     case 3: if (config.four_players) return (const uint8_t[4]){inputs.p1, inputs.p2, inputs.p3, inputs.p4}[offset >> 1 & 3];
+        if (config.balls) return inputs.ball[offset >> 3 & 1][offset >> 2 & 1];
         return open_bus();
     default: return open_bus();
     }

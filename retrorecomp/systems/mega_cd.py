@@ -40,11 +40,11 @@ class MegaCdProfile(SystemProfile):
     firmware = ('bios',)
     quick_state_family = 'rr16'          # the quick-state file of the 16-bit family (megacd_state.c)
     # The 8 KiB of backup RAM the CD unit keeps, formatted by the game's machine (a game refuses an unformatted one).
-    capabilities = Capabilities(battery=True)
+    capabilities = Capabilities(guns=('menacer', 'justifier'), battery=True)
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
     host_adapter = 'adapters/rrhk_megacd.c'
-    stamp_groups = ('conversion_gates', 'disc_pack', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch')
+    stamp_groups = ('conversion_gates', 'disc_pack', 'guns16', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch')
     # The Mega Drive's numbers in this machine's own file: 5 an instruction of the BIOS (its address and its length, no byte), 6 a 68000 instruction in RAM, 7 the Z80's
     # RAM; the processor is in the high byte of the auxiliary word (native/megacd_machine/megacd_main.c, megacd_conversion.hints).
     feedback_kinds = frozenset({5, 6, 7})
@@ -53,7 +53,8 @@ class MegaCdProfile(SystemProfile):
     quick_frames = 2400
     fallback_display = 'opcodes'
     # The per-game generated files of the simulation identity, below the build project (the next stages write them).
-    simulation_sources = (SimulationSource('g/rr_megacd_steps*.c'), SimulationSource('g/megacd_game.h', drop=('RR_MEGACD_TITLE', 'RR_MEGACD_VERSION')))
+    simulation_sources = (SimulationSource('g/rr_megacd_steps*.c'), SimulationSource('g/megacd_game.h', drop=('RR_MEGACD_TITLE', 'RR_MEGACD_VERSION')),
+                          SimulationSource('retro_gun_game.h'))
     notice_files = ('licenses/segacdrecomp.md', 'licenses/superzazu-z80.md', 'licenses/geolith.md')
     option_keys = (OptionKey('megacd_bios', kind='path', label='megacd_bios'),)
     # A path is an instruction's address, its length and the bytes' place in the disc or the BIOS: numbers, no byte of either.

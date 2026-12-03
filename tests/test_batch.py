@@ -295,6 +295,36 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(convert(False), [f'{item.title}: {notice}'])
         self.assertEqual(convert(True), [f'[1/1 - {item.title}] {notice}'])
 
+    def test_a_game_whose_every_route_is_still_is_delivered_and_said_so_in_the_report_the_log_and_the_row(self):
+        item = self.item("one", 1)
+        moving, log = {'last': 3500}, []
+
+        def compile(path, **options):
+            executable = self.compiler(path, **options)
+            report_path = options['output'] / 'conversion-report.json'
+            report = json.loads(report_path.read_text())
+            report['final_checks'] = [{'scenario': name, 'interpreter_percent': 97.0, 'liveness': {
+                'frames': 3600, 'distinct_pictures': 2, 'last_picture_change_frame': moving['last']}} for name in ('demo', 'play')]
+            report['route_warnings'] = ['demo: kept']
+            report_path.write_text(json.dumps(report))
+            return executable
+
+        def convert():
+            log.clear()
+            with patch("retrorecomp.systems.master_system.MasterSystemProfile.convert", side_effect=compile):
+                record = convert_batch([item], self.games_root, emit=log.append, force=True)
+            self.assertEqual(record['succeeded'], 1)
+            return record['games'][0], json.loads(Path(record['games'][0]['report']).read_text(encoding='utf-8'))
+        row, report = convert()
+        self.assertNotIn('route_verdict', row)
+        self.assertEqual(report['route_warnings'], ['demo: kept'])
+        moving['last'] = 9
+        row, report = convert()
+        self.assertEqual(row['route_verdict'], {'kind': 'still', 'routes': 2, 'interpreted_percent': 97.0})
+        self.assertEqual(report['route_verdict'], row['route_verdict'])
+        self.assertEqual(report['route_warnings'][0], 'demo: kept')
+        self.assertEqual([line for line in log if 'Check this game' in line], [f"{item.title}: {report['route_warnings'][1]}"])
+
     def test_failure_preserves_previous_executable_and_next_rom_still_runs(self):
         first, second = self.item("one", 1), self.item("two", 2)
         self.output.mkdir(parents=True)

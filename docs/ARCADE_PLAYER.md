@@ -70,13 +70,16 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 
 - The window reads four pads. Boards may have six players: the two last ones do nothing.
 - Analogue controls move from the two sticks and the keys (the rules are in `arcade_core.h`). The accelerator and the brake are one analogue word each, and a session carries both
-  (words 2 and 3 of the seat's four). The kit has no analogue trigger and no wheel: on a pad the right stick pushed up is the accelerator and pulled down the brake, or a button the game
+  (words 2 and 3 of the seat's four). The host kit makes them ([HOST_KIT.md](HOST_KIT.md#d40)): a wheel's pedals or a
+  gamepad's triggers once set up on F2's « Wheel and pedals » page, else the right stick pushed up and pulled down, or a button the game
   itself does not read (the first free one: Button 3 on a game of two buttons); nothing on the screen says which. A
   mouse does not turn a dial or a trackball yet, and no person has driven a game.
 - A gun set shows the reticle's page of F2 in the place of the switch page: its DIP switches cannot be changed in the window yet. Its test menu can be opened.
 - The cabinet's inside buttons are the rows « Test » (key 0) and « Service » (key 9) of player 1, without a pad button until one is bound. Their names are the
   cabinet's and are not translated. A board that reads its test switch at power-on wants the key held through Shift+F1.
 - Screen 0 only.
+- **A spring** (`ARCADE_SPRING`: a bat, a handle that comes back): the right stick's X or Y says where it goes, or two buttons the game does not read, and it moves by `key_delta` a frame at most, so a
+  lever whose notches the game counts passes every one. A set with pedals cannot have one (they use the same two words of a seat): the generator refuses it. Nobody has tried one by hand.
 - **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
   Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
 - **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's

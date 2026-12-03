@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import shutil
 import struct
+import threading
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -115,6 +117,40 @@ class ReceiptTests(Discs):
         self.assertEqual(second['status'], 'success')
         self.assertTrue(json.loads(Path(second['report']).read_text(encoding='utf-8'))['runtime_feedback']['used'])
         self.assertEqual(self.batch()['status'], 'current')
+
+    def test_the_routes_run_side_by_side_and_give_the_serial_report(self):
+        """Two routes wait for each other in each of the three series (a serial loop would break the barrier), and the first route is the last to end: the observations and the
+        report are those of the serial conversion."""
+        serial, built = None, []
+        for workers in (1, 2):
+            barrier, ended, real = threading.Barrier(2), [], self.run_machine
+
+            def run(command, report, label, barrier=barrier, ended=ended, real=real, workers=workers):
+                options = dict(zip(map(str, command[1:]), command[2:]))
+                result = real(command, report, label)
+                series = label.partition('(')[2]
+                if workers == 2 and '--trace' in options:
+                    barrier.wait(30)
+                    if label.startswith('attract'):
+                        while series not in ended:
+                            time.sleep(0.01)
+                    ended.append(series)
+                if '--observe' in options:
+                    Path(options['--observe']).write_bytes(struct.pack('<BBHI10H', 0, 1, 0, 0x1000 if label.startswith('attract') else 0x2000, *range(10)))
+                return result
+
+            def native(source, project, video, generator, observed, z80_seen, emit, gun=None):
+                built.append(Path(observed).read_bytes())
+                return self.root / 'native', {'observed': 2, 'native': 2, 'interpreter': 0, 'z80_steps': 0}
+            with mock.patch('retrorecomp.core_budget.workers', return_value=workers), mock.patch('retrorecomp.megacd_conversion._run', run),                     mock.patch('retrorecomp.megacd_build.native', native):
+                report = json.loads(Path(self.batch(frames=1200 * workers)['report']).read_text(encoding='utf-8'))
+            found = [(row['name'], row['reference_match']) for row in report['final_checks']]
+            self.assertEqual(found, serial or found)
+            serial = found
+            self.assertEqual(len(ended), 6 if workers == 2 else 0)
+        self.assertEqual([name for name, _match in serial], ['attract', 'play'])
+        self.assertEqual(len(built[0]), 56)
+        self.assertEqual(built[0], built[1])
 
     def test_a_hint_says_where_and_one_that_is_not_ours_is_left_out(self):
         bios = bytes(range(256)) * 512

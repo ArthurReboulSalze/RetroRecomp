@@ -23,7 +23,7 @@ import tempfile
 import zipfile
 import zlib
 
-from . import __version__, path_profiles
+from . import __version__, kept_base, path_profiles
 from .knowledge import (ASSETS, FIELDS, MAX_BYTES, OBSERVATION_LIMIT, RESOURCE, imported_observations_path,
                         imported_path, imported_v3_path, load, merge_records, qualified_v3_path, read, read_observations,
                         read_side_bank, refuse_to_drop_games, refuse_to_overwrite_side_bank, schema3_module, valid_observation_rows,
@@ -1311,6 +1311,9 @@ def usable_part(system: str, identity: str, part: dict) -> tuple[bool, int]:
 # entries no index names any more are removed. `base/state.json` says which
 # version is in use and where its index lives (`origin`: "installer" points at
 # the copy, without a copy of it; "download" at base/index.json).
+# A complete base that is downloaded is not unpacked any more (1.15.0): it stays
+# the archive it is, in `base/v2/` (kept_base.py). The base in use is the one of
+# the highest version of the three: this store's, kept_base's, the copy.
 
 INSTALLER_BASE = 'Retro-Recomp-base.zip'
 # A base archive, its manifest and its index are all of the one format of the base. An archive of
@@ -1344,9 +1347,18 @@ def base_unpacked_ceiling(converter_version: str) -> int:
     return next(ceiling for first, ceiling in BASE_CEILING_HISTORY if version >= first)
 
 
+class BaseRoomError(OSError):
+    """The disk has not got the room a base needs (`needed` and `free`, in bytes): the 'room' reason of an update."""
+    reason = 'room'
+
+    def __init__(self, needed: int, free: int):
+        import errno
+        super().__init__(errno.ENOSPC, f'not enough room for the base ({needed} bytes needed, {free} free)')
+        self.needed, self.free = needed, free
+
+
 def require_room_for(path: Path, size: int) -> None:
-    """OSError (ENOSPC, the 'disk' reason of an update) unless the disk holding `path` keeps `size` bytes and the margin free."""
-    import errno
+    """BaseRoomError unless the disk holding `path` keeps `size` bytes and the margin free."""
     import shutil
     folder = path
     while not folder.exists() and folder.parent != folder:
@@ -1356,7 +1368,7 @@ def require_room_for(path: Path, size: int) -> None:
     except OSError:
         return   # cannot be measured: the write itself will say
     if free < size + BASE_DISK_MARGIN:
-        raise OSError(errno.ENOSPC, f'not enough room to unpack the base ({size} bytes and {BASE_DISK_MARGIN} spare needed)')
+        raise BaseRoomError(size + BASE_DISK_MARGIN, free)
 BASE_ORIGINS = ('installer', 'download')
 _GAME_KEY = path_profiles.game_key(SYSTEMS)
 _SHA256 = re.compile(r'[0-9a-f]{64}')
@@ -1544,34 +1556,41 @@ def _downloaded_base(state: dict | None) -> dict | None:
         return None
     return {'format': index['format'], 'version': state['version'], 'built_utc': index['built_utc'],
             'games': len(index['games']),
-            'index_sha256': state['index_sha256'], 'index': index, 'origin': 'download', 'cursor': state['cursor']}
+            'index_sha256': state['index_sha256'], 'index': index, 'origin': 'download', 'cursor': state['cursor'], 'store': 'files'}
 
 
 def local_base() -> dict | None:
     """The base in use: {'version', 'built_utc', 'games', 'index_sha256',
-    'index', 'origin', 'cursor'} or None. The downloaded one, unless the
-    installer's copy is newer (a program update brought a later base) or the
-    download is damaged; without either, the copy. `cursor` is the highest record id the base is known to hold
-    (0 when not known). Reads only."""
+    'index', 'origin', 'cursor', 'store' ('copy', the program's; 'archive', kept_base's; 'files', unpacked)} or None. The
+    downloaded one (the highest version, kept_base's on a tie), unless the
+    installer's copy is newer (a program update brought a later base), is the very same base (the same index file: the
+    copy needs nothing unpacked) or the download is damaged; without either, the copy. `cursor` is the highest record id the
+    base is known to hold (0 when not known). Reads only."""
     state = read_base_state()
-    local = _downloaded_base(state)
+    local, kept = _downloaded_base(state), kept_base.local()
+    if kept and (local is None or kept['version'] >= local['version']):
+        local = kept
     installer = installer_base()
-    if installer and (local is None or installer['version'] > local['version']):
-        cursor = state['cursor'] if state and state['origin'] == 'installer' \
-            and state['index_sha256'] == installer['index_sha256'] else 0
+    if installer and (local is None or installer['version'] > local['version']
+                      or (installer['version'] == local['version'] and installer['index_sha256'] == local['index_sha256'])):
+        cursor = next((known['cursor'] for known in (state, local) if known and known['version'] == installer['version']
+                       and known['index_sha256'] == installer['index_sha256']), 0)
         return {'format': installer['format'], 'version': installer['version'], 'built_utc': installer['built_utc'],
                 'games': installer['games'], 'index_sha256': installer['index_sha256'], 'index': installer['index'],
-                'origin': 'installer', 'cursor': cursor}
+                'origin': 'installer', 'cursor': cursor, 'store': 'copy'}
     return local
 
 
 def settle_local_base(service: str = '') -> dict | None:
     """`local_base`, with the store made to say so: the first run on the
     installer's copy points state.json at it (nothing is copied), a newer copy
-    replaces the download, and the entries no index names any more are removed."""
+    replaces the download, and the entries no index names any more are removed.
+    When the copy is the base in use, the entries it holds itself go too: a
+    complete base downloaded before a program update leaves about 1 GB of them."""
+    kept_base.settle()
     base = local_base()
-    if base is None:
-        return None
+    if base is None or base['store'] == 'archive':
+        return base
     state = read_base_state()
     if (state is None or state['version'] != base['version'] or state['origin'] != base['origin']
             or state['index_sha256'] != base['index_sha256']):
@@ -1582,19 +1601,24 @@ def settle_local_base(service: str = '') -> dict | None:
                 pass
         write_base_state(base, service)
         prune_entries(base['index'])
+    if base['origin'] == 'installer':
+        drop_held_entries()
+        kept_base.forget()
     return base
 
 
 class BaseEntries:
-    """Entry texts of the local base: the local folder first, then the
-    installer's copy (opened read-only for as long as this object is used)."""
+    """Entry texts of the local base: the local folder first, then the archive kept_base holds, then the
+    installer's copy (both opened read-only for as long as this object is used)."""
 
     def __init__(self):
         self.folder = base_directory() / 'entries'
         self.archive = None
         self.held = frozenset()
+        self.kept = kept_base.Reader()
 
     def __enter__(self):
+        self.kept.open()
         head = installer_base()
         if head:
             try:
@@ -1605,13 +1629,14 @@ class BaseEntries:
         return self
 
     def __exit__(self, *exc):
+        self.kept.close()
         if self.archive is not None:
             self.archive.close()
             self.archive = None
 
     def text(self, sha: str) -> bytes | None:
         """The bytes of entry `sha` (their hash is the caller's to check), or
-        None when neither the folder nor the copy has it."""
+        None when none of them has it."""
         if not _SHA256.fullmatch(sha):
             return None
         try:
@@ -1621,6 +1646,9 @@ class BaseEntries:
                 return raw
         except OSError:
             pass
+        raw = self.kept.text(sha)
+        if raw is not None:
+            return raw
         if self.archive is not None and sha in self.held:
             try:
                 return _member(self.archive, f'entries/{sha}.json', BASE_ENTRY_LIMIT)
@@ -1629,15 +1657,20 @@ class BaseEntries:
         return None
 
 
+RESUME_KEPT = 7 * 86400.0       # seconds the beginning of a complete base waits for the next update (online._resume_path)
+
+
 def clean_leftovers(older: float = 3600.0, now: float | None = None) -> int:
     """Remove the unfinished files of a base update that ended with its process: a download never applied, an entry never
     put in place. Only files this module and online.py name so, and not touched for `older` seconds."""
     import time
     now, removed = time.time() if now is None else now, 0
-    for folder, pattern in ((base_directory(), 'download-*.part'), (base_directory() / 'entries', '*.tmp')):
+    for folder, pattern, age in ((base_directory(), 'download-*.part', older), (base_directory() / 'entries', '*.tmp', older),
+                                 (kept_base.entries_directory(), '*.tmp', older), (kept_base.directory(), '*.tmp', older),
+                                 (base_directory(), 'resume-*.part', max(older, RESUME_KEPT))):
         for path in folder.glob(pattern):
             try:
-                if now - path.stat().st_mtime > older:
+                if now - path.stat().st_mtime > age:
                     path.unlink()
                     removed += 1
             except OSError:
@@ -1664,6 +1697,37 @@ def prune_entries(index: dict) -> int:
     return removed
 
 
+def drop_held_entries() -> int:
+    """Remove the local entries the installer's copy holds too. Only for a base in use that is that copy: one that came later
+    by differences keeps them, so that a program put back to an older copy still finds every entry its index names. Each entry is
+    read from the copy and its hash checked before the local file goes. The count removed."""
+    folder, removed = base_directory() / 'entries', 0
+    try:
+        names = {match.group(1) for match in (re.fullmatch(r'([0-9a-f]{64})\.json', path.name) for path in folder.iterdir()) if match}
+    except OSError:
+        return 0
+    head = installer_base() if names else None
+    if head is None:
+        return 0
+    try:
+        with zipfile.ZipFile(installer_base_path()) as archive:
+            for sha in sorted(names & head['entries']):
+                try:
+                    raw = _member(archive, f'entries/{sha}.json', BASE_ENTRY_LIMIT)
+                except (zipfile.BadZipFile, zlib.error, BaseArchiveError, RuntimeError, NotImplementedError):
+                    continue             # the copy's is damaged: the local one stays, and is read first
+                if raw is None or hashlib.sha256(raw).hexdigest() != sha:
+                    continue
+                try:
+                    (folder / f'{sha}.json').unlink()
+                    removed += 1
+                except OSError:
+                    pass
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return removed
+
+
 # A base's entries are written by a few threads (2 December 2026: one after the other, each waits for the disk): at most this
 # many, within the PC's logical CPUs or, while conversions run, their share of them (core_budget).
 BASE_WRITERS = 8
@@ -1678,9 +1742,10 @@ def _write_flushed(fd: int, raw: bytes) -> None:
         os.fsync(file.fileno())
 
 
-def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: int = 0, progress=None) -> dict:
-    """Verify the base archive at `path` (a full base, or a difference whose
-    index is the complete index of `version`) and make it the local base:
+def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: int = 0, progress=None, complete: bool = False) -> dict:
+    """Make the base archive at `path` the local base. A `complete` one is kept as it is (kept_base.install, which moves the
+    file). A difference, whose index is the complete index of `version`, is verified and its entries are laid in the store of the
+    base in use:
     every entry it carries is checked against the hash that names it, the
     index against its manifest, and every entry the index names must be held
     by the archive, the local folder or the installer's copy. Nothing changes
@@ -1696,7 +1761,14 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
     from collections import deque
     from concurrent.futures import ThreadPoolExecutor
     from . import core_budget
-    folder = base_directory() / 'entries'
+    if complete:
+        try:
+            return kept_base.install(path, version=version, service=service, cursor=cursor, progress=progress)
+        except zipfile.BadZipFile as error:
+            raise BaseArchiveError('format', 'not a zip file') from error
+    kept = local_base()
+    kept = kept if kept and kept['store'] == 'archive' else None
+    folder = kept_base.entries_directory() if kept else base_directory() / 'entries'
     written = []
     told = progress if progress is not None else lambda stage, done, total: None
     try:
@@ -1706,6 +1778,8 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
             index = head['index']
             wanted = {game['entry'] for game in index['games'].values()}
             installer = (installer_base() or {}).get('entries', frozenset())
+            # What need not be written: the copy's entries, or, on a kept archive, that archive's own (it stands without the copy).
+            held = kept['entries'] if kept else installer
             carried = set()
             entries = [(match.group(1), info) for info in archive.infolist()
                        if (match := _ENTRY_NAME.fullmatch(info.filename)) and match.group(1) in wanted and not info.is_dir()]
@@ -1726,7 +1800,7 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
                     told('base_check', 0, len(entries))
                 for sha, info in entries:
                     carried.add(sha)
-                    if sha in installer or (folder / f'{sha}.json').is_file():
+                    if sha in held or (folder / f'{sha}.json').is_file():
                         waiting.append((None, 0))   # content-addressed: what is held under this name is this entry
                     else:
                         raw = _member(archive, info.filename, BASE_ENTRY_LIMIT)
@@ -1741,7 +1815,7 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
                         settle()
                 while waiting:
                     settle()
-            for sha in wanted - carried - set(installer):
+            for sha in wanted - carried - held - installer:
                 if not (folder / f'{sha}.json').is_file():
                     raise BaseArchiveError('incomplete', f'entry {sha[:12]} is nowhere')
             told('base_check', len(entries), len(entries))
@@ -1750,6 +1824,8 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
             os.replace(temporary, target)
         told('base_install', len(written), len(written))
         written = []
+        if kept:
+            return kept_base.commit_difference(head, service=service, cursor=cursor)
         target = base_directory() / 'index.json'
         try:
             earlier = target.read_bytes()
@@ -1758,7 +1834,7 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
         _atomic_write(target, head['raw_index'])
         base = {'format': head['format'], 'version': head['version'], 'built_utc': head['built_utc'],
                 'games': head['games'], 'index_sha256': head['index_sha256'], 'index': index, 'origin': 'download',
-                'cursor': cursor}
+                'cursor': cursor, 'store': 'files'}
         try:
             write_base_state(base, service)
         except BaseException:
@@ -1781,6 +1857,22 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
                 os.unlink(temporary)
             except OSError:
                 pass
+
+
+def base_facts() -> dict:
+    """The local base in a few figures, for `doctor` and the command line: {'version' (None without a base), 'store' ('copy': the
+    program's own, read in place; 'archive': a complete base kept as downloaded; 'files': unpacked), 'files' and 'bytes' (what
+    datas/knowledge/base holds), 'copy_version' (the program's copy, or None)}. Reads only."""
+    base, copy = local_base(), installer_base()
+    sizes = []
+    for folder, _, names in os.walk(base_directory()):
+        for name in names:
+            try:
+                sizes.append(os.path.getsize(os.path.join(folder, name)))
+            except OSError:
+                pass
+    return {'version': base['version'] if base else None, 'store': base['store'] if base else None, 'files': len(sizes),
+            'bytes': sum(sizes), 'copy_version': copy['version'] if copy else None}
 
 
 def read_qualified_bank() -> dict:

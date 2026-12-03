@@ -209,6 +209,12 @@ class ProfileTests(Discs):
             self.assertLess(at[-1], frames)
             self.assertTrue(all(int(row[1], 16) < 0x100 for row in rows))
         self.assertNotEqual(megacd_routes.routes(identity, 'quick'), megacd_routes.routes('b2' * 32, 'quick'))
+        plain, aimed = megacd_routes.routes(identity, 'standard'), megacd_routes.routes(identity, 'standard', gun=True)
+        self.assertEqual(plain[0], aimed[0])                            # without input, the gun is never aimed
+        for line, other in zip(plain[1][2].splitlines(), aimed[1][2].splitlines(), strict=True):
+            x, y, buttons = map(int, other.split()[3:])
+            self.assertEqual(other.split()[:3], line.split())
+            self.assertTrue(16 <= x < 240 and 16 <= y < 208 and buttons in (0, 1, 8, 9))
 
 
 class PinTests(unittest.TestCase):

@@ -269,15 +269,9 @@ static bool m_state_path(wchar_t *path, size_t capacity) { return msx_game_state
 /* ---- sprite flicker reduction (rrhk_sprite_option.inc), on the F2 options row only: F5 is the computers' « fast loading » (lead,
  * 27 Nov 2026). A picture-only switch of both video chips (the TMS9918A's 4 sprites a line, the V9938's 4 in sprite mode 1 and 8 in sprite
  * mode 2), so each player of a match chooses their own and nothing the program reads, no quick state and no digest changes ---- */
-#include "hostkit/adapters/rrhk_text.h"
-static const RrhkText m_sprite_row = {"Sprite flicker reduction: %s", "Reduction scintillement : %s", "Riduci sfarfallio: %s",
-                                      "Reducir parpadeo: %s", "Weniger Sprite-Flackern: %s"};
-static const RrhkText m_sprite_help = {"F2  Reduce sprite flicker (options)", "F2  Reduire le scintillement (options)",
-                                       "F2  Riduci sfarfallio (opzioni)", "F2  Reducir parpadeo (opciones)",
-                                       "F2  Sprite-Flackern verringern (Optionen)"};
 #define RR_SPRITE_OPTION_KEY RRHK_ROW_SPRITES
-#define RR_SPRITE_OPTION_ROW rrhk_text(&m_sprite_row)
-#define RR_SPRITE_OPTION_HELP rrhk_text(&m_sprite_help)
+#define RR_SPRITE_OPTION_ROW "Sprite flicker reduction: %s"
+#define RR_SPRITE_OPTION_HELP rr_tr("F2  Reduce sprite flicker (options)")
 #define RR_SPRITE_OPTION_APPLY(on) (tms9918_set_all_sprites(on), msx_v9938_set_all_sprites(on))
 #include "hostkit/adapters/rrhk_sprite_option.inc"
 static void m_settings_loaded(RrhkUi *ui) { x_settings_loaded(ui); rr_sprite_option_load(ui, ui->read_file); }
@@ -304,7 +298,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.max_width = m_view_w; machine.max_height = m_view_h;
       machine.frame_seconds = (double)MSX_CYCLES_PER_LINE * MSX_LINES_NTSC / MSX_CPU_CLOCK;
       machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
-      machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true; machine.bindings_clearable = true;
+      machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true;
       machine.machine_fkeys = 5;
       machine.reset = m_reset; machine.run_frame = m_run_frame; machine.pause = m_pause;
       machine.pixels = m_pixels; machine.visible_width = m_width; machine.visible_height = m_height; machine.raster_height = m_height;
@@ -328,7 +322,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.option_rows = m_option_rows; machine.key_event = m_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held;
+      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
    }
    return &machine;
 }

@@ -1,6 +1,6 @@
 /* Mega-CD adapter: the machine contract of the host kit over the Mega-CD game (megacd_main.c, megacd_machine.c). Two players with three-button pads,
  * or six-button ones when the disc's header names them, the picture of the Mega Drive's VDP, the mixed sound as 44.1 kHz stereo through the kit's ring, quick
- * states and the multiplayer hooks. The light guns and the mouse are not there yet (docs/MEGACD.md). Retro-Recomp's own code, MIT; the engine keeps its own terms (licenses/segacdrecomp.md). */
+ * states and the multiplayer hooks. A disc that reads a light gun has it on port 2 (guns16.py). The mouse is not there yet (docs/MEGACD.md). Retro-Recomp's own code, MIT; the engine keeps its own terms (licenses/segacdrecomp.md). */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
 #endif
@@ -13,6 +13,7 @@
 #include "megacd_backup.h"
 #include "megacd_game.h"
 #include "megacd_machine.h"
+#include "retro_console16.h"
 #include "megacd_sound.h"
 #include "hostkit/hostkit.h"
 
@@ -50,6 +51,12 @@ static const RrhkAction actions[ACTIONS] = {
     {"Right", L"Right", 8, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)}};
 
 static int players(void) { return 2; }
+static void pointer_input(int player, RrhkPointer p) {
+    /* Player 1 is the second Konami Justifier: the shell reads it only in a game with two guns. */
+    rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary, .start = p.start, .turbo = p.turbo, .pause = p.pause,
+                                  .offscreen = p.offscreen, .player = (unsigned char)player});
+}
+typedef char pointer_kinds_agree[(RRHK_POINTER_MENACER == RR_GUN_MENACER && RRHK_POINTER_JUSTIFIER == RR_GUN_JUSTIFIER) ? 1 : -1];
 static void reset(void) { rr_megacd_power_cycle(); rrhk_autofire_reset(); }
 static bool run_frame(uint16_t p1, uint16_t p2) { return rr_megacd_host_frame(p1, p2) != 0; }
 static void pause_machine(bool paused) { (void)paused; }
@@ -78,7 +85,10 @@ static bool session_save_put(const void *in, size_t size) {
 static bool session_save_commit(void) { return rr_megacd_backup_commit(); }
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
-#if RR_MEGACD_SIX_BUTTONS
+#if RR16_GUN
+    rrhk_menu_line(ctx, y, rrhk_tr("Mouse: aim | Left: fire", "Souris : viser | Gauche : tirer"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Right: B | Middle: C | Enter: Start", "Droit : B | Milieu : C | Entree : Start"));
+#elif RR_MEGACD_SIX_BUTTONS
     rrhk_menu_line(ctx, y, rrhk_tr("Arrows; S/D/F: A/B/C; Enter: Start", "Fleches; S/D/F : A/B/C; Entree : Start"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("E/R/T: X/Y/Z; Right Shift: Mode", "E/R/T : X/Y/Z; Maj droite : Mode"));
 #else
@@ -107,6 +117,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = input_frame, .help_controls = help_controls,
+            .pointer = RR16_GUN, .pointer_players = RR16_GUNS, .pointer_input = pointer_input, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
+            .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .snap_bound = rr_megacd_snap_bound, .snap_save = rr_megacd_snap_save, .snap_load = rr_megacd_snap_load, .digest = rr_megacd_digest,
             .side_effects = rr_megacd_side_effects,
             .session_save = session_save, .session_save_put = session_save_put, .session_save_commit = session_save_commit,

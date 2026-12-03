@@ -475,7 +475,7 @@ compiler made and gives it back only when every input is the same:
 
 A build with the cache gives the same bytes as one without it, cold or warm (measured 1 December 2026 on one game of the
 Master System, Mega Drive, PlayStation and X68000, and on main `ba7270f8` on the Super Nintendo too, whose build is
-byte-reproducible since spec/snes-repro; quiet-PC figures in [UPGRADES.md](UPGRADES.md#every-machine-the-compiled-code-cache-after-1112)).
+byte-reproducible since spec/snes-repro; quiet-PC figures in [UPGRADES.md](UPGRADES.md#every-machine-the-compiled-code-cache-1120)).
 **Options › Common › Disk space** sets it: on by default, one size for the whole cache, 5 GB by default and the
 player's choice with no low upper limit (a size larger than the free disk space is said, never refused); the oldest
 objects and profiles go first so that `.build/object-store` stays under that size (ccache keeps its objects under 90 %

@@ -427,6 +427,19 @@ REPLACEMENTS = [
      '        // Retro-Recomp modification (MPL-2.0, like this file): a saved or loaded bus has no write still to come.\n'
      '        dataBus.at = RrDataBus::NEVER;\n'),
     ('Components/Memory/Memory.cpp', 'hex(dataBus)', 'hex(dataBus.v)'),
+    # The ROM overlay is over once the slave has started, as documented for the A600 and the A1200, where Gayle ends it at the first access
+    # to a CIA and CIA-A's PA0 does not drive it (read, not measured here). vAmiga maps the ROM over the first 512 KiB each time PA0 goes high, as an
+    # A500 does: Impact's slave (v1.1) reads the right button with a bit number it never set, makes PA0 an input when the game's D3 is
+    # 0, and the game's memory was gone behind our boot ROM (a black screen; a player's report, 3 December 2026). No install needs the
+    # overlay: the machine it would show is our boot ROM. A RAM path cannot notice it (no instruction runs from RAM behind the overlay).
+    ('Components/Memory/Memory.cpp',
+     'void\nMemory::updateCpuMemSrcTable()\n{\n',
+     '// Retro-Recomp modification (MPL-2.0, like this file): the host says when the ROM overlay is over for good (amiga_session.cpp).\n'
+     'bool rr_overlay_over = false;\n\n'
+     'void\nMemory::updateCpuMemSrcTable()\n{\n'),
+    ('Components/Memory/Memory.cpp',
+     '    if (ovl) {\n        for (isize i = 0; i < 8 && cpuMemSrc',
+     '    if (ovl && !rr_overlay_over) {   // Retro-Recomp modification (MPL-2.0, like this file)\n        for (isize i = 0; i < 8 && cpuMemSrc'),
     ('Components/Memory/Memory.cpp',
      'Memory::Memory(Amiga& ref) : SubComponent(ref)\n{\n',
      'Memory::Memory(Amiga& ref) : SubComponent(ref)\n{\n'

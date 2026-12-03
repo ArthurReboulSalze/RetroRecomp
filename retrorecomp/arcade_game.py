@@ -70,12 +70,17 @@ def analog_rows(mapped: list, extra: dict) -> list[tuple]:
     """The machine's analogue rows with the buttons that stand for a pedal or a throttle: among the six a pad has, the first ones the game does not read, so that a
     pedal never presses a gear or a horn. -1 when the game reads them all: the right stick is then the only way."""
     rows, free = [], {}
+    if {'ARCADE_PEDAL', 'ARCADE_SPRING'} <= {row[0] for row in extra.get('analogs', ())}:
+        raise ValueError('A set has both pedals and springs: they use the same two words of a seat.')
     for row in extra.get('analogs', []):
         kind, player = row[0], row[1]
         left = free.setdefault(player, [action for action in range(6) if not any(seat == player and used == action for _, seat, used, _ in mapped)])
         take = lambda: left.pop(0) if left else -1
-        more = take() if kind in ('ARCADE_PEDAL', 'ARCADE_THROTTLE') else -1
-        rows.append((*row, more, take() if kind == 'ARCADE_THROTTLE' else -1))
+        ways = {'ARCADE_PEDAL': (True, False), 'ARCADE_THROTTLE': (True, True)}.get(kind, (False, False))
+        if kind == 'ARCADE_SPRING':                 # a button for each way it can move: the stick's positive one first
+            _, _, _, turned, _, low, high, centre, *_ = row
+            ways = (low < centre, centre < high) if turned else (centre < high, low < centre)
+        rows.append((*row, *(take() if way else -1 for way in ways)))
     return rows
 
 

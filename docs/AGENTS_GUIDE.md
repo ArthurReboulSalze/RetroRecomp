@@ -4,23 +4,25 @@ A short entry page for AI coding tools (Claude Code, Codex and others) and for
 people who want the shape of the repository fast. It states facts and pitfalls;
 the reasons live in [STANDARDS.md](STANDARDS.md) and
 [ARCHITECTURE.md](ARCHITECTURE.md). Claude Code loads this page through the
-one-line `CLAUDE.md` at the repository root. Codex and other tools that only
-read `AGENTS.md` do not find it by themselves: point them here.
+one-line `CLAUDE.md` at the repository root. Codex and other tools that read
+`AGENTS.md` find it through that short page, also at the root.
 
 ## What the project is
 
 Retro-Recomp converts a player's own game dumps into standalone Windows or
 Linux executables, with as much native code as possible and a counted
-interpreter fallback for the rest. Twenty-six machines: Master System, Game Gear,
-Game Boy, NES, Mega Drive, Super Nintendo, Neo Geo, Capcom CPS-1, Sharp X68000, Capcom CPS-2, the PC Engine / TurboGrafx-16, the MSX, the MSX2, the MSX2+, the Commodore Amiga, the Atari ST, the Game Boy Advance, the Nintendo 64, the Sony PlayStation and the
-Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the ZX Spectrum, the Amstrad CPC and the PC Engine CD (all supported), plus Adventure (ScummVM), a category of its own (supported, emulated, 0 % native; twenty-seven profiles in the registry). Original code is MIT; some third-party engines
+interpreter fallback for the rest. Twenty-six machines are supported (the table of
+the [README](../README.md#console-support)), plus Adventure (ScummVM), a category of its own
+(supported, emulated, 0 % native). The registry (`retrorecomp/systems/`) also holds machines in
+development: `status = 'experimental'` and `developer_only = True`, offered in no installation. Original code is MIT; some third-party engines
 keep other terms ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Map of the repository
 
 | Path | What is there |
 |---|---|
-| `RetroRecomp.py` | Entry point: interface, `batch` command line, internal stamp commands |
+| `RetroRecomp.py` | Entry point: interface, command line ([COMMAND_LINE.md](COMMAND_LINE.md)), internal stamp commands |
 | `retrorecomp/` | The converter (Python): pipeline, interface, per-machine discovery and code generation; the window is `gui.py` plus the `gui_*.py` mixins ([ARCHITECTURE.md](ARCHITECTURE.md)) |
 | `retrorecomp/systems/` | One `SystemProfile` per machine: identity, status, CPUs, devices, options |
 | `retrorecomp/stamp_inputs.py`, `compilation_inputs.py` | What each stamp hashes and which role every file has |
@@ -29,8 +31,9 @@ keep other terms ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 | `tools/` | Self-tests, release check, qualification campaigns, publication and documentation checks |
 | `tests/` | The `unittest` suite, which needs no ROM |
 | `assets/`, `profiles/`, `licenses/` | Pictures, fonts, locales, the knowledge snapshot, example profile, notices |
-| `docs/` | Public documents, indexed in [INDEX.md](INDEX.md) |
+| `docs/`, `MEDIAS/` | Public documents, indexed in [INDEX.md](INDEX.md), and their pictures |
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Checks that need no ROM
 
 Python 3.14. Run from the repository root:
@@ -48,6 +51,7 @@ table are generated from it (`--write` rewrites them, never edit that block by h
 build C code and need a compiler (see [BUILDING.md](BUILDING.md)). Anything
 that converts a real game needs the player's own ROM, outside the repository.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Rules that are easy to break
 
 - **No ROM in the repository**, ever: no dump, no generated game executable,
