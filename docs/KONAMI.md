@@ -152,15 +152,19 @@ routes every player of the cabinet puts a coin in and moves. On the long routes 
 | `blswhstl` | 554,321,015 / 0 | 167,131,445 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 | `ssriders` | 572,089,064 / 0 | 329,735,622 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 | `tmnt2` | 541,881,760 / 0 | 332,159,712 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `xmen` | 584,410,797 / 0 | 306,352,898 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,999 |
+| `xmen` | 584,386,184 / 0 | 306,377,285 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 
 The pictures of the nine play routes were looked at: each game is played. On `mia` only the first player is seen playing (the second stays at « PRESS START »). `lgtnfght`, `thndrx2` and `mia` reach the game over before the end of their play route. One
 picture in 600 of the nine long
 routes was looked at too: each game is played to its end, with the game overs, the continues and the new games that the route asks for every 1,200 frames; none goes far (the first stages). Every seat is seen playing, the second player of `mia` included.
 On the first panel the second player of `lgtnfght` pressed Start too late; with the players started from the last one, both play its first game, and it gets past its first stage.
-On `xmen` the text of the game's I/O check (« I/O CHECK », « TEST SWITCH ») lies over the play from frame 4,020 to 10,860 of the long route, the game going on under it. It comes when Start 1, 2 and 3 are pressed
-together (the route's new game) while two players wait on their continue timer; the long route before this one, which pressed the four Starts at once, opens it too. Three Starts in play open nothing, in our model
-and in MAME 0.289 alike; the whole route played in MAME drifts from ours before that point, so whether the board itself does it is not settled.
+The `xmen` row is from `c80589e7` (4 December 2026), converted again alone: its long route now presses each Start of a new game alone. On the earlier long route the text of
+the game's I/O check (« I/O CHECK », « TEST SWITCH ») lay over the play from frame 4,020 to 10,860, the game going on under it. That is the game's own doing: when two players
+join in the same frame, its Start handler (0x2f2a) seats the first and queues a command for the second built from a register it has reloaded for the first; with players 1 and 3
+that command is the drawer of the I/O check's text. MAME 0.289 does the same with two Starts in one frame, and nothing with the Starts 30 frames apart. With the Starts
+apart, no picture of the 300 taken (one in 60) shows the text, the four players play, and they reach the second stage; the earlier script played on the same executable
+gives the earlier trace again and the text at the same frames. Its attract and play routes did not move (same traces); only the long routes of the four-player sets
+change. Its Linux trace was not taken again: the Linux sentence below is about the earlier long route.
 The orange sky that `mia` shows for a moment there is in its attract mode too, where the pictures are MAME's (section 4).
 
 Damaged quick states, `xmen`, `tmnt2`, `tmnt` and `mia`: seventeen bad ones and a missing one are refused, the good one is taken, and no file is made.
