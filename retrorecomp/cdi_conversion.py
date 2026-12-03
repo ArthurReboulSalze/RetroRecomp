@@ -39,6 +39,7 @@ OPENINGS = {
 }
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
+FEEDBACK_KIND = 22          # the Amiga's number in native/runtime_feedback.h: bytes of code
 STATE_SETTLE = 600
 STOPPED_FIELDS = 100
 QUIET_FIELDS = 1000          # twenty seconds without a new picture and without a sound, under a hand that moves the pointer and presses
@@ -220,6 +221,18 @@ def check_nvram(executable: Path, folder: Path, frames: int, script: Path, sha25
             'valid_file_loaded': True, 'damaged_files_set_aside': sorted(damaged)}
 
 
+def played(identity: str, names: list[str]) -> set[tuple[int, ...]]:
+    """The instructions the interpreter ran in the player's own game (F12), as steps to build: hints only, never recorded as seen by a route and never shared. A row that is
+    not one whole instruction of this machine is left out."""
+    from .feedback import records
+    rows = set()
+    for row in records('cdi', identity, FEEDBACK_KIND):
+        words = tuple(int.from_bytes(row.data[at:at + 2], 'big') for at in range(0, len(row.data), 2))
+        if not len(row.data) & 1 and not row.address and not row.auxiliary and names[words[0]] != 'op_illegal' and len(words) == cdi_codegen.words_of(words[0], names[words[0]]):
+            rows.add(words)
+    return rows
+
+
 def read_handlers(executable: Path, target: Path) -> list[str]:
     from .conversion_common import check_exit, spawn
     check_exit(spawn([str(executable), '--handlers', str(target)], cwd=target.parent, timeout=120, capture_output=True, text=True),
@@ -260,7 +273,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         raise ConversionError('Invalid CD-i game title.')
     output = Path(output or games_directory(system_id='cdi') / 'datas/reports' / item.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    feedback = {**ingest('cdi', item.sha256, output, emit=emit), 'recording_default': False, 'recording': 'not available yet on this machine'}
+    feedback = ingest('cdi', item.sha256, output, emit=emit)
     plan = routes(item.sha256, frames=max(1200, min(int(frames or 3600), 20000)), level=level)
     work, timings = ROOT / '.build' / 'cdi' / item.sha256[:12], {}
     suffix = '.exe' if os.name == 'nt' else ''
@@ -320,6 +333,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             candidates, more = cdi_static.candidates(modules, names)
             regions, translation = cdi_translate.plan(modules, places, names)
             static |= more
+            hinted = played(item.sha256, names) - known - candidates
+            candidates |= hinted
         emit(f'Philips CD-i: {len(known)} distinct instructions seen; {len(candidates - known)} more in the modules of the ROM and of the disc; {len(regions)} regions to translate.')
         attempts = max(1, min(int(passes or 1), 10))
         for attempt in range(attempts):
@@ -396,7 +411,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                          'own semantics and run between two of its events. Specialised: one C function per distinct instruction, the body of the machine\'s own handler with all '
                                          'its words fixed. Both are found by the words in memory and compared with them each time they run'},
               'cdi_checks': {'translated_regions': {key: value for key, value in written['translated'].items() if key != 'files'} | translation,
-                             'native_steps': written['steps'], 'instructions_seen': len(known), 'static_candidates': written['steps'] - len(known), 'static_discovery': static,
+                             'native_steps': written['steps'], 'instructions_seen': len(known), 'static_candidates': written['steps'] - len(known) - len(hinted - known), 'instructions_from_play': len(hinted), 'static_discovery': static,
                              'translation_units': len(written['files']), 'passes': attempt + 1,
                              'video_standard': 'pal' if pal else 'ntsc', 'digital_video_cartridge': 'absent', 'start': 'a press on PLAY CD-I in the player\'s own menu'},
               'final_checks': rows, 'route_warnings': warnings,

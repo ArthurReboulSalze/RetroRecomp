@@ -51,6 +51,16 @@ const rr_cdi_step *rr_cdi_find(const m68k *c) {
     return NULL;
 }
 
+/* ---- the player's own hints ---- */
+
+void (*rr_cdi_recorder)(const uint8_t *code, unsigned size);
+
+/* After the instruction ran: the words it fetched. One whose code is no longer there (it wrote over itself) is not told. */
+void rr_cdi_record(const m68k *c, int words) {
+    const uint8_t *code = rr_cdi_code(c->bus.ctx, c->ipc);
+    if (code && words > 0 && words <= 5 && (code[0] << 8 | code[1]) == c->ir) rr_cdi_recorder(code, (unsigned)words * 2);
+}
+
 /* ---- the record ---- */
 
 #define RECORD (1 << 18)

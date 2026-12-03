@@ -79,6 +79,8 @@ _EDITS = (
 	{
 		c->rr_interpreted++;
 		table[c->ir](c, &w);
+		if (rr_cdi_recorder)
+			rr_cdi_record(c, w.at);
 	}
 ''', 1),
     ('clocks', '\t\tc->cycles = timing70(c);\n', '\t\tc->cycles = native ? clocks : timing70(c, &w);\n', 1),

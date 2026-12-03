@@ -20,6 +20,7 @@
 #include "cdi_host.h"
 #include "cdi_machine.h"
 #include "cdi_steps.h"
+#include "runtime_feedback.h"
 #include "console16_state.h"
 #include "disc.h"
 #include "retro16_state_config.h"
@@ -370,6 +371,12 @@ uint8_t *rr16_state_capture(size_t *size) {
 }
 bool rr16_state_restore(const uint8_t *data, size_t size) { return rr_cdi_snap_load(data, size); }
 
+/* The player's own hints (F12): the instructions the interpreter ran, known by their words and never by an address (CD-RTOS loads code wherever it has room). The
+ * number is the Amiga's, in this machine's own files only: bytes of code there too. A match runs frames again with the effects off: nothing is told then. */
+static void record_note(const uint8_t *code, unsigned size) {
+    if (effects_allowed && rr_feedback_enabled()) rr_feedback_note(RR_FB_AMIGA, 0, 0, code, size);
+}
+
 /* ------------------------------------------------------------ the report and the command line */
 
 static int report(void) {
@@ -452,6 +459,8 @@ static int execute(int argc, char **argv) {
         load_rejected = !state_loaded;
         if (!state_loaded) return 4;
     }
+    rr_feedback_start(!headless);           /* without a window: only with RETRO_RECOMP_FEEDBACK=1 */
+    if (!reference && !observe_path && (!headless || rr_feedback_enabled())) rr_cdi_recorder = record_note;
     int ran = 1, host_result = 0;
     if (headless) {
         const RrCdiInput released = {0};

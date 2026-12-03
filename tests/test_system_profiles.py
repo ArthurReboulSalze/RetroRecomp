@@ -81,7 +81,7 @@ class RegistryTests(unittest.TestCase):
         for profile in ALL_PROFILES:
             self.assertEqual(feedback.KINDS[profile.id], set(profile.feedback_kinds))
             # The Game Gear shares kind 1 with the Master System, the MSX2+ kind 27 with the MSX2, the Amiga 1200 kind 22 with the Amiga 500, the PC Engine CD kind 20 with the PC Engine, the Game Boy Color kind 2 with the Game Boy (one record format each pair).
-            if profile.id not in ('gg', 'msx2plus', 'a1200', 'pcecd', 'gbc'):
+            if profile.id not in ('gg', 'msx2plus', 'a1200', 'pcecd', 'gbc', 'cdi'):       # the CD-i: the Amiga's 22, bytes of code in its own files
                 self.assertFalse(seen & set(profile.feedback_kinds), profile.id)
             seen |= set(profile.feedback_kinds)
         self.assertEqual(feedback.KINDS['sms'], feedback.KINDS['gg'])

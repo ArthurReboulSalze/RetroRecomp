@@ -44,8 +44,8 @@ class PhilipsCdiProfile(SystemProfile):
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
     stamp_groups = ('disc_pack', 'conversion_gates')
-    # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
-    feedback_kinds = frozenset()
+    # The Amiga's number (22, bytes of code), in this machine's own files: the instructions the interpreter ran in a player's game, by their words (docs/CDI.md section 5).
+    feedback_kinds = frozenset({22})
     # The player has one controller, a pointer: every seat drives it, together or in turns (proved on one PC, docs/CDI.md section 4).
     netplay_session = True
     netplay_seats = 1

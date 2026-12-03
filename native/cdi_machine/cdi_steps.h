@@ -48,6 +48,9 @@ int rr_cdi_observe_write(FILE *f);
 #define RR_PLACE 216
 #define RR_PLACE_EVERY 16
 int rr_cdi_places_write(FILE *f);
+/* The player's own hints (F12): called with the words of each instruction the interpreter ran, as bytes in the CPU's order (2 to 10). NULL: nothing is told. */
+extern void (*rr_cdi_recorder)(const uint8_t *code, unsigned size);
+void rr_cdi_record(const m68k *c, int words);
 /* The handler of an opcode, in the adapted m68k.c. */
 const char *rr_cdi_handler(int op);
 

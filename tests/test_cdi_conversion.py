@@ -98,6 +98,19 @@ class QuietRouteTests(unittest.TestCase):
         self.assertIn('field 1671 of 3600', cdi_conversion.quiet_routes([row(1664, 1671)])[0])
 
 
+class PlayedTests(unittest.TestCase):
+    def test_only_whole_instructions_of_this_machine_become_steps(self):
+        from unittest import mock
+        from retrorecomp.feedback import Observation
+        rows = [Observation(22, 0, 0, words('7001')), Observation(22, 0, 0, words('6100 000a')),
+                Observation(22, 0, 0, words('6100')), Observation(22, 0, 0, words('7001 4e75')),            # too short, too long
+                Observation(22, 4, 0, words('4e75')), Observation(22, 0, 0, words('4e75') + b'\x01'),       # an address, an odd length
+                Observation(22, 0, 0, words('ffff'))]                                                        # an opcode without a handler
+        with mock.patch('retrorecomp.feedback.records', return_value=rows) as asked:
+            self.assertEqual(cdi_conversion.played('a' * 64, LISTED), {(0x7001,), (0x6100, 0x000A)})
+        asked.assert_called_once_with('cdi', 'a' * 64, 22)
+
+
 class StaticTests(unittest.TestCase):
     def test_a_module_is_known_by_its_parity_and_its_code_is_followed(self):
         good = module(CODE)
