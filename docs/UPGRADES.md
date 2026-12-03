@@ -258,7 +258,9 @@ Small debts kept since November so that no host stamp moved, paid with the secti
 F2's gamepad page of a computer says what each control presses, and a key of the machine's keyboard can take the joystick's place; six controls « Key 1 » to « Key 6 » are added
 ([HOST_KIT D47](HOST_KIT.md#d47), [CONTROLS](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 
-- **What moves:** every **host** stamp, with the sections above (the shell and the text catalogue), and the X68000's **game** stamp: its frontend, `reference_host.c`, reads the keys. No build stamp.
+- **What moves:** every **host** stamp, with the sections above (the shell and the text catalogue), and the X68000's **game** stamp: its frontend, `reference_host.c`, reads the keys. No build stamp. The X68000's liveness
+  record came in the same branch: one line of the docstring of `delivery_evidence.py` says so, which moves the **game** stamp of every machine but Adventure (ScummVM); all of those
+  published have already moved in this release.
 - **What a player sees without touching it:** the same game. Without a chosen key the machine is given the same inputs, frame for frame: 200,000 pseudo-random frames of pads, keys, focus, menus and
   sessions gave the same inputs before and after, on the Spectrum, the CPC, the MSX, the Amiga and the ST; the X68000 has its own checks.
 - **Settings:** a new file, `pad-keys.cfg`, in the game's folder of `datas`, only once a key was chosen. The new controls come after the old ones in the bindings (`p0_key<n>`, `p0_pad<n>`):
