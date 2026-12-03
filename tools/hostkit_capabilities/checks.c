@@ -478,9 +478,10 @@ static void full_script(void) {
         CHECK(rumble_calls == 1 && rumble_low == 1000 && rumble_high == 2000);
         rrhk_rumble(1, 3000, 4000, 10000);
         CHECK(rumble_calls == 1);
-        /* the Vibration row of the options page: F3, F4, Sync to display (1.7.7), F6, F7, then Vibration */
+        /* the Vibration row of the options page: Settings (D36, 3 December 2026), F3, F4, Sync to display (1.7.7), F6, F7, then Vibration */
         ui->menu = RRHK_MENU_OPTIONS;
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 45:    /* off: the vibration stops, none starts, kept */
@@ -582,7 +583,7 @@ static void full_script(void) {
         CHECK(ui->menu == 0 && !ui->capturing);
         extra_rows = true;
         ui->menu = RRHK_MENU_OPTIONS;
-        option_rows_total = 19;      /* 1.7.4: the Start-up reminders row, before the last one; 1.7.7: Sync to display */
+        option_rows_total = 20;      /* 1.7.4: the Start-up reminders row, before the last one; 1.7.7: Sync to display; D36: Settings first */
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (` Max speed) is reached, the window scrolled; Enter runs it */
@@ -596,24 +597,24 @@ static void full_script(void) {
         break;
     case 69:
         CHECK(ui->max_speed == 0 && rrhk_option_selected() == 0 && rrhk_option_scroll() == 0);
-        for (int k = 0; k < 10; ++k) key(SDL_SCANCODE_DOWN);    /* the machine's third row of slot 1 */
+        for (int k = 0; k < 11; ++k) key(SDL_SCANCODE_DOWN);    /* the machine's third row of slot 1 */
         key(SDL_SCANCODE_RETURN);
         break;
     case 70:
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 10 && rrhk_option_scroll() == 0);
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 11 && rrhk_option_scroll() == 0);
         for (int k = 0; k < 5; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 71:
-        CHECK(rrhk_option_selected() == 15 && rrhk_option_scroll() == 2);
+        CHECK(rrhk_option_selected() == 16 && rrhk_option_scroll() == 3);
         key(SDL_SCANCODE_UP);       /* Volume: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, three rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 14 && rrhk_option_scroll() == 2);
+        CHECK(rrhk_option_selected() == 15 && rrhk_option_scroll() == 3);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 17 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 18 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:
@@ -1389,7 +1390,7 @@ static void graphics_entry_script(void) {
     case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); break;   /* Quit is last, Restart before it (1.9.0) */
     case 1: CHECK(ui->menu == RRHK_MENU_GRAPHICS); key(SDL_SCANCODE_ESCAPE); break;
     case 2: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); break;   /* Options: before Display mode (1.9.0), before it */
-    case 3: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0); key(SDL_SCANCODE_RETURN); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN); break;   /* past Settings (D36) */
     case 4: CHECK(ui->menu == RRHK_MENU_GRAPHICS); key(SDL_SCANCODE_ESCAPE); break;
     case 5: CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
     case 6: CHECK(ui->menu == 0); stop = true; break;
@@ -1521,9 +1522,9 @@ static void widescreen_script(void) {
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
-    case 1:     /* F3 Filter, CRT style (D35: this run has no graphics page), F4 Display, then Screen format */
+    case 1:     /* Settings (D36), F3 Filter, CRT style (D35: this run has no graphics page), F4 Display, then Screen format */
         CHECK(ui->menu == RRHK_MENU_OPTIONS);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 2: {
         CHECK(ui->widescreen == 1 && !strcmp(ui->status, "16:9"));
@@ -1692,8 +1693,8 @@ static void sync_script(void) {
     case 15:
         CHECK(!rrhk_sync.lock);
         ui->menu = RRHK_MENU_OPTIONS;
-        for (int k = rrhk_option_selected(); k > 2; --k) key(SDL_SCANCODE_UP);     /* F3 page, F4, then Sync to display */
-        for (int k = rrhk_option_selected(); k < 2; ++k) key(SDL_SCANCODE_DOWN);
+        for (int k = rrhk_option_selected(); k > 3; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, then Sync to display */
+        for (int k = rrhk_option_selected(); k < 3; ++k) key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 18: {  /* Locked, kept; named once measured */
