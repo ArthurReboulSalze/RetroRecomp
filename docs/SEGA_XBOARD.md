@@ -83,6 +83,11 @@ reach (3 to 6 in the sets looked at). The key is read from the player's own roms
 | Racing Hero | 1,200 | 1,198 |
 | Thunder Blade (FD1094) | 1,500 | 1,451 |
 
+**The 49 pictures of Thunder Blade** (looked at on 3 December 2026, a bounded look). The encryption is not the cause: the plain deluxe set misses 49 of the same 1,500, 37 of them the same
+ones. They are single pictures or short groups, the next ones are equal again. In a trial build that gives the two 68000 their turns roughly as MAME does (slices of 1/6000 s, the main one first),
+the encrypted set misses 32 and the plain one 44, with 21 and 23 of the former ones still among them and others new. So the order of the two processors decides a good part of them, as traced in After Burner II; which of the two orders
+is the board's is not known, and the 21 and 23 that stay were not traced to an instruction.
+
 No instruction was without a native step in these runs, and no state without an image was asked for. Super Monaco GP (900 frames), A.B. Cop, Racing Hero and Line of Fire (1,200 each): native equals interpreted, and
 a run whose state is saved and loaded at every frame. Super Monaco GP converts (scan level quick, one route of 3,600 frames, nothing interpreted on the two 68000 and the two Z80, quick state,
 36 of 36 snapshots, a file of 28 MB); its wheel and its two pedals go the right way, read from pictures. A.B. Cop converts in the same way (3 December 2026, 2,241 different pictures). The other four were not converted yet, and no sound of an encrypted set was compared.
@@ -103,7 +108,8 @@ again on the player that has the window's side; the German version was not. Thun
 writes its save file at the close (its two RAMs change all the time, so the two quiet seconds that write it earlier rarely come) and a second run reads it without a refusal.
 **Neither game was seen to keep its scores**, here or in MAME 0.289: a table edited in the save comes back as the default one. Thunder Blade clears `$8100` to `$FFFF` and copies
 its table from the ROM at every start, without a condition, so it keeps none. For After Burner II the program was not read, and a checksum that refuses the edit is not excluded; 1,982
-bytes of its RAM do survive a start. No game of the board was found yet that uses the battery. **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
+bytes of its RAM do survive a start. Super Monaco GP and A.B. Cop do use the battery: in three starts of 700 frames their counters go on
+from those of the start before (3 December 2026; a high score was not followed). **The directions**: each axis was held at either end in both games and the picture read: to the right banks right, pulling back
 climbs, the throttle pushed up flies faster, given what the player's core sends for these movements. No real pad was used.
 
 **Matches on one PC** (2 December 2026, `tools/netplay_game_smoke.py`: two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every

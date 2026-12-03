@@ -23,10 +23,23 @@ def controls(game: dict) -> dict:
     return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
 
 
+WIDTH, HEIGHT = 320, 224
+# The channel values of a gun for every column, then every row, of the picture: what the boards' C reads (xboard_board.c, yboard_board.c).
+PICTURE = (0, 319), (0, 223)
+
+
+def aim(places=PICTURE) -> bytes:
+    """`places`: where the game shows the values 0 and 255 of each axis, read from its own marker. The values stay off 0 and 255 when they are not the picture's own ends."""
+    tables = b''
+    for (low, high), size in zip(places, (WIDTH, HEIGHT)):
+        bounds = (0, 255) if places is PICTURE else (1, 254)
+        tables += bytes(min(max(((value - low) * 510 + high - low) // (2 * (high - low)), bounds[0]), bounds[1]) for value in range(size))
+    return tables
+
+
 # The bits of a player's pad word (arcade_board.h).
 BUTTON_1, BUTTON_2, START, COIN, UP, DOWN, LEFT, RIGHT = 0x001, 0x002, 0x040, 0x080, 0x100, 0x200, 0x400, 0x800
 COIN_AT, START_AT, PLAY_AT = 600, 720, 900      # frames: the boards test themselves for some seconds before they read a coin
-WIDTH, HEIGHT = 320, 224
 
 
 def _random(system: str, identity: str, number: int) -> random.Random:

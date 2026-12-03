@@ -121,10 +121,10 @@ target_link_libraries(xboard PUBLIC m68000_cpu0 m68000_cpu1 m68000_sched z80_cpu
 # ---------------------------------------------------------------- the shared arcade player
 
 def board_region(game: dict) -> bytes:
-    """What xboard_board.c reads of the set: its settings, the guns, the channels a control moves, the resting value of the eight channels."""
+    """What xboard_board.c reads of the set: its settings, the guns, the channels a control moves, the resting value of the eight channels, the guns' values."""
     board, described = settings(game), sega_cabinets.controls(game)
     moved = sum(1 << row[2] for row in described['analogs'])
-    return bytes((board['road_behind'], board['level_6_is_4'], board['motor_port'], board['adc_reverse'], described['guns'], moved)) + resting_channels(game)
+    return bytes((board['road_behind'], board['level_6_is_4'], board['motor_port'], board['adc_reverse'], described['guns'], moved)) + resting_channels(game) + sega_cabinets.aim()
 
 
 def prepare(project: Path, found, game: dict, observations: dict) -> Build:

@@ -97,6 +97,9 @@ target_link_libraries(yboard PUBLIC m68000_cpu0 m68000_cpu1 m68000_cpu2 m68000_s
 # The throttles whose LOW value is the fast one, by MAME's input block: read from pictures of the running game (docs/SEGA_YBOARD.md). MAME's description says nothing of it.
 FAST_IS_LOW = frozenset(('gforce2',))
 
+# Where a game shows the values 0 and 255 of its guns, read from its own marker at fourteen places (docs/SEGA_YBOARD.md): the place aimed at is then the place hit.
+AIM = {'rchase': (((10, 307), (40, 210)),)}
+
 
 def controls(game: dict) -> dict:
     """The set's controls for the player; a throttle pushed up flies faster on every cabinet, and Power Drift's gear lever keeps its place."""
@@ -107,9 +110,9 @@ def controls(game: dict) -> dict:
 
 
 def board_region(game: dict) -> bytes:
-    """What yboard_board.c reads of the set: the guns, the analogue inputs a control moves, the resting value of the seven."""
+    """What yboard_board.c reads of the set: the guns, the analogue inputs a control moves, the resting value of the seven, the guns' values."""
     described = controls(game)
-    return bytes((described['guns'], sum(1 << row[2] for row in described['analogs']))) + resting_channels(game)
+    return bytes((described['guns'], sum(1 << row[2] for row in described['analogs']))) + resting_channels(game) + sega_cabinets.aim(*AIM.get(game['input'], ()))
 
 
 def prepare(project: Path, found, game: dict, observations: dict) -> Build:

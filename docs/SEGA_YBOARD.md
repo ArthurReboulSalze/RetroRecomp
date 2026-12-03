@@ -65,13 +65,19 @@ and Strike Fighter: the five games of the board. No instruction was interpreted 
 continues in a fresh process, and the multiplayer snapshot check passes (36 of 36). The window's loop of Galaxy Force 2 ran 300 frames on SDL's offscreen driver. The last three showed 3,160, 2,962 and 3,312 different pictures on their route; their own controls (throttles, guns) were not looked into.
 
 **The directions**, read from pictures with one control held by a script: Galaxy Force 2, the stick moves the ship the right way on both axes; its throttle is fast at the LOW value, unlike
-After Burner II's, so the player's row is turned for that cabinet (`yboard_board.FAST_IS_LOW`). Power Drift: the wheel, the accelerator, the brake and the gear lever (one press: 212 km/h at the first bend, none or two: about 165). No real pad was used, and the
-throttles of G-LOC and Strike Fighter were not read.
+After Burner II's, so the player's row is turned for that cabinet (`yboard_board.FAST_IS_LOW`). Power Drift: the wheel, the accelerator, the brake and the gear lever (one press: 212 km/h at the first bend, none or two: about 165). G-LOC (the stick on the choice of the course; the throttle does
+something on the medium and expert courses only) and Strike Fighter: both fly faster at the high value, as After Burner II does. No real pad was used.
+
+**Rail Chase's guns** (3 December 2026). They sit on potentiometers, and the game shows the values 0 to 255 at the columns 10 to 307 and the rows 40 to 210 of its picture. With the values
+spread over the whole picture, as the default is, the marker fell up to 32 rows from the place aimed at. The converter now turns the aim into the values of that place (`yboard_board.AIM`): at eight of the
+fourteen places aimed at by a script, inside what the game can reach, the marker is within a pixel, or it touches the top strip and the bottom guns where no marker can be read. Above row 40 and below row 210
+the shot falls on the nearest row the game has. Its own gun setting in the test menu was not tried.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every 60 frames): Galaxy Force 2
 on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), also with a state saved and loaded and the gear lever pressed at random, and in turns with a restart. No two PCs, no person, no Internet.
 
-The battery RAM goes to the save file of the shared player; that a game keeps its scores from it was not checked.
+The battery RAM goes to the save file of the shared player, and the games use it: in three
+starts of 700 frames with the window's loop on SDL's offscreen driver, each of the five games went on from the operating counters of the start before (3 December 2026). A high score was not followed from one start to the next.
 
 ## 4. Controls
 

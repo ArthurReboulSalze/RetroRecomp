@@ -90,7 +90,11 @@ route, may reach code that this one did not see: it is then interpreted and coun
 and a state saved and loaded; Hot Rod with three seats, rollback and a restart. Its World sets are cabinets for three: MAME
 gives them the four places of the Japanese ones, so a match offers a fourth seat that those sets may not use. No two PCs, no person, no Internet.
 
-**Not done**: the two mahjong games (their panel), a check that a game keeps its scores on the disk, Linux, the time a picture costs.
+**The save** (3 December 2026). Until that day the board told the player that it keeps nothing, since its table was filled before the disk was known: a game in the window saved nothing. Corrected. Hot Rod
+started five times with the window's loop on SDL's offscreen driver (1,500 frames each): its own counter on the two kept tracks reads 225 after the third start, 300 after the fourth, 375 after the fifth, 75 more at
+each, with its two checksums renewed. In longer scripted runs Bonanza Bros., Crack Down and Hot Rod write the same tracks (coins, times).
+
+**Not done**: the two mahjong games (their panel), a high score followed from one start to the next, Linux, the time a picture costs.
 
 ## 4. Controls
 
