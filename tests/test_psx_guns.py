@@ -39,6 +39,9 @@ class GunTable(unittest.TestCase):
                     'Point Blank 3': ('SLUS-01354', 'SCES-03383', 'SLPS-03100'),
                     'Crypt Killer': ('SLUS-00335', 'SLES-00292', 'SLPM-86021'),
                     'Die Hard Trilogy': ('SLUS-00119', 'SLES-00445', 'SLPS-00585'),
+                    'Area 51': ('SLUS-00164', 'SLES-00578', 'SLES-03783', 'SLPS-00726', 'SLPS-00725'),
+                    'Horned Owl': ('SCUS-94408', 'SCPS-10016', 'SCPS-10017'),
+                    'Resident Evil Survivor': ('SLES-02732', 'SLES-02744', 'SLPS-02553', 'SLPM-86749'),
                     'Die Hard Trilogy 2': ('SLUS-01015', 'SLES-02746', 'SLES-02747', 'SLES-02748', 'SLES-02749')}
         for name, serials in families.items():
             with self.subTest(name):
@@ -47,6 +50,29 @@ class GunTable(unittest.TestCase):
                 self.assertTrue(all(psx_guns.GUNS[s][2] == 'listed' for s in serials[1:]))
         self.assertEqual(psx_guns.devices('SCES-00886'), (psx_guns.GUNCON, psx_guns.GUNCON))
         self.assertEqual(psx_guns.devices('SLES-02746'), (psx_guns.GUNCON, psx_guns.PAD))
+
+    def test_a_game_without_its_gun_or_with_a_part_that_needs_a_pad_keeps_the_pad(self):
+        for serial in ('SLUS-01087',                       # Resident Evil Survivor (USA): the gun was taken out
+                       'SLUS-00381', 'SLES-03990'):        # Rebel Assault II, Extreme Ghostbusters: see the table's last comment
+            self.assertEqual(psx_guns.devices(serial), (psx_guns.PAD, psx_guns.PAD))
+
+    def test_a_gun_game_asks_for_the_shooting_tag_and_only_a_gun_game(self):
+        from unittest import mock
+        from retrorecomp import artwork, hostkit, notices, psx_build
+        seen = []
+
+        def icon(*args, tags=(), **kwargs):
+            seen.append(tuple(tags))
+            raise KeyboardInterrupt                         # the tag is known: nothing after it is built
+        for guns, wanted, expected in (((psx_guns.GUNCON, psx_guns.PAD), True, ('shooting',)),
+                                       ((psx_guns.JUSTIFIER, psx_guns.PAD), True, ('shooting',)),
+                                       ((psx_guns.GUNCON, psx_guns.PAD), False, ()), ((psx_guns.PAD, psx_guns.PAD), True, ())):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(artwork, 'prepare_icon', icon), \
+                    mock.patch.object(hostkit, 'stage'), mock.patch.object(notices, 'notice_text', return_value='notices'), \
+                    self.assertRaises(KeyboardInterrupt):
+                psx_build.prepare_game(Path(folder), Path(folder), title='Game', game_sha256='0' * 64, video_mode='ntsc', guns=guns,
+                                       presentation={'rom_path': Path(folder) / 'g.bin', 'icon_tags': wanted})
+            self.assertEqual(seen.pop(), expected)
 
     def test_the_numbers_are_the_sessions(self):
         header = (Path(__file__).resolve().parents[1] / 'native' / 'psx_machine' / 'psx_session.h').read_text(encoding='utf-8')

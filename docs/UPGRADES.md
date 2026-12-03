@@ -377,6 +377,16 @@ on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer). So do 60 i
 Lethal Enforcers I and II, T2 - The Arcade Game and Body Count were known by one CRC32 (the European dump) or by their file name. The other dumps of MAME 0.289's list are now known by their CRC32
 too, so a renamed file keeps its gun. Nothing changes for a file that had its usual name. `retrorecomp/guns16.py` is read by the Mega Drive and the Super Nintendo: their game stamps move.
 
+## Sony PlayStation: more light-gun games, and their icon badge (next release)
+
+- **29 more serials** in the gun table (70 instead of 41), each listed from two sources named in `retrorecomp/psx_guns.py`, none
+  tested on a disc: Area 51, Project Horned Owl, Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan), Ghoul Panic, Rescue
+  Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X, The Gun Shooting 1 and 2 (GunCon).
+  An export of one of these games becomes a gun game when it is converted again: port 1 then holds the gun, not the pad.
+- **The « shooting » badge** is drawn on the cover icon of a PlayStation gun game, as on the other machines.
+
+**What moves:** the PlayStation game stamp only (`psx_guns.py`, `psx_build.py`, `psx_conversion.py`).
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

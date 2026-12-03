@@ -136,7 +136,8 @@ def prepare_game(project: Path, tree: Path, *, title: str, game_sha256: str, vid
         artwork = prepare_icon(project, presentation['rom_path'], title,
             presentation.get('boxart_dir') or ROOT / 'BoxArt', explicit=presentation.get('cover'),
             online=presentation.get('online_cover', True), enabled=presentation.get('use_cover', True),
-            cache_directory=boxart_cache_directory('psx'), system_id='psx', emit=presentation.get('emit', print))
+            cache_directory=boxart_cache_directory('psx'), system_id='psx', emit=presentation.get('emit', print),
+            tags=('shooting',) if any(guns) and presentation.get('icon_tags', True) else ())
         icon = artwork['embedded']
     (project / 'artwork.json').write_text(json.dumps(artwork, indent=2), encoding='utf-8')
     metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=icon,

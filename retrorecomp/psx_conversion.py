@@ -242,7 +242,7 @@ def _require_portable_toolchain() -> None:
 
 # ------------------------------------------------------------------ the conversion
 
-def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None,
+def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, icon_tags=True, boxart_dir=None,
             frames=3600, scan_level=None, standard_override=None, profile=None, psx_bios=None, psx_static_discovery=False,
             emit=print, **unused) -> Path:
     from .systems.psx import PLAYSTATION
@@ -301,7 +301,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             scripts[name].write_text(text, encoding='ascii', newline='\n')
         emit(f'PlayStation: scan level {level}, routes ' + ', '.join(f'{n} ({c} frames)' for n, c, _ in plan) + '.')
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover,
-                        'online_cover': online_cover, 'boxart_dir': boxart_dir, 'emit': emit}
+                        'online_cover': online_cover, 'icon_tags': icon_tags, 'boxart_dir': boxart_dir, 'emit': emit}
         phase = time.perf_counter()
         with stages.phase('code_generation'):
             tree = psx_beetle.adapt(psx_beetle.source(emit), work / 'machine')
