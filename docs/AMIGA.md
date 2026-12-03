@@ -119,7 +119,9 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
 
 - **Kickstart 1.2 needed no code.** On the interpreted machine, 1,800 frames, 13 of the 17 start and show their demo or a title: the Arcadia coin-op games Xenon,
   Road Wars, Side Winder, Space Ranger, Spot, Table Hockey, Ten Pin Bowling, World Darts, World Trophy Soccer, Magic Johnson's Fast Break, Ninja Mission,
-  Leader Board and Delta Command. They were not played with a coin.
+  Leader Board and Delta Command. The claim is « start and show their demo or title » until a person plays one. By script, on the interpreted machine, two of them
+  take a coin and start a game: Xenon and World Trophy Soccer. The keys are those of the installs' own ReadMe: **F3** or F4 a coin, **F1** and **F2** the two
+  players' start buttons, F5 the configuration, F10 quits. In an exported game those keys are Retro-Recomp's, until **Ctrl+Alt+K** gives the whole keyboard to the game.
 - **The other four stop by themselves**: Up Scope, Up Scope (Arcadia), Blasta Ball (Arcadia) and Pharaohs Match. Their icon sets `CUSTOM1=1`, an option their
   slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
   layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
