@@ -147,7 +147,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','online','shared_batch',
                                # How the converter's own requests to the service are opened and tried again.
-                               'service_link',
+                               'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
                                'tls_roots',
                                # Removes build folders once a game is published;

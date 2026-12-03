@@ -847,6 +847,7 @@ def launch(update_error: str | None = None):
     application.fetch_announcement()
     # A few seconds after the window opens, never before: the look for something new.
     app.after(4000, application.startup_update_check)
+    app.after(6000, application.send_kept_reports)      # problem reports the service could not take earlier
     if update_error:
         app.after(200, lambda: messagebox.showerror(APP_NAME,
             application.tr('update_failed', error=update_error)))

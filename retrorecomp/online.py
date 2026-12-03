@@ -2587,11 +2587,17 @@ def send_report(kind: str, *, game: dict | None = None, error: str | None = None
     Raises ServiceError (401 without an account; 413 too_large, 429
     rate_limited, 400 invalid_report from the service) or
     ServiceConnectionError."""
+    if not account():
+        raise ServiceError(401, 'unauthorized')
+    return post_report(build_report(kind, game=game, error=error, log=log, report=report, message=message,
+                                    language=language, roots=roots))
+
+
+def post_report(body: dict) -> int:
+    """Post a body `build_report` made, now or kept since (report_queue); the id and the errors of `send_report`."""
     current = account()
     if not current:
         raise ServiceError(401, 'unauthorized')
-    body = build_report(kind, game=game, error=error, log=log, report=report, message=message,
-                        language=language, roots=roots)
     try:
         answer = _call('POST', 'reports', payload=body, token=current['token'], timeout=30, pack=REPORT_PACK)[1]
     except ServiceError as caught:
