@@ -42,6 +42,7 @@ FEEDBACK_FAMILIES = (
     ('amiga', ('a1200',), 'one window of code'),
     ('pce', ('pcecd',), 'one HuC6280 record'),
     ('gb', ('gbc',), 'one SM83 record'),
+    ('md', ('megacd',), 'a 68000 in ROM and RAM, a Z80; the processor in the auxiliary word'),
     # The arcade player's « arcade places » (native/arcade_player/arcade_hints.h) in the numbers of the CPS-1, whose own records have another meaning and stay in the CPS-1's files.
     ('cps1', ('konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'), 'the numbers 14, 15 and 16'),
 )
@@ -106,7 +107,7 @@ class RegistryTests(unittest.TestCase):
         bound = int(re.search(r'RR_FB_MAX_KIND=(\d+)', header).group(1))
         self.assertLessEqual(max(seen), bound)
 
-    def test_feedback_limit_is_a_power_of_two_and_only_the_mega_drive_raises_it(self):
+    def test_feedback_limit_is_a_power_of_two_and_only_the_mega_drive_and_the_mega_cd_raise_it(self):
         # native/runtime_feedback.c takes the bound from runtime_feedback_config.h (feedback.stage writes it only above
         # 4,096) and falls back to 4,096 for the five hand-written headers: a second machine above 4,096 needs a test here.
         for profile in ALL_PROFILES:
@@ -114,7 +115,7 @@ class RegistryTests(unittest.TestCase):
                 bound = profile.feedback_limit
                 self.assertTrue(4096 <= bound <= feedback.FORMAT_LIMIT and bound & (bound - 1) == 0, bound)
                 self.assertEqual(feedback.limit(profile.id), bound)
-        self.assertEqual({profile.id for profile in ALL_PROFILES if profile.feedback_limit != 4096}, {'md'})
+        self.assertEqual({profile.id for profile in ALL_PROFILES if profile.feedback_limit != 4096}, {'md', 'megacd'})
         self.assertEqual(feedback.limit('md'), 65536)
 
     def test_metadata_reads_the_profile_name_and_standards(self):

@@ -10,14 +10,22 @@ while the first is taken (the 68000 halts there too).
 """
 from __future__ import annotations
 
+import re
+
+from .m68000_state_rules import RULES
+
 CD = 'runner/cd/'
+OPS = CD + 'm68k_floor_ops.inc'
 VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
+TABLES = 'Rolling Thunder 2 (Mega Drive): the status bar, in the window plane, read $800 too high'
 BATMAN = 'Batman Returns: the interrupt handler of the CD controller ran again until it overwrote its stack'
 SNATCHER = 'Snatcher: polls the blanking flag that its own interrupt handler always consumed first'
 FINAL_FIGHT = 'Final Fight CD: a track jump took 2 s, and the old position was reported during it'
+FINAL_FIGHT_EU = 'Final Fight CD (Europe, BIOS 1.00): the introduction stayed black, its script read a time from before a track jump of 1.1 s'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
+VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
 Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
 
@@ -42,6 +50,39 @@ static uint64_t seek_clocks(int32_t from,int32_t to)
     return intervals*CLOCK/75u;
 }
 '''
+
+
+
+def _rule(text: str) -> str:
+    """A rule of the shared 68000 module in the words of this engine's interpreter: the same code with a context and other names for the flags."""
+    return re.sub(r'\bSR_(?=[A-Z]\b)', 'M68KF_SR_', text).replace('do_bcd(const', 'do_bcd(M68kStepContext *ctx, const').replace('flags_sub(', 'flags_sub(ctx, ')
+
+
+# The 68000's bit instructions with the bit number in a register: 2 clocks less when a bit of the low word changes, and BTST on an immediate.
+SCC = '    case MN_Scc:\n        if((ins.src_ea>>3)==0)ctx->charge=eval_cond(ctx,(ins.words[0]>>8)&15)?6u:4u;\n        break;\n'
+BITS = ('''    case MN_BCHG:case MN_BCLR:case MN_BSET:
+        if(ins.reg>=0 && (ins.src_ea>>3)==0 && (g_cpu.D[ins.reg]&31u)<16u)ctx->charge-=2u;
+        break;
+    case MN_BTST:
+        if(ins.reg>=0 && ins.src_ea==0x3C)ctx->charge=10u;
+        break;
+''')
+
+# The clocks of a multiplication or a division depend on its operands; the project's other 68000 share the two functions (native/md_prefetch.inc), and
+# `megacd_engine.stage` puts their text where this line stands. CHK: the flags and the clocks MAME's chip gives.
+CLOCKS = '/* the clocks of MULU, MULS, DIVU and DIVS: native/md_prefetch.inc */\n'
+EXTRA = 'm68k_68000_operand_cycles((unsigned)ins->src_ea,0)'
+MULU = '        uint32_t source = read_ea(ctx, ins, ins->src_ea, M68K_SIZE_W, &er) & 0xFFFFu;\n'
+MULS = ('        int32_t source = (int32_t)(int16_t)(read_ea(ctx, ins, ins->src_ea,\n'
+        '                                                   M68K_SIZE_W, &er) & 0xFFFFu);\n')
+CHK = ('''        ctx->charge=10u+extra;
+        if(value<0){g_cpu.SR|=8;m68k_step_exception(ctx,6,next,40u+extra);}
+        else if(value>bound){g_cpu.SR&=0xFFF7u;m68k_step_exception(ctx,6,next,40u+extra);}
+''', '''        ctx->charge=10u+extra;g_cpu.SR&=0xFFF0u;
+        if(!value)g_cpu.SR|=4;
+        if(value<0)g_cpu.SR|=8;
+        if(value>bound || value<0)m68k_step_exception(ctx,6,next,(value>bound || (int32_t)value-bound<-32768?38u:40u)+extra);
+''')
 
 ADDRESS_ERROR = '''static M68kStepResult rr_address_error(SegaCDCoordinator *c,unsigned which)
 {
@@ -144,6 +185,14 @@ PATCHES = (
      '        d->status=SEEK;d->scan=0;d->report=2;d->report_valid=1;reply(d,0);\n'
      '        memset(d->rx+2,0,7);d->rx[1]=15;d->rx[9]=checksum(d->rx);return;\n', 1, FINAL_FIGHT),
 
+    # The track jump (command 10) comes before a seek that counts the whole distance (the BIOS 1.00 sends both): it moves nothing and ends with the next
+    # period of the drive. ares and Genesis Plus GX: the same; the engine moved the head turn by turn, then the seek counted the way again.
+    (CD + 'cdd.c', '        cancel_track_skip(d);d->scan=0;d->seek_deadline=0;\n        d->track_skip_inward=',
+     '        cancel_track_skip(d);d->scan=0;\n'
+     '        if(count) {\n            d->seek_target=d->lba;d->after_seek=PAUSE;d->seek_deadline=d->cycles+CLOCK/75;d->status=TRACKING;reply(d,0);\n'
+     '            memset(d->rx+2,0,7);d->rx[1]=15;d->rx[9]=checksum(d->rx);return;\n        }\n'
+     '        d->seek_deadline=0;\n        d->track_skip_inward=', 1, FINAL_FIGHT_EU),
+
     # ------------------------------------------------------------------ 50 Hz: the clock and the lines of the Mega Drive side; the CD unit has its own crystal
     (CD + 'machine.c', '53693175u', '(uint64_t)RR_MASTER', 5, PAL),
     (CD + 'machine.c', '53693174u', '(uint64_t)(RR_MASTER-1)', 1, PAL),
@@ -155,6 +204,21 @@ PATCHES = (
     (CD + 'z80_native.c', Z80_NTSC, _both(Z80_NTSC), 1, PAL),
     (VDP, '    uint16_t s = 0x3400;                 /* open-bus pattern in the high bits  */\n',
      '    uint16_t s = 0x3400;                 /* open-bus pattern in the high bits  */\n#if RR_MEGACD_PAL\n    s |= 1;                              /* PAL */\n#endif\n', 1, PAL),
+
+    # ------------------------------------------------------------------ the VDP: the bits of the window's and the sprites' table each width ignores (MAME, Genesis Plus GX)
+    (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)', 1, TABLES),
+    (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', 1, TABLES),
+    (VDP, '(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)', '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)', 1, TABLES),
+
+    # ------------------------------------------------------------------ the 68000: LINK and UNLK on A7, NEGX, the decimal instructions, the bit instructions' clocks
+    *((OPS, _rule(old), _rule(new), 1, VECTORS) for old, new in RULES.values()),
+    (CD + 'm68k_floor.c', SCC, SCC + BITS, 1, VECTORS),
+    (CD + 'm68k_floor.c', '#include "m68k_floor_ops.inc"\n', CLOCKS + '#include "m68k_floor_ops.inc"\n', 1, VECTORS),
+    (OPS, MULU, MULU + f'        ctx->charge = rr_multiply_clocks((uint16_t)source, 0) + {EXTRA};\n', 1, VECTORS),
+    (OPS, MULS, MULS + f'        ctx->charge = rr_multiply_clocks((uint16_t)source, 1) + {EXTRA};\n', 1, VECTORS),
+    (CD + 'm68k_floor.c', '    ctx->charge=(ins->mnemonic==MN_DIVU?140u:158u)+extra;\n',
+     '    ctx->charge=rr_divide_clocks(g_cpu.D[ins->reg],source,ins->mnemonic==MN_DIVS)+extra;\n', 1, VECTORS),
+    (CD + 'm68k_floor.c', *CHK, 1, VECTORS),
 
     # ------------------------------------------------------------------ what stopped the game
     # A register or an address nothing answers: open bus on a read, nothing on a write (ares: the same), counted per processor.

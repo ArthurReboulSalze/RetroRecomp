@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Callable
 
 from .conversion_common import replace_counted, write_if_changed
-from .core import ROOT, ConversionError, run, serialized_setup
-from .megacd_patches import PATCHES
+from .core import ASSETS, ROOT, ConversionError, run, serialized_setup
+from .megacd_patches import CLOCKS, PATCHES
 
 SEGACD_REPO = 'mstan/segacdrecomp'
 SEGACD_REV = '73c9508cf2fa21a5c7f7c9270bdc65bcb329d7c8'
@@ -103,6 +103,13 @@ def patched(name: str, text: str, patches=PATCHES) -> str:
     return text
 
 
+def arithmetic_clocks() -> str:
+    """The clocks of MULU, MULS, DIVU and DIVS from their operands: the text every 68000 of the project takes from `native/md_prefetch.inc`."""
+    text = (ASSETS / 'native/md_prefetch.inc').read_text(encoding='utf-8')
+    body = text[text.index('unsigned rr_md_multiply_clocks('):text.index('void rr_md_arithmetic_phase(')]
+    return body.replace('unsigned rr_md_', 'static unsigned rr_')
+
+
 def stage(engine: Path, target: Path) -> Path:
     """Write the patched copy of what a build reads to `target` (LF whatever the checkout's line ends; unchanged files keep their time)."""
     engine, target = Path(engine), Path(target)
@@ -116,6 +123,6 @@ def stage(engine: Path, target: Path) -> Path:
     for name in names:
         data = (engine / name).read_bytes().replace(b'\r\n', b'\n')
         if name in wanted:
-            data = patched(name, data.decode('utf-8')).encode('utf-8')
+            data = patched(name, data.decode('utf-8')).replace(CLOCKS, CLOCKS + arithmetic_clocks()).encode('utf-8')
         write_if_changed(target / name, data)
     return target

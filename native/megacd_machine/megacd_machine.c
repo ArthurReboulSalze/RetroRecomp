@@ -53,6 +53,7 @@ static void on_chip(void *user, uint64_t clock, uint8_t port, uint8_t value)
 typedef struct { uint8_t cpu, count; uint16_t zero; uint32_t pc; uint16_t word[10]; } Seen;
 enum { SEEN_SLOTS = 1 << 20 };
 static Seen *seen;
+static int observing;
 static uint32_t seen_count;
 
 static uint8_t observed_byte(uint32_t a, void *user)
@@ -82,13 +83,20 @@ static void observe(unsigned cpu, uint32_t pc)
 }
 static M68kStepResult interpreted_step(M68kStepContext *c)
 {
-    if (seen) observe(c == &machine.coordinator.cpu[1], c->state.regs.PC);
+    if (observing) observe(c == &machine.coordinator.cpu[1], c->state.regs.PC);
     return segacd_m68k_floor_step(c);
 }
 void rr_megacd_observe(void)
 {
     if (!seen) seen = calloc(SEEN_SLOTS, sizeof *seen);
+    observing = seen != NULL;
     rr_megacd_z80_observe(1);
+}
+void rr_megacd_observe_pause(void) { observing = 0; rr_megacd_z80_observe(0); }
+void rr_megacd_each_observed(void (*m68k)(unsigned cpu, uint32_t pc, const uint16_t *words, unsigned count), void (*z80)(uint16_t address, const uint8_t bytes[4]))
+{
+    if (seen) for (uint32_t i = 0; i < SEEN_SLOTS; ++i) if (seen[i].count) m68k(seen[i].cpu, seen[i].pc, seen[i].word, seen[i].count);
+    rr_megacd_z80_each(z80);
 }
 int rr_megacd_observed(const char *path, uint32_t *count)
 {
@@ -107,7 +115,7 @@ int rr_megacd_start(const uint8_t bios[RR_MEGACD_BIOS], uint8_t zone, const uint
 {
     if (running) return 0;
     rr_megacd_z80_start();
-    rr_megacd_z80_observe(seen != NULL);
+    rr_megacd_z80_observe(observing);
     rr_megacd_z80_counts(&z80_before[0], &z80_before[1]);
     sound_hash = 1469598103934665603ull;
     if (events) sink = *events; else memset(&sink, 0, sizeof sink);

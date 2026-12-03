@@ -22,8 +22,8 @@ EXTENSIONS = ('.chd', '.cue', '.iso')
 SYSTEM = b'SEGADISCSYSTEM'
 BOOT_BYTES = 2048
 ZONE_MARK = 0x20b
-# 7A: the 64 US discs of the maintainer's library (2 December 2026). 64: the European security block inside the European BIOS. A1: the mark
-# known for Japan from the emulators' documentation, NOT yet seen on a disc of ours: a Japanese disc must confirm it (docs/MEGACD.md).
+# 7A: the 64 US discs of the maintainer's library; 64: three European discs, and the security block inside the European BIOS; A1: one Japanese
+# disc (2 December 2026, docs/MEGACD.md).
 ZONES = {0x7a: 'us', 0x64: 'eu', 0xa1: 'jp'}
 VIDEO = {'us': 'ntsc', 'eu': 'pal', 'jp': 'ntsc'}
 NAMES = {'us': 'US', 'eu': 'European', 'jp': 'Japanese'}
