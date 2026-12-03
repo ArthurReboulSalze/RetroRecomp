@@ -432,7 +432,7 @@ retrorecomp/cps2_crypt.py retrorecomp/cps2_knowledge.py retrorecomp/cps2_tables.
 retrorecomp/zip_sets.py tests/test_zip_sets.py
 retrorecomp/systems/sega_32x.py retrorecomp/s32x.py tests/test_s32x_profile.py docs/SEGA_32X.md
 retrorecomp/s32x_board.py tools/s32x_board_selftest.py tests/test_s32x_board.py licenses/s32x-machine.md
-retrorecomp/s32x_build.py retrorecomp/s32x_patch.py retrorecomp/s32x_sh2.py tools/s32x_join_selftest.py tests/test_s32x_join.py native/s32x_machine/s32x_md.c native/s32x_machine/s32x_md.h
+retrorecomp/s32x_build.py retrorecomp/s32x_conversion.py retrorecomp/s32x_patch.py retrorecomp/s32x_sh2.py tools/s32x_join_selftest.py tests/test_s32x_join.py native/s32x_machine/s32x_md.c native/s32x_machine/s32x_md.h
 native/s32x_machine/s32x_board.h native/s32x_machine/s32x_board.c native/s32x_machine/s32x_board_checks.c
 retrorecomp/sh2_chain.py retrorecomp/sh2_core.py retrorecomp/sh2_decode.py tools/sh2_chain_selftest.py tests/test_sh2_chain.py licenses/sh2-recomp-core.md
 native/sh2_chain/sh2_runtime.h native/sh2_chain/sh2_runtime.c native/sh2_chain/sh2_native_ops.h native/sh2_chain/sh2_chain_checks.c native/sh2_chain/sh2_decode_dump.c native/sh2_chain/sh2_onchip.c native/sh2_chain/sh2_onchip_checks.c

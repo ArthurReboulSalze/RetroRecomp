@@ -78,7 +78,7 @@ class Sega32XProfile(SystemProfile):
     identify = Identify(path_order=70)
 
     def available(self) -> bool:
-        return False                    # no conversion loop yet (docs/SEGA_32X.md)
+        return False                    # developer only: a conversion is started by its developer (docs/SEGA_32X.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if suffix not in self.extensions:
@@ -98,8 +98,8 @@ class Sega32XProfile(SystemProfile):
         return 'pal' if standard == 'pal' else 'ntsc'
 
     def convert(self, path: Path, **options) -> Path:
-        from ..core import ConversionError
-        raise ConversionError('The Sega 32X is in development: its cartridges are recognised, not converted yet.')
+        from ..s32x_conversion import convert
+        return convert(path, **options)
 
 
 SEGA_32X = Sega32XProfile()

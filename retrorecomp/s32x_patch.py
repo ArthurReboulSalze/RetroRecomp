@@ -90,10 +90,16 @@ def backend(text: str) -> str:
         ('    if (!data || size<4) return false;\n    uint32_t core; memcpy(&core,data,4);\n',
          '    if (!data || size<4+rr_s32x_state_size()) return false;\n    size-=rr_s32x_state_size();\n    if(!rr_s32x_state_valid(data+size))return false;\n    uint32_t core; memcpy(&core,data,4);\n'),
         ('    reset_ok=true; execution_fault=false;\n', '    rr_s32x_state_load(data+size);\n    reset_ok=true; execution_fault=false;\n'),
+        ('    if (rr_feedback_enabled()) {\n', '    if (false) {\n'),                   # its rows are the Mega Drive's: a 32X game records none yet
+        ('        if(rr_feedback_enabled() && rr_md_rom_fetch_offset', '        if(false && rr_md_rom_fetch_offset'),
         ('void rr16_report_details(FILE *file) {\n', 'void rr16_report_details(FILE *file) {\n    rr_s32x_report(file);\n'),
     ):
         text = replace_once(text, old, new)
     return '#include "s32x_md.h"\n' + text
+
+
+def sound_processor(text: str) -> str:
+    return replace_once(text, '    rr_feedback_note(RR_FB_MD_Z80,pc,mask,bytes,4);\n', '')
 
 
 def cmake(text: str, runs: list[str]) -> str:
@@ -103,7 +109,7 @@ def cmake(text: str, runs: list[str]) -> str:
 
 
 EDITS = (('native/genesis_bus.c', bus), ('native/m68k_interp.c', interpreter), ('md_cart.inc', cartridge), ('steps/md_step_index.c', step_index),
-         ('native/genesis_machine.c', machine), ('native/genesis_vdp.c', video), ('md_backend.c', backend))
+         ('native/genesis_machine.c', machine), ('native/genesis_vdp.c', video), ('md_backend.c', backend), ('md_z80_runtime.c', sound_processor))
 
 
 def apply(project: Path, runs: list[str] = ()) -> None:

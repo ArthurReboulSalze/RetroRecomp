@@ -1,0 +1,263 @@
+"""Conversion of a Sega 32X cartridge (docs/SEGA_32X.md): the loop, its checks and its report. Developer only.
+
+1. The machine that interprets everything plays the routes (the reference) and records what the 68000 and the two SH-2 ran.
+2. A game with native code made from that plays the same routes: every frame, sound and memory must be the reference's. What it still interpreted (the Z80's code is
+   only recorded by such a run) is learned, and the pass is made again, a few times at most.
+3. The file a player receives plays them once more, and loads a quick state in a fresh process.
+Each processor's interpreted instructions are counted apart. The reference is our own interpreters on one model of the machine: no hardware is compared.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import re
+import shutil
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import __version__, s32x_build, s32x_sh2
+from .console16 import md_ordinary_saves, reference_differences
+from .conversion_common import probe_environment, resolve_scan_level, spawn
+from .core import ConversionError
+from .platforms import target_id
+from .report_schema import write_report
+
+PASSES = 4
+RUN_TIMEOUT = 3600
+COUNTS = ('native', 'interpreted', 'observed', 'observed_lost')     # how a run was made, and the totals of a process: nothing two runs must share
+
+
+def _system() -> dict:
+    from .systems import get_profile
+    profile = get_profile('s32x')
+    return {'id': profile.id, 'name': profile.name, 'status': profile.status}
+
+
+def probe(executable: Path, folder: Path, name: str, frames: int, *, reference=False, observe: Path | None = None, script: Path | None = None, more=()) -> dict:
+    """One run without a window: the report with the path of its trace."""
+    folder.mkdir(parents=True, exist_ok=True)
+    report, trace = folder / f'{name}.json', folder / f'{name}.csv'
+    report.unlink(missing_ok=True)
+    command = [executable, '--frames', frames, '--report', report, '--trace', trace, *(['--play'] if name == 'play' else []),
+               *(['--input-script', script] if script else []), *more]
+    values = {'GENESIS_FORCE_INTERP': '1'} if reference else {}
+    if observe:
+        values['RR_S32X_OBSERVE'] = str(observe)
+    done = spawn(command, cwd=folder, env=probe_environment(remove=('GENESIS_FORCE_INTERP', 'RR_S32X_OBSERVE'), **values), timeout=RUN_TIMEOUT,
+                 phase='reference_runs' if reference else 'native_runs', capture_output=True, text=True, encoding='utf-8', errors='replace')
+    (folder / f'{name}.log').write_text(done.stdout + done.stderr, encoding='utf-8')
+    if done.returncode or not report.is_file():
+        raise ConversionError(f'Sega 32X {name}: the run stopped with code {done.returncode} ({done.stderr.strip()[-300:]}). See {folder}.')
+    data = json.loads(report.read_text(encoding='utf-8'))
+    if data['frames'] != frames or data['execution_fault']:
+        raise ConversionError(f'Sega 32X {name}: the run stopped at frame {data["frames"]}. See {folder}.')
+    return {'scenario': name, **data, 'trace': trace}
+
+
+def rows_of(trace: Path) -> list[dict]:
+    with open(trace, encoding='ascii', newline='') as file:
+        return [{key: value for key, value in row.items() if key not in COUNTS} for row in csv.DictReader(file)]
+
+
+def differences(run: dict, reference: dict) -> list[str]:
+    """What a run and its reference do not have in common: the Mega Drive half's own fields, the adapter's, then each frame."""
+    found = reference_differences('md', run, reference)
+    ours, theirs = run['s32x'], reference['s32x']
+    for key, value in theirs.items():
+        if isinstance(value, dict):
+            found += [f'{key} {name}' for name, what in value.items() if name not in COUNTS and what != ours[key][name]]
+            if sum(value[name] for name in ('native', 'interpreted')) != sum(ours[key][name] for name in ('native', 'interpreted')):
+                found.append(f'{key} instruction count')
+        elif key not in COUNTS and value != ours[key]:
+            found.append(key)
+    a, b = rows_of(run['trace']), rows_of(reference['trace'])
+    first = next((number for number, (x, y) in enumerate(zip(a, b), 1) if x != y), None)
+    if len(a) != len(b) or first:
+        found.append(f'frame {first or min(len(a), len(b))}')
+    return found
+
+
+class Learned:
+    """What the runs of one conversion showed of each processor's code. Nothing is kept for the next one: the reference runs see it again."""
+
+    def __init__(self):
+        self.entries: set[int] = set()
+        self.ram: dict[tuple, dict] = {}
+        self.z80: dict[tuple, dict] = {}
+        self.sh2: dict[tuple, int] = {}
+
+    def size(self) -> tuple:
+        return len(self.entries), len(self.ram), len(self.z80), len(self.sh2)
+
+    def add(self, run: dict, observed: Path | None = None) -> None:
+        self.entries |= set(run['rom_entries'])
+        self.ram |= {(row['address'], row['bytes'].lower()): row for row in run['ram_variants']}
+        found = list(run.get('z80_variants', ()))
+        for raw in run.get('z80_driver_images', ())[:4]:             # every position of a driver the 68000 put in the Z80's RAM, as the Mega Drive learns it
+            if isinstance(raw, str) and re.fullmatch('[0-9a-fA-F]{16384}', raw):
+                image = bytes.fromhex(raw)
+                window = image + image[:3]
+                found += [{'address': pc, 'bytes': window[pc:pc + 4].hex()} for pc in range(8192)]
+        self.z80 |= {(row['address'], row['bytes'].lower()): row for row in found}
+        for pc, word, count, slot in s32x_sh2.read_rows(observed) if observed else ():
+            self.sh2[pc, word, slot] = self.sh2.get((pc, word, slot), 0) + count
+
+    def arguments(self) -> dict:
+        return {'entries': frozenset(self.entries), 'ram_variants': [self.ram[key] for key in sorted(self.ram)], 'z80_variants': [self.z80[key] for key in sorted(self.z80)],
+                'sh2_rows': [(pc, word, count, slot) for (pc, word, slot), count in sorted(self.sh2.items())]}
+
+
+def check_row(run: dict, match) -> dict:
+    """One route of the report: four processors, four pairs of counts, never added."""
+    master, slave = run['s32x']['master'], run['s32x']['slave']
+    percent = lambda native, interpreted: round(100 * interpreted / max(1, native + interpreted), 6)
+    return {'scenario': run['scenario'], 'name': run['scenario'], 'frames': run['frames'], 'native_entries': run['native_entries'], 'interpreted_opcodes': run['interpreted_opcodes'],
+            'sub_native_entries': master['native'], 'sub_interpreted_opcodes': master['interpreted'], 'sub2_native_entries': slave['native'], 'sub2_interpreted_opcodes': slave['interpreted'],
+            'audio_native_opcodes': run['audio_native_opcodes'], 'audio_interpreted_opcodes': run['audio_interpreted_opcodes'],
+            'audio_native_cycles': run['audio_native_cycles'], 'audio_interpreted_cycles': run['audio_interpreted_cycles'],
+            'interpreter_percent': percent(run['native_entries'], run['interpreted_opcodes']), 'sub_interpreter_percent': percent(master['native'], master['interpreted']),
+            'sub2_interpreter_percent': percent(slave['native'], slave['interpreted']), 'reference_match': match,
+            'last_picture_change_frame': run['last_picture_change_frame'], 'pwm_changes': run['s32x']['pwm_changes'],
+            'adapter_counts': {name: run['s32x'][name] for name in ('fb_refused', 'fifo_lost', 'stopped', 'pwm_lost')}
+            | {f'{cpu}_{name}': run['s32x'][cpu][name] for cpu in ('master', 'slave') for name in ('refused', 'exceptions')}}
+
+
+def base_report(rom, level: str, checks: list[dict]) -> dict:
+    """What every report of the machine says, whatever ran. The five measures stay apart and unclaimed."""
+    return {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(), 'system': _system(), 'status': 'experimental',
+            'target': target_id(), 'rom': rom.metadata(), 'scan_level': level, 'audio_cpu': 'Z80', 'final_checks': checks, 's32x_checks': checks,
+            'game_states': {'supported': False, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': False},
+            'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False}
+
+
+def plan_of(rom, level: str, frames: int, folder: Path) -> list[tuple[str, int, Path | None]]:
+    """(name, frames, script): no input, Start through the titles then a direction and a button, and from the extended level on pseudo-random routes of this exact dump."""
+    from .random_routes import long_routes, write_route
+    from .scan_levels import console16_budget
+    budget = console16_budget(level, frames)
+    rows = [('demo', budget['demo_frames'], None), ('play', frames, None)]
+    if budget['advanced'] and budget['route_count']:
+        for route in long_routes('md', rom.sha256, count=budget['route_count'], frames=budget['route_frames'], six_buttons=b'6' in rom.data[0x190:0x1a0], chain=False):
+            rows.append((route.name, route.frames, write_route(route, folder)))
+    return rows
+
+
+def state_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
+    """A quick state of the delivered game at half of the route without input, then the rest in a fresh process: the reference's frames."""
+    half, file = frames // 2, folder / 'game.rrstate'
+    folder.mkdir(parents=True, exist_ok=True)
+    probe(game, folder, 'save', half, more=('--save-state', file))
+    run = probe(game, folder, 'load', frames - half, more=('--load-state', file, '--frame-offset', half))
+    same = rows_of(run['trace']) == rows_of(expected['trace'])[half:]
+    size = file.stat().st_size
+    file.unlink()
+    if not same:
+        raise ConversionError('Sega 32X: the game loaded from a quick state differs from the reference; existing export preserved.')
+    return {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'slots': 1, 'fresh_process_verified': True, 'saved_at_frame': half, 'compared_frames': frames - half, 'bytes': size}
+
+
+def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None, standard_override=None,
+            dependencies=None, emit=print, **unused) -> Path:
+    """The executable of one cartridge. `dependencies`: (engine, its compiler, the SDL installation), when not the converter's own."""
+    from .console16 import dependencies16
+    from .core import executable_name
+    from .delivery_evidence import deliver_packed, replay_packed
+    from .library import entry_lock
+    from .paths import ROOT, games_directory
+    from .s32x import read_32x_rom
+    from .toolchain import describe as toolchain_description
+    started = time.perf_counter()
+    rom = read_32x_rom(Path(path))
+    level = resolve_scan_level(scan_level)
+    title = title or rom.title
+    if any(ord(c) < 32 for c in title) or len(title) > 160:
+        raise ConversionError('Invalid Sega 32X game title.')
+    standard = standard_override or ('pal' if rom.standard == 'pal' else 'ntsc')
+    frames = max(600, min(int(frames or 3600), 20000))
+    output = Path(output or games_directory(system_id='s32x') / 'datas/reports' / rom.sha256).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    work = ROOT / '.build' / 's32x' / rom.sha256[:12]
+    timings, history, learned, references = {}, [], Learned(), {}
+    with entry_lock(work, timeout=1800):
+        checks, project = work / 'checks', work / 'project'
+        shutil.rmtree(checks, ignore_errors=True)
+        checks.mkdir(parents=True)
+        project.mkdir(exist_ok=True)
+        plan = plan_of(rom, level, frames, checks)
+        engine, compiler, sdl = dependencies or dependencies16('md', emit)[:3]
+        emit(f'Sega 32X: {standard.upper()}, scan level {level}, routes ' + ', '.join(f'{name} ({count} frames)' for name, count, _ in plan) + '.')
+        presentation = {'cover': cover, 'use_cover': use_cover, 'online_cover': online_cover, 'boxart_dir': boxart_dir}
+
+        def built(what: str) -> tuple[Path, dict]:
+            phase = time.perf_counter()
+            analysis = s32x_build.stage(project, rom, engine, compiler, standard=standard, title=title, presentation=presentation, emit=emit, **learned.arguments())
+            game = s32x_build.build(project, sdl)
+            timings[what] = round(time.perf_counter() - phase, 3)
+            return game, analysis
+        game, _ = built('reference_build')
+        emit('Sega 32X: reference runs (every instruction of the four processors interpreted).')
+        phase = time.perf_counter()
+        for name, count, script in plan:
+            observed = checks / 'reference' / f'{name}.observed'
+            references[name] = probe(game, checks / 'reference', name, count, reference=True, observe=observed, script=script)
+            if references[name]['s32x']['observed_lost']:
+                raise ConversionError(f'Sega 32X {name}: more SH-2 code was seen than the table of observations holds.')
+            learned.add(references[name], observed)
+        timings['reference_runs'] = round(time.perf_counter() - phase, 3)
+        for number in range(1, PASSES + 1):
+            known = learned.size()
+            game, analysis = built(f'native_build_{number}')
+            phase = time.perf_counter()
+            runs = []
+            for name, count, script in plan:
+                run = probe(game, checks / 'native', name, count, script=script)
+                wrong = differences(run, references[name])
+                if wrong:
+                    raise ConversionError(f'Sega 32X {name}: the native code and the interpreters differ ({", ".join(wrong[:6])}); existing export preserved. See {checks}.')
+                learned.add(run)
+                runs.append(run)
+            timings[f'native_runs_{number}'] = round(time.perf_counter() - phase, 3)
+            history.append({'pass': number, 'checks': [check_row(run, True) for run in runs]})
+            emit(f'Sega 32X pass {number}: the routes match the reference; interpreted 68000 {sum(run["interpreted_opcodes"] for run in runs)}, '
+                 + ', '.join(f'{cpu} SH-2 {sum(run["s32x"][cpu]["interpreted"] for run in runs)}' for cpu in ('master', 'slave'))
+                 + f', Z80 {sum(run["audio_interpreted_opcodes"] for run in runs)}.')
+            if learned.size() == known:
+                break
+        phase = time.perf_counter()
+        packed = project / ('packed-game' + game.suffix)
+        delivered = deliver_packed(game, packed, 'Sega 32X', emit)
+        final = dict(zip((row[0] for row in plan), replay_packed(
+            delivered, plan, lambda row: probe(packed, checks / 'packed', row[0], row[1], script=row[2]),
+            same=lambda row, run: not differences(run, references[row[0]]),
+            mismatch=lambda row: ConversionError(f'Sega 32X {row[0]}: the delivered game differs from the reference; existing export preserved.'))))
+        emit('Sega 32X: a quick state written by the delivered game, then loaded by a fresh one.')
+        quick_state = state_check(packed, checks / 'state', references['demo'], plan[0][1])
+        timings['delivered_runs'] = round(time.perf_counter() - phase, 3)
+    for name, run in final.items():
+        if not run['s32x']['adapter'] or run['last_picture_change_frame'] < 2:
+            raise ConversionError(f'Sega 32X {name}: the adapter was never on, or the picture never moved; existing export preserved.')
+    rows = [check_row(final[name], True) for name, _, _ in plan]
+    covered = all(not row[key] for row in rows for key in ('interpreted_opcodes', 'sub_interpreted_opcodes', 'sub2_interpreted_opcodes', 'audio_interpreted_opcodes'))
+    from .console16 import REPOSITORIES
+    from .megadrive_sram import layout
+    from .sh2_core import REVISION as SH2_REVISION
+    memory = layout(rom)
+    report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'passes': history, 'game_states': quick_state,
+              'compiler': {'engine': REPOSITORIES['md'][0], 'engine_revision': REPOSITORIES['md'][1], 'license': 'PolyForm Noncommercial 1.0.0', 'sh2_core_revision': SH2_REVISION,
+                           'native_cpu': 'guarded code of the four processors, made from observed runs', **{key: analysis[key] for key in ('translated_instructions', 'guarded_ram_variants')},
+                           **{key: value for key, value in analysis.items() if key.startswith('sh2_')}},
+              'firmware': {'boot': 'a replacement written for Retro-Recomp, driven by the cartridge\'s module header; no Sega file is used'},
+              'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True, 'cpu_agreement': True,
+                                    'reference_kind': 'the same machine with every instruction interpreted', 'cpu_fidelity_validated': False, 'independent_cpu_oracle': False,
+                                    'hardware_fidelity_validated': False, 'full_game_validated': False},
+              'video_model': {'standard': standard, 'lines': 313 if standard == 'pal' else 262, 'visible_pixels': [final['play']['visible_width'], final['play']['visible_height']]},
+              'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, PWM at the share ares gives it; levels not compared with a console'},
+              'counter_unit': 'retired instructions', 'runtime_learning': False, 'cartridge_memory': memory, 'ordinary_saves': md_ordinary_saves(memory),
+              'artwork': analysis['artwork'], 'windows_metadata': analysis['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
+              'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
+              'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
+              'qualification_scope': {'controls': 'player 1: pad, Start; the routes drive player 1', 'universal_zero_fallback_claim': False}}
+    write_report(output / 'conversion-report.json', report)
+    emit(f'Sega 32X: {title} ready; ' + ('no interpreted instruction on the routes played.' if covered else 'the interpreter was used on the routes played (counted per processor).'))
+    return game

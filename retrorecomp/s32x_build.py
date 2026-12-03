@@ -10,23 +10,25 @@ made from.
 """
 from __future__ import annotations
 
+import hashlib
 import json
-import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
-from . import console16, guns16, megadrive, megadrive_codegen, megadrive_multitap, s32x_board, s32x_patch, s32x_sh2, sh2_core
+from . import console16, guns16, megadrive, megadrive_codegen, megadrive_multitap, megadrive_z80, s32x_board, s32x_patch, s32x_sh2, sh2_core
 from .cartridge16 import Cartridge16
-from .conversion_common import write_if_changed
-from .core import ASSETS, ConversionError, run, toolchain
+from .conversion_common import export_identity_marker, write_if_changed
+from .core import ASSETS, ConversionError, executable_name, run, toolchain
 from .megadrive_rom import megadrive_regions
-from .platforms import build_executable, build_jobs, cmake_target_args
+from .platforms import build_executable, build_jobs, cmake_target_args, target_id
 
 BOARD = ('s32x_board.c', 's32x_board.h', 's32x_md.c', 's32x_md.h')
 CHAIN = ('sh2_runtime.c', 'sh2_runtime.h', 'sh2_onchip.c', 'sh2_native_ops.h')
 ENTRY = 0x3F0                           # the 68000 starts behind the module header on every cartridge read
 BUILD_TIMEOUT = 3600
+STATE_SYSTEM = 17                       # this machine's number in a quick state's envelope (1 to 16: the others)
+ENGINE_NOTICES = (('ymfm', 'LICENSE'), ('superzazu', 'LICENSE'), ('clowncommon', 'LICENCE.txt'), ('minicoro', 'LICENSE'))
 
 
 def _padded(data: bytes) -> bytes:
@@ -79,8 +81,52 @@ def _boot_header(project: Path, rom: Cartridge16, title: str, standard: str, run
     write_if_changed(project / 's32x_game.h', text.encode('utf-8'))
 
 
-def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entries=frozenset(), ram_variants=(), sh2_rows=(), standard: str | None = None,
-          title: str | None = None, emit: Callable[[str], None] = print) -> dict:
+def _state_header(project: Path, rom: Cartridge16, title: str, standard: str) -> None:
+    """Whose a quick state is: this machine's, this cartridge's, and this layout's. Its Mega Drive half and the board's structures are kept as they are, so
+    every file they are declared in is in the key; a state of another build is refused, never read."""
+    key = hashlib.sha256(f's32x-state-1:{target_id()}:'.encode())
+    for path in sorted([*(project / name for name in (*BOARD, *CHAIN, 'md_backend.c')), *(project / 'native').glob('*.c'), *(project / 'sh2core').rglob('*.h'),
+                        *(project / 'engine/runner').rglob('*.h'), *project.glob('md_*.h'), *project.glob('md_*.inc')]):
+        key.update(path.relative_to(project).as_posix().encode() + b'\0' + path.read_bytes())
+    text = (f'#pragma once\n#define RR16_STATE_SYSTEM {STATE_SYSTEM}\n#define RR16_STATE_PAL {int(standard == "pal")}\n#define RR16_STATE_ROM {json.dumps(rom.sha256)}\n'
+            f'#define RR16_STATE_ABI {json.dumps(key.hexdigest())}\n#define RR16_STATE_NAME {json.dumps(Path(executable_name(title)).stem, ensure_ascii=True)}\n')
+    (project / 'retro16_state_config.h').write_text(text, encoding='ascii', newline='\n')
+
+
+def _notices(engine: Path) -> str:
+    """The declared components, then what only the pinned engine carries (the Mega Drive half's own list, console16._notice)."""
+    from .notices import notice_text
+    external = engine / 'runner/external'
+    extra = [(name, (external / name / file).read_text(encoding='utf-8')) for name, file in ENGINE_NOTICES]
+    header = (external / 'minicoro/minicoro.h').read_text(encoding='utf-8')
+    first = header.index('Copyright (C) 2004-2016 Mike Pall.')
+    return notice_text('s32x', extra=[*extra, ('minicoro assembly', header[first:header.index('*/', first)])])
+
+
+def _resources(project: Path, rom: Cartridge16, engine: Path, title: str, standard: str, presentation: dict | None, emit) -> dict:
+    """The cartridge, the notices, the export's identity and, for a game a player keeps, its icon and version block."""
+    from .resources import embed_resources
+    artwork, metadata = {'embedded': False, 'source': 'disabled'}, {}
+    (project / 'game_resources.rc').write_text('', encoding='utf-8')
+    if presentation is not None:
+        from .artwork import prepare_icon
+        from .core import ROOT
+        from .metadata import write_game_metadata
+        from .paths import boxart_cache_directory
+        artwork = prepare_icon(project, rom.path, title, Path(presentation.get('boxart_dir') or ROOT / 'BoxArt' / 'Sega 32X').resolve(), explicit=presentation.get('cover'),
+                               online=presentation.get('online_cover', True), enabled=presentation.get('use_cover', True), cache_directory=boxart_cache_directory('s32x'),
+                               system_id='s32x', emit=emit)
+        metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=artwork['embedded'], standard=standard, system_id='s32x')
+    write_if_changed(project / 'game_legal.md', _notices(engine).encode('utf-8'))
+    write_if_changed(project / 'game_identity.bin', export_identity_marker(rom.sha256))
+    with (project / 'game_resources.rc').open('a', encoding='utf-8', newline='\n') as file:
+        file.write('102 RCDATA "game_legal.md"\n103 RCDATA "cartridge.bin"\n104 RCDATA "game_identity.bin"\n')
+    embed_resources(project, {102: project / 'game_legal.md', 103: project / 'cartridge.bin', 104: project / 'game_identity.bin'})
+    return {'artwork': artwork, 'windows_metadata': metadata}
+
+
+def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entries=frozenset(), ram_variants=(), z80_variants=(), sh2_rows=(), standard: str | None = None,
+          title: str | None = None, presentation: dict | None = None, emit: Callable[[str], None] = print) -> dict:
     """Everything the game is built from, in `project`. `entries`: places of the cartridge where the 68000 was seen; `ram_variants`: its code in work RAM;
     `sh2_rows`: what the two SH-2 were seen to run (s32x_sh2.py), nothing for a machine that interprets them."""
     title, standard = title or rom.title, standard or ('pal' if rom.standard == 'pal' else 'ntsc')
@@ -93,6 +139,7 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
     analysis = megadrive_codegen.generate_steps(engine, project, _by_place(half), {ENTRY} | set(entries), ram_variants)
     console16._write_build(project, engine, 'md', title, half)
     _boot_header(project, rom, title, standard, bool(sh2_rows))
+    megadrive_z80.generate(project, engine, z80_variants)                   # the Mega Drive's own pass reads the player's Mega Drive library: nothing of a 32X is there
     if sh2_rows:
         analysis |= s32x_sh2.generate(project / 'sh2', sh2_rows)
     for folder, names in (('s32x_machine', BOARD), ('sh2_chain', CHAIN)):
@@ -100,9 +147,8 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
             write_if_changed(project / name, (ASSETS / 'native' / folder / name).read_bytes().replace(b'\r\n', b'\n'))
     sh2_core.stage(project / 'sh2core')
     s32x_patch.apply(project, s32x_sh2.sources() if sh2_rows else [])
-    (project / 'game_resources.rc').write_text('103 RCDATA "cartridge.bin"\n', encoding='utf-8')
-    from .resources import embed_resources
-    embed_resources(project, {103: project / 'cartridge.bin'})
+    _state_header(project, rom, title, standard)
+    analysis |= _resources(project, rom, engine, title, standard, presentation, emit)
     emit(f'{analysis["translated_instructions"]} native 68000 instructions, {analysis["guarded_ram_variants"]} guarded RAM variants.')
     return analysis
 

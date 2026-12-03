@@ -731,6 +731,7 @@ INPUTS = _resolve({
         'retrorecomp.s32x',
         'retrorecomp.s32x_board',
         'retrorecomp.s32x_build',
+        'retrorecomp.s32x_conversion',
         'retrorecomp.s32x_patch',
         'retrorecomp.s32x_sh2',
         'retrorecomp.sh2_chain',
