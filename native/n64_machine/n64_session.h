@@ -111,6 +111,9 @@ uint64_t rr_n64_guard_miss_count(const RrN64Session *s);
 /* The observation (RR_N64_CPU_OBSERVE): lines "pc count len word..." per (address, code identity). 1: written. */
 int rr_n64_observations_write(const RrN64Session *s, void *file);
 size_t rr_n64_observed_count(const RrN64Session *s);
+/* The player's runtime hints (n64_cpu.h): recording on or off between two frames, and the hot runs recorded, the most run first. */
+void rr_n64_record(RrN64Session *s, int enabled);
+void rr_n64_each_recorded(const RrN64Session *s, void (*note)(uint32_t pc, const uint32_t *words, uint32_t len));
 /* Where the interpreter ran beside the native blocks (game->interpreted_sites): distinct (pc, word, reason) entries, the
  * instructions beyond the table, and the entries as JSON rows [pc, word, "reason", count] separated by commas (1: written). */
 size_t rr_n64_site_distinct_count(const RrN64Session *s);

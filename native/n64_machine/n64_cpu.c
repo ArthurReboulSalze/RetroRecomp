@@ -155,6 +155,53 @@ int rr_n64_write_observations(FILE *out)
     return !ferror(out);
 }
 
+/* ---- the player's runtime hints (F12) ----
+ * Beside the native blocks, the interpreter's own straight runs, kept in the observation's table: same leaders, same words, so that the
+ * next conversion makes blocks of them as of its own observations. An interpreted stretch that starts after a block is a leader. */
+#define HOT_RUNS 8
+static int recording;
+
+int rr_n64_set_recording(int enabled)
+{
+    recording = enabled && rr_n64_cpu_mode == 2 && rr_n64_set_observe(1);
+    return recording || !enabled;
+}
+
+static void record(uint32_t pc, int after_block)
+{
+    if (after_block) last_pc = 0;
+    rr_n64_observe(pc);
+}
+
+static int most_run_first(const void *a, const void *b)
+{
+    const Observed *x = &observed[*(const uint32_t *)a], *y = &observed[*(const uint32_t *)b];
+    const uint64_t p = x->count * x->len, q = y->count * y->len;
+    if (p != q) return p < q ? 1 : -1;
+    if (x->pc != y->pc) return x->pc < y->pc ? -1 : 1;
+    return x->hash < y->hash ? -1 : x->hash > y->hash;
+}
+
+void rr_n64_each_hot_run(void (*note)(uint32_t pc, const uint32_t *words, uint32_t len))
+{
+    uint32_t i, used = 0, *order;
+    uint64_t total = 0, covered = 0, left;
+    if (!observed || !observed_used || !(order = malloc((size_t)observed_used * sizeof *order))) return;
+    for (i = 0; i < OBS_SLOTS && used < observed_used; i++) if (observed[i].count) { order[used++] = i; total += observed[i].count * observed[i].len; }
+    qsort(order, used, sizeof *order, most_run_first);
+    /* What may be left out: 0.5 % of what was interpreted (as n64_native.choose leaves of the observations) or 0.01 % of all the session ran,
+     * the larger, and every run of fewer than HOT_RUNS times. The cold tail is most of the runs and almost none of the instructions, and it
+     * would push the hot runs of earlier sessions out of a bounded record. */
+    left = (rr_n64_native + rr_n64_interpreted) / 10000;
+    if (left < total / 200) left = total / 200;
+    for (i = 0; i < used && covered + left < total; i++) {
+        const Observed *o = &observed[order[i]];
+        covered += o->count * o->len;
+        if (o->count >= HOT_RUNS) note(o->pc, words + o->words, o->len);
+    }
+    free(order);
+}
+
 /* ---- native blocks ---- */
 static uint32_t *table;   /* (pc & 0x7FFFFF) >> 2 -> 1 + the first variant of that address, KSEG0 only */
 
@@ -253,7 +300,14 @@ int rr_n64_run_blocks(struct r4300_core *r4300)
             for (k = first - 1; k < rr_n64_block_count && rr_n64_blocks[k].pc == pc; k++)
                 if (memcmp(live, rr_n64_blocks[k].words, rr_n64_blocks[k].len * 4) == 0) { block = &rr_n64_blocks[k]; break; }
         /* After a chain of blocks the loop calls again at this PC, which misses again: only that call notes the site. */
-        if (!block) { rr_n64_guard_misses++; if (!ran) note_site(r4300, pc, 3); return ran; }
+        if (!block) {
+            rr_n64_guard_misses++;
+            if (!ran) {
+                if (recording) record(pc, !stretch_reason);
+                note_site(r4300, pc, 3);
+            }
+            return ran;
+        }
         rr_n64_native += (uint64_t)block->run(r4300, live);
         rr_n64_block_entries++;
         stretch_reason = 0;
@@ -261,7 +315,11 @@ int rr_n64_run_blocks(struct r4300_core *r4300)
         if (*r4300_stop(r4300)) return ran;
         pc = *r4300_pc(r4300);
     }
-    if (!ran) note_site(r4300, pc, (pc & 0xFF800000u) == 0x80000000u || mapped(pc) ? 2 : 1);
+    if (!ran) {
+        const uint32_t reason = (pc & 0xFF800000u) == 0x80000000u || mapped(pc) ? 2 : 1;
+        if (recording && reason == 2) record(pc, !stretch_reason);   /* nowhere else does a block start */
+        note_site(r4300, pc, reason);
+    }
     return ran;
 }
 

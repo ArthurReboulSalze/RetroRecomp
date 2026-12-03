@@ -425,6 +425,8 @@ uint64_t rr_n64_block_entry_count(const RrN64Session *) { return ::rr_n64_block_
 uint64_t rr_n64_guard_miss_count(const RrN64Session *) { return ::rr_n64_guard_misses; }
 int rr_n64_observations_write(const RrN64Session *, void *file) { return ::rr_n64_write_observations(static_cast<FILE *>(file)); }
 size_t rr_n64_observed_count(const RrN64Session *) { return ::rr_n64_observation_count(); }
+void rr_n64_record(RrN64Session *, int enabled) { ::rr_n64_set_recording(enabled); }
+void rr_n64_each_recorded(const RrN64Session *, void (*note)(uint32_t, const uint32_t *, uint32_t)) { ::rr_n64_each_hot_run(note); }
 size_t rr_n64_site_distinct_count(const RrN64Session *) { return ::rr_n64_site_distinct(); }
 uint64_t rr_n64_site_unlisted_count(const RrN64Session *) { return ::rr_n64_site_unlisted(); }
 int rr_n64_sites_write(const RrN64Session *, void *file) { return ::rr_n64_write_sites(static_cast<FILE *>(file)); }

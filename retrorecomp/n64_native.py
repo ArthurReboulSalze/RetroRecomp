@@ -118,6 +118,39 @@ def write_observations(path: Path, variants: dict) -> None:
     path.write_text('\n'.join(lines) + ('\n' if lines else ''), encoding='ascii')
 
 
+HINT_KIND = 25                  # the Nintendo 64's runtime hints (systems/n64.py feedback_kinds; n64_player.c RR_FB_N64)
+
+
+def read_hints(rows) -> set:
+    """The straight runs (pc, words) the player's games ran on the interpreter (retrorecomp/feedback.py records of HINT_KIND: four words of a
+    run each, n64_player.c hint_note). A run counts only when it is whole, its words give the fold it was recorded with, and it has the shape of
+    an observed run; a damaged or cut one is left out. They are candidates: their blocks keep the guard of every block."""
+    runs = defaultdict(dict)
+    for row in rows:
+        index, length, fold = row.auxiliary & 0xFF, row.auxiliary >> 8 & 0xFF, row.auxiliary >> 16
+        if row.kind != HINT_KIND or row.address % 4 or not 1 <= length <= RUN_MAX or 4 * index >= length:
+            continue
+        if len(row.data) == 4 * min(4, length - 4 * index):
+            runs[(row.address, length, fold)][index] = row.data
+    found = set()
+    for (pc, length, fold), slices in runs.items():
+        if len(slices) != (length + 3) // 4:
+            continue
+        data = b''.join(slices[index] for index in range(len(slices)))
+        words = tuple(int.from_bytes(data[4 * k:4 * k + 4], 'little') for k in range(length))
+        value = 1469598103934665603
+        for word in words:
+            value = (value ^ word) * 1099511628211 & 0xFFFFFFFFFFFFFFFF
+        value ^= value >> 32
+        value ^= value >> 16
+        ran = executed(words)
+        shape = ran == length and not has_delay(words[-1]) or ran == length - 1 and has_delay(words[ran - 1])
+        inside = (pc & 0xFFF) + 4 * length <= 0x1000 if mapped(pc) else KSEG0[0] <= pc and pc + 4 * length <= KSEG0[1]
+        if value & 0xFFFF == fold and shape and inside:
+            found.add((pc, words))
+    return found
+
+
 def executed(words) -> int:
     """The instructions a block runs at most before its delay slot: up to its first control-flow instruction."""
     for i, op in enumerate(words):
@@ -126,9 +159,10 @@ def executed(words) -> int:
     return len(words)
 
 
-def choose(variants: dict, coverage: float = 0.995) -> list[tuple[int, tuple, int]]:
-    """The blocks kept: the most run first (by instructions run) until `coverage` of the observed instructions; then by address,
-    the variants of one address together, the most run first (the run time table points at the first)."""
+def choose(variants: dict, coverage: float = 0.995, hints=()) -> list[tuple[int, tuple, int]]:
+    """The blocks kept: the most run first (by instructions run) until `coverage` of the observed instructions, and every run the
+    player's games interpreted (`hints`); then by address, the variants of one address together, the most run first (the run time
+    table points at the first)."""
     weighted = sorted(((count * executed(words), pc, words, count) for (pc, words), count in variants.items()),
                       key=lambda item: (-item[0], item[1], item[2]))
     total = sum(item[0] for item in weighted)
@@ -140,6 +174,8 @@ def choose(variants: dict, coverage: float = 0.995) -> list[tuple[int, tuple, in
         covered += weight
     # Every observed version of a kept address is kept too: overlays load other code at a place the game runs often, and a
     # version left out is a guard miss each time it runs (Ocarina of Time's play route: 25,793 of them before this).
+    have = {(pc, words) for pc, words, _ in chosen}
+    chosen += [(pc, words, variants.get((pc, words), 0)) for pc, words in sorted(set(hints) - have)]
     kept = {pc for pc, _, _ in chosen}
     have = {(pc, words) for pc, words, _ in chosen}
     chosen += [(pc, words, count) for _, pc, words, count in weighted if pc in kept and (pc, words) not in have]
@@ -165,14 +201,14 @@ def block_lines(name: str, pc: int, words: tuple) -> list[str]:
     return lines
 
 
-def generate(variants: dict, folder: Path, coverage: float = 0.995) -> dict:
+def generate(variants: dict, folder: Path, coverage: float = 0.995, hints=()) -> dict:
     """blocks/shard_NNN.c and blocks/table.c in `folder` (rewritten); an empty selection writes no block (the game then runs the
     cached interpreter). Returns what was written."""
     blocks = folder / 'blocks'
     blocks.mkdir(parents=True, exist_ok=True)
     for old in blocks.glob('*.c'):
         old.unlink()
-    chosen = choose(variants, coverage)
+    chosen = choose(variants, coverage, hints)
     if not chosen:
         return {'format': FORMAT, 'blocks': 0, 'instructions': 0, 'addresses': 0, 'shards': 0, 'table_sha256': None}
     names, seen = [], defaultdict(int)
@@ -202,4 +238,4 @@ def generate(variants: dict, folder: Path, coverage: float = 0.995) -> dict:
     (blocks / 'table.c').write_text(text, encoding='ascii', newline='\n')
     return {'format': FORMAT, 'blocks': len(chosen), 'instructions': sum(executed(w) for _, w, _ in chosen),
             'addresses': len(seen), 'variant_addresses': sum(1 for v in seen.values() if v > 1), 'shards': shards,
-            'observed_variants': len(variants), 'table_sha256': hashlib.sha256(text.encode('ascii')).hexdigest()}
+            'observed_variants': len(variants), 'hinted_runs': len(hints), 'table_sha256': hashlib.sha256(text.encode('ascii')).hexdigest()}

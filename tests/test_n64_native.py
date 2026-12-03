@@ -294,5 +294,66 @@ class AdaptationTests(unittest.TestCase):
                 self.assertFalse(n64_core.tree_whole(target), text)
 
 
+
+def hint_records(pc, words):
+    """The records n64_player.c hint_note writes of one run, built here on their own from its description."""
+    from retrorecomp.feedback import Observation
+    value = 1469598103934665603
+    for word in words:
+        value = (value ^ word) * 1099511628211 & 0xFFFFFFFFFFFFFFFF
+    value ^= value >> 32
+    value ^= value >> 16
+    data = b''.join(word.to_bytes(4, 'little') for word in words)
+    return [Observation(n64_native.HINT_KIND, pc, k | len(words) << 8 | (value & 0xFFFF) << 16, data[16 * k:16 * k + 16])
+            for k in range((len(words) + 3) // 4)]
+
+
+class RuntimeHintTests(unittest.TestCase):
+    """The player's own record (F12): the runs his games interpreted become blocks of the next conversion."""
+    RUN = (ADDIU, LW, ADDIU, SW, JR_RA, NOP)            # two records
+    PC = 0x80001000
+
+    def test_a_whole_run_is_read_back(self):
+        rows = hint_records(self.PC, self.RUN) + hint_records(0x7F001000, (ADDIU, BEQ, NOP)) + hint_records(0x80002000, (ERET,))
+        self.assertEqual(n64_native.read_hints(reversed(rows)), {(self.PC, self.RUN), (0x7F001000, (ADDIU, BEQ, NOP)), (0x80002000, (ERET,))})
+
+    def test_two_versions_of_one_address_stay_apart(self):
+        other = (ADDIU, LW, LW, SW, JR_RA, NOP)
+        self.assertEqual(n64_native.read_hints(hint_records(self.PC, self.RUN) + hint_records(self.PC, other)),
+                         {(self.PC, self.RUN), (self.PC, other)})
+
+    def test_a_cut_or_damaged_run_is_left_out(self):
+        from dataclasses import replace
+        first, last = hint_records(self.PC, self.RUN)
+        for rows in ([first], [last], [replace(first, data=bytes(16)), last], [replace(first, kind=23), last], [first, replace(last, data=last.data[:4])],
+                     [replace(first, address=self.PC + 2), replace(last, address=self.PC + 2)],       # not a code address
+                     hint_records(0xA0001000, self.RUN), hint_records(0x807FFFF8, self.RUN),             # KSEG1; past the RDRAM
+                     hint_records(0x7F000FF8, self.RUN),                                                # over a TLB page
+                     hint_records(self.PC, (JR_RA, NOP, ADDIU)), hint_records(self.PC, (ADDIU, JR_RA)),  # not the shape of a run
+                     hint_records(self.PC, (ADDIU,) * 131)):
+            self.assertEqual(n64_native.read_hints(rows), set())
+
+    def test_a_hint_is_always_a_block_and_brings_the_other_versions_of_its_address(self):
+        often, rare = (ADDIU, JR_RA, NOP), (LW, JR_RA, NOP)
+        variants = {(0x80000400, often): 10 ** 6, (self.PC, rare): 1}
+        self.assertEqual([pc for pc, _, _ in n64_native.choose(variants)], [0x80000400])
+        chosen = n64_native.choose(variants, hints={(self.PC, self.RUN), (0x80000400, often)})
+        self.assertEqual(chosen, [(0x80000400, often, 10 ** 6), (self.PC, rare, 1), (self.PC, self.RUN, 0)])
+        with tempfile.TemporaryDirectory() as folder:
+            done = n64_native.generate({}, Path(folder), hints={(self.PC, self.RUN)})
+            self.assertEqual((done['blocks'], done['hinted_runs']), (1, 1))
+
+    def test_the_games_bound_is_the_profiles(self):
+        from retrorecomp import feedback
+        from retrorecomp.systems import get_profile
+        self.assertIn(n64_native.HINT_KIND, get_profile('n64').feedback_kinds)
+        rows = hint_records(self.PC, self.RUN)
+        self.assertEqual(feedback.decode(feedback.encode(rows, 'n64', 'a' * 64), 'n64', 'a' * 64)[0], rows)
+        self.assertEqual(feedback.limit('n64'), 65536)
+        player = (n64_conversion.ASSETS / 'native/n64_machine/n64_player.c').read_text(encoding='utf-8')
+        self.assertIn('rr_feedback_start(!headless);', player)
+        self.assertIn('hints_follow(saves_allowed);', player)             # a guest of a match records nothing
+
+
 if __name__ == '__main__':
     unittest.main()

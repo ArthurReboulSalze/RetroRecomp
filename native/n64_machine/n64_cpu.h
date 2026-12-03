@@ -33,6 +33,12 @@ size_t rr_n64_observation_count(void);
 int rr_n64_observation_overflow(void); /* 1: the table filled up and later leaders were not kept */
 int rr_n64_write_observations(FILE *out);
 
+/* The player's runtime hints (F12), mode 2 only: while recording, the straight runs the interpreter starts because no block holds them are
+ * observed as mode 1 does. 1: the table is ready. rr_n64_each_hot_run calls `note` for the runs that make nearly all of what
+ * was interpreted, the most run first. */
+int rr_n64_set_recording(int enabled);
+void rr_n64_each_hot_run(void (*note)(uint32_t pc, const uint32_t *words, uint32_t len));
+
 /* Where the interpreter ran in mode 2 (gate G3), kept only when enabled: distinct (pc, word, reason) entries, instructions beyond
  * the table (counted without a site), and the entries as JSON rows [pc, word, "reason", count] separated by commas. */
 int rr_n64_set_sites(int enabled);

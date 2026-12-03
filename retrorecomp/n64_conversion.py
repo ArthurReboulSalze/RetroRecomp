@@ -287,6 +287,10 @@ def payload(project: Path, source, title: str, native: bool) -> dict:
               '#define RR_N64_CPU_DEFAULT ' + ('RR_N64_CPU_NATIVE' if native else 'RR_N64_CPU_CACHED'),
               'static const volatile unsigned char rr_n64_export_marker[]={' + ','.join(str(c) for c in marker) + '};', '#endif']
     (project / 'n64_payload.h').write_text('\n'.join(header) + '\n', encoding='utf-8')
+    from . import feedback
+    (project / 'runtime_feedback_config.h').write_text(
+        f'#define RR_FEEDBACK_SYSTEM "n64"\n#define RR_FEEDBACK_IDENTITY "{source.sha256}"\n#define RR_FEEDBACK_LIMIT {feedback.limit("n64")}u\n',
+        encoding='ascii')
     if not (project / 'game.ico').is_file():
         shutil.copy2(ASSETS / 'assets/Retro-Recomp.ico', project / 'game.ico')
     metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=True,
@@ -417,7 +421,7 @@ def game_entry(source) -> Path:
 def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3600, scan_level=None,
             emit=print, qualification_events=None, **unused):
     from .n64 import converter_available, read_input
-    from . import n64_native
+    from . import feedback, n64_native
     if not converter_available():
         raise ConversionError('The Nintendo 64 converter files are missing from this installation.')
     require_backend('n64')
@@ -477,9 +481,13 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                 n64_native.read_observations([remembered], variants)
             except (OSError, ConversionError):
                 emit('Nintendo 64: the remembered observations are unreadable; this conversion uses its own only.')
+        # The player's own record (F12): the runs his games interpreted become blocks too. Candidates of this conversion only: they are
+        # guarded like every block, checked by the same replays, and never written into the observations.
+        hinted = feedback.ingest('n64', source.sha256, output, emit=emit)
+        hints = n64_native.read_hints(feedback.records('n64', source.sha256, n64_native.HINT_KIND))
         project = work / 'native'
         with timings.phase('code_generation'):
-            generation = n64_native.generate(variants, project)
+            generation = n64_native.generate(variants, project, hints=hints)
         native = generation['blocks'] > 0
         from .artwork import prepare_icon
         payload_dir = work / 'payload'
@@ -643,6 +651,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                             'renderer': 'ParaLLEl-RDP (Vulkan 1.1); integrated graphics unverified'},
             'runtime_data': {'directory': 'datas', 'shared_config': 'datas/Retro-Recomp.ini', 'game_directory': 'datas/games/n64-' + source.sha256},
             'artwork': artwork, 'windows_metadata': metadata,
+            'runtime_learning': True, 'runtime_feedback': {**hinted, 'used': len(hints)},
             'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None, 'real_time_claimed': False,
             'licence': {'executable': 'GPL-3.0 (Mupen64Plus GPL-2.0-or-later with GNU Lightning LGPL-3.0-or-later and the MIT ParaLLEl '
                                       'parts; Retro-Recomp\'s own files keep their MIT notice)', 'notices': list(notice_files()),

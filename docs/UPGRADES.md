@@ -261,6 +261,29 @@ function alone and compares it with the byte rule on both byte orders, odd sizes
 **What moves:** the PlayStation and Nintendo 64 game stamps. The file is in the Nintendo 64's quick-state key (an earlier build's states are refused cleanly), not in the
 PlayStation's.
 
+## Nintendo 64: the game records what its interpreter ran (F12) (next release)
+
+Until now a Nintendo 64 game recorded nothing from play: F12's row said « Fallback hints unavailable » and what a player met outside the conversion's routes
+stayed on the interpreter at every conversion. The exported game now starts the common recorder (kind 25, already reserved: neither the shared
+header nor the shared recorder changes) and, on a normal exit, writes the straight runs of code its interpreter started, the most run first
+([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). The next conversion makes guarded native blocks of them, checked by the same replays against a fresh reference as
+before; they are not written into the library's observations and never shared. A conversion's own headless runs record nothing, and in a match only the host's game does.
+
+**What it measured** (Perfect Dark PAL, one scripted session of 4,800 frames: the menus, then the first mission; the conversion's routes stay in the menus; headless):
+
+| | Interpreted VR4300 instructions | Native blocks | Executable before its compression | Trace against the pure interpreter |
+|---|---|---|---|---|
+| Converted without a record | 90,826,143 (5.688 %) | 8,269 | 44.5 MB | equal on the 4,800 frames, recorder off or on |
+| Converted with that session's record (796,512 bytes, 13,089 runs) | 610,891 (0.038 %) | 21,358 | 50.0 MB | equal on the 4,800 frames |
+
+Native code, and nothing else: the machine's fidelity and the latency are the same, and no host cost was measured (recording adds work where the interpreter runs).
+It was the session that had been recorded; another one in the same mission meets other code. One game was converted twice.
+
+**What it also changes:** the report carries the record's fingerprint, without which a batch writes no export receipt: an N64 export could never be read as
+current; from this release it can.
+
+**What moves:** the Nintendo 64 game stamp only. Its quick states of an earlier build are refused cleanly.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
