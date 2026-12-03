@@ -116,6 +116,7 @@ game the core's database counts at 1 gains less than the name says. Counted on P
 | Perfect Dark, the opening scene (2,900 frames, no input) | 21.0 | 30.4 | 25.1 | the scene lasts 3,027 frames at all three |
 | Perfect Dark, the first mission, its heaviest 580 frames | 18.8 | 39.3 | 25.1 | 105.8, 106.1 and 105.8 units per 100 frames |
 | Ocarina of Time, the intro and Link's house (16,800 frames), the control | 15.6 to 16.7 | 16.2 to 16.7 | 16.5 to 16.7 | capped by the game: it gains only shorter loads |
+| Donkey Kong 64, the opening scene (2,400 frames from one quick state, no input) | 22.0 to 25.0 | 23.5 to 25.0 | 24.3 to 25.0 | 29 values that grow steadily in the RDRAM grow at the same rate at the three (50, 25 and 757.5 a second) |
 
 The game does not run faster. Perfect Dark's clock gives the same figures at the three speeds; GoldenEye's reads 7 % lower at x2 and x4, where
 the game draws a picture a field and its clock counts fields, than at Normal, where a picture that takes longer is timed by the Count register
@@ -123,8 +124,10 @@ the game draws a picture a field and its clock counts fields, than at Normal, wh
 scenes fell back to one picture every second field at x4 and x8, and the cause was not found (not the RSP's or RDP's event delays, which
 were changed to check). Sound: the same number of samples, no silence over 5 ms, the same pitch within 1 cent on both games. The native game
 equals the interpreter at each speed (picture, sound, RDRAM and CPU registers), quick states saved at one speed and loaded at another
-continue as the same change made in play does. Not shown: any host cost, any NTSC game (none of these three was NTSC), a window, a two-PC
-match. A game that counts CPU cycles for its delays can break: the player goes back to Normal.
+continue as the same change made in play does. Not shown: any host cost, any NTSC game (none of these games was NTSC), a window, a two-PC
+match. A game that counts CPU cycles for its delays can break: the player goes back to Normal. A player reported (3 December 2026, not checked) that
+more pictures made two of Donkey Kong 64's minigames nearly impossible: in its opening scene its clocks count fields at every speed, and at Normal
+it already reaches its 25 pictures a second most of the time; the minigames were not reached, so the report stays open.
 
 ## 5. Licences
 
