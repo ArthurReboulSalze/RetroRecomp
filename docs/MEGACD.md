@@ -112,7 +112,8 @@ the sound after a loaded state is the same, sample by sample, as that of a run t
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
 
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
-3 December 2026). The Mega Drive's shadow/highlight corrections (`megadrive_video.py`) are **not** carried to this machine yet.
+3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
+(`tools/megadrive_shadow_selftest.py`'s pattern), in its batched and its scalar rows: nothing to carry.
 
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
