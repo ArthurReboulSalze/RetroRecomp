@@ -44,7 +44,7 @@ class MegaCdProfile(SystemProfile):
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
     host_adapter = 'adapters/rrhk_megacd.c'
-    stamp_groups = ('conversion_gates', 'disc_pack', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build')
+    stamp_groups = ('conversion_gates', 'disc_pack', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules')
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
     default_frames = 3600

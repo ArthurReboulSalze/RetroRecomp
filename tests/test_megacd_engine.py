@@ -36,7 +36,7 @@ class PatchTests(unittest.TestCase):
     def test_every_patch_names_a_file_a_count_and_what_showed_it(self):
         for file, old, new, count, reason in megacd_patches.PATCHES:
             with self.subTest(old[:60]):
-                self.assertRegex(file, r'^(runner/cd/\w+\.[ch]|external/segagenesisrecomp/runner/video/genesis_vdp\.c)$')
+                self.assertRegex(file, r'^(runner/cd/\w+\.([ch]|inc)|external/segagenesisrecomp/runner/video/genesis_vdp\.c)$')
                 self.assertNotEqual(old, new)
                 self.assertGreater(count, 0)
                 self.assertGreater(len(reason), 20)

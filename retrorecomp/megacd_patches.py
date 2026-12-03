@@ -10,7 +10,12 @@ while the first is taken (the 68000 halts there too).
 """
 from __future__ import annotations
 
+import re
+
+from .m68000_state_rules import RULES
+
 CD = 'runner/cd/'
+OPS = CD + 'm68k_floor_ops.inc'
 VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
@@ -19,6 +24,7 @@ BATMAN = 'Batman Returns: the interrupt handler of the CD controller ran again u
 SNATCHER = 'Snatcher: polls the blanking flag that its own interrupt handler always consumed first'
 FINAL_FIGHT = 'Final Fight CD: a track jump took 2 s, and the old position was reported during it'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
+VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
 Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
 
@@ -43,6 +49,23 @@ static uint64_t seek_clocks(int32_t from,int32_t to)
     return intervals*CLOCK/75u;
 }
 '''
+
+
+
+def _rule(text: str) -> str:
+    """A rule of the shared 68000 module in the words of this engine's interpreter: the same code with a context and other names for the flags."""
+    return re.sub(r'\bSR_(?=[A-Z]\b)', 'M68KF_SR_', text).replace('do_bcd(const', 'do_bcd(M68kStepContext *ctx, const').replace('flags_sub(', 'flags_sub(ctx, ')
+
+
+# The 68000's bit instructions with the bit number in a register: 2 clocks less when a bit of the low word changes, and BTST on an immediate.
+SCC = '    case MN_Scc:\n        if((ins.src_ea>>3)==0)ctx->charge=eval_cond(ctx,(ins.words[0]>>8)&15)?6u:4u;\n        break;\n'
+BITS = ('''    case MN_BCHG:case MN_BCLR:case MN_BSET:
+        if(ins.reg>=0 && (ins.src_ea>>3)==0 && (g_cpu.D[ins.reg]&31u)<16u)ctx->charge-=2u;
+        break;
+    case MN_BTST:
+        if(ins.reg>=0 && ins.src_ea==0x3C)ctx->charge=10u;
+        break;
+''')
 
 ADDRESS_ERROR = '''static M68kStepResult rr_address_error(SegaCDCoordinator *c,unsigned which)
 {
@@ -161,6 +184,10 @@ PATCHES = (
     (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)', 1, TABLES),
     (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', 1, TABLES),
     (VDP, '(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)', '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)', 1, TABLES),
+
+    # ------------------------------------------------------------------ the 68000: LINK and UNLK on A7, NEGX, the decimal instructions, the bit instructions' clocks
+    *((OPS, _rule(old), _rule(new), 1, VECTORS) for old, new in RULES.values()),
+    (CD + 'm68k_floor.c', SCC, SCC + BITS, 1, VECTORS),
 
     # ------------------------------------------------------------------ what stopped the game
     # A register or an address nothing answers: open bus on a read, nothing on a write (ares: the same), counted per processor.
