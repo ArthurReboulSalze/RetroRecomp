@@ -285,7 +285,8 @@ The classes: "boot" is the boot code in the RSP's memory (uncached KSEG1, always
 reference never observed as a run; "guard misses" are stretches that started where a block's words were not the live ones (an overlay
 or a remapped page with code no observation holds); "cut" is code the reference ran whose runs the generator left out (it keeps the
 runs that make 99.5 % of the executions: covering all of them triples the blocks of Super Mario 64 for half a point). No interpreted
-instruction is unclassified and none is "unseen". The play routes reach play: Mario in the castle grounds, Link in his house and in the
+instruction is unclassified and none is "unseen". **GoldenEye's guard misses were not guard misses** (3 December 2026): each was a fetch from a page
+the TLB did not map at that moment, where the console takes a TLB exception; they have their own class since, `tlb_unmapped`, and its guard misses are 0. The play routes reach play: Mario in the castle grounds, Link in his house and in the
 forest, Rayman in the prison ship; the main route reaches a race in Mario Kart 64 and F-Zero X, Spiral Mountain in Banjo-Tooie and the Dam
 in GoldenEye 007. Two coverage gaps were found by the listing and fixed before this panel: the run after an MFC0 (Super Mario 64's wait
 on the Count register; 94.2 % native before) and TLB-mapped code (GoldenEye 007: 1.1 % before).

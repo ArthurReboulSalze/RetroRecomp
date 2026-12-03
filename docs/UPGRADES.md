@@ -284,6 +284,21 @@ current; from this release it can.
 
 **What moves:** the Nintendo 64 game stamp only. Its quick states of an earlier build are refused cleanly.
 
+## Nintendo 64: a fetch from an unmapped page is no longer counted as a guard miss (next release)
+
+GoldenEye 007 reported 494,307 guard misses on its main route, « a block's words were not the live ones ». Every one of them was a fetch at an address of
+TLB-mapped code whose page the TLB did not map at that moment: the game pages its code in, the console takes a TLB exception there, and so does the
+core's interpreter. No code differed and no block could have run. They now have their own class in the report (`tlb_unmapped`), still counted as interpreted,
+and are not guard misses. GoldenEye's guard misses are 0 in the run below and on its two routes; F-Zero X, Banjo-Tooie, Majora's Mask and Ocarina of Time run KSEG0 code: theirs were not
+looked at again.
+
+| GoldenEye 007 (PAL), main route script, 4,800 frames, headless | Interpreted | Guard misses | Trace against the pure interpreter |
+|---|---|---|---|
+| Converted without a record, as before | 26,620,052 (1.863 %) | 844,774 | equal |
+| Converted with that session's F12 record (12,534 records), and the new class | 984,205 (0.069 %), of which unmapped fetches 581,922 | 0 | equal |
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

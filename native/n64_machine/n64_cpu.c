@@ -231,7 +231,7 @@ void rr_n64_cpu_start(struct r4300_core *r4300)
 
 /* ---- where the interpreter ran (gate G3), only when asked (--interpreted-sites): one entry per (pc, word, reason) with its
  * count. The reason is the one that started the interpreted stretch the instruction belongs to (a stretch ends when a block runs):
- * the PC outside KSEG0, no block at a KSEG0 address, or a guard miss. */
+ * the PC outside KSEG0, no block at a KSEG0 address, a guard miss, or a block's page the TLB does not map at that moment. */
 #define SITE_SLOTS (1u << 21)
 typedef struct { uint32_t pc, word, reason, start; uint64_t count; } Site;
 static Site *sites;
@@ -249,8 +249,8 @@ static void note_site(struct r4300_core *r4300, uint32_t pc, uint32_t reason)
 {
     const uint32_t *w;
     uint32_t word, slot;
-    /* A guard miss always starts a stretch of its own, even inside one: else it took the class of the stretch it fell in. */
-    if (!stretch_reason || reason == 3) { stretch_reason = reason; stretch_start = pc; }
+    /* A guard miss and an unmapped page always start a stretch of their own, even inside one: else they took the class of the stretch they fell in. */
+    if (!stretch_reason || reason >= 3) { stretch_reason = reason; stretch_start = pc; }
     if (!sites) return;
     w = live_words(r4300, pc);
     word = w ? *w : 0;
@@ -271,7 +271,7 @@ static void note_site(struct r4300_core *r4300, uint32_t pc, uint32_t reason)
 
 size_t rr_n64_site_distinct(void) { return sites_used; }
 uint64_t rr_n64_site_unlisted(void) { return sites_unlisted; }
-static const char *const reason_names[] = {"", "outside_kseg0", "no_block", "guard_miss"};
+static const char *const reason_names[] = {"", "outside_kseg0", "no_block", "guard_miss", "tlb_unmapped"};
 /* JSON rows [pc, word, reason, stretch start, count], comma-separated, no brackets. */
 int rr_n64_write_sites(FILE *out)
 {
@@ -301,10 +301,12 @@ int rr_n64_run_blocks(struct r4300_core *r4300)
                 if (memcmp(live, rr_n64_blocks[k].words, rr_n64_blocks[k].len * 4) == 0) { block = &rr_n64_blocks[k]; break; }
         /* After a chain of blocks the loop calls again at this PC, which misses again: only that call notes the site. */
         if (!block) {
-            rr_n64_guard_misses++;
+            /* No live word at all: the TLB does not map the page now, so the interpreter's fetch takes the TLB exception, as the console's
+             * would. No code differed and no block could run: not a guard miss (GoldenEye 007 pages its code in this way). */
+            if (live) rr_n64_guard_misses++;
             if (!ran) {
-                if (recording) record(pc, !stretch_reason);
-                note_site(r4300, pc, 3);
+                if (live && recording) record(pc, !stretch_reason);
+                note_site(r4300, pc, live ? 3 : 4);
             }
             return ran;
         }

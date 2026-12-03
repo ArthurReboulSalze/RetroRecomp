@@ -70,7 +70,7 @@ A Mega Drive game can meet far more unknown ROM entries in one walk than 4,096
 | 100 | 3,296 bytes |
 | 1,000 | 32,096 bytes |
 | 4,096 | 131,168 bytes |
-| 9,000 (these three only) | 288,096 bytes |
+| 9,000 (these four only) | 288,096 bytes |
 | 65,536 (these four only) | 2,097,248 bytes |
 
 The file has two versions with the same layout. **Version 1** holds up to 4,096
