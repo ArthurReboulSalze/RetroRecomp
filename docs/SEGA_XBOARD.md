@@ -146,12 +146,12 @@ arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too
 | Quick states, resume, fresh process | shared; checked in every conversion |
 | What the cabinet keeps | the battery RAM (X and Y Board), the disk's two kept tracks (System 24), in one file; read back by the games named in each page |
 | Pads, keyboard, autofire pages, looks, fast forward, display sync, per-game settings | shared, not tried on these boards one by one |
-| Sticks, wheels, throttles, pedals, dials, gear lever | shared; directions read from pictures for the games named in each page. No analogue trigger and no real wheel |
+| Sticks, wheels, throttles, pedals, dials, gear lever | shared; directions read from pictures for the games named in each page. No analogue trigger and no real wheel. GP Rider's pedals are reversed, at rest at their high end: until 3 December the game received full gas and full brake with nothing touched |
 | Guns | Line of Fire and Rail Chase, by the mouse or the pad's pointer; Line of Fire asks to be set first. A gun set has the reticle's page in the place of the switch page |
 | DIP switches, test menu, service | shared (not in the window for a gun set) |
 | Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
 | Box art, front-end, command line | shared; the machines are offered nowhere, so the converter's own list does not show them |
-| Windows and Linux | see the pages; no Linux game was run in a window |
+| Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. No Linux game was run in a window |
 
 Left out, with the reason:
 

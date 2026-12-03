@@ -102,7 +102,7 @@ gives them the four places of the Japanese ones, so a match offers a fourth seat
 started five times with the window's loop on SDL's offscreen driver (1,500 frames each): its own counter on the two kept tracks reads 225 after the third start, 300 after the fourth, 375 after the fifth, 75 more at
 each, with its two checksums renewed. In longer scripted runs Bonanza Bros., Crack Down and Hot Rod write the same tracks (coins, times).
 
-**Not done**: the two mahjong games (their panel), a high score followed from one start to the next, Linux, the time a picture costs.
+**Not done**: the two mahjong games (their panel), a high score followed from one start to the next, a Linux window, the time a picture costs.
 
 ## 4. Controls
 
