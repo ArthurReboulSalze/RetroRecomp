@@ -237,6 +237,7 @@ hardware).
 | 9 | Commodore 64 | studied | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
 The Multi 32 was taken off the list on 3 December 2026: another processor (V70), another sound chip and two screens at once, for 11 sets.
+Maybe later, in multiplayer: each player would see their own screen on their own PC, as on the cabinet.
 The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its feasibility study is done and the first tests have started;
 it comes after the machines in progress. The Saturn is back on the list (it had been set aside in November 2026), and waiting. Every engine taken in keeps a licence that our
 rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
