@@ -1128,6 +1128,9 @@ X68000 too, without asking again**.
   * **Guns.** `rrhk_pointer_page` (reticle, pad aim, border of a camera gun) exists only in a game whose adapter declares `pointer`, which the converter decided for that game:
     a game whose adapter declares none has no gun setting anywhere. `tests/test_gun_declarations.py` makes every machine of the registry answer « yes, by this list » or « no ».
     The PlayStation's gun games have the page now (until 1.12.1: the gun without its page). The page names the gun (`pointer_name`, else by `pointer`); an arcade cabinet's is « Light gun », no longer « GunCon ».
+  * **The gun or the pad in the same port** (`pointer_active`; the PlayStation's mixed games): while it answers no there is no gun. No reticle, pad aim, captured mouse or border, the gun
+    page is not offered, the pad's stick and buttons are the pad word's, and port 2 is read. The answer may change between two frames and must be the same on every
+    seat of a match; what the session announces and carries keeps the declared gun's shape. Self-test: `tools/hostkit_guns_selftest.py`, case `choice`.
   * **Two pages of the machine** (`page`, `page2`): an arcade gun set has the gun's page and its DIP switches'. Each has its tile; Left and Right turn them.
   * **The « Wheel and pedals » tile** (`wheel`): never by default; `RRHK_WHEEL_GAME`, an arcade set whose catalogue has a wheel or a pedal; `RRHK_WHEEL_PLUGGED` on the Mega Drive, the
     Super Nintendo, the PlayStation and the Nintendo 64, until a reviewed list names their driving games: the tile shows while SDL sees a steering wheel or a device was set up. What

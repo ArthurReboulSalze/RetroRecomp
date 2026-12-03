@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 60}
+FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 60, 'choice': 60}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'
 
@@ -131,7 +131,7 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
             expect(name, '[LightGun]' in normalized and 'border=1' in normalized and 'border_color=1' in normalized, 'the border is kept in the base file')
         elif name == 'reload':
             expect(name, '[host] gun 1: aimed with the pad' in text, 'the pad aims once aiming is on')
-        else:
+        elif name == 'two':
             expect(name, '[host] gun 2: aimed with the pad' in text, 'pad 2 aims gun 2')
             expect(name, '[host] gun 1: mouse Mouse A' in text and '[host] gun 2: mouse Mouse B' in text, 'the clicks assign the mice')
             expect(name, '[host] gun 2: mouse unplugged' in text, 'the unplugged mouse is logged')

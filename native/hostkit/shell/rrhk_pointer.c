@@ -47,10 +47,11 @@ static bool mouse_off = true;        /* this PC's system mouse is outside the pi
 static int mouse_x = -1, mouse_y = -1;
 static Uint32 mouse_buttons;
 
-static int guns(void) {
+bool rrhk_gun_plugged(void) {
     const RrhkMachine *m = rrhk.machine;
-    return !m || !m->pointer ? 0 : m->pointer_players >= 2 ? 2 : 1;
+    return m && m->pointer && (!m->pointer_active || m->pointer_active());
 }
+static int guns(void) { return !rrhk_gun_plugged() ? 0 : rrhk.machine->pointer_players >= 2 ? 2 : 1; }
 
 static bool trigger_only(void) { return rrhk.machine && rrhk.machine->pointer_trigger_only; }
 
@@ -279,7 +280,7 @@ RrhkPointer rrhk_pointer_local(int player, uint16_t pad, uint64_t frame) {
 
 void rrhk_pointer_apply(int player, RrhkPointer in) {
     const RrhkMachine *m = rrhk.machine;
-    if (player < 0 || player >= RRHK_GUNS || !m || !m->pointer) return;
+    if (player < 0 || player >= RRHK_GUNS || !rrhk_gun_plugged()) return;
     rrhk.gun[player] = in;
     if (player < guns()) m->pointer_input(player, in);
 }
@@ -325,6 +326,8 @@ void rrhk_cursor_idle(void) {
     static Uint64 moved;
     static bool seen;
     int x = 0, y = 0;
+    if (grabbed) { SDL_SetWindowMouseGrab(rrhk_window(), SDL_FALSE); grabbed = false; }      /* a gun just unplugged (pointer_active) */
+    focused = false;                                                                        /* and its mice start again with it */
     SDL_GetMouseState(&x, &y);
     const Uint64 now = SDL_GetTicks64();
     if (!seen || x != last_x || y != last_y) { last_x = x; last_y = y; moved = now; seen = true; }
@@ -341,7 +344,7 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
 /* The reticle of each gun in the picture: player 1's in the colour chosen, player 2's in the next one. */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     const RrhkMachine *m = rrhk.machine;
-    if (!m->pointer || rrhk.menu || rrhk.pointer_shape == 2) return;
+    if (!rrhk_gun_plugged() || rrhk.menu || rrhk.pointer_shape == 2) return;
     for (int p = 0; p < guns(); ++p) {
         const RrhkPointer reticle = rrhk_pointer_reticle(p), *g = &reticle;
         if (g->offscreen) continue;
@@ -381,7 +384,7 @@ void rrhk_border_load(void) {
     rrhk.border_color = color >= 0 && color < BORDER_COLORS ? color : 0;
 }
 static bool border_on(void) {
-    return rrhk.machine && rrhk.machine->pointer && rrhk.fullscreen && rrhk.border > 0 && rrhk.border < BORDER_SIZES;
+    return rrhk_gun_plugged() && rrhk.fullscreen && rrhk.border > 0 && rrhk.border < BORDER_SIZES;
 }
 int rrhk_border_room(int height) {
     return border_on() ? border_part(border_sizes[rrhk.border].border, height) + border_part(border_sizes[rrhk.border].gap, height) : 0;
@@ -550,4 +553,4 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     if (!ui->status[0]) rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 
-const RrhkPage rrhk_pointer_page = {"Retro-Recomp - Gun", NULL, pointer_draw, pointer_key};
+const RrhkPage rrhk_pointer_page = {"Retro-Recomp - Gun", rrhk_gun_plugged, pointer_draw, pointer_key};

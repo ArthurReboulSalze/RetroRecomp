@@ -297,6 +297,10 @@ typedef struct RrhkMachine {
     /* optional capabilities (NULL when the machine has none) */
     const RrhkPage *page;                   /* gun page or DIP switches; rrhk_pointer_page only with a declared gun (`pointer`, D46) */
     const RrhkPage *page2;                  /* a second one, after it: an arcade gun set has both (D46) */
+    /* A game that takes the gun or the pad in the same port, by the player's choice (D46): false while the pad is plugged. Then there is no gun: no
+     * reticle, pad aim, captured mouse or border, the gun page is not offered, and port 2 is read. Asked at every use, so the answer may change
+     * between two frames; the same on every seat of a match. NULL: the declared gun is always there. */
+    bool (*pointer_active)(void);
     const char *pointer_name;               /* the gun on its page; NULL: by `pointer` ("Zapper", "GunCon"...). An arcade cabinet's: "Light gun" */
     /* The « Wheel and pedals » tile (D46): RRHK_WHEEL_NONE, never; RRHK_WHEEL_PLUGGED, while SDL sees a steering wheel or a device was set up;
      * RRHK_WHEEL_GAME, this game is driven with a wheel. */

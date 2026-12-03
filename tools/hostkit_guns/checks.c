@@ -17,6 +17,8 @@
  *     option (pointer_optional): it starts with pad aiming Off and the stick in the pad word; aiming on, B is the gun's own
  *     button and Y the shot off the screen. Then a match's reticle: drawn at this seat's own aim while the machine keeps the
  *     RUN's pointer (display only), at the gun's pointer again when told, and at its own once a frame is played alone.
+ *   - "choice": a one-gun machine whose port 1 holds the gun or the pad (pointer_active): with the pad plugged the gun gets nothing, its
+ *     page is not offered, the stick and A are the pad word's and port 2 is read; the gun plugged again, everything is back.
  * Each case prints one JSON line; the Python side reads it with the [host] lines of stderr. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -60,7 +62,8 @@ static const RrhkAction actions[ACTIONS] = {
 #define PHASER_OFFSET 0x10
 static uint32_t picture[W * H];
 static uint64_t frames;
-static bool two, reload;
+static bool two, reload, choice, gun_in = true;
+static bool pointer_active(void) { return gun_in; }
 static RrhkPointer seen[RRHK_GUNS];
 static int calls[RRHK_GUNS];
 static uint16_t last_p1;
@@ -78,7 +81,7 @@ static int height(void) { return H; }
 /* As the Master System adapter: the Phaser gets the aim and the trigger (the shot off the screen is the shell's). */
 static void pointer_input(int player, RrhkPointer p) {
     if (player < RRHK_GUNS) { seen[player] = p; ++calls[player]; }
-    if (two || reload || player) return;
+    if (two || reload || choice || player) return;
     lightphaser_pointer(p.offscreen ? -1 : p.x, p.offscreen ? -1 : p.y, p.fire);
 }
 
@@ -286,6 +289,32 @@ static void reload_script(uint16_t p1) {
     }
 }
 
+static void choice_script(uint16_t p1, uint16_t p2) {
+    static int called, until;
+    RrhkUi *ui = rrhk_ui();
+    if ((int)frames < until) return;
+    until = (int)frames + 4;
+    switch (step++) {
+    case 0:   /* the gun in port 1: the stick aims, A is its trigger, port 2 is not read */
+        ui->pads[0] = pad[0]; ui->pads[1] = pad[1];
+        axes(0, 32767, 0); button(0, SDL_CONTROLLER_BUTTON_A, true); button(1, SDL_CONTROLLER_BUTTON_A, true); break;
+    case 1:
+        CHECK(rrhk_gun_plugged() && rrhk_gun_pad(0) && rrhk_machine_page(0) == &rrhk_pointer_page);
+        CHECK(p1 == 0 && p2 == 0 && seen[0].fire && calls[0] > 0);
+        gun_in = false; break;
+    case 2: called = calls[0]; break;
+    case 3:   /* the pad in port 1: no gun at all */
+        CHECK(!rrhk_gun_plugged() && !rrhk_gun_pad(0) && !rrhk_gun_button(0, SDL_CONTROLLER_BUTTON_A) && !rrhk_machine_page(0));
+        CHECK(p1 == (8 | 16) && p2 == 16 && calls[0] == called);
+        ui->fullscreen = 1; ui->border = 2; CHECK(rrhk_border_room(1000) == 0);        /* nor the border of a camera gun */
+        gun_in = true; break;
+    case 4:
+        CHECK(rrhk_border_room(1000) > 0); ui->fullscreen = 0; ui->border = 0;
+        CHECK(p1 == 0 && p2 == 0 && calls[0] > called && rrhk_machine_page(0) == &rrhk_pointer_page); break;
+    default: break;
+    }
+}
+
 /* Two real guns: devices that report where they point (2 December 2026). Each aims there at once, from any earlier place, with no
  * drift after hundreds of reports, on a screen of its own or over the whole desktop; off the picture is off the screen, the trigger
  * pulled; an ordinary mouse beside a gun keeps its motion. `desktop` is made around the window, as a screen of 1600 x 900 at the
@@ -411,8 +440,8 @@ static void border_tick(SDL_Renderer *renderer) {
 }
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
-    (void)p2;
     last_p1 = p1;
+    if (choice) { choice_script(p1, p2); ++frames; return true; }
     if (border) { ++frames; return true; }
     if (absolute) { absolute_script(); ++frames; return true; }
     if (two) two_script(); else if (reload) reload_script(p1); else phaser_script(p1);
@@ -440,11 +469,14 @@ int main(int argc, char **argv) {
     if (absolute || border) { two = true; machine.pointer_trigger_only = false; }
     if (two) { machine.pointer = RRHK_POINTER_JUSTIFIER; machine.pointer_players = 2; machine.pointer_keeps_player2 = false; }
     if (reload) { machine.pointer = RRHK_POINTER_GUNCON; machine.pointer_trigger_only = false; machine.pointer_optional = true; }
-    lightphaser_reset(!two && !reload, PHASER_OFFSET);
+    choice = argc > 1 && !strcmp(argv[1], "choice");
+    if (choice) { machine.pointer = RRHK_POINTER_GUNCON; machine.pointer_trigger_only = machine.pointer_keeps_player2 = false; machine.pointer_active = pointer_active; }
+    lightphaser_reset(!two && !reload && !choice, PHASER_OFFSET);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
-    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two) plug(1); }
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two || choice) plug(1); }
     const int code = rrhk_main(&machine, "Gun game", 2);
-    if (absolute) CHECK(step == 7);
+    if (choice) CHECK(step >= 5);
+    else if (absolute) CHECK(step == 7);
     else if (border) CHECK(step == 7);
     else if (two) {
         CHECK(mouse_moved > 10);
@@ -480,7 +512,7 @@ int main(int argc, char **argv) {
     }
     printf("{\"case\":\"%s\",\"exit\":%d,\"frames\":%llu,\"checks\":%d,\"failures\":%d,\"failed\":\"%s\",\"reached\":%llu,"
            "\"hlatch\":%d,\"plain\":%d,\"precise\":%d,\"dpad\":%d,\"mouse_moved\":%d,\"fraction_moved\":%d,\"step\":%d}\n",
-           two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
+           choice ? "choice" : two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
            hlatch, plain_moved, precise_moved, dpad_moved, mouse_moved, fraction_moved, step);
     return 0;
 }

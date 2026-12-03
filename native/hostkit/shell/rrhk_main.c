@@ -552,7 +552,7 @@ static void draw_notices(RrhkRun *r) {
 /* Whether a frame reads port 2's word: not in a pointer game that does not keep player 2 (its gun is plugged there). One
  * rule for a live frame and for a frame run again after a correction (rrhk_session.inc): a machine keeps that word in its
  * state even when the game never reads it, so two rules make two seats differ. */
-static bool reads_port2(const RrhkMachine *m) { return !m->pointer || m->pointer_keeps_player2; }
+static bool reads_port2(const RrhkMachine *m) { return m->pointer_keeps_player2 || !rrhk_gun_plugged(); }
 
 /* The first half of an iteration: events, quit and restart, the state requests, the pads, and the machine's frame (or,
  * for a guest that owns the loop, the hand-over of the pad words: the guest runs when the caller returns). false: stop. */
@@ -656,7 +656,7 @@ static bool begin_frame(RrhkRun *r) {
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
     uint16_t pad1 = rrhk_pad_word(0, input_frame);
-    if (!m->pointer) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
+    if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
     r->ran = !idle;
     if (r->ran) {
@@ -928,7 +928,7 @@ void rrhk_stop(void) { resume_restart_in_process(); run.running = false; }     /
 
 void rrhk_pointer_poll(uint16_t pad1) {
     /* In a session the frame's guns came with its RUN (rrhk_session.inc aim): a read in the middle of a frame changes nothing. */
-    if (run.win && run.machine->pointer && !rrhk_session_on)
+    if (run.win && rrhk_gun_plugged() && !rrhk_session_on)
         rrhk_pointer_sample(run.win, run.ren, pad1, run.machine->input_frame ? run.machine->input_frame() : run.frame);
 }
 

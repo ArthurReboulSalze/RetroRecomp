@@ -589,7 +589,7 @@ static int own_gun(const RrhkMachine *m) {
  * holder's (the RUN's one port); one gun and a pad, seat 1's; two guns, seat 1's and seat 2's. The reticle of the gun this
  * seat holds is drawn at this PC's aim as last sent (G5 of the 28 Nov review): display only, the others' at the RUN's. */
 static void aim(const RrhkMachine *m) {
-    if (!m->pointer) return;
+    if (!rrhk_gun_plugged()) return;
     const int own = own_gun(m);
     for (int gun = 0; gun < (m->pointer_players >= 2 ? 2 : 1); ++gun) {
         RrhkPointer pointer;
@@ -750,7 +750,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
             /* This PC's aim (its player is player 1 of its own PC: the mouse or pad 1, rrhk_pointer_local) or its computer's
              * mouse movement; at rest while neutral. The RUN says which gun it becomes. */
             RrhkPointer mine = {.x = -1, .y = -1, .offscreen = true};
-            if (m->pointer) {
+            if (rrhk_gun_plugged()) {
                 const RrhkPointer read = rrhk_pointer_local(0, s.word_sent, input_frame);
                 if (run->win) rrhk_pointer_cursor(run->win);
                 if (!neutral) mine = read;
