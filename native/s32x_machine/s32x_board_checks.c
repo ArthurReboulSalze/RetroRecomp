@@ -209,7 +209,7 @@ static void sound(void)
     CHECK("three values: full", get(0xa15134, 2) >> 15, 1);
     s32x_run(b, t = from + 3005);
     CHECK("a sample every cycle - 1 states", b->samples, 3);
-    CHECK("full width on the left, half on the right", b->sample[0][0] == 32767 && abs(b->sample[0][1]) < 2, 1);
+    CHECK("full width on the left, half on the right", b->sample[0][0] == 32767 && abs(b->sample[0][1] - 16384) < 2, 1);
     CHECK("empty afterwards", get(0xa15134, 2) >> 14 & 3, 1);
     pass(1000);
     CHECK("the interrupt after three", count(0, 3) - before, 1);
@@ -222,7 +222,7 @@ static void sound(void)
     const uint64_t units = b->cpu[0].dma_units;
     pass(10 * 1000 + 500);
     CHECK("a DMA unit for each request of the PWM", b->cpu[0].dma_units - units == b->samples || b->cpu[0].dma_units - units + 1 == b->samples, 1);
-    CHECK("the samples are the table's, one step late", b->sample[5][0] - b->sample[4][0] > 50 && b->sample[5][0] - b->sample[4][0] < 80, 1);
+    CHECK("the samples are the table's, one step late", b->sample[5][0] - b->sample[4][0] > 25 && b->sample[5][0] - b->sample[4][0] < 40, 1);
     on_chip(0, 0xffffffb0, 4, 0);
     on_chip(0, 0x20004030, 2, 0x0305);
     for (unsigned i = 0; i < 4; ++i) pass(1000);
@@ -231,7 +231,11 @@ static void sound(void)
     put(0xa15134, 2, 1000); put(0xa15136, 2, 0);
     b->samples = 0;
     pass(1000);
-    CHECK("crossed", b->samples == 1 && b->sample[0][0] == -32768 && b->sample[0][1] == 32767, 1);
+    CHECK("crossed", b->samples == 1 && b->sample[0][0] == 0 && b->sample[0][1] == 32767, 1);
+    put(0xa15134, 2, 0); put(0xa15136, 2, 0);
+    b->samples = 0;
+    pass(1000);
+    CHECK("on with nothing to say: the silence of a side that is off", b->samples == 1 && !b->sample[0][0] && !b->sample[0][1], 1);
     put(0xa15131, 1, 0);
     b->samples = 0;
     pass(5000);

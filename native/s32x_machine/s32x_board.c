@@ -38,11 +38,12 @@ static void fifo_put(S32xFifo *f, uint16_t v)
     if (f->count == 3) fifo_take(f);                                        /* full: the oldest goes */
     f->value[f->count++] = v;
 }
+/* The share of the period the output is high, 0 to 32767: a side that is off and one that has nothing to say are the same silence. */
 static int16_t level(const S32xBoard *b, unsigned mode, uint16_t same, uint16_t other)
 {
     const int32_t period = (int32_t)pwm_period(b);
     if (!side_on(mode)) return 0;
-    const int32_t v = (int32_t)(((int64_t)(mode == 1 ? same : other) * 65535) / period) - 32768;
+    const int32_t v = (int32_t)(((int64_t)(mode == 1 ? same : other) * 32767) / period);
     return (int16_t)(v > 32767 ? 32767 : v);
 }
 static void pwm_sample(S32xBoard *b)

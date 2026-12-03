@@ -17,7 +17,7 @@ static uint8_t rom[RR_S32X_ROM_BYTES];
 static uint64_t line_start;                             /* of the line under way, in master clocks */
 static bool wide, interpret;
 static int16_t held[2];                                 /* the PWM's last pair */
-static int32_t rest_level[2];                           /* its constant part, times 65536 / 2 */
+static int32_t rest_level[2];                           /* its constant part, times 65536 */
 static uint64_t sounded, sound_hash, pwm_samples, pwm_changes, clipped;
 static int32_t pwm_peak, fm_peak;                       /* what the two parts of the mix reached */
 
@@ -186,9 +186,9 @@ void rr_s32x_sound(int16_t *fm, size_t frames)
         const uint64_t t = start + (end - start) * i / frames;
         while (taken < count && first + (uint64_t)taken * period <= t) { held[0] = board.sample[taken][0]; held[1] = board.sample[taken][1]; ++taken; }
         for (unsigned s = 0; s < 2; ++s) {
-            const int32_t level = held[s] * 32768, moving = level - rest_level[s];      /* its constant part leaves slowly (about 17 Hz), as ares filters it */
+            const int32_t level = held[s] * 65536, moving = level - rest_level[s];      /* its constant part leaves slowly (about 17 Hz), as ares filters it */
             rest_level[s] += moving / 512;
-            const int32_t part = moving / 65536, v = fm[2 * i + s] + part;  /* half its full scale beside the FM: ares's share */
+            const int32_t part = moving / 65536, v = fm[2 * i + s] + part;  /* the width of the output as it is, half of a 16-bit scale up and down: ares's share beside the FM */
             if (abs(part) > pwm_peak) pwm_peak = abs(part);
             if (abs(fm[2 * i + s]) > fm_peak) fm_peak = abs(fm[2 * i + s]);
             clipped += v > 32767 || v < -32768;
