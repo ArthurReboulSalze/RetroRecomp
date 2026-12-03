@@ -62,6 +62,25 @@ static bool session_mouse(RrhkPointer *mouse) {
     return true;
 }
 
+/* The left stick as the pointer sees it: nothing inside the kit's threshold, the same for every machine (a stick at rest, never quite at 0, does not move the
+ * pointer), then the travel past it, round, from 0 to 32767 in the stick's direction. Integers only: every seat of a match gets the same. */
+static uint32_t root(uint64_t n) {
+    uint64_t r = 0;
+    for (uint64_t bit = (uint64_t)1 << 32; bit; bit >>= 2) {
+        if (n >= r + bit) { n -= r + bit; r = (r >> 1) + bit; } else r >>= 1;
+    }
+    return (uint32_t)r;
+}
+static void stick_travel(int x, int y, int *out_x, int *out_y) {
+    const int64_t length = root((uint64_t)((int64_t)x * x + (int64_t)y * y));
+    *out_x = *out_y = 0;
+    if (length <= RRHK_STICK_THRESHOLD) return;
+    int64_t travel = (length - RRHK_STICK_THRESHOLD) * 32767 / (32767 - RRHK_STICK_THRESHOLD);
+    if (travel > 32767) travel = 32767;
+    *out_x = (int)(x * travel / length);
+    *out_y = (int)(y * travel / length);
+}
+
 /* One field with the hands of player 1. The sticks and the mouse are read here, in the frame itself: in a match a frame run again gets what the RUN gave,
  * never this PC's mouse. */
 static bool run_frame(uint16_t p1, uint16_t p2) {
@@ -69,7 +88,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     RrCdiInput in = {.pad = p1};
     int16_t axes[RRHK_AXES] = {0};
     RrhkPointer mouse = {0};
-    if (rrhk_pad_axes(0, rr_cdi_frame_index(), axes)) { in.stick_x = axes[RRHK_AXIS_LX]; in.stick_y = axes[RRHK_AXIS_LY]; }
+    if (rrhk_pad_axes(0, rr_cdi_frame_index(), axes)) stick_travel(axes[RRHK_AXIS_LX], axes[RRHK_AXIS_LY], &in.stick_x, &in.stick_y);
     const bool moved = rrhk_session_active() ? rrhk_session_pointer(0, &mouse) && !mouse.offscreen : session_mouse(&mouse);
     if (moved) {
         in.mouse_x = mouse.x;
@@ -98,6 +117,13 @@ static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
     rrhk_menu_line(ctx, y, rrhk_tr("Mouse or arrows: pointer; S/D: buttons 1-2", "Souris ou fleches : pointeur ; S/D : boutons 1-2"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Middle click releases the mouse", "Clic du milieu : libere la souris"));
+    /* A disc whose controls a player cannot guess has two lines of its own (cdi_build.HELP) */
+#ifdef RR_CDI_HELP_0
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr(RR_CDI_HELP_0));
+#endif
+#ifdef RR_CDI_HELP_1
+    rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr(RR_CDI_HELP_1));
+#endif
 }
 
 const RrhkMachine *rrhk_adapter(void) {

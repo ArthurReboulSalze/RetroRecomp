@@ -150,8 +150,9 @@ static uint64_t picture_hash(void) {
 
 /* ------------------------------------------------------------ the pointer */
 
-/* The pad is a pointing device that only says where it is pushed. In units of the machine (768 across) and 1/256: 3 a field at first, 14 after half a
- * second, the range the pinned machine's author plays with; a stick goes as far as it is pushed. Integers only, so that every seat of a match moves the same. */
+/* The pad is a pointing device that only says where it is pushed. In units of the machine (768 across) and 1/256: the directions move 6 on the first field,
+ * so that a short press is a step the game sees, then up to 14 after 0.6 second; a stick (its dead zone is the adapter's) goes as far as it is pushed, up
+ * to 14. Integers only, so that every seat of a match moves the same. */
 static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
     const int left_right = (in->pad & RR_CDI_RIGHT ? 1 : 0) - (in->pad & RR_CDI_LEFT ? 1 : 0);
     const int up_down = (in->pad & RR_CDI_DOWN ? 1 : 0) - (in->pad & RR_CDI_UP ? 1 : 0);
@@ -161,7 +162,7 @@ static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
         return;
     }
     if (left_right || up_down) { if (host.held < 30) host.held++; } else host.held = 0;
-    const int32_t speed = 3 * 256 + (int32_t)host.held * 11 * 256 / 30;
+    const int32_t speed = 6 * 256 + (int32_t)(host.held - 1) * 8 * 256 / 29;
     host.fx += left_right * speed + in->stick_x * 14 * 256 / 32767;
     host.fy += up_down * speed + in->stick_y * 14 * 256 / 32767;
     *x += host.fx / 256;

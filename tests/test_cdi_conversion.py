@@ -175,6 +175,17 @@ class ProjectTests(unittest.TestCase):
         self.assertNotEqual(first, cdi_build.state_config('a' * 64, 'Game', 'c' * 64, True))
         self.assertNotEqual(first, cdi_build.state_config('c' * 64, 'Game', 'b' * 64, True))
 
+    def test_the_help_of_a_disc_fits_the_page_and_reaches_it(self):
+        adapter = (ROOT / 'native/hostkit/adapters/rrhk_cdi.c').read_text(encoding='utf-8')
+        for digest, lines in cdi_build.HELP.items():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            self.assertEqual(len(lines), 2)
+            for n, line in enumerate(lines):
+                self.assertIn(f'#ifdef RR_CDI_HELP_{n}\n', adapter)
+                for text in line:
+                    self.assertLessEqual(len(text), cdi_build.HELP_WIDTH, text)
+                    self.assertRegex(text, r'^[ -~]+$')          # letters of the menu font, no accent
+
     def test_the_state_lists_no_member_twice(self):
         listed = re.findall(r'S\((\w+(?:\.\w+)?)\)', (ROOT / 'native/cdi_machine/cdi_access.inc').read_text(encoding='utf-8'))
         self.assertGreater(len(listed), 140)
