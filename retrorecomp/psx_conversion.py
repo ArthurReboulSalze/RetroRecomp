@@ -307,7 +307,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             tree = psx_beetle.adapt(psx_beetle.source(emit), work / 'machine')
             from . import psx_guns
             prepared = psx_build.prepare_game(project, tree, title=title, game_sha256=sha, video_mode=video_mode, bios=bios,
-                                              presentation=presentation, guns=psx_guns.devices(item.serial))
+                                              presentation=presentation, guns=psx_guns.devices(item.serial),
+                                              gun_choice=psx_guns.choice(item.serial))
         emit('PlayStation: building the observing machine (the interpreter alone, recording the code it runs).')
         with stages.phase('compile'):
             observer = psx_build.build_game(project, emit, target='game_observe')

@@ -3,7 +3,8 @@
 Beetle PSX has the GunCon (Namco's G-Con 45) and the Justifier (Konami's), but no list of the games that read them, and a gun
 cannot be detected from a disc: a game asks the port what is plugged in. So the guns are a reviewed table, keyed by the disc's serial
 (SYSTEM.CNF's boot file, the same for every dump of one edition), never by a condition in code. A row says what each port holds; a
-game not in it gets the DualShock on both ports, as before.
+game not in it gets the DualShock on both ports, as before. `CHOICE` names the games the gun serves only in part: port 1 holds the gun
+or the pad, the player's choice in F2 (native/hostkit/adapters/rrhk_psx.c), and the routes of a conversion run with the default.
 
 `evidence` says where a row comes from: `tested` (a conversion of that disc, scripted shots aimed at two targets reached the
 game as two different choices: docs/PLAYSTATION.md), or `listed` (the device named by the game's packaging or by the reviewed
@@ -114,11 +115,45 @@ GUNS: dict[str, tuple[int, int, str, str]] = {
     # P: "GunCon (SLPH-00034)"; W: GunCon.
     'SLPM-86816': (GUNCON, PAD, 'listed', 'Simple 1500 Series Vol. 63 - The Gun Shooting 2 (Japan)'),
     # Not here, because the sources do not say it plainly: The Gun Shooting (SLPS-02474; P prints "No" and, two fields on, "GunCon") and
-    # Guntu (SLPS-01106; P prints "None", W the GunCon). Not here either, because the gun serves only part of the play or its share is
-    # not stated, and a gun takes port 1's pad away for the whole game: Star Wars Rebel Assault II (W: the Justifier, chapters 2, 11 and
-    # 12), Extreme Ghostbusters, Gunbare! Game Tengoku 2, Puffy no P.S. I Love You, Cellophanes. They wait for the choice of port 1's
-    # device in F2.
+    # Guntu (SLPS-01106; P prints "None", W the GunCon).
+    # The gun serves only part of the play, or no source says how much: CHOICE below lets the player plug the pad or the gun.
+    # W: Justifier/Hyperblaster, "Ground Combat Sequences - Chapters 2, 11, and 12"; P (US, disc 1): other controllers "Konami Hyper
+    # Blaster". Both discs of each edition.
+    'SLES-00654': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Europe) (Disc 1)'),
+    'SLES-10654': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Europe) (Disc 2)'),
+    'SLES-00656': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (France) (Disc 1)'),
+    'SLES-10656': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (France) (Disc 2)'),
+    'SLES-00584': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Germany) (Disc 1)'),
+    'SLES-10584': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Germany) (Disc 2)'),
+    'SLES-00643': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Italy) (Disc 1)'),
+    'SLES-10643': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Italy) (Disc 2)'),
+    'SLPS-00638': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Japan) (Disc 1)'),
+    'SLPS-00639': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Japan) (Disc 2)'),
+    'SLES-00644': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Spain) (Disc 1)'),
+    'SLES-10644': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Spain) (Disc 2)'),
+    'SLUS-00381': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (USA) (Disc 1)'),
+    'SLUS-00386': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (USA) (Disc 2)'),
+    # P: "Yes"; W: GunCon (the Justifier works too, not stated on the box).
+    'SLES-03990': (GUNCON, PAD, 'listed', 'Extreme Ghostbusters - The Ultimate Invasion (Europe) (En,Fr,De,Es,It,Nl)'),
+    # P: "Guncon (SLPH-00034)", and a review that plays with the gun and the pad; W: GunCon.
+    'SLPS-01322': (GUNCON, PAD, 'listed', 'Gunbare! Game Tengoku - The Game Paradise 2 (Japan)'),
+    # P: "Guncom" (sic), "uses a Light-Gun"; W: GunCon.
+    'ESPM-70003': (GUNCON, PAD, 'listed', 'Puffy no P.S. I Love You (Japan)'),
+    # P: gun field "No", special controllers "GunCon [SLPH-00034]"; W: GunCon. The pad by default: a wrong row costs a player nothing.
+    'SLPS-01081': (GUNCON, PAD, 'listed', 'Cellophanes (Japan)'),
 }
+
+# serial: GUN_FIRST (mostly a gun game) or PAD_FIRST (the pad plays it, the gun some of it). Only serials of GUNS.
+GUN_FIRST, PAD_FIRST = 1, 2               # psx_game.h: RR_PSX_GUN_CHOICE (0: no choice)
+CHOICE: dict[str, int] = {serial: PAD_FIRST for serial in (
+    'SLES-00654', 'SLES-10654', 'SLES-00656', 'SLES-10656', 'SLES-00584', 'SLES-10584', 'SLES-00643',
+    'SLES-10643', 'SLPS-00638', 'SLPS-00639', 'SLES-00644', 'SLES-10644', 'SLUS-00381', 'SLUS-00386',
+    'SLES-03990', 'SLPS-01322', 'ESPM-70003', 'SLPS-01081')}
+
+
+def choice(serial: str | None) -> int:
+    """Whether the player may plug the pad instead of port 1's gun, and which comes first (RR_PSX_GUN_CHOICE)."""
+    return CHOICE.get((serial or '').upper(), 0)
 
 
 def devices(serial: str | None) -> tuple[int, int]:
@@ -132,4 +167,9 @@ def describe(serial: str | None) -> dict | None:
     row = GUNS.get((serial or '').upper())
     if not row:
         return None
-    return {'port1': NAMES[row[0]], 'port2': NAMES[row[1]], 'evidence': row[2], 'source': 'retrorecomp/psx_guns.py'}
+    result = {'port1': NAMES[row[0]], 'port2': NAMES[row[1]], 'evidence': row[2], 'source': 'retrorecomp/psx_guns.py'}
+    first = choice(serial)
+    if first:
+        result['port1_choice'] = {'options': [NAMES[row[0]], NAMES[PAD]], 'default': NAMES[row[0]] if first == GUN_FIRST else NAMES[PAD],
+                                  'routes': 'the default device'}
+    return result

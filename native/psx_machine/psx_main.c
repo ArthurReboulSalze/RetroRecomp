@@ -127,6 +127,22 @@ int rr_psx_sdl_main(const char *title, int scale);
 #define MAX_SCRIPT 65536
 
 static RrPsxSession *session;
+
+/* datas/ and the folder of `path` (datas/saves/, datas/ports/) beside the game, created on the first write. */
+static void make_game_folders(const wchar_t *path) {
+    for (int level = 2; level > 0; --level) {
+        wchar_t folder[4096];
+        wcsncpy(folder, path, 4095);
+        folder[4095] = 0;
+        for (int up = 0; up < level; ++up) {
+            wchar_t *slash = wcsrchr(folder, L'/'), *back = wcsrchr(folder, L'\\');
+            if (back > slash) slash = back;
+            if (!slash) { if (!up) return; break; }     /* a bare name, or a path of one folder */
+            *slash = 0;
+        }
+        rr_mkdir(folder);
+    }
+}
 static unsigned frame;
 static int headless, frames, scripted, diagnostics;
 static const char *report_path, *trace_path, *save_path, *load_path, *capture_dir, *pack_override;
@@ -273,23 +289,7 @@ static int file_replace(const wchar_t *path, const uint8_t *data, size_t size) {
 /* The card into its file (datas/ and datas/saves/ beside the game, created on the first write). */
 static int card_write(const uint8_t *card, size_t size) {
     wchar_t folder[4096];
-    /* datas/ and datas/saves/ beside the game, created on the first write. */
-    wcsncpy(folder, card_path, 4095);
-    folder[4095] = 0;
-    for (int level = 0; level < 2; ++level) {
-        wchar_t *slash = wcsrchr(folder, L'/');
-        wchar_t *back = wcsrchr(folder, L'\\');
-        if (back > slash) slash = back;
-        if (!slash) break;
-        *slash = 0;
-    }
-    rr_mkdir(folder);
-    wcsncpy(folder, card_path, 4095);
-    {
-        wchar_t *slash = wcsrchr(folder, L'/'), *back = wcsrchr(folder, L'\\');
-        if (back > slash) slash = back;
-        if (slash) { *slash = 0; rr_mkdir(folder); }
-    }
+    make_game_folders(card_path);
     return file_replace(card_path, card, size);
 }
 
@@ -444,6 +444,32 @@ void rr_psx_host_effects(int allowed) { effects_allowed = allowed != 0; }
 uint64_t rr_psx_host_digest(void) { return session ? rr_psx_digest(session) : 0; }
 
 static int open_session(void);
+/* The device of each port. A game with a choice (RR_PSX_GUN_CHOICE: 1 the gun by default, 2 the pad; the light gun serves only part of it)
+ * starts with the player's, kept per game; a headless run, a check of the conversion, with the default (--port1 for a test). */
+static int plugged[2] = {RR_PSX_GUN_CHOICE == 2 ? RR_PSX_PAD : RR_PSX_GUN1, RR_PSX_GUN2};
+static wchar_t port1_path[4096];
+int rr_psx_host_gun_plugged(void) { return plugged[0] != RR_PSX_PAD; }
+/* `keep`: written for the next start (a choice made in the window), or this run only (a match, a test). */
+void rr_psx_host_plug_gun(int gun, int keep) {
+    if (!RR_PSX_GUN_CHOICE) return;
+    plugged[0] = gun ? RR_PSX_GUN1 : RR_PSX_PAD;
+    rr_psx_plug(session, 0, plugged[0]);
+    host_guns[0] = (GunInput){-1, -1, RR_PSX_GUN_OFFSCREEN};       /* unplugged with the trigger held: at rest */
+    if (!keep || !port1_path[0]) return;
+    make_game_folders(port1_path);
+    FILE *f = rr_fopen(port1_path, L"wb");
+    if (!f) return;
+    fprintf(f, "port1=%s\n", gun ? "gun" : "pad");
+    fclose(f);
+}
+static void load_port1(void) {
+    char word[8] = "";
+    if (!RR_PSX_GUN_CHOICE || !rr_game_data_file(port1_path, 4096, "ports", RR16_STATE_NAME, RR16_STATE_ROM, ".cfg")) return;
+    FILE *f = rr_fopen(port1_path, L"rb");
+    if (!f) return;
+    if (fscanf(f, "port1=%7s", word) == 1 && (!strcmp(word, "gun") || !strcmp(word, "pad"))) rr_psx_host_plug_gun(word[0] == 'g', 0);
+    fclose(f);                          /* anything else: the default */
+}
 /* The renderer asked for (1.7.7): 1 the graphics card (Vulkan), 0 the CPU. A window starts with the card (the saved choice of F3 then
  * switches it at once); a headless run, a check of the conversion, draws with the CPU unless --gfx renderer=0 asks for the card. */
 static int want_vulkan;
@@ -520,6 +546,7 @@ uint8_t *rr16_state_capture(size_t *size) {
 bool rr16_state_restore(const uint8_t *data, size_t size) {
     if (!data || size < STATE_HEADER || memcmp(data, "RRPSXST2", 8) || get32(data + 12) != size - STATE_HEADER) return false;
     if (rr_psx_state_restore(session, data + STATE_HEADER, size - STATE_HEADER) != 0) return false;
+    for (int port = 0; port < 2; ++port) plugged[port] = rr_psx_gun_kind(session, port);   /* the state's devices */
     frame = get32(data + 8);
     script_pos = 0; memset(script_pads, 0, sizeof script_pads);
     while (script_pos < script_count && script[script_pos].frame < frame) {
@@ -555,7 +582,7 @@ static int open_session(void) {
     if (bios && bios_size != RR_PSX_BIOS_BYTES) bios = NULL;
     if (pack_override) snprintf(pack, sizeof pack, "%s", pack_override);
     else if (!self_path(pack, sizeof pack)) { snprintf(fault, sizeof fault, "cannot find this executable's path"); return 0; }
-    RrPsxGame game = {pack, bios, NULL, 0, want_vulkan, (const char (*)[2][64])carried, carried_count, {RR_PSX_GUN1, RR_PSX_GUN2}};
+    RrPsxGame game = {pack, bios, NULL, 0, want_vulkan, (const char (*)[2][64])carried, carried_count, {plugged[0], plugged[1]}};
     session = rr_psx_open(&game, fault, sizeof fault);
     carried_count = 0;
     if (!session) return 0;
@@ -624,6 +651,8 @@ static int execute(int argc, char **argv) {
     unsigned gfx_at_frame[8];
     const char *gfx_at[8];
     int gfx_at_count = 0;
+    unsigned port1_at_frame[8];
+    int port1_at[8], port1_at_count = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--headless")) headless = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--frames")) frames = atoi(argv[++i]);
@@ -645,6 +674,18 @@ static int execute(int argc, char **argv) {
             gfx_at_frame[gfx_at_count] = (unsigned)atoi(spec);
             gfx_at[gfx_at_count++] = colon + 1;
         }
+        /* --port1 gun|pad, --port1-at FRAME:gun|pad (tests, a game with the choice): what F2's row does, before the start or in play */
+        else if (i + 1 < argc && !strcmp(argv[i], "--port1")) {
+            const char *device = argv[++i];
+            if (!RR_PSX_GUN_CHOICE || (strcmp(device, "gun") && strcmp(device, "pad"))) return 2;
+            rr_psx_host_plug_gun(device[0] == 'g', 0);
+        }
+        else if (i + 1 < argc && !strcmp(argv[i], "--port1-at") && port1_at_count < 8) {
+            const char *spec = argv[++i], *colon = strchr(spec, ':');
+            if (!RR_PSX_GUN_CHOICE || !colon || (strcmp(colon + 1, "gun") && strcmp(colon + 1, "pad"))) return 2;
+            port1_at_frame[port1_at_count] = (unsigned)atoi(spec);
+            port1_at[port1_at_count++] = colon[1] == 'g';
+        }
         else if (i + 1 < argc && !strcmp(argv[i], "--pcm")) { if (!(pcm_file = file_open(argv[++i], L"wb"))) return 3; }
         else if (!strcmp(argv[i], "--input-check")) input_check = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--interpreted")) interpreted_path = argv[++i];
@@ -662,11 +703,16 @@ static int execute(int argc, char **argv) {
     diagnostics = report_path || trace_path;
     want_vulkan = !headless && !input_check;
     if (!headless) rr_game_data_file(card_path, 4096, "saves", RR16_STATE_NAME, RR16_STATE_ROM, ".mcr");
+    if (!headless && !input_check) load_port1();
     if (SDL_Init(SDL_INIT_TIMER)) return 3;
     if (!open_session()) { fprintf(stderr, "%s\n", fault[0] ? fault : "no PlayStation disc in this executable"); SDL_Quit(); return 3; }
     rr_feedback_start(!headless && !input_check);   /* runtime hints: play in the window only, never a conversion run */
     if (input_check) {
-        const int failures = rr_psx_input_check(session, stdout);
+        int failures = rr_psx_input_check(session, stdout);
+        if (RR_PSX_GUN_CHOICE) {            /* the other device too */
+            rr_psx_host_plug_gun(!rr_psx_host_gun_plugged(), 0);
+            failures += rr_psx_input_check(session, stdout);
+        }
         rr_psx_close(session);
         SDL_Quit();
         return failures ? 5 : 0;
@@ -706,6 +752,7 @@ static int execute(int argc, char **argv) {
                     fprintf(stderr, "graphics option %s at frame %u failed%s%s\n", gfx_at[k], frame, fault[0] ? ": " : "", fault);
                     ran = 0;
                 }
+            for (int k = 0; k < port1_at_count; ++k) if (port1_at_frame[k] == frame) rr_psx_host_plug_gun(port1_at[k], 0);
             if (ran) ran = rr_psx_host_frame(released, NULL);
             if (ran && digests_file && (frame % 60 == 0 || n + 1 == frames))
                 fprintf(digests_file, "%u,%016llx\n", frame, (unsigned long long)rr_psx_digest(session));

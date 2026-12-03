@@ -51,10 +51,22 @@ class GunTable(unittest.TestCase):
         self.assertEqual(psx_guns.devices('SCES-00886'), (psx_guns.GUNCON, psx_guns.GUNCON))
         self.assertEqual(psx_guns.devices('SLES-02746'), (psx_guns.GUNCON, psx_guns.PAD))
 
-    def test_a_game_without_its_gun_or_with_a_part_that_needs_a_pad_keeps_the_pad(self):
-        for serial in ('SLUS-01087',                       # Resident Evil Survivor (USA): the gun was taken out
-                       'SLUS-00381', 'SLES-03990'):        # Rebel Assault II, Extreme Ghostbusters: see the table's last comment
-            self.assertEqual(psx_guns.devices(serial), (psx_guns.PAD, psx_guns.PAD))
+    def test_a_game_without_its_gun_or_whose_source_is_unclear_keeps_the_pad(self):
+        self.assertEqual(psx_guns.devices('SLUS-01087'), (psx_guns.PAD, psx_guns.PAD))   # Resident Evil Survivor (USA): the gun was taken out
+        self.assertEqual(psx_guns.devices('SLPS-02474'), (psx_guns.PAD, psx_guns.PAD))   # its source contradicts itself
+
+    def test_a_game_the_gun_serves_in_part_offers_the_pad(self):
+        self.assertTrue(psx_guns.CHOICE)
+        for serial, first in psx_guns.CHOICE.items():
+            with self.subTest(serial):
+                self.assertIn(serial, psx_guns.GUNS)
+                self.assertIn(first, (psx_guns.GUN_FIRST, psx_guns.PAD_FIRST))
+                self.assertEqual(psx_guns.choice(serial.lower()), first)
+                self.assertEqual(psx_guns.GUNS[serial][1], psx_guns.PAD)                 # the choice is port 1's only
+        self.assertEqual(psx_guns.devices('SLUS-00381')[0], psx_guns.JUSTIFIER)
+        self.assertEqual(psx_guns.describe('SLUS-00381')['port1_choice']['default'], 'DualShock')
+        self.assertEqual((psx_guns.choice('SLUS-00503'), psx_guns.choice(None), psx_guns.choice('SLUS-99999')), (0, 0, 0))
+        self.assertNotIn('port1_choice', psx_guns.describe('SLUS-00503'))
 
     def test_a_gun_game_asks_for_the_shooting_tag_and_only_a_gun_game(self):
         from unittest import mock

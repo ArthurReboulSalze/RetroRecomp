@@ -379,13 +379,17 @@ too, so a renamed file keeps its gun. Nothing changes for a file that had its us
 
 ## Sony PlayStation: more light-gun games, and their icon badge (next release)
 
-- **28 more serials** in the gun table (69 instead of 41), each listed from two sources named in `retrorecomp/psx_guns.py`, none
+- **46 more serials** in the gun table (87 instead of 41), each with its sources in `retrorecomp/psx_guns.py`, none
   tested on a disc: Area 51, Project Horned Owl, Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan), Ghoul Panic, Rescue
   Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X, The Gun Shooting 2 (GunCon).
   An export of one of these games becomes a gun game when it is converted again: port 1 then holds the gun, not the pad.
+- **« Port 1: pad / gun » in F2** for games the gun serves only in part, 18 serials of five games, the pad first
+  ([PLAYSTATION.md](PLAYSTATION.md#1-what-is-converted)). Until now a gun took port 1's pad away for the whole game.
 - **The « shooting » badge** is drawn on the cover icon of a PlayStation gun game, as on the other machines.
 
-**What moves:** the PlayStation game stamp only (`psx_guns.py`, `psx_build.py`, `psx_conversion.py`).
+**What moves:** the PlayStation game stamp (`psx_guns.py`, `psx_build.py`, `psx_conversion.py`, `psx_main.c`, `psx_session.c`,
+`psx_session.h`) and host stamp (`rrhk_psx.c`). The quick-state key moves with the session's sources: a PlayStation quick state of
+1.12.1 is refused cleanly; memory cards are kept.
 
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
