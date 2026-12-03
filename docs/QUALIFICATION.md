@@ -81,7 +81,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Game Boy Color | supported | `████████░░` 84 % | ✅ 11 · 🟡 5 · ❔ 0 |
 | ColecoVision | supported | `██████████` 96 % | ✅ 13 · 🟡 1 · ❔ 0 |
 | Amstrad CPC | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
-| Konami 68000 | experimental | `███████░░░` 66 % | ✅ 7 · 🟡 7 · ❔ 2 |
+| Konami 68000 | experimental | `███████░░░` 69 % | ✅ 8 · 🟡 6 · ❔ 2 |
 | Philips CD-i | experimental | `██████░░░░` 56 % | ✅ 6 · 🟡 6 · ❔ 4 |
 | Sega System 16 | experimental | `█████░░░░░` 47 % | ✅ 1 · 🟡 13 · ❔ 2 |
 | Sega System 18 | experimental | `█████░░░░░` 47 % | ✅ 1 · 🟡 13 · ❔ 2 |
@@ -91,7 +91,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Sega X Board | experimental | `█████░░░░░` 50 % | ✅ 2 · 🟡 12 · ❔ 2 |
 | Sega Y Board | experimental | `█████░░░░░` 50 % | ✅ 2 · 🟡 12 · ❔ 2 |
 | Sega System 24 | experimental | `█████░░░░░` 47 % | ✅ 1 · 🟡 13 · ❔ 2 |
-| Konami GX400 | experimental | `██████░░░░` 63 % | ✅ 6 · 🟡 7 · ❔ 2 |
+| Konami GX400 | experimental | `███████░░░` 67 % | ✅ 7 · 🟡 6 · ❔ 2 |
 
 **The matrix, with symbols** (the letters below are its source): ✅ met, 🟡 partial, ❌ no, ❔ unknown, ➖ not applicable.
 
@@ -109,7 +109,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | ❔ | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 |
 | G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
-| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 |
+| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
@@ -139,7 +139,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | ? | Y | Y | ? | P | ? | Y | Y | Y | Y |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | ? | P | P | P | P |
 | G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | P | P | Y |
-| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | P | P | P | P | ? | P | P | P | P |
+| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | ? | P | P | P | Y |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | P | P | P | P |
 | G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
@@ -199,14 +199,14 @@ The page of each console, which the README links its line to (a console of the m
 - SG-1000 and ColecoVision (27 November 2026; branch `spec/sg1000-coleco-supported`): **both leave the experimental status** (`supported`), on the owner's G14 of the same day and his word that they leave it in this release; G1 and G15 move from `P` to `Y`. **G1**: the two profiles say `supported` (listed to players, `linux = 'witnessed'` on the WSL witness of 22 November below), and the machine pages, MULTIPLAYER, ROADMAP, SYSTEM_PROFILES, the interface notes in the eight languages and the converter's own delivery notes say the same; the README, COMPATIBILITY, INDEX, release notes and credits are the documentation specialist's, and `tools/status_lint.py` is the check that they agree. **G15**: the two machine pages, their rows on the shared pages and the interface notes were read for « exact », « accurate », « perfect », latency and hardware claims: none. **G11 stays `P`** (MAME comparisons only, no hardware), **G7** and **G16** stay `-` (`DECLINED['path_sharing']`, with its reason). No other cell moved, and no panel was converted again for the flip: G2 to G13 are the readings of 22 November on `08196a91`. **G13 witnessed again** the same day on the release candidate's tree (`738e8075`, with F5 and the F3 looks): Flicky, Congo Bongo, Donkey Kong and Bump 'N' Jump converted by one script on Windows and on Debian 13 in WSL, empty scratch libraries: 146 values a game of the final checks (picture, RAM, VRAM and sound hashes, the frame trace, the native steps, the route script) and the snapshot digests of two probes each are equal, native equals the reference with 0 interpreted steps on both routes. Headless: no window, look or F5 on a Linux screen. Not claimed: hardware fidelity, gameplay beyond the games the owner tried, physical latency.
 - SG-1000, ColecoVision, Amstrad CPC and Game Boy Color (27 November 2026; branch `spec/docs-g14-27nov`): **G14 moves from `?` to `Y`** on the owner's play test of the games delivered in `Export\Games` (three per console, the owner-acceptance table below): « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » His remarks of the same day were handled before it: the Game Boy Color's sound stays as it is, on his word; Flicky and Bump 'N' Jump show the same picture in MAME, and an F5 sprite flicker reduction was added (off by default, [CONTROLS.md](CONTROLS.md)). A play impression, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. **The four stay experimental**: no profile moves to `supported` here and G1 stays `P`; the flip comes with the release, on his word. **The ZX Spectrum's G14 stays `?`**: he held it back because Arkanoid's paddle still moves faster to the right than to the left on his pad.
 - Konami 68000 and Konami GX400 (3 December 2026; converted on main `f27bca80`, Windows, scratch libraries; the specialist's reading, the lead merges and the owner may take any of it back):
-  **G3 to G6, G10 and G12 move to `Y` on both and G8 on the Konami 68000; G2, G9, G11, G13 and G15 to `P` on both, G7 to `P` on the Konami 68000 and to `-` on the GX400 (no memory of these boards is kept), G8 to `P` on the GX400; G1 stays `P`; G14 and G16 stay `?`.** The evidence is in
+  **G3 to G6, G10, G12 and G13 move to `Y` on both and G8 on the Konami 68000; G2, G9, G11 and G15 to `P` on both, G7 to `P` on the Konami 68000 and to `-` on the GX400 (no memory of these boards is kept), G8 to `P` on the GX400; G1 stays `P`; G14 and G16 stay `?`.** The evidence is in
   [KONAMI.md](KONAMI.md) and [KONAMI_GX400.md](KONAMI_GX400.md). **G3, G4, G5 `Y`**: nine sets and eleven, one or more of each board type, at the extended level: 0 interpreted instructions of the 68000 and of the Z80 on three routes each (3,600, 3,600 and 18,000
   frames), the native and the delivered file equal to a fresh interpreted reference; `release_check.check_report` passes on the twenty reports. The reference is our own model, not an independent machine. **G6 `Y`**: each conversion continues a state in a fresh process,
   and on ten games seventeen damaged states and a missing one were refused. **G7 `P`**: the EEPROM of X-Men is written without F8 and read by a second start; the other games with an EEPROM were not tried. **G8, G9**: the picture moves to the end of every long route of the
   Konami 68000 and sound is heard on all; on the GX400 the long routes of TwinBee and Kitten Kaboodle sat on the title. They are corrected and the run that shows it is waiting. The play routes' pictures were looked at; those of most long routes were not, nobody has listened, and no person has played.
   **G10 `Y`**: the shared 68000 instance of these boards passes its vectors and forms, the Z80 instance agrees on 51,272 of 51,340 states, the 68 others on X and Y only (the CPS-1's named exception). **G11 `P`**: MAME 0.289 only, no hardware; on the GX400 22 runs on eleven sets, 7,403 of 7,920 pictures equal,
   the differences MAME's default palette before the game's first write, except the play route of `hcrash` (113 of 360), where the two 68000 sample an interrupt at different points of a DIVS. **G12 `Y`**: every board type the two profiles accept, none dropped; the sets the catalogues refuse are out of scope and
-  named on the pages. **G13 `P`**: `mia`, `tmnt2`, `xmen`, `salamand` and `twinbee` gave the same traces in WSL on earlier commits at the standard level; the twenty sets are queued there, and no Linux PC with a real display was used.
+  named on the pages. **G13 `Y`**: the same twenty sets, from the same commit, convert in WSL (Debian 13) with nothing interpreted, and the sixty traces (three routes a set) equal those of Windows; no Linux PC with a real display was used.
   **G2 `P`**: the common report, but its control line speaks of players 1 and 2 on a four-player cabinet, and no player has read one. **G15 `P`**: the pages claim nothing beyond the measures and the machines are offered nowhere. **G16** stays `?`: 0 interpreted on every set suggests that shared paths would serve no purpose; the owner
   decides. **G14** is the owner's. Not claimed: hardware fidelity, gameplay validation, physical latency.
 - Sega System 32 (3 December 2026; branch `spec/sys32-8`, Windows and Debian 13 in WSL, scratch libraries; the specialist's reading, the lead merges and the owner may take any of it back): **G3 to G9 move to `Y`; G2, G11 to G13 and
