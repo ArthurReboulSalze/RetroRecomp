@@ -33,9 +33,8 @@ void rrhk_scale2x(const uint32_t *source, uint32_t *target) {
     scale2x_store(source, m->max_width, m->max_width, m->max_height, m->visible_width(), m->visible_height(), target);
 }
 
-SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
+static SDL_Rect placed(int w, int h) {
     const RrhkMachine *m = rrhk.machine;
-    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
     SDL_Rect own;
     /* 1.7.4: the stretched mode fills the whole output, the aspect ignored, on every machine. It comes before the machine's own
      * placement (Master System and Game Gear crops, computers' aspect): what the machine shows of its picture is unchanged, the
@@ -53,6 +52,25 @@ SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
     const int display_width = m->widescreen && rrhk.widescreen ? (m->raster_height() * 16 + 4) / 9 : m->display_width();
     Rr16Rect r = rr16_video_rect(w, h, display_width, m->raster_height(), density, rrhk.fullscreen != 2);
     SDL_Rect rect = {r.x, r.y, r.w, r.h};
+    return rect;
+}
+
+/* The picture's shape as Fit shows it, width over height (the screenshots, D43). */
+double rrhk_picture_shape(void) {
+    const RrhkMachine *m = rrhk.machine;
+    SDL_Rect own;
+    if (m->game_rect && m->game_rect(4000, 4000, 2, &own) && own.w > 0 && own.h > 0) return (double)own.w / own.h;
+    const int w = m->display_width(), h = m->raster_height();
+    return w > 0 && h > 0 ? (m->widescreen && rrhk.widescreen ? 16.0 / 9.0 : (double)w / h) : 0.0;
+}
+
+/* The picture's place in the output; inside the border of a camera gun when there is one (D41), else the whole output as always. */
+SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
+    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+    const int room = rrhk_border_room(h);
+    if (room <= 0 || w <= 4 * room || h <= 4 * room) return placed(w, h);
+    SDL_Rect rect = placed(w - 2 * room, h - 2 * room);
+    rect.x += room; rect.y += room;
     return rect;
 }
 
@@ -110,8 +128,8 @@ static void grow_store(RrhkRun *run) {
     run->tex = texture;
 }
 
-_Static_assert(RRHK_CRT_ARCADE == RR_CRT_ARCADE && RRHK_CRT_SHARP == RR_CRT_SHARP && RRHK_PANEL_DMG == RR_PANEL_DMG &&
-               RRHK_PANEL_STN == RR_PANEL_STN && RRHK_PANEL_TFT == RR_PANEL_TFT, "hostkit.h and scanlines.h name the same looks");
+_Static_assert(RRHK_CRT_ARCADE == RR_CRT_ARCADE && RRHK_CRT_SHARP == RR_CRT_SHARP && RRHK_CRT_LIGHT == RR_CRT_LIGHT &&
+               RRHK_PANEL_DMG == RR_PANEL_DMG && RRHK_PANEL_STN == RR_PANEL_STN && RRHK_PANEL_TFT == RR_PANEL_TFT, "hostkit.h and scanlines.h name the same looks");
 
 /* D35: the LCD's real screen responds slowly: the picture shown is the machine's with `keep` (of 256) of the last one shown left
  * in it, made once per game frame (a menu's redraw shows the same). The machine's picture is only read. Its own copy if the

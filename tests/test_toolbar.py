@@ -186,12 +186,13 @@ class PicturesOnly(ToolbarWindow):
                 (app.auto_cover_button, 'auto_cover', 'tip_auto_cover', 'cover_auto'),
                 (app.play_button, 'play', 'tip_play', 'play_game'),
                 (app.memory_button, 'memory', 'tip_memory', 'memory_chip'),
-                (app.start_button, 'start', 'tip_start', 'convert_all'),
+                (app.start_button, 'start', 'tip_start', 'convert_all'),        # the one with a word beside its picture
                 (app.selected_button, 'start_selected', 'tip_start_selected', 'convert_selected'),
                 (app.stop_button, 'stop', 'tip_stop', 'stop'),
                 (app.retry_button, 'retry', 'tip_retry', 'retry_failed')):
-            self.assertEqual(str(button.cget('compound')), 'image', name)
-            self.assertEqual(button.cget('text'), app.tr(name))
+            word = button is app.start_button
+            self.assertEqual(str(button.cget('compound')), 'left' if word else 'image', name)
+            self.assertEqual(button.cget('text'), app.tr('start_word' if word else name))
             self.assertEqual(hints[id(button)], app.tr(name).rstrip('…') + '\n' + app.tr(tip))
             normal, disabled = (str(image) for image in next(v for k, v in app.button_images.items()
                                                              if k[0] == symbol and k[1] in (False, True, 'hero')))
@@ -319,7 +320,7 @@ class PicturesOnly(ToolbarWindow):
             app.language = code
             app.refresh_language()
             self.assertEqual(app.stop_button.cget('text'), app.tr('stop'), code)
-            self.assertEqual(app.start_button.cget('text'), app.tr('start'), code)
+            self.assertEqual(app.start_button.cget('text'), app.tr('start_word'), code)
             self.assertEqual(app.video_label.cget('text'), app.tr('video_timing'), code)
 
     def test_the_full_screen_button_is_a_picture_whose_hint_follows_its_state(self):

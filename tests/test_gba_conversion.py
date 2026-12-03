@@ -4,6 +4,7 @@ The cartridge and the RAM image are authored here as bytes with no meaning; noth
 """
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -531,6 +532,20 @@ class DeliveryEvidenceTests(unittest.TestCase):
         self.assertEqual(liveness['generic']['frames'], 12)
         self.assertGreater(liveness['generic']['distinct_pictures'], 1)
         self.assertEqual(liveness['generic']['audible_frames'], 12)
+
+    def test_the_side_by_side_runs_are_booked_under_their_own_phases(self):
+        """The runs start from pool threads, whose phases the recorder ignores: the phase is opened around the pool, else the time is booked as `other`."""
+        from retrorecomp import core_budget, timings
+        real = self.rows
+        self.rows = lambda *arguments: (time.sleep(0.1), real(*arguments))[1]        # each run lasts
+        recorder, token = timings.start()
+        self.addCleanup(timings.stop, token)
+        with patch.object(core_budget, 'workers', lambda *arguments, **options: 2):
+            self.delivery()
+        figures = recorder.snapshot()
+        self.assertGreaterEqual(figures['native_runs'], 0.1)
+        self.assertGreaterEqual(figures['packed_replays'], 0.1)
+        self.assertLess(figures['other'], figures['native_runs'] + figures['packed_replays'])
 
     def test_a_compressed_copy_that_differs_by_one_row_or_one_picture_is_refused(self):
         with self.assertRaises(ConversionError) as caught:

@@ -147,6 +147,9 @@ def cmd_play(args, popen=subprocess.Popen) -> int:
     if args.profile and (game is None or not game_profiles.supported(game) or not game_profiles.has_profile(game.executable)):
         return cli.fail(args, 'play', cli.REFUSED, 'this game has no custom-settings profile: `profile GAME enable` makes one.')
     environment, profile_name = play_environment(game, args.profile, args.headless)
+    if not args.headless:
+        from .device_settings import share_devices
+        share_devices(path)
     log = new_game_log(path)           # what the game says (datas/logs/games), kept small; None: nowhere
     output = open(log, 'wb') if log is not None else subprocess.DEVNULL
     try:
@@ -312,6 +315,9 @@ def base_steps(say):
 
 def cmd_sync(args, sync=None) -> int:
     from . import base_sync
+    from .i18n import tr
+    from .knowledge_exchange import base_facts
+    from .shared_batch import update_problem
     inventory, preferences = load_inventory(False)
     say = cli.log_line(args)
     record = (sync or base_sync.sync)(inventory, preferences, threading.Event(), send=not args.no_send,
@@ -321,11 +327,16 @@ def cmd_sync(args, sync=None) -> int:
     base = record.get('base') or {}
     result = {'base_version': base.get('version'), 'base_previous': base.get('previous'),
               'base_downloaded_bytes': base.get('downloaded_bytes', 0), 'base_error': base.get('error'),
+              'base_needed_bytes': base.get('needed_bytes'), 'base_free_bytes': base.get('free_bytes'),      # with the error 'room'
+              # with 'host' (the file's host) and 'offline' (the service); the two sizes when a file was on its way
+              'base_host': base.get('host'), 'base_received_bytes': base.get('received_bytes'), 'base_file_bytes': base.get('file_bytes'),
+              'base_store': base_facts()['store'],
               'signed_in': record['signed_in'], 'sign_in_needed': record['sign_in_needed'],
               'pending_games': record['pending_games'], 'sent': record['sent'], 'error': record['error']}
 
     def text(r):
-        lines = [f"Shared base: version {r['base_version']}" if not r['base_error'] else f"Shared base: {r['base_error']}"]
+        problem = update_problem(base, lambda key, **values: tr(key, 'en', **values)) or r['base_error']
+        lines = [f"Shared base: version {r['base_version']}" if not r['base_error'] else f"Shared base: {problem}"]
         if r['sign_in_needed']:
             lines.append('Not signed in: sending needs a sign-in (Knowledge menu in the window); the base is up to date.')
         elif r['sent'] is not None:

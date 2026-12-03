@@ -11,6 +11,7 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only
@@ -147,6 +148,98 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine: a game whose every test route is still or black is said so (next release)
+
+A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact
+on the Amiga, a player's report). The report now says it, and so do the log and the status of the game in the window (« Ready · check the picture »), in the
+eight languages; `--json` carries `route_verdict` on the game's row. It is a warning: the game is delivered as before and nothing is refused.
+
+- **When.** Every route that can be judged (300 frames or more) is still (its picture last changed in the first tenth) or nearly all black (fewer
+  than one non-black picture in twenty, on the machines that count them). One still route says nothing: a title or a menu may be real.
+- **With it,** when half of the processor's work or more was interpreted, that share.
+- **Measured** on the reports of the owner's PC ([retrorecomp/route_verdict.py](../retrorecomp/route_verdict.py) has the figures): no game known to play is named.
+- **Where.** `batch.py`, the one place every machine's report passes. It needs `last_picture_change_frame` or `nonblack_frames` in the machine's
+  liveness record. The adventures' reports have neither here; the Amigas, the X68000 and the Nintendo 64 have the second only.
+
+**What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
+conversion.
+
+## Every machine on the kit: wheels and pedals, real light guns, players' requests (next release)
+
+A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
+there; the gun page gains a hidden reticle and the border a camera gun needs ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41)).
+Three requests of players come with them: a combination already used asks to move it, the quick combinations say how long to hold ([D42](HOST_KIT.md#d42)),
+and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad takes a combination of buttons, and the longest one held wins ([D44](HOST_KIT.md#d44)).
+
+- **Every published machine moves its host stamp, once** (decided by Arthur on 2 December 2026; Adventure (ScummVM) too, whose stamp lists the
+  kit's files although its games are not on the kit: its runtime is not built again): `rrhk_input.c` and its new
+  `rrhk_wheel.inc`, the new `rrhk_shot.inc`, `rrhk_options.c`, `game_options.h`, `rrhk_pointer.c`, `rrhk_mice.inc`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c`, `rrhk_main.c`, `retro_menu.c`,
+  the text catalogue and the adapters of the PlayStation, the ColecoVision, the Game Boy and the computers. No published game stamp moves: an export takes the quick upgrade, from the
+  paths it already learned.
+- **What a player sees without touching it:** the same game. One tile more on F2's Controls page (Wheel and pedals), and on a gun
+  page the rows of the border and the shape « Hidden »; the rows Screenshot and Autofire on player 1's pages, and F10, free until then, writes a picture; a control page shows fourteen
+  rows instead of fifteen, so that its last line stays in the panel. The buttons of a combination that acted (Start + Select after its second, a quick load) are kept
+  from the game until they are up. On the Game Boy, Pause/Menu shows no pad button by default (it was Guide, which opens F2 since 1.9.0); a saved one stays. The bindings, the gamepads, the keyboard and the mouse are read as before.
+- **Settings:** new sections `[Wheel.<device>]`, `[<Console>.Wheel]` and `[LightGun]`. `shape=2` is new in the gun sections: an earlier
+  release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
+  Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
+
+## Every machine on the kit: a lighter CRT style (next release)
+
+The CRT style row gains **Light**, beside Soft, Sharp and Arcade, for CRT flat and CRT curved: shallow gaps between the lines, a faint mask,
+hardly any darkening toward the edges, almost the brightness of the plain picture (a player's request; [HOST_KIT D35](HOST_KIT.md#d35),
+[VIDEO.md](VIDEO.md#crt-and-lcd-looks)). Presentation only, on the graphics card and without it.
+
+- **Nothing moves for a player who does not choose it:** the defaults are the same (arcade boards Arcade, the rest Soft) and the pictures of the
+  three first styles do not move (144 compared before and after, D35). `[<Console>.Video] crt_style` keeps its numbers; 3 is new. A 1.12.1 export that reads
+  3 shows its machine's default style.
+- **Adventure (ScummVM)** has the style too: a seventh patch (`0007-retrorecomp-crt-light.patch`); its runtimes are built again.
+- **Stamps:** `scanlines.h`, `scanline_sdl.h`, `hostkit.h`, `rrhk_crts.inc`, `rrhk_options.c` and `rrhk_video.c` move the **host** stamp of every
+  machine on the kit. The patch moves the **game** stamp of Adventure (ScummVM) only. No build stamp moves.
+
+## Master System and Game Gear: the runtime saves and loads a state at a path it is given (next release)
+
+`native/gamestate.h` gains `smsrecomp_request_state_file(path, load)`: the same quick save or load, at the same instruction boundary and
+with the same checks, but of a file the caller names, written through a temporary file beside it. The Master System and Game Gear
+adapter uses it for « Resume last session », so that the F8 file is never set aside, even for an instant (the host kit's `.hold` helpers
+go; a file a 1.12.x crash left held is still recovered once). Nothing of the F8 key, the quick state file or its format moves.
+
+- **Stamps:** `gamestate.h` and `gamestate.inc` are game inputs, so the **game** stamp moves for the Master System and Game Gear, and also
+  for the machines that include `gamestate.h` (the MSX, MSX2, MSX2+, ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC and Game Boy Advance), whose
+  runtimes do not call the new function. No host stamp and no build stamp moves. Measured against the previous head with `role_stamps`.
+- **What a game does:** nothing changes. A request through the old function behaves as before, byte for byte; the quick state's format and
+  schema are the same.
+
+## Every machine on the kit: the adapters' own words join the catalogue (next release)
+
+Small debts kept since November so that no host stamp moved, paid with the section above, whose host stamps move anyway ([HOST_KIT](HOST_KIT.md), section 8):
+
+- **The words of the on-screen keypad, the CPC's sound row, the MSX's sprite row and the Amiga's plates and rows** are in `assets/locales` and the game
+  catalogue. `native/hostkit/adapters/rrhk_text.h`, its group and its test are gone; so is the Amiga's own table, the third copy of the lookup. What a
+  player reads does not change, except two ColecoVision help lines: the keypad's names the button or combination bound to it (it said « Gamepad Y » even
+  when the row had been moved), and player 2's line no longer names one.
+- **Two fields of `RrhkMachine` that nothing read** (`bindings_clearable`, `trigger_buttons`) are gone.
+- **One diagnostic tag**, `[host]` (a Game Boy line said `[SDL]`).
+- **Gun and wheel pages only where they belong** ([HOST_KIT D46](HOST_KIT.md#d46)): the PlayStation's gun games gain the gun page, an arcade gun set keeps its DIP page beside it, and the
+  « Wheel and pedals » tile shows only in a game driven with a wheel.
+- **Alt+Enter** enters and leaves the fullscreen ([HOST_KIT D45](HOST_KIT.md#d45)); the new key `fullscreen_mode` is ignored by an earlier release.
+- **The twelve points of the review** of the wheels, guns, screenshot and combinations (3 December 2026), on the host side only: a wheel's buttons are never Start, Select, L3, R3
+  or Guide of their own, pedals plugged again are found again, the border of a camera gun shows only while a gun aims, a late Pause never opens over the F2 tiles, and smaller ones
+  ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41), [D43](HOST_KIT.md#d43), [D44](HOST_KIT.md#d44)). No saved setting changes.
+- **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
+  `rrhk_text.h`, and the Neo Geo's (its controls check, `neogeo_controls_checks.c`, is one of its inputs; no game code of it changes). No quick state and no saved setting changes.
+
+## Every machine on the kit: tools to time a game (next release)
+
+For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report
+(`RETRORECOMP_TIMING_REPORT`) now gives the main thread's CPU time on Windows too, without the pacing's spin, and the spread of the frames'
+work (median, 95th and 99th percentiles, longest, frames over the machine's period). A hidden-window test run can play a script of the controls
+(`RETRORECOMP_HOST_TEST_INPUT`) instead of the attract mode. Without these variables, a game does one false test more each time
+it reads a player's pad or sticks, and one more each frame: not timed, and no work else.
+
+**Stamps:** the host stamp of every machine on the kit (`rrhk_timing.c`, `rrhk_input.c`, `rrhk_main.c`, `hostkit_internal.h`, the new `rrhk_script.inc`); no game or
+build stamp. Quick states and preferences are unchanged.
+
 ## Neo Geo: the sound of Street Hoop and Blazing Star in enhanced mode (next release)
 
 **What changes (enhanced mode only).** Enhanced mode doubles the 68000 clock, so the code between two writes of the sound command takes
@@ -229,6 +322,292 @@ A « CPU speed: Normal / x2 / x4 » row on F2's options page of the Nintendo 64 
 default. It moves the Nintendo 64's **game** and **host** stamps and no other machine's (the row's words are in the adapter, so no catalogue
 changes); its exports are converted again in full, and the quick states of an older export are refused. At Normal, a game's run is the same as before.
 
+## Sony PlayStation: the routes of a conversion run side by side (next release)
+
+The reference routes (the observing build), then the routes of the native game, run as many at a time as the conversion's core budget and
+the free memory allow (128 MB counted per run, 77 MB measured at most). A phase still waits for its last route; the results are kept, judged
+and written in route order; a conversion given one core makes the same runs one after the other, as before. The quick level plays a single
+route, so nothing changes there; from the standard level the two phases last about as long as their longest route, not as their sum.
+
+**Checked** on 3 December 2026, with an emptied library and build folder each time: Strider (standard, 2 routes) converted by the code before
+this change, by this code one route at a time, and side by side; Ape Escape (extended, 3 routes) one at a time and side by side, up to
+3 games running together. The routes' traces, the observers' records, the lists of interpreted instructions, the generated sources, `game.exe`,
+the published executable (byte for byte) and the conversion report outside its times and its receipt are the same. The PC was not quiet: no time is claimed.
+
+**Stamps:** the PlayStation game stamp (`psx_conversion.py`); no host file, no other machine. The executable itself does not change.
+
+## Game Boy Advance: every part of a conversion has its phase name (next release)
+
+The report's `timings` booked most of a Game Boy Advance conversion as `other`: the routes run in pool threads, whose phases the recorder ignores, and
+the player's build had no phase. The native runs, the interpreter's replay, the packed replays, the configures and the player's build now have
+their names, opened in the thread that converts. Nothing else changes: the same runs in the same order.
+
+**Checked** on 3 December 2026: Zapper and Zoids Legacy converted at 900 frames by the code before this change and by this code, with emptied
+libraries and no compiled-code cache: the published executables are the same byte for byte, and every check matches its reference. `other` goes from
+89 % and 56 % of the conversion to under 1 % on both. The PC was not quiet: shares only, no time is claimed.
+
+**Stamps:** the Game Boy Advance game stamp (`gba_build.py`, `gba_conversion.py`); no host file, no other machine. The executable itself does not change.
+
+## Game Boy Advance: the interpreter replay no longer asks the environment at every instruction (next release)
+
+The interpreter's reference replay is most of a Game Boy Advance conversion (86 % on Zapper, 72 % on Zoids Legacy, 3 December 2026, PC not quiet: shares only).
+The engine called `getenv` once per interpreted instruction for a switch no run of ours sets; one anchored patch reads it once ([UPSTREAMS.md](UPSTREAMS.md)).
+
+**Checked:** Zapper, boot replay of 600 frames: 38,536,608 `getenv` calls before, 88 after, with the same 38,536,521 interpreted instructions. Its six runs of a
+900-frame conversion (native and reference) end in the same state with the patch and without it: cycles, memory, CPU registers, sound and picture. No time is claimed before a quiet PC.
+
+**What moves:** the Game Boy Advance game stamp only (`gba_patches.py`; it moves in this release anyway). The executable of every game changes (the engine is in it); what
+it does is the same unless somebody sets `GBARECOMP_STRICT_STATIC` while it runs. The patches of the recompiler do not change, nor the shared paths (`PATH_REVISION`).
+
+## Super Nintendo: the MSU-1, with the player's own pack (next release)
+
+A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([SNES.md](SNES.md#msu-1-the-players-own-pack)).
+
+- **The Super Nintendo's game and host stamps move, no other machine's.** The feature is game code, so every Super Nintendo export is
+  rebuilt once, with or without a pack. Without a pack the chip answers nothing and the game is as before.
+- **Quick states of a Super Nintendo game made before are refused cleanly** (the state holds 64 more bytes). Battery saves are kept.
+- **The variable `SNESRECOMP_MSU1`** of the pinned engine, which earlier exports still read although it was never supported, has no
+  effect any more.
+- A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
+
+## PC Engine and PC Engine CD: more of a conversion runs side by side (next release)
+
+The routes on the reference and on the native build, the CD's exploration styles (fixed at two at a time before), the replays of the published executable, and the quick state and
+Backup RAM checks now run side by side within the conversion's core budget (`retrorecomp/core_budget.py`) and the free memory. One run is counted as 64 MB, or 128 MB when it captures its code;
+the peaks measured are 30 MB and 72 MB. A route whose capture does not fit the ordinary format sends the routes after it to the larger one, as before, so the result does not depend on how many run
+at once. The report has one time, `state_and_backup_checks`, instead of `state_checks` and `backup_checks`.
+
+Results are the same. Blazing Lazers and Akumajou Dracula X - Chi no Rondo were converted from an empty library at the extended level, before and after, at the same folder path: the published
+executables are byte-identical, and so are the traces, captures, quick states and generated modules; the reports differ only in their times, dates and stamps. The two conversions took 11 min 7 s
+then 9 min 23 s, and 24 min 56 s then 13 min 2 s, on a PC that was not kept quiet: an indication, not a measure.
+
+Only the game stamps of the PC Engine and the PC Engine CD move: their exports are offered a reconversion, which gives the same game.
+
+## Super Nintendo: two header rules (next release)
+
+- **Batman: Revenge of the Joker** (prototype) stopped with « the picture never changed during the route », reported by the owner on
+  1.11.2. It is a LoROM cartridge whose only title block sits at `$FFC0`: it was run as HiROM. The rule is narrow
+  (`snes_rom.lorom_with_high_title`); no other of the 1,343 dumps checked matches it.
+- A title padded with `$FF` bytes is read (the Mega Man 4 port with an MSU-1 was refused at its header); no other of the
+  1,360 dumps checked changes.
+
+**What moves:** the Super Nintendo game stamp only.
+
+## Nintendo 64: a half-emptied core folder is made again (next release)
+
+The converter keeps the adapted Mupen64Plus-Next tree in its build folder and trusted a small marker beside it. A cleaner that emptied the tree and left
+the marker broke every Nintendo 64 conversion (30 November 2026: `n64_exec.h` missing). The tree's file list, with sizes, is now kept beside it (`files.json`)
+and checked before the tree is used again; a missing or shortened file makes it again. Nothing changes in a game.
+
+**What moves:** the Nintendo 64 game stamp only (`n64_core.py`).
+
+## PlayStation and Nintendo 64: the renderer's picture converted a word at a time (next release)
+
+`rr_vk_host_picture` (`native/libretro_vulkan_host.c`) turns the bytes read back from the GPU into the host's picture. It built each pixel from three bytes; it
+now masks or swaps one 32-bit word, two plain loops the compiler can vectorise. The values are the same: `tests/test_vulkan_picture.py` compiles the
+function alone and compares it with the byte rule on both byte orders, odd sizes and an unaligned source. The gain is not measured yet.
+
+**What moves:** the PlayStation and Nintendo 64 game stamps. The file is in the Nintendo 64's quick-state key (an earlier build's states are refused cleanly), not in the
+PlayStation's.
+
+## Nintendo 64: the game records what its interpreter ran (F12) (next release)
+
+Until now a Nintendo 64 game recorded nothing from play: F12's row said « Fallback hints unavailable » and what a player met outside the conversion's routes
+stayed on the interpreter at every conversion. The exported game now starts the common recorder (kind 25, already reserved: neither the shared
+header nor the shared recorder changes) and, on a normal exit, writes the straight runs of code its interpreter started, the most run first
+([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). The next conversion makes guarded native blocks of them, checked by the same replays against a fresh reference as
+before; they are not written into the library's observations and never shared. A conversion's own headless runs record nothing, and in a match only the host's game does.
+
+**What it measured** (Perfect Dark PAL, one scripted session of 4,800 frames: the menus, then the first mission; the conversion's routes stay in the menus; headless):
+
+| | Interpreted VR4300 instructions | Native blocks | Executable before its compression | Trace against the pure interpreter |
+|---|---|---|---|---|
+| Converted without a record | 90,826,143 (5.688 %) | 8,269 | 44.5 MB | equal on the 4,800 frames, recorder off or on |
+| Converted with that session's record (796,512 bytes, 13,089 runs) | 610,891 (0.038 %) | 21,358 | 50.0 MB | equal on the 4,800 frames |
+
+Native code, and nothing else: the machine's fidelity and the latency are the same, and no host cost was measured (recording adds work where the interpreter runs).
+It was the session that had been recorded; another one in the same mission meets other code. One game was converted twice.
+
+**What it also changes:** the report carries the record's fingerprint, without which a batch writes no export receipt: an N64 export could never be read as
+current; from this release it can.
+
+**What moves:** the Nintendo 64 game stamp only. Its quick states of an earlier build are refused cleanly.
+
+## Nintendo 64: a fetch from an unmapped page is no longer counted as a guard miss (next release)
+
+GoldenEye 007 reported 494,307 guard misses on its main route, « a block's words were not the live ones ». Every one of them was a fetch at an address of
+TLB-mapped code whose page the TLB did not map at that moment: the game pages its code in, the console takes a TLB exception there, and so does the
+core's interpreter. No code differed and no block could have run. They now have their own class in the report (`tlb_unmapped`), still counted as interpreted,
+and are not guard misses. GoldenEye's guard misses are 0 in the run below and on its two routes; F-Zero X, Banjo-Tooie, Majora's Mask and Ocarina of Time run KSEG0 code: theirs were not
+looked at again.
+
+| GoldenEye 007 (PAL), main route script, 4,800 frames, headless | Interpreted | Guard misses | Trace against the pure interpreter |
+|---|---|---|---|
+| Converted without a record, as before | 26,620,052 (1.863 %) | 844,774 | equal |
+| Converted with that session's F12 record (12,534 records), and the new class | 984,205 (0.069 %), of which unmapped fetches 581,922 | 0 | equal |
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
+
+## Nintendo 64: a route whose picture stopped is recorded (next release)
+
+The warning about a game whose every test route is still or black (`route_verdict.py`) reads `last_picture_change_frame`, which a Nintendo 64 report did not
+have. The trace's picture cannot give it: the video interface's dither noise changes it every field, a stuck game's too. The headless player also hashes the frame
+buffer the VI shows, before that noise, and the report keeps the earlier of the two. Checked headless over 2,400 fields with the cached interpreter: the four games tried move to the
+end (2,399 or 2,400); a copy of Super Mario 64 damaged on purpose, stuck on its picture, says 113 where the trace says 2,400; a black one is black. Nothing
+changes in play: only a run that writes its evidence hashes it.
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
+
+## Every machine: a complete path base is kept as its archive (next release)
+
+The converter's own storage, no export concerned and **no stamp moved** (`kept_base.py` is an interface module). A complete base that is downloaded is no longer
+unpacked: the archive stays as it is and is read in place (base 30: 209 MiB for one file, instead of 1,002 MiB in 6,515). Same archive, same service, same differences, same paths for a game.
+
+- **The release before, on the same folder**: it does not know `base/v2/`. It uses the program's copy beside it, or downloads a base again, and removes nothing of this one. `tests/test_kept_base.py` runs
+  the 1.12.1 tag's own code on the folder, then this version again.
+- **A process that dies**: the same tests end the update just before each of its changes on the disk, in turn, for a complete base over an unpacked one, over a kept one, and for a difference: the earlier base or the new one is in use, whole. A
+  power cut itself was not simulated.
+- **An unpacked base of an earlier release** stays in use and takes its differences until the next complete base or the next program copy.
+- **The system's proxy** (the manual one, or the `*_PROXY` variables) is read at each request of the converter instead of once when it opens: a VPN or a proxy program started afterwards is followed. Windows' automatic
+  proxy (a setup script, WPAD) still is not.
+- **No room**: the window, the batch and the command line say what is needed and what is free, before the download.
+- **A line that cuts** (a player in Hong Kong, 3 December 2026; the cause at that player's is not established): the complete base goes on where it stopped, and the difference, a GET, is tried again. The message names the host that
+  failed: the service, or GitHub's, where the complete base is. Before, any failure there said that the Retro-Recomp server could not be reached, and a difference cut in the middle could read as a file that had not passed its checks.
+- **Command line**: `--json` is schema 2 (`sync` and `doctor` say how the base is kept; [COMMAND_LINE.md](COMMAND_LINE.md)).
+- The time was not measured on a quiet PC (2 December, busy PC, three rounds: 22 s of writing files against about 3 s).
+
+## Every machine: the damaged quick states may be refused side by side (next release)
+
+The shared check of quick states (`conversion_gates.check_quick_states`) takes `workers`: how many of its refusals (the damaged copies and the missing state, one
+short process each) run side by side. It is 1 by default, and a machine that does not pass it makes the same runs in the same order, with the same report. With more,
+the result is the same and the first failure in the list's order is the one raised.
+
+**What moves:** the game stamp of every machine that hashes the shared gates (all but ScummVM), no host and no build stamp. No shared path and no quick state changes.
+
+## Every machine: the unpacked base goes when the program's copy holds it (next release)
+
+The converter's own storage, no export concerned and **no stamp moved**. A complete path base that had been downloaded stayed unpacked in
+`datas/knowledge/base/entries/` (base 30: 6,515 files, 1,002 MiB) after a program update had laid the same entries in the copy beside the program,
+because only the entries no game names were removed. Now the entries the copy holds go too, once, when the copy is the base in use; each is read
+from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
+release before, on the same folder, reads the same copy; nothing it wrote is needed.
+
+## Commodore Amiga 500: Kickstart 1.2 and the 3.1 of the Amiga 600 (next release)
+
+Installs that ask for Kickstart 1.2 convert (no code was needed), and six more installs that accept the Amiga 600's 3.1 are no longer refused; five of the six
+start, Legion does not. The counts, the four 1.2 installs that stop by themselves and the reason are in
+[AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-of-the-amiga-600-next-release). The abort « reason 15 » has a sentence. The liveness record of both Amigas gains
+`picture_changes` and `last_picture_change_frame`, which the warning about a still game reads.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp.
+
+**Proof:** seven native conversions through the converter (two Kickstart 1.2 installs, two on the Amiga 600's 3.1, Impact, Lotus 2, Super Stardust AGA). All are
+ready and equal the interpreted reference on both routes, and so does the packed copy. The only interpreted instruction of each Kickstart route is the Kickstart's (AMIGA.md 2c).
+
+## Commodore Amiga 500 and 1200: what the report says (next release)
+
+- The conversion report names the slaves an archive holds beside the one used (`whdload.other_slaves`); it did not carry them.
+- An Amiga 1200 game's report no longer says « Amiga 500-class (ECS, 68000) »: it names the AGA machine and its 68EC020, and so does the log's line.
+- `amiga_session.cpp` no longer sets the A1200's bank map a second time: vAmiga's own scheme sets it since v5.1. Super Stardust AGA gives the same
+  trace, byte for byte, over 3,000 frames, and Alien Breed 2 AGA the same picture, sound, RAM and registers.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; nothing a game does.
+
+## Commodore Amiga 500 and 1200: the digest of a run reads eight bytes at a time (next release)
+
+The digests a run's evidence is made of (the picture, the sound and the RAM of every frame of a validation run, and a machine's state in a
+match) were computed byte by byte. They now use `native/wide_digest.h`, 64-bit words in four lanes, the text the Atari ST already had (its own
+copy stays: that file is part of its engine identity, and an edit that changes no value would put its qualified paths back to waiting).
+
+Nothing compares these values with those of another version. They are written in the conversion report (`trace_sha256` and the four route
+digests), which only displays them; a conversion compares its own runs with each other; the quick state's checksum is not one of them and keeps
+its format; and two seats whose converters differ are refused before a match, so their digests never meet. What the old digest told apart the
+new one tells apart: on 19,500 frames of five games (Lotus 2, Superfrog, Super Stardust AGA, Impact, Sensible World of Soccer 96/97), each old value of the
+picture, the sound and the RAM has exactly one new value and the reverse, and the other columns of the trace are the same.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp, no other machine. Quick states of an earlier export are
+refused cleanly, as after any game stamp. `GENERATOR_REVISION` stays 3 (no generator source is touched). No time is claimed: the PC was not quiet.
+
+**Proof:** `tools/wide_digest_selftest.py` (every changed bit of a block changes the value, sizes, alignment, one value pinned for every host) and
+`tools/amiga_rollback_selftest.py` on both models.
+
+## Commodore Amiga 500 and 1200: the ROM overlay ends before the slave starts (next release)
+
+A player's report on 1.12.1: Impact (1987) showed a black screen. Its slave turns CIA-A's PA0 into an input by mistake, vAmiga then maps the ROM
+over the game's memory, and the game was gone ([AMIGA.md](AMIGA.md)). The overlay is now over once our boot ROM has cleared it.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp, no other machine. Their exports are converted again in
+full. A quick state of an earlier export is refused cleanly, as after any game stamp. `GENERATOR_REVISION` stays 3: no RAM path can notice the
+change, so the qualified paths stay qualified; `tests/amiga_generator_pins.json` holds the new digest of `amiga_vamiga.py`.
+
+**Proof:** on the reference machine (interpreted 68000), `Impact.lha` and `Impact 95.lha` show their title and play on the Amiga 500, and
+`Impact.lha` on the Amiga 1200 (black from frame 132 before). Six installs give the same trace, picture, sound, RAM and registers at every frame, with
+and without the change: Lotus 2, Superfrog, Turrican 2 and Sensible World of Soccer 96/97 on the Amiga 500, Alien Breed 2 and Super Stardust
+on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer). So do 60 installs drawn at random (600 frames each). States, rollback, the self-test, four native conversions and a two-seat match: AMIGA.md.
+
+## Mega Drive: a gun cartridge keeps its gun under any file name (next release)
+
+Lethal Enforcers I and II, T2 - The Arcade Game and Body Count were known by one CRC32 (the European dump) or by their file name. The other dumps of MAME 0.289's list are now known by their CRC32
+too, so a renamed file keeps its gun. Nothing changes for a file that had its usual name. `retrorecomp/guns16.py` is read by the Mega Drive and the Super Nintendo: their game stamps move.
+
+## Sony PlayStation: more light-gun games, and their icon badge (next release)
+
+- **46 more serials** in the gun table, each with its sources in `retrorecomp/psx_guns.py`, none
+  tested on a disc: Area 51, Project Horned Owl, Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan), Ghoul Panic, Rescue
+  Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X, The Gun Shooting 2 (GunCon).
+  An export of one of these games becomes a gun game when it is converted again: port 1 then holds the gun, not the pad.
+- **Die Hard Trilogy 2 leaves the table** (five serials; 82 in all instead of 41 + 46): tested on the player's disc on
+  3 December 2026, it stops at « Unsupported controller in controller port 1 » with a GunCon there. An export of 1.11.0 to 1.12.1
+  shows that screen; converted again it holds the pad in both ports and plays. Its gun belongs in port 2 beside a pad, not modelled yet.
+- **« Port 1: pad / gun » in F2** for games the gun serves only in part, 21 serials of six games, the pad first
+  ([PLAYSTATION.md](PLAYSTATION.md#1-what-is-converted)). Until now a gun took port 1's pad away for the whole game. Die Hard
+  Trilogy is one of them since its disc test (3 December 2026): with the Justifier it starts its Die Hard 2 part, with the pad its
+  Die Hard part; a quick state saved with one device and loaded with the other continues frame for frame as the run it came from.
+- **The « shooting » badge** is drawn on the cover icon of a PlayStation gun game, as on the other machines.
+
+**What moves:** the PlayStation game stamp (`psx_guns.py`, `psx_build.py`, `psx_conversion.py`, `psx_main.c`, `psx_session.c`,
+`psx_session.h`) and host stamp (`rrhk_psx.c`). The quick-state key moves with the session's sources: a PlayStation quick state of
+1.12.1 is refused cleanly; memory cards are kept.
+
+## Super Nintendo: the learned RAM code is kept by address and opcode (next release)
+
+The converter remembers where a game runs code from RAM (`datas/library/snes/<ROM>/native-ram.json`, 16,384 rows at most). A row was an
+address and the four bytes found there, although the generated code guards only the address and the opcode and reads the operands live:
+a self-modified operand took a row each time (Earthworm Jim: 81 rows at 2 addresses), could fill the table, and counted as something new,
+which asked for another pass. A row is now one address and one opcode.
+
+- **Old records are read, not lost:** the file keeps its format (schema 1); a record with a row per operand comes out reduced, every
+  address and opcode kept, and the next thing learned writes it reduced. An older converter reads the new file too.
+- **The game's own hints** (F12, `datas/fallbacks`) follow the same rule, so operands no longer fill them.
+- **Nothing else in the game changes:** the guards compiled from a given record are the same as before.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
+
+## Super Nintendo: the sound's time advances the same way on Windows and Linux (next release)
+
+The engine has two ways of moving the sound chip's clock: one clock at a time, or by spans from one SPC700 instruction, sample or port write
+to the next. It chooses the spans on Windows x64 and the other way elsewhere, and we had left it the choice: since 1.6.8 a Windows game and a
+Linux game of the same cartridge did not run the same code there. Both use the spans now (`snes_timing.build_choices`).
+
+- **Windows games sound as before:** their choice does not change.
+- **The two ways gave the same thing** wherever they were compared, 3,600 frames each of Super Mario World, Secret of Mana, Star Ocean (S-DD1)
+  and Asterix (PAL): the picture and sound of every frame, and the multiplayer digest of a two-pad route with its seven parts; on Windows,
+  on Linux (Debian 13 in WSL), and between the two. No Super FX, SA-1 or CX4 game was compared this time.
+- **Matches:** a two-seat session on one PC (1,800 frames, Super Mario World and Secret of Mana) passes on each system and gives the same
+  digests on both. No session was played between a Windows PC and a Linux PC with this change.
+- Nothing was timed.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
+
+## Super Nintendo: the NTSC short line (next release)
+
+**Battle Grand Prix** stopped with « the picture never changed during the route », reported by the owner on 1.11.2. It waits for the end
+of vertical blank with two reads of `$4212` in a row. Our fields all lasted 357,368 clocks, so its loop stayed in step with them and the
+second read never came after the edge. An NTSC console shortens line 240 of its odd fields by 4 clocks (not in interlace); so do we
+now. Every NTSC game's timing moves by those 4 clocks every other field. PAL games do not change.
+
+**What moves:** the Super Nintendo game stamp only.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
@@ -280,6 +659,7 @@ game stamps in `LEGACY_GAME_STAMPS` as usual, so the exports take the quick upgr
   gates; the Amiga and the Atari ST the 68000 code generators they run; the CPS-1 the CPS-2 modules its converter imports;
   the Game Boy the Color's hardware module; the MSX and MSX2 the path records; the ColecoVision, SG-1000 and ZX Spectrum
   the shared route modules. A change to one of them now moves these machines' stamps too.
+
 ## Super Nintendo and Mega Drive: the same build gives the same executable (1.12.0)
 
 On Windows the Super Nintendo and the Mega Drive are built with ThinLTO and a clang profile. The linker then ordered the
@@ -859,7 +1239,9 @@ option the game is still slower than without** (about +15 to 20 % driving, +11 %
 cost, the rest is not established (code three times the size, and overlaid code split into short steps at its variant ranks, are
 the leads, not measured). The option stays off by default; [PLAYSTATION.md](PLAYSTATION.md#static-discovery-an-option-off-by-default)
 and the Options page's tip say it costs frame time.
-Kept for Arthur: static candidates could also be kept off the addresses a route ran (fewer variants, fewer candidates), not done.
+Two more variants were tried on 29 November 2026 and neither was kept: *no candidate at an address code ran at* sent 143.8 M instructions of the
+B-1 walk back to the interpreter (0.54 M without it); *the most-run word's step installed directly* kept every count and frame but showed no measurable
+difference in frame cost (6.26 against 6.23 ms driving, 4.82 against 4.84 over the walk) for a larger program.
 
 **Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
 update of this version; the variant choice moves it again (`psx_native.py`), for builds with or without the option. No host or

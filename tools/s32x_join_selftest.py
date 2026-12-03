@@ -197,6 +197,8 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
 
 # (what, the staged files, the text, the text with the mistake)
 DEFECTS = (
+    ('the snapshot of a match forgets the caches of the SH-2', 's32x_board.c', 'X(core.bus)', 'X(cache) X(core.bus)'),
+    ('the digest of a match does not see the master SH-2', 's32x_md.c', 'digest_cpu(digest_cpu(rr16_md_digest(), &board.cpu[0]), &board.cpu[1])', 'digest_cpu(rr16_md_digest(), &board.cpu[1])'),
     ('a native SH-2 instruction loads the wrong constant', 'sh2/runs*.c', 'immediate = 7, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,', 'immediate = 6, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,'),
     ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
     ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),

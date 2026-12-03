@@ -224,15 +224,15 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
         built_learned = analysis.Observations(set(learned_total.roots), set(learned_total.spans))
         in_build = analysis.Observations(observations.roots | received.roots | link_roots, observations.spans | received.spans)
         emit(f'Game Boy Advance pass {number}' + (f'/{passes}' if number <= passes else ' (settling)') + ': generating and compiling native ARM and Thumb code…')
-        image, ram_entries, ram_ranges = analysis.generator_image(data, ram_code)
-        generator_rom = rom_file
-        if ram_entries:                                  # the generator reads the cartridge followed by the RAM code bytes
-            generator_rom = project / 'rom+ram.bin'
-            write_if_changed(generator_rom, image)
-        write_if_changed(project / 'game.toml', analysis.config_text(
-            title, hashlib.sha1(image).hexdigest(), len(image), in_build, ram_entries, ram_ranges, config_stats,
-            scan=(analysis.ROM_BASE, analysis.ROM_BASE + len(data)) if build.static_scan() else None).encode('utf-8'))
         with timings.phase('code_generation'):
+            image, ram_entries, ram_ranges = analysis.generator_image(data, ram_code)
+            generator_rom = rom_file
+            if ram_entries:                                  # the generator reads the cartridge followed by the RAM code bytes
+                generator_rom = project / 'rom+ram.bin'
+                write_if_changed(generator_rom, image)
+            write_if_changed(project / 'game.toml', analysis.config_text(
+                title, hashlib.sha1(image).hexdigest(), len(image), in_build, ram_entries, ram_ranges, config_stats,
+                scan=(analysis.ROM_BASE, analysis.ROM_BASE + len(data)) if build.static_scan() else None).encode('utf-8'))
             generated = build.generate_game(recompile, generator_rom, project / 'game.toml', project / 'generated', emit,
                                             timeout=build.RECEIVED_GENERATION_TIMEOUT if received.size() else build.GENERATION_TIMEOUT)
         emit(f"Game Boy Advance: {generated['functions']} functions in {generated['shards']} shards.")
@@ -243,8 +243,10 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
         fresh = 0
         # The scenarios run side by side (each in its own folder, the ROM and the probe read-only); what they returned is folded in scenario order, as the sequential
         # loop did it: the numbering of the RAM code versions, the paths learned and the report do not depend on which run ended first.
-        outcomes = replay_routes(scenarios, lambda s: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', s[0], s[1], paths[s[0]]),
-                                 workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
+        # The phase is opened here, around the pool: one opened by a pool thread is not the recorder's and would leave the time in `other`.
+        with timings.phase('native_runs'):
+            outcomes = replay_routes(scenarios, lambda s: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', s[0], s[1], paths[s[0]]),
+                                     workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
         for (name, count, _), outcome in zip(scenarios, outcomes):
             runs[name] = outcome
             capped.update(address for address, _kept in outcome.capped)
@@ -289,8 +291,9 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     atomic_json(store, path_profiles.validate_game(analysis.record(rom.sha256, len(data), ARM_CORE_REV, observations)))
     emit("Game Boy Advance: replaying the scenarios with the engine's own interpreter alone…")
     judged = [(row, name, count) for row, (name, count, _) in zip(rows, scenarios) if not runs[name].returncode]
-    references = replay_routes(judged, lambda j: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', j[1], j[2], paths[j[1]], timeout=3600, reference=True),
-                               workers=core_budget.workers(len(judged), per_worker_mb=PROBE_MEMORY_MB))
+    with timings.phase('reference_runs'):
+        references = replay_routes(judged, lambda j: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', j[1], j[2], paths[j[1]], timeout=3600, reference=True),
+                                   workers=core_budget.workers(len(judged), per_worker_mb=PROBE_MEMORY_MB))
     for (row, name, _), reference in zip(judged, references):
         row['reference_match'] = _matches(runs[name], reference)
     failures = validation_failures(rows, runs)
@@ -387,15 +390,16 @@ def _delivery_evidence(executable: Path, project: Path, scenarios: list, paths: 
     """The player is run on the scenarios (the reference of the delivered file: its picture, its frame count and one row per frame, the hashes of the
     picture and of the sound), then the compressed copy that is delivered is run the same way and must give the same rows (gate G5); the rows say that the
     picture and the sound change (gate G8). Returns `(delivered, liveness)`. Not a reference of the CPU: that is the interpreter comparison above."""
-    from . import gba_build as build
+    from . import gba_build as build, timings
     from .delivery_evidence import deliver_packed, liveness_summary, replay_packed, require_moving_picture
     work = project / 'delivery'
     emit('Game Boy Advance: running the player on the scenarios (the reference of the delivered file).')
     reference = {}
     from . import core_budget
     from .delivery_evidence import replay_routes
-    built = replay_routes(scenarios, lambda s: build.run_player(executable, work / s[0] / 'build', s[1], paths[s[0]]),
-                          workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
+    with timings.phase('native_runs'):
+        built = replay_routes(scenarios, lambda s: build.run_player(executable, work / s[0] / 'build', s[1], paths[s[0]]),
+                              workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
     for (name, count, _), run in zip(scenarios, built):
         if run.returncode or run.frames != count or not run.rows:
             raise ConversionError(f'Game Boy Advance: the player did not run the {name} scenario to its end (code {run.returncode}, '
@@ -415,15 +419,16 @@ def _delivery_evidence(executable: Path, project: Path, scenarios: list, paths: 
         return (result.returncode == 0 and result.frames == expected.frames and result.picture_sha256 == expected.picture_sha256
                 and result.rows == expected.rows)
 
-    replay_packed(delivered, routes, replay, same=same, workers=core_budget.workers(len(routes), per_worker_mb=PROBE_MEMORY_MB), mismatch=lambda route: ConversionError(
-        f'Game Boy Advance: the delivered (compressed) player differs from the player as built on the {route[0]} scenario; nothing was published.'))
+    with timings.phase('packed_replays'):
+        replay_packed(delivered, routes, replay, same=same, workers=core_budget.workers(len(routes), per_worker_mb=PROBE_MEMORY_MB), mismatch=lambda route: ConversionError(
+            f'Game Boy Advance: the delivered (compressed) player differs from the player as built on the {route[0]} scenario; nothing was published.'))
     return delivered, liveness
 
 
 def _export_player(project: Path, stage_root: Path, bios_code: Path, bios: Path, rom_file: Path, rom, title: str, sha1: str,
                    emit, presentation: dict | None = None) -> tuple[Path, dict | None]:
     """Build the player of this cartridge on the host kit. The publication (compaction, the games folder) is the batch's."""
-    from . import __version__, gba_player
+    from . import __version__, gba_player, timings
     from .core import dependencies, executable_name, toolchain
     from .platforms import sdl_install, sdl_library
     cmake, generator = toolchain()
@@ -434,6 +439,7 @@ def _export_player(project: Path, stage_root: Path, bios_code: Path, bios: Path,
     player = project / 'player'
     artwork = gba_player.prepare(player, stage_root, project / 'generated', bios_code, rom_file, bios, title=title,
                        name=Path(file_name).stem, sha1=sha1, sha256=rom.sha256, version=__version__, presentation=presentation)
-    built = gba_player.build(player, cmake, generator, sdl, emit)
+    with timings.phase('compile'):
+        built = gba_player.build(player, cmake, generator, sdl, emit)
     emit(f'Game Boy Advance player: {file_name}.')
     return built, artwork

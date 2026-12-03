@@ -59,18 +59,37 @@ def prepare(keys, enabled: bool, progress=None) -> dict:
 
 # The reasons the base can fail with (online.BASE_ERRORS, and knowledge_exchange.BaseArchiveError.reason) and the sentence
 # that names each one, for the window and the command line alike; a reason that is not here is shown as it comes.
-BASE_PROBLEM_KEYS = {'offline': 'online_unreachable', 'unavailable': 'base_error_unavailable',
+BASE_PROBLEM_KEYS = {'offline': 'online_unreachable', 'host': 'online_unreachable', 'unavailable': 'base_error_unavailable',
                      'no_base': 'base_error_nobase', 'no_path': 'base_error_nopath', 'format': 'base_error_format',
                      'verify': 'base_error_verify', 'checksum': 'base_error_verify', 'incomplete': 'base_error_verify',
-                     'disk': 'base_error_disk', 'too_large': 'base_error_toolarge'}
+                     'disk': 'base_error_disk', 'room': 'base_error_disk', 'too_large': 'base_error_toolarge'}
+
+
+def room_sentence(needed, free, tr) -> str:
+    """A disk without the room a base needs, with both figures (bytes)."""
+    return tr('base_error_room', needed=byte_size(needed), free=byte_size(free))
+
+
+def update_problem(result, tr) -> str | None:
+    """The sentence of an update of the base that failed (an `online.update_base` answer, or any dict with its 'error' and the
+    facts of `online._error_facts`): which host, how much came, which room. None for a code without a sentence of its own."""
+    code = result.get('error')
+    if code == 'room' and result.get('needed_bytes') is not None:
+        return room_sentence(result['needed_bytes'], result['free_bytes'], tr)
+    if code in ('host', 'offline') and result.get('host'):
+        figures = {'done': byte_size(result['received_bytes']) if result.get('received_bytes') else '0',
+                   'total': byte_size(result['file_bytes'])} if result.get('file_bytes') else {}
+        key = 'base_error_host' if code == 'host' else 'base_error_service_cut' if figures else 'base_error_service'
+        return tr(key, host=result['host'], **figures)
+    return base_problem(code, tr)
 
 
 def base_problem(error, tr) -> str | None:
     """The sentence naming a problem of the base (a BASE_ERRORS code, or an exception that carries one as its `reason`),
     through `tr(key)`; None when it is not one of them."""
     from . import online
-    if isinstance(error, online.ServiceConnectionError):
-        return tr('online_unreachable')
+    if isinstance(error, Exception) and (facts := online._error_facts(error)):
+        return update_problem({'error': online._error_code(error), **facts}, tr)
     code = error if isinstance(error, str) else getattr(error, 'reason', '')
     key = BASE_PROBLEM_KEYS.get(code)
     return tr(key) if key else None

@@ -109,7 +109,7 @@ class ControlTests(unittest.TestCase):
         adapter = (ROOT / 'native/hostkit/adapters/rrhk_cps1.c').read_text(encoding='utf-8')
         pages = (ROOT / 'native/hostkit/shell/rrhk_options.c').read_text(encoding='utf-8')
         self.assertIn('static int players(void) { return RR_CPS1_PLAYERS; }', adapter)
-        self.assertIn('(RrPages){2 * m->players()', pages)
+        self.assertIn('(RrPages){2 * rrhk.machine->players()', pages)
         self.assertIn('rr_cps1_set_extra_pads(', adapter)
         main = (ROOT / 'native/cps1_main.c').read_text(encoding='utf-8')
         self.assertIn('fields != 3 && fields != 5', main)

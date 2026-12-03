@@ -83,6 +83,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'cli_support', 'cli_commands', 'cli_doctor', 'base_sync',
                                # Custom settings per game (HOST_KIT.md D36): the profile file and the launch variable, converter side.
                                'game_profiles',
+                               # This PC's wheels and camera gun, copied between the consoles' settings files before a game starts.
+                               'device_settings',
                                # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
                                # scroll thumb, built with Pillow; rounded_ui's pill buttons ask it (Arthur's pick of 19 Nov 2026).
                                'rounded_skin',
@@ -145,7 +147,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'timings',
                                'game_details','game_metadata','game_card_view','rom_sources',
                                # Sharing discoveries never runs during a conversion.
-                               'knowledge_build','knowledge_exchange','online','shared_batch',
+                               'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
                                # How the converter's own requests to the service are opened and tried again.
                                'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
@@ -153,6 +155,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Removes build folders once a game is published;
                                # it never changes what a game is or does.
                                'build_cleanup',
+                               # Places the player's own MSU-1 pack beside a published Super Nintendo game (a link or a copy):
+                               # files the game looks for when it starts, never read by a conversion or put into a game.
+                               'msu1_pack',
                                # The registration list of the machines: a new machine adds one line there and
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',
@@ -188,6 +193,9 @@ JUDGE_MODULES = frozenset((
     # Reproducible pseudo-random controller routes for the long discovery scans (extended, thorough): which routes are
     # tried. Host inputs only; no guest memory or game code is patched.
     'random_routes',
+    # Reads a finished report and says in words that every test route of the game is still or black (3 December 2026): it
+    # changes no check and no game.
+    'route_verdict',
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
@@ -351,13 +359,13 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc',
-    'hostkit/shell/rrhk_resume.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_shot.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc',
-    'hostkit/adapters/rrhk_text.h', 'hostkit/adapters/rrhk_sprite_option.inc',
+    'hostkit/adapters/rrhk_sprite_option.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
@@ -381,7 +389,8 @@ RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.js
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
                        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/LICENSE',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch',
+                       'native/scummvm/LICENSE',
                        # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
                        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
 
@@ -481,6 +490,9 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
+        'native/hostkit/shell/rrhk_script.inc',
+        'native/hostkit/shell/rrhk_wheel.inc',
+        'native/hostkit/shell/rrhk_shot.inc',
         'native/hostkit/shell/rrhk_chat.inc',
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
@@ -674,7 +686,6 @@ INPUTS = _resolve({
         'native/md_read_checks.c',
         'native/md_sram_checks.c',
         'native/md_step_dispatch.c',
-        'native/md_timing.h',
         'native/md_timing_checks.c',
         'native/md_vdp_batch_checks.c',
         'native/md_vdp_dma.h',
@@ -755,7 +766,10 @@ INPUTS = _resolve({
         'native/snes_dsp1_projection.inc',
         'native/snes_dsp1_vectors.h',
         'native/snes_hdma.inc',
+        'native/snes_msu1.c',
+        'native/snes_msu1.h',
         'native/snes_cpu/machine_checks.c',
+        'native/snes_cpu/msu1_checks.c',
         'native/snes_native_checks.c',
         'native/snes_native_steps.h',
         'native/snes_ppu_bus.inc',
@@ -772,6 +786,7 @@ INPUTS = _resolve({
         'retrorecomp.snes_bus',
         'retrorecomp.snes_cart',
         'retrorecomp.snes_chips',
+        'retrorecomp.snes_msu1',
         'retrorecomp.snes_multitap',
         'retrorecomp.snes_codegen',
         'retrorecomp.snes_dma',
@@ -844,6 +859,7 @@ INPUTS = _resolve({
         'native/amiga_whdload/rr_resload.c',
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
+        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_translate',
@@ -1284,6 +1300,8 @@ INPUTS = _resolve({
         'native/sys16_board.c',
         'native/sys16_core.inc',
         'native/sys16_machine.h',
+        'native/sys16_bat.h',
+        'native/sys18_guns.h',
     ),
     # Each machine's own boards: sys16_project is what they share.
     ('sys16',): (
@@ -1469,6 +1487,8 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_sound.h',
         'native/megacd_machine/megacd_disc.c',
         'native/megacd_machine/megacd_disc.h',
+        'native/megacd_machine/megacd_gun.c',
+        'native/megacd_machine/megacd_gun.h',
         'native/megacd_machine/megacd_machine.c',
         'native/megacd_machine/megacd_machine.h',
         'native/megacd_machine/megacd_no_steps.c',
@@ -1477,6 +1497,7 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_steps.c',
         'native/megacd_machine/megacd_z80.c',
         'native/megacd_machine/megacd_z80.h',
+        'native/megacd_machine/retro_console16.h',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
@@ -1488,6 +1509,7 @@ INPUTS = _resolve({
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
         'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
                        'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch',
+        'native/scummvm/patches/0007-retrorecomp-crt-light.patch',
         'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch',
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
@@ -1619,7 +1641,7 @@ INPUTS = _resolve({
     ),
     # The Light Phaser catalogue of the Master System (`light_phaser_game`, `game_tags`); the 16-bit guns (`guns16`) reuse its
     # title normaliser. Game role.
-    ('sms', 'gg', 'md', 'snes', 's32x'): (
+    ('sms', 'gg', 'md', 'snes', 's32x', 'megacd'): (
         'retrorecomp.peripherals',
     ),
     ('sms', 'gg'): (
@@ -1770,12 +1792,6 @@ INPUTS = _resolve({
         'native/disc_pack.h',
         'retrorecomp.disc_pack',
     ),
-    # One adapter text in the five game languages, read for the current game language (docs/HOST_KIT.md 2.6): header only, included by
-    # the adapters whose own words are not in the catalogue yet; hashed by the machines that include it (the ColecoVision, through the
-    # on-screen keypad; the Amstrad CPC; the MSX family, its sprite option's row). Host role (in HOST_NATIVE above).
-    'shares:hostkit_text': (
-        'native/hostkit/adapters/rrhk_text.h',
-    ),
     # The generator of guarded native code for the instructions a computer runs from RAM (the X68000 now, the Amiga when it joins). Game role.
     'shares:m68k_observed': (
         'retrorecomp.m68k_observed',
@@ -1868,6 +1884,15 @@ INPUTS = _resolve({
         'retrorecomp.m68000',
         'native/md_exception_decode.h',
     ),
+    # The beam's counters, taken as they are by the Mega-CD. Game role.
+    ('md', 's32x', 'megacd'): (
+        'native/md_timing.h',
+    ),
+    # The guns of the 16-bit consoles: the Mega-CD compiles the Mega Drive's model as it is. Game role.
+    ('family:rr16', 'megacd'): (
+        'native/gun16.c',
+        'native/gun16.h',
+    ),
     # The guns' runtime helpers of the 16-bit host (the 68000 core's adaptation reuses its `replace`). Game role.
     ('family:rr16', 'family:m68000', 'a1200'): (
         'retrorecomp.gun16_runtime',
@@ -1911,8 +1936,6 @@ INPUTS = _resolve({
         'native/console16_main.c',
         'native/console16_state.c',
         'native/console16_state.h',
-        'native/gun16.c',
-        'native/gun16.h',
         'native/gun16_checks.c',
         'native/retro_console16.h',
         'retrorecomp.console16_optimization',

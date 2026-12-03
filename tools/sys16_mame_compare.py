@@ -5,7 +5,7 @@
 The same set runs with the same inputs in both. Every picture and the work RAM at every frame end are compared, with the sound. A picture is « equal » only when its
 71,680 pixels are. MAME is an emulator, not the hardware: equal means equal to MAME. The captures stay under .build/sys16-mame/<set>/ and are deleted at the end.
 
-The inputs script is the probe's: lines « frame service p1 p2 », in hexadecimal after the frame.
+The inputs script is the probe's: lines « frame service p1 p2 [positions] », in hexadecimal after the frame.
 """
 from __future__ import annotations
 
@@ -40,17 +40,31 @@ script = { %(script)s }
 position = 1
 count = 0
 masks = {}
-for _, tag in ipairs({":SERVICE", ":P1", ":P2"}) do masks[tag] = 255 end
+places = {}
+ports = {255, 255}
+aimed = 1
+digital = { %(digital)s }      -- the ports of the script's first three columns
+placed = { %(placed)s }        -- {port, mask of the field} of the others
+for _, tag in ipairs(digital) do masks[tag] = 255 end
 function apply()
   -- MAME reads its fields at the end of a frame: a value set now is seen by the frame after the next one
   while script[position] and script[position][1] <= count + 1 do
-    masks[":SERVICE"], masks[":P1"], masks[":P2"] = script[position][2], script[position][3], script[position][4]
+    for n, tag in ipairs(digital) do masks[tag] = script[position][1 + n] end
     position = position + 1
   end
   for tag, value in pairs(masks) do
     for _, field in pairs(manager.machine.ioport.ports[tag].fields) do
       field:set_value((value & field.mask) == 0 and 1 or 0)
     end
+  end
+  -- and its positions one frame sooner
+  while script[aimed] and script[aimed][1] <= count do
+    for n = 1, #placed do places[n] = script[aimed][4 + n] or places[n] end
+    for n = 1, 2 do ports[n] = script[aimed][4 + #placed + n] or ports[n] end
+    aimed = aimed + 1
+  end
+  for n, value in pairs(places) do
+    for _, field in pairs(manager.machine.ioport.ports[placed[n][1]].fields) do if field.mask == placed[n][2] then field:set_value(value) end end
   end
 end
 function frame()
@@ -62,6 +76,12 @@ function frame()
   count = count + 1
   if count >= %(last)d then frames_out:close() work_out:close() manager.machine:exit() end
   apply()
+  -- Excite League's P1 and P2: switches with positions, whose fields MAME 0.289 does not set as the cabinet would. The program reads these bytes there instead, once its map is made.
+  if %(switches)s and count == 300 then
+    tap = space:install_read_tap(0xc41000, 0xc41007, "switches", function(offset, data, mask)
+      if offset == 0xc41002 then return (data & 0xff00) | ports[1] elseif offset == 0xc41006 then return (data & 0xff00) | ports[2] end
+    end)
+  end
 end
 subscription = emu.add_machine_frame_notifier(function()
   if problem then return end
@@ -72,7 +92,33 @@ apply()
 '''
 
 
-def mame_run(options, name: str, folder: Path) -> None:
+def controls(game: dict) -> tuple[list, list]:
+    """MAME's ports for the probe's script: the three columns of switches, then (port, mask) of each column after them."""
+    inputs, balls = game['inputs'], [(f'ANALOG{axis}{player}', 255) for player in (1, 2) for axis in 'XY']
+    if 'GUNX1' in inputs:
+        return ['SERVICE', 'P1', 'P2'], [(f'GUN{axis}{player}', 255) for player in (1, 2, 3) for axis in 'XY']
+    if 'ANALOGZ1' in inputs:
+        return ['SERVICE', 'BUTTONS1', 'BUTTONS2'], balls + [('ANALOGZ1', 255), ('ANALOGZ2', 255)]
+    if 'ANALOGX1' in inputs:
+        return ['SERVICE', 'UNUSED'], balls
+    return ['SERVICE', 'P1', 'P2'], []
+
+
+def coded(game: dict, columns: list[str]) -> list[int]:
+    """A line's columns for the Lua: the positions of Excite League's switches become the bytes of P1 and P2 (native/sys16_bat.h)."""
+    values = [int(column, 16) for column in columns]
+    if not positional(game) or len(values) < 13:
+        return values
+    code = (7, 6, 4, 5, 1, 3)
+    return values[:7] + [code[bunt] | (code[power] & 3) << 3 | code[swing] << 5 for bunt, power, swing in (values[7:10], values[10:13])]
+
+
+def positional(game: dict) -> bool:
+    return 'ANALOGX1' in game['inputs'] and 'ANALOGZ1' not in game['inputs']
+
+
+def mame_run(options, game: dict, folder: Path) -> None:
+    name = game['set']
     # A logic array's file that no romset of the library holds: MAME only wants it to exist (it emulates none), so a blank one stands for it here.
     blanks = folder / 'blank' / name
     blanks.mkdir(parents=True, exist_ok=True)
@@ -81,9 +127,11 @@ def mame_run(options, name: str, folder: Path) -> None:
     script = ''
     if options.inputs:
         rows = [line.split() for line in options.inputs.read_text(encoding='utf-8').splitlines() if line.strip()]
-        script = ', '.join(f'{{{int(row[0])}, 0x{row[1]}, 0x{row[2]}, 0x{row[3]}}}' for row in rows)
+        script = ', '.join('{' + ', '.join([str(int(row[0])), *(str(value) for value in coded(game, row[1:]))]) + '}' for row in rows)
     lua = folder / 'capture.lua'
-    lua.write_text(LUA % {'out': folder.as_posix(), 'script': script, 'last': options.frames + 4, 'work': options.work, 'bytes': WORK}, encoding='utf-8', newline='\n')
+    digital, placed = controls(game)
+    lua.write_text(LUA % {'switches': str(positional(game)).lower(), 'digital': ', '.join(f'":{tag}"' for tag in digital), 'placed': ', '.join(f'{{":{tag}", {mask}}}' for tag, mask in placed),
+                          'out': folder.as_posix(), 'script': script, 'last': options.frames + 4, 'work': options.work, 'bytes': WORK}, encoding='utf-8', newline='\n')
     done = subprocess.run([str(options.mame), name, '-rompath', ';'.join(str(path) for path in (*options.roms, folder / 'blank')), '-video', 'none', '-sound', 'none', '-nothrottle',
                            '-skip_gameinfo', '-nomouse', '-autoboot_delay', '0', '-autoboot_script', str(lua), '-cfg_directory', str(folder / 'cfg'),
                            '-nvram_directory', str(folder / 'nvram'), '-wavwrite', str(folder / 'mame.wav'), '-samplerate', str(RATE)],
@@ -153,7 +201,7 @@ def main(argv=None) -> int:
     command = [program, folder, *sys16_probe.flags(game), *switches, options.frames, '-f', folder / 'ours.raw',
                '-m', folder / 'ours.work', '-w', folder / 'ours.pcm'] + ['-r'] * options.reference + (['-i', options.inputs] if options.inputs else [])
     counters = json.loads(run(command, timeout=3000))
-    mame_run(options, found.set_name, folder)
+    mame_run(options, game, folder)
     a, b = pixels(folder / 'frames.raw'), pixels(folder / 'ours.raw')
     work_a = numpy.fromfile(folder / 'work.raw', dtype='u1').reshape(-1, WORK)
     work_b = numpy.fromfile(folder / 'ours.work', dtype='u1').reshape(-1, WORK)

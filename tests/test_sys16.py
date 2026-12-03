@@ -56,7 +56,7 @@ class SyntheticSets:
 
 class BundledCatalogueTests(unittest.TestCase):
     def test_integrity_scope_and_reasons(self):
-        expected = {'sys16': (184, 93), 'sys18': (52, 23)}
+        expected = {'sys16': (184, 93), 'sys18': (52, 26)}
         for system, catalogue in CATALOGUES.items():
             data = catalogue.catalogue()
             self.assertEqual(data['source']['revision'], builder.MAME_REVISION)
@@ -96,7 +96,8 @@ class BundledCatalogueTests(unittest.TestCase):
         sets = sys18_catalogue.by_set()
         self.assertEqual([(sets[name]['board'], sets[name]['mapper'], sets[name]['players']) for name in ('shdancer', 'astorm', 'mwalk', 'ddcrewu')],
                          [('171-5873', 'none', 2), ('171-5874', 'fd1094', 2), ('171-5874', 'fd1094+i8751', 3), ('171-5987', 'fd1094', 4)])
-        self.assertEqual(sets['lghost']['reason'], 'special_input')
+        self.assertEqual([(sets[name]['support'], sets[name]['reason']) for name in ('lghost', 'lghostd', 'wwallyj')],
+                         [('phase1', ''), ('excluded', 'bootleg_or_hack'), ('excluded', 'special_input')])
 
     def test_the_coin_switches_of_the_shared_header_are_whole(self):
         for games, catalogue, port in ((sys16_catalogue.by_set()['aliensyn'], sys16_catalogue, 'DSW1'), (next(g for g in sys18_catalogue.games() if g['support'] == 'phase1'), sys18_catalogue, 'COINAGE')):
@@ -165,6 +166,55 @@ class BoardTests(unittest.TestCase):
                     self.assertEqual(module.convertible(game), catalogue.unsupported_reason(game))
                     if not module.convertible(game):
                         self.assertEqual(len(sys16_project.board_bytes(module.board(game), game)), 3)
+
+    def test_an_fd1089_is_undone_for_the_place_where_the_game_reads_each_rom(self):
+        """The address's bits 16 to 23 are in its rule, and Aurail reads its second ROMs at 80000 (MAME, and the map the board looks at each frame)."""
+        key, program = bytes(8192), bytes(range(256)) * 0x800
+        for name, kind, asked in (('aurail1', 'fd1089b', [(0x40000, 0), (0x40000, 0x80000)]), ('aurailj', 'fd1089a', [(0x40000, 0), (0x40000, 0x80000)]), ('wb35', 'fd1089a', [(0x80000, 0)]),
+                                  ('aliensyn3', 'fd1089a', [(0x80000, 0)])):
+            game, calls = sys16_catalogue.by_set()[name], []
+
+            def two_images(given, rom, given_key, label, address):
+                calls.append((len(rom), address))
+                self.assertEqual((given, given_key), (kind, key))
+                return rom[::-1], rom
+            built = {'maincpu': program, 'maincpu:key': key, 'soundcpu': bytes(0x8000), 'tiles': b'', 'gfx1': b'', 'sprites': b''}
+            with mock.patch('retrorecomp.arcade_regions.members', lambda *_: {}), mock.patch('retrorecomp.arcade_regions.assemble', lambda *_: built),                  mock.patch('retrorecomp.sega_decrypt.two_images', two_images):
+                images = sys16_project.regions(sys16_board.board(game), game, None)
+            self.assertEqual((calls, images['maincpu'] == program, len(images['opcodes'])), (asked, True, len(program)), name)
+            self.assertNotIn(key, images.values())
+
+    def test_the_baseball_games_are_refused_and_their_controls_are_ready(self):
+        """The maintainer's word is waited for: somebody has to try the bat by hand. Their board, controls and routes exist."""
+        from retrorecomp import arcade_game
+        for name, flag, springs in (('mjleague', 4, 2), ('exctleag', 4, 6), ('suprleag', 4, 6)):
+            game = sys16_catalogue.by_set()[name]
+            self.assertIn('not supported yet', sys16_board.convertible(game), name)
+            self.assertEqual(sys16_project.board_bytes(sys16_board.board(game), game)[2], flag)
+            rows = sys16_board.controls(game)['analogs']
+            self.assertEqual(([row[0] for row in rows].count('ARCADE_SPRING'), len({row[2] for row in rows}), len(rows)), (springs, len(rows), 4 + springs))
+            self.assertIn(f'"{name}"', arcade_game.game_source(sys16_board.MACHINE, game, 'Title'))
+            found = sys16_board.routes(game, 'b' * 64, 'extended', 3600)
+            self.assertEqual(([row[0] for row in found], found), (['attract', 'play', 'long-1'], sys16_board.routes(game, 'b' * 64, 'extended', 3600)))
+            for _, frames, script in found:
+                at = [int(row.split()[0]) for row in script.splitlines()]
+                self.assertEqual((at, at[-1] < frames, len(at) < 8192), (sorted(at), True, True))
+        self.assertEqual(sys16_board.controls(sys16_catalogue.by_set()['shinobi']), {})
+
+    def test_laser_ghost_has_three_guns_and_a_route_that_sets_them(self):
+        from retrorecomp import arcade_game
+        game = sys18_catalogue.by_set()['lghost']
+        self.assertEqual((sys18_board.convertible(game), sys16_project.board_bytes(sys18_board.SYSTEM_18, game)), ('', bytes((2, 0, 2))))
+        self.assertEqual(sys18_board.controls(game), {'guns': 3, 'start_is_button1': True})
+        self.assertNotIn('FAKE', {dip['port'] for dip in sys18_catalogue.dips(game)})
+        self.assertIn('"lghost", "Title", ', arcade_game.game_source(sys18_board.MACHINE, game, 'Title'))
+        rows = sys18_board.routes(game, 'a' * 64, 'extended', 3600)
+        self.assertEqual([name for name, _, _ in rows], ['attract', 'play', 'long-1'])
+        self.assertEqual(rows, sys18_board.routes(game, 'a' * 64, 'extended', 3600))
+        for _, frames, script in rows:
+            at = [int(row.split()[0]) for row in script.splitlines()]
+            self.assertEqual((at, at[-1] < frames), (sorted(at), True))
+            self.assertTrue(script.startswith('\n'.join(sys18_board.gun_setting())))
 
     def test_player_one_has_a_coin_whatever_the_chutes_are(self):
         from retrorecomp import arcade_game

@@ -238,9 +238,10 @@ static uint8_t write_kind(uint32_t address, uint32_t *offset) { return sega_5195
 static uint16_t io_read(uint32_t offset)
 {
     switch (offset >> 12 & 3) {
-    case 1: return (const uint8_t[4]){inputs.service, inputs.p1, 0xff, inputs.p2}[offset >> 1 & 3];
+    case 1: return (const uint8_t[4]){inputs.service, inputs.p1, inputs.p5, inputs.p2}[offset >> 1 & 3];
     case 2: return offset >> 1 & 1 ? inputs.dsw1 : inputs.dsw2;
     case 3: if (config.four_players) return (const uint8_t[4]){inputs.p1, inputs.p2, inputs.p3, inputs.p4}[offset >> 1 & 3];
+        if (config.balls) return inputs.ball[offset >> 3 & 1][offset >> 2 & 1];
         return open_bus();
     default: return open_bus();
     }
@@ -343,8 +344,25 @@ static void run_to(uint64_t clock)
     rr_sched_run_until(&sched, clock);
 }
 
+/* An FD1089 reads a ROM by a rule that has the address's bits 16 to 23 in it, and the images were made for one place of each ROM (sys16_board.py: the second ROMs of the
+ * 171-5704 at 80000, every other one at its offset). A game that maps one elsewhere is said, as a state without an image is: the conversion refuses it. The lowest place of a
+ * ROM is looked at, as MAME does; its mirrors in the same window are not. */
+static void look_at_the_map(void)
+{
+    static uint64_t looked;
+    uint8_t found[32] = {0};
+    if (looked == counters.mapper_writes) return;
+    looked = counters.mapper_writes;
+    for (uint32_t page = 0; page < 256; ++page) {
+        uint32_t at;
+        if (read_kind(page << 16, &at) != ROM || at >> 16 >= sizeof found || found[at >> 16]) continue;
+        found[at >> 16] = 1;
+        if (page != (at >> 16) + (config.rom_board == SYS16B_5704 && at >= 0x40000 ? 4 : 0)) ++encrypted.unknown;
+    }
+}
 static void vblank(int starts)
 {
+    if (starts && config.images == 1) look_at_the_map();
     if (config.mcu) mcs51_set_int(&mcu, 0, starts);
     else if (starts) { irq_held |= 1u << 4; update_level(); }
 }

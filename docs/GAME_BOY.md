@@ -195,7 +195,7 @@ the shared speed and sound controls are in [CONTROLS.md](CONTROLS.md).
 | D-pad | Arrows | D-pad / left stick |
 | A, B | **S**, **D** (the same place on every keyboard layout) | The east and south face buttons (A and B as on the console) |
 | Start, Select | **Enter**, either **Shift** | Start, Back |
-| Pause menu | P | Guide |
+| Pause menu | P | none by default; the **Pause/Menu** row of F2 takes a button or a combination (Guide opens F2, which pauses too) |
 
 Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X) moves to the new one by itself, and a key you chose in F2 is kept.
 
@@ -203,7 +203,7 @@ Shared Game Boy settings written with the old default keys by a release before 1
 mappings remain available.
 
 - **F1** help, **Shift+F1** reset, **P** pause, **F2** the keyboard and gamepad mapping layout and options.
-- **F3** cycles sharp pixels, Scale2x, scanlines, xBR smooth, CRT flat, CRT curved and LCD screen ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the options page sets the CRT style (Soft, Sharp, Arcade) and the LCD style (Real screen, Grid). **F4** cycles window, integer pixel-perfect fullscreen and aspect-fit
+- **F3** cycles sharp pixels, Scale2x, scanlines, xBR smooth, CRT flat, CRT curved and LCD screen ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the options page sets the CRT style (Soft, Sharp, Arcade, Light) and the LCD style (Real screen, Grid). **F4** cycles window, integer pixel-perfect fullscreen and aspect-fit
   fullscreen.
 - **F5** switches immediately between pseudo black-and-white monochrome (the default) and classic green, without a menu or a pause.
   The choice is persistent; holding F5 does not repeatedly toggle it. The palette choice applies to DMG games.

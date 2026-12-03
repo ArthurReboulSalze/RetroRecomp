@@ -2,10 +2,17 @@
 #define RETRO_RECOMP_GAMESTATE_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <wchar.h>
 enum { RR_QUICKSAVE = 1, RR_QUICKLOAD = 2, RR_FRAME_EDGE = 3 };
 enum { RR_STATE_OK, RR_STATE_MISSING, RR_STATE_INCOMPATIBLE, RR_STATE_INVALID, RR_STATE_IO_ERROR };
 /* Requests are serviced only after a completed banked CPU instruction. */
 bool smsrecomp_request_state(int operation);
+/* The same service with a file of the caller's choosing: the quick save or load of `path` (a full path, its folder already made),
+ * at the same instruction boundary, with the same capture, envelope and checks, and the callback says RR_QUICKSAVE or RR_QUICKLOAD
+ * with the same results. A save writes a temporary file beside `path`, flushed, and moves it over `path`; the game's own quick state
+ * file is not touched. The path is copied at the call. False, and nothing is pending, when another request is pending, with the
+ * reference interpreter or the functions engine, or when the path is empty or too long. A missing file loads as RR_STATE_MISSING. */
+bool smsrecomp_request_state_file(const wchar_t *path, bool load);
 void smsrecomp_set_state_callback(void (*callback)(int operation, int result));
 /* Multiplayer (native/hostkit/hostkit_session.h). The frame ends in the middle of an IN/OUT as often as between instructions, so a
  * snapshot taken or loaded there would cut an instruction in two. In a session the host hands the frame over later: the call

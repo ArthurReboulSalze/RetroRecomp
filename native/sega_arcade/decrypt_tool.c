@@ -2,7 +2,7 @@
  *
  *   sega_decrypt fd1094 <rom bytes>     stdout: one byte, the number of images; for each, one byte that says whether the program can ask for its state and one byte with that
  *                                       state (0 otherwise); then the images, in that order.
- *   sega_decrypt fd1089a|fd1089b|mc8123 <rom bytes>      stdout: the image the processor executes, then the one it reads as data.
+ *   sega_decrypt fd1089a|fd1089b|mc8123 <rom bytes> [address]     stdout: the image the processor executes, then the one it reads as data. `address`: where an FD1089 reads it (0).
  * stdin: the key file (8,192 bytes), then the ROM. The key comes by the pipe and nothing is written: no key file is ever made in a build folder.
  *
  * The first image of an FD1094 is the state after a reset, the second the interrupts'. The others are closed by search: the program changes the state with
@@ -52,11 +52,11 @@ static int fd1094(const uint8_t *key, const uint8_t *rom, size_t bytes)
 }
 
 enum { KEY = 8192 };
-static int two_images(const char *kind, const uint8_t *key, const uint8_t *rom, size_t bytes)
+static int two_images(const char *kind, const uint8_t *key, uint32_t address, const uint8_t *rom, size_t bytes)
 {
     uint8_t *opcodes = malloc(bytes), *data = malloc(bytes);
     if (!opcodes || !data) return 3;
-    if (!strcmp(kind, "fd1089a") || !strcmp(kind, "fd1089b")) fd1089_decrypt(key, kind[6] == 'b', rom, bytes, opcodes, data);
+    if (!strcmp(kind, "fd1089a") || !strcmp(kind, "fd1089b")) fd1089_decrypt(key, kind[6] == 'b', address, rom, bytes, opcodes, data);
     else if (!strcmp(kind, "mc8123") && bytes <= 0xc000) mc8123_decrypt(key, rom, bytes, opcodes, data);
     else return 2;
     return fwrite(opcodes, 1, bytes, stdout) != bytes || fwrite(data, 1, bytes, stdout) != bytes || fflush(stdout) ? 4 : 0;
@@ -68,9 +68,9 @@ int main(int argc, char **argv)
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    const unsigned long bytes = argc == 3 ? strtoul(argv[2], NULL, 10) : 0;
+    const unsigned long bytes = argc == 3 || argc == 4 ? strtoul(argv[2], NULL, 10) : 0;
     if (!bytes || bytes > 0x200000 || bytes & 1) return 2;
     uint8_t *given = malloc(KEY + bytes);
     if (!given || fread(given, 1, KEY + bytes, stdin) != KEY + bytes || fgetc(stdin) != EOF) return 2;
-    return !strcmp(argv[1], "fd1094") ? fd1094(given, given + KEY, bytes) : two_images(argv[1], given, given + KEY, bytes);
+    return !strcmp(argv[1], "fd1094") ? fd1094(given, given + KEY, bytes) : two_images(argv[1], given, argc == 4 ? (uint32_t)strtoul(argv[3], NULL, 10) : 0, given + KEY, bytes);
 }

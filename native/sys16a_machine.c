@@ -16,7 +16,7 @@ enum { IO = FIRST_DEVICE };
 /* The 8255: port A with its handshake (mode 2 in every game looked at, mode 1 too; /OBF and /ACK are bits 7 and 6 of port C) or plain, the others in mode 0. */
 static struct { uint8_t control, output[3], full, enabled; } ppi;
 static uint8_t latch, mcu_control, reads;               /* the sound latch, the i8751's port 1, Passing Shot's reads of P1 */
-static uint8_t opm_register, speech_command;
+static uint8_t opm_register, speech_command, stance[2];         /* Major League: the last stance button of each player */
 static uint32_t speech_address;
 static mcs48 speech;
 static cps1_opm *opm;
@@ -207,6 +207,23 @@ static uint8_t read_kind(uint32_t address, uint32_t *offset)
 }
 static uint8_t write_kind(uint32_t address, uint32_t *offset) { return read_kind(address, offset); }
 
+/* Major League: the balls' counters, the bats and the buttons, after MAME's mjleague_custom_io_r. A bit of the video control chooses X or Y. P1 and P2 are its buttons. */
+static uint8_t baseball(unsigned port)
+{
+    const int vertical = ppi.output[1] >> 2 & 1;
+    switch (port) {
+    case 0: return (uint8_t)(inputs.service | (inputs.ball[0][vertical] & 0x80) >> 1 | (inputs.ball[1][vertical] & 0x80));
+    case 1: return (uint8_t)((inputs.p1 & 0x80) | (inputs.ball[0][vertical] & 0x7f));
+    case 3: return (uint8_t)((inputs.p2 & 0x80) | (inputs.ball[1][vertical] & 0x7f));
+    default: break;
+    }
+    if (vertical) return (uint8_t)(inputs.bat[0] >> 4 | (inputs.bat[1] & 0xf0));
+    for (int player = 0; player < 2; ++player) {
+        const uint8_t buttons = player ? inputs.p2 : inputs.p1;
+        for (uint8_t n = 0; n < 4; ++n) if (!(buttons >> n & 1)) { stance[player] = n; break; }
+    }
+    return (uint8_t)(stance[0] | stance[1] << 4);
+}
 static uint16_t device_read(uint8_t kind, uint32_t at, uint32_t address)
 {
     (void)address;
@@ -214,6 +231,7 @@ static uint16_t device_read(uint8_t kind, uint32_t at, uint32_t address)
     switch (at >> 12) {
     case 0: sound_to(rr_sched_now(&sched)); return ppi_read(at >> 1 & 3);       /* the handshake: what the Z80 has taken so far */
     case 1:
+        if (config.balls) return baseball(at >> 1 & 3);
         if (config.four_players && (at >> 1 & 3) == 0) reads = 0;
         if (config.four_players && (at >> 1 & 3) == 1) return (const uint8_t[4]){inputs.p1, inputs.p2, inputs.p3, inputs.p4}[reads++ & 3];
         return (const uint8_t[4]){inputs.service, inputs.p1, 0xff, inputs.p2}[at >> 1 & 3];
@@ -301,7 +319,7 @@ static void board_reset(void)
 {
     for (unsigned n = 0; n < 16; ++n) video.sprite_bank[n] = (uint8_t)n;
     nmi_line = 1;                                       /* the first state of the line asks for nothing */
-    opm_register = speech_command = reads = mcu_control = 0;
+    opm_register = speech_command = reads = mcu_control = stance[0] = stance[1] = 0;
     speech_address = 0;
     Z->reset();
     cps1_opm_reset(opm);
@@ -317,13 +335,14 @@ static void board_state_get(uint8_t *block)
     uint8_t *p = put(put(block, samples_made, 8), speech_address, 4);
     const uint8_t fields[] = {ppi.control, ppi.output[0], ppi.output[1], ppi.output[2], ppi.full, ppi.enabled, latch, mcu_control, reads, opm_register, speech_command, (uint8_t)nmi_line};
     memcpy(p, fields, sizeof fields);
+    p[sizeof fields] = stance[0]; p[sizeof fields + 1] = stance[1];
     mcs48_state_get(&speech, block + 64);
     cps1_opm_save(opm, block + 64 + MCS48_STATE_BYTES, opm_bytes);
 }
 static int board_state_check(const uint8_t *block)
 {
     mcs48 copy = speech;
-    return block[16] <= 1 && block[17] <= 1 && block[23] <= 1 && block[22] <= 7 && mcs48_state_set(&copy, block + 64);
+    return block[16] <= 1 && block[17] <= 1 && block[23] <= 1 && block[22] <= 7 && block[24] < 4 && block[25] < 4 && mcs48_state_set(&copy, block + 64);
 }
 static void board_state_set(const uint8_t *block)
 {
@@ -331,7 +350,8 @@ static void board_state_set(const uint8_t *block)
     samples_made = take(&p, 8); speech_address = (uint32_t)take(&p, 4);
     uint8_t *const fields[] = {&ppi.control, &ppi.output[0], &ppi.output[1], &ppi.output[2], &ppi.full, &ppi.enabled, &latch, &mcu_control, &reads, &opm_register, &speech_command};
     for (unsigned n = 0; n < sizeof fields / sizeof *fields; ++n) *fields[n] = *p++;
-    nmi_line = *p;
+    nmi_line = *p++;
+    stance[0] = p[0]; stance[1] = p[1];
     mcs48_state_set(&speech, block + 64);
     cps1_opm_load(opm, block + 64 + MCS48_STATE_BYTES, opm_bytes);
 }

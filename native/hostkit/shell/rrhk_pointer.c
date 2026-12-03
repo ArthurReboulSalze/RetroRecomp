@@ -29,6 +29,7 @@
 #define GUN_SPEED_DIVISOR 320.0      /* speed s: s * picture width / 320 pixels a frame at full travel (5: a 256 picture in 64 frames) */
 #define GUN_STEPS_MAX 4              /* frames counted at most between two samples (a stall does not throw the crosshair) */
 #define GUN_MOUSE_MARGIN 8           /* two mice: a crosshair may go past the picture's edge by 1/8 of its width or height (off it) */
+#define GUN_PAGE_ROWS 10             /* rows the gun page shows at once; past them it scrolls */
 #define MOUSE_SIDE 8u                /* a gun's own mouse: its side (back) button, beside 1 left, 2 right, 4 middle */
 
 enum { SOURCE_NONE, SOURCE_MOUSE, SOURCE_PAD, SOURCE_DEVICE };   /* the system mouse, the pad, a mouse of its own (two mice) */
@@ -45,11 +46,13 @@ static bool focused, grabbed;
 static bool mouse_off = true;        /* this PC's system mouse is outside the picture (the cursor rule) */
 static int mouse_x = -1, mouse_y = -1;
 static Uint32 mouse_buttons;
+static bool pad_plays;               /* a game whose gun is an option: player 1 plays it with the pad or the keyboard (the border) */
 
-static int guns(void) {
+bool rrhk_gun_plugged(void) {
     const RrhkMachine *m = rrhk.machine;
-    return !m || !m->pointer ? 0 : m->pointer_players >= 2 ? 2 : 1;
+    return m && m->pointer && (!m->pointer_active || m->pointer_active());
 }
+static int guns(void) { return !rrhk_gun_plugged() ? 0 : rrhk.machine->pointer_players >= 2 ? 2 : 1; }
 
 static bool trigger_only(void) { return rrhk.machine && rrhk.machine->pointer_trigger_only; }
 
@@ -198,8 +201,11 @@ static uint16_t start_word(int player) {
 
 /* A gun's own mouse (two mice): its motion moves the crosshair, one count a window pixel; its buttons are the mouse's. The
  * crosshair may go a little past the picture's edge, off the picture, as the system mouse leaves it: a shot there is off the
- * screen, with any mouse (the side button and, on a trigger-only gun, the right one do it without moving). */
-static RrhkPointer device_aim(SDL_Window *window, SDL_Renderer *renderer, int player, int dx, int dy, unsigned buttons, uint16_t word) {
+ * screen, with any mouse (the side button and, on a trigger-only gun, the right one do it without moving). A device that reports
+ * positions points there, inside the window or out of it. */
+static RrhkPointer device_aim(SDL_Window *window, SDL_Renderer *renderer, int player, const Mouse *mouse, uint16_t word) {
+    const int dx = mouse->dx, dy = mouse->dy;
+    const unsigned buttons = mouse->buttons;
     const RrhkMachine *m = rrhk.machine;
     const int pw = m->display_width(), ph = m->raster_height();
     int w = 0, h = 0, rw = 0, rh = 0;
@@ -207,14 +213,21 @@ static RrhkPointer device_aim(SDL_Window *window, SDL_Renderer *renderer, int pl
     if (renderer) SDL_GetRendererOutputSize(renderer, &rw, &rh);
     const SDL_Rect dst = renderer ? rrhk_game_rect(renderer) : (SDL_Rect){0, 0, pw, ph};
     if (!aim[player].placed) { aim[player].x = pw / 2.0; aim[player].y = ph / 2.0; aim[player].placed = true; }
-    if (w > 0 && h > 0 && dst.w > 0 && dst.h > 0) {
+    if (mouse->absolute) {
+        int left = 0, top = 0;
+        if (window) SDL_GetWindowPosition(window, &left, &top);
+        if (w > 0 && h > 0 && dst.w > 0 && dst.h > 0) {
+            aim[player].x = ((mouse->x - left) * rw / w - dst.x) * pw / dst.w - 0.5;
+            aim[player].y = ((mouse->y - top) * rh / h - dst.y) * ph / dst.h - 0.5;
+        }
+    } else if (w > 0 && h > 0 && dst.w > 0 && dst.h > 0) {
         aim[player].x += (double)dx * rw / w * pw / dst.w;
         aim[player].y += (double)dy * rh / h * ph / dst.h;
     } else { aim[player].x += dx; aim[player].y += dy; }
     const double mx = pw / (double)GUN_MOUSE_MARGIN, my = ph / (double)GUN_MOUSE_MARGIN;
     if (aim[player].x < -mx) aim[player].x = -mx; if (aim[player].x > pw - 1 + mx) aim[player].x = pw - 1 + mx;
     if (aim[player].y < -my) aim[player].y = -my; if (aim[player].y > ph - 1 + my) aim[player].y = ph - 1 + my;
-    RrhkPointer in = {.x = (int)(aim[player].x + 0.5), .y = (int)(aim[player].y + 0.5)};
+    RrhkPointer in = {.x = (int)SDL_floor(aim[player].x + 0.5), .y = (int)SDL_floor(aim[player].y + 0.5)};
     if (in.x < 0 || in.y < 0 || in.x > pw - 1 || in.y > ph - 1) { in.offscreen = true; in.x = in.y = -1; }
     in.fire = (buttons & 1) != 0;
     in.aux = (buttons & 2) != 0;
@@ -234,13 +247,18 @@ static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player,
     const uint16_t word = player == 0 ? pad : start_word(player);
     const int was = aim[player].source;
     /* two mice: each gun's own mouse; else player 1's is the system mouse, as with one mouse */
-    int dx = 0, dy = 0;
-    unsigned buttons = 0;
-    const bool own = two_mice() && mouse_motion(player, &dx, &dy, &buttons);
+    Mouse device = {0};
+    const bool own = two_mice() && mouse_taken(player, &device);
     bool mouse_now = false;
     RrhkPointer mouse = off;
-    if (own) mouse_now = dx || dy || buttons;
+    if (own) mouse_now = device.dx || device.dy || device.moved || device.buttons;
     else if (player == 0) { mouse = mouse_aim(window, renderer, pad, &mouse_now); mouse_off = mouse.offscreen; }
+    /* A direction or a fire button of the game says that the gun is left aside, its movement or its trigger that it is taken up again; Start
+     * and Select say nothing, a gun player uses them. */
+    if (player == 0 && mouse_now) pad_plays = false;
+    else if (player == 0 && rrhk.machine->pointer_optional)
+        for (int a = 0; a < rrhk.machine->action_count; ++a)
+            if ((rrhk.machine->actions[a].group == RRHK_DIR || rrhk.machine->actions[a].group == RRHK_FACE) && (pad & rrhk.machine->actions[a].bit)) pad_plays = true;
     if (aim[player].source == SOURCE_PAD && !controller) aim[player].source = player == 0 ? SOURCE_MOUSE : SOURCE_NONE;   /* aiming turned off */
     if (pad_now) aim[player].source = SOURCE_PAD;
     /* two mice: the gun is its own mouse's unless its pad was used last (the system mouse no longer aims) */
@@ -256,7 +274,7 @@ static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player,
     if (aim[player].source != SOURCE_NONE) log_source(player, aim[player].source);
     switch (aim[player].source) {
     case SOURCE_PAD: return pad_aim(player, controller, word, frame);
-    case SOURCE_DEVICE: return device_aim(window, renderer, player, dx, dy, buttons, word);
+    case SOURCE_DEVICE: return device_aim(window, renderer, player, &device, word);
     case SOURCE_MOUSE: return mouse;
     default: return off;
     }
@@ -269,7 +287,7 @@ RrhkPointer rrhk_pointer_local(int player, uint16_t pad, uint64_t frame) {
 
 void rrhk_pointer_apply(int player, RrhkPointer in) {
     const RrhkMachine *m = rrhk.machine;
-    if (player < 0 || player >= RRHK_GUNS || !m || !m->pointer) return;
+    if (player < 0 || player >= RRHK_GUNS || !rrhk_gun_plugged()) return;
     rrhk.gun[player] = in;
     if (player < guns()) m->pointer_input(player, in);
 }
@@ -315,6 +333,10 @@ void rrhk_cursor_idle(void) {
     static Uint64 moved;
     static bool seen;
     int x = 0, y = 0;
+    if (grabbed) { SDL_SetWindowMouseGrab(rrhk_window(), SDL_FALSE); grabbed = false; }      /* a gun just unplugged (pointer_active) */
+    focused = false;                                                                        /* and its mice start again with it */
+    if (aim[0].source == SOURCE_PAD) aim[0].source = SOURCE_NONE;                           /* plugged again, it is what aims until a pad does */
+    pad_plays = false;
     SDL_GetMouseState(&x, &y);
     const Uint64 now = SDL_GetTicks64();
     if (!seen || x != last_x || y != last_y) { last_x = x; last_y = y; moved = now; seen = true; }
@@ -331,7 +353,7 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
 /* The reticle of each gun in the picture: player 1's in the colour chosen, player 2's in the next one. */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     const RrhkMachine *m = rrhk.machine;
-    if (!m->pointer || rrhk.menu) return;
+    if (!rrhk_gun_plugged() || rrhk.menu || rrhk.pointer_shape == 2) return;
     for (int p = 0; p < guns(); ++p) {
         const RrhkPointer reticle = rrhk_pointer_reticle(p), *g = &reticle;
         if (g->offscreen) continue;
@@ -355,10 +377,47 @@ void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     }
 }
 
+/* ---- the border (D41): a gun with a camera (Sinden) finds the screen by a closed border at its edges ----
+ * The sizes and the colours are data: thousandths of the output's height for the border, then for the black between it and the
+ * picture. Starting values, to be settled with players who have such a gun. Only in fullscreen: in a window the gun's software
+ * would spread the window's border over the whole screen. The picture is placed in what remains (rrhk_game_rect), so the aim, the
+ * reticle, the looks and the display modes follow; what the machine draws is unchanged.
+ * Only while a gun is what aims. Player 1's counts until a pad is seen to aim, or to play a game whose gun is an option: a camera gun sees
+ * nothing before the border is there, so the border cannot wait for it. */
+static const struct { const char *name; int border, gap; } border_sizes[] = {{"Off", 0, 0}, {"Thin", 10, 6}, {"Medium", 20, 8}, {"Wide", 30, 10}};
+static const struct { const char *name; Uint8 r, g, b; } border_colors[] = {{"White", 255, 255, 255}, {"Red", 255, 0, 0}, {"Green", 0, 255, 0}, {"Blue", 0, 0, 255}};
+enum { BORDER_SIZES = (int)(sizeof border_sizes / sizeof border_sizes[0]), BORDER_COLORS = (int)(sizeof border_colors / sizeof border_colors[0]) };
+static int border_part(int thousandths, int height) { const int pixels = height * thousandths / 1000; return thousandths > 0 && pixels < 1 ? 1 : pixels; }
+
+void rrhk_border_load(void) {
+    const int size = rr_ini_int(L"LightGun", L"border", 0, rrhk_base_read_file()), color = rr_ini_int(L"LightGun", L"border_color", 0, rrhk_base_read_file());
+    rrhk.border = size >= 0 && size < BORDER_SIZES ? size : 0;
+    rrhk.border_color = color >= 0 && color < BORDER_COLORS ? color : 0;
+}
+static bool gun_aims(void) {
+    return (aim[0].source != SOURCE_PAD && !pad_plays) || (guns() > 1 && aim[1].source == SOURCE_DEVICE);
+}
+static bool border_on(void) {
+    return rrhk_gun_plugged() && gun_aims() && rrhk.fullscreen && rrhk.border > 0 && rrhk.border < BORDER_SIZES;
+}
+int rrhk_border_room(int height) {
+    return border_on() ? border_part(border_sizes[rrhk.border].border, height) + border_part(border_sizes[rrhk.border].gap, height) : 0;
+}
+void rrhk_border_draw(SDL_Renderer *renderer) {
+    int w, h;
+    if (!border_on() || SDL_GetRendererOutputSize(renderer, &w, &h) != 0) return;
+    const int t = border_part(border_sizes[rrhk.border].border, h), c = rrhk.border_color;
+    const SDL_Rect sides[4] = {{0, 0, w, t}, {0, h - t, w, t}, {0, t, t, h - 2 * t}, {w - t, t, t, h - 2 * t}};
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(renderer, border_colors[c].r, border_colors[c].g, border_colors[c].b, 255);
+    SDL_RenderFillRects(renderer, sides, 4);
+}
+
 /* ---- the gun page of F2 ---- */
-enum { ROW_SHAPE, ROW_SIZE, ROW_COLOR, ROW_TURBO, ROW_SPEED, ROW_FIRE, ROW_AUX, ROW_SECONDARY, ROW_RELOAD, ROW_PRECISE, ROW_MICE, ROW_KINDS };
+enum { ROW_SHAPE, ROW_SIZE, ROW_COLOR, ROW_TURBO, ROW_SPEED, ROW_FIRE, ROW_AUX, ROW_SECONDARY, ROW_RELOAD, ROW_PRECISE, ROW_MICE, ROW_BORDER,
+       ROW_BORDER_COLOR, ROW_KINDS };
 static const int role_of[ROW_KINDS] = {-1, -1, -1, -1, -1, RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_RELOAD,
-                                       RRHK_GUN_PAD_PRECISE, -1};
+                                       RRHK_GUN_PAD_PRECISE, -1, -1, -1};
 static const wchar_t *const pad_keys[RRHK_GUN_PAD_ROLES] = {L"pad_fire", L"pad_aux", L"pad_secondary", L"pad_precise", L"pad_reload"};
 /* The buttons a gun button cycles through; -1: none (never for the trigger). */
 static const int pad_choices[] = {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
@@ -377,6 +436,8 @@ static int page_rows(const RrhkUi *ui, int kinds[ROW_KINDS]) {
         kinds[n++] = ROW_PRECISE;
     }
     if (mice_guns()) kinds[n++] = ROW_MICE;
+    kinds[n++] = ROW_BORDER;
+    if (ui->border > 0) kinds[n++] = ROW_BORDER_COLOR;
     return n;
 }
 
@@ -402,7 +463,16 @@ static void pointer_option(RrhkUi *ui, int direction) {
     const int largest = ui->machine->pointer_max ? ui->machine->pointer_max : 12;
     const wchar_t *key = NULL;
     int value = 0;
-    if (kind == ROW_SHAPE) { ui->pointer_shape = !ui->pointer_shape; key = L"shape"; value = ui->pointer_shape; }
+    if (kind == ROW_BORDER || kind == ROW_BORDER_COLOR) {      /* this PC's, in the base file (D36) */
+        int *value_of = kind == ROW_BORDER ? &ui->border : &ui->border_color;
+        const int count = kind == ROW_BORDER ? BORDER_SIZES : BORDER_COLORS;
+        wchar_t text[16];
+        *value_of = (*value_of + direction + count) % count;
+        swprintf(text, 16, L"%d", *value_of);
+        if (rrhk_base_write_ready()) rr_ini_set(L"LightGun", kind == ROW_BORDER ? L"border" : L"border_color", text, rrhk_base_file());
+        return;
+    }
+    if (kind == ROW_SHAPE) { ui->pointer_shape = (ui->pointer_shape + direction + 3) % 3; key = L"shape"; value = ui->pointer_shape; }
     else if (kind == ROW_SIZE) { ui->pointer_size = (ui->pointer_size - 1 + direction + largest) % largest + 1; key = L"size"; value = ui->pointer_size; }
     else if (kind == ROW_COLOR) { ui->pointer_color = (ui->pointer_color + direction + 3) % 3; key = L"color"; value = ui->pointer_color; }
     else if (kind == ROW_MICE) { mice_swap(); return; }
@@ -447,16 +517,26 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     int kinds[ROW_KINDS];
     const int rows = page_rows(ui, kinds);
     if (ui->row >= rows) ui->row = rows - 1;
-    rr_menu_text(ren, ox, oy, unit, 14, 26, m->pointer == RRHK_POINTER_SCOPE ? "Super Scope" :
+    rr_menu_text(ren, ox, oy, unit, 14, 26, m->pointer_name ? rr_tr(m->pointer_name) : m->pointer == RRHK_POINTER_SCOPE ? "Super Scope" :
         m->pointer == RRHK_POINTER_JUSTIFIER ? "Justifier" :
         m->pointer == RRHK_POINTER_ZAPPER ? "Zapper" :
         m->pointer == RRHK_POINTER_PHASER ? "Light Phaser" : m->pointer == RRHK_POINTER_GUNCON ? "GunCon" : "Menacer", RR_MENU_ACCENT);
-    const int pitch = rows > 9 ? 11 : 12;      /* ten rows still end above the hints */
-    for (int i = 0; i < rows; ++i) {
-        const int y = 38 + pitch * i;
+    const int shown = rows < GUN_PAGE_ROWS ? rows : GUN_PAGE_ROWS, pitch = rows > 9 ? 11 : 12;      /* ten rows still end above the hints */
+    const int first = ui->row < shown ? 0 : ui->row - shown + 1;
+    if (first > 0) rr_menu_text_plain(ren, ox, oy, unit, 245, 39, 5, "^", RR_MENU_HINT);
+    if (first + shown < rows) rr_menu_text_plain(ren, ox, oy, unit, 245, 39 + pitch * (shown - 1), 5, "v", RR_MENU_HINT);
+    for (int i = first; i < first + shown; ++i) {
+        const int y = 38 + pitch * (i - first);
         if (ui->row == i) rr_menu_box(ren, ox, oy, unit, 12, y, 232, 11, RR_MENU_SELECT, 255);
         switch (kinds[i]) {
-        case ROW_SHAPE: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Shape", "Forme"), ui->pointer_shape ? rrhk_tr("Dot", "Point") : rrhk_tr("Cross", "Croix")); break;
+        case ROW_SHAPE: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Shape", "Forme"), ui->pointer_shape == 2 ? rr_tr("Hidden") : ui->pointer_shape ? rrhk_tr("Dot", "Point") : rrhk_tr("Cross", "Croix")); break;
+        case ROW_BORDER: {
+            char size[48];
+            snprintf(size, sizeof size, !ui->border ? "%s" : !ui->fullscreen ? rr_tr("%s (in fullscreen)") : !gun_aims() ? rr_tr("%s (while a gun aims)") : "%s",
+                     rr_tr(border_sizes[ui->border].name));
+            snprintf(line, sizeof line, rr_tr("Border: %s"), size); break;
+        }
+        case ROW_BORDER_COLOR: snprintf(line, sizeof line, rr_tr("Border color: %s"), rr_tr(border_colors[ui->border_color].name)); break;
         case ROW_SIZE: snprintf(line, sizeof line, "%s: %d", rrhk_tr("Size", "Taille"), ui->pointer_size); break;
         case ROW_COLOR: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Color", "Couleur"), colors[ui->pointer_color]); break;
         case ROW_TURBO: snprintf(line, sizeof line, rr_tr("Scope turbo: %s"), rr_tr(ui->pointer_turbo ? "On" : "Off")); break;
@@ -488,4 +568,4 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     if (!ui->status[0]) rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 
-const RrhkPage rrhk_pointer_page = {"Retro-Recomp - Gun", NULL, pointer_draw, pointer_key};
+const RrhkPage rrhk_pointer_page = {"Retro-Recomp - Gun", rrhk_gun_plugged, pointer_draw, pointer_key};

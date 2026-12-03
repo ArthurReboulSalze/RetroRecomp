@@ -396,7 +396,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = n64_state_path, .state_ready = n64_state_ready, .state_file = n64_state_file,
             .input_frame = n64_input_frame, .help_controls = n64_help_controls,
             .cost_enabled = n64_cost_enabled, .cost = n64_cost,
-            .analog_sticks = 1, .trigger_buttons = true, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
+            .analog_sticks = 1, .wheel = RRHK_WHEEL_PLUGGED, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
             .widescreen = true,   /* GoldenEye 007, Perfect Dark, Banjo-Tooie... squeeze a 16:9 picture with their own option */
             .gfx_options = n64_gfx_options, .gfx_option_count = G_COUNT, .gfx_apply = n64_gfx_apply,
             .digest = n64_digest, .side_effects = n64_side_effects, .session_begin = n64_session_begin,

@@ -4,7 +4,7 @@
  *     megacd_probe --bios FILE --zone us|eu|jp [--disc PACK] [--frames N] [--input FILE] [--backup FILE] [--trace FILE] [--shots FOLDER --every N] [--pads 3|6] [--rewind FRAME]
  *                  [--observe FILE --observe-z80 FILE]
  *
- * The input script has one line per change: `frame pad1 pad2` (hexadecimal, megacd_machine.h). `--backup` is read when it exists (a formatted
+ * The input script has one line per change: `frame pad1 pad2` (hexadecimal), and the aim in a gun game (megacd_gun.h). `--backup` is read when it exists (a formatted
  * memory otherwise) and is written back at the end. `--rewind`: the state is taken after that frame, ten frames run, the state comes back and they run
  * again (the trace has them twice). One JSON line on the output; exit code 0 when every frame ran, 3 when the machine stopped before, 2 for an unusable command. */
 #include <stdio.h>
@@ -13,7 +13,9 @@
 
 #include "megacd_backup.h"
 #include "megacd_disc.h"
+#include "megacd_gun.h"
 #include "megacd_machine.h"
+#include "retro_console16.h"
 #include "megacd_z80.h"
 
 static int usage(const char *why)
@@ -91,13 +93,14 @@ int main(int argc, char **argv)
     if (input && !script) return usage("the input script cannot be opened");
     if (trace_path && !trace) return usage("the trace cannot be written");
     int next = -1, done = 0;
+    RrMegaCdInput want = {0};
     uint8_t *kept = NULL;
-    unsigned want1 = 0, want2 = 0, pad1 = 0, pad2 = 0;
-    if (script && fscanf(script, "%d %x %x", &next, &want1, &want2) != 3) next = -1;
+    unsigned pad1 = 0, pad2 = 0;
+    if (script && rr_megacd_input_line(script, &want)) next = (int)want.frame;
     for (; done < frames; ++done) {
         while (next == done) {
-            pad1 = want1; pad2 = want2;
-            if (fscanf(script, "%d %x %x", &next, &want1, &want2) != 3) next = -1;
+            pad1 = want.pad1; pad2 = want.pad2; rr_megacd_aim(&want);
+            next = rr_megacd_input_line(script, &want) ? (int)want.frame : -1;
         }
         if (rr_megacd_frame((uint16_t)pad1, (uint16_t)pad2)) break;
         if (trace) fprintf(trace, "%d %016llx\n", done, (unsigned long long)rr_megacd_hash());
@@ -130,10 +133,14 @@ int main(int argc, char **argv)
     rr_megacd_counts(&n);
     rr_megacd_fault(text, sizeof text);
     printf("{\"frames\": %d, \"asked\": %d, \"native\": [%llu, %llu, %llu], \"interpreted\": [%llu, %llu, %llu], \"open_bus\": [%llu, %llu], "
-           "\"address_errors\": [%llu, %llu], \"cdda_faults\": %u, \"unknown_command\": %u, \"observed\": %u, \"hash\": \"%016llx\", \"fault\": \"%s\"}\n", done, frames,
+           "\"address_errors\": [%llu, %llu], \"cdda_faults\": %u, \"unknown_command\": %u, \"observed\": %u, \"hash\": \"%016llx\", \"fault\": \"%s\"", done, frames,
            (unsigned long long)n.native[0], (unsigned long long)n.native[1], (unsigned long long)n.native[2], (unsigned long long)n.interpreted[0],
            (unsigned long long)n.interpreted[1], (unsigned long long)n.interpreted[2], (unsigned long long)n.open_bus[0], (unsigned long long)n.open_bus[1],
            (unsigned long long)n.address_errors[0], (unsigned long long)n.address_errors[1], n.cdda_faults, n.unknown_command, seen,
            (unsigned long long)rr_megacd_hash(), text);
+#if RR16_GUN
+    rr16_gun_report(stdout);
+#endif
+    puts("}");
     return done == frames ? 0 : 3;
 }

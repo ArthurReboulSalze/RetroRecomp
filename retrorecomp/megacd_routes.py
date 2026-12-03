@@ -41,11 +41,23 @@ def walk(frames: int, seed: int) -> list[tuple[int, int]]:
     return [row for row in rows if row[0] < frames]
 
 
-def routes(identity: str, level: str, frames: int = PLAY_FRAMES) -> list[tuple[str, int, str]]:
-    """(name, frames, script) of every route of a scan level."""
+def aimed(text: str, seed: int) -> str:
+    """The lines of a walk with the gun of port 2: it points somewhere else at each one, and its trigger follows the pad's buttons (megacd_gun.h)."""
+    rows, state = [], seed & 0x7FFFFFFF or 1
+    for line in text.splitlines():
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        pads = int(line.split()[1], 16)
+        rows.append(f'{line} {16 + (state >> 8) % 224} {16 + (state >> 16) % 192} {int(bool(pads & (A | B | C))) | 8 * bool(pads & START)}\n')
+    return ''.join(rows)
+
+
+def routes(identity: str, level: str, frames: int = PLAY_FRAMES, gun: bool = False) -> list[tuple[str, int, str]]:
+    """(name, frames, script) of every route of a scan level. `gun`: the disc reads a light gun, and the walks aim it."""
     seed = int(identity[:8], 16)
     rows = [] if level == 'quick' else [('attract', frames, script([]))]
     rows.append(('play', frames, script(walk(frames, seed))))
     for index in range(LONG_ROUTES[level]):
         rows.append((f'long-{index + 1}', LONG_FRAMES, script(walk(LONG_FRAMES, seed + 7919 * (index + 1)))))
+    if gun:
+        rows = [(name, count, text if name == 'attract' else aimed(text, seed)) for name, count, text in rows]
     return rows

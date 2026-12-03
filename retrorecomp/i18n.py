@@ -802,6 +802,10 @@ STRINGS = {
     'base_error_unavailable': ('the online service is turned off.', 'le service en ligne est désactivé.'),
     'base_error_format': ('the base uses a format this version of Retro-Recomp cannot read: update Retro-Recomp.', 'la base utilise un format que cette version de Retro-Recomp ne sait pas lire : mets Retro-Recomp à jour.'),
     'base_error_disk': ('the base could not be written on this computer.', 'la base n’a pas pu être écrite sur cet ordinateur.'),
+    'base_error_room': ('there is not enough free disk space for the base: {needed} needed, {free} free. The base already here stays as it was.', 'il n’y a pas assez de place libre sur le disque pour la base : il faut {needed}, il reste {free}. La base déjà présente reste telle quelle.'),
+    'base_error_host': ('the file of the complete base comes from {host}, which did not answer or cut the download ({done} of {total} received). The base already here stays as it was; the next update goes on from there.', 'le fichier de la base complète vient de {host}, qui n’a pas répondu ou a coupé le téléchargement ({done} reçus sur {total}). La base déjà présente reste telle quelle ; la prochaine mise à jour reprendra à cet endroit.'),
+    'base_error_service': ('the Retro-Recomp service ({host}) cannot be reached. The base already here stays as it was.', 'le service Retro-Recomp ({host}) est injoignable. La base déjà présente reste telle quelle.'),
+    'base_error_service_cut': ('the Retro-Recomp service ({host}) stopped answering during the download ({done} of {total} received). The base already here stays as it was.', 'le service Retro-Recomp ({host}) a cessé de répondre pendant le téléchargement ({done} reçus sur {total}). La base déjà présente reste telle quelle.'),
     'base_error_toolarge': ('the base archive is larger than this version of Retro-Recomp accepts: update Retro-Recomp.', 'l’archive de la base dépasse ce que cette version de Retro-Recomp accepte : mets Retro-Recomp à jour.'),
     'online_outdated': ('This version of Retro-Recomp is too old to send discoveries. Update Retro-Recomp: your discoveries stay here and will be sent after the update.', 'Cette version de Retro-Recomp est trop ancienne pour envoyer des découvertes. Mets Retro-Recomp à jour : tes découvertes restent ici et partiront après la mise à jour.'),
     'online_outdated_min': ('The service now needs Retro-Recomp {minimum} or newer to send discoveries. Update Retro-Recomp: your discoveries stay here and will be sent after the update.', 'Le service demande maintenant Retro-Recomp {minimum} ou plus récent pour envoyer des découvertes. Mets Retro-Recomp à jour : tes découvertes restent ici et partiront après la mise à jour.'),
@@ -1026,6 +1030,10 @@ STRINGS = {
     'credits_cps1_sound': ('YM2151 sound · Aaron Giles', 'Son YM2151 · Aaron Giles'),
     'credits_cps1_cpu': ('Reference 68000 (Musashi, Karl Stenerud) and Z80 CPUs', 'CPU de référence 68000 (Musashi, Karl Stenerud) et Z80'),
     'created_experimental': ('Created · experimental', 'Créé · expérimental'),
+    'created_look': ('Ready · check the picture', 'Créé · image à vérifier'),
+    'route_verdict_black': ('Check this game before counting on it: the picture is nearly always black on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image est presque toujours noire sur tous les parcours de test (parcours : {log})."),
+    'route_verdict_still': ('Check this game before counting on it: the picture stops moving very early on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image se fige très tôt sur tous les parcours de test (parcours : {log})."),
+    'route_verdict_interpreted': ('up to {percent} % of the processor was interpreted there', "jusqu'à {percent} % du processeur y était interprété"),
     'fallback16': ('Fallback on the tested routes, at most: main CPU {opcodes} instructions · sound CPU {audio_opcodes} instructions · hardware unverified', 'Secours sur les parcours testés, au plus : CPU principal {opcodes} instructions · CPU audio {audio_opcodes} instructions · matériel non validé'),
     'fallback_other_cpu': ('processor {number} ({name}) {opcodes} instructions', 'processeur {number} ({name}) {opcodes} instructions'),
     'emulated_chip': ('{chip} emulated on purpose: {count} instructions', '{chip} émulé exprès : {count} instructions'),
@@ -1197,6 +1205,7 @@ STRINGS = {
     'tip_nes_advanced_scan': ('Off by default. Adds menu, dialogue and varied movement replays, including player 2 input. Every configured frame is compared with the reference CPU, image and audio before learning. Takes longer and does not explore every level. NES only.', 'Désactivé par défaut. Ajoute des parcours de menus, dialogues et déplacements variés, avec des entrées du joueur 2. Chaque image configurée est comparée à la référence CPU, image et audio avant apprentissage. Prend plus longtemps et ne parcourt pas tous les niveaux. NES uniquement.'),
     'jobs': ('Concurrent games', 'Jeux simultanés'),
     'start': ('Convert / regenerate', 'Convertir / régénérer'),
+    'start_word': ('Convert', 'Convertir'),
     'start_selected': ('Convert selected', 'Convertir la sélection'),
     'current': ('Up to date', 'À jour'),
     'force': ('Force regeneration of up-to-date games', 'Forcer la régénération des jeux à jour'),
@@ -1581,7 +1590,8 @@ LOG_PATTERNS = [
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
-                 'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header')
+                 'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header', 'route_verdict_black',
+                 'route_verdict_still')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.

@@ -173,7 +173,7 @@ class ConversionMixin:
             for row in chosen_rows:
                 system = self.items[row].system
                 if system in ('amiga', 'a1200') and not self.items[row].error:
-                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language)
+                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language, plain_68000=system == 'amiga')
         for row in chosen_rows:
             if self.items[row].system == 'x68' and not self.items[row].error:
                 from .x68000 import machine
@@ -688,6 +688,8 @@ class ConversionMixin:
                                   'skipped': 'skipped', 'existing': 'existing', 'current': 'current'}[result['status']]
                     if result['status'] == 'success' and result.get('conversion_stage') == 'experimental':
                         status_key = 'created_experimental'
+                    if result['status'] == 'success' and result.get('route_verdict'):
+                        status_key = 'created_look'
                     text = (self.same_rom_text(row, result)
                             if result['status'] == 'duplicate' and result.get('duplicate_of')
                             else self.tr(status_key))
@@ -815,8 +817,8 @@ class ConversionMixin:
         for row, result in self.results.items():
             if result.get('pending_install') and not is_pending(Path(result['executable'])):
                 result['pending_install'] = False
-                self.row_status[row] = 'created'
-                self.table.set(row, 'status', self.tr('created'))
+                self.row_status[row] = 'created_look' if result.get('route_verdict') else 'created'
+                self.table.set(row, 'status', self.tr(self.row_status[row]))
                 self.selection_changed()
         self.app.after(1 if more else 100, self.drain)
 

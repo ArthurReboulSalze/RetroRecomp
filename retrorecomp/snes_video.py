@@ -165,6 +165,7 @@ def bus(source):
         'if (v == 0u) { snes->rdnmiPending = false; rr_sn_begin_field(); }')
     source = replace(source, '        snes->rdnmiPending = false;\n        if (check_irq',
         '        snes->rdnmiPending = false; rr_sn_begin_field();\n        if (check_irq')
+    source = short_line(source)
     prefix = '''
 extern void rr_sn_raster_wrap(void);
 extern void rr_sn_adjust_field_deadline(unsigned line);
@@ -177,20 +178,51 @@ static void rr_sn_begin_field(void) {
   rr_sn_raster_wrap();
   rr_sn_adjust_field_deadline(RR_SN_VBLANK_LINE);
 }
+/* The master clocks missing on the way of `lines` whole lines (a field at most) from line `v`: line 240 of an NTSC console's odd
+ * field has 1,360 clocks and not 1,364, except in interlace. Battle Grand Prix waits for the end of vblank with two reads of $4212
+ * in a row: with fields of one constant length its loop stays in step with them and never sees it. */
+static uint32_t rr_sn_short_clocks(uint32_t v, uint32_t lines) {
+  if (RR_SN_PAL || g_ppu->frameInterlace) return 0;
+  if (v <= 240u) return v + lines > 240u && g_ppu->evenFrame ? 4u : 0u;
+  return v + lines > RR_SN_LINES + 240u && !g_ppu->evenFrame ? 4u : 0u;
+}
+/* From the line of the beam to the same line of the next field. */
+uint32_t rr_sn_field_clocks(void) {
+  return RR_SN_FIELD_LINES * 1364u - rr_sn_short_clocks(g_snes->vPos, RR_SN_FIELD_LINES);
+}
 '''
     marker='static const double apuCyclesPerMaster'
     return source.replace(marker, prefix+'\n'+marker,1)
+
+
+def short_line(source):
+    """The short line of an NTSC console's odd field (rr_sn_short_clocks), where the beam moves and where its future is computed."""
+    start = source.index('static uint32_t snes_advance_beam(Snes *snes, uint32_t clocks, bool check_irq) {')
+    end = source.index('\nvoid snes_advance_master_cycles', start)
+    beam = replace(source[start:end], '    uint32_t span = 1364u - h;\n',
+                   '    const uint32_t line_clocks = v == 240u ? 1364u - rr_sn_short_clocks(v, 1u) : 1364u;\n'
+                   '    uint32_t span = line_clocks - h;\n')
+    beam = replace(beam, 'if (h >= 1364u) {', 'if (h >= line_clocks) {', count=2)
+    source = source[:start] + beam + source[end:]
+    source = replace(source, '      *out = now + delta + (uint64_t)(target_h - h);',
+                     '      *out = now + delta + (uint64_t)target_h - h - rr_sn_short_clocks(snes->vPos, scanned);')
+    source = replace(source, '  return lines * 1364u - h;', '  return lines * 1364u - h - rr_sn_short_clocks(v, lines);')
+    source = replace(source, 'return target_h > h ? (target_h - h) : (1364u - h + target_h);',
+                     'return target_h > h ? (target_h - h) : (1364u - h + target_h - rr_sn_short_clocks(v, 1u));')
+    return replace(source, '    d = (uint64_t)lines * 1364u + (uint64_t)target_h - (uint64_t)h;',
+                   '    d = (uint64_t)lines * 1364u + (uint64_t)target_h - (uint64_t)h - rr_sn_short_clocks(v, lines);')
 
 
 def frame_driver(source):
     source = replace(source, '#define BFD_VBLANK_LINE 225u',
         '#define BFD_VBLANK_LINE (g_ppu->frameOverscan ? 240u : 225u)')
     source = replace(source, ': BFD_MASTER_CYCLES_PER_FIELD);',
-        ': (1364ull * (RR_SN_LINES + (g_ppu->frameInterlace && !g_ppu->evenFrame))));')
+        ': rr_sn_field_clocks());')
     # Update an armed deadline at V=0, including during a busy opcode loop or
     # a suspended interrupt. Both enabling and disabling overscan must take
     # effect before the newly selected vblank edge is crossed.
     source=replace(source,'static uint32_t s_resume_pc;', '''static uint32_t s_resume_pc;
+extern uint32_t rr_sn_field_clocks(void);
 static uint64_t rr_sn_frame_end;
 static unsigned rr_sn_end_line;
 static bool rr_sn_field_running;

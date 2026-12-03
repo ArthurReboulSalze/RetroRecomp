@@ -402,6 +402,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             from .linux_desktop import publish_launcher
             publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
             emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
+            from .msu1_pack import place_for
+            place_for(system.id, item.path, target, item.title, item.sha256, emit)
             result.update(status='current', executable=str(target), report=str(report_path))
             return result
         # Only the player shell changed and no new paths were found: rebuild
@@ -487,6 +489,15 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         from .languages import GAME_LANGUAGES
         report.update(ui_languages=list(GAME_LANGUAGES),language_switch_key='F7',
                       language_scope='Retro-Recomp host menus; cartridge text unchanged')
+        # A game whose every test route is still or black is delivered, and said so: the report's words, the log, the window.
+        from . import route_verdict
+        found = route_verdict.verdict(report, fallback_summary(report, lenient=True)['interpreter_percent'])
+        report.pop('route_verdict', None)
+        if found:
+            report['route_verdict'] = found
+            sentence = route_verdict.words(found)
+            report['route_warnings'] = [*(line for line in report.get('route_warnings') or [] if line != sentence), sentence]
+            publish_emit(sentence)
         if inherited:
             report['upgrade'] = upgrade_record(inherited)
         if shared_used:
@@ -552,12 +563,17 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                 executable.unlink()
         except OSError:
             pass
+        # Files the game reads beside it (an MSU-1 pack of the player's own): placed after the game, whatever happens to them.
+        from .msu1_pack import place_for
+        place_for(system.id, item.path, target, item.title, item.sha256, emit)
         # Published: nothing reads the game's build project again.
         release_build(item, report, emit)
         summary = fallback_summary(report, lenient=True)
         summary['video_standard'] = summary['video_standard'] or item.video_hint
         result.update(status="success", executable=str(target), report=str(report_path),
             upgraded=bool(inherited), pending_install=pending, **summary)
+        if found:
+            result['route_verdict'] = found
         if shared_used:
             result['shared_paths'] = shared_used
         line = timings.describe(report.get('timings'))

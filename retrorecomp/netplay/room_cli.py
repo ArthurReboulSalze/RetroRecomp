@@ -84,7 +84,8 @@ def _parser() -> argparse.ArgumentParser:
                            '("everyone" OR-merged, "turns" one at a time); a handheld is shared, or linked ("link": one console per seat) '
                            'when the link of its profile is proven (netplay_link_seats)')
     host.add_argument('--tier', choices=TIER_MODES, default='auto',
-                      help='the tier of the match: automatic (the default: rollback when the game keeps snapshots, else delay), '
+                      help='the tier of the match: automatic (the default: rollback when the game keeps snapshots and its '
+                           'machine does not ask for delay, else delay), '
                            'or delay / rollback to force one (a check between two PCs)')
     host.add_argument('--prediction', type=int, default=DEFAULT_PREDICTION,
                       help="the rollback tier's cap: the most frames that run on a guess (1 to %d)" % control.MAX_ROLLBACK)

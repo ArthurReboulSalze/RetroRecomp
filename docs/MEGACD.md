@@ -172,6 +172,11 @@ The VDP's window and sprite tables use the address bits of each width, as on the
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
 
+**The routes run side by side** (3 December 2026): the references, the native runs, the replays of the delivered file, then the quick states beside the backup memory, with the common `delivery_evidence.replay_routes` and
+the conversion's share of the PC (`core_budget.workers`, 64 MB counted for a run; 35 MB measured for the interpreting probe, 22 MB for a delivered game). What the runs observed is read afterwards in the order of the routes. Sonic CD (US)
+at the extended level, converted in the same folder one route after the other, then side by side: **the same executable byte for byte**, the same 25 files of the checks (traces, observations, reports of the runs), the same
+generated code and the same conversion report but for its durations. The two conversions' files differ by 155 objects, logs and caches of the compiler. The longest route bounds the gain.
+
 ## 5. Saves
 
 The CD unit keeps 8 KiB of backup memory, which a game refuses when it is not formatted. The machine **formats it itself** (`megacd_format.c`), and Sonic CD wrote its
@@ -182,10 +187,101 @@ never deleted. Each conversion checks it in fresh processes: a valid file reache
 VDP, the picture and the sound under construction, the backup memory included (`megacd_state.c`). A state belongs to one disc and one build: any other is refused and
 nothing changes. Each conversion checks one: the delivered game writes a state at half of its first route, a fresh process loads it and must give the reference's machine at every
 remaining frame; thirteen damaged copies and a missing file must be refused. The **multiplayer snapshot** is the same bytes in memory; `--snap-probe AT:N` takes one, runs N frames, loads it and compares the digest and the sound of
-every frame. No match has been played: `netplay_session` stays off until the multiplayer step.
+every frame.
+
+**Multiplayer** (3 December 2026, automatic runs on one PC). The session is on, in the **delay tier** (« Standard synchronised »), two players, as on the PlayStation and the Nintendo 64. The choice is a figure: a frame of Sonic CD costs 7.8 to 8.2 ms and
+of Final Fight CD 6.9 to 7.2 ms, headless, **indicative, loaded PC**. A correction runs up to four frames at that cost (the rollback tier lowers its own number of guesses), about 30 ms against 16.7 ms: late on this PC, more on a slower one. The delay tier is the prudent
+start; a measure on a quiet PC, the silent frame and the snapshot apart, decides whether it stays. The snapshot itself is right: Final Fight CD played 1,500 frames with at most five predicted, 98 and 32 corrections and equal digests.
+
+| What travels or is compared | How |
+|---|---|
+| Disc, zone, pads, gun | the disc's hash and the generated sources of the game (`simulation_sources`, which named a folder this machine does not have until now: an export had no identity to compare) |
+| BIOS | the report's `bios` record (its SHA-256): a player with another BIOS is refused with the reason « firmware ». Nobody's BIOS or disc is ever sent |
+| Backup memory | the host's, in memory for the match, written back to the host's file once when the match ends cleanly |
+| The drive | its place, its seek and the CD audio's are in the snapshot, on the machine's own clock: no wall clock is read by the machine |
+| Settings | none changes how the game runs: the zone, the pads and the gun are compiled in. There is no RAM cartridge |
+| Light gun | the kit's rules: a one-gun game in turns. Snatcher played 2,700 frames with two aims and a change of turn |
+
+| Two processes on one PC (30 ms, 10 ms of jitter, 2 % of packets lost) | Frames | What was asked in the match | Result |
+|---|---|---|---|
+| Final Fight CD (US), two pads, delay | 2,400 | the host's save, load and restart | 40 digests of 40 equal |
+| Sonic CD (US), two pads, delay | 2,400 | the same | 40 of 40 |
+| Snatcher (US), gun in turns, delay | 2,700 | save, load, the turn passed | 45 of 45 |
+| Final Fight CD (US), rollback of five | 1,500 | | 25 of 25 |
+| Snatcher (US), with the wider digest, gun in turns, delay of 2, no loss | 2,400 | the turn passed | 40 of 40 |
+| the same, 30 ms, 10 ms, 2 % | 3,000 | save, load, restart, turn passed | 50 of 50 |
+| the same, rollback of five | 2,400 | the turn passed | 40 of 40, 202 and 232 corrections, 3 frames at the deepest |
+| **Exports made by the batch** (standard level, their identity in the report): Final Fight CD, delay of 2, no loss | 2,400 | | 40 of 40 |
+| the same, 30 ms, 10 ms, 2 % | 3,000 | save, load, restart | 50 of 50 |
+| the same, rollback of five | 2,400 | | 40 of 40, 104 and 146 corrections, 3 frames at the deepest |
+| Sonic CD, the host's backup memory (written by a first match) handed to the guest, 30 ms, 10 ms, 2 % | 3,000 | save, load, restart | 50 of 50; the guest wrote no file, the host's was written back |
+| Snatcher, gun in turns, delay of 2 | 2,400 | the turn passed | 40 of 40 |
+| Mad Dog McCree II (US), gun in turns, 30 ms, 10 ms, 2 % | 3,000 | save, load, restart, turn passed | 50 of 50 |
+
+The digest of a match holds more than the conversion's: the sample chip, the CD controller, the rotation chip, the drive's dates, the gate array and the gun as well, as named fields. The first four runs of this table
+are of the digest before that widening, the others of the new one.
+
+**The snapshot at many points** (`--snap-probe 300:20:60`): Snatcher, pads and an aim that leaves the picture and comes back, 41 snapshots from frame 300 to 3,500, each loaded and its 20 frames run again: the same digests and the same sound. **What a load leaves behind**, read in the whole writable memory of the interpreting probe (Final Fight CD, Sonic CD, Batman Returns
+and Snatcher with its gun, six points, 40 to 90 frames later): the copy of `.data` and `.bss` taken with the state is compared after the load, and every place that is not back is named. Only these: the counters of instructions and
+interrupts, the engine's journal of drive commands and of VDP events, its code lookup, the clocks' working copies that each step sets again, and the sprite line's colours, which a mask cleared at each line hides. No field of the machine.
+
+**Learned paths.** What a player's own game taught the next conversion (F12) changes the generated code, so two players whose games learned different things are refused (« learned paths »), as on the other machines without
+`netplay_portable`; that stays false here: the mixed-build gate does not know this machine.
+
+**Two PCs on a home network** (3 December 2026, the multiplayer step; the host on Wi-Fi). The same exports on both PCs (code f672af72, the converter's tree 49a8a826: this branch with « automatic » following
+the profile), scripted pads, every seat on « 2 ports »:
+
+| Two PCs | Frames | What was asked in the match | Result |
+|---|---|---|---|
+| Final Fight CD, two pads, « automatic » | 10,000 | save, load, restart | the delay tier by itself, delay 2; no desync, the last 65 digests equal |
+| Final Fight CD, rollback asked | 3,000 | save, load, restart | no desync, 50 digests equal |
+| Sonic CD, no save on either PC | 3,000 | save, load, restart | no desync, 50 equal; the host's backup memory written |
+| Sonic CD, the host's save and none on the guest | 3,000 | save, load, restart | no desync, 50 equal; the same state at the start on both PCs, not that of a blank memory; the guest wrote no file |
+
+One launch of the last run stopped at once (code 2) before a room opened, and was started again.
+
+The pads were scripted and no one has played. **Not done: the Internet, Windows with Linux, the gun games on two PCs, Lethal Enforcers' two guns (no disc here).** When two machines' digests differ, the kit stops the match and says so, as on every machine.
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
-disc gets three-button ones. The header's `M` (mouse) and `G` (light gun) are read and not used yet.
+disc gets three-button ones. The header's `M` (mouse) is read and not used yet.
+
+**Light guns** (3 December 2026, interpreting machine, headless, with a scripted aim). Which disc reads which gun is reviewed data keyed by the number in the header (`guns16.MEGACD`): the header's own
+list never says which gun, and is not complete. Read on the 68 discs of the maintainer's library: `G` on Corpse Killer, Mad Dog McCree, Mad Dog II and Who Shot Johnny Rock?, **not on Snatcher**, which has a gun in its options;
+Ground Zero Texas and Double Switch have none in their header nor in MAME's list. The device of each is that of MAME 0.289's list. A header that names a gun on a disc the list does not know is said, and the game has two pads.
+The gun is the Mega Drive's own model (`native/gun16.c`, unchanged) on port 2: the console's port, the level 2 interrupt and the HV counter, with six edits of the engine's copy. It is off the pad's way: all of
+these games also play with the pad (the gun is optional in the gun page of F2).
+
+| Disc | Gun | What was seen |
+|---|---|---|
+| Mad Dog II (US) | Menacer | its menu says "Menacer" with the gun and "Control Pad / Mouse" without; its shots fall on the aim (the measure below). A real conversion (quick level, with a walk that aims and fires): nothing interpreted, equal to its reference, the quick state passes |
+| Who Shot Johnny Rock? (US) | Menacer | in "1 Player Gun/Mouse" nine shots of nine are taken; they fall on the aim (below) |
+| Snatcher (US) | Justifier | its options offer "JOYPAD & GUN" and "GUN ADJUST"; after its own calibration two shots fall at the calibrated offset, to the dot. The game starts on "JOYPAD ONLY" |
+| Corpse Killer (US) | Menacer | **left out** (`guns16.MEGACD_HELD`): it finds the gun and reads it, then stops answering (frame 3,096 when the trigger skips a film, near frame 5,700 without a shot). The CD unit's 68000 waits for the word RAM the main one keeps, and the frame never ends. With two pads it ran 7,500 frames. Letting the clock go on while the Z80 stands still did not help |
+| Mad Dog McCree (US) | Menacer | its menu says "1 Player Menacer"; its shots fall on the aim but for the last 48 dots on the right (below) |
+| Lethal Enforcers I and II, Crime Patrol | Justifier (two), Menacer | listed, no disc here: their header numbers are MAME's box numbers, not read on a disc |
+
+**The H counter** (same day). Mad Dog McCree stayed black after the Sega screen, with and without the gun: before it writes its colours it waits for a place in the line on the H counter, which the engine
+gave as 0 or 128. The HV counter is now the beam's place at the time of the bus access (`native/md_timing.h`, the Mega Drive's own file). The horizontal blanking bit of the status still changes at each read, as the
+engine has it. Colours that this game writes in mid-line come out a line at a time, so short coloured dashes show in its pictures.
+
+Nobody has aimed with a mouse, and nothing was compared with a console. **The second Justifier was tried on no disc**: only Lethal Enforcers I and II read two, and neither is here.
+
+**The sensor's numbers are measured here** (3 December 2026, same machine). Two runs of the same frames, one that fires and one that does not: what differs is the game's own hit mark (eight dots wide; in Johnny Rock, where a shot
+changes the film, it is found by its shape). Aims on a grid, first with no offset and no scale; the place of the marks gives the numbers, which a second run checks at other places.
+
+| Disc | H offset, lines, dots of 320 | What is left, in the checking run |
+|---|---|---|
+| Mad Dog McCree (256 dots) | 48, 0, 320 | x 0.5, y 0.5, read from 16 to 192; **8 to 10 dots too far right at 208 and 244** |
+| Mad Dog II (320 dots) | 70, 20, 301 | x 0.5 up to 232, 2.5 from 256 to 312; y 0.5 |
+| Who Shot Johnny Rock? (320 dots) | 57, 30, 320 | x 0.5 up to 216, 2.5 at 264 and 300; y 0.5 |
+| Snatcher | none | it calibrates itself |
+| Corpse Killer, Crime Patrol, Lethal Enforcers I and II | **none: not measured** | the first is held back, the others are not here. Without an offset a Menacer's shot may fall far from the aim (Mad Dog II: 150 dots) |
+
+The numbers hold for our machine's own answer (the H counter's rule of `native/gun16.h`, a line at a time); nothing says that a console has the same. The error on the right is where the counter jumps.
+
+**What had been read, for facts only**, and is no longer used for the numbers. Genesis Plus GX (noncommercial terms, not a free licence): `core/loadrom.c` (which title reads which gun and its offsets, the numbers this table had on
+its first day) and `core/input_hw/lightgun.c`; `core/input_hw/input.c` was fetched and not opened. MAME's list `hash/megacd.xml` (CC0), of which MAME 0.289 has its own copy: the box numbers and the guns. **No code was copied**, no file of
+either is in the repository or in a game, the fetched copies are deleted, and the offsets and the scale are now the measured ones. Not done: the mouse, the second Justifier on a disc, a converter's offer of "Justifier or Menacer" where MAME says both (the Menacer is plugged).
 
 ## 6. Sound
 

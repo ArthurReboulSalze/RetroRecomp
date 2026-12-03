@@ -37,7 +37,7 @@ firmware-dump commands.
 | Main CPU | 65816, bus cycles of 6, 8 or 12 master clocks | Native: one compiled operation for every ROM byte, plus guarded operations for RAM code; live operands. Counted interpreter for the rest. See [CPU_65816_SPC700.md](CPU_65816_SPC700.md) |
 | Sound CPU | SPC700 on its own 1,025,280 Hz oscillator | Native: PC-directed operations over the uploaded sound programs, guarded by the live opcode. Counted interpreter for unknown code. See [CPU_65816_SPC700.md](CPU_65816_SPC700.md) |
 | Sound DSP | S-DSP, 32,040 samples per second, mixed to the host's 48 kHz queue | Hardware model of the pinned engine (not recompiled). Its state is in quick states; the output goes to the host kit's audio queue |
-| Video | PPU 1 and PPU 2: modes 0-7, 224 or 239 lines, hires modes 5/6 and pseudo-hires, interlace, OBJ evaluation and fetch, window and colour math | Hardware model of the pinned engine, with our adaptations: PAL/NTSC geometry, persistent OBJ cursor, PPU port collisions, both hires dots and both interlace fields, register journal replay. Rendered by the host kit |
+| Video | PPU 1 and PPU 2: modes 0-7, 224 or 239 lines, hires modes 5/6 and pseudo-hires, interlace, OBJ evaluation and fetch, window and colour math | Hardware model of the pinned engine, with our adaptations: PAL/NTSC geometry, persistent OBJ cursor, PPU port collisions, both hires dots and both interlace fields, register journal replay, and the short line of an NTSC console (line 240 of the odd field has 1,360 clocks, except in interlace). Rendered by the host kit |
 | DMA and HDMA | Eight channels, HDMA from line 0 | Run on the guest bus timeline (byte-level arbitration, refresh holds, parked-CPU handling). The renderer replays recorded PPU writes and never charges that replay as CPU time |
 | Memory | 128 KiB work RAM; cartridge ROM (mirrored like the loader's power-of-two storage); cartridge RAM, battery or volatile (ordinary boards up to 128 KiB; Super FX Game Pak RAM from the extended header, 64 KiB by default) | Decoded by one checked cartridge decoder shared by the CPU fast path and the bus; holes return the CPU data latch (open bus) |
 | DSP-1 | Maths coprocessor on LoROM or HiROM boards (HiROM: map `$31`, cartridge type `$05` with battery RAM or `$03` without; the DSP-1 window is `$00-$1F:$6000-$7FFF`) | Firmware-free command model (alias decode, camera and raster projection); each command is counted. Commands that dump firmware stop validation. Timing is command modelling, not electrical timing |
@@ -45,6 +45,7 @@ firmware-dump commands.
 | S-DD1 | Decompression chip on the DMA path (map `$32`, types `$43` and `$45`; Street Fighter Alpha 2 is the reference board) | The decompression engine of the pinned engine (public domain, [licence notice](../licenses/snesrecomp.md)); it is not a processor: the report counts the DMA sessions it ran and the bytes it was asked for (`sdd1_dma_sessions`, `sdd1_dma_bytes`) |
 | CX4 | HG51B-based coprocessor (Mega Man X2 is the reference board) | Existing instruction core with synthesised constants. Its instructions stay interpreted and are counted on their own device line |
 | Super FX (GSU) | MARIO chip, GSU-1 and GSU-2 boards, map `$20`, types `$13`-`$15` and `$1A` | Instruction-level core of the pinned engine, a counted interpreted device. Static recompilation of GSU code is not done: see [SNES_SUPERFX.md](SNES_SUPERFX.md) |
+| MSU-1 | Music (44.1 kHz stereo tracks) and data streamed from files, at `$2000`-`$2007`, for a ROM the player has patched for it | Our own chip (`native/snes_msu1.c`, MIT), present only when the player's own pack is beside the game: [below](#msu-1-the-players-own-pack) |
 | Controllers | Two pads (auto-read and manual `$4016` strobe), Super Scope on port 2 | Host kit adapter. Super Scope, and the Konami Justifier (one or two guns) for the dumps listed for it: [GUNS_16BIT.md](GUNS_16BIT.md) |
 
 ### What is native, what is counted
@@ -80,8 +81,9 @@ nothing about fidelity beyond what the interpreter has: the bodies are shared, n
 
 Code that stays on the counted path: ROM bytes changed at run time, instruction fetches from volatile I/O (MMIO), and device
 instructions. A RAM instruction is checked against its fetched opcode on the timed bus fetch (done once, never from a stale
-preview). At most 16,384 variants are kept per cartridge as observations; since 1.6.7 the cap limits what is recorded, not
-what runs natively. The discovery runs only in the converter: a generated game never writes learning files.
+preview). At most 16,384 places (an address and an opcode, whatever the operands) are kept per cartridge as observations; since 1.6.7
+the cap limits what is recorded, not what runs natively. The discovery runs only in the converter: a generated game never writes
+learning files.
 
 ## Engine and upstream
 
@@ -199,6 +201,28 @@ Conversion options: the console tab of **Options** sets the scan level, passes a
 - **Compatibility across releases:** only the previous release's quick states keep loading
   ([GAME_STATES.md](GAME_STATES.md)); battery files survive any runtime change that keeps the same ROM and layout.
 
+## MSU-1: the player's own pack
+
+A ROM the player has already patched for the MSU-1 converts like any other cartridge. Its pack stays the player's: Retro-Recomp never
+downloads, patches, embeds or shares one, and links to none.
+
+- **Where the files go.** Files named after the ROM (`<ROM name>.msu`, `<ROM name>-<number>.pcm`), beside it or beside its ZIP, are
+  placed at the end of the conversion in `datas/msu1/<game>-<first 12 digits of the ROM's SHA-256>/` next to the game: a hard link on the
+  same volume (no extra space), else a copy, when the disk has room. A pack inside the ZIP is not read. The game takes whatever pack
+  that folder holds when it starts, so one can also be put there by hand, without converting again. To move a game to another PC,
+  take its `datas/msu1` folder with it. « Delete game… » leaves the pack where it is.
+- **Without a pack** the chip is absent: `$2000`-`$2007` are open bus, and a patch that tests for the chip plays the original music.
+- **What it does.** Music with loop, volume, repeat and the kept place (revision 2), mixed after the S-DSP under the game's own volume;
+  data by the processor and by DMA, files over 2 GB, folder names with accents. A `.pcm` without its `MSU1` header is no track: the
+  game is told it is missing. Music is read ahead by a small thread, and what is not there in time is a short silence, never a slower
+  game. Choosing a track and reading data wait for the disk.
+- **Quick states** hold the chip's registers and positions (64 bytes), never a sample. A state whose track is gone loads, without music.
+- **In a match the chip is absent on every seat,** whatever pack each player has: what the game reads from it would otherwise part the
+  machines. The game plays its original music; a patch that needs its data file does not work there.
+- **Conversion checks** never see a pack. The MSU-1 driver of the ROM is compiled like the rest of the ROM, seen running or not.
+- **Evidence:** `tools/snes_msu1_selftest.py`, an authored cartridge and authored number sequences. No real MSU-1 hardware was compared,
+  and the volume scale (linear) and the power-on volume (full) are the pinned engine's.
+
 ## Qualification
 
 Gates and the matrix: [QUALIFICATION.md](QUALIFICATION.md#super-nintendo-evidence-behind-its-column-4-november-2026-release-168). The Super
@@ -259,10 +283,10 @@ one reconversion with the 1.6.4 tree found **no unexplained interpreted 65816 or
 - So RAM-resident code is the only class that can reach the interpreter on an ordinary cartridge, and it does so by design:
   a RAM instruction was native only where a scan observed it; since 1.6.7 an unobserved one is compiled and counted apart
   (see "What is native, what is counted"). Nothing is hidden. Nothing here is a hardware-fidelity, gameplay or latency claim.
-- Open, not fixed: the learned set is capped at 16,384 variants per cartridge, keyed by address and four bytes although the
-  native table uses only address and opcode (Earthworm Jim: 81 variants at 2 addresses; Secret of Mana: 9,208 variants at
-  8,725 address and opcode pairs in the maintainer's library). Past the cap, the highest addresses are dropped when the
-  library is read, and the overflow counter is only in the scenario reports, not in the conversion log.
+- The learned set is capped at 16,384 rows per cartridge. Until 1.12.1 a row was an address and four bytes, so each operand took
+  one (Earthworm Jim: 81 rows at 2 addresses; Secret of Mana: 9,208 rows at 8,725 address and opcode pairs in the maintainer's
+  library); it is an address and an opcode now, what the native table uses. Past the cap, the highest addresses are dropped when
+  the library is read; the conversion's log and report say how many.
 
 ### HiROM DSP-1 boards without RAM (29 October 2026)
 

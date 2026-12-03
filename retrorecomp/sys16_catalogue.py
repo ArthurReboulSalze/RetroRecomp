@@ -15,7 +15,7 @@ SHA256 = 'aff621b49be9909547b1cdfa2dcca6a1ed9e900b2e66165bdf2d92a1c81b01b7'
 REASONS = {
     'bootleg_or_hack': 'Bootleg, modified and decrypted sets are outside the {board} scope.',
     'not_working': 'This set is not working in its reference description.',
-    'special_input': 'This set needs a trackball, a dial, a light gun or another control that is not supported yet.',
+    'special_input': 'This set needs a trackball, a dial or another control that is not supported yet.',
     'sound_encryption': 'This set has an encrypted sound processor that is not supported yet.',
     'other_hardware': 'This set uses hardware outside the {board} scope.',
     'mcu_undumped': 'The microcontroller program of this set has never been dumped.',

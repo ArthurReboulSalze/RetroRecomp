@@ -20,12 +20,14 @@ from pathlib import Path
 import shutil
 import time
 
-from . import __version__, pcecd
+from . import __version__, core_budget, pcecd
 from .core import ConversionError
 from .platforms import target_id
 from .report_schema import write_report
 
 NOT_YET = 'The PC Engine CD converter files are missing from this installation.'
+RUN_MB = 64                 # peak memory of one run without a capture: 11 MB measured, 24 MB with a quick state (Akumajou Dracula X)
+CAPTURE_RUN_MB = 128        # the same for a run that captures its code: 72 MB measured, in the larger format
 
 
 def _system() -> dict:
@@ -127,67 +129,25 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                 if not reference:
                     emit('PC Engine CD: fresh reference runs (every instruction interpreted).')
                     play_count = next(count for name, count, _ in plan if name == 'play')
-                    baseline = checks / 'inputs' / 'play-start0.inputs'
-                    baseline.write_text(hu._script([]), encoding='ascii', newline='\n')
-                    variants = {0: hu.run(candidate, checks / 'reference', 'play-start0', play_count, baseline, '--reference', *disc_args)}
-                    for variant in [*hu.start_candidates(play_count), *hu.confirm_candidates(play_count)]:
-                        label = hu.variant_name(variant).replace('+', 'i')
-                        script = checks / 'inputs' / f'play-start{label}.inputs'
-                        script.write_text(hu._script(hu.play_rows(play_count, int(item.sha256[:8], 16), hu.variant_presses(variant), (), isinstance(variant, tuple))),
-                                          encoding='ascii', newline='\n')
-                        variants[variant] = hu.run(candidate, checks / 'reference', f'play-start{label}', play_count, script, '--reference', *disc_args)
-                    start = {variant: {'liveness': hu.route_liveness(Path(result['trace'])),
-                                       'divergence': hu.divergence(result['trace'], variants[0]['trace']),
-                                       'reach': hu.reach(result['trace'], variants[0]['trace'], hu.walk_start(hu.variant_presses(variant)))}
-                             for variant, result in variants.items() if variant}
-                    chosen = hu.choose_start(start, play_count)
+                    variants, chosen, baseline, route_start = hu.play_start(candidate, checks, item.sha256, play_count, emit, 'PC Engine CD', RUN_MB, disc_args)
                     presses, confirm = hu.variant_presses(chosen), isinstance(chosen, tuple)
-                    route_start = {'run_presses': presses, 'confirm': 'I' if confirm else None,
-                                   'variants': {hu.variant_name(k): v for k, v in start.items()},
-                                   'rule': 'alive until the last 120 frames, then most pictures the walk reached that no input never showed', 'repairs': {}}
-                    emit(f'PC Engine CD: play route starts with Run pressed {presses} time(s)' + (', each followed by I' if confirm else '') +
-                         f' ({start[chosen]["reach"]} pictures reached that no input never showed).')
                     plan = hu.routes(item.sha256, frames=plan_frames, level=level, presses=presses, confirm=confirm)
                     # The first long route is built segment by segment on the observing build (docs/PC_ENGINE_CD.md, route depth): each style of input plays the next
                     # segment from the state reached so far, and the one that makes the game run the most new code is kept.
                     long_name = next((name for name, _, _ in plan if name.startswith('long-')), None)
                     if long_name:
-                        text, route_start['exploration'] = pcecd_routes.chain(candidate, checks, item.sha256, pcecd_routes.LONG_FRAMES, presses, confirm, disc_args, emit)
+                        text, route_start['exploration'] = pcecd_routes.chain(candidate, checks, item.sha256, pcecd_routes.LONG_FRAMES, presses, confirm, disc_args, emit,
+                                                                                  workers=core_budget.workers(len(pcecd_routes.STYLES), per_worker_mb=CAPTURE_RUN_MB))
                         composed[long_name] = (pcecd_routes.LONG_FRAMES, text)
                     plan = with_composed(plan)
                     for name, count, text in plan:
                         scripts[name].write_text(text, encoding='ascii', newline='\n')
-                    for name, count, _ in plan:
-                        if name == 'attract' and count == play_count and scripts[name].read_text() == baseline.read_text():
-                            reference[name] = variants[0]
-                        elif name in composed:
-                            reference[name] = hu.run(candidate, checks / 'reference', name, count, scripts[name], '--reference', *disc_args)
-                        else:
-                            reference[name] = (variants[chosen] if name == 'play' else
-                                               hu.run(candidate, checks / 'reference', name, count, scripts[name], '--reference', *disc_args))
-                            repaired, reference[name] = hu.repair_route(
-                                name, count, hu.route_seed(item.sha256, name), presses, checks / 'inputs', reference[name],
-                                lambda trial, frames_, script: hu.run(candidate, checks / 'reference', trial, frames_, script, '--reference', *disc_args),
-                                emit, confirm)
-                            if repaired:
-                                route_start['repairs'][name] = repaired
-                                scripts[name].write_text(hu._script(hu.play_rows(count, hu.route_seed(item.sha256, name), presses, repaired, confirm)),
-                                                         encoding='ascii', newline='\n')
+                    reference, route_start['repairs'] = hu.reference_routes(candidate, checks, plan, scripts, item.sha256, variants, chosen, baseline, emit, RUN_MB,
+                                                                            disc_args, composed)
                     if route_start['repairs']:
                         plan = with_composed(hu.routes(item.sha256, frames=plan_frames, level=level, presses=presses, repairs=route_start['repairs'], confirm=confirm))
-                for name, count, _ in plan:
-                    # A disc loads code as it plays: the captures use the engine's larger format from the start.
-                    capture = checks / 'native' / f'pass-{attempt + 1}' / (name + '-capture.jsonl')
-                    capture.parent.mkdir(parents=True, exist_ok=True)
-                    results[name] = hu.run(candidate, capture.parent, name, count, scripts[name], '--code-capture', str(capture),
-                                           '--capture-limit', str(hu.EXTENDED_CAPTURE_LIMIT), *disc_args)
-                    results[name]['capture'], results[name]['capture_frames'] = capture, count
-                    capture_counts[name] = {'format': 'extended', 'identities': results[name].get('capture_identities'),
-                                            'dropped': results[name].get('capture_dropped')}
-                    if results[name].get('capture_dropped'):
-                        results[name]['capture'], results[name]['capture_frames'] = hu.complete_prefix(
-                            candidate, capture.parent, name, scripts[name], {**results[name], 'frames': count}, emit, disc_args)
-                        capture_counts[name]['complete_frames'] = results[name]['capture_frames']
+                # A disc loads code as it plays: the captures use the engine's larger format from the start.
+                results, capture_counts, _ = hu.native_routes(candidate, checks / 'native' / f'pass-{attempt + 1}', plan, scripts, True, emit, CAPTURE_RUN_MB, disc_args)
             for name, _, _ in plan:
                 require_same_file(results[name]['trace'], reference[name]['trace'], lambda: ConversionError(
                     f'PC Engine CD {name}: native and reference CPU/RAM/picture/PCM traces differ; existing export preserved.'))
@@ -236,19 +196,15 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             final = {row[0]: result for row, result in zip(plan, replay_packed(
                 delivered, plan, lambda row: hu.run(packed, checks / 'packed', row[0], row[1], scripts[row[0]]),
                 same=lambda row, result: same_trace(result['trace'], reference[row[0]]['trace']),
-                mismatch=lambda row: ConversionError(f'PC Engine CD {row[0]}: the delivered game differs from the reference.')))}
+                mismatch=lambda row: ConversionError(f'PC Engine CD {row[0]}: the delivered game differs from the reference.'),
+                workers=core_budget.workers(len(plan), per_worker_mb=RUN_MB)))}
         timings['packed_replays'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        emit('PC Engine CD: checking F8/F9 in a fresh process and rejecting an invalid state.')
+        emit('PC Engine CD: checking F8/F9 in a fresh process, rejecting an invalid state, and checking the Backup RAM file in fresh processes.')
         play = next(row for row in plan if row[0] == 'play')
         with stages.phase('state_checks'):
-            states = hu.check_states(packed, checks / 'states', 'play', play[1], scripts['play'], final['play']['trace'])
-        timings['state_checks'] = round(time.perf_counter() - phase, 3)
-        phase = time.perf_counter()
-        emit('PC Engine CD: checking the Backup RAM file in fresh processes and setting damaged files aside.')
-        with stages.phase('state_checks'):
-            backup = hu.check_backup(packed, checks / 'backup', play[1], scripts['play'], item.sha256)
-        timings['backup_checks'] = round(time.perf_counter() - phase, 3)
+            states, backup = hu.check_memory(packed, checks, play[1], scripts['play'], final['play']['trace'], item.sha256, RUN_MB)
+        timings['state_and_backup_checks'] = round(time.perf_counter() - phase, 3)
     checks_rows = []
     for name, count, text in plan:
         native = final[name]
