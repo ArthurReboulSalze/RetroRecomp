@@ -201,5 +201,26 @@ class RouteTests(unittest.TestCase):
                          ['attract', 'play', 'long-1', 'long-2'])
 
 
+class SideBySideTests(unittest.TestCase):
+    """The routes of a phase share the PC through core_budget, with the memory of one run declared."""
+
+    def test_the_routes_take_their_share_of_the_pc_within_the_free_memory(self):
+        from unittest import mock
+        from retrorecomp import core_budget
+        with mock.patch.object(core_budget, 'share', return_value=12), mock.patch.object(core_budget, 'running', return_value=1):
+            with mock.patch.object(core_budget, 'free_memory_mb', return_value=64000):
+                self.assertEqual([psx_conversion.route_workers(n) for n in (1, 2, 4)], [1, 2, 4])
+            with mock.patch.object(core_budget, 'free_memory_mb', return_value=2 * psx_conversion.ROUTE_PEAK_MB + 1):
+                self.assertEqual(psx_conversion.route_workers(4), 2)
+            with mock.patch.object(core_budget, 'free_memory_mb', return_value=1):
+                self.assertEqual(psx_conversion.route_workers(4), 1)
+
+    def test_the_log_line_names_the_routes_and_how_many_run_at_once(self):
+        plan = [('attract', 3600, ''), ('play', 3900, '')]
+        self.assertEqual(psx_conversion.side_by_side(plan, 2), 'routes attract (3600 frames), play (3900 frames), 2 side by side')
+        self.assertEqual(psx_conversion.side_by_side(plan, 1), 'routes attract (3600 frames), play (3900 frames)')
+        self.assertEqual(psx_conversion.side_by_side(plan[1:], 1), 'route play (3900 frames)')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -6,6 +6,9 @@ continuously that it stays identical to the host's copy, and a match stops with 
 drift apart. Physical latency (from a button to the picture) is not measured. The input delay below is counted in frames,
 which is not the same measure.
 
+There is a [short video](https://retro-recomp.com/#video-multiplayer) on the website ([other languages](SCREENSHOTS.md#videos)), and the window is in the [screenshots](SCREENSHOTS.md#multiplayer).
+
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Hosting and joining
 
 - **Host:** in the converter, open **Multiplayer** and choose **Host**, or right-click a game in **Compiled Games** and
@@ -55,6 +58,7 @@ which is not the same measure.
 Not carried yet: a guest's keyboard and a guest's mouse on a computer. On the Nintendo 64, restarting is not available during a
 match. On the PlayStation, a disc cannot be changed during a match.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines
 
 | Machine | Mode | Players | Notes |

@@ -47,7 +47,8 @@ NOTICE_RESOURCE = 203
 ROM_RESOURCE = 298
 MARKER_RESOURCE = 299
 OBSERVATIONS = 'converter-observations.txt'
-LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'distinct_audio_blocks': 'distinct_sound_blocks',
+LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'last_picture_change_frame': 'last_picture_change_frame',
+                   'distinct_audio_blocks': 'distinct_sound_blocks',
                    'distinct_ram_states': 'distinct_ram_states', 'distinct_program_counters': 'distinct_program_counters'}
 # Bits of the session's pad (n64_session.h).
 PAD_A, PAD_B, PAD_L, PAD_START, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT = 0, 1, 2, 3, 4, 5, 6, 7
@@ -287,6 +288,8 @@ def payload(project: Path, source, title: str, native: bool) -> dict:
               '#define RR_N64_CPU_DEFAULT ' + ('RR_N64_CPU_NATIVE' if native else 'RR_N64_CPU_CACHED'),
               'static const volatile unsigned char rr_n64_export_marker[]={' + ','.join(str(c) for c in marker) + '};', '#endif']
     (project / 'n64_payload.h').write_text('\n'.join(header) + '\n', encoding='utf-8')
+    from . import feedback
+    feedback.stage(project, 'n64', source.sha256, cmake=False)         # its config header; n64_machine/CMakeLists.txt names the recorder's source
     if not (project / 'game.ico').is_file():
         shutil.copy2(ASSETS / 'assets/Retro-Recomp.ico', project / 'game.ico')
     metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=True,
@@ -346,6 +349,14 @@ def trace_rows(path: Path):
         for line in stream:
             values = line.rstrip('\r\n').split('\t')
             yield FrameRow(int(values[0]), values[1], sound=values[2], ram=values[3], pc=values[5])
+
+
+def route_liveness(name: str, summary: dict, result: dict) -> dict:
+    """A route's liveness record. The trace's picture is the VI's, whose dither noise changes it every field, a stuck game's too: the player also
+    says when the frame buffer the VI shows changed last (n64_cpu.c rr_n64_shown_hash), and the picture stopped at the earlier of the two."""
+    live = dict(route=name, **report_fields(summary, LIVENESS_FIELDS), nonblack_frames=result['nonblack_frames'], audible_frames=result['audible_frames'])
+    live['last_picture_change_frame'] = min(live['last_picture_change_frame'], result['last_picture_change_frame'])
+    return live
 
 
 def trace_digests(path: Path) -> dict:
@@ -417,7 +428,7 @@ def game_entry(source) -> Path:
 def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3600, scan_level=None,
             emit=print, qualification_events=None, **unused):
     from .n64 import converter_available, read_input
-    from . import n64_native
+    from . import feedback, n64_native
     if not converter_available():
         raise ConversionError('The Nintendo 64 converter files are missing from this installation.')
     require_backend('n64')
@@ -477,9 +488,13 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                 n64_native.read_observations([remembered], variants)
             except (OSError, ConversionError):
                 emit('Nintendo 64: the remembered observations are unreadable; this conversion uses its own only.')
+        # The player's own record (F12): the runs his games interpreted become blocks too. Candidates of this conversion only: they are
+        # guarded like every block, checked by the same replays, and never written into the observations.
+        hinted = feedback.ingest('n64', source.sha256, output, emit=emit)
+        hints = n64_native.read_hints(feedback.records('n64', source.sha256, n64_native.HINT_KIND))
         project = work / 'native'
         with timings.phase('code_generation'):
-            generation = n64_native.generate(variants, project)
+            generation = n64_native.generate(variants, project, hints=hints)
         native = generation['blocks'] > 0
         from .artwork import prepare_icon
         payload_dir = work / 'payload'
@@ -540,8 +555,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             packed_results = replay_packed(delivered, packed_runs, replay_copy, workers=route_workers(len(packed_runs)),
                                            same=lambda run_, result: same_trace(run_[1] / 'trace.tsv', run_[2] / 'trace.tsv'),
                                            mismatch=lambda run_: ConversionError(f'Nintendo 64 {run_[0]}: the compressed executable differs from the fresh reference; existing export preserved.'))
-        liveness = [dict(route=name, **report_fields(liveness_summary(trace_rows(folder / 'trace.tsv')), LIVENESS_FIELDS),
-                         nonblack_frames=result['nonblack_frames'], audible_frames=result['audible_frames'])
+        liveness = [route_liveness(name, liveness_summary(trace_rows(folder / 'trace.tsv')), result)
                     for (name, folder, _, _, _), result in zip(packed_runs, packed_results)]
         require_moving_picture(liveness[0], lambda: ConversionError('Nintendo 64 main route: the picture never changed.'))
         # The quick state, loaded by a genuinely fresh process of the delivered file, continues the machine or the export is refused.
@@ -643,6 +657,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                             'renderer': 'ParaLLEl-RDP (Vulkan 1.1); integrated graphics unverified'},
             'runtime_data': {'directory': 'datas', 'shared_config': 'datas/Retro-Recomp.ini', 'game_directory': 'datas/games/n64-' + source.sha256},
             'artwork': artwork, 'windows_metadata': metadata,
+            'runtime_learning': True, 'runtime_feedback': {**hinted, 'used': len(hints)},
             'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None, 'real_time_claimed': False,
             'licence': {'executable': 'GPL-3.0 (Mupen64Plus GPL-2.0-or-later with GNU Lightning LGPL-3.0-or-later and the MIT ParaLLEl '
                                       'parts; Retro-Recomp\'s own files keep their MIT notice)', 'notices': list(notice_files()),

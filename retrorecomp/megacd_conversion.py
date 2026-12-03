@@ -27,6 +27,8 @@ from .report_schema import write_report
 
 CPUS = ('main', 'sub', 'sound')
 RUN_TIMEOUT = 3600
+# Memory counted for one headless run when the routes go side by side (core_budget.workers): 35 MB measured for the interpreting probe, 22 for a delivered game.
+RUN_MB = 64
 
 
 def _system() -> dict:
@@ -213,10 +215,10 @@ def hints(rows, bios: bytes) -> tuple[set[bytes], dict]:
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None,
             megacd_bios=None, engine=None, emit=print, **unused) -> Path:
     """The executable of one disc. `engine`: a checkout of the pinned engine, when not the converter's own."""
-    from . import disc_pack, megacd_build, megacd_disc, megacd_engine, megacd_player, megacd_routes, timings as stages
+    from . import core_budget, disc_pack, guns16, megacd_build, megacd_disc, megacd_engine, megacd_player, megacd_routes, timings as stages
     from .conversion_common import resolve_scan_level
     from .core import executable_name
-    from .delivery_evidence import deliver_packed, replay_packed
+    from .delivery_evidence import deliver_packed, replay_packed, replay_routes
     from .library import entry_lock, file_sha256
     from .packing import refuse_compression
     from .paths import ROOT, games_directory
@@ -234,7 +236,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     feedback = ingest('megacd', item.sha256, output, emit=emit)           # the record of the player's own game, and what an export's receipt needs
     offered, offered_z80 = hints(records('megacd', item.sha256), bios.path.read_bytes())
     video = item.identity.video
-    plan = megacd_routes.routes(item.sha256, level, max(600, min(int(frames), 20000)) if frames else megacd_routes.PLAY_FRAMES)
+    gun = guns16.disc_gun(item.identity.serial)
+    gun_notice = guns16.disc_gun_notice(item.identity.serial, 'G' in item.identity.devices)
+    if gun_notice:
+        emit(f'Mega-CD: {gun_notice}')
+    plan = megacd_routes.routes(item.sha256, level, max(600, min(int(frames), 20000)) if frames else megacd_routes.PLAY_FRAMES, gun=gun is not None)
     work = ROOT / '.build' / 'megacd' / item.sha256[:12]
     timings = {}
     with entry_lock(work, timeout=1800):
@@ -249,7 +255,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit(f'Mega-CD: {item.zone.upper()} disc, {video.upper()}, scan level {level}, routes ' + ', '.join(f'{name} ({count} frames)' for name, count, _ in plan) + '.')
         phase = time.perf_counter()
         with stages.phase('compile'):
-            reference, generator = megacd_build.reference(source, work / 'reference', video, emit)
+            reference, generator = megacd_build.reference(source, work / 'reference', video, emit, gun=gun)
         pack = checks / 'disc.pack'
         disc = megacd_disc.open_disc(item.path)
         try:
@@ -266,15 +272,21 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                            '--pads', 6 if item.identity.six_buttons else 3, *more],
                           None, f'{name} ({folder})')
             return result | {'trace': trace}
+
+        def side_by_side(count: int) -> int:
+            return core_budget.workers(count, per_worker_mb=RUN_MB)
         phase = time.perf_counter()
         emit('Mega-CD: reference runs (every instruction interpreted).')
         expected, observed = {}, checks / 'observed.bin'
         seen: set[bytes] = set()
         z80_parts = []
         with stages.phase('reference_and_native_runs'):
-            for row in plan:
+            # Side by side, each run with files of its own; what they observed is read afterwards, in route order.
+            runs = replay_routes(plan, lambda row: probe(reference, 'reference', row, '--observe', checks / f'{row[0]}.observed', '--observe-z80', checks / f'{row[0]}.z80.json'),
+                                 workers=side_by_side(len(plan)))
+            for row, result in zip(plan, runs):
                 part = checks / f'{row[0]}.observed'
-                expected[row[0]] = probe(reference, 'reference', row, '--observe', part, '--observe-z80', checks / f'{row[0]}.z80.json')
+                expected[row[0]] = result
                 z80_parts.append(json.loads((checks / f'{row[0]}.z80.json').read_text(encoding='ascii')))
                 data = part.read_bytes()
                 seen.update(data[at:at + 28] for at in range(0, len(data), 28))
@@ -288,12 +300,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         phase = time.perf_counter()
         emit(f'Mega-CD: {len(seen)} distinct instructions of the 68000s and {len(z80_seen["ram"])} of the Z80 observed; emitting guarded native code.')
         with stages.phase('code_generation'):
-            native, counted = megacd_build.native(source, work / 'native', video, generator, observed, z80_seen, emit)
+            native, counted = megacd_build.native(source, work / 'native', video, generator, observed, z80_seen, emit, gun=gun)
         timings['native_build'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         with stages.phase('reference_and_native_runs'):
-            for row in plan:
-                result = probe(native, 'native', row)
+            for row, result in zip(plan, replay_routes(plan, lambda row: probe(native, 'native', row), workers=side_by_side(len(plan)))):
                 at = first_difference(expected[row[0]]['trace'], result['trace'])
                 if at is not None:
                     raise ConversionError(f'Mega-CD {row[0]}: the native code and the interpreter differ from frame {at}; existing export preserved.')
@@ -326,15 +337,16 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit('Mega-CD: playing the routes once more on the delivered game.')
         with stages.phase('packed_replays'):
             final = dict(zip((row[0] for row in plan), replay_packed(
-                delivered, plan, play, same=lambda row, result: first_difference(expected[row[0]]['trace'], result['trace']) is None,
+                delivered, plan, play, workers=side_by_side(len(plan)), same=lambda row, result: first_difference(expected[row[0]]['trace'], result['trace']) is None,
                 mismatch=lambda row: ConversionError(f'Mega-CD {row[0]}: the delivered game differs from the reference; existing export preserved.'))))
         timings['packed_replays'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         emit('Mega-CD: quick states and the backup memory in fresh processes, damaged files included.')
         with stages.phase('packed_replays'):
-            quick_state = state_check(packed, checks, plan[0], scripts[plan[0][0]], expected[plan[0][0]]['trace'])
             wrote = next((row[0] for row in plan if final[row[0]]['backup_hash'] != final[row[0]]['backup_start_hash']), plan[0][0])
-            backup = backup_check(packed, checks, item.sha256, final[wrote], final[wrote]['backup_file'])
+            quick_state, backup = replay_routes((lambda: state_check(packed, checks, plan[0], scripts[plan[0][0]], expected[plan[0][0]]['trace']),
+                                                 lambda: backup_check(packed, checks, item.sha256, final[wrote], final[wrote]['backup_file'])),
+                                                lambda check: check(), workers=side_by_side(2))
         timings['quick_state'] = round(time.perf_counter() - phase, 3)
     rows = []
     for name, count, _text in plan:
@@ -363,6 +375,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
               'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': len(seen) > played or bool(offered_z80['ram'])},
               'backup_ram': backup,
+              'peripheral': {'pad': 'six_button' if item.identity.six_buttons else 'three_button', 'gun_device': gun.device if gun else None,
+                             'header_names_a_gun': 'G' in item.identity.devices, **({'gun_notice': gun_notice} if gun_notice else {}),
+                             **({'device': gun.device, 'port': 2, 'host_input': 'mouse', 'guns': gun.guns,
+                                 'evidence': 'the header of a disc at hand' if guns16.disc_number(item.identity.serial) in guns16.MEGACD_READ else 'listed'} if gun else {})},
               'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
               'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),

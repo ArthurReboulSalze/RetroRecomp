@@ -200,5 +200,6 @@ class SystemProfile(ProfileHooks):
     # the HELLO's CAP_GUN_PAD), so the lobby may offer « a gun and a pad » (gun_modes.choices). False where the gun takes port 2.
     netplay_gun_pad: bool = False
     # `netplay_rollback`: the multiplayer mode its exports play in, smooth (rollback: the export saves and loads its state in
-    # memory, HELLO's snapshot capability) or the delay tier (False). The README's machine table and docs/MULTIPLAYER.md read it.
+    # memory, HELLO's snapshot capability) or the delay tier (False). The README's machine table reads it, and so does the host's
+    # automatic choice (`rollback.choose_tier`): a machine that says False may still give snapshots, for the host's F8 / F9 in a match.
     netplay_rollback: bool = True

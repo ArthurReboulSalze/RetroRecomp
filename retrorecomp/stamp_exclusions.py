@@ -67,7 +67,7 @@ NOT_INPUTS = (
     # The checks of the arcade boards' neutral chips (tools/upd7759_selftest.py, sega_chips_selftest.py, ym_opn_selftest.py), never in a game.
     'native/upd7759_checks.c', 'native/sega_chip_checks.c', 'native/ym_opn_checks.cpp', 'native/sega_protection_checks.c',
     # tools/sega16_selftest.py and tools/sys16_probe.py: the checks of the mapper and of the picture, and the reference program, never in a game
-    'native/sega16_checks.c', 'native/sys16_probe.c',
+    'native/sega16_checks.c', 'native/sys16_probe.c', 'native/sys16_probe_guns.h',
     'native/arcade_player/arcade_saves_checks.c',    # tools/arcade_saves_selftest.py: the cabinet's save file with a stand-in board
     'native/arcade_player_checks.c',                # tools/arcade_player_selftest.py: the core of the shared arcade player with a made-up board, never in a game
     'native/z80_board_checks.c',                    # tools/z80_boards_selftest.py: the checks of the boards' sound Z80, never in a game

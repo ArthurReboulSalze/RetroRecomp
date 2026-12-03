@@ -201,19 +201,21 @@ class Trying(unittest.TestCase):
             online._call('GET', 'status', timeout=0.5)
         self.assertEqual(len(calls), 2)
 
-    def test_the_uploads_and_the_bases_files_keep_one_plain_try(self):
+    def test_the_uploads_keep_one_plain_try_and_a_difference_is_tried_again(self):
         server = Server(self, cut=1)
         with patch.object(service_link, 'dial', side_effect=AssertionError('the former connection is used')):
             with self.assertRaises(online.ServiceConnectionError):
-                online._call('GET', 'base3/files/x', retry=False)
+                online._call('GET', 'a/get', retry=False)
             self.assertEqual(online._call('POST', 'contributions', body=b'x', retry=False)[0], 200)
         self.assertEqual(len(server.connections), 2)
-        # Who asks for it: the three sends of paths and the difference files.
+        # Who asks for it: the three sends of paths. A difference of the base is a GET: nothing can be done twice (3 December 2026).
         import inspect
         text = inspect.getsource(online)
         for start in ("_call('POST', 'contributions'", "f'contributions/{int(contribution)}/claims'",
-                      "f'contributions/{contribution}/levels'", 'f"{BASE_ROUTE}/files/{item[\'file\']}"'):
+                      "f'contributions/{contribution}/levels'"):
             self.assertIn('retry=False', text[text.index(start):text.index(start) + 260], start)
+        difference = text.index('f"{BASE_ROUTE}/files/{item[\'file\']}"')
+        self.assertNotIn('retry=False', text[difference:difference + 260])
 
     def test_a_tls_handshake_nobody_answers_is_tried_again_for_a_get_only(self):
         silent, accepted, held = socket.create_server(('127.0.0.1', 0)), [], []
@@ -237,6 +239,76 @@ class Trying(unittest.TestCase):
             with self.assertRaises(online.ServiceConnectionError):
                 online._call('POST', 'account', payload={}, timeout=1)
             self.assertEqual(len(accepted), 1)
+
+
+class Proxies(unittest.TestCase):
+    """The proxy is the one of the moment: a local proxy that says what it was asked, named by the variables urllib reads live."""
+
+    def setUp(self):
+        self.asked = asked = []
+
+        class Proxy(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                asked.append((self.command, self.path))
+                data = b'{"through": true}'
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_CONNECT(self):
+                asked.append((self.command, self.path))
+                self.send_error(502)
+        self.proxy = ThreadingHTTPServer(('127.0.0.1', 0), Proxy)
+        threading.Thread(target=self.proxy.serve_forever, daemon=True).start()
+        self.addCleanup(self.proxy.server_close)
+        self.addCleanup(self.proxy.shutdown)
+        clean = patch.dict(os.environ, {name: '' for name in os.environ if name.lower().endswith('_proxy')})
+        clean.start()
+        self.addCleanup(clean.stop)
+        for name in [name for name in os.environ if name.lower().endswith('_proxy')]:
+            del os.environ[name]
+        # What the PC's own settings say is left out: only the variables speak here.
+        registry = patch('urllib.request.getproxies', lambda: __import__('urllib.request').request.getproxies_environment())
+        registry.start()
+        self.addCleanup(registry.stop)
+        self.address = f'http://127.0.0.1:{self.proxy.server_address[1]}'
+
+    def test_a_proxy_that_comes_and_goes_is_followed_by_the_service_the_updater_and_the_base(self):
+        import tempfile
+        import urllib.request
+        from pathlib import Path
+        from retrorecomp import base_download
+        server = Server(self)
+        service = os.environ['RETRO_RECOMP_SERVICE']
+        self.assertEqual(online._call('GET', 'status')[1], {'ok': True})
+        with urllib.request.urlopen(service + '/x', timeout=5) as answer:
+            self.assertEqual(answer.read(), b'{"ok": true}')
+        self.assertEqual((self.asked, len(server.requests)), ([], 2), 'no proxy: direct')
+        with patch.dict(os.environ, {'http_proxy': self.address}):           # a proxy program starts, the window stays open
+            self.assertEqual(online._call('GET', 'status')[1], {'through': True})
+            with urllib.request.urlopen(service + '/x', timeout=5) as answer:
+                self.assertEqual(answer.read(), b'{"through": true}')
+            with tempfile.TemporaryDirectory() as folder, self.assertRaises(OSError):
+                base_download.fetch(service + '/file', Path(folder) / 'x', 17, 'no', agent='test', allowed=lambda url: False,
+                                    refused=lambda status: OSError(status))
+        self.assertEqual(self.asked, [('GET', service + '/api/v1/status'), ('GET', service + '/x'), ('GET', service + '/file')])
+        self.assertEqual(len(server.requests), 2)
+        self.assertEqual(online._call('GET', 'status')[1], {'ok': True}, 'and it is gone again')
+
+    def test_https_goes_through_a_tunnel_and_a_bypassed_host_does_not(self):
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://service.invalid', 'https_proxy': self.address}):
+            with self.assertRaises(online.ServiceConnectionError):
+                online._call('GET', 'status')
+            self.assertEqual(self.asked[0], ('CONNECT', 'service.invalid:443'))
+            self.asked.clear()
+            with patch.dict(os.environ, {'no_proxy': 'service.invalid'}), patch.object(service_link, 'dial', side_effect=ConnectionRefusedError()):
+                with self.assertRaises(online.ServiceConnectionError):
+                    online._call('GET', 'status')
+            self.assertEqual(self.asked, [])
 
 
 if __name__ == '__main__':

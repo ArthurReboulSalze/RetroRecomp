@@ -30,7 +30,7 @@ extern "C" {
 #define RRHK_MAX_PLAYERS 4
 #define RRHK_CORE_CAPTION "Native CPU, emulated hardware"   /* RrhkMachine.native_caption of a game on a complete emulator core */
 /* Controls of a machine, in menu order (1.7.0: 20, so that a PlayStation pad's 17 fit; 12 before). The pad word given to the
- * machine stays 16 bits: host-side actions (`bit` 0) do not use one. An F2 page shows fifteen rows at once and scrolls past. */
+ * machine stays 16 bits: host-side actions (`bit` 0) do not use one. An F2 page shows fourteen rows at once and scrolls past. */
 #define RRHK_MAX_ACTIONS 20
 /* A gamepad binding may name a trigger, held past the stick threshold (D1): on every machine since 1.7.5. The two
  * values are fixed, outside any range of SDL's buttons (SDL 2 has 21, SDL 3 fewer than 32), and stored as such in the
@@ -39,7 +39,7 @@ extern "C" {
 #define RRHK_PAD_RIGHT_TRIGGER ((SDL_GameControllerButton)65)
 /* 1.7.6: a stick direction as a binding of a digital control, on every machine (66..73, fixed and stored as such): pushed past
  * the stick threshold of D1, released under half of it (rr_trigger_step). It only adds a press: what a machine reads of the
- * sticks themselves (rrhk_pad_axes) is unchanged. A host-side action (bit 0) refuses it, as it refuses a trigger. */
+ * sticks themselves (rrhk_pad_axes) is unchanged. A host-side action (bit 0) refuses it. */
 #define RRHK_PAD_LSTICK_UP ((SDL_GameControllerButton)66)
 #define RRHK_PAD_LSTICK_DOWN ((SDL_GameControllerButton)67)
 #define RRHK_PAD_LSTICK_LEFT ((SDL_GameControllerButton)68)
@@ -49,6 +49,11 @@ extern "C" {
 #define RRHK_PAD_RSTICK_LEFT ((SDL_GameControllerButton)72)
 #define RRHK_PAD_RSTICK_RIGHT ((SDL_GameControllerButton)73)
 #define RRHK_PAD_IS_STICK(value) ((int)(value) >= 66 && (int)(value) <= 73)
+/* D44: a host-side action (host_pause, host_media, combo_actions) may hold a combination of the pad: this bit and the buttons' mask
+ * (game_options.h: SDL's buttons, L2 and R2 as bits 24 and 25), stored as such. One button alone is stored as ever. A game of 1.12.1 or
+ * earlier knows no such value and keeps its default. */
+#define RRHK_PAD_COMBO 0x10000000
+#define RRHK_PAD_IS_COMBO(value) ((int)(value) >= RRHK_PAD_COMBO)
 
 /* Menu numbers of RrhkUi.menu (options.c checks them against game_options.h). */
 #define RRHK_MENU_HELP 1
@@ -60,6 +65,7 @@ extern "C" {
 #define RRHK_MENU_HUB 7            /* 1.7.4: F2 opens tiles, one per page (controls of each player, the machine's page, options) */
 #define RRHK_MENU_QUIT 8           /* 1.7.4: "Quit?" Yes / No, asked by Esc in play and by the Quit combination */
 #define RRHK_MENU_GIVE 9           /* 1.9.0: multiplayer, turns: the host gives the controller to a seat (from the F2 tiles) */
+#define RRHK_MENU_WHEEL 10         /* D40: wheels and pedals (from the F2 Controls tiles) */
 
 /* The sticks of a player (RrhkMachine.analog_sticks, rrhk_pad_axes): -32767..32767 since 1.7.6 (SDL's -32768 is given as -32767, a
  * recorded replay's axes as recorded), centre 0, SDL's axes (Y down positive). */
@@ -141,6 +147,7 @@ typedef struct RrhkUi {
     wchar_t read_file[32768];  /* where the preferences are read from: ini_file, or the machine's former file until the first write */
     wchar_t video_section[64], pointer_section[64];
     int menu, parent_menu, player, row, gamepad_page, capturing, filter, fullscreen, language, autofire;
+    int fullscreen_last;       /* D45: the fullscreen mode Alt+Enter goes to (1 to 3), [<Console>.Video] fullscreen_mode */
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
     int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
     /* parent_menu: the menu a menu opened from the Pause menu returns to (Help or F2 from Pause, then back to Pause) */
@@ -152,7 +159,8 @@ typedef struct RrhkUi {
     char audio_device[256];
     char status[80];
     Uint64 status_until;
-    int pointer_shape, pointer_size, pointer_color, pointer_turbo;
+    int pointer_shape, pointer_size, pointer_color, pointer_turbo;     /* shape: 0 cross, 1 dot, 2 hidden (a real gun needs none) */
+    int border, border_color;        /* D41: the border around a gun game in fullscreen, for a gun with a camera: this PC's, [LightGun] */
     /* The pad aims the gun (28 November 2026): speed 0 off (the pad stays the game's pad), 1..RRHK_GUN_SPEED_MAX; the buttons are
      * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise, pad_reload).
      * A game where the gun is an option (RrhkMachine.pointer_optional) starts with the speed Off. */
@@ -194,6 +202,8 @@ typedef struct {
     void (*set)(int value);
     int (*icon)(void);             /* the row's icon now (retro_menu.h RR_ICON_ROW_*); NULL: the generic one */
 } RrhkPadRow;
+
+enum { RRHK_WHEEL_NONE, RRHK_WHEEL_PLUGGED, RRHK_WHEEL_GAME };
 
 /* An extra F2 page of the machine, after the controls (DIP switches, guns). */
 typedef struct {
@@ -243,7 +253,6 @@ typedef struct RrhkMachine {
     const wchar_t *video_section;     /* section of filter and display mode, NULL: <ini_section>.Video */
     const wchar_t *autofire_section;  /* section of the autofire key, NULL: Manettes */
     bool indexed_bindings;            /* bindings are [<ini_section>] p<player>_key<action index> / p<player>_pad<action index> */
-    bool bindings_clearable;          /* before 1.7.6, Delete / X cleared a binding on these machines only; every machine now (unread) */
     int machine_fkeys;                /* a computer's own F1..Fn: the options page offers to hand them to the guest, 0: none */
     bool audio_chunked;               /* queue model: the machine may hold more than one buffer of sound per frame */
     /* The guest owns the loop (Master System, Game Gear: the recompiled code calls the host once per frame). The adapter
@@ -286,7 +295,16 @@ typedef struct RrhkMachine {
     uint64_t (*input_frame)(void);          /* guest frame counter; NULL: the kit counts */
 
     /* optional capabilities (NULL when the machine has none) */
-    const RrhkPage *page;                   /* gun page or DIP switches */
+    const RrhkPage *page;                   /* gun page or DIP switches; rrhk_pointer_page only with a declared gun (`pointer`, D46) */
+    const RrhkPage *page2;                  /* a second one, after it: an arcade gun set has both (D46) */
+    /* A game that takes the gun or the pad in the same port, by the player's choice (D46): false while the pad is plugged. Then there is no gun: no
+     * reticle, pad aim, captured mouse or border, the gun page is not offered, and port 2 is read. Asked at every use, so the answer may change
+     * between two frames; the same on every seat of a match. NULL: the declared gun is always there. */
+    bool (*pointer_active)(void);
+    const char *pointer_name;               /* the gun on its page; NULL: by `pointer` ("Zapper", "GunCon"...). An arcade cabinet's: "Light gun" */
+    /* The « Wheel and pedals » tile (D46): RRHK_WHEEL_NONE, never; RRHK_WHEEL_PLUGGED, while SDL sees a steering wheel or a device was set up;
+     * RRHK_WHEEL_GAME, this game is driven with a wheel. */
+    int wheel;
     void (*settings_loaded)(RrhkUi *ui);    /* preferences read: machine options */
     void (*option_rows)(int slot, RrhkOptionRows *rows);   /* slot 0 after F4, 1 after F7 */
     void (*help_lines)(int slot, const char **lines, int *count);   /* slot 0 after F4, 1 after F9 */
@@ -334,15 +352,17 @@ typedef struct RrhkMachine {
     /* A machine that replays a script inside the window gives its recorded axes here; true: rrhk_pad_axes returns them as they
      * are (no dead zone). NULL or false: the gamepad's. */
     bool (*script_axes)(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
+    /* Wheels and pedals (HOST_KIT D40). pedals: a cabinet whose accelerator and brake are analogue: rrhk_pad_axes then gives them in
+     * RRHK_AXIS_RX and RRHK_AXIS_RY, 0 released to 32767 pressed, from the player's pedals, else from the right stick pushed up and
+     * pulled down; a session carries them as any axis. digital_pad: this player's pad reads no stick now (a DualShock in digital
+     * mode): the wheel then gives the left stick's X all or nothing, in pulses or past a threshold, as on a machine without
+     * sticks. Left out: false, and the sticks as they are. */
+    bool pedals;
+    bool (*digital_pad)(int player);
     /* Actions that push the left stick to an edge from keys or buttons (a host-side action, bit 0): LX left, LX right, LY up,
      * LY down, -1 for none. In a multiplayer session the kit folds them into the sticks this PC sends, so a keyboard player's
      * stick reaches the other seats; alone the machine applies them as before. NULL: none. */
     const int *stick_actions;
-    /* The triggers are buttons of the machine's own pad (a PlayStation's L2 and R2), which its default bindings use. Since 1.7.5
-     * every machine accepts a trigger binding (RRHK_PAD_LEFT_TRIGGER, RRHK_PAD_RIGHT_TRIGGER: F2 captures a trigger pulled on
-     * the selected player's pad, the one trigger reading holds it), so the field only says so; a trigger that player 1 has
-     * bound is no longer a speed control (D12), an unbound one still is. */
-    bool trigger_buttons;
     /* The graphics page (D14). NULL: F3 cycles the 2D filters as on every other machine. Otherwise F3 opens the page; gfx_apply
      * is called between two frames, never inside run_frame: once per option when the window opens (the saved value, or the
      * default in a hidden-window test run) and then at each change. */
@@ -361,6 +381,9 @@ typedef struct RrhkMachine {
      * play, it asks media_select for the next disc (after the last, the first) and shows "Disc 2/3". The swap itself (lid,
      * eject, insert over several frames) is the machine's. */
     int host_media;
+    /* D44: more host-side actions whose gamepad row takes a combination of buttons, one bit per row of `actions` (the keypad's open row,
+     * a computer's Pause, the PlayStation's Analog); host_pause and host_media always do. They are read with rrhk_action_pressed. */
+    uint32_t combo_actions;
     /* 1.7.6: the machine's games may draw an anamorphic widescreen picture (squeezed by their own 16:9 option): the options page
      * offers "Screen format: 4:3 / 16:9", kept per game, and at 16:9 the kit shows the picture 16 wide for 9 high. Only the
      * displayed rectangle changes; the machine and its picture do not. false: no row. */
@@ -454,10 +477,9 @@ void rrhk_resume_skip(void);
 /* A machine that starts itself again (a restart: the Amiga, the Atari ST, a Neo Geo changing mode): no save at this stop, and
  * the process it starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only). */
 void rrhk_resume_fresh_child(void);
-/* The F8 file set aside around a last-session request of a machine whose runtime saves and loads one file only (rrhk_resume.inc). */
+/* A Master System or Game Gear game of 1.12.1 or earlier, killed while it wrote its last session, left its F8 file as `hold`: given back
+ * (rrhk_resume.inc). Nothing sets an F8 file aside any more. */
 bool rrhk_hold_recover(const wchar_t *quick, const wchar_t *hold);
-bool rrhk_hold_begin(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool load);
-bool rrhk_hold_finish(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool saved);
 
 /* Services for machine adapters. */
 const char *rrhk_audio_device(void);               /* the output device asked for (the name SDL lists), NULL for the system default */
@@ -466,14 +488,19 @@ RrhkUi *rrhk_ui(void);
 void rrhk_bind(const RrhkMachine *machine);        /* default bindings; rrhk_main does it */
 void rrhk_load_bindings(void);                     /* preferences, after SDL video init */
 uint16_t rrhk_pad_word(int player, uint64_t frame);
+bool rrhk_pad_released(int player);                /* no button and no trigger of that player's pad is down (no pad: true) */
 /* The sticks of a player for the frame being run (RrhkMachine.analog_sticks), after the player's dead zone (0 % by default: the
  * raw values). false: no gamepad for that player, the axes are 0 (centred). Never a cost for a machine that does not call it. */
 bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
 /* An action the machine handles itself instead of reading it in the pad word: its row in RrhkMachine.actions, as the player bound it.
  * Pressed: the players who pressed it in this event, in play (bit 0 = first player; 0 in a menu, during a capture, on a repeating key).
+ * A combination, or a button inside a longer combination, comes as an event of the kit's own (RrhkMachine.combo_actions).
  * Held: on the keyboard while the window has the focus, or on that player's gamepad. */
 unsigned rrhk_action_pressed(const SDL_Event *event, int action);
 bool rrhk_action_held(int player, int action);
+/* SDL's array of the keys held, for an adapter that reads the keyboard itself (the computers): without the keys of an Alt+Enter the kit took,
+ * until they are let go (D45). Never SDL_GetKeyboardState. */
+const Uint8 *rrhk_keyboard_state(void);
 /* A vibration on a player's gamepad: low = large motor, high = small motor (0..65535), for `milliseconds`. Nothing without a
  * gamepad, without RrhkMachine.rumble, or with the Vibration row off; never fed back to the machine. */
 void rrhk_rumble(int player, uint16_t low, uint16_t high, uint32_t milliseconds);

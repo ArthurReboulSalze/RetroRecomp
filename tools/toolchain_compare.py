@@ -4,7 +4,7 @@
 
 Each argument is the --output folder of one `RetroRecomp.py convert` run (same
 ROM, same commit, same scan level, one library folder per run). The measures
-stay separate, as in AGENTS.md:
+stay separate, as in docs/AGENTS_GUIDE.md:
 
 - native code: interpreter use and dispatch misses reported by the converter;
 - CPU fidelity: identical final CPU state of the native run, the strict run

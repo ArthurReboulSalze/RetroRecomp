@@ -28,7 +28,6 @@
 #include "display_settings.h"
 #include "rrhk_boot_keys.h"
 #include "rrhk_cpc_keys.h"
-#include "hostkit/adapters/rrhk_text.h"
 #include <math.h>
 
 /* The four libretro mouse ids rrhk_computer.inc names (no mouse on these games: they only keep its code compiling). */
@@ -176,13 +175,7 @@ void rrhk_options_audio_reset(void);
 #define C_ROW_SOUND (SDL_NUM_SCANCODES + 2)     /* the row's key: past the computers' keyboard row (+1), before the kit's own (+16) */
 static bool c_stereo;
 
-/* The adapter's texts in the five game languages (rrhk_text.h: en, fr, it, es, de; ASCII, as the games write them). */
-static const RrhkText c_sound_row = {"Sound: %s", "Son : %s", "Audio: %s", "Sonido: %s", "Ton: %s"};
-static const RrhkText c_sound_mono = {"mono (built-in speaker)", "mono (haut-parleur)", "mono (altoparlante)", "mono (altavoz)",
-                                      "Mono (Lautsprecher)"};
-static const RrhkText c_sound_stereo = {"stereo (headphone jack)", "stereo (prise casque)", "stereo (cuffie)", "estereo (auriculares)",
-                                        "Stereo (Kopfhoerer)"};
-static const char *c_sound_value(void) { return rrhk_text(c_stereo ? &c_sound_stereo : &c_sound_mono); }
+static const char *c_sound_value(void) { return rr_tr(c_stereo ? "stereo (headphone jack)" : "mono (built-in speaker)"); }
 
 /* sound.cfg beside player.cfg (its folder: player_config without "player.cfg"). */
 static bool c_sound_path(wchar_t *wide, size_t capacity) {
@@ -226,14 +219,14 @@ static void c_sound(CpcMachine *m) {
 
 static void c_option_rows(int slot, RrhkOptionRows *rows) {
    x_option_rows(slot, rows);
-   if (slot == 1) rrhk_option_row_icon(rows, C_ROW_SOUND, RR_ICON_ROW_HEADPHONES, rrhk_text(&c_sound_row), c_sound_value());
+   if (slot == 1) rrhk_option_row_icon(rows, C_ROW_SOUND, RR_ICON_ROW_HEADPHONES, "Sound: %s", c_sound_value());
 }
 static bool c_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
    char plate[96];
    if ((int)key != C_ROW_SOUND) return x_key_event(ui, key, running);
    c_stereo = !c_stereo;
    c_sound_save();
-   snprintf(plate, sizeof plate, rrhk_text(&c_sound_row), c_sound_value());
+   snprintf(plate, sizeof plate, rr_tr("Sound: %s"), c_sound_value());
    rrhk_notice(plate, 2500);
    return true;
 }
@@ -283,7 +276,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->max_width = CPC_SCREEN_WIDTH; t->max_height = CPC_SCREEN_HEIGHT;
       t->frame_seconds = 64.0 * 312.0 / 1000000.0;              /* the firmware's screen: 312 lines of 64 us */
       t->own_audio = true; t->driven = true; t->state_deferred = false;
-      t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true; t->bindings_clearable = true;
+      t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true;
       t->machine_fkeys = 0;
       t->reset = c_reset; t->run_frame = c_run_frame; t->pause = c_pause;
       t->pixels = c_pixels; t->visible_width = c_width; t->visible_height = c_height; t->raster_height = c_height;
@@ -304,7 +297,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->option_rows = c_option_rows; t->key_event = c_key_event;   /* the computers' keyboard row, then the sound's output */
       t->frame_start = x_frame_start; t->finished = x_finished;
       t->event = x_event; t->keyboard_pad = x_keyboard_pad; t->fast_forward = x_fast_forward; t->game_rect = x_game_rect;
-      t->help_page = x_help_page; t->action_held = x_action_held;
+      t->help_page = x_help_page; t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
    }
    return &machine_table;
 }

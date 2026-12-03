@@ -10,7 +10,7 @@
  * A set with an i8751 has a third actor: the microcontroller is wired to the mapper, which reads and writes the 68000's space for it, and asks for the 68000's
  * interrupts itself. It leads: the 68000 runs up to each access it makes. Nothing the 68000 does reaches it otherwise, so the order is exact.
  *
- * What is NOT modelled here: the trackballs, dials and converters of a few sets. */
+ * What is NOT modelled here: the dials and the converters of a few sets, and some trackballs (Laser Ghost's guns and the three baseball games' controls are). */
 #ifndef SYS16_MACHINE_H
 #define SYS16_MACHINE_H
 #include <stddef.h>
@@ -29,6 +29,8 @@ enum { SYS16B_5358_SMALL, SYS16B_5358, SYS16B_5521, SYS16B_5704, SYS16B_5797 };
 
 typedef struct {
     int rom_board, alternate_tiles, four_players;       /* four_players: Passing Shot's four ports at 3000 of the I/O space */
+    int guns;                                           /* the System 18: Laser Ghost's three guns */
+    int balls;                                          /* the 16A: Major League's trackballs, bats and stance buttons; the 16B: the counters of two trackballs at 3000 of the I/O space */
     uint32_t work_bytes;                                /* 16 KiB, or 256 KiB */
     const uint8_t *program, *sound, *tiles, *sprites;   /* big-endian 68000 words; the Z80's region, sample banks from 10000; planes; big-endian words */
     size_t program_bytes, sound_bytes, tile_bytes, sprite_bytes;
@@ -43,7 +45,11 @@ typedef struct {
 } sys16_config;
 
 /* The ports as the board reads them: 0 is pressed. */
-typedef struct { uint8_t service, p1, p2, dsw1, dsw2, p3, p4, p5, service2; } sys16_inputs;         /* the System 18: COINAGE and DSW, P3, EXP3, EXP4, EXSERVICE */
+typedef struct {
+    uint8_t service, p1, p2, dsw1, dsw2, p3, p4, p5, service2;      /* the System 18: COINAGE and DSW, P3, EXP3, EXP4, EXSERVICE; the 16B: p5 is the port MAME calls UNUSED */
+    uint8_t gun[3][2];                                              /* what the guns' converter gives for X and for Y */
+    uint8_t ball[2][2], bat[2];                                     /* with `balls`: the counters of the trackballs; the 16A's bats */
+} sys16_inputs;
 
 #define SYS16_WIDTH 320
 #define SYS16_HEIGHT 224

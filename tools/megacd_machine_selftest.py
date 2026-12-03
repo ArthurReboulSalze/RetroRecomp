@@ -89,6 +89,11 @@ TIMER = [*w(0xa11100, 0x0100), *w(0xa11200, 0x0100), *[word for register, value 
          0x1039, 0x00a0, 0x4000, 0x0800, 0x0000, 0x67f4, *b(0xa04000, 0x27), *b(0xa04001, 0x15), *read(0xa12040), 0x60dc]
 
 
+# Mad Dog McCree's wait: the H counter between $76 and $8F, then a register nothing answers, then the counter below $40, for ever. One access a line.
+BEAM = [0x3039, 0x00c0, 0x0008, 0x0240, 0x00ff, 0x0c40, 0x0076, 0x6df0, 0x0c40, 0x0090, 0x6cea, *read(0xa12040),
+        0x3039, 0x00c0, 0x0008, 0x0240, 0x00ff, 0x0c40, 0x0040, 0x6cf0, 0x60d2]
+
+
 def bios(ending: list[int]) -> bytes:
     main = [*w(0xa12000, 0x0002),                            # the CD unit's 68000 off the bus: its program RAM is seen through the window
             *longs(0x020000, [0, 0x7000, 0, 0x0100, 0, 0x0180, 0, 0x0180]),
@@ -211,6 +216,9 @@ def main() -> int:
             _code, timed, _trace = probe(exe, work, timer, '--zone', zone, '--frames', '100')
             wanted = 100 * lines * 3420 / 32256
             check(f'timer A of the YM2612 keeps its pace, {lines} lines a frame', abs(timed['open_bus'][0] - 2 - wanted) < wanted / 200, True)
+        for exe, zone, lines in ((reference, 'us', 262), (pal, 'eu', 313)):
+            _code, seen, _trace = probe(exe, work, bios(BEAM), '--zone', zone, '--frames', '100')
+            check(f'the H counter passes once a line, {lines} lines a frame', abs(seen['open_bus'][0] - 2 - 100 * lines) < lines, True)
         changed = bios([*read(0xff0001), 0x4e71, *LOOP]).replace(struct.pack('>H', 0x1234), struct.pack('>H', 0x4321))
         code, other, _trace = probe(native, work, changed)
         check('changed code falls to the interpreter, counted (positive control)', (code, other['interpreted'][0] > 0), (0, True))

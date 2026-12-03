@@ -110,13 +110,6 @@ bool arcade_has_pedals(void)
     for (int n = 0; n < arcade_game.analog_count; ++n) if (arcade_game.analogs[n].kind == ARCADE_PEDAL) return true;
     return false;
 }
-void arcade_seat_words(const int16_t sticks[4], int16_t words[4])
-{
-    const int16_t up = (int16_t)(sticks[3] < 0 ? -sticks[3] : 0), down = (int16_t)(sticks[3] > 0 ? sticks[3] : 0), right = sticks[2];
-    words[0] = sticks[0]; words[1] = sticks[1];
-    if (arcade_has_pedals()) { words[2] = up; words[3] = down; }
-    else { const int16_t y = sticks[3]; words[2] = right; words[3] = y; }
-}
 static int32_t button(uint16_t pad, int8_t action) { return action >= 0 ? pad >> action & 1 : 0; }
 static void move_controls(const ArcadeHeld *held)
 {
@@ -148,6 +141,13 @@ static void move_controls(const ArcadeHeld *held)
             int32_t push = pedals ? 0 : -axis[3];
             if (!push) push = (button(pad, a->more) - button(pad, a->less)) * 32767;
             value += (a->reversed ? -1 : 1) * (int32_t)((int64_t)push * step / 32767);
+            break;
+        }
+        case ARCADE_SPRING: {
+            int32_t push = pedals ? 0 : axis[a->accelerator ? 2 : 3];
+            if (!push) push = (button(pad, a->more) - button(pad, a->less)) * 32767;
+            if (a->reversed) push = -push;
+            value = toward(value, !push ? a->centre : along(a->centre, push < 0 ? a->minimum : a->maximum, push < 0 ? -push : push), step);
             break;
         }
         default: {

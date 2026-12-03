@@ -178,7 +178,8 @@ decoder copies its ROM view only when a fallback decode is actually needed.
 For a user-run timing investigation, `RETRORECOMP_TIMING_REPORT=<path>` writes
 one small JSON report when the game closes. Counters stay in memory during play.
 It separates event/queue waits, engine/audio delivery, drawing, presentation and
-pacing; on Linux it also records the main thread's CPU time. This diagnostic is
+pacing, and records the main thread's CPU time and the spread of the frames' work
+([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). This diagnostic is
 off by default and does not change console speed or output settings.
 
 Mega Drive also uses the existing tile-span renderer: shared tile addresses and
