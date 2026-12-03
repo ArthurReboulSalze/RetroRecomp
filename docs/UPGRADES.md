@@ -244,6 +244,20 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 
 **What moves:** the Super Nintendo game stamp only.
 
+## Super Nintendo: the learned RAM code is kept by address and opcode (next release)
+
+The converter remembers where a game runs code from RAM (`datas/library/snes/<ROM>/native-ram.json`, 16,384 rows at most). A row was an
+address and the four bytes found there, although the generated code guards only the address and the opcode and reads the operands live:
+a self-modified operand took a row each time (Earthworm Jim: 81 rows at 2 addresses), could fill the table, and counted as something new,
+which asked for another pass. A row is now one address and one opcode.
+
+- **Old records are read, not lost:** the file keeps its format (schema 1); a record with a row per operand comes out reduced, every
+  address and opcode kept, and the next thing learned writes it reduced. An older converter reads the new file too.
+- **The game's own hints** (F12, `datas/fallbacks`) follow the same rule, so operands no longer fill them.
+- **Nothing else in the game changes:** the guards compiled from a given record are the same as before.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

@@ -384,9 +384,32 @@ class SnesMemoryTests(unittest.TestCase):
         for raw in ('a934', 'a93412eaff', 'xxxxxxxx'):
             self.assertFalse(supernintendo.valid_ram_variant({'address': 0x7e0100, 'bytes': raw}))
 
+    def test_another_operand_at_a_known_place_is_not_a_row(self):
+        first, operand = {'address': 0x7e0100, 'bytes': 'A93412EA'}, {'address': 0x7e0100, 'bytes': 'a90000ea'}
+        self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [first]}]), 1)
+        before = supernintendo.memory_file(self.rom).read_bytes()
+        self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [operand]}]), 0)
+        self.assertEqual(supernintendo.memory_file(self.rom).read_bytes(), before)
+        self.assertEqual(supernintendo.read_ram_variants(self.rom), [{'address': 0x7e0100, 'bytes': 'a93412ea'}])
+
+    def test_a_record_with_a_row_per_operand_is_read_reduced_and_loses_no_place(self):
+        # What the converter wrote until 1.12.1: 81 operands at 2 addresses, and a second opcode at one of them.
+        rows = [{'address': 0x7e0100 + 4 * (n % 2), 'bytes': f'a9{n:02x}12ea'} for n in range(81)]
+        rows.append({'address': 0x7e0100, 'bytes': '60eaeaea'})
+        path = supernintendo.memory_file(self.rom)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'schema': 1, 'rom_sha256': self.rom.sha256, 'ram_variants': rows}))
+        kept = [(0x7e0100, 0x60), (0x7e0100, 0xa9), (0x7e0104, 0xa9)]
+        self.assertEqual([(row['address'], int(row['bytes'][:2], 16)) for row in supernintendo.read_ram_variants(self.rom)], kept)
+        self.assertEqual(supernintendo.read_ram_opcodes(self.rom), kept)
+        # The next thing learned writes the file reduced; a row past the old limit of operands now has its place.
+        new = {'address': 0x7e0200, 'bytes': 'eaeaeaea'}
+        self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [new]}]), 1)
+        self.assertEqual(len(json.loads(path.read_text())['ram_variants']), 4)
+
     def test_library_merge_deduplicates_variants_and_normalizes_bytes(self):
         first = {'address': 0x7e0100, 'bytes': 'A93412EA'}
-        second = {'address': 0x7e0100, 'bytes': 'a97856ea'}
+        second = {'address': 0x7e0100, 'bytes': 'ad7856ea'}
         self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [first, first]}]), 1)
         self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [second]}]), 1)
         self.assertEqual(len(supernintendo.read_ram_variants(self.rom)), 2)

@@ -85,19 +85,20 @@ void rr16_snes_note_native(void) { ++native_entries; }
 /* RAM code run through the compiled body of its live opcode at an address no run had seen executing. It is also counted
  * by note_native (every compiled body is): the report keeps native_entries as the total, and says how many of them these are. */
 void rr16_snes_note_compiled_unobserved(void) { ++compiled_unobserved; }
+/* One row per address and opcode, what the generated code guards: the operands are read live, so another operand at a known place is not
+ * recorded, here or in the player's hints (none is taken while their recording is off: F12 may turn it on later). */
 void rr16_snes_observe_fallback(uint32_t pc) {
     uint8_t bytes[4];
+    if (!headless_mode && !rr_feedback_enabled()) return;
     if (!rr_snes_read_ram_code(pc, bytes)) return;
-    rr_feedback_note(RR_FB_SNES_RAM,pc,0,bytes,4);
-    if (!headless_mode) return;
-    uint32_t slot=pc;
-    for(unsigned n=0;n<4;n++) slot=(slot^bytes[n])*16777619u;
+    uint32_t slot=(((pc^bytes[0])*16777619u)^(pc>>8))*16777619u;
     slot&=RR_SN_RAM_VARIANT_LIMIT*2-1;
     while(ram_observation_slots[slot]) {
         unsigned n=ram_observation_slots[slot]-1;
-        if(ram_variants[n].pc==pc && !memcmp(bytes,ram_variants[n].bytes,4))return;
+        if(ram_variants[n].pc==pc && bytes[0]==ram_variants[n].bytes[0])return;
         slot=(slot+1)&(RR_SN_RAM_VARIANT_LIMIT*2-1);
     }
+    rr_feedback_note(RR_FB_SNES_RAM,pc,0,bytes,4);
     if (ram_variant_count == RR_SN_RAM_VARIANT_LIMIT) {++ram_observation_overflows;return;}
     ram_observation_slots[slot]=(uint16_t)(ram_variant_count+1);
     ram_variants[ram_variant_count].pc = pc;
