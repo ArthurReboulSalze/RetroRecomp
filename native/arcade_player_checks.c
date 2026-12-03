@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "arcade_core.h"
+#include "arcade_hints.h"
 
 static int failures;
 static void check(int right, const char *what) { if (!right) { printf("FAIL %s\n", what); ++failures; } }
@@ -34,11 +35,21 @@ static uint64_t cpu_hash(void) { return memory[0]; }
 static uint64_t ram_hash(void) { return (uint64_t)memory[1] << 32 ^ memory[2] ^ (uint64_t)memory[3] << 16; }
 static int cpus(ArcadeCpu *out) { out[0] = (ArcadeCpu){ARCADE_MAIN, "none", 0, 0, 0}; return 1; }
 static void nothing(bool on) { (void)on; }
+/* The hints: a recorder that only remembers the last record, and a board with one row. */
+static int recording, notes, observing;
+static uint32_t noted_address, noted_auxiliary;
+int rr_feedback_enabled(void) { return recording; }
+void rr_feedback_note(unsigned kind, uint32_t address, uint32_t auxiliary, const uint8_t *bytes, unsigned length)
+{
+    if (recording && kind == ARCADE_HINT_PLACE && length == 2 && bytes[0] == 0x4e) { ++notes; noted_address = address; noted_auxiliary = auxiliary; }
+}
+static void observe(bool on) { observing = on; }
+static void each_observed(ArcadeNote note) { note(1, ARCADE_HINT_PLACE, 0x1234, 2, (const uint8_t[]){0x4e, 0x71}, 2); note(ARCADE_CPUS, ARCADE_HINT_PLACE, 0, 2, (const uint8_t[]){0x4e, 0x71}, 2); }
 static const char *reason;
 static const char *stopped(void) { return reason; }
 static ArcadeBoard table = {.name = "Check", .ini_section = L"Check", .init = init, .reset = reset, .run_frame = run_frame, .frames_numerator = 60, .frames_denominator = 1, .screens = 1,
     .max_width = 1, .max_height = 1, .picture = picture, .audio_numerator = 48000, .audio_denominator = 1, .audio_channels = 1, .audio = audio, .state_bytes = state_bytes,
-    .state_save = state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus, .force_reference = nothing, .stopped = stopped};
+    .state_save = state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus, .force_reference = nothing, .observe = observe, .each_observed = each_observed, .stopped = stopped};
 const ArcadeBoard *arcade_board(void) { return &table; }
 
 int main(void)
@@ -144,6 +155,16 @@ int main(void)
     arcade_frame(&held); check(last.port[1] & 1, "and comes back with it");
     held.pad[1] = 1 << ARCADE_B3; arcade_restart(); arcade_frame(&held); held.pad[1] = 0; check(last.port[1] & 1, "a restart puts it down: this press puts it up");
     check(!arcade_stopped(), "a board that goes on"); reason = "an opcode it does not have"; check(arcade_stopped() == reason, "a board that stopped says why");
+    /* F12, a match, a conversion's run. */
+    observing = 1; arcade_hints_begin(false); check(!observing, "a play without F12 observes nothing");
+    arcade_hints_keep(); check(!notes, "and notes nothing");
+    recording = 1; arcade_hints_frame(); check(observing, "F12 on: the board observes from the next frame");
+    arcade_hints_side_effects(false); arcade_hints_frame(); check(!observing, "a match teaches nothing");
+    arcade_hints_side_effects(true); check(observing, "and the play goes on after it");
+    arcade_hints_keep(); check(notes == 1 && noted_address == 0x1234 && noted_auxiliary == (1u << 24 | 2), "the board's row, with its processor and region; an unknown processor is left out");
+    recording = 0; arcade_hints_frame(); check(!observing, "F12 off");
+    arcade_hints_begin(true); check(observing, "a conversion's run observes without it");
+    table.each_observed = NULL; recording = 1; arcade_hints_begin(false); check(!observing, "a board that gives no rows keeps none"); arcade_hints_keep(); check(notes == 1, "and is not asked");
     arcade_stop();
     printf(failures ? "FAIL %d\n" : "PASS\n", failures);
     return failures ? 1 : 0;

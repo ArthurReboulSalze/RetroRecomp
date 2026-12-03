@@ -159,7 +159,7 @@ class ProfileTests(RomsetCase):
                          ('Konami 68000', 'experimental', 'pending', True, False))
         self.assertIn(profile, ALL_PROFILES)
         self.assertNotIn(profile, PROFILES)
-        self.assertEqual(profile.feedback_kinds, frozenset())
+        self.assertEqual(profile.feedback_kinds, frozenset({14, 15, 16}))
 
     def test_a_romset_is_claimed_by_its_roms_and_said_unavailable(self):
         path = self.archive('demo.zip', *self.PARENT)

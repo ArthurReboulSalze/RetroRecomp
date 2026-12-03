@@ -103,14 +103,10 @@ DECLINED = {
     # lead reserves the new machines' kinds in one change, with the release that first needs one, so that the game stamps of
     # every machine move once, not once per new machine (21 Nov 2026). Empty since 1.10.0: the ZX Spectrum, SG-1000, ColecoVision
     # and Amstrad CPC hold 28 to 31, reserved together (a kind obliges no record: the MSX family records nothing under 26 and 27).
-    # The Konami boards (in development, December 2026): the 31 kinds are taken and a 32nd moves every game stamp; the lead finds one
-    # answer for all the new machines before the first of them leaves the experimental status.
-    # The Philips CD-i and the Mega-CD (in development, 2 Dec 2026) wait: nothing is recorded yet, and a new kind would move every machine's game stamp.
-    # The Sega System 32 (in development, 2 Dec 2026) waits too: kind 32 would edit native/runtime_feedback.h (RR_FB_MAX_KIND 31) and move the
-    # game stamp of every machine, so the lead reserves it, in one change, with the release that first needs it (nothing is recorded yet).
-    # The Sega 32X (in development, 2 Dec 2026): nothing converts, so nothing is played, recorded or summarised yet; its kind waits too.
-    # The Sega X Board (in development, 2 Dec 2026) waits for the same answer.
-    'feedback_kind': {'konami', 'gx400', 'sys16', 'sys18', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
+    # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
+    # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
+    # The Philips CD-i, the Mega-CD and the Sega 32X (in development): their formats are chosen, nothing is recorded yet.
+    'feedback_kind': {'cdi', 'megacd', 's32x'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

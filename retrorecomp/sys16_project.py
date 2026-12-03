@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import arcade_regions, board_places, m68000_boards, sega_decrypt, sys16, sys16_catalogue, z80_boards
+from . import arcade_hints, arcade_regions, board_places, m68000_boards, sega_decrypt, sys16, sys16_catalogue, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -171,7 +171,8 @@ def machine(system: str, label: str, state_number: int, catalogue, board_of: Cal
     return ArcadeMachine(
         system=system, label=label, state_number=state_number, read_set=lambda path: sys16.read_set(path, system),
         game=lambda found: catalogue.by_set()[found.set_name], refusal=lambda game: refusal(board_of(game), game), cpus=cpu_rows,
-        prepare=lambda project, found, game, observations: prepare(board_of(game), project, found, game, observations), merge=lambda known, new: board_places.merge(known, new, ('m68k',)), ports=ports,
+        prepare=lambda project, found, game, observations: prepare(board_of(game), project, found, game, observations), merge=lambda known, new: board_places.merge(known, new, ('m68k',)),
+        hints=lambda identity: arcade_hints.document(system, identity, ('m68k', 'z80')), ports=ports,
         dips=catalogue.dips, audio_model=audio_model,
         video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': hertz(game), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
         board_text=f'Retro-Recomp {label} board adapted from MAME (BSD-3-Clause)', revisions=revisions)

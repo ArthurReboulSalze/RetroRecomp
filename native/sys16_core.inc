@@ -324,6 +324,11 @@ void sys16_write_observed(FILE *file)
     fputs("{\"m68k\":", file); rr_observed_write(&seen, file);
     fputs(",\"z80\":{", file); Z->report_seen(file); fputs("}}\n", file);
 }
+void sys16_each_observed(void (*ram)(void *, uint32_t, uint32_t, const uint8_t *, unsigned), void (*sound_rom)(uint32_t), void (*sound_ram)(uint16_t, const uint8_t[4]))
+{
+    rr_observed_each(&seen, REGION_WORK, REGION_WORK, ram, NULL);
+    Z->each_seen(sound_rom, sound_ram);
+}
 void sys16_get_counters(sys16_counters *out)
 {
     *out = counters;

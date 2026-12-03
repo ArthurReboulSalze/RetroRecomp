@@ -72,9 +72,16 @@ static void note_interpreted(uint16_t pc)
     }
     ram_seen_t value = {pc, {0}};
     for (unsigned n = 0; n < 4; ++n) if (!BZ(code_byte)((uint16_t)(pc + n), 0, &value.bytes[n])) return;
-    for (unsigned n = 0; n < ram_seen_count; ++n) if (ram_seen[n].pc == pc && !memcmp(ram_seen[n].bytes, value.bytes, 4)) return;
+    unsigned low = 0, high = ram_seen_count;            /* sorted: a play may ask at every interpreted instruction */
+    while (low < high) {
+        const unsigned middle = (low + high) / 2;
+        const int order = ram_seen[middle].pc != pc ? (ram_seen[middle].pc < pc ? -1 : 1) : memcmp(ram_seen[middle].bytes, value.bytes, 4);
+        if (!order) return;
+        if (order < 0) low = middle + 1; else high = middle;
+    }
     if (ram_seen_count == SEEN_LIMIT) { ++seen_truncated; return; }
-    ram_seen[ram_seen_count++] = value;
+    memmove(ram_seen + low + 1, ram_seen + low, (ram_seen_count - low) * sizeof ram_seen[0]);
+    ram_seen[low] = value; ++ram_seen_count;
 }
 
 static void report_seen(FILE *file)
@@ -86,6 +93,12 @@ static void report_seen(FILE *file)
         fprintf(file, "%s{\"address\":%u,\"bytes\":\"%02x%02x%02x%02x\"}", n ? "," : "", (unsigned)ram_seen[n].pc, (unsigned)ram_seen[n].bytes[0],
                 (unsigned)ram_seen[n].bytes[1], (unsigned)ram_seen[n].bytes[2], (unsigned)ram_seen[n].bytes[3]);
     fprintf(file, "],\"truncated\":%llu", (unsigned long long)seen_truncated);
+}
+
+static void each_seen(void (*rom)(uint32_t), void (*ram)(uint16_t, const uint8_t[4]))
+{
+    for (unsigned n = 0; n < rom_seen_count; ++n) rom(rom_seen[n]);
+    for (unsigned n = 0; n < ram_seen_count; ++n) ram(ram_seen[n].pc, ram_seen[n].bytes);
 }
 
 /* --- steps ----------------------------------------------------------------------------------------------------------------- */
@@ -195,4 +208,4 @@ static uint16_t op_reg(unsigned index)
 
 const RrBoardZ80Ops BZ(ops) = {
     op_init, op_reset, op_step, op_run_until, op_now, op_end_slice, op_wait, op_set_irq, op_pulse_irq, op_pulse_nmi, op_hold, op_halted,
-    op_state_get, op_state_set, op_reg, &native_count, &interpreted_count, &force_reference, &observe, report_seen};
+    op_state_get, op_state_set, op_reg, &native_count, &interpreted_count, &force_reference, &observe, report_seen, each_seen};

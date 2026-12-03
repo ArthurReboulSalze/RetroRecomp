@@ -31,8 +31,7 @@ class SegaYBoardProfile(SystemProfile):
     quick_state_family = 'rr16'            # the envelope of console16_state.c, as the other arcade boards
     # 16 KiB of the X processor's RAM are battery-backed.
     capabilities = Capabilities(battery=True)
-    # No kind in native/runtime_feedback.h (it is in every game stamp): DECLINED['feedback_kind'] until the new machines share one answer.
-    feedback_kinds = frozenset()
+    feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     developer_only = True
     title_from_romset = True
     fallback_display = 'opcodes'

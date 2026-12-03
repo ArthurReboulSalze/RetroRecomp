@@ -36,8 +36,7 @@ class SegaSystem32Profile(SystemProfile):
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     # Four sets use five or six buttons; the walk of `sys32_machine.routes` adds wheels, pedals, guns and trackballs to the pads.
     input_layout = InputLayout(('b1', 'b2', 'b3'), ('b4', 'b5', 'b6'), None, 720, script_format='cps1', script_suffix='.inputs')
-    # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
-    feedback_kinds = frozenset()
+    feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     developer_only = True
     title_from_romset = True
     fallback_display = 'opcodes'
