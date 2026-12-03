@@ -99,7 +99,9 @@ class PageTests(unittest.TestCase):
         self.assertEqual(qg.COMING_MACHINES['Commodore 64'], 'studied')
         for name, status in qg.COMING_MACHINES.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
-            self.assertIn(f' | {status} | not started | ', line)
+            percent = qg.COMING_GAUGES.get(name)
+            self.assertIn(f' | {status} | ', line)
+            self.assertIn(f' {percent} % † |' if percent is not None else ' | not started |', line)
             self.assertIn(qg.COMING_ANCHOR, line)
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
         self.assertIn('nothing of it can be converted', text)

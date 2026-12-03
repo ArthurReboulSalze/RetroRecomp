@@ -159,14 +159,19 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Sega System 16 / 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
-| [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
-| [Konami arcade (68000 + Z80)](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
-| [Sega System 24, X Board and Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
-| [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
-| [Sega System 32 / Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
+| [Konami 68000](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `████░` 72 % † | — | — |
+| [Konami GX400](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `████░` 73 % † | — | — |
+| [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 59 % † | — | — |
+| [Philips CD-i](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 56 % † | — | — |
+| [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `█░░░░` 28 % † | — | — |
+| [Sega System 16](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 69 % † | — | — |
+| [Sega System 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 69 % † | — | — |
+| [Sega System 24](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `██░░░` 47 % † | — | — |
+| [Sega System 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 63 % † | — | — |
+| [Sega X Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 50 % † | — | — |
+| [Sega Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 50 % † | — | — |
+| [Sega Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | waiting | not started | — | — |
-| [Philips CD-i](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | not started | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
@@ -176,6 +181,7 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 **In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the
 converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.
 **Studied**: the feasibility study is done, and the machine is not in the converter yet.
+† Measured on the code of the next version (1.15.0), which is not published yet: the same gates, read from its own matrix on 3 December 2026.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five
