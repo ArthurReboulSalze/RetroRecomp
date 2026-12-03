@@ -128,6 +128,60 @@ class StoreTests(BaseHarness):
         self.assertEqual((knowledge_exchange.local_base()['version'], knowledge_exchange.local_base()['origin']),
                          (9, 'download'))
 
+    def test_the_entries_the_copy_holds_go_when_the_copy_is_the_base_in_use(self):
+        first, second = entry(part(1, 'standard', (0x100,))), entry(part(2, 'standard', (0x200,)), identity='cd' * 32)
+        games = {KEY: (first[0], [1]), OTHER_KEY: (second[0], [2])}
+        self.publish(3, games, entries=[first, second])
+        online.update_base()
+        self.assertEqual(len(self.entries_on_disk()), 2, 'a complete base is unpacked')
+        # A program update lays the same games in a newer copy: the unpacked entries are named, and held by the copy.
+        self.install(4, games, [first, second])
+        knowledge_exchange.settle_local_base(self.url)
+        self.assertEqual(self.entries_on_disk(), [])
+        self.assertEqual(online.sync_base([KEY, OTHER_KEY], now=self.later())['games'], 2, 'read from the copy')
+
+    def test_a_copy_that_is_the_downloaded_base_takes_over_and_keeps_its_cursor(self):
+        first = entry(part(1, 'standard', (0x100,)))
+        games = {KEY: (first[0], [1])}
+        self.publish(3, games, entries=[first], cursor=77)
+        online.update_base()
+        self.assertEqual(self.entries_on_disk(), [f'{first[0]}.json'])
+        self.installer.parent.mkdir(parents=True, exist_ok=True)
+        self.installer.write_bytes(self.server.base['downloads']['retro-recomp-base3-3.zip'])      # the release's own copy
+        base = knowledge_exchange.settle_local_base(self.url)
+        self.assertEqual((base['version'], base['origin'], base['cursor'], self.entries_on_disk()), (3, 'installer', 77, []))
+        state = knowledge_exchange.read_base_state()
+        self.assertEqual((state['origin'], state['cursor']), ('installer', 77))
+        self.assertEqual(online.update_base(now=self.later())['source'], None, 'up to date')
+
+    def test_entries_left_by_an_earlier_version_go_at_the_next_start_and_a_damaged_copy_keeps_them(self):
+        first, second = entry(part(1, 'standard', (0x100,))), entry(part(2, 'standard', (0x200,)), identity='cd' * 32)
+        games = {KEY: (first[0], [1]), OTHER_KEY: (second[0], [2])}
+        self.install(4, games, [first, second])
+        knowledge_exchange.settle_local_base(self.url)
+        state = knowledge_exchange.read_base_state()
+        (self.store / 'entries').mkdir(parents=True, exist_ok=True)
+        for sha, value in (first, second):
+            (self.store / 'entries' / f'{sha}.json').write_bytes(knowledge_exchange.canonical_bytes(value))
+        # The copy's second entry is not the one its name says: the local one stays and is the one read.
+        self.install(4, games, [first, (second[0], first[1])])
+        knowledge_exchange.settle_local_base(self.url)
+        self.assertEqual(knowledge_exchange.read_base_state(), state, 'the store already said the copy')
+        self.assertEqual(self.entries_on_disk(), [f'{second[0]}.json'])
+        with knowledge_exchange.BaseEntries() as entries:
+            self.assertEqual(entries.text(second[0]), knowledge_exchange.canonical_bytes(second[1]))
+
+    def test_a_base_that_came_by_differences_keeps_the_entries_the_copy_holds_too(self):
+        first, second = entry(part(1, 'standard', (0x100,))), entry(part(2, 'standard', (0x200,)), identity='cd' * 32)
+        self.publish(3, {KEY: (first[0], [1])}, entries=[first])
+        online.update_base()
+        games = {KEY: (first[0], [1]), OTHER_KEY: (second[0], [2])}
+        self.publish(4, games, entries=[second])
+        online.update_base(now=self.later())
+        self.install(3, {KEY: (first[0], [1])}, [first])
+        self.assertEqual(knowledge_exchange.settle_local_base(self.url)['origin'], 'download')
+        self.assertEqual(len(self.entries_on_disk()), 2)
+
     def test_a_damaged_download_falls_back_on_the_copy(self):
         built = entry(part(1, 'standard', (0x100,)))
         self.install(2, {KEY: (built[0], [1])}, [built])

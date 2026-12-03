@@ -244,6 +244,14 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 
 **What moves:** the Super Nintendo game stamp only.
 
+## Every machine: the unpacked base goes when the program's copy holds it (next release)
+
+The converter's own storage, no export concerned and **no stamp moved**. A complete path base that had been downloaded stayed unpacked in
+`datas/knowledge/base/entries/` (base 30: 6,515 files, 1,002 MiB) after a program update had laid the same entries in the copy beside the program,
+because only the entries no game names were removed. Now the entries the copy holds go too, once, when the copy is the base in use; each is read
+from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
+release before, on the same folder, reads the same copy; nothing it wrote is needed.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
