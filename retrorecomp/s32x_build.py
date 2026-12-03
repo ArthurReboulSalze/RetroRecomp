@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
-from . import console16, guns16, megadrive, megadrive_codegen, megadrive_multitap, s32x_board, s32x_patch, sh2_core
+from . import console16, guns16, megadrive, megadrive_codegen, megadrive_multitap, s32x_board, s32x_patch, s32x_sh2, sh2_core
 from .cartridge16 import Cartridge16
 from .conversion_common import write_if_changed
 from .core import ASSETS, ConversionError, run, toolchain
@@ -79,9 +79,10 @@ def _boot_header(project: Path, rom: Cartridge16, title: str, standard: str, run
     write_if_changed(project / 's32x_game.h', text.encode('utf-8'))
 
 
-def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entries=frozenset(), ram_variants=(), standard: str | None = None,
+def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entries=frozenset(), ram_variants=(), sh2_rows=(), standard: str | None = None,
           title: str | None = None, emit: Callable[[str], None] = print) -> dict:
-    """Everything the game is built from, in `project`. `entries`: places of the cartridge where the 68000 was seen; `ram_variants`: its code in work RAM."""
+    """Everything the game is built from, in `project`. `entries`: places of the cartridge where the 68000 was seen; `ram_variants`: its code in work RAM;
+    `sh2_rows`: what the two SH-2 were seen to run (s32x_sh2.py), nothing for a machine that interprets them."""
     title, standard = title or rom.title, standard or ('pal' if rom.standard == 'pal' else 'ntsc')
     half = Cartridge16(rom.path, rom.data, 'md', rom.title, rom.standard, rom.mapping)
     write_if_changed(project / 'cartridge.bin', rom.data)
@@ -91,12 +92,14 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
         _layout(project, compiler, rom)
     analysis = megadrive_codegen.generate_steps(engine, project, _by_place(half), {ENTRY} | set(entries), ram_variants)
     console16._write_build(project, engine, 'md', title, half)
-    _boot_header(project, rom, title, standard, False)
+    _boot_header(project, rom, title, standard, bool(sh2_rows))
+    if sh2_rows:
+        analysis |= s32x_sh2.generate(project / 'sh2', sh2_rows)
     for folder, names in (('s32x_machine', BOARD), ('sh2_chain', CHAIN)):
         for name in names:
             write_if_changed(project / name, (ASSETS / 'native' / folder / name).read_bytes().replace(b'\r\n', b'\n'))
     sh2_core.stage(project / 'sh2core')
-    s32x_patch.apply(project)
+    s32x_patch.apply(project, s32x_sh2.sources() if sh2_rows else [])
     (project / 'game_resources.rc').write_text('103 RCDATA "cartridge.bin"\n', encoding='utf-8')
     from .resources import embed_resources
     embed_resources(project, {103: project / 'cartridge.bin'})

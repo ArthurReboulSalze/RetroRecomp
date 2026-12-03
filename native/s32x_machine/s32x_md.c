@@ -22,6 +22,32 @@ static uint64_t clock32(uint64_t master) { return master * 3 / 7; }
 /* The access's own time, never before what the two SH-2 have already been run to: the Z80 and an interrupt service may stand a little behind. */
 static uint64_t now(void) { const uint64_t t = clock32(machine_cart_stamp()); return t < board.now ? board.now : t; }
 
+/* ---- what the SH-2 run, for a conversion: asked by a probe's environment, never by a game a player starts */
+enum { NOTES = 1 << 20 };
+static struct Note { uint32_t pc; uint16_t word; uint8_t slot; uint64_t count; } *notes;
+static unsigned noted;
+static uint64_t notes_lost;
+static void observe(Sh7604 *c, uint32_t pc, uint16_t word, bool slot)
+{
+    (void)c;
+    uint32_t i = ((pc >> 1) * 2654435761u ^ word * 40503u ^ slot) >> 3 & (NOTES - 1);
+    while (notes[i].count && (notes[i].pc != pc || notes[i].word != word || notes[i].slot != slot)) i = (i + 1) & (NOTES - 1);
+    if (!notes[i].count) {
+        if (noted == NOTES / 2) { ++notes_lost; return; }
+        ++noted;
+        notes[i] = (struct Note){.pc = pc, .word = word, .slot = slot};
+    }
+    ++notes[i].count;
+}
+static void write_notes(void)
+{
+    const char *path = getenv("RR_S32X_OBSERVE");
+    FILE *f = notes && path ? fopen(path, "wb") : NULL;
+    if (!f) return;
+    for (unsigned i = 0; i < NOTES; ++i) if (notes[i].count) fprintf(f, "%08x %04x %llu %u\n", notes[i].pc, notes[i].word, (unsigned long long)notes[i].count, notes[i].slot);
+    fclose(f);
+}
+
 /* Where the events of a line are, from its counter change, in master clocks: H40's own (ares; the same source as md_timing.h for the blanking). */
 enum { BLANK_ON = 228, EDGE = 780, BLANK_OFF = 872 };
 static void post(uint64_t start, unsigned line, unsigned height)
@@ -43,6 +69,8 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
     board.native = !interpret;
     for (unsigned i = 0; i < 2; ++i) sh2c_install(&board.cpu[i]);
 #endif
+    if (getenv("RR_S32X_OBSERVE") && !notes) notes = calloc(NOTES, sizeof *notes);
+    if (notes) for (unsigned i = 0; i < 2; ++i) board.cpu[i].observe = observe;
     line_start = 0;
     wide = false;
     post(0, 0, 224);
@@ -146,10 +174,11 @@ static uint64_t hash(uint64_t h, const void *data, size_t size)
 void rr_s32x_report(FILE *f)
 {
     static const char *const names[2] = {"master", "slave"};
+    write_notes();
     fprintf(f, ",\"s32x\":{\"adapter\":%d,\"running\":%d,\"fm\":%d,\"mode\":%u,\"fs\":%u,\"rv\":%d,\"bank\":%u,\"time\":%llu,\"fb_refused\":%llu,\"fifo_lost\":%llu,\"stopped\":%llu,"
-            "\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
+            "\"observed\":%u,\"observed_lost\":%llu,\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
             board.aden, board.running, board.fm, board.mode, board.fs, board.rv, board.bank, (unsigned long long)board.now, (unsigned long long)board.fb_refused,
-            (unsigned long long)board.fifo_lost, (unsigned long long)board.stopped, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, board.samples_lost,
+            (unsigned long long)board.fifo_lost, (unsigned long long)board.stopped, noted, (unsigned long long)notes_lost, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, board.samples_lost,
             (unsigned long long)sound_hash, (unsigned long long)hash(14695981039346656037ull, board.sdram, sizeof board.sdram),
             (unsigned long long)hash(14695981039346656037ull, board.fb, sizeof board.fb), (unsigned long long)hash(14695981039346656037ull, board.palette, sizeof board.palette));
     for (unsigned i = 0; i < 8; ++i) fprintf(f, "%04x", board.comm[i]);
