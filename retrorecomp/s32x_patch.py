@@ -102,6 +102,25 @@ def sound_processor(text: str) -> str:
     return replace_once(text, '    rr_feedback_note(RR_FB_MD_Z80,pc,mask,bytes,4);\n', '')
 
 
+def adapter(text: str) -> str:
+    """The host kit's table: the snapshot and the digest with the adapter's."""
+    text = replace_once(text, '.digest = rr16_md_digest,', '.digest = rr_s32x_digest,')
+    return '#include "s32x_md.h"\n' + replace_once(
+        text, '.snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,\n            .snap_load = rr16_md_snap_load,',
+        '.snap_bound = rr_s32x_snap_bound, .snap_save = rr_s32x_snap_save,\n            .snap_load = rr_s32x_snap_load,')
+
+
+def probe(text: str) -> str:
+    """`--rollback-check`: every half second of a run without a window, some frames are taken back and replayed."""
+    text = replace_once(text, '        else if (!strcmp(argv[i], "--reset-check")) reset_check = true;\n',
+                        '        else if (!strcmp(argv[i], "--reset-check")) reset_check = true;\n        else if (!strcmp(argv[i], "--rollback-check")) rollback_check = true;\n')
+    text = replace_once(text, '    bool ignore_load_error = false;\n', '    bool ignore_load_error = false, rollback_check = false;\n')
+    text = replace_once(text, '        if (!rr16_frame(input, script_p2)) break;\n',
+                        '        if (rollback_check && completed % 30 == 7 && !rr_s32x_rollback(input, script_p2)) { fprintf(stderr, "rollback: not the same at frame %u", completed); return 11; }\n'
+                        '        if (!rr16_frame(input, script_p2)) break;\n')
+    return '#include "s32x_md.h"\n' + text
+
+
 def cmake(text: str, runs: list[str]) -> str:
     sources = ['s32x_board.c', 's32x_md.c', 'sh2_runtime.c', 'sh2_onchip.c', *runs]
     return text + ('\nfile(GLOB SH2_CORE CONFIGURE_DEPENDS "sh2core/src/*.c")\ntarget_sources(game PRIVATE ' + ' '.join(sources) + ' ${SH2_CORE})\n'
@@ -109,7 +128,8 @@ def cmake(text: str, runs: list[str]) -> str:
 
 
 EDITS = (('native/genesis_bus.c', bus), ('native/m68k_interp.c', interpreter), ('md_cart.inc', cartridge), ('steps/md_step_index.c', step_index),
-         ('native/genesis_machine.c', machine), ('native/genesis_vdp.c', video), ('md_backend.c', backend), ('md_z80_runtime.c', sound_processor))
+         ('native/genesis_machine.c', machine), ('native/genesis_vdp.c', video), ('md_backend.c', backend), ('md_z80_runtime.c', sound_processor),
+         ('hostkit/adapters/rrhk_md.c', adapter), ('console16_main.c', probe))
 
 
 def apply(project: Path, runs: list[str] = ()) -> None:

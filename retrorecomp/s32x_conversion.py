@@ -157,6 +157,15 @@ def state_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
     return {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'slots': 1, 'fresh_process_verified': True, 'saved_at_frame': half, 'compared_frames': frames - half, 'bytes': size}
 
 
+def rollback_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
+    """Every half second six frames are played, taken back and played again (the snapshot of a multiplayer match): the same frames each time, and the route is the reference's."""
+    run = probe(game, folder, 'rollback', frames, more=('--rollback-check',))
+    if [{key: value for key, value in row.items() if key != 'audio_hash'} for row in rows_of(run['trace'])] != [
+            {key: value for key, value in row.items() if key != 'audio_hash'} for row in rows_of(expected['trace'])[:frames]]:
+        raise ConversionError('Sega 32X: a run that was taken back differs from the reference; existing export preserved.')
+    return {'checked': True, 'frames': frames, 'taken_back': (frames - 8) // 30 + 1, 'replayed_frames_each': 6}
+
+
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None, standard_override=None,
             dependencies=None, emit=print, **unused) -> Path:
     """The executable of one cartridge. `dependencies`: (engine, its compiler, the SDL installation), when not the converter's own."""
@@ -233,6 +242,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             mismatch=lambda row: ConversionError(f'Sega 32X {row[0]}: the delivered game differs from the reference; existing export preserved.'))))
         emit('Sega 32X: a quick state written by the delivered game, then loaded by a fresh one.')
         quick_state = state_check(packed, checks / 'state', references['demo'], plan[0][1])
+        rollback = rollback_check(packed, checks / 'state', references['demo'], min(900, plan[0][1]))
         timings['delivered_runs'] = round(time.perf_counter() - phase, 3)
     for name, run in final.items():
         if not run['s32x']['adapter'] or run['last_picture_change_frame'] < 2:
@@ -243,7 +253,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .megadrive_sram import layout
     from .sh2_core import REVISION as SH2_REVISION
     memory = layout(rom)
-    report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'passes': history, 'game_states': quick_state,
+    report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'passes': history, 'game_states': quick_state, 'rollback_snapshot': rollback,
               'compiler': {'engine': REPOSITORIES['md'][0], 'engine_revision': REPOSITORIES['md'][1], 'license': 'PolyForm Noncommercial 1.0.0', 'sh2_core_revision': SH2_REVISION,
                            'native_cpu': 'guarded code of the four processors, made from observed runs', **{key: analysis[key] for key in ('translated_instructions', 'guarded_ram_variants')},
                            **{key: value for key, value in analysis.items() if key.startswith('sh2_')}},

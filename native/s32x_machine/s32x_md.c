@@ -201,13 +201,70 @@ void rr_s32x_state_load(const void *in)
     rest_level[0] = rest.rest_level[0]; rest_level[1] = rest.rest_level[1];
 }
 
-/* ---- what a run leaves */
+/* ---- multiplayer */
+extern size_t rr16_md_snap_bound(void), rr16_md_snap_save(void *buffer, size_t capacity);
+extern bool rr16_md_snap_load(const void *buffer, size_t size);
+extern uint64_t rr16_md_digest(void);
+extern bool rr16_frame(uint16_t p1, uint16_t p2);
+extern const uint32_t *rr16_pixels(void);
+size_t rr_s32x_snap_bound(void) { return rr16_md_snap_bound() + rr_s32x_state_size(); }
+size_t rr_s32x_snap_save(void *buffer, size_t capacity)
+{
+    const size_t own = rr_s32x_state_size();
+    if (!buffer || capacity < own) return 0;
+    const size_t half = rr16_md_snap_save((uint8_t *)buffer + own, capacity - own);
+    if (!half) return 0;
+    rr_s32x_state_save(buffer);
+    return own + half;
+}
+bool rr_s32x_snap_load(const void *buffer, size_t size)
+{
+    const size_t own = rr_s32x_state_size();
+    if (!buffer || size < own || !rr_s32x_state_valid(buffer) || !rr16_md_snap_load((const uint8_t *)buffer + own, size - own)) return false;
+    rr_s32x_state_load(buffer);
+    return true;
+}
 static uint64_t hash(uint64_t h, const void *data, size_t size)
 {
     const uint8_t *p = data;
     while (size--) h = (h ^ *p++) * 1099511628211ull;
     return h;
 }
+/* Named fields in one order: the two SH-2's registers and clocks, SDRAM, the frame buffers, the palette and the ports, then the Mega Drive's own digest. */
+uint64_t rr_s32x_digest(void)
+{
+    uint64_t h = rr16_md_digest();
+    for (unsigned i = 0; i < 2; ++i) {
+        const Sh2State *s = &board.cpu[i].core.state;
+        const uint32_t rest[] = {s->pc, s->pr, s->sr, s->gbr, s->vbr, s->mach, s->macl, (uint32_t)s->cycles, (uint32_t)(s->cycles >> 32)};
+        h = hash(hash(h, s->r, sizeof s->r), rest, sizeof rest);
+    }
+    h = hash(hash(h, board.sdram, sizeof board.sdram), board.fb, sizeof board.fb);
+    h = hash(hash(h, board.palette, sizeof board.palette), board.comm, sizeof board.comm);
+    const uint32_t few[] = {board.mode, board.fs, board.fm, board.bank, board.rv, board.enable[0], board.enable[1], board.active[0], board.active[1], (uint32_t)line_start};
+    return hash(h, few, sizeof few);
+}
+bool rr_s32x_rollback(uint16_t p1, uint16_t p2)
+{
+    enum { FRAMES = 6, POINTS = 320 * 224 * 4 };
+    const size_t bound = rr_s32x_snap_bound();
+    uint8_t *const block = malloc(bound);
+    uint64_t seen[2] = {1469, 1469};
+    const size_t size = block ? rr_s32x_snap_save(block, bound) : 0;
+    bool good = size != 0;
+    for (unsigned turn = 0; turn < 2 && good; ++turn) {
+        for (unsigned i = 0; i < FRAMES && good; ++i) {
+            good = rr16_frame(p1, p2);
+            const uint64_t state = rr_s32x_digest();
+            seen[turn] = hash(hash(seen[turn], &state, sizeof state), rr16_pixels(), POINTS);
+        }
+        good = good && rr_s32x_snap_load(block, size);
+    }
+    free(block);
+    return good && seen[0] == seen[1];
+}
+
+/* ---- what a run leaves */
 void rr_s32x_report(FILE *f)
 {
     static const char *const names[2] = {"master", "slave"};

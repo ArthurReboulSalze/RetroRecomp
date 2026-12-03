@@ -35,5 +35,13 @@ void rr_s32x_state_save(void *out);
 bool rr_s32x_state_valid(const void *in);
 void rr_s32x_state_load(const void *in);
 
+/* Multiplayer: the Mega Drive half's in-process snapshot and digest (md_backend.c, glue.c), with the adapter's. */
+size_t rr_s32x_snap_bound(void);
+size_t rr_s32x_snap_save(void *buffer, size_t capacity);
+bool rr_s32x_snap_load(const void *buffer, size_t size);
+uint64_t rr_s32x_digest(void);
+/* Some frames, back, the same frames, back: false when they were not the same. The machine is left as it was. */
+bool rr_s32x_rollback(uint16_t p1, uint16_t p2);
+
 /* One JSON fragment, beginning with a comma. */
 void rr_s32x_report(FILE *file);

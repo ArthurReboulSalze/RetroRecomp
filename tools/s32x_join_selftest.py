@@ -111,13 +111,17 @@ def picture() -> bytes:
     return bytes(line)
 
 
-def probe(executable: Path, folder: Path, name: str, **more: str) -> tuple[dict, list[dict]]:
+class ProbeStopped(Exception):
+    pass
+
+
+def probe(executable: Path, folder: Path, name: str, *options: str, **more: str) -> tuple[dict, list[dict]]:
     environment = {**os.environ, 'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', **more}
     result = subprocess.run([str(executable), '--frames', str(FRAMES), '--report', str(folder / f'{name}.json'), '--trace', str(folder / f'{name}.csv'),
-                             '--frame-image', str(folder / f'{name}.ppm')],
+                             '--frame-image', str(folder / f'{name}.ppm'), *options],
                             cwd=folder, env=environment, capture_output=True, text=True, timeout=600)
     if result.returncode:
-        raise SystemExit(f'{name}: the probe stopped with code {result.returncode}\n{result.stderr[-800:]}')
+        raise ProbeStopped(f'{name}: the probe stopped with code {result.returncode} {result.stderr[-300:].strip()}')
     with open(folder / f'{name}.csv', encoding='utf-8', newline='') as file:
         return json.loads((folder / f'{name}.json').read_text(encoding='utf-8')), list(csv.DictReader(file))
 
@@ -159,6 +163,11 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
     reference, native = probe(game, folder, 'reference', GENESIS_FORCE_INTERP='1'), probe(game, folder, 'native')
     wrong = [f'the reference and the native run differ: {item}' for item in differences(reference, native)[:8]]
     wrong += [f'a game without native code and the reference differ: {item}' for item in differences(learned, reference)[:8]]
+    try:
+        back = probe(game, folder, 'rollback', '--rollback-check')
+        wrong += [f'a run that is taken back and replayed: {item}' for item in differences(back, reference) if item.startswith('frame ')][:8]
+    except ProbeStopped as stop:
+        wrong.append(str(stop))
     report = native[0]
     board = report['s32x']
     result = int(board['ports'][24:28], 16)
@@ -180,6 +189,7 @@ DEFECTS = (
     ('a native SH-2 instruction loads the wrong constant', 'sh2/runs*.c', 'immediate = 7, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,', 'immediate = 6, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,'),
     ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
     ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),
+    ('the snapshot of a match forgets the adapter', 's32x_md.c', '    rr_s32x_state_load(buffer);\n    return true;\n', '    return true;\n'),
     ('the SH-2 run at 2/7 of the master clock', 's32x_md.c', 'return master * 3 / 7;', 'return master * 2 / 7;'),
 )
 
