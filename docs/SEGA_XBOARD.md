@@ -150,6 +150,7 @@ arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too
 | Pads, keyboard, autofire pages, looks, fast forward, display sync, per-game settings | shared, not tried on these boards one by one |
 | Sticks, wheels, throttles, pedals, dials, gear lever | shared; directions read from pictures for the games named in each page. No analogue trigger and no real wheel. GP Rider's pedals are reversed, at rest at their high end: until 3 December the game received full gas and full brake with nothing touched |
 | Guns | Line of Fire and Rail Chase, by the mouse or the pad's pointer; Line of Fire asks to be set first. A gun set has the reticle's page in the place of the switch page |
+| Hints of a play (F12) | on the three boards. Shown on System 24 games ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)); on the X and Y Board no set left anything to the interpreter, so only the rows and their reading are tested |
 | DIP switches, test menu, service | shared (not in the window for a gun set) |
 | Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
 | Box art, front-end, command line | shared; the machines are offered nowhere, so the converter's own list does not show them |

@@ -96,12 +96,18 @@ static void report(FILE *file)
 
 static void get_tracks(uint8_t *out) { size_t bytes; const uint8_t *tracks = sys24_saved(&bytes); if (tracks) memcpy(out, tracks, bytes); }
 
+static ArcadeNote noted;
+static void note_place(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length) { noted(*(const int *)cpu, ARCADE_HINT_PLACE, offset, region, bytes, length); }
+/* A region and its offset in one number (sys24_board.py `hinted`). */
+static void note_offset(int cpu, uint32_t region, uint32_t offset) { if (region < 256) noted(cpu, ARCADE_HINT_ROM, region << 24 | offset, 0, (const uint8_t[1]){0}, 1); }
+static void each_observed(ArcadeNote note) { noted = note; sys24_each_observed(note_place, note_offset); }
+
 static ArcadeBoard board = {
     .name = "System 24", .ini_section = L"System24", .init = init, .reset = sys24_power_on, .run_frame = run_frame, .shutdown = finish,
     .frames_numerator = SYS24_CLOCK_HZ, .frames_denominator = SYS24_LINE_CLOCKS * SYS24_LINES, .screens = 1, .max_width = SYS24_WIDTH,
     .max_height = SYS24_HEIGHT, .picture = picture, .audio_numerator = SYS24_SAMPLE_HZ, .audio_denominator = 1, .audio_channels = 2, .audio = audio,
     .state_bytes = sys24_state_bytes, .state_save = sys24_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus,
-    .force_reference = force_reference, .observe = observe, .write_observed = sys24_write_observed, .report = report,
+    .force_reference = force_reference, .observe = observe, .write_observed = sys24_write_observed, .each_observed = each_observed, .report = report,
     .saves = {{"disk", "disk tracks", 0, get_tracks, sys24_put_saved}}};
 static void describe_saves(void) { board.save_count = sys24_saved(&board.saves[0].bytes) != NULL; }
 const ArcadeBoard *arcade_board(void) { return &board; }

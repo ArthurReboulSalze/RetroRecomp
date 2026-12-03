@@ -92,6 +92,21 @@ it; then no instruction was interpreted on that route. Native and reference runs
 (36 of 36). The route waits for the disk before its coin; it showed, in that order, 1,460, 1,886, 981, 1,817, 1,181, 1,594, 1,887, 2,221, 1,554, 1,997, 924, 765, 1,042 and 1,234 different pictures, and the games played sound on it. A longer game, or another
 route, may reach code that this one did not see: it is then interpreted and counted.
 
+**What a play teaches (F12, 3 December 2026)**, with code in RAM on real games. The proof, on each game: a conversion whose only route is the attract mode, a scripted session recorded by the game itself (3,600 frames: coins, Start,
+directions and buttons), the conversion again, the same session.
+
+| Game | interpreted in the session, main and sub 68000 | after the second conversion | places kept |
+|---|---|---|---|
+| Hot Rod | 6,124 and 365,850 | 0 and 0 | 1,719 |
+| Crack Down (FD1094) | 1,722,620 and 808,715 | 0 and 0 | 2,923 |
+| Bonanza Bros. | 455,723 and 228,131 | 0 and 0 | 2,870 |
+
+In the three games the trace of the session (processors, RAM, picture, sound at every frame) is the same before, after and with every instruction interpreted. The file beside the game holds the instruction's bytes for code in a RAM,
+and its place only, without a byte, for code of a decrypted image or of the ROM board: the conversion reads the words again in the player's romset (no game was seen to run
+code of the ROM board: that case has its test only). In Crack Down
+a session of 9,000 frames went from 11,926,547 interpreted instructions to 0 with 3,403 places, its trace equal again; a file holds up to 65,536 places on this machine, since a game can have many more than the usual 4,096.
+A session covers what it plays and no more.
+
 **The directions**, read from pictures with a control moved by a script: Hot Rod's wheel (a dial) and its pedal go the right way. No real pad was used.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, hidden copies, random buttons, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames): Bonanza Bros. with rollback; Crack Down with rollback

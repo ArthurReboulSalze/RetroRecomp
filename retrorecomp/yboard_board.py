@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import arcade_regions, board_places, m68000_boards, sega_cabinets, yboard, yboard_catalogue, ym_opm, z80_boards
+from . import arcade_hints, arcade_regions, board_places, m68000_boards, sega_cabinets, yboard, yboard_catalogue, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -136,7 +136,8 @@ def revisions() -> dict:
 MACHINE = ArcadeMachine(
     system='yboard', label='Y Board', state_number=15, read_set=yboard.read_set, game=lambda found: yboard_catalogue.by_set()[found.set_name], refusal=convertible,
     cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sub', '68000'), CpuRow('sub2', '68000'), CpuRow('sound', 'Z80')), prepare=prepare,
-    merge=lambda known, new: board_places.merge(known, new, PROCESSORS), ports=PORTS, dips=yboard_catalogue.dips,
+    merge=lambda known, new: board_places.merge(known, new, PROCESSORS),
+    hints=lambda identity: arcade_hints.document('yboard', identity, (*PROCESSORS, 'z80')), ports=PORTS, dips=yboard_catalogue.dips,
     audio_model=lambda game: {'chips': ['YM2151 (ymfm)', 'SegaPCM (after MAME)'], 'rate': 62922, 'channels': 2, 'analogue_stage': "MAME's two gains, no filter"},
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': 60.0, 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
     board_text='Retro-Recomp Y Board model adapted from MAME (BSD-3-Clause)', revisions=revisions,

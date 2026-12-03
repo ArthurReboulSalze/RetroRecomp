@@ -103,6 +103,18 @@ static void get_2(uint8_t *out) { get_ram(1, out); }
 static void put_1(const uint8_t *in) { xboard_put_backup(0, in); }
 static void put_2(const uint8_t *in) { xboard_put_backup(1, in); }
 
+static ArcadeNote noted;
+static void note_place(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length) { noted(*(const int *)cpu, ARCADE_HINT_PLACE, offset, region, bytes, length); }
+static void note_rom2(uint32_t offset) { noted(2, ARCADE_HINT_ROM, offset, 0, (const uint8_t[1]){0}, 1); }
+static void note_ram2(uint16_t address, const uint8_t bytes[4]) { noted(2, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+static void note_rom3(uint32_t offset) { noted(3, ARCADE_HINT_ROM, offset, 0, (const uint8_t[1]){0}, 1); }
+static void note_ram3(uint16_t address, const uint8_t bytes[4]) { noted(3, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+static void each_observed(ArcadeNote note)
+{
+    noted = note;
+    xboard_each_observed(note_place, (void (*const[2])(uint32_t)){note_rom2, note_rom3}, (void (*const[2])(uint16_t, const uint8_t[4])){note_ram2, note_ram3});
+}
+
 const ArcadeBoard *arcade_board(void)
 {
     static const ArcadeBoard board = {
@@ -110,7 +122,7 @@ const ArcadeBoard *arcade_board(void)
         .frames_numerator = XBOARD_CLOCK_HZ, .frames_denominator = XBOARD_LINE_CLOCKS * XBOARD_LINES, .screens = 1, .max_width = XBOARD_WIDTH,
         .max_height = XBOARD_HEIGHT, .picture = picture, .audio_numerator = XBOARD_SAMPLE_HZ, .audio_denominator = 1, .audio_channels = 2, .audio = audio,
         .state_bytes = xboard_state_bytes, .state_save = xboard_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus,
-        .force_reference = force_reference, .observe = observe, .write_observed = xboard_write_observed, .report = report,
+        .force_reference = force_reference, .observe = observe, .write_observed = xboard_write_observed, .each_observed = each_observed, .report = report,
         .saves = {{"backup1", "battery RAM", 0x4000, get_1, put_1}, {"backup2", "battery RAM", 0x4000, get_2, put_2}}, .save_count = 2};
     return &board;
 }

@@ -88,6 +88,12 @@ static void report(FILE *file)
 /* The battery RAM is the last 16 KiB of the X processor's. */
 static void get_backup(uint8_t *out) { memcpy(out, yboard_backup(), YBOARD_BACKUP_BYTES); }
 
+static ArcadeNote noted;
+static void note_place(void *cpu, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length) { noted(*(const int *)cpu, ARCADE_HINT_PLACE, offset, region, bytes, length); }
+static void note_rom3(uint32_t offset) { noted(3, ARCADE_HINT_ROM, offset, 0, (const uint8_t[1]){0}, 1); }
+static void note_ram3(uint16_t address, const uint8_t bytes[4]) { noted(3, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+static void each_observed(ArcadeNote note) { noted = note; yboard_each_observed(note_place, note_rom3, note_ram3); }
+
 const ArcadeBoard *arcade_board(void)
 {
     static const ArcadeBoard board = {
@@ -95,7 +101,7 @@ const ArcadeBoard *arcade_board(void)
         .frames_numerator = YBOARD_FRAME_HZ, .frames_denominator = 1, .screens = 1, .max_width = YBOARD_WIDTH,
         .max_height = YBOARD_HEIGHT, .picture = picture, .audio_numerator = YBOARD_SAMPLE_NUMERATOR, .audio_denominator = YBOARD_SAMPLE_DENOMINATOR, .audio_channels = 2, .audio = audio,
         .state_bytes = yboard_state_bytes, .state_save = yboard_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus,
-        .force_reference = force_reference, .observe = observe, .write_observed = yboard_write_observed, .report = report,
+        .force_reference = force_reference, .observe = observe, .write_observed = yboard_write_observed, .each_observed = each_observed, .report = report,
         .saves = {{"backup", "battery RAM", YBOARD_BACKUP_BYTES, get_backup, yboard_put_backup}}, .save_count = 1};
     return &board;
 }
