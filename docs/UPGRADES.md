@@ -260,6 +260,20 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
+## Commodore Amiga 500 and 1200: the ROM overlay ends before the slave starts (next release)
+
+A player's report on 1.12.1: Impact (1987) showed a black screen. Its slave turns CIA-A's PA0 into an input by mistake, vAmiga then maps the ROM
+over the game's memory, and the game was gone ([AMIGA.md](AMIGA.md)). The overlay is now over once our boot ROM has cleared it.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp, no other machine. Their exports are converted again in
+full. A quick state of an earlier export is refused cleanly, as after any game stamp. `GENERATOR_REVISION` stays 3: no RAM path can notice the
+change, so the qualified paths stay qualified; `tests/amiga_generator_pins.json` holds the new digest of `amiga_vamiga.py`.
+
+**Proof:** on the reference machine (interpreted 68000), `Impact.lha` and `Impact 95.lha` show their title and play on the Amiga 500, and
+`Impact.lha` on the Amiga 1200 (black from frame 132 before). Six installs give the same trace, picture, sound, RAM and registers at every frame, with
+and without the change: Lotus 2, Superfrog, Turrican 2 and Sensible World of Soccer 96/97 on the Amiga 500, Alien Breed 2 and Super Stardust
+on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer).
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
