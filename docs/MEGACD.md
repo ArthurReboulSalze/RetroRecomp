@@ -108,6 +108,26 @@ the Junker headquarters, the delivered executable equals the reference, and noth
 processors on it; the quick state written at frame 3,600 gives the reference's machine in a fresh process for the 3,600 frames left; the snapshot probe passes over 300 frames (1.5 MB), and
 the sound after a loaded state is the same, sample by sample, as that of a run that never saved.
 
+**The panel of real conversions** (3 December 2026, Windows, `spec/megacd-5` at e6d1a271). Eleven discs, eleven executables. On every route **nothing is interpreted on the three processors**, the native probe and the delivered file equal the
+interpreted reference at every frame, a quick state written at frame 3,600 continues in a fresh process and thirteen damaged ones are refused. Extended level: 7,200 frames without input, 7,200 and 18,000 of Start and walk (32,400 in all); standard:
+the first two. What the captures show of the route that plays (looked at; nobody has listened or played):
+
+| Disc | Level | Where the route goes |
+|---|---|---|
+| Sonic CD (US) | extended | the first zone |
+| Final Fight CD (US) | extended | the first street, then the warehouse |
+| Batman Returns (US) | extended | the first road, until the time is up, then again |
+| Sewer Shark (US) | extended | the tunnels, its video behind the cockpit |
+| Snatcher (US) | extended | the Junker headquarters |
+| AH-3 Thunderstrike (US) | extended | **no play**: its options, which answer |
+| Lunar: Eternal Blue (US) | extended | **no play**: its save menu, which answers |
+| Silpheed (US) | extended | **no play**: its title. With four slower presses of Start the interpreting machine starts the game and plays stage 1: the route is the limit |
+| Sonic CD (Europe) | extended | the first zone |
+| Final Fight CD (Europe) | standard | the first street |
+| Final Fight CD (Japan) | standard | **no play**: the BIOS 1.00P (below); the conversion warns that the picture stops at frame 542 |
+
+The two European ones were made before the YM2612's timers were corrected at 50 Hz (below). A route whose Start presses go on longer is the next thing to try for the three US discs that do not reach play.
+
 **Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
 
