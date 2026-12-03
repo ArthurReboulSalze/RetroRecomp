@@ -557,6 +557,42 @@ counts but not a strict CPU-work counter: that check is **not qualified** and pr
 timing is unchanged ([NES_LOG.md](NES_LOG.md#discovery-levels-evidence-and-cross-checks)). Neither
 establishes exact PAL CPU/video/audio fidelity, gameplay or physical latency.
 
+### AccuracyCoin (3 December 2026)
+
+[AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) (MIT, by 100thCoin) is a test ROM for NES emulators: it runs
+its tests on the machine and keeps a PASS or FAIL byte for each. It was converted like a player's game (`batch`, standard
+scan level, an empty private library and data folder, sharing off) and run headless, with no window, using the engine's
+driver: it waits for the menu, presses Start on « run every test » and reads the ROM's own result table. Whoever repeats the
+run downloads the ROM from that project; it is not in this repository.
+
+| | |
+|---|---|
+| ROM | commit `fa5e1346` of the project above, 40,976 bytes, NROM, SHA-256 `76081aeafa8e0df857eb7cace90a826cb562282aabed3b42123d5b8bd9a9d622` |
+| Tests of this version | 147 scored, plus 5 draw-only tests (page « Power On State ») that the driver does not score. The 144 of the pinned upstream's README is for an earlier date of the ROM |
+| Timing | NTSC only. Nothing here covers PAL |
+
+| CPU/PPU alignment | Converted game, native code | Converted game, interpreter only | Pinned upstream's cycle mode, native and interpreter | Failing tests |
+|---|---|---|---|---|
+| 0 (the game's own) | **147 / 147** | 147 / 147 | 147 / 147 | none |
+| 1 | 146 / 147 | 146 / 147 | 146 / 147 | Frozen OAM2 Increment |
+| 2 | 144 / 147 | 144 / 147 | 144 / 147 | `$2002` flag timing, OAM Corruption, Frozen OAM2 Increment |
+| 3 | 146 / 147 | 146 / 147 | 146 / 147 | `$2002` flag timing |
+
+- **Same result everywhere.** At every alignment the converted game on native code, the converted game on the interpreter, and
+  the unpatched pinned upstream (nesrecomp `1b0c621a`, built from a copy of its checkout) pass and fail the same tests. At
+  alignment 0 the per-frame hashes of the CPU trace, CPU memory and PPU/APU registers, and the CPU registers and cycle count, are
+  identical over all 4,297 frames in the four runs. What this project adds to the engine (dense bodies, guarded RAM entries,
+  paired PPU edges, sampling ticks) is not seen by this ROM. The failures at alignments 1 to 3 are the engine's model's, not ours; the
+  upstream's README records the same failures for its own TriCNES oracle on the earlier date of the ROM. That oracle was not run for
+  this version.
+- **Fallback is counted, not zero.** In the 4,297 frames (127,964,928 CPU cycles) 1,709 cycles ran on the interpreter, all of them
+  in `$2000-$7FFF` (code a test runs from the register area); none in ROM, none in RAM. 99.9987 % of the cycles were native. All 32,768
+  PRG positions have a native body and 347 guarded RAM entries are compiled. The unpatched upstream shows the same 1,709 cycles in
+  `$2000-$7FFF` (and, with its own seed file, 18,163 ROM and 26,026 RAM cycles more).
+- **What it measures.** The CPU and hardware model of our NES on one test ROM at one power-on state. It is not gameplay validation and not
+  physical latency, it is not hardware fidelity (the ROM is a test written from the author's knowledge of the console; no console was
+  used here), nothing is said for PAL, and a good score is not a claim of an exact machine.
+
 ### Reference games and risk cases
 
 The risk cases that campaigns should always include (`tools/campaign-risk-cases.json`):
@@ -578,6 +614,8 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
   other special controllers are not (the Four Score is).
 - Fine 2C07 register races, complete OAM-refresh circuitry, analogue PAL colour reproduction and
   the palette are not independently validated; the palette is an approximation.
+- AccuracyCoin ([above](#accuracycoin-3-december-2026)) passes 147 of 147 at CPU/PPU alignment 0 and 146, 144 and 146 at
+  alignments 1 to 3 (Frozen OAM2 Increment, `$2002` flag timing, OAM Corruption fail); NTSC only, nothing measured for PAL.
 - The strict CPU-work counter against the exploratory FCEUmm test is not qualified (different
   startup and frame phases); the tolerance is not widened.
 - Open bus, unobserved RAM opcodes and unsupported memory windows retain counted interpreter
