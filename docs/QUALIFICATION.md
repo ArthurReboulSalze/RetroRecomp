@@ -84,8 +84,8 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Amstrad CPC | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Konami 68000 | experimental | `███████░░░` 72 % | ✅ 9 · 🟡 5 · ❔ 2 |
 | Philips CD-i | experimental | `██████░░░░` 56 % | ✅ 6 · 🟡 6 · ❔ 4 |
-| Sega System 16 | experimental | `███████░░░` 69 % | ✅ 8 · 🟡 6 · ❔ 2 |
-| Sega System 18 | experimental | `███████░░░` 69 % | ✅ 8 · 🟡 6 · ❔ 2 |
+| Sega System 16 | experimental | `███████░░░` 72 % | ✅ 9 · 🟡 5 · ❔ 2 |
+| Sega System 18 | experimental | `███████░░░` 72 % | ✅ 9 · 🟡 5 · ❔ 2 |
 | Sega System 32 | experimental | `██████░░░░` 63 % | ✅ 7 · 🟡 6 · ❔ 3 |
 | Mega-CD | experimental | `██████░░░░` 59 % | ✅ 5 · 🟡 9 · ❔ 2 |
 | Sega 32X | experimental | `███░░░░░░░` 28 % | ✅ 0 · 🟡 9 · ❔ 7 |
@@ -109,8 +109,8 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | ❔ | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 |
-| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
-| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
+| G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ |
+| G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ | ❔ |
@@ -139,8 +139,8 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | Y | P | Y | Y | Y | P | Y | Y | Y | P | ? | P | P | P | Y |
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | ? | Y | Y | ? | P | ? | Y | Y | Y | Y |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | ? | P | P | P | P |
-| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | P | P | P | P | P | P | Y |
-| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | ? | P | P | P | Y |
+| G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | P | Y |
+| G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | ? | P | P | P | Y |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | P | P | P | P |
 | G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? | ? |
@@ -239,6 +239,11 @@ The page of each console, which the README links its line to (a console of the m
   No Linux window, and eight games over three machines are not the panel. **G15**: the pages claim
   nothing beyond the measures and the machines are offered nowhere. **G16** stays `?`: nothing is shared yet, and no set needed a hint; the System 24 needs two passes since its code is on a disk, which the converter sees by itself. **G14** is the owner's: Power Drift, Bonanza Bros. and After Burner II
   wait for his play test. Not claimed: hardware fidelity, gameplay validation, physical latency.
+- Sega System 16 and Sega System 18, the FD1089 at the extended level (3 December 2026, night; branch `spec/sys16-14`, both systems converted from `7fb66c24`; the specialist's reading, the lead merges and the owner may take
+  any of it back): **G12 moves from `P` to `Y` on the System 16, and G13 from `P` to `Y` on the System 18.** `alexkidd1`, `wb35`, `aurail1`, `aurailj` and the System 18's `shdancer` (171-5873) and `hamaway`
+  (837-7525) at the extended level on Windows and in WSL (Debian 13), each system with its own empty library: 534 values of the final checks equal, 0 different, on 18 routes and 151,200 frames, 0 interpreted;
+  `release_check.check_report` passes the 12 reports; no key in any file of the run. The System 16's panel now holds the FD1089, the one protection it lacked; the FD1089B on a 16A board and the 171-5358 small with an
+  FD1089 have no set at hand. The System 18 has now been through Linux on its four ROM boards. No Linux PC with a real display was used. Not claimed: hardware fidelity, gameplay validation, physical latency.
 - Sega System 16, the FD1089 (3 December 2026, evening; branch `spec/sys16-14`; no letter moves): romsets with keys were found for `alexkidd1`, `wb35` (16A, FD1089A), `aurail1` (FD1089B) and `aurailj` (FD1089A, both 16B). Their decrypted programs are MAME 0.289's, and 6,000
   played pictures of each are equal. `aurail1` was converted at the standard level with 0 interpreted. **G12 stays `P`** on the System 16 until the four have gone through the extended level on Windows and Linux (queued). MAME marks two of the keys `BAD_DUMP`.
 - Sega System 16 and Sega System 18, Linux (3 December 2026, afternoon; branch `spec/sys16-13`, both systems converted from `ecf69857`; the specialist's reading, the lead merges and the owner may take any of it back): **G13 moves from `P` to

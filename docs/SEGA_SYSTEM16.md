@@ -240,7 +240,7 @@ The real batch at the extended level, from one commit (`ecf69857`), one set at a
 `bullet` (5358 small, FD1094), `altbeast` (5521, i8751), `aurail` (5704), `eswat` (5797, FD1094); on the System 18 `mwalk` (5874, FD1094 and i8751), `ddcrew` and `lghost` (5987, FD1094). **9 of 9 on both.** 27 routes, 226,800 frames a
 system, 0 interpreted instruction of the 68000 and of the Z80. **The 819 values of the final checks are equal, 0 different**: the hashes of the registers, RAM, picture and sound, the counters, the liveness, and the SHA-256 of each trace (a line a frame) and script.
 `release_check.check_report` has no problem with the 18 reports; 36 of 36 snapshots each; no `route_warnings`. Eighteen pictures of Laser Ghost's long route were looked at: three guns finish the first mission and go into the
-next. No Linux window was opened and no Linux PC with a real display was used. Not in it: the System 18's boards 5873 and 837-7525, the baseball games, and the FD1089.
+next. No Linux window was opened and no Linux PC with a real display was used. Not in it: the System 18's boards 5873 and 837-7525, the baseball games, and the FD1089; all but the baseball games were run the same evening (the FD1089's part, below).
 
 ### The FD1089 on four real sets (3 December 2026, evening)
 
@@ -262,11 +262,18 @@ So both chips are covered on the 16B, and only the FD1089A on the 16A: `aliensyn
   The places of the 171-5358 small are its offsets, an assumption no set at hand can confirm.
 - **The program against the decrypted bootlegs** (`wb35d`, `aurail1d`, `aurailjd`), which have one image where the chip has two: each of their words is our instruction or our data at that address, but for 2 of 131,072 on each Aurail (3fff0 and 3fff2, close to the end of the encrypted ROMs) and 18 of
   131,072 on `wb35` (most are a jump to an added routine and that routine). At all 22 the bits that the chip never changes differ too: the bootlegs have other ROM contents there, so the keys are not the cause, the `BAD_DUMP` of `wb35` included. `alexkidd1` has no decrypted set at hand.
-- **Pictures**: 6,000 frames with coins, Start and random moves and buttons, the same script for the four: **24,000 of 24,000 equal**, 0 instruction interpreted. The work RAM is equal but for a few bytes of some frames: on `wb35`, 12 addresses, ten of them in its last 200 bytes, probably the stack.
-  Sound: median correlation 0.99 on the two Aurail; on the 16A 0.95 and 0.88, in the range given above for that board. `wb31`, the same game with an FD1094, gives nearly the same figures (0.904 against 0.901 over 4,000 frames).
+- **Pictures**: 6,000 frames with coins, Start and random moves and buttons, the same script for the four: **24,000 of 24,000 equal**, 0 instruction interpreted. The work RAM is equal on 5,867 to 5,973 of the 6,000 frames of three sets, and differs by a few bytes on the others. On `wb35` it differs on all but 67 frames, by a few bytes: on an attract
+  run of 1,800 frames these are 12 addresses, ten of them in its last 200 bytes, probably the stack, and `wb31`, the same game with an FD1094, differs in the same way (264 frames equal of 1,800).
+  Sound: median correlation 0.99 on the two Aurail; on the 16A 0.95 and 0.88, medians in the range given above for that board, with a lowest second of 0.32 on `wb35`. `wb31`, the same game with an FD1094, gives nearly the same figures (0.904 against 0.901 over 4,000 frames).
 - **Conversion**: `aurail1` through the real batch at the standard level (tree `eb6dfdf9`): attract and play of 3,600 frames, 0 interpreted, no problem for `release_check.check_report`, and six pictures of the play route show the game played.
-  The key was looked for in the game, the report, the build folder and the logs, by its varied 16-byte pieces, in 285 files: not found. The chip's number is in MAME's title of the set, and so in the report.
-- **Not done**: a person; the extended level and Linux (queued with the System 18's boards 5873 and 837-7525); matches.
+  The key was looked for by its varied 16-byte pieces in 285 files (the game, its report, its build folder, the scratch folders): not found. That search left out the batch's log, and its files over 40 MB were
+  read for 40 pieces only; the run below was searched without those limits. The chip's number is in MAME's title of the set, and so in the report.
+- **The extended level, on Windows and on Linux** (tree `7fb66c24`): the four sets and, for the System 18, `shdancer` (171-5873) and `hamaway` (837-7525), one set at a time, each system with its own empty
+  scratch library. **6 of 6 on both**: 18 routes, 151,200 frames a system, 0 interpreted instruction of the 68000 and of the Z80. **The 534 values of the final checks are equal, 0 different**, 36 of 36
+  snapshots each, no `route_warnings`, and `release_check.check_report` has no problem with the 12 reports. Six pictures of each play route were looked at for the five sets not seen before: the games are
+  played. The four keys, raw and as hex text, were looked for by every varied 16-byte piece in all the files of the run (2,153 files, 1 GB, the build folders, the reports of both systems and the batch's log):
+  not found.
+- **Not done**: a person; matches; the FD1089B on a 16A board and the 171-5358 small with an FD1089.
 
 ### Laser Ghost's guns (3 December 2026)
 
