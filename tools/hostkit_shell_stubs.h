@@ -8,6 +8,17 @@
 /* menu and options */
 #ifndef RRHK_STUBS_LINK_RETRO_MENU     /* a check that links native/retro_menu.c has the real one */
 const char *rr_menu_pad_name(int button) {(void)button;return "";}
+/* the wheel's page, compiled with the input module and never drawn here */
+void rr_menu_box(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int w,int h,int red,int green,int blue,int alpha)
+    {(void)r;(void)ox;(void)oy;(void)unit;(void)x;(void)y;(void)w;(void)h;(void)red;(void)green;(void)blue;(void)alpha;}
+void rr_menu_text(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,const char *label,int red,int green,int blue)
+    {(void)r;(void)ox;(void)oy;(void)unit;(void)x;(void)y;(void)label;(void)red;(void)green;(void)blue;}
+void rr_menu_text_fit(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int available,const char *label,int red,int green,int blue)
+    {(void)available;rr_menu_text(r,ox,oy,unit,x,y,label,red,green,blue);}
+void rr_menu_hints(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int available,const char *text,int red,int green,int blue)
+    {rr_menu_text_fit(r,ox,oy,unit,x,y,available,text,red,green,blue);}
+void rr_menu_header_compact(SDL_Renderer *r,int ox,int oy,int unit,const char *title,int icon)
+    {(void)r;(void)ox;(void)oy;(void)unit;(void)title;(void)icon;}
 #endif
 void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)milliseconds;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
