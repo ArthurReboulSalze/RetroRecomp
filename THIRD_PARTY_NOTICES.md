@@ -66,6 +66,9 @@ and GenesisRecomp at their pinned revisions on first conversion, as for the othe
 profiles. No X68000 disk, firmware, generated game or private observation is
 shipped; you supply your own IPL and font ROM.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+### Components, terms and notices
+
 | Component | Terms | Included notice |
 | --- | --- | --- |
 | smsggrecomp | No public license declared at the pinned revision; project owner reports explicit noncommercial permission with attribution | Limits above; [notice embedded in games](licenses/smsggrecomp.md) |

@@ -8,6 +8,7 @@ Five measures stay separate in every step below: native code, CPU fidelity, hard
 physical latency. Native execution alone guarantees neither complete compatibility nor zero latency, and the interpreter
 fallback stays counted and shown wherever it is used.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Where things stand
 
 Release 1.11.0 reached the goals set for this stage of the project: 26 machines supported, each with multiplayer (the
@@ -211,6 +212,7 @@ list, multiplayer and an optimisation pass. All six have left that path and are 
 This list states intentions, not dates or compatibility promises. Earlier delivery notes are in
 [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Next machines (order of 1 December 2026)
 
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same

@@ -20,6 +20,7 @@ Below, `retro-recomp` stands for either. `retro-recomp COMMAND --help` lists eve
 | `--json` | Print the answer as one JSON object on stdout (see [JSON](#json)). Progress lines go to stderr. Accepted before or after the command. |
 | `--low-priority` | Run behind your own work: below-normal priority on Windows, `nice 10` elsewhere. The compilers and games it starts inherit it. The window has the same as an option (Options, « Convert at low priority »). |
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Commands
 
 ### Converting (unchanged)
@@ -123,6 +124,7 @@ batch record. **It redacts** the user name and the computer's name, the home fol
 `<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
 reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Exit codes
 
 | Code | Name | Meaning |
@@ -181,6 +183,7 @@ a windowed program, so use `start /wait Retro-Recomp.exe games` (the exit code i
 `Start-Process -Wait -PassThru -NoNewWindow Retro-Recomp.exe -ArgumentList games` (or pipe it: `.\Retro-Recomp.exe games | Out-String`).
 Started from Explorer, or with no command, it opens the window.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Driving Retro-Recomp with an AI agent
 
 An assistant that can run commands can do all of the above: list the collection (`games --json`), convert (`batch`), start and

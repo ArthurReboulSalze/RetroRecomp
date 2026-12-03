@@ -340,6 +340,7 @@ The converter can include verified numeric hints and ROM offsets in its compact
 [shared compilation library](COMPILATION_LIBRARY.md); these reconstruct guarded
 patterns from the user's own exact ROM and never bypass validation.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Separate validation areas
 
 Since 0.10.9, end-of-frame video snapshots have been replaced with a

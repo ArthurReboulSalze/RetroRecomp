@@ -17,6 +17,7 @@ the [README](../README.md#console-support)), plus Adventure (ScummVM), a categor
 development: `status = 'experimental'` and `developer_only = True`, offered in no installation. Original code is MIT; some third-party engines
 keep other terms ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Map of the repository
 
 | Path | What is there |
@@ -32,6 +33,7 @@ keep other terms ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 | `assets/`, `profiles/`, `licenses/` | Pictures, fonts, locales, the knowledge snapshot, example profile, notices |
 | `docs/`, `MEDIAS/` | Public documents, indexed in [INDEX.md](INDEX.md), and their pictures |
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Checks that need no ROM
 
 Python 3.14. Run from the repository root:
@@ -49,6 +51,7 @@ table are generated from it (`--write` rewrites them, never edit that block by h
 build C code and need a compiler (see [BUILDING.md](BUILDING.md)). Anything
 that converts a real game needs the player's own ROM, outside the repository.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Rules that are easy to break
 
 - **No ROM in the repository**, ever: no dump, no generated game executable,

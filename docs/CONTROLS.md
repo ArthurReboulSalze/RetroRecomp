@@ -13,6 +13,9 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 [F2 settings pages](#f2-settings-pages), [NES controls](NES.md) and
 [16-bit gun controls](GUNS_16BIT.md).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Keys of every game
+
 | Key | Action |
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**, the one before Quit; in multiplayer the host's only) |
@@ -72,6 +75,35 @@ everyone. This holds on every console: on a two-player console too, player 2
 holding Start+Select (or L3+R3) no longer restarts (or quits) the game; only
 player 1's controller does. Player 1 playing on the keyboard has the keyboard
 combinations, Shift+F1 and Esc.
+
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Controls by machine
+
+F1 in a game lists the keys of that game, as you set them. The machines in development are below too.
+
+| Machine | On this page | On the machine's page |
+| --- | --- | --- |
+| Master System | [defaults](#master-system-defaults) | [MASTER_SYSTEM.md](MASTER_SYSTEM.md#controls-and-options) |
+| Game Gear | [defaults](#game-gear-defaults) | [GAME_GEAR.md](GAME_GEAR.md#controls-and-options) |
+| Game Boy | [defaults](#game-boy-defaults) | [GAME_BOY.md](GAME_BOY.md#controls-and-options) |
+| Game Boy Color | [here](#game-boy-color) |  |
+| Game Boy Advance | [here](#game-boy-advance) |  |
+| NES |  | [NES.md](NES.md#5-controls-and-options) |
+| Mega Drive |  | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
+| Super Nintendo |  | [SNES.md](SNES.md#controls-and-options) |
+| Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
+| Capcom CPS-1 | [here](#capcom-cps-1) |  |
+| Capcom CPS-2 | [here](#capcom-cps-2) | [CPS2.md](CPS2.md#players-switches-and-the-test-menu) |
+| PC Engine | [here](#pc-engine) |  |
+| PC Engine CD | [here](#pc-engine-cd) |  |
+| MSX, MSX2, MSX2+ | [here](#msx-and-msx2) | [MSX.md](MSX.md#4-controls) |
+| SG-1000 | [here](#sg-1000) | [SG1000.md](SG1000.md#4-controls) |
+| ColecoVision | [here](#colecovision) |  |
+| Sharp X68000 | [function keys](#computer-function-keys-x68000), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
+| Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
+| Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer) |  |
+| ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
+| PlayStation, Nintendo 64 | [sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) | [Nintendo 64](NINTENDO_64.md#4-in-the-game), [PlayStation](PLAYSTATION.md#1-what-is-converted) |
 
 ### Capcom CPS-1
 
@@ -425,6 +457,8 @@ game is closed. On each gamepad page the last row,
 Gamepad, chooses the controller of that player ([pad slots](HOST_KIT.md): Automatic
 by default, a connected controller, or None).
 
+<a id="game-gear-defaults"></a>
+
 Game Gear has one player and no gun. Arrows and S/D control the game; **Enter**
 is the cartridge Start button (S before 1.5.0). On a gamepad, A/B are the two
 game buttons, Start reaches the cartridge and Back opens the pause/menu. **P**
@@ -434,6 +468,8 @@ F1 opens help and Shift+F1 restarts the game. F2 maps the single player's keys
 and buttons; there is no second-player or Light Phaser page. Game Gear key
 bindings have their own INI sections so they do not overwrite Master System
 controls when games share an executable folder.
+
+<a id="neo-geo-defaults"></a>
 
 The Neo Geo MVS profile shares the same menus and the F3 filters, CRT flat and CRT curved included.
 Player 1: arrows, **S/D/F/E** for **A/B/C/D**, **Enter** for Start and either
@@ -455,6 +491,8 @@ press F5 after F9 to compare the same scene in enhanced mode. This is an optiona
 change to the console's original limits, qualified on the documented Metal Slug 3
 paths rather than every game.
 
+<a id="game-boy-defaults"></a>
+
 Game Boy has one player and no gun. Arrows move, **S/D** are A/B,
 **Enter** is cartridge Start and either **Shift** is cartridge Select.
 These letter bindings follow the active keyboard layout. On a controller, the
@@ -475,6 +513,8 @@ Fallback stays visible in the window title and pause menu, with no overlay
 in fullscreen. Tab, the backquote key, M, the triggers, the volume and the output device
 are the shell's, as on every console (see [Speed and sound](#speed-and-sound));
 the second binding of each button (the shoulders) no longer exists.
+
+<a id="master-system-defaults"></a>
 
 Master System defaults:
 

@@ -7,7 +7,28 @@ never hidden. Twenty-six machines are covered today: Master System, Game Gear, G
 Geo, Capcom CPS-1, Sharp X68000, Capcom CPS-2, the PC Engine / TurboGrafx-16, the MSX, the MSX2, the MSX2+, the Commodore Amiga, the Atari ST, the Game Boy Advance, the Nintendo 64, the Sony PlayStation and
 the Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the ZX Spectrum, the Amstrad CPC and the PC Engine CD; Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
-**Where to start**
+## Find it fast
+
+| Question | Go to |
+| --- | --- |
+| Which machines are supported? | [Table of the machines](../README.md#console-support) |
+| What does each machine take, and what are its limits? | [One page per machine](#machines) |
+| Which games fail? | [The list](KNOWN_FAILURES.md#the-list) |
+| Which file do I download? | [Table of the files](INSTALLING.md#which-file-do-i-download) · [Linux](INSTALLING.md#linux-x86-64) |
+| Do I need a BIOS? | [Files by machine](INSTALLING.md#files-some-machines-need-from-you) |
+| What are the keys? | [Every game](CONTROLS.md#keys-of-every-game) · [by machine](CONTROLS.md#controls-by-machine) |
+| How many players, and how? | [Multiplayer by machine](MULTIPLAYER.md#machines) · [host and join](MULTIPLAYER.md#hosting-and-joining) |
+| What does a frame cost? | [CPU time figures](PERFORMANCE.md#the-figures) (not latency) |
+| What has been checked? | [Qualification matrix](QUALIFICATION.md#progress-through-the-qualification-list) · [what each measure proves](COMPATIBILITY.md#separate-validation-areas) |
+| Do I have to convert again after an update? | [When a game is upgraded](UPGRADES.md#when-an-export-is-upgraded) |
+| How do I script it? | [Commands](COMMAND_LINE.md#commands) · [exit codes](COMMAND_LINE.md#exit-codes) · [with an AI agent](COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent) |
+| Where is the code, and how do I test it? | [Repository map](AGENTS_GUIDE.md#map-of-the-repository) · [checks without a ROM](AGENTS_GUIDE.md#checks-that-need-no-rom) · [pitfalls](AGENTS_GUIDE.md#rules-that-are-easy-to-break) |
+| Which licence? | [Components and terms](../THIRD_PARTY_NOTICES.md#components-terms-and-notices) · [engines by machine](UPSTREAMS.md#the-pins) · [their licences](UPSTREAMS.md#role-licence-what-we-compile-and-the-last-review) |
+| What's new, and what's next? | [Latest release](RELEASE_NOTES.md) · [next machines](ROADMAP.md#next-machines-order-of-1-december-2026) |
+
+The [agents' guide](AGENTS_GUIDE.md) is the page to read whole before changing the code.
+
+## Where to start
 
 - *I want to install it and play:* [INSTALLING.md](INSTALLING.md), then [CONTROLS.md](CONTROLS.md).
 - *I want to know whether my game works:* [COMPATIBILITY.md](COMPATIBILITY.md) and the page of your machine below; games known not to convert are in [KNOWN_FAILURES.md](KNOWN_FAILURES.md).
@@ -97,6 +118,7 @@ upstream, how code is found and translated, what stays interpreted, semantics an
 - [CPU_SM83.md](CPU_SM83.md) — SM83: the original Game Boy and the Game Boy Color.
 - [CPU_65816_SPC700.md](CPU_65816_SPC700.md) — 65816 and SPC700: Super Nintendo.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines
 
 Each machine has a page (status, structure of the machine, engine and upstream, controls, states and saves,
@@ -163,4 +185,4 @@ only, so that a reader knows they exist, and they may cite private evidence unde
 - X68000 references still current: `X68000_GLUE_SPEC.md` (behavioural specification of the MIT glue), `X68000_REFERENCE_LICENSES.md` (licence audit read by `tools/x68000_reference.py`).
 - Interface notes from the 0.10.x releases: `DATAS_AND_BATCH.md`, `INTERFACE_AND_LANGUAGES.md`, `PLAYER2.md`, `VIDEO_AND_REGENERATION.md`.
 
-`python tools/check_doc_links.py` verifies that every relative link in the documentation points at an existing file; `--public` restricts the check to the files of the public repository.
+`python tools/check_doc_links.py` verifies that every relative link in the documentation points at an existing file, and its anchor at a heading of that page; `--public` restricts the check to the files of the public repository.

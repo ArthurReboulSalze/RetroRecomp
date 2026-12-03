@@ -22,6 +22,7 @@ when a pin or a repository is missing from this page.
 Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy Color, `nes` NES, `md` Mega Drive, `snes` Super Nintendo,
 `ng` Neo Geo, `cps1` Capcom CPS-1, `cps2` Capcom CPS-2, `x68` Sharp X68000, `pce` PC Engine, `gba` Game Boy Advance, `amiga` Commodore Amiga.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## The pins
 
 | Upstream | Consoles | Pin | Full revision | Pinned in |
@@ -78,6 +79,7 @@ them with `git ls-tree` on the pinned checkout under `.deps` when it is there, a
 tree otherwise. SDL is followed on its `release-2.32.x` branch, because the pin is a release commit and the
 `SDL2` branch does not contain it.
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Role, licence, what we compile, and the last review
 
 Licence summaries are those of [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), which stays the authority.

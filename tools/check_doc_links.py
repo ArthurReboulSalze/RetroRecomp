@@ -4,7 +4,8 @@
     python tools/check_doc_links.py --public   # Git-tracked files only
 
 Inline Markdown links, image links and HTML ``href`` attributes are checked.
-Anchors are not verified. Upstream licence texts under ``licenses/`` are
+The anchor of a link to a Markdown page must be a heading of that page (as GitHub
+names it) or an ``id`` written in it. Upstream licence texts under ``licenses/`` are
 skipped: their links refer to files of the original projects.
 
 In ``--public`` mode a link from a public file to a file outside the public
@@ -23,7 +24,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 INLINE = re.compile(r"\]\(<?([^)<>\s]+?)>?(?:\s+\"[^\"]*\")?\)")
-HREF = re.compile(r"""href=["']([^"'#?]+)""")
+HREF = re.compile(r"""href=["']([^"'?]+)""")
+HEADING = re.compile(r" {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+FENCE = re.compile(r"\s*(```|~~~)")
+ID = re.compile(r"""<[^>]*\b(?:id|name)=["']([^"']+)["']""")
 SKIP_PARTS = {".build", ".deps", "Export", "licenses", "__pycache__", ".git", "site"}
 LOCAL_ROOTS = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "THIRD_PARTY_NOTICES.md", "docs", "native")
 
@@ -61,20 +65,43 @@ def markdown_files(root: Path, public: bool) -> list[Path]:
     return [path for path in paths if path.is_file() and not _skipped(path, root)]
 
 
+def anchors(text: str) -> set[str]:
+    """The anchors of a Markdown page: GitHub's name of each heading (a repeated one gets -1, -2...) and the ids written by hand."""
+    found, seen, fenced = set(ID.findall(text)), {}, False
+    for line in text.splitlines():
+        if FENCE.match(line):
+            fenced = not fenced
+            continue
+        heading = None if fenced else HEADING.match(line)
+        if heading is None:
+            continue
+        title = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading[1])
+        title = re.sub(r"<[^>]+>|[`*]", "", title)
+        name = re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+        count = seen.get(name, 0)
+        seen[name] = count + 1
+        found.add(f"{name}-{count}" if count else name)
+    return found
+
+
 def check_links(root: Path = ROOT, public: bool = False) -> Report:
     public_set = None
     if public:
         sys.path.insert(0, str(root))
         from tools.prepare_publication import PUBLIC_SET as public_set
     report = Report()
+    pages: dict[Path, set[str]] = {}
     for path in markdown_files(root, public):
         report.files += 1
         text = path.read_text(encoding="utf-8")
         for target in INLINE.findall(text) + HREF.findall(text):
-            if "://" in target or target.startswith(("mailto:", "#")):
+            if "://" in target or target.startswith("mailto:"):
                 continue
-            clean = target.split("#", 1)[0].split("?", 1)[0]
+            clean, _, anchor = target.partition("#")
+            clean = clean.split("?", 1)[0]
             if not clean:
+                if anchor and anchor not in pages.setdefault(path, anchors(text)):
+                    report.broken.append((path.relative_to(root).as_posix(), target))
                 continue
             report.links += 1
             resolved = path.parent / clean
@@ -85,6 +112,12 @@ def check_links(root: Path = ROOT, public: bool = False) -> Report:
                 continue
             if not resolved.exists():
                 report.broken.append((source, target))
+            elif anchor and resolved.suffix == ".md":
+                page = resolved.resolve()
+                if page not in pages:
+                    pages[page] = anchors(page.read_text(encoding="utf-8"))
+                if anchor not in pages[page]:
+                    report.broken.append((source, target))
     return report
 
 

@@ -9,7 +9,7 @@
 
 **[Download](https://github.com/ArthurReboulSalze/RetroRecomp/releases/latest)** · [Website](https://retro-recomp.com) · [What's new](docs/RELEASE_NOTES.md) · [Discord](https://discord.gg/VZeJYfNZgz)
 
-AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md).
+AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). [AGENTS.md](AGENTS.md) is the short version.
 
 ![Release version 1.12.1](https://img.shields.io/badge/release-1.12.1-d4a737)
 ![Windows x64 and Linux x86-64](https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434)
@@ -17,24 +17,47 @@ AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_G
 
 <sub>Powered by [mstan](https://github.com/mstan) and [RetroPortingToolKit](https://github.com/RetroPortingToolKit)</sub>
 
+## Find it fast
+
+| Question | Go to |
+| --- | --- |
+| Which machines are supported? | [Table of the machines](#console-support) |
+| What does each machine take, and what are its limits? | [One page per machine](docs/INDEX.md#machines) |
+| Which games fail? | [The list](docs/KNOWN_FAILURES.md#the-list) |
+| Which file do I download? | [Table of the files](docs/INSTALLING.md#which-file-do-i-download) · [Linux](docs/INSTALLING.md#linux-x86-64) |
+| Do I need a BIOS? | [Files by machine](docs/INSTALLING.md#files-some-machines-need-from-you) |
+| What are the keys? | [Every game](docs/CONTROLS.md#keys-of-every-game) · [by machine](docs/CONTROLS.md#controls-by-machine) |
+| How many players, and how? | [Multiplayer by machine](docs/MULTIPLAYER.md#machines) · [host and join](docs/MULTIPLAYER.md#hosting-and-joining) |
+| What does a frame cost? | [CPU time figures](docs/PERFORMANCE.md#the-figures) (not latency) |
+| What has been checked? | [Qualification matrix](docs/QUALIFICATION.md#progress-through-the-qualification-list) · [what each measure proves](docs/COMPATIBILITY.md#separate-validation-areas) |
+| Do I have to convert again after an update? | [When a game is upgraded](docs/UPGRADES.md#when-an-export-is-upgraded) |
+| How do I script it? | [Commands](docs/COMMAND_LINE.md#commands) · [exit codes](docs/COMMAND_LINE.md#exit-codes) · [with an AI agent](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent) |
+| Where is the code, and how do I test it? | [Repository map](docs/AGENTS_GUIDE.md#map-of-the-repository) · [checks without a ROM](docs/AGENTS_GUIDE.md#checks-that-need-no-rom) · [pitfalls](docs/AGENTS_GUIDE.md#rules-that-are-easy-to-break) |
+| Which licence? | [Components and terms](THIRD_PARTY_NOTICES.md#components-terms-and-notices) · [engines by machine](docs/UPSTREAMS.md#the-pins) · [their licences](docs/UPSTREAMS.md#role-licence-what-we-compile-and-the-last-review) |
+| What's new, and what's next? | [Latest release](docs/RELEASE_NOTES.md) · [next machines](docs/ROADMAP.md#next-machines-order-of-1-december-2026) |
+
+Every page is in the [index](docs/INDEX.md), and the [agents' guide](docs/AGENTS_GUIDE.md) is worth reading whole before you change the code.
+
+## What it does
+
 <p align="center">
   <img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: the toolbar with Front-end and Multiplayer in the middle, a queue of eleven games from seven machines, and the Convert button" width="860">
 </p>
 
-## What it does
-
 You drop your ROMs, arcade romsets or disc images on the window and press Convert. Each game becomes a program that
 starts by itself. There is no emulator to set up and no FPGA to buy.
 
-On most machines, RetroRecomp translates the game's own code to C and compiles it on your PC. Code it hasn't seen
-runs in an interpreter, and the game's report counts it. A few machines keep a complete emulator core inside the
-game, with native code for the main CPU only. They have an asterisk in the table below.
+On most machines, RetroRecomp [translates the game's own code to C](docs/ARCHITECTURE.md#offline-conversion) and compiles it on your PC. Code it hasn't seen
+runs in an [interpreter](docs/ARCHITECTURE.md#runtime-and-fallback), and the game's report counts it. A few machines keep a complete emulator core inside the
+game, with native code for the main CPU only. They have an asterisk in the
+[table](#console-support) ([how they work](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)).
 
-Games share the same menus for controls and options, with quick saves and CRT or LCD looks. You can also play from a
-wall of covers with a gamepad.
+Games share the same [menus](docs/CONTROLS.md#f2-settings-pages), with quick saves and
+[CRT or LCD looks](docs/VIDEO.md#crt-and-lcd-looks). You can also play from a
+[wall of covers](docs/COMPILED_GAMES.md#front-end-180) with a gamepad.
 
 Watch the [video](https://retro-recomp.com/#video-explainer) (under two minutes), or look at the
-[screenshots and other videos](docs/SCREENSHOTS.md).
+[screenshots](docs/SCREENSHOTS.md#the-converter) and the [other videos](docs/SCREENSHOTS.md#videos).
 
 ## Install in 3 steps
 
@@ -49,21 +72,21 @@ Watch the [video](https://retro-recomp.com/#video-explainer) (under two minutes)
    **Games**, one folder per console.
 
 Some machines need a file of your own, such as a BIOS: [the list](docs/INSTALLING.md#files-some-machines-need-from-you).
-More help: [installing](docs/INSTALLING.md), [Linux](docs/LINUX.md), [controls](docs/CONTROLS.md).
+More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/INSTALLING.md#linux-x86-64), [keys](docs/CONTROLS.md#keys-of-every-game).
 
 <a id="play-together-new-in-190"></a>
 
 ## Multiplayer
 
 Play with friends on every supported machine except ScummVM. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
-Up to four players on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
-Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md).
+[Up to four players](docs/MULTIPLAYER.md#machines) on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
+Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md#hosting-and-joining).
 
 ## Console support
 
 The 26 supported machines are in 1.12.1, the current release, with Adventure (ScummVM) beside them: point-and-click games,
 emulated, [a category of its own](docs/SCUMMVM.md). The experimental ones are still being built and no installation offers them. The next
-version is 1.15.0 and it has no date.
+version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
 
@@ -120,11 +143,12 @@ measures, and it never decides a status: leaving the experimental status is the 
 
 <!-- qualification-gauges:end -->
 
-There is no fixed game list. What works depends on the game and its revision: see [compatibility](docs/COMPATIBILITY.md) and
-[known failures](docs/KNOWN_FAILURES.md).
+There is no fixed game list. What works depends on the game and its revision: see
+[each machine's page](docs/INDEX.md#machines) and the [games that fail](docs/KNOWN_FAILURES.md#the-list).
 
 We keep five measures apart: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency.
-One says nothing about the others. A game with a lot of native code can still have bugs, and physical latency has
+One says nothing about the others
+([what each one proves](docs/COMPATIBILITY.md#separate-validation-areas)). A game with a lot of native code can still have bugs, and physical latency has
 not been measured.
 
 ## Community
@@ -134,10 +158,8 @@ Come and talk on [Discord](https://discord.gg/VZeJYfNZgz). Found a bug? Use **Re
 
 ## Documentation
 
-- [Index of every page](docs/INDEX.md), [roadmap](docs/ROADMAP.md), [release notes](docs/RELEASE_NOTES.md)
-- [How it works](docs/ARCHITECTURE.md) and [what it costs per frame](docs/PERFORMANCE.md)
-- [Build from source](docs/BUILDING.md), [contribute](CONTRIBUTING.md), [the project's rules](docs/STANDARDS.md)
-- [Command line](docs/COMMAND_LINE.md) and [guide for coding agents](docs/AGENTS_GUIDE.md)
+[Find it fast](#find-it-fast) goes straight to the tables. To read whole: [how it works](docs/ARCHITECTURE.md),
+[build from source](docs/BUILDING.md), [contribute](CONTRIBUTING.md), [the project's rules](docs/STANDARDS.md).
 
 ## Credits and licence
 
@@ -147,6 +169,6 @@ projects behind each console.
 
 Original RetroRecomp contributions use the [MIT license](LICENSE). Imported
 components retain their own terms, including noncommercial restrictions;
-MIT does not override them. See [third-party notices](THIRD_PARTY_NOTICES.md).
+MIT does not override them. See the [components and their terms](THIRD_PARTY_NOTICES.md#components-terms-and-notices).
 Notices are embedded in the converter; the matching
 [UPX source archive](licenses/upx-5.3.0-src.tar.xz) is available in this repository.
