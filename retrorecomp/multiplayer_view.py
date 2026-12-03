@@ -14,8 +14,8 @@ on its reader thread and are folded into `controller.model`; the window reads th
 its version changed.
 
 What the netplay package gives, the window takes as it is: `lobby_client.host_config` / `guest_config` and the controller's
-`start` / `close` / `link` for the room, `invitation.parse` / `DEFAULT_PORT` for the join fields, `local_addresses` for the
-host's interfaces, `LocalLibrary.hostable` for the games a host can pick. The Internet room's fields (agreed with the
+`start` / `close` / `link` for the room, `invitation.parse` / `DEFAULT_PORT` for the join fields, `local_networks` for the
+host's adapters, `LocalLibrary.hostable` for the games a host can pick. The Internet room's fields (agreed with the
 multiplayer specialist, 19 Nov 2026) are read with defaults, so the window runs before they exist: `lobby_client.INTERNET`
 (Internet offered only when True), `host_config(..., internet=, public_address=)`, `guest_config_manual`, the model's `key`,
 `code`, `public` and `reach`, `controller.set_public_address`, the link's `path`. Every reason the room gives comes as a code
@@ -60,6 +60,10 @@ REASONS = {'converter version': 'mp_reason_converter', 'engine': 'mp_reason_engi
            'no simulation identity': 'mp_reason_old'}
 ERRORS = ('launch_error', 'launch_failed', 'launch_refused', 'lobby_error')
 PHRASES = ('GG', 'Ready?', 'Again?', 'Pause please', 'One moment', 'Thanks!')   # RRHK_PHRASE_GG..THANKS (hostkit_session.h)
+ADDRESSES_S = 5                  # the host's page reads this PC's addresses again this often (a hotspot just started)
+ADAPTER_KINDS = {'hotspot': 'mp_adapter_hotspot', 'vpn': 'mp_adapter_vpn', 'virtual': 'mp_adapter_virtual'}
+# Why the firewall closes a host's room (firewall_check.CAUSES) in plain words; no_rule and the rest: the notice's text.
+FIREWALL_CAUSES = {cause: 'mp_fw_' + cause for cause in ('block_all', 'block_rule', 'profile', 'remote', 'no_profile', 'firewalld')}
 JOIN_WAIT_S = 20                 # a guest's room that has not answered by then: the firewall line
 # How the Internet host is reached (the model's `reach`), its line and the colour of its dot.
 REACH = {'probing': ('mp_reach_probing', 'muted'), 'upnp': ('mp_reach_upnp', 'green'), 'ipv6': ('mp_reach_ipv6', 'green'),
@@ -152,7 +156,9 @@ class MultiplayerWindow:
         self.seats_drawn = None             # what the player rows last showed (redrawn only when it changes)
         self.sharing_moved = None           # the handheld game whose « per player » the lobby moved to « Everyone »
         self.loaded = False                 # the games and the addresses were read
-        self.lan_addresses = []
+        self.networks = {}                  # what the address box shows -> the address
+        self.addresses_thread = None        # reading them again, for the host's page
+        self.addresses_at = 0
         self.chat_seen = 0
         self.joined_at = None
         self.seats_max = 0
@@ -496,6 +502,8 @@ class MultiplayerWindow:
         self.address = tk.StringVar()
         self.address_row = row(4, 'mp_address', ttk.Combobox(form, textvariable=self.address, state='readonly'))
         self.address_box = self.address_row[1]
+        self.address_automatic = True       # until the player chooses one: a better network that appears is taken
+        self.address_box.bind('<<ComboboxSelected>>', lambda event: setattr(self, 'address_automatic', False))
         self.port = tk.StringVar(value='')
         from .netplay import invitation
         row(5, 'mp_port', self.deep_entry(form, self.port, width=8, mono=True, hint=str(invitation.DEFAULT_PORT)), sticky='w')
@@ -587,17 +595,63 @@ class MultiplayerWindow:
                 games = self.library.hostable()
             except Exception:                   # a library this PC cannot read: no game to offer, said on the page
                 games = []
-            try:
-                if self.addresses is not None:
-                    found = self.addresses()
-                else:
-                    from .netplay.lan_transport import local_addresses
-                    found = local_addresses()
-            except OSError:
-                found = []
-            self.found = (games, found)         # taken by `poll` on Tk's thread (Tk is never called from here)
+            self.found = (games, self.read_addresses())     # taken by `poll` on Tk's thread (Tk is never called from here)
         self.found = None
         threading.Thread(target=work, name='multiplayer-games', daemon=True).start()
+
+    def read_addresses(self):
+        """This PC's addresses (`adapters.LocalAddress`, or plain text from a test), on a thread."""
+        try:
+            if self.addresses is not None:
+                return list(self.addresses())
+            from .netplay.lan_transport import local_networks
+            return local_networks()
+        except OSError:
+            return []
+
+    def refresh_addresses(self):
+        """While the host's page waits for its room: the addresses again, so a hotspot started or joined meanwhile is listed
+        without closing the window. One reading at a time, on a thread."""
+        if self.current != 'host' or self.role is not None:
+            return
+        thread, now = self.addresses_thread, self.window.tk.call('clock', 'seconds')
+        if thread is not None:
+            if not thread.is_alive():
+                self.addresses_thread = None
+                self.addresses_loaded(thread.found)
+        elif now - self.addresses_at >= ADDRESSES_S:
+            self.addresses_at = now
+
+            def work():
+                thread.found = self.read_addresses()
+            thread = threading.Thread(target=work, name='multiplayer-addresses', daemon=True)
+            thread.found = []
+            self.addresses_thread = thread
+            thread.start()
+
+    def address_label(self, found):
+        """« 192.168.1.20   ·   Ethernet », and what it is when it is not an ordinary network (hotspot, VPN, virtual network)."""
+        if isinstance(found, str):
+            return found
+        kind = ADAPTER_KINDS.get(found.kind)
+        name = ' '.join(part for part in (found.adapter, f'({self.tr(kind)})' if kind else '') if part)
+        return f'{found.address}   ·   {name}' if name else found.address
+
+    def addresses_loaded(self, found):
+        """The address box: the likeliest network first and chosen, unless the player's choice is still there."""
+        networks = {self.address_label(item): item if isinstance(item, str) else item.address for item in found}
+        if networks == self.networks and list(networks) == list(self.networks) and (networks or self.host_status.cget('text')):
+            return
+        before, chosen = self.networks, self.address.get()
+        self.networks = networks
+        self.address_box.configure(values=list(networks))
+        if chosen not in networks or (self.address_automatic and chosen == next(iter(before), '')):
+            self.address.set(next(iter(networks), ''))
+        if networks and self.host_status.cget('text') == self.tr('mp_no_address'):
+            self.host_status.configure(text='')
+        elif not networks:
+            self.host_status.configure(text=self.tr('mp_no_address'))
+        self.update_open_button()
 
     def game_label(self, entry, game=None):
         """A game in its console's list: its title (the console is chosen in the box before)."""
@@ -634,11 +688,7 @@ class MultiplayerWindow:
             self.console_choice.set(self.console_name(chosen.system))
             self.fill_games(self.game_box, self.game_choice, chosen.system, chosen)
         self.draw_host_sharing()
-        self.lan_addresses = list(found)
-        self.address_box.configure(values=found)
-        if found:
-            self.address.set(found[0])
-        self.host_status.configure(text='' if found else self.tr('mp_no_address'))
+        self.addresses_loaded(found)
         self.update_open_button()
 
     def update_open_button(self):
@@ -681,7 +731,7 @@ class MultiplayerWindow:
         internet = self.mode.get() == 'internet' and self.internet_confirmed
         try:
             self.log_dir.mkdir(parents=True, exist_ok=True)
-            arguments = (self.address.get(), port, self.player_name(), self.sharing.get(), self.log_dir)
+            arguments = (self.networks[self.address.get()], port, self.player_name(), self.sharing.get(), self.log_dir)
             if internet:
                 typed = (self.typed_public.get().strip() if self.public_open else '') or None
                 config, self.invitation_text = host_config(*arguments, internet=True, public_address=typed)
@@ -937,6 +987,9 @@ class MultiplayerWindow:
         try:
             if self.found is not None and not self.loaded:
                 self.games_loaded(*self.found)
+                self.addresses_at = self.window.tk.call('clock', 'seconds')
+            elif self.loaded:
+                self.refresh_addresses()
             controller = self.controller
             if controller is not None:
                 model = controller.model
@@ -1125,11 +1178,12 @@ class MultiplayerWindow:
         self.public_line.pack(anchor='w')
         self.reach_line = self.label(lines, text='', size=9, bg=CARD, wrap=240)
         self.reach_line.pack(anchor='w')
-        # Windows' firewall blocks guests (lobby_client's firewall_check, read once the room is open): said while it lasts,
+        # the firewall blocks guests (lobby_client's firewall_check, read once the room is open): why, said while it lasts,
         # with the button to Windows' own firewall page (the converter changes nothing there)
         self.firewall_host = tk.Frame(host, bg=CARD)
-        self.label(self.firewall_host, 'mp_notice_firewall_blocked', size=9, bg=CARD, wrap=240,
-                   colour=COLORS['error']).pack(anchor='w')
+        self.firewall_line = self.label(self.firewall_host, 'mp_notice_firewall_blocked', size=9, bg=CARD, wrap=240,
+                                        colour=COLORS['error'])
+        self.firewall_line.pack(anchor='w')
         if sys.platform == 'win32':
             ttk.Button(self.firewall_host, text=self.tr('mp_firewall_open'), style='MpSoft.TButton',
                        command=open_firewall_settings).pack(anchor='w', pady=(6, 0))
@@ -1330,6 +1384,7 @@ class MultiplayerWindow:
             errors = list(model.errors)
             matches = [dict(match) for match in model.matches]
             firewall = getattr(model, 'firewall', None)
+            why, network = getattr(model, 'firewall_cause', ''), getattr(model, 'firewall_network', '')
             self.room_fields = {'address': address, 'public': getattr(model, 'public', None),
                                 'code': getattr(model, 'code', None), 'reach': getattr(model, 'reach', None),
                                 'invitation': model.invitation or self.invitation_text}
@@ -1352,7 +1407,10 @@ class MultiplayerWindow:
             self.invite_heading.text.configure(text=self.tr('mp_key' if self.room_mode == 'internet' else 'mp_invitation').upper())
             self.invite_shown.set(invite)
             self.draw_details()
-            if firewall == 'blocked':
+            if firewall in ('blocked', 'doubt'):
+                words = {'network': self.tr('mp_network_' + network)} if network else {}
+                self.firewall_line.configure(text=self.tr(FIREWALL_CAUSES.get(why, 'mp_notice_firewall_blocked'), **words),
+                                             fg=COLORS['error' if firewall == 'blocked' else 'gold_hover'])
                 self.firewall_host.pack(fill='x', pady=(8, 0))
             else:
                 self.firewall_host.pack_forget()
@@ -1655,7 +1713,7 @@ class MultiplayerWindow:
                 self.manual_label.pack_forget()
                 self.manual_row.pack_forget()
             self.help_link.pack(anchor='w', pady=(8, 0))
-            lan = self.lan_addresses[0] if self.lan_addresses else (address[0] if address else '')
+            lan = address[0] if address else ''      # the address the room listens on, not the first of the PC
             self.help_text.configure(text=self.tr('mp_port_help_text', address=lan, port=port))
             self.public_line.configure(text=f'{label} : {where}')
         else:

@@ -5,16 +5,19 @@ blocks new inbound connections and no rule allows that program on that port, eve
 sees nothing at all. Players (and their own firewall tools, which often hide Windows' « allow access? » prompt) then turn
 the whole firewall off. This module reads the firewall's state once per room, so the host is told plainly instead.
 
-    state, detail = check(program, address, port, internet)     # 'open', 'blocked' or 'unknown'
+    verdict = check(program, address, port, internet)     # state: 'open', 'blocked', 'doubt' or 'unknown'
 
-* Windows only (`unknown` elsewhere, or when the firewall cannot be read). It runs one PowerShell process that reads the
-  firewall policy through its COM object (HNetCfg.FwPolicy2: read access, no administrator needed) and the network profile
+* Windows (`unknown` elsewhere but for one Linux case below, or when the firewall cannot be read). It runs one PowerShell
+  process that reads the firewall policy through its COM object (HNetCfg.FwPolicy2: read access, no administrator needed) and the network profile
   of the interface holding `address`; `evaluate` decides from that record, so a test can give its own.
 * `open`: the firewall is off for that profile, it allows new inbound connections by default, or an enabled Allow rule names
   this program (or no program) for this port, TCP and UDP. An Internet room also needs that rule to accept any remote address
   (a rule limited to the local subnet lets LAN guests in, not Internet ones).
 * `blocked`: anything else, including « block all incoming connections » and a Block rule for this program. `detail` says
-  which part (tcp, udp, remote) in words for a log.
+  which part (tcp, udp, remote) in words for a log, `cause` the same in a word the window says in its own language, with the
+  kind of network (a rule for private networks only does not open a room on a public one).
+* `doubt`: the adapter was found but Windows gives it no network profile (a hotspot this PC makes may be so) and the kinds it
+  may count as do not agree; or, on Linux, this PC makes the hotspot and firewalld runs (`firewalld_hotspot`).
 * Rules without a program and without a port (Windows' own, tied to services or packages) are not taken as letting the room
   in: they say nothing about this program.
 """
@@ -24,13 +27,20 @@ import base64
 import ipaddress
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
+from typing import NamedTuple
 
-OPEN, BLOCKED, UNKNOWN = 'open', 'blocked', 'unknown'
+from . import adapters
+
+OPEN, BLOCKED, DOUBT, UNKNOWN = 'open', 'blocked', 'doubt', 'unknown'
+# Why a room is closed, the one to say first first; then the two doubts.
+CAUSES = ('block_all', 'block_rule', 'profile', 'remote', 'no_rule', 'no_profile', 'firewalld')
 TIMEOUT = 12.0                      # seconds for the PowerShell read (about 1 s on the owner's PC with 400 inbound rules)
 TCP, UDP, ANY = 6, 17, 256
 DOMAIN, PRIVATE, PUBLIC = 1, 2, 4
+PROFILE_NAMES = {DOMAIN: 'domain', PRIVATE: 'private', PUBLIC: 'public'}
 CATEGORY_BITS = {0: PUBLIC, 1: PRIVATE, 2: DOMAIN}     # Get-NetConnectionProfile's NetworkCategory
 
 SCRIPT = r"""
@@ -38,8 +48,10 @@ $ErrorActionPreference = 'Stop'
 $p = New-Object -ComObject HNetCfg.FwPolicy2
 $current = [int]$p.CurrentProfileTypes
 $category = $null
+$adapter = $false
 try {
   $ip = Get-NetIPAddress -IPAddress '__ADDRESS__' -ErrorAction Stop | Select-Object -First 1
+  $adapter = $true
   $category = [int](Get-NetConnectionProfile -InterfaceIndex $ip.InterfaceIndex -ErrorAction Stop | Select-Object -First 1).NetworkCategory
 } catch { }
 $profiles = @()
@@ -54,7 +66,7 @@ foreach ($r in $p.Rules) {
   $rules += [pscustomobject]@{ app = $r.ApplicationName; action = [int]$r.Action; protocol = [int]$r.Protocol; ports = $r.LocalPorts;
                                remote = $r.RemoteAddresses; profiles = [int]$r.Profiles }
 }
-[pscustomobject]@{ current = $current; category = $category; profiles = $profiles; rules = $rules } | ConvertTo-Json -Depth 4 -Compress
+[pscustomobject]@{ current = $current; category = $category; adapter = $adapter; profiles = $profiles; rules = $rules } | ConvertTo-Json -Depth 4 -Compress
 """
 
 
@@ -88,60 +100,115 @@ def _any_remote(remote) -> bool:
     return remote in (None, '', '*')
 
 
-def evaluate(record: dict, program: str, port: int, internet: bool) -> tuple[str, str]:
+class Verdict(NamedTuple):
+    """`detail`: in words for a log. `cause`: the same in a word for the window (`CAUSES`, '' when there is nothing to say).
+    `network`: public, private or domain, as Windows counts the room's network ('' when not read)."""
+    state: str
+    detail: str = ''
+    cause: str = ''
+    network: str = ''
+
+
+def _lets_in(rules: list, program: str, port: int, internet: bool, profile: int, protocol: int) -> str:
+    """What the rules of one profile do with this protocol for the room: 'allowed', 'block_rule', 'remote' (only from the local
+    network, for an Internet room) or 'no_rule'. A Block rule wins, as in Windows."""
+    allowed = remote_only_local = False
+    for rule in rules:
+        if not int(rule.get('profiles') or 0) & profile:
+            continue
+        if int(rule.get('protocol') or 0) not in (protocol, ANY):
+            continue
+        if not _port_in(rule.get('ports'), port):
+            continue
+        app = rule.get('app')
+        if app:
+            if not _same_program(app, program):
+                continue
+        elif rule.get('ports') in (None, '', '*'):
+            continue                             # no program and no port: Windows' own rules, nothing about this room
+        if int(rule.get('action', 1)) == 0:
+            return 'block_rule'
+        if internet and not _any_remote(rule.get('remote')):
+            remote_only_local = True
+        else:
+            allowed = True
+    return 'allowed' if allowed else 'remote' if remote_only_local else 'no_rule'
+
+
+def _judge(state: dict, rules: list, program: str, port: int, internet: bool, profile: int) -> list[tuple[str, str]]:
+    """Why the room is closed on one profile: (cause, words) pairs, none when it is open."""
+    if not state.get('enabled'):
+        return []
+    if state.get('blockall'):
+        return [('block_all', 'every incoming connection is blocked')]
+    if int(state.get('inbound', 0)) == 1:
+        return []
+    reasons = []
+    for protocol, word in ((TCP, 'tcp'), (UDP, 'udp')):
+        found = _lets_in(rules, program, port, internet, profile, protocol)
+        if found == 'block_rule':
+            reasons.append((found, f'a rule blocks {word}'))
+        elif found == 'remote':
+            reasons.append((found, f'{word} from the Internet is limited to the local network'))
+        elif found == 'no_rule':
+            others = [PROFILE_NAMES[bit] for bit in (DOMAIN, PRIVATE, PUBLIC) if bit != profile
+                      and _lets_in(rules, program, port, internet, bit, protocol) == 'allowed']
+            words = f'no rule lets this program receive {word} on port {port}'
+            # a rule exists, for other kinds of network: the installer's is for private ones, a hotspot often counts as public
+            reasons.append(('profile', f'{words} on a {PROFILE_NAMES[profile]} network (one does on {" and ".join(others)})')
+                           if others else ('no_rule', words))
+    return reasons
+
+
+def evaluate(record: dict, program: str, port: int, internet: bool) -> Verdict:
     """The verdict of one read of the firewall (`SCRIPT`'s record) for a room of `program` on `port`."""
     try:
         bit = CATEGORY_BITS.get(record.get('category'))
-        if bit is None:                          # the interface's profile was not found: every active profile must let it in
-            current = int(record.get('current') or 0)
-            bits = [value for value in (DOMAIN, PRIVATE, PUBLIC) if current & value] or [PRIVATE]
-        else:
+        current = int(record.get('current') or 0)
+        active = [value for value in (DOMAIN, PRIVATE, PUBLIC) if current & value] or [PRIVATE]
+        unnamed = bit is None and bool(record.get('adapter'))
+        if bit is not None:
             bits = [bit]
+        elif unnamed:                            # the adapter exists, Windows gives it no network: it may count as public
+            bits = list(dict.fromkeys([PUBLIC] + active))
+        else:                                    # the adapter was not found: every active profile must let the room in
+            bits = active
         profiles = {int(item['bit']): item for item in record.get('profiles') or []}
         rules = record.get('rules') or []
         if isinstance(rules, dict):              # ConvertTo-Json writes a list of one as the object itself
             rules = [rules]
-        reasons = []
+        judged = {}
         for profile in bits:
             state = profiles.get(profile)
             if state is None:
-                return UNKNOWN, 'the firewall profile could not be read'
-            if not state.get('enabled'):
-                continue
-            if state.get('blockall'):
-                reasons.append('every incoming connection is blocked')
-                continue
-            if int(state.get('inbound', 0)) == 1:
-                continue
-            for protocol, word in ((TCP, 'tcp'), (UDP, 'udp')):
-                allowed = blocked = remote_only_local = False
-                for rule in rules:
-                    if not int(rule.get('profiles') or 0) & profile:
-                        continue
-                    if int(rule.get('protocol') or 0) not in (protocol, ANY):
-                        continue
-                    if not _port_in(rule.get('ports'), port):
-                        continue
-                    app = rule.get('app')
-                    if app:
-                        if not _same_program(app, program):
-                            continue
-                    elif rule.get('ports') in (None, '', '*'):
-                        continue                 # no program and no port: Windows' own rules, nothing about this room
-                    if int(rule.get('action', 1)) == 0:
-                        blocked = True
-                    elif internet and not _any_remote(rule.get('remote')):
-                        remote_only_local = True
-                    else:
-                        allowed = True
-                if blocked:
-                    reasons.append(f'a rule blocks {word}')
-                elif not allowed:
-                    reasons.append(f'{word} from the Internet is limited to the local network' if remote_only_local
-                                   else f'no rule lets this program receive {word} on port {port}')
-        return (BLOCKED, '; '.join(dict.fromkeys(reasons))) if reasons else (OPEN, '')
+                return Verdict(UNKNOWN, 'the firewall profile could not be read')
+            judged[profile] = _judge(state, rules, program, port, internet, profile)
+        network = PROFILE_NAMES[bit] if bit is not None else ''
+        reasons = list(dict.fromkeys(reason for found in judged.values() for reason in found))
+        if not reasons:
+            return Verdict(OPEN, network=network)
+        detail = '; '.join(dict.fromkeys(words for _cause, words in reasons))
+        if unnamed and not all(judged.values()):
+            return Verdict(DOUBT, 'Windows gives this adapter no network profile; ' + detail, 'no_profile')
+        causes = {cause for cause, _words in reasons}
+        cause = next(cause for cause in CAUSES if cause in causes)
+        if cause == 'profile' and not network:   # « profile » names the network's kind: not known here
+            cause = 'no_rule'
+        return Verdict(BLOCKED, detail, cause, network)
     except (TypeError, ValueError, KeyError, AttributeError):
-        return UNKNOWN, 'the firewall record is not what it should be'
+        return Verdict(UNKNOWN, 'the firewall record is not what it should be')
+
+
+def firewalld_hotspot(address: str, networks=adapters.system_addresses, root: str = '/') -> Verdict | None:
+    """Linux: this PC makes the hotspot (a room on its address) and firewalld runs. NetworkManager puts its hotspots in the zone
+    `nm-shared`, which refuses everything to the PC but ICMP, DHCP, DNS and SSH (its zone file). Reading the zone's live rules
+    would need firewalld's own service, so this is a doubt, never a verdict. None: nothing to say."""
+    if not any(found.address == address and found.kind == adapters.HOTSPOT for found in networks()):
+        return None
+    if not (Path(root) / 'sys/fs/cgroup/system.slice/firewalld.service').is_dir():       # systemd: the service is running
+        return None
+    return Verdict(DOUBT, 'this PC makes the hotspot and firewalld runs: its zone nm-shared refuses the room\'s port',
+                   'firewalld')
 
 
 def read(address: str, timeout: float = TIMEOUT) -> dict | None:
@@ -169,9 +236,11 @@ def read(address: str, timeout: float = TIMEOUT) -> dict | None:
     return record if isinstance(record, dict) else None
 
 
-def check(program: str, address: str, port: int, internet: bool, reader=read) -> tuple[str, str]:
-    """Whether a room of `program` bound on `address`:`port` can be reached through Windows' firewall."""
+def check(program: str, address: str, port: int, internet: bool, reader=read) -> Verdict:
+    """Whether a room of `program` bound on `address`:`port` can be reached through this PC's firewall."""
+    if sys.platform.startswith('linux') and reader is read:
+        return firewalld_hotspot(address) or Verdict(UNKNOWN, 'the firewall is not read on Linux')
     record = reader(address)
     if record is None:
-        return UNKNOWN, 'the firewall could not be read'
+        return Verdict(UNKNOWN, 'the firewall could not be read')
     return evaluate(record, program, int(port), bool(internet))

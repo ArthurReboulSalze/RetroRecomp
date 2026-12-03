@@ -57,3 +57,6 @@ class ArcadeMachine:
     controls: Callable[[dict], dict] = field(default=lambda game: {})
     # Shared paths, when the machine has some (path_profiles): (set, game, images, fresh observations) -> the report's `knowledge`. None: nothing is shared.
     knowledge: Callable[..., dict] | None = None
+    # The set's identity -> the document `merge` takes, from the player's own recorded hints (F12): `arcade_hints.document` for the boards that keep the common rows.
+    # It needs ArcadeBoard.each_observed. None: a play teaches nothing yet.
+    hints: Callable[[str], dict] | None = None

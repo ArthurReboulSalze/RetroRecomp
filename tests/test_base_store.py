@@ -240,6 +240,23 @@ class StoreTests(BaseHarness):
         self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
         self.assertEqual(owner.status_key, 'base_updated')
 
+    def test_the_unfinished_files_of_a_killed_update_go_after_an_hour_and_nothing_else(self):
+        import os, time
+        from retrorecomp.knowledge_exchange import base_directory, clean_leftovers, local_base
+        self.two_bases()
+        entries = base_directory() / 'entries'
+        entries.mkdir(parents=True, exist_ok=True)
+        files = [base_directory() / 'download-abc.part', entries / ('a' * 64 + '.x1.tmp'), base_directory() / 'download-new.part']
+        for path in files:
+            path.write_bytes(b'half')
+        for path in files[:2]:
+            os.utime(path, (time.time() - 7200,) * 2)
+        kept = sorted(path.name for path in entries.glob('*.json'))
+        self.assertEqual(clean_leftovers(), 2)
+        self.assertEqual([path.exists() for path in files], [False, False, True])
+        self.assertEqual(sorted(path.name for path in entries.glob('*.json')), kept)
+        self.assertEqual(local_base()['version'], 1)
+
     def test_closing_stops_the_update_at_any_step_and_the_base_in_use_stays_whole(self):
         from retrorecomp.knowledge_exchange import base_directory, local_base
         import threading

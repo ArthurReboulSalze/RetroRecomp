@@ -57,6 +57,12 @@ static int cpus(ArcadeCpu *out)
 static void force_reference(bool on) { konami_force_reference(on); }
 static void observe(bool on) { konami_observe(on); }
 
+static ArcadeNote noted;
+static void note_place(void *context, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length) { (void)context; noted(0, ARCADE_HINT_PLACE, offset, region, bytes, length); }
+static void note_sound_rom(uint32_t offset) { noted(1, ARCADE_HINT_ROM, offset, 0, (const uint8_t[1]){0}, 1); }
+static void note_sound_ram(uint16_t address, const uint8_t bytes[4]) { noted(1, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+static void each_observed(ArcadeNote note) { noted = note; konami_each_observed(note_place, note_sound_rom, note_sound_ram); }
+
 const ArcadeBoard *arcade_board(void)
 {
     board = (ArcadeBoard){
@@ -64,6 +70,6 @@ const ArcadeBoard *arcade_board(void)
         .frames_numerator = 6000000, .frames_denominator = 384 * 264, .screens = 1, .max_width = KONAMI_MAX_WIDTH, .max_height = KONAMI_HEIGHT,
         .picture = picture, .audio_numerator = 3579545, .audio_denominator = 64, .audio_channels = 2, .audio = konami_audio,
         .state_bytes = konami_state_bytes, .state_save = konami_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash,
-        .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = konami_write_observed};
+        .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = konami_write_observed, .each_observed = each_observed};
     return &board;
 }

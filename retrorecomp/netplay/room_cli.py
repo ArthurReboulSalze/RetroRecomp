@@ -289,8 +289,9 @@ def main(argv: list[str], tests: bool = False) -> int:
     _netplay-room` never sets it and the command line has no flag for it."""
     args = _parser().parse_args(argv)
     if args.command == 'addresses':
-        from .lan_transport import local_addresses
-        found = local_addresses()
-        say('\n'.join(found) if found else 'no address of a local network was found on this PC')
+        from .lan_transport import local_networks
+        found = local_networks()
+        say('\n'.join(f'{item.address}  {item.adapter} ({item.kind})' if item.adapter else item.address
+                      for item in found) if found else 'no address of a local network was found on this PC')
         return 0
     return run_host(args, tests) if args.command == 'host' else run_guest(args, tests)

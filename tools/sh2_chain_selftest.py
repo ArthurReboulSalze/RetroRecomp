@@ -7,7 +7,8 @@
 A random program runs side by side in the interpreter, in the native runs, and in both with a device that answers WAIT at random, and once
 more with its state saved and loaded at each stop. After every slice registers, states, the cache with its replacement order, memory, the
 device accesses with their times and the counts must be the same. The programs rewrite their own code through both views of the cache, run
-code from the cache's data array, sleep, trap and take interrupts and address errors.
+code from the cache's data array and around the cache, sleep, trap, take interrupts and address errors, and drive the DMA controller, the
+timers and the divider. The on-chip modules have directed checks of their own, whose answers come from the hardware manual.
 
 This shows that the native code is the interpreter's, not that either is a real SH-2: both expand the pinned core's operations. The independent
 evidence is elsewhere (docs/SEGA_32X.md).
@@ -35,8 +36,9 @@ CODE, HANDLER, ARRAY = 0x06000800, 0x06000400, 0xC0000000
 CACHE_MODES = ('1', '0', '9', '5', '3', 'd')
 SHORT_SEEDS = tuple(range(1, 7))
 SLICES = 3000
+THROUGH = 0x20000000
 LEAST_SHARE = .8                        # of a program's words that must run with the cache on: below it the program turns in a corner and proves little
-KINDS = 18                              # the kinds of `Program.special`
+KINDS = 21                              # the kinds of `Program.special`
 
 
 class Program:
@@ -44,6 +46,7 @@ class Program:
 
     def __init__(self, seed: int, blocks: int = 60):
         self.r, self.words, self.pc = random.Random(seed), {}, CODE
+        self.data: dict[int, int] = {}                                       # words that are no code
         self.rows = [row for row in sh2_decode.ROWS if row[4] in ('plain', 'mem', 'ctlmem', 'ctl')]
         self.kinds = Counter()
         self.array = self._array_routine()
@@ -69,10 +72,45 @@ class Program:
         # back to the start: R0 = its address, built byte by byte
         self.emit(0xE000 | self.start >> 24, 0x4018, 0xCB00 | self.start >> 16 & 255, 0x4018, 0xCB00 | self.start >> 8 & 255, 0x4018,
                   0xCB00 | self.start & 255, 0x402B, 0x0009)
-        at = HANDLER                    # every vector: R0 kept, a device read, RTE
-        for word in (0x2F06, 0xE040, 0x4018, 0x8401, 0x7001, 0x60F6, 0x002B, 0x0009):
+        self._handler()
+
+    def _handler(self) -> None:
+        """Every vector: R0 and R1 kept, each on-chip source cleared (its flag read, then written to 0), a device read, RTE."""
+        pool = (0xFFFFFE11, 0xFFFFFF8C, 0xFFFFFF9C, 0xFFFFFE80, 0xA518, 0xFFFFFF08)
+        text = [0x2F06, 0x2F16,
+                (1, 0), 0x6010, 0xE000, 0x2100,                                 # FTCSR
+                (1, 1), 0x6012, 0xE000, 0x2102,                                 # CHCR0
+                (1, 2), 0x6012, 0xE000, 0x2102,                                 # CHCR1
+                (1, 3), 0x6010, (0, 4), 0x2101,                                 # WTCSR
+                (1, 5), 0xE000, 0x2102,                                         # DVCR
+                0xE040, 0x4018, 0x8401, 0x61F6, 0x60F6, 0x002B, 0x0009]
+        text += [0x0009] * (len(text) & 1)
+        base = HANDLER + 2 * len(text)
+        for index, word in enumerate(text):
+            at = HANDLER + 2 * index
+            if isinstance(word, tuple):
+                word = 0xD000 | word[0] << 8 | (base + 4 * word[1] - (at + 4 & ~3)) // 4
             self.words[at] = word
-            at += 2
+        self.data.update({base + 4 * index + 2 * half: value >> 16 * (1 - half) & 0xFFFF for index, value in enumerate(pool) for half in (0, 1)})
+
+    def poke(self, *writes: tuple[int, int, int | None]) -> None:
+        """(address, size, value) written through R13 and R12, or read when the value is None; the constants stay beside, jumped over."""
+        self.align()
+        text = 3 * len(writes) + 2
+        base = self.pc + 2 * (text + (text & 1))
+        values = [value for address, _, value in writes for value in (address, value or 0)]
+        for index, (_, size, value) in enumerate(writes):
+            width = {1: 0, 2: 1, 4: 2}[size]
+            for register, place in ((13, 2 * index), (12, 2 * index + 1)):
+                self.emit(0xD000 | register << 8 | (base + 4 * place - (self.pc + 4 & ~3)) // 4)
+            self.emit(0x6CD0 | width if value is None else 0x2DC0 | width)
+        self.emit(0xA000 | (base + 4 * len(values) - self.pc - 4) // 2 & 0xFFF, 0x0009)
+        self.align()
+        assert self.pc == base
+        for value in values:
+            for half in (value >> 16, value & 0xFFFF):
+                self.data[self.pc] = half
+                self.pc += 2
 
     def emit(self, *words: int) -> None:
         for word in words:
@@ -182,6 +220,12 @@ class Program:
             self._rewritten_branch(n, ((0x0009, 0xA001), (0x0009, 0x8D01)))     # a plain word becomes a branch: its slot had no entry of its own
         elif kind == 16:
             self._written_word(n, m, 0x2A11)                                    # MOV.W R1,@R10: a device access that may wait
+        elif kind == 17:
+            self._transfer()
+        elif kind == 18:
+            self._timers(n)
+        elif kind == 19:
+            self._divider(n, m)
         else:
             self._rewritten_branch(n)
 
@@ -204,6 +248,35 @@ class Program:
         self.emit(0x7D00 | place - (at + 4 & ~3) & 127, 0x2D01 | n << 4)
         while self.pc <= place:
             self.emit(0x0009)
+
+    def _transfer(self) -> None:
+        """A DMA channel set up and started: every size, both modes, from memory or from the device, sometimes off its boundary."""
+        r = self.r
+        channel, size = r.randrange(2), r.randrange(4)
+        base, align = 0xFFFFFF80 + 16 * channel, (1, 2, 4, 16)[size]
+        source = r.choice((0x06020000 + r.randrange(0x1000) // align * align, 0x26020000 + r.randrange(0x1000) // align * align, 0x4000, 0x4100))
+        target = r.choice((0x06022000 + r.randrange(0x800) // align * align, 0x26022000 + r.randrange(0x800) // align * align, 0x4110))
+        if r.random() < .1:
+            target += 1
+        control = r.randrange(3) << 14 | r.randrange(3) << 12 | size << 10 | (r.random() < .7) << 9 | r.randrange(2) << 6 | r.randrange(2) << 4 | r.randrange(2) << 2 | 1
+        self.poke((0xFFFFFEE2, 2, r.randrange(0x10000) & 0xFFF0), (0xFFFFFFA0 + 8 * channel, 4, 64 + r.randrange(16)), (base + 12, 4, None), (base + 12, 4, 0),
+                  (base, 4, source), (base + 4, 4, target), (base + 8, 4, r.randrange(1, 12) * (4 if size == 3 else 1)), (base + 12, 4, control),
+                  (0xFFFFFFB0, 4, None), (0xFFFFFFB0, 4, r.choice((1, 9))))
+
+    def _timers(self, n: int) -> None:
+        """The free-running timer and the interval timer, with their interrupts; the count read into a register."""
+        r = self.r
+        self.poke((0xFFFFFE60, 2, r.randrange(16) << 8), (0xFFFFFEE2, 2, r.randrange(0x10000) & 0xFFF0), (0xFFFFFE16, 1, r.choice((0, 0, 1, 2))),
+                  (0xFFFFFE17, 1, r.choice((0, 0x10))), (0xFFFFFE14, 1, r.randrange(1, 4)), (0xFFFFFE15, 1, r.randrange(256)),
+                  (0xFFFFFE10, 1, r.choice((0, 8, 4, 2, 14))), (0xFFFFFE11, 1, r.randrange(2)), (0xFFFFFE80, 2, 0xA520 | r.randrange(4)))
+        self.emit(0xED12, 0x7D00, 0xE0FE, 0x4018, 0x7012, 0x8400, 0x6003 | n << 8)      # R0 = 0xFFFFFE12; its byte to a register
+
+    def _divider(self, n: int, m: int) -> None:
+        """A division, some by zero with the interrupt on, and its result read at once."""
+        r = self.r
+        self.poke((0xFFFFFF08, 4, r.choice((0, 2))), (0xFFFFFF00, 4, r.choice((0, 1, 7, 0xFFFFFFFD, r.getrandbits(32)))),
+                  (0xFFFFFF10, 4, r.choice((0, 0xFFFFFFFF, r.getrandbits(32)))), (0xFFFFFF14, 4, r.getrandbits(32)), (0xFFFFFF14, 4, None))
+        self.emit(0x60C3 | n << 8)
 
     def _device_stack(self) -> None:
         """RTE with its stack on a device that keeps what it is given: a long read twice would be seen."""
@@ -262,13 +335,13 @@ class Program:
 
     def write(self, folder: Path, cases: dict[str, str], chain=sh2_chain) -> None:
         image = bytearray(0x40000)
-        for address, word in self.words.items():
+        for address, word in {**self.words, **self.data}.items():
             struct.pack_into('>H', image, address & 0x3FFFF, word)
         for vector in range(256):
             struct.pack_into('>I', image, vector * 4, HANDLER)
         fill = random.Random(5)
         image[0x20000:0x21000] = bytes(fill.randrange(256) for _ in range(0x1000))
-        words = dict(self.words)
+        words = {address | view: word for view in (0, THROUGH) for address, word in self.words.items()}
         words.update({ARRAY + 2 * index: word for index, word in enumerate(self.array)})
         plain, skip = set(), False
         for address in sorted(words):
@@ -327,11 +400,12 @@ def _cmake(project: Path, native: Path, names: list[str]) -> Path:
     """One executable a program, over one library of the staged core and the runtime."""
     core = sorted(path.relative_to(project).as_posix() for path in (project / 'core/src').glob('*.c'))
     lines = ['cmake_minimum_required(VERSION 3.20)', 'project(Sh2ChainChecks C)', 'set(CMAKE_C_STANDARD 11)',
-             f'add_library(chain STATIC "{(native / "sh2_runtime.c").as_posix()}" ' + ' '.join(core) + ')',
+             f'add_library(chain STATIC "{(native / "sh2_runtime.c").as_posix()}" "{(native / "sh2_onchip.c").as_posix()}" ' + ' '.join(core) + ')',
              f'target_include_directories(chain PUBLIC core/include core/src "{native.as_posix()}")']
     for name in names:
         lines += [f'add_executable({name} {name}/runs0.c {name}/install.c "{(native / "sh2_chain_checks.c").as_posix()}")',
                   f'target_link_libraries({name} PRIVATE chain)']
+    lines += [f'add_executable(onchip "{(native / "sh2_onchip_checks.c").as_posix()}")', 'target_link_libraries(onchip PRIVATE chain)']
     lines += [f'add_executable(decode "{(native / "sh2_decode_dump.c").as_posix()}")', 'target_link_libraries(decode PRIVATE chain)']
     (project / 'CMakeLists.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
     cmake, generator = toolchain()
@@ -365,7 +439,7 @@ def run_checks(project: Path, seeds=SHORT_SEEDS, *, native: Path | None = None, 
     native = native or ROOT / 'native' / 'sh2_chain'
     sh2_core.stage(project / 'core')
     cases = sh2_chain.operation_cases((project / 'core/src/operation_cases.inc').read_text(encoding='utf-8'))
-    names, kinds, programs, shares, array = [], Counter(), {}, [], []
+    names, kinds, programs, shares, array, through, dma = [], Counter(), {}, [], [], [], 0
     for seed in seeds:
         program = Program(seed)
         program.write(project / f'p{seed}', cases, chain)
@@ -375,6 +449,8 @@ def run_checks(project: Path, seeds=SHORT_SEEDS, *, native: Path | None = None, 
     _handshake(project / 'handshake', cases)
     build = _cmake(project, native, [*names, 'handshake'])
     failures = check_decoder(build_executable(build, 'decode'))
+    onchip = subprocess.run([str(build_executable(build, 'onchip'))], capture_output=True, text=True, timeout=300)
+    failures += [f'on-chip: {line}' for line in onchip.stdout.splitlines()[:-1]] + ([] if onchip.stdout else ['on-chip: no answer'])
     seen: set[str] = set()
     whole = 0
     for name in names:
@@ -387,6 +463,8 @@ def run_checks(project: Path, seeds=SHORT_SEEDS, *, native: Path | None = None, 
             covered = next((int(line.split()[1]) for line in text.splitlines() if line.startswith('addresses ')), 0)
             if mode == '9':                     # two-way: the data array is not a cache way there, so nothing but the program changes it
                 array += [int(value) for value in next((line.split()[1:] for line in text.splitlines() if line.startswith('array ')), (0, 0))]
+            through += [int(value) for value in next((line.split()[1:] for line in text.splitlines() if line.startswith('through ')), (0, 0))]
+            dma += next((int(line.split()[1]) for line in text.splitlines() if line.startswith('dma ')), 0)
             share = covered / sum(CODE <= address < ARRAY for address in programs[name].words)
             shares.append(share)
             if good and mode == '1' and share < LEAST_SHARE:
@@ -400,23 +478,31 @@ def run_checks(project: Path, seeds=SHORT_SEEDS, *, native: Path | None = None, 
     run_there, left_there = sum(array[::2]), sum(array[1::2])
     if '9' in modes and (not run_there or left_there > run_there / 100):
         failures.append(f'data array: {left_there} of {run_there} instructions left to the interpreter')
+    if not sum(through[::2]) or sum(through[1::2]) > sum(through[::2]) / 5:
+        failures.append(f'around the cache: {sum(through[1::2])} of {sum(through[::2])} instructions left to the interpreter')
+    if not dma:
+        failures.append('no DMA unit ran in any program')
     operations = {instruction.name for instruction in (sh2_decode.decode(int(word, 16)) for word in seen) if instruction}
     missing = sorted({row[2] for row in sh2_decode.ROWS} - operations)
     return {'pairs': len(names) * len(modes), 'whole': whole, 'failures': failures, 'operations': len(operations), 'missing': missing,
-            'array': (run_there, left_there), 'kinds': len(kinds), 'shares': shares, 'handshake': two.stdout.splitlines()[-1] if two.stdout else ''}
+            'array': (run_there, left_there), 'through': (sum(through[::2]), sum(through[1::2])), 'dma': dma,
+            'onchip': onchip.stdout.splitlines()[-1] if onchip.stdout else '', 'kinds': len(kinds), 'shares': shares, 'handshake': two.stdout.splitlines()[-1] if two.stdout else ''}
 
 
-# The defects the SH-2 gate of 2 December 2026 found in the prototype: (what, file, the text that fixes it, the text with the defect).
+# The defects the SH-2 gate of 2 December 2026 found in the prototype, then those of the on-chip modules: (what, file, the text that fixes it, the text with the defect).
 DEFECTS = (
     ('an interrupt held over a retried instruction is forgotten', 'sh2_runtime.c', 'else hold = c->irq_level', 'else hold = false && c->irq_level'),
     ('a held interrupt survives the jump to the next run', 'sh2_chain.py', "elif 'ctl' in sh2_decode.decode(self.words[pc]).kind:", 'elif False:'),
     ('an instruction the interpreter began is finished by the native code of the old word', 'sh2_runtime.c',
      'if (r == SH2_STEP_WAIT) { c->started = 2; return r; }', 'if (r == SH2_STEP_WAIT) return r;'),
-    ('an entry no run knows is taken for a fault', 'sh2_chain.py', 'state->delay_target = dest; c->started = 2; return SH2_STEP_OK; }}',
+    ('an entry no run knows is taken for a fault', 'sh2_chain.py', 'state->delay_target = dest; c->started = 3; return SH2_STEP_OK; }}',
      'state->delay_target = dest; return SH2_STEP_UNSUPPORTED; }}'),
     ('RTE reads its first long twice', 'sh2_native_ops.h', 'if (CTX->mac_opcode == 0x002b && CTX->mac_pc == OP_PC) to = CTX->mac_first_operand; else SH2_READ',
      'SH2_READ'),
     ('the slot of a rewritten branch leaves to the old target', 'sh2_chain.py', 'if (__builtin_expect(dest != 0x{static:08x}u, 0)) JUMP(dest);', ''),
+    ('a divider interrupt that was withdrawn is taken', 'sh2_onchip.c', 'if ((divider | c->divu.control) & 2)', 'if (c->divu.control & 2)'),
+    ('TAS.B reads its byte in the cache', 'sh2_native_ops.h', '(set_flag) ? to | 0x20000000u : to', 'to'),
+    ('a DMA unit that waited begins again', 'sh2_onchip.c', 'if (r == SH2_STEP_WAIT) return r;', 'if (r == SH2_STEP_WAIT) { c->dma_done = 0; return r; }'),
 )
 
 
@@ -461,7 +547,8 @@ def main() -> int:
             return 1 if missed else 0
         result = run_checks(project, range(options.first, options.first + 30) if options.long else SHORT_SEEDS)
         print(f"{result['pairs']} program and cache-mode pairs ({result['whole']} ran to the end), {result['operations']} operations run, "
-              f"missing {result['missing']}, {result['kinds']} of {KINDS} special kinds; each pair ran {min(result['shares']):.0%} to {max(result['shares']):.0%} of its program; {result['array'][0]} instructions in the data array, {result['array'][1]} of them interpreted beside native runs; {result['handshake']}; {len(result['failures'])} failed")
+              f"missing {result['missing']}, {result['kinds']} of {KINDS} special kinds; each pair ran {min(result['shares']):.0%} to {max(result['shares']):.0%} of its program; {result['array'][0]} instructions in the data array, {result['array'][1]} of them interpreted beside native runs; {result['through'][0]} around the cache, {result['through'][1]} interpreted; {result['dma']} DMA units; "
+              f"{result['onchip']}; {result['handshake']}; {len(result['failures'])} failed")
         for line in result['failures'][:30]:
             print(' ', line)
         return 1 if result['failures'] or result['missing'] else 0

@@ -103,7 +103,7 @@ conversion. It will export to `Games/Mega-CD`. Its path sections are `m68k/megac
 The **Konami 68000** profile (`konami`, experimental and developer-only from 2 December 2026: no installation lists it) identifies the MAME and FBNeo
 romset ZIPs of the Teenage Mutant Ninja Turtles family of boards and of X-Men by the CRC of their program ROMs, after the Capcom boards and before the Neo Geo; they convert for
 development only. It will export to `Games/Konami 68000`. Its path sections are `m68k/konami` and `z80/konami-sound` (sources `maincpu` and `audiocpu`), path order 26;
-it has no gameplay feedback kind yet. See [Konami 68000](KONAMI.md).
+its gameplay feedback kinds are the arcade player's (14 to 16). See [Konami 68000](KONAMI.md).
 
 The **Konami GX400** profile (`gx400`, experimental and developer-only from 2 December 2026: no installation lists it) identifies the romset ZIPs of Konami's GX400 family
 of boards by the CRC of their program ROMs, at the identification order 21. It will export to `Games/Konami GX400`. Its path sections are `m68k/gx400` and `z80/gx400-sound`
@@ -116,12 +116,18 @@ the 16-bit family's, machine number 7. Its CPU is the `scc68070`, a name of its 
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and it declares no gameplay feedback kind.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
+The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, experimental and developer-only from 2 December 2026, in development) identify the MAME and FBNeo
+romset ZIPs of their catalogues by the CRC of their program ROMs, never by name. They convert for development only, by the shared arcade loop (report shape `arcade_conversion`,
+host-kit adapter `rrhk_arcade.c`). Their CPUs are the 68000 (main) and the sound Z80; their path sections are `m68k/sys16` and `z80/sys16-sound` (path order 28), `m68k/sys18` and
+`z80/sys18-sound` (29). Their gameplay feedback kinds are the arcade player's, 14 to 16, as those of every board on that player (the two Konami profiles, the System 24 and 32, the X Board and
+the Y Board): one record format, `native/arcade_player/arcade_hints.h`. The profiles are in `retrorecomp/systems/sega_system16.py`; see [Sega System 16 and 18](SEGA_SYSTEM16.md).
+
 The **Sega System 32** profile (`sys32`, experimental and developer-only from 2 December 2026, in development) identifies the MAME romset ZIPs of
 the single-board System 32 games (39 sets of the 63 its catalogue lists: the catalogue is adapted from MAME's driver and holds no ROM byte) by the CRC
 and size of their program ROMs, never by name, and refuses them with « in development »; its identification order (29) asks it after the other
 arcade boards and before the Neo Geo. It is converted for development only, by the shared arcade loop (`retrorecomp/sys32_machine.py`, report
 shape `arcade_conversion`, stamp group `arcade_player`, host-kit adapter `rrhk_arcade.c`, quick-state machine 10), and exports nowhere yet. Its CPUs are the NEC V60 (main) and the sound Z80, its path sections
-are `v60/sys32` and `z80/sys32-sound` (path order 30), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile
+are `v60/sys32` and `z80/sys32-sound` (path order 30), and its gameplay feedback kinds are the arcade player's (14 to 16). The profile
 is `retrorecomp/systems/sega_system32.py`; see [Sega System 32](SYSTEM32.md).
 
 The **Sega 32X** profile (`s32x`, experimental and developer-only from 2 December 2026, in development) takes the `.32x` files at its identification

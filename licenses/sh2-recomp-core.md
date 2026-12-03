@@ -1,6 +1,6 @@
 # sh2-recomp-core (the SH-2 of the Sega 32X)
 
-The two SH-2 of a Sega 32X game run the operations, the interpreter and the cache, divider and register models of
+The two SH-2 of a Sega 32X game run the operations, the interpreter and the models of the cache and on-chip registers of
 [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) at `2b2c7f9e3fe5`, fetched at that revision when they are needed (no copy in this
 repository) and adapted by the replacements listed in `retrorecomp/sh2_core.py`. Its code generators are not used: the native runs are written by
 `retrorecomp/sh2_chain.py` and run in `native/sh2_chain/`, both our own (MIT).

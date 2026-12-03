@@ -23,6 +23,7 @@ Stage 2, the local-network room (`SECURITY_REVIEW.md` section 2 is its specifica
 socket):
 
 * `invitation`: the text a host shares (`rr1:lan:<address>:<port>:<secret>`), the address ranges a local room may use;
+* `adapters`: this PC's adapters with their names and addresses, read from the system (no socket), and which comes first;
 * `handshake`: the keys and the guest-proves-first handshake, as two state machines of bytes;
 * `control`: the TCP control stream (framed, tagged messages) and the display names;
 * `datagram`: the match datagrams (UDP) with their tag and replay window, and what a receiver does with one;

@@ -28,6 +28,7 @@ from retrorecomp import hostkit, path_profiles, random_routes, report_schema, sc
 from retrorecomp import compilation_inputs, feedback  # noqa: E402
 from retrorecomp.i18n import STRINGS, catalog  # noqa: E402
 from retrorecomp.languages import LANGUAGES  # noqa: E402
+from retrorecomp.systems.registry import in_development  # noqa: E402
 from retrorecomp.systems import (ALL_PROFILES, ROM_CANDIDATE_EXTENSIONS, STATUSES, Cpu,  # noqa: E402
                                  SystemProfile, system_ids)
 import campaign  # noqa: E402
@@ -102,14 +103,10 @@ DECLINED = {
     # lead reserves the new machines' kinds in one change, with the release that first needs one, so that the game stamps of
     # every machine move once, not once per new machine (21 Nov 2026). Empty since 1.10.0: the ZX Spectrum, SG-1000, ColecoVision
     # and Amstrad CPC hold 28 to 31, reserved together (a kind obliges no record: the MSX family records nothing under 26 and 27).
-    # The Konami boards (in development, December 2026): the 31 kinds are taken and a 32nd moves every game stamp; the lead finds one
-    # answer for all the new machines before the first of them leaves the experimental status.
-    # The Philips CD-i and the Mega-CD (in development, 2 Dec 2026) wait: nothing is recorded yet, and a new kind would move every machine's game stamp.
-    # The Sega System 32 (in development, 2 Dec 2026) waits too: kind 32 would edit native/runtime_feedback.h (RR_FB_MAX_KIND 31) and move the
-    # game stamp of every machine, so the lead reserves it, in one change, with the release that first needs it (nothing is recorded yet).
-    # The Sega 32X (in development, 2 Dec 2026): nothing converts, so nothing is played, recorded or summarised yet; its kind waits too.
-    # The Sega X Board (in development, 2 Dec 2026) waits for the same answer.
-    'feedback_kind': {'konami', 'gx400', 'sys16', 'sys18', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
+    # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
+    # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
+    # The Philips CD-i, the Mega-CD and the Sega 32X (in development): their formats are chosen, nothing is recorded yet.
+    'feedback_kind': {'cdi', 'megacd', 's32x'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category
@@ -176,7 +173,8 @@ def registry_problems(profile: SystemProfile) -> list[str]:
         add('an emulated profile declares no CPU and says why in a sentence (SystemProfile.emulated)')
     if not emulated and sum(cpu.role == 'main' for cpu in cpus) != 1:
         add('the profile must declare exactly one main CPU')
-    if not (profile.extensions or getattr(profile, 'accepts_folders', False)) or not set(profile.extensions) <= ROM_CANDIDATE_EXTENSIONS:
+    if not (profile.extensions or getattr(profile, 'accepts_folders', False)) \
+            or not in_development(profile) and not set(profile.extensions) <= ROM_CANDIDATE_EXTENSIONS:
         add('extensions missing from systems.ROM_CANDIDATE_EXTENSIONS (discover_roms would skip them)')
     waiting = system in DECLINED['feedback_kind']
     if not profile.video_modes or not emulated and (not (profile.feedback_kinds or waiting) or not profile.quick_state_family):

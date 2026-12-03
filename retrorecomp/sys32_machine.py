@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 import random
 
-from . import sys32, sys32_board, sys32_catalogue, sys32_codegen, sys32_mame, ym_opn, z80_boards
+from . import arcade_hints, sys32, sys32_board, sys32_catalogue, sys32_codegen, sys32_mame, ym_opn, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .paths import ASSETS
@@ -221,5 +221,7 @@ def revisions() -> dict:
 
 MACHINE = ArcadeMachine(
     system='sys32', label='System 32', state_number=10,
+    # What the player's own game met (F12): the Z80's places only, the V60's whole program being translated at every byte position.
+    hints=lambda identity: arcade_hints.document('sys32', identity, ('', 'z80', '')),
     read_set=sys32.read_set, game=game_of, refusal=refusal, cpus=cpus, prepare=prepare, merge=merge, ports=PORTS, dips=dips, audio_model=audio_model,
     video_model=video_model, board_text='Retro-Recomp System 32 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes, controls=controls)

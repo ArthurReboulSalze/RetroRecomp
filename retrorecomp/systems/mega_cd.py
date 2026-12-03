@@ -78,7 +78,8 @@ class MegaCdProfile(SystemProfile):
         return developer_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix not in self.extensions:
+        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        if suffix not in self.extensions or selected_system != self.id and not self.available():
             return None
         from ..megacd import recognise
         verdict = recognise(path)

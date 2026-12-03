@@ -70,6 +70,13 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(slots, [])
         self.assertNotIn('S_06000002', text)
 
+    def test_each_view_of_the_memory_has_its_own_runs(self):
+        # Through the cache and around it the same words are two runs: a pc-relative address is the view's own.
+        words = {view | 0x06000000 + 2 * i: word for view in (0, 0x20000000) for i, word in enumerate((0xB001, 0x0009, 0x0009))}
+        runs = sh2_chain.plan(words, set(words) - {0x06000002, 0x26000002})
+        self.assertEqual([run[0] for run in runs], [0x06000000, 0x26000000])
+        self.assertIn('state->pr = 0x26000004u;', self.run_of(words, runs[1]).text()[0])
+
     def test_a_control_instruction_at_the_end_of_a_run_holds_the_interrupts(self):
         text, _, _ = self.run_of({0x06000000: 0x401E}).text()              # LDC R0,GBR
         self.assertIn('LEAVE(0x06000002u)', text)

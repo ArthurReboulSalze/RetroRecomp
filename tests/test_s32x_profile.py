@@ -6,6 +6,8 @@ from pathlib import Path
 
 from retrorecomp import s32x
 from retrorecomp.core import ConversionError
+from unittest.mock import patch
+
 from retrorecomp.systems import ConsoleMismatchError, UnsupportedConsoleError, get_profile, profile_for_path
 from retrorecomp.systems.registry import listed_profiles
 
@@ -125,9 +127,11 @@ class ProfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'Game.32x'
             path.write_bytes(bytes(image()))
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
+            with self.assertRaisesRegex(UnsupportedConsoleError, 'Unknown console'):       # nothing is announced to a player
                 profile_for_path(path)
-            with self.assertRaises(ConsoleMismatchError):
+            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
+                profile_for_path(path, 's32x')
+            with patch.object(type(self.profile), 'available', return_value=True), self.assertRaises(ConsoleMismatchError):
                 profile_for_path(path, 'snes')
 
 

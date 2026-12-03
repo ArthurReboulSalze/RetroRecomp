@@ -80,6 +80,11 @@ static int cpus(ArcadeCpu *out)
 }
 static void force_reference(bool on) { sys16_force_reference(on); }
 static void observe(bool on) { sys16_observe(on); }
+static ArcadeNote noted;
+static void note_ram(void *context, uint32_t region, uint32_t offset, const uint8_t *bytes, unsigned length) { (void)context; noted(0, ARCADE_HINT_PLACE, offset, region, bytes, length); }
+static void note_sound_rom(uint32_t offset) { noted(1, ARCADE_HINT_ROM, offset, 0, (const uint8_t[1]){0}, 1); }
+static void note_sound_ram(uint16_t address, const uint8_t bytes[4]) { noted(1, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+static void each_observed(ArcadeNote note) { noted = note; sys16_each_observed(note_ram, note_sound_rom, note_sound_ram); }
 static void report(FILE *file)
 {
     sys16_counters now;
@@ -95,7 +100,7 @@ const ArcadeBoard *arcade_board(void)
         .frames_numerator = SYS16_FRAMES_NUMERATOR, .frames_denominator = SYS16_FRAMES_DENOMINATOR, .screens = 1, .max_width = SYS16_WIDTH, .max_height = SYS16_HEIGHT,
         .picture = picture, .audio_numerator = SYS16_SAMPLE_HZ, .audio_denominator = SYS16_SAMPLE_PART, .audio_channels = SYS16_CHANNELS, .audio = audio,
         .state_bytes = sys16_state_bytes, .state_save = sys16_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash,
-        .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = sys16_write_observed, .report = report,
+        .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = sys16_write_observed, .each_observed = each_observed, .report = report,
         .saves = {{"work", "work RAM (kept by MAME on this board)", WORK_BYTES, work_get, sys16_set_work_ram}}, .save_count = 1};
     return &board;
 }

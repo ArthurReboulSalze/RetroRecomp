@@ -8,6 +8,7 @@ to the next pass. Two processors are never added together.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
 import hashlib
@@ -156,6 +157,11 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
     output.mkdir(parents=True, exist_ok=True)
     memory = library_root(machine.system) / found.sha256
     observations = learned(machine, memory)
+    from .feedback import ingest
+    feedback = ingest(machine.system, found.sha256, output, emit=emit)
+    # What the player's own game saw is given to the build only: it has no provenance, so the library keeps `observations` without it.
+    offered, hints = deepcopy(observations), machine.hints(found.sha256) if machine.hints else {}
+    hinted = bool(hints) and machine.merge(offered, hints)
     frames = max(600, min(int(frames or 3600), 10000))
     plan = (machine.routes(game, found.sha256, level, frames) if machine.routes else pad_routes(machine, game, found.sha256, level, frames))
     workers, timings = 1, {}
@@ -178,7 +184,14 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
             phase = time.perf_counter()
             emit(f'{label}: translating the processors (pass {attempt + 1}).')
             with stages.phase('code_generation'):
-                prepared = write_game(project, machine, found, game, title=title, observations=observations, presentation=presentation)
+                try:
+                    prepared = write_game(project, machine, found, game, title=title, observations=offered, presentation=presentation)
+                except ValueError as error:             # a bound the rows exceed: the hints alone never stop a conversion
+                    if not hinted:
+                        raise
+                    emit(f"{label}: the hints of the player's own game are left out ({error}).")
+                    offered, hinted = deepcopy(observations), False
+                    prepared = write_game(project, machine, found, game, title=title, observations=offered, presentation=presentation)
             with stages.phase('compile'):
                 executable = build_game(project)
             timings[f'translate_and_build_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
@@ -214,7 +227,9 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
             remaining = ', '.join(f'{name} ({role}): {count}' for (role, name), count in left.items() if count)
             if not remaining:
                 break
-            progress = [machine.merge(observations, results[name]['observed']) for name, _, _ in plan]
+            for name, _, _ in plan:
+                machine.merge(observations, results[name]['observed'])
+            progress = [machine.merge(offered, results[name]['observed']) for name, _, _ in plan]
             if not any(progress) or attempt + 1 == attempts:
                 emit(f'{label}: interpreted instructions remain, counted and reported: {remaining}.')
                 break
@@ -258,7 +273,7 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
                               'reference_kind': 'the same board model with every instruction interpreted', 'cpu_agreement': True, 'hardware_fidelity_validated': False,
                               'full_game_validated': False},
         'native_coverage': covered, 'video_model': machine.video_model(game), **({'audio_cpu': sound} if sound else {}), 'audio_model': machine.audio_model(game),
-        'counter_unit': 'retired instructions', 'runtime_learning': True, 'physical_latency_measured': False, 'latency_ms': None,
+        'counter_unit': 'retired instructions', 'runtime_learning': True, 'runtime_feedback': {**feedback, 'used': hinted}, 'physical_latency_measured': False, 'latency_ms': None,
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact romset, board model and player', 'validation': states},
         'multiplayer_snapshots': snapshots, 'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title),
         'build_executable': str(executable), 'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(), 'scan_level': level,

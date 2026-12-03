@@ -505,6 +505,11 @@ void gx400_write_observed(FILE *file)
     fputs("{\"m68k\":", file); rr_observed_write(&seen, file);
     fputs(",\"z80\":{", file); rr_bz0_ops.report_seen(file); fputs("}}\n", file);
 }
+void gx400_each_observed(void (*place)(void *, uint32_t, uint32_t, const uint8_t *, unsigned), void (*sound_rom)(uint32_t), void (*sound_ram)(uint16_t, const uint8_t[4]))
+{
+    rr_observed_each(&seen, REGION_WORK, REGION_SHAPES, place, NULL);              /* The program ROM is translated whole: the RAMs, and the second ROM. */
+    rr_bz0_ops.each_seen(sound_rom, sound_ram);
+}
 void gx400_force_reference(int on) { *rr_bd0_ops.force_reference = on; *rr_bz0_ops.force_reference = on; }
 void gx400_get_counters(gx400_counters *out)
 {
