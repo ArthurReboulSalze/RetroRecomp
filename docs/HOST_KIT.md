@@ -1114,6 +1114,7 @@ X68000 too, without asking again**.
   * **Autofire** joins the table (`RR_COMBO_FIRE`, `[<Console>.Options] autofire_pad`, F6 on the keyboard, no button by default). Mute, filter, display,
     record and a machine's F5 or F11 have no pad row: the Options menu has them, and the page already scrolls.
   * **Names:** one set for every pad (A B X Y L1 R1 L2 R2 L3 R3 Select Start Guide); a DualSense's Create button is « Select ». Stick directions are not taken.
+  * **The Game Boy's Pause/Menu** has no pad button by default any more: it was Guide, which Options takes since 1.9.0, so it never answered.
   * **How a fired action reaches the machine:** as an event of the kit's own in the loop's order, answered by `rrhk_action_pressed`; an adapter reads its
     host-side row with that call, never `ui->buttons`.
   * Self-tests: `tools/game_options_selftest.py` (`nested`) and `tools/hostkit_capabilities_selftest.py` (`host_combo_script`: the real loop and one virtual pad).

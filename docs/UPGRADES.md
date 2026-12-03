@@ -157,12 +157,12 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
 - **Every published machine moves its host stamp, once** (decided by Arthur on 2 December 2026; Adventure (ScummVM) too, whose stamp lists the
   kit's files although its games are not on the kit: its runtime is not built again): `rrhk_input.c` and its new
   `rrhk_wheel.inc`, the new `rrhk_shot.inc`, `rrhk_options.c`, `game_options.h`, `rrhk_pointer.c`, `rrhk_mice.inc`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c`, `rrhk_main.c`, `retro_menu.c`,
-  the text catalogue and the adapters of the PlayStation, the ColecoVision and the computers. No published game stamp moves: an export takes the quick upgrade, from the
+  the text catalogue and the adapters of the PlayStation, the ColecoVision, the Game Boy and the computers. No published game stamp moves: an export takes the quick upgrade, from the
   paths it already learned.
 - **What a player sees without touching it:** the same game. One tile more on F2's Controls page (Wheel and pedals), and on a gun
   page the rows of the border and the shape « Hidden »; the rows Screenshot and Autofire on player 1's pages, and F10, free until then, writes a picture; a control page shows fourteen
   rows instead of fifteen, so that its last line stays in the panel. The buttons of a combination that acted (Start + Select after its second, a quick load) are kept
-  from the game until they are up. The bindings, the gamepads, the keyboard and the mouse are read as before.
+  from the game until they are up. On the Game Boy, Pause/Menu shows no pad button by default (it was Guide, which opens F2 since 1.9.0); a saved one stays. The bindings, the gamepads, the keyboard and the mouse are read as before.
 - **Settings:** new sections `[Wheel.<device>]`, `[<Console>.Wheel]` and `[LightGun]`. `shape=2` is new in the gun sections: an earlier
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.

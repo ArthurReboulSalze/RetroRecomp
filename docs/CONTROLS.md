@@ -484,6 +484,8 @@ pages.
 - **Combinations inside one another** (Select for Screenshot, Select + R1 for Quick save): the longest one held wins, and the shorter one does nothing
   until it is let go. A press that is inside a longer combination acts when you **let it go**; Pause after 0.2 s at the latest. A press that is inside
   none acts at once. Fast forward starts at once and stops when a longer combination is complete.
+  With the default Quit (L3 + R3) and Restart (Start + Select) combinations, a Screenshot on L3, R3, Start or Select alone is therefore taken when the
+  button is let go.
 - **What the game gets:** until a combination acts, every button of it, with no delay: Select + R1 does press Select, then R1, in the game, and a game that
   reads Start + Select itself keeps it until the hold is over. From the moment it acts, a combination of two buttons or more is kept from the game until
   all its buttons are up. A single button given to the host and to the game does both. A gun's own buttons and the sticks are never kept back.
@@ -561,11 +563,11 @@ Game Boy has one player and no gun. Arrows move, **S/D** are A/B,
 **Enter** is cartridge Start and either **Shift** is cartridge Select.
 These letter bindings follow the active keyboard layout. On a controller, the
 D-pad/left stick moves, the two primary face buttons are A/B, Start and
-Back are cartridge Start/Select, and the Guide button opens pause. Since
+Back are cartridge Start/Select, and the Guide button opens F2, which pauses. Since
 1.6.3 Game Boy runs the same player shell as every other console (the host kit):
 F2 has the keyboard and gamepad pages of player 1 with the Quit and Restart
 combinations and the Gamepad row, then the options; the Pause/Menu action
-(P, the Guide button) is a row of the page like the Game Gear's. F3 cycles every
+(P; no controller button by default) is a row of the page like the Game Gear's. F3 cycles every
 filter, from sharp pixels to xBR smooth, CRT flat, CRT curved and the LCD screen; F4 keeps the same three display
 modes. F5 immediately switches between pseudo black-and-white monochrome
 (the default) and classic green, without opening a menu or pausing the game.
