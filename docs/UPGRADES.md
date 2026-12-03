@@ -244,6 +244,14 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 
 **What moves:** the Super Nintendo game stamp only.
 
+## Every machine: the damaged quick states may be refused side by side (next release)
+
+The shared check of quick states (`conversion_gates.check_quick_states`) takes `workers`: how many of its refusals (the damaged copies and the missing state, one
+short process each) run side by side. It is 1 by default, and a machine that does not pass it makes the same runs in the same order, with the same report. With more,
+the result is the same and the first failure in the list's order is the one raised.
+
+**What moves:** the game stamp of every machine that hashes the shared gates (all but ScummVM), no host and no build stamp. No shared path and no quick state changes.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
