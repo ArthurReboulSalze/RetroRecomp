@@ -78,24 +78,35 @@ a real player is not modelled, so a two-player game that needs it is not playabl
 **Left out today**: gameplay records (F12) and path sharing, which wait for the machine's record kind; light guns (the CD-i's Peacekeeper is a pointer none of
 the panel uses).
 
-## 5. The native steps
+## 5. The native code
 
-**What "native" means here.** A step is one C function for one distinct instruction: cdiPC's **own handler of that instruction, specialised**, with all
-its words fixed (the opcode and the operands), as the PlayStation's steps hold its core's handlers. It is decoded once, when the game is built. It is
-not a translation of the game, and the chips stay the engine's code. The native share therefore says how much of what the CPU ran avoided the
-interpreter; it cannot be compared with a machine whose game code is translated, and it says nothing about hardware fidelity.
+Two tiers and a fallback, **counted apart in the report and never added to make one figure of translation**.
 
-- **Found by content, never by address**: CD-RTOS loads position-independent modules wherever it has room, and the same instruction is the same step
-  everywhere (PC-relative operands read the live PC).
-- **Guarded each time it runs**: the words in memory at that moment must be the step's. Code loaded later, changed by the program or by the disc's DMA
-  simply finds another step, or none.
-- **Counted fallback**: an instruction with no step runs on the engine's interpreter and is counted.
-- The fetches still make their bus accesses, whose wait states are part of the time; traps, interrupts, STOP and faults stay the interpreter's code.
-- **Two sources**. The instructions the conversion's routes ran, recorded by its reference run. And **static candidates** (`retrorecomp/cdi_static.py`): the
-  code of the OS-9 modules of the ROM and of the disc, followed from their entry points. Nothing ran a candidate; a wrong one is a step that never runs. They
-  are counted apart in the report.
-- `retrorecomp/cdi_codegen.py` makes the handlers' text from the pinned `m68k.c` by counted replacements and writes the steps; `native/cdi_machine/cdi_steps.c`
-  finds them and records the instructions that have none.
+**1. Translated regions** (`retrorecomp/cdi_translate.py`, `native/cdi_machine/cdi_regions.*`). The code of the game and of CD-RTOS that the conversion's routes came to, written in C from the
+pinned machine's own semantics (cdiPC, MIT) and the clock table it holds: our own generator, no file of another machine, no code of another project. A region is a run of at most 48 words: flags
+in C locals that the compiler drops when nothing reads them, direct branches as gotos, loops inside the region.
+
+- **Found by content, never by address**, and compared whole with the memory each time it is entered: code loaded elsewhere, loaded later or changed runs its own region or none.
+- **Between two events only**: a region runs when the next video line, timer, serial byte or end of the slice is far enough for it to finish its stretch, so the clock is the machine's at
+  each event. A region is left, before the instruction, when the next stretch might not fit, when an operand is not plain RAM or ROM, and when the machine would fault; after it,
+  when a store changed the region's own bytes.
+- **Not translated**: what changes the status register's high byte, TRAP, RTE, STOP, RESET, CHK, MOVE USP, MOVEP, TRAPV, RTR, the decimal instructions, and the code no route came to.
+- **Each translated opcode is compared with the machine's own handler** by `tools/cdi_translate_selftest.py`, without a ROM: 42,686 opcodes on 2,167,947 random states (registers, flags, modes,
+  operands at the ends of a bank, odd, in a device), 0 different in registers, flags, program counter, clocks or bytes written. It first makes four translations wrong on purpose and must find
+  them. A game built with the same check undid and replayed 39 million instructions of Hotel Mario's two routes one at a time: no difference.
+
+**2. Native steps**: one C function for one distinct instruction, cdiPC's **own handler of that instruction, specialised**, with all its words fixed, as the PlayStation's steps hold its core's
+handlers. They run what a region leaves, one instruction at a time, guarded by the words in memory at that moment. Two sources: the instructions the routes ran, and **static
+candidates** (`retrorecomp/cdi_static.py`), the code of the OS-9 modules of the ROM and of the disc followed from their entry points. Nothing ran a candidate; a wrong one is a step that never runs.
+`retrorecomp/cdi_codegen.py` makes the handlers' text from the pinned `m68k.c` by counted replacements.
+
+**3. The engine's interpreter**, for an instruction that has neither: counted, and shown.
+
+The chips stay the engine's C code. None of this says anything about a real SCC68070: the reference is the machine's interpreter, and speed is not measured yet.
+
+**Five rules of the search for code.** Four come from the scc68070 profile of mstan/m68k-recomp-core at `e6673d7` (MIT, [notice](../licenses/m68k-recomp-core-scc68070.md)), written again on our
+walk: the callback registered with F$IRQ, the place an OS-9 library call comes back to, the call through a constant in a register, the run of branches behind an indexed jump.
+The fifth, the table of offsets behind an indexed jump, is ours. On seven discs they add 551 to 1,671 distinct instructions each, of which a route ran 87 to 308.
 
 **What the static candidates change**, on Hotel Mario and a route of 8,300 fields the steps were not made from: with the instructions of a 1,800-field
 route alone, 4,107,924 of 55,047,566 instructions were interpreted (7.5 %); with the candidates, 678,332 (1.2 %). What remains is code the game loads from
@@ -168,12 +179,12 @@ answer; and the ranges of addresses that raise a bus error, the riskiest.
 | `retrorecomp/systems/philips_cdi.py` | the profile |
 | `retrorecomp/cdi_disc.py`, `cdi_rom.py`, `cdi.py` | the disc label and directories; the table of player ROMs; the input and its identity |
 | `retrorecomp/cdi_engine.py` | the pinned engine and the replacements of its copy |
-| `retrorecomp/cdi_codegen.py`, `cdi_static.py` | the native steps; the candidates of the OS-9 modules |
+| `retrorecomp/cdi_translate.py`, `cdi_codegen.py`, `cdi_static.py` | the translated regions; the native steps; the candidates of the OS-9 modules |
 | `retrorecomp/cdi_build.py`, `cdi_conversion.py` | the project of a game; the routes, the comparison with the reference, the checks, the report |
 | `retrorecomp/disc_pack.py`, `native/disc_pack.c` | the discs a game holds, a format shared with the machines that join it |
-| `native/cdi_machine/` | the game's program (`cdi_game.c`), our disc provider, the empty cartridge slot, the clock, the gain table, the search of the steps, the machine's state |
+| `native/cdi_machine/` | the dispatch of the regions (`cdi_regions.*`), the game's program (`cdi_game.c`), our disc provider, the empty cartridge slot, the clock, the gain table, the search of the steps, the machine's state |
 | `native/hostkit/adapters/rrhk_cdi.c` | the machine on the common player shell |
-| `tests/test_cdi_*.py`, `tests/test_disc_pack.py`, `tools/disc_pack_selftest.py` | authored discs, ROM tables, routes, modules and packs; no commercial byte |
+| `tests/test_cdi_*.py`, `tests/test_disc_pack.py`, `tools/disc_pack_selftest.py`, `tools/cdi_translate_selftest.py` | authored discs, ROM tables, routes, modules and packs; no commercial byte |
 
 The game's identity is the digest of the disc's raw sectors, so a CHD and the CUE/BIN set it was made from are one game. The player ROM is part of what an
 export depends on (its hash), not of the game.
