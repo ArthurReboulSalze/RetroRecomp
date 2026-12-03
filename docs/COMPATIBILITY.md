@@ -1,5 +1,6 @@
 # Compatibility and evidence
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Current scope
 
 Since release **1.0.3** the supported profiles have joined one after another; the current list is the table of the [README](../README.md#console-support).
