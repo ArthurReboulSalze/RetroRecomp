@@ -178,7 +178,11 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
   to a state: it is set before the slave's first frame, so no state exists from before it. On the reference, Impact's states taken at frames 60, 400
   and 1,200 and loaded by a fresh process continue the unbroken run exactly, every column of the trace, and a rollback every 25 frames
   changes nothing. `tools/amiga_rollback_selftest.py` now turns PA0 into an input and back in its loop, on both models: it passes
-  with the change and fails without it (the program's saves are never made).
+  with the change and fails without it (the program's saves are never made). The native game, converted at the standard level on Windows:
+  Impact, Impact 95, Sensible World of Soccer 96/97 and Lotus 2 equal the fresh reference on both routes, the packed copy too, with 0
+  interpreted instructions. A two-seat match of Impact on one PC (`tools/netplay_game_smoke.py`, no network) passes with rollback, with a restart, a
+  save and a load, and on the delay tier with 2 % of packets lost. Without the change the same conversion ended as « validated » on a black picture (1
+  picture not black in 3,600 frames, 97 % interpreted): native and reference agreed on the fault, and no route warning is raised for it.
 - **Sensible World of Soccer 96/97 on the Amiga 500 is slower than on the A1200, and so is the machine.** The install's slave (v1.7, Galahad,
   2001, BaseMem 2 MiB, no ExpMem) runs the whole game from chip RAM, where the 68000 at 7 MHz shares the bus with the bitplanes and the
   Blitter. Measured on a match between two computer teams (vAmiga's interpreted 68000, guest frames, no host time; matches of
