@@ -258,6 +258,22 @@ which asked for another pass. A row is now one address and one opcode.
 
 **What moves:** the Super Nintendo game stamp only. Quick states: no new field.
 
+## Super Nintendo: the sound's time advances the same way on Windows and Linux (next release)
+
+The engine has two ways of moving the sound chip's clock: one clock at a time, or by spans from one SPC700 instruction, sample or port write
+to the next. It chooses the spans on Windows x64 and the other way elsewhere, and we had left it the choice: since 1.6.8 a Windows game and a
+Linux game of the same cartridge did not run the same code there. Both use the spans now (`snes_timing.build_choices`).
+
+- **Windows games sound as before:** their choice does not change.
+- **The two ways gave the same thing** wherever they were compared, 3,600 frames each of Super Mario World, Secret of Mana, Star Ocean (S-DD1)
+  and Asterix (PAL): the picture and sound of every frame, and the multiplayer digest of a two-pad route with its seven parts; on Windows,
+  on Linux (Debian 13 in WSL), and between the two. No Super FX, SA-1 or CX4 game was compared this time.
+- **Matches:** a two-seat session on one PC (1,800 frames, Super Mario World and Secret of Mana) passes on each system and gives the same
+  digests on both. No session was played between a Windows PC and a Linux PC with this change.
+- Nothing was timed.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

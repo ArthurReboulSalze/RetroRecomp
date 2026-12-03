@@ -297,9 +297,12 @@ on the panel ([UPGRADES.md](UPGRADES.md)).
 - **What the engine now does that we carried.** A native-mode `BRK` takes 8 cycles in the engine itself; the correction we carried since 1.6.3 is
   retired (the adapter now requires the engine's line and refuses a text that lost it), so no stamp-visible cycle changes.
 - **What the range offers behind a build selection and we do not enable.** The fused read of immutable ROM bytes
-  (`SNESRECOMP_INTERP_FUSED_ROM_READ`), the fused dry and echo mixing of the DSP, the selectable native APU spans, the batched legacy Mode 7
+  (`SNESRECOMP_INTERP_FUSED_ROM_READ`), the fused dry and echo mixing of the DSP, the batched legacy Mode 7
   line images and the HD Mode 7 and render-worker machinery. Each one is a speed or presentation choice with its own proof; none is on
   here. They are the candidates of the next performance pass, which needs a timing on a quiet PC.
+- **What the engine chose for us without our saying so.** The native APU spans (`SNESRECOMP_APU_TIME_IMPL`) are the engine's default on
+  Windows x64 only: the games of 1.6.8 to 1.12.1 had them on Windows and not on Linux (an earlier text of this page said none was on).
+  `snes_timing.build_choices` gives both systems the spans now; the proof is in [UPGRADES.md](UPGRADES.md).
 
 ## Fixes carried as our own patches in 1.6.3
 

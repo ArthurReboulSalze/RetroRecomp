@@ -105,9 +105,16 @@ def runtime(source):
     return configured(source)
 
 
+def build_choices(source):
+    """The sound's time advances the same way on every system. Left alone, the engine takes its spans (NATIVE: from one SPC700 instruction,
+    sample or port write to the next) on Windows x64 and one clock at a time (LLE) elsewhere; both give the same state and samples, but the
+    two players of a match would run two different codes. Only the default changes: the engine still names its choice at configure time."""
+    return replace(source, 'set(_SNESRECOMP_APU_DEFAULT "LLE")', 'set(_SNESRECOMP_APU_DEFAULT "NATIVE")')
+
+
 def adapt_engine(staged):
     for name, adapt in (('apu_frame_clock.h', apu_clock), ('beam_frame_driver.c', frame_driver),
                         ('snes/snes.c', bus), ('snes/ppu.c', ppu),
-                        ('snes/interp_bridge.c', bridge), ('common_rtl.c', runtime)):
+                        ('snes/interp_bridge.c', bridge), ('common_rtl.c', runtime), ('../runner.cmake', build_choices)):
         path = staged / 'runner/src' / name
         path.write_text(adapt(path.read_text(encoding='utf-8')), encoding='utf-8')
