@@ -208,9 +208,14 @@ start; a measure on a quiet PC, the silent frame and the snapshot apart, decides
 | Sonic CD (US), two pads, delay | 2,400 | the same | 40 of 40 |
 | Snatcher (US), gun in turns, delay | 2,700 | save, load, the turn passed | 45 of 45 |
 | Final Fight CD (US), rollback of five | 1,500 | | 25 of 25 |
+| Snatcher (US), with the wider digest, gun in turns, delay of 2, no loss | 2,400 | the turn passed | 40 of 40 |
+| the same, 30 ms, 10 ms, 2 % | 3,000 | save, load, restart, turn passed | 50 of 50 |
+| the same, rollback of five | 2,400 | the turn passed | 40 of 40, 202 and 232 corrections, 3 frames at the deepest |
 
-The digest of a match holds more than the conversion's: the sample chip, the CD controller, the rotation chip, the drive's dates, the gate array and the gun as well, as named fields. The runs of this table are of the digest before
-that widening, but for the last lines of the checks below.
+The digest of a match holds more than the conversion's: the sample chip, the CD controller, the rotation chip, the drive's dates, the gate array and the gun as well, as named fields. The first four runs of this table
+are of the digest before that widening, the last three of the new one.
+
+**The snapshot at many points** (`--snap-probe 300:20:60`): Snatcher, pads and an aim that leaves the picture and comes back, 41 snapshots from frame 300 to 3,500, each loaded and its 20 frames run again: the same digests and the same sound.
 
 **Learned paths.** What a player's own game taught the next conversion (F12) changes the generated code, so two players whose games learned different things are refused (« learned paths »), as on the other machines without
 `netplay_portable`; that stays false here: the mixed-build gate does not know this machine.
