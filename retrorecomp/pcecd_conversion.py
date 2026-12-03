@@ -26,8 +26,8 @@ from .platforms import target_id
 from .report_schema import write_report
 
 NOT_YET = 'The PC Engine CD converter files are missing from this installation.'
-RUN_MB = 256                # peak working set of one run without a capture
-CAPTURE_RUN_MB = 512        # the same for a run that captures its code
+RUN_MB = 64                 # peak memory of one run without a capture: 11 MB measured, 24 MB with a quick state (Akumajou Dracula X)
+CAPTURE_RUN_MB = 128        # the same for a run that captures its code: 72 MB measured, in the larger format
 
 
 def _system() -> dict:

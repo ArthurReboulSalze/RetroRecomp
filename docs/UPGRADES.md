@@ -223,6 +223,19 @@ ignored bit of the sprite table for a few seconds (Growl, Bonanza Bros., Arrow F
 in mid-match, and one taken on the black screen, load in the new one and go on (the chip is freed at the next frame). An `.rrsram` file of the old game is accepted as it is.
 What the old game failed to write is not in it.
 
+## PC Engine and PC Engine CD: more of a conversion runs side by side (next release)
+
+The routes on the reference and on the native build, the CD's exploration styles (fixed at two at a time before), the replays of the published executable, and the quick state and
+Backup RAM checks now run side by side within the conversion's core budget (`retrorecomp/core_budget.py`) and the free memory. One run is counted as 64 MB, or 128 MB when it captures its code;
+the peaks measured are 30 MB and 72 MB. A route whose capture does not fit the ordinary format sends the routes after it to the larger one, as before, so the result does not depend on how many run
+at once. The report has one time, `state_and_backup_checks`, instead of `state_checks` and `backup_checks`.
+
+Results are the same. Blazing Lazers and Akumajou Dracula X - Chi no Rondo were converted from an empty library at the extended level, before and after, at the same folder path: the published
+executables are byte-identical, and so are the traces, captures, quick states and generated modules; the reports differ only in their times, dates and stamps. The two conversions took 11 min 7 s
+then 9 min 23 s, and 24 min 56 s then 13 min 2 s, on a PC that was not kept quiet: an indication, not a measure.
+
+Only the game stamps of the PC Engine and the PC Engine CD move: their exports are offered a reconversion, which gives the same game.
+
 ## Super Nintendo: the MSU-1, with the player's own pack (next release)
 
 A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([SNES.md](SNES.md#msu-1-the-players-own-pack)).

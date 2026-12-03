@@ -45,8 +45,8 @@ I, II, SELECT, RUN, UP, RIGHT, DOWN, LEFT = 0x001, 0x002, 0x004, 0x008, 0x010, 0
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 CAPTURE_IDENTITY_LIMIT = 65536      # the engine's bound on identities per capture and per module profile of its ordinary format
-REFERENCE_RUN_MB = 32               # peak working set of one run without a capture: 13 to 15 MB measured (Boxyboy, Raiden), with a margin for larger cards
-CAPTURE_RUN_MB = 512                # the same for a run that captures its code
+REFERENCE_RUN_MB = 64               # peak memory of one run without a capture: 17 MB measured, 30 MB with a quick state (Blazing Lazers), with a margin for larger cards
+CAPTURE_RUN_MB = 128                # the same for a run that captures its code: 16 MB in the ordinary format, 72 MB in the larger one (Akumajou Dracula X on the CD)
 EXTENDED_CAPTURE_LIMIT = 1048576    # the bound of its larger format: opt-in, for a card the ordinary one cannot hold (the Street Fighter II board)
 DECLARED_KEYS = ('declared_instructions', 'declared_only', 'declared_observed_overlap', 'observed_only', 'unsupported_declarations', 'emitted_instructions')
 
