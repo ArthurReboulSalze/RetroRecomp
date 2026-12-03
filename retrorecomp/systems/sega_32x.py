@@ -39,7 +39,7 @@ class Sega32XProfile(SystemProfile):
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
     # The third-party components its games will hold (the Mega Drive half, the SH-2); the others join with what is compiled.
-    notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md')
+    notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md', 'licenses/s32x-machine.md')
     # What a conversion will write that decides the run (planned; nothing is written yet): the Mega Drive half's files as the Mega Drive's own
     # profile lists them, the SH-2 runs (retrorecomp/sh2_chain.py) and the machine's settings.
     simulation_sources = (SimulationSource('steps/*.c'),

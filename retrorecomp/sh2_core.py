@@ -1,14 +1,15 @@
 """The SH-2 core the Sega 32X compiles: mstan/sh2-recomp-core (MIT), fetched file by file at a pinned revision, checked by size and
 SHA-256, and staged with our anchored edits (licenses/sh2-recomp-core.md).
 
-It gives the decoder, the operations of each instruction, the interpreter and the models of the SH7604's cache, divider and registers. Its
-two code generators are not used: the native runs are written by `sh2_chain`. Each edit adds what the pinned revision leaves out or
-follows the Hitachi SH-1/SH-2 Programming Manual (3 September 1996) and the SH7604 Hardware Manual (revision 4.0):
+It gives the decoder, the operations of each instruction, the interpreter and the models of the SH7604's cache and on-chip registers. Its DMA transfers are not
+used (`native/sh2_chain/sh2_onchip.c` has ours, with the 16-byte units), nor its two code generators: the native runs are written by
+`sh2_chain`. Each edit adds what the pinned revision leaves out or follows the Hitachi SH-1/SH-2 Programming Manual (3 September 1996) and the SH7604 Hardware Manual (revision 4.0):
 
 * the five instructions it does not decode (CMP/STR, ADDV, SUBV, NEGC, TRAPA) and the entry of an exception;
 * MAC.W with the S bit: an overflow also sets the lowest bit of MACH (Programming Manual, 6.31). MAC.L is left as it is: the manual
   enables only the lower 48 bits of the accumulator, which is what the core does;
-* RTE keeps its first long over a second one that has to wait, as MAC does.
+* RTE keeps its first long over a second one that has to wait, as MAC does;
+* TAS.B reads around the cache and refuses what is not memory (Hardware Manual, 8.4.4 and table 4.6): a semaphore shared by two CPUs needs it.
 
 An edit whose text moved refuses the source.
 """
@@ -36,10 +37,16 @@ FILES = {
     'include/sh2_recomp/sh7604_cache.h': (2139, '0d8e446f31a7c067d9166705251a21a8027e392e70daa5cc89d160665cdfaa0d'),
     'include/sh2_recomp/sh7604_system.h': (2438, 'b51fd3f50b701785116944fe27258da32e609293c0bd5ae0f555cea715b05a99'),
     'include/sh2_recomp/sh7604_divu.h': (999, '53006952e275e6408a53bc00d6e5c7b1fc919398b3cd270ab1f6648be218ca54'),
+    'include/sh2_recomp/sh7604_frt.h': (907, '2f53860d66e7277062b1b69e2f243c19b090fdbb5ac0dfc26a7877cda19d0023'),
+    'include/sh2_recomp/sh7604_bsc.h': (1266, '5f2e0e43d5fa62c21d512c610ad268743ca913fa6221b9079b122f48570e089f'),
+    'include/sh2_recomp/sh7604_dmac.h': (1211, '1edc683407ea4a0019c0b9e15934fb215c08d56464464db7a874b6b4d15fe36f'),
     'src/interpreter.c': (1128, '076583398ac74753e977eb5dbaba8b1370c5fa226551669f7ddc190c1f494774'),
     'src/sh7604_cache.c': (5980, '12af1cd00414251c3ec10ef6a57fee8bbe09117351db7abadc1870a848cacc7b'),
     'src/sh7604_divu.c': (5687, '5c362609eedc5c087e97281c3b5cac71f55fff7938cbb3e1d2f711395b1b28fe'),
     'src/sh7604_system.c': (10656, '2ac21d7e57e7783732da71b5de1c114c0d65ca4dfbd2592a0c66b215ebdfaf77'),
+    'src/sh7604_frt.c': (4125, 'f3ef6c5cdb2d0e8a15b26e7d99b8033f4f2ee9a3d8a7c418513d044e5d9daa3a'),
+    'src/sh7604_bsc.c': (4284, '8f60ac13743a26dfebdce045a4f0b3acb7793a677d8f9117f8d5d0006005fb35'),
+    'src/sh7604_dmac.c': (6200, 'd7051320bdeb2eed4018eab837011a286a4f5ff9a50d94fb06a647dd44622097'),
 }
 
 # file -> ((text, its replacement), ...), each text once in the pinned file
@@ -187,6 +194,11 @@ EDITS = {
          '}\n'
          '\n'
          'Sh2StepResult sh2_op_rte(Sh2Context *context)\n'),
+        ('        const Sh2StepResult result = read_data(context, address, 1, &input);\n',
+         '        /* Hardware Manual, 8.4.4 and table 4.6: TAS.B reads around the cache, and only memory. */\n'
+         '        if (test_and_set && address >> 30)\n'
+         '            return SH2_STEP_ADDRESS_ERROR;\n'
+         '        const Sh2StepResult result = read_data(context, test_and_set ? address | 0x20000000u : address, 1, &input);\n'),
         ('    context->interrupt_stage = 0;\n'
          '    context->mac_opcode = 0;\n',
          '    context->interrupt_stage = 0;\n'

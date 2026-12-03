@@ -199,10 +199,10 @@ class Run:
         self.w(f'    {{ const uint32_t at = xpc & ~1u; const int got_ = unc ? sh2c_fetch_word(c, at, W_{self.name}[xi >> 1]) : sh2c_fetch_line(c, &G_{self.name}[L_{self.name}[(at >> 4) - 0x{base >> 4:x}u]], at);')
         self.w('      if (got_ < 0) { xr = (Sh2StepResult)got_; dest = xpc & 1 ? dest : 0; goto x_miss; } cyc += (unsigned)got_; }')
         self.w('x_start:')
-        self.w(f'    switch (xi) {{{cases} default: SAVE(xpc & ~1u); state->delay_pending = xpc & 1; state->delay_target = dest; c->started = 2; return SH2_STEP_OK; }}')
+        self.w(f'    switch (xi) {{{cases} default: SAVE(xpc & ~1u); state->delay_pending = xpc & 1; state->delay_target = dest; c->started = 3; return SH2_STEP_OK; }}')
         head = (f'static const Sh2Site X_{self.name}[] = {{{sites}}};\nstatic const uint16_t W_{self.name}[] = {{{data}}};\nstatic const uint16_t L_{self.name}[] = {{{line_of}}};\nstatic const Sh2Line G_{self.name}[] = {{\n  {rows}}};\n'
                 f'static Sh2StepResult {self.name}(Sh7604 *c)\n{{\n    Sh2State *const state = &c->core.state;\n    uint64_t cyc = state->cycles;\n'
-                f'    uint32_t n = 0, dest = state->delay_target, xpc = 0, xi = 0; Sh2StepResult xr = SH2_STEP_OK;\n    const bool unc = !(state->pc >> 29) && !(c->sys.cache_control & 1);\n'
+                f'    uint32_t n = 0, dest = state->delay_target, xpc = 0, xi = 0; Sh2StepResult xr = SH2_STEP_OK;\n    const bool unc = state->pc >> 29 ? state->pc >> 29 == 1 : !(c->sys.cache_control & 1);\n'
                 f'    if (unc) c->deadline = 0;\n    xpc = state->pc | state->delay_pending;\n    (void)dest;\n'
                 f'    if (c->started) {{ c->started = 0; xi = xpc - 0x{base:08x}u; goto x_start; }}\n    goto x_enter;\n')
         return head + '\n'.join(self.out) + '\n}\n', self.pcs, slots
@@ -240,7 +240,7 @@ static void add(Sh7604 *c, const Row *rows, unsigned count)
             c->array_runs[(rows[i].pc & 0xfff) >> 1] = rows[i].run;
             continue;
         }
-        Sh2Run **page = &c->runs[rows[i].pc >> 12];
+        Sh2Run **page = &c->runs[(rows[i].pc & 0x07ffffffu) >> 12 | (rows[i].pc >> 29) << 15];
         if (!*page) *page = calloc(2048, sizeof(Sh2Run));
         (*page)[(rows[i].pc & 0xfff) >> 1] = rows[i].run;
     }
