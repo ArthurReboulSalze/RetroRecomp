@@ -16,7 +16,7 @@ CHAOTIX_REVISION = 'cddc8737e91f2bca2ea76b9940ae44f344b72dc9'
 MAME_REVISION = 'c73201ecb503da24faa6b3492e4353b9765da9d6'          # of src/mame/shared/mega32x.cpp
 
 MASTER_BYTES, SLAVE_BYTES, VECTOR_BYTES = 2048, 1024, 256
-START = 0x140                           # where each program begins, behind the 80 vectors of the SH-2 that can be taken before a game sets its own
+START = 0x140, 0x240                    # where each program begins, behind the 80 vectors that can be taken before a game sets its own; no address has two codes
 HEADER = 0x220003D4                     # in the module header: source, destination, length, entries, vector bases (cache-through)
 CARTRIDGE, SDRAM, ADAPTER, PORTS = 0x22000000, 0x26000000, 0x20004000, 0x20004020
 M_OK, S_OK = int.from_bytes(b'M_OK', 'big'), int.from_bytes(b'S_OK', 'big')
@@ -65,11 +65,12 @@ def checksum(rom: bytes) -> int:
     return sum(memoryview(rom)[0x200:end:2]) * 256 + sum(memoryview(rom)[0x201:end:2]) & 0xFFFF
 
 
-def _rom(size: int, lines: list, stack: int) -> bytes:
+def _rom(size: int, lines: list, cpu: int) -> bytes:
     """A boot ROM: every vector to a BRA to itself but the reset's, then the program."""
-    code = _assemble(START, lines)
-    stop = START + len(code)
-    image = bytearray(START.to_bytes(4, 'big') + stack.to_bytes(4, 'big') + stop.to_bytes(4, 'big') * (START // 4 - 2) + code + bytes((0xAF, 0xFE, 0x00, 0x09)))
+    start = START[cpu]
+    code = _assemble(start, lines)
+    stop = start + len(code)
+    image = bytearray(start.to_bytes(4, 'big') + STACKS[cpu].to_bytes(4, 'big') + stop.to_bytes(4, 'big') * (start // 4 - 2) + code + bytes((0xAF, 0xFE, 0x00, 0x09)))
     assert len(image) <= size
     return bytes(image.ljust(size, b'\0'))
 
@@ -103,7 +104,7 @@ def master(rom: bytes) -> bytes:
         0x4301, 0x2338, ('bt', 'done'),                                 # SHLR R3 ; TST R3,R3
         'copy', 0x6015, 0x2201, 0x4310, 0x7202, ('bf', 'copy'),         # MOV.W @R1+,R0 ; MOV.W R0,@R2 ; DT R3 ; ADD #2,R2
         'done', ('lit', 9, PORTS), ('lit', 0, checksum(rom)), 0x8194,   # MOV.W R0,@(8,R9): the sum in the fifth port, before the answer
-        *_start(3, 5, M_OK, 0)], STACKS[0])
+        *_start(3, 5, M_OK, 0)], 0)
 
 
 def slave() -> bytes:
@@ -112,7 +113,7 @@ def slave() -> bytes:
         0xE240, 'late', 0x4210, ('bf', 'late'),                         # the master clears the port meanwhile
         ('lit', 9, PORTS), ('lit', 1, M_OK),
         'wait', 0x6092, 0x3010, ('bf', 'wait'),                         # MOV.L @R9,R0 ; CMP/EQ R1,R0
-        *_start(4, 6, S_OK, 1)], STACKS[1])
+        *_start(4, 6, S_OK, 1)], 1)
 
 
 def vectors() -> bytes:
