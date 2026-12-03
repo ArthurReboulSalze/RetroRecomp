@@ -26,8 +26,6 @@
   <a href="https://retro-recomp.com">Website</a>
 </p>
 
-Questions? The [FAQ](docs/FAQ.md#questions) answers the ones players ask most.
-
 AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). [AGENTS.md](AGENTS.md) is the short version, and the [FAQ](docs/FAQ.md) answers users' questions.
 
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
