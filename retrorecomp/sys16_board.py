@@ -51,7 +51,7 @@ def audio_model(game: dict) -> dict:
 
 
 # The speed of a trackball, in counts a frame at the end of the stick or with a key held. MAME's is 5 and its sensitivity 75 %: tried on a screen by nobody yet.
-BALL_STEP = 12
+BALL_STEP = 8
 
 
 def controls(game: dict) -> dict:
