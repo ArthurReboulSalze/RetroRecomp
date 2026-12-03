@@ -130,12 +130,12 @@ allowed the main 68000's, and kept it until taken. An authored program showed it
 
 The CD unit keeps 8 KiB of backup memory, which a game refuses when it is not formatted. The machine **formats it itself** (`megacd_format.c`), and Sonic CD wrote its
 own save in a memory formatted that way. One file per game, `datas/saves/<game>-<disc>.rrsram`, survives a rebuild of the game; an unusable file is set aside,
-never deleted.
+never deleted. Each conversion checks it in fresh processes: a valid file reaches the game, eleven damaged ones are set aside whole, and what the route wrote is there the next time.
 
 **Quick states** (F8, F9, "Resume last session") hold the whole machine between two frames: both 68000, the Z80, the memories, the CD unit's devices and the place on the disc, the
 VDP, the picture and the sound under construction, the backup memory included (`megacd_state.c`). A state belongs to one disc and one build: any other is refused and
 nothing changes. Each conversion checks one: the delivered game writes a state at half of its first route, a fresh process loads it and must give the reference's machine at every
-remaining frame. The **multiplayer snapshot** is the same bytes in memory; `--snap-probe AT:N` takes one, runs N frames, loads it and compares the digest and the sound of
+remaining frame; thirteen damaged copies and a missing file must be refused. The **multiplayer snapshot** is the same bytes in memory; `--snap-probe AT:N` takes one, runs N frames, loads it and compares the digest and the sound of
 every frame. No match has been played: `netplay_session` stays off until the multiplayer step.
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
