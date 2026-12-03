@@ -79,7 +79,7 @@ combinations, Shift+F1 and Esc.
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Controls by machine
 
-F1 in a game lists the keys of that game, as you set them. The machines in development are below too.
+F1 in a game lists the keys of that game, as you set them.
 
 | Machine | On this page | On the machine's page |
 | --- | --- | --- |
