@@ -190,12 +190,22 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
         wrong.append(str(stop))
     report = native[0]
     board = report['s32x']
+    # The engine counts its master clocks in 32 bits: the same program, begun shortly before they turn over, must not see it (a game meets that after 80 seconds).
+    backend = project / 'md_backend.c'
+    text = backend.read_text(encoding='utf-8')
+    begun = text.replace('machine_init(); rr16_md_ym_reset();', 'machine_init(); g_machine.master_cycle = 4294000000u; rr16_md_ym_reset();')
+    if begun == text:
+        raise SystemExit('the place where the engine begins moved')
+    backend.write_text(begun, encoding='utf-8', newline='\n')
+    turned = probe(s32x_build.build(project, sdl), folder, 'turned')
+    wrong += [f"the engine's clock turned over: {item}" for item in [f'frame {i + 1}' for i, (x, y) in enumerate(zip(turned[1], native[1], strict=True)) if (x['frame_hash'], x['pc']) != (y['frame_hash'], y['pc'])][:3]
+              + [key for key, value in board.items() if turned[0]['s32x'][key] != value]]
     result = int(board['ports'][24:28], 16)
     print(f"the 68000's result {result:04x}; 68000 native {report['native_entries']}, interpreted {report['interpreted_opcodes']}; "
           f"master {board['master']['native']} native, {board['master']['interpreted']} interpreted; slave {board['slave']['native']}, {board['slave']['interpreted']}")
     image = (folder / 'native.ppm').read_bytes()
     for what, good in (('each point of the picture is the one drawn', image == b'P6\n320 224\n255\n' + picture() * 224),
-                       ('the SH-2 clock', board['time'] == FRAMES * 262 * 3420 * 3 // 7), ('the adapter is on and the SH-2 run', board['adapter'] and board['running']), ('the 68000 finished its talk', board['ports'][16:20] == f'{ROUNDS:04x}'),
+                       ('no access of the 68000 far behind the SH-2', board['late_most'] < 600), ('the SH-2 clock', board['time'] == FRAMES * 262 * 3420 * 3 // 7), ('the adapter is on and the SH-2 run', board['adapter'] and board['running']), ('the 68000 finished its talk', board['ports'][16:20] == f'{ROUNDS:04x}'),
                        ('no 68000 instruction was interpreted', report['interpreted_opcodes'] == 0), ('no fault', not report['execution_fault']),
                        ('no exception', not board['master']['exceptions'] + board['slave']['exceptions']), ('the picture is 320 wide and the packed mode', board['mode'] & 3 == 1 and report['visible_width'] == 320),
                        ('most of the SH-2 work is native', all(board[name]['native'] > 20 * board[name]['interpreted'] for name in ('master', 'slave')))):
@@ -210,6 +220,7 @@ DEFECTS = (
     ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
     ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),
     ('the snapshot of a match forgets the adapter', 's32x_md.c', '    rr_s32x_state_load(buffer);\n    return true;\n', '    return true;\n'),
+    ("the 68000's time comes from the engine's 32-bit clock", 's32x_md.c', '    const uint64_t t = clock32(line_start + machine_vdp_phase());', '    extern uint64_t machine_cart_stamp(void); const uint64_t t = clock32(machine_cart_stamp());'),
     ('the SH-2 run at 2/7 of the master clock', 's32x_md.c', 'return master * 3 / 7;', 'return master * 2 / 7;'),
 )
 

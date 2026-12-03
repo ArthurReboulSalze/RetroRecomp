@@ -121,6 +121,14 @@ static void picture(void)
     lines(0, 2);                                                /* the mode is taken at a line's end */
     put(0xa1518a, 2, 1);
     CHECK("shown, the swap waits: FEN set, FS unchanged", get(0xa1518a, 2) & 3, 2);
+    {
+        const uint64_t before = b->fb_refused;
+        const uint32_t kept = get(0x840010, 2);
+        put(0x840010, 2, 0xbeef);
+        CHECK("while it waits the buffer in use answers", get(0x840010, 2), 0xbeef);
+        put(0x840010, 2, kept);
+        CHECK("and refuses nothing", b->fb_refused - before, 0);
+    }
     lines(224, 1);
     CHECK("at the vertical blanking it is done", get(0xa1518a, 2) & 3, 1);
     CHECK("a line of the packed mode", s32x_line(b, 0, line) && line[0] == 0x8001 && line[1] == 2 && line[2] == 0x8003 && line[3] == 0x8005, 1);

@@ -103,6 +103,7 @@ DEFECTS = (
     ('an access does not wait for the events before it', 'if ((b->events && b->event[0].time <= now) || b->pwm_next <= now) return SH2_BUS_WAIT;', ''),
     ('the data port asks once a block', 'if (channel) sh2c_dreq(c, 1, false); else dreq_lines(c->board);', 'if (channel) sh2c_dreq(c, 1, false);'),
     ('the swap does not wait for the blanking', 'if (b->vblank || !(b->mode_now & 3)) b->fs = b->fs_asked;', 'b->fs = b->fs_asked;'),
+    ('the frame buffer is refused while a swap waits', 'if (b->fm != (who < 2)) { ++b->fb_refused; if (!write)', 'if (b->fm != (who < 2) || swap_waits(b)) { ++b->fb_refused; if (!write)'),
     ('a zero byte is written', 'if (byte) p[i] = byte;', 'p[i] = byte;'),
     ('a state keeps where the old board was', ' X(core.bus) X(core.user)', ''),
     ('a state forgets the ports', '    const bool native = b->native;\n    memcpy(live, b->cpu, sizeof live);\n    memcpy(b, in, sizeof *b);\n',

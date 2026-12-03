@@ -125,7 +125,7 @@ def check_row(run: dict, match) -> dict:
             'interpreter_percent': percent(run['native_entries'], run['interpreted_opcodes']), 'sub_interpreter_percent': percent(master['native'], master['interpreted']),
             'sub2_interpreter_percent': percent(slave['native'], slave['interpreted']), 'reference_match': match,
             'last_picture_change_frame': run['last_picture_change_frame'], **{name: run['s32x'][name] for name in ('pwm_changes', 'pwm_peak', 'fm_peak', 'mix_clipped')},
-            'adapter_counts': {name: run['s32x'][name] for name in ('fb_refused', 'fifo_lost', 'stopped', 'pwm_lost')}
+            'adapter_counts': {name: run['s32x'][name] for name in ('fb_refused', 'fifo_lost', 'stopped', 'pwm_lost', 'late_accesses', 'late_most')}
             | {f'{cpu}_{name}': run['s32x'][cpu][name] for cpu in ('master', 'slave') for name in ('refused', 'exceptions')}}
 
 
@@ -260,6 +260,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     for name, run in final.items():
         if not run['s32x']['adapter'] or run['last_picture_change_frame'] < 2:
             raise ConversionError(f'Sega 32X {name}: the adapter was never on, or the picture never moved; existing export preserved.')
+        if run['last_picture_change_frame'] < run['frames'] * 2 // 3:
+            emit(f'Warning: on the route {name} the picture stops changing at frame {run["last_picture_change_frame"]} of {run["frames"]}: a still screen, or a game that hangs. To be looked at.')
+        if run['s32x']['master']['exceptions'] + run['s32x']['slave']['exceptions']:
+            emit(f'Warning: on the route {name} a SH-2 took an exception (an address error or an illegal instruction): the game may have stopped. To be looked at.')
     rows = [check_row(final[name], True) for name, _, _ in plan]
     covered = all(not row[key] for row in rows for key in ('interpreted_opcodes', 'sub_interpreted_opcodes', 'sub2_interpreted_opcodes', 'audio_interpreted_opcodes'))
     from .console16 import REPOSITORIES

@@ -200,7 +200,9 @@ static void shared_write(S32xBoard *b, unsigned who, unsigned r, uint16_t v, boo
 /* ---- the frame buffer: a zero byte is not written, by a byte access anywhere or by any access to the overwrite image */
 static bool fb_access(S32xBoard *b, unsigned who, bool write, uint32_t a, unsigned n, uint32_t *v, uint64_t now, uint32_t *wait)
 {
-    if (b->fm != (who < 2) || swap_waits(b)) { ++b->fb_refused; if (!write) *v = n == 4 ? 0xffffffffu : (1u << 8 * n) - 1; return false; }   /* ares: no effect; the hardware's answer is not known */
+    /* The side that does not own it: no effect, as in ares. While a swap waits the buffer in use goes on answering, as in MAME: Doom keeps its own data behind
+       the picture and stops with a bus error when these accesses are refused. */
+    if (b->fm != (who < 2)) { ++b->fb_refused; if (!write) *v = n == 4 ? 0xffffffffu : (1u << 8 * n) - 1; return false; }
     if (now < b->busy_until) *wait += (uint32_t)(b->busy_until - now);
     uint8_t *p = drawn(b) + (a & 0x1ffff);
     if (!write) *v = sh2c_load(p, n);
