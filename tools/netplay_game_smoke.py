@@ -214,6 +214,8 @@ def main() -> int:
               f'{len(worker.history)} frames, {len(worker.digests)} digests ({len(set(worker.digests.values()))} different '
               f'values); late frames {worker.stats["late_frames"]}, waits {worker.stats["waits"]}, pace changes '
               f'{worker.stats["pace_changes"]}; game exit code {worker.exit_code}, worker exit code {worker.exit_code_of_process}')
+        if hello and hello['options']:          # this seat's own choices, before the host's reach it (what --seat-file changes)
+            print(f'    its own run-changing options: {", ".join(hello["options"].splitlines())}')
         if args.rollback:
             stats = worker.stats
             print(f'    tier {worker.tier}, prediction cap {args.rollback}: rollbacks {stats["rollbacks"]}, frames run again '
