@@ -16,8 +16,16 @@ extern RrhkUi rrhk;
 /* timing.c: explicit diagnostic only; accumulated in memory, written once. */
 typedef struct {
     uint64_t frames;
-    double total[6], maximum[6], thread_cpu;
+    double total[6], maximum[6], thread_cpu;      /* thread_cpu: in rrhk_thread_cpu()'s unit */
+    /* 3 December 2026: each frame's work (engine_and_delivery + audio_queue + drawing), in milliseconds, for the percentiles.
+     * Allocated only for a report; the frames past RRHK_TIMING_KEPT are counted, not kept. */
+    float *work_ms;
+    size_t kept;
+    bool list;                     /* a hidden-window test run: the report lists them too */
+    uint64_t over;                 /* frames whose work was longer than the machine's frame */
+    uint64_t clock_started, counter_started;      /* Windows: the two clocks that turn the thread's cycles into seconds */
 } RrhkTiming;
+#define RRHK_TIMING_KEPT 216000    /* an hour at 60 Hz */
 
 /* Everything the windowed loop keeps between its steps. One instance, in main.c. */
 typedef struct RrhkRun {
@@ -64,7 +72,7 @@ typedef struct RrhkRun {
     bool timing_enabled;
     RrhkTiming timing;
     Uint64 work_started, ticks[7];
-    double cpu_started;
+    double cpu_started, cpu_worked;      /* timing: the thread's CPU when the iteration began, and when its picture was presented */
     bool ran_frame;                /* timing: a frame was run in this iteration */
     const char *timing_path;
     /* The picture's store (1.7.0): max_width x max_height at open; a machine with pixel_pitch grows it, up to the renderer's
@@ -125,7 +133,8 @@ int rrhk_combo_icon(int index);                             /* Quit, Restart, Qu
 int rrhk_gfx_icon(const char *name);                        /* a graphics option by its English name */
 void rrhk_draw_icon(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int y, int icon, const char *letters);
 
-double rrhk_thread_cpu(void);
+double rrhk_thread_cpu(void);      /* this thread's CPU time: seconds, or cycles on Windows (rrhk_timing.c) */
+void rrhk_timing_open(RrhkTiming *timing, bool list);
 /* 1.9.0: the picture is drawn by SDL's software renderer on a real screen (not the dummy driver of the diagnostics): no graphics
  * card took it, the CPU scales it. The window says so once (rrhk_main.c). */
 bool rrhk_software_fallback(const char *renderer, const char *video_driver);
@@ -136,6 +145,15 @@ void rrhk_numeric_begin(RrhkNumeric *saved);
 void rrhk_numeric_end(const RrhkNumeric *saved);
 void rrhk_timing_write(const RrhkMachine *machine, const char *path, const RrhkTiming *timing,
                        SDL_Renderer *renderer, Uint64 frequency);
+
+void rrhk_timing_frame(RrhkRun *run);      /* one frame's sections; only when the report is on */
+
+/* rrhk_script.inc: the controls of a hidden-window test run from a script; nothing else sets rrhk_script_on. */
+extern bool rrhk_script_on;
+bool rrhk_script_open(const RrhkMachine *machine);
+void rrhk_script_close(void);
+uint16_t rrhk_script_word(int player, uint64_t frame);
+bool rrhk_script_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
 
 /* input.c */
 void rrhk_settings_path(void);

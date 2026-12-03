@@ -162,10 +162,16 @@ static bool media_select(int index) {
     return true;
 }
 
+static bool measured;
 static bool run_frame(uint16_t p1, uint16_t p2) {
     ++frames;
     last_pad[0] = p1; last_pad[1] = p2;
     for (int p = 0; p < 2; ++p) last_has[p] = rrhk_pad_axes(p, frames, last_axes[p]);
+    if (measured) {          /* the timing report's own run: 4 ms of work, then 8 ms of wait */
+        const Uint64 begun = SDL_GetPerformanceCounter();
+        if (frames & 1) while (SDL_GetPerformanceCounter() - begun < SDL_GetPerformanceFrequency() / 250) {}
+        else SDL_Delay(8);
+    }
     return !stop;
 }
 
@@ -1522,6 +1528,83 @@ static void set_env(const char *name, const char *value) {
 
 static void begin(void (*next)(void)) { script = next; step = 0; stop = false; apply_count = 0; }
 
+static void stop_at_once(void) { stop = true; }
+
+/* 3 December 2026: a test run that plays a script of the controls (RETRORECOMP_HOST_TEST_INPUT), and its timing report. */
+static void played_script(void) {
+    ++step;
+    if (frames == 3) CHECK(last_pad[0] == 0 && last_pad[1] == 0);
+    if (frames == 7) {
+        CHECK(last_pad[0] == (UP_BIT | CROSS_BIT) && last_pad[1] == DOWN_BIT);
+        CHECK(last_axes[0][0] == 1000 && last_axes[0][1] == -2000 && last_axes[0][2] == 3000 && last_axes[0][3] == -32767);
+        CHECK(last_axes[1][0] == 0 && last_axes[1][3] == 0);
+    }
+    if (frames == 13) CHECK(last_pad[0] == 0 && last_pad[1] == DOWN_BIT && last_axes[0][0] == 0);
+}
+
+static double number_after(const char *text, const char *key) {
+    const char *at = strstr(text, key);
+    return at ? atof(at + strlen(key)) : -1;
+}
+
+static void check_test_input(void) {
+    const char *path = "capabilities-input.txt", *report = "capabilities-played.json";
+    const char *wrong[] = {"0 1 Upp\n", "0 1 Up+\n", "0 9 Up\n", "0 1 Up 1 2 3\n", "0 1 Up 1 2 3 40000\n", "0 1 Up 1 2 3 4 5\n",
+                           "5 1 Up\n4 1 -\n", "0 1 0x\n", "0 1 0x1g\n", "0 1 0x10000\n", "zero 1 Up\n",
+                           "0 1 Analog\n"};       /* Analog: the host's own row, no bit of the machine */
+    set_env("RETRORECOMP_HOST_TEST_INPUT", path);
+    set_env("RETRORECOMP_HOST_TEST_FRAMES", "20");
+    for (size_t i = 0; i <= sizeof wrong / sizeof *wrong; ++i) {
+        FILE *file = i < sizeof wrong / sizeof *wrong ? fopen(path, "w") : NULL;
+        if (file) { fputs(wrong[i], file); fclose(file); } else remove(path);        /* the last: a file that is not there */
+        begin(played_script);
+        CHECK(rrhk_main(&full, "Capabilities", 2) != 0);
+        CHECK(step == 0);
+    }
+    FILE *file = fopen(path, "w");
+    CHECK(file != NULL);
+    if (!file) return;
+    fprintf(file, "# frame player controls sticks\n0 1 -\n\n5 1 Up+Cross 1000 -2000 3000 -32767   # a note\n5 2 0x%x\n10 1 -\n", (unsigned)DOWN_BIT);
+    fclose(file);
+    remove(report);
+    set_env("RETRORECOMP_TIMING_REPORT", report);
+    const bool was_scripted = scripted;
+    const uint64_t before = frames;
+    frames = 0; scripted = false; measured = true;
+    begin(played_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 20 && frames == 20);
+    frames = before; scripted = was_scripted; measured = false;
+    set_env("RETRORECOMP_TIMING_REPORT", "");
+    file = fopen(report, "rb");
+    CHECK(file != NULL);
+    if (file) {
+        char text[8192]; size_t n = fread(text, 1, sizeof text - 1, file); text[n] = 0; fclose(file);
+        const double cpu = number_after(text, "\"main_thread_cpu_seconds\":");
+        CHECK(cpu > 0.010 && cpu < 0.110);              /* 40 ms worked; the 80 ms waited are not work (nor is the pacing) */
+        CHECK(number_after(text, "\"work_ms\":{\"frames\":") == 20);
+        const double median = number_after(text, "\"median\":"), p95 = number_after(text, "\"p95\":"),
+                     p99 = number_after(text, "\"p99\":"), longest = number_after(text, "\"max\":");
+        CHECK(median >= 4 && median <= p95 && p95 >= 7.5 && p95 <= p99 && p99 <= longest && longest < 1000);
+        const char *list = strstr(text, "\"work_frames_ms\":[");
+        int commas = 0;
+        for (const char *c = list ? list + strlen("\"work_frames_ms\":[") : ""; *c && *c != ']'; ++c) commas += *c == ',';
+        CHECK(list && commas == 19);
+        const char *end = strrchr(text, '}');
+        CHECK(end && end > list && strspn(end + 1, "\r\n") == strlen(end + 1));
+        fprintf(stderr, "[check] thread CPU %.1f ms over 20 frames: 10 x 4 ms worked, 10 x 8 ms waited\n", cpu * 1000);
+    }
+    remove(report);
+    /* A run that is not a test run never reads it: the script names a control that does not exist, and the game starts. */
+    set_env("RETRORECOMP_HOST_TEST_FRAMES", "");
+    file = fopen(path, "w");
+    if (file) { fputs("0 1 Nothing\n", file); fclose(file); }
+    begin(stop_at_once);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    remove(path);
+    set_env("RETRORECOMP_HOST_TEST_INPUT", "");
+}
+
 /* 1.7.6 (HOST_KIT D29): a Linux game's launcher healed after its folder moved. The expected lines are retrorecomp/linux_desktop.py's
  * own `_argument` / `_value` for this path (a space, $, ", `, % and a backslash). */
 #define LAUNCHER_ID "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -1680,6 +1763,7 @@ int main(int argc, char **argv) {
         }
     }
     remove(report);
+    check_test_input();
     /* 4. The same machine with every new field left out. */
     RrhkMachine plain = full;
     /* a console's pad: its L2 and R2 rows on shoulder buttons, not on the triggers */
