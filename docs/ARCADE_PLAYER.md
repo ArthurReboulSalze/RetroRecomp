@@ -79,6 +79,9 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 - Screen 0 only.
 - **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
   Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
+- **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's
+  conditions on controls: a machine whose driver has some names them there.
+- **A route the game does not answer** (its trace is attract's) is in the report's `route_warnings` and in the log. It is not refused.
 - A cabinet's memory that changes at every frame is written once a minute and when the game closes: a crash loses up to a minute of it. Whether a game keeps its scores
   there is the game's own business (several rebuild their table at every start).
 - Lamps, motors and rumble are not carried.
