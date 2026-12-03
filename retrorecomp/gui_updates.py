@@ -284,7 +284,7 @@ class UpdatesMixin:
         error = result.get('error') if isinstance(result, dict) else self.tr('online_unreachable')
         if error or not isinstance(result, dict):
             # A code of online.BASE_ERRORS is shown as its sentence, as on Knowledge > Sync (a player saw « no_path », 2 Dec 2026).
-            problem = shared_batch.base_problem(error, self.tr) if error else None
+            problem = shared_batch.update_problem(result if isinstance(result, dict) else {'error': error}, self.tr) if error else None
             text = self.tr('base_update_error', error=problem or error or '')
             self.messages.put(('log', text))
             messagebox.showerror(APP_NAME, text)

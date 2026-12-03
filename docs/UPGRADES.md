@@ -275,6 +275,22 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 
 **What moves:** the Super Nintendo game stamp only.
 
+## Every machine: a complete path base is kept as its archive (next release)
+
+The converter's own storage, no export concerned and **no stamp moved** (`kept_base.py` is an interface module). A complete base that is downloaded is no longer
+unpacked: the archive stays as it is and is read in place (base 30: 209 MiB for one file, instead of 1,002 MiB in 6,515). Same archive, same service, same differences, same paths for a game.
+
+- **The release before, on the same folder**: it does not know `base/v2/`. It uses the program's copy beside it, or downloads a base again, and removes nothing of this one. `tests/test_kept_base.py` runs
+  the 1.12.1 tag's own code on the folder, then this version again.
+- **A process that dies**: the same tests end the update just before each of its changes on the disk, in turn, for a complete base over an unpacked one, over a kept one, and for a difference: the earlier base or the new one is in use, whole. A
+  power cut itself was not simulated.
+- **An unpacked base of an earlier release** stays in use and takes its differences until the next complete base or the next program copy.
+- **No room**: the window, the batch and the command line say what is needed and what is free, before the download.
+- **A line that cuts** (a player in Hong Kong, 3 December 2026; the cause at that player's is not established): the complete base goes on where it stopped, and the difference, a GET, is tried again. The message names the host that
+  failed: the service, or GitHub's, where the complete base is. Before, any failure there said that the Retro-Recomp server could not be reached, and a difference cut in the middle could read as a file that had not passed its checks.
+- **Command line**: `--json` is schema 2 (`sync` and `doctor` say how the base is kept; [COMMAND_LINE.md](COMMAND_LINE.md)).
+- The time was not measured on a quiet PC (2 December, busy PC, three rounds: 22 s of writing files against about 3 s).
+
 ## Every machine: the damaged quick states may be refused side by side (next release)
 
 The shared check of quick states (`conversion_gates.check_quick_states`) takes `workers`: how many of its refusals (the damaged copies and the missing state, one

@@ -260,7 +260,8 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
 * **A played scene** (`RETRORECOMP_HOST_TEST_INPUT=<path>`, with `RETRORECOMP_HOST_TEST_FRAMES`): `rrhk_script.inc` plays a script of the controls instead of
   the attract mode. One change a line, `FRAME PLAYER CONTROLS [LX LY RX RY]`: the frame is the machine's input frame, CONTROLS are the
   action table's preference keys joined by `+` (`-`: none) or the machine's pad word (`0x1f`, as a conversion's routes hold), the sticks run from -32767 to 32767. A line holds until the player's next one. While it plays, the kit's pad
-  words and sticks come from it alone (no keyboard, pad or autofire). A control the machine does not have, or a wrong line, refuses the run. Not covered: a computer's
+  words and sticks come from it alone (no keyboard, pad or autofire). A control the machine does not have, or a wrong line, refuses the run. A preference key that holds a blank (the Amiga's and the Atari ST's « Button A », the MSX's « Trigger A ») cannot be named here:
+  give the pad word instead. Not covered: a computer's
   keyboard, a gun, a mouse, and the host-side actions (bit 0).
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
