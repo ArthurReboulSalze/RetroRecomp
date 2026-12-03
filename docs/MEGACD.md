@@ -187,7 +187,29 @@ never deleted. Each conversion checks it in fresh processes: a valid file reache
 VDP, the picture and the sound under construction, the backup memory included (`megacd_state.c`). A state belongs to one disc and one build: any other is refused and
 nothing changes. Each conversion checks one: the delivered game writes a state at half of its first route, a fresh process loads it and must give the reference's machine at every
 remaining frame; thirteen damaged copies and a missing file must be refused. The **multiplayer snapshot** is the same bytes in memory; `--snap-probe AT:N` takes one, runs N frames, loads it and compares the digest and the sound of
-every frame. No match has been played: `netplay_session` stays off until the multiplayer step.
+every frame.
+
+**Multiplayer** (3 December 2026, automatic runs on one PC). The session is on, in the **delay tier** (« Standard synchronised »), two players, as on the PlayStation and the Nintendo 64. The choice is a figure: a frame of Sonic CD costs 7.8 to 8.2 ms and
+of Final Fight CD 6.9 to 7.2 ms, headless, on a PC that was working on other things (an indication, to be read again on a quiet PC), so running five frames again costs about 40 ms and eight about 60, against 16.7 ms.
+The snapshot itself is right: Final Fight CD played 1,500 frames with at most five predicted, 98 and 32 corrections and equal digests; only the cost says no.
+
+| What travels or is compared | How |
+|---|---|
+| Disc, zone, pads, gun | the disc's hash and the generated sources of the game (`simulation_sources`, which named a folder this machine does not have until now: an export had no identity to compare) |
+| BIOS | the report's `bios` record (its SHA-256): a player with another BIOS is refused with the reason « firmware ». Nobody's BIOS or disc is ever sent |
+| Backup memory | the host's, in memory for the match, written back to the host's file once when the match ends cleanly |
+| The drive | its place, its seek and the CD audio's are in the snapshot, on the machine's own clock: no wall clock is read by the machine |
+| Settings | none changes how the game runs: the zone, the pads and the gun are compiled in. There is no RAM cartridge |
+| Light gun | the kit's rules: a one-gun game in turns. Snatcher played 2,700 frames with two aims and a change of turn |
+
+| Two processes on one PC (30 ms, 10 ms of jitter, 2 % of packets lost) | Frames | What was asked in the match | Result |
+|---|---|---|---|
+| Final Fight CD (US), two pads, delay | 2,400 | the host's save, load and restart | 40 digests of 40 equal |
+| Sonic CD (US), two pads, delay | 2,400 | the same | 40 of 40 |
+| Snatcher (US), gun in turns, delay | 2,700 | save, load, the turn passed | 45 of 45 |
+| Final Fight CD (US), rollback of five | 1,500 | | 25 of 25 |
+
+The pads were scripted and no one has played. **Not done: two PCs, the Internet, Windows with Linux, Lethal Enforcers' two guns (no disc here).** When two machines' digests differ, the kit stops the match and says so, as on every machine.
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
 disc gets three-button ones. The header's `M` (mouse) is read and not used yet.
