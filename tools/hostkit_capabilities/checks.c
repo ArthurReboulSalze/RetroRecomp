@@ -9,7 +9,7 @@
  *     the dead zone row of F2 (Enter, Delete) and its preference, the round dead zone and its rescaling, a player without a
  *     pad, a script's axes;
  *   - a pad of seventeen controls (a PlayStation's, eighteen rows with Change disc, past the old limit of twelve): the F2 page
- *     scrolls fifteen rows at a time, the triggers are L2 and R2 (trigger_buttons: held past the threshold, captured by F2,
+ *     scrolls fourteen rows at a time, the triggers are L2 and R2 (trigger_buttons: held past the threshold, captured by F2,
  *     read back, no longer the speed controls of player 1), and without trigger_buttons they are the speed controls again;
  *   - the graphics page: F3 opens and closes it, the machine does not run meanwhile, Left/Right change and apply an option at
  *     once, the kit's Filter row, Restore defaults, the preferences ([Test3D.Video]), an out-of-range saved value, a
@@ -373,8 +373,8 @@ static void full_script(void) {
         CHECK(rrhk_page_rows() == ACTIONS + RRHK_COMBO_ROWS + 3);
         CHECK(rrhk_deadzone_row() && !rrhk_device_row() && !rrhk_restore_row());
         CHECK(ui->deadzone[0] == 15);
-        /* 1.7.6: six combinations and Restore defaults: the page shows fifteen, the selected row (Up twice in one frame) the last */
-        CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 3 - 16);
+        /* 1.7.6: six combinations and Restore defaults: the page shows fourteen, the selected row (Up twice in one frame) the last */
+        CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 3 - 15);
         key(SDL_SCANCODE_UP);      /* the Gamepad row is just above it */
         break;
     case 20:
@@ -384,10 +384,10 @@ static void full_script(void) {
     case 21:
         CHECK(ui->deadzone[0] == 0 && ini(L"Test3D.Gamepad.Player1", L"deadzone") == 0);
         /* the window moves only when the selected row would leave it */
-        ui->row = ACTIONS + RRHK_COMBO_ROWS + 3 - 14; CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 3 - 16);
+        ui->row = ACTIONS + RRHK_COMBO_ROWS + 3 - 14; CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 3 - 15);
         ui->row = 0; CHECK(rrhk_page_scroll() == 0);
-        ui->row = 14; CHECK(rrhk_page_scroll() == 0);
-        ui->row = 16; CHECK(rrhk_page_scroll() == 2);
+        ui->row = 13; CHECK(rrhk_page_scroll() == 0);
+        ui->row = 16; CHECK(rrhk_page_scroll() == 3);
         ui->row = 0; CHECK(rrhk_page_scroll() == 0);
         key(SDL_SCANCODE_F2);          /* F2 closes its page and its tiles at once */
         break;

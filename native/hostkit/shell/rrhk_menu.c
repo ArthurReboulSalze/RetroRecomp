@@ -51,9 +51,10 @@ bool rrhk_device_row(void) { return rrhk.gamepad_page && rrhk.row == rrhk_page_r
 bool rrhk_deadzone_row(void) { return stick_row() && rrhk.row == rrhk_page_rows() - 2; }
 bool rrhk_restore_row(void) { return rrhk.row == rrhk_page_rows() - 1; }
 
-/* A control page shows fifteen rows at once (every machine before 1.7.0 had at most fifteen: nothing scrolled). Past them the
+/* A control page shows fourteen rows at once: the hint and the status line keep their place in the panel under them (fifteen, until 1.12.1, left the
+ * status line under the panel, over the game's picture). Past them the
  * window follows the selected row, moving only when that row would leave it. */
-enum { PAGE_ROWS = 15 };
+enum { PAGE_ROWS = 14 };
 static int page_first;
 int rrhk_page_scroll(void) {
     const int rows = rrhk_page_rows();
@@ -542,7 +543,6 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     }
     rr_menu_begin(ren, ox, oy, unit);
     char heading[64], missing[80] = "";
-    int status_y = RR_MENU_LAST_LINE;
     snprintf(heading, sizeof(heading), rr_tr(rrhk.gamepad_page ? "Player %d - Gamepad" : "Player %d - Keyboard"), rrhk.player + 1);
     /* The head of each menu (1.7.4): the mark and large letters where the body starts lower (help, the F2 tiles, Pause), a small
      * icon and small letters on the title line for the pages whose rows start at RR_MENU_FIRST_LINE. */
@@ -594,16 +594,13 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         y += 4;
         m->help_controls(&rrhk, &ctx, y);
     } else if (rrhk.menu == RRHK_MENU_CONTROLS) {
-        /* Every control fits on the page, up to fifteen rows; player 1's
-         * pages end with the quit and restart combinations. Past fifteen rows (1.7.0: up to twenty actions) the page
-         * scrolls: fifteen rows at a time around the selected one, ^ and v at the right edge when more lie above or below. */
+        /* Every control fits on the page, up to fourteen rows; player 1's
+         * pages end with the quit and restart combinations. Past them (1.7.0: up to twenty actions) the page
+         * scrolls: fourteen rows at a time around the selected one, ^ and v at the right edge when more lie above or below. */
         char value[80];
         const int rows = rrhk_page_rows(), shown = rows < PAGE_ROWS ? rows : PAGE_ROWS;
         enum { ICON_X = 20, NAME_X = 32, VALUE_X = 104 };     /* 1.7.5: each row has its icon before the name */
         const int first = rrhk_page_scroll();
-        /* Fifteen rows (twelve actions, the combinations and the Gamepad row) push the hint and the status down. */
-        const int hint_y = shown > 14 ? 173 : RR_MENU_HINT_LINE;
-        if (shown > 14) status_y = 182;
         const int stick = stick_row();
         /* 1.7.6: drawn in their own cell (rr_menu_text fits text up to x 242: at 246 it had no room and drew nothing) */
         if (first > 0) rr_menu_text_plain(ren, ox, oy, unit, 245, RR_MENU_FIRST_LINE, 5, "^", RR_MENU_HINT);
@@ -686,7 +683,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 rrhk_pad_row_at(rrhk.row) ? rr_tr("Enter / A: change") :
                 combo_row && !plain_combo ? rrhk_combo_hint(combo, rrhk.gamepad_page != 0) :
                 rrhk.capturing ? rr_tr("Esc: cancel binding") : rr_tr("Enter: remap | Del/X: clear | Left/Right: page");
-            rr_menu_hints(ren, ox, oy, unit, 14, hint_y, 228, hint, RR_MENU_HINT);
+            rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
             if (plain_combo && !rrhk.status[0])
                 snprintf(missing, sizeof missing, "%s", rrhk_combo_hint(combo, rrhk.gamepad_page != 0));
         }
@@ -698,8 +695,8 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         if (m->page && m->page->draw) m->page->draw(&rrhk, &ctx);
     }
     if (rrhk.menu == RRHK_MENU_HELP) rr_menu_build_footer(ren, ox, oy, unit);
-    else if (missing[0]) rrhk_menu_line(&ctx, status_y, missing);
-    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_WHEEL) rrhk_menu_line(&ctx, status_y, rrhk.status);
+    else if (missing[0]) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, missing);
+    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_WHEEL) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, rrhk.status);
     rr_menu_end(ren);
 }
 

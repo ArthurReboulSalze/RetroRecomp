@@ -260,7 +260,7 @@ first). No console of this release declares any of them, so nothing below appear
 - **Analog sticks**: the sticks go to the game as sticks, so the left stick no longer moves the four directions (the d-pad
   still does). Each player's gamepad page of F2 ends with a **Stick dead zone** row: Enter steps it by 5% up to 30%, Delete
   sets it back to 0% (the default: the raw stick). Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
-- **More controls**: a pad of up to twenty controls (seventeen on a PlayStation). A control page of F2 then shows fifteen rows at
+- **More controls**: a pad of up to twenty controls (seventeen on a PlayStation). A control page of F2 then shows fourteen rows at
   a time and scrolls with Up/Down (`^` and `v` at the right edge say more rows lie above or below). Where the machine's pad has
   L2 and R2, the triggers of the controller can be those buttons (bindable in F2 by pulling them; the machine's defaults may put
   them there). Only a trigger that is **bound** to a control of player 1 stops being the fast-forward or maximum-speed control;
@@ -329,7 +329,7 @@ show how many pages there are: those up to the current page are filled, the
 current one brightest. Up/Down choose a row; Enter/A binds a control or changes
 a value (+ next, - previous on gun and option rows); Esc or B closes F2, and F2
 closes it from any page. F2 opens on the first page; moving between control
-pages keeps the selected row. A control page shows fifteen rows at once; a
+pages keeps the selected row. A control page shows fourteen rows at once; a
 longer one (a PlayStation's or a Nintendo 64's gamepad page) scrolls with the
 selected row, ^ and v at the right edge saying more lies above or below.
 The game stays paused while F2 is open.

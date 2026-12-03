@@ -260,7 +260,7 @@ RrhkPointer rrhk_pointer_reticle(int player);
 int rrhk_page_rows(void);
 bool rrhk_device_row(void);          /* the selected row is the Gamepad row of a gamepad page */
 bool rrhk_deadzone_row(void);        /* the selected row is the Stick dead zone row (a machine with analog sticks) */
-int rrhk_page_scroll(void);          /* the first row an F2 control page shows (0 up to fifteen rows; past them it scrolls) */
+int rrhk_page_scroll(void);          /* the first row an F2 control page shows (0 up to fourteen rows; past them it scrolls) */
 int rrhk_graphics_rows(void);        /* the graphics page: the machine's options, Filter, CRT style, CRT picture, Restore defaults */
 /* D35: the looks' styles. The names are translated; next: the following style (step 1) or the one before (-1), kept and named. */
 const char *rrhk_crt_style_name(int style);

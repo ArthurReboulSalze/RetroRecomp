@@ -30,7 +30,7 @@ extern "C" {
 #define RRHK_MAX_PLAYERS 4
 #define RRHK_CORE_CAPTION "Native CPU, emulated hardware"   /* RrhkMachine.native_caption of a game on a complete emulator core */
 /* Controls of a machine, in menu order (1.7.0: 20, so that a PlayStation pad's 17 fit; 12 before). The pad word given to the
- * machine stays 16 bits: host-side actions (`bit` 0) do not use one. An F2 page shows fifteen rows at once and scrolls past. */
+ * machine stays 16 bits: host-side actions (`bit` 0) do not use one. An F2 page shows fourteen rows at once and scrolls past. */
 #define RRHK_MAX_ACTIONS 20
 /* A gamepad binding may name a trigger, held past the stick threshold (D1): on every machine since 1.7.5. The two
  * values are fixed, outside any range of SDL's buttons (SDL 2 has 21, SDL 3 fewer than 32), and stored as such in the

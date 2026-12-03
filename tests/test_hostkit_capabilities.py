@@ -65,10 +65,13 @@ class DefaultsOffTests(unittest.TestCase):
         self.assertIn('if (m->gfx_option_count > 0) rrhk_gfx_start(', main)
         options = (KIT / 'shell/rrhk_options.c').read_text(encoding='utf-8')
         self.assertIn('if (m->rumble) rrhk_option_row(', options)
-        # Twenty actions; a page of up to fifteen rows (every machine of 1.6.9) never scrolls; a trigger binding on every machine (1.7.5).
+        # Twenty actions; a page of up to fourteen rows never scrolls, and its two last lines stay in the panel; a trigger binding on every machine (1.7.5).
         self.assertIn('#define RRHK_MAX_ACTIONS 20', (KIT / 'hostkit.h').read_text(encoding='utf-8'))
         menu = (KIT / 'shell/rrhk_menu.c').read_text(encoding='utf-8')
-        self.assertIn('enum { PAGE_ROWS = 15 };', menu)
+        self.assertIn('enum { PAGE_ROWS = 14 };', menu)
+        line = {name: int(value) for name, value in re.findall(r'#define RR_MENU_(FIRST_LINE|LINE|HINT_LINE|LAST_LINE) (\d+)',
+                                                              (ROOT / 'native/retro_menu.h').read_text(encoding='utf-8'))}
+        self.assertLessEqual(line['FIRST_LINE'] + 14 * line['LINE'], line['HINT_LINE'])
         self.assertIn('if (rows <= PAGE_ROWS) return page_first = 0;', menu)
         self.assertIn('if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;', input_c)
         self.assertIn('bool rrhk_trigger_bound(int side) {', input_c)

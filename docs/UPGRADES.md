@@ -160,7 +160,8 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)).
   the text catalogue and the PlayStation's adapter. No published game stamp moves: an export takes the quick upgrade, from the
   paths it already learned.
 - **What a player sees without touching it:** the same game. One tile more on F2's Controls page (Wheel and pedals), and on a gun
-  page the rows of the border and the shape « Hidden »; a row Screenshot on player 1's pages, and F10, free until then, writes a picture. The bindings, the gamepads, the keyboard and the mouse are read as before.
+  page the rows of the border and the shape « Hidden »; a row Screenshot on player 1's pages, and F10, free until then, writes a picture; a control page shows fourteen
+  rows instead of fifteen, so that its last line stays in the panel. The bindings, the gamepads, the keyboard and the mouse are read as before.
 - **Settings:** new sections `[Wheel.<device>]`, `[<Console>.Wheel]` and `[LightGun]`. `shape=2` is new in the gun sections: an earlier
   release reads it as the cross. `screenshot_key0` to `2` and `screenshot_pad` are new in the options sections. A quick state carries none of it.
 
