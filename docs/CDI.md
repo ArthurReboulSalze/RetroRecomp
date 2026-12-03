@@ -163,10 +163,10 @@ These shares describe one random walk each and nothing else: a walk that leaves 
 The walk holds a button for 70 to 140 fields one time in eight, which launches Pinball's balls. Zelda's Adventure has an opening of nine presses that creates a game and enters it: the conversion's
 routes use it, and so does its row here, since the same walk without it stays on the page that asks for a name (9,000 fields, nothing interpreted, which says nothing).
 
-**The disc inside the game** (3 December 2026). Every sector is kept, in blocks of eight compressed on their own (zstd 1.5.7, level 12; FLAC for a CD audio track); a block that does not get smaller is held as it is. The game
+**The disc inside the game** (3 December 2026). Every sector is kept, in blocks of eight compressed on their own (zstd 1.5.7, level 12; FLAC for a CD audio track); a block that does not get smaller is held as it is. Hotel Mario 367 to 132 MB, Burn:Cycle 730 to 511 MB, Lemmings 137 to 37 MB. The game
 keeps its last four decoded blocks, outside the machine's state, and checks each block when it decodes it. At the drive's speed a field reads 1.5 sectors, so a block is decoded every five or six fields:
 a count, not a timing. A damaged block makes its sectors unreadable and the game says once that its file is damaged; a run without a window fails with that reason. A game whose file is cut does not start, and says
-why. The converter needs the free space of the whole disc before it starts writing. On a Python without that release of zstd, the disc is held as it is and the conversion's messages and report say so; the game reads both forms.
+why. A conversion stopped while it writes leaves only a `.partial` file in its own build folder, removed when it starts again. The converter needs the free space of the whole disc before it starts writing. On a Python without that release of zstd, the disc is held as it is and the conversion's messages and report say so; the game reads both forms.
 
 **Runs side by side.** The routes of a phase need nothing from each other: the reference runs, the native runs and the replays of the delivered file start together, as many as the PC's common
 budget gives (`delivery_evidence.replay_routes`, `core_budget.workers`), and so do the quick-state and battery-memory checks. What they learned is folded in the order of the routes afterwards.
