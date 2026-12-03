@@ -1,4 +1,5 @@
 """Nintendo 64 native blocks and the core's adaptation, without a ROM: authored MIPS words, the generator's choices and output."""
+import json
 import shutil
 import tempfile
 import unittest
@@ -266,6 +267,31 @@ class AdaptationTests(unittest.TestCase):
         self.assertNotIn('ConfigGetSharedDataFilepath("mupen64plus.ini")', rom)
         libretro = (tree / 'libretro/libretro.c').read_text(encoding='utf-8')
         self.assertNotIn('copy_file(inifile, "mupen64plus.ini");', libretro)
+        # A cleaner that empties the folder and leaves ready.json no longer breaks the next conversion (30 November 2026).
+        (tree / 'mupen64plus-core/src/device/r4300/n64_exec.h').unlink()
+        self.assertTrue((target / 'ready.json').is_file())
+        n64_core.adapt(checkout, target)
+        self.assertTrue((tree / 'mupen64plus-core/src/device/r4300/n64_exec.h').is_file())
+        self.assertTrue(n64_core.tree_whole(target))
+
+    def test_a_half_emptied_tree_is_made_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)
+            tree = target / 'core'
+            (tree / 'a').mkdir(parents=True)
+            (tree / 'a/one.h').write_bytes(b'one')
+            (tree / 'two.c').write_bytes(b'two')
+            self.assertFalse(n64_core.tree_whole(target))            # no list: a tree of an earlier converter
+            (target / n64_core.TREE_FILES).write_text(json.dumps(n64_core.tree_files(tree)), encoding='utf-8')
+            self.assertTrue(n64_core.tree_whole(target))
+            (tree / 'two.c').write_bytes(b'tw')                      # cut short
+            self.assertFalse(n64_core.tree_whole(target))
+            (tree / 'two.c').write_bytes(b'two')
+            (tree / 'a/one.h').unlink()                              # removed by a cleaner
+            self.assertFalse(n64_core.tree_whole(target))
+            for text in ('', '{}', '[]', 'not json'):
+                (target / n64_core.TREE_FILES).write_text(text, encoding='utf-8')
+                self.assertFalse(n64_core.tree_whole(target), text)
 
 
 if __name__ == '__main__':

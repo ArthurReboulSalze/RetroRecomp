@@ -244,6 +244,14 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 
 **What moves:** the Super Nintendo game stamp only.
 
+## Nintendo 64: a half-emptied core folder is made again (next release)
+
+The converter keeps the adapted Mupen64Plus-Next tree in its build folder and trusted a small marker beside it. A cleaner that emptied the tree and left
+the marker broke every Nintendo 64 conversion (30 November 2026: `n64_exec.h` missing). The tree's file list, with sizes, is now kept beside it (`files.json`)
+and checked before the tree is used again; a missing or shortened file makes it again. Nothing changes in a game.
+
+**What moves:** the Nintendo 64 game stamp only (`n64_core.py`).
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

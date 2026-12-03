@@ -352,17 +352,35 @@ def split_interpreter(tree: Path) -> None:
                     ' * n64_exec.h. GPL-2.0-or-later, like the original file. */\n' + INTERP_BODY, encoding='utf-8', newline='\n')
 
 
+TREE_FILES = 'files.json'      # beside the tree: every file of it with its size. Not in ready.json, which is in the quick-state key.
+
+
+def tree_files(tree: Path) -> dict[str, int]:
+    return {path.relative_to(tree).as_posix(): path.stat().st_size for path in sorted(tree.rglob('*')) if path.is_file()}
+
+
+def tree_whole(target: Path) -> bool:
+    """Whether the adapted tree still holds every file it was made with, at its size (a cleaner may empty a build folder and leave
+    the ready.json: the game then failed on a missing n64_exec.h, 30 November 2026)."""
+    try:
+        listed = json.loads((target / TREE_FILES).read_text(encoding='utf-8'))
+        return bool(listed) and all((target / 'core' / name).stat().st_size == size for name, size in listed.items())
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
 def adapt(checkout: Path, target: Path) -> Path:
     """Copy the needed parts of the checkout to `target/core`, apply the replacements and split the interpreter; returns the
-    adapted tree. Done once per adaptation digest (a `ready.json` beside it)."""
+    adapted tree. Done once per adaptation digest (a `ready.json` beside it), and again when a file of the tree is gone."""
     ready = target / 'ready.json'
     digest = adaptation_digest()
     tree = target / 'core'
     try:
-        if json.loads(ready.read_text(encoding='utf-8')).get('adaptation') == digest and tree.is_dir():
+        if json.loads(ready.read_text(encoding='utf-8')).get('adaptation') == digest and tree_whole(target):
             return tree
     except (OSError, ValueError):
         pass
+    ready.unlink(missing_ok=True)
     if tree.exists():
         shutil.rmtree(tree)
     tree.mkdir(parents=True)
@@ -394,6 +412,7 @@ def adapt(checkout: Path, target: Path) -> Path:
         text = text.replace(old, new)
         path.write_bytes((text.replace('\n', '\r\n') if crlf else text).encode('utf-8'))
     split_interpreter(tree)
+    (target / TREE_FILES).write_text(json.dumps(tree_files(tree)) + '\n', encoding='utf-8')
     ready.write_text(json.dumps({'revision': CORE_REV, 'adaptation': digest, 'replacements': len(REPLACEMENTS)}) + '\n',
                      encoding='utf-8')
     return tree
