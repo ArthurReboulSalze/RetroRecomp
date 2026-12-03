@@ -98,10 +98,12 @@ static int session_mouse_value(unsigned id) {
  * captured and no mouse game, no focus, a menu): the seat sends a mouse at rest. The click that captured it stays the host's.
  * Read here only, so what the RUN carries is all the guest gets. */
 static bool x_session_mouse(RrhkPointer *mouse) {
-   int dx = 0, dy = 0, axis;
+   int dx = 0, dy = 0, axis, turned_x, turned_y;
+   unsigned clicked;
    Uint32 buttons = SDL_GetRelativeMouseState(&dx, &dy);
    const bool grabbed = mouse_grab && input_focus && !player_blocked();
    const bool pad = mouse_game && input_focus && !player_blocked();
+   const bool turned = rrhk_motion_mouse(0, &turned_x, &turned_y, &clicked);     /* D47: read every LOCAL, so nothing piles up */
    bool left, right;
    SDL_GameController *controller;
    if (!grabbed && !pad) return false;
@@ -123,17 +125,19 @@ static bool x_session_mouse(RrhkPointer *mouse) {
       dy += axis > RRHK_STICK_THRESHOLD || axis < -RRHK_STICK_THRESHOLD ? axis / 5500 :
             6 * (rrhk_action_held(0, RRC_DOWN) - rrhk_action_held(0, RRC_UP));
    }
+   if (turned) { dx += turned_x; dy += turned_y; left = left || (clicked & 1); right = right || (clicked & 2); }
    *mouse = (RrhkPointer){.x = dx, .y = dy, .fire = left, .aux = right};
    return true;
 }
 
 /* The mouse of a mouse game: the buttons are Button A and Button B (with their autofire), the directions of the first
  * player and the stick move the pointer. */
+static unsigned motion_clicked;           /* D47: the touchpad's buttons this frame (1 left, 2 right), read in player_poll */
 static int player_mouse(unsigned id, int value) {
    if (rrc_session()) return session_mouse_value(id);      /* the frame's mouse (session ABI 10), whatever this PC's */
    if (!mouse_game || !ca.windowed || !input_focus || player_blocked()) return value;
-   if (id == RETRO_DEVICE_ID_MOUSE_LEFT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_A)) != 0;
-   if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_B)) != 0;
+   if (id == RETRO_DEVICE_ID_MOUSE_LEFT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_A)) != 0 || (motion_clicked & 1);
+   if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_B)) != 0 || (motion_clicked & 2);
    if (id == RETRO_DEVICE_ID_MOUSE_X || id == RETRO_DEVICE_ID_MOUSE_Y) {
       int horizontal = id == RETRO_DEVICE_ID_MOUSE_X;
       SDL_GameController *pad = rrhk_ui()->pads[0];
@@ -155,6 +159,17 @@ static void player_poll(void) {
    if (rrc_session()) { mouse_dx = mouse_dy = 0; mouse_buttons = 0; }
    else mouse_buttons = SDL_GetRelativeMouseState(&mouse_dx, &mouse_dy);
    if (!mouse_grab || !input_focus || rrc_session()) { mouse_dx = mouse_dy = 0; mouse_buttons = 0; }
+   /* D47: the pad's gyro and touchpad move the mouse while the game holds it (captured, or a mouse game), as the mouse does; read every
+    * frame, so nothing piles up while it does not. In a session the LOCAL reads them (x_session_mouse). */
+   motion_clicked = 0;
+   if (!rrc_session()) {
+      int turned_x, turned_y;
+      unsigned clicked;
+      if (rrhk_motion_mouse(0, &turned_x, &turned_y, &clicked) && (mouse_grab || mouse_game) && input_focus && !player_blocked()) {
+         mouse_dx += turned_x; mouse_dy += turned_y; motion_clicked = clicked;
+         if (mouse_grab) mouse_buttons |= (clicked & 1 ? SDL_BUTTON_LMASK : 0) | (clicked & 2 ? SDL_BUTTON_RMASK : 0);
+      }
+   }
    /* In a session the keys are the host's of this frame, the same on every seat (none while it does not type). */
    if (rrc_session()) {
       guest_keyboard = rrhk_session_keys(session_key_state);

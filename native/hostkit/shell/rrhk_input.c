@@ -132,6 +132,9 @@ void rrhk_bind(const RrhkMachine *machine) {
     rrhk.pointer_pad[RRHK_GUN_PAD_SECONDARY] = SDL_CONTROLLER_BUTTON_X;
     rrhk.pointer_pad[RRHK_GUN_PAD_PRECISE] = SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
     rrhk.pointer_pad[RRHK_GUN_PAD_RELOAD] = SDL_CONTROLLER_BUTTON_Y;
+    /* D47: the gyro off, the touchpad on where the pad has one by itself (a Bluetooth Sony pad only on the player's word: full_mode) */
+    rrhk.gyro = 0; rrhk.gyro_hold = -1; rrhk.gyro_invert = 0; rrhk.gyro_recentre = -1; rrhk.touchpad = 5; rrhk.full_mode = 0;
+    rrhk.gyro_speed_before = -1;
     rrhk.audio_volume = 100; rrhk.audio_muted = 0; rrhk.audio_device[0] = 0;
     rrhk.max_speed = rrhk.fast_hold = 0;
     /* 1.7.0: no dead zone (the raw sticks), every graphics option at its default (the reference setting), vibration on. */
@@ -397,6 +400,7 @@ void rrhk_load_bindings(void) {
             if (button >= (r == RRHK_GUN_PAD_FIRE ? 0 : -1) && button < SDL_CONTROLLER_BUTTON_MAX) rrhk.pointer_pad[r] = button;
         }
     }
+    rrhk_motion_load();       /* D47: the gyro and the touchpad, in the same section */
     /* The sound controls (decision D12). A machine that read its former keys in settings_loaded (Game Boy) has set the values
      * these start from. They are kept in [<Console>.Options] beside the audio filter. */
     wchar_t options[64], fallback[300], device[300];

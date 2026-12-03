@@ -1904,6 +1904,21 @@
     "CPU speed: %s": "Скорость ЦП: %s",
     "Normal": "Обычная",
     "Normal (this game)": "Обычная (эта игра)",
-    "Light gun": "Световой пистолет"
+    "Light gun": "Световой пистолет",
+    "Retro-Recomp - Pointer": "Retro-Recomp - Указатель",
+    "Pointer": "Указатель",
+    "Gyro: %s": "Гироскоп: %s",
+    "Gyro while: %s": "Гироскоп активен: %s",
+    "Always": "Всегда",
+    "%s held": "при %s",
+    "Gyro vertical: %s": "Гироскоп по вертикали: %s",
+    "Inverted": "Инверсия",
+    "Not inverted": "Обычно",
+    "Recentre: %s": "Центрировать: %s",
+    "Touchpad: %s": "Тачпад: %s",
+    "Put the pad down a second to calibrate it": "Положите геймпад на секунду для калибровки",
+    "Touchpad click = left, two fingers = right": "Нажатие тачпада = левая, два пальца = правая",
+    "Over Bluetooth this turns on the pad's full mode": "По Bluetooth включает полный режим геймпада",
+    "DirectInput programs lose the pad until it reconnects": "Программы DirectInput теряют геймпад до переподключения"
   }
 }

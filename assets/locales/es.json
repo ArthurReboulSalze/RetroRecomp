@@ -1904,6 +1904,21 @@
     "CPU speed: %s": "Velocidad de la CPU: %s",
     "Normal": "Normal",
     "Normal (this game)": "Normal (este juego)",
-    "Light gun": "Pistola óptica"
+    "Light gun": "Pistola óptica",
+    "Retro-Recomp - Pointer": "Retro-Recomp - Puntero",
+    "Pointer": "Puntero",
+    "Gyro: %s": "Giroscopio: %s",
+    "Gyro while: %s": "Giroscopio activo: %s",
+    "Always": "Siempre",
+    "%s held": "%s pulsado",
+    "Gyro vertical: %s": "Giroscopio vertical: %s",
+    "Inverted": "Invertido",
+    "Not inverted": "No invertido",
+    "Recentre: %s": "Recentrar: %s",
+    "Touchpad: %s": "Panel táctil: %s",
+    "Put the pad down a second to calibrate it": "Deja el mando quieto un segundo para calibrarlo",
+    "Touchpad click = left, two fingers = right": "Clic del panel = izquierdo, dos dedos = derecho",
+    "Over Bluetooth this turns on the pad's full mode": "Por Bluetooth activa el modo completo del mando",
+    "DirectInput programs lose the pad until it reconnects": "Los programas DirectInput pierden el mando hasta que se reconecte"
   }
 }

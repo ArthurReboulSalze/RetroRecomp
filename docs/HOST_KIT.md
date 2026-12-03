@@ -1159,6 +1159,30 @@ X68000 too, without asking again**.
     Super Nintendo, the PlayStation and the Nintendo 64, until a reviewed list names their driving games: the tile shows while SDL sees a steering wheel or a device was set up. What
     was set up before keeps working wherever the player holds that device.
   * **One gun, a light gun beside a mouse:** both move the system's one cursor, so the device that moved last aims; a camera gun reports all the time, so it wins. No choice is offered.
+* <a id="d47"></a>**D47 — A pad's gyro and touchpad as a gun's aim or a mouse** (Arthur, 3 December 2026; `shell/rrhk_motion.inc`).
+  * **One path for every machine.** A gun's crosshair takes the gyro's and the touchpad's movement on top of the stick's (`pad_aim`): the gyro for the fine aim, the stick
+    for the long way, on every gun page, two-gun games included (each pad its own). A game with a mouse (`session_mouse`: the Amiga, the Atari ST, the X68000, the CD-i,
+    the CPS-2 dial boards, horizontally) adds `rrhk_motion_mouse`'s whole counts and buttons to its mouse, captured or in its mouse-game profile. The SNES, Mega Drive,
+    PlayStation and MSX mice are modelled by no machine yet: they get it the day one sets `session_mouse`. Both become this PC's aim or mouse counts before a match's
+    LOCAL: every seat gets the same values and the session carries nothing new.
+  * **The gyro:** SDL's sensor events, integrated on the pad's own clock; turning left and right moves x, tilting up and down moves y. The average while the pad has been
+    still for half a second is taken off the next readings (the page: « Put the pad down a second to calibrate it »). On only while its row is on, a gun this pad aims
+    or the game's mouse reads it, the window has the focus and no menu or pause is up. A pad changed or plugged back starts again and calibrates again.
+  * **The touchpad** (DualShock 4, DualSense): a finger's movement moves the pointer, as a laptop's does; a finger put down moves nothing. Pressing it clicks: one finger the
+    left button (a gun's trigger), two fingers the right one (a gun's second button). A touchpad button bound to one of the game's controls stays that control. No tap.
+  * **Rows** (the end of the gun page; a mouse game's « Pointer » page, which joins the page ring and the tiles when player 1's pad has a gyro or a touchpad), kept in the
+    pointer section: Gyro (Off, 1 to 10; Off), Gyro while (Always, or a shoulder or stick button held), Gyro vertical (Not inverted, Inverted), Recentre (guns: a button that puts
+    the crosshair in the middle; none), Touchpad (Off, 1 to 10; 5). The gyro's rows show only where a pad has one, the touchpad's where a pad has one. In a game whose gun
+    is an option, turning the gyro on turns the pad's aim on at its usual speed, and turning it off gives back what the player had. The precision button slows both.
+    A gun takes the hold and recentre buttons and the touchpad's click from the pad, as its other buttons; a mouse game takes nothing from the pad, so a hold button
+    there is still the game's too.
+  * **Bluetooth:** a DualShock 4 or a DualSense shows neither until SDL puts it in its full mode, which takes a hint (`SDL_JOYSTICK_HIDAPI_PS4_RUMBLE`, `_PS5_RUMBLE`). The
+    rows show on such a pad, the touchpad as Off; the hint is set only once the player turns a row on (`full_mode`), and reset when both rows are off. SDL cannot put a
+    pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so. A pad behind Steam Input or
+    DS4Windows is an Xbox pad to SDL: no gyro, no touchpad, no row.
+  * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across moves half the
+    picture, or 320 counts. **Proof:** `tools/hostkit_guns_selftest.py`, cases `gyro`, `gyro2`, `optional`, `bluetooth`, `pointer` (SDL's events pushed for virtual pads,
+    the pads' gyro and touchpad stood in for). Not proved: that SDL turns a real sensor on, the axes' signs, the feel. The pads tried by a hand are named in CONTROLS.md.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

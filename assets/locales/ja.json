@@ -1904,6 +1904,21 @@
     "CPU speed: %s": "CPU速度: %s",
     "Normal": "標準",
     "Normal (this game)": "標準 (このゲーム)",
-    "Light gun": "光線銃"
+    "Light gun": "光線銃",
+    "Retro-Recomp - Pointer": "Retro-Recomp - ポインター",
+    "Pointer": "ポインター",
+    "Gyro: %s": "ジャイロ: %s",
+    "Gyro while: %s": "ジャイロ有効: %s",
+    "Always": "常に",
+    "%s held": "%s 押下中",
+    "Gyro vertical: %s": "ジャイロ上下: %s",
+    "Inverted": "反転",
+    "Not inverted": "標準",
+    "Recentre: %s": "中央に戻す: %s",
+    "Touchpad: %s": "タッチパッド: %s",
+    "Put the pad down a second to calibrate it": "パッドを1秒置くと自動補正",
+    "Touchpad click = left, two fingers = right": "タッチパッドを押す=左、2本指=右",
+    "Over Bluetooth this turns on the pad's full mode": "Bluetoothではパッドのフルモードを有効化",
+    "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません"
   }
 }

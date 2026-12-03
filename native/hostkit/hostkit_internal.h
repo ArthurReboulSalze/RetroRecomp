@@ -265,6 +265,26 @@ void rrhk_border_draw(SDL_Renderer *renderer);
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);
 RrhkPointer rrhk_pointer_reticle(int player);
+/* D47, rrhk_motion.inc: a pad's gyro and touchpad as a gun's aim or a game's mouse. The loop hands every event to rrhk_motion_event
+ * and calls rrhk_motion_sync once a frame (the sensors on or off, the Bluetooth hint); rrhk_motion_load reads the rows' values.
+ * A mouse game adds rrhk_motion_mouse's counts (whole, remainders kept) and buttons (1 left, 2 right) to its mouse;
+ * rrhk_motion_page is the « Pointer » page of a mouse game. */
+bool rrhk_motion_event(const SDL_Event *event);
+void rrhk_motion_sync(void);
+void rrhk_motion_load(void);
+extern const RrhkPage rrhk_motion_page;
+/* What the kit asks of a pad's gyro and touchpad, in one place so that a self-test can stand in for a pad SDL cannot fake
+ * (SDL 2.32's virtual pads have neither, nor a touchpad button): has a gyro, has a touchpad, is a Sony pad still in Bluetooth's
+ * simple mode, turns its gyro on or off (0 when done), its touchpad is pressed, and whether the game's window has the focus. */
+typedef struct {
+    bool (*has_gyro)(SDL_GameController *pad);
+    bool (*has_touchpad)(SDL_GameController *pad);
+    bool (*simple_mode)(SDL_GameController *pad);
+    int (*gyro_enable)(SDL_GameController *pad, bool on);
+    bool (*pressed)(SDL_GameController *pad);
+    bool (*focused)(void);
+} RrhkMotionDevice;
+extern RrhkMotionDevice rrhk_motion_device;
 
 /* menu.c */
 int rrhk_page_rows(void);

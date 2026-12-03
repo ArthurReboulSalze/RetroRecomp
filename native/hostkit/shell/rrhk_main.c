@@ -656,6 +656,7 @@ static bool begin_frame(RrhkRun *r) {
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
     uint16_t pad1 = rrhk_pad_word(0, input_frame);
+    rrhk_motion_sync();                                         /* D47: the gyros on or off, before the guns and the mice read them */
     if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
     r->ran = !idle;

@@ -20,7 +20,10 @@ controllers as the players' pads:
   - absolute: two devices that report positions (real guns as absolute mice), as Windows and X11 give them, beside an ordinary mouse;
   - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, only while a gun aims, and its rows.
   - choice: the gun or the pad in the same port, by the player's choice;
-  - three: a board with three guns; pad 3 aims the third alone, no mouse takes it.
+  - three: a board with three guns; pad 3 aims the third alone, no mouse takes it;
+  - gyro, gyro2, optional, bluetooth, pointer: a pad's gyro and touchpad (D47, tools/hostkit_guns/motion.inc): SDL's sensor and touchpad
+    events pushed for the virtual pads, the pads' gyro and touchpad stood in for (SDL 2.32's virtual pads have neither);
+  - pictures: the gun page's motion rows and a mouse game's Pointer page in French, saved as BMP files beside the executable.
 Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is written outside DIR (default
 .build/hostkit-guns-selftest). A few seconds.
 """
@@ -40,7 +43,8 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60, 'three': 60}
+FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60, 'three': 60,
+          'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 20}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'
 
@@ -133,6 +137,13 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
             expect(name, '[LightGun]' in normalized and 'border=1' in normalized and 'border_color=1' in normalized, 'the border is kept in the base file')
         elif name == 'reload':
             expect(name, '[host] gun 1: aimed with the pad' in text, 'the pad aims once aiming is on')
+        elif name == 'gyro':
+            expect(name, text.count('[host] pad 1: gyro calibrated') >= 2, 'the gyro calibrates, and again once its pad is plugged back')
+            expect(name, '[host] gun 1: aimed with the pad' in text and '[host] pad 1: gyro on' in text and '[host] pad 1: gyro off' in text,
+                   'the gyro aims the gun and is turned on and off')
+        elif name == 'bluetooth':
+            expect(name, '[host] Bluetooth full mode asked' in text and '[host] Bluetooth full mode no longer asked' in text,
+                   'the full mode is asked on the word of the player only, and no longer once both rows are off')
         elif name == 'two':
             expect(name, '[host] gun 2: aimed with the pad' in text, 'pad 2 aims gun 2')
             expect(name, '[host] gun 1: mouse Mouse A' in text and '[host] gun 2: mouse Mouse B' in text, 'the clicks assign the mice')

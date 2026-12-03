@@ -53,12 +53,18 @@ static bool pointer_event(const SDL_Event *e, bool *running) {
     if (e->button.button == SDL_BUTTON_LEFT && !grab) { grab = true; return true; }
     return false;
 }
-/* The movement since the last call and the two buttons, false while the game does not hold the mouse. */
+/* The movement since the last call and the two buttons, with the pad's gyro and touchpad (D47, rrhk_motion_mouse); false while
+ * neither the mouse nor the pad moves the pointer. */
 static bool session_mouse(RrhkPointer *mouse) {
-    if (!relative_mode || !mouse_playing()) return false;
+    int pad_x = 0, pad_y = 0;
+    unsigned clicked = 0;
+    const bool pad = rrhk_motion_mouse(0, &pad_x, &pad_y, &clicked);
+    const bool held = relative_mode && mouse_playing();
+    if (!held && !pad) return false;
     int x = 0, y = 0;
-    const Uint32 held = SDL_GetRelativeMouseState(&x, &y);
-    *mouse = (RrhkPointer){.x = x, .y = y, .fire = (held & SDL_BUTTON_LMASK) != 0, .aux = (held & SDL_BUTTON_RMASK) != 0};
+    const Uint32 buttons = held ? SDL_GetRelativeMouseState(&x, &y) : 0;
+    *mouse = (RrhkPointer){.x = x + pad_x, .y = y + pad_y, .fire = (buttons & SDL_BUTTON_LMASK) != 0 || (clicked & 1),
+                           .aux = (buttons & SDL_BUTTON_RMASK) != 0 || (clicked & 2)};
     return true;
 }
 

@@ -347,7 +347,9 @@ The pages:
    used one page per player, keys and buttons side by side);
 2. on recognised gun games, the gun page (Light Phaser, Zapper, Menacer,
    Justifier, GunCon or Super Scope): cross, dot or hidden, size, colour, Super Scope turbo, the pad's aim and buttons, the
-   border of a real gun with a camera ([Real light guns](#real-light-guns)); ten rows at once, then it scrolls;
+   border of a real gun with a camera ([Real light guns](#real-light-guns)), and a pad's gyro and touchpad where it has them
+   ([A pad's gyro and touchpad](#a-pads-gyro-and-touchpad)); ten rows at once, then it scrolls. A game with a mouse has a page **Pointer** with the
+   same gyro and touchpad rows, when player 1's pad has one of them;
 3. **Options**: the function-key settings with their current value (F3
    filter, F4 display mode, F5 sprite reduction, Game Boy palette or Neo Geo
    enhanced mode where they exist, F6 autofire, F7 language, F11 Neo Geo
@@ -442,6 +444,23 @@ with this version yet. Its trigger is the left button; the right, middle and sid
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.
 - **Recoil** is the gun's own: nothing is sent to it.
+
+### A pad's gyro and touchpad
+
+A pad with a gyro (DualShock 4, DualSense, and any pad SDL gives a gyro) aims a gun by turning it, and moves the mouse of the Amiga, the Atari
+ST, the X68000 and the CD-i (the dial of the CPS-2 boards, left and right). Its rows are at the end of the gun page, and on a page **Pointer** in a
+game with a mouse ([HOST_KIT D47](HOST_KIT.md#d47)). Nobody has tried a real pad with this version yet: the speeds are guesses.
+
+- **Gyro** (Off, 1 to 10; Off): turn the pad left and right, tilt it up and down. It adds to the stick: the gyro for the fine aim, the stick for the long
+  way; the precision button slows both. **Gyro while** keeps it to a held button (let go, the crosshair stays: that is how to re-aim).
+  **Gyro vertical** inverts the tilt. **Recentre** (guns) gives a button that puts the crosshair in the middle. Put the pad down a second: it
+  calibrates itself (a gyro drifts a little). In a game whose gun is an option, turning the gyro on turns the pad's aim on; turning it off gives it back.
+- **Touchpad** (Off, 1 to 10; 5): slide a finger to move, as on a laptop. Press the pad to click: one finger is the left button (a gun's trigger),
+  two fingers the right one. A touchpad button bound to one of the game's controls stays that control.
+- **Bluetooth:** a DualShock 4 or a DualSense shows neither until it is put in its full mode, which the game does only once you turn one of the rows on.
+  Other programs that read the pad through DirectInput then lose it until it reconnects. By cable there is no such limit. A pad behind Steam Input or
+  DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row.
+- **Pads tried by a hand:** none yet.
 
 ### Computer function keys (X68000)
 

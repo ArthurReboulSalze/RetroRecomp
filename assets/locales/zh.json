@@ -1904,6 +1904,21 @@
     "CPU speed: %s": "CPU 速度: %s",
     "Normal": "正常",
     "Normal (this game)": "正常 (此游戏)",
-    "Light gun": "光枪"
+    "Light gun": "光枪",
+    "Retro-Recomp - Pointer": "Retro-Recomp - 指针",
+    "Pointer": "指针",
+    "Gyro: %s": "陀螺仪: %s",
+    "Gyro while: %s": "陀螺仪启用: %s",
+    "Always": "始终",
+    "%s held": "按住 %s",
+    "Gyro vertical: %s": "陀螺仪垂直: %s",
+    "Inverted": "反转",
+    "Not inverted": "正常",
+    "Recentre: %s": "回中: %s",
+    "Touchpad: %s": "触摸板: %s",
+    "Put the pad down a second to calibrate it": "将手柄放下一秒即可校准",
+    "Touchpad click = left, two fingers = right": "按下触摸板=左键，双指=右键",
+    "Over Bluetooth this turns on the pad's full mode": "蓝牙连接时开启手柄完整模式",
+    "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄"
   }
 }
