@@ -25,6 +25,7 @@ BATMAN = 'Batman Returns: the interrupt handler of the CD controller ran again u
 SNATCHER = 'Snatcher: polls the blanking flag that its own interrupt handler always consumed first'
 FINAL_FIGHT = 'Final Fight CD: a track jump took 2 s, and the old position was reported during it'
 FINAL_FIGHT_EU = 'Final Fight CD (Europe, BIOS 1.00): the introduction stayed black, its script read a time from before a track jump of 1.1 s'
+GUN = 'the light guns of port 2 (native/gun16.c): nothing in a game without one'
 PAL = 'European BIOS 1.00: a 50 Hz machine (no European disc tried yet)'
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
@@ -175,7 +176,14 @@ PATCHES = (
      # the line of the Z80 rises at every blanking, whatever the VDP's register says, and falls one line later (ares: the same)
      '    if(m->vint_due<=clock){m->z80_drop=line_deadline(m->line);m->vint_due=UINT64_MAX;if(m->vint_main)m->irq6=1;segacd_z80_irq(&m->z80);}\n'
      '    if(m->z80_drop<=clock){m->z80_drop=UINT64_MAX;rr_megacd_z80_irq(0);}\n'
-     '    segacd_coordinator_main_irq(&m->coordinator,m->irq6?6u:m->irq4?4u:0u);\n', 1, SNATCHER),
+     '    segacd_coordinator_main_irq(&m->coordinator,m->irq6?6u:m->irq4?4u:rr16_md_gun_pending()?2u:0u);\n', 1, SNATCHER),
+
+    # ------------------------------------------------------------------ the light guns: the sensor's interrupt (level 2) and what the HV counter then says
+    (CD + 'machine.c', '        if(irq&GVDP_IRQ_HBLANK)m->irq4=1;\n', '        if(irq&GVDP_IRQ_HBLANK)m->irq4=1;\n        rr16_md_gun_line((int)line);\n', 1, GUN),
+    (CD + 'machine.c', 'if(level==4)m->irq4=0;return', 'if(level==4)m->irq4=0;if(level==2)rr16_md_gun_irq_begin();return', 1, GUN),
+    (VDP, 'return (uint16_t)(((v->scanline & 0xFF) << 8) | (v->in_hblank ? 0x00 : 0x80));',
+     'return rr_megacd_gun_hv((uint16_t)(((v->scanline & 0xFF) << 8) | (v->in_hblank ? 0x00 : 0x80)));', 1, GUN),
+    (VDP, '#include "genesis_vdp.h"\n', '#include "genesis_vdp.h"\n#include "megacd_gun.h"\n', 1, GUN),
 
     # ------------------------------------------------------------------ the drive: the seek, and what it reports during one
     (CD + 'cdd.c', 'static void execute(SegaCDDrive*d)\n{', SEEK + 'static void execute(SegaCDDrive*d)\n{', 1, FINAL_FIGHT),
@@ -200,7 +208,7 @@ PATCHES = (
     (CD + 'machine.c', '262u', '(unsigned)RR_LINES', 5, PAL),
     (CD + 'machine.c', '261u', '(unsigned)(RR_LINES-1)', 1, PAL),
     (CD + 'machine.c', '#include "machine.h"\n',
-     '#include "machine.h"\n#include "megacd_z80.h"\n#if RR_MEGACD_PAL\nenum { RR_MASTER=53203424, RR_LINES=313 };\n#else\nenum { RR_MASTER=53693175, RR_LINES=262 };\n#endif\n', 1, PAL),
+     '#include "machine.h"\n#include "megacd_z80.h"\n#include "gun16.h"\n#if RR_MEGACD_PAL\nenum { RR_MASTER=53203424, RR_LINES=313 };\n#else\nenum { RR_MASTER=53693175, RR_LINES=262 };\n#endif\n', 1, PAL),
     (CD + 'segacd_coordinator.c', MAIN_NTSC, _both(MAIN_NTSC), 1, PAL),
     # The YM2612's timers rebuild their time from the number of the frame: with 262 lines in a frame of 313 it went back at each frame and they ran 16 % slow.
     (BUS, '(262ull * 3420ull)', '((RR_MEGACD_PAL ? 313ull : 262ull) * 3420ull)', 1, PAL),

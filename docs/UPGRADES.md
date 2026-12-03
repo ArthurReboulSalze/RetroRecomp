@@ -371,6 +371,11 @@ change, so the qualified paths stay qualified; `tests/amiga_generator_pins.json`
 and without the change: Lotus 2, Superfrog, Turrican 2 and Sensible World of Soccer 96/97 on the Amiga 500, Alien Breed 2 and Super Stardust
 on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer). So do 60 installs drawn at random (600 frames each). States, rollback, the self-test, four native conversions and a two-seat match: AMIGA.md.
 
+## Mega Drive: a gun cartridge keeps its gun under any file name (next release)
+
+Lethal Enforcers I and II, T2 - The Arcade Game and Body Count were known by one CRC32 (the European dump) or by their file name. The other dumps of MAME 0.289's list are now known by their CRC32
+too, so a renamed file keeps its gun. Nothing changes for a file that had its usual name. `retrorecomp/guns16.py` is read by the Mega Drive and the Super Nintendo: their game stamps move.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

@@ -185,7 +185,24 @@ remaining frame; thirteen damaged copies and a missing file must be refused. The
 every frame. No match has been played: `netplay_session` stays off until the multiplayer step.
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
-disc gets three-button ones. The header's `M` (mouse) and `G` (light gun) are read and not used yet.
+disc gets three-button ones. The header's `M` (mouse) is read and not used yet.
+
+**Light guns** (3 December 2026, interpreting machine, headless, with a scripted aim). Which disc reads which gun is reviewed data keyed by the number in the header (`guns16.MEGACD`): the header's own
+list never says which gun, and is not complete. Read on the 68 discs of the maintainer's library: `G` on Corpse Killer, Mad Dog McCree, Mad Dog II and Who Shot Johnny Rock?, **not on Snatcher**, which has a gun in its options;
+Ground Zero Texas and Double Switch have none in their header nor in MAME's list. The device of each is MAME 0.289's and Genesis Plus GX's. A header that names a gun on a disc the list does not know is said, and the game has two pads.
+The gun is the Mega Drive's own model (`native/gun16.c`, unchanged) on port 2: the console's port, the level 2 interrupt and the HV counter, with six edits of the engine's copy. It is off the pad's way: all of
+these games also play with the pad (the gun is optional in the gun page of F2).
+
+| Disc | Gun | What was seen |
+|---|---|---|
+| Mad Dog II (US) | Menacer | its menu goes from "Control Pad / Mouse" to the gun; seven shots read on the picture fall within two dots and two lines of the aim. A real conversion (quick level, with a walk that aims and fires): nothing interpreted, equal to its reference, the quick state passes |
+| Who Shot Johnny Rock? (US) | Menacer | in "1 Player Gun/Mouse" nine shots of nine are taken; the mark is within two dots on the left and ten dots short on the right (x 260 gives 250): the sensor's scale of this game is not found |
+| Snatcher (US) | Justifier | its options offer "JOYPAD & GUN" and "GUN ADJUST"; after its own calibration two shots fall at the calibrated offset, to the dot. The game starts on "JOYPAD ONLY" |
+| Corpse Killer (US) | Menacer | **left out** (`guns16.MEGACD_HELD`): it finds the gun and reads it, then stops answering (frame 3,096 when the trigger skips a film, near frame 5,700 without a shot). The CD unit's 68000 waits for the word RAM the main one keeps, and the frame never ends. With two pads it ran 7,500 frames. Letting the clock go on while the Z80 stands still did not help |
+| Mad Dog McCree (US) | Menacer | the picture stays black after the Sega screen, **with and without the gun**: a fault of the machine, not looked into |
+| Lethal Enforcers I and II, Crime Patrol | Justifier (two), Menacer | listed, no disc here: their header numbers are MAME's box numbers, not read on a disc |
+
+Nobody has aimed with a mouse, and nothing was compared with a console. Not done: the mouse, the second Justifier on a disc, a converter's offer of "Justifier or Menacer" where MAME says both (the Menacer is plugged).
 
 ## 6. Sound
 

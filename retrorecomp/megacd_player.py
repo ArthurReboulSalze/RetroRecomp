@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, hostkit, megacd_build, megacd_engine, z80_boards
+from . import __version__, guns16, hostkit, megacd_build, megacd_engine, z80_boards
 from .conversion_common import export_identity_marker, write_if_changed
 from .core import ASSETS, ConversionError, executable_name, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args, target_id
@@ -34,7 +34,7 @@ def cmake(pal: bool, steps: list[str]) -> str:
              'if(MSVC)', '  add_compile_options(/utf-8 /wd4996 /wd4244 /wd4267)', 'endif()',
              'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()', 'find_package(SDL2 CONFIG REQUIRED)',
              z80_boards.cmake(megacd_build.Z80S).rstrip(),
-             'add_executable(game ' + '\n  '.join([*(name for name in (*megacd_build.MACHINE, *PLAYER) if not name.endswith('.h')), 'disc_pack.c', 'cart_save.c',
+             'add_executable(game ' + '\n  '.join([*(name for name in (*megacd_build.MACHINE, *PLAYER) if not name.endswith('.h')), 'gun16.c', 'disc_pack.c', 'cart_save.c',
                                                    'console16_state.c', 'retro_menu.c', *kit, *(steps or ['megacd_no_steps.c']), *engine]) + ')',
              'target_include_directories(game PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ' + ' '.join(f'engine/{name}' for name in (*megacd_engine.INCLUDES, megacd_engine.YMFM)) + ')',
              f'target_compile_definitions(game PRIVATE SDL_MAIN_HANDLED RR_MEGACD_PAL={int(pal)} [[RR_RECOMP_VERSION="{__version__}"]])']
@@ -52,7 +52,7 @@ def state_abi(project: Path) -> str:
     """What a quick state of this build is made of: the machine, the sound and the engine's own structures (a state holds them as they are), and the platform.
     A state of another build is refused, never read."""
     abi = hashlib.sha256(b'MEGACD-state-v1:' + megacd_engine.SEGACD_REV.encode() + target_id().encode())
-    names = (*megacd_build.MACHINE, *megacd_build.MACHINE_HEADERS, *PLAYER, 'z80_board_cpu.c')
+    names = (*megacd_build.MACHINE, *megacd_build.MACHINE_HEADERS, *PLAYER, 'z80_board_cpu.c', *megacd_build.GUN, 'retro_gun_game.h')
     for path in (*(project / name for name in names), *sorted((project / 'engine').rglob('*.[ch]'))):
         abi.update(path.name.encode() + b'\0' + path.read_bytes())
     return abi.hexdigest()
@@ -70,6 +70,8 @@ def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path 
     for folder, names in (('native/megacd_machine', machine), ('native', (*megacd_build.PACK, *GAME_FILES))):
         for name in names:
             write_if_changed(project / name, (ASSETS / folder / name).read_bytes().replace(b'\r\n', b'\n'))
+    gun = guns16.disc_gun(item.identity.serial)
+    megacd_build.stage_gun(project, gun)
     body = megacd_build.step_body((project / 'engine/runner/cd/m68k_floor.c').read_text(encoding='utf-8'))
     write_if_changed(project / 'megacd_step_body.h', body.encode('utf-8'))
     megacd_build.stage_z80(project, geolith or megacd_build.z80_core(), z80_seen)
@@ -90,12 +92,12 @@ def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path 
         from .core import ROOT
         from .paths import boxart_cache_directory
         artwork = prepare_icon(project, item.path, title, presentation.get('boxart_dir') or ROOT / 'BoxArt', explicit=presentation.get('cover'),
-                               online=presentation.get('online_cover', True), enabled=presentation.get('use_cover', True),
+                               online=presentation.get('online_cover', True), enabled=presentation.get('use_cover', True), tags=('shooting',) if gun else (),
                                cache_directory=boxart_cache_directory('megacd'), system_id='megacd', emit=presentation.get('emit', print))
         icon = artwork['embedded']
     (project / 'artwork.json').write_text(json.dumps(artwork, indent=2), encoding='utf-8')
     video = item.identity.video
-    metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=icon, standard=video, system_id='megacd')
+    metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=icon, standard=video, system_id='megacd', gun_device=gun.device if gun else None)
     write_if_changed(project / 'export-identity.bin', export_identity_marker(item.sha256))
     write_if_changed(project / 'content.rc', b'#pragma code_page(65001)\n103 RCDATA "bios.bin"\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n'
                                              b'#include "game_resources.rc"\n')
