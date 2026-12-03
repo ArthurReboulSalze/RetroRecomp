@@ -45,11 +45,24 @@ def liveness(trace: Path) -> dict:
 
 
 def unanswered(traces: dict[str, Path]) -> list[str]:
-    """Words about the routes that leave the game exactly as « attract » does, registers and RAM included: nothing they pressed reached it (a coin slot it does not read)."""
-    rows = {name: Path(trace).read_bytes().splitlines() for name, trace in traces.items()}
-    idle = rows.pop('attract', None)
-    return [f'{name}: the {min(len(idle), len(route)) - 1} frames compared are those of attract: the game did not answer the controls'
-            for name, route in rows.items() if idle and all(one == other for one, other in zip(idle, route))]
+    """Words about the routes that leave the game as « attract » does: every column equal, registers and RAM included, when nothing they pressed reached it; or the pictures
+    alone, since many programs copy their input ports to RAM even when they ignore the player. Nothing without an attract route (see `routes_scope`)."""
+    rows = {name: [line.split(',') for line in Path(trace).read_text(encoding='ascii').splitlines()] for name, trace in traces.items()}
+    idle, found = rows.pop('attract', None), []
+    for name, route in rows.items() if idle else ():
+        image, frames = idle[0].index('image'), min(len(idle), len(route)) - 1
+        pairs = list(zip(idle[1:], route[1:]))
+        if all(one == other for one, other in pairs):
+            found.append(f'{name}: the {frames} frames compared are those of attract: the game did not answer the controls')
+        elif all(one[image] == other[image] for one, other in pairs):
+            found.append(f"{name}: the picture never left attract's in the {frames} frames compared: the game may not have answered the controls")
+    return found
+
+
+def routes_scope(routes: list[str]) -> str:
+    """The report's words on the routes. A level without an attract route has nothing to compare a play with, and says it."""
+    return f"{', '.join(routes)}; " + ('each play is compared with attract (route_warnings)' if 'attract' in routes else
+                                       'no attract route at this level, so whether the game answered the controls was not compared')
 
 
 def pad_routes(machine: ArcadeMachine, game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
@@ -291,6 +304,7 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
         'validation_workers': workers, 'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
         **({'knowledge': machine.knowledge(found, game, reference)} if machine.knowledge else {}),
         'qualification_scope': {'controls': f'players 1 to {max(player for _, player, _, _ in controls(machine, game)) + 1}; the scripted routes drive players 1 and 2',
+                                'routes': routes_scope([name for name, _, _ in plan]),
                                 'dip_switches': 'catalogue defaults during validation', 'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     emit(f'{label}: {title} ready ({"no interpreter on the routes played" if covered else "interpreter fallback reported"}).')
