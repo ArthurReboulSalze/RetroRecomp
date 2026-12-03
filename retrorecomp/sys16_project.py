@@ -166,7 +166,8 @@ def cpu_rows(game: dict) -> tuple[CpuRow, ...]:
     return (CpuRow('main', '68000'), CpuRow('sound', 'Z80'), *(CpuRow('device', name, native=False) for name in devices))
 
 
-def machine(system: str, label: str, state_number: int, catalogue, board_of: Callable[[dict], Board], ports: tuple[str, ...], audio_model, hertz: Callable[[dict], float]) -> ArcadeMachine:
+def machine(system: str, label: str, state_number: int, catalogue, board_of: Callable[[dict], Board], ports: tuple[str, ...], audio_model, hertz: Callable[[dict], float],
+            controls: Callable[[dict], dict] = lambda game: {}) -> ArcadeMachine:
     """The `ArcadeMachine` of one of the two machines."""
     return ArcadeMachine(
         system=system, label=label, state_number=state_number, read_set=lambda path: sys16.read_set(path, system),
@@ -175,4 +176,4 @@ def machine(system: str, label: str, state_number: int, catalogue, board_of: Cal
         hints=lambda identity: arcade_hints.document(system, identity, ('m68k', 'z80')), ports=ports,
         dips=catalogue.dips, audio_model=audio_model,
         video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [320, 224], 'hz': hertz(game), 'rotation': game.get('rotation', 0), 'display_aspect': '4:3'},
-        board_text=f'Retro-Recomp {label} board adapted from MAME (BSD-3-Clause)', revisions=revisions)
+        board_text=f'Retro-Recomp {label} board adapted from MAME (BSD-3-Clause)', revisions=revisions, controls=controls)

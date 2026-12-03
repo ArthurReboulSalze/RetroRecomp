@@ -136,8 +136,9 @@ enum { ARCADE_B1, ARCADE_B2, ARCADE_B3, ARCADE_B4, ARCADE_B5, ARCADE_B6, ARCADE_
                                             * there, and gives a free credit) */
        ARCADE_ACTIONS };
 /* Pressed: the bits of `mask` take the value they do not have in the port's default, so both polarities work.
- * `toggle`: 0, or from 1 a number of its own (32 at most) for a control that keeps its place, as a two-position gear lever (MAME's PORT_TOGGLE): each press changes it. */
-typedef struct { uint8_t port, player, action; uint32_t mask; uint8_t toggle; } ArcadeControl;
+ * `toggle`: 0, or from 1 a number of its own (32 at most) for a control that keeps its place, as a two-position gear lever (MAME's PORT_TOGGLE): each press changes it.
+ * `when_mask`: 0, or the switches of `when_port` that must read `when_value` for the control to exist (MAME's PORT_CONDITION): which coin slot is player 1's. */
+typedef struct { uint8_t port, player, action; uint32_t mask; uint8_t toggle, when_port; uint32_t when_mask, when_value; } ArcadeControl;
 
 typedef enum { ARCADE_WHEEL, ARCADE_PEDAL, ARCADE_THROTTLE, ARCADE_STICK_X, ARCADE_STICK_Y, ARCADE_DIAL, ARCADE_TRACKBALL_X, ARCADE_TRACKBALL_Y } ArcadeAnalogKind;
 typedef struct {

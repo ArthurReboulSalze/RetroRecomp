@@ -166,6 +166,18 @@ class BoardTests(unittest.TestCase):
                     if not module.convertible(game):
                         self.assertEqual(len(sys16_project.board_bytes(module.board(game), game)), 3)
 
+    def test_player_one_has_a_coin_whatever_the_chutes_are(self):
+        from retrorecomp import arcade_game
+        for name, common in (('ddcrew', 0x04), ('mwalk', 0x20), ('mwalku', 0)):
+            game, machine = sys18_catalogue.by_set()[name], sys18_board.MACHINE
+            mapped = arcade_game.controls(machine, game)
+            when = arcade_game.conditions(machine, mapped, sys18_board.controls(game))
+            mask = 0x04 if name == 'ddcrew' else 0x20
+            for setting in (0, mask):
+                coins = {row[3] for row in mapped if row[:3] == (0, 0, 7) and setting & when.get(row, (0, 0, 0))[1] == when.get(row, (0, 0, 0))[2]}
+                self.assertEqual(coins, {0x01 if setting == common else 0x80}, (name, setting))
+        self.assertEqual(sys18_board.controls(sys18_catalogue.by_set()['astorm3']), {})
+
     def test_a_key_is_used_and_never_carried(self):
         key, program = bytes(range(255, 0, -1)) * 32 + bytes(32), bytes(range(256)) * 16
         built = {'maincpu': program, 'soundcpu': program * 8, 'tiles': b't' * 24, 'sprites': b's' * 16, 'maincpu:key': key, 'mcu': b'm' * 0x1000}

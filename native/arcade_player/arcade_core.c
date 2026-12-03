@@ -184,6 +184,7 @@ void arcade_frame(const ArcadeHeld *held)
         inputs.port[port] = (arcade_game.port_defaults[port] & ~dip_mask[port]) | dip_bits[port];
     for (int n = 0; n < arcade_game.control_count; ++n) {
         const ArcadeControl *control = &arcade_game.controls[n];
+        if ((dip_bits[control->when_port] & control->when_mask) != control->when_value) continue;
         int on = (int)(held->pad[control->player] >> control->action & 1);
         if (control->toggle) {
             const uint32_t own = 1u << (control->toggle - 1);
