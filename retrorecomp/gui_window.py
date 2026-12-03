@@ -33,8 +33,6 @@ from .gui_drawing import (
 from . import tk_later
 
 
-# The help is a dark scene whatever the theme ('#141414', cards '#202020'): its text reads there (themes.scene_ink, from ink_on).
-HELP_INK = themes.scene_ink('#141414', '#202020')
 
 class WindowMixin:
     """The main window: header, background, buttons, language, help, credits and legal notices."""
@@ -576,7 +574,8 @@ class WindowMixin:
         row.pack(fill='both', expand=True)
         listing = tk.Listbox(row, width=29, exportselection=False, bg=COLORS['panel'],
                              fg=COLORS['text'], selectbackground=COLORS['border'],
-                             selectforeground='#ffffff', relief='flat',
+                             selectforeground='#ffffff' if themes.contrast_ratio('#ffffff', COLORS['border']) >= 4.5 else COLORS['text'],
+                             relief='flat',
                              highlightthickness=1, highlightbackground=COLORS['panel'], highlightcolor=COLORS['gold'],
                              font=(self.ui_font, 10))
         listing.pack(side='left', fill='y', padx=(0, 10))
@@ -663,21 +662,22 @@ class WindowMixin:
         """Help's Multiplayer card (Arthur, 20 Nov 2026): the same game in the same version, the three ways to meet (the local
         network, the Internet, a VPN between friends), the controller modes under the Multiplayer window's own names, and its
         guide. Returned unpacked: show_help reveals it after the keys."""
+        ink = themes.scene()
         section = tk.Frame(parent, bg=card, highlightthickness=1, highlightbackground=tile, padx=12, pady=10)
-        tk.Label(section, text=self.tr('help_mp_title'), bg=card, fg=HELP_INK['gold'],
+        tk.Label(section, text=self.tr('help_mp_title'), bg=card, fg=ink['gold'],
                  font=(self.ui_font, 9, 'bold')).pack(anchor='w')
-        tk.Label(section, text=self.tr('help_mp_intro'), bg=card, fg=HELP_INK['text'], font=(self.ui_font, 9),
+        tk.Label(section, text=self.tr('help_mp_intro'), bg=card, fg=ink['text'], font=(self.ui_font, 9),
                  wraplength=560, justify='left').pack(anchor='w', pady=(3, 6))
         for key in ('help_mp_local', 'help_mp_internet', 'help_mp_vpn'):
             way = tk.Frame(section, bg=card)
             way.pack(fill='x', pady=(2, 3))
-            tk.Frame(way, bg=HELP_INK['gold'], width=3).pack(side='left', fill='y', padx=(0, 9))
+            tk.Frame(way, bg=ink['gold'], width=3).pack(side='left', fill='y', padx=(0, 9))
             text = tk.Frame(way, bg=card)
             text.pack(side='left', fill='x')
-            tk.Label(text, text=self.tr(key), bg=card, fg=HELP_INK['text'], font=(self.ui_font, 9, 'bold')).pack(anchor='w')
-            tk.Label(text, text=self.tr(key + '_text'), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
+            tk.Label(text, text=self.tr(key), bg=card, fg=ink['text'], font=(self.ui_font, 9, 'bold')).pack(anchor='w')
+            tk.Label(text, text=self.tr(key + '_text'), bg=card, fg=ink['muted'], font=(self.ui_font, 8),
                      wraplength=540, justify='left').pack(anchor='w')
-        tk.Label(section, text=self.tr('help_mp_controls'), bg=card, fg=HELP_INK['text'],
+        tk.Label(section, text=self.tr('help_mp_controls'), bg=card, fg=ink['text'],
                  font=(self.ui_font, 9, 'bold')).pack(anchor='w', pady=(6, 3))
         modes = tk.Frame(section, bg=card)
         modes.pack(fill='x')
@@ -686,10 +686,10 @@ class WindowMixin:
                                               ('mp_sharing_turns', 'help_mp_turns_note'))):
             cell = tk.Frame(modes, bg=card)
             cell.grid(row=index // 2, column=index % 2, sticky='nw', padx=(0, 14), pady=(0, 4))
-            tk.Label(cell, text=self.tr(mode), bg=background, fg=HELP_INK['gold'], font=(self.ui_font, 8, 'bold'),
+            tk.Label(cell, text=self.tr(mode), bg=background, fg=ink['gold'], font=(self.ui_font, 8, 'bold'),
                      padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(anchor='w')
             if note:
-                tk.Label(cell, text=self.tr(note), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
+                tk.Label(cell, text=self.tr(note), bg=card, fg=ink['muted'], font=(self.ui_font, 8),
                          wraplength=260, justify='left').pack(anchor='w', pady=(2, 0))
         ttk.Button(section, text=self.tr('help_mp_guide'),
                    command=lambda: webbrowser.open_new_tab(MULTIPLAYER_URL)).pack(anchor='w', pady=(6, 0))
@@ -700,8 +700,9 @@ class WindowMixin:
         shares, then how to play together; the full guides are one click away."""
         if self.raise_existing('help_window'):
             return
-        # The credits page's look: its dark scene behind, '#202020' cards, the same gold.
-        background, card, edge, tile = '#141414', '#202020', '#33302a', '#584b2a'
+        # The credits page's look (themes.scene): the default look's dark scene, every other theme's own colours.
+        ink = themes.scene()
+        background, card, edge, tile = ink['background'], ink['card'], ink['edge'], ink['tile']
         window = tk.Toplevel(self.app)
         self.help_window = window
         window.withdraw()
@@ -709,7 +710,7 @@ class WindowMixin:
         window.configure(bg=background)
         window.transient(self.app)
         # The page scrolls when the screen is shorter than it (small laptops).
-        frame = tk.Frame(window, bg=background, highlightthickness=1, highlightbackground=HELP_INK['gold'])
+        frame = tk.Frame(window, bg=background, highlightthickness=1, highlightbackground=ink['gold'])
         frame.pack(fill='both', expand=True)
         scroller = tk.Canvas(frame, bg=background, highlightthickness=0, borderwidth=0)
         bar = ttk.Scrollbar(frame, orient='vertical', command=scroller.yview)
@@ -724,21 +725,20 @@ class WindowMixin:
         window.bind('<MouseWheel>', wheel)
         window.pictures = []
         # The wordmark, drawn live as the main window's header draws it (no badge), in the ink that reads on this dark scene.
-        ink = HELP_INK
         cell = 3
         mark = tk.Canvas(body, width=70 * cell, height=8 * cell + 1, bg=background, highlightthickness=0, borderwidth=0)
         for box, colour in themes.wordmark_rectangles(0, 0, cell):
             mark.create_rectangle(*box, fill=ink['gold'] if colour == COLORS['gold'] else ink['text'], outline='')
         mark.pack(anchor='w')
-        tk.Label(body, text=self.tr('help_title').upper(), bg=background, fg=HELP_INK['gold'],
+        tk.Label(body, text=self.tr('help_title').upper(), bg=background, fg=ink['gold'],
                  font=(self.ui_font, 13, 'bold')).pack(anchor='w', pady=(6, 2))
-        tk.Label(body, text=self.tr('help_intro'), bg=background, fg=HELP_INK['text'], font=(self.ui_font, 10),
+        tk.Label(body, text=self.tr('help_intro'), bg=background, fg=ink['text'], font=(self.ui_font, 10),
                  wraplength=600, justify='left').pack(anchor='w', pady=(0, 12))
         steps = tk.Frame(body, bg=background)
         steps.pack(fill='x')
         style = ttk.Style(window)
         # The thumb keeps the shared scrollbar colours (Vertical.TScrollbar): a darker one hardly showed on this scene.
-        style.configure('Help.Vertical.TScrollbar', troughcolor=background, bordercolor=background, arrowcolor=HELP_INK['gold'])
+        style.configure('Help.Vertical.TScrollbar', troughcolor=background, bordercolor=background, arrowcolor=ink['gold'])
         bar.configure(style='Help.Vertical.TScrollbar')
         if skin_of(bar):
             skin_of(bar).restyle(bar)     # a style set after the widget was built is skinned here
@@ -747,7 +747,7 @@ class WindowMixin:
         # (gold, the other way to play), New paths, Knowledge. Gold marks the same buttons as on the toolbar.
         steps_buttons = (('add_roms',), (HERO_CONVERT,), (gui_icons.HERO_PLAY, 'front_end'), ('new_paths',), ('network',))
         gold_buttons = {HERO_CONVERT, 'front_end'}
-        face, rim = '#262626', '#4a4a4a'
+        face, rim = ink['face'], ink['rim']
         def button_picture(symbol, colour):
             from PIL import ImageTk
             if symbol in gui_icons.HERO_DRAWERS or symbol in GLYPHS:
@@ -761,25 +761,25 @@ class WindowMixin:
             row = tk.Frame(steps, bg=card, padx=10, pady=8, highlightthickness=1, highlightbackground=edge)
             badge = tk.Canvas(row, width=56, height=4 + 42 * len(symbols), bg=card, highlightthickness=0)
             badge.pack(side='left', anchor='n')
-            badge.create_text(6, 9, text=str(index), fill=HELP_INK['gold'], font=(self.ui_font, 9, 'bold'))
+            badge.create_text(6, 9, text=str(index), fill=ink['gold'], font=(self.ui_font, 9, 'bold'))
             top = 2
             for symbol in symbols:
                 gold = symbol in gold_buttons
-                badge.create_rectangle(17, top, 53, top + 36, fill=face, outline=HELP_INK['gold'] if gold else rim,
+                badge.create_rectangle(17, top, 53, top + 36, fill=face, outline=ink['gold'] if gold else rim,
                                        width=2 if gold else 1)
-                picture = button_picture(symbol, HELP_INK['gold'] if gold else HELP_INK['text'])
+                picture = button_picture(symbol, ink['gold'] if gold else ink['text'])
                 window.pictures.append(picture)
                 badge.create_image(35, top + 18, image=picture)
                 top += 42
             text = tk.Frame(row, bg=card)
             text.pack(side='left', fill='x', padx=(8, 0))
-            tk.Label(text, text=self.tr(f'help_step{index}'), bg=card, fg=HELP_INK['text'],
+            tk.Label(text, text=self.tr(f'help_step{index}'), bg=card, fg=ink['text'],
                      font=(self.ui_font, 10, 'bold')).pack(anchor='w', pady=(2, 0))
-            tk.Label(text, text=self.tr(f'help_step{index}_text'), bg=card, fg=HELP_INK['muted'],
+            tk.Label(text, text=self.tr(f'help_step{index}_text'), bg=card, fg=ink['muted'],
                      font=(self.ui_font, 9), wraplength=560, justify='left').pack(anchor='w')
             rows.append(row)
         keys = tk.Frame(body, bg=card, highlightthickness=1, highlightbackground=tile, padx=12, pady=10)
-        tk.Label(keys, text=self.tr('help_keys'), bg=card, fg=HELP_INK['gold'],
+        tk.Label(keys, text=self.tr('help_keys'), bg=card, fg=ink['gold'],
                  font=(self.ui_font, 9, 'bold')).grid(row=0, column=0, columnspan=8, sticky='w', pady=(0, 6))
         # The keys every game shares, checked against the host kit (3 December 2026): F2 and the pad's Home (Guide) button open
         # the same menu (game_options.h, the Options combination); Ctrl+Alt+K hands the keyboard to a computer (rrhk_computer.inc:
@@ -793,21 +793,21 @@ class WindowMixin:
             line = tk.Frame(cell, bg=card)
             line.pack()
             for number, cap in enumerate(caps):
-                tk.Label(line, text=cap, bg=background, fg=HELP_INK['gold'], font=(self.ui_font, 8, 'bold'),
+                tk.Label(line, text=cap, bg=background, fg=ink['gold'], font=(self.ui_font, 8, 'bold'),
                          padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(side='left', padx=(4 if number else 0, 0))
-            tk.Label(cell, text=self.tr(label), bg=card, fg=HELP_INK['text'],
+            tk.Label(cell, text=self.tr(label), bg=card, fg=ink['text'],
                      font=(self.ui_font, 8)).pack(pady=(3, 0))
-        tk.Label(keys, text=self.tr('help_keys_note'), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
+        tk.Label(keys, text=self.tr('help_keys_note'), bg=card, fg=ink['muted'], font=(self.ui_font, 8),
                  wraplength=600, justify='left').grid(row=2, column=0, columnspan=8, sticky='w', pady=(8, 0))
         players = self.help_multiplayer(body, card, tile, background)
         foot = tk.Frame(body, bg=background)
-        tk.Label(foot, text=self.tr('help_private'), bg=background, fg=HELP_INK['muted'],
+        tk.Label(foot, text=self.tr('help_private'), bg=background, fg=ink['muted'],
                  font=(self.ui_font, 8)).pack(side='left')
         ttk.Button(foot, text=self.tr('close'), command=window.destroy).pack(side='right')
         ttk.Button(foot, text=self.tr('help_guides'), command=lambda: webbrowser.open_new_tab(HELP_URL)).pack(
             side='right', padx=(0, 8))
         # The last line: the site's FAQ in the player's language (online.site_page), else docs/FAQ.md (Arthur, 3 December 2026).
-        faq = tk.Label(body, text=self.tr('help_faq'), bg=background, fg=HELP_INK['gold'], cursor='hand2',
+        faq = tk.Label(body, text=self.tr('help_faq'), bg=background, fg=ink['gold'], cursor='hand2',
                        font=(self.ui_font, 9, 'underline'))
         faq.bind('<Button-1>', lambda event: self.open_faq())
         # A free-text report to the maintainer (needs the shared base's account).
