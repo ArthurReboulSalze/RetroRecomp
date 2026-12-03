@@ -1,0 +1,166 @@
+#include "s32x_md.h"
+#include "s32x_board.h"
+#include "s32x_game.h"
+#include "retro_md_game.h"
+#include "md_timing.h"
+#include <stdlib.h>
+#include <string.h>
+
+extern uint64_t machine_cart_stamp(void);               /* the Mega Drive's master clock at the access under way */
+extern void machine_vdp_wait(unsigned cycles_68k);
+
+#if RR_S32X_RUNS
+void sh2c_install(Sh7604 *c);
+#endif
+static S32xBoard board;
+static uint8_t rom[RR_S32X_ROM_BYTES];
+static uint64_t line_start;                             /* of the line under way, in master clocks */
+static bool wide, interpret;
+
+/* The SH-2 run at 3/7 of the master clock. */
+static uint64_t clock32(uint64_t master) { return master * 3 / 7; }
+/* The access's own time, never before what the two SH-2 have already been run to: the Z80 and an interrupt service may stand a little behind. */
+static uint64_t now(void) { const uint64_t t = clock32(machine_cart_stamp()); return t < board.now ? board.now : t; }
+
+/* Where the events of a line are, from its counter change, in master clocks: H40's own (ares; the same source as md_timing.h for the blanking). */
+enum { BLANK_ON = 228, EDGE = 780, BLANK_OFF = 872 };
+static void post(uint64_t start, unsigned line, unsigned height)
+{
+    s32x_post(&board, clock32(start + BLANK_ON), S32X_HBLANK_ON);
+    if (line == height) s32x_post(&board, clock32(start + EDGE), S32X_VBLANK_ON);
+    if (line == RR_MD_LINES - 1) s32x_post(&board, clock32(start + EDGE), S32X_VBLANK_OFF);
+    s32x_post(&board, clock32(start + BLANK_OFF), S32X_HBLANK_OFF);
+}
+
+void rr_s32x_power(const uint8_t *cartridge, size_t size)
+{
+    memset(rom, 0xff, sizeof rom);
+    memcpy(rom, cartridge, size < sizeof rom ? size : sizeof rom);
+    s32x_init(&board, rom, sizeof rom, RR_S32X_PAL, rr_s32x_boot_master, rr_s32x_boot_slave, rr_s32x_vectors);
+    const char *reference = getenv("GENESIS_FORCE_INTERP");                 /* the reference run of every processor */
+    interpret = reference && *reference == '1';
+#if RR_S32X_RUNS
+    board.native = !interpret;
+    for (unsigned i = 0; i < 2; ++i) sh2c_install(&board.cpu[i]);
+#endif
+    line_start = 0;
+    wide = false;
+    post(0, 0, 224);
+}
+
+static bool adapter(uint32_t a) { return a < 0x100 || (a >= 0x840000 && a < 0xa00000) || (a >= 0xa130ec && a < 0xa130f0) || (a >= 0xa15100 && a < 0xa15400); }
+bool rr_s32x_access(bool write, uint32_t address, unsigned size, unsigned *value)
+{
+    uint32_t v = *value, wait;
+    address &= 0xffffff;
+    if (!adapter(address) || !s32x_m68k(&board, now(), write, address, size, &v, &wait)) return false;
+    *value = v;
+    if (wait) machine_vdp_wait((wait + 2) / 3);                             /* a 68000 clock is three of the SH-2's */
+    return true;
+}
+
+uint32_t rr_s32x_place(uint32_t pc)
+{
+    pc &= 0xffffff;
+    if (pc < 0x400000) return pc < RR_MD_ROM_BYTES && !(board.aden && pc < 0x100) ? pc : UINT32_MAX;
+    if (!board.aden || board.rv || pc < 0x880000 || pc >= 0xa00000) return UINT32_MAX;
+    const uint32_t at = pc < 0x900000 ? pc & 0x7ffff : (uint32_t)board.bank << 20 | (pc & 0xfffff);
+    return at < RR_MD_ROM_BYTES ? at : UINT32_MAX;
+}
+bool rr_s32x_peek(uint32_t address, unsigned size, unsigned *value)
+{
+    address &= 0xffffff;
+    if (!board.aden || !(address < 0x100 || (address >= 0x880000 && address < 0xa00000))) return false;
+    uint32_t v = 0, wait;
+    if (!s32x_m68k(&board, board.now, false, address, size, &v, &wait)) return false;
+    *value = v;
+    return true;
+}
+
+void rr_s32x_line_begin(unsigned line, unsigned height)
+{
+    const uint64_t start = line_start;
+    wide = board.aden;
+    post(start + RR_MD_MASTER_PER_LINE, (line + 1) % RR_MD_LINES, height);  /* an instruction may end in the next line */
+}
+void rr_s32x_line_end(void)
+{
+    line_start += RR_MD_MASTER_PER_LINE;
+    const uint64_t t = clock32(line_start);
+    if (t > board.now) s32x_run(&board, t);
+}
+bool rr_s32x_wide(void) { return wide; }
+
+int rr_s32x_row(int line, uint32_t *row, const uint8_t *backdrop, int width)
+{
+    uint16_t over[S32X_WIDTH];
+    if (!wide || (width != 256 && width != 320)) return width;
+    const bool on = s32x_line(&board, (unsigned)line, over);
+    if (width == 320 && !on) return width;
+    /* From the last point: the row is widened in place. A 256-point line keeps one of each group of points only (the player's shell is to do better). */
+    for (int x = S32X_WIDTH - 1; x >= 0; --x) {
+        const int m = width == 320 ? x : x * 256 / 320;
+        if (on && s32x_over(&board, over[x], backdrop[m])) {
+            const uint32_t r = over[x] & 31, g = over[x] >> 5 & 31, b = over[x] >> 10 & 31;
+            row[x] = 0xff000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+        } else row[x] = row[m];
+    }
+    return S32X_WIDTH;
+}
+
+/* ---- sound */
+static int16_t held[2];
+static uint64_t sounded, sound_hash = 14695981039346656037ull, pwm_samples, pwm_changes;
+void rr_s32x_sound(int16_t *fm, size_t frames)
+{
+    const uint64_t end = clock32(line_start), start = sounded;
+    const uint32_t count = board.samples, period = board.pwm_cycle == 1 ? 0 : (board.pwm_cycle - 1u) & 0xfff;
+    /* The chip holds a sample until the next: each is put where its own time is, counted back from the next one to come. */
+    const uint64_t first = count && board.pwm_next != UINT64_MAX && board.pwm_next > (uint64_t)count * period ? board.pwm_next - (uint64_t)count * period : start;
+    uint32_t taken = 0;
+    for (uint32_t i = 0; i < count; ++i) for (unsigned s = 0; s < 2; ++s) {
+        sound_hash = (sound_hash ^ (uint16_t)board.sample[i][s]) * 1099511628211ull;
+        pwm_changes += i && board.sample[i][s] != board.sample[i - 1][s];
+    }
+    pwm_samples += count;
+    for (size_t i = 0; i < frames; ++i) {
+        const uint64_t t = start + (end - start) * i / frames;
+        while (taken < count && first + (uint64_t)taken * period <= t) { held[0] = board.sample[taken][0]; held[1] = board.sample[taken][1]; ++taken; }
+        for (unsigned s = 0; s < 2; ++s) {
+            const int32_t v = fm[2 * i + s] + held[s] / 4;                  /* the share beside the FM is to be measured */
+            fm[2 * i + s] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        }
+    }
+    if (taken < count) { held[0] = board.sample[count - 1][0]; held[1] = board.sample[count - 1][1]; }
+    board.samples = 0;
+    sounded = end;
+}
+
+/* ---- what a run leaves */
+static uint64_t hash(uint64_t h, const void *data, size_t size)
+{
+    const uint8_t *p = data;
+    while (size--) h = (h ^ *p++) * 1099511628211ull;
+    return h;
+}
+void rr_s32x_report(FILE *f)
+{
+    static const char *const names[2] = {"master", "slave"};
+    fprintf(f, ",\"s32x\":{\"adapter\":%d,\"running\":%d,\"fm\":%d,\"mode\":%u,\"fs\":%u,\"rv\":%d,\"bank\":%u,\"time\":%llu,\"fb_refused\":%llu,\"fifo_lost\":%llu,\"stopped\":%llu,"
+            "\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
+            board.aden, board.running, board.fm, board.mode, board.fs, board.rv, board.bank, (unsigned long long)board.now, (unsigned long long)board.fb_refused,
+            (unsigned long long)board.fifo_lost, (unsigned long long)board.stopped, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, board.samples_lost,
+            (unsigned long long)sound_hash, (unsigned long long)hash(14695981039346656037ull, board.sdram, sizeof board.sdram),
+            (unsigned long long)hash(14695981039346656037ull, board.fb, sizeof board.fb), (unsigned long long)hash(14695981039346656037ull, board.palette, sizeof board.palette));
+    for (unsigned i = 0; i < 8; ++i) fprintf(f, "%04x", board.comm[i]);
+    fputs("\"", f);
+    for (unsigned i = 0; i < 2; ++i) {
+        const Sh7604 *c = &board.cpu[i];
+        uint64_t h = hash(14695981039346656037ull, c->core.state.r, sizeof c->core.state.r);
+        const uint32_t rest[] = {c->core.state.pc, c->core.state.sr, c->core.state.gbr, c->core.state.vbr, c->core.state.mach, c->core.state.macl, c->core.state.pr};
+        h = hash(h, rest, sizeof rest);
+        fprintf(f, ",\"%s\":{\"pc\":%u,\"sr\":%u,\"hash\":\"%016llx\",\"native\":%llu,\"interpreted\":%llu,\"exceptions\":%llu,\"refused\":%llu}", names[i], c->core.state.pc, c->core.state.sr,
+                (unsigned long long)h, (unsigned long long)c->native, (unsigned long long)c->interpreted, (unsigned long long)c->exceptions, (unsigned long long)c->refused);
+    }
+    fputs("}", f);
+}
