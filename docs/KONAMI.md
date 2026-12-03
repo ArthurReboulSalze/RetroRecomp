@@ -138,22 +138,26 @@ entries included.
 
 ## 5. The conversions
 
-One set of each board type, on 3 December 2026, main `f27bca80`, at the extended scan level: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. On the play
+One set of each board type, on 3 December 2026, commit `f9e39755`, at the extended scan level: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. On the play
 routes every player of the cabinet puts a coin in and moves. Nine of nine converted, none dropped; `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the nine.
 
 | Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
 |---|---|---|---|---|---|---|
-| `tmnt` | 265,628,075 / 0 | 143,014,022 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,978 |
-| `mia` | 304,751,253 / 0 | 147,650,654 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,502 |
-| `punkshot` | 480,296,398 / 0 | 141,513,614 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `thndrx2` | 468,601,675 / 0 | 135,755,644 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `lgtnfght` | 424,449,608 / 0 | 154,377,969 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `blswhstl` | 552,727,615 / 0 | 157,736,126 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `ssriders` | 560,340,960 / 0 | 324,642,837 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,984 |
-| `tmnt2` | 545,273,635 / 0 | 324,692,491 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `xmen` | 583,688,422 / 0 | 307,788,289 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,999 |
+| `tmnt` | 273,447,369 / 0 | 141,401,194 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `mia` | 304,729,221 / 0 | 145,193,613 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `punkshot` | 484,864,430 / 0 | 141,230,033 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `thndrx2` | 469,763,321 / 0 | 134,278,973 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `lgtnfght` | 424,687,603 / 0 | 151,270,312 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `blswhstl` | 554,118,731 / 0 | 167,360,606 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `ssriders` | 572,329,949 / 0 | 329,950,905 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `tmnt2` | 541,796,070 / 0 | 331,941,986 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `xmen` | 584,424,766 / 0 | 306,223,906 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 
-The pictures of the nine play routes were looked at: each game is played. On `mia` only the first player is seen playing (the second stays at « PRESS START »). `lgtnfght`, `thndrx2` and `mia` reach the game over before the end of their play route. The long routes' pictures were not looked at yet.
+The pictures of the nine play routes were looked at: each game is played. On `mia` only the first player is seen playing (the second stays at « PRESS START »). `lgtnfght`, `thndrx2` and `mia` reach the game over before the end of their play route. One
+picture in 600 of the nine long
+routes was looked at too: each game is played to its end, with the game overs, the continues and the new games that the route asks for every 1,200 frames; none goes far (the first stages). Every seat is seen playing, the second player of `mia` included,
+except on `lgtnfght`: its second player presses Start too late there. In a script of 2,400 frames after the coins where Start 2 begins the game, both play.
+The orange sky that `mia` shows for a moment there is in its attract mode too, where the pictures are MAME's (section 4).
 
 Damaged quick states, `xmen`, `tmnt2`, `tmnt` and `mia`: seventeen bad ones and a missing one are refused, the good one is taken, and no file is made.
 
@@ -169,7 +173,8 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 ### 5.1 Linux
 
 In WSL (Debian 13), 3 December 2026, from main `f27bca80` as on Windows: the nine sets of the table convert at the extended level with nothing interpreted on their routes. The traces of their delivered executables (processors, memories, picture and
-sound of every frame of the three routes: 3,600, 3,600 and 18,000) are equal to those of the Windows ones, 27 of 27, line ends apart. They are the routes of that commit. The chips' 89 checks and the saves' 23 pass there too.
+sound of every frame of the three routes: 3,600, 3,600 and 18,000) are equal to those of the Windows ones, 27 of 27, line ends apart. They are the routes of that commit, before the long routes were corrected: the attract and play routes of the table above
+are the same (equal traces on Windows), its nine long routes did not run there. The chips' 89 checks and the saves' 23 pass there too.
 No window was opened: the display and the sound device are SDL's dummy drivers.
 
 ### 5.2 Matches on one PC

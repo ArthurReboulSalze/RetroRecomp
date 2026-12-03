@@ -96,26 +96,29 @@ The chips' own checks, on authored data: `tools/gx400_chips_selftest.py` (51 che
 
 ## 4. The conversions
 
-Scan level Extended, Windows x64, 3 December 2026, main `f27bca80`: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. One set of each board type and more, eleven of eleven converted, none dropped.
+Scan level Extended, Windows x64, 3 December 2026, commit `f9e39755` for the eight stick games and main `f27bca80` for the three with a wheel (`konamigt`, `rf2`, `hcrash`), whose routes did not change between the two: an attract route and a scripted play
+route of 3,600 frames each, and a long route of 18,000. One set of each board type and more, eleven of eleven converted, none dropped.
 The reference is our own board model with every instruction interpreted. `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the eleven.
 
 | Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
 |---|---|---|---|---|---|---|
-| `nemesis` | 315,789,516 / 0 | 76,016,760 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `gradius` | 304,826,313 / 0 | 77,251,957 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `twinbee` | 315,493,738 / 0 | 75,631,002 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 5,820 |
-| `gwarrior` | 332,831,322 / 0 | 70,900,106 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,985 |
-| `salamand` | 312,409,114 / 0 | 139,392,521 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `blkpnthr` | 327,999,564 / 0 | 144,240,228 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `nemesis` | 314,379,944 / 0 | 76,318,204 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `gradius` | 300,594,887 / 0 | 77,644,512 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,988 |
+| `twinbee` | 316,644,956 / 0 | 76,420,458 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `gwarrior` | 328,677,385 / 0 | 70,800,860 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `salamand` | 310,965,536 / 0 | 135,940,908 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `blkpnthr` | 362,304,932 / 0 | 145,020,889 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 | `konamigt` | 333,098,959 / 0 | 68,700,334 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,998 |
 | `rf2` | 326,790,053 / 0 | 71,092,766 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,996 |
 | `hcrash` | 206,342,592 / 0 | 137,780,216 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `citybomb` | 322,098,936 / 0 | 145,937,827 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `kittenk` | 334,044,558 / 0 | 144,971,718 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,959 |
+| `citybomb` | 320,243,551 / 0 | 145,205,161 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `kittenk` | 330,345,180 / 0 | 146,183,790 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 
-Looked at: the pictures of the eleven play routes, and of the long routes of `twinbee`, `kittenk`, `rf2` and `citybomb`. Two faults of the scripted routes came out of it and were corrected after this panel, so the table keeps them:
-the long routes of `twinbee` (its picture stops at frame 5,820) and `kittenk` sat on the title after the game over, and City Bomber was driven by a wheel its switches do not choose, so its car stood still. The corrected long routes ask for a
-new game every 1,200 frames. City Bomber converts again at the standard level and its car drives, shoots and bombs, with nothing interpreted; the stick games are to be converted again at the extended level.
+Looked at: the pictures of the eleven play routes, and one picture in 600 of the eleven long routes: every one is played to its end, with the game overs, the continues and the new games that the route asks for every 1,200 frames. None goes far: the first
+stage or two of each game, and the cars of `konamigt` and `rf2` drive slowly. The second player is seen on `salamand`, `kittenk` and `gwarrior`; on `nemesis`, `gradius`, `twinbee` and `blkpnthr` the route begins games for one, and a script of 2,400 frames
+after the coins where Start 2 begins the game shows the second player play too. On `citybomb` that script stays in the first player's turn: its second seat was not seen. The first panel (`f27bca80`) had two faults of the scripted routes, corrected since: the
+long routes of `twinbee` and `kittenk` sat on the title after the game over, and City Bomber
+was driven by a wheel its switches do not choose, so its car stood still.
 
 Damaged quick states, `salamand`, `twinbee`, `hcrash`, `citybomb`, `kittenk` and `konamigt`: seventeen bad ones (cut, lengthened, flipped bits, zeros, another game's) and a missing one are refused, the good one is taken, and no file is made.
 
@@ -124,7 +127,8 @@ Sets with the monitor on its side: `twinbee` (ROT90), `citybomb` and `citybombj`
 ### 4.1 Linux
 
 In WSL (Debian 13), 3 December 2026, from main `f27bca80` as on Windows: the eleven sets of the table convert at the extended level with nothing interpreted on their routes, and the traces of the three routes of each one (registers, memories, picture
-and sound of every frame: 3,600, 3,600 and 18,000) are equal to those of Windows, 33 of 33, line ends apart. They are the routes of that commit, before the long routes and City Bomber's controls were corrected.
+and sound of every frame: 3,600, 3,600 and 18,000) are equal to those of Windows, 33 of 33, line ends apart. They are the routes of that commit, before the long routes and City Bomber's controls were corrected: of the table above, the attract and play routes
+are the same (equal traces on Windows), City Bomber's apart, and so are the long routes of the three sets with a wheel; the eight other long routes and City Bomber's three routes did not run there.
 The chips' 52 checks and the 23 of the save files pass there too. No real Linux window was opened and the WSL has no display of its own.
 
 ### 4.2 Matches on one PC
