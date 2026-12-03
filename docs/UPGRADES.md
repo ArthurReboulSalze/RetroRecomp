@@ -191,7 +191,7 @@ hardly any darkening toward the edges, almost the brightness of the plain pictur
 [VIDEO.md](VIDEO.md#crt-and-lcd-looks)). Presentation only, on the graphics card and without it.
 
 - **Nothing moves for a player who does not choose it:** the defaults are the same (arcade boards Arcade, the rest Soft) and the pictures of the
-  three first styles are identical, pixel for pixel. `[<Console>.Video] crt_style` keeps its numbers; 3 is new. A 1.12.1 export that reads
+  three first styles do not move (144 compared before and after, D35). `[<Console>.Video] crt_style` keeps its numbers; 3 is new. A 1.12.1 export that reads
   3 shows its machine's default style.
 - **Adventure (ScummVM)** has the style too: a seventh patch (`0007-retrorecomp-crt-light.patch`); its runtimes are built again.
 - **Stamps:** `scanlines.h`, `scanline_sdl.h`, `hostkit.h`, `rrhk_crts.inc`, `rrhk_options.c` and `rrhk_video.c` move the **host** stamp of every
