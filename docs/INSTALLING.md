@@ -29,10 +29,9 @@ alert.
 1. Start Retro-Recomp.
 2. Add your ROMs or folders (you can drop them on the window), leave console
    detection on **Automatic**, and press Convert. Some machines need one extra
-   file of your own: the Neo Geo a BIOS ZIP (**Options > Neo Geo**), the Sharp
-   X68000 an IPL ROM and a font ROM, and a split CPS-1 clone the ZIP of its
-   parent beside it. The machine pages say which ([Neo Geo](NEOGEO.md),
-   [CPS-1](CPS1.md), [X68000](X68000.md)). If your BIOS files are in one
+   file of your own: see
+   [Files some machines need from you](#files-some-machines-need-from-you).
+   A split CPS-1 clone also needs the ZIP of its parent beside it. If your BIOS files are in one
    folder (a Batocera `bios` folder, or files in bulk), **Options > Consoles >
    Find firmware in a folder…** fills the firmware paths of every machine at
    once: see [Finding firmware in a folder](#finding-firmware-in-a-folder).
@@ -48,6 +47,35 @@ alert.
 
 Playing a converted game needs no development tools. ROMs and downloaded box art
 are never included with Retro-Recomp: bring your own.
+
+### Files some machines need from you
+
+Nothing in this table comes with Retro-Recomp. You choose the file in the machine's
+tab of **Options**, or let **Find firmware in a folder…** fill the paths. Each
+machine's page gives the accepted images.
+
+| Machine | What it needs |
+| --- | --- |
+| [Neo Geo](NEOGEO.md) | your BIOS ZIP |
+| [Game Boy Advance](GAME_BOY_ADVANCE.md) | your BIOS |
+| [ColecoVision](COLECOVISION.md) | your BIOS |
+| [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |
+| [Sharp X68000](X68000.md) | your IPL ROM and your font ROM |
+| [Capcom CPS-1](CPS1.md) | nothing, except for its 18 QSound boards (CPS-1.5): your QSound DSP ROM |
+| [Capcom CPS-2](CPS2.md) | your QSound DSP ROM, and a romset that holds its key file |
+| [Commodore Amiga and Amiga 1200](AMIGA.md) | your Kickstart image, only for the installs that ask for one |
+| [MSX2+](MSX.md) disks | your MSX2+ BIOS and disk ROM |
+
+These machines work without a file of yours, and take your own as an option:
+
+| Machine | Your own file | Without it |
+| --- | --- | --- |
+| [Sony PlayStation](PLAYSTATION.md) | a BIOS | OpenBIOS |
+| [Atari ST](ATARI_ST.md) | a TOS | EmuTOS |
+| [MSX, MSX2 and MSX2+](MSX.md) cartridges | a BIOS | C-BIOS |
+| [ZX Spectrum](ZX_SPECTRUM.md) and [Amstrad CPC](AMSTRAD_CPC.md) | the system ROMs | the converter fetches them once, under Amstrad's permission |
+
+The other supported machines need no firmware.
 
 ### Finding firmware in a folder
 

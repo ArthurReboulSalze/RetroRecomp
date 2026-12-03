@@ -1,5 +1,8 @@
 # Architecture
 
+A [video of under three minutes](https://retro-recomp.com/#video-architecture) on the website shows how RetroRecomp is built and how it works
+([other languages](SCREENSHOTS.md#videos)).
+
 ## Offline conversion
 
 The Python converter identifies the ROM, loads verified compilation facts,

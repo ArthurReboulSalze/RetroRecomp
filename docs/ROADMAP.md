@@ -8,7 +8,11 @@ Five measures stay separate in every step below: native code, CPU fidelity, hard
 physical latency. Native execution alone guarantees neither complete compatibility nor zero latency, and the interpreter
 fallback stays counted and shown wherever it is used.
 
-## Where things stand (1.7.3, November 2026)
+## Where things stand
+
+Release 1.11.0 reached the goals set for this stage of the project: 26 machines supported, each with multiplayer (the
+ScummVM adventures stay a category of their own). The next version is 1.15.0, without a date; the machines it may bring are in
+[Next machines](#next-machines-order-of-1-december-2026).
 
 | Machine | Status | Next step |
 | --- | --- | --- |
@@ -211,8 +215,9 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
-list, multiplayer and an optimisation pass. **All eight are in progress since 2 December 2026**, side by side, each at its
-detailed study: nothing of them can be converted yet, and no date is promised.
+list, multiplayer and an optimisation pass. **Seven lines are in progress since 2 December 2026**, side by side; the Sega
+Saturn waits and no work is under way on it. Several of them already convert games for development, but no installation
+offers any of them, and no date is promised.
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
@@ -224,10 +229,10 @@ hardware).
 | 4 | Sega System 24, then X Board and Y Board | in progress | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes |
 | 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory; the chain serves the Saturn later |
 | 6 | Sega System 32 and Multi 32 | in progress | NEC V60 (V70 on the Multi 32) + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
-| 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
+| 7 | Sega Saturn | waiting | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
 | 8 | Philips CD-i | in progress | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 
-The Saturn is back on the list (it had been set aside in November 2026). Every engine taken in keeps a licence that our
+The Saturn is back on the list (it had been set aside in November 2026), and waiting. Every engine taken in keeps a licence that our
 rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 

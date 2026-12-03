@@ -7,7 +7,26 @@ windows, taken from Arthur's own library: no cover image file is in the reposito
 each window does, see [INSTALLING.md](INSTALLING.md) (first start), [COMPILED_GAMES.md](COMPILED_GAMES.md) (the
 collection and the front-end), [BOXART.md](BOXART.md) (covers and icons), [CREDITS.md](CREDITS.md) (the credits window),
 [GAME_STATES.md](GAME_STATES.md) (saves and « Resume last session ») and [LANGUAGES.md](LANGUAGES.md); playing together is
-in [MULTIPLAYER.md](MULTIPLAYER.md). The converter's window is also in the [README](../README.md).
+in [MULTIPLAYER.md](MULTIPLAYER.md). The converter's window is also in the [README](../README.md), which links the first video below.
+
+## Videos
+
+Each video opens on the website, in the language you choose.
+
+<p align="center">
+  <a href="https://retro-recomp.com/#video-explainer"><img src="../MEDIAS/RetroRecomp_Video_Explainer.jpg" alt="Play the video: RetroRecomp in under two minutes, on the website" width="640"></a>
+</p>
+<p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-explainer">English</a> · <a href="https://retro-recomp.com/fr/#video-explainer">Français</a> · <a href="https://retro-recomp.com/de/#video-explainer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-explainer">Español</a> · <a href="https://retro-recomp.com/it/#video-explainer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-explainer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-explainer">中文</a> · <a href="https://retro-recomp.com/ru/#video-explainer">Русский</a></sub></p>
+
+<p align="center">
+  <a href="https://retro-recomp.com/#video-architecture"><img src="../MEDIAS/RetroRecomp_Video_Architecture.jpg" alt="Play the video: under the hood of RetroRecomp, on the website" width="640"></a>
+</p>
+<p align="center"><sub><em>Under the hood, in under three minutes: how RetroRecomp is built and how it works.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-architecture">English</a> · <a href="https://retro-recomp.com/fr/#video-architecture">Français</a> · <a href="https://retro-recomp.com/de/#video-architecture">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-architecture">Español</a> · <a href="https://retro-recomp.com/it/#video-architecture">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-architecture">日本語</a> · <a href="https://retro-recomp.com/zh/#video-architecture">中文</a> · <a href="https://retro-recomp.com/ru/#video-architecture">Русский</a></sub></p>
+
+<p align="center">
+  <a href="https://retro-recomp.com/#video-multiplayer"><img src="../MEDIAS/RetroRecomp_Video_Multiplayer.jpg" alt="Play the video: multiplayer in RetroRecomp, on the website" width="640"></a>
+</p>
+<p align="center"><sub><em>Multiplayer in RetroRecomp: a room, an invitation key, and every machine played together.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-multiplayer">English</a> · <a href="https://retro-recomp.com/fr/#video-multiplayer">Français</a> · <a href="https://retro-recomp.com/de/#video-multiplayer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-multiplayer">Español</a> · <a href="https://retro-recomp.com/it/#video-multiplayer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-multiplayer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-multiplayer">中文</a> · <a href="https://retro-recomp.com/ru/#video-multiplayer">Русский</a></sub></p>
 
 ## The converter
 
