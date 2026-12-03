@@ -20,11 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from retrorecomp import s32x_board, s32x_build, s32x_patch, s32x_sh2  # noqa: E402
+from retrorecomp import s32x_board, s32x_build, s32x_sh2  # noqa: E402
 from retrorecomp.cartridge16 import Cartridge16  # noqa: E402
-from retrorecomp.core import run, toolchain  # noqa: E402
-from retrorecomp.megadrive_runtime import timing_vdp  # noqa: E402
-from retrorecomp.platforms import build_executable, cmake_target_args  # noqa: E402
 
 FRAMES = 60
 IMAGE, LENGTH = 0x10000, 0x1000         # where the cartridge holds its SH-2 program, and how long it is
@@ -143,23 +140,6 @@ def differences(one: tuple[dict, list[dict]], other: tuple[dict, list[dict]]) ->
     return found + [key for key in ('ram_hash', 'vram_hash', 'cpu_hash', 'fm_hash', 'psg_hash') if a[key] != b[key]]
 
 
-def picture_chip(engine: Path, folder: Path, edit=s32x_patch.tables) -> list[str]:
-    """The tables of the staged picture chip, alone: the wrong answers."""
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / 'vdp.c').write_text(edit(timing_vdp((engine / 'runner/video/genesis_vdp.c').read_text(encoding='utf-8'))), encoding='utf-8', newline='\n')
-    (folder / 'retro_md_game.h').write_text('/* authored */\n', encoding='ascii')
-    (folder / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(S32xVdpChecks C)\nset(CMAKE_C_STANDARD 11)\n'
-                                           f'add_executable(checks "{(ROOT / "native/s32x_machine/s32x_vdp_checks.c").as_posix()}" vdp.c)\n'
-                                           f'target_include_directories(checks PRIVATE . "{(ROOT / "native").as_posix()}" "{(engine / "runner").as_posix()}" "{(engine / "runner/video").as_posix()}")\n',
-                                           encoding='utf-8')
-    cmake, generator = toolchain()
-    run([cmake, '-S', folder, '-B', folder / 'build', '-G', generator, *cmake_target_args()], log=folder / 'build.log')
-    run([cmake, '--build', folder / 'build', '--config', 'Release', '--parallel', '2'], log=folder / 'build.log')
-    lines = subprocess.run([str(build_executable(folder / 'build', 'checks'))], capture_output=True, text=True, timeout=60).stdout.splitlines()
-    print(lines[-1] if lines else 'the picture chip gave no answer')
-    return lines[:-1] if lines else ['the picture chip gave no answer']
-
-
 def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) -> list[str]:
     path = folder / 'selftest.32x'
     path.write_bytes(cartridge())
@@ -237,16 +217,16 @@ def main() -> int:
         folder = arguments.keep or Path(temporary)
         folder.mkdir(parents=True, exist_ok=True)
         if arguments.defects:
-            missed = [] if picture_chip(arguments.engine, folder / 'chip-as-pinned', lambda text: text) else ['the tables as the pinned engine has them']
+            missed = []
             for index, defect in enumerate(DEFECTS):
                 place = folder / f'defect{index}'
                 place.mkdir(exist_ok=True)
                 wrong = check(arguments.engine, arguments.compiler, arguments.sdl, place, defect)
                 print(f'  {defect[0]}: {len(wrong)} wrong; first: {wrong[0] if wrong else None}', flush=True)
                 missed += [] if wrong else [defect[0]]
-            print(f'{len(DEFECTS) + 1 - len(missed)} of {len(DEFECTS) + 1} defects seen' + (f'; NOT SEEN: {missed}' if missed else ''))
+            print(f'{len(DEFECTS) - len(missed)} of {len(DEFECTS)} defects seen' + (f'; NOT SEEN: {missed}' if missed else ''))
             return 1 if missed else 0
-        wrong = picture_chip(arguments.engine, folder / 'chip') + check(arguments.engine, arguments.compiler, arguments.sdl, folder)
+        wrong = check(arguments.engine, arguments.compiler, arguments.sdl, folder)
     for line in wrong:
         print(' ', line)
     print('joined 32X: ' + (f'{len(wrong)} wrong' if wrong else 'OK'))

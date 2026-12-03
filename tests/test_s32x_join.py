@@ -7,6 +7,7 @@ from pathlib import Path
 
 from retrorecomp import s32x, s32x_build, s32x_patch, s32x_sh2
 from retrorecomp.core import ConversionError
+from retrorecomp.megadrive_video import table_bases
 
 ROOT = Path(__file__).resolve().parents[1]
 BUS = '/* ---- 68K bus */\n' + ''.join(f'{kind} {name}(GenesisBus *b, uint32_t a)\n{{\n    a &= 0xFFFFFFu;\n    body();\n}}\n' for name, _, kind in s32x_patch.BUS)
@@ -35,11 +36,12 @@ class PatchTests(unittest.TestCase):
             with self.assertRaises(ConversionError, msg=edit.__name__):
                 edit('int nothing_here;\n')
 
-    def test_the_picture_chips_tables_are_fixed_once_whoever_fixed_them(self):
-        pinned = ''.join(old + ';' for old, _ in s32x_patch.TABLES)
-        fixed = s32x_patch.tables(pinned)
-        self.assertEqual(fixed, ''.join(new + ';' for _, new in s32x_patch.TABLES))
-        self.assertEqual(s32x_patch.tables(fixed), fixed)
+    def test_the_picture_chips_tables_are_the_ones_expected(self):
+        """The text is the Mega Drive's own: what its modules make of the pinned lines is what the 32X waits for, and the pinned lines alone stop the conversion."""
+        pinned = ('(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10);(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10);(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)')
+        s32x_patch.check_tables(table_bases(pinned))
+        with self.assertRaises(ConversionError):
+            s32x_patch.check_tables(pinned)
 
     def test_the_mega_drive_files_of_the_repository_hold_no_call_of_the_adapter(self):
         """Their stamps may not move: only the copies staged for a 32X game are edited."""
