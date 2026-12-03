@@ -1205,6 +1205,7 @@ STRINGS = {
     'tip_nes_advanced_scan': ('Off by default. Adds menu, dialogue and varied movement replays, including player 2 input. Every configured frame is compared with the reference CPU, image and audio before learning. Takes longer and does not explore every level. NES only.', 'Désactivé par défaut. Ajoute des parcours de menus, dialogues et déplacements variés, avec des entrées du joueur 2. Chaque image configurée est comparée à la référence CPU, image et audio avant apprentissage. Prend plus longtemps et ne parcourt pas tous les niveaux. NES uniquement.'),
     'jobs': ('Concurrent games', 'Jeux simultanés'),
     'start': ('Convert / regenerate', 'Convertir / régénérer'),
+    'start_word': ('Convert', 'Convertir'),
     'start_selected': ('Convert selected', 'Convertir la sélection'),
     'current': ('Up to date', 'À jour'),
     'force': ('Force regeneration of up-to-date games', 'Forcer la régénération des jeux à jour'),
