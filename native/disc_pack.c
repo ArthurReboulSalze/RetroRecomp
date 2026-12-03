@@ -183,7 +183,7 @@ RrDiscPack *rr_disc_pack_open(const char *path, char *error, size_t error_size) 
     else if (!(pack->file = open_file(path))) why = "the file of the discs cannot be opened";
     else if (seek64(pack->file, -(long long)TRAILER, SEEK_END) || (pack->base = tell64(pack->file)) < 0 || fread(trailer, 1, TRAILER, pack->file) != TRAILER
              || memcmp(trailer + 56, "RRDISCP1", 8))
-        why = "this file holds no disc";
+        why = "this file holds no disc, or it was cut short";
     else {
         const uint64_t size = le64(trailer + 32), at = le64(trailer + 40);
         const uint32_t length = le32(trailer + 48), version = le32(trailer + 52);

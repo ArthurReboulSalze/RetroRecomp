@@ -93,7 +93,7 @@ def main() -> int:
             done = read('-', game)
             assert done.returncode == 0 and done.stdout.splitlines() == lines, 'the pack inside the program'
             checks += len(lines)
-            assert read('-').stdout.startswith('refused: this file holds no disc')
+            assert read('-').stdout.startswith('refused: this file holds no disc, or it was cut short')
             good = plain.read_bytes()
             damaged = folder / 'damaged.pack'
             for at in (-64, -32, -24, -16, -12, -1, -70):      # digest, size, table place and size, version, mark, the table itself
