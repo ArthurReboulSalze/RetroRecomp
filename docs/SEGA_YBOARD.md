@@ -71,7 +71,8 @@ something on the medium and expert courses only) and Strike Fighter: both fly fa
 **Rail Chase's guns** (3 December 2026). They sit on potentiometers, and the game shows the values 0 to 255 at the columns 10 to 307 and the rows 40 to 210 of its picture. With the values
 spread over the whole picture, as the default is, the marker fell up to 32 rows from the place aimed at. The converter now turns the aim into the values of that place (`yboard_board.AIM`): at eight of the
 fourteen places aimed at by a script, inside what the game can reach, the marker is within a pixel, or it touches the top strip and the bottom guns where no marker can be read. Above row 40 and below row 210
-the shot falls on the nearest row the game has. Its own gun setting in the test menu was not tried.
+the shot falls on the nearest row the game has. The game ignores the values below 4 and above 251 and
+shoots at the last place it took, so the aim stops there: the columns 0 to 14 shoot at the 15th, those after 302 at the 302nd. Its own gun setting in the test menu was not tried.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every 60 frames): Galaxy Force 2
 on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), also with a state saved and loaded and the gear lever pressed at random, and in turns with a restart. No two PCs, no person, no Internet.

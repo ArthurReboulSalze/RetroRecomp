@@ -87,11 +87,11 @@ class BoardTests(unittest.TestCase):
         self.assertEqual((len(plain), plain[0], plain[319], plain[320], plain[-1]), (320 + 224, 0, 255, 0, 255))
         low_x, high_x, low_y, high_y = (*yboard_board.AIM['rchase'][0][0], *yboard_board.AIM['rchase'][0][1])
         found = tables('rchase')
-        for x in range(low_x + 4, high_x - 4):
+        for x in range(low_x + 6, high_x - 4):
             self.assertLess(abs(low_x + found[x] * (high_x - low_x) / 255 - x), 1)
         for y in range(low_y + 4, high_y - 4):
             self.assertLess(abs(low_y + found[320 + y] * (high_y - low_y) / 255 - y), 1)
-        self.assertEqual((found[0], found[319], found[320], found[-1]), (1, 254, 1, 254))
+        self.assertEqual((found[0], found[319], found[320], found[-1]), (4, 251, 4, 251))
 
     def test_the_throttle_of_galaxy_force_is_turned(self):
         sets = yboard_catalogue.by_set()

@@ -29,10 +29,11 @@ PICTURE = (0, 319), (0, 223)
 
 
 def aim(places=PICTURE) -> bytes:
-    """`places`: where the game shows the values 0 and 255 of each axis, read from its own marker. The values stay off 0 and 255 when they are not the picture's own ends."""
+    """`places`: where the game shows the values 0 and 255 of each axis, read from its own marker. The values then stay in 4 to 251: Rail Chase
+    ignores the others and shoots at the last place it took."""
     tables = b''
     for (low, high), size in zip(places, (WIDTH, HEIGHT)):
-        bounds = (0, 255) if places is PICTURE else (1, 254)
+        bounds = (0, 255) if places is PICTURE else (4, 251)
         tables += bytes(min(max(((value - low) * 510 + high - low) // (2 * (high - low)), bounds[0]), bounds[1]) for value in range(size))
     return tables
 
