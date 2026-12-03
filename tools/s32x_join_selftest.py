@@ -1,11 +1,11 @@
 """The joined 32X without a ROM: a cartridge written here, its 68000 program at the cartridge's start and then in the adapter's window, its two SH-2 programs, built
 like a game and run without a window (needs the pinned Mega Drive engine, its compiler, SDL and a C compiler).
 
-    python -B tools/s32x_join_selftest.py --engine <segagenesisrecomp> --compiler <GenesisRecomp> --sdl <install folder>
+    python -B tools/s32x_join_selftest.py --engine <segagenesisrecomp> --compiler <GenesisRecomp> --sdl <install folder> [--defects]
 
-What it shows: our boot starts the three programs, the 68000 runs from the cartridge and from the window, the three processors talk through the ports and the
-picture of the 32X covers the Mega Drive's backdrop; and a machine that interprets everything and one that runs native code give the same frames, sound and
-memories. It does not show that a real 32X gives them.
+What it shows: our boot starts the three programs, the 68000 runs from the cartridge and from the window, the three processors talk through the ports, the
+SH-2 clock is 3/7 of the master's, each point of the picture is the one the program drew; and a machine that interprets everything and one that runs native
+code give the same frames, sound and memories. `--defects` puts mistakes back on the staged files and must see each. It does not show what a real 32X does.
 """
 from __future__ import annotations
 
@@ -102,9 +102,19 @@ def cartridge() -> bytes:
     return bytes(rom)
 
 
+def picture() -> bytes:
+    """The line the program drew, as RGB: point x holds index (x + 1) & 255, whose colour is $55 times the index."""
+    line = bytearray()
+    for x in range(320):
+        colour = 0x55 * (x + 1 & 255)
+        line += bytes((part << 3 | part >> 2) for part in (colour & 31, colour >> 5 & 31, colour >> 10 & 31))
+    return bytes(line)
+
+
 def probe(executable: Path, folder: Path, name: str, **more: str) -> tuple[dict, list[dict]]:
     environment = {**os.environ, 'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', **more}
-    result = subprocess.run([str(executable), '--frames', str(FRAMES), '--report', str(folder / f'{name}.json'), '--trace', str(folder / f'{name}.csv')],
+    result = subprocess.run([str(executable), '--frames', str(FRAMES), '--report', str(folder / f'{name}.json'), '--trace', str(folder / f'{name}.csv'),
+                             '--frame-image', str(folder / f'{name}.ppm')],
                             cwd=folder, env=environment, capture_output=True, text=True, timeout=600)
     if result.returncode:
         raise SystemExit(f'{name}: the probe stopped with code {result.returncode}\n{result.stderr[-800:]}')
@@ -125,16 +135,26 @@ def differences(one: tuple[dict, list[dict]], other: tuple[dict, list[dict]]) ->
     return found + [key for key in ('ram_hash', 'vram_hash', 'cpu_hash', 'fm_hash', 'psg_hash') if a[key] != b[key]]
 
 
-def check(engine: Path, compiler: Path, sdl: Path, folder: Path) -> list[str]:
+def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) -> list[str]:
     path = folder / 'selftest.32x'
     path.write_bytes(cartridge())
     rom = Cartridge16(path, cartridge(), 's32x', 'RETRO-RECOMP 32X SELF-TEST', 'ntsc', 'linear')
     project = folder / 'project'
-    project.mkdir()
+    project.mkdir(parents=True, exist_ok=True)
     s32x_build.stage(project, rom, engine, compiler)
     seen = folder / 'seen.txt'
     learned = probe(s32x_build.build(project, sdl), folder, 'learned', RR_S32X_OBSERVE=str(seen))
     s32x_build.stage(project, rom, engine, compiler, entries=learned[0]['rom_entries'], ram_variants=learned[0]['ram_variants'], sh2_rows=s32x_sh2.read_rows(seen))
+    if defect:
+        _, pattern, good, bad = defect
+        changed = 0
+        for path in sorted(project.glob(pattern)):
+            text = path.read_text(encoding='utf-8')
+            if good in text:
+                path.write_text(text.replace(good, bad), encoding='utf-8', newline='\n')
+                changed += 1
+        if not changed:
+            raise SystemExit(f'the text of the defect is in no file of {pattern}')
     game = s32x_build.build(project, sdl)
     reference, native = probe(game, folder, 'reference', GENESIS_FORCE_INTERP='1'), probe(game, folder, 'native')
     wrong = [f'the reference and the native run differ: {item}' for item in differences(reference, native)[:8]]
@@ -144,7 +164,9 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path) -> list[str]:
     result = int(board['ports'][24:28], 16)
     print(f"the 68000's result {result:04x}; 68000 native {report['native_entries']}, interpreted {report['interpreted_opcodes']}; "
           f"master {board['master']['native']} native, {board['master']['interpreted']} interpreted; slave {board['slave']['native']}, {board['slave']['interpreted']}")
-    for what, good in (('the adapter is on and the SH-2 run', board['adapter'] and board['running']), ('the 68000 finished its talk', board['ports'][16:20] == f'{ROUNDS:04x}'),
+    image = (folder / 'native.ppm').read_bytes()
+    for what, good in (('each point of the picture is the one drawn', image == b'P6\n320 224\n255\n' + picture() * 224),
+                       ('the SH-2 clock', board['time'] == FRAMES * 262 * 3420 * 3 // 7), ('the adapter is on and the SH-2 run', board['adapter'] and board['running']), ('the 68000 finished its talk', board['ports'][16:20] == f'{ROUNDS:04x}'),
                        ('no 68000 instruction was interpreted', report['interpreted_opcodes'] == 0), ('no fault', not report['execution_fault']),
                        ('no exception', not board['master']['exceptions'] + board['slave']['exceptions']), ('the picture is 320 wide and the packed mode', board['mode'] & 3 == 1 and report['visible_width'] == 320),
                        ('most of the SH-2 work is native', all(board[name]['native'] > 20 * board[name]['interpreted'] for name in ('master', 'slave')))):
@@ -153,15 +175,35 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path) -> list[str]:
     return wrong
 
 
+# (what, the staged files, the text, the text with the mistake)
+DEFECTS = (
+    ('a native SH-2 instruction loads the wrong constant', 'sh2/runs*.c', 'immediate = 7, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,', 'immediate = 6, displacement = 0, OP_SLOT = 0, OP_WORD = 0xe207,'),
+    ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
+    ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),
+    ('the SH-2 run at 2/7 of the master clock', 's32x_md.c', 'return master * 3 / 7;', 'return master * 2 / 7;'),
+)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     for name in ('engine', 'compiler', 'sdl'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--defects', action='store_true')
     parser.add_argument('--keep', type=Path, help='a folder for what is built, instead of a temporary one')
     arguments = parser.parse_args()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
         folder = arguments.keep or Path(temporary)
         folder.mkdir(parents=True, exist_ok=True)
+        if arguments.defects:
+            missed = []
+            for index, defect in enumerate(DEFECTS):
+                place = folder / f'defect{index}'
+                place.mkdir(exist_ok=True)
+                wrong = check(arguments.engine, arguments.compiler, arguments.sdl, place, defect)
+                print(f'  {defect[0]}: {len(wrong)} wrong; first: {wrong[0] if wrong else None}', flush=True)
+                missed += [] if wrong else [defect[0]]
+            print(f'{len(DEFECTS) - len(missed)} of {len(DEFECTS)} defects seen' + (f'; NOT SEEN: {missed}' if missed else ''))
+            return 1 if missed else 0
         wrong = check(arguments.engine, arguments.compiler, arguments.sdl, folder)
     for line in wrong:
         print(' ', line)

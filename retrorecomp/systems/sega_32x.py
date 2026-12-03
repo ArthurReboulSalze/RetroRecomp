@@ -32,8 +32,10 @@ class Sega32XProfile(SystemProfile):
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('sh2', 'sub', 'instructions'), Cpu('sh2', 'sub2', 'instructions'),
             Cpu('z80', 'sound', 'cycles'))
     media_kinds = ('cartridge',)
-    # The 16-bit host kit and its state family ('rr16') come with the player's shell; until then the family is the machine's own name.
-    quick_state_family = 's32x'
+    # The Mega Drive half is staged by the Mega Drive's own modules, with its host (s32x_build.py).
+    quick_state_family = 'rr16'
+    host_adapter = 'adapters/rrhk_md.c'
+    stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'md_prefetch', 'guns16', 'conversion_gates')
     # Battery RAM and serial EEPROM cartridges.
     capabilities = Capabilities(battery=True)
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
