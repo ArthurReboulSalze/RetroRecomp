@@ -197,7 +197,7 @@ field, so a machine that declares none of them pays no new per-frame cost (no al
 
 | Capability | `RrhkMachine` fields | Kit service | Player-facing |
 | --- | --- | --- | --- |
-| More controls | `RRHK_MAX_ACTIONS` 20 (12 before), `trigger_buttons` | | a pad of up to twenty controls (a PlayStation's seventeen: four directions, four face buttons, L1 to R3, Start, Select, and the Analog button as a host-side action); the pad word stays 16 bits. An F2 control page shows fifteen rows at once and scrolls past them around the selected row (`^` and `v` at the right edge); every page of 1.6.9 has at most fifteen rows and never scrolls. A binding may be a trigger (until 1.7.4 with `trigger_buttons` only, on every machine since 1.7.5) (`RRHK_PAD_LEFT_TRIGGER` 64, `RRHK_PAD_RIGHT_TRIGGER` 65: fixed values outside any range of SDL's buttons, stored as such, so a saved binding survives an SDL update), held past the D1 threshold, captured by F2 when pulled on the selected player's pad, shown by SDL's name (`lefttrigger`); a host-side row (`bit` 0) refuses a trigger with the kit's notice "Reserved button or config unavailable" and keeps waiting for a button; only a trigger player 1 has **bound** is no longer a speed control (D12), as a bound key is no longer a shortcut; an unbound trigger keeps its speed control |
+| More controls | `RRHK_MAX_ACTIONS` 20 (12 before), `trigger_buttons` | | a pad of up to twenty controls (a PlayStation's seventeen: four directions, four face buttons, L1 to R3, Start, Select, and the Analog button as a host-side action); the pad word stays 16 bits. An F2 control page shows fourteen rows at once (fifteen until 1.12.1: its last line then fell under the panel) and scrolls past them around the selected row (`^` and `v` at the right edge). A binding may be a trigger (until 1.7.4 with `trigger_buttons` only, on every machine since 1.7.5) (`RRHK_PAD_LEFT_TRIGGER` 64, `RRHK_PAD_RIGHT_TRIGGER` 65: fixed values outside any range of SDL's buttons, stored as such, so a saved binding survives an SDL update), held past the D1 threshold, captured by F2 when pulled on the selected player's pad, shown by SDL's name (`lefttrigger`); a host-side row (`bit` 0) refuses a trigger with the kit's notice "Reserved button or config unavailable" and keeps waiting for a button; only a trigger player 1 has **bound** is no longer a speed control (D12), as a bound key is no longer a shortcut; an unbound trigger keeps its speed control |
 | Analog sticks | `analog_sticks` (1 or 2), `script_axes` | `rrhk_pad_axes(player, frame, axes[RRHK_AXES])`: LX, LY, RX, RY, -32768..32767, SDL's axes (Y down positive); false and centred without a pad | the left stick no longer drives the four directions on that machine (the d-pad does); a **Stick dead zone** row (0 to 30 %, Enter steps by 5 %, Delete: 0 %) at the end of each player's gamepad page of F2, `[<Console>.Gamepad.PlayerN] deadzone`, default 0 % (the raw values: the machine has its own calibration); a round dead zone, the travel left spread over the whole range, the length not clamped to the circle and each axis clamped to its own range, so a pad whose stick reaches the corners of a square still gives full scale on both axes there |
 | Graphics page (D14) | `gfx_options` (`RrhkGfxOption`: name, `ini_key`, values, count, default), `gfx_option_count` (at most 12), `gfx_apply(option, value)` | `rrhk_gfx_override(machine, "key=index")` for `--gfx`, `rrhk_gfx_value(option)` | F3 opens the page: one row per option (Left/Right, or Enter / A / + and -, change it at once), the kit's **Filter** row (the four filters, F3's order), **Restore defaults** (every option and the filter); Esc, B or F3 closes it, and the machine waits while it is open as in every menu; `[<Console>.Video] <ini_key>=<index>`, an unknown or out-of-range value keeps the default (`ini_key` must be plain ASCII: it is also the `--gfx` name and the timing report prints it with `%ls`, which glibc converts by the locale); the F1 line says "F3  Graphics options"; the Filter row adds "(not at this size)" when the chosen filter does nothing at the current size (xBR works up to 1024 x 1024 pixels of picture, scanlines need a window at least twice as tall as the picture's rows) |
 | Larger pictures | `pixel_pitch` | `rrhk_picture_limit(&w, &h)`: the renderer's largest texture (`SDL_RendererInfo`, 0 when SDL states none) | the texture grows when `visible_width`/`visible_height` pass it (never shrinks during a run); `max_width`/`max_height` are then the opening size only; Scale2x is left out for a picture past half the limit, or when its buffer cannot be made; a store that cannot grow (no texture, no Scale2x buffer) keeps its texture and buffer as they were, shows the part that fits, and is not tried again until the picture's size changes |
@@ -531,8 +531,8 @@ X68000 too, without asking again**.
   combination held **0.5 s saves** and held **1 s loads** (the owner's durations, one constant each: `RR_COMBO_SAVE_MS`,
   `RR_COMBO_LOAD_MS`), once per hold, through the same request and the same notices as F8 and F9; in a menu it does nothing.
   The guard is the hold: one quick slot means that a stray save destroys as surely as a stray load, so both need one and the
-  load the longer. A binding equal to another combination of the same kind (Quit, Restart, the other quick one) is refused
-  with "Already used by …". Player 1's pad only, as Quit and Restart (D13). The four combinations are one table in
+  load the longer. A binding equal to another combination of the same kind (Quit, Restart, the other quick one) was refused
+  with "Already used by …" until 1.12.1; it asks to move it now (D42). Player 1's pad only, as Quit and Restart (D13). The four combinations are one table in
   `game_options.h` (`rr_combo_info`). Preferences: `[<Console>.Options] quick_save_pad` and `quick_load_pad` (button masks;
   missing means unassigned, so a file of an earlier release loads unchanged).
 
@@ -666,8 +666,8 @@ X68000 too, without asking again**.
   combination of buttons (owner: « faut pouvoir aussi accepter une combinaison de touches »), F2 shown fixed on the keyboard
   page. The press that completes it, on any pad, opens the F2 tiles (D15) and closes them, as F2 does; it replaces the Guide
   button's fixed opening of the options page (1.6.x to 1.8.0). Its buttons never reach the game from that press until all are
-  released (`menu_hold`). An Options combination equal to another combination, inside it or around it is refused both ways
-  ("Already used by …"), and so is one that overlaps R3 + Select, the multiplayer chat's chord ("Kept for the chat"). A page opened from the tiles comes back to them with Esc (or
+  released (`menu_hold`). An Options combination equal to another combination, inside it or around it asks to move that row's
+  (D42; refused until 1.12.1), and one that overlaps R3 + Select, the multiplayer chat's chord, is refused ("Kept for the chat"). A page opened from the tiles comes back to them with Esc (or
   B), Left/Right still turning the pages, and a second Esc goes back to the game, or to the Pause menu F2 was opened from. The
   last tile, **Quit the game** (a door and an arrow, `RR_ICON_EXIT`), asks the same "Quit? No / Yes" as Esc in play (D16), No
   selected; No and Esc come back to the tiles. It replaces the options page's last row (D23, 1.7.6 to 1.8.0): one way in. Past
@@ -861,7 +861,7 @@ X68000 too, without asking again**.
     `[Interface] language` (the converter keeps every console folder's language), `[<Console>.Gamepad.PlayerN] device` and
     `name` (which pad is which player, written by the Gamepad row and by a pin that unpins another player; hot-plug writes
     nothing), `[<Console>.Options] audio_device` (this PC's output), `[NeoGeo.Runtime] aes` (`neogeo_main.c` reads it before
-    the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) and `[Mice]` (the two-gun games' mice, D37). They are read through `rrhk_base_read_file` (the
+    the kit starts), `[FallbackRecording]` (F12, `runtime_feedback.c`) , `[Mice]` (the two-gun games' mice, D37), `[Wheel.<device>]` (D40) and `[LightGun]` (a gun's border, D41). They are read through `rrhk_base_read_file` (the
     base file, or the machine's former file while there is no base file) and written to `rrhk_base_file` after
     `rrhk_base_write_ready`. Only these keys: `[Interface] start_help` and `turn_badge` follow the profile. The base file's
     bytes never move in a profile session except for these keys.
@@ -1020,6 +1020,104 @@ X68000 too, without asking again**.
   * **Computers with a captured mouse** (Amiga, Atari ST, X68000, the CPS-1 spinner): relative mode hides the cursor as
     before. Once released (Ctrl+Alt+M or a middle click), the cursor follows this rule.
   * **ScummVM** is not on the kit: its own backend draws the game's cursor and hides the system one, unchanged.
+* <a id="d40"></a>**D40 — Wheels and pedals** (a player's request, Arthur's go of 2 December 2026: « un système simple, un peu universel »;
+  study `.build/next-version/real-light-guns.md`, section 5). `native/hostkit/shell/rrhk_wheel.inc`, included by `rrhk_input.c`.
+  * **Any joystick, learned by moving it.** F2 › Controls › **Wheel and pedals**: no list of models and no degrees, which the PC does
+    not know. Four steps, each ended by Enter or by any button: at rest, the wheel turned right **to the full lock the player wants**,
+    the accelerator, the brake. The axis that moved most since the rest is the one. A control that did not move is left out, so a
+    gamepad player learns the two triggers only and keeps the stick. Esc drops everything.
+  * **An axis is (device, axis, rest, end)** and its value `(now - rest) / (end - rest)`: a pedal resting at either end, an inverted one,
+    two pedals on one axis (the same rest, opposite ends; pressed together they cancel out), pedals plugged beside the wheel. A pedal
+    counts as released until its axis has moved once, because SDL may not know its real rest before.
+  * **The device joins the players' list.** A wheel SDL has no gamepad mapping for gets a plain one of its first sixteen buttons and its
+    hat, only once it was set up; it is then a pad like another (the Gamepad row, F2's bindings, hot-plug, D11) and becomes the
+    player's. A wheel nobody set up is ignored, as before. Buttons past the sixteenth are not read.
+  * **Where the steering goes.** A machine that reads sticks (`analog_sticks`): the left stick's X, in proportion. A digital pad, or a
+    DualShock in digital mode (`RrhkMachine.digital_pad`): **pulses**, the direction held during a share of the frames equal to the
+    turn (two frames at least, by a remainder carried from one to the next, always past 80 % of the lock), or a **threshold** (held
+    past 10 % of the lock). Pulses are the default by reasoning, not by a test: in most of these games the car moves while the
+    direction is held. A wheel owner must compare the two.
+  * **Where the pedals go.** `RrhkMachine.pedals` (a cabinet): two analogue words, `RRHK_AXIS_RX` the accelerator and `RRHK_AXIS_RY` the
+    brake, 0 released to 32767 pressed, both at once; without learned pedals the right stick up and down. Otherwise two buttons of the
+    game (the first two face buttons until the rows say otherwise, past 30 %, held and never pulsed), or the right stick when the player
+    chose it on a two-stick machine.
+  * **A trigger used as a pedal** leaves its own binding and its speed shortcut (Fast forward, Max speed); the page says so.
+  * **All of it is made on this PC before the pad word and the sticks**, so a session, a replay and a rollback carry the result and no
+    protocol changes. The word asked twice in a frame is the same.
+  * **Kept** in `[Wheel.<device>]` (`steer`, `accelerator`, `brake` = device axis rest end, `sensitivity`, `deadzone`, `threshold`,
+    `right_stick`, `on`), base-only keys (D36). The device is its GUID without the CRC of its name; another SDL driver numbers the axes its own way and
+    is another device. The base file is the one beside the game, so a wheel is set up once per machine's folder. The two buttons the pedals press
+    are the machine's: `[<Console>.Wheel] accelerator`, `brake`, in the profile when there is one.
+  * **Not done:** force feedback, the PlayStation's neGcon, a clutch. No real wheel has been tried.
+  * Self-test: `tools/hostkit_wheel_selftest.py` (virtual wheels, pads and pedals through the real loop).
+* <a id="d41"></a>**D41 — Real light guns** (the same request and go; sections 1 to 3 of the same study).
+  * **One gun acting as an absolute mouse** aims with the system cursor, as any mouse since 1.6.x: nothing changes there.
+  * **In a two-gun game a device that reports positions aims where it points** (D37's two mice): Windows Raw Input with
+    `MOUSE_MOVE_ABSOLUTE` (over the primary screen, or the whole desktop with its flag), X11 axes in absolute mode (over the whole
+    desktop: a device mapped to one screen by hand is not followed). Before, positions were turned into motions with a drift on
+    Windows, and read as motions on X11. Outside the window or the picture is off the screen. An ordinary mouse beside a gun keeps
+    its motion. A gun whose cursor is moved by software names no device in Raw Input and cannot be told from another.
+  * **The side button** of a gun's own mouse shoots off the screen, as D37 said: the two readers gave three buttons only.
+  * **The reticle has a third shape, Hidden.** The gun page scrolls past ten rows.
+  * **The border** of a gun with a camera: a closed frame of one colour at the edges of the output, then black, then the picture.
+    In fullscreen only: in a window the gun's software would spread the window's border over the whole screen. The sizes (thousandths of the height) and the
+    colours are a table at the top of the gun page's code in `rrhk_pointer.c`, to be settled with players who have such a gun; Off by
+    default. `rrhk_game_rect` places the picture in what remains, so the display modes, the machines' own placement, the looks,
+    rotated cabinets, the aim and the reticle follow, and the machine's picture and digests do not move. The frame is drawn last
+    (`rrhk_border_draw`), menus included, so that the gun keeps finding the screen. `[LightGun] border`, `border_color`, base-only.
+  * **No vendor's software, driver or protocol**: recoil stays the gun's own.
+  * Self-test: `tools/hostkit_guns_selftest.py` (cases `absolute` and `border`). No real gun has been tried.
+* <a id="d42"></a>**D42 — « Move it here? », and the hold times said** (a player's requests, GitHub issues 6 and 8, accepted by Arthur on 2 and 3 December 2026).
+  * **A combination another row holds** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot; keyboard or gamepad)
+    names that row and asks « … uses it: move it here? ». Enter or A frees it there (that row shows « Unassigned », kept as such) and gives it to
+    the row that asked. Any other key or button, the focus lost or a pad unplugged changes nothing. The press that answers is nothing
+    else. « Kept for the chat » (R3 + Select) and the fixed keys stay refused. `rr_options_move` in `game_options.h`.
+  * **The game's own controls** are as before: a key or a button another control holds swaps with it at once (`rrhk_assign`), both rows showing it.
+  * **The hints** of Quick save and Quick load say « Hold 0.5 s » and « Hold 1 s » (the self-test checks them against the two constants). In play, a
+    quick combination let go before its hold was over says so once (`rrhk_options_let_go`), except a brush (under 60 ms) and
+    except when the game itself has one of its buttons or triggers on player 1's pad: there a short press is the game's.
+  * `game_options.h` is a host file and is in no quick-state key (`console16_state.state_layout_files`, `tests/test_legacy_compat.py`).
+  * A control page shows fourteen rows, not fifteen: the line that says these hints was drawn under the panel, over the game's picture, on a page of
+    fifteen rows or more.
+* <a id="d43"></a>**D43 — Screenshots** (a player's request, GitHub issue 7, accepted by Arthur on 2 December 2026). `native/hostkit/shell/rrhk_shot.inc`,
+  included by `rrhk_main.c`.
+  * **The row.** `RR_COMBO_SHOT` (`game_options.h`), the eighth combination of player 1's pages, fired by a press: **F10** by default, no pad button.
+    `[<Console>.Options] screenshot_key0` to `2` and `screenshot_pad`; a missing key entry reads as the default, a 0 as cleared. The keys the
+    kit uses alone are refused. F10 was free: the kit and the adapters use it nowhere, except as a guest's key of a computer, which keeps it
+    (`rrhk_options_screenshot`: `rr_options_host_fkey`'s rule, then Ctrl+F10).
+  * **The picture** is the machine's (`pixels()`), taken after the present: no menu, notice, reticle, filter, look or border, at its internal
+    resolution. Where its pixels are far from square its rows or columns are repeated (`rrhk_picture_shape`, from 1.5 up, the nearest whole number, 4 at most).
+    A machine without a picture says « Screenshot not saved ».
+  * **The frame loop only copies it** (one copy at the press). A thread turns it into a PNG and writes it, one at a time; a second press
+    meanwhile does nothing; the window's close waits for it. The PNG and its deflate (fixed codes, a short match search) are written in the file:
+    no library joins the games.
+  * **Where:** `<Pictures>/Retro-Recomp/<game> <date> <time>.png` (Windows: the shell's My Pictures folder; Linux: `XDG_PICTURES_DIR` of `user-dirs.dirs`, else
+    `~/Pictures`), the characters a file name cannot hold replaced. `RETRORECOMP_HOST_PICTURES` names another folder (self-tests); without it a
+    hidden-window test run writes nothing.
+  * Self-tests: `tools/game_options_selftest.py` (the row) and `tools/hostkit_capabilities_selftest.py` (key and pad in the real loop, both files decoded and
+    compared pixel by pixel).
+* <a id="d44"></a>**D44 — Every host action of a pad takes a combination** (Arthur, 3 December 2026). The game's own controls stay one button each.
+  * **The host-side rows of a machine** join the eight combinations: `host_pause`, `host_media`, and the rows of `RrhkMachine.combo_actions` (the PlayStation's
+    Analog, the ColecoVision's keypad, the computers' Pause). Each player's own page and pad; the table stays player 1's (D13). One button, the default
+    included, is stored as ever and swaps with the game control that has it; several buttons, or a trigger alone, are `RRHK_PAD_COMBO | mask` in the same
+    entry, which a game of 1.12.1 ignores (it keeps its default). A game row never takes one. The capture and « move it here? » (D42) are the table's
+    (`RrComboHost` in `game_options.h`).
+  * **The longest combination held whole wins** on its pad and blocks the shorter ones until they are let go (`rr_pad_longer`). A press inside a longer one
+    (Screenshot, Max speed, Autofire, Options, a host-side row) acts when it is let go, and Pause after 200 ms at the latest (the rule of 1.8.2, which this
+    replaces). A press nothing contains acts at once, a host-side button by its own event, as before. Holds need no wait. Fast forward starts at once and stops
+    when the longer one is complete. Options is no longer refused inside or around another combination. R3 + Select stays the chat's: Options
+    never overlaps it, no press equals it, and in a session it counts as a longer combination.
+  * **What the game receives.** No game control waits, ever. The pad word holds every button until the combination acts; then the buttons of a combination of two
+    or more are left out of that player's word until all of them are up (`rrhk_pad_hide`, read by `pad_held`). Not earlier: a game may read Start + Select
+    itself. In a match they are left out of this PC's own word, before it is sent: no seat applies a rule of its own. Not covered: a gun's
+    buttons, the sticks, and the rows a machine reads with `rrhk_action_held`.
+  * **Autofire** joins the table (`RR_COMBO_FIRE`, `[<Console>.Options] autofire_pad`, F6 on the keyboard, no button by default). Mute, filter, display,
+    record and a machine's F5 or F11 have no pad row: the Options menu has them, and the page already scrolls.
+  * **Names:** one set for every pad (A B X Y L1 R1 L2 R2 L3 R3 Select Start Guide); a DualSense's Create button is « Select ». Stick directions are not taken.
+  * **The Game Boy's Pause/Menu** has no pad button by default any more: it was Guide, which Options takes since 1.9.0, so it never answered.
+  * **How a fired action reaches the machine:** as an event of the kit's own in the loop's order, answered by `rrhk_action_pressed`; an adapter reads its
+    host-side row with that call, never `ui->buttons`.
+  * Self-tests: `tools/game_options_selftest.py` (`nested`) and `tools/hostkit_capabilities_selftest.py` (`host_combo_script`: the real loop and one virtual pad).
 
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
@@ -1798,8 +1896,10 @@ CPS-1 and X68000 queue output and the NES ring (they call the same stage; the NE
       `native/hostkit/adapters/rrhk_amiga.inc` (the same five languages in another order, en, fr, de, es, it) become
       `RrhkText` rows read with `rrhk_text`, and the Amiga joins `shares:hostkit_text` (the third copy of the lookup,
       STANDARDS rule 1, the lead's list of 22 Nov 2026).
-    - When the shell next moves: the keypad's per-player release rule (`rrhk_keypad_pad_released`) and the chat's
-      (`chat_anything_held`, `rrhk_chat.inc`) become one shell function taking a player.
+    - Done on 2 December 2026 with D40 and D41: the keypad's per-player release rule and the chat's are one shell function,
+      `rrhk_pad_released(player)`.
+    - The two others stay: the build modules of the machines concerned list `rrhk_text.h` (`coleco_build.py`, `cpc_build.py`,
+      `msx_build.py`), and they are game inputs. Taking it out would move those game stamps.
 
 The kit's own effort estimates stay in the local plan (`hosts.md:513-531`);
 they are not part of this public contract.

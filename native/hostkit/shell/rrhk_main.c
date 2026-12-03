@@ -480,6 +480,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 
 #include "rrhk_resume.inc"
+#include "rrhk_shot.inc"          /* D43: screenshots */
 
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
@@ -584,6 +585,9 @@ static bool begin_frame(RrhkRun *r) {
     if (!rrhk_session_on) rrhk_speed_combos();      /* 1.7.6: Fast forward and Max speed, player 1's pad combinations */
     const bool quick_save = rrhk_options_quick_save(rrhk.menu), quick_load = rrhk_options_quick_load(rrhk.menu);
     if (!rrhk.menu && !r->pending_state && !resume.closing && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
+    rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
+    if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !resume.closing) shot.wanted = true;
+    if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu) rrhk_toggle_autofire();      /* D44: as F6 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;
@@ -810,10 +814,12 @@ static void end_frame(RrhkRun *r) {
     rrhk_chat_draw(r->ren);          /* multiplayer: the chat's lines and entry; the notices stay readable over them */
     if (rrhk.menu) start_until = 0;
     else draw_notices(r);
+    rrhk_border_draw(r->ren);         /* a camera gun's border, over the menus too: the gun keeps finding the screen */
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
     if (shown) SDL_RenderPresent(r->ren);
+    shot_step(r);
     Uint64 now = now_ticks();
     r->ticks[5] = now;
     if (r->timing_enabled) r->cpu_worked = rrhk_thread_cpu();
@@ -875,6 +881,7 @@ static void close_run(RrhkRun *r) {
     rrhk_audio_set_base(r, 1.0);
     rr_feedback_close_screen(r->ren);
     remember_window();
+    shot_close();
     rrhk_audio_close(r);
     rrhk_rumble_stop();
     rrhk_close_pads();

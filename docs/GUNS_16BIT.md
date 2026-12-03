@@ -76,8 +76,9 @@ picture reloads. Nobody has played it by hand, and the window's mouse path was n
 Move the mouse to aim and left-click to fire. A small red cross is the default.
 The cross uses two display-pixel-wide strokes on both 16-bit profiles.
 The gun page of F2, after the four control pages, holds the gun settings; F5
-no longer opens them. Choose cross or dot, size 1–12, and red, white or pure
-green (Enter/A or + next, - previous). The overlay is drawn after
+no longer opens them. Choose cross, dot or hidden, size 1–12, and red, white or pure
+green (Enter/A or + next, - previous). A real light gun that acts as a mouse, its border and two such guns:
+[CONTROLS.md](CONTROLS.md#real-light-guns). The overlay is drawn after
 the game and scanlines, without changing the console framebuffer. Mouse
 coordinates follow the actual game rectangle in windowed, integer fullscreen,
 fractional fullscreen and HiDPI modes. Bars outside that rectangle are offscreen.

@@ -6,8 +6,12 @@
 #include "scanline_sdl.h"
 #include "xbr_sdl.h"
 
-bool rrhk_options_hidden(int button);  /* options.c: a button of the Options combination still held from the menu's press */
-#define RRHK_COMBO_ROWS 7     /* Quit, Restart, Quick save, Quick load (1.7.5), Fast forward, Max speed (1.7.6), Options (1.9.0) */
+/* options.c: a button of player p's pad kept from the game: the Options press (1.9.0), or a combination that acted (D44), until it is let go */
+bool rrhk_options_hidden(int p, int button);
+#define RRHK_COMBO_ROWS 9     /* Quit, Restart, Quick save, Quick load (1.7.5), Fast forward, Max speed (1.7.6), Options (1.9.0), Screenshot (D43), Autofire (D44) */
+#define RRHK_COMBO_L2 (1u << 24)      /* a combination's triggers, as the options keep them (rrhk_options.c checks these names too) */
+#define RRHK_COMBO_R2 (1u << 25)
+#define RRHK_COMBO_SHOT 7
 #define RRHK_COMBO_FAST 4
 #define RRHK_COMBO_MAX 5
 
@@ -165,6 +169,10 @@ void rrhk_clear_binding(void);
 void rrhk_restore_page(void);
 bool rrhk_restore_row(void);
 bool rrhk_combo_plain(int index, bool gamepad);
+bool rrhk_combo_moving(void);            /* options.c: the question « move it here? » waits for its answer */
+double rrhk_picture_shape(void);         /* video.c: width over height as Fit shows it */
+bool rrhk_options_screenshot(int menu);  /* options.c: pressed once, and the key is the player's, not the computer's */
+void rrhk_options_let_go(bool playing);  /* options.c: a quick combination let go too soon, said once */
 void rrhk_combo_restore(bool gamepad);
 const wchar_t *rrhk_autofire_section(void);
 void rrhk_open_pads(void);
@@ -195,6 +203,13 @@ void rrhk_widescreen_load(const char *title);   /* input.c: this game's screen f
 void rrhk_widescreen_toggle(void);              /* input.c: 4:3 <-> 16:9, kept for this game, named by a notice */              /* events.c: the graphics page, back to the menu it was opened from */               /* events.c: the pad's speed combinations, each frame */
 bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger (trigger_buttons) */
 
+/* wheel.inc (input.c): wheels and pedals, D40. rrhk_wheel_event comes before every other reader while the page learns. */
+bool rrhk_wheel_event(const SDL_Event *event);
+bool rrhk_wheel_plugged(int joystick_index);   /* SDL_JOYDEVICEADDED: a wheel set up before */
+void rrhk_wheel_open(void);
+void rrhk_wheel_key(SDL_Scancode key);
+void rrhk_wheel_draw(const RrhkMenuCtx *ctx);
+
 /* main.c: the plates a game shows for a few seconds when it opens (D17), and the options row that turns them off. */
 bool rrhk_start_help(void);
 void rrhk_toggle_start_help(void);       /* flip, keep in [Interface] start_help (shared by the games of the folder, like the language) */
@@ -213,10 +228,32 @@ void rrhk_cursor_idle(void);
 bool rrhk_gun_pad(int p);
 bool rrhk_gun_button(int p, int button);
 /* Two mice (rrhk_mice.inc): one report of one mouse the platform tells apart (motion in window pixels, buttons pressed and
- * released: 1 left, 2 right, 4 middle), and a mouse unplugged. The platform layers call them, and so does the self-test. */
+ * released: 1 left, 2 right, 4 middle, 8 side), and a mouse unplugged. The platform layers call them, and so does the self-test. */
 void rrhk_mice_event(uintptr_t device, const char *name, double dx, double dy, unsigned down, unsigned up);
 void rrhk_mice_removed(uintptr_t device);
+/* 2 December 2026: a device that reports where it points (a light gun as an absolute mouse, a tablet): a position on the desktop, in
+ * the desktop's pixels. The two readers below take what a platform gives in plain numbers, so that the self-test covers them. */
+void rrhk_mice_position(uintptr_t device, const char *name, double x, double y, unsigned down, unsigned up);
+typedef struct {
+    unsigned flags, buttons;         /* Windows RAWMOUSE usFlags (1 absolute, 2 over the whole desktop) and usButtonFlags */
+    long x, y;                       /* a motion in counts, or 0..65535 over the screen when absolute */
+    SDL_Rect primary, desktop;       /* the primary screen and the whole desktop, in pixels */
+} RrhkRawMouse;
+void rrhk_mice_raw(uintptr_t device, const char *name, const RrhkRawMouse *report);
+typedef struct {
+    bool absolute, has[2];           /* the first two axes: positions between min and max, or motions; which ones this event carries */
+    double value[2], min[2], max[2];
+    SDL_Rect desktop;
+} RrhkXiMotion;
+void rrhk_mice_x11_motion(uintptr_t device, const char *name, const RrhkXiMotion *motion);
+unsigned rrhk_mice_raw_buttons(unsigned flags, bool down);   /* Windows Raw Input's usButtonFlags as those bits */
+unsigned rrhk_mice_x11_button(int number);                    /* an X11 button number as one of them, 0 for the others */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst);
+/* The border a camera gun looks for (D41): pixels the picture leaves free at each edge of the output, 0 for none; and its drawing,
+ * over everything else of the frame, menus included. */
+void rrhk_border_load(void);
+int rrhk_border_room(int output_height);
+void rrhk_border_draw(SDL_Renderer *renderer);
 /* A match's reticles (display only): gun `player` drawn at `pointer` (this seat's own aim) until the next call, NULL: at the
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);
@@ -226,7 +263,7 @@ RrhkPointer rrhk_pointer_reticle(int player);
 int rrhk_page_rows(void);
 bool rrhk_device_row(void);          /* the selected row is the Gamepad row of a gamepad page */
 bool rrhk_deadzone_row(void);        /* the selected row is the Stick dead zone row (a machine with analog sticks) */
-int rrhk_page_scroll(void);          /* the first row an F2 control page shows (0 up to fifteen rows; past them it scrolls) */
+int rrhk_page_scroll(void);          /* the first row an F2 control page shows (0 up to fourteen rows; past them it scrolls) */
 int rrhk_graphics_rows(void);        /* the graphics page: the machine's options, Filter, CRT style, CRT picture, Restore defaults */
 /* D35: the looks' styles. The names are translated; next: the following style (step 1) or the one before (-1), kept and named. */
 const char *rrhk_crt_style_name(int style);
@@ -265,10 +302,22 @@ void rrhk_options_notice(void);           /* shows why a combination was not tak
 bool rrhk_options_quick_save(int menu);     /* 1.7.5: player 1's pad combination, once per hold */
 bool rrhk_options_quick_load(int menu);
 bool rrhk_options_component(int key, int button);   /* a key or button that belongs to a quit/restart combination being captured or held */
-/* 1.8.2: where a pad button stands in the restart combination (a bit set): 1 a member of it (a combination of two buttons or more),
- * 2 another member is held on that pad now, 4 this very button is held. 0: not a member. rrhk_events.c defers the host Pause on
- * such a button, so that Start+Select (Pause on Start) resets instead of pausing. */
-unsigned rrhk_restart_combo_state(SDL_JoystickID pad, int button);
+bool rrhk_options_autofire(int menu);       /* D44: player 1's pad combination, pressed once */
+/* D44, the host-side actions' combinations (RrhkMachine.combo_actions). input.c: the action takes one; its buttons now as a mask, 0 none.
+ * options.c: the buttons player p's pad holds (false: no event of that pad yet, or the window has no focus); a longer combination of that pad
+ * around `pad`, whole in `held` or (whole false) bound at all; a row of the table that has exactly this combination and acts first. */
+bool rrhk_action_combines(int action);
+unsigned rrhk_action_pad(int player, int action);
+bool rrhk_action_set_pad(int player, int action, unsigned pad);
+bool rrhk_pad_mask(int player, unsigned *held);
+bool rrhk_pad_longer(int player, unsigned pad, unsigned held, bool whole);
+bool rrhk_pad_taken(int player, unsigned pad);
+void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
+void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
+void rrhk_pad_names(char *out, size_t size, unsigned pad);
+bool rrhk_combo_busy(void);                         /* a combination is being captured, or « move it here? » waits */
+void rrhk_action_combo_start(int action);           /* Enter on such a row of the gamepad page */
+bool rrhk_action_combo_here(int action);            /* this row waits for its buttons */
 void rrhk_options_audio(void *pcm, unsigned frames, int channels, int floating, int rate);
 void rrhk_options_audio_reset(void);
 bool rrhk_sound_toggle_mute(void);   /* M: flip, keep in the preferences, true when muted */
