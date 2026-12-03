@@ -269,9 +269,10 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(version_of(data),2)
 
     def test_every_other_machine_keeps_4096_records_in_version_1(self):
-        self.assertEqual({system for system,bound in feedback.LIMITS.items() if bound != 4096},{'md'})
+        larger = {system for system,bound in feedback.LIMITS.items() if bound != 4096}
+        self.assertEqual(larger,{'md','megacd','sys24'})         # the two others run their games from RAM, with a new part of the game at each load
         for system,kinds in feedback.KINDS.items():
-            if system == 'md' or not kinds:
+            if system in larger or not kinds:
                 continue
             rows = [feedback.Observation(min(kinds),n,0,b'\x76') for n in range(9000)]
             data = feedback.encode(rows,system,self.identity)
