@@ -4,11 +4,13 @@
  *
  * The picture is the machine's own: no menu, no notice, no reticle, no filter or CRT look, no border. A picture whose pixels are half as wide
  * as tall (an Amiga's, a 640-dot PlayStation mode) has its rows repeated, a whole number of times, and one whose lines are half as tall its columns:
- * it would look squashed elsewhere; nothing is ever interpolated. The frame loop only copies it; a thread of its own compresses and writes
+ * it would look squashed elsewhere; nothing is ever interpolated. Past SHOT_REPEATED_MAX pixels (a high internal resolution) nothing is
+ * repeated: the copy is made in the frame loop. The frame loop only copies it; a thread of its own compresses and writes
  * it, one at a time. RETRORECOMP_HOST_PICTURES names another folder (the self-tests); without it nothing is taken in a hidden-window test run. The PNG and its deflate (fixed codes) are
  * written here, so that no library joins the games. Original RetroRecomp code: MIT. */
 #include <time.h>
 
+#define SHOT_REPEATED_MAX (3840 * 2160)
 enum { SHOT_IDLE, SHOT_WRITING, SHOT_SAVED, SHOT_FAILED };
 static struct {
     bool wanted;
@@ -141,7 +143,8 @@ static bool pictures_folder(wchar_t *out, size_t cap) {
     return SHGetFolderPathW(NULL, 0x8027 /* CSIDL_MYPICTURES, created when missing */, NULL, 0, path) == S_OK && !rr_wide_copy(out, cap, path);
 }
 #else
-/* The desktop's own setting (user-dirs.dirs), else ~/Pictures; a setting that is the home folder itself means « none ». */
+/* The desktop's own setting (user-dirs.dirs), else ~/Pictures. The home folder itself means « no such folder »: the file goes there, and no
+ * ~/Pictures is made for a player who has none on purpose. */
 static bool pictures_folder(wchar_t *out, size_t cap) {
     const char *home = getenv("HOME"), *config = getenv("XDG_CONFIG_HOME");
     char path[1024], line[1024], found[1024] = "";
@@ -155,8 +158,9 @@ static bool pictures_folder(wchar_t *out, size_t cap) {
         value += 18;
         if (!(end = strchr(value, '"'))) continue;
         *end = 0;
-        if (!strncmp(value, "$HOME/", 6) && value[6]) snprintf(found, sizeof found, "%s/%s", home, value + 6);
-        else if (value[0] == '/' && strcmp(value, home)) snprintf(found, sizeof found, "%s", value);
+        if (!strcmp(value, "$HOME") || !strcmp(value, "$HOME/")) snprintf(found, sizeof found, "%s", home);
+        else if (!strncmp(value, "$HOME/", 6)) snprintf(found, sizeof found, "%s/%s", home, value + 6);
+        else if (value[0] == '/') snprintf(found, sizeof found, "%s", value);
     }
     if (file) fclose(file);
     if (!found[0]) snprintf(found, sizeof found, "%s/Pictures", home);
@@ -213,7 +217,8 @@ static void shot_step(RrhkRun *r) {
     const uint32_t *pixels = m->pixels();
     const int w = m->visible_width(), h = m->visible_height(), pitch = m->pixel_pitch ? m->pixel_pitch() : m->max_width;
     const double squash = w > 0 && h > 0 && rrhk_picture_shape() > 0.0 ? (double)w / h / rrhk_picture_shape() : 1.0;
-    const int rows = squash >= 1.5 ? SDL_min((int)(squash + 0.5), 4) : 1, columns = squash <= 1.0 / 1.5 ? SDL_min((int)(1.0 / squash + 0.5), 4) : 1;
+    int rows = squash >= 1.5 ? SDL_min((int)(squash + 0.5), 4) : 1, columns = squash <= 1.0 / 1.5 ? SDL_min((int)(1.0 / squash + 0.5), 4) : 1;
+    if ((int64_t)w * columns * h * rows > SHOT_REPEATED_MAX) rows = columns = 1;
     const size_t line = (size_t)w * columns * 3 + 1;
     if (!pixels || w <= 0 || h <= 0 || !(shot.rgb = (uint8_t *)malloc(line * h * rows))) {
         rrhk_notice(rr_tr("Screenshot not saved"), 2200);

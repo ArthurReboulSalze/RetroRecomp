@@ -307,9 +307,10 @@ static void choice_script(uint16_t p1, uint16_t p2) {
         CHECK(!rrhk_gun_plugged() && !rrhk_gun_pad(0) && !rrhk_gun_button(0, SDL_CONTROLLER_BUTTON_A) && !rrhk_machine_page(0));
         CHECK(p1 == (8 | 16) && p2 == 16 && calls[0] == called);
         ui->fullscreen = 1; ui->border = 2; CHECK(rrhk_border_room(1000) == 0);        /* nor the border of a camera gun */
-        gun_in = true; break;
+        axes(0, 0, 0); button(0, SDL_CONTROLLER_BUTTON_A, false); gun_in = true; break;
     case 4:
-        CHECK(rrhk_border_room(1000) > 0); ui->fullscreen = 0; ui->border = 0;
+        CHECK(rrhk_border_room(1000) > 0);                                             /* the gun is taken up again: the pad's aim before is forgotten */
+        ui->fullscreen = 0; ui->border = 0;
         CHECK(p1 == 0 && p2 == 0 && calls[0] > called && rrhk_machine_page(0) == &rrhk_pointer_page); break;
     default: break;
     }
@@ -376,7 +377,15 @@ static void absolute_script(void) {
     case 6:
         CHECK(abs(ui->gun[0].x - 40) <= 1 && abs(ui->gun[0].y - 30) <= 1 && !ui->gun[0].offscreen);
         CHECK(ui->gun[1].x < gun2_x);
+        gun2_x = ui->gun[1].x;
+        /* X11 positions without limits: only their difference is known, so a motion; the first one moves nothing */
+        rrhk_mice_x11_motion(203, NULL, &(RrhkXiMotion){.absolute = true, .has = {true, true}, .value = {5000, 5000}});
         ++step; break;
+    case 7:
+        CHECK(ui->gun[1].x == gun2_x);
+        rrhk_mice_x11_motion(203, NULL, &(RrhkXiMotion){.absolute = true, .has = {true, false}, .value = {5040, 0}});
+        ++step; break;
+    case 8: CHECK(ui->gun[1].x > gun2_x && ui->gun[1].x < W); ++step; break;
     default: break;
     }
 }
@@ -384,7 +393,8 @@ static void absolute_script(void) {
 /* The border of a camera gun (D41): none in a window; in each fullscreen mode a closed frame of one colour at the output's edges, the
  * picture inside it with black between, the same over a menu; Off gives the former place back. Read from the presented frame. */
 static bool border;
-static int border_menu;
+static int border_menu, border_wait;
+static RrhkMachine machine;
 static uint32_t drawn[2048 * 2048];
 static bool frame_at(SDL_Renderer *renderer, int *w, int *h) {
     SDL_GetRendererOutputSize(renderer, w, h);
@@ -426,15 +436,35 @@ static void border_tick(SDL_Renderer *renderer) {
         if (mode < 3) { ui->fullscreen = ++mode; step = 2; break; }
         ui->border = 0; ++step; break;
     }
-    case 4: { const SDL_Rect now = rrhk_game_rect(renderer); CHECK(SDL_RectEquals(&now, &plain[3])); ui->fullscreen = 0; ++step; break; }
-    case 5:   /* the page: thirteen rows at most, all reached, the choice kept in the base file */
+    case 4: { const SDL_Rect now = rrhk_game_rect(renderer); CHECK(SDL_RectEquals(&now, &plain[3])); ui->border = 3; border_wait = 0; axes(0, 32767, 0); ++step; break; }
+    /* Only while a gun aims: not while the pad does; back with the gun's trigger; and in a game whose gun is an option not once player 1
+     * plays with the pad, until a gun is taken up again. */
+    case 5:
+        if (++border_wait < 4) break;
+        CHECK(!rrhk_border_room(1000)); axes(0, 0, 0);
+        rrhk_mice_event(301, "Gun A", 0, 0, 1, 0); rrhk_mice_event(302, "Gun B", 0, 0, 1, 0); border_wait = 0; ++step; break;
+    case 6:
+        if (++border_wait < 4) break;
+        CHECK(rrhk_border_room(1000) > 0);
+        rrhk_mice_removed(301); rrhk_mice_removed(302); machine.pointer_optional = true; ui->pointer_speed = 0; border_wait = 0; ++step; break;
+    case 7: if (++border_wait < 4) break; CHECK(rrhk_border_room(1000) > 0); button(0, SDL_CONTROLLER_BUTTON_A, true); border_wait = 0; ++step; break;
+    case 8:
+        if (++border_wait < 4) break;
+        CHECK(!rrhk_border_room(1000)); button(0, SDL_CONTROLLER_BUTTON_A, false);
+        rrhk_mice_event(301, "Gun A", 0, 0, 1, 0); rrhk_mice_event(302, "Gun B", 0, 0, 1, 0); border_wait = 0; ++step; break;
+    case 9:
+        if (++border_wait < 4) break;
+        CHECK(rrhk_border_room(1000) > 0);
+        rrhk_mice_removed(301); rrhk_mice_removed(302); machine.pointer_optional = false; ui->pointer_speed = 5;
+        ui->border = 0; ui->fullscreen = 0; ++step; break;
+    case 10:  /* the page: thirteen rows at most, all reached, the choice kept in the base file */
         ui->menu = RRHK_MENU_PAGE; ui->row = 0;
         rrhk_pointer_page.key(ui, SDL_SCANCODE_UP); rrhk_pointer_page.key(ui, SDL_SCANCODE_RETURN);       /* the last row: the border */
         CHECK(ui->border == 1);
         rrhk_pointer_page.key(ui, SDL_SCANCODE_DOWN); rrhk_pointer_page.key(ui, SDL_SCANCODE_RETURN);     /* its colour, the new last row */
         CHECK(ui->border_color == 1);
         ++step; break;
-    case 6: ui->menu = 0; ++step; break;
+    case 11: ui->menu = 0; ++step; break;
     default: break;
     }
 }
@@ -476,8 +506,8 @@ int main(int argc, char **argv) {
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two || choice) plug(1); }
     const int code = rrhk_main(&machine, "Gun game", 2);
     if (choice) CHECK(step >= 5);
-    else if (absolute) CHECK(step == 7);
-    else if (border) CHECK(step == 7);
+    else if (absolute) CHECK(step == 9);
+    else if (border) CHECK(step == 12);
     else if (two) {
         CHECK(mouse_moved > 10);
         CHECK(fraction_moved > 10 && fraction_moved - mouse_moved <= 1 && mouse_moved - fraction_moved <= 1);

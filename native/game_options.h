@@ -741,7 +741,9 @@ static bool rr_options_event(const SDL_Event *e, int *menu, bool binding_capture
         else if ((held & menu_mask) != menu_mask) {
             rr_options.menu_wait = 0;
             rr_options_menu_press(menu_mask);
-            return true;
+            /* the release that lets it go is used; any other event that finds it let go (a pad plugged in) is still the host's */
+            if ((e->type == SDL_CONTROLLERBUTTONUP && e->cbutton.which == rr_options.menu_from) ||
+                (e->type == SDL_CONTROLLERAXISMOTION && e->caxis.which == rr_options.menu_from)) return true;
         }
     }
     if (rr_options.capture) {

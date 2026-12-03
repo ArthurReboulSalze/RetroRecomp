@@ -21,6 +21,7 @@ void rr_menu_header_compact(SDL_Renderer *r,int ox,int oy,int unit,const char *t
     {(void)r;(void)ox;(void)oy;(void)unit;(void)title;(void)icon;}
 #endif
 void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)milliseconds;}
+void rrhk_pad_unhide(int p) {(void)p;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
 static int rrhk_stub_fullscreens;      /* Alt+Enter (D45) */
@@ -41,6 +42,7 @@ const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 /* multiplayer */
 bool rrhk_session_on;
 bool rrhk_session_active(void) {return false;}
+int rrhk_session_own_port(void) {return 0;}
 uint16_t rrhk_session_port(int port) {(void)port;return 0;}
 void rrhk_session_axes(int port,int16_t axes[RRHK_AXES]) {(void)port;for(int i=0;i<RRHK_AXES;++i)axes[i]=0;}
 /* a test run's script (rrhk_script.inc) */

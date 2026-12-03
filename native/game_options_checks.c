@@ -150,6 +150,11 @@ static void nested(void) {
     assert(!strcmp(rr_combo_label(RR_COMBO_FIRE),"Autofire"));
     button(8,GUIDE,1);assert(!rr_options.menu_request);button(8,GUIDE,0);assert(rr_options.menu_request && rr_options.menu_hold);
     rr_options.menu_request=0;rr_options_autofire(0);
+    /* the release seen by an event that is not its own (the machine took the button's): Options acts, the event stays the host's */
+    button(8,GUIDE,1);assert(!rr_options.menu_request);
+    memset(&e,0,sizeof e);e.type=SDL_CONTROLLERBUTTONUP;e.cbutton.which=8;e.cbutton.button=GUIDE;rr_options_observe(&e);
+    memset(&e,0,sizeof e);e.type=SDL_CONTROLLERDEVICEADDED;assert(!rr_options_event(&e,&menu,false) && rr_options.menu_request);
+    rr_options.menu_request=0;rr_options_autofire(0);
     button(8,GUIDE,1);button(8,R1,1);assert(rr_options_autofire(0) && !rr_options_autofire(0));
     button(8,R1,0);button(8,GUIDE,0);assert(!rr_options.menu_request && !rr_options_autofire(0));
     button(8,R1,1);button(8,GUIDE,1);assert(rr_options_autofire(0) && !rr_options.menu_request);button(8,R1,0);button(8,GUIDE,0);

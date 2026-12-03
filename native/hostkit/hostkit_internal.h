@@ -228,6 +228,7 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
 /* A game without a gun: the system cursor hides after 2 s without a movement, shown again by one, and over a menu or the chat. */
 void rrhk_cursor_idle(void);
 /* Player p's pad aims a gun of this game: its directions, stick and gun buttons are the gun's, not the pad word's. */
+int rrhk_session_own_port(void);              /* in a session, the port this PC's own controls reach; 0 when they are shared or in turns */
 bool rrhk_gun_plugged(void);                  /* a declared gun, and plugged now (RrhkMachine.pointer_active) */
 bool rrhk_gun_pad(int p);
 bool rrhk_gun_button(int p, int button);
@@ -318,6 +319,7 @@ bool rrhk_pad_longer(int player, unsigned pad, unsigned held, bool whole);
 bool rrhk_pad_taken(int player, unsigned pad);
 bool rrhk_alt_enter(const SDL_Event *event);        /* input.c, D45: the event is an Alt+Enter's; its press toggled the fullscreen */
 void rrhk_toggle_fullscreen(void);
+void rrhk_pad_unhide(int player);                    /* the player holds another pad now, or none */
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);

@@ -111,10 +111,12 @@ static void wheel_store(const Wheel *w) {
     if (!ok) snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
-/* ---- a device without a gamepad mapping: its buttons in their order, its hat as the d-pad (no axis: those are learned) ---- */
+/* ---- a device without a gamepad mapping: its buttons in their order, its hat as the d-pad (no axis: those are learned) ----
+ * Never Select, Start, L3, R3 or Guide: the Quit, Restart and Options combinations hold them, and which button of a wheel they would be is
+ * chance (a paddle held in a bend would restart the game). Twelve buttons are left, which F2 binds to anything. */
 static bool wheel_map(int index) {
-    static const char *const names[] = {"a", "b", "x", "y", "leftshoulder", "rightshoulder", "back", "start", "leftstick", "rightstick",
-                                        "misc1", "paddle1", "paddle2", "paddle3", "paddle4", "touchpad"};
+    static const char *const names[] = {"a", "b", "x", "y", "leftshoulder", "rightshoulder", "paddle1", "paddle2", "paddle3", "paddle4",
+                                        "touchpad", "misc1"};
     if (SDL_IsGameController(index)) return true;
     SDL_Joystick *stick = SDL_JoystickOpen(index);
     if (!stick) return false;
@@ -139,11 +141,14 @@ static void wheel_map_known(void) {
         if (wheel_known(guid)) wheel_map(i);
     }
 }
-/* A joystick that just appeared is a wheel set up before: the pads are dealt again (SDL says nothing of an unmapped one). */
+/* A joystick that just appeared is a wheel set up before, or pedals of their own that a set-up in use reads: the pads are dealt again (SDL
+ * says nothing of an unmapped one). */
 bool rrhk_wheel_plugged(int index) {
     char guid[GUID_SIZE];
     if (index < 0 || index >= SDL_NumJoysticks() || SDL_IsGameController(index)) return false;
     wheel_guid(SDL_JoystickGetDeviceGUID(index), guid);
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) for (int r = 0; r < WHEEL_ROLES; ++r)
+        if (wheels[p].on && wheels[p].role[r].set && !strcmp(wheels[p].role[r].guid, guid)) return true;
     return wheel_known(guid);
 }
 
@@ -183,7 +188,8 @@ static void wheel_follow(void) {
                     if (wheel_beside[k] && SDL_JoystickInstanceID(wheel_beside[k]) == SDL_JoystickGetDeviceInstanceID(i)) a->stick = wheel_beside[k];
                 }
             }
-            if (a->stick != before) a->seen = a->moved = false;
+            if (a->stick && a->axis >= SDL_JoystickNumAxes(a->stick)) a->stick = NULL;      /* a damaged file: no such axis */
+            if (a->stick != before || a->stick != own) a->seen = a->moved = false;          /* one beside was just opened again */
         }
     }
 }
@@ -280,20 +286,25 @@ static bool wheel_pressed(int p, int action) {
     return false;
 }
 
-/* The sticks of a player with the wheel in them, after the dead zone of the pad's own. */
+/* A machine with pedals: the accelerator and the brake are a word each, 0 released to 32767 pressed. Without learned pedals the right
+ * stick is both: pushed up the accelerator, pulled down the brake. */
+static void pedals_of_stick(int16_t axes[RRHK_AXES]) {
+    const int y = axes[RRHK_AXIS_RY];
+    axes[RRHK_AXIS_RX] = (int16_t)(y < 0 ? -y : 0);
+    axes[RRHK_AXIS_RY] = (int16_t)(y > 0 ? y : 0);
+}
+/* The sticks of a player with the wheel in them, after the dead zone of the pad's own. In a session `p` is this PC's player 1, and its
+ * sticks reach the port of its seat: that port's pad says whether it is digital. */
 static void wheel_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     const RrhkMachine *m = rrhk.machine;
     if (wheel_live(p, WHEEL_STEER))
-        axes[RRHK_AXIS_LX] = (int16_t)(m->digital_pad && m->digital_pad(p) ? 32767 * wheel_digital(p, frame) : wheel_steer(p));
+        axes[RRHK_AXIS_LX] = (int16_t)(m->digital_pad && m->digital_pad(rrhk_session_on ? rrhk_session_own_port() : p) ?
+                                       32767 * wheel_digital(p, frame) : wheel_steer(p));
     const bool pedals = wheel_live(p, WHEEL_ACCELERATOR) || wheel_live(p, WHEEL_BRAKE);
     const int accelerator = wheel_pedal(p, WHEEL_ACCELERATOR), brake = wheel_pedal(p, WHEEL_BRAKE);
-    if (m->pedals) {
-        /* A machine with pedals: the accelerator and the brake are a word each, 0 released to 32767 pressed. Without learned
-         * pedals the right stick is both: pushed up the accelerator, pulled down the brake. */
-        const int y = axes[RRHK_AXIS_RY];
-        axes[RRHK_AXIS_RX] = (int16_t)(pedals ? accelerator : y < 0 ? -y : 0);
-        axes[RRHK_AXIS_RY] = (int16_t)(pedals ? brake : y > 0 ? y : 0);
-    } else if (pedals && wheel_pedals_to(&wheels[p]) == PEDALS_STICK) axes[RRHK_AXIS_RY] = (int16_t)(brake - accelerator);
+    if (m->pedals && !pedals) pedals_of_stick(axes);
+    else if (m->pedals) { axes[RRHK_AXIS_RX] = (int16_t)accelerator; axes[RRHK_AXIS_RY] = (int16_t)brake; }
+    else if (pedals && wheel_pedals_to(&wheels[p]) == PEDALS_STICK) axes[RRHK_AXIS_RY] = (int16_t)(brake - accelerator);
 }
 
 /* ---- the two buttons the pedals press: [<Console>.Wheel] accelerator, brake = the action's own key ---- */

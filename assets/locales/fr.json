@@ -504,6 +504,7 @@
     "Medium": "Moyenne",
     "Wide": "Large",
     "%s (in fullscreen)": "%s (en plein écran)",
+    "%s (while a gun aims)": "%s (pistolet en main)",
     "Blue": "Bleu",
     "%s uses it: move it here?": "Pris par %s : le déplacer ici ?",
     "Enter / A: move it here | Esc / B: keep": "Entrée / A : déplacer ici | Échap / B : laisser",

@@ -1865,6 +1865,7 @@
     "Medium": "Medio",
     "Wide": "Largo",
     "%s (in fullscreen)": "%s (a schermo intero)",
+    "%s (while a gun aims)": "%s (se la pistola mira)",
     "Blue": "Blu",
     "%s uses it: move it here?": "Usato da %s: spostarlo qui?",
     "Enter / A: move it here | Esc / B: keep": "Invio / A: sposta qui | Esc / B: lascia",

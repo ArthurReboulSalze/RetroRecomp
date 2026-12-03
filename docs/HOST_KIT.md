@@ -1023,9 +1023,11 @@ X68000 too, without asking again**.
   * **An axis is (device, axis, rest, end)** and its value `(now - rest) / (end - rest)`: a pedal resting at either end, an inverted one,
     two pedals on one axis (the same rest, opposite ends; pressed together they cancel out), pedals plugged beside the wheel. A pedal
     counts as released until its axis has moved once, because SDL may not know its real rest before.
-  * **The device joins the players' list.** A wheel SDL has no gamepad mapping for gets a plain one of its first sixteen buttons and its
-    hat, only once it was set up; it is then a pad like another (the Gamepad row, F2's bindings, hot-plug, D11) and becomes the
-    player's. A wheel nobody set up is ignored, as before. Buttons past the sixteenth are not read.
+  * **The device joins the players' list.** A wheel SDL has no gamepad mapping for gets a plain one of its first twelve buttons and its
+    hat, only once it was set up (never Back, Start, L3, R3 or Guide, which the Quit, Restart and Options combinations hold: which button of the wheel they
+    would be is chance; F2 binds the game's Start); it is then a pad like another (the Gamepad row, F2's bindings, hot-plug, D11) and becomes the
+    player's. A wheel nobody set up is ignored, as before. Buttons past the twelfth are not read. Pedals of their own
+    that a set-up in use reads are found again when they are plugged again; an axis the device does not have (a damaged file) is left out.
   * **Where the steering goes.** A machine that reads sticks (`analog_sticks`): the left stick's X, in proportion. A digital pad, or a
     DualShock in digital mode (`RrhkMachine.digital_pad`): **pulses**, the direction held during a share of the frames equal to the
     turn (two frames at least, by a remainder carried from one to the next, always past 80 % of the lock), or a **threshold** (held
@@ -1034,7 +1036,8 @@ X68000 too, without asking again**.
   * **Where the pedals go.** `RrhkMachine.pedals` (a cabinet): two analogue words, `RRHK_AXIS_RX` the accelerator and `RRHK_AXIS_RY` the
     brake, 0 released to 32767 pressed, both at once; without learned pedals the right stick up and down. Otherwise two buttons of the
     game (the first two face buttons until the rows say otherwise, past 30 %, held and never pulsed), or the right stick when the player
-    chose it on a two-stick machine.
+    chose it on a two-stick machine. A test run's script (`rrhk_script.inc`) plays a cabinet with the right stick, by the same rule.
+  * **In a session** the port whose pad says digital or analogue is the seat's (`rrhk_session_own_port`), port 1 when the controls are shared or in turns.
   * **A trigger used as a pedal** leaves its own binding and its speed shortcut (Fast forward, Max speed); the page says so.
   * **All of it is made on this PC before the pad word and the sticks**, so a session, a replay and a rollback carry the result and no
     protocol changes. The word asked twice in a frame is the same.
@@ -1059,6 +1062,10 @@ X68000 too, without asking again**.
     default. `rrhk_game_rect` places the picture in what remains, so the display modes, the machines' own placement, the looks,
     rotated cabinets, the aim and the reticle follow, and the machine's picture and digests do not move. The frame is drawn last
     (`rrhk_border_draw`), menus included, so that the gun keeps finding the screen. `[LightGun] border`, `border_color`, base-only.
+  * **Only while a gun aims** (review of 3 December 2026). Player 1's gun counts until its pad aims, or, in a game whose gun is an option, until a direction or a
+    fire button of the game is used; a movement or a click of the gun brings the border back. It is there at the start: a camera gun sees nothing
+    before it. The page says « while a gun aims » when the border is away for that reason.
+  * **An X11 device that gives positions without their limits** moves by their difference, as a mouse: where it points is not known.
   * **No vendor's software, driver or protocol**: recoil stays the gun's own.
   * **Set up once, for every console**: before Retro-Recomp starts a game, its console's base file receives the `[Wheel.<device>]` and `[LightGun]` sections it
     lacks from the other consoles of the same Export folder (`retrorecomp/device_settings.py`; the latest written wins, nothing is replaced). A game
@@ -1083,12 +1090,12 @@ X68000 too, without asking again**.
     kit uses alone are refused. F10 was free: the kit and the adapters use it nowhere, except as a guest's key of a computer, which keeps it
     (`rrhk_options_screenshot`: `rr_options_host_fkey`'s rule, then Ctrl+F10).
   * **The picture** is the machine's (`pixels()`), taken after the present: no menu, notice, reticle, filter, look or border, at its internal
-    resolution. Where its pixels are far from square its rows or columns are repeated (`rrhk_picture_shape`, from 1.5 up, the nearest whole number, 4 at most).
+    resolution. Where its pixels are far from square its rows or columns are repeated (`rrhk_picture_shape`, from 1.5 up, the nearest whole number, 4 at most), unless the file would pass 3840 x 2160 pixels (`SHOT_REPEATED_MAX`).
     A machine without a picture says « Screenshot not saved ».
   * **The frame loop only copies it** (one copy at the press). A thread turns it into a PNG and writes it, one at a time; a second press
     meanwhile does nothing; the window's close waits for it. The PNG and its deflate (fixed codes, a short match search) are written in the file:
     no library joins the games.
-  * **Where:** `<Pictures>/Retro-Recomp/<game> <date> <time>.png` (Windows: the shell's My Pictures folder; Linux: `XDG_PICTURES_DIR` of `user-dirs.dirs`, else
+  * **Where:** `<Pictures>/Retro-Recomp/<game> <date> <time>.png` (Windows: the shell's My Pictures folder; Linux: `XDG_PICTURES_DIR` of `user-dirs.dirs`, the home folder itself when it says so, else
     `~/Pictures`), the characters a file name cannot hold replaced. `RETRORECOMP_HOST_PICTURES` names another folder (self-tests); without it a
     hidden-window test run writes nothing.
   * Self-tests: `tools/game_options_selftest.py` (the row) and `tools/hostkit_capabilities_selftest.py` (key and pad in the real loop, both files decoded and
@@ -1113,7 +1120,7 @@ X68000 too, without asking again**.
   * **Names:** one set for every pad (A B X Y L1 R1 L2 R2 L3 R3 Select Start Guide); a DualSense's Create button is « Select ». Stick directions are not taken.
   * **The Game Boy's Pause/Menu** has no pad button by default any more: it was Guide, which Options takes since 1.9.0, so it never answered.
   * **How a fired action reaches the machine:** as an event of the kit's own in the loop's order, answered by `rrhk_action_pressed`; an adapter reads its
-    host-side row with that call, never `ui->buttons`.
+    host-side row with that call, never `ui->buttons`. The F2 tiles, « Quit? », Give and the wheel's page let none through.
   * Self-tests: `tools/game_options_selftest.py` (`nested`) and `tools/hostkit_capabilities_selftest.py` (`host_combo_script`: the real loop and one virtual pad).
 * <a id="d45"></a>**D45 — Alt+Enter** (players on Discord, Arthur, 3 December 2026). On every machine on the kit: from the window to the last fullscreen mode used
   (`[<Console>.Video] fullscreen_mode`, 1 to 3, pixel-perfect by default, written by F4 and Alt+Enter alike), from any fullscreen to the window. F4 keeps its cycle.

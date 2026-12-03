@@ -356,14 +356,15 @@ button opens F2 on its options page.
 ### Screenshots
 
 **F10** in play writes the picture to a PNG file in the **Retro-Recomp** folder of the system's Pictures folder (Windows: Pictures; Linux:
-the desktop's own setting, else `~/Pictures`), named after the game and the time; a short notice says so. The **Screenshot** rows of
+the desktop's own setting, else `~/Pictures`; the home folder itself when the desktop is set to have no Pictures folder), named after the game and the time; a short notice says so. The **Screenshot** rows of
 player 1's keyboard and gamepad pages (F2) move it, clear it (Delete) or give it a gamepad button: a press, not a hold; no gamepad
 button by default. F1 to F9, F11, F12, Tab and the backquote are refused there: Retro-Recomp uses them. A player whose Quit or Restart
 combination already has F10 keeps it: Screenshot then starts without a key.
 
 - The file holds the machine's own picture: no menu, notice, reticle, filter, CRT or LCD look, or border. An internal resolution chosen on a graphics
   page is kept. Where the machine's pixels are half as wide as tall (or half as tall as wide), rows (or columns) are repeated a whole number of
-  times, so that the picture is not squashed; nothing is smoothed.
+  times, so that the picture is not squashed; nothing is smoothed. A file that would pass 3840 x 2160 pixels this way (a high internal resolution) keeps
+  the machine's own rows and columns, and looks squashed.
 - It does nothing under a menu. The game does not wait: the file is written by a thread of its own.
 - On a computer that has the function keys (the F1-F10 row, or the full guest typing), F10 is the computer's and **Ctrl+F10** is the
   screenshot; any other key chosen for it is the computer's while the full guest typing is on.
@@ -383,7 +384,8 @@ pedals. Choose **Set up**, then follow the four steps; Enter, or any button of t
 4. press the brake fully, and hold.
 
 A control you do not move is left out: with a gamepad, leave the wheel out and pull R2 and L2. The wheel then belongs to that player
-(the **Gamepad** row), its buttons are bound in F2 like a pad's, and the bars at the bottom of the page show what the game gets. The
+(the **Gamepad** row), its buttons (the first twelve) are bound in F2 like a pad's, Start included: none of them is
+Start, Select, L3, R3 or Guide of its own, so that no button of the wheel quits or restarts by chance. The bars at the bottom of the page show what the game gets. The
 other rows: **The wheel is straight now** (centre), sensitivity, dead zone, how it steers a game made for a d-pad (**Pulses**: a small
 turn stays small; **Threshold**: all or nothing), the buttons the pedals press, or the right stick on the PlayStation, and
 **Forget this set-up**. The set-up is kept for that device beside the games of the same machine.
@@ -402,7 +404,8 @@ with this version yet. Its trigger is the left button; the right, middle and sid
 - **Reticle:** choose the shape **Hidden**.
 - **Border:** a gun with a camera needs a frame around the screen. **Border** (Off, Thin, Medium, Wide) and **Border color** (white, red, green,
   blue) are rows of the gun page. It shows in fullscreen only, at the edges of the screen, and the game is drawn inside it. Switch off the
-  border of the gun's own software then.
+  border of the gun's own software then. It goes away while a gamepad aims, and in a game whose gun is an option once player 1 plays it with the pad or the
+  keyboard (a direction or a fire button); moving the gun or pulling its trigger brings it back.
 - **One gun and a mouse:** both move the same cursor, so the one that moved last aims. A gun with a camera reports all the time, so it wins over a mouse at rest.
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.

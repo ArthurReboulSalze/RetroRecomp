@@ -18,7 +18,7 @@ controllers as the players' pads:
     then B stays the gun's button and Y shoots off the screen; a match's reticle is drawn at this seat's own aim while
     the machine keeps the RUN's pointer, and at the gun's own again once a frame is played alone.
   - absolute: two devices that report positions (real guns as absolute mice), as Windows and X11 give them, beside an ordinary mouse;
-  - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, and its rows.
+  - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, only while a gun aims, and its rows.
 Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is written outside DIR (default
 .build/hostkit-guns-selftest). A few seconds.
 """
@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 60, 'choice': 60}
+FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'
 

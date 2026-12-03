@@ -1865,6 +1865,7 @@
     "Medium": "Средняя",
     "Wide": "Широкая",
     "%s (in fullscreen)": "%s (на весь экран)",
+    "%s (while a gun aims)": "%s (когда целится пистолет)",
     "Blue": "Синий",
     "%s uses it: move it here?": "Занято: %s. Перенести сюда?",
     "Enter / A: move it here | Esc / B: keep": "Enter / A: перенести | Esc / B: оставить",

@@ -636,6 +636,7 @@ void rrhk_open_pads(void) {
         for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] == old[q]) kept = true;
         if (!kept) SDL_GameControllerClose(old[q]);
     }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] != rrhk.pads[p]) rrhk_pad_unhide(p);
     memcpy(rrhk.pads, now, sizeof now);
     wheel_follow();
 }
@@ -921,7 +922,11 @@ bool rrhk_local_pad_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     if (!m || p < 0 || p >= RRHK_MAX_PLAYERS) return false;
     /* A replay inside the window: the recorded sticks, as they were recorded (after the dead zone of that run). */
     if (m->script_axes && m->script_axes(p, frame, axes)) return true;
-    if (rrhk_script_on) return rrhk_script_axes(p, frame, axes);      /* after it: a set with pedals turns these sticks too (rrhk_arcade.c) */
+    if (rrhk_script_on) {
+        const bool known = rrhk_script_axes(p, frame, axes);
+        if (m->pedals) pedals_of_stick(axes);      /* the script plays a gamepad: a cabinet's pedals are its right stick, as a player's */
+        return known;
+    }
     for (int i = 0; i < RRHK_AXES; ++i) axes[i] = 0;
     SDL_GameController *pad = rrhk.pads[p];
     if (!pad || !SDL_GameControllerGetAttached(pad)) return false;

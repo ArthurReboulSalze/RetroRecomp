@@ -584,6 +584,10 @@ static int own_gun(const RrhkMachine *m) {
     return s.sharing == RRHK_SHARING_PER_PLAYER && s.seat < guns ? s.seat : -1;
 }
 
+int rrhk_session_own_port(void) {
+    return !s.link && s.sharing == RRHK_SHARING_PER_PLAYER && s.seat >= 0 && s.seat < RRHK_MAX_PLAYERS ? s.seat : 0;
+}
+
 /* The guns of the frame about to run (session ABI 10), given to the machine before every frame, silent ones included
  * (rrhk_pointer_apply); never this PC's aim. Gun g is port g's pointer (Arthur, 28 Nov 2026): one gun turn by turn, the
  * holder's (the RUN's one port); one gun and a pad, seat 1's; two guns, seat 1's and seat 2's. The reticle of the gun this

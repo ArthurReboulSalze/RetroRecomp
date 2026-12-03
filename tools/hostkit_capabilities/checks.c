@@ -1013,6 +1013,12 @@ static void hc_row(int row) {      /* F2, player 1's gamepad page, a row of it, 
     for (int r = 0; r < row; ++r) key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_RETURN);
 }
+static void hc_focus(Uint8 what) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_WINDOWEVENT; e.window.event = what; e.window.windowID = SDL_GetWindowID(rrhk_window());
+    SDL_PushEvent(&e);
+}
 static void host_combo_script(void) {
     RrhkUi *ui = rrhk_ui();
     const Uint64 now = SDL_GetTicks64();
@@ -1096,7 +1102,32 @@ static void host_combo_script(void) {
     case 41: CHECK(ui->autofire == 1); break;
     case 42: CHECK(ui->autofire == 1); button(HC_SEL, false); button(SDL_CONTROLLER_BUTTON_LEFTSTICK, false); break;
     case 43: key(SDL_SCANCODE_F6); break;
-    case 44: CHECK(ui->autofire == 0); stop = true; break;
+    case 44: CHECK(ui->autofire == 0); button(HC_SEL, true); button(HC_R1, true); break;
+    /* kept back through a focus lost and found again, the buttons still held: the game does not get them back */
+    case 45: break;
+    case 46: CHECK(disc_calls == hc_discs + 4 && last_pad[0] == 0); hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); break;
+    case 47: break;
+    case 48: CHECK(last_pad[0] == 0); button(HC_SEL, false); button(HC_R1, false); break;
+    case 49: button(HC_R1, true); break;
+    case 50: break;
+    case 51: CHECK(last_pad[0] == 0x200); button(HC_R1, false);
+        /* the Pause on L1, inside Select + L1 (Autofire), so at its release: never from the F2 tiles, « Quit? » or the wheel's page */
+        CHECK(rrhk_action_set_pad(0, A_ANALOG, 1u << HC_L1)); key(SDL_SCANCODE_F2); break;
+    case 52: CHECK(ui->menu == RRHK_MENU_HUB); button(HC_L1, true); break;
+    case 53: break;
+    case 54: button(HC_L1, false); break;
+    case 55: break;
+    case 56: CHECK(ui->menu == RRHK_MENU_HUB); ui->menu = RRHK_MENU_QUIT; button(HC_L1, true); break;
+    case 57: hc_t0 = now; break;
+    case 58: if (now - hc_t0 < 300) { --step; break; } CHECK(ui->menu == RRHK_MENU_QUIT); button(HC_L1, false); break;
+    case 59: CHECK(ui->menu == RRHK_MENU_QUIT); ui->menu = RRHK_MENU_WHEEL; button(HC_L1, true); break;
+    case 60: button(HC_L1, false); break;
+    case 61: break;
+    case 62: CHECK(ui->menu == RRHK_MENU_WHEEL); ui->menu = 0; button(HC_L1, true); break;
+    case 63: button(HC_L1, false); break;
+    case 64: break;
+    case 65: CHECK(ui->menu == RRHK_MENU_PAUSE); key(SDL_SCANCODE_ESCAPE); break;       /* in play it is there */
+    case 66: CHECK(rrhk_action_set_pad(0, A_ANALOG, 1u << SDL_CONTROLLER_BUTTON_MISC1)); stop = true; break;
     default: break;
     }
 }
@@ -2077,7 +2108,7 @@ int main(int argc, char **argv) {
     disc = 0; refuse_disc = false;
     begin(host_combo_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 45);
+    CHECK(step >= 67);
     {
         char text[32]; wchar_t wide[32];
         snprintf(text, sizeof text, "%d", RRHK_PAD_COMBO | 3); CHECK(rr_from_utf8(text, wide, 32));

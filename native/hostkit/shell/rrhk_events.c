@@ -50,9 +50,13 @@ static int button_pressed(const SDL_Event *event, int action) {
     return p >= 0 && p < rrhk.machine->players() && rrhk.buttons[p][action] == (SDL_GameControllerButton)event->cbutton.button &&
         by_event(p, action) ? p : -1;
 }
+/* The F2 tiles, « Quit? », Give and the wheel's page: their buttons are theirs, no host-side action comes from there, at the press or later. */
+static bool tiles_open(void) {
+    return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL;
+}
 static void host_press_step(void) {
     const RrhkMachine *m = rrhk.machine;
-    const bool closed = rrhk.capturing || rrhk_combo_busy() || rrhk_chat_open();
+    const bool closed = rrhk.capturing || rrhk_combo_busy() || rrhk_chat_open() || tiles_open();
     for (int p = 0; p < m->players() && p < RRHK_MAX_PLAYERS; ++p) {
         unsigned held;
         const bool known = rrhk_pad_mask(p, &held);
@@ -407,7 +411,7 @@ void rrhk_poll_events(RrhkRun *run) {
             continue;
         }
         /* A gamepad button or combination bound to Pause/Menu opens or closes the Pause menu (a key does after the binding capture below). */
-        if (pad_press && pause_pressed(&event, key)) { toggle_pause(); continue; }
+        if (pad_press && !tiles_open() && pause_pressed(&event, key)) { toggle_pause(); continue; }
         if (key == SDL_SCANCODE_UNKNOWN) continue;
         if (rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing) {
             if (key == SDL_SCANCODE_ESCAPE) rrhk.capturing = 0;
