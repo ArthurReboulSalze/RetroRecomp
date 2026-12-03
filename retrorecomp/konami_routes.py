@@ -22,8 +22,11 @@ def route(game: dict, seed: str, frames: int, coin_frame: int = 600, together: b
     """A coin and a start for each player, again now and then after a minute, and directions (more often to the right) and buttons drawn from a seed. Words of the player's script.
 
     `together`: every coin falls first and the last player starts first. On a game where Start 1 begins a game for one, the second player has no seat
-    with the other order; where everybody joins when he likes, both orders seat them all. The short play route keeps the first order, so both are seen."""
+    with the other order; where everybody joins when he likes, both orders seat them all. The short play route keeps the first order, so both are seen.
+    On the new games of a cabinet with Start buttons each Start is pressed alone, the last player's first: X-Men queues the wrong command for the
+    second of two players who join in the same frame (with players 1 and 3, the text of its I/O check over the play; MAME 0.289 does the same)."""
     players, rng = game['players'], random.Random(seed)
+    alone = together and has_start(game)
     rows = [(0, [0] * players)]
     at, seats = coin_frame, range(players)
 
@@ -42,8 +45,11 @@ def route(game: dict, seed: str, frames: int, coin_frame: int = 600, together: b
     for step, frame in enumerate(range(at, frames - 24, 24)):
         if frame >= AGAIN_FROM and step % AGAIN_EVERY < 2:
             word = COIN if step % AGAIN_EVERY == 0 else START | B1
+            if alone and word != COIN:              # one Start a row, 24 / players frames apart: with two players, the rows of the order below
+                rows += [(frame + k * (24 // players), [word if n == player else 0 for n in seats]) for k, player in enumerate(reversed(seats))]
+                continue
             last_first = together and word != COIN
-            rows += [(frame, [word if n == players - 1 or not last_first else 0 for n in seats]), (frame + 12, [word if n < players - 1 and last_first else 0 for n in seats])]
+            rows +=[(frame, [word if n == players - 1 or not last_first else 0 for n in seats]), (frame + 12, [word if n < players - 1 and last_first else 0 for n in seats])]
             continue
         words = []
         for _ in range(players):
