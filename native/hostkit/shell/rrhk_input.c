@@ -325,6 +325,7 @@ void rrhk_load_bindings(void) {
     rrhk_settings_path();
     /* D35: the looks' styles start from the machine's (an arcade board's monitor) and the real screen */
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
+    rrhk.fullscreen_last = 1;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
     wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
@@ -341,6 +342,9 @@ void rrhk_load_bindings(void) {
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
      * and knows three modes (Master System, Game Gear, Game Boy) keeps it all the same. */
     if (rr_ini_int(rrhk.video_section, L"display_mode", -1, rrhk.read_file) == 3) rrhk.fullscreen = 3;
+    rrhk.fullscreen_last = rr_ini_int(rrhk.video_section, L"fullscreen_mode", 1, rrhk.read_file);        /* D45 */
+    if (rrhk.fullscreen) rrhk.fullscreen_last = rrhk.fullscreen;
+    if (rrhk.fullscreen_last < 1 || rrhk.fullscreen_last >= RR_DISPLAY_MODES) rrhk.fullscreen_last = 1;
     /* D35: the LCD look is a handheld's; a machine without an LCD screen shows sharp pixels for it. A 3D machine (a graphics
      * page) offers no xBR nor Scale2x (30 Nov 2026): a saved one is sharp pixels too, the file untouched until the row changes. */
     if (!rrhk_filter_offered(rrhk.filter)) rrhk.filter = 0;
@@ -632,6 +636,7 @@ void rrhk_open_pads(void) {
         for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] == old[q]) kept = true;
         if (!kept) SDL_GameControllerClose(old[q]);
     }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] != rrhk.pads[p]) rrhk_pad_unhide(p);
     memcpy(rrhk.pads, now, sizeof now);
     wheel_follow();
 }
@@ -800,10 +805,38 @@ uint16_t rrhk_pad_word(int p, uint64_t frame) {
     return rrhk_local_pad_word(p, frame);
 }
 
+/* D45: Alt+Enter, as on most PC games. The press is the kit's alone: no row, chat, guest or game sees it, and the Enter and the Alt are up for
+ * everyone until both are let go. With the whole keyboard given to a computer (Ctrl+Alt+K) it is the computer's (Ctrl+Alt+Enter is the
+ * kit's there). AltGr, which Windows says as Ctrl+Alt, is not Alt. */
+static bool alt_enter;
+static const SDL_Scancode alt_enter_keys[4] = {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT};
+const Uint8 *rrhk_keyboard_state(void) {
+    static Uint8 without[SDL_NUM_SCANCODES];
+    const Uint8 *state = SDL_GetKeyboardState(NULL);
+    if (!alt_enter) return state;
+    if (!(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]])) { alt_enter = false; return state; }
+    memcpy(without, state, sizeof without);
+    for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    return without;
+}
+bool rrhk_alt_enter(const SDL_Event *event) {
+    const RrhkMachine *m = rrhk.machine;
+    if (event->type != SDL_KEYDOWN) return false;
+    const SDL_Scancode key = event->key.keysym.scancode;
+    if (key != SDL_SCANCODE_RETURN && key != SDL_SCANCODE_KP_ENTER) return false;
+    if (event->key.repeat) return alt_enter;
+    const Uint16 mod = event->key.keysym.mod;
+    if (!(mod & KMOD_ALT) || (mod & (KMOD_CTRL | KMOD_GUI | KMOD_MODE | KMOD_SHIFT))) return false;
+    if (m->keyboard_pad && !m->keyboard_pad() && !rrhk.menu) return false;
+    alt_enter = true;
+    rrhk_toggle_fullscreen();
+    return true;
+}
+
 uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
     if (rrhk_script_on) return rrhk_script_word(p, frame);      /* a hidden-window test run with a script: rrhk_script.inc */
     const RrhkMachine *m = rrhk.machine;
-    const Uint8 *state = SDL_GetKeyboardState(NULL);
+    const Uint8 *state = rrhk_keyboard_state();
     uint16_t value = 0;
     const bool keyboard = !m->keyboard_pad || m->keyboard_pad();
     for (int a = 0; a < m->action_count; ++a) {
@@ -889,7 +922,11 @@ bool rrhk_local_pad_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     if (!m || p < 0 || p >= RRHK_MAX_PLAYERS) return false;
     /* A replay inside the window: the recorded sticks, as they were recorded (after the dead zone of that run). */
     if (m->script_axes && m->script_axes(p, frame, axes)) return true;
-    if (rrhk_script_on) return rrhk_script_axes(p, frame, axes);      /* after it: a set with pedals turns these sticks too (rrhk_arcade.c) */
+    if (rrhk_script_on) {
+        const bool known = rrhk_script_axes(p, frame, axes);
+        if (m->pedals) pedals_of_stick(axes);      /* the script plays a gamepad: a cabinet's pedals are its right stick, as a player's */
+        return known;
+    }
     for (int i = 0; i < RRHK_AXES; ++i) axes[i] = 0;
     SDL_GameController *pad = rrhk.pads[p];
     if (!pad || !SDL_GameControllerGetAttached(pad)) return false;

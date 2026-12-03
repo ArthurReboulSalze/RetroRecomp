@@ -264,7 +264,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.frame_seconds = 69888.0 / 3500000.0;            /* the 48K's frame; zxs_host_open sets the model's */
       machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
       machine.video_section = L"ZXSpectrum"; machine.autofire_section = L"ZXSpectrum"; machine.indexed_bindings = true;
-      machine.bindings_clearable = true;
+     
       machine.machine_fkeys = 0;
       machine.reset = z_reset; machine.run_frame = z_run_frame; machine.pause = z_pause;
       machine.pixels = z_pixels; machine.visible_width = z_width; machine.visible_height = z_height; machine.raster_height = z_height;

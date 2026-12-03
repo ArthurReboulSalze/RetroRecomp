@@ -11,6 +11,7 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only
@@ -183,6 +184,38 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
+## Master System and Game Gear: the runtime saves and loads a state at a path it is given (next release)
+
+`native/gamestate.h` gains `smsrecomp_request_state_file(path, load)`: the same quick save or load, at the same instruction boundary and
+with the same checks, but of a file the caller names, written through a temporary file beside it. The Master System and Game Gear
+adapter uses it for « Resume last session », so that the F8 file is never set aside, even for an instant (the host kit's `.hold` helpers
+go; a file a 1.12.x crash left held is still recovered once). Nothing of the F8 key, the quick state file or its format moves.
+
+- **Stamps:** `gamestate.h` and `gamestate.inc` are game inputs, so the **game** stamp moves for the Master System and Game Gear, and also
+  for the machines that include `gamestate.h` (the MSX, MSX2, MSX2+, ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC and Game Boy Advance), whose
+  runtimes do not call the new function. No host stamp and no build stamp moves. Measured against the previous head with `role_stamps`.
+- **What a game does:** nothing changes. A request through the old function behaves as before, byte for byte; the quick state's format and
+  schema are the same.
+
+## Every machine on the kit: the adapters' own words join the catalogue (next release)
+
+Small debts kept since November so that no host stamp moved, paid with the section above, whose host stamps move anyway ([HOST_KIT](HOST_KIT.md), section 8):
+
+- **The words of the on-screen keypad, the CPC's sound row, the MSX's sprite row and the Amiga's plates and rows** are in `assets/locales` and the game
+  catalogue. `native/hostkit/adapters/rrhk_text.h`, its group and its test are gone; so is the Amiga's own table, the third copy of the lookup. What a
+  player reads does not change, except two ColecoVision help lines: the keypad's names the button or combination bound to it (it said « Gamepad Y » even
+  when the row had been moved), and player 2's line no longer names one.
+- **Two fields of `RrhkMachine` that nothing read** (`bindings_clearable`, `trigger_buttons`) are gone.
+- **One diagnostic tag**, `[host]` (a Game Boy line said `[SDL]`).
+- **Gun and wheel pages only where they belong** ([HOST_KIT D46](HOST_KIT.md#d46)): the PlayStation's gun games gain the gun page, an arcade gun set keeps its DIP page beside it, and the
+  « Wheel and pedals » tile shows only in a game driven with a wheel.
+- **Alt+Enter** enters and leaves the fullscreen ([HOST_KIT D45](HOST_KIT.md#d45)); the new key `fullscreen_mode` is ignored by an earlier release.
+- **The twelve points of the review** of the wheels, guns, screenshot and combinations (3 December 2026), on the host side only: a wheel's buttons are never Start, Select, L3, R3
+  or Guide of their own, pedals plugged again are found again, the border of a camera gun shows only while a gun aims, a late Pause never opens over the F2 tiles, and smaller ones
+  ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41), [D43](HOST_KIT.md#d43), [D44](HOST_KIT.md#d44)). No saved setting changes.
+- **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
+  `rrhk_text.h`, and the Neo Geo's (its controls check, `neogeo_controls_checks.c`, is one of its inputs; no game code of it changes). No quick state and no saved setting changes.
+
 ## Every machine on the kit: tools to time a game (next release)
 
 For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report
@@ -301,6 +334,8 @@ unpacked: the archive stays as it is and is read in place (base 30: 209 MiB for 
 - **A process that dies**: the same tests end the update just before each of its changes on the disk, in turn, for a complete base over an unpacked one, over a kept one, and for a difference: the earlier base or the new one is in use, whole. A
   power cut itself was not simulated.
 - **An unpacked base of an earlier release** stays in use and takes its differences until the next complete base or the next program copy.
+- **The system's proxy** (the manual one, or the `*_PROXY` variables) is read at each request of the converter instead of once when it opens: a VPN or a proxy program started afterwards is followed. Windows' automatic
+  proxy (a setup script, WPAD) still is not.
 - **No room**: the window, the batch and the command line say what is needed and what is free, before the download.
 - **A line that cuts** (a player in Hong Kong, 3 December 2026; the cause at that player's is not established): the complete base goes on where it stopped, and the difference, a GET, is tried again. The message names the host that
   failed: the service, or GitHub's, where the complete base is. Before, any failure there said that the Retro-Recomp server could not be reached, and a difference cut in the middle could read as a file that had not passed its checks.
@@ -336,6 +371,11 @@ change, so the qualified paths stay qualified; `tests/amiga_generator_pins.json`
 `Impact.lha` on the Amiga 1200 (black from frame 132 before). Six installs give the same trace, picture, sound, RAM and registers at every frame, with
 and without the change: Lotus 2, Superfrog, Turrican 2 and Sensible World of Soccer 96/97 on the Amiga 500, Alien Breed 2 and Super Stardust
 on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer). So do 60 installs drawn at random (600 frames each). States, rollback, the self-test, four native conversions and a two-seat match: AMIGA.md.
+
+## Mega Drive: a gun cartridge keeps its gun under any file name (next release)
+
+Lethal Enforcers I and II, T2 - The Arcade Game and Body Count were known by one CRC32 (the European dump) or by their file name. The other dumps of MAME 0.289's list are now known by their CRC32
+too, so a renamed file keeps its gun. Nothing changes for a file that had its usual name. `retrorecomp/guns16.py` is read by the Mega Drive and the Super Nintendo: their game stamps move.
 
 ## Every machine: other players' paths kept one file per game (1.12.1)
 

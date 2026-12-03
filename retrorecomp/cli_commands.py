@@ -147,6 +147,9 @@ def cmd_play(args, popen=subprocess.Popen) -> int:
     if args.profile and (game is None or not game_profiles.supported(game) or not game_profiles.has_profile(game.executable)):
         return cli.fail(args, 'play', cli.REFUSED, 'this game has no custom-settings profile: `profile GAME enable` makes one.')
     environment, profile_name = play_environment(game, args.profile, args.headless)
+    if not args.headless:
+        from .device_settings import share_devices
+        share_devices(path)
     log = new_game_log(path)           # what the game says (datas/logs/games), kept small; None: nowhere
     output = open(log, 'wb') if log is not None else subprocess.DEVNULL
     try:

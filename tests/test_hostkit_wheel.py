@@ -48,6 +48,17 @@ class WheelSourceTests(unittest.TestCase):
         self.assertIn('.pedals = arcade_has_pedals()', read(KIT / 'adapters/rrhk_arcade.c'))
         self.assertNotIn('script_axes', read(KIT / 'adapters/rrhk_arcade.c'))      # the kit makes the words (2 December 2026)
 
+    def test_the_tile_shows_only_where_a_wheel_drives(self):
+        """D46: no machine has the « Wheel and pedals » tile unless its adapter says so."""
+        declared = {}
+        for path in (KIT / 'adapters').iterdir():
+            text = read(path)
+            for name in ('RRHK_WHEEL_PLUGGED', 'driven()'):
+                if f'.wheel = {name}' in text:
+                    declared[path.name] = name
+        self.assertEqual(declared, {'rrhk_arcade.c': 'driven()', 'rrhk_md.c': 'RRHK_WHEEL_PLUGGED', 'rrhk_snes.c': 'RRHK_WHEEL_PLUGGED',
+                                    'rrhk_psx.c': 'RRHK_WHEEL_PLUGGED', 'rrhk_n64.inc': 'RRHK_WHEEL_PLUGGED'})
+
 
 if __name__ == '__main__':
     unittest.main()

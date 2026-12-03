@@ -8,20 +8,41 @@
 /* menu and options */
 #ifndef RRHK_STUBS_LINK_RETRO_MENU     /* a check that links native/retro_menu.c has the real one */
 const char *rr_menu_pad_name(int button) {(void)button;return "";}
+/* the wheel's page, compiled with the input module and never drawn here */
+void rr_menu_box(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int w,int h,int red,int green,int blue,int alpha)
+    {(void)r;(void)ox;(void)oy;(void)unit;(void)x;(void)y;(void)w;(void)h;(void)red;(void)green;(void)blue;(void)alpha;}
+void rr_menu_text(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,const char *label,int red,int green,int blue)
+    {(void)r;(void)ox;(void)oy;(void)unit;(void)x;(void)y;(void)label;(void)red;(void)green;(void)blue;}
+void rr_menu_text_fit(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int available,const char *label,int red,int green,int blue)
+    {(void)available;rr_menu_text(r,ox,oy,unit,x,y,label,red,green,blue);}
+void rr_menu_hints(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int available,const char *text,int red,int green,int blue)
+    {rr_menu_text_fit(r,ox,oy,unit,x,y,available,text,red,green,blue);}
+void rr_menu_header_compact(SDL_Renderer *r,int ox,int oy,int unit,const char *title,int icon)
+    {(void)r;(void)ox;(void)oy;(void)unit;(void)title;(void)icon;}
 #endif
 void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)milliseconds;}
+void rrhk_pad_unhide(int p) {(void)p;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
+static int rrhk_stub_fullscreens;      /* Alt+Enter (D45) */
+void rrhk_toggle_fullscreen(void) {++rrhk_stub_fullscreens;}
 int rrhk_action_row(void) {return -1;}
 bool rrhk_trigger_step(bool down,int value) {(void)down;(void)value;return false;}
 void rrhk_option_row_run(RrhkOptionRows *rows,int key,int icon,const char *format,const char *value)
     {(void)rows;(void)key;(void)icon;(void)format;(void)value;}
+/* guns and a restarted process: none here */
+void rrhk_border_load(void) {}
+bool rrhk_gun_pad(int p) {(void)p;return false;}
+bool rrhk_gun_button(int p,int button) {(void)p;(void)button;return false;}
+void rrhk_resume_fresh_child(void) {}
 /* the CRT and LCD looks (HOST_KIT D35) */
+const char *rrhk_crt_picture_name(int picture) {(void)picture;return "";}
 const char *rrhk_crt_style_name(int style) {(void)style;return "";}
 const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 /* multiplayer */
 bool rrhk_session_on;
 bool rrhk_session_active(void) {return false;}
+int rrhk_session_own_port(void) {return 0;}
 uint16_t rrhk_session_port(int port) {(void)port;return 0;}
 void rrhk_session_axes(int port,int16_t axes[RRHK_AXES]) {(void)port;for(int i=0;i<RRHK_AXES;++i)axes[i]=0;}
 /* a test run's script (rrhk_script.inc) */

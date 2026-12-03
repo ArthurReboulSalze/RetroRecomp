@@ -140,14 +140,15 @@ enum { ARCADE_B1, ARCADE_B2, ARCADE_B3, ARCADE_B4, ARCADE_B5, ARCADE_B6, ARCADE_
  * `when_mask`: 0, or the switches of `when_port` that must read `when_value` for the control to exist (MAME's PORT_CONDITION): which coin slot is player 1's. */
 typedef struct { uint8_t port, player, action; uint32_t mask; uint8_t toggle, when_port; uint32_t when_mask, when_value; } ArcadeControl;
 
-typedef enum { ARCADE_WHEEL, ARCADE_PEDAL, ARCADE_THROTTLE, ARCADE_STICK_X, ARCADE_STICK_Y, ARCADE_DIAL, ARCADE_TRACKBALL_X, ARCADE_TRACKBALL_Y } ArcadeAnalogKind;
+typedef enum { ARCADE_WHEEL, ARCADE_PEDAL, ARCADE_THROTTLE, ARCADE_STICK_X, ARCADE_STICK_Y, ARCADE_DIAL, ARCADE_TRACKBALL_X, ARCADE_TRACKBALL_Y, ARCADE_SPRING } ArcadeAnalogKind;
 typedef struct {
     ArcadeAnalogKind kind;
     uint8_t player, slot;               /* the index in ArcadeInputs.analog */
     uint8_t reversed, accelerator;      /* a pedal: 1 the accelerator (the right stick pushed up), 0 the brake. A throttle stays where it is put */
     int32_t minimum, maximum, centre;   /* MAME's PORT_MINMAX and default; a dial has none */
     int32_t sensitivity, key_delta;     /* MAME's */
-    /* Buttons of the pad word that stand for a pedal (`more`) or move a throttle up and down: ones the game itself does not read, -1 when it leaves none (the stick alone). */
+    /* Buttons of the pad word that stand for a pedal (`more`), move a throttle up and down, or push a spring the right stick's positive way and the other: ones the game
+     * itself does not read, -1 when it leaves none (the stick alone). */
     int8_t more, less;
 } ArcadeAnalog;
 

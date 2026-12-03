@@ -3,11 +3,13 @@
  *   digital   a machine without sticks: a wheel SDL has no mapping for is no pad and changes nothing; the page learns it (the wheel
  *             to a lock of half its travel, an accelerator resting at +32767, a brake resting at -32768), it becomes the player's
  *             pad; its buttons play; pulses in proportion, held past the lock, the threshold, the pedals as buttons, an unplug.
- *   combined  both pedals on one axis, and pedals on a device of their own.
+ *   combined  both pedals on one axis, and pedals on a device of their own, unplugged and plugged again.
  *   sticks    a machine that reads two sticks: the wheel is the left X in proportion, all or nothing while the pad is digital; the
  *             pedals on the right stick; then a cabinet with pedals: a word each, both at once, and the right stick without any.
  *   trigger   a gamepad's triggers as pedals: the stick stays, the trigger leaves its binding and its speed shortcut.
- *   again     a second start after « digital »: the wheel is known, nothing is learned again.
+ *   again     a second start after « digital »: the wheel is known, nothing is learned again; which buttons it has.
+ *   damaged   the same, its file naming an axis the wheel does not have.
+ *   script    a test run's script on a cabinet with pedals.
  * Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -208,6 +210,12 @@ static void again_script(void) {
     case 0:
         if (!held_for(5)) break;
         CHECK(ui->pads[0] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ui->pads[0])) == id[WHEEL]);
+        {   /* no button of the wheel is one of those the Quit, Restart and Options combinations hold */
+            static const SDL_GameControllerButton none[5] = {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_GUIDE,
+                                                             SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK};
+            for (int i = 0; i < 5 && ui->pads[0]; ++i) CHECK(SDL_GameControllerGetBindForButton(ui->pads[0], none[i]).bindType == SDL_CONTROLLER_BINDTYPE_NONE);
+            CHECK(ui->pads[0] && SDL_GameControllerGetBindForButton(ui->pads[0], SDL_CONTROLLER_BUTTON_PADDLE1).value.button == 6);
+        }
         axis(WHEEL, 0, 16000); ++step; break;
     case 1: if (held_for(4)) { CHECK(word == B_RIGHT); axis(WHEEL, 0, 0); axis(WHEEL, 1, -32768); ++step; } break;
     case 2:
@@ -236,9 +244,28 @@ static void combined_script(void) {
     case 7: if (held_for(4)) { CHECK(word == B_ONE); axis(PEDALS, 1, 32767); ++step; } break;
     case 8: if (held_for(4)) { CHECK(word == (B_ONE | B_TWO)); axis(WHEEL, 3, 32767); ++step; } break;
     case 9: if (held_for(4)) { CHECK(word == (B_ONE | B_TWO)); axis(PEDALS, 0, -32768); axis(PEDALS, 1, -32768); ++step; } break;
-    case 10: if (held_for(4)) { CHECK(word == 0); ++step; } break;
+    case 10: if (held_for(4)) { CHECK(word == 0); unplug(PEDALS); ++step; } break;
+    case 11: if (held_for(4)) { CHECK(word == 0); plug(PEDALS); ++step; } break;      /* pedals of their own, plugged in again: found again */
+    case 12: if (held_for(4)) { CHECK(word == 0); axis(PEDALS, 0, 32767); ++step; } break;
+    case 13: if (held_for(4)) { CHECK(word == B_ONE); axis(PEDALS, 0, -32768); ++step; } break;
+    case 14: if (held_for(4)) { CHECK(word == 0); ++step; } break;
     default: break;
     }
+}
+
+/* A damaged file names an axis the wheel does not have, with a rest that is not 0: nothing steers (hostkit_wheel_selftest.py writes it). */
+static void damaged_script(void) {
+    switch (step) {
+    case 0: if (held_for(10)) { CHECK(word == 0 && rrhk_ui()->pads[0]); axis(WHEEL, 1, -32768); ++step; } break;
+    case 1: if (held_for(4)) { CHECK(word == B_ONE); ++step; } break;      /* the accelerator beside it is good */
+    default: break;
+    }
+}
+
+/* A test run's script on a cabinet with pedals: its right stick is the accelerator and the brake, as a player's. */
+static void pedals_script(void) {
+    if (step == 0 && counted == 20) { CHECK(axes[0] == 100 && axes[1] == 0 && axes[2] == 20000 && axes[3] == 0); ++step; }
+    else if (step == 1 && counted == 50) { CHECK(axes[0] == 0 && axes[2] == 0 && axes[3] == 10000); ++step; }
 }
 
 static void sticks_script(void) {
@@ -320,6 +347,8 @@ static void tick(SDL_Renderer *renderer) {
     if (!strcmp(kind, "digital")) digital_script();
     else if (!strcmp(kind, "again")) again_script();
     else if (!strcmp(kind, "combined")) combined_script();
+    else if (!strcmp(kind, "damaged")) damaged_script();
+    else if (!strcmp(kind, "script")) pedals_script();
     else if (!strcmp(kind, "sticks")) sticks_script();
     else trigger_script();
 }
@@ -350,7 +379,8 @@ const RrhkMachine *rrhk_adapter(void) { return &machine; }
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     kind = argc > 1 ? argv[1] : "digital";
-    const int steps = !strcmp(kind, "digital") ? 23 : !strcmp(kind, "again") ? 5 : !strcmp(kind, "combined") ? 11 : !strcmp(kind, "sticks") ? 14 : 6;
+    const int steps = !strcmp(kind, "digital") ? 23 : !strcmp(kind, "again") ? 5 : !strcmp(kind, "combined") ? 15 : !strcmp(kind, "damaged") || !strcmp(kind, "script") ? 2 : !strcmp(kind, "sticks") ? 14 : 6;
+    if (!strcmp(kind, "script")) { machine.analog_sticks = 2; machine.pedals = true; }
     if (!strcmp(kind, "sticks")) { machine.analog_sticks = 2; machine.digital_pad = digital_pad; }
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) {

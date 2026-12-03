@@ -12,6 +12,10 @@ one lost handshake held the podium and the account for 20 seconds, then failed).
 - no new try starts once the caller's `timeout` has passed, and nothing is tried again for what another try would not
   change: a name that cannot be resolved, no network, a refused connection, a certificate, an HTTP answer of any status.
 
+The proxy of the system's settings (or of the *_PROXY variables) is read at each request (`LiveProxyHandler`, 3 December 2026):
+urllib reads it once, when an opener is made, so a VPN or a proxy program started after the window was not followed until the
+window was opened again. Windows' automatic proxy (a setup script, WPAD) is not followed.
+
 `timeout` stays what it was for reading: the longest silence of the line. `retry=False` is one plain try, as before (the
 uploads of paths and the base's files: online.py). Interface module: no game reads it.
 """
@@ -130,6 +134,31 @@ class LineHTTPSHandler(urllib.request.HTTPSHandler):
         line = getattr(req, 'line', None)
         return (super().https_open(req) if line is None else
                 self.do_open(_connection(http.client.HTTPSConnection, line), req, context=self._context))
+
+
+class LiveProxyHandler(urllib.request.ProxyHandler):
+    """urllib's own handler, asking what the proxy is now. In an opener's list it takes the place of the default one."""
+
+    def __init__(self):
+        super().__init__({})
+
+    def _through(self, req, kind):
+        proxy = urllib.request.getproxies().get(kind)
+        return self.proxy_open(req, proxy, kind) if proxy else None
+
+    def http_open(self, req):
+        return self._through(req, 'http')
+
+    def https_open(self, req):
+        return self._through(req, 'https')
+
+
+def follow_the_systems_proxy() -> None:
+    """The same for `urllib.request.urlopen` (the updater, box art), whose opener is made once per process too. Call it after
+    tls_roots.ensure, which says where the certificates are."""
+    if not getattr(follow_the_systems_proxy, 'done', False):
+        follow_the_systems_proxy.done = True
+        urllib.request.install_opener(urllib.request.build_opener(LiveProxyHandler))
 
 
 def lost(error: BaseException) -> bool:

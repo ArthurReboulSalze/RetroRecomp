@@ -172,6 +172,11 @@ The VDP's window and sprite tables use the address bits of each width, as on the
 The line of the Z80's vertical interrupt now rises at every blanking and falls one line later, as ares does: the engine raised it only when the VDP's register
 allowed the main 68000's, and kept it until taken. An authored program showed it (the self-test).
 
+**The routes run side by side** (3 December 2026): the references, the native runs, the replays of the delivered file, then the quick states beside the backup memory, with the common `delivery_evidence.replay_routes` and
+the conversion's share of the PC (`core_budget.workers`, 64 MB counted for a run; 35 MB measured for the interpreting probe, 22 MB for a delivered game). What the runs observed is read afterwards in the order of the routes. Sonic CD (US)
+at the extended level, converted in the same folder one route after the other, then side by side: **the same executable byte for byte**, the same 25 files of the checks (traces, observations, reports of the runs), the same
+generated code and the same conversion report but for its durations. The two conversions' files differ by 155 objects, logs and caches of the compiler. The longest route bounds the gain.
+
 ## 5. Saves
 
 The CD unit keeps 8 KiB of backup memory, which a game refuses when it is not formatted. The machine **formats it itself** (`megacd_format.c`), and Sonic CD wrote its
@@ -185,7 +190,45 @@ remaining frame; thirteen damaged copies and a missing file must be refused. The
 every frame. No match has been played: `netplay_session` stays off until the multiplayer step.
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
-disc gets three-button ones. The header's `M` (mouse) and `G` (light gun) are read and not used yet.
+disc gets three-button ones. The header's `M` (mouse) is read and not used yet.
+
+**Light guns** (3 December 2026, interpreting machine, headless, with a scripted aim). Which disc reads which gun is reviewed data keyed by the number in the header (`guns16.MEGACD`): the header's own
+list never says which gun, and is not complete. Read on the 68 discs of the maintainer's library: `G` on Corpse Killer, Mad Dog McCree, Mad Dog II and Who Shot Johnny Rock?, **not on Snatcher**, which has a gun in its options;
+Ground Zero Texas and Double Switch have none in their header nor in MAME's list. The device of each is that of MAME 0.289's list. A header that names a gun on a disc the list does not know is said, and the game has two pads.
+The gun is the Mega Drive's own model (`native/gun16.c`, unchanged) on port 2: the console's port, the level 2 interrupt and the HV counter, with six edits of the engine's copy. It is off the pad's way: all of
+these games also play with the pad (the gun is optional in the gun page of F2).
+
+| Disc | Gun | What was seen |
+|---|---|---|
+| Mad Dog II (US) | Menacer | its menu says "Menacer" with the gun and "Control Pad / Mouse" without; its shots fall on the aim (the measure below). A real conversion (quick level, with a walk that aims and fires): nothing interpreted, equal to its reference, the quick state passes |
+| Who Shot Johnny Rock? (US) | Menacer | in "1 Player Gun/Mouse" nine shots of nine are taken; they fall on the aim (below) |
+| Snatcher (US) | Justifier | its options offer "JOYPAD & GUN" and "GUN ADJUST"; after its own calibration two shots fall at the calibrated offset, to the dot. The game starts on "JOYPAD ONLY" |
+| Corpse Killer (US) | Menacer | **left out** (`guns16.MEGACD_HELD`): it finds the gun and reads it, then stops answering (frame 3,096 when the trigger skips a film, near frame 5,700 without a shot). The CD unit's 68000 waits for the word RAM the main one keeps, and the frame never ends. With two pads it ran 7,500 frames. Letting the clock go on while the Z80 stands still did not help |
+| Mad Dog McCree (US) | Menacer | its menu says "1 Player Menacer"; its shots fall on the aim but for the last 48 dots on the right (below) |
+| Lethal Enforcers I and II, Crime Patrol | Justifier (two), Menacer | listed, no disc here: their header numbers are MAME's box numbers, not read on a disc |
+
+**The H counter** (same day). Mad Dog McCree stayed black after the Sega screen, with and without the gun: before it writes its colours it waits for a place in the line on the H counter, which the engine
+gave as 0 or 128. The HV counter is now the beam's place at the time of the bus access (`native/md_timing.h`, the Mega Drive's own file). The horizontal blanking bit of the status still changes at each read, as the
+engine has it. Colours that this game writes in mid-line come out a line at a time, so short coloured dashes show in its pictures.
+
+Nobody has aimed with a mouse, and nothing was compared with a console. **The second Justifier was tried on no disc**: only Lethal Enforcers I and II read two, and neither is here.
+
+**The sensor's numbers are measured here** (3 December 2026, same machine). Two runs of the same frames, one that fires and one that does not: what differs is the game's own hit mark (eight dots wide; in Johnny Rock, where a shot
+changes the film, it is found by its shape). Aims on a grid, first with no offset and no scale; the place of the marks gives the numbers, which a second run checks at other places.
+
+| Disc | H offset, lines, dots of 320 | What is left, in the checking run |
+|---|---|---|
+| Mad Dog McCree (256 dots) | 48, 0, 320 | x 0.5, y 0.5, read from 16 to 192; **8 to 10 dots too far right at 208 and 244** |
+| Mad Dog II (320 dots) | 70, 20, 301 | x 0.5 up to 232, 2.5 from 256 to 312; y 0.5 |
+| Who Shot Johnny Rock? (320 dots) | 57, 30, 320 | x 0.5 up to 216, 2.5 at 264 and 300; y 0.5 |
+| Snatcher | none | it calibrates itself |
+| Corpse Killer, Crime Patrol, Lethal Enforcers I and II | **none: not measured** | the first is held back, the others are not here. Without an offset a Menacer's shot may fall far from the aim (Mad Dog II: 150 dots) |
+
+The numbers hold for our machine's own answer (the H counter's rule of `native/gun16.h`, a line at a time); nothing says that a console has the same. The error on the right is where the counter jumps.
+
+**What had been read, for facts only**, and is no longer used for the numbers. Genesis Plus GX (noncommercial terms, not a free licence): `core/loadrom.c` (which title reads which gun and its offsets, the numbers this table had on
+its first day) and `core/input_hw/lightgun.c`; `core/input_hw/input.c` was fetched and not opened. MAME's list `hash/megacd.xml` (CC0), of which MAME 0.289 has its own copy: the box numbers and the guns. **No code was copied**, no file of
+either is in the repository or in a game, the fetched copies are deleted, and the offsets and the scale are now the measured ones. Not done: the mouse, the second Justifier on a disc, a converter's offer of "Justifier or Menacer" where MAME says both (the Menacer is plugged).
 
 ## 6. Sound
 

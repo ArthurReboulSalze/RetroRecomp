@@ -234,6 +234,14 @@ reference equal, the state continued, 36 of 36 snapshots, no problem for `releas
 The captures of their play and long routes, turned upright for the look, show the six games played. `sonicbom` is silent in attract, and `afightera` after its first 490 frames. With them every ROM board of the scope has been through the batch. **The FD1089 has not**: no romset at hand holds
 its key, so `afighter.zip` gave the unprotected set.
 
+### Nine sets on Windows and on Linux (3 December 2026)
+
+The real batch at the extended level, from one commit (`ecf69857`), one set at a time, on Windows and in WSL (Debian 13), each system with its own empty scratch library: `shinobi` (16A, uPD7751), `cencourt` (5358, MC-8123),
+`bullet` (5358 small, FD1094), `altbeast` (5521, i8751), `aurail` (5704), `eswat` (5797, FD1094); on the System 18 `mwalk` (5874, FD1094 and i8751), `ddcrew` and `lghost` (5987, FD1094). **9 of 9 on both.** 27 routes, 226,800 frames a
+system, 0 interpreted instruction of the 68000 and of the Z80. **The 819 values of the final checks are equal, 0 different**: the hashes of the registers, RAM, picture and sound, the counters, the liveness, and the SHA-256 of each trace (a line a frame) and script.
+`release_check.check_report` has no problem with the 18 reports; 36 of 36 snapshots each; no `route_warnings`. Eighteen pictures of Laser Ghost's long route were looked at: three guns finish the first mission and go into the
+next. No Linux window was opened and no Linux PC with a real display was used. Not in it: the System 18's boards 5873 and 837-7525, the baseball games, and the FD1089.
+
 ### Laser Ghost's guns (3 December 2026)
 
 Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted bootlegs stay out. `lghost` was run and converted; `lghostu` is recognised in the library and was not run; the Japanese files are not at hand.
@@ -241,7 +249,7 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
 - **The cabinet**: an MSM6253 converter at `3010` of the I/O space reads the guns' potentiometers, and the bit at `3020` gives its last two channels to player 2 or to player 3. Two buttons a player, no Start: the trigger starts.
   The recoil motors are not carried.
 - **The first start asks for the « GUN ADJUSTMENT »**, the work RAM being blank, in MAME too: pull the trigger, shoot at the two circles (top left, bottom right), then press Button 2 (the special weapon) of **any two players together**. One gun
-  set is enough to leave and play; with none the game stays there. The work RAM keeps the setting when the cabinet is switched off and on (checked in the probe; not through the save file of the window).
+  set is enough to leave and play; with none the game stays there. The work RAM keeps the setting when the cabinet is switched off and on (checked in the probe, and below through the save file of the window).
   A person alone has to press the second player's Button 2 too.
 - **The aim**: MAME corrects players 1 and 3 with lines fitted by hand that it calls « not perfect yet ». They are in the probe only, where they let the game be compared (`native/sys16_probe_guns.h`, equal to MAME's
   functions on all 65,536 places of each gun). The converted game has a table of our own (`native/sys18_guns.h`): 1,195 shots read back from the game's sights in its work RAM, 590 used, a third-degree fit at 9 x 8 places a gun. On those 590 the median error
@@ -251,14 +259,33 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
   screen is 256 pixels wide there). 0 interpreted. Sound: median correlation 0.985.
 - **The conversion** (standard level, tree `6636bc6d`): attract and play of 3,600 frames, 0 interpreted, native, delivered file and reference equal, the state continued, 36 of 36 snapshots, no problem for `release_check.check_report`.
   The routes set the guns first, or attract would stay on the adjustment screen.
-- **Not done**: the window with a mouse, a pad or a real gun; the third gun in the window (the host kit has two, `RRHK_GUNS`: player 3 can shoot and not aim there; scripts have the three); a match; the extended level; Linux.
+- **The save file of the window** keeps the adjustment: hidden runs of the window's own loop, the adjustment brought in by a quick state, the file written at the close, and a new start that goes to the presentation; without the file the same start stays on the
+  adjustment screen.
+- **Not done**: the window with a mouse, a pad or a real gun; the third gun in the window (the host kit has two, `RRHK_GUNS`: player 3 can shoot and not aim there; scripts have the three); a match.
 
-**The other sets refused for their controls.** « Complete » is for the maintainer's library; how long each would take is an estimate nobody has tested; the first three look the smallest.
+### Three baseball games (3 December 2026)
+
+**The catalogue still refuses them** (`mjleague`, `exctleag`, `suprleag`): their boards and controls are written, and the maintainer has to try the bat by hand first. They were converted in a process that lifts the refusal.
+
+| | Major League (16A, vertical) | Excite League, Super League (5358, FD1094) |
+|---|---|---|
+| Ball | two trackballs, X or Y by a bit of the video control | two trackballs at `3000` of the I/O space; player 1's X is reversed |
+| Bat | one place from 0 to 255, at rest in the middle; moved below it, the batter swings. Moved above it, nothing was seen | a lever with three notches after the rest: the game wants all of them one after the other, at any speed from one a frame to one in six; put straight on the last, the batter does not move |
+| Besides | four « stance » buttons, the last pressed counts. What each does was not seen | the bat's height (five places, low to high) and the bunt (five places, other angles of the bat) |
+
+- What each switch is was read in the cabinets' own input tests and in pictures of the batter. At rest the bat's height is the middle here, 0 (no contact) in MAME.
+- **On a pad**, a proposal: the left stick or the cross rolls the ball; the right stick swings to the right, bunts to the left (Excite and Super League) and gives the height up and down. Excite and Super League: Button 4 swings, Buttons 5 and 6 lower
+  and raise the bat, the bunt has no button. Major League: Button 6 swings. The ball turns by 8 counts a frame (MAME's keys: 5 at 75 %). No mouse yet.
+- **Against MAME 0.289**, 6,000 frames with balls, bats, bunts, heights and buttons at random: Excite League and Super League, **6,000 pictures equal each**; Major League, 5,867, the 133 others in the memory test at power-on (frames 111 to 356), where MAME shows its default
+  palette before the game writes one. 0 interpreted. The scripts of the comparison replace what the program reads at P1 and P2 on the two first: MAME 0.289 does not set those switches from a script as the cabinet would.
+- **Conversions** (standard level, tree `69e3c78b`): attract and play of 7,200 frames each, 0 interpreted, native, delivered file and reference equal, the state continued, 36 of 36 snapshots, no problem for `release_check.check_report` on the three.
+  Nine pictures of each play route were looked at: pitches, swings, balls in the field, changes of players.
+- **Not done**: a person, a match, the extended level, Linux, the mouse.
+
+**The other sets refused for their controls.** « Complete » is for the maintainer's library; how long each would take is an estimate nobody has tested.
 
 | Sets | What is missing | In the library |
 |---|---|---|
-| Major League (`mjleague`, 16A) | two trackballs and a bat's swing read at the I/O space | complete |
-| Excite League, Super League (`exctleag`, `suprleag`, 16B) | two trackballs and the swing's positions (three remapped groups a player) | complete |
 | Where's Wally (`wwallyj`, `wwallyja`; `wwallyja3p`) | two or three trackballs (uPD4701 counters) | two complete, one absent |
 | SDI, Defense (`sdi`, `sdia`, `sdib`, `defense`) | two trackballs, and the FD1089 key | no key |
 | Dunk Shot (3 sets) | eight trackball axes of a four-player cabinet, and the FD1089 key | no key |

@@ -335,7 +335,7 @@ static int x_write_back(const char *utf8, const uint8_t *bytes, size_t size) {
    for (i = 0; i < size; i++) hash = (hash ^ bytes[i]) * 1099511628211ull;
    if (!rr_from_utf8(utf8, path, 4096) || wcslen(path) > 4090) return 0;
    if (x_file_equals(path, bytes, size)) {
-      fprintf(stderr, "[x68000] save at the end of the match: %s unchanged (fnv %016llx)\n", utf8, (unsigned long long)hash);
+      fprintf(stderr, "[host] save at the end of the match: %s unchanged (fnv %016llx)\n", utf8, (unsigned long long)hash);
       return 1;
    }
    wcscpy(temporary, path); wcscat(temporary, L".new");
@@ -347,7 +347,7 @@ static int x_write_back(const char *utf8, const uint8_t *bytes, size_t size) {
    if (ok && rr_exists(path)) { rr_remove(backup); ok = rr_copy_new(path, backup); }
    if (ok) ok = rr_replace(temporary, path);
    if (!ok) rr_remove(temporary);
-   fprintf(stderr, "[x68000] save at the end of the match: %s %s (fnv %016llx)\n", utf8, ok ? "written" : "NOT written",
+   fprintf(stderr, "[host] save at the end of the match: %s %s (fnv %016llx)\n", utf8, ok ? "written" : "NOT written",
            (unsigned long long)hash);
    return ok;
 }
@@ -453,7 +453,7 @@ const RrhkMachine *rrhk_adapter(void) {
          .up = X_UP, .down = X_DOWN, .left = X_LEFT, .right = X_RIGHT, .start = X_ENTER,
          .max_width = X_MAX_WIDTH, .max_height = X_MAX_HEIGHT, .frame_seconds = 1.0 / 61.46,
          .own_audio = false, .audio_model = RRHK_AUDIO_QUEUE, .audio_rate = 44100u, .audio_chunked = true,
-         .video_section = L"X68000", .autofire_section = L"X68000", .indexed_bindings = true, .bindings_clearable = true,
+         .video_section = L"X68000", .autofire_section = L"X68000", .indexed_bindings = true,
          .machine_fkeys = 10,
          .save_failed_en = "Cannot save game state", .save_failed_fr = "Impossible de sauvegarder",
          .reset = x_reset, .run_frame = x_run_frame, .pause = x_pause,

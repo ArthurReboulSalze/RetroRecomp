@@ -78,6 +78,8 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 - The cabinet's inside buttons are the rows « Test » (key 0) and « Service » (key 9) of player 1, without a pad button until one is bound. Their names are the
   cabinet's and are not translated. A board that reads its test switch at power-on wants the key held through Shift+F1.
 - Screen 0 only.
+- **A spring** (`ARCADE_SPRING`: a bat, a handle that comes back): the right stick's X or Y says where it goes, or two buttons the game does not read, and it moves by `key_delta` a frame at most, so a
+  lever whose notches the game counts passes every one. A set with pedals cannot have one (they use the same two words of a seat): the generator refuses it. Nobody has tried one by hand.
 - **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
   Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
 - **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's

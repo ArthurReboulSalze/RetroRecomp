@@ -150,6 +150,11 @@ static void nested(void) {
     assert(!strcmp(rr_combo_label(RR_COMBO_FIRE),"Autofire"));
     button(8,GUIDE,1);assert(!rr_options.menu_request);button(8,GUIDE,0);assert(rr_options.menu_request && rr_options.menu_hold);
     rr_options.menu_request=0;rr_options_autofire(0);
+    /* the release seen by an event that is not its own (the machine took the button's): Options acts, the event stays the host's */
+    button(8,GUIDE,1);assert(!rr_options.menu_request);
+    memset(&e,0,sizeof e);e.type=SDL_CONTROLLERBUTTONUP;e.cbutton.which=8;e.cbutton.button=GUIDE;rr_options_observe(&e);
+    memset(&e,0,sizeof e);e.type=SDL_CONTROLLERDEVICEADDED;assert(!rr_options_event(&e,&menu,false) && rr_options.menu_request);
+    rr_options.menu_request=0;rr_options_autofire(0);
     button(8,GUIDE,1);button(8,R1,1);assert(rr_options_autofire(0) && !rr_options_autofire(0));
     button(8,R1,0);button(8,GUIDE,0);assert(!rr_options.menu_request && !rr_options_autofire(0));
     button(8,R1,1);button(8,GUIDE,1);assert(rr_options_autofire(0) && !rr_options.menu_request);button(8,R1,0);button(8,GUIDE,0);
@@ -509,6 +514,9 @@ static void pages(void) {
     assert(rr_pages_goto(gun,2,&control)==RR_CONTROLS_MENU && control==2);
     assert(rr_pages_goto(gun,4,&control)==RR_GUN_MENU && !control);
     assert(rr_pages_goto(gun,6,&control)==RR_CONTROLS_MENU && !control);
+    RrPages two={2,2};      /* D46: a gun's page, then the DIP switches */
+    assert(rr_pages_count(two)==5 && rr_pages_goto(two,2,&control)==RR_GUN_MENU && control==0 && rr_pages_goto(two,3,&control)==RR_GUN_MENU && control==1);
+    assert(rr_pages_index(two,RR_GUN_MENU,1)==3 && rr_pages_index(two,RR_OPTIONS_MENU,0)==4 && rr_pages_goto(two,4,&control)==RR_OPTIONS_MENU);
     assert(rr_pages_goto(gun,-1,&control)==RR_OPTIONS_MENU && rr_pages_goto(plain,-1,&control)==RR_OPTIONS_MENU);
     assert(rr_pages_goto(plain,2,&control)==RR_OPTIONS_MENU && rr_pages_goto(plain,1,&control)==RR_CONTROLS_MENU && control==1);
     SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_KEYDOWN;

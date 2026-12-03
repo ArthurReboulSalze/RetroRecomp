@@ -1,8 +1,10 @@
 /* The reference and check program of a System 16 or 18 set, without a window. MIT, Retro-Recomp.
  *
- *   probe <folder> <rom board> <1: alternate tiles, 2: four players, 4: guns> <dsw1> <dsw2> <frames> [options]
+ *   probe <folder> <rom board> <1: alternate tiles, 2: four players, 4: guns, 8: balls> <dsw1> <dsw2> <frames> [options]
  *     -r            both processors interpreted
- *     -i <file>     inputs: lines « frame service p1 p2 [gunx1 guny1 gunx2 guny2 gunx3 guny3] » (decimal and hexadecimal), held until the next line
+ *     -i <file>     inputs: lines « frame service p1 p2 [gunx1 guny1 gunx2 guny2 gunx3 guny3] » (decimal and hexadecimal), held until the next line;
+ *                   with balls « frame service p1 p2 x1 y1 x2 y2 » and then, on a 16A, « bat1 bat2 » (p1 and p2 are the buttons), on a 16B, « bunt1 power1 swing1 bunt2 power2 swing2 »
+ *                   (p1 is the port UNUSED, where the buttons are, and p2 is not used)
  *     -o <n>        the cabinet switched off and on before frame n, its work RAM kept
  *     -t <file>     one line a frame: CRC of the picture, of the work RAM, of the video RAMs, the 68000's PC
  *     -p <n>=<file> the picture of frame n as a binary PPM (several allowed)
@@ -15,6 +17,7 @@
  * i8751_program.bin, for a uPD7751 speech_program.bin and speech_data.bin. */
 #include "sys16_machine.h"
 #include "sys16_probe_guns.h"
+#include "sys16_bat.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,11 +62,26 @@ static void ppm(const char *path, const uint32_t *pixels)
     fclose(file);
 }
 
+/* A line of the script as the board's inputs. */
+static void give(sys16_inputs *inputs, const sys16_config *config, const unsigned next[13])
+{
+    inputs->service = (uint8_t)next[0]; inputs->p1 = (uint8_t)next[1]; inputs->p2 = (uint8_t)next[2];
+    if (!config->balls) {
+        for (int n = 0; n < 3; ++n) sys18_gun(n, (int)next[3 + 2 * n], (int)next[4 + 2 * n], inputs->gun[n]);
+        return;
+    }
+    for (int n = 0; n < 4; ++n) inputs->ball[n >> 1][n & 1] = (uint8_t)next[3 + n];
+    if (SYS16_MODEL == SYS16_A) { inputs->bat[0] = (uint8_t)next[7]; inputs->bat[1] = (uint8_t)next[8]; return; }
+    inputs->p5 = (uint8_t)next[1];
+    inputs->p1 = sys16_bat_port(next[7], next[8], next[9]);
+    inputs->p2 = sys16_bat_port(next[10], next[11], next[12]);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 7) return 2;
     sys16_config config = {0};
-    config.rom_board = atoi(argv[2]); config.alternate_tiles = atoi(argv[3]) & 1; config.four_players = atoi(argv[3]) >> 1 & 1; config.guns = atoi(argv[3]) >> 2; config.work_bytes = 0x4000;
+    config.rom_board = atoi(argv[2]); config.alternate_tiles = atoi(argv[3]) & 1; config.four_players = atoi(argv[3]) >> 1 & 1; config.guns = atoi(argv[3]) >> 2 & 1; config.balls = atoi(argv[3]) >> 3; config.work_bytes = 0x4000;
     config.program = load(argv[1], "maincpu", &config.program_bytes); config.sound = load(argv[1], "soundcpu", &config.sound_bytes);
     config.tiles = load(argv[1], "tiles", &config.tile_bytes); config.sprites = load(argv[1], "sprites", &config.sprite_bytes);
     size_t bytes;
@@ -99,17 +117,17 @@ int main(int argc, char **argv)
     if (!sys16_init(&config)) { fprintf(stderr, "the board refuses this set\n"); return 3; }
     sys16_force_reference(reference);
     long next_frame = -1;
-    unsigned next[9] = {0xff, 0xff, 0xff, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80};         /* service, p1, p2, and the three guns' X and Y when the line has them */
+    unsigned next[13] = {0xff, 0xff, 0xff, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80};        /* service, p1, p2, and the three guns' X and Y, or the balls and bats, when the line has them */
+    if (config.balls) { for (int n = 3; n < 13; ++n) next[n] = 0; if (SYS16_MODEL == SYS16_A) next[7] = next[8] = 0x80; give(&inputs, &config, next); }
     uint8_t *block = malloc(sys16_state_bytes());
     for (long frame = 0; frame < frames; ++frame) {
         while (script && next_frame <= frame) {
             char line[128];
             if (next_frame >= 0) {
-                inputs.service = (uint8_t)next[0]; inputs.p1 = (uint8_t)next[1]; inputs.p2 = (uint8_t)next[2];
-                for (int n = 0; n < 3; ++n) sys18_gun(n, (int)next[3 + 2 * n], (int)next[4 + 2 * n], inputs.gun[n]);
+                give(&inputs, &config, next);
             }
-            if (!fgets(line, sizeof line, script) || sscanf(line, "%ld %x %x %x %x %x %x %x %x %x", &next_frame, &next[0], &next[1], &next[2], &next[3], &next[4], &next[5],
-                                                            &next[6], &next[7], &next[8]) < 4) { fclose(script); script = NULL; }
+            if (!fgets(line, sizeof line, script) || sscanf(line, "%ld %x %x %x %x %x %x %x %x %x %x %x %x %x", &next_frame, &next[0], &next[1], &next[2], &next[3], &next[4], &next[5],
+                                                            &next[6], &next[7], &next[8], &next[9], &next[10], &next[11], &next[12]) < 4) { fclose(script); script = NULL; }
         }
         if (states && frame) { sys16_state_save(block); if (!sys16_state_load(block, sys16_state_bytes())) { fprintf(stderr, "state refused at frame %ld\n", frame); return 4; } }
         if (off_at && frame == off_at) {           /* the cabinet switched off and on, its work RAM kept as MAME keeps it */

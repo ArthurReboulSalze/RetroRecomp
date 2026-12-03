@@ -238,22 +238,28 @@ def save_game_language(output: Path, language: str) -> None:
         raise ValueError('Unknown language')
     if language not in GAME_LANGUAGES:
         language = 'en'  # the converter keeps it; games fall back to English
-    import ctypes
     directory = data_directory(output.resolve())
     directory.mkdir(parents=True, exist_ok=True)
+    write_ini_entries(directory / 'Retro-Recomp.ini', {'Interface': {'language': language}})
+
+
+def write_ini_entries(destination: Path, sections: dict[str, dict[str, str]]) -> None:
+    """Set these entries of a console's settings file and nothing else, the way a game writes it (Windows' own functions there;
+    elsewhere under the lock the games take, a whole new file moved over the old one)."""
     if os.name != 'nt':
         import configparser
         import fcntl
-        destination = directory / 'Retro-Recomp.ini'
         with destination.with_suffix('.ini.lock').open('a+b') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             config = configparser.ConfigParser(interpolation=None, strict=False)
             config.optionxform = str
             config.read(destination, encoding='utf-8')
-            if not config.has_section('Interface'):
-                config.add_section('Interface')
-            config.set('Interface', 'language', language)
-            fd, temporary = tempfile.mkstemp(prefix='Retro-Recomp.', suffix='.tmp', dir=directory)
+            for section, entries in sections.items():
+                if not config.has_section(section):
+                    config.add_section(section)
+                for key, value in entries.items():
+                    config.set(section, key, value)
+            fd, temporary = tempfile.mkstemp(prefix='Retro-Recomp.', suffix='.tmp', dir=destination.parent)
             try:
                 with os.fdopen(fd, 'w', encoding='utf-8') as stream:
                     config.write(stream)
@@ -264,8 +270,11 @@ def save_game_language(output: Path, language: str) -> None:
                 if os.path.exists(temporary):
                     os.unlink(temporary)
         return
+    import ctypes
     write = ctypes.WinDLL('kernel32', use_last_error=True).WritePrivateProfileStringW
     write.argtypes = [ctypes.c_wchar_p] * 4
     write.restype = ctypes.c_int
-    if not write('Interface', 'language', language, str(directory / 'Retro-Recomp.ini')):
-        raise ctypes.WinError(ctypes.get_last_error())
+    for section, entries in sections.items():
+        for key, value in entries.items():
+            if not write(section, key, value, str(destination)):
+                raise ctypes.WinError(ctypes.get_last_error())

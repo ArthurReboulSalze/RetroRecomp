@@ -143,6 +143,13 @@ static void move_controls(const ArcadeHeld *held)
             value += (a->reversed ? -1 : 1) * (int32_t)((int64_t)push * step / 32767);
             break;
         }
+        case ARCADE_SPRING: {
+            int32_t push = pedals ? 0 : axis[a->accelerator ? 2 : 3];
+            if (!push) push = (button(pad, a->more) - button(pad, a->less)) * 32767;
+            if (a->reversed) push = -push;
+            value = toward(value, !push ? a->centre : along(a->centre, push < 0 ? a->minimum : a->maximum, push < 0 ? -push : push), step);
+            break;
+        }
         default: {
             const int32_t turn = stick ? (int32_t)((int64_t)stick * step / 32767) : keys * step;
             value += a->reversed ? -turn : turn;

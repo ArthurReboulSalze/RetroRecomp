@@ -85,6 +85,19 @@ int main(void) {
     rrhk.keys[0][COIN]=SDL_SCANCODE_RSHIFT;mock_keys[SDL_SCANCODE_RSHIFT]=0;mock_keys[SDL_SCANCODE_LSHIFT]=1;assert(rrhk_pad_word(0,0)==512);++checked;
     mock_keys[SDL_SCANCODE_LSHIFT]=0;mock_keys[SDL_SCANCODE_RSHIFT]=1;
     rrhk.keys[0][COIN]=SDL_SCANCODE_J;assert(rrhk_pad_word(0,0)==0);++checked;
+    /* Alt+Enter (D45) is the kit's: neither its Enter (Start) nor its Alt is down for the game until both are up; another key is. */
+    rrhk.keys[0][COIN]=SDL_SCANCODE_LALT;
+    {SDL_Event e;memset(&e,0,sizeof e);memset(mock_keys,0,sizeof mock_keys);
+     e.type=SDL_KEYDOWN;e.key.keysym.scancode=SDL_SCANCODE_RETURN;mock_keys[SDL_SCANCODE_RETURN]=1;
+     assert(!rrhk_alt_enter(&e) && rrhk_pad_word(0,0)==256);                                   /* Enter alone is Start */
+     e.key.keysym.mod=KMOD_RALT|KMOD_LCTRL;assert(!rrhk_alt_enter(&e));                         /* AltGr */
+     mock_keys[SDL_SCANCODE_LALT]=1;mock_keys[rrhk.keys[0][A]]=1;e.key.keysym.mod=KMOD_LALT;
+     assert(rrhk_alt_enter(&e) && rrhk_stub_fullscreens==1 && rrhk_pad_word(0,0)==16);
+     e.key.repeat=1;assert(rrhk_alt_enter(&e) && rrhk_stub_fullscreens==1);                     /* held: once */
+     mock_keys[SDL_SCANCODE_LALT]=0;assert(rrhk_pad_word(0,0)==16);                             /* Alt let go first */
+     mock_keys[SDL_SCANCODE_RETURN]=0;assert(rrhk_pad_word(0,0)==16);
+     mock_keys[SDL_SCANCODE_RETURN]=1;assert(rrhk_pad_word(0,0)==(16|256));}
+    rrhk.keys[0][COIN]=SDL_SCANCODE_LSHIFT;checked+=8;
     for(int p=0;p<2;++p) {
         memset(mock_keys,0,sizeof mock_keys);mock_keys[rrhk.keys[p][UP]]=mock_keys[rrhk.keys[p][DOWN]]=1;
         mock_keys[rrhk.keys[p][LEFT]]=mock_keys[rrhk.keys[p][RIGHT]]=mock_keys[rrhk.keys[p][A]]=1;

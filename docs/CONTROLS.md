@@ -13,11 +13,15 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 [F2 settings pages](#f2-settings-pages), [NES controls](NES.md) and
 [16-bit gun controls](GUNS_16BIT.md).
 
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Keys of every game
+
 | Key | Action |
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**, the one before Quit; in multiplayer the host's only) |
 | F2 | Settings: a menu of tiles (1.7.4), one per page: each player's keyboard and gamepad, the gun or DIP page, the options. Enter opens a page, Esc comes back |
 | F3 | Next filter: sharp, Scale2x, scanlines, xBR smooth, CRT flat, CRT curved, and LCD screen on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade) and the LCD style (real screen, grid) are rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the graphics page, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
+| Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
 | F4 | Window → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode |
 | F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers (MSX included) F5 held is fast loading, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
 | F6 | Keyboard/gamepad autofire on/off for mapped fire buttons |
@@ -72,6 +76,35 @@ everyone. This holds on every console: on a two-player console too, player 2
 holding Start+Select (or L3+R3) no longer restarts (or quits) the game; only
 player 1's controller does. Player 1 playing on the keyboard has the keyboard
 combinations, Shift+F1 and Esc.
+
+<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Controls by machine
+
+F1 in a game lists the keys of that game, as you set them. The machines in development are below too.
+
+| Machine | On this page | On the machine's page |
+| --- | --- | --- |
+| Master System | [defaults](#master-system-defaults) | [MASTER_SYSTEM.md](MASTER_SYSTEM.md#controls-and-options) |
+| Game Gear | [defaults](#game-gear-defaults) | [GAME_GEAR.md](GAME_GEAR.md#controls-and-options) |
+| Game Boy | [defaults](#game-boy-defaults) | [GAME_BOY.md](GAME_BOY.md#controls-and-options) |
+| Game Boy Color | [here](#game-boy-color) |  |
+| Game Boy Advance | [here](#game-boy-advance) |  |
+| NES |  | [NES.md](NES.md#5-controls-and-options) |
+| Mega Drive |  | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
+| Super Nintendo |  | [SNES.md](SNES.md#controls-and-options) |
+| Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
+| Capcom CPS-1 | [here](#capcom-cps-1) |  |
+| Capcom CPS-2 | [here](#capcom-cps-2) | [CPS2.md](CPS2.md#players-switches-and-the-test-menu) |
+| PC Engine | [here](#pc-engine) |  |
+| PC Engine CD | [here](#pc-engine-cd) |  |
+| MSX, MSX2, MSX2+ | [here](#msx-and-msx2) | [MSX.md](MSX.md#4-controls) |
+| SG-1000 | [here](#sg-1000) | [SG1000.md](SG1000.md#4-controls) |
+| ColecoVision | [here](#colecovision) |  |
+| Sharp X68000 | [function keys](#computer-function-keys-x68000), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
+| Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
+| Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer) |  |
+| ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
+| PlayStation, Nintendo 64 | [sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) | [Nintendo 64](NINTENDO_64.md#4-in-the-game), [PlayStation](PLAYSTATION.md#1-what-is-converted) |
 
 ### Capcom CPS-1
 
@@ -355,21 +388,26 @@ button opens F2 on its options page.
 ### Screenshots
 
 **F10** in play writes the picture to a PNG file in the **Retro-Recomp** folder of the system's Pictures folder (Windows: Pictures; Linux:
-the desktop's own setting, else `~/Pictures`), named after the game and the time; a short notice says so. The **Screenshot** rows of
+the desktop's own setting, else `~/Pictures`; the home folder itself when the desktop is set to have no Pictures folder), named after the game and the time; a short notice says so. The **Screenshot** rows of
 player 1's keyboard and gamepad pages (F2) move it, clear it (Delete) or give it a gamepad button: a press, not a hold; no gamepad
 button by default. F1 to F9, F11, F12, Tab and the backquote are refused there: Retro-Recomp uses them. A player whose Quit or Restart
 combination already has F10 keeps it: Screenshot then starts without a key.
 
 - The file holds the machine's own picture: no menu, notice, reticle, filter, CRT or LCD look, or border. An internal resolution chosen on a graphics
   page is kept. Where the machine's pixels are half as wide as tall (or half as tall as wide), rows (or columns) are repeated a whole number of
-  times, so that the picture is not squashed; nothing is smoothed.
+  times, so that the picture is not squashed; nothing is smoothed. A file that would pass 3840 x 2160 pixels this way (a high internal resolution) keeps
+  the machine's own rows and columns, and looks squashed.
 - It does nothing under a menu. The game does not wait: the file is written by a thread of its own.
 - On a computer that has the function keys (the F1-F10 row, or the full guest typing), F10 is the computer's and **Ctrl+F10** is the
   screenshot; any other key chosen for it is the computer's while the full guest typing is on.
 
 ### Wheels and pedals
 
-F2 › **Controls** › **Wheel and pedals** sets up any steering wheel Windows or Linux sees as a joystick, and turns a gamepad's triggers into
+A wheel set up in one game is known by the games of every other console of the same folder, when Retro-Recomp starts them; a console where you set it up
+again keeps its own.
+
+The tile shows in an arcade game driven with a wheel, and on the Mega Drive, the Super Nintendo, the PlayStation and the Nintendo 64 while a steering wheel is plugged in
+(or was set up before). F2 › **Controls** › **Wheel and pedals** sets up any steering wheel Windows or Linux sees as a joystick, and turns a gamepad's triggers into
 pedals. Choose **Set up**, then follow the four steps; Enter, or any button of the wheel or the pad, goes to the next one:
 
 1. wheel straight, pedals free;
@@ -378,7 +416,8 @@ pedals. Choose **Set up**, then follow the four steps; Enter, or any button of t
 4. press the brake fully, and hold.
 
 A control you do not move is left out: with a gamepad, leave the wheel out and pull R2 and L2. The wheel then belongs to that player
-(the **Gamepad** row), its buttons are bound in F2 like a pad's, and the bars at the bottom of the page show what the game gets. The
+(the **Gamepad** row), its buttons (the first twelve) are bound in F2 like a pad's, Start included: none of them is
+Start, Select, L3, R3 or Guide of its own, so that no button of the wheel quits or restarts by chance. The bars at the bottom of the page show what the game gets. The
 other rows: **The wheel is straight now** (centre), sensitivity, dead zone, how it steers a game made for a d-pad (**Pulses**: a small
 turn stays small; **Threshold**: all or nothing), the buttons the pedals press, or the right stick on the PlayStation, and
 **Forget this set-up**. The set-up is kept for that device beside the games of the same machine.
@@ -397,7 +436,9 @@ with this version yet. Its trigger is the left button; the right, middle and sid
 - **Reticle:** choose the shape **Hidden**.
 - **Border:** a gun with a camera needs a frame around the screen. **Border** (Off, Thin, Medium, Wide) and **Border color** (white, red, green,
   blue) are rows of the gun page. It shows in fullscreen only, at the edges of the screen, and the game is drawn inside it. Switch off the
-  border of the gun's own software then.
+  border of the gun's own software then. It goes away while a gamepad aims, and in a game whose gun is an option once player 1 plays it with the pad or the
+  keyboard (a direction or a fire button); moving the gun or pulling its trigger brings it back.
+- **One gun and a mouse:** both move the same cursor, so the one that moved last aims. A gun with a camera reports all the time, so it wins over a mouse at rest.
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.
 - **Recoil** is the gun's own: nothing is sent to it.
@@ -529,6 +570,8 @@ game is closed. On each gamepad page the last row,
 Gamepad, chooses the controller of that player ([pad slots](HOST_KIT.md): Automatic
 by default, a connected controller, or None).
 
+<a id="game-gear-defaults"></a>
+
 Game Gear has one player and no gun. Arrows and S/D control the game; **Enter**
 is the cartridge Start button (S before 1.5.0). On a gamepad, A/B are the two
 game buttons, Start reaches the cartridge and Back opens the pause/menu. **P**
@@ -538,6 +581,8 @@ F1 opens help and Shift+F1 restarts the game. F2 maps the single player's keys
 and buttons; there is no second-player or Light Phaser page. Game Gear key
 bindings have their own INI sections so they do not overwrite Master System
 controls when games share an executable folder.
+
+<a id="neo-geo-defaults"></a>
 
 The Neo Geo MVS profile shares the same menus and the F3 filters, CRT flat and CRT curved included.
 Player 1: arrows, **S/D/F/E** for **A/B/C/D**, **Enter** for Start and either
@@ -559,6 +604,8 @@ press F5 after F9 to compare the same scene in enhanced mode. This is an optiona
 change to the console's original limits, qualified on the documented Metal Slug 3
 paths rather than every game.
 
+<a id="game-boy-defaults"></a>
+
 Game Boy has one player and no gun. Arrows move, **S/D** are A/B,
 **Enter** is cartridge Start and either **Shift** is cartridge Select.
 These letter bindings follow the active keyboard layout. On a controller, the
@@ -579,6 +626,8 @@ Fallback stays visible in the window title and pause menu, with no overlay
 in fullscreen. Tab, the backquote key, M, the triggers, the volume and the output device
 are the shell's, as on every console (see [Speed and sound](#speed-and-sound));
 the second binding of each button (the shoulders) no longer exists.
+
+<a id="master-system-defaults"></a>
 
 Master System defaults:
 

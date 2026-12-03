@@ -25,6 +25,8 @@ typedef struct {
     int gun;                         /* the gun it aims, -1 none */
     bool absolute, moved;            /* it reports positions: the last one, on the desktop, and whether it changed since the last sample */
     double x, y;
+    double raw[2];                   /* a device that says positions without their limits (X11): its last ones, whose difference is a motion */
+    bool raw_known[2];
 } Mouse;
 
 static Mouse mice[MICE_MAX];
@@ -187,8 +189,15 @@ void rrhk_mice_raw(uintptr_t device, const char *name, const RrhkRawMouse *repor
 /* An XInput2 raw motion: an axis in absolute mode is a position between its limits, which the server spreads over the whole desktop
  * (a device mapped to one screen by hand is not followed: raw values are from before that). An axis the event leaves out stays. */
 void rrhk_mice_x11_motion(uintptr_t device, const char *name, const RrhkXiMotion *m) {
-    if (!m->absolute || m->max[0] <= m->min[0] || m->max[1] <= m->min[1]) {
-        if (!m->absolute) rrhk_mice_event(device, name, m->has[0] ? m->value[0] : 0, m->has[1] ? m->value[1] : 0, 0, 0);
+    if (!m->absolute) { rrhk_mice_event(device, name, m->has[0] ? m->value[0] : 0, m->has[1] ? m->value[1] : 0, 0, 0); return; }
+    if (m->max[0] <= m->min[0] || m->max[1] <= m->min[1]) {      /* positions without limits: where they are on the desktop is not known, their motion is */
+        Mouse *mouse = reporting(device, name, 0);
+        double moved[2] = {0, 0};
+        for (int a = 0; mouse && a < 2; ++a) if (m->has[a]) {
+            if (mouse->raw_known[a]) moved[a] = m->value[a] - mouse->raw[a];
+            mouse->raw[a] = m->value[a]; mouse->raw_known[a] = true;
+        }
+        rrhk_mice_event(device, name, moved[0], moved[1], 0, 0);
         return;
     }
     double at[2] = {m->desktop.x + m->desktop.w / 2.0, m->desktop.y + m->desktop.h / 2.0};
@@ -217,9 +226,11 @@ static void SDLCALL raw_hook(void *userdata, void *window, unsigned int message,
     if (GetRawInputData((HRAWINPUT)(intptr_t)lparam, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1 ||
         input.header.dwType != RIM_TYPEMOUSE || !input.header.hDevice) return;
     const RAWMOUSE *m = &input.data.mouse;
-    const RrhkRawMouse report = {.flags = m->usFlags, .buttons = m->usButtonFlags, .x = m->lLastX, .y = m->lLastY,
-        .primary = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)},
-        .desktop = {GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)}};
+    RrhkRawMouse report = {.flags = m->usFlags, .buttons = m->usButtonFlags, .x = m->lLastX, .y = m->lLastY};
+    if (report.flags & 1u) {         /* a position: over which screen; an ordinary mouse asks nothing */
+        report.primary = (SDL_Rect){0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+        report.desktop = (SDL_Rect){GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)};
+    }
     char name[MICE_NAME] = "";
     bool known = false;
     for (int i = 0; i < MICE_MAX; ++i) if (mice[i].id == (uintptr_t)input.header.hDevice) known = true;
@@ -307,7 +318,7 @@ static int SDLCALL xi_watch(void *userdata, SDL_Event *event) {
         const double *values = raw->raw_values;      /* one value per valuator set in the mask, in order */
         for (int axis = 0; axis < 2 && axis < raw->valuators.mask_len * 8; ++axis)
             if (XIMaskIsSet(raw->valuators.mask, axis)) { motion.value[axis] = *values++; motion.has[axis] = true; }
-        for (int i = 0; i < SDL_GetNumVideoDisplays(); ++i) {
+        for (int i = 0; motion.absolute && i < SDL_GetNumVideoDisplays(); ++i) {
             SDL_Rect screen;
             if (SDL_GetDisplayBounds(i, &screen) == 0) { if (motion.desktop.w) SDL_UnionRect(&motion.desktop, &screen, &motion.desktop); else motion.desktop = screen; }
         }

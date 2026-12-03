@@ -83,6 +83,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'cli_support', 'cli_commands', 'cli_doctor', 'base_sync',
                                # Custom settings per game (HOST_KIT.md D36): the profile file and the launch variable, converter side.
                                'game_profiles',
+                               # This PC's wheels and camera gun, copied between the consoles' settings files before a game starts.
+                               'device_settings',
                                # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
                                # scroll thumb, built with Pillow; rounded_ui's pill buttons ask it (Arthur's pick of 19 Nov 2026).
                                'rounded_skin',
@@ -363,7 +365,7 @@ HOST_NATIVE = frozenset((
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc',
-    'hostkit/adapters/rrhk_text.h', 'hostkit/adapters/rrhk_sprite_option.inc',
+    'hostkit/adapters/rrhk_sprite_option.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
@@ -683,7 +685,6 @@ INPUTS = _resolve({
         'native/md_read_checks.c',
         'native/md_sram_checks.c',
         'native/md_step_dispatch.c',
-        'native/md_timing.h',
         'native/md_timing_checks.c',
         'native/md_vdp_batch_checks.c',
         'native/md_vdp_dma.h',
@@ -1297,6 +1298,7 @@ INPUTS = _resolve({
         'native/sys16_board.c',
         'native/sys16_core.inc',
         'native/sys16_machine.h',
+        'native/sys16_bat.h',
         'native/sys18_guns.h',
     ),
     # Each machine's own boards: sys16_project is what they share.
@@ -1483,6 +1485,8 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_sound.h',
         'native/megacd_machine/megacd_disc.c',
         'native/megacd_machine/megacd_disc.h',
+        'native/megacd_machine/megacd_gun.c',
+        'native/megacd_machine/megacd_gun.h',
         'native/megacd_machine/megacd_machine.c',
         'native/megacd_machine/megacd_machine.h',
         'native/megacd_machine/megacd_no_steps.c',
@@ -1491,6 +1495,7 @@ INPUTS = _resolve({
         'native/megacd_machine/megacd_steps.c',
         'native/megacd_machine/megacd_z80.c',
         'native/megacd_machine/megacd_z80.h',
+        'native/megacd_machine/retro_console16.h',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
@@ -1633,7 +1638,7 @@ INPUTS = _resolve({
     ),
     # The Light Phaser catalogue of the Master System (`light_phaser_game`, `game_tags`); the 16-bit guns (`guns16`) reuse its
     # title normaliser. Game role.
-    ('sms', 'gg', 'md', 'snes', 's32x'): (
+    ('sms', 'gg', 'md', 'snes', 's32x', 'megacd'): (
         'retrorecomp.peripherals',
     ),
     ('sms', 'gg'): (
@@ -1784,12 +1789,6 @@ INPUTS = _resolve({
         'native/disc_pack.h',
         'retrorecomp.disc_pack',
     ),
-    # One adapter text in the five game languages, read for the current game language (docs/HOST_KIT.md 2.6): header only, included by
-    # the adapters whose own words are not in the catalogue yet; hashed by the machines that include it (the ColecoVision, through the
-    # on-screen keypad; the Amstrad CPC; the MSX family, its sprite option's row). Host role (in HOST_NATIVE above).
-    'shares:hostkit_text': (
-        'native/hostkit/adapters/rrhk_text.h',
-    ),
     # The generator of guarded native code for the instructions a computer runs from RAM (the X68000 now, the Amiga when it joins). Game role.
     'shares:m68k_observed': (
         'retrorecomp.m68k_observed',
@@ -1882,6 +1881,15 @@ INPUTS = _resolve({
         'retrorecomp.m68000',
         'native/md_exception_decode.h',
     ),
+    # The beam's counters, taken as they are by the Mega-CD. Game role.
+    ('md', 's32x', 'megacd'): (
+        'native/md_timing.h',
+    ),
+    # The guns of the 16-bit consoles: the Mega-CD compiles the Mega Drive's model as it is. Game role.
+    ('family:rr16', 'megacd'): (
+        'native/gun16.c',
+        'native/gun16.h',
+    ),
     # The guns' runtime helpers of the 16-bit host (the 68000 core's adaptation reuses its `replace`). Game role.
     ('family:rr16', 'family:m68000', 'a1200'): (
         'retrorecomp.gun16_runtime',
@@ -1925,8 +1933,6 @@ INPUTS = _resolve({
         'native/console16_main.c',
         'native/console16_state.c',
         'native/console16_state.h',
-        'native/gun16.c',
-        'native/gun16.h',
         'native/gun16_checks.c',
         'native/retro_console16.h',
         'retrorecomp.console16_optimization',

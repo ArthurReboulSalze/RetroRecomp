@@ -38,6 +38,11 @@ class GunSourceTests(unittest.TestCase):
                 self.assertIn('.pointer_players = RR16_GUNS', text)     # guns16.py's one count (review G3)
                 self.assertIn('.player = (unsigned char)player', text)
                 continue
+            if path.name == 'rrhk_megacd.c':
+                # The Mega Drive's model on the disc's port 2 (guns16.MEGACD): the second player's aim goes to the second Justifier.
+                self.assertIn('.pointer_players = RR16_GUNS', text)
+                self.assertIn('.player = (unsigned char)player', text)
+                continue
             if path.name == 'rrhk_snes.c':
                 # Two Konami Justifiers on a listed cartridge (guns16.SNES_JUSTIFIER), one gun on every other.
                 self.assertIn('.pointer_players = RR16_GUNS', text)
