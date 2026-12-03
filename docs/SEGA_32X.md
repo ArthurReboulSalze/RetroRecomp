@@ -185,7 +185,13 @@ Matches on one PC (hidden copies, `tools/netplay_game_smoke.py --machine s32x`, 
 The game's log of WWF Raw says that it identifies the Team Player and reads players 3 and 4 through it. Knuckles' Chaotix was also played with the host's battery file: equal on both seats, written back to the host's file only.
 Doom (one player) passed the rollback run on an earlier build only. Two Chaotix conversions at the same level, in two folders, gave the same 48 compared files.
 
-**Not shown:** a match on two PCs, Windows against Linux, a match played by a person, the cost on a quiet PC, a conversion at another scan level meeting this one (the lobby may refuse two players whose games learned different things: no
+**Two PCs** (3 December 2026, the multiplayer specialist's tool, a laptop as the host and a desktop PC, both on Windows; both on the same tree, `54d91a71` with the netplay change that makes « automatic » follow the profile; the same exports
+by SHA-256; 3,000 frames, save at 600, load at 1500, restart at 2200). Knuckles' Chaotix and Virtua Racing Deluxe with two seats, WWF Raw with four, three of them on one PC: « automatic », which took the delay mode, then the rollback
+driver asked for by hand. Seven runs of eight passed: 50 digests equal on every seat and all different, the restart, the save and the load on the same frames, and each game's log says how many ports it read (2 or 4).
+In a Chaotix run where only the host had a battery file, the boot digests were equal and only the host's file was written. **The eighth, the first try of Chaotix with rollback, never joined**: « no answer » on the guest's side,
+no connection in the host's room log, so no game started. The same sequence run again passed. The cause is not known (the laptop is on Wi-Fi); it says nothing of the 32X.
+
+**Not shown:** Windows against Linux, the Internet, a match played by a person, the cost on a quiet PC, a conversion at another scan level meeting this one (the lobby may refuse two players whose games learned different things: no
 mixed-build gate was run, `netplay_portable` is false).
 
 ## 6. The five measures
