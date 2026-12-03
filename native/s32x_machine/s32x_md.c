@@ -27,18 +27,23 @@ static uint64_t now(void) { const uint64_t t = clock32(machine_cart_stamp()); re
 
 /* ---- what the SH-2 run, for a conversion: asked by a probe's environment, never by a game a player starts */
 enum { NOTES = 1 << 20 };
-static struct Note { uint32_t pc; uint16_t word; uint8_t slot; uint64_t count; } *notes;
+static struct Note { uint32_t pc, line; uint16_t word; uint8_t slot; uint64_t count; } *notes;         /* line: in the data array, which bytes its line held */
 static unsigned noted;
 static uint64_t notes_lost;
 static void observe(Sh7604 *c, uint32_t pc, uint16_t word, bool slot)
 {
-    (void)c;
-    uint32_t i = (uint32_t)(((uint64_t)pc << 17 ^ (uint64_t)word << 1 ^ slot) * 0x9e3779b97f4a7c15ull >> 44);
-    while (notes[i].count && (notes[i].pc != pc || notes[i].word != word || notes[i].slot != slot)) i = (i + 1) & (NOTES - 1);
+    uint32_t line = 0;
+    if (pc >> 29 == 6) {
+        uint64_t two[2];
+        memcpy(two, c->cache.set[(pc >> 4) & 63].line[(pc >> 10) & 3], sizeof two);
+        line = (uint32_t)((two[0] * 0x9e3779b97f4a7c15ull ^ two[1]) * 0xff51afd7ed558ccdull >> 32);
+    }
+    uint32_t i = (uint32_t)((((uint64_t)pc << 17 ^ (uint64_t)word << 1 ^ slot) * 0x9e3779b97f4a7c15ull + line) * 0xff51afd7ed558ccdull >> 44);
+    while (notes[i].count && (notes[i].pc != pc || notes[i].word != word || notes[i].slot != slot || notes[i].line != line)) i = (i + 1) & (NOTES - 1);
     if (!notes[i].count) {
         if (noted == NOTES / 2) { ++notes_lost; return; }
         ++noted;
-        notes[i] = (struct Note){.pc = pc, .word = word, .slot = slot};
+        notes[i] = (struct Note){.pc = pc, .line = line, .word = word, .slot = slot};
     }
     ++notes[i].count;
 }
@@ -47,7 +52,7 @@ static void write_notes(void)
     const char *path = getenv("RR_S32X_OBSERVE");
     FILE *f = notes && path ? fopen(path, "wb") : NULL;
     if (!f) return;
-    for (unsigned i = 0; i < NOTES; ++i) if (notes[i].count) fprintf(f, "%08x %04x %llu %u\n", notes[i].pc, notes[i].word, (unsigned long long)notes[i].count, notes[i].slot);
+    for (unsigned i = 0; i < NOTES; ++i) if (notes[i].count) fprintf(f, "%08x %04x %llu %u %08x\n", notes[i].pc, notes[i].word, (unsigned long long)notes[i].count, notes[i].slot, notes[i].line);
     fclose(f);
 }
 

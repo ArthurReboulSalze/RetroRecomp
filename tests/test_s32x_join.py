@@ -43,18 +43,27 @@ class PatchTests(unittest.TestCase):
 
 class SelectionTests(unittest.TestCase):
     def test_the_word_seen_most_is_kept_and_a_pure_delay_slot_is_not_entered(self):
-        rows = [(0x06000400, 0x0009, 5, False), (0x06000400, 0x7001, 9, False), (0x06000402, 0xAFFC, 14, False), (0x06000404, 0x0009, 14, True)]
+        rows = [(0x06000400, 0x0009, 5, False, 0), (0x06000400, 0x7001, 9, False, 0), (0x06000402, 0xAFFC, 14, False, 0), (0x06000404, 0x0009, 14, True, 0)]
         words, plain = s32x_sh2.selection(rows)
         self.assertEqual(words, {0x06000400: 0x7001, 0x06000402: 0xAFFC, 0x06000404: 0x0009})
         self.assertEqual(plain, {0x06000400, 0x06000402})
 
     def test_both_processors_rows_are_added(self):
-        words, plain = s32x_sh2.selection([(0x02000800, 0x0009, 3, False), (0x02000800, 0x7001, 4, False), (0x02000800, 0x0009, 3, False)])
+        words, plain = s32x_sh2.selection([(0x02000800, 0x0009, 3, False, 0), (0x02000800, 0x7001, 4, False, 0), (0x02000800, 0x0009, 3, False, 0)])
         self.assertEqual((words, plain), ({0x02000800: 0x0009}, {0x02000800}))
 
     def test_an_address_no_run_can_start_at_and_a_word_that_is_no_instruction_are_left_to_the_interpreter(self):
-        words, plain = s32x_sh2.selection([(0x80000000, 0x0009, 1, False), (0x06000001, 0x0009, 1, False), (0x06000500, 0xFFFF, 1, False)])
+        words, plain = s32x_sh2.selection([(0x80000000, 0x0009, 1, False, 0), (0x06000001, 0x0009, 1, False, 0), (0x06000500, 0xFFFF, 1, False, 0)])
         self.assertEqual((words, plain), ({0x06000500: 0xFFFF}, set()))
+
+    def test_the_contents_of_a_data_array_line_stay_whole(self):
+        """Two routines at one address: never a set with words of both. A line whose code that ran is the same twice is one content."""
+        first = [(0xC0000000, 0x7001, 9, False, 11), (0xC0000002, 0x7002, 1, False, 11)]
+        second = [(0xC0000000, 0x7003, 5, False, 22), (0xC0000002, 0x7004, 6, False, 22)]
+        again = [(0xC0000000, 0x7001, 1, False, 33), (0xC0000002, 0x7002, 1, False, 33)]
+        found = s32x_sh2.images(first + second + again)
+        self.assertEqual([words for words, _ in found], [{0xC0000000: 0x7001, 0xC0000002: 0x7002}, {0xC0000000: 0x7003, 0xC0000002: 0x7004}])
+        self.assertEqual(s32x_sh2.selection(first), ({}, set()))
 
     def test_nothing_observed_is_an_error_and_not_an_empty_game(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(ConversionError):

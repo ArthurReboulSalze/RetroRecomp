@@ -452,7 +452,7 @@ unsigned s32x_mix(const S32xBoard *b, unsigned y, const uint32_t *md, const uint
 }
 
 /* ---- states */
-#define CPU_ADDRESSES(X) X(rpage) X(wpage) X(low) X(runs) X(array_runs) X(device) X(observe) X(accepted) X(dma_taken) X(board) X(fl_lru) X(core.bus) X(core.user)
+#define CPU_ADDRESSES(X) X(rpage) X(wpage) X(low) X(runs) X(array_runs) X(versions) X(device) X(observe) X(accepted) X(dma_taken) X(board) X(fl_lru) X(core.bus) X(core.user)
 void s32x_save(const S32xBoard *b, void *out)
 {
     S32xBoard *s = out;

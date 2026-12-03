@@ -208,26 +208,42 @@ class Run:
         return head + '\n'.join(self.out) + '\n}\n', self.pcs, slots
 
 
-def write(folder: Path, words: dict[int, int], plain, cases: dict[str, str], slices: int = 1) -> int:
-    """runs<n>.c and install.c below `folder`; how many runs were written. `install.c` gives `sh2c_install`."""
+def write(folder: Path, words: dict[int, int], plain, cases: dict[str, str], slices: int = 1, images=()) -> int:
+    """runs<n>.c and install.c below `folder`; how many runs were written. `install.c` gives `sh2c_install`.
+
+    `images`: other (words, plain) of the cache's data array, code that was loaded over the first: where an address has several, the runtime takes the one whose
+    words are there."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    runs = plan(words, plain)
+    runs = [Run(f'r_{pcs[0]:08x}', pcs, words, cases) for pcs in plan(words, plain)]
+    for number, (other, entered) in enumerate(images):
+        runs += [Run(f'v{number}_{pcs[0]:08x}', pcs, other, cases) for pcs in plan(other, entered)]
     parts, size = [[] for _ in range(slices)], [0] * slices
-    for pcs in runs:
-        run = Run(f'r_{pcs[0]:08x}', pcs, words, cases)
+    taken: set[int] = set()
+    places: dict[int, int] = {}
+    for run in runs:
         text, entries, slots = run.text()
         i = size.index(min(size))
         size[i] += len(text)
-        parts[i].append((text, run.name, entries, [pc for pc in slots if pc not in plain]))
+        rows = [pc for pc in (*entries, *(pc for pc in slots if pc not in run.inside)) if pc not in taken]
+        taken.update(rows)
+        own = [pc for pc in entries if pc >> 12 == 0xC0000] + [pc | 1 for pc in slots if pc >> 12 == 0xC0000]
+        for at in own:
+            places[at] = places.get(at, 0) + 1
+        parts[i].append((text, run, rows, own))
     for i, part in enumerate(parts):
-        rows = ''.join(f'  {{0x{pc:08x}u, {name}}},\n' for _, name, entries, slots in part for pc in (*entries, *slots))
+        rows = ''.join(f'  {{0x{pc:08x}u, {run.name}}},\n' for _, run, own, _ in part for pc in own)
+        versions = ''.join(f'  {{0x{at:08x}u, {run.name}, &G_{run.name}[{run.index[at & ~15]}]}},\n' for _, run, _, own in part for at in own if places[at] > 1)
         (folder / f'runs{i}.c').write_text('#include "sh2_native_ops.h"\n' + ''.join(p[0] for p in part) +
                                            f'\ntypedef struct {{ uint32_t pc; Sh2Run run; }} Row;\nextern const Row sh2c_rows{i}[]; extern const unsigned sh2c_count{i};\n'
-                                           f'const Row sh2c_rows{i}[] = {{\n{rows}}};\nconst unsigned sh2c_count{i} = sizeof sh2c_rows{i} / sizeof *sh2c_rows{i};\n',
+                                           f'const Row sh2c_rows{i}[] = {{\n{rows}  {{0, 0}}}};\nconst unsigned sh2c_count{i} = sizeof sh2c_rows{i} / sizeof *sh2c_rows{i} - 1;\n'
+                                           f'extern const Sh2Version sh2c_versions{i}[]; extern const unsigned sh2c_version_count{i};\n'
+                                           f'const Sh2Version sh2c_versions{i}[] = {{\n{versions}  {{0, 0, 0}}}};\nconst unsigned sh2c_version_count{i} = sizeof sh2c_versions{i} / sizeof *sh2c_versions{i} - 1;\n',
                                            newline='\n')
-    decl = ''.join(f'extern const Row sh2c_rows{i}[]; extern const unsigned sh2c_count{i};\n' for i in range(slices))
+    decl = ''.join(f'extern const Row sh2c_rows{i}[]; extern const unsigned sh2c_count{i}; extern const Sh2Version sh2c_versions{i}[]; extern const unsigned sh2c_version_count{i};\n'
+                   for i in range(slices))
     sets = ''.join(f'    add(c, sh2c_rows{i}, sh2c_count{i});\n' for i in range(slices))
+    table = ', '.join(f'{{sh2c_versions{i}, &sh2c_version_count{i}}}' for i in range(slices))
     (folder / 'install.c').write_text('''#include "sh2_runtime.h"
 #include <stdlib.h>
 typedef struct { uint32_t pc; Sh2Run run; } Row;
@@ -245,8 +261,27 @@ static void add(Sh7604 *c, const Row *rows, unsigned count)
         (*page)[(rows[i].pc & 0xfff) >> 1] = rows[i].run;
     }
 }
+/* The versions of the data array's addresses, one after the other; the same for every CPU. */
+static const Sh2Versions *versions(void)
+{
+    static Sh2Versions all;
+    static const struct { const Sh2Version *item; const unsigned *count; } part[] = {''' + table + '''};
+    unsigned total = 0;
+    for (unsigned k = 0; k < sizeof part / sizeof *part; ++k) total += *part[k].count;
+    if (!total || all.item) return total ? &all : NULL;
+    Sh2Version *item = calloc(total, sizeof *item);
+    unsigned n = 0;
+    for (unsigned at = 0; at < 4096; ++at) {
+        all.first[at] = (uint16_t)n;
+        for (unsigned k = 0; k < sizeof part / sizeof *part; ++k) for (unsigned i = 0; i < *part[k].count; ++i) if ((part[k].item[i].at & 0xfff) == at) item[n++] = part[k].item[i];
+    }
+    all.first[4096] = (uint16_t)n;
+    all.item = item;
+    return &all;
+}
 void sh2c_install(Sh7604 *c)
 {
     if (!c->runs) c->runs = calloc(RUN_PAGES, sizeof *c->runs);
+    c->versions = versions();
 ''' + sets + '}\n', newline='\n')
     return len(runs)

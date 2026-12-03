@@ -100,12 +100,12 @@ class Learned:
                 window = image + image[:3]
                 found += [{'address': pc, 'bytes': window[pc:pc + 4].hex()} for pc in range(8192)]
         self.z80 |= {(row['address'], row['bytes'].lower()): row for row in found}
-        for pc, word, count, slot in s32x_sh2.read_rows(observed) if observed else ():
-            self.sh2[pc, word, slot] = self.sh2.get((pc, word, slot), 0) + count
+        for pc, word, count, slot, line in s32x_sh2.read_rows(observed) if observed else ():
+            self.sh2[pc, word, slot, line] = self.sh2.get((pc, word, slot, line), 0) + count
 
     def arguments(self) -> dict:
         return {'entries': frozenset(self.entries), 'ram_variants': [self.ram[key] for key in sorted(self.ram)], 'z80_variants': [self.z80[key] for key in sorted(self.z80)],
-                'sh2_rows': [(pc, word, count, slot) for (pc, word, slot), count in sorted(self.sh2.items())]}
+                'sh2_rows': [(pc, word, count, slot, line) for (pc, word, slot, line), count in sorted(self.sh2.items())]}
 
 
 def check_row(run: dict, match) -> dict:

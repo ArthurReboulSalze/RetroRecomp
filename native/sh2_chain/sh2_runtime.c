@@ -229,6 +229,25 @@ static Sh2StepResult interpret(Sh7604 *c)
     return SH2_STEP_OK;
 }
 
+/* Another run for the instruction a run just fetched in vain: the first whose words are those of the line it was fetched from, whole. */
+static bool several(const Sh7604 *c)
+{
+    const uint32_t pc = c->core.state.pc;
+    return c->versions && pc >> 12 == 0xc0000 && c->versions->first[(pc & 0xffe) | c->core.state.delay_pending] != c->versions->first[((pc & 0xffe) | c->core.state.delay_pending) + 1];
+}
+static Sh2Run version_of(const Sh7604 *c)
+{
+    const uint32_t pc = c->core.state.pc, at = (pc & 0xffe) | c->core.state.delay_pending;
+    if (!several(c) || c->fl_addr != (pc & ~15u)) return NULL;
+    uint64_t a, b;
+    memcpy(&a, c->cache.set[c->fl_set].line[c->fl_way], 8); memcpy(&b, c->cache.set[c->fl_set].line[c->fl_way] + 8, 8);
+    for (unsigned i = c->versions->first[at]; i < c->versions->first[at + 1]; ++i) {
+        const Sh2Line *g = c->versions->item[i].line;
+        if (!(((a ^ g->w0) & g->m0) | ((b ^ g->w1) & g->m1))) return c->versions->item[i].run;
+    }
+    return NULL;
+}
+
 Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native)
 {
     Sh2State *s = &c->core.state;
@@ -261,12 +280,17 @@ Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native)
         else hold = c->irq_level > ((s->sr >> 4) & 15);      /* a retried instruction or a slot: one instruction, then the interrupt is looked at again */
         c->deadline = hold ? 0 : until < c->onchip_next ? until : c->onchip_next;
         Sh2Run run = use_native && c->started < 2 ? sh2c_lookup(c, s->pc) : NULL;
+        if (use_native && c->started == 3 && (run = version_of(c))) c->started = 1;             /* fetched: it goes on from there */
         r = run ? run(c) : SH2_STEP_NATIVE_MISS;
         if (r == SH2_STEP_NATIVE_MISS) {          /* no run here, or none that starts at this slot: the interpreter, counted */
             c->started = c->started == 3 ? 3 : c->started != 0;
             do r = interpret(c); while (r == SH2_STEP_OK && !c->fault && ((s->cycles < c->deadline && !hold && !use_native) || (s->delay_pending && !use_native)));
         }
-        if (r == SH2_STEP_WAIT) { ++c->waits; return r; }
+        if (r == SH2_STEP_WAIT) {
+            if (c->started == 1 && several(c)) c->started = 3;              /* the retry looks for its own version again */
+            ++c->waits;
+            return r;
+        }
         if (r != SH2_STEP_OK) raise(c, r);
     }
 }

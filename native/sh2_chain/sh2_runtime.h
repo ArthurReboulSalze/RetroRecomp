@@ -16,6 +16,9 @@
 typedef struct Sh7604 Sh7604;
 typedef Sh2StepResult (*Sh2Run)(Sh7604 *c);
 typedef struct { uint32_t line; uint32_t pad; uint64_t w0, w1, m0, m1; } Sh2Line;   /* a code line as the run was made from it */
+/* Code loaded over other code in the cache's data array: the versions of an address (with bit 0: of the delay slot there), by the words of their line. */
+typedef struct { uint32_t at; Sh2Run run; const Sh2Line *line; } Sh2Version;
+typedef struct { uint16_t first[4097]; Sh2Version *item; } Sh2Versions;             /* the items of `at & 0xfff` begin at first[at & 0xfff] */
 
 #define SH2C_NO_LINE 0xffffffffu
 #define PAGE_SHIFT 18
@@ -41,6 +44,7 @@ struct Sh7604 {
     uint8_t pcost[PAGES], wcost[PAGES];
     uint8_t *low;                    /* 16 KiB read at address 0, when the page there is not memory: a boot ROM beside registers */
     Sh2Run **runs;                   /* RUN_PAGES pages of 2048 entries: the cartridge and SDRAM, in each view */
+    const Sh2Versions *versions;     /* NULL: no address of the data array has several codes */
     Sh2Run *array_runs;              /* 2048 entries: code run from the cache data array (0xC0000000) */
     Sh2BusResult (*device)(Sh7604 *c, bool write, uint32_t address, unsigned size, uint32_t *value, unsigned *cost);
     /* Called by the interpreter for each instruction it begins, when set: what a conversion observes. */
