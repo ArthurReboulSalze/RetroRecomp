@@ -353,6 +353,12 @@ Fight CD converted from start to end; the same program with the raw pack and wit
 packets lost, the match's state saved and loaded back). A damaged block of each kind and a cut file: the game says so and stops, or goes on with the sector unreadable, never a crash. The PC
 was not quiet: no time is claimed; what a block costs a frame is in the quiet-PC list.
 
+**Panel, 4 December 2026:** six discs converted from start to end twice in one folder, at the Standard level, the raw pack then the compressed one: Hotel Mario,
+Zelda's Adventure and Burn:Cycle (CUE) on the CD-i, Sonic CD, Final Fight CD and Batman Returns (Europe, CUE) on the Mega-CD. Every sector of the six games, read
+by the game's own reader, is equal; the two reports differ only by the pack's own fields and the digest of the game that holds it, and the work folders by the
+pack, that game and the build tools' caches. The games, MB, raw then compressed: Hotel Mario 386.6 / 151.3, Zelda's Adventure 536.3 / 220.8, Burn:Cycle
+748.7 / 529.7, Sonic CD 612.5 / 351.1, Final Fight CD 461.5 / 270.8, Batman Returns 541.7 / 328.3.
+
 **Stamps:** the game stamps of the Philips CD-i and of the Mega-CD, which no release offers yet (`disc_pack.py`, `disc_pack.c`, the two decoders of the pinned libchdr, the encoder built around libFLAC 1.4.3); the zstd release, the level and the
 size of a block are constants of `disc_pack.py`, so a change of one moves these stamps. No other machine's stamp. Quick states and saves are not concerned: the identity of a state is the machine's, not the pack's.
 
