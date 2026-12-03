@@ -79,6 +79,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | X68000 | smooth | 2 | the host types on the keyboard |
 | PlayStation | delay | 2 | PGXP kept and set by the host |
 | Nintendo 64 | delay | up to 4 | analogue sticks carried |
+| Philips CD-i (in development) | smooth | shared | one pointer for everyone, together or in turns; the host's mouse moves it; the player's battery memory is the match's save; automatic runs on one PC, not yet played on two PCs |
 | Adventure (ScummVM) | not offered | | one player |
 
 ## Networks

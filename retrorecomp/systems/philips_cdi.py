@@ -1,13 +1,13 @@
 """Philips CD-i profile (experimental, developer only, from 2 December 2026: see docs/CDI.md).
 
-What it will convert: a CD-i disc as the player gives it (a CHD, or a CUE sheet with its BIN files, in raw sectors), with the player's
+What it converts: a CD-i disc as the player gives it (a CHD, or a CUE sheet with its BIN files, in raw sectors), with the player's
 own player ROM (checked by its hash, never shipped). The machine is an SCC68070 (a 68000-family CPU with its own exception frames,
 cycle counts and on-chip devices), the MCD212 video, the CD interface with ADPCM sound, a pointing device and 8 KiB of battery
 memory with a clock.
 
-Today the profile recognises a CD-i disc by its volume label and the player ROMs by their hash, and converts nothing: the machine is
-offered nowhere (developer only, `available` false) until its conversion loop exists. Its engine is cdiPC (vs-sr-dev/cdipc, MIT), pinned in
-`cdi_engine.py`: the adapted machine boots the player's own system and the panel's seven discs, in a probe without a window.
+The profile recognises a CD-i disc by its volume label and the player ROMs by their hash. The conversion exists (`cdi_conversion.py`) and is
+offered nowhere yet: developer only, `available` false, until the lead opens the machine. Its engine is cdiPC (vs-sr-dev/cdipc, MIT), pinned in
+`cdi_engine.py`.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class PhilipsCdiProfile(SystemProfile):
     linux = 'pending'
     developer_only = True
     scope_note = ("Philips CD-i discs for the base player (no Digital Video cartridge) with the player's own player ROM; "
-                  'not converted yet: the machine is in development')
+                  'in development: no installation offers it yet')
     # A name of its own: the SCC68070 runs the 68000's instructions with other frames, cycles and devices, and no file of the
     # 68000 family is built into this machine.
     cpus = (Cpu('scc68070', 'main', 'instructions'),)
@@ -46,6 +46,10 @@ class PhilipsCdiProfile(SystemProfile):
     stamp_groups = ('disc_pack', 'conversion_gates')
     # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
     feedback_kinds = frozenset()
+    # The player has one controller, a pointer: every seat drives it, together or in turns (proved on one PC, docs/CDI.md section 4).
+    netplay_session = True
+    netplay_seats = 1
+    netplay_shared_only = True
     default_frames = 3600
     quick_frames = 3600
     fallback_display = 'opcodes'
@@ -71,7 +75,7 @@ class PhilipsCdiProfile(SystemProfile):
     identify = Identify(path_order=69)
 
     def available(self) -> bool:
-        return False                    # no conversion loop yet (docs/CDI.md)
+        return False                    # the lead opens the machine (docs/CDI.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if suffix not in self.extensions:

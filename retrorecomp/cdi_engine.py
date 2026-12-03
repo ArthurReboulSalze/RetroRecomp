@@ -79,6 +79,10 @@ EDITS = (
     ('cdic.c', "\t\tif (c->play == PLAY_DISC)\n\t\t\tc->zbuf &= (uint16_t)~0x0800;\n", "\t\tif (c->play == PLAY_DISC)\n\t\t\tc->zbuf &= (uint16_t)~0x0800;\n\t\tc->zbuf |= 1;\n", 1),
     ('cdic.c', '\tcase 0x3fa: return c->zbuf;\n', '\tcase 0x3fa: v = c->zbuf; c->zbuf &= 0xfffe; return v;\n', 1),
     ('cdic.c', '\t\tc->zbuf = v;\n', '\t\tc->zbuf = (v & 0x2800) == 0x0800 && c->out_ready >= c->out_count ? v | 1 : v;\n', 1),
+    # A sector in is announced only while bit 14 of the data buffer register is set: the CD driver's interrupt service does not look at XBUF otherwise (42b04c to 42b068 in the
+    # 220 F2 ROM). The engine kept the interrupt of the last sector when the driver stopped a play, so the CPU served it for ever (Link: The Faces of Evil, a press in the
+    # first 90 fields of its film). What a write without bit 14 does is a fact of MAME's cdicdic.cpp.
+    ('cdic.c', '\t\tif (!(v & 0x4000))\n\t\t\tstop(c);\n', '\t\tif (!(v & 0x4000))\n\t\t{\n\t\t\tstop(c);\n\t\t\tc->xbuf &= 0x7fff;\n\t\t}\n', 1),
     # The sound: integers only.
     ('cdic.c', '#include <math.h>\n', '#include "cdi_machine.h"\n', 1),
     ('cdic.c', '\tdouble g[4];\n', '\tint64_t g[4];\n', 1),

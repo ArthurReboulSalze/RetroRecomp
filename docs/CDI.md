@@ -2,7 +2,7 @@
 
 Status: **experimental, developer-only, in development since 2 December 2026**. The converter makes a game from a CD-i disc and the player's own
 player ROM, with its window, saves, quick states and report, and **no installation offers it yet** (the profile's `available` is false): the machine opens
-when the lead has the first panel and the Linux witness in hand. What is proved and what is not is in section 6.
+when the lead decides it, the first panel and the Linux witness in hand. What is proved and what is not is in section 6.
 
 ## 1. The machine
 
@@ -15,6 +15,13 @@ when the lead has the first panel and the Linux witness in hand. What is proved 
   replacement is known. A file, a folder or a ZIP such as `cdimono1.zip` is accepted; a ZIP is searched by the hash of its members.
 - **Nothing of CD-RTOS is replaced.** The player's own system boots, its menu appears, and the disc is started by a press on its PLAY CD-I button
   (`cdi_conversion.PLAY`), the same for every disc and both ROMs. That press belongs to the conversion's routes; a player sees the real menu and presses PLAY CD-I.
+- **The sound decoder says when it is idle** (bit 0 of the CD interface's audio control register). The pinned engine never did, so CD-RTOS started every
+  sound effect by its fallback, with a 20 ms timer that the first interrupt deletes. When that interrupt fell while the kernel was putting the timer back, its list of
+  timers closed on itself and the player stopped for good: Zelda's Adventure after 49 seconds and Pinball after 81, on a scripted route. The replacement is ours; the
+  fact is from MAME's `cdicdic.cpp`, and the driver in the 220 F2 ROM reads that bit before each sound map.
+- **A stopped read takes its interrupt back.** The CD driver looks at the « sector in » register only while the data buffer register says that a read is on. The pinned
+  engine kept the interrupt of the last sector when the driver stopped the read, so the processor served it for ever: in Link: The Faces of Evil a press in the first 90 fields of a
+  film froze the player. The replacement is ours; the fact is from MAME's `cdicdic.cpp`. The conversion now names a route whose picture and sound both end long before it.
 - **When a title ends, the player resets itself** and its menu comes back, as CD-RTOS asks the slave processor (command 8A). The pinned engine ignored
   that command and the machine stopped for good after a game over; the replacement is ours, the fact is from MAME's `cdislavehle.cpp`.
 
@@ -60,9 +67,13 @@ Refused, with the reason:
 
 The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.
 
-**Multiplayer**: the adapter gives its snapshots (the whole machine, about 2.9 MB), a digest that has no host-dependent part, the battery memory of the host and
-the pointer of the match. The machine models one controller, so seats share it or take turns. No match was played: multiplayer is not
-declared on the profile yet (`netplay_session`).
+**Multiplayer**: shared controls, up to four seats on the one pointer, together or in turns, on the rollback tier. The adapter gives its snapshots (the whole
+machine, about 2.9 MB), a digest that has no host-dependent part, the battery memory of the host and the pointer of the match; the host's mouse moves it for
+everyone. Proved on 2 December 2026 on one PC, hidden, with `tools/netplay_game_smoke.py` and Hotel Mario (an interpreted build of the machine): two seats over 5,000 fields (30 ms,
+10 ms of jitter, 2 % of packets lost, 58 corrections, the controls handed over at field 2,500), four seats over 2,400 fields, the delay tier, the match's state saved and
+loaded back, and a restart for everyone. Every digest was equal, and pictures taken in both copies show the game being played. The converted Hotel Mario then passed the
+first of these matches too (5,000 fields, 65 corrections). Not played on two PCs. The second controller of
+a real player is not modelled, so a two-player game that needs it is not playable by two.
 
 **Left out today**: gameplay records (F12) and path sharing, which wait for the machine's record kind; light guns (the CD-i's Peacekeeper is a pointer none of
 the panel uses).
@@ -97,7 +108,8 @@ Kept apart, as everywhere. **Native code**: the shares below, on scripted routes
 equals a player. The engine's public history is one week long, and its wait states are its author's estimates.
 
 **What every conversion does.** Two routes of 3,600 fields (PLAY CD-I then nothing; PLAY CD-I then a pointer walk whose seed is the disc's) run first with every
-instruction interpreted, then on the native build, then on the delivered file. CPU, RAM, picture and sound must be equal on every field. F8 in one process
+instruction interpreted, then on the native build, then on the delivered file. CPU, RAM, picture and sound must be equal on every field. A machine whose memory no longer changes at the end of a route is refused: it has stopped for good, and the reference
+stops at the same place, so equality cannot show it. F8 in one process
 and F9 in a new one must continue the same timeline, thirteen damaged states are refused, and the battery memory survives a process while damaged files are set aside.
 
 **The first converted game**, Hotel Mario (France), from an empty library: 24,130 native steps (13,859 instructions the routes ran, 10,271 static candidates);
@@ -105,7 +117,32 @@ and F9 in a new one must continue the same timeline, thirteen damaged states are
 The walk reaches the first hotel and plays it badly; a run of 12,000 fields goes on to the end of the game and back to the player's menu, whose MEMORY
 page lists the game's save.
 
-**Debian 13 (WSL, headless)**: the same disc converted there gives the same traces, byte for byte, on both routes.
+**The panel of seven**, each converted from an empty library at the standard level (PAL, 220 F2 ROM, 2 December 2026), all seven kept. On the two routes of each game nothing was interpreted and
+every field equalled the interpreted run. Then each delivered file played **a route of 9,000 fields it was not made from** (another seed), again equal to its interpreted run on every
+field. What the interpreter ran there:
+
+| Disc | Native steps | Instructions run natively | Interpreted | Share | What the pictures show |
+|---|---:|---:|---:|---:|---|
+| Hotel Mario (France) | 24,115 | 64,465,056 | 7,116 | 0.01 % | the first hotel played, all lives lost, the title again |
+| Lemmings (Europe) | 23,066 | 71,080,510 | 162,998 | 0.23 % | a level played |
+| Link: The Faces of Evil (France) | 19,678 | 74,133,369 | 3,363,860 | 4.34 % | the map, a level and its enemies, the menu |
+| CD-i Pinball (World) | 29,319 | 69,630,298 | 152,810 | 0.22 % | the Cyber table; this walk never launches the ball |
+| Rise of the Robots (Europe) | 20,022 | 77,495,651 | 80,653 | 0.10 % | two rounds fought and lost, the menu |
+| Tetris (USA, Europe) | 20,552 | 81,681,605 | 96,431 | 0.12 % | a whole game, the high scores, the player's menu |
+| Zelda's Adventure (Europe) | 23,219 | 21,287,841 | 169 | 0.00 % | the introduction and the entry of a name only |
+
+These figures were taken before the last replacement of section 1 (a stopped read takes its interrupt back). These shares describe one random walk each and nothing else. Link's rest is code in real-time sectors, outside any module (its share was 12.3 % on an earlier build, where the same walk went another way). Two hand-made routes went further:
+in Pinball a button held for 120 fields launches the ball (the walk's presses are too short), and balls are played and lost by two players; in Zelda's Adventure a game is
+created, then found again after the title ended and was started anew, and another run enters the game and opens its inventory and its save page (2,048 instructions of 41 million interpreted).
+
+**After that replacement**, two discs were converted on it, 0 interpreted on their routes and every field equal. Link: The Faces of Evil (322 seconds): its `play` route now goes to its end.
+**Burn:Cycle**, the first disc read from a CUE sheet and its BIN (one MODE2/2352 track, 310,540 sectors; 22,065 steps, 303 seconds): the title, a new game, a game over, the credits and the
+way back to the player's menu; on the same 9,000 fields as the panel, 66,819 of 75,989,361 instructions were interpreted (0.09 %).
+
+**No machine stops any more.** The seven discs, fully interpreted, played three more routes of 9,000 fields (21 runs): the memory was still changing on the last field of each, and was never
+still for more than two fields. Before the sound decoder's idle bit (section 1), two of seven had stopped on one such route.
+
+**Debian 13 (WSL, headless)**: Hotel Mario, Zelda's Adventure and Pinball converted there give the same traces as on Windows, byte for byte, on both routes of 3,600 fields each.
 
 **The window**, hidden and with a software renderer: 1,500 fields in 29.95 seconds, 50.08 a second. No one has played a game at a window yet, and no frame cost was measured.
 
@@ -114,10 +151,9 @@ Lemmings, Pinball, Rise of the Robots) for 4,500 or 6,000 fields each: 224 milli
 runs, and every field equalled the interpreted run. The count can count: Hotel Mario's steps alone, on 1,500 fields of Zelda's Adventure, left 477,024 of 5,693,990
 instructions to the interpreter, the run still equal. A step made wrong on purpose changes the trace.
 
-- **None of the seven asked for the Digital Video cartridge** on these fields. MAME's list says Rise of the Robots needs it; its fights were not reached, so
-  that is not settled. Playboy's Complete Massage needs it: it shows its own message and stops there.
+- **None of the seven asked for the Digital Video cartridge**. MAME's list says Rise of the Robots needs it; its menus, introduction and fights ran without it. Playboy's Complete Massage needs it: it shows its own message and stops there.
 - The clock chip's calendar equals Python's on 67,101 dates from 1970 to 2099.
-- The readers: of ten CHD discs, nine are recognised and the tenth, a Video CD, is refused with its reason. All ten have one track.
+- The readers: of ten CHD discs, nine are recognised and the tenth, a Video CD, is refused with its reason; Burn:Cycle's CUE sheet is read too. All eleven have one track.
 
 ## 7. Known gaps of the machine
 
