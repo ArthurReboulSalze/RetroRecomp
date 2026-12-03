@@ -139,6 +139,7 @@ int main(int argc,char **argv) {
         unsigned pc=n*4;memcpy(g_ram+pc,"\xa9\x34\x12\xea",4);
         rr16_snes_observe_fallback(0x7e0000+pc);
         rr16_snes_observe_fallback(0x7e0000+pc); /* duplicates must consume no slot */
+        g_ram[pc+1]=(uint8_t)(n+1);rr16_snes_observe_fallback(0x7e0000+pc); /* nor another operand at the same place */
     }
     memcpy(g_ram+0x10000,"\xa9\x34\x12\xea",4);
     rr16_snes_observe_fallback(0x7f0000);rr16_snes_observe_fallback(0x7f0000);

@@ -505,6 +505,36 @@ on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer). So do 60 i
 Lethal Enforcers I and II, T2 - The Arcade Game and Body Count were known by one CRC32 (the European dump) or by their file name. The other dumps of MAME 0.289's list are now known by their CRC32
 too, so a renamed file keeps its gun. Nothing changes for a file that had its usual name. `retrorecomp/guns16.py` is read by the Mega Drive and the Super Nintendo: their game stamps move.
 
+## Super Nintendo: the learned RAM code is kept by address and opcode (next release)
+
+The converter remembers where a game runs code from RAM (`datas/library/snes/<ROM>/native-ram.json`, 16,384 rows at most). A row was an
+address and the four bytes found there, although the generated code guards only the address and the opcode and reads the operands live:
+a self-modified operand took a row each time (Earthworm Jim: 81 rows at 2 addresses), could fill the table, and counted as something new,
+which asked for another pass. A row is now one address and one opcode.
+
+- **Old records are read, not lost:** the file keeps its format (schema 1); a record with a row per operand comes out reduced, every
+  address and opcode kept, and the next thing learned writes it reduced. An older converter reads the new file too.
+- **The game's own hints** (F12, `datas/fallbacks`) follow the same rule, so operands no longer fill them.
+- **Nothing else in the game changes:** the guards compiled from a given record are the same as before.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
+
+## Super Nintendo: the sound's time advances the same way on Windows and Linux (next release)
+
+The engine has two ways of moving the sound chip's clock: one clock at a time, or by spans from one SPC700 instruction, sample or port write
+to the next. It chooses the spans on Windows x64 and the other way elsewhere, and we had left it the choice: since 1.6.8 a Windows game and a
+Linux game of the same cartridge did not run the same code there. Both use the spans now (`snes_timing.build_choices`).
+
+- **Windows games sound as before:** their choice does not change.
+- **The two ways gave the same thing** wherever they were compared, 3,600 frames each of Super Mario World, Secret of Mana, Star Ocean (S-DD1)
+  and Asterix (PAL): the picture and sound of every frame, and the multiplayer digest of a two-pad route with its seven parts; on Windows,
+  on Linux (Debian 13 in WSL), and between the two. No Super FX, SA-1 or CX4 game was compared this time.
+- **Matches:** a two-seat session on one PC (1,800 frames, Super Mario World and Secret of Mana) passes on each system and gives the same
+  digests on both. No session was played between a Windows PC and a Linux PC with this change.
+- Nothing was timed.
+
+**What moves:** the Super Nintendo game stamp only. Quick states: no new field.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
