@@ -1,0 +1,276 @@
+# Questions players ask
+
+Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.12.1, the current
+release. What I say is planned has no date, and a plan can change.
+
+<!-- People paste links to these questions (Discord, Reddit): keep a heading's words, or change every link to it. -->
+## Questions
+
+**The project**
+
+- [Is it an emulator?](#is-it-an-emulator)
+- [Can you add a recent console?](#can-you-add-a-recent-console)
+- [Is it just RetroArch?](#is-it-just-retroarch)
+- [Does it feel faster? What about latency?](#does-it-feel-faster-what-about-latency)
+- [Is it legal? Where are the ROMs?](#is-it-legal-where-are-the-roms)
+
+**Machines and files**
+
+- [Which machines work, and which come next?](#which-machines-work-and-which-come-next)
+- [Can it turn any MAME game into a program?](#can-it-turn-any-mame-game-into-a-program)
+- [Which arcade romsets do I need?](#which-arcade-romsets-do-i-need)
+- [Do I need a BIOS?](#do-i-need-a-bios)
+- [Do ROM hacks and translations work?](#do-rom-hacks-and-translations-work)
+
+**Converting**
+
+- [Why does the first conversion take so long?](#why-does-the-first-conversion-take-so-long)
+- [What are the discoveries and the leaderboard?](#what-are-the-discoveries-and-the-leaderboard)
+- [What does sharing send?](#what-does-sharing-send)
+- [Why is the knowledge folder so big?](#why-is-the-knowledge-folder-so-big)
+- [The base update fails. Am I blocked?](#the-base-update-fails-am-i-blocked)
+- [A game fails or is slow. What do I send, and where?](#a-game-fails-or-is-slow-what-do-i-send-and-where)
+- [Do I have to convert again after an update?](#do-i-have-to-convert-again-after-an-update)
+
+**Playing**
+
+- [What does each player need for multiplayer?](#what-does-each-player-need-for-multiplayer)
+- [How do I play in full screen?](#how-do-i-play-in-full-screen)
+- [Is there a widescreen mode?](#is-there-a-widescreen-mode)
+- [Can I play at 60 fps, or remove the slowdowns?](#can-i-play-at-60-fps-or-remove-the-slowdowns)
+- [Is there a rewind?](#is-there-a-rewind)
+- [Shaders, bezels, texture packs?](#shaders-bezels-texture-packs)
+- [Does the Super Nintendo play MSU-1 music?](#does-the-super-nintendo-play-msu-1-music)
+- [Do light guns work? Sinden?](#do-light-guns-work-sinden)
+- [Do steering wheels work?](#do-steering-wheels-work)
+- [Can I play keyboard games with a pad?](#can-i-play-keyboard-games-with-a-pad)
+
+**Windows, Linux and the rest**
+
+- [Windows says "unknown publisher". Is it a virus?](#windows-says-unknown-publisher-is-it-a-virus)
+- [Does it run on Linux, Bazzite or a Steam Deck?](#does-it-run-on-linux-bazzite-or-a-steam-deck)
+- [Is there a Mac or Android version?](#is-there-a-mac-or-android-version)
+
+**AI, and helping**
+
+- [Does the project use AI?](#does-the-project-use-ai)
+- [Can an AI agent drive it?](#can-an-ai-agent-drive-it)
+- [Can it help a decompilation, or a mod?](#can-it-help-a-decompilation-or-a-mod)
+- [How can I help?](#how-can-i-help)
+
+## The project
+
+### Is it an emulator?
+
+On most machines, no: the game's own code is [translated to C and compiled](ARCHITECTURE.md#offline-conversion) on your PC, and
+the machine's chips (picture, sound...) are modelled in software. The machines with an asterisk in the
+[table](../README.md#console-support) (PlayStation, Nintendo 64, Atari ST and the two Amigas) keep a [complete emulator
+core](ARCHITECTURE.md#machines-that-run-on-an-emulator-core) in the game, with native code for the main CPU only. The ScummVM
+adventures are emulated. What isn't native runs in an [interpreter](ARCHITECTURE.md#runtime-and-fallback), and the game's report
+counts it.
+
+### Can you add a recent console?
+
+No need to ask: we only do retro gaming here. Recompiling recent consoles, or ones still on sale, isn't what this project is for.
+The retro machines I'm working on are in the [roadmap](ROADMAP.md#next-machines-order-of-1-december-2026).
+
+### Is it just RetroArch?
+
+No. There is no RetroArch in it, and a converted game starts by itself. Some parts do come from open-source projects that
+RetroArch uses too (Beetle PSX for the PlayStation, for example). They are all [named, with their
+licences](UPSTREAMS.md#role-licence-what-we-compile-and-the-last-review).
+
+### Does it feel faster? What about latency?
+
+I can't give you a figure: the time between your button and the picture isn't measured, so I promise nothing. Take a game you know
+by heart and try it. The [CPU times](PERFORMANCE.md#the-figures) only say how long a frame takes to compute. There is no run-ahead
+today, but F2 has several [display sync modes](CONTROLS.md#sync-to-display-177), one of them for FreeSync and G-Sync screens.
+
+### Is it legal? Where are the ROMs?
+
+There are none here: RetroRecomp works with copies of your own games. The law on those copies depends on your country, and I'm not
+a lawyer. Please don't ask for ROMs, BIOS files or converted games on Discord or GitHub, and don't post any. A converted game
+contains the game, so keep it for yourself.
+
+## Machines and files
+
+### Which machines work, and which come next?
+
+26 machines, plus the ScummVM adventures: the [table](../README.md#console-support) has them all. Planned for 1.15.0: the Mega-CD,
+the 32X, the CD-i, Sega's System 16, 18, 24 and 32, X Board and Y Board, and Konami's 68000 boards. Several already convert games
+on my PC, but I still have to play them properly, so there is no date. The Saturn waits, and the Commodore 64 is at its first
+tests ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+
+### Can it turn any MAME game into a program?
+
+No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance)
+and the [CPS-2](CPS2.md#at-a-glance). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
+Raizing's own boards are on my list, without a date.
+
+### Which arcade romsets do I need?
+
+A recent MAME or FBNeo ZIP; a `.neo` file works for the [Neo Geo](NEOGEO.md#at-a-glance) too. The converter looks at what is
+inside, not at the name. A clone that doesn't hold all its files needs its parent's ZIP [in the same folder](CPS1.md#at-a-glance),
+and a CPS-2 set must contain [its own key file](CPS2.md#at-a-glance). Most bootlegs are refused.
+
+### Do I need a BIOS?
+
+Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the X68000, and a sound ROM for the
+CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
+can do without. **Options > Consoles > Find firmware in a folder…** [finds yours for
+you](INSTALLING.md#finding-firmware-in-a-folder).
+
+### Do ROM hacks and translations work?
+
+Many should, and several translated NES games [are in our tests](NES.md), but I can't promise for each one. Patch your ROM first,
+since RetroRecomp applies no patch, then convert the result. A hack counts as another game, so it doesn't start with the paths
+known for the original. On the CPS-1, hacks are [refused](KNOWN_FAILURES.md#the-list).
+
+## Converting
+
+### Why does the first conversion take so long?
+
+The very first time, it installs the build tools and prepares the engines, a few minutes once. Then each game is started and
+played by scripts to find its code, compiled, and compared with a reference CPU. A game other players already shared can often
+skip the long search. You can also choose a lighter [scan level](CONSOLES_16BIT.md#scan-levels) in Options, but it finds less.
+
+### What are the discoveries and the leaderboard?
+
+When the app converts a game, it finds the code paths that game uses. If you share them, the next person who converts it [starts
+with them](COMPILATION_LIBRARY.md#the-shared-base), so it can be faster and more of the game can be native. The leaderboard shows
+who found the most. It's all optional, and you can ignore it.
+
+### What does sharing send?
+
+Numbers about the game: addresses, positions and the dump's fingerprint, with a short title and the converter's version. No ROM, no file of yours, no folder
+name ([the details](COMPILATION_LIBRARY.md#sharing-discoveries-between-converters)). Sending needs an account, made with your
+e-mail address, which other players don't see, and Options can turn off the sending after each batch. Receiving the base works
+without an account.
+
+### Why is the knowledge folder so big?
+
+That's the shared base: one small file per known game, about 6,500 of them, so around 1 GB once unpacked. It doesn't come from the
+game you converted, and [it holds no game data](COMPILATION_LIBRARY.md#the-shared-base). In 1.15.0 it is planned to stay in one
+archive of about 260 MB.
+
+### The base update fails. Am I blocked?
+
+There is no region lock, and you can convert and play without this update. The full base is a file of about 260 MB that comes
+from GitHub, and 1.12.1 gives up if the connection drops once. Try again later or from another network (a VPN must cover the whole
+PC, one inside the browser doesn't help the app). In 1.15.0 a cut download should continue where it stopped.
+
+### A game fails or is slow. What do I send, and where?
+
+Update first: several reported games already work in the newest version, and some are [known to fail](KNOWN_FAILURES.md#the-list).
+Then right-click the game and choose **Report this problem** (you see everything before it leaves), or write on
+[Discord](https://discord.gg/VZeJYfNZgz) or [GitHub](https://github.com/ArthurReboulSalze/RetroRecomp/issues). Give the exact
+version of the game, your system, what you see and the [conversion report](../CONTRIBUTING.md#reports-and-roms), plus your
+processor and graphics card if it's slow. Please, no ROM, no BIOS and no converted game.
+
+### Do I have to convert again after an update?
+
+Usually not everything: [it depends on what changed](UPGRADES.md#when-an-export-is-upgraded) for each machine, and many games only
+need a quick rebuild. 1.15.0 is the exception: yes, every game will have to be converted again, once. The game's own saves are
+kept. F8 quick saves often don't survive an update, so save inside the game first.
+
+## Playing
+
+### What does each player need for multiplayer?
+
+The same game, converted with the same version of RetroRecomp, and the same BIOS where there is one. The host opens a room and
+sends an invitation, and the others [paste it](MULTIPLAYER.md#hosting-and-joining). Only the controllers travel, never the game.
+Over the Internet, the host's port 24611 must be open, or everybody joins the same VPN such as Tailscale ([how
+to](MULTIPLAYER.md#playing-over-the-internet)).
+
+### How do I play in full screen?
+
+Press F4: it goes through pixel-perfect, fit and stretched full screen, then back to the window ([every
+key](CONTROLS.md#keys-of-every-game)). It's borderless, at your desktop's resolution. Alt+Enter is planned for 1.15.0.
+
+### Is there a widescreen mode?
+
+Only when the game has its own, on the [PlayStation](PLAYSTATION.md) and the [Nintendo 64](NINTENDO_64.md): turn it on in the game
+(GoldenEye 007 has one), then choose 16:9 on F2's options page. An automatic widescreen mode is an idea for later, nothing is
+decided. F4 can also stretch the picture, if you like it that way.
+
+### Can I play at 60 fps, or remove the slowdowns?
+
+Games keep their own speed, so a 30 fps game stays at 30. Two machines can give the game's processor more room against slowdowns:
+F5 on the [Neo Geo](NEOGEO.md), and **CPU speed** in F2 on the [Amiga](AMIGA.md). For the Nintendo 64 (Perfect Dark and friends),
+an optional faster processor is being tested: the game can draw more pictures without running faster. I may keep it or not.
+
+### Is there a rewind?
+
+Not today. Several of you asked, so it's on the list of ideas, but nothing is decided. F8 saves a [quick state](GAME_STATES.md)
+and F9 loads it.
+
+### Shaders, bezels, texture packs?
+
+F3 has the built-in looks: [CRT and LCD screens](VIDEO.md#crt-and-lcd-looks), scanlines, xBR. A lighter CRT style is planned for
+1.15.0. Bezels won't go inside the games, so that they stay light; they could come one day as an option of the front-end, like
+RetroArch's shaders. Texture packs are only an idea.
+
+### Does the Super Nintendo play MSU-1 music?
+
+Not in 1.12.1. It's planned for 1.15.0, with your own patched game and your own music pack: I don't supply either.
+
+### Do light guns work? Sinden?
+
+Today, gun games are aimed with the mouse or the pad: Light Phaser, Zapper, Menacer, Super Scope, Justifier and the PlayStation's
+guns ([controls by machine](CONTROLS.md#controls-by-machine)). With two mice, two players can aim in the games that take two guns.
+Real guns such as the Sinden, with their white border, are planned for 1.15.0, and so is aiming with a pad's gyro.
+
+### Do steering wheels work?
+
+Not in 1.12.1. Wheels and pedals are planned for 1.15.0, with a small set-up that should take any wheel your PC sees as a
+joystick. Nobody has tried a real one with it yet, so if you have a wheel, tell me on [Discord](https://discord.gg/VZeJYfNZgz).
+
+### Can I play keyboard games with a pad?
+
+On the computers (Amiga, ZX Spectrum, Atari ST...), the pad is the joystick today. For a game played at the keyboard, a row in F2
+[gives the whole keyboard to the computer](CONTROLS.md#keyboard-games-on-a-computer). Putting any key of the computer on a pad
+button is planned for 1.15.0.
+
+## Windows, Linux and the rest
+
+### Windows says "unknown publisher". Is it a virus?
+
+No. That message means I haven't paid for a certificate. Choose **More info**, then **Run anyway**, and only download it from
+[retro-recomp.com](https://retro-recomp.com) or GitHub. Smart App Control and some antivirus programs can also stop your converted
+games: [what to do](INSTALLING.md#windows-security-warnings).
+
+### Does it run on Linux, Bazzite or a Steam Deck?
+
+Linux yes, on a 64-bit PC with [glibc 2.41 or newer](INSTALLING.md#linux-x86-64). I test on Debian 13, and Fedora 45 was tried in
+WSL. A player says it works well on Bazzite, [where the build tools go in a container](LINUX.md). I haven't tested a Steam Deck. A
+handheld PC under Windows takes the Windows version.
+
+### Is there a Mac or Android version?
+
+Not today. I'd like to do both, together, after the main retro machines. There is no date and the work hasn't started.
+
+## AI, and helping
+
+### Does the project use AI?
+
+Yes, for the code, and for the texts and the videos too. This isn't a project one person can build by hand: it's 26 machines, and
+without AI it just wouldn't exist. I do my best with it. What was checked, and what wasn't, is [written
+down](QUALIFICATION.md#progress-through-the-qualification-list).
+
+### Can an AI agent drive it?
+
+Yes. Everything the window does for your games also works [from the command line](COMMAND_LINE.md#commands), and there is a page
+on [driving it with an agent](COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). Agents that read the code start with
+[AGENTS.md](../AGENTS.md).
+
+### Can it help a decompilation, or a mod?
+
+A bit. The C it writes is made by a machine, for a machine: it runs, but it isn't readable source code. The map of where a game's
+code is can still help a decompilation project. To change a game, make or find a ROM hack and [convert
+that](#do-rom-hacks-and-translations-work).
+
+### How can I help?
+
+Play, and [tell me what breaks](#a-game-fails-or-is-slow-what-do-i-send-and-where). Share your discoveries if you want. Try what I
+can't: light guns, wheels, handheld PCs, other Linux systems. Ideas for the window, the texts or the translations are welcome on
+[Discord](https://discord.gg/VZeJYfNZgz), and for code there is [CONTRIBUTING.md](../CONTRIBUTING.md).

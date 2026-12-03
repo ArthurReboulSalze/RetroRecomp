@@ -11,6 +11,7 @@ the Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the
 
 | Question | Go to |
 | --- | --- |
+| What do players ask most? | [FAQ, short answers](FAQ.md#questions) |
 | Which machines are supported? | [Table of the machines](../README.md#console-support) |
 | What does each machine take, and what are its limits? | [One page per machine](#machines) |
 | Which games fail? | [The list](KNOWN_FAILURES.md#the-list) |
@@ -81,6 +82,7 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 
 ## Play
 
+- [FAQ.md](FAQ.md) — the questions players ask, in short answers.
 - [INSTALLING.md](INSTALLING.md) — which file to download, Windows installers and portable downloads, your first game.
 - [CONTROLS.md](CONTROLS.md) — shortcut table for every console profile.
 - [GAME_STATES.md](GAME_STATES.md) — persistent F8/F9 game states.
