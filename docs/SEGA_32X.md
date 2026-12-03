@@ -109,6 +109,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 - **Quick states** hold the Mega Drive's state and the whole board; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
 - **Multiplayer**: the snapshot and the digest of a match cover the adapter. No match was played, and what a match needs beside them is not looked at yet.
 - **Saves**: battery RAM is the Mega Drive's. The serial EEPROM of NBA Jam Tournament Edition and NFL Quarterback Club is not known: the conversion says so, quick states work.
+- **What the player is told**: the window's title and the F1 page say « interpreter fallback » as soon as the 68000 or one of the two SH-2 interpreted an instruction.
 - **Player feedback** is off: its rows would be the Mega Drive's.
 - **The PWM** holds each sample until the next. Its constant part is filtered out and half its full scale is added to the FM samples, both as in ares; the FM of the two programs may not have the same
   scale. Nothing is measured on a real 32X and no one has listened to it.

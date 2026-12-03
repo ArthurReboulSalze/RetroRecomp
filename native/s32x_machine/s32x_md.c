@@ -231,6 +231,13 @@ void rr_s32x_state_load(const void *in)
     rest_level[0] = rest.rest_level[0]; rest_level[1] = rest.rest_level[1];
 }
 
+extern uint64_t rr16_interpreted(void);
+uint64_t rr_s32x_interpreted(void)
+{
+    const uint64_t main = rr16_interpreted();
+    return main ? main : board.cpu[0].interpreted ? board.cpu[0].interpreted : board.cpu[1].interpreted;
+}
+
 /* ---- multiplayer */
 extern size_t rr16_md_snap_bound(void), rr16_md_snap_save(void *buffer, size_t capacity);
 extern bool rr16_md_snap_load(const void *buffer, size_t size);
