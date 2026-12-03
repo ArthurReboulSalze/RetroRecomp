@@ -32,7 +32,7 @@ import threading
 import time
 from typing import Callable
 
-from . import control, datagram, handshake, invitation, limits, lobby as lobbies, seat_map
+from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, seat_map
 from . import input_records as wire
 from .launch import Refusal
 from .limits import FRAME_BURST, FRAME_RATE, Admission, Counters, NonceMemory, TokenBucket
@@ -85,9 +85,25 @@ class RoomError(Exception):
 
 # ---- this PC's addresses ----
 
+def local_networks(tests: bool = False) -> list[adapters.LocalAddress]:
+    """This PC's IPv4 addresses that a local room may use, with their adapter, the likeliest network first (`adapters`). When
+    the system's own list has none or cannot be read: the probes' (`_probed_addresses`), without a name."""
+    found = [item for item in adapters.system_addresses() if invitation.is_lan_address(item.address, tests)
+             and (tests or item.kind != adapters.LOOPBACK)]          # WSL puts a 10.x address on `lo`: nobody else reaches it
+    if not found:
+        found = [adapters.LocalAddress(address) for address in _probed_addresses()
+                 if invitation.is_lan_address(address, tests)]
+    return adapters.by_preference(found)
+
+
 def local_addresses(tests: bool = False) -> list[str]:
-    """This PC's IPv4 addresses that a local room may use, found locally: the addresses of the PC's own name, and the
-    local address a UDP socket would use towards a few private targets (`connect` on UDP sends nothing)."""
+    """`local_networks`, the addresses alone."""
+    return [item.address for item in local_networks(tests)]
+
+
+def _probed_addresses() -> list[str]:
+    """The addresses of the PC's own name, and the local address a UDP socket would use towards a few private targets
+    (`connect` on UDP sends nothing). Without a default route (Linux) both may give nothing a room can use."""
     found: list[str] = []
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
@@ -103,7 +119,7 @@ def local_addresses(tests: bool = False) -> list[str]:
             pass
         finally:
             probe.close()
-    return [address for address in dict.fromkeys(found) if invitation.is_lan_address(address, tests)]
+    return list(dict.fromkeys(found))
 
 
 def _exclusive(sock: socket.socket, reuse: bool) -> None:
