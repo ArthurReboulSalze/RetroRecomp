@@ -116,6 +116,9 @@ extern RrhkSync rrhk_sync;
 bool rrhk_sync_decide(int mode, double refresh_hz, double machine_hz);   /* pure: lock or not */
 void rrhk_sync_load(bool test_run);       /* the row's value, before the renderer (Variable refresh: the renderer hint) */
 void rrhk_sync_next(void);                /* the row: Auto, Locked, Free, Variable refresh; kept */
+void rrhk_sync_reload(void);              /* D36's F2 switch: the mode of the settings now in use */
+void rrhk_display_set(int wanted);        /* D36's F2 switch: a display mode, applied as F4 applies it */
+void rrhk_main_settings_reload(void);     /* D36's F2 switch: the loop's own settings (reminders, turn badge, resume) */
 void rrhk_sync_value(char *out, size_t size);   /* the row's value as shown */
 void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 
@@ -129,6 +132,13 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_CRT_STYLE (SDL_NUM_SCANCODES + 22)    /* the "CRT style" row (D35) */
 #define RRHK_KEY_LCD_STYLE (SDL_NUM_SCANCODES + 23)    /* the "LCD style" row (D35, a handheld) */
 #define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
+#define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
+
+/* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
+bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */
+bool rrhk_profile_switch_on(void);        /* this game's own settings are in use */
+bool rrhk_profile_switch(bool on);        /* the files only (made, enabled, disabled); false: nothing changed */
+void rrhk_options_reload(const wchar_t *console);   /* rrhk_options.c: game_options.h's settings read again, its run state kept */
 
 /* menu.c: the row icons (1.7.5) */
 int rrhk_action_icon(const char *name, char letters[4]);   /* the icon of a control by its English name; a face button's letters */

@@ -117,9 +117,9 @@ def play_environment(game, profile=None, headless=False) -> tuple[dict, str | No
     if game is None:
         environment = dict(os.environ)
         environment.pop(game_profiles.ENV, None)
+        environment.pop(game_profiles.SHARED_ENV, None)
     else:
-        asked = game if profile is None else dataclasses.replace(game, custom_settings=bool(profile))
-        environment = game_profiles.launch_environment(asked)
+        environment = game_profiles.launch_environment(game, profile=profile)
     if headless:
         environment.update(HEADLESS_ENVIRONMENT)
     return environment, environment.get(game_profiles.ENV)

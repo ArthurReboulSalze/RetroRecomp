@@ -148,8 +148,8 @@ void rrhk_bind(const RrhkMachine *machine) {
 static wchar_t legacy_file[32768];
 
 /* ---- Custom settings per game (docs/HOST_KIT.md, decision D36) ----
- * Only Retro-Recomp applies a profile: it starts the game with RETRO_RECOMP_SETTINGS=<file name>, a bare name looked up in
- * datas/profiles/ of the game's own folder. Then every setting is read from and written to that file, except the base-only
+ * Retro-Recomp's launch names a profile: it starts the game with RETRO_RECOMP_SETTINGS=<file name>, a bare name looked up in
+ * datas/profiles/ of the game's own folder; without it the game follows its own switch (rrhk_profile_switch.inc). Then every setting is read from and written to that file, except the base-only
  * keys (rrhk_base_file: the interface language, which gamepad is which player, the audio output device; F12 recording and
  * the Neo Geo AES/MVS key, read by the game's own code, never leave the base file either). Without the variable nothing
  * changes: the machine's datas/Retro-Recomp.ini, as before. A multiplayer session ignores the variable (every seat keeps the
@@ -225,6 +225,8 @@ static bool profile_variable(wchar_t *out, size_t cap) {
     return true;
 }
 
+#include "rrhk_profile_switch.inc"      /* the F2 switch and the game's own profile (D36, 3 December 2026) */
+
 void rrhk_settings_path(void) {
     legacy_file[0] = 0;
     profile_state = RRHK_PROFILE_NONE;
@@ -242,9 +244,31 @@ void rrhk_settings_path(void) {
     rr_wide_copy(base_file, 32768, rrhk.ini_file);
     rr_wide_copy(base_read, 32768, rrhk.read_file);
     static wchar_t name[1024], profile[32768];
-    if (!profile_variable(name, 1024)) return;
+    own_profile_path();
     const char *session = getenv(RRHK_SESSION_ENV);
-    profile_state = rrhk_profile_resolve(rrhk.data_dir, name, session && session[0], profile, 32768);
+    const bool in_session = session && session[0];
+    /* the F2 switch made under the variable wins over it (rrhk_profile_switch.inc) */
+    if (!in_session && profile_chosen()) {
+        if (profile_choice && profile_file(profile_current)) {
+            profile_state = RRHK_PROFILE_ACTIVE;
+            rr_wide_copy(rrhk.ini_file, 32768, profile_current);
+            rr_wide_copy(rrhk.read_file, 32768, profile_current);
+        }
+        return;
+    }
+    if (!profile_variable(name, 1024)) {
+        /* No variable: the game's own profile when its switch is on (a start by double-click or by a launcher follows it too),
+         * unless the launch asked for the console's settings */
+        if (!in_session && !profile_shared_asked() && own_profile[0] && profile_file(own_profile) && profile_enabled(own_profile)) {
+            profile_state = RRHK_PROFILE_ACTIVE;
+            rr_wide_copy(rrhk.ini_file, 32768, own_profile);
+            rr_wide_copy(rrhk.read_file, 32768, own_profile);
+            rr_wide_copy(profile_current, 32768, own_profile);
+            fprintf(stderr, "[host] custom settings: this game's own (switched on)\n");
+        }
+        return;
+    }
+    profile_state = rrhk_profile_resolve(rrhk.data_dir, name, in_session, profile, 32768);
     char shown[600];
     if (!rr_to_utf8(name, shown, sizeof shown)) snprintf(shown, sizeof shown, "?");
     switch (profile_state) {
@@ -252,6 +276,7 @@ void rrhk_settings_path(void) {
         /* the profile holds everything but the base-only keys; a machine's former file never stands in for it */
         rr_wide_copy(rrhk.ini_file, 32768, profile);
         rr_wide_copy(rrhk.read_file, 32768, profile);
+        rr_wide_copy(profile_current, 32768, profile);
         fprintf(stderr, "[host] custom settings: datas/profiles/%s\n", shown);
         break;
     case RRHK_PROFILE_MISSING:

@@ -482,6 +482,14 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 
 #include "rrhk_resume.inc"
+
+/* D36's F2 switch: what the loop itself reads from the settings at start (the reminders, the turn badge, « Resume last session »),
+ * read again from the file now in use. */
+void rrhk_main_settings_reload(void) {
+    start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
+    turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
+    if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
+}
 #include "rrhk_shot.inc"          /* D43: screenshots */
 
 /* ---- Notices over the game (1.7.4) ----
@@ -963,6 +971,8 @@ static void display_mode(int wanted) {
         (wanted && !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fullscreen_mode", wanted)))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
+/* D36's F2 switch: the mode the settings now in use give, applied as F4 applies it (the window or the full screen). */
+void rrhk_display_set(int wanted) { if (wanted >= 0 && wanted < RR_DISPLAY_MODES && wanted != rrhk.fullscreen) display_mode(wanted); }
 void rrhk_cycle_display(void) { display_mode((rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
 void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.fullscreen_last); }      /* Alt+Enter (D45) */
 

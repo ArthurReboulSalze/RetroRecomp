@@ -175,6 +175,9 @@ typedef struct RrhkUi {
     int gfx_row;                           /* the selected row of the graphics page */
     int rumble;                            /* the shared Vibration row: [Manettes] rumble, default on */
     int widescreen;                        /* 1.7.6: this game shown at 16:9 ([<Console>.Widescreen] <game>=1) */
+    /* D36, 3 December 2026: true while the settings are read again in play (the F2 switch « Settings: Shared / This game »);
+     * settings_loaded then leaves what is not a setting as it is (a computer's typing mode). */
+    bool settings_reload;
 } RrhkUi;
 
 /* D47: a key of a computer's keyboard, for the chooser of the gamepad page. The table is the keyboard as it is drawn, row by row, `guest_key_columns`
@@ -552,6 +555,8 @@ bool rrhk_write_ready(void);                       /* before a write to the pref
  * rrhk_base_file, after rrhk_base_write_ready. Without a profile all of these are the machine's datas/Retro-Recomp.ini. */
 #define RRHK_PROFILE_ENV "RETRO_RECOMP_SETTINGS"
 #define RRHK_PROFILE_ENV_W L"RETRO_RECOMP_SETTINGS"
+/* 3 December 2026: set by a launch that asks for the console's settings (`play --no-profile`): no profile of the game's own. */
+#define RRHK_PROFILE_SHARED_ENV "RETRO_RECOMP_SETTINGS_SHARED"
 enum { RRHK_PROFILE_NONE, RRHK_PROFILE_ACTIVE, RRHK_PROFILE_MISSING, RRHK_PROFILE_REFUSED, RRHK_PROFILE_SESSION };
 int rrhk_settings_profile(void);                   /* RRHK_PROFILE_*: what the variable gave at the start of this run */
 const wchar_t *rrhk_base_file(void);               /* datas/Retro-Recomp.ini, written by the base-only keys */
