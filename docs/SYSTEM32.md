@@ -210,6 +210,24 @@ The last five are of 3 December 2026, on Windows only. Pictures of their play ro
 
 These are short scripted routes: they say nothing of a whole game. A pass is enough on all of them, since the whole program is translated at once.
 
+**The extended level** (3 December 2026, Windows, eight sets one after the other, each with a third route of 18,000 frames, five minutes of scripted play with a few coins):
+
+| Set | Z80 instructions of the long route | V25 (**emulated**) | Distinct pictures | Last frame heard |
+|---|---|---|---|---|
+| `spidman` | 271,137,596 | - | 9,561 | 8,119 |
+| `ga2` | 282,837,560 | 125,001,515 | 13,124 | 11,290 |
+| `slipstrm` | 239,642,388 | - | 8,908 | 18,000 |
+| `holo` | 276,440,945 | - | 5,077 | 15,926 |
+| `sonic` | 234,952,866 | - | 14,056 | 12,690 |
+| `jpark` | 244,446,461 | - | 10,780 | 13,937 |
+| `arabfgtu` | 270,392,910 | 179,546,470 | 10,125 | 9,008 |
+| `svf` | 252,578,587 | - | 13,368 | 18,000 |
+
+The V60 ran 604,048,125 instructions on each, all native, the Z80 all native too, and the traces are the fresh reference's, before and after the compression; the picture moves to the end. Ten captures a
+route were looked at: every set plays (a street, a forest, a race, rounds, a trap level, a jeep ride, a ship, two matches). Where the sound stops early, the captures after it show the game over
+and the demonstration. The short attract routes of those six sets are silent too, and on the runs compared with MAME its recording was silent before the first coin. `alien3`, `f1lapj`, `radmu`,
+`darkedgej` and the five sets of 3 December were not run at this level. The eight runs are from before Holosseum's picture was turned over.
+
 **Holosseum** shows its monitor in a mirror, so its program draws upside down. The player showed it so until 3 December 2026, when a long route's captures were looked
 at; the board now turns the picture over (MAME's `ORIENTATION_FLIP_Y`, the catalogue's `flip_y`, this set alone). Converted again: 2,400 frames of each route, no
 V60 or Z80 instruction interpreted, the title, the choice of the fighter and a fight upright. The comparison with MAME above is of the pixels before it.
