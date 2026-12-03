@@ -282,7 +282,7 @@ def short(text: str) -> str:
               '',
               f'**In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap]({COMING_ANCHOR}). It is not a machine of the',
               'converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.',
-              '**Studied**: the feasibility study is done and nothing is built yet.',
+              '**Studied**: the feasibility study is done, and the machine is not in the converter yet.',
               '',
               '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a',
               f'partial one), drawn from the matrix of [QUALIFICATION.md]({ANCHOR}). It is not a quality score, it mixes none of the five',

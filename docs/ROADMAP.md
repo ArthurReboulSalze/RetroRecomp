@@ -235,7 +235,7 @@ hardware).
 | 8 | Philips CD-i | in progress | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | studied | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
-The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its feasibility study is done; nothing is built yet, and
+The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its feasibility study is done and the first tests have started;
 it comes after the machines in progress. The Saturn is back on the list (it had been set aside in November 2026), and waiting. Every engine taken in keeps a licence that our
 rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).

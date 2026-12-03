@@ -124,7 +124,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 ## Console support
 
 The 26 supported machines are in 1.12.1, the current release ([what each version brought](docs/RELEASE_NOTES.md)), with Adventure (ScummVM) beside them: point-and-click games,
-emulated, [a category of its own](docs/SCUMMVM.md). The experimental ones are still being built and no installation offers them. The next
+emulated, [a category of its own](docs/SCUMMVM.md). Only the lines marked « supported » can be converted: the others are still to come, and no installation offers them. The next
 version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
@@ -174,7 +174,7 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 
 **In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the
 converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.
-**Studied**: the feasibility study is done and nothing is built yet.
+**Studied**: the feasibility study is done, and the machine is not in the converter yet.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five
