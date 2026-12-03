@@ -52,8 +52,8 @@ compared with the figures of a machine whose game code is translated, and it say
   icon of a gun game carries the « shooting » badge (unless icon badges are off). The gun's state is in
   the core's own quick state. The conversion's input check tests a gun port as a gun (each button, the middle of the picture, a
   shot off it). A two-gun game (Point Blank 1 to 3: a GunCon on each port) gives player 2 a gun aimed with pad 2's stick or a second
-  mouse (the kit's per-player pointer). Not yet: the second Justifier (it plugs into the first), and a gun in a multiplayer match
-  (its pointer is not carried yet: the multiplayer specialist's).
+  mouse (the kit's per-player pointer). In a multiplayer match each player aims with
+  their own mouse or pad ([MULTIPLAYER.md](MULTIPLAYER.md)). Not yet: the second Justifier (it plugs into the first).
 - **The DualShock pad** of each player: the d-pad, the four face buttons, L1, R1, L2 and R2 (the gamepad's triggers), L3, R3,
   Start, Select, both sticks and vibration. It powers on in digital mode, as the console's pad does (a game reads its d-pad);
   the **Analog** action (F, or the gamepad's extra button) switches it to analog mode, and a game that wants analog mode
