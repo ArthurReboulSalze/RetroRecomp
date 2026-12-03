@@ -167,6 +167,21 @@ class BoardTests(unittest.TestCase):
                     if not module.convertible(game):
                         self.assertEqual(len(sys16_project.board_bytes(module.board(game), game)), 3)
 
+    def test_laser_ghost_has_three_guns_and_a_route_that_sets_them(self):
+        from retrorecomp import arcade_game
+        game = sys18_catalogue.by_set()['lghost']
+        self.assertEqual((sys18_board.convertible(game), sys16_project.board_bytes(sys18_board.SYSTEM_18, game)), ('', bytes((2, 0, 2))))
+        self.assertEqual(sys18_board.controls(game), {'guns': 3, 'start_is_button1': True})
+        self.assertNotIn('FAKE', {dip['port'] for dip in sys18_catalogue.dips(game)})
+        self.assertIn('"lghost", "Title", ', arcade_game.game_source(sys18_board.MACHINE, game, 'Title'))
+        rows = sys18_board.routes(game, 'a' * 64, 'extended', 3600)
+        self.assertEqual([name for name, _, _ in rows], ['attract', 'play', 'long-1'])
+        self.assertEqual(rows, sys18_board.routes(game, 'a' * 64, 'extended', 3600))
+        for _, frames, script in rows:
+            at = [int(row.split()[0]) for row in script.splitlines()]
+            self.assertEqual((at, at[-1] < frames), (sorted(at), True))
+            self.assertTrue(script.startswith('\n'.join(sys18_board.gun_setting())))
+
     def test_player_one_has_a_coin_whatever_the_chutes_are(self):
         from retrorecomp import arcade_game
         for name, common in (('ddcrew', 0x04), ('mwalk', 0x20), ('mwalku', 0)):

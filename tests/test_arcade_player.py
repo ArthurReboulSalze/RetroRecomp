@@ -148,6 +148,7 @@ class LoopTests(unittest.TestCase):
             del traces['attract']                                                             # a level without it: nothing to compare with
             self.assertEqual(arcade_conversion.unanswered(traces), [])
         self.assertIn('was not compared', arcade_conversion.routes_scope(['play']))
+        self.assertEqual([arcade_conversion.players_driven([script]) for script in ('0 000\n', '# note\n0 000 001\n', '0 000 000 001 g0=8,8 a1=4\n')], ['player 1', 'players 1 and 2', 'players 1 to 3'])
         self.assertEqual(arcade_conversion.routes_scope(['attract', 'play']), 'attract, play; each play is compared with attract (route_warnings)')
 
     def test_the_pad_routes_have_a_play_route_and_the_level_adds_to_them(self):

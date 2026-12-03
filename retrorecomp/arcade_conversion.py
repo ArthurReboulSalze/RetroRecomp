@@ -59,6 +59,12 @@ def unanswered(traces: dict[str, Path]) -> list[str]:
     return found
 
 
+def players_driven(scripts) -> str:
+    """The players whose pads a script names: « frame p1 p2 [p3...] [analogue and gun positions] »."""
+    count = max(sum('=' not in word for word in row.split()[1:]) for script in scripts for row in script.splitlines() if row.strip() and not row.startswith('#'))
+    return 'player 1' if count < 2 else 'players 1 and 2' if count == 2 else f'players 1 to {count}'
+
+
 def routes_scope(routes: list[str]) -> str:
     """The report's words on the routes. A level without an attract route has nothing to compare a play with, and says it."""
     return f"{', '.join(routes)}; " + ('each play is compared with attract (route_warnings)' if 'attract' in routes else
@@ -303,7 +309,7 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
         'build_executable': str(executable), 'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(), 'scan_level': level,
         'validation_workers': workers, 'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
         **({'knowledge': machine.knowledge(found, game, reference)} if machine.knowledge else {}),
-        'qualification_scope': {'controls': f'players 1 to {max(player for _, player, _, _ in controls(machine, game)) + 1}; the scripted routes drive players 1 and 2',
+        'qualification_scope': {'controls': f'players 1 to {max(player for _, player, _, _ in controls(machine, game)) + 1}; the scripted routes drive {players_driven(text for _, _, text in plan)}',
                                 'routes': routes_scope([name for name, _, _ in plan]),
                                 'dip_switches': 'catalogue defaults during validation', 'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)

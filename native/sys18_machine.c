@@ -255,7 +255,7 @@ static void line_starts(unsigned line)
 static uint32_t extra_color(unsigned number) { return number < 64 ? sega_vdp18_color(&vdp, number) : 0; }
 
 /* --- the devices of the 68000's bus -------------------------------------------------------------------------------------------- */
-/* Laser Ghost: an MSM6253 turns the guns' six potentiometers into bits, read one at a time. Player 2's and player 3's share its last two channels. */
+/* Laser Ghost, after MAME's segas18.cpp and msm6253.cpp (license:BSD-3-Clause, copyright-holders:AJR): an MSM6253 turns the guns' six potentiometers into bits, read one at a time. Player 2's and player 3's share its last two channels. */
 static uint8_t gun_shift, gun_select;
 static void gun_start(unsigned channel)
 {
