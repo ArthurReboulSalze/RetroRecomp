@@ -68,6 +68,11 @@ void s32x_run(S32xBoard *b, uint64_t until);
 bool s32x_m68k(S32xBoard *b, uint64_t time, bool write, uint32_t address, unsigned size, uint32_t *value, uint32_t *wait);
 /* The 32X pixels of a line, in the chip's own words; false when it shows nothing there. */
 bool s32x_line(const S32xBoard *b, unsigned y, uint16_t out[S32X_WIDTH]);
+/* The whole board in a block of `sizeof(S32xBoard)` bytes, without an address of this process: the same board gives the same bytes. The cartridge, the native
+   runs and the hooks stay the live board's. `valid`: a board of this cartridge could have written it. */
+void s32x_save(const S32xBoard *b, void *out);
+bool s32x_valid(const S32xBoard *b, const void *in);
+void s32x_load(S32xBoard *b, const void *in);
 /* Which picture a point shows: the 32X pixel goes over when its through bit differs from the priority bit, or over the Mega Drive's backdrop. */
 static inline bool s32x_over(const S32xBoard *b, uint16_t pixel, bool backdrop) { return backdrop || (pixel >> 15) != (b->mode_now >> 7 & 1); }
 /* A Mega Drive line of 256 or 320 points and which of them are backdrop, mixed with ours. Writes 1280 or 320 points of 0xRRGGBB; returns how many. */

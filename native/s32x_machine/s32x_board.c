@@ -450,3 +450,44 @@ unsigned s32x_mix(const S32xBoard *b, unsigned y, const uint32_t *md, const uint
     }
     return total;
 }
+
+/* ---- states */
+#define CPU_ADDRESSES(X) X(rpage) X(wpage) X(low) X(runs) X(array_runs) X(device) X(observe) X(accepted) X(dma_taken) X(board) X(fl_lru) X(core.bus) X(core.user)
+void s32x_save(const S32xBoard *b, void *out)
+{
+    S32xBoard *s = out;
+    memcpy(s, b, sizeof *s);
+    s->rom = NULL;
+    for (unsigned i = 0; i < 2; ++i) {
+#define CLEAR(field) memset(&s->cpu[i].field, 0, sizeof s->cpu[i].field);
+        CPU_ADDRESSES(CLEAR)
+#undef CLEAR
+        s->cpu[i].native = s->cpu[i].interpreted = 0;                       /* how it was run is no state */
+        s->cpu[i].fl_addr = SH2C_NO_LINE; s->cpu[i].fl_mask = s->cpu[i].fl_val = s->cpu[i].fl_none = s->cpu[i].fl_set = s->cpu[i].fl_way = 0;
+        s->cpu[i].deadline = s->cpu[i].onchip_next = 0;                     /* looked at again at once: sh2c_after_load */
+    }
+}
+bool s32x_valid(const S32xBoard *b, const void *in)
+{
+    const S32xBoard *s = in;
+    if (s->rom || s->rom_size != b->rom_size || s->pal != b->pal || s->events > S32X_EVENTS || s->samples > S32X_SAMPLES || s->bank > 3 || s->fs > 1 || s->fs_asked > 1 ||
+        s->dreq_count[0] > 4 || s->dreq_count[1] > 4 || s->dreq_write > 1 || s->dreq_read > 1 || s->pwm[0].count > 3 || s->pwm[1].count > 3) return false;
+    for (unsigned i = 0; i < 2; ++i) if (s->cpu[i].board || s->cpu[i].dma_unit > 2 || s->cpu[i].started > 3 || s->cpu[i].irl > 15) return false;
+    return true;
+}
+void s32x_load(S32xBoard *b, const void *in)
+{
+    static Sh7604 live[2];
+    const uint8_t *const rom = b->rom;
+    const bool native = b->native;
+    memcpy(live, b->cpu, sizeof live);
+    memcpy(b, in, sizeof *b);
+    b->rom = rom; b->native = native;
+    for (unsigned i = 0; i < 2; ++i) {
+#define KEEP(field) memcpy(&b->cpu[i].field, &live[i].field, sizeof live[i].field);
+        CPU_ADDRESSES(KEEP)
+        KEEP(native) KEEP(interpreted)
+#undef KEEP
+        sh2c_after_load(&b->cpu[i]);
+    }
+}

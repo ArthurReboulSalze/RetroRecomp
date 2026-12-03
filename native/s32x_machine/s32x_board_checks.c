@@ -283,6 +283,61 @@ static uint64_t talk(unsigned step)
     return h;
 }
 
+/* What a board is, by name: its timers may be brought forward sooner or later, which is no difference. */
+static uint64_t digest(S32xBoard *x)
+{
+    uint64_t h = 14695981039346656037ull;
+#define MIX(value) h = (h ^ (uint64_t)(value)) * 1099511628211ull
+    for (unsigned i = 0; i < 2; ++i) {
+        const Sh2State *s = &x->cpu[i].core.state;
+        uint32_t v = 0;
+        for (unsigned r = 0; r < 16; ++r) MIX(s->r[r]);
+        MIX(s->pc); MIX(s->sr); MIX(s->gbr); MIX(s->vbr); MIX(s->mach); MIX(s->macl); MIX(s->pr); MIX(s->cycles); MIX(s->delay_pending);
+        sh2c_read(&x->cpu[i], 0xfffffe12u, 2, &v); MIX(v);
+        for (unsigned k = 0; k < sizeof x->cpu[i].cache; ++k) MIX(((const uint8_t *)&x->cpu[i].cache)[k]);
+    }
+    for (unsigned k = 0; k < sizeof x->sdram; ++k) MIX(x->sdram[k]);
+    for (unsigned k = 0; k < sizeof x->fb; ++k) MIX(((const uint8_t *)x->fb)[k]);
+    for (unsigned k = 0; k < 8; ++k) MIX(x->comm[k]);
+    for (unsigned k = 0; k < 256; ++k) MIX(x->palette[k]);
+    MIX(x->now); MIX(x->samples); MIX(x->pwm_next); MIX(x->events); MIX(x->h_count); MIX(x->fs); MIX(x->vblank); MIX(x->hblank);
+#undef MIX
+    return h;
+}
+
+/* A state taken while the two SH-2 talk, the picture and the PWM under way: run on, put back, run on again; then in another board. */
+static void states(void)
+{
+    S32xBoard *const mine = b, *const other = malloc(sizeof *b);
+    uint8_t *const taken = malloc(sizeof *b), *const two = malloc(sizeof *b);
+    talk(333);
+    on_chip(0, 0xfffffe10u, 1, 0);
+    s32x_save(b, taken);
+    const uint64_t at = t;
+    const uint64_t before = digest(b);
+    s32x_run(b, at + 60000);
+    const uint64_t after = digest(b);
+    CHECK("a state: the board went on", before != after, 1);
+    CHECK("a state: it is one", s32x_valid(b, taken), 1);
+    s32x_load(b, taken); s32x_save(b, two);
+    CHECK("a state put back is the same", memcmp(taken, two, sizeof *b), 0);
+    CHECK("a state put back, by name", digest(b), before);
+    s32x_run(b, at + 60000);
+    CHECK("a state: the same follows", digest(b), after);
+    memset(other, 0x5a, sizeof *other);
+    s32x_init(other, rom, sizeof rom, false, master, slave, vectors);
+    s32x_load(other, taken); s32x_save(other, two);
+    CHECK("a state holds no address of this process", memcmp(taken, two, sizeof *b), 0);
+    s32x_run(other, at + 60000);
+    CHECK("a state in another board: the same follows", digest(other), after);
+    ((S32xBoard *)taken)->events = 200;
+    CHECK("a block no board wrote is refused", s32x_valid(b, taken), 0);
+    memset(taken, 0xff, sizeof *b);
+    CHECK("and one of $FF", s32x_valid(b, taken), 0);
+    b = mine;
+    free(other); free(taken); free(two);
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; uint8_t *to; size_t size; } file[] = {{"rom.bin", rom, sizeof rom}, {"master.bin", master, sizeof master}, {"slave.bin", slave, sizeof slave}, {"vectors.bin", vectors, sizeof vectors}};
@@ -301,6 +356,7 @@ int main(int argc, char **argv)
     CHECK("the same at every step of the 68000: 7", talk(7), one);
     CHECK("the same at every step of the 68000: 333", talk(333), one);
     CHECK("the same at every step of the 68000: 50000", talk(50000), one);
+    states();
     printf("32X board: %d answers, %d wrong\n", done, failed);
     return failed != 0;
 }

@@ -84,6 +84,12 @@ def backend(text: str) -> str:
         ('    if (pc < 0x400000u && (RR_MD_SEGA_MAPPER || pc < RR_MD_ROM_BYTES)) {\n', '    if (pc < 0xe00000u) {\n'),
         ('    int ok = genesis_sim_step(&in, &audio, &hooks);\n', '    int ok = genesis_sim_step(&in, &audio, &hooks);\n    rr_s32x_sound(fm,fn);\n'),
         ('int rr16_visible_width(void) { return (g_machine.vdp.reg[12] & 1) ? 320 : 256; }', 'int rr16_visible_width(void) { return rr_s32x_wide() || (g_machine.vdp.reg[12] & 1) ? 320 : 256; }'),
+        ('    *size=4+core+sizeof(RrMdYmTimers)+gun+sizeof(RrMdCartState);\n', '    *size=4+core+sizeof(RrMdYmTimers)+gun+sizeof(RrMdCartState)+rr_s32x_state_size();\n'),
+        ('    memcpy(data+4+core+sizeof(RrMdYmTimers)+gun,rr_md_cart_state(),sizeof(RrMdCartState));\n',
+         '    memcpy(data+4+core+sizeof(RrMdYmTimers)+gun,rr_md_cart_state(),sizeof(RrMdCartState));\n    rr_s32x_state_save(data+*size-rr_s32x_state_size());\n'),
+        ('    if (!data || size<4) return false;\n    uint32_t core; memcpy(&core,data,4);\n',
+         '    if (!data || size<4+rr_s32x_state_size()) return false;\n    size-=rr_s32x_state_size();\n    if(!rr_s32x_state_valid(data+size))return false;\n    uint32_t core; memcpy(&core,data,4);\n'),
+        ('    reset_ok=true; execution_fault=false;\n', '    rr_s32x_state_load(data+size);\n    reset_ok=true; execution_fault=false;\n'),
         ('void rr16_report_details(FILE *file) {\n', 'void rr16_report_details(FILE *file) {\n    rr_s32x_report(file);\n'),
     ):
         text = replace_once(text, old, new)

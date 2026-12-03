@@ -29,5 +29,11 @@ bool rr_s32x_wide(void);
 /* The PWM of the frame that ended, added to its FM samples (stereo). */
 void rr_s32x_sound(int16_t *fm, size_t frames);
 
+/* What a quick state adds to the Mega Drive's. `valid` before anything is changed, then `load`. */
+size_t rr_s32x_state_size(void);
+void rr_s32x_state_save(void *out);
+bool rr_s32x_state_valid(const void *in);
+void rr_s32x_state_load(const void *in);
+
 /* One JSON fragment, beginning with a comma. */
 void rr_s32x_report(FILE *file);

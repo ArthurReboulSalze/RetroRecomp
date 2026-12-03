@@ -16,6 +16,8 @@ static S32xBoard board;
 static uint8_t rom[RR_S32X_ROM_BYTES];
 static uint64_t line_start;                             /* of the line under way, in master clocks */
 static bool wide, interpret;
+static int16_t held[2];                                 /* the PWM's last pair */
+static uint64_t sounded, sound_hash, pwm_samples, pwm_changes;
 
 /* The SH-2 run at 3/7 of the master clock. */
 static uint64_t clock32(uint64_t master) { return master * 3 / 7; }
@@ -71,7 +73,9 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
 #endif
     if (getenv("RR_S32X_OBSERVE") && !notes) notes = calloc(NOTES, sizeof *notes);
     if (notes) for (unsigned i = 0; i < 2; ++i) board.cpu[i].observe = observe;
-    line_start = 0;
+    line_start = sounded = pwm_samples = pwm_changes = 0;
+    sound_hash = 14695981039346656037ull;
+    held[0] = held[1] = 0;
     wide = false;
     post(0, 0, 224);
 }
@@ -137,8 +141,6 @@ int rr_s32x_row(int line, uint32_t *row, const uint8_t *backdrop, int width)
 }
 
 /* ---- sound */
-static int16_t held[2];
-static uint64_t sounded, sound_hash = 14695981039346656037ull, pwm_samples, pwm_changes;
 void rr_s32x_sound(int16_t *fm, size_t frames)
 {
     const uint64_t end = clock32(line_start), start = sounded;
@@ -162,6 +164,36 @@ void rr_s32x_sound(int16_t *fm, size_t frames)
     if (taken < count) { held[0] = board.sample[count - 1][0]; held[1] = board.sample[count - 1][1]; }
     board.samples = 0;
     sounded = end;
+}
+
+/* ---- states: the board, then the little this file keeps */
+typedef struct { uint64_t line_start, sounded; int16_t held[2]; uint32_t wide; } Rest;
+size_t rr_s32x_state_size(void) { return sizeof(S32xBoard) + sizeof(Rest); }
+void rr_s32x_state_save(void *out)
+{
+    static S32xBoard copy;                                                  /* the block may stand at any address */
+    const Rest rest = {line_start, sounded, {held[0], held[1]}, wide};
+    s32x_save(&board, &copy);
+    memcpy(out, &copy, sizeof copy);
+    memcpy((uint8_t *)out + sizeof copy, &rest, sizeof rest);
+}
+static const S32xBoard *block(const void *in, Rest *rest)
+{
+    static S32xBoard copy;
+    memcpy(&copy, in, sizeof copy);
+    memcpy(rest, (const uint8_t *)in + sizeof copy, sizeof *rest);
+    return &copy;
+}
+bool rr_s32x_state_valid(const void *in)
+{
+    Rest rest;
+    return s32x_valid(&board, block(in, &rest)) && rest.wide <= 1 && rest.sounded <= clock32(rest.line_start);
+}
+void rr_s32x_state_load(const void *in)
+{
+    Rest rest;
+    s32x_load(&board, block(in, &rest));
+    line_start = rest.line_start; sounded = rest.sounded; held[0] = rest.held[0]; held[1] = rest.held[1]; wide = rest.wide;
 }
 
 /* ---- what a run leaves */
