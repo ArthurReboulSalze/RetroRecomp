@@ -164,6 +164,16 @@ eight languages; `--json` carries `route_verdict` on the game's row. It is a war
 **What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
 conversion.
 
+## Sharp X68000: the keys XF1 to XF5 and « _ », and the 0 key alone (next release)
+
+`native/x68000_machine/input.c` gives XF1 to XF5 host keys of their own (`RETROK_F13`, `F14`, `F15`, `MODE`, `MENU`). They were
+reachable only with COMPOSE, which stops every other key while held and which the player's host never sends. The 0 key sent two keys,
+0 (`0x0b`) and « _ » (`0x34`), as specification 3.2 recorded it; it is now 0 alone, and « _ » has its own (`RETROK_UNDERSCORE`).
+The host maps none of the new ones yet: the keys of the pad (HOST_KIT D47) are what they are for.
+
+The X68000's game stamp moves, and no other machine's. A quick state of an earlier export is refused cleanly.
+`tests/test_x68000_keyboard.py` presses each host key alone and reads the codes the machine is sent; it fails on the former table.
+
 ## Every machine on the kit: wheels and pedals, real light guns, players' requests (next release)
 
 A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
