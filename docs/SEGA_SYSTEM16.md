@@ -49,7 +49,7 @@ called unverified or guessed there.
 | 5. Microcontrollers, the maths chips of the 171-5797 board | done |
 | 6. System 16A | done: the board, the uPD7751, the i8751; compared with MAME |
 | 7. System 18 | done: the board and its VDP, compared with MAME on the eight games the library holds |
-| 8. Linux, matches on one PC | done for three and five games |
+| 8. Linux, matches on one PC | done: three games with the same final checks on both systems (again on 3 December), five games in matches |
 
 The catalogues (`assets/sys16-catalogue.json`, `assets/sys18-catalogue.json`) are written by `tools/build_sys16_catalogue.py` from the
 pinned drivers. They hold no ROM data, no key and no MCU program: only names, sizes, hashes, layouts and input descriptions.
