@@ -170,8 +170,8 @@ Arthur's first games (3 December 2026): the pointer crept up by itself, and the 
 
 - **The stick.** The pointer took the left stick as it was, so a stick at rest, never quite at 0, moved it. It now has the threshold every machine's
   stick has (`RRHK_STICK_THRESHOLD`, half its travel, round), then goes up to 14 units a field as far as it is pushed (`rrhk_cdi.c`).
-- **The directions.** A press moved 3 units of 768 on its first field and the game took a short press for nothing; it now moves 6 at once, then up to
-  14 when held 0.6 s (`cdi_game.c`). The arrows and S/D reach the game the same way as the pad (checked under a virtual pad on a hidden window).
+- **The directions.** A press moved 3 units of 768 on its first field and the game took a short press for nothing; it now moves 6 at once, then 8, 10, 12 and,
+  from the fifth field (0.1 s), the 14 of a stick pushed to the end, for as long as it is held (`cdi_game.c`): one hold reaches the next choice of a menu. The arrows and S/D reach the game the same way as the pad (checked under a virtual pad on a hidden window).
 - **The F1 page.** A disc whose controls cannot be guessed has two lines of its own, keyed by its digest (`cdi_build.HELP`): Hotel Mario first.
 
 **What moves:** the CD-i's game and host stamps (`cdi_game.c` is also in its quick states' key: a state made before is refused cleanly).
