@@ -20,7 +20,7 @@ static uint32_t sum(const uint8_t *data, size_t bytes) { uint32_t h = 2166136261
 static uint32_t random_state = 88172645u;
 static uint8_t random_byte(void) { random_state ^= random_state << 13; random_state ^= random_state >> 17; random_state ^= random_state << 5; return (uint8_t)(random_state >> 11); }
 
-static uint8_t key[8192], rom[0x8000], one[0x8000], two[0x8000];
+static uint8_t key[8192], rom[0x8000], one[0x8000], two[0x8000], three[0x8000], four[0x8000];
 
 static void fd1094(void)
 {
@@ -61,7 +61,7 @@ static void fd1089(void)
             for (unsigned value = 0; value < 256; ++value) {
                 const unsigned word = (value & 1) << 3 | (value & 2) << 5 | (value & 0xfc) << 8 | 0x0203;          /* the eight bits the chip changes, the others still */
                 in[0] = (uint8_t)(word >> 8); in[1] = (uint8_t)word;
-                fd1089_decrypt(flat, b, in, 2, opcode, data);
+                fd1089_decrypt(flat, b, 0, in, 2, opcode, data);
                 const uint8_t *const out[2] = {opcode, data};
                 for (int n = 0; n < 2; ++n) {
                     const unsigned w = (unsigned)out[n][0] << 8 | out[n][1];
@@ -71,8 +71,10 @@ static void fd1089(void)
             }
         }
         check(!twice, b ? "FD1089B: a permutation of eight bits for every key byte" : "FD1089A: a permutation of eight bits for every key byte");
-        fd1089_decrypt(key, b, rom, sizeof rom, one, two);
+        fd1089_decrypt(key, b, 0, rom, sizeof rom, one, two);
         check(memcmp(one, two, sizeof one) != 0, "FD1089: instructions and data read differently");
+        fd1089_decrypt(key, b, 0x10000, rom, sizeof rom, three, four);
+        check(memcmp(one, three, sizeof one) && memcmp(two, four, sizeof two), "FD1089: the same ROM reads otherwise 64 KiB further");
         printf("  fd1089%c %08x %08x\n", b ? 'b' : 'a', (unsigned)sum(one, sizeof one), (unsigned)sum(two, sizeof two));
         check(sum(one, sizeof one) == (b ? FD1089B_OPCODES : FD1089A_OPCODES) && sum(two, sizeof two) == (b ? FD1089B_DATA : FD1089A_DATA), "FD1089: the pinned sums");
     }

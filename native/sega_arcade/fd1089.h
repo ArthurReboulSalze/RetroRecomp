@@ -8,6 +8,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #define FD1089_KEY_BYTES 8192u
-/* `bytes` bytes of ROM (big-endian words) from 68000 address 0. `variant_b`: the FD1089B. `rom` may be `data`, never `opcodes`. */
-void fd1089_decrypt(const uint8_t key[FD1089_KEY_BYTES], int variant_b, const uint8_t *rom, size_t bytes, uint8_t *opcodes, uint8_t *data);
+/* `bytes` bytes of ROM (big-endian words) that the 68000 reads from `address`: its bits 16 to 23 choose the rule too, so a ROM that a mapper puts elsewhere reads otherwise. `variant_b`: the FD1089B. `rom` may be `data`, never `opcodes`. */
+void fd1089_decrypt(const uint8_t key[FD1089_KEY_BYTES], int variant_b, uint32_t address, const uint8_t *rom, size_t bytes, uint8_t *opcodes, uint8_t *data);
 #endif

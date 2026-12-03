@@ -38,6 +38,7 @@ class Board:
     fm_cmake: Callable[[], str] = str
     fm_links: str = ''
     rom_boards: dict = field(default_factory=dict)
+    second_rom: dict = field(default_factory=dict)                       # ROM boards whose games read their second ROMs away from the first: (offset, 68000 address), for an FD1089
     starts: frozenset = frozenset()
     mappers: frozenset = frozenset()
     four_players: frozenset = frozenset()                                # the init functions of sets with more than two players' ports
@@ -78,7 +79,10 @@ def regions(board: Board, game: dict, found) -> dict[str, bytes]:
         states = sega_decrypt.fd1094(images['maincpu'], built['maincpu:key'], label)
         images.update(opcodes=b''.join(states.images), states=states.table)
     elif game['mapper'] in ('fd1089a', 'fd1089b'):
-        images['opcodes'], images['maincpu'] = sega_decrypt.two_images(game['mapper'], images['maincpu'], built['maincpu:key'], label)
+        rom, split = images['maincpu'], board.second_rom.get(game['board'], (0, 0))[0]
+        parts = ((rom[:split], 0), (rom[split:], board.second_rom[game['board']][1])) if split else ((rom, 0),)
+        images['opcodes'], images['maincpu'] = (b''.join(part) for part in zip(*(sega_decrypt.two_images(game['mapper'], part, built['maincpu:key'], label, address)
+                                                                                 for part, address in parts)))
     elif game['mapper'] == 'mc8123':
         sound = images['soundcpu']
         images['soundopcodes'], data = sega_decrypt.two_images('mc8123', sound[:0x8000], built['soundcpu:key'], label)
