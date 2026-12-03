@@ -125,6 +125,13 @@ The chips' 44 checks and the 23 of the save files pass there too. No real Linux 
 
 Not tried: two PCs, two people, the other sets.
 
+### 4.3 What a play teaches (F12)
+
+The board gives the recorder its places in RAM, in the second ROM and in the Z80's RAM ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). Shown on 3 December 2026 on `twinbee`, whose game runs in RAM, with the translation cut on purpose since
+nothing is left to the interpreter otherwise: the rule of the copied pages was off and the conversion played the attract mode only. A scripted play of 3,600 frames then ran 278,794 instructions of the 68000 and 854,334 of the Z80
+interpreted. One game was played in a window on SDL's offscreen driver, with keys pressed by a program, and closed normally: 1,538 places. The next conversion took them in, and the same play left 23,117 and 33,042. Its trace is the
+same before, after, and against the fresh reference. No person played it.
+
 ## 5. Known limits
 
 * The memories of a board are 0 at power-on and the picture's palette black; MAME's are 0 and its palette a default one.

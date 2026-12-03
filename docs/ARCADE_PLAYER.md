@@ -50,11 +50,11 @@ file, and a match teaches nothing. The next conversion takes the file in and giv
 - **The format is one for every board** (`arcade_hints.h`), in the numbers 14 to 16, which the CPS-1 uses in its own files with another meaning.
 - **A board gives its rows in `each_observed`**, with `rr_observed_each` for a 68000 and `each_seen` for a Z80. It leaves out the ROM regions the conversion translates whole: they
   would teach nothing and put program bytes in a file, decrypted ones on an encrypted board. An offset in a banked sound ROM carries no byte of it. Code in RAM is kept as its instruction's bytes.
-- **A machine names its reader in `ArcadeMachine.hints`** (`arcade_hints.document` for the common rows). Without `each_observed` a play teaches nothing and F12 stays off: today the System 16 and 18 have both.
+- **A machine names its reader in `ArcadeMachine.hints`** (`arcade_hints.document` for the common rows). Without `each_observed` a play teaches nothing and F12 stays off: today the System 16 and 18, the Konami 68000 boards and the GX400 have both.
 - **The rows have no provenance.** They serve the conversion that reads them. The library's observations do not receive them, and they are never shared.
 - **Shown on one set (3 December 2026).** No set of the library leaves anything to the interpreter, so the sound program of Aurail was translated on its first 1 KiB only, and the conversions
   played the attract mode only. A played session of 1,800 frames ran 13,483,569 Z80 instructions interpreted. Recorded, it gave 944 offsets, and none after the next conversion, with the same trace as before and as the
-  reference. A window closed normally (hidden, SDL's dummy drivers) also wrote its file. Rows of code in RAM are checked by `tools/arcade_player_selftest.py` and `tests/test_arcade_hints.py`, not yet by a game.
+  reference. A window closed normally (hidden, SDL's dummy drivers) also wrote its file. Rows of code in RAM are checked by `tools/arcade_player_selftest.py` and `tests/test_arcade_hints.py`, and by a game: TwinBee ([KONAMI_GX400.md](KONAMI_GX400.md), section 4.3).
 - A file of another machine or a damaged one gives nothing. A row for an unknown processor, or an impossible one, is left out. If the rows exceed a bound of the translation, the conversion goes on without them and says so.
 
 ## Command line of a game
