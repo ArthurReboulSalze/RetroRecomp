@@ -158,9 +158,11 @@ Attract mode, 1,800 frames, against MAME 0.289; four of them were measured befor
 - In the pictures of `wrestwar` that were looked at, a few pixels of the first line differ. The probable cause is the clocks between the two interrupts, as above; not proven.
 - **`cotton`, `bayroute` and `ryukyua` map their work RAM elsewhere** than where the tool reads it in MAME: their work RAM was not compared.
 - **Sound** (median correlation): 0.92 to 0.998 for eighteen sets and 0.73 for `quartet2` (System 16A, see above); `wb31`, `wb32`, `mvp` and `sonicbom` made no sound long enough to compare. **`cotton` has 0.17**: its
-  music starts about 52 ms after MAME's and is some 57 ms late at the thirteenth second. A log of the Z80's ports in both shows the start: its program starts the YM2151's timer again at
-  each tick, our ticks gained 0.5 ms in the first 0.37 s, and a command was then taken 10 ms later, at another tick. The probable cause is the shared YM2151 wrapper, which counts a timer by whole
-  samples, so that one started inside a sample ends 0 to 16 microseconds early. The rest of the 52 ms was not followed. The wrapper belongs to published machines and was left as it is.
+  music starts about 52 ms after MAME's. The cause was followed on a log of the Z80's ports and of the command line in both (3 December 2026). The sound program starts the YM2151's timers again at each tick;
+  in 0.37 s our ticks had gained 0.5 ms on MAME's. The 68000 gives its music command at 0.36657 s in both. MAME's Z80 is then still in the moment where it takes a command, and reads it 60 microseconds later;
+  ours has just left it, reads it 10 ms later, and has just missed the tick of 52.2 ms where the music starts. **Why the ticks gain**: a timer started inside a sample counts that sample whole here, so it ends 0
+  to 16 microseconds early; MAME counts from the write. Which one the chip does is not known: its prescaler runs all the time, which would also make a first tick short, and ymfm says so of timer B. So this is a
+  difference with MAME, not a fault shown. The wrapper belongs to published machines and was left as it is. The delay grows to about 57 ms by the thirteenth second; that part was not followed.
 
 ### What stages 7 and 8 measured (2 December 2026)
 
