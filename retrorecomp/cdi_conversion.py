@@ -30,6 +30,13 @@ BUTTON_1, BUTTON_2 = 1, 2
 PLAY = ((300, 572, 320, 0), (310, 572, 320, BUTTON_1), (320, 572, 320, 0))
 WALK_START = 900            # the loading of the disc, its maker's logos
 PLAY_FRAMES = 1800          # the shortest play route
+# Discs whose own menus the walk does not get through: the places pressed with button 1 (field, x, y) before it, keyed by the disc's digest. Numbers about a disc, reviewed
+# on pictures; a disc without a row only has the walk.
+OPENINGS = {
+    # Zelda's Adventure (Europe): the introduction skipped, CREATE, two letters, DONE, then PLAY once the save is written.
+    '459d095ee1d877db894aab798c9259820f4387b95172bf77cd9000d3755d905b':
+        ((1700, 384, 280), (1900, 384, 280), (2100, 384, 280), (2400, 192, 420), (2700, 160, 320), (2780, 330, 320), (2900, 618, 168), (3600, 192, 340), (3800, 192, 340)),
+}
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 STATE_SETTLE = 600
@@ -52,11 +59,15 @@ def script_text(rows) -> str:
     return ''.join(f'{frame} {x} {y} {buttons}\n' for frame, x, y, buttons in rows)
 
 
-def play_rows(frames: int, seed: int) -> list[tuple[int, int, int, int]]:
-    """PLAY CD-I, then a deterministic walk of the pointer: it goes to a place of the picture and presses (button 1 three times out of four), or it is pushed
-    in one direction for a while with button 1 tapped, as a pad does. The same walk for every disc; its seed is the disc's."""
+def play_rows(frames: int, seed: int, opening: tuple = ()) -> list[tuple[int, int, int, int]]:
+    """PLAY CD-I, then a deterministic walk of the pointer: it goes to a place of the picture and presses (button 1 three times out of four), it is pushed
+    in one direction for a while with button 1 tapped, as a pad does, or a button is held where it is (a short press never launches the ball of CD-i Pinball).
+    The same walk for every disc; its seed is the disc's."""
     rows, state, frame, x, y = list(PLAY), seed & 0x7FFFFFFF or 1, WALK_START, 384, 280
-    while frame < frames - 80:
+    for at, x, y in opening:
+        rows += [(at, x, y, 0), (at + 12, x, y, BUTTON_1), (at + 22, x, y, 0)]
+        frame = at + 300
+    while frame < frames - 180:
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF
         pick = state >> 8
         if pick & 1:
@@ -64,6 +75,10 @@ def play_rows(frames: int, seed: int) -> list[tuple[int, int, int, int]]:
             button = BUTTON_2 if pick >> 20 & 3 == 3 else BUTTON_1
             rows += [(frame, x, y, 0), (frame + 10, x, y, button), (frame + 18, x, y, 0)]
             frame += 40 + (pick >> 5) % 50
+        elif not pick >> 18 & 3:
+            held = 70 + (pick >> 4) % 70
+            rows += [(frame, x, y, (BUTTON_1, BUTTON_2, BUTTON_1, BUTTON_1 | BUTTON_2)[pick >> 1 & 3]), (frame + held, x, y, 0)]
+            frame += held + 20
         else:
             dx, dy = ((12, 0), (-12, 0), (0, 12), (0, -12), (12, -8), (-12, -8))[(pick >> 1) % 6]
             for step in range(20):
@@ -78,10 +93,11 @@ def routes(identity: str, *, frames: int, level: str) -> list[tuple[str, int, st
     """(name, fields, script): `attract` (PLAY CD-I, then nothing), `play`, then long routes at the extended and thorough levels."""
     seed = int(identity[:8], 16)
     rows = [] if level == 'quick' else [('attract', frames, script_text(PLAY))]
-    play = max(frames, PLAY_FRAMES)
-    rows.append(('play', play, script_text(play_rows(play, seed))))
+    opening = OPENINGS.get(identity, ())
+    play = max(frames, PLAY_FRAMES) + (opening[-1][0] - WALK_START if opening else 0)          # as many fields of walk as any disc
+    rows.append(('play', play, script_text(play_rows(play, seed, opening))))
     for index in range(LONG_ROUTES[level]):
-        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1)))))
+        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1), opening))))
     return rows
 
 

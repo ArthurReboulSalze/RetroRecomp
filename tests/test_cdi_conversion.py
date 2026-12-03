@@ -53,6 +53,19 @@ class RouteTests(unittest.TestCase):
                 self.assertLess(len(rows), 16384, name)                  # native/cdi_machine/cdi_game.c keeps that many
         self.assertNotEqual(cdi_conversion.routes('1' * 64, frames=3600, level='quick'), cdi_conversion.routes('2' * 64, frames=3600, level='quick'))
 
+    def test_the_walk_holds_a_button_and_a_disc_of_the_table_gets_its_opening_first(self):
+        rows = cdi_conversion.play_rows(9000, 424242)
+        self.assertTrue(any(after[0] - row[0] >= 70 for row, after in zip(rows, rows[1:]) if row[3]))
+        self.assertEqual(rows, sorted(rows, key=lambda row: row[0]))
+        for identity, opening in cdi_conversion.OPENINGS.items():
+            self.assertRegex(identity, '^[0-9a-f]{64}$')
+            name, frames, text = cdi_conversion.routes(identity, frames=3600, level='standard')[1]
+            fields = [int(line.split()[0]) for line in text.splitlines()]
+            self.assertEqual((name, fields), ('play', sorted(fields)))
+            self.assertIn(f'{opening[0][0] + 12} {opening[0][1]} {opening[0][2]} 1\n', text)
+            self.assertGreater(frames, opening[-1][0] + 2000)
+            self.assertFalse([field for field in fields if opening[-1][0] + 22 < field < opening[-1][0] + 300])
+
     def test_every_damaged_state_differs_from_the_state(self):
         state = bytes(range(256)) * 8
         damaged = cdi_conversion.damaged_states(state)
