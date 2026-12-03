@@ -199,6 +199,14 @@ of `jpark` was within about 2 pixels of the aim for both guns, and that of `alie
 not measured). `alien3` without the EEPROM of the factory has no gun adjustment at all and cannot be aimed until it is made in the test menu; the figures above are
 after it. A pad, a mouse or a light gun in a real window was not tried.
 
+**What a play teaches (F12, [ARCADE_PLAYER.md](ARCADE_PLAYER.md#what-a-play-teaches-f12)).** The sound Z80 gives its places: an offset in a sample bank, without any byte of the
+ROM, or the four bytes of an instruction in the RAM shared with the V60. The V60 gives none, and this is on purpose: its whole program ROM has its steps already, and the
+translation has no form for an instruction in RAM, so no row could change the next conversion (an instruction has up to 22 bytes, a record 16). No V60 code in RAM was seen on the
+eight sets of the census, nor since. The V25 is emulated and gives none. No set leaves anything to the interpreter today, so this was shown on 3 December 2026 on `spidman` with the sound program
+translated on its first 1 KiB only, and conversions whose route only inserts a coin: a played session of 1,800 frames ran 6,324,788 Z80 instructions interpreted; recorded, it gave 843 offsets, and the next
+conversion ran the same session with none, with the trace of before and of the reference. A damaged file and another machine's gave nothing, and the library kept no row. Code in the
+RAM was not met by a game.
+
 What a player's window lacks today is the shared player's (its « Limits today »): seats beyond four, a mouse for the trackballs, an analogue trigger
 for the pedals, and the switch page of a gun set.
 
