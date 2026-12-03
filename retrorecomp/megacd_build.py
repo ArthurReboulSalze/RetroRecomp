@@ -20,8 +20,8 @@ from .platforms import build_executable, build_jobs, cmake_target_args
 
 MACHINE = ('megacd_machine.c', 'megacd_disc.c', 'megacd_format.c', 'megacd_z80.c', 'megacd_state.c', 'megacd_gun.c')
 MACHINE_HEADERS = ('megacd_machine.h', 'megacd_disc.h', 'megacd_backup.h', 'megacd_z80.h', 'megacd_gun.h', 'retro_console16.h')
-# The light guns: the Mega Drive's own model, as it is.
-GUN = ('gun16.c', 'gun16.h')
+# The light guns and the HV counter: the Mega Drive's own files, as they are.
+GUN = ('gun16.c', 'gun16.h', 'md_timing.h')
 # The sound Z80: no ROM, its 8 KiB of RAM (seen twice) may run code, every step guarded by the live bytes.
 Z80S = (z80_boards.BoardZ80(swept=(), ram=((0, 0x4000),)),)
 PROBE = ('megacd_probe.c', 'megacd_steps.c', 'megacd_no_steps.c')

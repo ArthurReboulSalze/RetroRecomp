@@ -183,7 +183,7 @@ facts; no external emulator gun implementation was copied:
   [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers): the Super Nintendo Justifier's serial
   word, gun selection and latch line; [bsnes](https://github.com/bsnes-emu/bsnes) consulted for its behaviour only.
 - [Genesis Plus GX lightgun implementation](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/input_hw/lightgun.c):
-  comparison of documented Menacer counter conversion.
+  comparison of documented Menacer counter conversion. Read for facts only, as `core/loadrom.c` of the same project for the Mega-CD's discs ([MEGACD.md](MEGACD.md)): its terms are noncommercial, no code was copied.
 - [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers):
   Scope serial data, auto-read, one-shot buttons and latch line.
 - [Super Famicom register documentation](https://wiki.superfamicom.org/registers):

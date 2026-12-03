@@ -5,8 +5,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
-/* The value the HV counter gives: what the sensor latched, as the VDP keeps it or while the level 2 handler runs. */
-uint16_t rr_megacd_gun_hv(uint16_t counter);
+/* The HV counter: the place of the beam when the bus is read (native/md_timing.h), or what a gun's sensor latched, as the VDP keeps it or while the level 2
+ * handler runs. */
+uint16_t rr_megacd_hv(int v30, int h40);
 
 /* One line of an input script: `frame pad1 pad2` (hexadecimal masks, megacd_machine.h), and in a gun game `x y buttons` when the first gun is aimed (the picture's
  * dots and lines; 1 trigger, 2 aux, 4 secondary, 8 start, 16 off the picture). 0 at the end of the file or on a line that is not one. */

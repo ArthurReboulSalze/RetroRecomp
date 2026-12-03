@@ -685,7 +685,6 @@ INPUTS = _resolve({
         'native/md_read_checks.c',
         'native/md_sram_checks.c',
         'native/md_step_dispatch.c',
-        'native/md_timing.h',
         'native/md_timing_checks.c',
         'native/md_vdp_batch_checks.c',
         'native/md_vdp_dma.h',
@@ -1881,6 +1880,10 @@ INPUTS = _resolve({
     ('family:m68000', 'a1200'): (
         'retrorecomp.m68000',
         'native/md_exception_decode.h',
+    ),
+    # The beam's counters, taken as they are by the Mega-CD. Game role.
+    ('md', 's32x', 'megacd'): (
+        'native/md_timing.h',
     ),
     # The guns of the 16-bit consoles: the Mega-CD compiles the Mega Drive's model as it is. Game role.
     ('family:rr16', 'megacd'): (
