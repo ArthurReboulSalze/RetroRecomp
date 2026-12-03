@@ -14,7 +14,7 @@
  *             (2D machines), 1 the picture read at each output pixel's own row (a 3D machine's internal resolution, D35:
  *             the input grid then has the picture's own columns, and CRTS' beams are laid over the picture), -n the
  *             console's grid read from mip level n (a 3D machine's « Console resolution »: the picture reduced n times by two)
- * The numbers come from the CRT style (scanlines.h rr_crt_styles): soft, sharp, arcade. */
+ * The numbers come from the CRT style (scanlines.h rr_crt_styles): soft, sharp, arcade, light. */
 static const char rrhk_crts_hlsl_head[] =
     "cbuffer RrLook : register(b0) { float4 rr_in; float4 rr_out; float4 rr_map; float4 rr_look; float4 rr_more; };\n"
     "Texture2D rr_picture : register(t0);\n"

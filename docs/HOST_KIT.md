@@ -763,7 +763,7 @@ X68000 too, without asking again**.
     OpenGL drivers cache them after the first run).
   * **Styles** (27 November 2026, after the players' first shots on Discord: a sharper CRT, an arcade monitor, handheld screens
     closer to the real ones). F3's list keeps its length; each look gets a style, kept per machine in `[<Console>.Video]`:
-    * **CRT style** (`crt_style`: 0 soft, 1 sharp, 2 arcade), a row of the options page after « F3 Filter » (on the graphics
+    * **CRT style** (`crt_style`: 0 soft, 1 sharp, 2 arcade, 3 light), a row of the options page after « F3 Filter » (on the graphics
       page of the 3D machines, after its Filter row; Restore defaults puts back the machine's). One set of numbers per style in
       `native/scanlines.h` `rr_crt_styles`, read by both stages. **Soft** is the look as merged. **Sharp**: CRTS' blur -6
       instead of -2.5 and a lighter mask; stage 1 draws each line at a whole multiple of the picture's width before the
@@ -772,6 +772,15 @@ X68000 too, without asking again**.
       a gain of 1.3 after the mask (ours, before the tone map) and in stage 1 a larger boost and glow, and a slighter curve
       (0.018, 0.024). A machine names the style a player starts from (`RrhkMachine.crt_style`): arcade on the CPS-1, CPS-1.5
       and CPS-2 adapter and on the Neo Geo, soft elsewhere. An unknown value is the machine's default.
+      **Light** (3 December 2026, a player's request on Reddit, the lightest of three strengths shown to Arthur): CRTS' thin 0.58
+      (between two lines, 0.75 of a beam's light, where soft keeps 0.29), a mask level of 0.88, a gain of 1.08, blur -3.5; stage 1: beams
+      0.30 wide and 0.30 deep, unlit stripes at 236 of 255, a vignette of 0.12, flat and curved alike (the flat frame takes the style's
+      vignette and corner when they are smaller than its own 0.25 and 0.0105, which no other style's are). On Super Mario Bros.
+      3, Sonic 2 and Final Fight (one picture each, flat, 1080p and 4K) the mean of the picture stays at 98 to 101 % of the plain one
+      on the card and 93 to 100 % in stage 1, against 83 to 89 % and 71 to 84 % for soft. The three first styles do not move: of
+      144 pictures compared before and after (three games, flat and curved, 1080p and 4K, the card's pass and stage 1), 143 are
+      identical to the pixel, and the last (Final Fight, curved, soft, Direct3D 11) varies by itself from run to run: nine pixels by one
+      level, the same two pictures with either build. Number 3 is unknown to a 1.12.1 export, which shows its machine's default.
     * **LCD style** (`lcd_style`: 0 real screen, 1 grid), a row on the handhelds only. Filter 6 is now named « LCD screen ».
       **Real screen** draws the machine's panel (`RrhkMachine.lcd_panel`, `RRHK_PANEL_*`): a colour TFT (Game Boy Color,
       Game Boy Advance; the default when a machine names none) with a dark matrix and R G B columns in each cell; the Game

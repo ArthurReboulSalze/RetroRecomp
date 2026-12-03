@@ -138,7 +138,7 @@ typedef struct {
 
 /* D35: the CRT styles and the LCD panels a machine names (RrhkMachine.crt_style, lcd_panel): the numbers of scanlines.h's
  * RR_CRT_* and RR_PANEL_* (rrhk_video.c checks they agree). */
-enum { RRHK_CRT_SOFT, RRHK_CRT_SHARP, RRHK_CRT_ARCADE };
+enum { RRHK_CRT_SOFT, RRHK_CRT_SHARP, RRHK_CRT_ARCADE, RRHK_CRT_LIGHT };
 enum { RRHK_PANEL_TFT, RRHK_PANEL_STN, RRHK_PANEL_DMG };
 
 typedef struct RrhkUi {
