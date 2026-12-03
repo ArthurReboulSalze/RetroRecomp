@@ -465,10 +465,9 @@ void rrhk_resume_skip(void);
 /* A machine that starts itself again (a restart: the Amiga, the Atari ST, a Neo Geo changing mode): no save at this stop, and
  * the process it starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only). */
 void rrhk_resume_fresh_child(void);
-/* The F8 file set aside around a last-session request of a machine whose runtime saves and loads one file only (rrhk_resume.inc). */
+/* A Master System or Game Gear game of 1.12.1 or earlier, killed while it wrote its last session, left its F8 file as `hold`: given back
+ * (rrhk_resume.inc). Nothing sets an F8 file aside any more. */
 bool rrhk_hold_recover(const wchar_t *quick, const wchar_t *hold);
-bool rrhk_hold_begin(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool load);
-bool rrhk_hold_finish(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool saved);
 
 /* Services for machine adapters. */
 const char *rrhk_audio_device(void);               /* the output device asked for (the name SDL lists), NULL for the system default */

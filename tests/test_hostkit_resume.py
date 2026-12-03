@@ -65,10 +65,13 @@ class WhoOffersIt(unittest.TestCase):
         self.assertIn('rr_gb_machine.state_path = rr_gb_state_path', gb)
         self.assertIn('gb_context_save_state_file(ctx, name)', gb)
         sms = (ADAPTERS / 'rrhk_sms.c').read_text(encoding='utf-8')
-        self.assertIn('L".hold"', sms)                  # the F8 file set aside around a last-session request
-        self.assertIn('rrhk_hold_begin(quick_file, hold_file, last_file, load)', sms)
+        self.assertIn('return smsrecomp_request_state_file(path, load);', sms)      # the last session by its own path: the F8 file is never touched
+        self.assertIn('rrhk_hold_recover(quick_file, held);', sms)                  # one a 1.12.1 game left aside is given back
+        for gone in ('rrhk_hold_begin', 'rrhk_hold_finish'):
+            for path in (ROOT / 'native/hostkit').rglob('*.*'):
+                self.assertNotIn(gone, path.read_text(encoding='utf-8'), path.name)
         self.assertIn('machine.resume = resume_possible();', sms)      # not on the « functions » engine, nor linked
-        # gamestate.inc and paths.c are game inputs of every machine: the last session leaves them as they are
+        # the runtime knows paths, not the kit's last session
         for name in ('native/gamestate.inc', 'native/gamestate.h', 'native/paths.c', 'native/paths.h'):
             self.assertNotIn('.last', (ROOT / name).read_text(encoding='utf-8'), name)
             self.assertNotIn('RR_LAST', (ROOT / name).read_text(encoding='utf-8'), name)

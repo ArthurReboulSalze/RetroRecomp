@@ -989,12 +989,9 @@ X68000 too, without asking again**.
   * **The special cases.**
     * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) and reads and writes any other path
       with the runtime's file functions, with the slot's resets after a load.
-    * **Master System and Game Gear:** the runtime saves and loads one file (`gamestate.inc`, a game input of every machine,
-      unchanged). For a last-session request the adapter sets the F8 file aside with the kit's `rrhk_hold_begin` (the F8 file
-      becomes `.hold`; an empty `.hold` when there was none), lets the runtime save or load, and `rrhk_hold_finish` makes the
-      saved file `<game>-quicksave.state.last` (or removes the copy it loaded) and puts the F8 file back. `rrhk_hold_recover`
-      runs before any request and when the game closes: a process stopped anywhere in between gets its F8 file back, or no
-      file when it had none (never a phantom quick state), and a request is refused while a hold remains.
+    * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_request_state_file`), at the same instruction
+      boundary as F8 and F9: the F8 file is never touched. Until 1.12.1 the adapter renamed it aside around the request; a file a killed game left
+      so (`<game>-quicksave.state.hold`) is given back at the next start (`rrhk_hold_recover`).
     * **X68000:** the path the kit gives is used, and a resume is checked against the disks (`RrhkMachine.resume_allowed`).
       Its states carry the writable disks, and a load writes them back. So when the game closes having written its last
       session, the disks' hash is kept in `<last>.disks`, after the core's final flush. A resume is allowed only while the
@@ -1003,7 +1000,7 @@ X68000 too, without asking again**.
   * **The converter's resume check.** `RETRORECOMP_HOST_RESUME_QUIT=<frame>` stops a run as a player does, at that frame.
     The log gives `last session saving` / `last session resumed` with the guest frame and the machine's digest, which must
     match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM): the save and the load, the runs that never
-    resume, a deferred machine, the bound, a crash after a resume, the row off, restarts, kills during the hold, a failed
+    resume, a deferred machine, the bound, a crash after a resume, the row off, restarts, a file a 1.12.1 game left aside, a failed
     rename, a close during a deferred load.
   * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
     A tick in the converter's per-game menus may come later.
