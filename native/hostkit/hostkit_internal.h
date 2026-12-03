@@ -6,8 +6,11 @@
 #include "scanline_sdl.h"
 #include "xbr_sdl.h"
 
-bool rrhk_options_hidden(int button);  /* options.c: a button of the Options combination still held from the menu's press */
-#define RRHK_COMBO_ROWS 8     /* Quit, Restart, Quick save, Quick load (1.7.5), Fast forward, Max speed (1.7.6), Options (1.9.0), Screenshot (D43) */
+/* options.c: a button of player p's pad kept from the game: the Options press (1.9.0), or a combination that acted (D44), until it is let go */
+bool rrhk_options_hidden(int p, int button);
+#define RRHK_COMBO_ROWS 9     /* Quit, Restart, Quick save, Quick load (1.7.5), Fast forward, Max speed (1.7.6), Options (1.9.0), Screenshot (D43), Autofire (D44) */
+#define RRHK_COMBO_L2 (1u << 24)      /* a combination's triggers, as the options keep them (rrhk_options.c checks these names too) */
+#define RRHK_COMBO_R2 (1u << 25)
 #define RRHK_COMBO_SHOT 7
 #define RRHK_COMBO_FAST 4
 #define RRHK_COMBO_MAX 5
@@ -299,10 +302,22 @@ void rrhk_options_notice(void);           /* shows why a combination was not tak
 bool rrhk_options_quick_save(int menu);     /* 1.7.5: player 1's pad combination, once per hold */
 bool rrhk_options_quick_load(int menu);
 bool rrhk_options_component(int key, int button);   /* a key or button that belongs to a quit/restart combination being captured or held */
-/* 1.8.2: where a pad button stands in the restart combination (a bit set): 1 a member of it (a combination of two buttons or more),
- * 2 another member is held on that pad now, 4 this very button is held. 0: not a member. rrhk_events.c defers the host Pause on
- * such a button, so that Start+Select (Pause on Start) resets instead of pausing. */
-unsigned rrhk_restart_combo_state(SDL_JoystickID pad, int button);
+bool rrhk_options_autofire(int menu);       /* D44: player 1's pad combination, pressed once */
+/* D44, the host-side actions' combinations (RrhkMachine.combo_actions). input.c: the action takes one; its buttons now as a mask, 0 none.
+ * options.c: the buttons player p's pad holds (false: no event of that pad yet, or the window has no focus); a longer combination of that pad
+ * around `pad`, whole in `held` or (whole false) bound at all; a row of the table that has exactly this combination and acts first. */
+bool rrhk_action_combines(int action);
+unsigned rrhk_action_pad(int player, int action);
+bool rrhk_action_set_pad(int player, int action, unsigned pad);
+bool rrhk_pad_mask(int player, unsigned *held);
+bool rrhk_pad_longer(int player, unsigned pad, unsigned held, bool whole);
+bool rrhk_pad_taken(int player, unsigned pad);
+void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
+void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
+void rrhk_pad_names(char *out, size_t size, unsigned pad);
+bool rrhk_combo_busy(void);                         /* a combination is being captured, or « move it here? » waits */
+void rrhk_action_combo_start(int action);           /* Enter on such a row of the gamepad page */
+bool rrhk_action_combo_here(int action);            /* this row waits for its buttons */
 void rrhk_options_audio(void *pcm, unsigned frames, int channels, int floating, int rate);
 void rrhk_options_audio_reset(void);
 bool rrhk_sound_toggle_mute(void);   /* M: flip, keep in the preferences, true when muted */

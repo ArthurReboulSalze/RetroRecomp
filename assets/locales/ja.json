@@ -1866,6 +1866,9 @@
     "Screenshot": "スクリーンショット",
     "Press: screenshot": "押す: スクリーンショット",
     "Screenshot saved in Pictures": "ピクチャに保存しました",
-    "Screenshot not saved": "保存できませんでした"
+    "Screenshot not saved": "保存できませんでした",
+    "Autofire": "連射",
+    "Press: autofire on/off": "押す: 連射 オン/オフ",
+    "F6: fixed key": "F6: 固定キー"
   }
 }

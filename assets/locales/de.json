@@ -1866,6 +1866,9 @@
     "Screenshot": "Screenshot",
     "Press: screenshot": "Drücken: Screenshot",
     "Screenshot saved in Pictures": "Screenshot in Bilder gespeichert",
-    "Screenshot not saved": "Screenshot nicht gespeichert"
+    "Screenshot not saved": "Screenshot nicht gespeichert",
+    "Autofire": "Dauerfeuer",
+    "Press: autofire on/off": "Drücken: Dauerfeuer an/aus",
+    "F6: fixed key": "F6: feste Taste"
   }
 }

@@ -39,7 +39,7 @@ extern "C" {
 #define RRHK_PAD_RIGHT_TRIGGER ((SDL_GameControllerButton)65)
 /* 1.7.6: a stick direction as a binding of a digital control, on every machine (66..73, fixed and stored as such): pushed past
  * the stick threshold of D1, released under half of it (rr_trigger_step). It only adds a press: what a machine reads of the
- * sticks themselves (rrhk_pad_axes) is unchanged. A host-side action (bit 0) refuses it, as it refuses a trigger. */
+ * sticks themselves (rrhk_pad_axes) is unchanged. A host-side action (bit 0) refuses it. */
 #define RRHK_PAD_LSTICK_UP ((SDL_GameControllerButton)66)
 #define RRHK_PAD_LSTICK_DOWN ((SDL_GameControllerButton)67)
 #define RRHK_PAD_LSTICK_LEFT ((SDL_GameControllerButton)68)
@@ -49,6 +49,11 @@ extern "C" {
 #define RRHK_PAD_RSTICK_LEFT ((SDL_GameControllerButton)72)
 #define RRHK_PAD_RSTICK_RIGHT ((SDL_GameControllerButton)73)
 #define RRHK_PAD_IS_STICK(value) ((int)(value) >= 66 && (int)(value) <= 73)
+/* D44: a host-side action (host_pause, host_media, combo_actions) may hold a combination of the pad: this bit and the buttons' mask
+ * (game_options.h: SDL's buttons, L2 and R2 as bits 24 and 25), stored as such. One button alone is stored as ever. A game of 1.12.1 or
+ * earlier knows no such value and keeps its default. */
+#define RRHK_PAD_COMBO 0x10000000
+#define RRHK_PAD_IS_COMBO(value) ((int)(value) >= RRHK_PAD_COMBO)
 
 /* Menu numbers of RrhkUi.menu (options.c checks them against game_options.h). */
 #define RRHK_MENU_HELP 1
@@ -370,6 +375,9 @@ typedef struct RrhkMachine {
      * play, it asks media_select for the next disc (after the last, the first) and shows "Disc 2/3". The swap itself (lid,
      * eject, insert over several frames) is the machine's. */
     int host_media;
+    /* D44: more host-side actions whose gamepad row takes a combination of buttons, one bit per row of `actions` (the keypad's open row,
+     * a computer's Pause, the PlayStation's Analog); host_pause and host_media always do. They are read with rrhk_action_pressed. */
+    uint32_t combo_actions;
     /* 1.7.6: the machine's games may draw an anamorphic widescreen picture (squeezed by their own 16:9 option): the options page
      * offers "Screen format: 4:3 / 16:9", kept per game, and at 16:9 the kit shows the picture 16 wide for 9 high. Only the
      * displayed rectangle changes; the machine and its picture do not. false: no row. */
@@ -481,6 +489,7 @@ bool rrhk_pad_released(int player);                /* no button and no trigger o
 bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
 /* An action the machine handles itself instead of reading it in the pad word: its row in RrhkMachine.actions, as the player bound it.
  * Pressed: the players who pressed it in this event, in play (bit 0 = first player; 0 in a menu, during a capture, on a repeating key).
+ * A combination, or a button inside a longer combination, comes as an event of the kit's own (RrhkMachine.combo_actions).
  * Held: on the keyboard while the window has the focus, or on that player's gamepad. */
 unsigned rrhk_action_pressed(const SDL_Event *event, int action);
 bool rrhk_action_held(int player, int action);

@@ -587,6 +587,7 @@ static bool begin_frame(RrhkRun *r) {
     if (!rrhk.menu && !r->pending_state && !resume.closing && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
     rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
     if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !resume.closing) shot.wanted = true;
+    if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu) rrhk_toggle_autofire();      /* D44: as F6 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;

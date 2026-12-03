@@ -1096,6 +1096,27 @@ X68000 too, without asking again**.
     hidden-window test run writes nothing.
   * Self-tests: `tools/game_options_selftest.py` (the row) and `tools/hostkit_capabilities_selftest.py` (key and pad in the real loop, both files decoded and
     compared pixel by pixel).
+* <a id="d44"></a>**D44 — Every host action of a pad takes a combination** (Arthur, 3 December 2026). The game's own controls stay one button each.
+  * **The host-side rows of a machine** join the eight combinations: `host_pause`, `host_media`, and the rows of `RrhkMachine.combo_actions` (the PlayStation's
+    Analog, the ColecoVision's keypad, the computers' Pause). Each player's own page and pad; the table stays player 1's (D13). One button, the default
+    included, is stored as ever and swaps with the game control that has it; several buttons, or a trigger alone, are `RRHK_PAD_COMBO | mask` in the same
+    entry, which a game of 1.12.1 ignores (it keeps its default). A game row never takes one. The capture and « move it here? » (D42) are the table's
+    (`RrComboHost` in `game_options.h`).
+  * **The longest combination held whole wins** on its pad and blocks the shorter ones until they are let go (`rr_pad_longer`). A press inside a longer one
+    (Screenshot, Max speed, Autofire, Options, a host-side row) acts when it is let go, and Pause after 200 ms at the latest (the rule of 1.8.2, which this
+    replaces). A press nothing contains acts at once, a host-side button by its own event, as before. Holds need no wait. Fast forward starts at once and stops
+    when the longer one is complete. Options is no longer refused inside or around another combination. R3 + Select stays the chat's: Options
+    never overlaps it, no press equals it, and in a session it counts as a longer combination.
+  * **What the game receives.** No game control waits, ever. The pad word holds every button until the combination acts; then the buttons of a combination of two
+    or more are left out of that player's word until all of them are up (`rrhk_pad_hide`, read by `pad_held`). Not earlier: a game may read Start + Select
+    itself. In a match they are left out of this PC's own word, before it is sent: no seat applies a rule of its own. Not covered: a gun's
+    buttons, the sticks, and the rows a machine reads with `rrhk_action_held`.
+  * **Autofire** joins the table (`RR_COMBO_FIRE`, `[<Console>.Options] autofire_pad`, F6 on the keyboard, no button by default). Mute, filter, display,
+    record and a machine's F5 or F11 have no pad row: the Options menu has them, and the page already scrolls.
+  * **Names:** one set for every pad (A B X Y L1 R1 L2 R2 L3 R3 Select Start Guide); a DualSense's Create button is « Select ». Stick directions are not taken.
+  * **How a fired action reaches the machine:** as an event of the kit's own in the loop's order, answered by `rrhk_action_pressed`; an adapter reads its
+    host-side row with that call, never `ui->buttons`.
+  * Self-tests: `tools/game_options_selftest.py` (`nested`) and `tools/hostkit_capabilities_selftest.py` (`host_combo_script`: the real loop and one virtual pad).
 
 
 Rows marked **pending** have no decision yet; the kit rule above applies to

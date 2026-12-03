@@ -562,20 +562,20 @@ static void full_script(void) {
         axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
         key(SDL_SCANCODE_F2);          /* F2 closes its page and its tiles at once; L1 stays on the left trigger for the next start */
         break;
-    case 63:    /* a trigger is refused on a host-side row (Change disc): the kit's notice, the row still waits for a button */
+    case 63:    /* D44: a trigger on a host-side row (Change disc) is a combination like another; R2 is Fast forward's: the page asks, Esc keeps */
         CHECK(ui->menu == 0);
         key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
         for (int row = 0; row < A_DISC; ++row) key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 64:
-        CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->row == A_DISC && ui->capturing);
+        CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->row == A_DISC && rrhk_action_combo_here(A_DISC) && !ui->capturing);
         axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767);
         break;
     case 65:
-        CHECK(ui->capturing && ui->buttons[0][A_DISC] == SDL_CONTROLLER_BUTTON_PADDLE1 && ui->buttons[0][A_R2] == RRHK_PAD_RIGHT_TRIGGER);
-        CHECK(!strcmp(ui->status, "Reserved button or config unavailable"));
-        axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+        if (rrhk_action_combo_here(A_DISC)) { axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); --step; break; }
+        CHECK(rrhk_combo_moving() && ui->buttons[0][A_DISC] == SDL_CONTROLLER_BUTTON_PADDLE1 && ui->buttons[0][A_R2] == RRHK_PAD_RIGHT_TRIGGER);
+        CHECK(!strcmp(ui->status, "Fast forward uses it: move it here?"));
         key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_F2);     /* cancel the binding, close F2 */
         break;
     case 66:    /* the options page with more rows than it shows at once: the machine adds six */
@@ -963,6 +963,117 @@ static void pause_combo_script(void) {
     case 20: CHECK(ui->menu == 0); ui->buttons[0][A_ANALOG] = SDL_CONTROLLER_BUTTON_MISC1; stop = true; break;
     default: break;
     }
+}
+
+/* D44: the host-side rows (Pause, Change disc) on combinations: captured on the F2 page like the combinations below them, kept, shown; in
+ * play the longest combination wins, the shorter press waits for its release, and the buttons of one that acted are no longer the game's
+ * until they are up. Player 1's Pause is on the Analog row here, as in the script above. */
+#define HC_SEL SDL_CONTROLLER_BUTTON_BACK
+#define HC_R1 SDL_CONTROLLER_BUTTON_RIGHTSHOULDER
+#define HC_L1 SDL_CONTROLLER_BUTTON_LEFTSHOULDER
+static Uint64 hc_t0;
+static int hc_discs;
+static void hc_row(int row) {      /* F2, player 1's gamepad page, a row of it, Enter */
+    key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+    for (int r = 0; r < row; ++r) key(SDL_SCANCODE_DOWN);
+    key(SDL_SCANCODE_RETURN);
+}
+static void host_combo_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const Uint64 now = SDL_GetTicks64();
+    char value[80];
+    switch (step++) {
+    case 0: CHECK(ui->menu == 0 && disc == 0); hc_discs = disc_calls; hc_row(A_DISC); break;
+    case 1:     /* Change disc waits for a combination: the kit's plain capture is not the one that runs */
+        CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1 && ui->row == A_DISC && !ui->capturing);
+        CHECK(rrhk_action_combo_here(A_DISC) && rrhk_combo_capturing_pad() && !rrhk_action_combo_here(A_ANALOG));
+        button(HC_SEL, true);
+        break;
+    case 2: button(HC_R1, true); break;
+    case 3: button(HC_R1, false); button(HC_SEL, false); break;
+    case 4:
+        CHECK(!rrhk_combo_busy() && rrhk_action_pad(0, A_DISC) == ((1u << HC_SEL) | (1u << HC_R1)));
+        CHECK(ini(L"Test3D.Gamepad.Player1", L"ChangeDisc") == (RRHK_PAD_COMBO | (1 << HC_SEL) | (1 << HC_R1)));
+        CHECK(ui->buttons[0][A_R1] == HC_R1 && ui->buttons[0][A_SELECT] == HC_SEL);       /* the game's own rows keep theirs */
+        rrhk_pad_names(value, sizeof value, rrhk_action_pad(0, A_DISC)); CHECK(!strcmp(value, "Select + R1"));
+        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);      /* the Analog row: the Pause here */
+        break;
+    case 5: CHECK(rrhk_action_combo_here(A_ANALOG)); axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); break;
+    case 6: axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); break;
+    case 7:     /* R2 alone is Fast forward's: the page asks, B keeps both as they were */
+        CHECK(rrhk_combo_moving() && !strcmp(ui->status, "Fast forward uses it: move it here?") && rrhk_combo_set(RRHK_COMBO_FAST, true));
+        button(SDL_CONTROLLER_BUTTON_B, true); break;
+    case 8: button(SDL_CONTROLLER_BUTTON_B, false); break;
+    case 9: CHECK(!rrhk_combo_moving() && ui->menu == RRHK_MENU_CONTROLS && rrhk_action_pad(0, A_ANALOG) == (1u << SDL_CONTROLLER_BUTTON_MISC1));
+        key(SDL_SCANCODE_RETURN); break;
+    case 10: CHECK(rrhk_action_combo_here(A_ANALOG)); button(HC_SEL, true); button(HC_L1, true); button(HC_R1, true); break;
+    case 11: button(HC_SEL, false); button(HC_L1, false); button(HC_R1, false); break;
+    case 12:
+        CHECK(rrhk_action_pad(0, A_ANALOG) == ((1u << HC_SEL) | (1u << HC_L1) | (1u << HC_R1)));
+        key(SDL_SCANCODE_F2);
+        break;
+    /* in play: Select + R1 is inside Select + L1 + R1, so the disc changes when it is let go; the game had every button meanwhile */
+    case 13: CHECK(ui->menu == 0 && last_pad[0] == 0); button(HC_SEL, true); break;
+    case 14: button(HC_R1, true); break;
+    case 15: hc_t0 = now; break;
+    case 16:
+        if (now - hc_t0 < 300) { CHECK(disc_calls == hc_discs && last_pad[0] == (0x8000 | 0x200)); --step; break; }
+        button(HC_R1, false);
+        break;
+    case 17: break;
+    case 18: CHECK(disc_calls == hc_discs + 1 && ui->menu == 0); button(HC_SEL, false); break;
+    /* the three buttons: the Pause at once, never the disc, whichever is let go first */
+    case 19: CHECK(last_pad[0] == 0); button(HC_SEL, true); button(HC_R1, true); break;
+    case 20: button(HC_L1, true); break;
+    case 21: CHECK(ui->menu == RRHK_MENU_PAUSE); button(HC_L1, false); break;
+    case 22: button(HC_R1, false); button(HC_SEL, false); break;
+    case 23: CHECK(ui->menu == RRHK_MENU_PAUSE && disc_calls == hc_discs + 1); key(SDL_SCANCODE_ESCAPE); break;
+    /* nothing longer any more: the disc changes at the press, and from then the game has neither button until both are up */
+    case 24: CHECK(ui->menu == 0); CHECK(rrhk_action_set_pad(0, A_ANALOG, 1u << SDL_CONTROLLER_BUTTON_MISC1)); button(HC_SEL, true); break;
+    case 25: CHECK(last_pad[0] == 0x8000); button(HC_R1, true); break;
+    case 26: break;
+    case 27: CHECK(disc_calls == hc_discs + 2 && last_pad[0] == 0); button(HC_SEL, false); break;
+    case 28: button(SDL_CONTROLLER_BUTTON_A, true); break;
+    case 29: CHECK(last_pad[0] == CROSS_BIT); button(HC_SEL, true); break;       /* R1 still held: both stay kept back, the rest plays */
+    case 30: break;
+    case 31: CHECK(last_pad[0] == CROSS_BIT && disc_calls == hc_discs + 3); button(HC_R1, false); button(HC_SEL, false); button(SDL_CONTROLLER_BUTTON_A, false); break;
+    case 32: button(HC_R1, true); break;
+    case 33: break;
+    case 34: CHECK(last_pad[0] == 0x200); button(HC_R1, false); break;         /* all up: the game's again */
+    /* a game row that takes MISC1 swaps as ever; a combination is never given to a game row */
+    case 35:
+        ui->player = 0;
+        rrhk_assign(0, A_L3, true, SDL_CONTROLLER_BUTTON_MISC1);
+        CHECK(ui->buttons[0][A_L3] == SDL_CONTROLLER_BUTTON_MISC1 && rrhk_action_pad(0, A_ANALOG) == (1u << SDL_CONTROLLER_BUTTON_LEFTSTICK));
+        rrhk_assign(0, A_DISC, true, SDL_CONTROLLER_BUTTON_MISC1);
+        CHECK(rrhk_action_pad(0, A_DISC) == (1u << SDL_CONTROLLER_BUTTON_MISC1) && (int)ui->buttons[0][A_L3] == -1);
+        rrhk_assign(0, A_L3, true, SDL_CONTROLLER_BUTTON_LEFTSTICK);       /* from the Analog row: each back to its own */
+        rrhk_assign(0, A_ANALOG, true, SDL_CONTROLLER_BUTTON_MISC1);
+        CHECK(rrhk_action_set_pad(0, A_DISC, (1u << HC_SEL) | (1u << HC_R1)));
+        break;
+    /* Autofire on player 1's pad (D44) */
+    case 36: hc_row(ACTIONS + RRHK_COMBO_ROWS - 1); break;
+    case 37: CHECK(rrhk_combo_capturing(RRHK_COMBO_ROWS - 1, true) && !strcmp(rrhk_combo_label(RRHK_COMBO_ROWS - 1), "Autofire"));
+        button(HC_SEL, true); button(SDL_CONTROLLER_BUTTON_LEFTSTICK, true); break;
+    case 38: button(HC_SEL, false); button(SDL_CONTROLLER_BUTTON_LEFTSTICK, false); break;
+    case 39: CHECK(ini(L"Test3D.Options", L"autofire_pad") == ((1 << HC_SEL) | (1 << SDL_CONTROLLER_BUTTON_LEFTSTICK))); key(SDL_SCANCODE_F2); break;
+    case 40: CHECK(ui->menu == 0 && !ui->autofire); button(HC_SEL, true); button(SDL_CONTROLLER_BUTTON_LEFTSTICK, true); break;
+    case 41: CHECK(ui->autofire == 1); break;
+    case 42: CHECK(ui->autofire == 1); button(HC_SEL, false); button(SDL_CONTROLLER_BUTTON_LEFTSTICK, false); break;
+    case 43: key(SDL_SCANCODE_F6); break;
+    case 44: CHECK(ui->autofire == 0); stop = true; break;
+    default: break;
+    }
+}
+/* The next start: the combination is read back; a value with no button this kit knows is the default again, a game row never takes one. */
+static void host_combo_reload(void) {
+    if (step++) { stop = true; return; }
+    RrhkUi *ui = rrhk_ui();
+    CHECK(rrhk_action_pad(0, A_DISC) == ((1u << HC_SEL) | (1u << HC_R1)) && rrhk_action_pad(0, A_ANALOG) == (1u << SDL_CONTROLLER_BUTTON_MISC1));
+    CHECK(ui->buttons[0][A_CROSS] == SDL_CONTROLLER_BUTTON_A);
+    CHECK(rr_ini_set(L"Test3D.Gamepad.Player1", L"ChangeDisc", L"-1", ui->ini_file) && rr_ini_set(L"Test3D.Gamepad.Player1", L"Cross", L"0", ui->ini_file));
+    CHECK(rr_ini_set(L"Test3D.Options", L"autofire_pad", L"0", ui->ini_file));
+    stop = true;
 }
 
 /* 1.7.5: on a console profile (no trigger_buttons), a game row bound to R2 by F2, then held in play: the row's bit, no speed. */
@@ -1743,10 +1854,13 @@ static void shot_script(void) {
         shot_t0 = SDL_GetTicks64();
         break;
     case 5:
+        /* D44: L3 is inside Quit's L3 + R3, so this press acts when it is let go */
+        if (shot_pad && SDL_GetTicks64() - shot_t0 < 100) { CHECK(strcmp(ui->status, "Screenshot saved in Pictures") != 0); --step; break; }
+        if (shot_pad) button(SDL_CONTROLLER_BUTTON_LEFTSTICK, false);
         if (strcmp(ui->status, "Screenshot saved in Pictures") && SDL_GetTicks64() - shot_t0 < 5000) { --step; break; }
         CHECK(!strcmp(ui->status, "Screenshot saved in Pictures"));
         shots_saved += !strcmp(ui->status, "Screenshot saved in Pictures");
-        if (shot_pad) button(SDL_CONTROLLER_BUTTON_LEFTSTICK, false); else hold_key(SDL_SCANCODE_F10, false);
+        if (!shot_pad) hold_key(SDL_SCANCODE_F10, false);
         stop = true;
         break;
     default: break;
@@ -1885,6 +1999,20 @@ int main(int argc, char **argv) {
     begin(pause_combo_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 20);
+    /* 6b2. D44: the host-side rows on combinations. */
+    plain.host_media = 1 + A_DISC; plain.media_count = full.media_count; plain.media_current = full.media_current; plain.media_select = full.media_select;
+    disc = 0; refuse_disc = false;
+    begin(host_combo_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 45);
+    {
+        char text[32]; wchar_t wide[32];
+        snprintf(text, sizeof text, "%d", RRHK_PAD_COMBO | 3); CHECK(rr_from_utf8(text, wide, 32));
+        CHECK(rr_ini_set(L"Test3D.Gamepad.Player1", L"Cross", wide, rrhk_ui()->ini_file));
+    }
+    begin(host_combo_reload);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    plain.host_media = 0; plain.media_count = NULL; plain.media_current = NULL; plain.media_select = NULL; disc = 0;
     plain.host_pause = 0;
     /* 6c. D43: the screenshots. */
     if (getenv("RETRORECOMP_HOST_PICTURES")) {

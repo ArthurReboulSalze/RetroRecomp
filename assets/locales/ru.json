@@ -1866,6 +1866,9 @@
     "Screenshot": "Снимок экрана",
     "Press: screenshot": "Нажать: снимок экрана",
     "Screenshot saved in Pictures": "Снимок сохранён в Изображениях",
-    "Screenshot not saved": "Снимок не сохранён"
+    "Screenshot not saved": "Снимок не сохранён",
+    "Autofire": "Автоогонь",
+    "Press: autofire on/off": "Нажать: автоогонь вкл/выкл",
+    "F6: fixed key": "F6: фиксированная клавиша"
   }
 }

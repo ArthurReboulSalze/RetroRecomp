@@ -484,7 +484,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.option_rows = a_option_rows; machine.key_event = a_key_event;   /* the computers' keyboard row, then the CPU's speed */
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held;
+      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.pad_rows = a_pad_rows; machine.pad_row_count = 1;      /* "Mouse port" on player 2's gamepad page */
       machine.snap_bound = a_snap_bound; machine.snap_save = a_snap_save; machine.snap_load = a_snap_load;
       machine.digest = a_digest; machine.side_effects = a_side_effects;

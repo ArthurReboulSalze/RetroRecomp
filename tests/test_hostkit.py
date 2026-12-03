@@ -228,9 +228,10 @@ class SoundAndSpeedTests(unittest.TestCase):
 
     def test_a_chord_of_the_quit_or_restart_combination_is_not_a_sound_key(self):
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
-        # Pause (two), Change disc (two, 1.7.0), the Tab hold, and M / backquote; and the multiplayer session's refusal of the
-        # backquote and Change disc keys, which asks the same question
-        self.assertEqual(events.count('rrhk_options_component('), 8)
+        # the keys of Pause and Change disc, the Tab hold, and M / backquote; and the multiplayer session's refusal of the
+        # backquote and Change disc keys, which asks the same question. Their pad buttons are D44's (rrhk_pad_taken, rrhk_pad_longer)
+        self.assertEqual(events.count('rrhk_options_component('), 6)
+        self.assertIn('rrhk_pad_taken(p, pad) || rrhk_pad_longer(p, pad, held, true)', events)
 
     def test_the_new_strings_are_in_every_locale(self):
         import json

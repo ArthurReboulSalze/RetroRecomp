@@ -477,8 +477,18 @@ pages.
   the Quick save combination saves the quick state, held one second the Quick load combination loads it,
   once per hold, as F8 and F9 do; inside a menu they do nothing. Their rows say the time, and a hold let go too soon is told once in play
   (unless the game uses one of these buttons itself).
-- **A combination another row already has** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot): the page names that row and asks
-  to move it here. Enter or A moves it and frees the other row; Esc, B or anything else changes nothing. Until 1.12.1 it was refused.
+- **Autofire (gamepad page):** a press switches it, as F6; no button by default.
+- **Pause/Menu, Change disc, Analog, the computers' Pause and the ColecoVision's on-screen keypad** take a combination too, on each player's own
+  gamepad page (until 1.12.1, one button). The game's own controls stay one button each. Sticks are not part of a combination.
+- **How many buttons:** as many as you press together, L2 and R2 included; the page has room for about four names.
+- **Combinations inside one another** (Select for Screenshot, Select + R1 for Quick save): the longest one held wins, and the shorter one does nothing
+  until it is let go. A press that is inside a longer combination acts when you **let it go**; Pause after 0.2 s at the latest. A press that is inside
+  none acts at once. Fast forward starts at once and stops when a longer combination is complete.
+- **What the game gets:** until a combination acts, every button of it, with no delay: Select + R1 does press Select, then R1, in the game, and a game that
+  reads Start + Select itself keeps it until the hold is over. From the moment it acts, a combination of two buttons or more is kept from the game until
+  all its buttons are up. A single button given to the host and to the game does both. A gun's own buttons and the sticks are never kept back.
+- **A combination another row already has** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot, Autofire, the rows of the
+  line above): the page names that row and asks to move it here. Enter or A moves it and frees the other row; Esc, B or anything else changes nothing. Until 1.12.1 it was refused.
 - **Hold the key, button or combination for one second** to quit through the normal shutdown
   path, preserving ordinary saves and shutdown-only fallback hints. Configured
   quit buttons take priority over host pause/reset shortcuts; cartridge inputs

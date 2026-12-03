@@ -14,7 +14,7 @@
 typedef char rrhk_menu_numbers_follow_game_options[
     (RRHK_MENU_CONTROLS == RR_CONTROLS_MENU && RRHK_MENU_PAGE == RR_GUN_MENU &&
      RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS == RR_COMBO_ROWS &&
-     RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
+     RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
 
 /* The options page holds more rows than the fourteen game_options.h draws at once (1.7.0: the kit's own rows, the shared ones
  * and a machine's): the kit keeps them all here and hands game_options.h a window of fourteen around the selected row, which
@@ -59,10 +59,12 @@ void rrhk_option_row_run(RrhkOptionRows *rows, int key, int icon, const char *fo
     if (rows->count > before) rows->run[before] = true;
 }
 
+static void host_actions_start(void);      /* D44, below */
 void rrhk_options_init(const wchar_t *console) {
     /* D36: the game's profile when the shell resolved one (rrhk.ini_file is then that file), else the base file */
     rr_options_init_in(console, rrhk.ini_file, rrhk_base_file(), rrhk_write_ready, rrhk_base_write_ready);
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
+    host_actions_start();
 }
 void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard(machine, count); }
 void rrhk_options_observe(const SDL_Event *event) { rr_options_observe(event); }
@@ -81,24 +83,56 @@ void rrhk_options_notice(void) {
     rrhk_notice(rr_options.status, 2200);
 }
 bool rrhk_options_component(int key, int button) { return rr_options_component(key, button); }
-unsigned rrhk_restart_combo_state(SDL_JoystickID pad, int button) {
-    if (button < 0 || button >= SDL_CONTROLLER_BUTTON_MAX) return 0;
-    const Uint32 bit = 1u << button, mask = (Uint32)rr_options.combo[RR_COMBO_RESTART].pad;
-    if (!(mask & bit) || !(mask & ~bit)) return 0;
-    Uint32 held = 0;
-    for (int i = 0; i < 4; ++i) if (rr_options.pads[i].id == pad) held = rr_options.pads[i].mask;
-    return 1u | ((held & mask & ~bit) ? 2u : 0u) | ((held & bit) ? 4u : 0u);
+/* D44: the host-side actions of the machine, described to game_options.h: its capture names them and moves a combination from or to them. */
+static const char *action_label(int row) { return rrhk.machine->actions[row].name; }
+static Uint32 action_pad(int player, int row) { return rrhk_action_pad(player, row); }
+static bool action_set(int player, int row, Uint32 pad) { return rrhk_action_set_pad(player, row, pad); }
+static RrComboHost combo_host = {0, action_pad, action_label, action_set};
+bool rrhk_pad_mask(int p, unsigned *held) {
+    *held = 0;
+    if (!rr_options.focused || p < 0 || p >= RRHK_MAX_PLAYERS || !rrhk.pads[p]) return false;
+    const SDL_JoystickID id = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(rrhk.pads[p]));
+    for (int i = 0; i < 4; ++i) if (rr_options.pads[i].id == id) { *held = rr_options.pads[i].mask; return true; }
+    return false;
 }
+bool rrhk_pad_longer(int p, unsigned pad, unsigned held, bool whole) {
+    rr_options.chat = rrhk_session_on;
+    return rr_pad_longer(p, pad, held, whole);
+}
+/* Quit's own combination keeps its buttons from the host-side actions, as before D44; a press row of the same buttons acts alone. */
+bool rrhk_pad_taken(int p, unsigned pad) {
+    for (int c = 0; c < RR_COMBO_ROWS && p == 0; ++c)
+        if ((c == RR_COMBO_QUIT || !rr_combo_info[c].hold_ms) && (Uint32)rr_options.combo[c].pad == pad) return true;
+    return false;
+}
+/* A combination of two buttons or more that acted is no longer the game's: its buttons are kept from the pad word until all of them are
+ * up. Nothing is kept back before: no game control waits. One button alone hides nothing (a button the player gave to both does both). */
+static Uint32 hidden[RRHK_MAX_PLAYERS];
+static void host_actions_start(void) {
+    combo_host.count = rrhk.machine->action_count;
+    rr_options.host = &combo_host;
+    memset(hidden, 0, sizeof hidden);
+}
+void rrhk_pad_hide(int p, unsigned pad) {
+    if (p >= 0 && p < RRHK_MAX_PLAYERS && (pad & (pad - 1))) hidden[p] |= pad;
+}
+void rrhk_combo_hide(int index) {
+    if (rr_options.combo[index].held >= 2) rrhk_pad_hide(0, (Uint32)rr_options.combo[index].pad);
+}
+void rrhk_pad_names(char *out, size_t size, unsigned pad) { rr_pad_names(out, size, pad); }
+bool rrhk_combo_busy(void) { return rr_options.capture || rr_options.move_to; }
 /* 1.9.0: a pad button (or trigger) of the Options combination that opened or closed the menu: hidden from the game until every
  * button of that combination is released, on every pad. */
-bool rrhk_options_hidden(int button) {
-    if (!rr_options.menu_hold) return false;
-    Uint32 held = 0;
-    for (int i = 0; i < 4; ++i) held |= rr_options.pads[i].mask;
-    if (!(held & rr_options.menu_hold)) { rr_options.menu_hold = 0; return false; }
+bool rrhk_options_hidden(int p, int button) {
+    if (!rr_options.menu_hold && !hidden[p]) return false;
     const Uint32 bit = button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX ? 1u << button :
         button == RRHK_PAD_LEFT_TRIGGER ? RR_PAD_L2 : button == RRHK_PAD_RIGHT_TRIGGER ? RR_PAD_R2 : 0;
-    return (bit & rr_options.menu_hold) != 0;
+    Uint32 held = 0;
+    for (int i = 0; i < 4; ++i) held |= rr_options.pads[i].mask;
+    if (!(held & rr_options.menu_hold)) rr_options.menu_hold = 0;
+    unsigned own = 0;
+    if (hidden[p] && rrhk_pad_mask(p, &own) && !(own & hidden[p])) hidden[p] = 0;       /* D44: that player's pad alone */
+    return (bit & (rr_options.menu_hold | hidden[p])) != 0;
 }
 /* The gamepad Quit and Restart combinations are held on player 1's pad only, as the F2 capture takes the selected player's:
  * on an arcade board Start+Coin is any player's normal play, and another player's hold must not restart or quit the game for
@@ -106,6 +140,7 @@ bool rrhk_options_hidden(int button) {
  * game_options.h tracks every pad it has seen; for the two checks the kit hides the buttons of the pads that are not player 1's
  * (looked up at each poll, so hot-plug and the Gamepad row of F2 are followed) and gives them back at once. */
 static bool player1_only(bool (*check)(int), int menu) {
+    rr_options.chat = rrhk_session_on;
     const SDL_JoystickID owner = rrhk.pads[0] ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(rrhk.pads[0])) : -1;
     const int count = (int)(sizeof rr_options.pads / sizeof rr_options.pads[0]);
     Uint32 held[sizeof rr_options.pads / sizeof rr_options.pads[0]];
@@ -117,14 +152,20 @@ static bool player1_only(bool (*check)(int), int menu) {
     for (int i = 0; i < count; ++i) rr_options.pads[i].mask = held[i];
     return fired;
 }
-bool rrhk_options_quit(int menu) { return player1_only(rr_options_quit, menu); }
-bool rrhk_options_restart(int menu) { return player1_only(rr_options_restart, menu); }
-bool rrhk_options_quick_save(int menu) { return player1_only(rr_options_quick_save, menu); }
-bool rrhk_options_quick_load(int menu) { return player1_only(rr_options_quick_load, menu); }
+/* The row acted: its buttons are kept from the game until they are up (D44). The speed rows say it themselves: a trigger the game has wins. */
+static bool acted(int index, bool fired) {
+    if (fired) rrhk_combo_hide(index);
+    return fired;
+}
+bool rrhk_options_quit(int menu) { return acted(RR_COMBO_QUIT, player1_only(rr_options_quit, menu)); }
+bool rrhk_options_restart(int menu) { return acted(RR_COMBO_RESTART, player1_only(rr_options_restart, menu)); }
+bool rrhk_options_quick_save(int menu) { return acted(RR_COMBO_SAVE, player1_only(rr_options_quick_save, menu)); }
+bool rrhk_options_quick_load(int menu) { return acted(RR_COMBO_LOAD, player1_only(rr_options_quick_load, menu)); }
+bool rrhk_options_autofire(int menu) { return acted(RR_COMBO_FIRE, player1_only(rr_options_autofire, menu)); }
 /* Screenshot (D43). On a computer the guest may have the key: with the function keys handed to it or the full typing, only Ctrl+F1 to F12 are ours
  * (rr_options_host_fkey's rule), and no other key with the full typing. */
 bool rrhk_options_screenshot(int menu) {
-    if (!player1_only(rr_options_screenshot, menu)) return false;
+    if (!acted(RR_COMBO_SHOT, player1_only(rr_options_screenshot, menu))) return false;
     const RrCombo *combo = &rr_options.combo[RR_COMBO_SHOT];
     if (combo->held != 1) return true;                       /* a pad's */
     const SDL_Keymod mod = SDL_GetModState();
@@ -328,6 +369,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
 /* A gamepad combination is captured from the selected player's own pad, like a button binding (divergence 3): a
  * player without a pad waits, and the page says so (rrhk_menu_draw). */
 void rrhk_combo_start(int index, bool gamepad) {
+    rr_options.host_player = rrhk.player;
     rr_combo_start(index, gamepad);
     rrhk_options_notice();
     if (!gamepad) return;
@@ -335,6 +377,8 @@ void rrhk_combo_start(int index, bool gamepad) {
     rr_options.capture_guard = 1;
     rr_options.capture_from = pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
 }
+void rrhk_action_combo_start(int action) { rrhk_combo_start(RR_COMBO_HOST + action, true); }
+bool rrhk_action_combo_here(int action) { return rrhk_combo_capturing(RR_COMBO_HOST + action, true); }
 bool rrhk_combo_capturing_pad(void) { return rr_options.capture && rr_options.capture % 2 == 0; }
 bool rrhk_combo_capturing(int index, bool gamepad) { return rr_options.capture == rr_combo_id(index, gamepad); }
 bool rrhk_combo_set(int index, bool gamepad) { return rr_combo_set(index, gamepad); }

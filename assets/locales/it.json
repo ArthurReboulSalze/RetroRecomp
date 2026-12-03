@@ -1866,6 +1866,9 @@
     "Screenshot": "Schermata",
     "Press: screenshot": "Premi: schermata",
     "Screenshot saved in Pictures": "Schermata salvata in Immagini",
-    "Screenshot not saved": "Schermata non salvata"
+    "Screenshot not saved": "Schermata non salvata",
+    "Autofire": "Fuoco automatico",
+    "Press: autofire on/off": "Premi: fuoco automatico sì/no",
+    "F6: fixed key": "F6: tasto fisso"
   }
 }

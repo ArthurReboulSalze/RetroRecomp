@@ -653,12 +653,18 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 const char *button = !rrhk.gamepad_page ? NULL : rrhk_pad_binding_name(pad);
                 const char *bound = rrhk.gamepad_page ? (button ? button : m->actions[a].pad_label ? m->actions[a].pad_label : "-") :
                     rrhk.keys[rrhk.player][a] == SDL_SCANCODE_UNKNOWN ? "-" : rr_keyboard_name(rrhk.keys[rrhk.player][a]);
-                waiting = rrhk.capturing && r == rrhk.row;
+                waiting = (rrhk.capturing && r == rrhk.row) || (rrhk.gamepad_page && rrhk_action_combo_here(a));
+                char several[80];
+                if (rrhk.gamepad_page && RRHK_PAD_IS_COMBO(pad)) {       /* D44 */
+                    rrhk_pad_names(several, sizeof several, rrhk_action_pad(rrhk.player, a));
+                    button = bound = several;
+                }
                 cap = !waiting && strcmp(bound, "-") != 0;
                 /* 1.7.6: a row the machine drives from a stick (pad_label) keeps it; a button bound there is a second way: "X / Left stick" */
                 if (!waiting && button && m->actions[a].pad_label)
                     snprintf(value, sizeof value, "%s / %s", rr_tr(button), rr_tr(m->actions[a].pad_label));
-                else snprintf(value, sizeof value, "%s", waiting ? rrhk_tr("Press a control...", "Appuie sur une touche...") : rr_tr(bound));
+                else snprintf(value, sizeof value, "%s", !waiting ? rr_tr(bound) : rrhk.capturing ? rrhk_tr("Press a control...", "Appuie sur une touche...") :
+                              rr_tr("Press combo, then release"));
                 name = rr_tr(m->actions[a].name);
                 icon = rrhk_action_icon(m->actions[a].name, letters);
             }
@@ -681,7 +687,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 rrhk_device_row() ? rr_tr("Enter: change gamepad | Delete: Automatic") :
                 rrhk_deadzone_row() ? rr_tr("Enter / A: change | X: clear") :
                 rrhk_pad_row_at(rrhk.row) ? rr_tr("Enter / A: change") :
-                combo_row && !plain_combo ? rrhk_combo_hint(combo, rrhk.gamepad_page != 0) :
+                (combo_row && !plain_combo) || rrhk_combo_busy() ? rrhk_combo_hint(combo_row ? combo : 0, rrhk.gamepad_page != 0) :
                 rrhk.capturing ? rr_tr("Esc: cancel binding") : rr_tr("Enter: remap | Del/X: clear | Left/Right: page");
             rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
             if (plain_combo && !rrhk.status[0])
@@ -757,7 +763,7 @@ void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon) {
 /* The combinations below player 1's controls: Quit, Restart (1.7.5: then Quick save and Quick load). */
 int rrhk_combo_icon(int index) {
     static const int icons[] = {RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE, RR_ICON_ROW_LOAD, RR_ICON_ROW_SPEED,
-                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA};
+                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE};
     return index >= 0 && index < (int)(sizeof icons / sizeof icons[0]) ? icons[index] : RR_ICON_ROW_GENERIC;
 }
 

@@ -1866,6 +1866,9 @@
     "Screenshot": "Captura",
     "Press: screenshot": "Pulsa: captura",
     "Screenshot saved in Pictures": "Captura guardada en Imágenes",
-    "Screenshot not saved": "Captura no guardada"
+    "Screenshot not saved": "Captura no guardada",
+    "Autofire": "Disparo automático",
+    "Press: autofire on/off": "Pulsa: disparo automático sí/no",
+    "F6: fixed key": "F6: tecla fija"
   }
 }

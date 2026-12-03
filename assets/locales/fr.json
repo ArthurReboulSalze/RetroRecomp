@@ -513,6 +513,9 @@
     "Screenshot": "Capture",
     "Press: screenshot": "Appuyer : capture",
     "Screenshot saved in Pictures": "Capture enregistrée dans Images",
-    "Screenshot not saved": "Capture non enregistrée"
+    "Screenshot not saved": "Capture non enregistrée",
+    "Autofire": "Tir auto",
+    "Press: autofire on/off": "Appuie : tir auto oui/non",
+    "F6: fixed key": "F6 : touche fixe"
   }
 }

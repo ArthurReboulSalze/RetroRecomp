@@ -10,7 +10,7 @@
 const char *rr_menu_pad_name(int button) {(void)button;return "";}
 #endif
 void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)milliseconds;}
-bool rrhk_options_hidden(int button) {(void)button;return false;}
+bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
 int rrhk_action_row(void) {return -1;}
 bool rrhk_trigger_step(bool down,int value) {(void)down;(void)value;return false;}

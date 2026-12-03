@@ -152,18 +152,20 @@ the imports from each profile's convert hook; the per-machine branches of shared
 A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
 there; the gun page gains a hidden reticle and the border a camera gun needs ([HOST_KIT D40](HOST_KIT.md#d40), [D41](HOST_KIT.md#d41)).
 Three requests of players come with them: a combination already used asks to move it, the quick combinations say how long to hold ([D42](HOST_KIT.md#d42)),
-and F10 takes a screenshot ([D43](HOST_KIT.md#d43)).
+and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad takes a combination of buttons, and the longest one held wins ([D44](HOST_KIT.md#d44)).
 
 - **Every published machine moves its host stamp, once** (decided by Arthur on 2 December 2026; Adventure (ScummVM) too, whose stamp lists the
   kit's files although its games are not on the kit: its runtime is not built again): `rrhk_input.c` and its new
   `rrhk_wheel.inc`, the new `rrhk_shot.inc`, `rrhk_options.c`, `game_options.h`, `rrhk_pointer.c`, `rrhk_mice.inc`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_video.c`, `rrhk_main.c`, `retro_menu.c`,
-  the text catalogue and the PlayStation's adapter. No published game stamp moves: an export takes the quick upgrade, from the
+  the text catalogue and the adapters of the PlayStation, the ColecoVision and the computers. No published game stamp moves: an export takes the quick upgrade, from the
   paths it already learned.
 - **What a player sees without touching it:** the same game. One tile more on F2's Controls page (Wheel and pedals), and on a gun
-  page the rows of the border and the shape « Hidden »; a row Screenshot on player 1's pages, and F10, free until then, writes a picture; a control page shows fourteen
-  rows instead of fifteen, so that its last line stays in the panel. The bindings, the gamepads, the keyboard and the mouse are read as before.
+  page the rows of the border and the shape « Hidden »; the rows Screenshot and Autofire on player 1's pages, and F10, free until then, writes a picture; a control page shows fourteen
+  rows instead of fifteen, so that its last line stays in the panel. The buttons of a combination that acted (Start + Select after its second, a quick load) are kept
+  from the game until they are up. The bindings, the gamepads, the keyboard and the mouse are read as before.
 - **Settings:** new sections `[Wheel.<device>]`, `[<Console>.Wheel]` and `[LightGun]`. `shape=2` is new in the gun sections: an earlier
-  release reads it as the cross. `screenshot_key0` to `2` and `screenshot_pad` are new in the options sections. A quick state carries none of it.
+  release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
+  Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
 ## Every machine on the kit: tools to time a game (next release)
 

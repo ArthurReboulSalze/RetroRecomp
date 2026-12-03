@@ -1866,6 +1866,9 @@
     "Screenshot": "截图",
     "Press: screenshot": "按下: 截图",
     "Screenshot saved in Pictures": "截图已保存到图片文件夹",
-    "Screenshot not saved": "截图未保存"
+    "Screenshot not saved": "截图未保存",
+    "Autofire": "连发",
+    "Press: autofire on/off": "按下: 连发 开/关",
+    "F6: fixed key": "F6: 固定按键"
   }
 }

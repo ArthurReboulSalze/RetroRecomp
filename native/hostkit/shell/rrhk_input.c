@@ -312,6 +312,11 @@ static void wheel_follow(void);
 static void wheel_close(void);
 static const wchar_t *autofire_section(void) { return rrhk.machine->autofire_section ? rrhk.machine->autofire_section : L"Manettes"; }
 
+/* A saved combination (D44): the buttons this kit knows; none of them, the default stays. */
+static void rrhk_combo_load(int p, int action, int value) {
+    const unsigned pad = (unsigned)value & (((1u << SDL_CONTROLLER_BUTTON_MAX) - 1u) | RRHK_COMBO_L2 | RRHK_COMBO_R2);
+    if (pad) rrhk.buttons[p][action] = (SDL_GameControllerButton)(RRHK_PAD_COMBO | (int)pad);
+}
 void rrhk_load_bindings(void) {
     const RrhkMachine *m = rrhk.machine;
     /* Resolve letters after SDL video initialization, before loading physical
@@ -348,6 +353,7 @@ void rrhk_load_bindings(void) {
         for (int a = 0; a < m->action_count; ++a) {
             binding_entry(sec, entry, p, a, mode != 0);
             const int value = rr_ini_int(sec, entry, MISSING, rrhk.read_file);
+            if (mode && RRHK_PAD_IS_COMBO(value) && rrhk_action_combines(a)) rrhk_combo_load(p, a, value);      /* D44 */
             if (mode && ((value >= -1 && value < SDL_CONTROLLER_BUTTON_MAX) ||
                          value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))
                 rrhk.buttons[p][a] = (SDL_GameControllerButton)value;
@@ -401,12 +407,12 @@ void rrhk_load_bindings(void) {
     load_capabilities();
 }
 
-static void store_entry(int p, int action, bool pad) {
-    if (!rrhk_write_ready()) return;
+static bool store_entry(int p, int action, bool pad) {
+    if (!rrhk_write_ready()) return false;
     wchar_t sec[64], entry[48], value[16];
     binding_entry(sec, entry, p, action, pad);
     swprintf(value, 16, L"%d", pad ? rrhk.buttons[p][action] : rrhk.keys[p][action]);
-    rr_ini_set(sec, entry, value, rrhk.ini_file);
+    return rr_ini_set(sec, entry, value, rrhk.ini_file) != 0;
 }
 
 void rrhk_store_binding(void) { store_entry(rrhk.player, rrhk_action_row(), rrhk.gamepad_page != 0); }
@@ -418,14 +424,39 @@ void rrhk_assign(int p, int action, bool pad, int value) {
     const RrhkMachine *m = rrhk.machine;
     const int old = pad ? (int)rrhk.buttons[p][action] : (int)rrhk.keys[p][action];
     const bool none = pad ? value < 0 : value == SDL_SCANCODE_UNKNOWN;     /* no binding takes nothing from another action */
+    /* D44: a combination is a host-side action's only, it is never given to a game control */
+    const int spare = RRHK_PAD_IS_COMBO(old) ? -1 : old;
     if (old != value && !none) for (int q = 0; q < m->players(); ++q) for (int a = 0; a < m->action_count; ++a) {
         if ((pad && q != p) || (q == p && a == action)) continue;
-        if (pad && rrhk.buttons[q][a] == (SDL_GameControllerButton)value) { rrhk.buttons[q][a] = (SDL_GameControllerButton)old; store_entry(q, a, true); }
+        if (pad && rrhk.buttons[q][a] == (SDL_GameControllerButton)value) { rrhk.buttons[q][a] = (SDL_GameControllerButton)(rrhk_action_combines(a) ? old : spare); store_entry(q, a, true); }
         if (!pad && rrhk.keys[q][a] == (SDL_Scancode)value) { rrhk.keys[q][a] = (SDL_Scancode)old; kit_key[q][a] = false; store_entry(q, a, false); }
     }
     if (pad) rrhk.buttons[p][action] = (SDL_GameControllerButton)value;
     else { rrhk.keys[p][action] = (SDL_Scancode)value; kit_key[p][action] = false; }
     store_entry(p, action, pad);
+}
+
+/* ---- D44: a host-side action on a combination of the pad ---- */
+bool rrhk_action_combines(int action) {
+    const RrhkMachine *m = rrhk.machine;
+    return action >= 0 && action < m->action_count &&
+        (action == m->host_pause - 1 || action == m->host_media - 1 || ((m->combo_actions >> action) & 1u));
+}
+unsigned rrhk_action_pad(int p, int action) {
+    if (p < 0 || p >= rrhk.machine->players() || !rrhk_action_combines(action)) return 0;
+    const int value = (int)rrhk.buttons[p][action];
+    if (RRHK_PAD_IS_COMBO(value)) return (unsigned)(value & ~RRHK_PAD_COMBO);
+    return value >= 0 && value < SDL_CONTROLLER_BUTTON_MAX ? 1u << value : value == (int)RRHK_PAD_LEFT_TRIGGER ? RRHK_COMBO_L2 :
+        value == (int)RRHK_PAD_RIGHT_TRIGGER ? RRHK_COMBO_R2 : 0;
+}
+/* One button is kept as ever and swaps with the game control that has it (rrhk_assign); a trigger alone or several buttons are the new value. */
+bool rrhk_action_set_pad(int p, int action, unsigned pad) {
+    if (!pad || (!(pad & (pad - 1)) && pad < (1u << SDL_CONTROLLER_BUTTON_MAX))) {
+        int button = -1;
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if (pad == 1u << b) button = b;
+        rrhk_assign(p, action, true, button);
+    } else rrhk.buttons[p][action] = (SDL_GameControllerButton)(RRHK_PAD_COMBO | (int)pad);
+    return store_entry(p, action, true);
 }
 
 /* Delete, Backspace or the pad's X on a binding row (every machine since 1.7.6): no key, no button. It is saved as such (key 0,
@@ -745,7 +776,7 @@ bool rrhk_pad_released(int p) {
 /* A pad button held, or a trigger bound to a control past the stick threshold (D1); on every machine since 1.7.5. 1.7.6: or a
  * stick direction. */
 static bool pad_held(int p, SDL_GameController *pad, SDL_GameControllerButton button) {
-    if (!pad || button < 0 || rrhk_options_hidden(button)) return false;   /* 1.9.0: the Options press stays the menu's */
+    if (!pad || button < 0 || rrhk_options_hidden(p, button)) return false;   /* 1.9.0: the Options press stays the menu's; D44 */
     if (button < SDL_CONTROLLER_BUTTON_MAX) return SDL_GameControllerGetButton(pad, button) != 0;
     if (RRHK_PAD_IS_STICK(button)) return stick_held(p, pad, button);
     if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;
