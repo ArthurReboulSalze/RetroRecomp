@@ -183,6 +183,19 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
+## Master System and Game Gear: the runtime saves and loads a state at a path it is given (next release)
+
+`native/gamestate.h` gains `smsrecomp_request_state_file(path, load)`: the same quick save or load, at the same instruction boundary and
+with the same checks, but of a file the caller names, written through a temporary file beside it. The Master System and Game Gear
+adapter uses it for « Resume last session », so that the F8 file is never set aside, even for an instant (the host kit's `.hold` helpers
+go; a file a 1.12.x crash left held is still recovered once). Nothing of the F8 key, the quick state file or its format moves.
+
+- **Stamps:** `gamestate.h` and `gamestate.inc` are game inputs, so the **game** stamp moves for the Master System and Game Gear, and also
+  for the machines that include `gamestate.h` (the MSX, MSX2, MSX2+, ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC and Game Boy Advance), whose
+  runtimes do not call the new function. No host stamp and no build stamp moves. Measured against the previous head with `role_stamps`.
+- **What a game does:** nothing changes. A request through the old function behaves as before, byte for byte; the quick state's format and
+  schema are the same.
+
 ## Every machine on the kit: the adapters' own words join the catalogue (next release)
 
 Small debts kept since November so that no host stamp moved, paid with the section above, whose host stamps move anyway ([HOST_KIT](HOST_KIT.md), section 8):
