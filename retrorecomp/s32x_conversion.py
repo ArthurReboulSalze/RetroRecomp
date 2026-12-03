@@ -15,18 +15,23 @@ import re
 import shutil
 import time
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 
 from . import __version__, core_budget, s32x_build, s32x_sh2, timings as stages
 from .console16 import md_ordinary_saves, reference_differences
 from .conversion_common import probe_environment, resolve_scan_level, spawn
+from .conversion_gates import STALLED_SHARE, route_warnings
 from .core import ConversionError
+from .delivery_evidence import FNV_BASIS, FNV_MASK, FNV_PRIME, FrameRow, liveness_summary, report_fields
 from .platforms import target_id
 from .report_schema import write_report
 
 PASSES = 4
 RUN_TIMEOUT = 3600
 PROBE_MB = 128        # core_budget; the peak committed memory of one run, measured on 3 December 2026 (Doom, 11 runs): 60 to 84 MB
+LIVENESS_FIELDS = {name: name for name in ('frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame', 'distinct_sound_blocks')}
+LATE_STOP = 2 / 3     # a picture that stops for good before this share of a route is said too: Virtua Racing Deluxe froze after 80 seconds
 COUNTS = ('native', 'interpreted', 'observed', 'observed_lost')     # how a run was made, and the totals of a process: nothing two runs must share
 
 
@@ -80,6 +85,36 @@ def differences(run: dict, reference: dict) -> list[str]:
     if len(a) != len(b) or first:
         found.append(f'frame {first or min(len(a), len(b))}')
     return found
+
+
+@cache
+def black_pictures() -> frozenset:
+    """The hashes the trace gives a picture that is all black (native/console16_video.h: the geometry, then each point), for every size the machine shows."""
+    found = set()
+    for width in (256, 320):
+        for lines, raster in ((224, 224), (240, 240), (448, 224), (480, 240)):
+            value = FNV_BASIS
+            for part in (width, lines, raster, *[0xff000000] * (width * lines)):
+                value = (value ^ part) * FNV_PRIME & FNV_MASK
+            found.add(f'{value:016x}')
+    return frozenset(found)
+
+
+def liveness(trace: Path) -> dict:
+    """What moved on a route, from its trace. No audible frame is claimed: at rest the FM gives a constant level, not zeros, and the PWM is not in the trace's counts. The first
+    picture after power-on is partly undrawn memory: it counts as one that is not black. Nothing is said of what is shown."""
+    rows = rows_of(trace)
+    return {**report_fields(liveness_summary(FrameRow(int(row['frame']), row['frame_hash'], sound=row['audio_hash']) for row in rows), LIVENESS_FIELDS),
+            'nonblack_frames': sum(row['frame_hash'] not in black_pictures() for row in rows)}
+
+
+def stopped_routes(rows: list[dict]) -> tuple[list[str], list[str]]:
+    """Words about the routes whose picture stopped for good: (for the report, for the log). Before a tenth of the route they are the common ones; after it, ours. When every route
+    stopped that early, batch.py says it of the whole game (route_verdict.py), and the log is not told twice."""
+    early = route_warnings(rows)
+    late = [f'{row["scenario"]}: the picture stopped changing at frame {last} of {frames}: a still screen, or a game that hangs'
+            for row in rows for frames, last in [(row['liveness']['frames'], row['liveness']['last_picture_change_frame'])] if frames * STALLED_SHARE <= last < frames * LATE_STOP]
+    return early + late, [] if len(early) == len(rows) else early + late
 
 
 class NotReady(ConversionError):
@@ -275,17 +310,18 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     for name, run in final.items():
         if not run['s32x']['adapter'] or run['last_picture_change_frame'] < 2:
             raise ConversionError(f'Sega 32X {name}: the adapter was never on, or the picture never moved; existing export preserved.')
-        if run['last_picture_change_frame'] < run['frames'] * 2 // 3:
-            emit(f'Warning: on the route {name} the picture stops changing at frame {run["last_picture_change_frame"]} of {run["frames"]}: a still screen, or a game that hangs. To be looked at.')
         if run['s32x']['master']['exceptions'] + run['s32x']['slave']['exceptions']:
             emit(f'Warning: on the route {name} a SH-2 took an exception (an address error or an illegal instruction): the game may have stopped. To be looked at.')
-    rows = [check_row(final[name], True) for name, _, _ in plan]
+    rows = [{**check_row(final[name], True), 'liveness': liveness(final[name]['trace'])} for name, _, _ in plan]
+    warnings, said = stopped_routes(rows)
+    for words in said:
+        emit(f'Warning: {words}. To be looked at.')
     covered = all(not row[key] for row in rows for key in ('interpreted_opcodes', 'sub_interpreted_opcodes', 'sub2_interpreted_opcodes', 'audio_interpreted_opcodes'))
     from .console16 import REPOSITORIES
     from .megadrive_sram import layout
     from .sh2_core import REVISION as SH2_REVISION
     memory = layout(rom)
-    report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'passes': history, 'game_states': quick_state, 'rollback_snapshot': rollback,
+    report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'passes': history, 'game_states': quick_state, 'rollback_snapshot': rollback,
               'compiler': {'engine': REPOSITORIES['md'][0], 'engine_revision': REPOSITORIES['md'][1], 'license': 'PolyForm Noncommercial 1.0.0', 'sh2_core_revision': SH2_REVISION,
                            'native_cpu': 'guarded code of the four processors, made from observed runs', **{key: analysis[key] for key in ('translated_instructions', 'guarded_ram_variants')},
                            **{key: value for key, value in analysis.items() if key.startswith('sh2_')}},

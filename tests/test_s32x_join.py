@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from retrorecomp import s32x, s32x_build, s32x_patch, s32x_sh2
+from retrorecomp import route_verdict, s32x, s32x_build, s32x_conversion, s32x_patch, s32x_sh2
 from retrorecomp.core import ConversionError
 from retrorecomp.megadrive_video import table_bases
 
@@ -104,6 +104,35 @@ class CartridgeTests(unittest.TestCase):
         data = tool().cartridge()
         self.assertTrue(s32x.is_32x(data))
         self.assertEqual(s32x.module_header(data).entries(), tool().PROGRAMS)
+
+
+class LivenessTests(unittest.TestCase):
+    BLACK = 'e6ad01959b235a77'                  # 320 x 224 all black, as a game of 3 December 2026 wrote it (the picture itself was looked at: no lit point)
+
+    def record(self, pictures):
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder) / 'demo.csv'
+            trace.write_text('frame,frame_hash,native,interpreted,audio_hash\n' + ''.join(f'{number},{picture},1,0,aa\n' for number, picture in enumerate(pictures, 1)), encoding='ascii')
+            return s32x_conversion.liveness(trace)
+
+    def test_black_pictures_are_counted_from_the_trace(self):
+        self.assertIn(self.BLACK, s32x_conversion.black_pictures())
+        self.assertEqual(len(s32x_conversion.black_pictures()), 8)
+        self.assertEqual(self.record([self.BLACK] * 5 + ['1' * 16, '2' * 16, '2' * 16]), {
+            'frames': 8, 'distinct_pictures': 3, 'picture_changes': 2, 'last_picture_change_frame': 7, 'distinct_sound_blocks': 1, 'nonblack_frames': 3})
+
+    def test_a_stopped_route_is_said_once(self):
+        def rows(*last):
+            return [{'scenario': name, 'liveness': {'frames': 3600, 'last_picture_change_frame': at, 'nonblack_frames': 3000}} for name, at in zip(('demo', 'play'), last)]
+        early, late = 'the picture stopped changing at frame 100 of 3600', 'the picture stopped changing at frame 2000 of 3600: a still screen, or a game that hangs'
+        for last, report, log, verdict in (((3500, 2400), [], [], None), ((100, 3500), [f'demo: {early}'], [f'demo: {early}'], None),
+                                           ((3500, 2000), [f'play: {late}'], [f'play: {late}'], None), ((100, 2000), [f'demo: {early}', f'play: {late}'], [f'demo: {early}', f'play: {late}'], None),
+                                           ((100, 100), [f'demo: {early}', f'play: {early}'], [], 'still')):
+            self.assertEqual(s32x_conversion.stopped_routes(rows(*last)), (report, log), last)
+            self.assertEqual((route_verdict.verdict({'final_checks': rows(*last)}) or {}).get('kind'), verdict, last)    # the whole game's sentence, when the log has none of ours
+
+    def test_a_black_game_is_named(self):
+        self.assertEqual(route_verdict.verdict({'final_checks': [{'liveness': self.record([self.BLACK] * 599 + ['1' * 16])}]})['kind'], 'black')
 
 
 if __name__ == '__main__':
