@@ -228,7 +228,19 @@ interrupts, the engine's journal of drive commands and of VDP events, its code l
 **Learned paths.** What a player's own game taught the next conversion (F12) changes the generated code, so two players whose games learned different things are refused (« learned paths »), as on the other machines without
 `netplay_portable`; that stays false here: the mixed-build gate does not know this machine.
 
-The pads were scripted and no one has played. **Not done: two PCs, the Internet, Windows with Linux, Lethal Enforcers' two guns (no disc here).** When two machines' digests differ, the kit stops the match and says so, as on every machine.
+**Two PCs on a home network** (3 December 2026, the multiplayer step; the host on Wi-Fi). The same exports on both PCs (code f672af72, the converter's tree 49a8a826: this branch with « automatic » following
+the profile), scripted pads, every seat on « 2 ports »:
+
+| Two PCs | Frames | What was asked in the match | Result |
+|---|---|---|---|
+| Final Fight CD, two pads, « automatic » | 10,000 | save, load, restart | the delay tier by itself, delay 2; no desync, the last 65 digests equal |
+| Final Fight CD, rollback asked | 3,000 | save, load, restart | no desync, 50 digests equal |
+| Sonic CD, no save on either PC | 3,000 | save, load, restart | no desync, 50 equal; the host's backup memory written |
+| Sonic CD, the host's save and none on the guest | 3,000 | save, load, restart | no desync, 50 equal; the same state at the start on both PCs, not that of a blank memory; the guest wrote no file |
+
+One launch of the last run stopped at once (code 2) before a room opened, and was started again.
+
+The pads were scripted and no one has played. **Not done: the Internet, Windows with Linux, the gun games on two PCs, Lethal Enforcers' two guns (no disc here).** When two machines' digests differ, the kit stops the match and says so, as on every machine.
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
 disc gets three-button ones. The header's `M` (mouse) is read and not used yet.
