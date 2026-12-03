@@ -114,8 +114,13 @@ class ProfileTests(unittest.TestCase):
         self.assertFalse(self.profile.available())
         self.assertNotIn('s32x', [profile.id for profile in listed_profiles()])
         self.assertEqual(self.profile.feedback_kinds, frozenset())
-        with self.assertRaises(ConversionError):
-            self.profile.convert(Path('Game.32x'))
+
+    def test_a_file_without_a_module_header_is_not_converted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'Game.32x'
+            path.write_bytes(bytes(0x8000))
+            with self.assertRaises(ConversionError):
+                self.profile.convert(path, output=folder)
 
     def test_four_processors_four_counters(self):
         self.assertEqual([(cpu.arch, cpu.role) for cpu in self.profile.cpus],
