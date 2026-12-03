@@ -393,12 +393,17 @@ too, so a renamed file keeps its gun. Nothing changes for a file that had its us
 
 ## Sony PlayStation: more light-gun games, and their icon badge (next release)
 
-- **46 more serials** in the gun table (87 instead of 41), each with its sources in `retrorecomp/psx_guns.py`, none
+- **46 more serials** in the gun table, each with its sources in `retrorecomp/psx_guns.py`, none
   tested on a disc: Area 51, Project Horned Owl, Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan), Ghoul Panic, Rescue
   Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X, The Gun Shooting 2 (GunCon).
   An export of one of these games becomes a gun game when it is converted again: port 1 then holds the gun, not the pad.
-- **« Port 1: pad / gun » in F2** for games the gun serves only in part, 18 serials of five games, the pad first
-  ([PLAYSTATION.md](PLAYSTATION.md#1-what-is-converted)). Until now a gun took port 1's pad away for the whole game.
+- **Die Hard Trilogy 2 leaves the table** (five serials; 82 in all instead of 41 + 46): tested on the player's disc on
+  3 December 2026, it stops at « Unsupported controller in controller port 1 » with a GunCon there. An export of 1.11.0 to 1.12.1
+  shows that screen; converted again it holds the pad in both ports and plays. Its gun belongs in port 2 beside a pad, not modelled yet.
+- **« Port 1: pad / gun » in F2** for games the gun serves only in part, 21 serials of six games, the pad first
+  ([PLAYSTATION.md](PLAYSTATION.md#1-what-is-converted)). Until now a gun took port 1's pad away for the whole game. Die Hard
+  Trilogy is one of them since its disc test (3 December 2026): with the Justifier it starts its Die Hard 2 part, with the pad its
+  Die Hard part; a quick state saved with one device and loaded with the other continues frame for frame as the run it came from.
 - **The « shooting » badge** is drawn on the cover icon of a PlayStation gun game, as on the other machines.
 
 **What moves:** the PlayStation game stamp (`psx_guns.py`, `psx_build.py`, `psx_conversion.py`, `psx_main.c`, `psx_session.c`,

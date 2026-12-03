@@ -41,19 +41,20 @@ class GunTable(unittest.TestCase):
                     'Die Hard Trilogy': ('SLUS-00119', 'SLES-00445', 'SLPS-00585'),
                     'Area 51': ('SLUS-00164', 'SLES-00578', 'SLES-03783', 'SLPS-00726', 'SLPS-00725'),
                     'Horned Owl': ('SCUS-94408', 'SCPS-10016', 'SCPS-10017'),
-                    'Resident Evil Survivor': ('SLES-02732', 'SLES-02744', 'SLPS-02553', 'SLPM-86749'),
-                    'Die Hard Trilogy 2': ('SLUS-01015', 'SLES-02746', 'SLES-02747', 'SLES-02748', 'SLES-02749')}
+                    'Resident Evil Survivor': ('SLES-02732', 'SLES-02744', 'SLPS-02553', 'SLPM-86749')}
         for name, serials in families.items():
             with self.subTest(name):
                 self.assertEqual(len({psx_guns.devices(s) for s in serials}), 1)
                 self.assertNotEqual(psx_guns.devices(serials[0]), (psx_guns.PAD, psx_guns.PAD))
                 self.assertTrue(all(psx_guns.GUNS[s][2] == 'listed' for s in serials[1:]))
         self.assertEqual(psx_guns.devices('SCES-00886'), (psx_guns.GUNCON, psx_guns.GUNCON))
-        self.assertEqual(psx_guns.devices('SLES-02746'), (psx_guns.GUNCON, psx_guns.PAD))
 
     def test_a_game_without_its_gun_or_whose_source_is_unclear_keeps_the_pad(self):
         self.assertEqual(psx_guns.devices('SLUS-01087'), (psx_guns.PAD, psx_guns.PAD))   # Resident Evil Survivor (USA): the gun was taken out
         self.assertEqual(psx_guns.devices('SLPS-02474'), (psx_guns.PAD, psx_guns.PAD))   # its source contradicts itself
+        for serial in ('SLUS-01015', 'SLES-02746', 'SLES-02747', 'SLES-02748', 'SLES-02749'):   # Die Hard Trilogy 2: no GunCon in port 1
+            self.assertEqual(psx_guns.devices(serial), (psx_guns.PAD, psx_guns.PAD))
+        self.assertEqual(psx_guns.choice('SLUS-00119'), psx_guns.PAD_FIRST)                      # Die Hard Trilogy: tested, mixed
 
     def test_a_game_the_gun_serves_in_part_offers_the_pad(self):
         self.assertTrue(psx_guns.CHOICE)

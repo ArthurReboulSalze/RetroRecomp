@@ -39,14 +39,16 @@ compared with the figures of a machine whose game code is translated, and it say
   serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
   (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
   menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
-  selected: the game reads the Justifier). The other rows are **listed**, not tested: 87 serials in all, the US, European and
+  selected: the game reads the Justifier). Die Hard Trilogy (USA) is **tested** too (3 December 2026): with the Justifier the game
+  starts its Die Hard 2 part, with the pad its Die Hard part. The other rows are **listed**, not tested: 82 serials in all, the US, European and
   Japanese editions in Beetle's disc catalogue. From the games' packaging: Time Crisis 1 and Project Titan, Point Blank 1 to 3,
-  Elemental Gearbolt, Lethal Enforcers, Crypt Killer, Die Hard Trilogy 1 and 2. From two reviewed lists (named in the table), in the
+  Elemental Gearbolt, Lethal Enforcers, Crypt Killer, Die Hard Trilogy. Die Hard Trilogy 2 is not in it: its disc refuses a
+  GunCon in port 1 (« Unsupported controller », tested) and wants its gun in port 2 beside a pad, which is not modelled yet. From two reviewed lists (named in the table), in the
   next release: Area 51, Project Horned Owl and Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan; the US edition has
   no gun), Ghoul Panic, Rescue Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X and The Gun
   Shooting 2 (GunCon). A game that takes either gun gets the GunCon, Maximum Force aside. A game
-  that the gun serves only in part (Star Wars Rebel Assault II, Extreme Ghostbusters, Gunbare! Game Tengoku 2, Puffy no P.S. I Love You,
-  Cellophanes) has a **« Port 1 » row** on F2's options page, the gun or the pad (`psx_guns.CHOICE`): the pad first, kept per game, plugged
+  that the gun serves only in part (Die Hard Trilogy, Star Wars Rebel Assault II, Extreme Ghostbusters, Gunbare! Game Tengoku 2, Puffy no
+  P.S. I Love You, Cellophanes) has a **« Port 1 » row** on F2's options page, the gun or the pad (`psx_guns.CHOICE`): the pad first, kept per game, plugged
   at once between two frames as on the console. In a match it is the host's, on every PC before the first frame; when the host changes it the match starts again, as for the other
   settings that change the run. A quick state holds the
   device of each port and plugs it again. A conversion's routes run with the default, and its input check reads both devices. The cover

@@ -33,10 +33,12 @@ GUNS: dict[str, tuple[int, int, str, str]] = {
     'SLUS-00654': (GUNCON, PAD, 'listed', 'Elemental Gearbolt (USA)'),
     'SLUS-00293': (JUSTIFIER, PAD, 'listed', 'Lethal Enforcers I & II (USA)'),
     'SLUS-00335': (JUSTIFIER, PAD, 'listed', 'Crypt Killer (USA)'),
-    'SLUS-00119': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (USA)'),
-    # Die Hard Trilogy 2 takes either gun in its rail-shooter part (its packaging and Wikipedia's GunCon page); the GunCon is
-    # plugged (the later and more common gun). Listed, not tested.
-    'SLUS-01015': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (USA)'),
+    # Tested on 3 December 2026 (the player's own disc): with the Justifier in port 1 the game starts its Die Hard 2 part (the shooter)
+    # at once, with the pad its Die Hard part (the garage level). A mixed game: CHOICE below, the pad first.
+    'SLUS-00119': (JUSTIFIER, PAD, 'tested', 'Die Hard Trilogy (USA)'),
+    # Die Hard Trilogy 2 (SLUS-01015, SLES-02746 to SLES-02749) is left out since 3 December 2026: with a GunCon in port 1 the USA
+    # disc stops at « Unsupported controller in controller port 1. Please insert either a standard controller or DualShock into
+    # controller port 1 » (tested). Its gun is meant for port 2, beside a pad, which the table does not model yet: both ports hold the pad.
     # The other editions of the same games (serials and titles from Beetle's database/psx_games.inc at b76bfc5, Redump DAT 10974;
     # where a row names two serials, both are listed). Japanese titles: GunBullet is Point Blank, Gunbarl Point Blank 2, Gunbalina
     # Point Blank 3, Henry Explorers Crypt Killer.
@@ -66,10 +68,6 @@ GUNS: dict[str, tuple[int, int, str, str]] = {
     'SLPM-86021': (JUSTIFIER, PAD, 'listed', 'Henry Explorers (Japan)'),
     'SLES-00445': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (Europe) (En,Fr,De,Es,It,Sv)'),
     'SLPS-00585': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (Japan)'),
-    'SLES-02746': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Europe)'),
-    'SLES-02747': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (France)'),
-    'SLES-02748': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Germany)'),
-    'SLES-02749': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Italy)'),
     # Added on 3 December 2026 (none tested on a disc). Serials and titles: database/psx_games.inc. The gun is the one the edition's own
     # page on psxdatacenter.com names ("Compatible Light Guns" and the fields after it; P), and Wikipedia's "List of light-gun games",
     # PlayStation section (W), both opened that day; each comment says what they print. A game that takes either gun gets the GunCon.
@@ -148,7 +146,7 @@ GUN_FIRST, PAD_FIRST = 1, 2               # psx_game.h: RR_PSX_GUN_CHOICE (0: no
 CHOICE: dict[str, int] = {serial: PAD_FIRST for serial in (
     'SLES-00654', 'SLES-10654', 'SLES-00656', 'SLES-10656', 'SLES-00584', 'SLES-10584', 'SLES-00643',
     'SLES-10643', 'SLPS-00638', 'SLPS-00639', 'SLES-00644', 'SLES-10644', 'SLUS-00381', 'SLUS-00386',
-    'SLES-03990', 'SLPS-01322', 'ESPM-70003', 'SLPS-01081')}
+    'SLES-03990', 'SLPS-01322', 'ESPM-70003', 'SLPS-01081', 'SLUS-00119', 'SLES-00445', 'SLPS-00585')}
 
 
 def choice(serial: str | None) -> int:
