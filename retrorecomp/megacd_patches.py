@@ -14,6 +14,7 @@ CD = 'runner/cd/'
 VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
+TABLES = 'Rolling Thunder 2 (Mega Drive): the status bar, in the window plane, read $800 too high'
 BATMAN = 'Batman Returns: the interrupt handler of the CD controller ran again until it overwrote its stack'
 SNATCHER = 'Snatcher: polls the blanking flag that its own interrupt handler always consumed first'
 FINAL_FIGHT = 'Final Fight CD: a track jump took 2 s, and the old position was reported during it'
@@ -155,6 +156,11 @@ PATCHES = (
     (CD + 'z80_native.c', Z80_NTSC, _both(Z80_NTSC), 1, PAL),
     (VDP, '    uint16_t s = 0x3400;                 /* open-bus pattern in the high bits  */\n',
      '    uint16_t s = 0x3400;                 /* open-bus pattern in the high bits  */\n#if RR_MEGACD_PAL\n    s |= 1;                              /* PAL */\n#endif\n', 1, PAL),
+
+    # ------------------------------------------------------------------ the VDP: the bits of the window's and the sprites' table each width ignores (MAME, Genesis Plus GX)
+    (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)', 1, TABLES),
+    (VDP, '(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', 1, TABLES),
+    (VDP, '(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)', '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)', 1, TABLES),
 
     # ------------------------------------------------------------------ what stopped the game
     # A register or an address nothing answers: open bus on a read, nothing on a write (ares: the same), counted per processor.
