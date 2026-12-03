@@ -25,7 +25,7 @@ from tests.test_amiga_profile import install as amiga_install
 from tests.test_auto_detection import (coleco_cartridge, cpc_disk, gb_header, iso_volume, msx_cartridge, sega_header)
 from tests.test_console16 import md, snes
 from tests.test_gba_profile import synthetic_cartridge
-from tests.test_megacd import Discs
+from tests.test_megacd import Discs, boot_sector
 from tests.test_n64_profile import image as n64_image
 from tests.test_nes import cartridge as nes_cartridge
 from tests.test_pc_engine import card as pce_card
@@ -142,6 +142,14 @@ class MixedFolder(Discs):
         (root / 'psxgame.bin').write_bytes(b''.join(psx_fixtures.raw_sector(n, user) for n, user in enumerate(sectors)))
         (root / 'psxgame.cue').write_text('FILE "psxgame.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
         self.expected[root / 'psxgame.cue'] = 'psx'
+        # the same discs in the other containers: a CHD (CD-i, PC Engine CD) and a cooked ISO (Mega-CD, PC Engine CD, PlayStation)
+        self.expected[cdi_fixtures.write_chd(root, cdi_fixtures.label(), name='cdichd')] = 'cdi'
+        pcecd_fixtures.write_chd_v5(root / 'pcecdchd.chd', pcecd_fixtures.Layout(), None)
+        self.expected[root / 'pcecdchd.chd'] = 'pcecd'
+        self.put('megacdiso.iso', b''.join(boot_sector() if n == 0 else bytes([n]) * 2048 for n in range(20)), 'megacd')
+        pcecd_fixtures.write_iso(root / 'pcecdiso.iso')
+        self.expected[root / 'pcecdiso.iso'] = 'pcecd'
+        self.put('psxiso.iso', b''.join(user.ljust(2048, bytes(1)) for user in sectors), 'psx')
 
     def claimants(self, path: Path) -> list:
         found = []
@@ -203,6 +211,14 @@ class OneClaimantTests(OneClaimantChecks, MixedFolder):
 class OneClaimantWhenListedTests(OneClaimantChecks, MixedFolder):
     """The same folder once the machines are listed like the others (`developer_only` false): the extension stage then asks them too."""
     developer_only_off = True
+
+    def test_a_zipped_32x_cartridge_is_the_32xs(self):
+        # Only once the machine is listed: opened but still developer only (the X68000's state), the extension stage does not ask it
+        # and a zip of a `.32x` is "unknown console in ZIP" (measured 3 December 2026: the library's .32x are all loose files).
+        path = self.root / 'zipped.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('zipped.32x', bytes(s32x_image()))
+        self.assertEqual(profile_for_path(path).id, 's32x')
 
 
 class NotGamesTests(MixedFolder):
