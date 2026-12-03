@@ -31,8 +31,8 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
 
 The tier (`tier`: "auto" the default, "delay" or "rollback"; `rollback`: the prediction cap, 1 to 8, default 8) is the host's
 decision and rides the LAUNCH as one byte. Unless it is "delay", the host starts its own game before it sends the LAUNCH and
-decides from that game's HELLO (`rollback.choose_tier`): the games of a match are the same build (the launch names the stamp and
-the guests answered "same"), so their HELLOs say the same; a guest whose game does not (`Settings.rollback_required`) refuses the
+decides from that game's HELLO and its machine's profile (`rollback.choose_tier`): the games of a match are the same build (the
+launch names the stamp and the guests answered "same"), so their HELLOs say the same; a guest whose game does not (`Settings.rollback_required`) refuses the
 match with a reason. The game switch is a new launch, decided again for the game it names.
 
 The converter's EVENT stream is data for its window: the names in it were cleaned by the host (`control.display_name`),
@@ -409,7 +409,7 @@ class RoomWorker:
         session = None
         game = self._with_link(game, identity.get('machine'), net.get('sharing'))
         try:
-            session, rollback, host_options, save = self._decide_tier(game, tier)
+            session, rollback, host_options, save = self._decide_tier(game, tier, identity['machine'])
             options = merge_options(net.get('options', ''), host_options)
             if override and not isinstance(options, Refusal):
                 options = merge_options(options, override)      # the host's change in the last match wins
@@ -443,11 +443,11 @@ class RoomWorker:
     def _tier_settings(rollback: int) -> dict:
         return {'rollback': rollback, 'rollback_required': bool(rollback)}
 
-    def _decide_tier(self, game: dict, asked: dict) -> tuple[SessionGame, int, str, bytes | None]:
+    def _decide_tier(self, game: dict, asked: dict, machine: str | None) -> tuple[SessionGame, int, str, bytes | None]:
         """The host's tier for this launch: (its game, started and held; the tier byte; its run-changing options). The host's own
-        game is started now to read its HELLO: `rollback.choose_tier` decides from it (unless the host asked for the delay
-        tier), and its options are what every seat plays with (the LAUNCH carries them). The driver takes the game over at the
-        start of the match. A `RoomError` says why the launch cannot be made."""
+        game is started now to read its HELLO: `rollback.choose_tier` decides from it and from the profile of `machine` (unless the host
+        asked for the delay tier), and its options are what every seat plays with (the LAUNCH carries them). The driver takes the
+        game over at the start of the match. A `RoomError` says why the launch cannot be made."""
         mode, cap = asked.get('tier', TIER_AUTO), asked.get('rollback', DEFAULT_PREDICTION)
         bad = check_tier(mode, cap)
         if bad is not None:                 # refused before any game is started
@@ -467,7 +467,7 @@ class RoomWorker:
             if mode == TIER_DELAY:
                 verdict = 0
             else:
-                verdict = choose_tier(mode, [hello], cap)
+                verdict = choose_tier(mode, [hello], cap, rolls=seat_map.rolls_back(machine))
                 if isinstance(verdict, Refusal):
                     raise RoomError(verdict.reason)
         except BaseException:
@@ -544,7 +544,7 @@ class RoomWorker:
         picked = self.room.lobby.game
         game = self._with_link(game, picked.machine if picked is not None else None, self.room.lobby.sharing)
         try:
-            session, rollback, host_options, save = self._decide_tier(game, tier)
+            session, rollback, host_options, save = self._decide_tier(game, tier, picked.machine if picked is not None else None)
             with self.lock:             # held until `pending` is set: a guest that answers at once finds it there
                 if self.match is not None or self.pending is not None:
                     self._drop_game(session)
