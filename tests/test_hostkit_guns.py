@@ -77,7 +77,7 @@ class GunSourceTests(unittest.TestCase):
         a slow high-DPI mouse's movement. The fraction is carried per mouse (the loop check sends half-pixel reports)."""
         mice = read(KIT / 'shell/rrhk_mice.inc')
         self.assertNotIn('(int)value[', mice)
-        self.assertIn('name, value[0], value[1], 0, 0);', mice)
+        self.assertIn('m->has[0] ? m->value[0] : 0, m->has[1] ? m->value[1] : 0, 0, 0);', mice)
         self.assertIn('mouse->rest_x -= whole_x; mouse->rest_y -= whole_y;', mice)
         self.assertIn('double dx, double dy, unsigned down, unsigned up);', read(KIT / 'hostkit_internal.h'))
 
@@ -103,6 +103,7 @@ class GunSourceTests(unittest.TestCase):
         self.assertIn('dlopen("libXi.so.6"', mice)
         from retrorecomp.game_profiles import is_base_only
         self.assertTrue(is_base_only('Mice', 'gun1'))
+        self.assertTrue(is_base_only('LightGun', 'border'))      # the border of a camera gun: this PC's screen and gun (D41)
         self.assertFalse(is_base_only('NES.Zapper', 'pad_speed'))
 
 

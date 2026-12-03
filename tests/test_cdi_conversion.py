@@ -5,6 +5,7 @@ import re
 import struct
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -87,6 +88,22 @@ class RouteTests(unittest.TestCase):
         self.assertIsNone(cdi_conversion.stopped_at(trace([7] * 200 + alive)))             # it came back
         self.assertEqual(cdi_conversion.stopped_at(trace(alive + [299] * 200)), 300)
         self.assertEqual(cdi_conversion.stopped_at(trace([7] * 200)), 1)
+
+
+class SideBySideTests(unittest.TestCase):
+    def test_the_results_come_in_the_order_of_the_routes_whichever_ends_first(self):
+        from unittest import mock
+        later, asked = threading.Event(), []
+
+        def replay(name: str) -> str:
+            if name == 'attract':
+                self.assertTrue(later.wait(30), 'the second route did not start while the first ran')
+            else:
+                later.set()
+            return name.upper()
+        with mock.patch.object(cdi_conversion.core_budget, 'workers', lambda units, per_worker_mb=0: asked.append((units, per_worker_mb)) or units):
+            self.assertEqual(cdi_conversion.side_by_side(iter(('attract', 'play')), replay), ['ATTRACT', 'PLAY'])
+        self.assertEqual(asked, [(2, cdi_conversion.ROUTE_PEAK_MB)])
 
 
 class QuietRouteTests(unittest.TestCase):

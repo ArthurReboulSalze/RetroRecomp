@@ -5,7 +5,7 @@ from . import sys16_catalogue
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
 
 RESOURCE = 'assets/sys18-catalogue.json'
-SHA256 = '3edbee19bab6eb58038b319eac75345c9180e00bd78264e360026ab7db03aeba'
+SHA256 = '06ce50960b29edde919aab7186d49d1c98a18ddb210584cbe7b99db560429136'
 supported = sys16_catalogue.supported
 
 
@@ -36,7 +36,8 @@ def key_files(game: dict) -> list[dict]:
 
 
 def dips(game: dict) -> list[dict]:
-    return catalogue()['dip_blocks'].get(game['input'], [])
+    """Without MAME's own option for Laser Ghost's guns (its port « FAKE »): the cabinet has no such switch."""
+    return [dip for dip in catalogue()['dip_blocks'].get(game['input'], []) if dip['port'] != 'FAKE']
 
 
 def unsupported_reason(game: dict) -> str:

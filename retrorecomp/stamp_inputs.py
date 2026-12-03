@@ -83,6 +83,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'cli_support', 'cli_commands', 'cli_doctor', 'base_sync',
                                # Custom settings per game (HOST_KIT.md D36): the profile file and the launch variable, converter side.
                                'game_profiles',
+                               # This PC's wheels and camera gun, copied between the consoles' settings files before a game starts.
+                               'device_settings',
                                # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
                                # scroll thumb, built with Pillow; rounded_ui's pill buttons ask it (Arthur's pick of 19 Nov 2026).
                                'rounded_skin',
@@ -145,7 +147,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'timings',
                                'game_details','game_metadata','game_card_view','rom_sources',
                                # Sharing discoveries never runs during a conversion.
-                               'knowledge_build','knowledge_exchange','online','shared_batch',
+                               'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
                                # How the converter's own requests to the service are opened and tried again.
                                'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
@@ -191,6 +193,9 @@ JUDGE_MODULES = frozenset((
     # Reproducible pseudo-random controller routes for the long discovery scans (extended, thorough): which routes are
     # tried. Host inputs only; no guest memory or game code is patched.
     'random_routes',
+    # Reads a finished report and says in words that every test route of the game is still or black (3 December 2026): it
+    # changes no check and no game.
+    'route_verdict',
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
@@ -354,13 +359,13 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc',
-    'hostkit/shell/rrhk_resume.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_shot.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc',
-    'hostkit/adapters/rrhk_text.h', 'hostkit/adapters/rrhk_sprite_option.inc',
+    'hostkit/adapters/rrhk_sprite_option.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
@@ -484,6 +489,9 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
+        'native/hostkit/shell/rrhk_script.inc',
+        'native/hostkit/shell/rrhk_wheel.inc',
+        'native/hostkit/shell/rrhk_shot.inc',
         'native/hostkit/shell/rrhk_chat.inc',
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
@@ -1291,6 +1299,7 @@ INPUTS = _resolve({
         'native/sys16_board.c',
         'native/sys16_core.inc',
         'native/sys16_machine.h',
+        'native/sys18_guns.h',
     ),
     # Each machine's own boards: sys16_project is what they share.
     ('sys16',): (
@@ -1779,12 +1788,6 @@ INPUTS = _resolve({
         'native/disc_pack.c',
         'native/disc_pack.h',
         'retrorecomp.disc_pack',
-    ),
-    # One adapter text in the five game languages, read for the current game language (docs/HOST_KIT.md 2.6): header only, included by
-    # the adapters whose own words are not in the catalogue yet; hashed by the machines that include it (the ColecoVision, through the
-    # on-screen keypad; the Amstrad CPC; the MSX family, its sprite option's row). Host role (in HOST_NATIVE above).
-    'shares:hostkit_text': (
-        'native/hostkit/adapters/rrhk_text.h',
     ),
     # The generator of guarded native code for the instructions a computer runs from RAM (the X68000 now, the Amiga when it joins). Game role.
     'shares:m68k_observed': (

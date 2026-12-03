@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -854,6 +855,26 @@ class GateTests(unittest.TestCase):
                 return True
             with self.assertRaisesRegex(RuntimeError, r'^Loading a missing quick state created a file\.$'):
                 check_quick_states(folder, state, **args(refused=create))
+            # One after the other without `workers`: each copy is written, tried, then the next, the missing state last.
+            tried = []
+
+            def note(path):
+                tried.append((path.name, path.exists(), sorted(other.name for other in folder.glob('invalid-*'))))
+                return True
+            for path in folder.glob('invalid-*'):
+                path.unlink()
+            check_quick_states(folder, state, **args(refused=note))
+            names = [f'invalid-{label}.rrstate' for label in ('empty', 'cut', 'flip')]
+            self.assertEqual(tried, [(name, True, sorted(names[:n + 1])) for n, name in enumerate(names)]
+                             + [('missing.rrstate', False, sorted(names))])
+            # Side by side: the same answer, and the first failure in the list's order whichever ends first.
+            self.assertEqual(check_quick_states(folder, state, **args(workers=4)), check_quick_states(folder, state, **args()))
+
+            def late(path):
+                time.sleep(0.05 if path.name == 'invalid-empty.rrstate' else 0)
+                return path.name == 'missing.rrstate'
+            with self.assertRaisesRegex(RuntimeError, r'^Machine accepted a damaged quick state \(empty\)\.$'):
+                check_quick_states(folder, state, **args(refused=late, workers=4))
 
 
 class PinnedCheckoutTests(unittest.TestCase):

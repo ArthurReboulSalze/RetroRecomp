@@ -38,7 +38,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import __version__, path_profiles, service_link, tls_roots
+from . import base_download, __version__, path_profiles, service_link, tls_roots
 
 tls_roots.ensure()      # Linux: find the distribution's CA bundle before the first HTTPS request
 
@@ -227,6 +227,9 @@ def _call(method: str, route: str, *, payload: dict | None = None, body: bytes |
                 size += len(piece)
                 arrived(size)
             raw = b''.join(pieces)
+            length = str(response.headers.get('Content-Length') or '').strip()
+            if length.isdigit() and size < min(int(length), limit):
+                raise http.client.IncompleteRead(b'', int(length) - size)      # reading by pieces, a cut line looks like an end
         return status, raw, str((response.headers or {}).get('Content-Encoding') or '').strip().lower()
     try:
         status, raw, encoding = service_link.exchange(
@@ -1457,7 +1460,7 @@ def fetch_knowledge(rom_keys, cursors: dict | None = None, progress=None, on_ser
 
 class UpdateStopped(Exception):
     """Raised by a `progress` of the base's update to stop it there (the window closes, « Stop now »): nothing is
-    applied and the downloaded file is removed. It passes through every function of the update."""
+    applied; what came of a complete base is kept for the next update, any other file is removed. It passes through every function of the update."""
 
 
 def _told(progress, stage: str, done: int, total: int) -> None:
@@ -1618,7 +1621,7 @@ _SHA256 = re.compile(r'[0-9a-f]{64}')
 _DELTA_FILE = re.compile(r'retro-recomp-base3-\d{1,9}-\d{1,9}\.zip')
 _NETWORK_ERRORS = (ServiceError, ServiceConnectionError, OSError, ValueError)
 # The reasons update_base and check_base give for a failure.
-BASE_ERRORS = ('offline', 'unavailable', 'no_base', 'no_path', 'format', 'verify', 'service', 'disk', 'too_large')
+BASE_ERRORS = ('offline', 'host', 'unavailable', 'no_base', 'no_path', 'format', 'verify', 'service', 'disk', 'room', 'too_large')
 
 
 def _is_count(value) -> bool:
@@ -1760,7 +1763,24 @@ def _error_code(error) -> str | None:
     if isinstance(error, ValueError):
         from .knowledge_exchange import BaseArchiveError
         return 'too_large' if isinstance(error, BaseArchiveError) and error.reason == 'too_large' else 'verify'
-    return 'disk'
+    return error.reason if getattr(error, 'reason', None) in ('room', 'host') else 'disk'
+
+
+def _error_facts(error) -> dict:
+    """What the sentence of an update's failure names, beside its code: 'room' gives 'needed_bytes' and 'free_bytes'; 'host' (the
+    file's host) and 'offline' (the service) give 'host', and 'received_bytes' and 'file_bytes' when a file was on its way."""
+    code = _error_code(error)
+    if code == 'room':
+        return {'needed_bytes': error.needed, 'free_bytes': error.free}
+    if code == 'host':
+        return {'host': error.host, 'received_bytes': error.received, 'file_bytes': error.total}
+    if code == 'offline':
+        from urllib.parse import urlsplit
+        found = {'host': urlsplit(service_url()).hostname or ''}
+        if hasattr(error, 'total'):
+            found.update(received_bytes=error.received, file_bytes=error.total)
+        return found
+    return {}
 
 
 def local_base_version() -> int | None:
@@ -1822,49 +1842,6 @@ def _direct_ok(url: str, redirected: bool = False) -> bool:
     return False
 
 
-class _DirectRedirect(urllib.request.HTTPRedirectHandler):
-    """A release download may be redirected, but only to GitHub's own hosts."""
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not _direct_ok(newurl, redirected=True):
-            fp.close()
-            raise urllib.error.HTTPError(req.full_url, code, 'redirect refused', headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def _download_direct(url: str, destination: Path, expected: int, arrived=None) -> tuple[int, str]:
-    """Stream `url` into `destination`: at most `expected` bytes, hashed on the
-    way, `arrived(bytes so far)` following it. (bytes received, SHA-256). Network failures are ServiceConnectionError,
-    a refusal ServiceError, a file problem OSError."""
-    if not _direct_ok(url):
-        raise ServiceError(0, 'unavailable')
-    opener = urllib.request.build_opener(_DirectRedirect)
-    request = urllib.request.Request(url, headers={'User-Agent': f'RetroRecomp/{__version__}'})
-    try:
-        response = opener.open(request, timeout=60)
-    except urllib.error.HTTPError as error:
-        error.close()
-        raise ServiceError(error.code, 'download') from error
-    except (OSError, http.client.HTTPException) as error:
-        raise ServiceConnectionError() from error
-    digest, done = hashlib.sha256(), 0
-    with response, open(destination, 'wb') as out:
-        while True:
-            try:
-                chunk = response.read(1 << 20)
-            except (OSError, http.client.HTTPException) as error:
-                raise ServiceConnectionError() from error
-            if not chunk:
-                break
-            done += len(chunk)
-            if done > expected:
-                raise ServiceError(200, 'verify')
-            digest.update(chunk)
-            out.write(chunk)
-            if arrived is not None:
-                arrived(done)
-    return done, digest.hexdigest()
-
-
 def _scratch_file() -> Path:
     from .knowledge_exchange import base_directory
     folder = base_directory()
@@ -1874,35 +1851,79 @@ def _scratch_file() -> Path:
     return Path(name)
 
 
+RESUME_DAYS = 7
+
+
+def _resume_path(item: dict) -> Path:
+    """Where the beginning of a complete base waits for the next update, under the hash the manifest announces."""
+    from .knowledge_exchange import base_directory
+    return base_directory() / f"resume-{item['sha256'][:12]}.part"
+
+
+def _fetch_full(item: dict, target: Path, arrived) -> int:
+    """The complete base into `target`, going on from what an earlier update left; the bytes received now. When the line or the
+    host fails, or the window closes, what came waits for the next update (`_resume_path`)."""
+    from .knowledge_exchange import base_directory
+    if not _direct_ok(item['url']):
+        raise ServiceError(0, 'unavailable')
+    kept = _resume_path(item)
+    for path in base_directory().glob('resume-*.part'):
+        if path != kept:
+            path.unlink(missing_ok=True)            # the beginning of another base
+    try:
+        os.replace(kept, target)
+    except OSError:
+        pass                                        # none, or another converter is at it
+    try:
+        return base_download.fetch(item['url'], target, item['bytes'], item['sha256'], agent=f'RetroRecomp/{__version__}',
+                                   allowed=lambda url: _direct_ok(url, redirected=True), arrived=arrived,
+                                   refused=lambda status: ServiceError(status or 200, 'download' if status else 'verify'))
+    except (base_download.HostError, UpdateStopped):
+        if target.stat().st_size:
+            try:
+                os.replace(target, kept)
+            except OSError:
+                pass
+        raise
+
+
 def _fetch_archive(kind: str, item: dict, progress, result: dict, stage: str) -> Path:
     """Download one base archive named by the manifest into a scratch file and
     check its size and SHA-256; the caller removes the file. `progress` hears
-    (`stage`, bytes received, bytes)."""
-    target = _scratch_file()
-    arrived = lambda done: _told(progress, stage, done, item['bytes'])
+    (`stage`, bytes received, bytes). A difference comes from the service, whole and in memory (service_link tries a GET
+    again); a complete base comes from its direct address (base_download goes on where it stopped)."""
+    target, came = _scratch_file(), [0]
+
+    def arrived(done):
+        came[0] = done
+        _told(progress, stage, done, item['bytes'])
     try:
-        arrived(0)
         if kind == 'delta':
-            raw = _call('GET', f"{BASE_ROUTE}/files/{item['file']}", timeout=120, limit=item['bytes'],
-                        download=True, arrived=arrived, retry=False)[1]['bytes']
-            digest = hashlib.sha256(raw).hexdigest()
+            arrived(0)
+            try:
+                raw = _call('GET', f"{BASE_ROUTE}/files/{item['file']}", timeout=120, limit=item['bytes'],
+                            download=True, arrived=arrived)[1]['bytes']
+            except ServiceConnectionError as error:
+                error.received, error.total = came[0], item['bytes']
+                raise
             size = len(raw)
+            if size != item['bytes'] or hashlib.sha256(raw).hexdigest() != item['sha256']:
+                raise ServiceError(200, 'verify')
             target.write_bytes(raw)
         else:
-            size, digest = _download_direct(item['url'], target, item['bytes'], arrived)
+            size = _fetch_full(item, target, arrived)
         result['downloaded_bytes'] += size
-        if size != item['bytes'] or digest != item['sha256']:
-            raise ServiceError(200, 'verify')
         return target
     except BaseException:
         target.unlink(missing_ok=True)
         raise
 
 
-def _apply_archive(path: Path, version: int, cursor: int, progress=None) -> dict:
+def _apply_archive(path: Path, version: int, cursor: int, progress=None, complete: bool = False) -> dict:
     from .knowledge_exchange import apply_base_archive
     try:
-        return apply_base_archive(path, version=version, service=service_url(), cursor=cursor, progress=progress)
+        return apply_base_archive(path, version=version, service=service_url(), cursor=cursor, progress=progress,
+                                  complete=complete)
     finally:
         path.unlink(missing_ok=True)
 
@@ -1925,7 +1946,7 @@ def _plan(manifest: dict, previous: int | None):
 
 def _update(result: dict, progress, now: float) -> None:
     """The work of `update_base`; raises what went wrong."""
-    from .knowledge_exchange import settle_local_base
+    from .knowledge_exchange import base_directory, require_room_for, settle_local_base
     if not service_url():
         raise ServiceError(0, 'unavailable')
     _told(progress, 'base_ask', 0, 0)
@@ -1951,13 +1972,20 @@ def _update(result: dict, progress, now: float) -> None:
     # What is about to happen, once: the version in use, then where the update leads and all it downloads.
     _told(progress, 'base_plan', previous, {'version': latest if kind == 'delta' or follow else item['version'],
                                             'bytes': item['bytes'] + (follow['bytes'] if follow else 0)})
+    if kind == 'full':
+        # A complete base is kept as it is: the room is asked before the first byte, the difference that follows included.
+        try:
+            here = _resume_path(item).stat().st_size
+        except OSError:
+            here = 0
+        require_room_for(base_directory(), max(0, item['bytes'] - here) + (follow['bytes'] if follow else 0))
     if kind == 'delta':
         path = _fetch_archive('delta', item, progress, result, 'base_delta')
         base = _apply_archive(path, latest, manifest['cursor'], progress)
         result.update(version=base['version'], source='delta')
     else:
         path = _fetch_archive('full', item, progress, result, 'base_full')
-        base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0, progress)
+        base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0, progress, complete=True)
         result.update(version=base['version'], source='full')
         if follow is not None:
             path = _fetch_archive('delta', follow, progress, result, 'base_follow')
@@ -1992,10 +2020,12 @@ def update_base(progress=None, now: float | None = None) -> dict:
     version, bytes downloaded). Returns {'version' (the version in use now, or
     None), 'previous' (before, or None), 'downloaded_bytes', 'source'
     ('delta', 'full' or None when nothing was downloaded), 'error' (None, or
-    one of BASE_ERRORS)}."""
+    one of BASE_ERRORS, some with more: `_error_facts`)}."""
     now = time.time() if now is None else now
     result = {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': None}
-    result['error'] = _error_code(_run_update(result, progress, now))
+    caught = _run_update(result, progress, now)
+    result['error'] = _error_code(caught)
+    result.update(_error_facts(caught))
     result.pop('format', None)
     return result
 

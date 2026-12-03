@@ -297,7 +297,10 @@ class QueueMixin:
                 summary['video_standard'] = summary['video_standard'] or item.video_hint
                 prepared['result'] = dict(status='success', executable=str(target.resolve()), report=str(report_path),
                     pending_install=pending, **summary)
+                if isinstance(report.get('route_verdict'), dict):
+                    prepared['result']['route_verdict'] = report['route_verdict']
                 prepared['status'] = ('pending_install' if pending else
+                                      'created_look' if 'route_verdict' in prepared['result'] else
                                       'created_experimental' if report.get('status') == 'experimental' else 'created')
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
@@ -596,6 +599,11 @@ class QueueMixin:
                 if result.get('ram_one_by_one_instructions'):
                     # Game Boy: WRAM/HRAM code run one instruction at a time is counted apart, never shown as native.
                     text += ' · ' + self.tr('ram_one_by_one', count=result['ram_one_by_one_instructions'])
+                found = result.get('route_verdict')
+                if found:
+                    text = self.tr('route_verdict_' + found['kind'], log=found['routes']) + ' · ' + text
+                    if found.get('interpreted_percent'):
+                        text += ' · ' + self.tr('route_verdict_interpreted', percent=round(found['interpreted_percent']))
             text += ' · ' + self.video_display(item, result)
             self.detail.set(text)
         else:

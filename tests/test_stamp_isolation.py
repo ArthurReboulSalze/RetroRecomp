@@ -620,8 +620,9 @@ class JudgeModuleTests(unittest.TestCase):
     def test_the_judges_are_the_reviewed_ones(self):
         # imported_store (1 December 2026): where other players' paths are kept, one file per game; the readers it binds
         # in knowledge.py's place give the same records (tests/test_imported_store.py).
+        # route_verdict (3 December 2026): words about a game whose routes are still or black, read from its report.
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
-                                                     'imported_store'})
+                                                     'imported_store', 'route_verdict'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:
