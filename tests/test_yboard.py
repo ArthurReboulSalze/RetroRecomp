@@ -93,6 +93,10 @@ class BoardTests(unittest.TestCase):
             self.assertLess(abs(low_y + found[320 + y] * (high_y - low_y) / 255 - y), 1)
         self.assertEqual((found[0], found[319], found[320], found[-1]), (4, 251, 4, 251))
 
+    def test_the_accelerator_comes_before_the_brake(self):
+        rows = yboard_board.controls(yboard_catalogue.by_set()['pdrift'])['analogs']
+        self.assertEqual([(row[0], row[2], row[4]) for row in rows], [('ARCADE_PEDAL', 4, 1), ('ARCADE_PEDAL', 3, 0), ('ARCADE_WHEEL', 5, 0)])
+
     def test_the_throttle_of_galaxy_force_is_turned(self):
         sets = yboard_catalogue.by_set()
         turned = {name: [row[3] for row in yboard_board.controls(sets[name])['analogs'] if row[0] == 'ARCADE_THROTTLE'] for name in ('gforce2', 'gloc')}

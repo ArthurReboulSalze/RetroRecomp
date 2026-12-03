@@ -25,6 +25,7 @@ def controls(game: dict) -> dict:
     """The analogue controls and the guns of a set: (kind, player, slot, reversed, accelerator, minimum, maximum, centre, sensitivity, key delta)."""
     rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], rest(c), c['sensitivity'], c['key_delta'])
             for c in game['analogue'] if c['kind'] in KINDS]
+    rows.sort(key=lambda row: not row[4])                   # the accelerator gets the first button that the game does not read, the brake the next one
     return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
 
 
