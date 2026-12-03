@@ -293,6 +293,31 @@ static int card_write(const uint8_t *card, size_t size) {
     return file_replace(card_path, card, size);
 }
 
+/* --tty FILE (tests, off unless asked): what a program prints through the BIOS, as a console's serial TTY shows it: each
+ * character of std_out_putchar (B3Dh), the function the BIOS's own printf, puts and putchar end in, in the order the CPU calls it
+ * (as tools/psx_hardware_selftest.py's harness reads it). Test programs print their verdicts there (JaCzekanski's ps1-tests,
+ * AmiDog's). */
+static FILE *tty_file;
+static void tty_call(unsigned function, const uint32_t regs[32]) {
+    if (function == 0xB3D) fputc((int)(regs[4] & 0xFFu), tty_file);
+}
+
+/* --vram FILE [--vram-at FRAME] (tests): the console's VRAM after that frame (the last one by default), 1024 x 512 halfwords
+ * little-endian, row by row (1 MiB), what a test program that draws is compared with. */
+static const char *vram_path;
+static unsigned vram_at;
+static int vram_failed;
+static void vram_dump(void) {
+    uint16_t *vram = (uint16_t *)malloc(1024u * 512u * sizeof *vram);
+    FILE *f = vram && rr_psx_vram(session, vram) ? file_open(vram_path, L"wb") : NULL;
+    int okay = f != NULL;
+    for (size_t n = 0; okay && n < 1024u * 512u; ++n)
+        okay = fputc(vram[n] & 0xFF, f) != EOF && fputc(vram[n] >> 8, f) != EOF;
+    if (f && fclose(f)) okay = 0;
+    free(vram);
+    if (!okay) vram_failed = 1;
+}
+
 /* One frame with the pads of the script or of the window; 0 when the machine stopped. */
 /* The Analog button of each player, held for a few frames after a press of its key or button (the pad reads the press). */
 enum { ANALOG_PRESS_FRAMES = 6 };
@@ -329,6 +354,7 @@ int rr_psx_host_frame(const uint16_t pads[2], const int16_t axes[2][4]) {
     }
     if (rr_psx_frame(session) != 0) { snprintf(fault, sizeof fault, "%s", rr_psx_error(session)); return 0; }
     frame++;
+    if (vram_path && vram_at && frame == vram_at) vram_dump();
     frame_audio_count = rr_psx_audio(session, frame_audio, sizeof frame_audio / sizeof frame_audio[0] / 2) * 2;
     if (pcm_file) fwrite(frame_audio, sizeof frame_audio[0], frame_audio_count, pcm_file);
     audio_read = 0;
@@ -693,6 +719,9 @@ static int execute(int argc, char **argv) {
         else if (i + 1 < argc && !strcmp(argv[i], "--pcm")) { if (!(pcm_file = file_open(argv[++i], L"wb"))) return 3; }
         else if (!strcmp(argv[i], "--input-check")) input_check = 1;
         else if (i + 1 < argc && !strcmp(argv[i], "--interpreted")) interpreted_path = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--tty")) { if (!(tty_file = file_open(argv[++i], L"wb"))) return 3; }
+        else if (i + 1 < argc && !strcmp(argv[i], "--vram")) vram_path = argv[++i];
+        else if (i + 1 < argc && !strcmp(argv[i], "--vram-at")) vram_at = (unsigned)atoi(argv[++i]);
         else if (i + 1 < argc && !strcmp(argv[i], "--card")) {
             if (!rr_from_utf8(argv[++i], card_path, 4096)) return 2;
             card_option = 1;
@@ -711,6 +740,7 @@ static int execute(int argc, char **argv) {
     if (SDL_Init(SDL_INIT_TIMER)) return 3;
     if (!open_session()) { fprintf(stderr, "%s\n", fault[0] ? fault : "no PlayStation disc in this executable"); SDL_Quit(); return 3; }
     rr_feedback_start(!headless && !input_check);   /* runtime hints: play in the window only, never a conversion run */
+    if (tty_file) rr_psx_bios_calls(session, tty_call);
     if (input_check) {
         int failures = rr_psx_input_check(session, stdout);
         if (RR_PSX_GUN_CHOICE) {            /* the other device too */
@@ -768,6 +798,7 @@ static int execute(int argc, char **argv) {
         card_sync(0);
     }
     if (save_path && !save_at && !state_file(save_path, 0)) save_failed = 1;
+    if (vram_path && !vram_at && ran) vram_dump();
     if (!ran) fprintf(stderr, "%s\n", fault);
     int okay = report() && ran && !save_failed && !host_result;
 #ifdef RR_PSX_OBSERVE
@@ -781,6 +812,8 @@ static int execute(int argc, char **argv) {
     if (digests_file && fclose(digests_file)) okay = 0;
     if (interpreted_path && !ran_write()) okay = 0;
     if (pcm_file && fclose(pcm_file)) okay = 0;
+    if (tty_file) { rr_psx_bios_calls(session, NULL); if (fclose(tty_file)) okay = 0; }
+    if (vram_failed) okay = 0;
     hints_finish();
     rr_psx_close(session);
     SDL_Quit();

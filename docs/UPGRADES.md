@@ -330,6 +330,18 @@ the published executable (byte for byte) and the conversion report outside its t
 
 **Stamps:** the PlayStation game stamp (`psx_conversion.py`); no host file, no other machine. The executable itself does not change.
 
+## Sony PlayStation: two test options of a game, `--tty` and `--vram` (next release)
+
+A delivered PlayStation game takes `--tty FILE` (what a program prints through the BIOS's `std_out_putchar`, B3Dh) and `--vram FILE
+[--vram-at FRAME]` (the console's VRAM, 1 MiB), both off unless asked: a test program converted like a game (ps1-tests, AmiDog's
+tests) is read with them, natively and on its observing build ([PLAYSTATION.md](PLAYSTATION.md#3-what-a-conversion-checks-and-what-it-does-not-claim)).
+Off, the game runs as before: the interpreter tests one pointer that stays NULL at each instruction it runs, and a native step at A0h or
+B0h tests the same pointer.
+
+**Stamps:** the PlayStation game stamp (`psx_beetle.py`'s anchored change of cpu.c, `psx_native.py`, `psx_main.c`, `psx_session.c` and
+`.h`); no host-kit file, no other machine. Exports of 1.12.1 and before are rebuilt at their next conversion, as for any stamp move;
+nothing changes for the player.
+
 ## Game Boy Advance: every part of a conversion has its phase name (next release)
 
 The report's `timings` booked most of a Game Boy Advance conversion as `other`: the routes run in pool threads, whose phases the recorder ignores, and
