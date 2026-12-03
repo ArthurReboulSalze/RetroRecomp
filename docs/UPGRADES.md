@@ -195,6 +195,34 @@ missing it says to put it in the same folder as the clone. The refusal itself is
 
 **What moves:** the Neo Geo game stamp only (`neogeo.py`); no host file, no other console. Quick states: not concerned.
 
+## Mega Drive: Rolling Thunder 2's status bar, and saves on a serial EEPROM (next release)
+
+**What changes, the picture.** The video chip ignores some bits of its table registers, and how many depends on the width: in 40 columns bits 0-1 of register 3
+(the window) and bit 0 of register 5 (the sprites), in 32 columns bit 0 of register 3. The pinned engine kept one bit more of each.
+Rolling Thunder 2 writes `$36` in register 3 in 40 columns: its status bar, in the window at `$D000`, was read `$800` too high and did not show (GitHub
+issue 9). MAME 0.289 shows the bar; MAME's and Genesis Plus GX's sources have the chip's rule (`megadrive_video.table_bases`, our patch of the engine copy).
+
+**What changes, the saves.** The engine counts its master clocks in 32 bits, which turn over after 80 seconds of play. A cartridge with a serial EEPROM
+got that count as its time and ignores a time that goes back: **from then on a write never ended**, the save was lost and the chip answered nothing more.
+It now gets the time nearest to its last one (`megadrive_cart.CLOCK`). It concerns the cartridges the converter knows as `T-12046`, `T-12053`, `T-81033`, `T-081326`
+and `T-81406` (Mega Man: The Wily Wars, NBA Jam, NBA Jam Tournament Edition and Blockbuster World Video Game Championship II among the dumps at hand).
+A cartridge with battery RAM is not concerned.
+
+**What it measured** (real conversions, played by script, headless):
+
+| Game | Before | After |
+|---|---|---|
+| Rolling Thunder 2 (European ROM), frames 2,000 to 3,600 | no status bar, native and interpreted alike | the status bar, native and interpreted alike |
+| NBA Jam (USA), one match with initials entered | the record's first write never ends (629 s into the run with a blank save, 644 s with a formatted one), the screen stays black (21,000 frames watched), the record is lost | its 64 writes are done in 22 frames, the records and the demonstration follow, a fresh process reads the save back and shows a record for the initials |
+
+The other EEPROM games were not played. Eighteen other cartridges were watched in MAME for the window's bits: none uses the ignored ones. Four games keep the
+ignored bit of the sprite table for a few seconds (Growl, Bonanza Bros., Arrow Flash, Chase H.Q. II); whether their picture changes was not looked at.
+
+**What moves:** the Mega Drive game stamp only; no host file, no other published console (the Sega 32X, in development, takes the same text).
+**Quick states and saves:** the states of 1.12.1 stay valid: no file of the quick-state key differs from that release's. With NBA Jam a state of the old game taken
+in mid-match, and one taken on the black screen, load in the new one and go on (the chip is freed at the next frame). An `.rrsram` file of the old game is accepted as it is.
+What the old game failed to write is not in it.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
