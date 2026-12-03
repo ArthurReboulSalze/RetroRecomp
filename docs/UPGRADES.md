@@ -272,7 +272,7 @@ change, so the qualified paths stay qualified; `tests/amiga_generator_pins.json`
 **Proof:** on the reference machine (interpreted 68000), `Impact.lha` and `Impact 95.lha` show their title and play on the Amiga 500, and
 `Impact.lha` on the Amiga 1200 (black from frame 132 before). Six installs give the same trace, picture, sound, RAM and registers at every frame, with
 and without the change: Lotus 2, Superfrog, Turrican 2 and Sensible World of Soccer 96/97 on the Amiga 500, Alien Breed 2 and Super Stardust
-on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer).
+on the Amiga 1200 (3,000 frames, 6,000 for Sensible World of Soccer). So do 60 installs drawn at random (600 frames each). States, rollback and the self-test: AMIGA.md.
 
 ## Every machine: other players' paths kept one file per game (1.12.1)
 

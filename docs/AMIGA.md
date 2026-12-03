@@ -170,6 +170,15 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
   `amiga_session.cpp`): the documentation of the A600 and the A1200 describes it so, Gayle ending the overlay at the first access to a CIA
   (read, not measured here). On an Amiga 500, where PA0 drives the overlay, this slave would cover its own memory: our machine departs
   from that A500 here, for every install, because nothing an install needs is behind the overlay (it would only show our boot ROM).
+  Who can meet it: of the 2,631 distinct slaves of 4,788 installs, two hold that routine without D3 set, Impact's (4 archives) and
+  Pick'N'Pile's (1 archive; the same run with and without the change on the standard route). The search reads the slaves, not the games'
+  own code. 60 installs drawn at random, 600 frames each, gave the same trace with and without the change (42 others drawn did not run:
+  a Kickstart not given, or a refusal). `GENERATOR_REVISION` stays 3: a RAM path is an instruction seen running from RAM, and behind the
+  overlay the CPU reads the ROM (the reason is beside the digest in `tests/amiga_generator_pins.json`). The flag belongs to the process, not
+  to a state: it is set before the slave's first frame, so no state exists from before it. On the reference, Impact's states taken at frames 60, 400
+  and 1,200 and loaded by a fresh process continue the unbroken run exactly, every column of the trace, and a rollback every 25 frames
+  changes nothing. `tools/amiga_rollback_selftest.py` now turns PA0 into an input and back in its loop, on both models: it passes
+  with the change and fails without it (the program's saves are never made).
 - **Sensible World of Soccer 96/97 on the Amiga 500 is slower than on the A1200, and so is the machine.** The install's slave (v1.7, Galahad,
   2001, BaseMem 2 MiB, no ExpMem) runs the whole game from chip RAM, where the 68000 at 7 MHz shares the bus with the bitplanes and the
   Blitter. Measured on a match between two computer teams (vAmiga's interpreted 68000, guest frames, no host time; matches of
