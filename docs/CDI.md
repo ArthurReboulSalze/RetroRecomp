@@ -27,7 +27,7 @@ when the lead decides it, the first panel and the Linux witness in hand. What is
 
 | Player ROM (512 KiB) | SHA-1 | |
 |---|---|---|
-| Philips CD-i 220 F2 (PAL) | `53360a1f21ddac952e95306ced64186a3fc0b93e` | accepted; the seven discs of section 6 |
+| Philips CD-i 220 F2 (PAL) | `53360a1f21ddac952e95306ced64186a3fc0b93e` | accepted; the eight discs of section 6 |
 | Magnavox CD-i 200 (NTSC) | `d961de803c89b3d1902d656ceb9ce7c02dccb40a` | accepted; Hotel Mario's introduction |
 | Philips CD-i 220, an image with no player menu | `5d757ab46b8c8fc36361555d978d7af768342d47` | refused |
 | Philips CD-i 490 (two images) | `c9bf3c4c7e4fe5cbec3fe3fc993c77a4522ca547`, `f71be031a5dfa837de225081b2ddc8dcb74a0552` | refused: a player with other chips |
@@ -123,37 +123,44 @@ instruction interpreted, then on the native build, then on the delivered file. C
 stops at the same place, so equality cannot show it. F8 in one process
 and F9 in a new one must continue the same timeline, thirteen damaged states are refused, and the battery memory survives a process while damaged files are set aside.
 
-**The first converted game**, Hotel Mario (France), from an empty library: 24,130 native steps (13,859 instructions the routes ran, 10,271 static candidates);
-24,481,659 and 23,603,993 instructions on its two routes, none interpreted. **That zero is the zero of these routes** (section 5 gives a route the steps were not made from).
-The walk reaches the first hotel and plays it badly; a run of 12,000 fields goes on to the end of the game and back to the player's menu, whose MEMORY
-page lists the game's save.
+**The panel of eight**, each converted from an empty library at the standard level (PAL, 220 F2 ROM, 3 December 2026), all eight kept, none refused. On the two routes of each game nothing was
+interpreted and every field equalled the interpreted run. Three counts, never added:
 
-**The panel of seven**, each converted from an empty library at the standard level (PAL, 220 F2 ROM, 2 December 2026), all seven kept. On the two routes of each game nothing was interpreted and
-every field equalled the interpreted run. Then each delivered file played **a route of 9,000 fields it was not made from** (another seed), again equal to its interpreted run on every
-field. What the interpreter ran there:
+| Disc | Program | Regions | Native steps | `attract`: translated + specialised steps | `play`: translated + specialised steps | Interpreted |
+|---|---:|---:|---:|---:|---:|---:|
+| Burn:Cycle | 18.1 MB | 3,492 | 22,582 | 23,492,114 + 5,675,682 | 20,226,457 + 4,575,333 | 0 |
+| CD-i Pinball (World) | 20.4 MB | 3,123 | 30,681 | 18,997,106 + 4,461,554 | 17,367,724 + 3,786,378 | 0 |
+| Hotel Mario (France) | 19.1 MB | 3,593 | 24,397 | 19,846,328 + 4,635,208 | 18,318,494 + 3,845,892 | 0 |
+| Lemmings (Europe) | 16.4 MB | 2,595 | 23,621 | 22,722,458 + 5,238,144 | 26,475,462 + 4,928,850 | 0 |
+| Link: The Faces of Evil (France) | 19.3 MB | 4,262 | 23,075 | 21,006,576 + 5,359,596 | 22,047,365 + 5,437,138 | 0 |
+| Rise of the Robots (Europe) | 14.4 MB | 2,220 | 20,486 | 22,979,319 + 5,508,543 | 20,694,174 + 5,707,786 | 0 |
+| Tetris (USA, Europe) | 16.2 MB | 2,977 | 21,022 | 23,499,060 + 4,673,258 | 24,794,398 + 5,078,071 | 0 |
+| Zelda's Adventure (Europe) | 18.9 MB | 3,271 | 23,803 | 7,313,559 + 1,686,247 | 19,565,811 + 4,254,692 | 0 |
 
-| Disc | Native steps | Instructions run natively | Interpreted | Share | What the pictures show |
-|---|---:|---:|---:|---:|---|
-| Hotel Mario (France) | 24,115 | 64,465,056 | 7,116 | 0.01 % | the first hotel played, all lives lost, the title again |
-| Lemmings (Europe) | 23,066 | 71,080,510 | 162,998 | 0.23 % | a level played |
-| Link: The Faces of Evil (France) | 19,678 | 74,133,369 | 3,363,860 | 4.34 % | the map, a level and its enemies, the menu |
-| CD-i Pinball (World) | 29,319 | 69,630,298 | 152,810 | 0.22 % | the Cyber table; this walk never launches the ball |
-| Rise of the Robots (Europe) | 20,022 | 77,495,651 | 80,653 | 0.10 % | two rounds fought and lost, the menu |
-| Tetris (USA, Europe) | 20,552 | 81,681,605 | 96,431 | 0.12 % | a whole game, the high scores, the player's menu |
-| Zelda's Adventure (Europe) | 23,219 | 21,287,841 | 169 | 0.00 % | the introduction and the entry of a name only |
+The program is the executable without its disc. The target of 20 MB was set for Hotel Mario; Pinball is above it, the only one.
 
-These figures were taken before the last replacement of section 1 (a stopped read takes its interrupt back). These shares describe one random walk each and nothing else. Link's rest is code in real-time sectors, outside any module (its share was 12.3 % on an earlier build, where the same walk went another way). Two hand-made routes went further:
-in Pinball a button held for 120 fields launches the ball (the walk's presses are too short), and balls are played and lost by two players; in Zelda's Adventure a game is
-created, then found again after the title ended and was started anew, and another run enters the game and opens its inventory and its save page (2,048 instructions of 41 million interpreted).
+Then each delivered file played **a route of 9,000 fields it was not made from** (another seed), again equal to its interpreted run on every field:
 
-**After that replacement**, two discs were converted on it, 0 interpreted on their routes and every field equal. Link: The Faces of Evil (322 seconds): its `play` route now goes to its end.
-**Burn:Cycle**, the first disc read from a CUE sheet and its BIN (one MODE2/2352 track, 310,540 sectors; 22,065 steps, 303 seconds): the title, a new game, a game over, the credits and the
-way back to the player's menu; on the same 9,000 fields as the panel, 66,819 of 75,989,361 instructions were interpreted (0.09 %).
+| Disc | Translated | Specialised steps | Interpreted | What the pictures show |
+|---|---:|---:|---:|---|
+| Burn:Cycle | 63,093,205 (81.8 %) | 14,022,245 (18.2 %) | 13,412 (0.02 %) | title, new game, a game over, the credits, the player's menu and back, the film |
+| CD-i Pinball (World) | 53,131,021 (79.8 %) | 13,388,566 (20.1 %) | 31,159 (0.05 %) | the Cyber table: balls launched, played and lost, the high scores, a second game |
+| Hotel Mario (France) | 55,714,454 (81.7 %) | 12,333,041 (18.1 %) | 113,547 (0.17 %) | the first stage played, all lives lost, a second game |
+| Lemmings (Europe) | 40,075,702 (82.0 %) | 8,789,563 (18.0 %) | 143 (0.00 %) | the title only, then the player's own menu: the walk left the game |
+| Link: The Faces of Evil (France) | 58,301,304 (77.1 %) | 16,274,935 (21.5 %) | 1,049,581 (1.39 %) | two places played, fights and deaths, the map |
+| Rise of the Robots (Europe) | 58,491,091 (74.6 %) | 19,833,309 (25.3 %) | 41,840 (0.05 %) | two rounds fought and lost, a pause, the end film |
+| Tetris (USA, Europe) | 68,683,698 (82.6 %) | 14,248,649 (17.1 %) | 182,768 (0.22 %) | a whole game, the high scores, a second game |
+| Zelda's Adventure (Europe) | 33,267,506 (82.1 %) | 7,255,925 (17.9 %) | 0 (0.00 %) | 12,000 fields with its opening: a game created and entered, its first screen and the inventory; the walk hardly moves |
 
-**No machine stops any more.** The seven discs, fully interpreted, played three more routes of 9,000 fields (21 runs): the memory was still changing on the last field of each, and was never
+These shares describe one random walk each and nothing else: a walk that leaves the game early says little about it (Lemmings). What is left in Link was, when it was looked at on 2 December, code in real-time sectors, outside any module.
+The walk holds a button for 70 to 140 fields one time in eight, which launches Pinball's balls. Zelda's Adventure has an opening of nine presses that creates a game and enters it: the conversion's
+routes use it, and so does its row here, since the same walk without it stays on the page that asks for a name (9,000 fields, nothing interpreted, which says nothing).
+
+**No machine stops any more.** On 2 December seven discs (all but Burn:Cycle), fully interpreted, played three more routes of 9,000 fields (21 runs): the memory was still changing on the last field of each, and was never
 still for more than two fields. Before the sound decoder's idle bit (section 1), two of seven had stopped on one such route.
 
-**Debian 13 (WSL, headless)**: Hotel Mario, Zelda's Adventure and Pinball converted there give the same traces as on Windows, byte for byte, on both routes of 3,600 fields each.
+**Debian 13 (WSL, headless, GCC)**: the self-test of the translated opcodes gives the same counts as on Windows (42,686 opcodes, 2,167,947 states, 0 different, four wrong translations
+found), and Hotel Mario, Zelda's Adventure and Pinball converted there give the same traces as on Windows, byte for byte, on both routes. No game was played there.
 
 **The window**, hidden and with a software renderer: 1,500 fields in 29.95 seconds, 50.08 a second. No one has played a game at a window yet, and no frame cost was measured.
 

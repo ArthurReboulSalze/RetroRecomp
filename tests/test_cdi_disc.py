@@ -245,7 +245,7 @@ class ProfileTests(Scratch):
     def test_the_profile_is_in_development_and_offered_nowhere(self):
         profile = get_profile('cdi')
         self.assertEqual((profile.name, profile.status, profile.developer_only, profile.linux, profile.available()),
-                         ('Philips CD-i', 'experimental', True, 'pending', False))
+                         ('Philips CD-i', 'experimental', True, 'witnessed', False))
         self.assertNotIn('cdi', [p.id for p in registry.convertible_profiles()])
         with self.assertRaisesRegex(core.ConversionError, 'your own player ROM'):
             cdi_conversion.convert(write_cue(self.folder, label()))

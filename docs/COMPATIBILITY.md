@@ -337,8 +337,8 @@ established.
 
 The **Philips CD-i** profile (`cdi`) is in development (experimental and developer-only, offered in no installation; [status](CDI.md)): it recognises
 CD-i discs (a CHD or a CUE sheet with its BIN files, in raw sectors) by their volume label and the player's own player ROM by its hash, and refuses
-others with their reason. Seven discs were converted and compared field by field with the same machine fully interpreted: no instruction was interpreted on the routes they were
-made from, and 0.00 % to 4.34 % on another route. Three of them also gave the same traces on Debian 13. No game was played by a person, and CPU fidelity, hardware fidelity, gameplay validation and physical latency are not established.
+others with their reason. Eight discs were converted and compared field by field with the same machine fully interpreted: on the routes they were made from, code translated to C and
+native steps ran everything, and on another route 0.00 % to 1.39 % was interpreted. Three of them also gave the same traces on Debian 13. No game was played by a person, and CPU fidelity, hardware fidelity, gameplay validation and physical latency are not established.
 
 The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are experimental, for developers only, and in development
 ([status](SEGA_SYSTEM16.md)). They recognise MAME and FBNeo romsets by the CRC of their program ROMs and convert nothing yet: a conversion is

@@ -27,7 +27,7 @@ class PhilipsCdiProfile(SystemProfile):
     export_folder = 'Philips CD-i'
     video_modes = ('pal', 'ntsc')
     status = 'experimental'
-    linux = 'pending'
+    linux = 'witnessed'   # three discs converted on Debian 13 (WSL), 3 December 2026: traces equal to Windows', byte for byte; not played there
     developer_only = True
     scope_note = ("Philips CD-i discs for the base player (no Digital Video cartridge) with the player's own player ROM; "
                   'in development: no installation offers it yet')
