@@ -531,8 +531,8 @@ X68000 too, without asking again**.
   combination held **0.5 s saves** and held **1 s loads** (the owner's durations, one constant each: `RR_COMBO_SAVE_MS`,
   `RR_COMBO_LOAD_MS`), once per hold, through the same request and the same notices as F8 and F9; in a menu it does nothing.
   The guard is the hold: one quick slot means that a stray save destroys as surely as a stray load, so both need one and the
-  load the longer. A binding equal to another combination of the same kind (Quit, Restart, the other quick one) is refused
-  with "Already used by …". Player 1's pad only, as Quit and Restart (D13). The four combinations are one table in
+  load the longer. A binding equal to another combination of the same kind (Quit, Restart, the other quick one) was refused
+  with "Already used by …" until 1.12.1; it asks to move it now (D42). Player 1's pad only, as Quit and Restart (D13). The four combinations are one table in
   `game_options.h` (`rr_combo_info`). Preferences: `[<Console>.Options] quick_save_pad` and `quick_load_pad` (button masks;
   missing means unassigned, so a file of an earlier release loads unchanged).
 
@@ -666,8 +666,8 @@ X68000 too, without asking again**.
   combination of buttons (owner: « faut pouvoir aussi accepter une combinaison de touches »), F2 shown fixed on the keyboard
   page. The press that completes it, on any pad, opens the F2 tiles (D15) and closes them, as F2 does; it replaces the Guide
   button's fixed opening of the options page (1.6.x to 1.8.0). Its buttons never reach the game from that press until all are
-  released (`menu_hold`). An Options combination equal to another combination, inside it or around it is refused both ways
-  ("Already used by …"), and so is one that overlaps R3 + Select, the multiplayer chat's chord ("Kept for the chat"). A page opened from the tiles comes back to them with Esc (or
+  released (`menu_hold`). An Options combination equal to another combination, inside it or around it asks to move that row's
+  (D42; refused until 1.12.1), and one that overlaps R3 + Select, the multiplayer chat's chord, is refused ("Kept for the chat"). A page opened from the tiles comes back to them with Esc (or
   B), Left/Right still turning the pages, and a second Esc goes back to the game, or to the Pause menu F2 was opened from. The
   last tile, **Quit the game** (a door and an arrow, `RR_ICON_EXIT`), asks the same "Quit? No / Yes" as Esc in play (D16), No
   selected; No and Esc come back to the tiles. It replaces the options page's last row (D23, 1.7.6 to 1.8.0): one way in. Past
@@ -1067,6 +1067,16 @@ X68000 too, without asking again**.
     (`rrhk_border_draw`), menus included, so that the gun keeps finding the screen. `[LightGun] border`, `border_color`, base-only.
   * **No vendor's software, driver or protocol**: recoil stays the gun's own.
   * Self-test: `tools/hostkit_guns_selftest.py` (cases `absolute` and `border`). No real gun has been tried.
+* <a id="d42"></a>**D42 — « Move it here? », and the hold times said** (a player's requests, GitHub issues 6 and 8, accepted by Arthur on 2 and 3 December 2026).
+  * **A combination another row holds** (Quit, Restart, the quick ones, Fast forward, Max speed, Options, Screenshot; keyboard or gamepad)
+    names that row and asks « … uses it: move it here? ». Enter or A frees it there (that row shows « Unassigned », kept as such) and gives it to
+    the row that asked. Any other key or button, the focus lost or a pad unplugged changes nothing. The press that answers is nothing
+    else. « Kept for the chat » (R3 + Select) and the fixed keys stay refused. `rr_options_move` in `game_options.h`.
+  * **The game's own controls** are as before: a key or a button another control holds swaps with it at once (`rrhk_assign`), both rows showing it.
+  * **The hints** of Quick save and Quick load say « Hold 0.5 s » and « Hold 1 s » (the self-test checks them against the two constants). In play, a
+    quick combination let go before its hold was over says so once (`rrhk_options_let_go`), except a brush (under 60 ms) and
+    except when the game itself has one of its buttons or triggers on player 1's pad: there a short press is the game's.
+  * `game_options.h` is a host file and is in no quick-state key (`console16_state.state_layout_files`, `tests/test_legacy_compat.py`).
 
 
 Rows marked **pending** have no decision yet; the kit rule above applies to

@@ -1676,9 +1676,6 @@
     "F4  Window / Pixel / Fit / Stretched": "F4  ウィンドウ / ピクセル / フィット / 引き延ばし",
     "Quick save": "クイックセーブ",
     "Quick load": "クイックロード",
-    "Hold quick save combo": "長押しでセーブ",
-    "Hold quick load combo": "長押しでロード",
-    "Already used by %s": "%sで使用中",
     "F8 and F9: fixed keys": "F8とF9: 固定キー",
     "Mouse port": "マウスポート",
     "Auto (last used)": "自動（最後に使用）",
@@ -1860,6 +1857,11 @@
     "Medium": "中",
     "Wide": "太い",
     "%s (in fullscreen)": "%s (全画面のみ)",
-    "Blue": "青"
+    "Blue": "青",
+    "%s uses it: move it here?": "%sが使用中: ここに移す？",
+    "Enter / A: move it here | Esc / B: keep": "Enter / A: ここに移す | Esc / B: そのまま",
+    "Nothing changed": "変更なし",
+    "Hold 0.5 s: quick save": "0.5秒押し続ける: セーブ",
+    "Hold 1 s: quick load": "1秒押し続ける: ロード"
   }
 }

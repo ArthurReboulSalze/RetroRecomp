@@ -219,11 +219,37 @@ static void chords(void) {
     rr_combo_start(RR_COMBO_SAVE,false);assert(!rr_options.capture && !strcmp(rr_options.status,"F8 and F9: fixed keys"));
     rr_combo_clear(RR_COMBO_LOAD,false);assert(rr_combo_set(RR_COMBO_LOAD,false));
     now_ms=40000;assert(!rr_options_quick_save(menu) && !rr_options_quick_load(menu));
-    /* A gamepad combination equal to another one is refused and says which (Quit is on Back alone here). */
+    /* A gamepad combination equal to another one names that row and asks « move it here? » (Quit is on Back alone here): B, and any other
+     * button or key, keeps both as they were. */
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SAVE,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     assert(rr_options.capture==6);
     button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_BACK,0);
-    assert(!rr_options.capture && !rr_options.combo[RR_COMBO_SAVE].pad && !strcmp(rr_options.status,"Already used by Quit"));
+    assert(!rr_options.capture && !rr_options.combo[RR_COMBO_SAVE].pad && !strcmp(rr_options.status,"Quit uses it: move it here?"));
+    assert(rr_options.move_to==RR_COMBO_SAVE+1 && !strcmp(rr_combo_hint(RR_COMBO_SAVE,true),"Enter / A: move it here | Esc / B: keep"));
+    button(8,SDL_CONTROLLER_BUTTON_B,1);button(8,SDL_CONTROLLER_BUTTON_B,0);
+    assert(!rr_options.move_to && !rr_options.combo[RR_COMBO_SAVE].pad && rr_options.combo[0].pad==(1<<SDL_CONTROLLER_BUTTON_BACK) &&
+           !strcmp(rr_options.status,"Nothing changed"));
+    /* A moves it: Quit is freed, kept as such; the same with the keyboard (Quit on End asks Restart's Home) and back again. */
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SAVE,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_BACK,0);assert(rr_options.move_to);
+    button(8,SDL_CONTROLLER_BUTTON_A,1);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    assert(!rr_options.move_to && rr_options.combo[RR_COMBO_SAVE].pad==(1<<SDL_CONTROLLER_BUTTON_BACK) && !rr_options.combo[0].pad);
+    assert(rr_ini_int(L"Fixture.Options",L"quit_pad",-1,rr_options.file)==0 &&
+           rr_ini_int(L"Fixture.Options",L"quick_save_pad",-1,rr_options.file)==(1<<SDL_CONTROLLER_BUTTON_BACK));
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);
+    key(SDL_SCANCODE_HOME,1);key(SDL_SCANCODE_HOME,0);assert(rr_options.move_to==1 && !strcmp(rr_options.status,"Restart uses it: move it here?"));
+    key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
+    assert(!rr_options.move_to && rr_options.combo[0].key[0]==SDL_SCANCODE_HOME && !rr_options.combo[1].key[0]);
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(1,false);key(SDL_SCANCODE_RETURN,0);
+    key(SDL_SCANCODE_HOME,1);key(SDL_SCANCODE_HOME,0);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
+    assert(!rr_options.combo[0].key[0] && rr_options.combo[1].key[0]==SDL_SCANCODE_HOME);
+    /* The focus lost while the question waits: nothing moves. */
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);
+    key(SDL_SCANCODE_HOME,1);key(SDL_SCANCODE_HOME,0);assert(rr_options.move_to==1);
+    memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;rr_options_event(&e,&menu,false);
+    assert(!rr_options.move_to && !rr_options.combo[0].key[0] && rr_options.combo[1].key[0]==SDL_SCANCODE_HOME);
+    memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;rr_options_event(&e,&menu,false);
+    rr_combo_clear(RR_COMBO_SAVE,true);assert(!rr_options_quick_save(menu));
     /* Back+LB saves after half a second, once per hold; Back+RB loads after one second. */
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SAVE,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);
@@ -243,6 +269,15 @@ static void chords(void) {
     now_ms=53998;assert(!rr_options_quick_load(menu));now_ms=53999;assert(rr_options_quick_load(menu));
     now_ms=56000;assert(!rr_options_quick_load(menu));
     button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);button(8,SDL_CONTROLLER_BUTTON_BACK,0);
+    /* Issue 8: a hold that was over says nothing more when it is let go; one let go too soon is told once, a brush is not. */
+    assert(!rr_options_quick_load(menu) && !rr_options.let_go);
+    button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);assert(!rr_options_quick_load(menu));
+    now_ms=56040;button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);assert(!rr_options_quick_load(menu) && !rr_options.let_go);
+    button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);assert(!rr_options_quick_load(menu));
+    now_ms=56340;button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);assert(!rr_options_quick_load(menu) && rr_options.let_go==RR_COMBO_LOAD+1);
+    button(8,SDL_CONTROLLER_BUTTON_BACK,0);rr_options.let_go=0;assert(!rr_options_quick_load(menu) && !rr_options.let_go);
+    assert(!strcmp(rr_combo_info[RR_COMBO_SAVE].hint,"Hold 0.5 s: quick save") && RR_COMBO_SAVE_MS==500 &&
+           !strcmp(rr_combo_info[RR_COMBO_LOAD].hint,"Hold 1 s: quick load") && RR_COMBO_LOAD_MS==1000);      /* the hints say the real times */
     /* 1.7.5: L2 and R2 are axes in SDL: pulled past the threshold they are buttons, alone or in a combination, with a
      * hysteresis (released only under half the threshold). L2 alone loads; R2 + A saves. */
     /* 1.7.6: Fast forward and Max speed are on R2 and L2 by default; held R2 is fast forward at once, a press of L2 toggles the
@@ -255,11 +290,12 @@ static void chords(void) {
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,0);assert(!rr_options_fast_forward(menu));
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,30000);assert(rr_options_max_speed(menu));now_ms=57000;assert(!rr_options_max_speed(menu));
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,0);assert(!rr_options_max_speed(menu));
-    /* L2 for Quick load is refused while Max speed has it; cleared, Max speed leaves it free */
+    /* L2 for Quick load: Max speed has it, the question says so, Esc keeps it; cleared, Max speed leaves it free */
     const int load_before=rr_options.combo[RR_COMBO_LOAD].pad;
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_LOAD,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,30000);trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,0);
-    assert(!rr_options.capture && rr_options.combo[RR_COMBO_LOAD].pad==load_before && !strcmp(rr_options.status,"Already used by Max speed"));
+    assert(!rr_options.capture && rr_options.combo[RR_COMBO_LOAD].pad==load_before && !strcmp(rr_options.status,"Max speed uses it: move it here?"));
+    key(SDL_SCANCODE_ESCAPE,1);key(SDL_SCANCODE_ESCAPE,0);assert(!rr_options.move_to && rr_options.combo[RR_COMBO_MAX].pad==(int)RR_PAD_L2);
     rr_combo_clear(RR_COMBO_MAX,true);assert(!rr_options.combo[RR_COMBO_MAX].pad);
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_LOAD,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,12000);assert(rr_options.capture==8 && !rr_options.pending_pad);   /* not yet */

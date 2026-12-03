@@ -794,66 +794,95 @@ static void quick_script(void) {
               ((1 << SDL_CONTROLLER_BUTTON_BACK) | (1 << SDL_CONTROLLER_BUTTON_LEFTSHOULDER)));
         ui->row = QUICK_ROW + 1; key(SDL_SCANCODE_RETURN);
         break;
-    case 5: pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, true); break;   /* Quick save's: refused */
+    case 5: pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, true); break;   /* Quick save's: « move it here? » */
     case 6: pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, false); break;
     case 7:
-        CHECK(!rrhk_combo_set(3, true) && !strcmp(ui->status, "Already used by Quick save"));
-        /* 1.7.6: L2 is Max speed's by default: L2 alone for Quick load is refused until Max speed is cleared */
+        CHECK(rrhk_combo_moving() && !rrhk_combo_set(3, true) && !strcmp(ui->status, "Quick save uses it: move it here?"));
+        key(SDL_SCANCODE_ESCAPE);                         /* kept: the page stays open */
+        break;
+    case 8:
+        CHECK(!rrhk_combo_moving() && !rrhk_combo_set(3, true) && rrhk_combo_set(2, true) && !strcmp(ui->status, "Nothing changed"));
+        CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->row == QUICK_ROW + 1);
+        /* 1.7.6: L2 is Max speed's by default: L2 alone for Quick load asks to take it from there */
         CHECK(rrhk_combo_set(RRHK_COMBO_MAX, true) && rrhk_combo_triggers(RRHK_COMBO_MAX) == 2u);
-        rrhk_combo_clear(RRHK_COMBO_MAX, true);
-        CHECK(!rrhk_combo_set(RRHK_COMBO_MAX, true) && ini(L"Test3D.Options", L"max_speed_pad") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
-    case 8: axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); break;      /* L2 alone (an axis in SDL) */
-    case 9: axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); break;
-    case 10: {
+    case 9: axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); break;      /* L2 alone (an axis in SDL) */
+    case 10: axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); break;
+    case 11:
+        CHECK(rrhk_combo_moving() && !strcmp(ui->status, "Max speed uses it: move it here?"));
+        button(SDL_CONTROLLER_BUTTON_A, true);            /* the pad's A says yes, and binds nothing else */
+        break;
+    case 12: button(SDL_CONTROLLER_BUTTON_A, false); break;
+    case 13: {
         char value[80];
+        CHECK(!rrhk_combo_moving() && !rrhk_combo_capturing_pad() && ui->row == QUICK_ROW + 1);
+        CHECK(!rrhk_combo_set(RRHK_COMBO_MAX, true) && ini(L"Test3D.Options", L"max_speed_pad") == 0);
         rrhk_combo_value(value, sizeof value, 3, true);
         CHECK(rrhk_combo_set(3, true) && ini(L"Test3D.Options", L"quick_load_pad") == (1 << 24) && !strcmp(value, "L2"));
         key(SDL_SCANCODE_F2);       /* back to the game */
         break;
     }
-    case 11:    /* in play: Back+LB held half a second saves, once */
+    case 14:    /* in play: Back+LB held half a second saves, once */
         CHECK(ui->menu == 0 && !quick_saves && !quick_loads);
         pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, true);
         quick_t0 = now;
         break;
-    case 12:
+    case 15:
         if (!quick_saves && now - quick_t0 < 3000) { --step; break; }
         CHECK(quick_saves == 1 && !quick_loads && now - quick_t0 >= 450);
         CHECK(!strcmp(ui->status, "Quick state saved"));
         quick_t0 = now;
         break;
-    case 13:    /* still held: no second save */
+    case 16:    /* still held: no second save */
         if (now - quick_t0 < 700) { --step; break; }
         CHECK(quick_saves == 1);
         pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, false);
         break;
-    case 14:    /* L2 held one second loads; bound to a combination, it no longer toggles the maximum speed */
+    case 17: CHECK(strcmp(ui->status, "Hold 0.5 s: quick save") != 0); axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); quick_t0 = now; break;
+    case 18:   /* issue 8: let go too soon, one short notice says to hold longer */
+        if (now - quick_t0 < 250) { --step; break; }
+        axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); quick_t0 = now;
+        break;
+    case 19:
+        if (now - quick_t0 < 250) { --step; break; }
+        CHECK(strcmp(ui->status, "Hold 1 s: quick load") != 0);      /* L2 is the game's here: a short pull is the game's, nothing is said */
+        for (int a = 0; a < ACTIONS; ++a) if (ui->buttons[0][a] == RRHK_PAD_LEFT_TRIGGER) ui->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;
+        axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); quick_t0 = now;
+        break;
+    case 20:
+        if (now - quick_t0 < 250) { --step; break; }
+        axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); quick_t0 = now;
+        break;
+    case 21:
+        if (strcmp(ui->status, "Hold 1 s: quick load") && now - quick_t0 < 1000) { --step; break; }
+        CHECK(!strcmp(ui->status, "Hold 1 s: quick load") && !quick_loads && !ui->max_speed);
+        break;
+    case 22:    /* L2 held one second loads; bound to a combination, it no longer toggles the maximum speed */
         axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767);
         quick_t0 = now;
         break;
-    case 15:
+    case 23:
         if (!quick_loads && now - quick_t0 < 3000) { --step; break; }
         CHECK(quick_loads == 1 && quick_saves == 1 && now - quick_t0 >= 950);
         CHECK(!strcmp(ui->status, "Quick state loaded") && !ui->max_speed);
         axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
         break;
-    case 16:    /* in a menu the combination does nothing */
+    case 24:    /* in a menu the combination does nothing */
         key(SDL_SCANCODE_F1);
         break;
-    case 17:
+    case 25:
         CHECK(ui->menu == RRHK_MENU_HELP);
         pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, true);
         quick_t0 = now;
         break;
-    case 18:
+    case 26:
         if (now - quick_t0 < 800) { --step; break; }
         CHECK(quick_saves == 1 && ui->menu == RRHK_MENU_HELP);
         pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, false);
         key(SDL_SCANCODE_ESCAPE);
         break;
-    case 19:
+    case 27:
         stop = true;
         break;
     default: break;

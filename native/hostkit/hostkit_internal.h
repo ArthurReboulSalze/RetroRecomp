@@ -165,6 +165,8 @@ void rrhk_clear_binding(void);
 void rrhk_restore_page(void);
 bool rrhk_restore_row(void);
 bool rrhk_combo_plain(int index, bool gamepad);
+bool rrhk_combo_moving(void);            /* options.c: the question « move it here? » waits for its answer */
+void rrhk_options_let_go(bool playing);  /* options.c: a quick combination let go too soon, said once */
 void rrhk_combo_restore(bool gamepad);
 const wchar_t *rrhk_autofire_section(void);
 void rrhk_open_pads(void);

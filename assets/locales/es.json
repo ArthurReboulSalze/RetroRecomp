@@ -1676,9 +1676,6 @@
     "F4  Window / Pixel / Fit / Stretched": "F4  Ventana / Píxel / Ajustar / Estirado",
     "Quick save": "Guardar",
     "Quick load": "Cargar",
-    "Hold quick save combo": "Manten para guardar",
-    "Hold quick load combo": "Manten para cargar",
-    "Already used by %s": "Ya usada por %s",
     "F8 and F9: fixed keys": "F8 y F9: teclas fijas",
     "Mouse port": "Puerto del ratón",
     "Auto (last used)": "Auto (último usado)",
@@ -1860,6 +1857,11 @@
     "Medium": "Medio",
     "Wide": "Ancho",
     "%s (in fullscreen)": "%s (en pantalla completa)",
-    "Blue": "Azul"
+    "Blue": "Azul",
+    "%s uses it: move it here?": "Lo usa %s: moverlo aquí?",
+    "Enter / A: move it here | Esc / B: keep": "Intro / A: mover aquí | Esc / B: dejar",
+    "Nothing changed": "Nada ha cambiado",
+    "Hold 0.5 s: quick save": "Mantén 0,5 s: guardar",
+    "Hold 1 s: quick load": "Mantén 1 s: cargar"
   }
 }

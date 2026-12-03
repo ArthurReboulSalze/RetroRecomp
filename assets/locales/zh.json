@@ -1676,9 +1676,6 @@
     "F4  Window / Pixel / Fit / Stretched": "F4  窗口 / 像素 / 适应 / 全屏填充",
     "Quick save": "快速保存",
     "Quick load": "快速读取",
-    "Hold quick save combo": "长按以保存",
-    "Hold quick load combo": "长按以读取",
-    "Already used by %s": "已被%s使用",
     "F8 and F9: fixed keys": "F8 和 F9：固定按键",
     "Mouse port": "鼠标端口",
     "Auto (last used)": "自动（最后使用）",
@@ -1860,6 +1857,11 @@
     "Medium": "中",
     "Wide": "粗",
     "%s (in fullscreen)": "%s (全屏时)",
-    "Blue": "蓝"
+    "Blue": "蓝",
+    "%s uses it: move it here?": "%s正在使用: 移到这里?",
+    "Enter / A: move it here | Esc / B: keep": "回车 / A: 移到这里 | Esc / B: 保持",
+    "Nothing changed": "未作更改",
+    "Hold 0.5 s: quick save": "按住 0.5 秒: 保存",
+    "Hold 1 s: quick load": "按住 1 秒: 载入"
   }
 }

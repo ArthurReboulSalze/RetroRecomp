@@ -1676,9 +1676,6 @@
     "F4  Window / Pixel / Fit / Stretched": "F4  Окно / Пиксели / Вписать / Растянуть",
     "Quick save": "Быстрое сохранение",
     "Quick load": "Быстрая загрузка",
-    "Hold quick save combo": "Удерживай для сохранения",
-    "Hold quick load combo": "Удерживай для загрузки",
-    "Already used by %s": "Уже занято: %s",
     "F8 and F9: fixed keys": "F8 и F9: фиксированные клавиши",
     "Mouse port": "Порт мыши",
     "Auto (last used)": "Авто (последнее)",
@@ -1860,6 +1857,11 @@
     "Medium": "Средняя",
     "Wide": "Широкая",
     "%s (in fullscreen)": "%s (на весь экран)",
-    "Blue": "Синий"
+    "Blue": "Синий",
+    "%s uses it: move it here?": "Занято: %s. Перенести сюда?",
+    "Enter / A: move it here | Esc / B: keep": "Enter / A: перенести | Esc / B: оставить",
+    "Nothing changed": "Ничего не изменилось",
+    "Hold 0.5 s: quick save": "Держать 0,5 с: сохранить",
+    "Hold 1 s: quick load": "Держать 1 с: загрузить"
   }
 }

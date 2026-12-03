@@ -104,8 +104,7 @@ bool rrhk_options_hidden(int button) {
  * on an arcade board Start+Coin is any player's normal play, and another player's hold must not restart or quit the game for
  * everyone (docs/HOST_KIT.md, D13). Player 1 without a pad: no gamepad combination (the keyboard ones, Shift+F1 and Esc remain).
  * game_options.h tracks every pad it has seen; for the two checks the kit hides the buttons of the pads that are not player 1's
- * (looked up at each poll, so hot-plug and the Gamepad row of F2 are followed) and gives them back at once. It is done here and
- * not in game_options.h, whose bytes the Mega Drive and Super Nintendo quick-state keys hash. */
+ * (looked up at each poll, so hot-plug and the Gamepad row of F2 are followed) and gives them back at once. */
 static bool player1_only(bool (*check)(int), int menu) {
     const SDL_JoystickID owner = rrhk.pads[0] ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(rrhk.pads[0])) : -1;
     const int count = (int)(sizeof rr_options.pads / sizeof rr_options.pads[0]);
@@ -122,6 +121,21 @@ bool rrhk_options_quit(int menu) { return player1_only(rr_options_quit, menu); }
 bool rrhk_options_restart(int menu) { return player1_only(rr_options_restart, menu); }
 bool rrhk_options_quick_save(int menu) { return player1_only(rr_options_quick_save, menu); }
 bool rrhk_options_quick_load(int menu) { return player1_only(rr_options_quick_load, menu); }
+/* Issue 8 (3 December 2026): Quick save or Quick load let go before its hold was over, in play: one short notice says to hold longer.
+ * Not when the game itself has one of these buttons on player 1's pad: there a short press is the game's. */
+void rrhk_options_let_go(bool playing) {
+    const int index = rr_options.let_go - 1;
+    rr_options.let_go = 0;
+    if (!playing || (index != RR_COMBO_SAVE && index != RR_COMBO_LOAD)) return;
+    const Uint32 mask = (Uint32)rr_options.combo[index].pad;
+    for (int a = 0; a < rrhk.machine->action_count; ++a) {
+        const int button = (int)rrhk.buttons[0][a];
+        if (button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && (mask & (1u << button))) return;
+    }
+    if (((mask & RR_PAD_R2) && rrhk_trigger_bound(0)) || ((mask & RR_PAD_L2) && rrhk_trigger_bound(1))) return;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if ((mask & (1u << b)) && rrhk_gun_button(0, b)) return;
+    rrhk_notice(rr_tr(rr_combo_info[index].hint), 1800);
+}
 bool rrhk_options_fast_forward(int menu) { return player1_only(rr_options_fast_forward, menu); }
 bool rrhk_options_max_speed(int menu) { return player1_only(rr_options_max_speed, menu); }
 void rrhk_options_audio(void *pcm, unsigned frames, int channels, int floating, int rate) {
@@ -321,7 +335,8 @@ unsigned rrhk_combo_triggers(int index) {
 }
 void rrhk_combo_clear(int index, bool gamepad) { rr_combo_clear(index, gamepad); }
 /* 1.7.6: the combination's row has the page's own footer (Enter, Delete): not a fixed key, no capture under way. */
-bool rrhk_combo_plain(int index, bool gamepad) { return !rr_options.capture && !rr_combo_fixed(index, gamepad); }
+bool rrhk_combo_plain(int index, bool gamepad) { return !rr_options.capture && !rr_options.move_to && !rr_combo_fixed(index, gamepad); }
+bool rrhk_combo_moving(void) { return rr_options.move_to != 0; }      /* « move it here? » waits for its answer */
 /* 1.7.6: Restore defaults on player 1's page: every combination of that page as a first start gives it (no keys; the pad's
  * defaults), written as such. */
 void rrhk_combo_restore(bool gamepad) {

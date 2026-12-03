@@ -48,6 +48,7 @@ static inline bool rr_trigger_step(bool down, int value) {return down ? value >=
 enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_FAST, RR_COMBO_MAX, RR_COMBO_OPTIONS };
 #define RR_COMBO_SAVE_MS 500
 #define RR_COMBO_LOAD_MS 1000
+#define RR_COMBO_BRUSH_MS 60     /* a shorter press is a brush, not a hold let go too soon */
 typedef struct { int key[3], pad, held, fired; Uint64 hold; } RrCombo;
 static const struct {
     const wchar_t *keys[3];      /* the keyboard entries; NULL: the row's key is fixed (fixed_key) */
@@ -61,9 +62,9 @@ static const struct {
      "Quit", "Hold quit combo for 1 second", NULL},
     {{L"restart_key0", L"restart_key1", L"restart_key2"}, L"restart_pad", RR_OPTIONS_RESTART_PAD, SDL_SCANCODE_UNKNOWN, 1000,
      "Restart", "Hold restart combo for 1 second", NULL},
-    {{NULL, NULL, NULL}, L"quick_save_pad", 0, SDL_SCANCODE_F8, RR_COMBO_SAVE_MS, "Quick save", "Hold quick save combo",
+    {{NULL, NULL, NULL}, L"quick_save_pad", 0, SDL_SCANCODE_F8, RR_COMBO_SAVE_MS, "Quick save", "Hold 0.5 s: quick save",
      "F8 and F9: fixed keys"},
-    {{NULL, NULL, NULL}, L"quick_load_pad", 0, SDL_SCANCODE_F9, RR_COMBO_LOAD_MS, "Quick load", "Hold quick load combo",
+    {{NULL, NULL, NULL}, L"quick_load_pad", 0, SDL_SCANCODE_F9, RR_COMBO_LOAD_MS, "Quick load", "Hold 1 s: quick load",
      "F8 and F9: fixed keys"},
     {{NULL, NULL, NULL}, L"fast_forward_pad", RR_PAD_R2, SDL_SCANCODE_TAB, 0, "Fast forward", "Hold: fast forward",
      "Tab and `: fixed keys"},
@@ -103,6 +104,11 @@ static struct {
     int notice;      /* 1.7.5: the status says why a binding was not taken; the host shows it (the control pages draw no status) */
     int menu_request;   /* 1.9.0: the Options combination was pressed: the host opens or closes its F2 tiles */
     Uint32 menu_hold;   /* 1.9.0: its buttons, hidden from the game until every one of them is released */
+    /* A capture another row holds (a player's request, issue 6): 1 + the row that asks for it while the question « move it here? »
+     * waits for its answer (0: none), and whether it is the gamepad's. The captured keys or buttons stay in pending_key, pending_pad. */
+    int move_to;
+    bool move_gamepad;
+    int let_go;         /* 1 + the row whose combination was let go before its hold was over (issue 8); the host reads it and clears it */
     SDL_Renderer *renderer;
 } rr_options;
 static RrAudioFilter rr_options_dsp;
@@ -344,7 +350,8 @@ static void rr_options_observe(const SDL_Event *e) {
 }
 
 /* Capture ids: 2 * index + 1 with the keyboard, + 1 more with a gamepad (quit 1/2, restart 3/4, quick save 5/6, quick load 7/8).
- * A capture that equals another combination of the same kind is refused and says which: one hold must never do two things. */
+ * One hold must never do two things: a capture that equals another combination of the same kind names that row and asks to move it
+ * here, which frees it there (rr_options_move); until 1.12.1 it was refused and the player had to find the row and clear it. */
 static bool rr_pad_nested(Uint32 a, Uint32 b) { return a && b && ((a & b) == a || (a & b) == b); }
 /* 1.9.0: Options fires on a press, the others on a hold: an Options combination equal to another one, inside it or around it
  * would do both, so it is refused both ways; R3 + Select stays the multiplayer chat's (RR_COMBO_ROWS: "the chat"). */
@@ -376,7 +383,10 @@ static void rr_options_capture_done(void) {
     const int used = rr_combo_used_by(index, gamepad, rr_options.pending_key, rr_options.pending_pad);
     if ((gamepad ? rr_options.pending_pad != 0 : rr_options.count != 0) && used >= 0) {
         if (used == RR_COMBO_ROWS) snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr("Kept for the chat (R3 + Select)"));
-        else snprintf(rr_options.status, sizeof rr_options.status, rr_tr("Already used by %s"), rr_tr(rr_combo_info[used].label));
+        else {
+            snprintf(rr_options.status, sizeof rr_options.status, rr_tr("%s uses it: move it here?"), rr_tr(rr_combo_info[used].label));
+            rr_options.move_to = index + 1; rr_options.move_gamepad = gamepad;
+        }
         rr_options.notice = 1;
     } else if (!gamepad && rr_options.count) {
         for (int i = 0; i < 3; ++i)
@@ -425,6 +435,7 @@ static int rr_pages_step(const SDL_Event *e) {
  * quick ones show their fixed key on the keyboard page, which Enter does not change. */
 static int rr_combo_id(int index, bool gamepad) {return 2 * index + 1 + (gamepad ? 1 : 0);}
 static bool rr_combo_fixed(int index, bool gamepad) {return !gamepad && !rr_combo_info[index].keys[0];}
+static bool rr_combo_set(int index, bool gamepad);
 static const char *rr_combo_label(int index) {return rr_tr(rr_combo_info[index].label);}
 static void rr_combo_start(int index, bool gamepad) {
     if (rr_combo_fixed(index, gamepad)) {
@@ -445,6 +456,25 @@ static void rr_combo_clear(int index, bool gamepad) {
         if (rr_options_store(entries[0], 0) && rr_options_store(entries[1], 0) && rr_options_store(entries[2], 0))
             memset(combo->key, 0, sizeof combo->key);
     } else if (rr_options_store(rr_combo_info[index].pad, 0)) combo->pad = 0;
+}
+/* The answer to « move it here? ». Yes: every row that holds the captured combination is freed (it shows « Unassigned », kept as such), then
+ * the row that asked takes it. No: nothing changed. */
+static void rr_options_move(bool yes) {
+    const int index = rr_options.move_to - 1;
+    const bool gamepad = rr_options.move_gamepad;
+    rr_options.move_to = 0; rr_options.suppressed = 1; rr_options.notice = 1;
+    if (!yes) {snprintf(rr_options.status, sizeof rr_options.status, "%s", rr_tr("Nothing changed")); return;}
+    for (int turn = 0; turn < RR_COMBO_ROWS; ++turn) {
+        const int used = rr_combo_used_by(index, gamepad, rr_options.pending_key, rr_options.pending_pad);
+        if (used < 0 || used >= RR_COMBO_ROWS) break;
+        rr_combo_clear(used, gamepad);
+        if (rr_combo_set(used, gamepad)) return;        /* it could not be written: « Config unavailable », nothing is taken */
+    }
+    RrCombo *combo = &rr_options.combo[index];
+    if (gamepad) {
+        if (rr_options_store(rr_combo_info[index].pad, (int)rr_options.pending_pad)) combo->pad = (int)rr_options.pending_pad;
+    } else for (int i = 0; i < 3; ++i)
+        if (rr_options_store(rr_combo_info[index].keys[i], rr_options.pending_key[i])) combo->key[i] = rr_options.pending_key[i];
 }
 /* The combination has keys or buttons (a fixed key counts). */
 static bool rr_combo_set(int index, bool gamepad) {
@@ -477,6 +507,7 @@ static void rr_combo_value(char *out, size_t size, int index, bool gamepad) {
 }
 /* Hint line for a selected combination row. */
 static const char *rr_combo_hint(int index, bool gamepad) {
+    if (rr_options.move_to) return rr_tr("Enter / A: move it here | Esc / B: keep");
     if (rr_options.capture) return rr_tr("Esc: cancel binding");
     return rr_tr(rr_combo_fixed(index, gamepad) ? rr_combo_info[index].fixed_hint : rr_combo_info[index].hint);
 }
@@ -613,6 +644,16 @@ static bool rr_options_event(const SDL_Event *e, int *menu, bool binding_capture
     if (e->type == SDL_QUIT) return false;
     int key = e->type == SDL_KEYDOWN && !e->key.repeat ? e->key.keysym.scancode : 0;
     int button = e->type == SDL_CONTROLLERBUTTONDOWN ? e->cbutton.button : -1;
+    /* « Move it here? »: Enter or A moves it, any other key or button keeps things as they were; the press is nothing else. */
+    if (rr_options.move_to) {
+        if (e->type == SDL_CONTROLLERDEVICEREMOVED || (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST)) {
+            rr_options_move(false);
+            return false;
+        }
+        if (key || button >= 0)
+            rr_options_move(key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || button == SDL_CONTROLLER_BUTTON_A);
+        return e->type == SDL_KEYDOWN || e->type == SDL_CONTROLLERBUTTONDOWN;
+    }
     if (rr_options.capture) {
         if (key == SDL_SCANCODE_ESCAPE) {rr_options.capture = 0; return true;}
         if (!rr_options.armed) {
@@ -684,7 +725,11 @@ static bool rr_options_fired(int index) {
     if (!rr_options.focused || rr_options.capture) {combo->held = 0; return false;}
     if (rr_options.suppressed && !rr_options_any_down()) rr_options.suppressed = 0;
     const int source = rr_combo_source(combo);
-    if (!source) {combo->held = 0; return false;}
+    if (!source) {
+        if (combo->held && !combo->fired && SDL_GetTicks64() - combo->hold >= RR_COMBO_BRUSH_MS) rr_options.let_go = index + 1;
+        combo->held = 0;
+        return false;
+    }
     /* A combination still held after a binding capture or a menu never fires. */
     if (rr_options.suppressed) {combo->held = source; combo->fired = 1; return false;}
     if (combo->held != source) {combo->held = source; combo->hold = SDL_GetTicks64(); combo->fired = 0;}
