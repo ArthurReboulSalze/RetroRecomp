@@ -67,7 +67,7 @@ The Super Visual Football sets run with nothing installed in that slot.
   that uses those differs from 0.289's pictures. `f1lapj` does: 239 of its 2,999 pictures have a sprite group another way round, and with 0.289's
   rule put back for one run all are equal. The newer rule is kept.
 * The cabinet link board is MAME's simulation as a ring of one cabinet, which is what MAME does by default (its board joined to itself). F1 Super Lap waits for ever
-  without a ring. Two cabinets are never linked. Rad Rally's program of that board is written the same way and was never run.
+  without a ring. Two cabinets are never linked. Rad Rally's program of that board is written the same way and was never seen working (below).
 
 ### The board against MAME 0.289 (2 December 2026, Windows)
 
@@ -118,7 +118,23 @@ do not hold the EEPROM of the factory that MAME 0.289 wants for `radmu` and `ali
 | `f1lapj` | the FD1149 module, the cabinet link board | all equal | 2,760 equal, 239 differ (above) | 100,674,688 / 0 |
 | `alien3` | two guns | all equal | 2,999 equal | 100,674,688 / 0 |
 
-Never run here for want of a romset that matches the catalogue: `brival`, `dbzvrvs`, `jleague`, `radr` and the clones of their families.
+Five more sets, 3,000 frames each of a credited route (3 December 2026), read out of the maintainer's family ZIPs:
+
+| Set | Memory and PC | Pictures | V60 native / interpreted | Sound: level, correlation, lag |
+|---|---|---|---|---|
+| `ga2u` (the V25 **emulated**, 20,834,848 instructions) | all equal | 2,999 equal | 100,674,688 / 0 | 0.995 to 1.000, 0.998 to 1.000, -0.10 to -0.06 ms |
+| `spidmanu` | all equal | 2,999 equal | 100,674,688 / 0 | 0.982 to 0.997, 0.915 to 1.000, -0.10 to -0.06 ms |
+| `svs` | all equal | 2,999 equal | not kept / not kept | 0.977 to 1.021, 0.366 to 0.998, -0.17 to 0.12 ms: `svf`'s case (above) |
+| `jleagueo` | all equal | 2,999 equal | not kept / not kept | 0.977 to 0.999, 0.961 to 0.999, -0.10 to -0.06 ms |
+| `sonicp` | all equal | 2,997 equal | not kept / not kept | 0.972 to 0.998, 0.944 to 0.996, -0.08 to -0.06 ms |
+
+The line with the V60's counts was cut out of the log on three of them; their conversions below have theirs.
+
+**Rad Rally (`radr`) has not been seen working.** Its ZIP lacks two sound ROMs, which are those of Rad Mobile, and the EEPROM of the factory. A scratch copy put
+together from the two, with a blank EEPROM, gives a black picture and no sound for 3,000 frames in MAME 0.289 and on our board alike (the memories are equal), and
+still no picture after 9,000 frames on ours. The converter refuses it: « no picture was produced ». With its real EEPROM it was never tried.
+
+Never run here for want of a romset that matches the catalogue: `brival`, `dbzvrvs`, `jleague` and the other clones of these families.
 
 The sound of six of them, second by second on those 3,000 frames (left channel; whole band, then both recordings cut above 6 kHz):
 
@@ -163,9 +179,9 @@ What this says: on those runs our board, its native steps and the order of event
 are no independent evidence of a V60, and nothing here was compared with a board. A V60 instruction costs MAME's average of 8 clocks,
 whatever it is: no timing of the processor is claimed.
 
-### The conversions (2 December 2026, Windows and Linux, development only)
+### The conversions (2 and 3 December 2026, Windows and Linux, development only)
 
-Twelve sets were converted through the shared loop at the standard level, 2,400 frames of an attract route and of a play route each (the machine's own script
+Seventeen sets were converted through the shared loop at the standard level, 2,400 frames of an attract route and of a play route each (the machine's own script
 moves the wheels, pedals, guns and trackballs). On every one of them **no V60 or Z80 instruction was interpreted**, the native traces (registers, RAM,
 pictures, sound) were the fresh reference's before and after the compression, F9 went on in a fresh process, a truncated state was refused and 36 of 36 multiplayer
 snapshots replayed. The V60 runs 80,539,750 instructions a route, the same number everywhere since each costs 8 clocks.
@@ -184,6 +200,13 @@ snapshots replayed. The V60 runs 80,539,750 instructions a route, the same numbe
 | `f1lapj` | 39,720,298 / 37,876,875 | - | 8.2 MB |
 | `radmu` | 36,616,538 / 35,716,198 | - | 7.6 MB |
 | `alien3` | 35,582,306 / 34,421,180 | - | 11.0 MB |
+| `ga2u` | 39,938,609 / 38,660,255 | 16,668,181 / 16,668,181 | 10.1 MB |
+| `spidmanu` | 37,673,113 / 35,956,173 | - | 9.6 MB |
+| `svs` | 34,658,970 / 33,449,878 | - | 8.9 MB |
+| `jleagueo` | 35,577,212 / 34,298,110 | - | 8.4 MB |
+| `sonicp` | 33,491,788 / 32,113,841 | - | 5.7 MB |
+
+The last five are of 3 December 2026, on Windows only. Pictures of their play routes were looked at: a fight, a street, two football matches and a trap level.
 
 These are short scripted routes: they say nothing of a whole game. A pass is enough on all of them, since the whole program is translated at once.
 
@@ -191,7 +214,7 @@ These are short scripted routes: they say nothing of a whole game. A pass is eno
 at; the board now turns the picture over (MAME's `ORIENTATION_FLIP_Y`, the catalogue's `flip_y`, this set alone). Converted again: 2,400 frames of each route, no
 V60 or Z80 instruction interpreted, the title, the choice of the fighter and a fight upright. The comparison with MAME above is of the pixels before it.
 
-**Linux** (Debian 13 under WSL, 2 and 3 December 2026, the same loop on the same twelve sets, before the accelerator and the brake had their own words): on both
+**Linux** (Debian 13 under WSL, 2 and 3 December 2026, the same loop on the first twelve sets, before the accelerator and the brake had their own words): on both
 routes of every set the hashes of the registers, the RAM, the pictures and the sound, the whole trace and the number of instructions of each processor (the
 emulated V25 included) are those of Windows, with no V60 or Z80 instruction interpreted. F9 went on in a fresh process and 36 of 36 multiplayer snapshots
 replayed. Nobody has seen a window of them, and no match was run on Linux. This compares two builds of one source: it says nothing of a board.
