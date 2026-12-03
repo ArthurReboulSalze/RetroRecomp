@@ -270,7 +270,9 @@ class FeedbackTests(unittest.TestCase):
 
     def test_every_other_machine_keeps_4096_records_in_version_1(self):
         larger = {system for system,bound in feedback.LIMITS.items() if bound != 4096}
-        self.assertEqual(larger,{'md','megacd','sys24'})         # the two others run their games from RAM, with a new part of the game at each load
+        # The Mega-CD and the System 24 run their games from RAM, with a new part of the game at each load. The Nintendo 64 does too, and it records the
+        # code itself, sixteen bytes a record: one Perfect Dark session was 24,888 records.
+        self.assertEqual(larger,{'md','megacd','sys24','n64'})
         for system,kinds in feedback.KINDS.items():
             if system in larger or not kinds:
                 continue

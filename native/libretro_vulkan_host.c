@@ -321,9 +321,20 @@ const uint8_t *rr_vk_host_read_back(RrVkHost *h, unsigned w, unsigned hgt, int *
 
 void rr_vk_host_picture(const uint8_t *src, int bgra, uint32_t *picture, size_t pixels)
 {
-    for (size_t i = 0; i < pixels; ++i) {
-        const uint8_t *p = src + i * 4;
-        picture[i] = bgra ? ((uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]) : ((uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]);
+    /* A pixel is one little-endian word (the only hosts this is built for): BGRA is the host's own order once its alpha is cleared,
+     * RGBA swaps red and blue. Two plain loops, which the compiler turns into vector code; memcpy because `src` is bytes. */
+    if (bgra) {
+        for (size_t i = 0; i < pixels; ++i) {
+            uint32_t word;
+            memcpy(&word, src + i * 4, 4);
+            picture[i] = word & 0x00FFFFFFu;
+        }
+    } else {
+        for (size_t i = 0; i < pixels; ++i) {
+            uint32_t word;
+            memcpy(&word, src + i * 4, 4);
+            picture[i] = (word & 0xFFu) << 16 | (word & 0xFF00u) | (word >> 16 & 0xFFu);
+        }
     }
 }
 

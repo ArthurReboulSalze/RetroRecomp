@@ -338,6 +338,71 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 
 **What moves:** the Super Nintendo game stamp only.
 
+## Nintendo 64: a half-emptied core folder is made again (next release)
+
+The converter keeps the adapted Mupen64Plus-Next tree in its build folder and trusted a small marker beside it. A cleaner that emptied the tree and left
+the marker broke every Nintendo 64 conversion (30 November 2026: `n64_exec.h` missing). The tree's file list, with sizes, is now kept beside it (`files.json`)
+and checked before the tree is used again; a missing or shortened file makes it again. Nothing changes in a game.
+
+**What moves:** the Nintendo 64 game stamp only (`n64_core.py`).
+
+## PlayStation and Nintendo 64: the renderer's picture converted a word at a time (next release)
+
+`rr_vk_host_picture` (`native/libretro_vulkan_host.c`) turns the bytes read back from the GPU into the host's picture. It built each pixel from three bytes; it
+now masks or swaps one 32-bit word, two plain loops the compiler can vectorise. The values are the same: `tests/test_vulkan_picture.py` compiles the
+function alone and compares it with the byte rule on both byte orders, odd sizes and an unaligned source. The gain is not measured yet.
+
+**What moves:** the PlayStation and Nintendo 64 game stamps. The file is in the Nintendo 64's quick-state key (an earlier build's states are refused cleanly), not in the
+PlayStation's.
+
+## Nintendo 64: the game records what its interpreter ran (F12) (next release)
+
+Until now a Nintendo 64 game recorded nothing from play: F12's row said « Fallback hints unavailable » and what a player met outside the conversion's routes
+stayed on the interpreter at every conversion. The exported game now starts the common recorder (kind 25, already reserved: neither the shared
+header nor the shared recorder changes) and, on a normal exit, writes the straight runs of code its interpreter started, the most run first
+([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)). The next conversion makes guarded native blocks of them, checked by the same replays against a fresh reference as
+before; they are not written into the library's observations and never shared. A conversion's own headless runs record nothing, and in a match only the host's game does.
+
+**What it measured** (Perfect Dark PAL, one scripted session of 4,800 frames: the menus, then the first mission; the conversion's routes stay in the menus; headless):
+
+| | Interpreted VR4300 instructions | Native blocks | Executable before its compression | Trace against the pure interpreter |
+|---|---|---|---|---|
+| Converted without a record | 90,826,143 (5.688 %) | 8,269 | 44.5 MB | equal on the 4,800 frames, recorder off or on |
+| Converted with that session's record (796,512 bytes, 13,089 runs) | 610,891 (0.038 %) | 21,358 | 50.0 MB | equal on the 4,800 frames |
+
+Native code, and nothing else: the machine's fidelity and the latency are the same, and no host cost was measured (recording adds work where the interpreter runs).
+It was the session that had been recorded; another one in the same mission meets other code. One game was converted twice.
+
+**What it also changes:** the report carries the record's fingerprint, without which a batch writes no export receipt: an N64 export could never be read as
+current; from this release it can.
+
+**What moves:** the Nintendo 64 game stamp only. Its quick states of an earlier build are refused cleanly.
+
+## Nintendo 64: a fetch from an unmapped page is no longer counted as a guard miss (next release)
+
+GoldenEye 007 reported 494,307 guard misses on its main route, « a block's words were not the live ones ». Every one of them was a fetch at an address of
+TLB-mapped code whose page the TLB did not map at that moment: the game pages its code in, the console takes a TLB exception there, and so does the
+core's interpreter. No code differed and no block could have run. They now have their own class in the report (`tlb_unmapped`), still counted as interpreted,
+and are not guard misses. GoldenEye's guard misses are 0 in the run below and on its two routes; F-Zero X, Banjo-Tooie, Majora's Mask and Ocarina of Time run KSEG0 code: theirs were not
+looked at again.
+
+| GoldenEye 007 (PAL), main route script, 4,800 frames, headless | Interpreted | Guard misses | Trace against the pure interpreter |
+|---|---|---|---|
+| Converted without a record, as before | 26,620,052 (1.863 %) | 844,774 | equal |
+| Converted with that session's F12 record (12,534 records), and the new class | 984,205 (0.069 %), of which unmapped fetches 581,922 | 0 | equal |
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
+
+## Nintendo 64: a route whose picture stopped is recorded (next release)
+
+The warning about a game whose every test route is still or black (`route_verdict.py`) reads `last_picture_change_frame`, which a Nintendo 64 report did not
+have. The trace's picture cannot give it: the video interface's dither noise changes it every field, a stuck game's too. The headless player also hashes the frame
+buffer the VI shows, before that noise, and the report keeps the earlier of the two. Checked headless over 2,400 fields with the cached interpreter: the four games tried move to the
+end (2,399 or 2,400); a copy of Super Mario 64 damaged on purpose, stuck on its picture, says 113 where the trace says 2,400; a black one is black. Nothing
+changes in play: only a run that writes its evidence hashes it.
+
+**What moves:** the Nintendo 64 game stamp only, with the sections above.
+
 ## Every machine: a complete path base is kept as its archive (next release)
 
 The converter's own storage, no export concerned and **no stamp moved** (`kept_base.py` is an interface module). A complete base that is downloaded is no longer
