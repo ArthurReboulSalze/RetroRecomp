@@ -342,6 +342,17 @@ libraries and no compiled-code cache: the published executables are the same byt
 
 **Stamps:** the Game Boy Advance game stamp (`gba_build.py`, `gba_conversion.py`); no host file, no other machine. The executable itself does not change.
 
+## Game Boy Advance: the interpreter replay no longer asks the environment at every instruction (next release)
+
+The interpreter's reference replay is most of a Game Boy Advance conversion (86 % on Zapper, 72 % on Zoids Legacy, 3 December 2026, PC not quiet: shares only).
+The engine called `getenv` once per interpreted instruction for a switch no run of ours sets; one anchored patch reads it once ([UPSTREAMS.md](UPSTREAMS.md)).
+
+**Checked:** Zapper, boot replay of 600 frames: 38,536,608 `getenv` calls before, 88 after, with the same 38,536,521 interpreted instructions. Its six runs of a
+900-frame conversion (native and reference) end in the same state with the patch and without it: cycles, memory, CPU registers, sound and picture. No time is claimed before a quiet PC.
+
+**What moves:** the Game Boy Advance game stamp only (`gba_patches.py`; it moves in this release anyway). The executable of every game changes (the engine is in it); what
+it does is the same unless somebody sets `GBARECOMP_STRICT_STATIC` while it runs. The patches of the recompiler do not change, nor the shared paths (`PATH_REVISION`).
+
 ## Super Nintendo: the MSU-1, with the player's own pack (next release)
 
 A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([SNES.md](SNES.md#msu-1-the-players-own-pack)).
