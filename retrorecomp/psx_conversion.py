@@ -31,6 +31,9 @@ NOT_YET = 'The PlayStation converter files are missing from this installation.'
 STATE_SETTLE = 600              # frames continued after a quick state is loaded
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
+# One headless run's memory, with a margin. Measured on 3 December 2026 on Strider and Ape Escape (3600, 3900 and 18000 frames): 66 MB of
+# working set and 77 MB committed for the observed reference run, 65 and 53 MB for the native one, the same on the long route.
+ROUTE_PEAK_MB = 128
 BOOT_FRAMES = 1500              # the BIOS boot (logo and licence screen) before a disc's own code shows anything
 LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'picture_changes': 'picture_changes',
                    'last_picture_change_frame': 'last_picture_change_frame', 'audible_frames': 'audible_frames',
@@ -179,6 +182,20 @@ def run(executable: Path, folder: Path, name: str, frames: int, script: Path, *e
     return result
 
 
+def route_workers(count: int) -> int:
+    """How many of a phase's independent routes run side by side: the phase's core budget, read as the phase starts (one run is one
+    thread), never more than the routes nor than the free memory holds. The routes of a phase share nothing but the read-only game and
+    disc (a headless run reads and writes no memory card); their results are kept and judged in route order."""
+    from . import core_budget
+    return core_budget.workers(count, per_worker_mb=ROUTE_PEAK_MB)
+
+
+def side_by_side(plan, workers: int) -> str:
+    """The routes of a phase and how they run, for the log: 'routes attract (3600 frames), play (3900 frames), 2 side by side'."""
+    return ('route ' if len(plan) == 1 else 'routes ') + ', '.join(f'{name} ({count} frames)' for name, count, _ in plan) + (
+        f', {workers} side by side' if workers > 1 else '')
+
+
 def check_states(executable: Path, folder: Path, name: str, frames: int, script: Path, expected: Path) -> dict:
     """F8 at a frame, F9 in a fresh process: the continued timeline must match; a damaged state is refused (exit 4)."""
     from .conversion_common import spawn
@@ -257,7 +274,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .conversion_common import resolve_scan_level
     from .conversion_gates import require
     from .core import executable_name
-    from .delivery_evidence import require_moving_picture
+    from .delivery_evidence import replay_routes, require_moving_picture
     from .library import entry_lock, file_sha256
     from .packing import refuse_compression
     from .paths import ROOT
@@ -315,18 +332,23 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         pack = psx_pack.write_in_place(item.path, checks / 'disc.rrpack')
         timings['build'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        reference, observations = {}, []
+        observations = [checks / 'observe' / (name + '.observe') for name, _, _ in plan]
+        observations[0].parent.mkdir(parents=True, exist_ok=True)
+
+        def reference_run(route):
+            (name, count, _), observed = route
+            result = run(observer, checks / 'reference', name, count, scripts[name], '--pack', str(pack), '--observe', str(observed))
+            if not result['nonuniform_frames']:
+                raise ConversionError(f'PlayStation {name}: no picture was produced.')
+            require_moving_picture(route_liveness(result['trace']), lambda: ConversionError(
+                f'PlayStation {name}: the picture never changed during the route; the game is stuck.'))
+            return result
+
         with stages.phase('reference_and_native_runs'):
-            for name, count, _ in plan:
-                emit(f'PlayStation: reference route {name} ({count} frames, interpreted and observed).')
-                observations.append(checks / 'observe' / (name + '.observe'))
-                observations[-1].parent.mkdir(parents=True, exist_ok=True)
-                reference[name] = run(observer, checks / 'reference', name, count, scripts[name], '--pack', str(pack),
-                                      '--observe', str(observations[-1]))
-                if not reference[name]['nonuniform_frames']:
-                    raise ConversionError(f'PlayStation {name}: no picture was produced.')
-                require_moving_picture(route_liveness(reference[name]['trace']), lambda: ConversionError(
-                    f'PlayStation {name}: the picture never changed during the route; the game is stuck.'))
+            workers = route_workers(len(plan))
+            emit(f'PlayStation: reference {side_by_side(plan, workers)}, interpreted and observed.')
+            reference = dict(zip((name for name, _, _ in plan),
+                                 replay_routes(zip(plan, observations), reference_run, workers=workers)))
         timings['reference_routes'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         with stages.phase('code_generation'):
@@ -356,18 +378,24 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         psx_pack.write_embedded(item.path, program, final)
         timings['native_build'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        results = {}
+
+        def native_run(route):
+            name, count, _ = route
+            result = run(final, checks / 'routes', name, count, scripts[name],
+                         '--interpreted', str(checks / 'routes' / (name + '.interpreted')))
+            difference = trace_difference(result['trace'], reference[name]['trace'])
+            require(difference is None, lambda: ConversionError(
+                f'PlayStation {name}: the native steps differ from the interpreter at frame {difference}; '
+                'existing export preserved.'))
+            return result
+
         with stages.phase('reference_and_native_runs'):
-            for name, count, _ in plan:
-                emit(f'PlayStation: route {name} on the game ({count} frames, native steps).')
-                results[name] = run(final, checks / 'routes', name, count, scripts[name],
-                                    '--interpreted', str(checks / 'routes' / (name + '.interpreted')))
-                results[name]['interpreted_by_address'] = psx_native.explain_interpreted(
+            workers = route_workers(len(plan))
+            emit(f'PlayStation: {side_by_side(plan, workers)} on the game, native steps.')
+            results = dict(zip((name for name, _, _ in plan), replay_routes(plan, native_run, workers=workers)))
+            for name, result in results.items():
+                result['interpreted_by_address'] = psx_native.explain_interpreted(
                     tree / 'mednafen' / 'psx' / 'cpu.c', pairs, checks / 'routes' / (name + '.interpreted'))
-                difference = trace_difference(results[name]['trace'], reference[name]['trace'])
-                require(difference is None, lambda: ConversionError(
-                    f'PlayStation {name}: the native steps differ from the interpreter at frame {difference}; '
-                    'existing export preserved.'))
         timings['routes'] = round(time.perf_counter() - phase, 3)
         play = next(row for row in plan if row[0] == 'play')
         phase = time.perf_counter()
