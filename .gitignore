@@ -56,7 +56,6 @@ __pycache__/
 *.pem
 *.key
 *credentials*
-AGENTS.md
 AGENTS.override.md
 CLAUDE.local.md
 .codex/

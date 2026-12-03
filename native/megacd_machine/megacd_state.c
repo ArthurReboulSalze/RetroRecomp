@@ -2,6 +2,7 @@
  * BIOS (the player's, constant) or a derived table. It is tied to one build of one game (RR16_STATE_ABI), as its parts are the engine's own structures. The
  * counters of native and interpreted instructions are not in it: they say what this process ran. */
 #include "megacd_machine.h"
+#include "retro_console16.h"
 #include "megacd_z80.h"
 #include <string.h>
 
@@ -43,6 +44,13 @@ static void walk(Walk *w, SegaCDMachine *m)
     uint64_t frame = g_snd_frame;
     PART(stall); PART(frame); PART(g_audio_cycle_counter); PART(g_68k_stamp_rebase);
     if (w->in) { gvdp_rb_set_pending_stall(stall); g_snd_frame = (unsigned long)frame; }
+#if RR16_GUN
+    uint8_t gun[512];
+    const size_t size = rr16_gun_state_save(NULL, 0);
+    if (!w->in) (void)rr16_gun_state_save(gun, sizeof gun);
+    part(w, gun, size);
+    if (w->in) (void)rr16_gun_state_load(gun, size);
+#endif
 }
 
 size_t rr_megacd_state_bytes(void)

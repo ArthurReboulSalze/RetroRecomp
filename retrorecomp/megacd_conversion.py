@@ -215,7 +215,7 @@ def hints(rows, bios: bytes) -> tuple[set[bytes], dict]:
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None,
             megacd_bios=None, engine=None, emit=print, **unused) -> Path:
     """The executable of one disc. `engine`: a checkout of the pinned engine, when not the converter's own."""
-    from . import core_budget, disc_pack, megacd_build, megacd_disc, megacd_engine, megacd_player, megacd_routes, timings as stages
+    from . import core_budget, disc_pack, guns16, megacd_build, megacd_disc, megacd_engine, megacd_player, megacd_routes, timings as stages
     from .conversion_common import resolve_scan_level
     from .core import executable_name
     from .delivery_evidence import deliver_packed, replay_packed, replay_routes
@@ -236,7 +236,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     feedback = ingest('megacd', item.sha256, output, emit=emit)           # the record of the player's own game, and what an export's receipt needs
     offered, offered_z80 = hints(records('megacd', item.sha256), bios.path.read_bytes())
     video = item.identity.video
-    plan = megacd_routes.routes(item.sha256, level, max(600, min(int(frames), 20000)) if frames else megacd_routes.PLAY_FRAMES)
+    gun = guns16.disc_gun(item.identity.serial)
+    gun_notice = guns16.disc_gun_notice(item.identity.serial, 'G' in item.identity.devices)
+    if gun_notice:
+        emit(f'Mega-CD: {gun_notice}')
+    plan = megacd_routes.routes(item.sha256, level, max(600, min(int(frames), 20000)) if frames else megacd_routes.PLAY_FRAMES, gun=gun is not None)
     work = ROOT / '.build' / 'megacd' / item.sha256[:12]
     timings = {}
     with entry_lock(work, timeout=1800):
@@ -251,7 +255,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit(f'Mega-CD: {item.zone.upper()} disc, {video.upper()}, scan level {level}, routes ' + ', '.join(f'{name} ({count} frames)' for name, count, _ in plan) + '.')
         phase = time.perf_counter()
         with stages.phase('compile'):
-            reference, generator = megacd_build.reference(source, work / 'reference', video, emit)
+            reference, generator = megacd_build.reference(source, work / 'reference', video, emit, gun=gun)
         pack = checks / 'disc.pack'
         disc = megacd_disc.open_disc(item.path)
         try:
@@ -296,7 +300,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         phase = time.perf_counter()
         emit(f'Mega-CD: {len(seen)} distinct instructions of the 68000s and {len(z80_seen["ram"])} of the Z80 observed; emitting guarded native code.')
         with stages.phase('code_generation'):
-            native, counted = megacd_build.native(source, work / 'native', video, generator, observed, z80_seen, emit)
+            native, counted = megacd_build.native(source, work / 'native', video, generator, observed, z80_seen, emit, gun=gun)
         timings['native_build'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         with stages.phase('reference_and_native_runs'):
@@ -371,6 +375,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
               'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': len(seen) > played or bool(offered_z80['ram'])},
               'backup_ram': backup,
+              'peripheral': {'pad': 'six_button' if item.identity.six_buttons else 'three_button', 'gun_device': gun.device if gun else None,
+                             'header_names_a_gun': 'G' in item.identity.devices, **({'gun_notice': gun_notice} if gun_notice else {}),
+                             **({'device': gun.device, 'port': 2, 'host_input': 'mouse', 'guns': gun.guns,
+                                 'evidence': 'the header of a disc at hand' if guns16.disc_number(item.identity.serial) in guns16.MEGACD_READ else 'listed'} if gun else {})},
               'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title), 'build_executable': str(game),
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
               'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),

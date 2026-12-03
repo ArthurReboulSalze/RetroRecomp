@@ -255,6 +255,13 @@ static void line_starts(unsigned line)
 static uint32_t extra_color(unsigned number) { return number < 64 ? sega_vdp18_color(&vdp, number) : 0; }
 
 /* --- the devices of the 68000's bus -------------------------------------------------------------------------------------------- */
+/* Laser Ghost, after MAME's segas18.cpp and msm6253.cpp (license:BSD-3-Clause, copyright-holders:AJR): an MSM6253 turns the guns' six potentiometers into bits, read one at a time. Player 2's and player 3's share its last two channels. */
+static uint8_t gun_shift, gun_select;
+static void gun_start(unsigned channel)
+{
+    const unsigned player = channel < 2 ? 0 : 1u + gun_select;
+    gun_shift = inputs.gun[player][channel & 1 ? 0 : 1];
+}
 static uint16_t device_read(uint8_t kind, uint32_t at, uint32_t address)
 {
     switch (kind) {
@@ -264,6 +271,11 @@ static uint16_t device_read(uint8_t kind, uint32_t at, uint32_t address)
             return (uint16_t)((open_bus() & 0xff00) | (sega_io_5296_used(offset) ? sega_io_5296_read(&io, offset) : open_bus() & 0xff));
         }
         if (at >> 12 == 2) return at >> 1 & 1 ? inputs.dsw2 : inputs.dsw1;
+        if (config.guns && at >= 0x3010 && at < 0x3018) {
+            const uint16_t bit = (uint16_t)(0x7f | (gun_shift & 0x80));
+            gun_shift = (uint8_t)(gun_shift << 1);
+            return bit;
+        }
         if (config.four_players && at >= 0x3020 && at < 0x3026) return (const uint8_t[3]){inputs.p4, inputs.p5, inputs.service2}[(at >> 1 & 3)];
         return open_bus();
     case VDP: {
@@ -283,6 +295,8 @@ static void device_write(uint8_t kind, uint32_t at, uint32_t address, uint16_t d
 {
     switch (kind) {
     case IO:
+        if (config.guns && at >= 0x3010 && at < 0x3018) { gun_start(at >> 1 & 3); return; }
+        if (config.guns && at >> 1 == 0x3020 >> 1) { gun_select = data & 1; return; }
         if (!(mask & 0xff)) return;
         if (at >> 12 < 2) sega_io_5296_write(&io, at >> 1 & 0x3f, (uint8_t)data);
         else if (at >> 12 == 2 && vdp_mixing != (uint8_t)data) { draw_now(); vdp_mixing = (uint8_t)data; }
@@ -372,6 +386,7 @@ static void board_power_on(void)
 static void board_reset(void)
 {
     vdp_enable = vdp_mixing = sound_bank = 0;
+    gun_shift = gun_select = 0;
     nmi_line = 0;
     for (unsigned n = 0; n < 16; ++n) video.sprite_bank[n] = (uint8_t)n;
     if (config.mcu) mcs51_reset(&mcu);
@@ -387,6 +402,7 @@ static void board_state_get(uint8_t *block)
     uint8_t *p = put(put(put(put(put(block, samples_made, 8), pcm_made, 8), opn_clock, 8), (uint32_t)pcm_last[0], 4), (uint32_t)pcm_last[1], 4);
     *p++ = vdp_enable; *p++ = vdp_mixing; *p++ = sound_bank; *p++ = (uint8_t)nmi_line;
     for (int chip = 0; chip < 2; ++chip) for (int n = 0; n < 2; ++n) { p = put(p, timers[chip].due[n], 8); *p++ = timers[chip].running[n]; }
+    *p++ = gun_shift; *p++ = gun_select;
     p = block + 128;
     sega_5195_state_get(&mapper, p); p += SEGA_5195_STATE_BYTES;
     sega_io_5296_state_get(&io, p); p += SEGA_IO_5296_STATE_BYTES;
@@ -400,7 +416,7 @@ static int board_state_check(const uint8_t *block)
     static sega_315_5195 map;
     static rf5c68 chip;
     map = mapper; chip = pcm;
-    return block[32] <= 1 && block[35] <= 1 && sega_5195_state_set(&map, block + 128) && sega_vdp18_state_check(vdp_block(block)) &&
+    return block[32] <= 1 && block[35] <= 1 && block[73] <= 1 && sega_5195_state_set(&map, block + 128) && sega_vdp18_state_check(vdp_block(block)) &&
            rf5c68_state_set(&chip, vdp_block(block) + SEGA_VDP18_STATE_BYTES);
 }
 static void board_state_set(const uint8_t *block)
@@ -410,6 +426,7 @@ static void board_state_set(const uint8_t *block)
     pcm_last[0] = (int32_t)(uint32_t)take(&p, 4); pcm_last[1] = (int32_t)(uint32_t)take(&p, 4);
     vdp_enable = *p++; vdp_mixing = *p++; sound_bank = *p++; nmi_line = *p++;
     for (int chip = 0; chip < 2; ++chip) for (int n = 0; n < 2; ++n) { timers[chip].due[n] = take(&p, 8); timers[chip].running[n] = *p++; }
+    gun_shift = *p++; gun_select = *p++;
     p = block + 128;
     sega_5195_state_set(&mapper, p); p += SEGA_5195_STATE_BYTES;
     sega_io_5296_state_set(&io, p); p += SEGA_IO_5296_STATE_BYTES;

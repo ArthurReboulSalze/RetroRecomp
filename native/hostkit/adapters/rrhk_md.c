@@ -174,7 +174,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .session_save = rr16_md_session_save, .session_save_put = rr16_md_session_save_put,
             .session_save_commit = rr16_md_session_save_commit,
             .session_begin = session_begin,
-            .page = RR16_GUN ? &rrhk_pointer_page : NULL,
+            .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .timing_report = timing_report,

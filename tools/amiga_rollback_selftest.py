@@ -5,7 +5,8 @@
 Authors a WHDLoad slave of its own (no game, no ROM, no Kickstart): its 68000 program shows one bitplane through a copper list, blits
 in a loop whose size follows the frame count, plays a sample on audio channel 0, takes the VBL, copper, blitter, CIA-A timer and audio
 interrupts (the keyboard's bytes taken with their handshake), reads a file of the install through resload_LoadFile, saves a file with resload_SaveFile at its VBL 120 and reads it back
-at 160. Then builds native/amiga_machine/amiga_rollback_checks.cpp on the session (interpreted CPU) and runs it on the Amiga 500 and
+at 160; each turn of the loop makes CIA-A's PA0, the ROM overlay's line, an input or an output (the overlay is over
+once the slave runs). Then builds native/amiga_machine/amiga_rollback_checks.cpp on the session (interpreted CPU) and runs it on the Amiga 500 and
 the Amiga 1200: a snapshot after every frame changes nothing, a load at any frame replays the same frames and digests, a load is
 complete at once, wrong sizes are refused, the session's saves are taken back by a load, and a snapshot call allocates nothing
 (amiga_rollback_checks.cpp says each check). Then, per model, the saves at a match's clean end, one seat per run: the host's commit
@@ -146,6 +147,8 @@ def program() -> bytes:
     code.move_w_imm_abs(0x83C1, CUSTOM + 0x096)             # DMACON: bitplane, copper, blitter, audio 0
     code.w(0x46FC, 0x2000)                                  # move.w #$2000,sr
     loop = code.here
+    code.w(0x0879, 0x0000)                                  # bchg #0,$bfe201: PA0 in turn an input (high) and an output (low). The ROM
+    code.l(0xBFE201)                                        # overlay must stay off in both, or this program's memory is gone
     code.wait_blitter()
     code.move_w_imm_abs(0x09F0, CUSTOM + 0x040)
     code.move_w_imm_abs(0, CUSTOM + 0x042)

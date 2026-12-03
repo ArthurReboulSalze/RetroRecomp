@@ -17,7 +17,9 @@
 #include "runtime_feedback.h"
 #include "megacd_disc.h"
 #include "megacd_game.h"
+#include "megacd_gun.h"
 #include "megacd_machine.h"
+#include "retro_console16.h"
 #include "megacd_sound.h"
 #include "runtime_i18n.h"
 
@@ -42,8 +44,7 @@ static uint64_t fnv64(const uint8_t *data, size_t size)
     return value;
 }
 static char fault[512];
-typedef struct { unsigned frame, pad1, pad2; } Input;
-static Input script[8192];
+static RrMegaCdInput script[8192];
 static unsigned script_count, script_at;
 static uint16_t held1, held2;
 static RrMegaCdDisc disc;
@@ -52,12 +53,12 @@ static const char *save_path, *load_path;
 static unsigned save_at, probe_at, probe_count;
 static int state_failed;
 
-/* "frame pad1 pad2", hexadecimal masks (megacd_machine.h), held from that frame on. */
+/* The lines of megacd_gun.h, held from their frame on. */
 static int load_script(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
-    while (script_count < 8192 && fscanf(f, "%u %x %x", &script[script_count].frame, &script[script_count].pad1, &script[script_count].pad2) == 3) script_count++;
+    while (script_count < 8192 && rr_megacd_input_line(f, &script[script_count])) script_count++;
     const int whole = feof(f);
     fclose(f);
     return whole && script_count;
@@ -90,6 +91,7 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
     if (script_count) {
         for (; script_at < script_count && script[script_at].frame <= frame; ++script_at) {
             held1 = (uint16_t)script[script_at].pad1; held2 = (uint16_t)script[script_at].pad2;
+            rr_megacd_aim(&script[script_at]);
         }
         pad1 = held1; pad2 = held2;
     }
@@ -279,13 +281,17 @@ static int report(void)
     fprintf(f, "{\"stage\": \"megacd\", \"frames\": %u, \"native\": [%llu, %llu, %llu], \"interpreted\": [%llu, %llu, %llu], \"open_bus\": [%llu, %llu], "
                "\"address_errors\": [%llu, %llu], \"cdda_faults\": %u, \"unknown_command\": %u, \"hash\": \"%016llx\", \"pcm_hash\": \"%016llx\", "
                "\"nonzero_samples\": %llu, \"moving_pictures\": %u, \"backup_written\": %s, "
-               "\"backup_start_hash\": \"%016llx\", \"backup_hash\": \"%016llx\", \"backup_notice\": %u, \"fault\": \"%s\"}\n", frame,
+               "\"backup_start_hash\": \"%016llx\", \"backup_hash\": \"%016llx\", \"backup_notice\": %u, \"fault\": \"%s\"", frame,
             (unsigned long long)n.native[0], (unsigned long long)n.native[1], (unsigned long long)n.native[2], (unsigned long long)n.interpreted[0],
             (unsigned long long)n.interpreted[1], (unsigned long long)n.interpreted[2], (unsigned long long)n.open_bus[0], (unsigned long long)n.open_bus[1],
             (unsigned long long)n.address_errors[0], (unsigned long long)n.address_errors[1], n.cdda_faults, n.unknown_command,
             (unsigned long long)rr_megacd_hash(), (unsigned long long)pcm_hash, (unsigned long long)nonzero_samples, moving_pictures,
             rr_megacd_backup_changed() ? "true" : "false", (unsigned long long)backup_start,
             (unsigned long long)fnv64(rr_megacd_backup(), RR_MEGACD_BACKUP_BYTES), rr_megacd_backup_notice(), fault);
+#if RR16_GUN
+    rr16_gun_report(f);
+#endif
+    fputs("}\n", f);
     return fclose(f) == 0;
 }
 

@@ -56,7 +56,7 @@ class SyntheticSets:
 
 class BundledCatalogueTests(unittest.TestCase):
     def test_integrity_scope_and_reasons(self):
-        expected = {'sys16': (184, 93), 'sys18': (52, 23)}
+        expected = {'sys16': (184, 93), 'sys18': (52, 26)}
         for system, catalogue in CATALOGUES.items():
             data = catalogue.catalogue()
             self.assertEqual(data['source']['revision'], builder.MAME_REVISION)
@@ -96,7 +96,8 @@ class BundledCatalogueTests(unittest.TestCase):
         sets = sys18_catalogue.by_set()
         self.assertEqual([(sets[name]['board'], sets[name]['mapper'], sets[name]['players']) for name in ('shdancer', 'astorm', 'mwalk', 'ddcrewu')],
                          [('171-5873', 'none', 2), ('171-5874', 'fd1094', 2), ('171-5874', 'fd1094+i8751', 3), ('171-5987', 'fd1094', 4)])
-        self.assertEqual(sets['lghost']['reason'], 'special_input')
+        self.assertEqual([(sets[name]['support'], sets[name]['reason']) for name in ('lghost', 'lghostd', 'wwallyj')],
+                         [('phase1', ''), ('excluded', 'bootleg_or_hack'), ('excluded', 'special_input')])
 
     def test_the_coin_switches_of_the_shared_header_are_whole(self):
         for games, catalogue, port in ((sys16_catalogue.by_set()['aliensyn'], sys16_catalogue, 'DSW1'), (next(g for g in sys18_catalogue.games() if g['support'] == 'phase1'), sys18_catalogue, 'COINAGE')):
@@ -165,6 +166,38 @@ class BoardTests(unittest.TestCase):
                     self.assertEqual(module.convertible(game), catalogue.unsupported_reason(game))
                     if not module.convertible(game):
                         self.assertEqual(len(sys16_project.board_bytes(module.board(game), game)), 3)
+
+    def test_the_baseball_games_are_refused_and_their_controls_are_ready(self):
+        """The maintainer's word is waited for: somebody has to try the bat by hand. Their board, controls and routes exist."""
+        from retrorecomp import arcade_game
+        for name, flag, springs in (('mjleague', 4, 2), ('exctleag', 4, 6), ('suprleag', 4, 6)):
+            game = sys16_catalogue.by_set()[name]
+            self.assertIn('not supported yet', sys16_board.convertible(game), name)
+            self.assertEqual(sys16_project.board_bytes(sys16_board.board(game), game)[2], flag)
+            rows = sys16_board.controls(game)['analogs']
+            self.assertEqual(([row[0] for row in rows].count('ARCADE_SPRING'), len({row[2] for row in rows}), len(rows)), (springs, len(rows), 4 + springs))
+            self.assertIn(f'"{name}"', arcade_game.game_source(sys16_board.MACHINE, game, 'Title'))
+            found = sys16_board.routes(game, 'b' * 64, 'extended', 3600)
+            self.assertEqual(([row[0] for row in found], found), (['attract', 'play', 'long-1'], sys16_board.routes(game, 'b' * 64, 'extended', 3600)))
+            for _, frames, script in found:
+                at = [int(row.split()[0]) for row in script.splitlines()]
+                self.assertEqual((at, at[-1] < frames, len(at) < 8192), (sorted(at), True, True))
+        self.assertEqual(sys16_board.controls(sys16_catalogue.by_set()['shinobi']), {})
+
+    def test_laser_ghost_has_three_guns_and_a_route_that_sets_them(self):
+        from retrorecomp import arcade_game
+        game = sys18_catalogue.by_set()['lghost']
+        self.assertEqual((sys18_board.convertible(game), sys16_project.board_bytes(sys18_board.SYSTEM_18, game)), ('', bytes((2, 0, 2))))
+        self.assertEqual(sys18_board.controls(game), {'guns': 3, 'start_is_button1': True})
+        self.assertNotIn('FAKE', {dip['port'] for dip in sys18_catalogue.dips(game)})
+        self.assertIn('"lghost", "Title", ', arcade_game.game_source(sys18_board.MACHINE, game, 'Title'))
+        rows = sys18_board.routes(game, 'a' * 64, 'extended', 3600)
+        self.assertEqual([name for name, _, _ in rows], ['attract', 'play', 'long-1'])
+        self.assertEqual(rows, sys18_board.routes(game, 'a' * 64, 'extended', 3600))
+        for _, frames, script in rows:
+            at = [int(row.split()[0]) for row in script.splitlines()]
+            self.assertEqual((at, at[-1] < frames), (sorted(at), True))
+            self.assertTrue(script.startswith('\n'.join(sys18_board.gun_setting())))
 
     def test_player_one_has_a_coin_whatever_the_chutes_are(self):
         from retrorecomp import arcade_game

@@ -62,7 +62,7 @@ class Envelope(unittest.TestCase):
         self.assertEqual(list(cli.envelope('games', 0, {'a': 1})),
                          ['schema', 'command', 'ok', 'exit_code', 'status', 'result', 'error'])
         refused = cli.envelope('play', cli.REFUSED, None, 'no such game')
-        self.assertEqual((refused['schema'], refused['ok'], refused['exit_code'], refused['status']), (1, False, 5, 'refused'))
+        self.assertEqual((refused['schema'], refused['ok'], refused['exit_code'], refused['status']), (2, False, 5, 'refused'))
         self.assertEqual(refused['error'], {'message': 'no such game'})
         self.assertEqual({0: 'ok', 1: 'failed', 2: 'usage', 3: 'missing_dependency', 4: 'conversion_failed', 5: 'refused',
                           6: 'network_unavailable'}, cli.EXIT_CODES)
@@ -107,7 +107,7 @@ class Games(Fixture):
     def test_the_list_has_stable_keys_and_filters(self):
         code, out, _ = run('games', '--json', inventory=self.inventory)
         answer = json.loads(out)
-        self.assertEqual((code, answer['schema'], answer['result']['count']), (0, 1, 3))
+        self.assertEqual((code, answer['schema'], answer['result']['count']), (0, 2, 3))
         row = answer['result']['games'][0]
         for key in ('title', 'system', 'machine', 'version', 'status', 'level', 'executable', 'report', 'custom_settings',
                     'custom_settings_ticked', 'custom_settings_profile', 'custom_settings_supported', 'exists', 'favorite'):
@@ -346,7 +346,8 @@ class Sync(Fixture):
             code, out, err = run('sync', '--json', inventory=self.inventory)
         self.assertEqual((code, err.splitlines()), (0, steps))
         self.assertEqual(set(json.loads(out)['result']), {
-            'base_version', 'base_previous', 'base_downloaded_bytes', 'base_error', 'signed_in', 'sign_in_needed',
+            'base_version', 'base_previous', 'base_downloaded_bytes', 'base_error', 'base_needed_bytes',
+            'base_free_bytes', 'base_host', 'base_received_bytes', 'base_file_bytes', 'base_store', 'signed_in', 'sign_in_needed',
             'pending_games', 'sent', 'error'})
 
     def test_the_sync_steps(self):
@@ -409,7 +410,9 @@ class Doctor(unittest.TestCase):
             self.assertIn('12:34:56', everything)                         # a time is not an address
             report = json.loads(zipfile.ZipFile(output).read('doctor.json'))
             self.assertTrue(any('e-mail' in line for line in report['redacted']))
-            self.assertEqual(report['schema'], 1)
+            self.assertEqual(report['schema'], 2)
+            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'store', 'version'])
+            self.assertIn('Shared base: ', zipfile.ZipFile(output).read('doctor.txt').decode('utf-8'))
             budget = report['resources']['budget']       # what "Automatic" meant on this PC (docs/COMMAND_LINE.md)
             self.assertGreaterEqual(budget['max_conversions'], budget['automatic_conversions'])
             self.assertGreaterEqual(budget['automatic_conversions'], 1)

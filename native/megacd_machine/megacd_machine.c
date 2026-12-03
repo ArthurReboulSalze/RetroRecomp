@@ -1,5 +1,6 @@
 /* One Mega-CD over the pinned engine (Retro-Recomp's own code, MIT). See megacd_machine.h. */
 #include "megacd_machine.h"
+#include "retro_console16.h"
 #include "m68k_decoder.h"
 #include "m68k_floor.h"
 #include "megacd_z80.h"
@@ -129,6 +130,7 @@ int rr_megacd_start(const uint8_t bios[RR_MEGACD_BIOS], uint8_t zone, const uint
     memcpy(first_backup, machine.devices.backup, sizeof first_backup);
     machine.coordinator.io.pcm_timed_sink = on_pcm;
     segacd_coordinator_cdda_sink(&machine.coordinator, on_cdda, NULL);
+    rr16_gun_reset();
     running = 1;
     return 1;
 }

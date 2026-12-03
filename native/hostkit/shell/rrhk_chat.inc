@@ -58,14 +58,7 @@ static bool chat_anything_held(void) {
     int count = 0;
     const Uint8 *keys = SDL_GetKeyboardState(&count);
     for (int k = 0; k < count; ++k) if (keys[k]) return true;
-    SDL_GameController *pad = rrhk.pads[0];
-    if (pad) {
-        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) return true;
-        /* a trigger counts as released under half of the press threshold, as game_options.h reads it (rr_trigger_step) */
-        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) >= 8000 ||
-            SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) >= 8000) return true;
-    }
-    return false;
+    return !rrhk_pad_released(0);
 }
 /* This PC's word must be neutral: the entry is open, or it closed and what was held then is not all released yet. */
 bool rrhk_chat_holds_word(void) {

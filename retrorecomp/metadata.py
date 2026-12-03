@@ -14,7 +14,7 @@ def game_metadata(title: str, light_phaser: bool, standard: str | None = None,
     if gun_device:
         from .guns16 import LABELS
         if ((system_id, gun_device) not in (('md', 'menacer'), ('md', 'justifier'), ('snes', 'super_scope'),
-                                             ('snes', 'justifier'))
+                                             ('snes', 'justifier'), ('megacd', 'menacer'), ('megacd', 'justifier'))
                 or light_phaser or zapper):
             raise ValueError('Unsupported console gun')
         controls = f'Mouse ({LABELS[gun_device]}); keyboard/gamepad controls'

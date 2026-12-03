@@ -174,9 +174,87 @@ static int snapshot_probe(void) {
     free(snap_slot);
     return 0;
 }
+/* ---- Mode 4: a request that names its file (smsrecomp_request_state_file). The game's own quick state file is never touched:
+ * absent stays absent, a file there stays byte for byte, around saves and loads of other paths, a refused second request, a missing,
+ * a damaged and an unwritable target. One process, one request per frame. ---- */
+static int path_calls, path_done, path_last_op, path_last_result;
+static uint8_t path_sentinel[77];
+static void path_completed(int operation, int result) { path_done++; path_last_op = operation; path_last_result = result; }
+static void path_quick_is(bool present) {
+    FILE *f = retro_game_file(L"-quicksave.state", L"rb");
+    assert((f != NULL) == present);
+    if (!f) return;
+    uint8_t back[sizeof path_sentinel + 1];
+    assert(fread(back, 1, sizeof back, f) == sizeof path_sentinel && !memcmp(back, path_sentinel, sizeof path_sentinel));
+    fclose(f);
+}
+static void path_expect(int done, int operation, int result) {
+    assert(path_done == done && path_last_op == operation && path_last_result == result);
+}
+static int path_frame(const uint32_t *pixels, int w, int h) {
+    (void)pixels; (void)w; (void)h;
+    const int n = ++path_calls;
+    if (n == 3) {                       /* the quick file absent: a save to another path */
+        path_quick_is(false);
+        assert(smsrecomp_request_state_file(L"path-a.state", false));
+        assert(!smsrecomp_request_state_file(L"path-b.state", true));      /* one request at a time */
+        assert(!smsrecomp_request_state_file(NULL, true) && !smsrecomp_request_state_file(L"", true));
+    } else if (n == 4) {
+        path_expect(1, RR_QUICKSAVE, RR_STATE_OK);
+        assert(rr_exists(L"path-a.state"));
+        wchar_t temporary[80]; swprintf(temporary, 80, L"path-a.state.%lu.tmp", rr_process_id());
+        assert(!rr_exists(temporary));  /* the temporary file moved over the target */
+        path_quick_is(false);
+        assert(smsrecomp_request_state_file(L"path-a.state", true));
+    } else if (n == 5) {
+        path_expect(2, RR_QUICKLOAD, RR_STATE_OK);
+        path_quick_is(false);
+        for (size_t i = 0; i < sizeof path_sentinel; ++i) path_sentinel[i] = (uint8_t)(i * 7 + 3);
+        FILE *f = retro_game_file(L"-quicksave.state", L"wb"); assert(f);
+        assert(fwrite(path_sentinel, sizeof path_sentinel, 1, f) == 1 && fclose(f) == 0);
+        assert(smsrecomp_request_state_file(L"path-b.state", false));
+    } else if (n == 6) {                /* the quick file present: byte for byte after a save, then a load of the other path */
+        path_expect(3, RR_QUICKSAVE, RR_STATE_OK); path_quick_is(true);
+        assert(smsrecomp_request_state_file(L"path-b.state", true));
+    } else if (n == 7) {
+        path_expect(4, RR_QUICKLOAD, RR_STATE_OK); path_quick_is(true);
+        assert(smsrecomp_request_state_file(L"path-missing.state", true));
+    } else if (n == 8) {
+        path_expect(5, RR_QUICKLOAD, RR_STATE_MISSING); path_quick_is(true);
+        FILE *f = fopen("path-damaged.state", "wb"); assert(f);
+        assert(fwrite(path_sentinel, sizeof path_sentinel, 1, f) == 1 && fclose(f) == 0);
+        assert(smsrecomp_request_state_file(L"path-damaged.state", true));
+    } else if (n == 9) {
+        path_expect(6, RR_QUICKLOAD, RR_STATE_INVALID); path_quick_is(true);
+        assert(smsrecomp_request_state_file(L"no-such-folder/path.state", false));
+    } else if (n == 10) {
+        path_expect(7, RR_QUICKSAVE, RR_STATE_IO_ERROR); path_quick_is(true);
+        assert(!rr_exists(L"no-such-folder/path.state"));
+        /* The old request still serves the quick file: its own save replaces the sentinel with a real state. */
+        assert(smsrecomp_request_state(RR_QUICKSAVE));
+        assert(!smsrecomp_request_state_file(L"path-a.state", true));      /* pending: refused */
+    } else if (n == 11) {
+        path_expect(8, RR_QUICKSAVE, RR_STATE_OK);
+        FILE *f = retro_game_file(L"-quicksave.state", L"rb"); assert(f);
+        uint8_t head[8]; assert(fread(head, 1, 8, f) == 8 && !memcmp(head, "RRSTATE\0", 8)); fclose(f);
+        assert(smsrecomp_request_state(RR_QUICKLOAD));
+    }
+    return 0;
+}
+static int path_probe(void) {
+    retro_game_file_reset(L"-quicksave.state");
+    glue_init(false, 16); glue_set_frame_callback(path_frame); glue_set_audio_sink(audio);
+    smsrecomp_set_state_callback(path_completed); glue_run();
+    assert(path_calls >= 12 && path_done == 9 && path_last_op == RR_QUICKLOAD && path_last_result == RR_STATE_OK);
+    assert(banked_fallback_steps == 0 && g_hybrid_cyc == 0);
+    retro_game_file_reset(L"-quicksave.state");
+    printf("Path requests: save and load of another file, the quick state file byte for byte (absent and present), a second request, an empty path, a missing, a damaged and an unwritable target; native fallback=0.\n");
+    return 0;
+}
 int main(int argc, char **argv) {
     assert(argc == 2 && glue_load_rom("authored")); mode = atoi(argv[1]);
     if (mode == 3) return snapshot_probe();
+    if (mode == 4) return path_probe();
     glue_init(false, 12); glue_set_frame_callback(frame); glue_set_audio_sink(audio);
     smsrecomp_set_state_callback(completed); glue_run();
     assert(g_frame == 12 && callbacks == 1 && banked_fallback_steps == 0 && g_hybrid_cyc == 0);

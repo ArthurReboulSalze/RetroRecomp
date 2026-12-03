@@ -28,8 +28,9 @@ static const RrhkAction rr_gb_actions[RR_GB_ACTIONS] = {
     {"Button B", L"B", 0x20, RRHK_FACE, 0, {SDL_SCANCODE_D}, {SDL_CONTROLLER_BUTTON_A}, NULL, SDLK_x},
     {"Start", L"Start", 0x80, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN}, {SDL_CONTROLLER_BUTTON_START}},
     {"Select", L"Select", 0x40, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT}, {SDL_CONTROLLER_BUTTON_BACK}},
-    /* The Pause menu is the host's own row: it has no bit, the cartridge never sees it. */
-    {"Pause/Menu", L"Pause", 0, RRHK_SYSTEM, 0, {SDL_SCANCODE_P}, {SDL_CONTROLLER_BUTTON_GUIDE}},
+    /* The Pause menu is the host's own row: it has no bit, the cartridge never sees it. No pad button by default (D44): Guide is the
+     * Options combination's since 1.9.0, which took the press, and Options pauses the game too. A saved binding stays. */
+    {"Pause/Menu", L"Pause", 0, RRHK_SYSTEM, 0, {SDL_SCANCODE_P}, {SDL_CONTROLLER_BUTTON_INVALID}},
 };
 
 /* ---- the machine's state ---- */
@@ -680,7 +681,7 @@ bool gb_platform_init(int scale) {
         if (!SDL_getenv("SDL_VIDEODRIVER")) SDL_setenv("SDL_VIDEODRIVER", "dummy", 0);
         if (!SDL_getenv("SDL_AUDIODRIVER")) SDL_setenv("SDL_AUDIODRIVER", "dummy", 0);
         if (SDL_Init(SDL_INIT_TIMER) < 0) {
-            fprintf(stderr, "[SDL] SDL_Init failed in benchmark mode: %s\n", SDL_GetError());
+            fprintf(stderr, "[host] SDL_Init failed in benchmark mode: %s\n", SDL_GetError());
             return false;
         }
         return true;

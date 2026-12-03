@@ -15,7 +15,8 @@ from typing import Callable
 
 from .conversion_common import replace_counted, write_if_changed
 from .core import ASSETS, ROOT, ConversionError, run, serialized_setup
-from .megacd_patches import CLOCKS, PATCHES
+from .gun16_runtime import md_bus
+from .megacd_patches import BUS, CLOCKS, PATCHES
 
 SEGACD_REPO = 'mstan/segacdrecomp'
 SEGACD_REV = '73c9508cf2fa21a5c7f7c9270bdc65bcb329d7c8'
@@ -123,6 +124,7 @@ def stage(engine: Path, target: Path) -> Path:
     for name in names:
         data = (engine / name).read_bytes().replace(b'\r\n', b'\n')
         if name in wanted:
-            data = patched(name, data.decode('utf-8')).replace(CLOCKS, CLOCKS + arithmetic_clocks()).encode('utf-8')
+            text = patched(name, data.decode('utf-8')).replace(CLOCKS, CLOCKS + arithmetic_clocks())
+            data = (md_bus(text) if name == BUS else text).encode('utf-8')          # port 2 as a light gun: the Mega Drive's own edits
         write_if_changed(target / name, data)
     return target
