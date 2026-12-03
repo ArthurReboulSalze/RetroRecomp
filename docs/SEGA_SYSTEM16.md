@@ -205,6 +205,24 @@ counter and the sound are the same bytes at every frame. The three then converte
 
 No two PCs, no person, no Internet.
 
+### Twelve sets at the extended level (3 December 2026)
+
+The real batch, in a process where the two machines are made available, one set at a time, from one tree (`4f8b95d8`), with an empty scratch library: **12 of 12 converted**. Three routes each (attract and play of 3,600 frames, a
+pseudo-random play of 18,000): 36 routes, 302,400 frames, **0 interpreted instruction of the 68000 and of the Z80**. Native, delivered file and fresh interpreted reference equal on every frame, a quick state continued in a
+fresh process, 36 of 36 multiplayer snapshots, `release_check.check_report` without a problem, nothing learned for a second pass. A second batch on two of them found both « up to date ».
+
+| Machine | Sets (board, protection) |
+|---|---|
+| System 16 | `shinobi`, `fantzone` (16A), `tetris` (16A, FD1094), `bodyslam` (16A, i8751), `altbeast` (5521, i8751), `aurail` (5704), `eswat` (5797, FD1094), `goldnaxe` (5797, i8751) |
+| System 18 | `shdancer` (5873), `astorm` (5874, FD1094), `mwalk` (5874, FD1094 and i8751), `ddcrew` (5987, FD1094) |
+
+- Six pictures of each play route and ten of each long one were looked at: eleven games are played, some as far as a game over, a second credit or a name entry. Nobody has listened and nobody has played.
+- **D. D. Crew was the twelfth: its routes never started a game, and its trace was attract's to the last register.** MAME gives player 1's coin to bit 7 of the service port, and the game ignores that bit with the cabinet's own
+  setting of « Coin Chute » (Common), in MAME as here. Each slot was tried with both settings: « Common » takes bits 0 and 1; « Individual » gives bit 7 to player 1, bit 1 to player 2, bit 0 to player 3. So a player's coin key did
+  nothing. The key now follows the switch (`sys18_board.CHUTES`, also for `mwalk` and `mwalku`, where MAME says it itself and « Individual » credited two players at once). Converted again with the fix, `ddcrew` is played on both
+  routes and `mwalk` gives the same numbers as before. `astorm3` and `desertbr` take all their slots; player 3's in `bullet` gives nothing with the cabinet's setting, and was left as MAME has it.
+- The loop had said nothing. A route whose trace equals attract's is now named in the report (`route_warnings`) and in the log, for every machine of the arcade player. On the traces of this panel it names `ddcrew` and no other.
+
 ### The shared chips
 
 Modules that know nothing of a machine, so that every board that has the chip uses the same copy.

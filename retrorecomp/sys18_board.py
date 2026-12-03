@@ -27,4 +27,16 @@ def audio_model(game: dict) -> dict:
     return {'chips': ['two YM3438 (ymfm)', 'RF5C68 (after MAME)'], 'rate': 500000 / 9, 'channels': 1, 'analogue_stage': 'none: the gains of MAME\'s mixer'}
 
 
-MACHINE = sys16_project.machine('sys18', 'System 18', 8, sys18_catalogue, board, PORTS, audio_model, lambda game: 57.23)
+# Coin slot 1 (SERVICE bit 0) is player 1's with the « Common » chutes and player 3's with the « Individual » ones, where player 1 has bit 7: by MAME's input ports, the mask of
+# the switch « Coin Chute » (port DSW) and its value for « Common ». MAME says it of mwalk and mwalka (PORT_CONDITION), not of ddcrew3p, whose player 1 has bit 7 alone there: tried on
+# 3 December 2026, the game ignores that bit with the cabinet's own setting (Common), in MAME as here, and its player 1 had no coin.
+# Player 3 keeps slot 1 with both settings: with « Common » the credits are everyone's.
+CHUTES = {'segas18:ddcrew3p': (0x04, 0x04), 'segas18:mwalk': (0x20, 0x20), 'segas18:mwalka': (0x20, 0x00)}
+
+
+def controls(game: dict) -> dict:
+    mask, common = CHUTES.get(game['input'], (0, 0))
+    return {'when': [('SERVICE', 0, 'coin', 0x01, 'DSW', mask, common), ('SERVICE', 0, 'coin', 0x80, 'DSW', mask, mask ^ common)]} if mask else {}
+
+
+MACHINE = sys16_project.machine('sys18', 'System 18', 8, sys18_catalogue, board, PORTS, audio_model, lambda game: 57.23, controls)

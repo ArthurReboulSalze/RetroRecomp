@@ -53,6 +53,19 @@ def toggle_numbers(machine: ArcadeMachine, mapped: list, extra: dict) -> dict:
     return {row: number for number, row in enumerate(rows, 1)}
 
 
+def conditions(machine: ArcadeMachine, mapped: list, extra: dict) -> dict:
+    """{control: (switch port, switch mask, value)}; a control the set does not have yet is added to `mapped`. The switches have to be the set's own."""
+    found = {}
+    for port, player, action, mask, switch, bits, value in extra.get('when', ()):
+        row = (machine.ports.index(port), player, ACTIONS[action], mask)
+        if value & ~bits or not 0 <= player < SEATS:
+            raise ValueError(f'{machine.label}: the condition of a control can never be true, or names no player.')
+        if row not in mapped:
+            mapped.append(row)
+        found[row] = (machine.ports.index(switch), bits, value)
+    return found
+
+
 def analog_rows(mapped: list, extra: dict) -> list[tuple]:
     """The machine's analogue rows with the buttons that stand for a pedal or a throttle: among the six a pad has, the first ones the game does not read, so that a
     pedal never presses a gear or a horn. -1 when the game reads them all: the right stick is then the only way."""
@@ -85,7 +98,9 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
     if len(machine.ports) > PORTS:
         raise ValueError(f'{machine.label} declares more than {PORTS} ports.')
     mapped, switches, extra = controls(machine, game), dip_rows(machine, game), machine.controls(game)
-    toggles = toggle_numbers(machine, mapped, extra)
+    toggles, when = toggle_numbers(machine, mapped, extra), conditions(machine, mapped, extra)
+    if any(all(bits & ~dip['mask'] or machine.ports.index(dip['port']) != port for dip in switches) for port, bits, _ in when.values()):
+        raise ValueError(f'{machine.label}: a control of {game["set"]} depends on a switch the set does not have.')
     analogs = analog_rows(mapped, extra)
     players = max(player for _, player, _, _ in mapped) + 1
     buttons = max([action + 1 if action < 6 else action - 5 for _, _, action, _ in mapped if action < 6 or action in (12, 13)] or [0])
@@ -100,7 +115,7 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
     return f'''/* The controls and switches of one set, from the catalogue (retrorecomp/arcade_game.py). No ROM data. */
 #include "arcade_board.h"
 static const ArcadeControl controls[] = {{
-{''.join('    {%d, %d, %d, 0x%xu, %d},' % (*row, toggles.get(row, 0)) + chr(10) for row in mapped)}}};
+{''.join('    {%d, %d, %d, 0x%xu, %d, %d, 0x%xu, 0x%xu},' % (*row, toggles.get(row, 0), *when.get(row, (0, 0, 0))) + chr(10) for row in mapped)}}};
 static const ArcadeAnalog analogs[] = {{
 {analog_text or '    {ARCADE_DIAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1},' + chr(10)}}};
 static const ArcadeDip dips[] = {{

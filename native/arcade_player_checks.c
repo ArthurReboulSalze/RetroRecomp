@@ -70,6 +70,8 @@ int main(void)
     check(last.port[0] == (0xfdu & ~0x30u) && last.port[1] == 0x80, "pressed: an active low bit falls, an active high one rises, an unmapped button does nothing");
     held.pad[0] |= 1 << ARCADE_TEST; arcade_frame(&held); check(last.port[1] == 0xc0, "the cabinet's test button"); held.pad[0] &= (uint16_t)~(1 << ARCADE_TEST);
     held.pad[0] |= (uint16_t)(1 << ARCADE_SERVICE); arcade_frame(&held); check(last.port[1] == 0x90, "and its service button"); held.pad[0] &= (uint16_t)~(1 << ARCADE_SERVICE);
+    held.pad[2] = 1 << ARCADE_COIN; arcade_frame(&held); check(!(last.port[0] & 0x40), "a control whose switch is there");
+    arcade_dip_set(1, 0); arcade_frame(&held); check(last.port[0] & 0x40, "and no longer when the switch moves"); arcade_dip_set(1, 1); held.pad[2] = 0;
     check(arcade_dip_setting(0) == 1 && arcade_dip_visible(0) && arcade_dip_visible(1), "the default settings");
     arcade_dip_set(0, 2); arcade_dip_set(1, 0); arcade_dip_set(1, 99); arcade_dip_set(-1, 0);
     arcade_frame(&held);

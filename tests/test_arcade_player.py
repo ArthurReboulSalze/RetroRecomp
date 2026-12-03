@@ -28,6 +28,18 @@ class TableTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             arcade_game.toggle_numbers(machine, mapped, {'toggles': [('SYSTEM', 2)]})
 
+    def test_a_control_can_depend_on_a_switch(self):
+        machine = selftest.machine()
+        mapped = arcade_game.controls(machine, selftest.GAME)
+        known = len(mapped)
+        self.assertEqual(arcade_game.conditions(machine, mapped, {'when': [('P1', 0, 'button1', 0x20, 'DSW', 1, 0), ('P1', 2, 'coin', 0x40, 'DSW', 1, 1)]}),
+                         {(0, 0, 0, 0x20): (2, 1, 0), (0, 2, 7, 0x40): (2, 1, 1)})
+        self.assertEqual(mapped[known:], [(0, 2, 7, 0x40)])
+        with self.assertRaises(ValueError):
+            arcade_game.conditions(machine, mapped, {'when': [('P1', 0, 'coin', 1, 'DSW', 1, 2)]})
+        with self.assertRaises(ValueError):                                                  # no switch holds bit 1 of that port
+            arcade_game.game_source(selftest.machine(controls=lambda game: {'when': [('P1', 0, 'coin', 1, 'DSW', 2, 0)]}), selftest.GAME, 'Title')
+
     def test_a_pedal_takes_a_button_the_game_does_not_read(self):
         pedal = lambda player=0: ('ARCADE_PEDAL', player, 0, 0, 1, 0, 255, 0, 50, 10)
         reads = lambda *actions: [(0, 0, action, 1) for action in actions]
@@ -121,6 +133,16 @@ class LoopTests(unittest.TestCase):
             check({'native': 0, 'interpreted': 7}, {'native': 0, 'interpreted': 7})            # a last pass that had learned nothing for it
         check({'native': 7, 'interpreted': 0}, {'native': 0, 'interpreted': 7})                 # native in the end, whatever the first pass gave
         check({'native': 0, 'interpreted': 0}, {'native': 0, 'interpreted': 0})                 # held in reset on this route, in the reference too
+
+    def test_a_route_the_game_does_not_answer_is_said(self):
+        with tempfile.TemporaryDirectory() as folder:
+            traces = {}
+            for name, frames in (('attract', '1,a,b\n2,c,d\n'), ('play', '1,a,b\n2,c,d\n'), ('long-1', '1,a,b\n2,c,e\n3,f,g\n')):
+                traces[name] = Path(folder) / f'{name}.csv'
+                traces[name].write_text('frame,cpu,ram\n' + frames, encoding='ascii')
+            self.assertEqual([words.partition(':')[0] for words in arcade_conversion.unanswered(traces)], ['play'])
+            del traces['attract']                                                             # a level without it: nothing to compare with
+            self.assertEqual(arcade_conversion.unanswered(traces), [])
 
     def test_the_pad_routes_have_a_play_route_and_the_level_adds_to_them(self):
         names = lambda level: [name for name, _, _ in arcade_conversion.pad_routes(selftest.machine(), selftest.GAME, 'a' * 64, level, 1800)]
