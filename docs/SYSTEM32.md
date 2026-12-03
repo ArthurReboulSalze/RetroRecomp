@@ -218,6 +218,14 @@ translated on its first 1 KiB only, and conversions whose route only inserts a c
 conversion ran the same session with none, with the trace of before and of the reference. A damaged file and another machine's gave nothing, and the library kept no row. Code in the
 RAM was not met by a game.
 
+**The gear lever** of Slip Stream and Rad Rally keeps its place since 3 December 2026 (MAME's `PORT_TOGGLE`; before, the car stayed in one gear unless button 1 was
+held). Seen on Slip Stream: button 1 pressed for five frames in a race moves the game's dial from LOW to HIGH, and it still says HIGH 800 frames later. The
+conversions, the matches and the Linux runs above are from before that: their scripts pressed a plain button. Rad Rally's lever was not tried.
+
+**The EEPROM** was followed through its save file on the delivered `ga2` and `spidman` (SDL's hidden driver, 3 December 2026): the file is written when the game
+closes, a second process leaves it as it is, a byte changed in both of its copies is noticed by the game, and on `spidman` one such byte survived. A
+damaged file is set aside under another name and the game starts with a blank EEPROM. No setting or score was made and found again by a person.
+
 What a player's window lacks today is the shared player's (its « Limits today »): seats beyond four, a mouse for the trackballs, an analogue trigger
 for the pedals, and the switch page of a gun set.
 

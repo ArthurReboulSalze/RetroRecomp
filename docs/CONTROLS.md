@@ -138,6 +138,18 @@ In development: the machines are not playable yet, so there are no keys to list 
 
 In development, offered in no installation ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
 
+### Sega System 32
+
+In development, offered in no installation ([SYSTEM32.md](SYSTEM32.md)). The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
+buttons 1 to 3, E/R/T buttons 4 to 6, Enter is Start, Shift or Back a coin), with the cabinet's **Test** (key 0) and **Service** (key 9) buttons: Test
+opens a game's test menu, where the settings are kept in its EEPROM.
+
+- **Wheel games** (Slip Stream, Rad Mobile, Rad Rally, F1 Super Lap): the left stick or the arrows steer. The right stick pushed up accelerates and pulled down
+  brakes; by button it is the first two buttons the game does not read: 2 and 3 on Slip Stream and Rad Rally, 3 and 4 on Rad Mobile, 4 and 5 on F1 Super Lap. Button 1 of Slip Stream and
+  Rad Rally is the two-position gear lever: each press changes the gear, and Slip Stream's own dial shows LOW or HIGH.
+- **SegaSonic The Hedgehog**: the left stick or the arrows roll the trackball, for up to three players. The mouse does not roll it yet.
+- **Jurassic Park and Alien 3: The Gun**: mouse or pad pointer, two players. Alien 3 without the EEPROM of the factory needs its gun adjustment once, in the test menu.
+
 ### Sega X Board
 
 In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).

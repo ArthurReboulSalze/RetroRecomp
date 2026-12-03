@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from retrorecomp import arcade_hints, compilation_inputs, feedback, sys32_board, sys32_catalogue, sys32_machine as machine
+from retrorecomp import arcade_game, arcade_hints, compilation_inputs, feedback, sys32_board, sys32_catalogue, sys32_machine as machine
 from retrorecomp.paths import ASSETS
 
 
@@ -68,6 +68,13 @@ class MachineTests(unittest.TestCase):
             self.assertTrue(machine.merge(known, hints))
             self.assertEqual(known, {'z80': {'rom': [0x12345], 'ram': [{'address': 0xe100, 'bytes': '01020304'}]}})
             self.assertFalse(machine.merge(known, hints))
+
+    def test_the_gear_lever_of_a_driving_game_keeps_its_place(self):
+        games = self.games
+        for name, levers in (('slipstrm', 1), ('slipstrmh', 1), ('radrj', 1), ('radm', 0), ('spidman', 0)):
+            extra = machine.controls(games[name])
+            mapped = arcade_game.controls(machine.MACHINE, games[name])
+            self.assertEqual(len(arcade_game.toggle_numbers(machine.MACHINE, mapped, extra)), levers, name)
 
     def test_a_gun_game_has_its_aim(self):
         for name, game in self.games.items():
