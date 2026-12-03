@@ -2,11 +2,15 @@
 #include "arcade_player/arcade_board.h"
 #include "sys16_machine.h"
 #include "sys18_guns.h"
+#include "sys16_bat.h"
 #include <stdlib.h>
 #include <string.h>
 
 /* The ports in the order of sys16_board.PORTS. */
-enum { SERVICE, P1, P2, DSW1, DSW2, P3, P4, P5, SERVICE2 };
+enum { SERVICE, P1, P2, DSW1, DSW2, P3, P4, P5, SERVICE2, BUTTONS2 };      /* the System 16: UNUSED, BUTTONS1 and BUTTONS2 at the end */
+/* The analogue slots of the sets with trackballs, in the order of sys16_board.py: four counters, then the two bats of the 16A, or three places a player on the 16B. */
+enum { BALLS, BATS = 4 };
+static bool balls;
 static bool has_mcu, has_speech;
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
 
@@ -19,8 +23,8 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     const size_t images = found[5].size / found[1].size;
     if (found[0].size != 3 + (images > 1 ? 2 * images : 0) || found[5].size % found[1].size || images > 64 || (found[6].size && found[6].size != 0x8000) ||
         (found[7].size && found[7].size != 0x1000) || (found[8].size && (found[8].size < 0x400 || !found[9].size))) { snprintf(error, error_bytes, "The game's board description is damaged."); return false; }
-    has_mcu = found[7].size; has_speech = found[8].size;
-    const sys16_config config = {found[0].data[0], found[0].data[1], found[0].data[2] & 1, found[0].data[2] >> 1, 0x4000, found[1].data, found[2].data, found[3].data, found[4].data,
+    has_mcu = found[7].size; has_speech = found[8].size; balls = found[0].data[2] >> 2;
+    const sys16_config config = {found[0].data[0], found[0].data[1], found[0].data[2] & 1, found[0].data[2] >> 1 & 1, found[0].data[2] >> 2, 0x4000, found[1].data, found[2].data, found[3].data, found[4].data,
                                   found[1].size, found[2].size, found[3].size, found[4].size,
                                   found[5].data, found[0].data + 3, (unsigned)images, found[8].data, found[9].data, found[9].size, found[7].data, found[6].data};
     if (!sys16_init(&config) || !(scratch = malloc(sys16_state_bytes()))) { snprintf(error, error_bytes, "The System 16 board refuses this set."); return false; }
@@ -32,6 +36,16 @@ static void run_frame(const ArcadeInputs *in)
     sys16_inputs inputs = {(uint8_t)in->port[SERVICE], (uint8_t)in->port[P1], (uint8_t)in->port[P2], (uint8_t)in->port[DSW1], (uint8_t)in->port[DSW2],
                                   (uint8_t)in->port[P3], (uint8_t)in->port[P4], (uint8_t)in->port[P5], (uint8_t)in->port[SERVICE2], {{0}}};
     for (int n = 0; n < 3; ++n) sys18_gun_at(n, in->gun[n].x, in->gun[n].y, inputs.gun[n]);
+    if (balls) {
+        for (int n = 0; n < 4; ++n) inputs.ball[n >> 1][n & 1] = (uint8_t)in->analog[BALLS + n];
+#if SYS16_MODEL == SYS16_A
+        inputs.bat[0] = (uint8_t)in->analog[BATS]; inputs.bat[1] = (uint8_t)in->analog[BATS + 1];
+        inputs.p1 = (uint8_t)in->port[SERVICE2]; inputs.p2 = (uint8_t)in->port[BUTTONS2];
+#else
+        inputs.p1 = sys16_bat_port((unsigned)in->analog[BATS], (unsigned)in->analog[BATS + 1], (unsigned)in->analog[BATS + 2]);
+        inputs.p2 = sys16_bat_port((unsigned)in->analog[BATS + 3], (unsigned)in->analog[BATS + 4], (unsigned)in->analog[BATS + 5]);
+#endif
+    }
     sys16_run_frame(&inputs);
 }
 static void picture(int screen, ArcadePicture *out) { (void)screen; *out = (ArcadePicture){sys16_frame(), SYS16_WIDTH, SYS16_HEIGHT, SYS16_WIDTH}; }

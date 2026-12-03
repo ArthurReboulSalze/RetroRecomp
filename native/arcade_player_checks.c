@@ -52,6 +52,36 @@ static ArcadeBoard table = {.name = "Check", .ini_section = L"Check", .init = in
     .state_save = state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash, .cpus = cpus, .force_reference = nothing, .observe = observe, .each_observed = each_observed, .stopped = stopped};
 const ArcadeBoard *arcade_board(void) { return &table; }
 
+#ifdef ARCADE_CHECK_SPRINGS
+/* A made-up set without pedals: slot 0 a swing (0 to 3, at 0, one notch a frame, the right stick's X), slot 1 a height (1 to 5, at 3, reversed, its Y). Button 1 is the game's. */
+int main(void)
+{
+    static const uint8_t rom[1];
+    const ArcadeRegion right = {"rom", rom, 1};
+    char error[64];
+    ArcadeHeld held;
+    memset(&held, 0, sizeof held);
+    check(arcade_start(&right, 1, error, sizeof error) && !arcade_has_pedals(), "the board starts");
+    held.live = true;
+    arcade_frame(&held); check(last.analog[0] == 0 && last.analog[1] == 3, "at rest");
+    held.axis[0][2] = 32767; held.axis[0][3] = -32767;
+    int32_t swing[4], height[4];
+    for (int n = 0; n < 4; ++n) { arcade_frame(&held); swing[n] = last.analog[0]; height[n] = last.analog[1]; }
+    check(swing[0] == 1 && swing[1] == 2 && swing[2] == 3 && swing[3] == 3, "a stick thrown to its end passes every notch");
+    check(height[0] == 4 && height[1] == 5 && height[3] == 5, "reversed: up is the high end");
+    held.axis[0][2] = 0; held.axis[0][3] = 0; arcade_frame(&held); check(last.analog[0] == 2 && last.analog[1] == 4, "let go, it comes back as fast");
+    for (int n = 0; n < 4; ++n) arcade_frame(&held);
+    check(last.analog[0] == 0 && last.analog[1] == 3, "to its centre exactly");
+    held.axis[0][2] = -32767; arcade_frame(&held); check(last.analog[0] == 0, "nothing on the side it does not have"); held.axis[0][2] = 0;
+    held.pad[0] = 1 << ARCADE_B2 | 1 << ARCADE_B3; arcade_frame(&held); arcade_frame(&held); check(last.analog[0] == 2 && last.analog[1] == 1, "the free buttons push them too");
+    held.pad[0] = 1 << ARCADE_B4; for (int n = 0; n < 6; ++n) arcade_frame(&held);
+    check(last.analog[0] == 0 && last.analog[1] == 5, "and the other way with the next one");
+    held.live = false; held.pad[0] = 0; held.analog_given = 1; held.analog[0] = 3; arcade_frame(&held); check(last.analog[0] == 3, "a script puts it where it wants");
+    arcade_stop();
+    printf(failures ? "FAIL %d\n" : "PASS\n", failures);
+    return failures ? 1 : 0;
+}
+#else
 int main(void)
 {
     static const uint8_t rom[1];
@@ -165,3 +195,4 @@ int main(void)
     printf(failures ? "FAIL %d\n" : "PASS\n", failures);
     return failures ? 1 : 0;
 }
+#endif

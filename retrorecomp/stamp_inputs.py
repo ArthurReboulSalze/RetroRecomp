@@ -1299,6 +1299,7 @@ INPUTS = _resolve({
         'native/sys16_board.c',
         'native/sys16_core.inc',
         'native/sys16_machine.h',
+        'native/sys16_bat.h',
         'native/sys18_guns.h',
     ),
     # Each machine's own boards: sys16_project is what they share.

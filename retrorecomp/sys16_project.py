@@ -19,7 +19,7 @@ from .ym_opm import REPOSITORY as YMFM_REPOSITORY, REVISION as YMFM_REVISION
 
 REGION_ROM, REGION_WORK, REGION_IMAGE = 1, 2, 3                          # sys16_core.inc
 # What every board compiles. The library `sys16` is made of the .c files of these and of the board's own.
-COMMON_FILES = ('sys16_machine.h', 'sys18_guns.h', 'sys16_core.inc', 'mcs51/mcs51.c', 'mcs51/mcs51.h', 'sega_arcade/sega_315_5195.c', 'sega_arcade/sega_315_5195.h',
+COMMON_FILES = ('sys16_machine.h', 'sys18_guns.h', 'sys16_bat.h', 'sys16_core.inc', 'mcs51/mcs51.c', 'mcs51/mcs51.h', 'sega_arcade/sega_315_5195.c', 'sega_arcade/sega_315_5195.h',
                 'sega_arcade/sega16_video.c', 'sega_arcade/sega16_video.h', 'sega_arcade/sega_encrypted_68000.h')
 IMAGES = ('maincpu', 'soundcpu', 'tiles', 'sprites')
 
@@ -42,6 +42,7 @@ class Board:
     mappers: frozenset = frozenset()
     four_players: frozenset = frozenset()                                # the init functions of sets with more than two players' ports
     guns: frozenset = frozenset()                                        # and of those with light guns
+    balls: frozenset = frozenset()                                       # and of those with trackballs the board reads
     images: Callable[[dict], dict] = lambda built: {name: built[name] for name in IMAGES}
 
 
@@ -63,8 +64,8 @@ def native_files(board: Board) -> tuple[str, ...]:
 
 
 def board_bytes(board: Board, game: dict) -> bytes:
-    """What sys16_board.c reads of the set: its ROM board, the older tile format, the ports of players three and four (bit 0) or the guns (bit 1)."""
-    return bytes((board.rom_boards.get(game['board'], 0), int(game['alternate_tiles']), int(game['init'] in board.four_players) + 2 * int(game['init'] in board.guns)))
+    """What sys16_board.c reads of the set: its ROM board, the older tile format, the ports of players three and four (bit 0), the guns (bit 1) or the trackballs (bit 2)."""
+    return bytes((board.rom_boards.get(game['board'], 0), int(game['alternate_tiles']), int(game['init'] in board.four_players) + 2 * int(game['init'] in board.guns) + 4 * int(game['init'] in board.balls)))
 
 
 def regions(board: Board, game: dict, found) -> dict[str, bytes]:
