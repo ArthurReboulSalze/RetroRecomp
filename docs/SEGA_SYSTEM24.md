@@ -95,7 +95,7 @@ route, may reach code that this one did not see: it is then interpreted and coun
 **The directions**, read from pictures with a control moved by a script: Hot Rod's wheel (a dial) and its pedal go the right way. No real pad was used.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, hidden copies, random buttons, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames): Bonanza Bros. with rollback; Crack Down with rollback
-and a state saved and loaded; Hot Rod with three seats, rollback and a restart. Its World sets are cabinets for three: MAME
+and a state saved and loaded; Hot Rod and Gain Ground (FD1094) with three seats, rollback and a restart. Its World sets are cabinets for three: MAME
 gives them the four places of the Japanese ones, so a match offers a fourth seat that those sets may not use. No two PCs, no person, no Internet.
 
 **The save** (3 December 2026). Until that day the board told the player that it keeps nothing, since its table was filled before the disk was known: a game in the window saved nothing. Corrected. Hot Rod

@@ -124,6 +124,8 @@ climbs, the throttle pushed up flies faster, given what the player's core sends 
 |---|---|
 | After Burner II | delay tier; delay tier with the match's state saved at frame 700 and loaded at 1,100; rollback with 40 ms, jitter and 2 % loss |
 | Thunder Blade (deluxe) | rollback with the same link and a restart for everyone; turns, the controls passed at frame 800 |
+| Line of Fire (3 December 2026) | rollback (40 ms, 2 % loss), two guns that aim at random; the random shots may not have left the gun setting of the first start |
+| GP Rider (3 December 2026) | in turns, the sticks moved, the controls passed at frame 900 |
 
 No two PCs, no person, no Internet.
 

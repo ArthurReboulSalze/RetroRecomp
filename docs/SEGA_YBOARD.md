@@ -75,7 +75,7 @@ the shot falls on the nearest row the game has. The game ignores the values belo
 shoots at the last place it took, so the aim stops there: the columns 0 to 14 shoot at the 15th, those after 302 at the 302nd. Its own gun setting in the test menu was not tried.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every 60 frames): Galaxy Force 2
-on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), also with a state saved and loaded and the gear lever pressed at random, and in turns with a restart. No two PCs, no person, no Internet.
+on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), also with a state saved and loaded and the gear lever pressed at random, and in turns with a restart. Rail Chase (3 December 2026) with rollback and two guns that aim at random. No two PCs, no person, no Internet.
 
 The battery RAM goes to the save file of the shared player, and the games use it: in three
 starts of 700 frames with the window's loop on SDL's offscreen driver, each of the five games went on from the operating counters of the start before (3 December 2026). A high score was not followed from one start to the next.
