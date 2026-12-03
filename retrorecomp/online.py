@@ -41,6 +41,7 @@ import urllib.request
 from . import base_download, __version__, path_profiles, service_link, tls_roots
 
 tls_roots.ensure()      # Linux: find the distribution's CA bundle before the first HTTPS request
+service_link.follow_the_systems_proxy()
 
 # RETRO_RECOMP_SERVICE=<base URL> points a test converter at another server
 # (an empty value turns the service off).
@@ -124,7 +125,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect, service_link.LineHTTPHandler, service_link.LineHTTPSHandler)
+_OPENER = urllib.request.build_opener(_NoRedirect, service_link.LiveProxyHandler, service_link.LineHTTPHandler, service_link.LineHTTPSHandler)
 
 
 def sending_available() -> bool:
