@@ -255,6 +255,8 @@ unpacked: the archive stays as it is and is read in place (base 30: 209 MiB for 
   power cut itself was not simulated.
 - **An unpacked base of an earlier release** stays in use and takes its differences until the next complete base or the next program copy.
 - **No room**: the window, the batch and the command line say what is needed and what is free, before the download.
+- **A line that cuts** (a player in Hong Kong, 3 December 2026; the cause at that player's is not established): the complete base goes on where it stopped, and the difference, a GET, is tried again. The message names the host that
+  failed: the service, or GitHub's, where the complete base is. Before, any failure there said that the Retro-Recomp server could not be reached, and a difference cut in the middle could read as a file that had not passed its checks.
 - **Command line**: `--json` is schema 2 (`sync` and `doctor` say how the base is kept; [COMMAND_LINE.md](COMMAND_LINE.md)).
 - The time was not measured on a quiet PC (2 December, busy PC, three rounds: 22 s of writing files against about 3 s).
 

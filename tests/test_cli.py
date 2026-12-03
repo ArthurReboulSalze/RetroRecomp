@@ -347,7 +347,7 @@ class Sync(Fixture):
         self.assertEqual((code, err.splitlines()), (0, steps))
         self.assertEqual(set(json.loads(out)['result']), {
             'base_version', 'base_previous', 'base_downloaded_bytes', 'base_error', 'base_needed_bytes',
-            'base_free_bytes', 'base_store', 'signed_in', 'sign_in_needed',
+            'base_free_bytes', 'base_host', 'base_received_bytes', 'base_file_bytes', 'base_store', 'signed_in', 'sign_in_needed',
             'pending_games', 'sent', 'error'})
 
     def test_the_sync_steps(self):

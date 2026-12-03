@@ -1657,16 +1657,20 @@ class BaseEntries:
         return None
 
 
+RESUME_KEPT = 7 * 86400.0       # seconds the beginning of a complete base waits for the next update (online._resume_path)
+
+
 def clean_leftovers(older: float = 3600.0, now: float | None = None) -> int:
     """Remove the unfinished files of a base update that ended with its process: a download never applied, an entry never
     put in place. Only files this module and online.py name so, and not touched for `older` seconds."""
     import time
     now, removed = time.time() if now is None else now, 0
-    for folder, pattern in ((base_directory(), 'download-*.part'), (base_directory() / 'entries', '*.tmp'),
-                            (kept_base.entries_directory(), '*.tmp'), (kept_base.directory(), '*.tmp')):
+    for folder, pattern, age in ((base_directory(), 'download-*.part', older), (base_directory() / 'entries', '*.tmp', older),
+                                 (kept_base.entries_directory(), '*.tmp', older), (kept_base.directory(), '*.tmp', older),
+                                 (base_directory(), 'resume-*.part', max(older, RESUME_KEPT))):
         for path in folder.glob(pattern):
             try:
-                if now - path.stat().st_mtime > older:
+                if now - path.stat().st_mtime > age:
                     path.unlink()
                     removed += 1
             except OSError:

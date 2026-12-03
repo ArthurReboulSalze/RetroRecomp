@@ -98,7 +98,9 @@ retro-recomp sync [--no-send]
 The Knowledge menu's « Sync with the shared base »: the local base is updated, then, when you are signed in, new discoveries are
 sent. It never asks anything. Signed out, only the base is updated and the answer says `sign_in_needed` (sign in from the window).
 `--no-send` updates the base only. `base_error` is `room` when the disk has not got the room of a complete base: it is asked before
-the download, and `base_needed_bytes` and `base_free_bytes` give both figures (null otherwise). `base_store` is the same word as in `doctor`. Each step of the base's update is said as in the window (asking, downloading, checking and
+the download, and `base_needed_bytes` and `base_free_bytes` give both figures (null otherwise). It is `offline` when the Retro-Recomp service does not answer and `host`
+when the host of the complete base's file (GitHub) does not, or cuts: `base_host` names the one that failed, `base_received_bytes` and `base_file_bytes` how far the file came. The next
+update goes on from there. `base_store` is the same word as in `doctor`. Each step of the base's update is said as in the window (asking, downloading, checking and
 unpacking, installing), with its figures: on stdout, or on stderr under `--json`, whose envelope does not change.
 
 ### profile
@@ -160,7 +162,7 @@ failure; scripts that test for 1 should test for non-zero.
 | `play` | `executable title exit_code timed_out headless custom_settings_profile log` |
 | `covers` | `dry_run candidates found not_found unavailable deferred github_limit_returns_at games[]` (`title system identity result`) |
 | `covers apply` | `dry_run would_change[] without_cover[] already_applied[] busy[] applied[] refused[]` |
-| `sync` | `base_version base_previous base_downloaded_bytes base_error base_needed_bytes base_free_bytes base_store signed_in sign_in_needed pending_games sent error` |
+| `sync` | `base_version base_previous base_downloaded_bytes base_error base_needed_bytes base_free_bytes base_host base_received_bytes base_file_bytes base_store signed_in sign_in_needed pending_games sent error` |
 | `profile` | `title system executable action supported ticked profile_exists profile active` |
 | `doctor` | the content of `doctor.json` (`converter system resources dependencies shared_base redacted files`) and `bundle` |
 | `inspect`, `memory`, `recipe`, `convert`, `batch`, `setup` | what they print without `--json` (the ROM's metadata, the record of the batch...), inside `result` |
