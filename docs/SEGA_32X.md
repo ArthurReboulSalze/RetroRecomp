@@ -77,7 +77,7 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
 - **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
 - **The PWM** keeps one pair of samples a period, for the player to resample.
 
-`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts eight mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
+`tools/s32x_board_selftest.py` checks it on a cartridge written there; `--defects` puts nine mistakes back on a copy and must see each. The answers are those of the references: **they do not prove a real 32X.**
 
 Where the references disagree or say nothing, the choice made, to be settled by games or hardware:
 
@@ -86,7 +86,8 @@ Where the references disagree or say nothing, the choice made, to be settled by 
 | The screen shift register | the packed mode only, as ares | all three modes in MAME |
 | The 68000's data port | two blocks of four words, as MAME; a word too many is lost and counted | one queue of eight in ares |
 | The vertical interrupt of a SH-2 that did not clear it | ends with the blanking, as ares | kept in MAME |
-| A frame buffer access while a swap waits, or by the side that does not own it | no effect, counted | not known |
+| A frame buffer access while a swap waits | the buffer in use answers, as MAME. Doom keeps its data behind the picture and stopped with a bus error (its own message) when it was refused | no effect in ares, which doubts it |
+| A frame buffer access by the side that does not own it | no effect, counted | not known |
 | `FEN` and the frame buffer's refresh | raised for 40 clocks at the start of each horizontal blanking, the figure ares quotes from the official manual; an access then waits. Metal Head waits for it to rise | ares raises it with the Mega Drive's own refresh slots; MAME in the vertical blanking only |
 | SDRAM, cartridge and frame buffer times, the palette's effect on an access | a fixed cost | to be measured |
 | The ROM-to-VRAM bit (`RV`) | both SH-2 wait | a real one goes on from its SDRAM and cache |
@@ -100,6 +101,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 - **One scheduler, one thread.** The Mega Drive's raster driver leads, with its own rendezvous of the 68000, the Z80 and the video chip. Each access of the 68000, of the Z80's window or of the
   VDP's DMA to the adapter first brings the two SH-2 to that moment; each line ends with them at its end. The blanking edges of the next line are told ahead. The SH-2 clock is 3/7 of the master's.
   **Its cost is an open measure**: a 68000 that polls a port pays one rendezvous with the two SH-2 for each read, and so does each word of a DMA from the frame buffer. No time was taken yet; it waits for a quiet PC.
+  **Its clock** is the board's own, in 64 bits: the engine's count of master clocks has 32 and turns over after 80 seconds, which froze Virtua Racing Deluxe until 3 December 2026.
   **Its limit**: the order between a SH-2 and the 68000 follows the time of each bus access of the 68000, to three SH-2 clocks (one of the 68000's); inside one instruction of the 68000 its several accesses have
   the times the Mega Drive's bus model gives them, and two accesses closer than that clock have our order, which a real machine may not have.
 - **The 68000's code** is keyed by its place in the cartridge, since it runs at `$000000`, `$880000` and `$900000`; each native step keeps the guard of its words. The interrupt vectors are read on the bus.
@@ -115,7 +117,7 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
   scale. Nothing is measured on a real 32X and no one has listened to it.
 
 `tools/s32x_join_selftest.py` runs it on a cartridge written there, without a ROM: the three programs start by our boot, talk through the ports and draw a picture whose every point is compared with the one
-that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts six mistakes back, the pinned tables among them, and must see each.
+that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts seven mistakes back, the pinned tables among them, and must see each.
 
 **Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
 everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on
