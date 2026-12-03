@@ -164,6 +164,21 @@ eight languages; `--json` carries `route_verdict` on the game's row. It is a war
 **What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
 conversion.
 
+## Philips CD-i: the pad moves the pointer as a player expects (next release)
+
+Arthur's first games (3 December 2026): the pointer crept up by itself, and the pad's directions felt as if they needed several presses.
+
+- **The stick.** The pointer took the left stick as it was, so a stick at rest, never quite at 0, moved it. It now has the threshold every machine's
+  stick has (`RRHK_STICK_THRESHOLD`, half its travel, round), then goes up to 14 units a field as far as it is pushed (`rrhk_cdi.c`).
+- **The directions.** A press moved 3 units of 768 on its first field, then sped up over 0.6 s. Hotel Mario's title menu steps once the pointer has travelled
+  about 50 units, so a short press did nothing while the stick worked. The directions are now the stick pushed to the end, 14 a field from the first one
+  (`cdi_game.c`): in that menu they give the stick's steps, field for field.
+- **A log of the controls.** `RETRORECOMP_INPUT_LOG=<file>` makes a CD-i game write, for 90 seconds, what player 1's pad gives SDL (raw axes, buttons, its
+  driver), the keys' and mouse's share and the pointer's moves (`rrhk_cdi.c`): a player's own check, nothing written without it. The arrows and S/D reach the game the same way as the pad (checked under a virtual pad on a hidden window).
+- **The F1 page.** A disc whose controls cannot be guessed has two lines of its own, keyed by its digest (`cdi_build.HELP`): Hotel Mario first.
+
+**What moves:** the CD-i's game and host stamps (`cdi_game.c` is also in its quick states' key: a state made before is refused cleanly).
+
 ## Every machine on the kit: wheels and pedals, real light guns, players' requests (next release)
 
 A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims
