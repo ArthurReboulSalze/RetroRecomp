@@ -4,8 +4,8 @@ A short entry page for AI coding tools (Claude Code, Codex and others) and for
 people who want the shape of the repository fast. It states facts and pitfalls;
 the reasons live in [STANDARDS.md](STANDARDS.md) and
 [ARCHITECTURE.md](ARCHITECTURE.md). Claude Code loads this page through the
-one-line `CLAUDE.md` at the repository root. Codex and other tools that only
-read `AGENTS.md` do not find it by themselves: point them here.
+one-line `CLAUDE.md` at the repository root. Codex and other tools that read
+`AGENTS.md` find it through that short page, also at the root.
 
 ## What the project is
 

@@ -206,7 +206,7 @@ tools/gameplay_feedback_selftest.py
 .gitattributes .gitignore .github/workflows/checks.yml .github/ISSUE_TEMPLATE/config.yml
 tools/build_site.py tests/test_site.py
 site/index.html site/styles.css site/404.html
-README.md LICENSE CONTRIBUTING.md CLAUDE.md THIRD_PARTY_NOTICES.md
+README.md LICENSE CONTRIBUTING.md AGENTS.md CLAUDE.md THIRD_PARTY_NOTICES.md
 RetroRecomp.py requirements.txt
 docs/ARCHITECTURE.md docs/STANDARDS.md docs/AGENTS_GUIDE.md docs/HOST_KIT.md docs/QUALIFICATION.md docs/NEW_MACHINE.md
 tests/test_machine_registry.py docs/BUILDING.md docs/COMPATIBILITY.md docs/KNOWN_FAILURES.md docs/BOXART.md docs/AUDIO.md
