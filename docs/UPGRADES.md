@@ -223,6 +223,20 @@ ignored bit of the sprite table for a few seconds (Growl, Bonanza Bros., Arrow F
 in mid-match, and one taken on the black screen, load in the new one and go on (the chip is freed at the next frame). An `.rrsram` file of the old game is accepted as it is.
 What the old game failed to write is not in it.
 
+## Sony PlayStation: the routes of a conversion run side by side (next release)
+
+The reference routes (the observing build), then the routes of the native game, run as many at a time as the conversion's core budget and
+the free memory allow (128 MB counted per run, 77 MB measured at most). A phase still waits for its last route; the results are kept, judged
+and written in route order; a conversion given one core makes the same runs one after the other, as before. The quick level plays a single
+route, so nothing changes there; from the standard level the two phases last about as long as their longest route, not as their sum.
+
+**Checked** on 3 December 2026, with an emptied library and build folder each time: Strider (standard, 2 routes) converted by the code before
+this change, by this code one route at a time, and side by side; Ape Escape (extended, 3 routes) one at a time and side by side, up to
+3 games running together. The routes' traces, the observers' records, the lists of interpreted instructions, the generated sources, `game.exe`,
+the published executable (byte for byte) and the conversion report outside its times and its receipt are the same. The PC was not quiet: no time is claimed.
+
+**Stamps:** the PlayStation game stamp (`psx_conversion.py`); no host file, no other machine. The executable itself does not change.
+
 ## Super Nintendo: the MSU-1, with the player's own pack (next release)
 
 A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([SNES.md](SNES.md#msu-1-the-players-own-pack)).
@@ -874,7 +888,9 @@ option the game is still slower than without** (about +15 to 20 % driving, +11 %
 cost, the rest is not established (code three times the size, and overlaid code split into short steps at its variant ranks, are
 the leads, not measured). The option stays off by default; [PLAYSTATION.md](PLAYSTATION.md#static-discovery-an-option-off-by-default)
 and the Options page's tip say it costs frame time.
-Kept for Arthur: static candidates could also be kept off the addresses a route ran (fewer variants, fewer candidates), not done.
+Two more variants were tried on 29 November 2026 and neither was kept: *no candidate at an address code ran at* sent 143.8 M instructions of the
+B-1 walk back to the interpreter (0.54 M without it); *the most-run word's step installed directly* kept every count and frame but showed no measurable
+difference in frame cost (6.26 against 6.23 ms driving, 4.82 against 4.84 over the walk) for a larger program.
 
 **Stamps:** the PlayStation game stamp (`psx_conversion`, `psx_native`, `psx_static`, `systems/psx.py`), moved anyway by the Beetle
 update of this version; the variant choice moves it again (`psx_native.py`), for builds with or without the option. No host or
