@@ -323,6 +323,15 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
+## Commodore Amiga 500: Kickstart 1.2 and the 3.1 of the Amiga 600 (next release)
+
+Installs that ask for Kickstart 1.2 convert (no code was needed), and six more installs that accept the Amiga 600's 3.1 are no longer refused; five of the six
+start, Legion does not. The counts, the four 1.2 installs that stop by themselves and the reason are in
+[AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-of-the-amiga-600-next-release). The abort « reason 15 » has a sentence. The liveness record of both Amigas gains
+`picture_changes` and `last_picture_change_frame`, which the warning about a still game reads.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp.
+
 ## Commodore Amiga 500 and 1200: what the report says (next release)
 
 - The conversion report names the slaves an archive holds beside the one used (`whdload.other_slaves`); it did not carry them.

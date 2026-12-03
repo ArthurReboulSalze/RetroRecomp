@@ -16,8 +16,8 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 
 | Converted | Not yet |
 | --- | --- |
-| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that need a 512 KiB Kickstart (3.x, 12 of the library's installs without a 68020/AGA flag); the installs that also need resload calls the layer lacks stop with the call's number |
-| Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | Kickstart 1.2 installs (17; the same path, not run yet) |
+| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
+| Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | The installs whose slave asks for a registered WHDLoad for an option of their icon (section 2c) |
 | The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (F8/F9) and the files an install saves | ADF disk images, IPF, hard-disk images, Amiga 1200 (68020, AGA), CD32, CDTV |
 | Windows; Linux (`linux = 'witnessed'`): two conversions checked on a Debian 13 PC with the system GCC (9 November 2026, routes of 3,000 frames; Rick Dangerous: 0 interpreted; Civilization, with the player's Kickstart: 19, all the Kickstart's; both validated on both routes, compressed copy and quick state included, every frame compared equal to the Windows run of the same inputs), not played there | A panel on Linux: two installs were run there, none played |
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
@@ -58,7 +58,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    belong to that player's image alone. What still runs on the interpreter (an instruction not reached in the observed runs, or one a
    slave patched) is counted apart in the report (`kickstart_interpreted` and `kickstart_native` per route). The image is copied only into the
    conversion's private work folder and into the player's own export (resource 298), never into the repository, the library
-   or a shared record; the report names it by numbers only. 256 KiB images (1.x) only for now.
+   or a shared record; the report names it by numbers only. 256 KiB images (1.x), or a 512 KiB one a 68000 runs (the Amiga 600's 3.1, section 2c).
    **Memory beyond the slow RAM** (1.7.1): an ExpMem too large for the 1.5 MiB of slow RAM at `$C00000` goes to a fast RAM board
    at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there; a
    BaseMem above 1 MiB gets 2 MiB of chip RAM. CUSTOM1 to 5 come from the install's icon.
@@ -111,6 +111,24 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    18.2, 19.4 and 20.5 ms a frame. These host costs are indicative only: no timing pass on a quiet PC has been made for x2 and x4
    yet, and a slower PC may not hold 50 frames a second at x4 on a demanding game. A game whose logic counts pictures, or whose music or delays count CPU cycles, would run faster or
    break: the player sees it and goes back to Normal.
+
+## 2c. Kickstart 1.2 and the 3.1 of the Amiga 600 (next release)
+
+Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (headers and calls of the slaves): 1,311 installs ask for Kickstart 1.3, 17 for
+1.2 (33.180) and 33 for a 512 KiB one. Of those 33, 21 say they need a 68020 or AGA and 12 do not.
+
+- **Kickstart 1.2 needed no code.** On the interpreted machine, 1,800 frames, 13 of the 17 start and show their demo or a title: the Arcadia coin-op games Xenon,
+  Road Wars, Side Winder, Space Ranger, Spot, Table Hockey, Ten Pin Bowling, World Darts, World Trophy Soccer, Magic Johnson's Fast Break, Ninja Mission,
+  Leader Board and Delta Command. They were not played with a coin.
+- **The other four stop by themselves**: Up Scope, Up Scope (Arcadia), Blasta Ball (Arcadia) and Pharaohs Match. Their icon sets `CUSTOM1=1`, an option their
+  slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
+  layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
+- **A 512 KiB image on the Amiga 500.** The Amiga 1200's 3.1 (40.068) is made for a 68020: six installs accept nothing else, and none shows its game on a 68000. The other
+  six accept the Amiga 600's 3.1 (40.063) too, and the conversion takes that one (`amiga_kickstart.require(plain_68000=True)`), where the slave's
+  order names the Amiga 1200's first. Five start: Enemy 2 (English and German), Funturatum, Valhalla Before the War and Valhalla and the Lord of Infinity.
+  **Legion (PL) does not**: it stays black and repeats one resload call (`$7C`) without end over 9,000 frames, not explained. Its Kickstart instructions are native but
+  stay private: the shared rows of the Amiga 500 are those of a 256 KiB image.
+- An install that accepts the Amiga 1200's image alone is refused on the Amiga 500 with a sentence that says to convert it for the Amiga 1200.
 
 ## 3. The five measures
 

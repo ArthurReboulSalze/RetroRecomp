@@ -317,7 +317,7 @@ static void native_kick_window() {
 // The player's Kickstart into ExpMem, when the slave's request matches it. The image keeps the addresses it was built for (no
 // relocation table): vAmiga's WOM (the A1000's writable ROM, left unlocked) is pointed at the copy, so the window
 // $FC0000-$FFFFFF reads and writes the same bytes as ExpMem, and what the slave patches or writes into the image through either
-// address is what runs. A 256 KiB image (Kickstart 1.x) takes $FC0000-$FFFFFF and stays writable there; a 512 KiB one (3.x, the A1200's)
+// address is what runs. A 256 KiB image (Kickstart 1.x) takes $FC0000-$FFFFFF and stays writable there; a 512 KiB one (3.x)
 // takes the whole $F80000 window, read-only there as an A1200's ROM is (the slave patches it through ExpMem).
 // The window over the copy in ExpMem (on), or vAmiga's own ROM mapping (off, around a snapshot).
 static void kick_window(bool on) {
@@ -331,7 +331,7 @@ static void kick_window(bool on) {
 }
 
 static int kick_cb(void *, uint32_t size, uint16_t crc16, const char *, uint32_t destination) {
-    if (S->kick.size() != size || !(size == 0x40000 || (size == 0x80000 && S->model == RR_AMIGA_MODEL_A1200))) return 0;
+    if (S->kick.size() != size || !(size == 0x40000 || size == 0x80000)) return 0;
     if (!host_ram(destination, size) || (destination & (size - 1)) != 0) return 0;
     for (uint32_t i = 0; i < size; i++) poke(nullptr, destination + i, S->kick[i]);
     if (rr_resload_crc16(&S->rl, destination, size) != crc16) {
@@ -553,10 +553,9 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     uint32_t loader = slave_area + peek16(slave_area + 24);   // ws_GameLoader
     if (exp_base) poke32(slave_area + 32, exp_base);          // ws_ExpMem now holds the address, as WHDLoad does
     // A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem before ws_GameLoader, as WHDLoad does
-    // (resload_LoadKick serves the older slaves at run time). Kickstart 1.x only for now.
+    // (resload_LoadKick serves the older slaves at run time). A 512 KiB image (3.x) goes to the Amiga 1200, or to the Amiga 500 when it
+    // is one for a 68000 (the Amiga 600's 3.1): the conversion chooses it (amiga_kickstart.py).
     S->rl.exp_mem = exp_base;
-    if (version >= 16 && peek32(slave_area + 44) == 0x80000 && S->model != RR_AMIGA_MODEL_A1200)
-        return fail(error, error_size, "This install needs a 512 KiB Kickstart (3.x); only 256 KiB Kickstarts (1.x) are supported yet.");
     if (rr_resload_load_slave_kickstart(&S->rl) != RR_RESLOAD_RETURN)
         return fail(error, error_size, std::string("Kickstart: ") + S->rl.message);
 

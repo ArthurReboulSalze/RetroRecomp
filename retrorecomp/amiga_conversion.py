@@ -45,9 +45,8 @@ ROUTE_PEAK_MB = 200
 # The notices every exported Amiga game carries (resource 203, as on the other machines): the vAmiga Core (MPL-2.0 per file) and
 # Moira (MIT), SDL and the host kit's parts.
 NOTICE_RESOURCE = 203
-# The player's Kickstart in the player's own export (decision D1, 6 November 2026): 1.x images (256 KiB) only, for now.
+# The player's Kickstart in the player's own export (decision D1, 6 November 2026).
 KICKSTART_RESOURCE = 298
-KICKSTART_1X_SIZE = 0x40000
 OBSERVATIONS = 'converter-observations.txt'
 FEEDBACK_KIND = 22       # The Amiga's kind in native/runtime_feedback.h and its profile's feedback_kinds (the Amiga 1200 shares it).
 
@@ -96,7 +95,8 @@ MODELS = {'amiga': Model('amiga', 500, 'amiga500', '', 'moira-map-68000.txt'),
           'a1200': Model('a1200', 1200, 'amiga1200', '68ec020', 'moira-map-68ec020.txt')}
 A500 = MODELS['amiga']
 # The liveness keys of the report, from the common record of delivery_evidence.
-LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'distinct_audio_blocks': 'distinct_sound_blocks',
+LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'picture_changes': 'picture_changes',
+                   'last_picture_change_frame': 'last_picture_change_frame', 'distinct_audio_blocks': 'distinct_sound_blocks',
                    'distinct_ram_states': 'distinct_ram_states', 'distinct_program_counters': 'distinct_program_counters'}
 
 
@@ -878,11 +878,11 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     # Options path by content, checked against the request, copied only into this conversion's work folder and the export.
     from . import amiga_kickstart
     try:
-        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path)
+        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500)
     except ValueError as exc:
         raise ConversionError(str(exc)) from None
-    if kick is not None and kick.size != KICKSTART_1X_SIZE and model.number != 1200:
-        raise ConversionError(f'{source.title} asks for a 512 KiB Kickstart (3.x); the Amiga 500 profile runs Kickstart 1.x installs only (Kickstart 3.x installs belong to the Amiga 1200 profile).')
+    if kick is not None and model is A500 and not amiga_kickstart.runs_on_68000(kick):
+        raise ConversionError(f'{source.title} asks for the Kickstart 3.1 of the Amiga 1200 or 4000, made for a 68020: the Amiga 500 cannot run it. Convert it for the Amiga 1200.')
     title = title or source.title
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid Amiga game title.')
