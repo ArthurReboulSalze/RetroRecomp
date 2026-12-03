@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import arcade_regions, board_places, gx400, gx400_catalogue, konami_routes, m68000_boards, sega_cabinets, ym_opl, ym_opm, z80_boards
+from . import arcade_hints, arcade_regions, board_places, gx400, gx400_catalogue, konami_routes, m68000_boards, sega_cabinets, ym_opl, ym_opm, z80_boards
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .neogeo_build import GEOLITH_REV, pinned_dependency
@@ -182,7 +182,7 @@ def audio_model(game: dict) -> dict:
 MACHINE = ArcadeMachine(
     system='gx400', label='Konami GX400', state_number=16, read_set=gx400.read_set, game=lambda found: gx400_catalogue.by_set()[found.set_name],
     refusal=refusal, cpus=lambda game: (CpuRow('main', '68000'), CpuRow('sound', 'Z80')), prepare=prepare,
-    merge=lambda known, new: board_places.merge(known, new, ('m68k',)), ports=PORTS, dips=gx400_catalogue.dips, audio_model=audio_model,
+    merge=lambda known, new: board_places.merge(known, new, ('m68k',)), hints=lambda identity: arcade_hints.document('gx400', identity, ('m68k', 'z80')), ports=PORTS, dips=gx400_catalogue.dips, audio_model=audio_model,
     video_model=lambda game: {'standard': 'arcade', 'visible_pixels': [256, 224], 'hz': 6144000 / 101376, 'rotation': game['rotation'], 'display_aspect': '4:3'},
     board_text='Retro-Recomp Konami GX400 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes,
     controls=controls)

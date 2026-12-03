@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from retrorecomp import arcade_hints, feedback, sys16_board, sys18_board
+from retrorecomp import arcade_hints, feedback, gx400_board, konami_machine, sys16_board, sys18_board
 
 IDENTITY = 'ab' * 32
 
@@ -40,6 +40,10 @@ class ArcadeHintTests(unittest.TestCase):
             self.assertIsNotNone(machine.hints)
         hints = sys16_board.MACHINE.hints(IDENTITY)
         self.assertEqual(hints, {'m68k': {'rows': [{'region': 2, 'offset': 0x1234, 'words': '4e71', 'times': 0}]}, 'z80': {'rom': [0x12345], 'ram': [{'address': 0xf800, 'bytes': '01020304'}]}})
+        for system, machine in (('konami', konami_machine.MACHINE), ('konami', konami_machine.XMEN), ('gx400', gx400_board.MACHINE)):
+            self.keep([row(arcade_hints.PLACE, 0x1234, 0, 3, (0x4e, 0x71))], system)
+            self.ingest(system)
+            self.assertEqual(machine.hints(IDENTITY), {'m68k': {'rows': [{'region': 3, 'offset': 0x1234, 'words': '4e71', 'times': 0}]}})
         known = {}
         self.assertTrue(sys16_board.MACHINE.merge(known, hints))
         self.assertFalse(sys16_board.MACHINE.merge(known, hints))
