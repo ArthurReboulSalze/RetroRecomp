@@ -165,6 +165,19 @@ void write_observed(FILE *file) {
     std::fputs("}}", file);
 }
 
+/* What a play teaches: the sound Z80's places in a sample bank or in the RAM shared with the V60. The V60 gives none: its whole program ROM has its steps, and the
+ * translation has no form for an instruction in RAM, so that no row of it could change the next conversion. */
+ArcadeNote noted;
+void note_sound_rom(uint32_t offset) {
+    static const uint8_t none[1] = {0};
+    noted(1, ARCADE_HINT_ROM, offset, 0, none, 1);
+}
+void note_sound_ram(uint16_t address, const uint8_t bytes[4]) { noted(1, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
+void each_observed(ArcadeNote note) {
+    noted = note;
+    rr_bz0_ops.each_seen(note_sound_rom, note_sound_ram);
+}
+
 }
 
 extern "C" const ArcadeBoard *arcade_board(void) {
@@ -193,6 +206,7 @@ extern "C" const ArcadeBoard *arcade_board(void) {
     board.force_reference = force_reference;
     board.observe = observe;
     board.write_observed = write_observed;
+    board.each_observed = each_observed;
     board.stopped = sys32_v60_stop_reason;
     board.saves[0] = {"eeprom", "93C46 EEPROM", 128, sys32_eeprom_get, sys32_eeprom_put};
     board.save_count = 1;
