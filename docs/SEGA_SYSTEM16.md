@@ -253,12 +253,29 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
   The routes set the guns first, or attract would stay on the adjustment screen.
 - **Not done**: the window with a mouse, a pad or a real gun; the third gun in the window (the host kit has two, `RRHK_GUNS`: player 3 can shoot and not aim there; scripts have the three); a match; the extended level; Linux.
 
-**The other sets refused for their controls.** « Complete » is for the maintainer's library; how long each would take is an estimate nobody has tested; the first three look the smallest.
+### Three baseball games (3 December 2026)
+
+**The catalogue still refuses them** (`mjleague`, `exctleag`, `suprleag`): their boards and controls are written, and the maintainer has to try the bat by hand first. They were converted in a process that lifts the refusal.
+
+| | Major League (16A, vertical) | Excite League, Super League (5358, FD1094) |
+|---|---|---|
+| Ball | two trackballs, X or Y by a bit of the video control | two trackballs at `3000` of the I/O space; player 1's X is reversed |
+| Bat | one place from 0 to 255, at rest in the middle; moved below it, the batter swings. Moved above it, nothing was seen | a lever with three notches after the rest: the game wants all of them one after the other, at any speed from one a frame to one in six; put straight on the last, the batter does not move |
+| Besides | four « stance » buttons, the last pressed counts. What each does was not seen | the bat's height (five places, low to high) and the bunt (five places, other angles of the bat) |
+
+- What each switch is was read in the cabinets' own input tests and in pictures of the batter. At rest the bat's height is the middle here, 0 (no contact) in MAME.
+- **On a pad**, a proposal: the left stick or the cross rolls the ball; the right stick swings to the right, bunts to the left (Excite and Super League) and gives the height up and down. Excite and Super League: Button 4 swings, Buttons 5 and 6 lower
+  and raise the bat, the bunt has no button. Major League: Button 6 swings. The ball turns by 8 counts a frame (MAME's keys: 5 at 75 %). No mouse yet.
+- **Against MAME 0.289**, 6,000 frames with balls, bats, bunts, heights and buttons at random: Excite League and Super League, **6,000 pictures equal each**; Major League, 5,867, the 133 others in the memory test at power-on (frames 111 to 356), where MAME shows its default
+  palette before the game writes one. 0 interpreted. The scripts of the comparison replace what the program reads at P1 and P2 on the two first: MAME 0.289 does not set those switches from a script as the cabinet would.
+- **Conversions** (standard level, tree `69e3c78b`): attract and play of 7,200 frames each, 0 interpreted, native, delivered file and reference equal, the state continued, 36 of 36 snapshots, no problem for `release_check.check_report` on the three.
+  Nine pictures of each play route were looked at: pitches, swings, balls in the field, changes of players.
+- **Not done**: a person, a match, the extended level, Linux, the mouse.
+
+**The other sets refused for their controls.** « Complete » is for the maintainer's library; how long each would take is an estimate nobody has tested.
 
 | Sets | What is missing | In the library |
 |---|---|---|
-| Major League (`mjleague`, 16A) | two trackballs and a bat's swing read at the I/O space | complete |
-| Excite League, Super League (`exctleag`, `suprleag`, 16B) | two trackballs and the swing's positions (three remapped groups a player) | complete |
 | Where's Wally (`wwallyj`, `wwallyja`; `wwallyja3p`) | two or three trackballs (uPD4701 counters) | two complete, one absent |
 | SDI, Defense (`sdi`, `sdia`, `sdib`, `defense`) | two trackballs, and the FD1089 key | no key |
 | Dunk Shot (3 sets) | eight trackball axes of a four-player cabinet, and the FD1089 key | no key |

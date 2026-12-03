@@ -167,6 +167,23 @@ class BoardTests(unittest.TestCase):
                     if not module.convertible(game):
                         self.assertEqual(len(sys16_project.board_bytes(module.board(game), game)), 3)
 
+    def test_the_baseball_games_are_refused_and_their_controls_are_ready(self):
+        """The maintainer's word is waited for: somebody has to try the bat by hand. Their board, controls and routes exist."""
+        from retrorecomp import arcade_game
+        for name, flag, springs in (('mjleague', 4, 2), ('exctleag', 4, 6), ('suprleag', 4, 6)):
+            game = sys16_catalogue.by_set()[name]
+            self.assertIn('not supported yet', sys16_board.convertible(game), name)
+            self.assertEqual(sys16_project.board_bytes(sys16_board.board(game), game)[2], flag)
+            rows = sys16_board.controls(game)['analogs']
+            self.assertEqual(([row[0] for row in rows].count('ARCADE_SPRING'), len({row[2] for row in rows}), len(rows)), (springs, len(rows), 4 + springs))
+            self.assertIn(f'"{name}"', arcade_game.game_source(sys16_board.MACHINE, game, 'Title'))
+            found = sys16_board.routes(game, 'b' * 64, 'extended', 3600)
+            self.assertEqual(([row[0] for row in found], found), (['attract', 'play', 'long-1'], sys16_board.routes(game, 'b' * 64, 'extended', 3600)))
+            for _, frames, script in found:
+                at = [int(row.split()[0]) for row in script.splitlines()]
+                self.assertEqual((at, at[-1] < frames, len(at) < 8192), (sorted(at), True, True))
+        self.assertEqual(sys16_board.controls(sys16_catalogue.by_set()['shinobi']), {})
+
     def test_laser_ghost_has_three_guns_and_a_route_that_sets_them(self):
         from retrorecomp import arcade_game
         game = sys18_catalogue.by_set()['lghost']
