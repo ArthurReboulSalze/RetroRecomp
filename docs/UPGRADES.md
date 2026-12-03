@@ -593,6 +593,15 @@ Linux game of the same cartridge did not run the same code there. Both use the s
 
 **What moves:** the Super Nintendo game stamp only. Quick states: no new field.
 
+## Super Nintendo: the NTSC short line (next release)
+
+**Battle Grand Prix** stopped with « the picture never changed during the route », reported by the owner on 1.11.2. It waits for the end
+of vertical blank with two reads of `$4212` in a row. Our fields all lasted 357,368 clocks, so its loop stayed in step with them and the
+second read never came after the edge. An NTSC console shortens line 240 of its odd fields by 4 clocks (not in interlace); so do we
+now. Every NTSC game's timing moves by those 4 clocks every other field. PAL games do not change.
+
+**What moves:** the Super Nintendo game stamp only.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
@@ -644,6 +653,7 @@ game stamps in `LEGACY_GAME_STAMPS` as usual, so the exports take the quick upgr
   gates; the Amiga and the Atari ST the 68000 code generators they run; the CPS-1 the CPS-2 modules its converter imports;
   the Game Boy the Color's hardware module; the MSX and MSX2 the path records; the ColecoVision, SG-1000 and ZX Spectrum
   the shared route modules. A change to one of them now moves these machines' stamps too.
+
 ## Super Nintendo and Mega Drive: the same build gives the same executable (1.12.0)
 
 On Windows the Super Nintendo and the Mega Drive are built with ThinLTO and a clang profile. The linker then ordered the
