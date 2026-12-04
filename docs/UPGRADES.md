@@ -797,8 +797,24 @@ same operation as before, after the same check of the live cartridge byte. Actra
 interpreted main CPU opcodes and the internal reference comparison passed. The Windows build had the same table (and
 2 bytes of `.reloc` per pointer) and shrinks too.
 
+Contributed by popcar2 (GitHub pull request 11). Checked on three cartridges converted by the code before and after, on
+Windows and on Linux (Debian 13 in WSL), on a busy PC:
+
+| Cartridge | Windows, unpacked | Windows, published | Linux, unpacked | Linux, published |
+|---|---:|---:|---:|---:|
+| ActRaiser 2 (1.5 MB) | 18.3 → 6.0 MB | 4.7 → 3.9 MB | 50.3 → 7.8 MB | 10.8 → 2.7 MB |
+| Star Fox (Super FX, 1 MB) | 14.6 → 5.2 MB | 3.3 → 2.9 MB | 39.5 → 7.0 MB | 7.6 → 2.2 MB |
+| Super Mario RPG (SA-1, 4 MB) | 48.1 → 11.4 MB | 9.9 → 8.1 MB | not built → 13.1 MB | not built → 6.9 MB |
+
+- **The same game.** Every field of the conversion reports is the same apart from the times: the interpreted share, the
+  fallbacks (Star Fox and Super Mario RPG keep theirs, which are not in this map), and the reference comparison, which
+  passes. A 3,600-frame trace of each game, picture and sound per frame, is the same before and after, on both systems.
+- **Faster to build.** On Linux the older Super Mario RPG did not finish compiling within the converter's 30 minutes;
+  packing ActRaiser 2 took 117 s and takes 5 s now. Windows compiles 9 to 37 % faster.
+- **Speed.** No difference to be seen in 3,600 headless frames on that busy PC; not timed on a quiet one.
+
 `snes_codegen.py` is a game input of the Super Nintendo: its game stamp moves and its exports are reconverted. No other
-machine's stamp moves.
+machine's stamp moves. Quick states are not affected (the map keeps no state, and the state key does not include it).
 
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
