@@ -1556,6 +1556,14 @@ LOG_TRANSLATIONS = {
     'Compilation du traducteur Z80 → C…': 'Compiling the Z80 → C translator…',
     'Aucune cover locale correspondante ; téléchargement désactivé.': 'No matching local box art; download turned off.',
     'Réponse du serveur trop volumineuse.': 'The server answer is too large.',
+    'Plusieurs covers portent le même nom ; choisis une image explicitement.': 'Several box art files have the same name; choose an image yourself.',
+    'Plusieurs éditions de la cover correspondent ; choisis une image explicitement.': 'Several editions of the box art match; choose an image yourself.',
+    'Image vide ou supérieure à 8 Mio.': 'The image is empty or larger than 8 MiB.',
+    'Image supérieure à 16 millions de pixels.': 'The image is larger than 16 million pixels.',
+    "L'image est entièrement transparente.": 'The image is fully transparent.',
+    'Image supérieure à 8 Mio.': 'The image is larger than 8 MiB.',
+    'Catalogue Libretro indisponible.': 'The Libretro catalogue is unavailable.',
+    'Catalogue de covers invalide.': 'The box art catalogue is not valid.',
     'La console de cette ROM a changé depuis son ajout au lot.': 'The console of this ROM changed since it was added; add it again.',
     "Impossible d'enregistrer le profil vidéo.": 'The video profile could not be saved.',
 }
@@ -1575,6 +1583,8 @@ LOG_PATTERNS = [
     (r'^Icône : (.*)$', r'Icon: \1'),
     (r'^Cover locale inutilisable : (.*)$', r'Local box art unusable: \1'),
     (r'^Icône de cover indisponible : (.*). La conversion continue.$', r'Box art icon unavailable: \1. Conversion continues.'),
+    (r'^Image de cover illisible : (.*)$', r'Unreadable box art image: \1'),
+    (r'^Téléchargement HTTPS impossible \(client Windows, code (.*), HTTP (.*)\)\.?$', r'HTTPS download failed (Windows client, code \1, HTTP \2).'),
     (r"^Tags de l'icône : (.*)$", r'Icon tags: \1'),
     (r"^Tag d'icône indisponible : (.*). La cover reste utilisée.$", r'Icon tag unavailable: \1. Box art is still used.'),
     (r'^Boucle arrêtée \((.*)\) : du secours reste présent sur les parcours testés.$', r'Loop stopped (\1): fallback remains on the tested scenarios.'),
@@ -1621,6 +1631,8 @@ LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_sever
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.
+# The line a batch conversion says for one of its games: « [2/5 - Title] message » (batch.convert_emit).
+BATCH_LINE = re.compile(r'\[\d+/\d+ - ')
 STEP_TIMEOUT = re.compile(r"Command '(.*)' timed out after ([0-9.]+) seconds")
 _STEP_ARGUMENTS = 8
 
@@ -1663,6 +1675,17 @@ def log_text(text: str, language: str = 'en') -> str:
         before, found, rest = text.partition(start)
         if found and rest.endswith(end):
             return before + tr(key, language, log=rest[:len(rest) - len(end)] if end else rest)
+    batch = BATCH_LINE.match(text)
+    if batch:
+        # « [2/5 - Title] message » (batch.convert_emit): the message is translated, never the title, which may hold « ] ».
+        at = batch.end()
+        while (at := text.find('] ', at)) >= 0:
+            message = text[at + 2:]
+            translated = log_text(message, language)
+            if translated != message:
+                return text[:at + 2] + translated
+            at += 1
+        return text
     if language == 'fr':
         return text
     if language != 'en' and text in LOG_STEP_KEYS:
@@ -1670,6 +1693,22 @@ def log_text(text: str, language: str = 'en') -> str:
     if text in LOG_TRANSLATIONS:
         return LOG_TRANSLATIONS[text]
     for pattern, replacement in LOG_PATTERNS:
-        if re.match(pattern, text):
-            return re.sub(pattern, replacement, text)
+        match = re.match(pattern, text)
+        if match:
+            # A value that is itself a French sentence (the reason a cover is unavailable) is translated too; a path,
+            # a title or a number matches nothing and stays as it is.
+            parts = [_log_part(part) for part in match.groups()]
+            return re.sub(r'\\(\d+)', lambda number: parts[int(number.group(1)) - 1], replacement) + text[match.end():]
     return text
+
+
+def _log_part(part: str | None) -> str:
+    """A value of a LOG_PATTERNS line in English: a whole sentence of the tables (with or without its full stop, which
+    the line may carry itself), else the value unchanged."""
+    if not part:
+        return part or ''
+    for candidate in (part, part + '.'):
+        translated = log_text(candidate, 'en')
+        if translated != candidate:
+            return translated if part.endswith('.') or not translated.endswith('.') else translated[:-1]
+    return part
