@@ -365,10 +365,18 @@ on NTSC, where the console's Count, at 46,875,000 a second in every region, give
 
 - **What changes in a game:** Perfect Dark (PAL) counts 100, 120 and 400 a second where it counted 105.8, 127.1 and 423.5, and its opening
   scene lasts 3,205 fields where it lasted 3,027; GoldenEye's clock moves the same way. Games that count fields (Super Mario 64, Ocarina of
-  Time, Banjo-Kazooie, Mario Kart 64, Star Fox 64 in the panel) do not change, nor does the sound of any game of the panel.
+  Time, Banjo-Kazooie, Mario Kart 64, Star Fox 64 in the panel) keep their pace, not their exact frames: Super Mario 64's main route
+  shows the same scenes in the same order, some animations a few fields apart (684 of 3,600 pictures differ) and 0.3 % fewer sound samples.
 - **What it costs:** a field gives the CPU 5.6 % less work at Normal, as on the console: CPU-heavy scenes show a few fewer pictures
   (GoldenEye's Dam 30.1 pictures a second where it showed 31.4). The CPU speed row more than makes up for it.
-- **Not shown:** no comparison with a console; the evidence is the games' own clocks.
+- **A correction, against independent figures:** with the VI registers every game writes (libdragon's presets: PAL 313 lines of 3,178 VI
+  clocks with its leap line, NTSC 263 lines of 3,094) and ares' timing (Count at 46,875,000 a second, the VI clock 49,656,530 or 48,681,818),
+  a console's field lasts 938,999 Count ticks on PAL and 783,521 on NTSC. The core gave 992,836 and 811,092 (+5.7 % and +3.5 %); it now
+  gives 937,122 and 781,110 (-0.2 % and -0.3 %: the core times a field as 1/50 or 1/60 s, the console's are 1/49.92 and 1/59.83). The CPU's
+  cycles a field move the same way. The sound's rate does not move: the DAC runs at the VI clock over the game's rate in both builds, as in
+  ares. In steady play Super Mario 64 (the PAL cartridge, NSMP) now gives 882.3 samples a field at 44,100 Hz, where 44,100 over 50 fields
+  is 882 (884.0 before).
+- **Not shown:** no capture from a console; the figures are ares' and libdragon's, and the games' own clocks.
 
 **What moves:** the Nintendo 64 game stamp (`n64_core.py`; it moves in this release anyway). Its exports are converted again; its quick states of
 an earlier build are refused cleanly. No other machine.
