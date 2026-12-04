@@ -227,6 +227,8 @@ are of the digest before that widening, the others of the new one.
 and Snatcher with its gun, six points, 40 to 90 frames later): the copy of `.data` and `.bss` taken with the state is compared after the load, and every place that is not back is named. Only these: the counters of instructions and
 interrupts, the engine's journal of drive commands and of VDP events, its code lookup, the clocks' working copies that each step sets again, and the sprite line's colours, which a mask cleared at each line hides. No field of the machine.
 
+**The snapshot with the compressed disc** (4 December 2026, disc pack 2: zstd blocks, FLAC for the CD's tracks, a cache of decoded blocks kept outside the machine's state). Sonic CD as delivered (extended level, 352.5 MB), its three routes of the conversion played headless with `--snap-probe 300:20:60` (attract and play, 7,200 frames each) and `300:20:150` (long-1, 18,000 frames): 279 snapshots, every one PASS, the same digests and the same sound after each load; no CD audio fault, no open bus, no address error. These routes go through the opening video and the title, where the CD's music plays, but the probe does not tell the CD's tracks from the other sound: that each snapshot fell on CD audio is not shown. Past 3,600 frames the play route left the converted path: 17 instructions interpreted, counted.
+
 **Learned paths.** What a player's own game taught the next conversion (F12) changes the generated code, so two players whose games learned different things are refused (« learned paths »), as on the other machines without
 `netplay_portable`; that stays false here: the mixed-build gate does not know this machine.
 
