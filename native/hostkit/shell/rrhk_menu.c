@@ -197,7 +197,7 @@ static int hub_control_pages(void) { return 2 * rrhk.machine->players(); }
 static int hub_aim_page(void) {
     for (int p = 0; rrhk_machine_page(p); ++p) {
         const RrhkPage *page = rrhk_machine_page(p);
-        if (page == &rrhk_motion_page || page == &rrhk_pointer_page || (p == 0 && rrhk.machine->pointer && rrhk_gun_plugged())) return p;
+        if (page == &rrhk_motion_page || page == &rrhk_pointer_page || (p == 0 && rrhk.machine->pointer)) return p;
     }
     return -1;
 }
@@ -223,20 +223,21 @@ static int hub_kind(int tile) {
     return extra < count ? kinds[extra] : HUB_QUIT;
 }
 static void hub_leave(void) { rrhk.menu = 0; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false; hub_controls = false; }
+/* A page of rrhk_pages_goto's numbering, opened from the tiles: its first row, nothing captured; Esc comes back to the tiles. */
+static void hub_goto(int page) {
+    int control;
+    rrhk.menu = rrhk_hub_pages_goto(page, &control);
+    show_page(control);
+    rrhk_pad_key_close();
+    rrhk.row = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.parent_menu = 0;
+    from_hub = true;
+}
 static int give_row;
 static void hub_open(int tile) {
     const int kind = hub_kind(tile);
     if (kind == HUB_CONTROLS) { hub_controls = true; hub_tile = hub_first_line = 0; return; }
     if (kind == HUB_WHEEL) { rrhk_wheel_open(); return; }
-    if (kind == HUB_GUN) {               /* the gun or pointer page, as the main page's tile opens it; Esc comes back here */
-        int control;
-        rrhk.menu = rrhk_hub_pages_goto(hub_control_pages() + hub_aim_page(), &control);
-        show_page(control);
-        rrhk_pad_key_close();
-        rrhk.row = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.parent_menu = 0;
-        from_hub = true;
-        return;
-    }
+    if (kind == HUB_GUN) { hub_goto(hub_control_pages() + hub_aim_page()); return; }   /* the gun or pointer page; Esc comes back here */
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
     if (kind == HUB_QUIT) { rrhk_quit_ask(); return; }
     if (kind == HUB_RESTART) { hub_leave(); restart_asked = true; return; }   /* the loop restarts at its next frame */
@@ -256,12 +257,7 @@ static void hub_open(int tile) {
         return;
     }
     if (kind == HUB_GRAPHICS) { rrhk_open_graphics(); return; }
-    int control;
-    rrhk.menu = rrhk_hub_pages_goto(hub_page(tile), &control);
-    show_page(control);
-    rrhk_pad_key_close();
-    rrhk.row = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.parent_menu = 0;
-    from_hub = true;
+    hub_goto(hub_page(tile));
 }
 /* The main page has five tiles a line; the Controls sub-page four, two players a line (Arthur: P3 under P1). */
 static int hub_columns(void) { return hub_controls ? 4 : HUB_COLUMNS; }
