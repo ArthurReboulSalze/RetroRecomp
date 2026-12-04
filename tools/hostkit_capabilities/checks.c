@@ -1387,6 +1387,48 @@ static void relaunch_confirm_script(void) {
 
 /* 1.7.6: on a machine with a graphics page, the F2 tile before Restart and Quit (1.9.0) opens it (and comes back to the tiles), and the options page's
  * F3 row, "F3 Graphics", opens it too (and comes back to the options). */
+/* 4 December 2026 (Arthur): a page whose Left and Right change a value (graphics, wheel), reached by turning the ring, opens on
+ * its title: Left/Right go on turning, Down / Enter / A enter its rows, Up on the first row comes back to the title. Through the
+ * whole ring of a gun machine with a wheel game and a page of DIP switches: the players' pages, the wheel, the gun page, the DIP
+ * switches, the graphics, the options, both ways, by the keyboard and the pad. The gun page has its tile in Controls only. */
+static int ring_value;
+static void ring_pointer_input(int player, RrhkPointer in) { (void)player; (void)in; }
+static void ring_title_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0:
+        CHECK(rrhk_machine_page(0) == &rrhk_pointer_page && rrhk_machine_page(1) == &second_page && rrhk_wheel_offered());
+        ring_value = ui->gfx[0];
+        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);    /* the main page's second tile */
+        break;
+    case 1:     /* the DIP switches: the gun page has no tile here */
+        CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1);
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_LEFT);   /* Controls, its last tile */
+        break;
+    case 2: CHECK(rrhk_hub_in_controls() && rrhk_hub_selected() == 5); key(SDL_SCANCODE_RETURN); break;   /* four, the wheel, the gun */
+    case 3: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_LEFT); break;        /* the gun page */
+    case 4: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); key(SDL_SCANCODE_LEFT); break;            /* the wheel's title */
+    case 5: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 3); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
+    case 6: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
+    case 7: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->on_title && ui->gfx[0] == ring_value); key(SDL_SCANCODE_RIGHT); break;
+    case 8: CHECK(ui->menu == RRHK_MENU_OPTIONS && ui->gfx[0] == ring_value); key(SDL_SCANCODE_LEFT); break;
+    case 9: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->on_title); key(SDL_SCANCODE_DOWN); break;         /* into its rows */
+    case 10: CHECK(ui->menu == RRHK_MENU_GRAPHICS && !ui->on_title && ui->gfx_row == 0); key(SDL_SCANCODE_RIGHT); break;
+    case 11: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->gfx[0] != ring_value); key(SDL_SCANCODE_UP); break;   /* a row: a value */
+    case 12: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->on_title); key(SDL_SCANCODE_LEFT); break;        /* back on the title */
+    case 13: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
+    case 14: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_A, true); break;   /* the pad's A */
+    case 15: break;                                                                                     /* the pad's event arrives */
+    case 16: button(SDL_CONTROLLER_BUTTON_A, false); CHECK(ui->menu == RRHK_MENU_WHEEL && !ui->on_title); key(SDL_SCANCODE_UP); break;
+    case 17: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); break;
+    case 18: break;
+    case 19: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_ESCAPE); break;
+    case 20: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 5); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 21: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 static void graphics_entry_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
@@ -1398,8 +1440,9 @@ static void graphics_entry_script(void) {
     /* 3 December 2026 (Arthur): the ring of Left/Right, Tab and LB/RB holds every page, the graphics one included, just
      * before the options; on the graphics page Left/Right change a value, so Tab and the shoulders turn it. */
     case 5: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_pages_index() == rrhk_pages_count() - 1); key(SDL_SCANCODE_LEFT); break;
-    case 6: CHECK(ui->menu == RRHK_MENU_GRAPHICS && rrhk_pages_index() == rrhk_pages_count() - 2); key(SDL_SCANCODE_LEFT); break;
-    case 7: CHECK(ui->menu == RRHK_MENU_GRAPHICS); key(SDL_SCANCODE_TAB); break;      /* Left changed a value, Tab turns */
+    case 6: CHECK(ui->menu == RRHK_MENU_GRAPHICS && rrhk_pages_index() == rrhk_pages_count() - 2 && ui->on_title);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT); break;                       /* its rows: Left changes a value */
+    case 7: CHECK(ui->menu == RRHK_MENU_GRAPHICS && !ui->on_title); key(SDL_SCANCODE_TAB); break;      /* Tab turns */
     case 8: CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_RIGHT); break;
     case 9: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 0); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
     case 10: CHECK(ui->menu == RRHK_MENU_GRAPHICS); button(HC_L1, true); break;
@@ -1669,8 +1712,11 @@ static void sync_pure_checks(void) {
 
 static void set_env(const char *name, const char *value);
 static void refresh(const char *hz) { set_env("RETRORECOMP_TEST_REFRESH_HZ", hz); rrhk_sync.remeasure = true; }
+static bool quick_seen;
+static int quick_waits;
 static void sync_script(void) {
     RrhkUi *ui = rrhk_ui();
+    if (rrhk_sync.quick_presents > 0) quick_seen = true;
     switch (step++) {
     case 0:     /* Auto, the stand-in screen at 60.06 Hz, a 60 Hz machine: locked, its sound by 60 / 60.06 in play */
         CHECK(rrhk_sync.active && rrhk_sync.mode == RRHK_SYNC_AUTO);
@@ -1690,9 +1736,14 @@ static void sync_script(void) {
     case 9:
         CHECK(rrhk_audio_base() == 1.0);
         ui->max_speed = 0;
+        quick_seen = false; quick_waits = 0;
         break;
     case 11:
-        CHECK(rrhk_audio_base() != 1.0 && rrhk_sync.quick_presents > 0);   /* the dummy driver never waits: held to 105 % */
+        /* The dummy driver never waits: held to 105 %. A frame drawn slower than half a refresh (a loaded PC: suite 34 on
+         * 4 December 2026 ran beside other jobs) counts as a present that waited, so the script waits up to two seconds for one
+         * present that did not, since the lock came back. */
+        if (!quick_seen && ++quick_waits < 120) { --step; break; }
+        CHECK(rrhk_audio_base() != 1.0 && quick_seen);
         refresh("144");                        /* another display, 144 Hz: Auto is free, and says why */
         break;
     case 13: {
@@ -2229,6 +2280,14 @@ int main(int argc, char **argv) {
     begin(graphics_entry_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 7);
+    /* 10b. 4 December 2026: the ring of a gun machine with a wheel game and DIP switches, each page that changes values
+     * opened on its title. */
+    {   RrhkMachine ring = full;
+        ring.pointer = RRHK_POINTER_GUNCON; ring.pointer_input = ring_pointer_input; ring.page = &rrhk_pointer_page;
+        ring.page2 = &second_page; ring.wheel = RRHK_WHEEL_GAME;
+        begin(ring_title_script);
+        CHECK(rrhk_main(&ring, "Capabilities", 2) == 0);
+        CHECK(step >= 22); }
 
     if (stick) SDL_JoystickClose(stick);
     SDL_Quit();

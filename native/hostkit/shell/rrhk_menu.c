@@ -80,14 +80,16 @@ void rrhk_graphics_draw(SDL_Renderer *ren) {
     rr_menu_layout(ren, &ctx.ox, &ctx.oy, &ctx.unit);
     rr_menu_begin(ren, ctx.ox, ctx.oy, ctx.unit);
     rr_menu_header_compact(ren, ctx.ox, ctx.oy, ctx.unit, rr_tr("Retro-Recomp - Graphics"), RR_ICON_OPTIONS_SMALL);
+    rrhk_title_marks(&ctx);
     const int rows = rrhk_graphics_rows(), options = rows - 4;
     if (rrhk.gfx_row < 0 || rrhk.gfx_row >= rows) rrhk.gfx_row = 0;
     char line[120];
     for (int r = 0; r < rows; ++r) {
         const int y = RR_MENU_FIRST_LINE + r * RR_MENU_LINE;
-        if (r == rrhk.gfx_row) rr_menu_box(ren, ctx.ox, ctx.oy, ctx.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
+        const bool lit = r == rrhk.gfx_row && !rrhk.on_title;
+        if (lit) rr_menu_box(ren, ctx.ox, ctx.oy, ctx.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
         /* 1.7.5: the mark, the row's icon, then its text */
-        if (r == rrhk.gfx_row) rr_menu_text(ren, ctx.ox, ctx.oy, ctx.unit, 14, y, ">", RR_MENU_ACCENT);
+        if (lit) rr_menu_text(ren, ctx.ox, ctx.oy, ctx.unit, 14, y, ">", RR_MENU_ACCENT);
         int icon = r >= options && r <= options + 2 ? RR_ICON_ROW_FILTER : r > options ? RR_ICON_ROW_RESTORE : RR_ICON_ROW_GENERIC;
         if (r < options) {
             const RrhkGfxOption *option = &m->gfx_options[r];
@@ -111,10 +113,17 @@ void rrhk_graphics_draw(SDL_Renderer *ren) {
         rrhk_draw_icon(ren, ctx.ox, ctx.oy, ctx.unit, 20, y, icon, NULL);
         rr_menu_text_fit(ren, ctx.ox, ctx.oy, ctx.unit, 32, y, 210, line, RR_MENU_GOLD);
     }
-    rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_HINT_LINE, 228, rr_tr("Up/Down: row | Left/Right: change"), RR_MENU_HINT);
+    rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_HINT_LINE, 228,
+                  rr_tr(rrhk.on_title ? "Left/Right: page | Esc: close" : "Up/Down: row | Left/Right: change"), RR_MENU_HINT);
     if (rrhk.status[0]) rr_menu_text(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, rrhk.status, RR_MENU_GOLD);
     else rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Tab / LB / RB: page | Esc / B: close"), RR_MENU_HINT);   /* the ring */
     rr_menu_end(ren);
+}
+
+void rrhk_title_marks(const RrhkMenuCtx *c) {
+    if (!rrhk.on_title) return;
+    rr_menu_text(c->renderer, c->ox, c->oy, c->unit, 3, RR_MENU_TITLE_LINE, "<", RR_MENU_ACCENT);
+    rr_menu_text_fit(c->renderer, c->ox, c->oy, c->unit, 245, RR_MENU_TITLE_LINE, 6, ">", RR_MENU_ACCENT);   /* past rr_menu_text's 242 */
 }
 
 static bool from_hub;                  /* the page was opened from the F2 tiles (defined with them, below) */
@@ -129,9 +138,11 @@ void rrhk_turn_page(int step) {
     int control, before = rrhk.menu;
     rrhk.menu = rrhk_pages_goto(rrhk_pages_index() + step, &control);
     /* the wheel and graphics pages of the ring open as their tiles open them; Esc goes back to the tiles */
-    if (rrhk.menu == RRHK_MENU_WHEEL) { rrhk_wheel_open(); rrhk.capturing = 0; return; }
+    /* and on their title (rrhk.on_title): Left/Right go on turning the ring until Down, Enter or A enter the rows */
+    if (rrhk.menu == RRHK_MENU_WHEEL) { rrhk_wheel_open(); rrhk.capturing = 0; rrhk.on_title = true; return; }
     if (rrhk.menu == RRHK_MENU_GRAPHICS) {
         rrhk.parent_menu = from_hub ? RRHK_MENU_HUB : 0; rrhk.gfx_row = 0; rrhk.capturing = 0; rrhk.status[0] = 0;
+        rrhk.on_title = true;
         return;
     }
     show_page(control);
@@ -201,25 +212,31 @@ static int hub_aim_page(void) {
     }
     return -1;
 }
-/* The main page: Controls, then the pages after the players' (the machine's own, the options), then the extras; the Controls
- * sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then the gun or pointer page:
- * the ring's order. */
+/* The main page: Controls, then the pages after the players' (the machine's own, the options) but the gun or pointer page, then
+ * the extras; the Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then
+ * the gun or pointer page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
+static int hub_main_pages(void) { return rrhk_hub_pages_count() - hub_control_pages() - (hub_aim_page() >= 0 ? 1 : 0); }
 static int hub_tiles(void) {
     if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0) + (hub_aim_page() >= 0 ? 1 : 0);
     int kinds[HUB_EXTRAS];
-    return 1 + rrhk_hub_pages_count() - hub_control_pages() + hub_extras(kinds);
+    return 1 + hub_main_pages() + hub_extras(kinds);
 }
-/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's page, then the options). */
-static int hub_page(int tile) { return hub_controls ? tile : hub_control_pages() + tile - 1; }
+/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's pages, then the options); the main
+ * page steps over the gun or pointer page. */
+static int hub_page(int tile) {
+    if (hub_controls) return tile;
+    const int aim = hub_aim_page();
+    return hub_control_pages() + tile - 1 + (aim >= 0 && tile - 1 >= aim ? 1 : 0);
+}
 /* What a tile is: a control page (its number: player * 2 + gamepad), the machine's page (-1), the options (-2), or one of the
  * other tiles (HUB_*). */
 static int hub_kind(int tile) {
     const int pages = rrhk_hub_pages_count(), controls = hub_control_pages();
     if (hub_controls) return tile < controls ? tile : tile == controls && rrhk_wheel_offered() ? HUB_WHEEL : HUB_GUN;
     if (tile == 0) return HUB_CONTROLS;
-    if (tile <= pages - controls) return hub_page(tile) == pages - 1 ? -2 : tile == 1 ? -1 : HUB_PAGE2;
+    if (tile <= hub_main_pages()) return hub_page(tile) == pages - 1 ? -2 : hub_page(tile) == controls ? -1 : HUB_PAGE2;
     int kinds[HUB_EXTRAS];
-    const int count = hub_extras(kinds), extra = tile - 1 - (pages - controls);
+    const int count = hub_extras(kinds), extra = tile - 1 - hub_main_pages();
     return extra < count ? kinds[extra] : HUB_QUIT;
 }
 static void hub_leave(void) { rrhk.menu = 0; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false; hub_controls = false; }
@@ -314,12 +331,12 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
             rr_menu_box(ren, ox, oy, unit, x, y, TILE_W, TILE_H, RR_MENU_SHADE, 255);
             rr_menu_box(ren, ox, oy, unit, x + 1, y + 1, TILE_W - 2, TILE_H - 2, 26, 24, 20, 255);
         }
-        const RrhkPage *aim = kind == HUB_GUN ? rrhk_machine_page(hub_aim_page()) : kind == -1 || kind == HUB_PAGE2 ? rrhk_machine_page(kind != -1) : NULL;
-        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL : aim == &rrhk_motion_page ? RR_ICON_MOUSE :
-            kind == HUB_GUN ? RR_ICON_POINTER :
+        const RrhkPage *aim = kind == HUB_GUN ? rrhk_machine_page(hub_aim_page()) : NULL;
+        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
+            kind == HUB_GUN ? (aim == &rrhk_motion_page ? RR_ICON_MOUSE : RR_ICON_PISTOL) :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
-            kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 || kind == HUB_PAGE2 ? (rrhk_machine_page(kind != -1) == &rrhk_pointer_page || rrhk_machine_page(kind != -1) == &rrhk_motion_page || (kind == -1 && m->pointer) ? RR_ICON_POINTER : RR_ICON_SWITCHES) :
+            kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 || kind == HUB_PAGE2 ? RR_ICON_SWITCHES :
             kind % 2 ? RR_ICON_GAMEPAD : RR_ICON_KEYBOARD;
         rr_menu_icon(ren, ox, oy, unit, x + (TILE_W - rr_menu_icon_width(icon)) / 2, y + (kind >= 0 ? 4 : 11), icon, !selected);
         if (kind >= 0) {

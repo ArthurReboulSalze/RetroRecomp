@@ -334,6 +334,8 @@ void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's pict
 void rrhk_crt_pass_prepare(SDL_Renderer *ren);   /* a run opening on a CRT look compiles the card's pass before its first frame */
 void rrhk_graphics_draw(SDL_Renderer *renderer);
 void rrhk_turn_page(int step);
+/* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */
+void rrhk_title_marks(const RrhkMenuCtx *c);
 void rrhk_toggle_settings(void);
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */

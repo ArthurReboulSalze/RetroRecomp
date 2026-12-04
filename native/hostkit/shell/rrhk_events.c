@@ -214,7 +214,7 @@ static void toggle_graphics(void) {
     if (rrhk.menu == RRHK_MENU_GRAPHICS) { rrhk_close_menu(); return; }
     rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_OPTIONS || rrhk.menu == RRHK_MENU_HUB ? rrhk.menu : 0;
     rrhk.menu = RRHK_MENU_GRAPHICS;
-    rrhk.gfx_row = 0;
+    rrhk.gfx_row = 0; rrhk.on_title = false;
     rrhk.status[0] = 0;
 }
 
@@ -225,6 +225,7 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
     const int rows = rrhk_graphics_rows(), options = rows - 4;
     int *row = &rrhk.gfx_row;
     if (*row < 0 || *row >= rows) *row = 0;
+    if (key == SDL_SCANCODE_UP && *row == 0) { rrhk.on_title = true; return; }     /* back to the title: Left/Right turn the ring */
     if (key == SDL_SCANCODE_UP) { *row = (*row + rows - 1) % rows; return; }
     if (key == SDL_SCANCODE_DOWN) { *row = (*row + 1) % rows; return; }
     const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
@@ -425,6 +426,19 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
+        }
+        /* One rule for the pages whose Left and Right change a value (graphics, wheel): reached by turning the ring, the page opens
+         * on its title, no row (Arthur, 4 December 2026: the next Left/Right changed the first row's value, and a player turning
+         * the ring with Left/Right was stuck there). On the title, Left/Right (and Tab, LB/RB, the D-pad) keep turning the ring;
+         * Down, Enter or A go to the first row; Up on the first row comes back to the title. Esc and B close as on a row. */
+        if (rrhk.on_title && !rrhk.capturing && (rrhk.menu == RRHK_MENU_GRAPHICS ||
+                                                 (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning()))) {
+            const int step = rrhk_pages_step(&event);
+            if (step) { rrhk_turn_page(step); continue; }
+            const int button = event.type == SDL_CONTROLLERBUTTONDOWN ? event.cbutton.button : -1;
+            if (key == SDL_SCANCODE_DOWN || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER ||
+                button == SDL_CONTROLLER_BUTTON_DPAD_DOWN || button == SDL_CONTROLLER_BUTTON_A) { rrhk.on_title = false; continue; }
+            if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) continue;
         }
         /* The graphics and the wheel pages are pages of the ring too (Arthur, 3 December 2026), but their Left and Right change a
          * value: Tab / Shift+Tab and LB / RB turn them. */

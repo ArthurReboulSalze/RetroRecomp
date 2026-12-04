@@ -1178,8 +1178,16 @@ X68000 too, without asking again**.
     seat of a match; what the session announces and carries keeps the declared gun's shape. Self-test: `tools/hostkit_guns_selftest.py`, case `choice`.
   * **Two pages of the machine** (`page`, `page2`): an arcade gun set has the gun's page and its DIP switches'. Each has its tile; Left and Right turn them.
   * **The gun's or the pointer's tile in Controls** (Arthur, 4 December 2026): the Controls sub-page of F2 has, after the players' tiles and the wheel's, a tile of the
-    gun page (a declared gun, whose page is the machine's first) or of a mouse game's « Pointer » page (D47): the crosshair or the mouse. It opens the same page as
-    the main page's tile, and Esc comes back to it; the ring's order does not change. Self-test: `tools/hostkit_guns_selftest.py` (cases `pointer`, `pictures`).
+    gun page (a declared gun, whose page is the machine's first) or of a mouse game's « Pointer » page (D47): a pistol or the mouse. That page has its tile there
+    only, not on the main page (Arthur, 4 December 2026, the same day); Esc comes back to it; the ring's order does not change. Self-tests:
+    `tools/hostkit_guns_selftest.py` (cases `pointer`, `pictures`), `tools/hostkit_capabilities_selftest.py` (the ring).
+  * **A page reached by turning the ring opens on its title when its Left and Right change a value** (Arthur, 4 December 2026): the graphics page and the
+    « Wheel and pedals » page, on every machine. Before, the next Left/Right changed the first row's value and a player turning with Left/Right was stuck
+    there. On the title (a mark each side of it, no row lit) Left/Right, Tab, LB/RB and the D-pad go on turning; Down, Enter or A enter the rows, where
+    Left/Right change values and Tab, LB/RB turn as before; Up on the first row comes back to the title. Opened from its tile, F3 or the options, the page
+    opens on its first row as before. The other pages of the ring (players, the machine's own, options) change their values with Enter, A, + and -, so
+    Left/Right always turn them. `RrhkUi.on_title`; self-test: `tools/hostkit_capabilities_selftest.py` (the whole ring of a gun machine with a wheel game
+    and DIP switches, both ways, keyboard and pad).
   * **The « Wheel and pedals » tile** (`wheel`): never by default; `RRHK_WHEEL_GAME`, an arcade set whose catalogue has a wheel or a pedal; `RRHK_WHEEL_PLUGGED` on the Mega Drive, the
     Super Nintendo, the PlayStation and the Nintendo 64, until a reviewed list names their driving games: the tile shows while SDL sees a steering wheel or a device was set up. What
     was set up before keeps working wherever the player holds that device.
