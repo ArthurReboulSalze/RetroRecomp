@@ -1,0 +1,521 @@
+"""Applying a player's patch to a copy of their dump (retrorecomp/rom_patch.py, rom_patch_formats.py).
+
+Every format on authored data (no ROM byte, no third-party patch): each test builds its source, its patch and the target
+it expects by hand. A patch made for another dump is refused with what it expected, a damaged patch is called damaged,
+the original file is never changed, and the patched copy is a game of its own named « Title [hack] »."""
+import hashlib
+import json
+import shutil
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+from retrorecomp import rom_patch
+from retrorecomp.batch import identify
+from retrorecomp.rom_patch_formats import (PatchError, apply_bps, apply_ips, apply_patch, apply_ppf, apply_ups,
+                                           apply_vcdiff, crc32, detect)
+
+from tests.test_n64_profile import as_order, image as n64_image
+
+
+# --- authored encoders -------------------------------------------------------------------------------------------------
+
+def ips(records, truncate=None):
+    out = bytearray(b'PATCH')
+    for record in records:
+        if record[0] == 'rle':
+            _, offset, count, value = record
+            out += offset.to_bytes(3, 'big') + b'\0\0' + count.to_bytes(2, 'big') + bytes([value])
+        else:
+            offset, data = record
+            out += offset.to_bytes(3, 'big') + len(data).to_bytes(2, 'big') + data
+    out += b'EOF'
+    if truncate is not None:
+        out += truncate.to_bytes(3, 'big')
+    return bytes(out)
+
+
+def beat_number(value):
+    out = bytearray()
+    while True:
+        x = value & 0x7F
+        value >>= 7
+        if not value:
+            out.append(0x80 | x)
+            return bytes(out)
+        out.append(x)
+        value -= 1
+
+
+def beat_footer(body, source, target):
+    body = bytes(body) + crc32(source).to_bytes(4, 'little') + crc32(target).to_bytes(4, 'little')
+    return body + crc32(body).to_bytes(4, 'little')
+
+
+def ups(source, target):
+    body = bytearray(b'UPS1' + beat_number(len(source)) + beat_number(len(target)))
+    size = len(target)
+    src = bytes(source[:size]) + bytes(max(0, size - len(source)))
+    last, i = 0, 0
+    while i < size:
+        if src[i] == target[i]:
+            i += 1
+            continue
+        body += beat_number(i - last)
+        while i < size and src[i] != target[i]:
+            body.append(src[i] ^ target[i])
+            i += 1
+        body.append(0)
+        i += 1
+        last = i
+    return beat_footer(body, source, target)
+
+
+def bps(source, target, actions, metadata=b''):
+    """actions: ('sread', n), ('tread', bytes), ('scopy', delta, n), ('tcopy', delta, n)."""
+    body = bytearray(b'BPS1' + beat_number(len(source)) + beat_number(len(target)) + beat_number(len(metadata)) + metadata)
+    for action in actions:
+        if action[0] == 'sread':
+            body += beat_number(((action[1] - 1) << 2) | 0)
+        elif action[0] == 'tread':
+            body += beat_number(((len(action[1]) - 1) << 2) | 1) + action[1]
+        else:
+            command = 2 if action[0] == 'scopy' else 3
+            delta, length = action[1], action[2]
+            body += beat_number(((length - 1) << 2) | command)
+            body += beat_number((abs(delta) << 1) | (1 if delta < 0 else 0))
+    return beat_footer(body, source, target)
+
+
+def ppf(version, records, *, block=None, size=None, description=b'Authored test patch', undo=False, diz=None,
+        image_type=0):
+    out = bytearray(b'PPF%d0' % version + bytes([version - 1]) + description.ljust(50, b' ')[:50])
+    if version == 2:
+        out += size.to_bytes(4, 'little') + block
+    elif version == 3:
+        out += bytes([image_type, 1 if block is not None else 0, 1 if undo else 0, 0])
+        if block is not None:
+            out += block
+    width = 8 if version == 3 else 4
+    for offset, data in records:
+        out += offset.to_bytes(width, 'little') + bytes([len(data)]) + data
+        if undo:
+            out += bytes(len(data))
+    if diz is not None:
+        out += b'@BEGIN_FILE_ID.DIZ' + diz + b'@END_FILE_ID.DIZ'
+        out += len(diz).to_bytes(2 if version == 3 else 4, 'little')
+    return bytes(out)
+
+
+def vc_number(value):
+    out = [value & 0x7F]
+    value >>= 7
+    while value:
+        out.append(0x80 | (value & 0x7F))
+        value >>= 7
+    return bytes(reversed(out))
+
+
+def vcdiff(windows, *, header=0, appheader=None):
+    """windows: dicts with 'source' (None, ('source', pos, len) or ('target', pos, len)), 'ops' and 'adler' (bool).
+    ops: ('add', bytes), ('run', byte, n), ('copy', addr, n, mode), ('add1copy4', byte, addr) (code 163: ADD 1 + COPY 4,
+    mode 0). The encoder mirrors the RFC 3284 address cache, so every mode is written as a decoder must read it."""
+    out = bytearray(b'\xd6\xc3\xc4\x00' + bytes([header | (0x04 if appheader is not None else 0)]))
+    if appheader is not None:
+        out += vc_number(len(appheader)) + appheader
+    for window in windows:
+        seg = window.get('source')
+        seg_len = seg[2] if seg else 0
+        data, inst, addr = bytearray(), bytearray(), bytearray()
+        near, slot, same = [0] * 4, 0, [0] * 768
+        produced = bytearray()
+
+        def encode_address(target_addr, mode, here):
+            nonlocal slot
+            if mode == 0:
+                addr.extend(vc_number(target_addr))
+            elif mode == 1:
+                addr.extend(vc_number(here - target_addr))
+            elif mode < 6:
+                assert target_addr >= near[mode - 2]
+                addr.extend(vc_number(target_addr - near[mode - 2]))
+            else:
+                assert same[(mode - 6) * 256 + target_addr % 256] == target_addr and target_addr % 768 // 256 == mode - 6
+                addr.append(target_addr % 256)
+            near[slot] = target_addr
+            slot = (slot + 1) % 4
+            same[target_addr % 768] = target_addr
+
+        for op in window['ops']:
+            if op[0] == 'add':
+                inst.append(1)
+                inst.extend(vc_number(len(op[1])))
+                data.extend(op[1])
+                produced.extend(op[1])
+            elif op[0] == 'run':
+                inst.append(0)
+                inst.extend(vc_number(op[2]))
+                data.append(op[1])
+                produced.extend(bytes([op[1]]) * op[2])
+            elif op[0] == 'copy':
+                _, target_addr, size, mode = op
+                inst.append(19 + 16 * mode)
+                inst.extend(vc_number(size))
+                encode_address(target_addr, mode, seg_len + len(produced))
+                produced.extend(b'?' * size)       # the length only: the test states the expected bytes itself
+            else:                                  # ADD size 1 then COPY size 4, mode 0, in one code
+                _, byte, target_addr = op
+                inst.append(163)
+                data.append(byte)
+                produced.append(byte)
+                encode_address(target_addr, 0, seg_len + len(produced))
+                produced.extend(b'?' * 4)
+        indicator = 0
+        body = bytearray()
+        if seg:
+            indicator |= 0x01 if seg[0] == 'source' else 0x02
+            body += vc_number(seg[2]) + vc_number(seg[1])
+        if window.get('adler') is not None:
+            indicator |= 0x04
+        delta = bytearray(vc_number(len(produced)) + bytes([window.get('delta_indicator', 0)]))
+        delta += vc_number(len(data)) + vc_number(len(inst)) + vc_number(len(addr))
+        if window.get('adler') is not None:
+            delta += window['adler'].to_bytes(4, 'big')
+        delta += data + inst + addr
+        out.append(indicator)
+        out += body + vc_number(len(delta)) + delta
+    return bytes(out)
+
+
+def adler(data):
+    return zlib.adler32(data) & 0xFFFFFFFF
+
+
+SOURCE = bytes((i * 7 + 3) & 0xFF for i in range(1024))
+
+
+class FormatTests(unittest.TestCase):
+    def assertRefused(self, key, function, *args):
+        with self.assertRaises(PatchError) as caught:
+            function(*args)
+        self.assertEqual(caught.exception.key, key, str(caught.exception))
+        return caught.exception
+
+    def test_detect_names_each_format_and_refuses_anything_else(self):
+        self.assertEqual([detect(head) for head in (b'PATCH', b'UPS1x', b'BPS1x', b'PPF30', b'\xd6\xc3\xc4\x00\x00')],
+                         ['ips', 'ups', 'bps', 'ppf', 'vcdiff'])
+        self.assertRefused('patch_unknown_format', apply_patch, SOURCE, b'not a patch at all')
+
+    def test_ips_records_rle_growth_and_truncation(self):
+        patch = ips([(4, b'HACK'), ('rle', 100, 8, 0xEE), (1030, b'END')])
+        result = apply_ips(SOURCE, patch)
+        expected = bytearray(SOURCE)
+        expected[4:8] = b'HACK'
+        expected[100:108] = b'\xEE' * 8
+        expected += bytes(1030 - 1024) + b'END'
+        self.assertEqual(result.data, bytes(expected))
+        self.assertEqual(result.check, 'none')
+        self.assertEqual(apply_ips(SOURCE, ips([(0, b'X')], truncate=16)).data, b'X' + SOURCE[1:16])
+        self.assertRefused('patch_damaged', apply_ips, SOURCE, ips([(4, b'HACK')])[:-4])
+        self.assertRefused('patch_damaged', apply_ips, SOURCE, ips([(4, b'HACK')]) + b'JUNKJUNK')
+
+    def test_ups_round_trip_checks_and_refusals(self):
+        target = bytearray(SOURCE)
+        target[10:14] = b'ABCD'
+        target[500] ^= 0xFF
+        target += b'GROWN'
+        patch = ups(SOURCE, bytes(target))
+        result = apply_ups(SOURCE, patch)
+        self.assertEqual((result.data, result.check), (bytes(target), 'crc32'))
+        other = bytearray(SOURCE)
+        other[0] ^= 1
+        error = self.assertRefused('patch_source_mismatch', apply_ups, bytes(other), patch)
+        self.assertIn(f'{crc32(SOURCE):08X}', str(error))
+        self.assertRefused('patch_already_applied', apply_ups, bytes(target), patch)
+        broken = bytearray(patch)
+        broken[6] ^= 0x40
+        self.assertRefused('patch_damaged', apply_ups, SOURCE, bytes(broken))
+
+    def test_ups_shrinking_target(self):
+        target = SOURCE[:600]
+        self.assertEqual(apply_ups(SOURCE, ups(SOURCE, target)).data, target)
+
+    def test_bps_every_action_and_its_checks(self):
+        tail = bytes(SOURCE[100:120])
+        expected = SOURCE[:16] + b'HELLO' + tail + bytes([tail[-1]]) * 10 + SOURCE[16:20]
+        # SourceRead copies the source at the output position; SourceCopy moves its own cursor; TargetCopy reads back what
+        # was written (here from one byte behind: a run); the last SourceCopy goes back to 16 with a negative delta.
+        actions = [('sread', 16), ('tread', b'HELLO'), ('scopy', 100, 20), ('tcopy', 40, 10), ('scopy', -104, 4)]
+        patch = bps(SOURCE, expected, actions, metadata=b'<patch>test</patch>')
+        result = apply_bps(SOURCE, patch)
+        self.assertEqual((result.data, result.check, result.description), (expected, 'crc32', '<patch>test</patch>'))
+        self.assertRefused('patch_source_mismatch', apply_bps, SOURCE[:-1] + b'\0', patch)
+        self.assertRefused('patch_source_mismatch', apply_bps, SOURCE + b'\0', patch)
+        self.assertRefused('patch_already_applied', apply_bps, expected, patch)
+        self.assertRefused('patch_damaged', apply_bps, SOURCE, patch[:-1] + bytes([patch[-1] ^ 1]))
+
+    def test_ppf_versions_blocks_undo_and_diz(self):
+        source = bytes(0x9320 + 2048)
+        source = source[:0x9320] + bytes(range(256)) * 8
+        block = source[0x9320:0x9320 + 1024]
+        records = [(16, b'PS1!'), (0x9400, b'\x01\x02')]
+        expected = bytearray(source)
+        expected[16:20] = b'PS1!'
+        expected[0x9400:0x9402] = b'\x01\x02'
+        for version, patch, check in (
+                (1, ppf(1, records), 'none'),
+                (2, ppf(2, records, block=block, size=len(source), diz=b'old style'), 'block'),
+                (3, ppf(3, records, block=block, undo=True, diz=b'Made by someone'), 'block'),
+                (3, ppf(3, records), 'none')):
+            with self.subTest(version=version, check=check):
+                result = apply_ppf(source, patch)
+                self.assertEqual((result.data, result.check), (bytes(expected), check))
+        other = bytearray(source)
+        other[0x9320] ^= 1
+        self.assertRefused('patch_source_mismatch', apply_ppf, bytes(other), ppf(3, records, block=block))
+        self.assertRefused('patch_source_mismatch', apply_ppf, source + b'\0',
+                           ppf(2, records, block=block, size=len(source)))
+        self.assertRefused('patch_damaged', apply_ppf, source, ppf(3, records)[:-1])
+
+    def test_vcdiff_modes_runs_windows_and_adler(self):
+        window_one = (b'XY' + SOURCE[8:16] + b'Z' * 5 + SOURCE[8:12] + SOURCE[12:16] + b'XY' + b'XYXYXY' + b'!'
+                      + SOURCE[20:24])
+        ops = [('add', b'XY'),
+               ('copy', 8, 8, 0),          # VCD_SELF: an absolute address in the source segment
+               ('run', ord('Z'), 5),
+               ('copy', 8, 4, 2),          # near slot 0 holds 8: offset 0
+               ('copy', 12, 4, 3),         # near slot 1 holds 8: offset 4
+               ('add', b'XY'),
+               ('copy', 64 + 23, 6, 1),    # VCD_HERE, two bytes back: the copy overlaps what it writes (XYXYXY)
+               ('add1copy4', ord('!'), 20)]
+        windows = [{'source': ('source', 0, 64), 'ops': ops, 'adler': adler(window_one)},
+                   {'source': ('target', 0, 4), 'ops': [('copy', 0, 4, 0), ('copy', 0, 4, 6)],
+                    'adler': adler(window_one[:4] * 2)}]
+        patch = vcdiff(windows, appheader=b'old//new/')
+        result = apply_vcdiff(SOURCE, patch)
+        self.assertEqual(result.data, window_one + window_one[:4] * 2)
+        self.assertEqual(result.check, 'adler32')
+        other = bytearray(SOURCE)
+        other[9] ^= 1
+        self.assertRefused('patch_source_mismatch', apply_vcdiff, bytes(other), patch)
+        self.assertRefused('patch_source_mismatch', apply_vcdiff, SOURCE[:32], patch)
+        unchecked = vcdiff([{'source': ('source', 0, 64), 'ops': ops}])
+        self.assertEqual(apply_vcdiff(SOURCE, unchecked).check, 'none')
+
+    def test_vcdiff_refuses_what_it_does_not_read_by_name(self):
+        error = self.assertRefused('patch_unsupported', apply_vcdiff, SOURCE, vcdiff([], header=0x01) + b'\x01')
+        self.assertIn('DJW', str(error))
+        compressed = vcdiff([{'source': ('source', 0, 8), 'ops': [('copy', 0, 8, 0)], 'delta_indicator': 1}])
+        self.assertRefused('patch_unsupported', apply_vcdiff, SOURCE, compressed)
+        self.assertRefused('patch_unsupported', apply_vcdiff, SOURCE, vcdiff([], header=0x02))
+        self.assertRefused('patch_damaged', apply_vcdiff, SOURCE,
+                           vcdiff([{'source': ('source', 0, 8), 'ops': [('copy', 0, 8, 0)]}])[:-1])
+
+
+class MediaTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix='rom-patch-test-'))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.store = self.folder / 'patched'
+
+    def write(self, name, data):
+        path = self.folder / name
+        path.write_bytes(data)
+        return path
+
+    def sms(self):
+        data = bytearray(32768)
+        data[0x100:0x110] = b'AUTHORED TEST !!'
+        return self.write('Test Game (Europe).sms', bytes(data))
+
+    def test_whole_file_copy_is_a_game_of_its_own_and_the_original_is_untouched(self):
+        rom = self.sms()
+        before = rom.read_bytes()
+        target = bytearray(before)
+        target[0x100:0x110] = b'PATCHED TEST !!!'
+        patch = self.write('Test Game (Europe) [T-Fr].bps', bps(before, bytes(target), [('sread', 0x100),
+                           ('tread', b'PATCHED TEST !!!'), ('scopy', 0x110, len(before) - 0x110)]))
+        game = rom_patch.apply(rom, patch, directory=self.store)
+        self.assertEqual(rom.read_bytes(), before)
+        self.assertEqual(game.path.read_bytes(), bytes(target))
+        self.assertEqual((game.title, game.hack, game.system), ('Test Game [T-Fr]', 'T-Fr', 'sms'))
+        self.assertTrue(game.path.is_relative_to(self.store / 'sms'))
+        item = identify(game.path)
+        self.assertEqual((item.title, item.system, item.sha256), ('Test Game [T-Fr]', 'sms', game.sha256))
+        self.assertNotEqual(item.key, identify(rom).key)
+        record = json.loads((game.path.parent / 'patch.json').read_text(encoding='utf-8'))
+        self.assertEqual(record['original']['sha256'], hashlib.sha256(before).hexdigest())
+        self.assertEqual((record['patch']['format'], record['patch']['check'], record['patch']['checked']),
+                         ('bps', 'crc32', True))
+        again = rom_patch.apply(rom, patch, directory=self.store)
+        self.assertEqual((again.path, again.reused), (game.path, True))
+        # A second hack on top of the first keeps the original's title.
+        more = self.write('extra.ips', ips([(0x200, b'MORE')]))
+        stacked = rom_patch.apply(game.path, more, name='Fix', directory=self.store)
+        self.assertEqual(stacked.title, 'Test Game [T-Fr + Fix]')
+        self.assertEqual(identify(stacked.path).title, 'Test Game [T-Fr + Fix]')
+
+    def test_wrong_dump_is_refused_and_leaves_nothing(self):
+        rom = self.sms()
+        other = bytes(32768)
+        patch = self.write('hack.ups', ups(other, other[:100] + b'X' + other[101:]))
+        with self.assertRaises(PatchError) as caught:
+            rom_patch.apply(rom, patch, directory=self.store)
+        self.assertEqual(caught.exception.key, 'patch_source_mismatch')
+        self.assertEqual([p for p in self.store.rglob('*') if p.is_file()], [])
+
+    def test_unreadable_result_is_refused(self):
+        rom = self.sms()
+        patch = self.write('shrink.ips', ips([], truncate=10))
+        with self.assertRaises(PatchError) as caught:
+            rom_patch.apply(rom, patch, directory=self.store)
+        self.assertEqual(caught.exception.key, 'patch_result_unreadable')
+        self.assertEqual([p for p in self.store.rglob('*') if p.is_file()], [])
+
+    def test_n64_patch_made_on_the_big_endian_image_applies_to_a_byte_swapped_dump(self):
+        big = n64_image()
+        swapped = self.write('Test 64 (USA).v64', as_order(big, 'v64'))
+        target = bytearray(big)
+        target[0x1000:0x1004] = b'16:9'
+        patch = self.write('Test 64 - Widescreen.bps', bps(big, bytes(target), [('sread', 0x1000), ('tread', b'16:9'),
+                           ('scopy', 0x1004, len(big) - 0x1004)]))
+        game = rom_patch.apply(swapped, patch, directory=self.store)
+        self.assertEqual(game.path.suffix, '.z64')
+        self.assertEqual(game.path.read_bytes(), bytes(target))
+        self.assertEqual((game.hack, game.record['patch']['applied_to']), ('Widescreen', 'machine_image'))
+        self.assertEqual(identify(game.path).title, 'Test 64 [Widescreen]')
+
+    def test_disc_patch_goes_on_its_own_track_and_the_others_follow(self):
+        track1 = bytes(0x9320) + bytes(range(256)) * 8
+        track2 = bytes([0xA5]) * 4096
+        disc = self.folder / 'disc'
+        disc.mkdir()
+        (disc / 'Game (Track 1).bin').write_bytes(track1)
+        (disc / 'Game (Track 2).bin').write_bytes(track2)
+        cue = disc / 'Game.cue'
+        cue.write_text('FILE "Game (Track 1).bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
+                       'FILE "Game (Track 2).bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n', encoding='utf-8')
+        self.assertEqual([p.name for p in rom_patch.cue_files(cue)], ['Game (Track 1).bin', 'Game (Track 2).bin'])
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        block_patch = ppf(3, [(8, b'WIDE')], block=track1[0x9320:0x9320 + 1024])
+        applied, view, out, replaced = rom_patch._apply_to_disc(cue, block_patch, staging)
+        self.assertEqual((applied.check, replaced), ('block', 'Game (Track 1).bin'))
+        self.assertEqual(out.read_bytes()[:12], bytes(8) + b'WIDE')
+        self.assertEqual((staging / 'Game (Track 2).bin').read_bytes(), track2)
+        self.assertEqual((disc / 'Game (Track 1).bin').read_bytes(), track1)
+        # A checked patch for the second track finds it.
+        staging2 = self.folder / 'staging2'
+        staging2.mkdir()
+        second = bps(track2, b'B' + track2[1:], [('tread', b'B'), ('sread', len(track2) - 1)])
+        applied, _, out, replaced = rom_patch._apply_to_disc(cue, second, staging2)
+        self.assertEqual((replaced, out.read_bytes()[:2]), ('Game (Track 2).bin', b'B\xa5'))
+        self.assertEqual((staging2 / 'Game (Track 1).bin').read_bytes(), track1)
+
+    def test_unchecked_disc_patch_goes_on_the_first_data_track(self):
+        disc = self.folder / 'cd'
+        disc.mkdir()
+        (disc / 'Track 01.bin').write_bytes(bytes([0x11]) * 4096)
+        (disc / 'Track 02.bin').write_bytes(bytes([0x22]) * 4096)
+        cue = disc / 'Game.cue'
+        cue.write_text('FILE "Track 01.bin" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n'
+                       'FILE "Track 02.bin" BINARY\n  TRACK 02 MODE1/2352\n    INDEX 01 00:00:00\n', encoding='utf-8')
+        self.assertEqual([p.name for p in rom_patch.cue_files(cue, data_first=True)], ['Track 02.bin', 'Track 01.bin'])
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        applied, _, out, replaced = rom_patch._apply_to_disc(cue, ips([(0, b'PROG')]), staging)
+        self.assertEqual((applied.check, replaced, out.read_bytes()[:5]), ('none', 'Track 02.bin', b'PROG"'))
+        self.assertEqual((staging / 'Track 01.bin').read_bytes(), bytes([0x11]) * 4096)
+
+    def test_patched_games_stay_out_of_the_shared_base_and_the_rewards(self):
+        from unittest.mock import patch as mock
+        from retrorecomp import online, shared_batch
+        rom = self.sms()
+        patch_file = self.write('fix.ips', ips([(0x100, b'X')]))
+        with mock('retrorecomp.rom_patch.patches_directory', return_value=self.store):
+            game = rom_patch.apply(rom, patch_file)
+            key = f'sms:{game.sha256}'
+            self.assertEqual(rom_patch.patched_identities(), frozenset({key}))
+            original = identify(rom)
+            self.assertEqual(shared_batch.rom_keys([('sms', original.sha256, rom), ('sms', game.sha256, game.path)]),
+                             [f'sms:{original.sha256}'])
+            with mock('retrorecomp.online.account', return_value={'token': 't'}), \
+                    mock('retrorecomp.online.sending_available', return_value=True), \
+                    mock('retrorecomp.online._save_converted') as saved:
+                self.assertFalse(online.note_conversion('sms', game.sha256))
+                saved.assert_not_called()
+            with mock('retrorecomp.knowledge_exchange.pending_since_shared',
+                      return_value=[key, f'sms:{original.sha256}']), \
+                    mock('retrorecomp.online._restrict', side_effect=lambda collected, keys: keys), \
+                    mock('retrorecomp.online._with_conversions', side_effect=lambda kept, collected: kept):
+                self.assertEqual(online.pending({}), {f'sms:{original.sha256}'})
+
+    def test_media_not_patchable_yet_say_why(self):
+        from retrorecomp.systems import get_profile
+        sms = get_profile('sms')
+        for name, words in (('set.zip', 'romset'), ('game.lha', 'WHDLoad'), ('disc.chd', 'CHD'), ('disks.m3u', 'playlist')):
+            with self.subTest(name=name):
+                target, reason = rom_patch.target_for(sms, self.folder / name)
+                self.assertEqual(target, '')
+                self.assertIn(words, reason)
+        self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.cue'), ('disc_track', ''))
+        self.assertEqual(rom_patch.target_for(sms, self.folder)[0], '')
+
+    def test_hack_names_from_patch_file_names(self):
+        for stem, title, expected in (('Super Game (USA) [T-Fr]', 'Super Game', 'T-Fr'),
+                                      ('Super Game - Widescreen', 'Super Game', 'Widescreen'),
+                                      ('widescreen_v1.2', 'Super Game', 'widescreen_v1.2'),
+                                      ('Super Game (USA)', 'Super Game', 'Super Game (USA)')):
+            with self.subTest(stem=stem):
+                self.assertEqual(rom_patch.hack_name(Path(stem + '.bps'), title), expected)
+
+
+class CommandLineTests(unittest.TestCase):
+    """`convert ROM --patch FILE`: the same entry as the window's right-click, then the ordinary conversion of the copy."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix='rom-patch-cli-'))
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        data = bytearray(32768)
+        data[0x100:0x110] = b'AUTHORED TEST !!'
+        self.rom = self.folder / 'Test Game (Europe).sms'
+        self.rom.write_bytes(bytes(data))
+
+    def run_convert(self, *extra):
+        from unittest.mock import patch
+        from tests.test_cli import run
+        seen = []
+
+        def convert(items, output, **options):
+            seen.extend(items)
+            return {'games': [{'status': 'success', 'executable': str(self.folder / 'out' / 'game.exe')}]}
+        with patch('RetroRecomp.convert_batch', side_effect=convert):
+            code, _, err = run('convert', self.rom, '--output', self.folder / 'out', '--language', 'en', *extra)
+        return code, err, seen
+
+    def test_convert_with_a_patch_converts_the_patched_copy(self):
+        before = self.rom.read_bytes()
+        patch_file = self.folder / 'Test Game [Translation].ips'
+        patch_file.write_bytes(ips([(0x100, b'PATCHED')]))
+        code, err, seen = self.run_convert('--patch', patch_file)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([(item.title, item.system) for item in seen], [('Test Game [Translation]', 'sms')])
+        self.assertEqual(seen[0].path.read_bytes()[0x100:0x107], b'PATCHED')
+        self.assertEqual(self.rom.read_bytes(), before)
+        self.assertIn('IPS carries no checksum', err)
+        code, err, seen = self.run_convert('--patch', patch_file, '--patch-name', 'FR')
+        self.assertEqual([item.title for item in seen], ['Test Game [FR]'])
+
+    def test_a_patch_for_another_dump_is_refused_before_any_conversion(self):
+        from retrorecomp import cli_support
+        other = bytes(32768)
+        patch_file = self.folder / 'hack.bps'
+        patch_file.write_bytes(bps(other, b'X' + other[1:], [('tread', b'X'), ('sread', len(other) - 1)]))
+        code, err, seen = self.run_convert('--patch', patch_file)
+        self.assertEqual((code, seen), (cli_support.REFUSED, []))
+        self.assertIn('made for another dump', err)
+
+
+if __name__ == '__main__':
+    unittest.main()

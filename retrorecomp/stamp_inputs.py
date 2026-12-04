@@ -158,6 +158,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Places the player's own MSU-1 pack beside a published Super Nintendo game (a link or a copy):
                                # files the game looks for when it starts, never read by a conversion or put into a game.
                                'msu1_pack',
+                               # Applies the player's own patch (a ROM hack, a translation) to a copy of their dump before it is
+                               # queued: the copy is a game of its own, known by its SHA-256 like any dump; how a given dump
+                               # converts never depends on these modules (4 December 2026).
+                               'rom_patch', 'rom_patch_formats',
                                # The registration list of the machines: a new machine adds one line there and
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',

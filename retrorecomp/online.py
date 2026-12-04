@@ -897,7 +897,8 @@ def pending(collected: dict) -> dict:
     without hints, at most CONVERTED_PER_SEND per send, and their claims say
     `converted` (the gift for a game the base already knew, the depth coins)."""
     from .knowledge_exchange import pending_since_shared
-    keys = set(pending_since_shared('account', collected))
+    from .rom_patch import patched_identities
+    keys = set(pending_since_shared('account', collected)) - patched_identities()   # a patched copy stays the player's own
     return _with_conversions(_restrict(collected, keys), collected)
 
 
@@ -997,6 +998,9 @@ def note_conversion(system: str, identity: str, rejected: bool = False) -> bool:
     key = f'{system}:{identity}'
     current = account() if sending_available() else None
     if not current or not _ROM_KEY.fullmatch(key):
+        return False
+    from .rom_patch import patched_identities
+    if key in patched_identities():       # a game the player patched earns no conversion claim (rom_patch.py)
         return False
     with _CONVERTED_LOCK:
         games, outcomes = _converted_state(current)
