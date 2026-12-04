@@ -1183,7 +1183,7 @@ X68000 too, without asking again**.
   * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across moves half the
     picture, or 320 counts.
   * **The stick as a pointer, one function** (`rrhk_stick_travel`, hostkit.h): nothing inside D1's threshold, then the travel past it, round, in integers so that every seat of
-    a match agrees. The gun page, the computers' pad-as-mouse and (once its branch is in) the CD-i's pointer read it; before, there were three copies, the computers' per
+    a match agrees. The gun page, the computers' pad-as-mouse and the CD-i's pointer read it; before, there were three copies, the computers' per
     axis (a square). No rest calibration of the stick: the threshold is half the travel, far above a worn stick's offset. **Proof:** `tools/hostkit_guns_selftest.py`, cases `gyro`, `gyro2`, `optional`, `bluetooth`, `pointer` (SDL's events pushed for virtual pads,
     the pads' gyro and touchpad stood in for). Not proved: that SDL turns a real sensor on, the axes' signs, the feel. The pads tried by a hand are named in CONTROLS.md.
 

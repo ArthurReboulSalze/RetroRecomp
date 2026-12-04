@@ -68,25 +68,6 @@ static bool session_mouse(RrhkPointer *mouse) {
     return true;
 }
 
-/* The left stick as the pointer sees it: nothing inside the kit's threshold, the same for every machine (a stick at rest, never quite at 0, does not move the
- * pointer), then the travel past it, round, from 0 to 32767 in the stick's direction. Integers only: every seat of a match gets the same. */
-static uint32_t root(uint64_t n) {
-    uint64_t r = 0;
-    for (uint64_t bit = (uint64_t)1 << 32; bit; bit >>= 2) {
-        if (n >= r + bit) { n -= r + bit; r = (r >> 1) + bit; } else r >>= 1;
-    }
-    return (uint32_t)r;
-}
-static void stick_travel(int x, int y, int *out_x, int *out_y) {
-    const int64_t length = root((uint64_t)((int64_t)x * x + (int64_t)y * y));
-    *out_x = *out_y = 0;
-    if (length <= RRHK_STICK_THRESHOLD) return;
-    int64_t travel = (length - RRHK_STICK_THRESHOLD) * 32767 / (32767 - RRHK_STICK_THRESHOLD);
-    if (travel > 32767) travel = 32767;
-    *out_x = (int)(x * travel / length);
-    *out_y = (int)(y * travel / length);
-}
-
 /* A player's own check of the controls: RETRORECOMP_INPUT_LOG=<file> writes there, for 90 seconds from the first field (long enough to reach a title menu), what player 1's pad gives SDL
  * (its raw axes, buttons and hats, then the GameController's view), the keys' and mouse's share, what reaches the pointer and where the pointer went.
  * Nothing is written without the variable; a match is not logged (its frames are run again). */
@@ -150,7 +131,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     RrCdiInput in = {.pad = p1};
     int16_t axes[RRHK_AXES] = {0};
     RrhkPointer mouse = {0};
-    if (rrhk_pad_axes(0, rr_cdi_frame_index(), axes)) stick_travel(axes[RRHK_AXIS_LX], axes[RRHK_AXIS_LY], &in.stick_x, &in.stick_y);
+    if (rrhk_pad_axes(0, rr_cdi_frame_index(), axes)) rrhk_stick_travel(axes[RRHK_AXIS_LX], axes[RRHK_AXIS_LY], &in.stick_x, &in.stick_y);   /* the kit's: every pointer's stick */
     const bool moved = rrhk_session_active() ? rrhk_session_pointer(0, &mouse) && !mouse.offscreen : session_mouse(&mouse);
     if (moved) {
         in.mouse_x = mouse.x;

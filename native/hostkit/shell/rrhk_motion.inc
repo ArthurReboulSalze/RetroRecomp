@@ -77,7 +77,7 @@ static bool button_down(SDL_GameController *pad, int button) {
 static bool motion_reader(int p) {
     const RrhkMachine *m = rrhk.machine;
     if (!m || p < 0 || p >= RRHK_MAX_PLAYERS || !rrhk.pads[p]) return false;
-    if (rrhk_gun_plugged()) return p < guns() && rrhk.pointer_speed > 0;
+    if (rrhk_gun_plugged()) return rrhk_gun_pad(p);
     return m->session_mouse && !m->pointer && p == 0;
 }
 /* What the pads of this page have: a gyro, a touchpad, a Sony pad still in Bluetooth's simple mode (it will have both once in its full
