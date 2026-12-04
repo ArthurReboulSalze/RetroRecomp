@@ -1,0 +1,285 @@
+/* The inputs of each computer's host kit adapter, with no game and no machine (tools/hostkit_padkeys_selftest.py): the adapter itself is included, the
+ * machine's functions are stubs that keep what they are given. Compiled once per machine, with -DPADKEYS_<MACHINE>.
+ *
+ *   (no argument)   every key of the pad's table presses what the same key typed on the PC keyboard presses (docs/HOST_KIT.md D48), from
+ *                   either player, alone and in a session, whatever the full typing; a control with a key leaves the joystick and its aliases;
+ *   trace           pseudo-random pad words, keys, modifiers, full typing, focus and sessions: one hash of all the machine was given. Nothing here
+ *                   is D48's, so that the same source also compiles around an older adapter: equal hashes, equal inputs without a map.
+ * Original Retro-Recomp code: MIT. */
+#ifdef PADKEYS_UNUSED      /* compiled apart, without the machines' headers: functions an adapter names and these checks never call */
+#include <stdlib.h>
+#define UNUSED(name) void name(void) { abort(); }
+#ifdef PADKEYS_AMIGA
+UNUSED(rr_amiga_snap_load) UNUSED(rr_amiga_frame) UNUSED(rr_amiga_error) UNUSED(rr_amiga_viewport) UNUSED(rr_amiga_picture) UNUSED(rr_amiga_audio)
+UNUSED(rr_amiga_interpreted_count) UNUSED(rr_amiga_state_load) UNUSED(rr_amiga_state_save) UNUSED(rr_amiga_cpu_factor) UNUSED(rr_amiga_snap_bound)
+UNUSED(rr_amiga_snap_save) UNUSED(rr_amiga_digest) UNUSED(rr_amiga_side_effects) UNUSED(rr_amiga_session_save) UNUSED(rr_amiga_session_save_put)
+UNUSED(rr_amiga_session_save_commit) UNUSED(rr_amiga_port1_mode)
+int rr_amiga_port1_device(void *session) { (void)session; return 0; }
+#endif
+#ifdef PADKEYS_ATARIST
+UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
+UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
+UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
+UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load)
+#endif
+#ifdef PADKEYS_MSX
+UNUSED(tms9918_set_all_sprites) UNUSED(msx_v9938_set_all_sprites)
+#endif
+#else
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+/* The session and the mouse are the harness's: the kit's own are not asked. */
+#define rrhk_session_active harness_session_active
+#define rrhk_session_keys harness_session_keys
+#define rrhk_session_pointer harness_session_pointer
+#define SDL_GetRelativeMouseState harness_mouse
+#include "hostkit/hostkit.h"
+#include "platform_io.h"
+static bool in_session, host_types;
+static Uint8 host_keys[SDL_NUM_SCANCODES];
+static Uint32 harness_buttons;
+static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; return harness_buttons; }
+#define SDL_GetMouseState harness_mouse
+bool harness_session_active(void) { return in_session; }
+bool harness_session_keys(uint8_t *state) { memcpy(state, host_keys, SDL_NUM_SCANCODES); return host_types; }
+bool harness_session_pointer(int port, RrhkPointer *pointer) { (void)port; memset(pointer, 0, sizeof *pointer); pointer->offscreen = true; return false; }
+
+/* ---- what the frontend of a game gives its adapter ---- */
+static bool guest_keyboard, mouse_grab, mouse_game, input_focus = true, fast_forward, want_swap, want_eject;
+static int loading_holdoff, swap_drive, swap_direction;
+static const Uint8 *keys;
+static int mouse_dx, mouse_dy;
+static Uint32 mouse_buttons;
+static unsigned width, height;
+static double aspect_ratio = 4.0 / 3.0;
+static char player_config[1024] = "player.cfg";
+static uint64_t banked_fallback_steps;
+static uint8_t given[1024];        /* what the machine was given this frame */
+
+#define STUB_STATES(name) \
+    static bool name##_game_state_file(const wchar_t *p, bool l) { (void)p; (void)l; return false; } \
+    static bool name##_game_state_path(wchar_t *p, size_t c) { (void)p; (void)c; return false; } \
+    static size_t name##_snap_bound(void) { return 0; } \
+    static size_t name##_snap_save(void *b, size_t c) { (void)b; (void)c; return 0; } \
+    static bool name##_snap_load(const void *b, size_t s) { (void)b; (void)s; return false; } \
+    static uint64_t name##_snap_digest(void) { return 0; } \
+    static void name##_side_effects(bool a) { (void)a; } \
+    static void name##_session_begin(uint64_t c) { (void)c; }
+#define STUB_SAVES(name) \
+    static size_t name##_session_save(void *o, size_t c) { (void)o; (void)c; return 0; } \
+    static bool name##_session_save_put(const void *i, size_t s) { (void)i; (void)s; return false; } \
+    static bool name##_session_save_commit(void) { return false; }
+
+#if defined(PADKEYS_ZXS)
+#include "zxs_machine.h"
+STUB_STATES(zxs)
+unsigned zxs_audio_take(ZxsMachine *m, int16_t *o, unsigned c) { (void)m; (void)o; (void)c; return 0; }
+#include "hostkit/adapters/rrhk_zxs.inc"
+static ZxsMachine machine_state;
+static void inputs(void) { z_inputs(&machine_state); memcpy(given, machine_state.keys, 8); given[8] = machine_state.kempston; }
+static void variant(int n) { z_pads_from_image((uint8_t)(n & 3)); }
+static const int old_controls = Z_PAUSE, up = Z_UP;
+#elif defined(PADKEYS_MSX)
+#include "msx_machine.h"
+STUB_STATES(msx)
+STUB_SAVES(msx)
+static uint8_t joy[2];
+void msx_joystick(MsxMachine *m, int port, uint8_t bits) { (void)m; joy[port] = bits; }
+unsigned msx_audio_take(MsxMachine *m, int16_t *o, unsigned c) { (void)m; (void)o; (void)c; return 0; }
+#include "hostkit/adapters/rrhk_msx.inc"
+static MsxMachine machine_state;
+static void inputs(void) { m_inputs(&machine_state); memcpy(given, machine_state.keys, MSX_KEY_ROWS); given[16] = joy[0]; given[17] = joy[1]; }
+static void variant(int n) { (void)n; }
+static const int old_controls = M_PAUSE, up = M_UP;
+#elif defined(PADKEYS_CPC)
+#include "cpc_machine.h"
+#include "rrhk_boot_keys.h"
+static const RrhkBootKey boot_list[2] = {{4, 0}, {40, 1}};
+static const RrhkBootKeys rr_boot_keys = {10, 2, 1, 2, boot_list};
+STUB_STATES(cpc)
+STUB_SAVES(cpc)
+#include "hostkit/adapters/rrhk_cpc.inc"
+static CpcMachine machine_state;
+static void inputs(void) { c_inputs(&machine_state); memcpy(given, machine_state.ppi.keys, CPC_KEY_ROWS); given[16] = machine_state.ppi.joystick[0]; given[17] = machine_state.ppi.joystick[1]; }
+static void variant(int n) { machine_state.frames = (n & 7) ? 1000 : (n >> 3) % 20; }      /* one frame in eight is inside the boot key sequence */
+static const int old_controls = C_PAUSE, up = C_UP;
+#elif defined(PADKEYS_AMIGA)
+#include "amiga_session.h"
+enum { PATH_CAP = 1024 };
+static RrAmigaSession *session;
+static char port1_config[PATH_CAP], cpu_config[PATH_CAP], state_slot[PATH_CAP];
+static int port1_option = -1, cpu_option = -1, cpu_default = 1, cpu_mhz = 7;
+#define RR_AMIGA_STATE_ABI ""
+#define RR_AMIGA_SOURCE_IDENTITY ""
+static bool cpu_stock_only, restart_requested, quit_requested, interpreter_only;
+static uint64_t frame_number, frame_limit;
+static void fail(const char *text) { (void)text; }
+void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) { (void)s; given[200] = (uint8_t)bits; }
+void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) { (void)s; given[201] = (uint8_t)bits; }
+void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) { (void)s; given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)(left | right << 1); }
+void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) { (void)s; memcpy(given, held, 128); }
+#include "hostkit/adapters/rrhk_amiga.inc"
+static void inputs(void) { a_inputs(); }
+static void variant(int n) { (void)n; }
+static const int old_controls = A_PAUSE, up = A_UP;
+#elif defined(PADKEYS_ATARIST)
+#include <libretro.h>
+#include "atarist_session.h"
+enum { PATH_CAP = 1024 };
+static RrStSession *session;
+static char state_slot[PATH_CAP], writes_path[PATH_CAP];
+static bool restart_requested, quit_requested, interpreter_only;
+static uint64_t frame_number, frame_limit;
+static void fail(const char *text) { (void)text; }
+void rr_st_joystick(RrStSession *s, unsigned port, unsigned bits) { (void)s; given[900 + port] = (uint8_t)bits; }
+void rr_st_mouse(RrStSession *s, int dx, int dy, int left, int right) { (void)s; given[902] = (uint8_t)dx; given[903] = (uint8_t)dy; given[904] = (uint8_t)(left | right << 1); }
+void rr_st_key(RrStSession *s, unsigned key, int down) { (void)s; given[key] = (uint8_t)down; }
+static void live_test_tick(unsigned frame) { (void)frame; }
+static void writes_tick(bool now) { (void)now; }
+static int state_load(const char *slot) { (void)slot; return 1; }
+static int state_save(const char *slot, bool probe) { (void)slot; (void)probe; return 1; }
+static uint8_t *read_file(const char *path, uint32_t *size) { (void)path; (void)size; return NULL; }
+static FILE *open_utf8(const char *path, const wchar_t *mode) { (void)path; (void)mode; return NULL; }
+#include "hostkit/adapters/rrhk_atarist.inc"
+static void inputs(void) { s_inputs(); }
+static void variant(int n) { (void)n; }
+static const int old_controls = S_PAUSE, up = S_UP;
+#endif
+
+int rr_feedback_toggle(void) { return 0; }
+const char *rr_feedback_label(void) { return ""; }
+int rr_feedback_pending(void) { return 0; }
+void rr_feedback_finish(void) {}
+#ifndef _WIN32
+const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return NULL; }
+#endif
+void rrhk_bind(const RrhkMachine *machine);
+
+static void frame(uint16_t p1, uint16_t p2) {
+#if defined(PADKEYS_AMIGA) || defined(PADKEYS_ATARIST)
+    ca.pad[0] = p1; ca.pad[1] = p2;        /* their run_frame runs the machine: the words alone here */
+#ifdef RRHK_KEY_ROWS
+    rrc_pads(p1, p2);
+#endif
+#else
+    rrhk_adapter()->run_frame(p1, p2);
+#endif
+    inputs();
+}
+
+static uint32_t seed = 20261203;
+static uint32_t next(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
+static int trace(Uint8 *held) {
+    uint64_t hash = 14695981039346656037ull;
+    for (int n = 0; n < 200000; ++n) {
+        memset(held, 0, SDL_NUM_SCANCODES); memset(host_keys, 0, sizeof host_keys);
+        for (int k = (int)(next() % 4); k > 0; --k) held[4 + next() % 228] = 1;
+        if (next() % 4 == 0) held[rrhk_ui()->keys[0][next() % (unsigned)old_controls]] = 1;
+        held[0] = 0;
+        SDL_SetModState((SDL_Keymod)(next() % 8 ? 0 : next() % 2 ? KMOD_LCTRL | KMOD_LALT : KMOD_LCTRL));
+        guest_keyboard = next() % 4 == 0; input_focus = next() % 8 != 0;
+        in_session = next() % 4 == 0; host_types = next() % 2;
+        if (in_session && host_types) for (int k = 0; k < 3; ++k) host_keys[4 + next() % 97] = 1;
+        if (next() % 16 == 0) rrhk_ui()->menu = RRHK_MENU_OPTIONS; else rrhk_ui()->menu = 0;
+        variant(n);
+        const uint16_t mask = (uint16_t)((1u << old_controls) - 1);
+        frame((uint16_t)(next() & next() & mask), (uint16_t)(next() & next() & mask));
+        for (size_t i = 0; i < sizeof given; ++i) hash = (hash ^ given[i]) * 1099511628211ull;
+    }
+    printf("%016llx\n", (unsigned long long)hash);
+    return 0;
+}
+
+#ifdef RRHK_KEY_ROWS
+void rrhk_pad_keys_load(void);
+static int failures;
+static bool map_one(int player, int action, int scan) {
+    FILE *f = fopen("pad-keys.cfg", "wb");
+    if (!f) return false;
+    fprintf(f, "Retro-Recomp pad keys 1\n");
+    if (scan) fprintf(f, "p%d_%d=%d\n", player + 1, action, scan);
+    fclose(f);
+    rrhk_pad_keys_load();
+    return rrhk_pad_key(player, action) == scan;
+}
+static int check(Uint8 *held) {
+    const RrhkMachine *m = rrhk_adapter();
+    static uint8_t typed[sizeof given], rest[sizeof given];
+    int count = 0;
+    variant(1);
+    map_one(0, up, 0);
+    if (m->guest_key_columns > 13 || (m->guest_key_count + m->guest_key_columns - 1) / m->guest_key_columns > 9) { fprintf(stderr, "FAIL the grid is too large\n"); ++failures; }
+    if (m->key_rows != old_controls + 2 || m->action_count != old_controls + 1 + RRHK_KEY_ROWS) { fprintf(stderr, "FAIL the « Key » rows\n"); ++failures; }
+    if (m->action_count > 16) { fprintf(stderr, "FAIL a match carries sixteen controls\n"); ++failures; }
+    for (int a = 0; a < m->action_count; ++a) if (m->actions[a].bit != 1u << a) { fprintf(stderr, "FAIL action %d: its bit\n", a); ++failures; }
+    frame(0, 0); memcpy(rest, given, sizeof given);
+    for (int i = 0; i < m->guest_key_count; ++i) {
+        const RrhkGuestKey *key = &m->guest_keys[i];
+        if (!key->label) continue;
+        ++count;
+        if (strlen(key->label) > 3) { fprintf(stderr, "FAIL %s: a label has at most three characters\n", key->label); ++failures; }
+        for (int j = 0; j < i; ++j) if (m->guest_keys[j].label && m->guest_keys[j].scan == key->scan) { fprintf(stderr, "FAIL %s: its key twice\n", key->label); ++failures; }
+        map_one(0, up, 0);
+        memset(held, 0, SDL_NUM_SCANCODES); held[key->scan] = 1; guest_keyboard = true;
+        in_session = true; host_types = true; memset(host_keys, 0, sizeof host_keys); host_keys[key->scan] = 1;      /* no function key is kept there */
+        frame(0, 0); memcpy(typed, given, sizeof given);
+        in_session = host_types = guest_keyboard = false; memset(held, 0, SDL_NUM_SCANCODES); memset(host_keys, 0, sizeof host_keys);
+        if (!memcmp(typed, rest, sizeof given)) { fprintf(stderr, "FAIL %s: the machine has no such key\n", key->label); ++failures; continue; }
+        for (int way = 0; way < 6; ++way) {
+            const int player = way & 1;
+            in_session = way / 2 == 2; guest_keyboard = way / 2 == 1;
+            if (!map_one(player, up, key->scan)) { fprintf(stderr, "FAIL %s: not read back\n", key->label); ++failures; break; }
+            frame(player ? 0 : 1u << up, player ? 1u << up : 0);
+            if (memcmp(given, typed, sizeof given)) { fprintf(stderr, "FAIL %s: player %d, way %d\n", key->label, player + 1, way / 2); ++failures; }
+            in_session = guest_keyboard = false;
+            frame(0, 0);
+            if (memcmp(given, rest, sizeof given)) { fprintf(stderr, "FAIL %s: still held\n", key->label); ++failures; }
+        }
+    }
+#if defined(PADKEYS_AMIGA)
+    /* a mouse game, its mouse captured: the left click stays the mouse's while Button A holds a key, and the click types nothing */
+    mouse_game = mouse_grab = true;
+    map_one(0, RRC_BUTTON_A, SDL_SCANCODE_A);
+    harness_buttons = SDL_BUTTON_LMASK;
+    if (x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL the click is Button A, which holds a key\n"); ++failures; }
+    frame(0, 0);
+    if (given[204] != 1) { fprintf(stderr, "FAIL the click is lost\n"); ++failures; }
+    for (int k = 0; k < 128; ++k) if (given[k]) { fprintf(stderr, "FAIL the click types\n"); ++failures; }
+    map_one(0, RRC_BUTTON_A, 0);
+    if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL without a key the click is Button A\n"); ++failures; }
+    harness_buttons = 0; mouse_game = mouse_grab = false;
+    frame(0, 0);
+#endif
+    /* not with the focus elsewhere nor in a menu */
+    map_one(0, up, SDL_SCANCODE_A);
+    input_focus = false; frame(1u << up, 0);
+    if (memcmp(given, rest, sizeof given)) { fprintf(stderr, "FAIL held without the focus\n"); ++failures; }
+    input_focus = true; rrhk_ui()->menu = RRHK_MENU_OPTIONS; frame(1u << up, 0);
+    if (memcmp(given, rest, sizeof given)) { fprintf(stderr, "FAIL held in a menu\n"); ++failures; }
+    remove("pad-keys.cfg");
+    if (failures) return 1;
+    printf("PASS: %d keys\n", count);
+    return 0;
+}
+#endif
+
+int main(int argc, char **argv) {
+    SDL_SetMainReady();
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
+    rrhk_bind(rrhk_adapter());
+    ca.windowed = true;
+    Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
+    int result = 3;
+    if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);
+#ifdef RRHK_KEY_ROWS
+    else result = check(held);
+#endif
+    SDL_Quit();
+    return result;
+}
+#endif

@@ -164,6 +164,43 @@ eight languages; `--json` carries `route_verdict` on the game's row. It is a war
 **What moves:** no stamp (`route_verdict` and `batch` are judges, the window and the words are interface). An existing export says it at its next
 conversion.
 
+## Sharp X68000: the keys XF1 to XF5 and « _ », and the 0 key alone (next release)
+
+`native/x68000_machine/input.c` gives XF1 to XF5 host keys of their own (`RETROK_F13`, `F14`, `F15`, `MODE`, `MENU`). They were
+reachable only with COMPOSE, which stops every other key while held and which the player's host never sends. The 0 key sent two keys,
+0 (`0x0b`) and « _ » (`0x34`), as specification 3.2 recorded it; it is now 0 alone, and « _ » has its own (`RETROK_UNDERSCORE`).
+They are for the keys of the pad (HOST_KIT D48), whose table has them; a PC keyboard types them where it has F13 to F17, the JIS « _ » and F18 (the keypad's CLR).
+The PC's numeric keypad now types the X68000's too.
+
+The X68000's game stamp moves, and no other machine's. A quick state of an earlier export is refused cleanly.
+`tests/test_x68000_keyboard.py` presses each host key alone and reads the codes the machine is sent; it fails on the former table.
+**It was a real fault for anyone who typed on the X68000:** a 0 typed on the PC keyboard also typed « _ » in a name or a command.
+
+## Sharp X68000: a route whose picture stopped is recorded (next release)
+
+The warning about a game whose every test route is still or black (`route_verdict.py`) reads `last_picture_change_frame`, which an X68000 report did
+not have. Each route's liveness record now carries it, read from the trace the conversion already compares (no change in the machine or the player).
+A picture equal to the previous frame's or to the one before it is no change, so a still picture shown one field at a time is still.
+
+Checked on the interpreted reference, 4,000 frames, on the owner's disks and on scratch copies made to branch to themselves in the game's code:
+
+| Disk | Healthy: last change | Stuck copy: last change |
+|---|---:|---:|
+| Bosconian | 3,999 | 956 |
+| Star Force | 3,999 | 1,317 |
+| Quarth | 3,999 | 557 |
+| Puzznick | 3,991 | 1,230 |
+| Arkanoid Revenge of Doh | 3,969 | 3,977 |
+
+- The picture has no noise of its own: after the first four hangs the hash never moved again.
+- Two real conversions: Bosconian says 3,999 on its three routes; the stuck copy of Quarth says 557 on its three routes, and is converted as before
+  (0 interpreted instructions on both).
+- **Limits.** Arkanoid's stuck copy keeps the system's blinking cursor, and a disk whose files are gone can end at Human68k's prompt, where the route's
+  keys write: both go on changing the picture, so they read as moving. And `route_verdict` calls a route still when its picture stopped in the first
+  tenth, frame 400 of 4,000, while an X68000 game may still be loading then: a game that hangs later, like that copy of Quarth, is recorded, not warned about.
+
+**What moves:** the X68000 game stamp only, with the section above. The silent-route rule does not change.
+
 ## Philips CD-i: the pad moves the pointer as a player expects (next release)
 
 Arthur's first games (3 December 2026): the pointer crept up by itself, and the pad's directions felt as if they needed several presses.
@@ -263,6 +300,23 @@ Small debts kept since November so that no host stamp moved, paid with the secti
 - **A third gun, alone** ([HOST_KIT D37](HOST_KIT.md#d37)): pad 3 aims the third gun of Laser Ghost (System 18). A match carries two.
 - **What moves:** every host stamp, with the section above, and the **game stamp of the ColecoVision, the CPC, the MSX, MSX2 and MSX2+**, whose build modules staged
   `rrhk_text.h`, and the Neo Geo's (its controls check, `neogeo_controls_checks.c`, is one of its inputs; no game code of it changes). No quick state and no saved setting changes.
+
+## The computers: a key of the machine on a control of the pad (next release)
+
+F2's gamepad page of a computer says what each control presses, and a key of the machine's keyboard can take the joystick's place; six controls « Key 1 » to « Key 6 » are added
+([HOST_KIT D48](HOST_KIT.md#d48), [CONTROLS](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
+
+- **What moves:** every **host** stamp, with the sections above (the shell and the text catalogue), and the X68000's **game** stamp: its frontend, `reference_host.c`, reads the keys. No build stamp. The X68000's liveness
+  record came in the same branch: one line of the docstring of `delivery_evidence.py` says so, which moves the **game** stamp of every machine but Adventure (ScummVM); all of those
+  published have already moved in this release.
+- **What a player sees without touching it:** the same game. Without a chosen key the machine is given the same inputs, frame for frame: 200,000 pseudo-random frames of pads, keys, focus, menus and
+  sessions gave the same inputs before and after, on the Spectrum, the CPC, the MSX, the Amiga and the ST; the X68000 has its own checks.
+- **Settings:** a new file, `pad-keys.cfg`, in the game's folder of `datas`, only once a key was chosen. The new controls come after the old ones in the bindings (`p0_key<n>`, `p0_pad<n>`):
+  every saved binding of 1.12.1 is where it was. An earlier release ignores both. A quick state carries none of it.
+- **Multiplayer:** no change of the session's ABI. Two options more on a computer, `padkeys1` and `padkeys2` ([HOST_KIT D48](HOST_KIT.md#d48)).
+  Shown on Manic Miner, two copies with two different files, rollback, a save, a load and a restart: equal digests; they part when each seat keeps its own map. The digests hold the
+  keyboard's matrix, so this shows that the maps are equal, not that the game reads the key: the virtual pad on the game's own picture shows that.
+- **Found on the way:** the keypad's `(` and `)` of the Amiga and of the Atari ST are read from a PC keyboard that has them.
 
 ## Every machine on the kit: tools to time a game (next release)
 

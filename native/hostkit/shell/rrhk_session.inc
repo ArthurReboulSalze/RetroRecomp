@@ -310,8 +310,22 @@ static void copy_name(char *out, size_t cap, const uint8_t *text, size_t length)
 
 /* ---- opening ---- */
 
+/* The run-changing options of this game: the kit's own lines (a computer's keys on the pad, D48), then the machine's. One place for HELLO, the
+ * match's baseline and the host's check for a change, so that the three always compare the same text. */
+static bool has_options(const RrhkMachine *m) { return m->guest_keys || m->session_options; }
+static size_t all_options(const RrhkMachine *m, char *out, size_t capacity) {
+    size_t length = rrhk_pad_keys_options(out, capacity);
+    if (length > capacity || !m->session_options) return length;
+    const size_t at = length ? length + 1 : 0;
+    const size_t more = at < capacity ? m->session_options(out + at, capacity - at) : capacity;
+    if (!more) return length;
+    if (length) out[length] = '\n';
+    return at + more;
+}
+/* SETUP's options, at the match's start and at every restart inside it. The kit's lines never reach the machine. */
 static bool apply_options(const RrhkMachine *m, const uint8_t *text, size_t length) {
     size_t start = 0;
+    rrhk_pad_keys_match();
     while (start < length) {
         size_t end = start;
         while (end < length && text[end] != '\n') ++end;
@@ -323,7 +337,9 @@ static bool apply_options(const RrhkMachine *m, const uint8_t *text, size_t leng
             char *equal = strchr(line, '=');
             if (!equal) { refuse(RRHK_REFUSED_OPTION, line); return false; }
             *equal = 0;
-            if (!m->session_option || !m->session_option(line, equal + 1)) { refuse(RRHK_REFUSED_OPTION, line); return false; }
+            const int kit = rrhk_pad_keys_option(line, equal + 1);
+            if (kit > 0) { start = end + 1; continue; }
+            if (kit < 0 || !m->session_option || !m->session_option(line, equal + 1)) { refuse(RRHK_REFUSED_OPTION, line); return false; }
         }
         start = end + 1;
     }
@@ -384,7 +400,7 @@ bool rrhk_session_open(RrhkRun *run) {
     hello[12] = (uint8_t)name_length;
     memcpy(hello + 13, name, name_length);
     /* This PC's run-changing options: the host's are what every seat plays with (they come back in SETUP). */
-    size_t options = m->session_options ? m->session_options((char *)hello + 15 + name_length, RRHK_SESSION_MAX_OPTIONS) : 0;
+    size_t options = all_options(m, (char *)hello + 15 + name_length, RRHK_SESSION_MAX_OPTIONS);
     if (options > RRHK_SESSION_MAX_OPTIONS) options = 0;
     for (size_t i = 0; i < options; ++i) {
         const uint8_t c = hello[15 + name_length + i];
@@ -488,10 +504,11 @@ static bool setup(const RrhkMachine *m, const uint8_t *payload, uint16_t length)
     free(s.hello_save); s.hello_save = NULL; s.hello_size = 0;
     if (m->session_begin) m->session_begin(RRHK_SESSION_CLOCK);
     /* The host's options as the match plays them (SETUP's applied): a change of them later is the host's (relaunch). */
-    if (!s.guest && m->session_options) {
-        s.match_options_length = m->session_options(s.match_options, sizeof s.match_options);
+    if (!s.guest && has_options(m)) {
+        s.match_options_length = all_options(m, s.match_options, sizeof s.match_options);
         s.options_known = s.match_options_length <= sizeof s.match_options;
     }
+    if (s.guest && rrhk_pad_keys_differ()) rrhk_notice(rr_tr("The host's pad keys are used in this match"), 4500);
     s.setup = true;
     fprintf(stderr, "[session] started: seat %u, %u ports, ring %u, %s; physical latency unmeasured\n",
             seat + 1, ports, depth, s.guest ? "guest" : "host");
@@ -706,9 +723,9 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
     }
     /* Session ABI 9: the host changed a run-changing option (a row, its key, a run-changing page) once its menu is closed. It
      * runs no frame with it: it says it to the worker, which starts the match again for everyone with the new options. */
-    if (!s.guest && s.options_known && !s.relaunching && !rrhk.menu && m->session_options) {
+    if (!s.guest && s.options_known && !s.relaunching && !rrhk.menu && has_options(m)) {
         char now[RRHK_SESSION_MAX_OPTIONS];
-        const size_t n = m->session_options(now, sizeof now);
+        const size_t n = all_options(m, now, sizeof now);
         if (n <= sizeof now && (n != s.match_options_length || memcmp(now, s.match_options, n))) {
             uint8_t out[2 + RRHK_SESSION_MAX_OPTIONS];
             put16(out, (uint16_t)n);

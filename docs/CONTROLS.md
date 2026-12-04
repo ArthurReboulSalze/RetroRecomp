@@ -482,6 +482,24 @@ options page of F2 has a row **Keyboard (Ctrl+Alt+K): game controls / computer o
 (a notice says when none is connected); Ctrl+Alt chords and Ctrl+F1–F12 keep working, so the player can always switch back.
 The choice is kept per game, in the game's own `player.cfg`; each game starts with the game controls.
 
+### A key of the computer on the pad
+
+On the ZX Spectrum, Amstrad CPC, MSX, Amiga, Atari ST and Sharp X68000, the gamepad page of F2 (Controls) has one more column: what each control presses. It is the
+joystick, or the key the joystick interface stands for on a Spectrum, until you choose a key of the machine:
+
+1. Select the control (Left, for instance) and press **K**, or **Y** on the pad.
+2. Press the key on your keyboard; or, with the pad alone, walk the machine's keyboard with the D-pad and press **A**. **B** or Escape goes back. The first cell gives the joystick back.
+
+So a game played with Q A O P and SPACE is played with the pad. The directions and the buttons can all hold a key, and so can Start and Select. Six more controls, **Key 1** to **Key 6**,
+wait for the other keys of a game (P to pause, 1 to start): they are on X, Y, L1 and R1 of the pad, the last two on no button, and press nothing until you give them a key. A
+button or a combination you had already chosen keeps its button: the Key row that would have used it has none.
+
+A control with a key no longer presses the joystick. The keys work whatever **Ctrl+Alt+K** says. They are kept for each game, in `pad-keys.cfg` beside the game's `player.cfg`, for each player;
+**Restore defaults** on the page removes them. The machine's own ESC can be given too (two presses break a BASIC program on a CPC). On a CPC, the keys 6 5 R T G F share the second
+joystick's line, as on the machine.
+
+In a multiplayer match everyone plays with the host's keys, for player 1 and for player 2; each player keeps their own buttons. The keys cannot be changed during the match.
+
 ### The pointer of a CD-i (in development)
 
 The only controller of a Philips CD-i player is a pointing device with two buttons. The mouse is captured while the game plays (its left and right

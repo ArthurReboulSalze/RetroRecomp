@@ -20,7 +20,7 @@ the X68000): `report_fields` selects and renames from the common record. The nam
     frames                      frames                       frames
     distinct_pictures           distinct_pictures            distinct_pictures
     picture_changes             picture_changes              (not reported)
-    last_picture_change_frame   last_picture_change_frame    (not reported)
+    last_picture_change_frame   last_picture_change_frame    last_picture_change_frame
     audible_frames              audible_frames               (not reported; `nonzero_samples` from the replay report)
     last_audible_frame          last_audible_frame           (not reported)
     distinct_sound_blocks       (not reported)               distinct_audio_blocks

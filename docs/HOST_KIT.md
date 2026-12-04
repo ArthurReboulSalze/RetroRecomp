@@ -1186,6 +1186,31 @@ X68000 too, without asking again**.
     a match agrees. The gun page, the computers' pad-as-mouse and the CD-i's pointer read it; before, there were three copies, the computers' per
     axis (a square). No rest calibration of the stick: the threshold is half the travel, far above a worn stick's offset. **Proof:** `tools/hostkit_guns_selftest.py`, cases `gyro`, `gyro2`, `optional`, `bluetooth`, `pointer` (SDL's events pushed for virtual pads,
     the pads' gyro and touchpad stood in for). Not proved: that SDL turns a real sensor on, the axes' signs, the feel. The pads tried by a hand are named in CONTROLS.md.
+* <a id="d48"></a>**D48 — A key of the machine on a control of the pad** (a player's request, Arthur, 3 December 2026). On the computers (ZX Spectrum, Amstrad CPC, MSX, MSX2, MSX2+,
+  Amiga, Atari ST, X68000) each control of a player presses the joystick, as ever, or one key of the machine. `native/hostkit/shell/rrhk_padkeys.inc`, included by `rrhk_menu.c`.
+  * **Two links, not one.** F2's binding (a button, or a PC key, presses a control) does not change. What the control presses is new: `rrhk_pad_keys` gives a frame's pad word without
+    the controls that hold a key, and those keys as host scancodes. So the pad word decides everything: autofire, a test run's script, a frame run again.
+    A control with a key presses that key alone: not the joystick, nor what the machine adds to it (the CPC's and the MSX's cursor keys and SPACE, Start's key).
+  * **What a machine declares:** `guest_keys` (its keyboard as it is drawn: a label of three characters at most, the whole name, the host key that stands for it in the adapter's own
+    table), `guest_key_columns` (at most 13, for 9 rows), `key_rows`, `pad_default` (what a control presses without a key, when it is a key), `pad_key_defaults` (reviewed keys of one
+    game: none today) and `pad_keys_path`. `rrc_pad_key_table` of `rrhk_computer.inc` wires them. A key no PC keyboard has takes one of F13 to F24 in the adapter's table.
+  * **One filter.** `rrc_guest_key` says whether the machine has a host key down: a key a pad holds, else the PC's by the rules of the guest keyboard. Every adapter asks it; their
+    five copies of « is this key bound to the pad » are gone.
+  * **A match** (agreed with the multiplayer specialist; no change of the session's ABI): the host's map is every seat's, port by port; a guest keeps its own bindings. It travels as
+    two run-changing options the kit writes and reads itself, around the machine's: `padkeys1=` and `padkeys2=`, two hexadecimal digits per control, the map in force; an empty value is
+    no key. SETUP starts every seat from nothing, so a line that does not come is no key for everyone. HELLO, the match's baseline and the host's RELAUNCH
+    check write them through one helper. The map is frozen: the page refuses, nobody writes the file, and a guest whose keys differ is told once.
+    The keys a pad holds do not depend on this PC's focus or menu there. While the host types, Start's key and the aliases of a pad are left out, a key given to a control never is.
+  * **A mouse game of a computer:** a control with a key is no mouse button and moves no pointer, the stick's side of that direction included; the captured mouse keeps its own button.
+  * **Six more controls,** « Key 1 » to « Key 6 » (`RRHK_KEY_ACTIONS`), after the machine's own, so that no saved binding changes place. They press nothing until a key is given to
+    them, and start on X, Y, L1 and R1, the last two on nothing. A default button another control of the player has, or one of the player's combinations uses, is dropped
+    (`rrhk_key_rows_settle`), never shared.
+  * **The page.** The gamepad page has a column for what each control presses. K, or Y on the pad, opens the chooser: a press on the PC keyboard is taken at once (the printed letter on
+    every layout, any other key by its place, Escape to go back), or the D-pad, A and B walk the machine's keyboard. Restore defaults gives the joystick back. A host-side row (Pause) has no key.
+  * **The file** `pad-keys.cfg`, beside the game's `player.cfg` (which a 1.12.1 game drops when anything follows its one line): a first line with its version, then one line for each
+    control that differs from the default. A line that is wrong and the whole file is ignored.
+  * Self-test: `tools/hostkit_padkeys_selftest.py` (the real loop with virtual pads, on a 1.12.1 preferences file; then each computer's adapter with stubs for its machine: every key of its table, from a
+    pad, presses what typing it presses). The X68000's is in `tests/test_x68000_controls.py`.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

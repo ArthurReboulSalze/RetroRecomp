@@ -910,7 +910,8 @@ reads rows a machine already writes; it never runs a game.
   `last_picture_change_frame`, `audible_frames`, `last_audible_frame`, `distinct_sound_blocks`, `distinct_ram_states` and
   `distinct_program_counters`. CPS-1 reports the first six (`final_checks[].liveness`). The X68000 reports `frames`,
   `distinct_pictures`, `distinct_audio_blocks` (= `distinct_sound_blocks`), `distinct_ram_states` and
-  `distinct_program_counters`, then `nonblack_frames` and `nonzero_samples` from its replay report (`liveness[]`). Frame
+  `distinct_program_counters`, its own `last_picture_change_frame` (one that skips a picture equal to the one two frames before),
+  then `nonblack_frames` and `nonzero_samples` from its replay report (`liveness[]`). Frame
   numbers are the machine's own: CPS-1 and Neo Geo count from 1, the X68000 from 0. Neo Geo reports the CPS-1 six keys (`final_checks[].liveness`).
 - **Packed replay.** `deliver_packed` compresses a copy of the build as publication does and takes its SHA-256 before any
   replay; `replay_packed` (or `replay_routes` where the machine's callback compares by itself) replays that copy on every

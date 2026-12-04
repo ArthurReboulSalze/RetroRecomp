@@ -300,6 +300,8 @@ void rrhk_poll_events(RrhkRun *run) {
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
         if (rrhk_wheel_event(&event)) continue;
+        /* D48: the chooser of a machine's key, while it is open, takes the keys and the buttons. */
+        if (rrhk_pad_key_event(&event)) continue;
         /* A computer's own shortcuts and the guest keyboard come first (X68000). */
         if (m->event && m->event(&event, &run->running)) {
             /* a pad's button the machine took (the keypad's D-pad) is still seen held, or let go, by the combinations */
@@ -370,7 +372,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
                 key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
                     b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : b == SDL_CONTROLLER_BUTTON_X ? SDL_SCANCODE_DELETE :
-                    SDL_SCANCODE_UNKNOWN;
+                    b == SDL_CONTROLLER_BUTTON_Y && m->guest_keys ? SDL_SCANCODE_K : SDL_SCANCODE_UNKNOWN;
             }
         }
         /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. */
@@ -537,7 +539,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (key == SDL_SCANCODE_UP) rrhk.row = (rrhk.row + rrhk_page_rows() - 1) % rrhk_page_rows();
             else if (key == SDL_SCANCODE_DOWN) rrhk.row = (rrhk.row + 1) % rrhk_page_rows();
             else if (rrhk_restore_row()) {
-                if (enter) rrhk_restore_page();
+                if (enter) { rrhk_restore_page(); rrhk_pad_keys_restore(rrhk.player); }
             } else if (rrhk_pad_row_at(rrhk.row)) {
                 /* 1.7.5: a machine row (RrhkMachine.pad_rows): Enter the next value, - the previous one */
                 const RrhkPadRow *own = rrhk_pad_row_at(rrhk.row);
@@ -556,6 +558,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (enter) rrhk_combo_start(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
                 else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_combo_clear(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
             } else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_clear_binding();   /* 1.7.6: every machine */
+            else if (key == SDL_SCANCODE_K && m->guest_keys) rrhk_pad_key_open();     /* D48 */
             else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */
             else if (enter) rrhk.capturing = 1;
         }

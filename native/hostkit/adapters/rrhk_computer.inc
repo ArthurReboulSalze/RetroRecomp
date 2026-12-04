@@ -14,13 +14,16 @@
  *   guest_keyboard mouse_grab mouse_game input_focus fast_forward loading_holdoff want_swap swap_drive swap_direction want_eject
  *   keys mouse_dx mouse_dy mouse_buttons width height aspect_ratio player_config
  * What the computer does not decide stays in the adapter: the actions themselves, the picture, the sound, the state, the machine table.
+ * A key of the machine on a control of the pad (docs/HOST_KIT.md D48): the adapter gives its frame's words to rrc_pads, asks rrc_guest_key for each key of
+ * the PC's keyboard its table knows, and wires guest_keys, key_rows (RRC_KEY1, its « Key 1 » action) and pad_keys_path.
  * The machine table wires the computer's hooks: settings_loaded, option_rows, key_event, help_lines, help_controls, frame_start,
  * finished, event, keyboard_pad, fast_forward, game_rect, help_page and action_held (the x_ functions below). */
 
 /* The state of the windowed player that the computer's functions keep. */
 static struct {
    bool windowed;                 /* the kit runs the loop */
-   uint16_t pad[2];               /* the kit's pad word of each player for this frame */
+   uint16_t pad[2];               /* the kit's pad word of each player for this frame, without the controls that hold a key (D48) */
+   Uint8 pad_key[SDL_NUM_SCANCODES];   /* the keys those controls hold, as host keys */
    int help_page, escape_held;
    bool started, relative;
    bool capture_click;            /* the click that captured the mouse is the host's: the guest's left button stays up until it is released */
@@ -41,6 +44,13 @@ static struct {
 static bool rrc_session(void) { return rrhk_session_active(); }
 static bool session_typing;            /* the host's Ctrl+Alt+K in this session (never written to player.cfg) */
 static Uint8 session_key_state[SDL_NUM_SCANCODES];
+
+/* The frame's pad words: what the joysticks are, and the keys of the machine the pads hold. */
+static void rrc_pads(uint16_t p1, uint16_t p2) {
+   memset(ca.pad_key, 0, sizeof ca.pad_key);
+   ca.pad[0] = rrhk_pad_keys(0, p1, ca.pad_key);
+   ca.pad[1] = rrhk_pad_keys(1, p2, ca.pad_key);
+}
 
 static int player_blocked(void) { const RrhkUi *ui = rrhk_ui(); return ca.windowed && !rrc_session() && (ui->menu || ui->paused); }
 static int player_escape_held(void) { return ca.windowed && ca.escape_held; }
@@ -65,6 +75,11 @@ static int player_start(void) {
    return (ca.pad[0] & RRC_BIT(RRC_START)) != 0;
 }
 static int player_pad_start(void) {
+   /* A key given to what the Start button presses (D48) is that key alone. */
+   int a;
+   if (rrhk_ui()->machine)       /* a headless run has no machine on the kit, and no pad */
+      for (a = 0; a < rrhk_ui()->machine->action_count; a++)
+         if (rrhk_ui()->buttons[0][a] == SDL_CONTROLLER_BUTTON_START && rrhk_pad_key(0, a)) return 0;
    SDL_GameController *pad = ca.windowed && !rrc_session() ? rrhk_ui()->pads[0] : NULL;
    return pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
 }
@@ -100,6 +115,12 @@ static int session_mouse_value(unsigned id) {
  * Button B are its buttons: a host with a pad alone plays a mouse game in a match); false while neither moves it (not
  * captured and no mouse game, no focus, a menu): the seat sends a mouse at rest. The click that captured it stays the host's.
  * Read here only, so what the RUN carries is all the guest gets. */
+/* In a mouse game a control with a key (D48) is that key alone: no mouse button and no movement, the stick's side of that direction included. */
+static int rrc_held(int action) { return !rrhk_pad_key(0, action) && rrhk_action_held(0, action); }
+static int rrc_mouse_axis(SDL_GameController *pad, bool horizontal) {
+   const int axis = pad ? SDL_GameControllerGetAxis(pad, horizontal ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY) : 0;
+   return rrhk_pad_key(0, horizontal ? (axis < 0 ? RRC_LEFT : RRC_RIGHT) : (axis < 0 ? RRC_UP : RRC_DOWN)) ? 0 : axis;
+}
 static bool x_session_mouse(RrhkPointer *mouse) {
    int dx = 0, dy = 0, travel_x = 0, travel_y = 0, turned_x, turned_y;
    unsigned clicked;
@@ -119,12 +140,12 @@ static bool x_session_mouse(RrhkPointer *mouse) {
    right = (buttons & SDL_BUTTON_RMASK) != 0;
    if (pad) {
       controller = rrhk_ui()->pads[0];
-      left = left || rrhk_action_held(0, RRC_BUTTON_A);
-      right = right || rrhk_action_held(0, RRC_BUTTON_B);
-      if (controller) rrhk_stick_travel(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX),
-                                        SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY), &travel_x, &travel_y);
-      dx += travel_x || travel_y ? travel_x / RRC_STICK_STEP : 6 * (rrhk_action_held(0, RRC_RIGHT) - rrhk_action_held(0, RRC_LEFT));
-      dy += travel_x || travel_y ? travel_y / RRC_STICK_STEP : 6 * (rrhk_action_held(0, RRC_DOWN) - rrhk_action_held(0, RRC_UP));
+      left = left || rrc_held(RRC_BUTTON_A);
+      right = right || rrc_held(RRC_BUTTON_B);
+      /* the stick as every pointer reads it (rrhk_stick_travel), its side of a direction that holds a key left out (D48) */
+      if (controller) rrhk_stick_travel(rrc_mouse_axis(controller, true), rrc_mouse_axis(controller, false), &travel_x, &travel_y);
+      dx += travel_x || travel_y ? travel_x / RRC_STICK_STEP : 6 * (rrc_held(RRC_RIGHT) - rrc_held(RRC_LEFT));
+      dy += travel_x || travel_y ? travel_y / RRC_STICK_STEP : 6 * (rrc_held(RRC_DOWN) - rrc_held(RRC_UP));
    }
    if (turned) { dx += turned_x; dy += turned_y; left = left || (clicked & 1); right = right || (clicked & 2); }
    *mouse = (RrhkPointer){.x = dx, .y = dy, .fire = left, .aux = right};
@@ -137,16 +158,19 @@ static unsigned motion_clicked;           /* D47: the touchpad's buttons this fr
 static int player_mouse(unsigned id, int value) {
    if (rrc_session()) return session_mouse_value(id);      /* the frame's mouse (session ABI 10), whatever this PC's */
    if (!mouse_game || !ca.windowed || !input_focus || player_blocked()) return value;
-   if (id == RETRO_DEVICE_ID_MOUSE_LEFT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_A)) != 0 || (motion_clicked & 1);
-   if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return (ca.pad[0] & RRC_BIT(RRC_BUTTON_B)) != 0 || (motion_clicked & 2);
+   /* a button with a key leaves the captured mouse its own (D48; x_action_held then leaves it out of the pad word); the touchpad's click adds */
+   if (id == RETRO_DEVICE_ID_MOUSE_LEFT)
+      return (rrhk_pad_key(0, RRC_BUTTON_A) ? value != 0 : (ca.pad[0] & RRC_BIT(RRC_BUTTON_A)) != 0) || (motion_clicked & 1);
+   if (id == RETRO_DEVICE_ID_MOUSE_RIGHT)
+      return (rrhk_pad_key(0, RRC_BUTTON_B) ? value != 0 : (ca.pad[0] & RRC_BIT(RRC_BUTTON_B)) != 0) || (motion_clicked & 2);
    if (id == RETRO_DEVICE_ID_MOUSE_X || id == RETRO_DEVICE_ID_MOUSE_Y) {
       int horizontal = id == RETRO_DEVICE_ID_MOUSE_X;
       SDL_GameController *pad = rrhk_ui()->pads[0];
       int step = ((ca.pad[0] & RRC_BIT(horizontal ? RRC_RIGHT : RRC_DOWN)) != 0) - ((ca.pad[0] & RRC_BIT(horizontal ? RRC_LEFT : RRC_UP)) != 0);
       int travel_x = 0, travel_y = 0, delta = step * 6;
-      /* The stick as every pointer reads it: the threshold of every console (decision D1, 28 October 2026), round. */
-      if (pad) rrhk_stick_travel(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY),
-                                 &travel_x, &travel_y);
+      /* The stick as every pointer reads it: the threshold of every console (decision D1, 28 October 2026), round; a direction that
+       * holds a key (D48) leaves its side out. */
+      if (pad) rrhk_stick_travel(rrc_mouse_axis(pad, true), rrc_mouse_axis(pad, false), &travel_x, &travel_y);
       if (travel_x || travel_y) delta = (horizontal ? travel_x : travel_y) / RRC_STICK_STEP;
       return (horizontal ? mouse_dx : mouse_dy) + delta;
    }
@@ -181,6 +205,47 @@ static void player_poll(void) {
       if (mouse_buttons & SDL_BUTTON_LMASK) mouse_buttons &= ~SDL_BUTTON_LMASK;
       else ca.capture_click = false;
    }
+}
+
+/* A scancode bound to an action of a player, which the guest does not see while the pad has the keyboard. */
+static int rrc_bound(int k) {
+   const RrhkUi *ui = rrhk_ui();
+   int p, a;
+   if (!ui->machine) return 0;
+   for (p = 0; p < 2; p++) for (a = 0; a < ui->machine->action_count; a++) if ((int)ui->keys[p][a] == k && k != SDL_SCANCODE_UNKNOWN) return 1;
+   return 0;
+}
+/* Whether the guest has host key `k` down this frame, once player_poll read the keyboard: a key a pad holds (D48), always; a key
+ * of the PC, every one with full typing, else those no binding takes; never a Ctrl+Alt chord, Escape (full typing only) nor a
+ * function key Retro-Recomp keeps. In a session, what the host types. The two add up, on every seat: while the host types, Start's key and the cursor
+ * and SPACE aliases of a pad are left out (each adapter, `guest_keyboard`), a key the player gave to a control never is.
+ * The caller asks in a session always, and alone with the focus and no menu only: in a match nothing of this PC may decide. */
+static int rrc_guest_key(int k, SDL_Keymod mod) {
+   if (ca.pad_key[k]) return 1;
+   if (!keys || !keys[k]) return 0;
+   if (rrc_session()) return guest_keyboard;
+   if ((mod & KMOD_CTRL) && (mod & KMOD_ALT)) return 0;
+   if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && player_host_fkey(k, mod)) return 0;
+   return guest_keyboard || !(rrc_bound(k) || k == SDL_SCANCODE_ESCAPE);
+}
+
+/* pad-keys.cfg, beside the game's player.cfg. */
+static bool x_pad_keys_path(wchar_t *wide, size_t capacity) {
+   char path[1400];
+   const char *slash = strrchr(player_config, '/'), *back = strrchr(player_config, '\\');
+   size_t folder;
+   if (back && (!slash || back > slash)) slash = back;
+   folder = slash ? (size_t)(slash - player_config) + 1 : 0;
+   if (!player_config[0] || folder + sizeof "pad-keys.cfg" > sizeof path) return false;
+   memcpy(path, player_config, folder);
+   strcpy(path + folder, "pad-keys.cfg");
+   return rr_from_utf8(path, wide, capacity) != 0;
+}
+
+/* The end of each machine table: its keyboard for the pad (D48). `key1`: its « Key 1 » action. */
+static void rrc_pad_key_table(RrhkMachine *machine, const RrhkGuestKey *table, size_t count, int columns, int key1, const char *(*usual)(int, int)) {
+   machine->guest_keys = table; machine->guest_key_count = (int)count; machine->guest_key_columns = columns;
+   machine->key_rows = key1 + 1; machine->pad_default = usual; machine->pad_keys_path = x_pad_keys_path;
 }
 
 /* The picture keeps the aspect ratio of the machine. In the window and in Pixel mode it is the largest whole multiple of the
@@ -229,7 +294,7 @@ static bool x_session_keys(uint8_t *bits) {
 /* The pointer's buttons are Button A and Button B of the first player while a mouse game holds the mouse. */
 static bool x_action_held(int player, int action) {
    Uint32 buttons;
-   if (player || !mouse_game || !mouse_grab || !input_focus || rrhk_ui()->menu || rrhk_ui()->paused) return false;
+   if (player || rrhk_pad_key(0, action) || !mouse_game || !mouse_grab || !input_focus || rrhk_ui()->menu || rrhk_ui()->paused) return false;
    buttons = SDL_GetMouseState(NULL, NULL);
    return action == RRC_BUTTON_A ? (buttons & SDL_BUTTON_LMASK) != 0 : action == RRC_BUTTON_B && (buttons & SDL_BUTTON_RMASK) != 0;
 }

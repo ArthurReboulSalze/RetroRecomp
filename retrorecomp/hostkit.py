@@ -24,6 +24,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_mice.inc',   # rrhk_pointer.c: two mice, one gun each (28 November 2026)
                   'shell/rrhk_motion.inc',   # rrhk_pointer.c: a pad's gyro and touchpad as a gun's aim or a mouse (D47, 3 December 2026)
                   'shell/rrhk_wheel.inc',   # rrhk_input.c: wheels and pedals (D40, 2 December 2026)
+                  'shell/rrhk_padkeys.inc',   # rrhk_menu.c: a machine's key on a control of the pad (D48, 3 December 2026)
                   'shell/rrhk_shot.inc',   # rrhk_main.c: screenshots (D43, 3 December 2026)
                   'shell/rrhk_resume.inc',   # rrhk_main.c: « Resume last session » (D38, 29 November 2026)
                   'shell/rrhk_script.inc')   # rrhk_main.c: a test run's controls from a script (3 December 2026)

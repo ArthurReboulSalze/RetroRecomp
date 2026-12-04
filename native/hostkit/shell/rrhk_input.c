@@ -42,6 +42,7 @@ static const struct { SDL_Scancode up, down, left, right, button[EXTRA_BUTTONS],
     {SDL_SCANCODE_G, SDL_SCANCODE_B, SDL_SCANCODE_V, SDL_SCANCODE_H, {SDL_SCANCODE_C, SDL_SCANCODE_X, SDL_SCANCODE_9}, SDL_SCANCODE_4, SDL_SCANCODE_8}};
 
 static bool kit_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* the key is one of these defaults, not the adapter's or the player's */
+static bool saved_button[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* D48: the same, of a pad button */
 static bool saved_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS]; /* 1.7.6: the key was read from the preferences (the player's choice) */
 
 static bool key_listed(SDL_Scancode key) {
@@ -355,11 +356,12 @@ void rrhk_load_bindings(void) {
     /* A stored key 0 or button -1 is "no binding" on every machine: F2 writes it when a swap leaves an action without its key
      * (rrhk_assign), and the Delete of a clearable machine (X68000) writes it too. A missing entry keeps the default. */
     enum { MISSING = -1000000 };
-    memset(saved_key, 0, sizeof saved_key);
+    memset(saved_key, 0, sizeof saved_key); memset(saved_button, 0, sizeof saved_button);
     for (int p = 0; p < m->players(); ++p) for (int mode = 0; mode < 2; ++mode) {
         for (int a = 0; a < m->action_count; ++a) {
             binding_entry(sec, entry, p, a, mode != 0);
             const int value = rr_ini_int(sec, entry, MISSING, rrhk.read_file);
+            if (mode && value != MISSING) saved_button[p][a] = true;
             if (mode && RRHK_PAD_IS_COMBO(value) && rrhk_action_combines(a)) rrhk_combo_load(p, a, value);      /* D44 */
             if (mode && ((value >= -1 && value < SDL_CONTROLLER_BUTTON_MAX) ||
                          value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))
@@ -413,6 +415,23 @@ void rrhk_load_bindings(void) {
     rr_ini_get(options, L"audio_device", fallback, device, 300, base_read);     /* base-only (D36): this PC's output */
     if (rr_to_utf8(device, text, sizeof text)) snprintf(rrhk.audio_device, sizeof rrhk.audio_device, "%s", text);
     load_capabilities();
+}
+
+/* D48: the « Key » rows came after players had bound their pads. A default button of theirs that another control of this player has, or that a
+ * combination uses (Quit, a quick state, Pause...), is dropped, never shared: F2 binds the row again. What the player bound there stays. */
+void rrhk_key_rows_settle(void) {
+    const RrhkMachine *m = rrhk.machine;
+    if (!m->key_rows) return;
+    for (int p = 0; p < m->players(); ++p) for (int a = m->key_rows - 1; a < m->action_count; ++a) {
+        const int button = (int)rrhk.buttons[p][a];
+        if (saved_button[p][a] || button < 0 || button >= SDL_CONTROLLER_BUTTON_MAX) continue;
+        bool used = p == 0 && (rrhk_combo_buttons() >> button & 1u);
+        for (int b = 0; b < m->action_count && !used; ++b) {
+            const unsigned host = rrhk_action_pad(p, b);
+            used = b != a && ((int)rrhk.buttons[p][b] == button || (host >> button & 1u));
+        }
+        if (used) rrhk.buttons[p][a] = (SDL_GameControllerButton)-1;
+    }
 }
 
 static bool store_entry(int p, int action, bool pad) {
