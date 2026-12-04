@@ -148,6 +148,14 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Smaller lookup tables in the generated code (next release)
+
+The maps a conversion writes from each ROM position to its native step or function are written by one shared helper, `retrorecomp/dense_tables.py`: the narrowest
+unsigned type that holds every value, and pages written once where long runs are empty or repeat (an idea from popcar2's SNES pull request). Each machine's
+generator moves to it on its own branch, with its own proof: the same native code, the same counted fallback, the same reference comparisons, a smaller
+executable. The helper is in the game stamps of the machines whose generator uses it (CPS-1 and CPS-2, the Neo Geo code generator's group, the arcade 68000
+boards, the Game Boy and Color, the Mega Drive Z80 generator's group): their exports are upgraded.
+
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
 A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact

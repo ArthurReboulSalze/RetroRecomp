@@ -1712,6 +1712,12 @@ INPUTS = _resolve({
         'native/md_prefetch.h',      # md_prefetch.inc includes it
         'native/md_prefetch.inc',
     ),
+    # Dense lookup tables in generated C (table slimming, 1.15.0): the narrowest type, pages where they pay. Owned by every machine
+    # whose generator writes its maps with it: CPS-1/2 (cps1_codegen), the Neo Geo code generator's group, the arcade 68000 boards,
+    # the Game Boy and Color (gameboy_build) and the Mega Drive Z80 generator's group. Game role.
+    ('cps1', 'cps2', 'gb', 'gbc', 'shares:neogeo_codegen', 'shares:m68000_boards', 'shares:megadrive_z80'): (
+        'retrorecomp.dense_tables',
+    ),
     'shares:megadrive_z80': (
         'retrorecomp.megadrive_z80_timing',
         'retrorecomp.megadrive_z80',
