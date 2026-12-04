@@ -453,14 +453,32 @@ class MediaTests(unittest.TestCase):
 
     def test_media_not_patchable_yet_say_why(self):
         from retrorecomp.systems import get_profile
-        sms = get_profile('sms')
-        for name, words in (('set.zip', 'romset'), ('game.lha', 'WHDLoad'), ('disc.chd', 'CHD'), ('disks.m3u', 'playlist')):
-            with self.subTest(name=name):
-                target, reason = rom_patch.target_for(sms, self.folder / name)
+        sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
+        for profile, name, words in ((cps1, 'set.zip', 'romset'), (ng, 'set.zip', 'romset'), (sms, 'game.lha', 'WHDLoad'),
+                                     (sms, 'disc.chd', 'CHD'), (sms, 'disks.m3u', 'playlist')):
+            with self.subTest(name=name, machine=profile.id):
+                target, reason = rom_patch.target_for(profile, self.folder / name)
                 self.assertEqual(target, '')
                 self.assertIn(words, reason)
+        self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.zip'), ('archived_file', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.cue'), ('disc_track', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder)[0], '')
+
+    def test_a_cartridge_in_a_zip_is_patched_and_the_copy_is_unzipped(self):
+        import zipfile
+        data = bytearray(32768)
+        data[0x100:0x110] = b'AUTHORED TEST !!'
+        archive = self.folder / 'Zipped Game (Japan).zip'
+        with zipfile.ZipFile(archive, 'w') as out:
+            out.writestr('Zipped Game (Japan).sms', bytes(data))
+        before = archive.read_bytes()
+        target = bytes(data[:0x100]) + b'ENGLISH' + bytes(data[0x107:])
+        patch_file = self.write('Zipped Game (Japan) [T-En].bps',
+                                bps(bytes(data), target, [('sread', 0x100), ('tread', b'ENGLISH'), ('scopy', 0x107, len(data) - 0x107)]))
+        game = rom_patch.apply(archive, patch_file, directory=self.store)
+        self.assertEqual((game.path.suffix, game.path.read_bytes(), game.title), ('.sms', target, 'Zipped Game [T-En]'))
+        self.assertEqual(archive.read_bytes(), before)
+        self.assertEqual(identify(game.path).title, 'Zipped Game [T-En]')
 
     def test_hack_names_from_patch_file_names(self):
         for stem, title, expected in (('Super Game (USA) [T-Fr]', 'Super Game', 'T-Fr'),

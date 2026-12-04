@@ -7,7 +7,8 @@ the title « Title [hack name] », which ``batch.identify`` reads from that file
 
 What is patched comes from the kind of file the player gave, the same rule for every machine (docs/STANDARDS.md rule 3):
 
-* one file (a cartridge, a snapshot, a disk image, an ISO): the whole file;
+* one file (a cartridge, a snapshot, a disk image, an ISO): the whole file; a ZIP holding one cartridge, on a machine that
+  reads its cartridges from a ZIP (``archived_rom_limits``): that cartridge, and the copy is the cartridge unzipped;
 * a CD sheet (``.cue``): the one ``.bin`` the patch was made for (found by the patch's own check; an unchecked patch goes
   on the first data track); the other tracks are linked or copied unchanged beside a copy of the sheet;
 * a romset or WHDLoad archive, a playlist, a CHD or PBP image, a game folder: not yet (``target_for`` says why).
@@ -83,6 +84,8 @@ def target_for(profile, path: Path) -> tuple[str, str]:
     if path.is_dir():
         return '', LATER_REASONS['folder']
     kind = CONTAINERS.get(path.suffix.casefold())
+    if kind == 'romset' and getattr(profile, 'archived_rom_limits', ()) and 'romset' not in profile.media_kinds:
+        return 'archived_file', ''      # a ZIP holding one cartridge, which the machine reads as such (systems.archive_rom)
     if kind:
         return '', LATER_REASONS[kind]
     if path.suffix.casefold() == '.cue':
@@ -172,9 +175,10 @@ def _canonical_bytes(profile, path: Path) -> bytes | None:
     return bytes(data) if isinstance(data, (bytes, bytearray)) else None
 
 
-def _apply_to_file(profile, path: Path, patch: bytes):
-    """(Applied, view): the patch applied to the file as given, or to the machine's own image of it."""
-    raw = Path(path).read_bytes()
+def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
+    """(Applied, view): the patch applied to the file as given (`raw`: the cartridge inside a ZIP), or to the machine's own
+    image of it."""
+    raw = Path(path).read_bytes() if raw is None else raw
     try:
         return apply_patch(raw, patch), 'file'
     except PatchError as first:
@@ -289,9 +293,16 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
     staging.mkdir(parents=True)
     try:
         stem = _safe_file_stem(title)
-        if target == 'file':
-            applied, view = _apply_to_file(profile, source, patch)
-            suffix = source.suffix
+        if target in ('file', 'archived_file'):
+            raw, suffix = None, source.suffix
+            if target == 'archived_file':
+                from .systems import archive_rom
+                try:
+                    suffix, raw = archive_rom(source)
+                except Exception as exc:
+                    raise PatchError('patch_game_unreadable', f'The cartridge cannot be read from its ZIP: {exc}',
+                                     reason=str(exc)) from None
+            applied, view = _apply_to_file(profile, source, patch, raw)
             if view == 'machine_image' and profile.extensions:
                 suffix = profile.extensions[0]              # the machine's own form, as its first extension names it
             out = staging / f'{stem}{suffix}'
