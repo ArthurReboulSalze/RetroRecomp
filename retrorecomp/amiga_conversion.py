@@ -45,9 +45,8 @@ ROUTE_PEAK_MB = 200
 # The notices every exported Amiga game carries (resource 203, as on the other machines): the vAmiga Core (MPL-2.0 per file) and
 # Moira (MIT), SDL and the host kit's parts.
 NOTICE_RESOURCE = 203
-# The player's Kickstart in the player's own export (decision D1, 6 November 2026): 1.x images (256 KiB) only, for now.
+# The player's Kickstart in the player's own export (decision D1, 6 November 2026).
 KICKSTART_RESOURCE = 298
-KICKSTART_1X_SIZE = 0x40000
 OBSERVATIONS = 'converter-observations.txt'
 FEEDBACK_KIND = 22       # The Amiga's kind in native/runtime_feedback.h and its profile's feedback_kinds (the Amiga 1200 shares it).
 
@@ -62,6 +61,15 @@ class Model:
     machine: str
     table_cpu: str
     table_name: str
+
+    @property
+    def cpu(self) -> str:
+        return '68EC020' if self.table_cpu else '68000'
+
+    @property
+    def description(self) -> str:
+        """The machine the report names."""
+        return 'Amiga 1200-class (AGA, 68EC020)' if self.table_cpu else 'Amiga 500-class (ECS, 68000)'
 
     @property
     def isa(self):
@@ -87,7 +95,8 @@ MODELS = {'amiga': Model('amiga', 500, 'amiga500', '', 'moira-map-68000.txt'),
           'a1200': Model('a1200', 1200, 'amiga1200', '68ec020', 'moira-map-68ec020.txt')}
 A500 = MODELS['amiga']
 # The liveness keys of the report, from the common record of delivery_evidence.
-LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'distinct_audio_blocks': 'distinct_sound_blocks',
+LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'picture_changes': 'picture_changes',
+                   'last_picture_change_frame': 'last_picture_change_frame', 'distinct_audio_blocks': 'distinct_sound_blocks',
                    'distinct_ram_states': 'distinct_ram_states', 'distinct_program_counters': 'distinct_program_counters'}
 
 
@@ -869,11 +878,11 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     # Options path by content, checked against the request, copied only into this conversion's work folder and the export.
     from . import amiga_kickstart
     try:
-        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path)
+        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500)
     except ValueError as exc:
         raise ConversionError(str(exc)) from None
-    if kick is not None and kick.size != KICKSTART_1X_SIZE and model.number != 1200:
-        raise ConversionError(f'{source.title} asks for a 512 KiB Kickstart (3.x); the Amiga 500 profile runs Kickstart 1.x installs only (Kickstart 3.x installs belong to the Amiga 1200 profile).')
+    if kick is not None and model is A500 and not amiga_kickstart.runs_on_68000(kick):
+        raise ConversionError(f'{source.title} asks for the Kickstart 3.1 of the Amiga 1200 or 4000, made for a 68020: the Amiga 500 cannot run it. Convert it for the Amiga 1200.')
     title = title or source.title
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid Amiga game title.')
@@ -917,7 +926,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             name = f'long-{index + 1}'
             routes.append((name, LONG_ROUTE_FRAMES, route_events(source.sha256, name, LONG_ROUTE_FRAMES, slave.key_exit, answer is not None)))
         scripts = {name: write_events(work / f'inputs-{name}.txt', events) for name, _, events in routes}
-        emit(f'Amiga: fresh reference runs ({len(routes)} route(s) of {", ".join(str(f) for _, f, _ in routes)} frames, interpreted 68000).')
+        emit(f'Amiga: fresh reference runs ({len(routes)} route(s) of {", ".join(str(f) for _, f, _ in routes)} frames, interpreted {model.cpu}).')
         def reference_run(route):
             name, frames_, _ = route
             return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], install=work / 'install',
@@ -1110,18 +1119,18 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             'target': target_id(), 'rom': source.metadata(), 'source_identity': source.sha256, 'qualification_directory': str(checks),
             'source_rom': str(source.path), 'executable': executable_name(title), 'build_executable': str(candidate),
             'toolchain': toolchain_description(),
-            'whdload': {'slave': source.slave_path, 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
+            'whdload': {'slave': source.slave_path, 'other_slaves': list(extracted['install'].other_slaves), 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
                         'exp_mem': slave.exp_mem, 'kickstart_required': kick is not None, 'whdload_used': False,
                         'resload': 'Retro-Recomp MIT resload layer (native/amiga_whdload)', 'video': 'NTSC' if ntsc_install(source) else 'PAL',
                         'data_files': len(extracted['files']), 'key_exit': slave.key_exit,
                         'custom_tooltypes': {f'CUSTOM{k + 1}': value for k, value in enumerate(extracted['custom']) if value}},
-            'machine': {'model': 'Amiga 500-class (ECS, 68000), memory laid out as WHDLoad lays it out', 'reference': 'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time',
+            'machine': {'model': f'{model.description}, memory laid out as WHDLoad lays it out', 'reference': 'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time',
                         'boot_rom': 'authored boot ROM (no Kickstart)' if kick is None else
                                     f"authored boot ROM, then the player's Kickstart {kick.label()} in ExpMem and the ROM window (vAmiga WOM)"},
             **({'kickstart': kickstart_fields(kick)} if kick is not None else {}),
             'embedded_rom': True, 'static_sdl': True, 'no_external_firmware_required_after_export': True,
             'native_validation': {'passed': True, 'independent_cpu_oracle': False, **delivered.validation_fields(), 'sound_heard': bool(sound_routes), 'sound_routes': sound_routes,
-                                  'scope': 'fresh same-machine reference (interpreted 68000): picture, sound, RAM and CPU registers of every frame, '
+                                  'scope': f'fresh same-machine reference (interpreted {model.cpu}): picture, sound, RAM and CPU registers of every frame, '
                                            'and the resload calls, on bounded joystick, mouse and keyboard scripts',
                                   'generation': generation, 'fresh_observed_instructions': fresh_samples},
             'remembered_data': remembered_report(*added, dropped_reason, ignored),

@@ -55,7 +55,7 @@ bool rrhk_restore_row(void) { return rrhk.row == rrhk_page_rows() - 1; }
  * status line under the panel, over the game's picture). Past them the
  * window follows the selected row, moving only when that row would leave it. */
 enum { PAGE_ROWS = 14 };
-enum { PAD_KEY_X = 184, PAD_KEY_WIDTH = 58 };      /* D47: a computer's gamepad page has a column for what the control presses */
+enum { PAD_KEY_X = 184, PAD_KEY_WIDTH = 58 };      /* D48: a computer's gamepad page has a column for what the control presses */
 #include "rrhk_padkeys.inc"
 static int page_first;
 int rrhk_page_scroll(void) {
@@ -113,10 +113,11 @@ void rrhk_graphics_draw(SDL_Renderer *ren) {
     }
     rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_HINT_LINE, 228, rr_tr("Up/Down: row | Left/Right: change"), RR_MENU_HINT);
     if (rrhk.status[0]) rr_menu_text(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, rrhk.status, RR_MENU_GOLD);
-    else rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Esc / B: close"), RR_MENU_HINT);
+    else rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Tab / LB / RB: page | Esc / B: close"), RR_MENU_HINT);   /* the ring */
     rr_menu_end(ren);
 }
 
+static bool from_hub;                  /* the page was opened from the F2 tiles (defined with them, below) */
 /* The page rrhk_pages_goto chose: one of the machine's own, or a player's keyboard or gamepad. */
 static void show_page(int control) {
     rrhk_page_at = rrhk.menu == RRHK_MENU_PAGE ? control : 0;
@@ -127,6 +128,12 @@ static void show_page(int control) {
 void rrhk_turn_page(int step) {
     int control, before = rrhk.menu;
     rrhk.menu = rrhk_pages_goto(rrhk_pages_index() + step, &control);
+    /* the wheel and graphics pages of the ring open as their tiles open them; Esc goes back to the tiles */
+    if (rrhk.menu == RRHK_MENU_WHEEL) { rrhk_wheel_open(); rrhk.capturing = 0; return; }
+    if (rrhk.menu == RRHK_MENU_GRAPHICS) {
+        rrhk.parent_menu = from_hub ? RRHK_MENU_HUB : 0; rrhk.gfx_row = 0; rrhk.capturing = 0; rrhk.status[0] = 0;
+        return;
+    }
     show_page(control);
     rrhk.row = before == RRHK_MENU_CONTROLS && rrhk.menu == RRHK_MENU_CONTROLS ? SDL_min(rrhk.row, rrhk_page_rows() - 1) : 0;
     rrhk.capturing = 0; rrhk.status[0] = 0;
@@ -189,14 +196,14 @@ static int hub_control_pages(void) { return 2 * rrhk.machine->players(); }
 static int hub_tiles(void) {
     if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0);
     int kinds[HUB_EXTRAS];
-    return 1 + rrhk_pages_count() - hub_control_pages() + hub_extras(kinds);
+    return 1 + rrhk_hub_pages_count() - hub_control_pages() + hub_extras(kinds);
 }
 /* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's page, then the options). */
 static int hub_page(int tile) { return hub_controls ? tile : hub_control_pages() + tile - 1; }
 /* What a tile is: a control page (its number: player * 2 + gamepad), the machine's page (-1), the options (-2), or one of the
  * other tiles (HUB_*). */
 static int hub_kind(int tile) {
-    const int pages = rrhk_pages_count(), controls = hub_control_pages();
+    const int pages = rrhk_hub_pages_count(), controls = hub_control_pages();
     if (hub_controls) return tile < controls ? tile : HUB_WHEEL;
     if (tile == 0) return HUB_CONTROLS;
     if (tile <= pages - controls) return hub_page(tile) == pages - 1 ? -2 : tile == 1 ? -1 : HUB_PAGE2;
@@ -230,7 +237,7 @@ static void hub_open(int tile) {
     }
     if (kind == HUB_GRAPHICS) { rrhk_open_graphics(); return; }
     int control;
-    rrhk.menu = rrhk_pages_goto(hub_page(tile), &control);
+    rrhk.menu = rrhk_hub_pages_goto(hub_page(tile), &control);
     show_page(control);
     rrhk_pad_key_close();
     rrhk.row = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.parent_menu = 0;
@@ -294,7 +301,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
         const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
-            kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 || kind == HUB_PAGE2 ? (rrhk_machine_page(kind != -1) == &rrhk_pointer_page || (kind == -1 && m->pointer) ? RR_ICON_POINTER : RR_ICON_SWITCHES) :
+            kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 || kind == HUB_PAGE2 ? (rrhk_machine_page(kind != -1) == &rrhk_pointer_page || rrhk_machine_page(kind != -1) == &rrhk_motion_page || (kind == -1 && m->pointer) ? RR_ICON_POINTER : RR_ICON_SWITCHES) :
             kind % 2 ? RR_ICON_GAMEPAD : RR_ICON_KEYBOARD;
         rr_menu_icon(ren, ox, oy, unit, x + (TILE_W - rr_menu_icon_width(icon)) / 2, y + (kind >= 0 ? 4 : 11), icon, !selected);
         if (kind >= 0) {

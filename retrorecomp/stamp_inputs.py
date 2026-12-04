@@ -358,8 +358,8 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_audio.c', 'hostkit/shell/rrhk_events.c', 'hostkit/shell/rrhk_input.c',
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
-    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc',
+    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_shot.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -389,7 +389,8 @@ RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.js
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
                        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/LICENSE',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch',
+                       'native/scummvm/LICENSE',
                        # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
                        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
 
@@ -498,6 +499,7 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
         'native/hostkit/shell/rrhk_mice.inc',
+        'native/hostkit/shell/rrhk_motion.inc',
         'native/hostkit/shell/rrhk_timing.c',
         'native/hostkit/shell/rrhk_video.c',
         'native/audio_checks.c',
@@ -860,6 +862,7 @@ INPUTS = _resolve({
         'native/amiga_whdload/rr_resload.c',
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
+        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_translate',
@@ -1509,6 +1512,7 @@ INPUTS = _resolve({
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
         'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
                        'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch',
+        'native/scummvm/patches/0007-retrorecomp-crt-light.patch',
         'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch',
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
@@ -1789,6 +1793,10 @@ INPUTS = _resolve({
     'shares:disc_pack': (
         'native/disc_pack.c',
         'native/disc_pack.h',
+        'native/disc_pack_sector.c',
+        'native/disc_pack_sound.c',
+        'native/disc_pack_encoder/disc_pack_encoder.c',
+        'retrorecomp.disc_encoder',
         'retrorecomp.disc_pack',
     ),
     # The generator of guarded native code for the instructions a computer runs from RAM (the X68000 now, the Amiga when it joins). Game role.

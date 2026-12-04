@@ -193,15 +193,19 @@ static bool dial_event(const SDL_Event *e, bool *running) {
 static bool dial_action(int player, int action) {
     return !player && action == A && mouse_relative && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK);
 }
+/* The mouse's horizontal movement, with the pad's gyro and touchpad (D47, rrhk_motion_mouse: the horizontal only). */
 static int mouse_moved(void) {
-    int moved = 0;
-    SDL_GetRelativeMouseState(&moved, NULL);
+    int moved = 0, pad_x, pad_y;
+    unsigned clicked;
+    if (mouse_relative && mouse_playing()) SDL_GetRelativeMouseState(&moved, NULL);
+    if (rrhk_motion_mouse(0, &pad_x, &pad_y, &clicked)) moved += pad_x;
     return moved > 100 ? 100 : moved < -100 ? -100 : moved;     /* under half a turn of the 8-bit counter */
 }
 /* Multiplayer: this PC's movement since the last call and its button, for its LOCAL (hostkit.h session_mouse). */
 static bool session_mouse(RrhkPointer *pointer) {
-    if (!mouse_relative || !mouse_playing()) return false;
-    *pointer = (RrhkPointer){.x = mouse_moved(), .fire = (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0};
+    const int moved = mouse_moved();
+    if (!(mouse_relative && mouse_playing()) && !moved) return false;
+    *pointer = (RrhkPointer){.x = moved, .fire = mouse_relative && mouse_playing() && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0};
     return true;
 }
 /* Before every frame, silent ones included. In a session: each player's movement as the RUN gives it, never this PC's mouse; a
@@ -213,8 +217,9 @@ static void turn_controls(void) {
             RrhkPointer moved;
             if (rrhk_session_pointer(port, &moved) && !moved.offscreen) cps1_dial_turn(port, moved.x);
         }
-    } else if (mouse_relative && mouse_playing()) {
-        cps1_dial_turn(0, mouse_moved());
+    } else {
+        const int moved = mouse_moved();          /* read every frame: the pad's gyro and touchpad pile up nothing meanwhile */
+        if (moved) cps1_dial_turn(0, moved);
     }
 }
 

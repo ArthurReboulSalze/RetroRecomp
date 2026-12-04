@@ -310,7 +310,7 @@ static void copy_name(char *out, size_t cap, const uint8_t *text, size_t length)
 
 /* ---- opening ---- */
 
-/* The run-changing options of this game: the kit's own lines (a computer's keys on the pad, D47), then the machine's. One place for HELLO, the
+/* The run-changing options of this game: the kit's own lines (a computer's keys on the pad, D48), then the machine's. One place for HELLO, the
  * match's baseline and the host's check for a change, so that the three always compare the same text. */
 static bool has_options(const RrhkMachine *m) { return m->guest_keys || m->session_options; }
 static size_t all_options(const RrhkMachine *m, char *out, size_t capacity) {
@@ -601,6 +601,9 @@ static int own_gun(const RrhkMachine *m) {
     return s.sharing == RRHK_SHARING_PER_PLAYER && s.seat < guns ? s.seat : -1;
 }
 
+bool rrhk_session_no_gun(void) {
+    return rrhk_session_on && !s.link && s.sharing == RRHK_SHARING_PER_PLAYER && s.seat >= (rrhk.machine->pointer_players >= 2 ? RRHK_MATCH_GUNS : 1);
+}
 int rrhk_session_own_port(void) {
     return !s.link && s.sharing == RRHK_SHARING_PER_PLAYER && s.seat >= 0 && s.seat < RRHK_MAX_PLAYERS ? s.seat : 0;
 }

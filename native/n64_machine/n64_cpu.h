@@ -50,6 +50,10 @@ int rr_n64_write_sites(FILE *out);
 size_t rr_n64_core_extra_size(void);
 void rr_n64_core_extra(void *out, const void *in);
 
+/* The CPU's speed, a player's option: the Count register, which every device of the core is clocked by, advances 2^divider times less per
+ * instruction. Between two frames; in no quick state. */
+void rr_n64_cpu_count_divider(unsigned divider);
+
 int rr_n64_is_flow(uint32_t op);
 int rr_n64_has_delay(uint32_t op);
 

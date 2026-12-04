@@ -256,6 +256,22 @@ class AdaptationTests(unittest.TestCase):
             n64_core.REPLACEMENTS[:] = saved
         self.assertEqual(n64_core.adaptation_digest(), digest)
 
+    def test_a_field_lasts_the_consoles_count(self):
+        """The VI's field in Count ticks: 46,875,000 a second over the refresh rate in every region (PAL, NTSC, MPAL), not the VI's
+        clock over it; the figures are the core's own unsigned division, for the VI_V_SYNC the games write (625 PAL, 525 NTSC)."""
+        self.assertEqual(n64_core.COUNT_RATE, 93_750_000 // 2)
+        self.assertIn('(%du / vi->expected_refresh_rate) / (vi->regs[VI_V_SYNC_REG] + 1);' % n64_core.COUNT_RATE, n64_core.VI_COUNT_KEPT)
+        self.assertNotIn('vi->clock', n64_core.VI_COUNT_KEPT.split('*/')[-1])
+        self.assertEqual(sum(old == n64_core.VI_COUNT_LINE for _, old, _ in n64_core.REPLACEMENTS), 1)
+        for clock, refresh, v_sync, before, after in ((49_656_530, 50, 625, 992_836, 937_122),      # PAL, as measured on 3 December 2026
+                                                      (48_681_812, 60, 525, 811_092, 781_110),      # NTSC
+                                                      (48_628_316, 60, 525, 810_040, 781_110)):     # MPAL
+            self.assertEqual(n64_core.field_count(clock, refresh, v_sync), before)
+            self.assertEqual(n64_core.field_count(n64_core.COUNT_RATE, refresh, v_sync), after)
+            console = n64_core.COUNT_RATE / refresh
+            self.assertLess(abs(after / console - 1), 0.001)
+            self.assertGreater(before / console - 1, 0.03)
+
     def test_nothing_of_angrylion_or_the_gliden64_renderer_is_copied(self):
         for part in n64_core.COPIED:
             self.assertNotIn('angrylion', part.casefold())
@@ -280,6 +296,12 @@ class AdaptationTests(unittest.TestCase):
         self.assertNotIn('ConfigGetSharedDataFilepath("mupen64plus.ini")', rom)
         libretro = (tree / 'libretro/libretro.c').read_text(encoding='utf-8')
         self.assertNotIn('copy_file(inifile, "mupen64plus.ini");', libretro)
+        vi = (tree / n64_core.VI_COUNT).read_text(encoding='utf-8')
+        self.assertIn('(46875000u / vi->expected_refresh_rate) / (vi->regs[VI_V_SYNC_REG] + 1);', vi)
+        self.assertNotIn('(vi->clock / vi->expected_refresh_rate)', vi)
+        states = (tree / n64_core.VI_COUNT_STATE).read_text(encoding='utf-8')
+        self.assertIn('((46875000u / dev->vi.expected_refresh_rate) / (dev->vi.regs[VI_V_SYNC_REG] + 1));', states)
+        self.assertNotIn('dev->vi.clock / dev->vi.expected_refresh_rate', states)
         # A cleaner that empties the folder and leaves ready.json no longer breaks the next conversion (30 November 2026).
         (tree / 'mupen64plus-core/src/device/r4300/n64_exec.h').unlink()
         self.assertTrue((target / 'ready.json').is_file())

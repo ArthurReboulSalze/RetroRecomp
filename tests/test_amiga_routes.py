@@ -157,6 +157,12 @@ class RememberedDataTests(unittest.TestCase):
         result, calls, _ = self.run_convert(both)
         self.assertEqual((len(calls), str(result)), (2, 'failure 2'))
 
+    def test_the_report_names_the_machine_the_model_runs(self):
+        self.assertEqual([(m.cpu, m.description) for m in conversion.MODELS.values()],
+                         [('68000', 'Amiga 500-class (ECS, 68000)'), ('68EC020', 'Amiga 1200-class (AGA, 68EC020)')])
+        text = Path(conversion.__file__).read_text(encoding='utf-8')
+        self.assertIn("'other_slaves': list(extracted['install'].other_slaves)", text)
+
 
 if __name__ == '__main__':
     unittest.main()

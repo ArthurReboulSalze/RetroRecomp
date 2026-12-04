@@ -20,7 +20,7 @@ The board is a NEC V60 main CPU, a sound Z80, two YM3438 and an RF5C68, tilemaps
 |---|---|
 | Air Rescue and F1 Exhaust Note (`arescue`, `f1en`: 6 sets) | F1 Exhaust Note runs on two linked System 32 boards, and Air Rescue on two boards with a uPD77P25 DSP that MAME answers by a simulation: a game that needs two machines, or a chip, is out of the first scope |
 | Soreike Kokology and its second volume (3 sets), the AS-1 controller (4 sets) | The CD-ROM and printer boards, two of them not working in MAME; the AS-1 (laserdisc) is not working in MAME either. The converter has no model of those peripherals |
-| The Multi 32 (11 sets: Title Fight, OutRunners, Stadium Cross, Hard Dunk) | Another main CPU (V70), another sound chip (MultiPCM) and two screens: a machine of its own, to come later on its own profile and its own qualification |
+| The Multi 32 (11 sets: Title Fight, OutRunners, Stadium Cross, Hard Dunk) | Another main CPU (V70), another sound chip (MultiPCM) and two screens: a machine of its own, to come later on its own profile and its own qualification. Taken off the list on 3 December 2026: no work on it; maybe later, through multiplayer, each player seeing their own screen on their own PC as on the cabinet |
 
 Also outside this profile: the link between two cabinets, the motors and lamps of a cabinet.
 

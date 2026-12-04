@@ -250,7 +250,7 @@ static void c_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
                                                  "Entree : ESPACE ; Maj droite : RETURN ; Ctrl+Alt+K : le clavier CPC (et ESC)"));
 }
 
-/* The CPC's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
+/* The CPC's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
 #define C_KEY_COLUMNS 13
 static const RrhkGuestKey c_guest_keys[] = {
    {"ESC", NULL, SDL_SCANCODE_ESCAPE}, {"1", NULL, SDL_SCANCODE_1}, {"2", NULL, SDL_SCANCODE_2}, {"3", NULL, SDL_SCANCODE_3}, {"4", NULL, SDL_SCANCODE_4},

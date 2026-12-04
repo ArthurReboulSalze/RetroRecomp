@@ -52,7 +52,7 @@ class GunSourceTests(unittest.TestCase):
                 # A set's guns (arcade_game.guns, two at most in the kit): each player's aim and trigger go to its own gun, and no other player is read.
                 self.assertIn('.pointer_players = guns()', text)
                 self.assertIn('if (player < 0 || player >= guns()) return;', text)
-                self.assertIn('else aim[player] = ', text)
+                self.assertIn('aim[player] = p.offscreen ? ', text)      # off the picture the core keeps the last place (in the states)
                 self.assertIn('trigger[player] = ', text)
                 continue
             self.assertRegex(text, r'if \(player(\)| \|\|)', path.name)

@@ -71,7 +71,7 @@ static struct {
 
 
 
-/* Whether a pad holds this libretro key (D47). The host key of a letter follows the layout when the player types (key_scan), the pad's
+/* Whether a pad holds this libretro key (D48). The host key of a letter follows the layout when the player types (key_scan), the pad's
  * table does not: its scancodes are places, so the letters and signs are read by place here. */
 static int x_pad_key(unsigned id) {
    static const struct { unsigned id; SDL_Scancode scan; } map[] = {
@@ -461,7 +461,7 @@ static bool x_unattended(void) { return unattended_run(); }
 
 
 
-/* The X68000's keys (without COPY, the keypad's comma and the kana keys, which its input does not read or reads with COMPOSE only) as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
+/* The X68000's keys (without COPY, the keypad's comma and the kana keys, which its input does not read or reads with COMPOSE only) as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
 #define X_KEY_COLUMNS 13
 static const RrhkGuestKey x_guest_keys[] = {
    {"BRK", "BREAK", SDL_SCANCODE_PAUSE}, {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4},

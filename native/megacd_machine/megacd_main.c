@@ -25,6 +25,7 @@
 
 int rr_megacd_sdl_main(const char *title, int scale);
 void rrhk_notice(const char *text, Uint64 milliseconds);
+const char *rrhk_tr(const char *english, const char *french);
 
 enum { AUDIO_FRAMES = 4096 };
 static int headless, frames;
@@ -50,7 +51,7 @@ static uint16_t held1, held2;
 static RrMegaCdDisc disc;
 static bool effects_allowed = true;      /* what a frame may do outside the guest: the backup memory's file (rr_megacd_side_effects) */
 static const char *save_path, *load_path;
-static unsigned save_at, probe_at, probe_count;
+static unsigned save_at, probe_at, probe_count, probe_every;
 static int state_failed;
 
 /* The lines of megacd_gun.h, held from their frame on. */
@@ -96,8 +97,16 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
         pad1 = held1; pad2 = held2;
     }
     follow_recording();
-    if (rr_megacd_frame(pad1, pad2)) { rr_megacd_fault(fault, sizeof fault); return 0; }
+    const int stopped = rr_megacd_frame(pad1, pad2) != 0;
+    const char *damaged = rr_disc_pack_fault(disc.pack);     /* a part of the game's own file: its sectors stop the machine, or are silence in a CD audio track */
+    if (damaged && (stopped || headless)) { snprintf(fault, sizeof fault, "%s (frame %u)", damaged, frame); return 0; }
+    if (stopped) { rr_megacd_fault(fault, sizeof fault); return 0; }
     ++frame;
+    if (damaged) {
+        static int said;
+        if (!said) rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again", "Le disque de ce fichier de jeu est abime : reconvertissez-le"), 12000);
+        said = 1;
+    }
     audio_count = 2 * rr_megacd_sound_take(rr_megacd_clock(), frame_audio, AUDIO_FRAMES);
     audio_read = 0;
     if (!headless) {
@@ -217,7 +226,7 @@ bool rr_megacd_snap_load(const void *buffer, size_t size)
     audio_count = audio_read = 0;
     return true;
 }
-uint64_t rr_megacd_digest(void) { return (rr_megacd_hash() ^ ((uint64_t)frame + 1)) * 1099511628211ull; }
+uint64_t rr_megacd_digest(void) { return (rr_megacd_session_hash() ^ ((uint64_t)frame + 1)) * 1099511628211ull; }
 void rr_megacd_side_effects(bool allowed) { effects_allowed = allowed; }
 
 bool rr16_state_ready(void) { return true; }
@@ -235,7 +244,7 @@ static int state_file(const char *path, int load)
     return rr_from_utf8(path, name, 32768) && rr16_state_file(name, load != 0);
 }
 
-/* `--snap-probe AT:N` (a test of the multiplayer snapshots, headless): at frame AT take one, check that it is the same bytes twice and that a wrong size is
+/* `--snap-probe AT:N[:EVERY]` (a test of the multiplayer snapshots, headless; EVERY: again that many frames after each, to the end of --frames): at frame AT take one, check that it is the same bytes twice and that a wrong size is
  * refused; run N frames, load it, run the same N again and compare the digest and the sound of every frame. 1 PASS, 0 FAIL (stderr says what differed). */
 enum { PROBE_FRAMES = 600 };
 static int snap_probe(unsigned count)
@@ -311,7 +320,7 @@ static int execute(int argc, char **argv)
         else if (!strcmp(option, "--backup")) backup_path = argv[i];
         else if (!strcmp(option, "--save-state")) save_path = argv[i];       /* a quick state written after the frame of --save-frame */
         else if (!strcmp(option, "--save-frame")) save_at = (unsigned)atoi(argv[i]);
-        else if (!strcmp(option, "--snap-probe")) { if (sscanf(argv[i], "%u:%u", &probe_at, &probe_count) != 2 || !probe_count || probe_count > PROBE_FRAMES) return 2; }
+        else if (!strcmp(option, "--snap-probe")) { if (sscanf(argv[i], "%u:%u:%u", &probe_at, &probe_count, &probe_every) < 2 || !probe_count || probe_count > PROBE_FRAMES) return 2; }
         else if (!strcmp(option, "--load-state")) load_path = argv[i];       /* loaded before the first frame */
         else return 2;
     }
@@ -333,14 +342,21 @@ static int execute(int argc, char **argv)
     int ran = 1, host_result = 0;
     rr_feedback_start(!headless);          /* a run without a window records only with RETRO_RECOMP_FEEDBACK=1 */
     if (load_path && !state_file(load_path, 1)) { fprintf(stderr, "the quick state is refused\n"); state_failed = 1; }
+    unsigned probes = 0, due = probe_at;
     if (headless) for (int n = 0; n < frames && ran && !state_failed; n++) {
         ran = rr_megacd_host_frame(0, 0);
         if (save_path && frame == save_at && !state_file(save_path, 0)) state_failed = 1;
-        if (probe_count && frame == probe_at) { state_failed = !snap_probe(probe_count); break; }
+        if (probe_count && frame >= due) {
+            state_failed = !snap_probe(probe_count);
+            ++probes; n += (int)probe_count;                      /* the machine went on by that many */
+            if (!probe_every) break;
+            due = frame + probe_every;
+        }
     }
     else { host_result = rr_megacd_sdl_main(RR_MEGACD_TITLE, 3); ran = !fault[0]; }
     if (effects_allowed) rr_megacd_backup_flush(SDL_GetTicks64(), true);
     if (rr_feedback_enabled()) rr_megacd_each_observed(keep_m68k, keep_z80);
+    if (probe_every) fprintf(stderr, "snap-probes: %u taken, %s\n", probes, probes && !state_failed ? "every one PASS" : "FAIL");
     if (!ran) fprintf(stderr, "%s\n", fault);
     int good = report() && ran && !host_result && !state_failed;
     if (pcm_file && fclose(pcm_file)) good = 0;

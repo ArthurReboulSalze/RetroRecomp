@@ -310,7 +310,7 @@ static void s_session_begin(uint64_t clock) {
    sa.boot_size = 0;
 }
 
-/* The ST's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
+/* The ST's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
 #define S_KEY_COLUMNS 13
 static const RrhkGuestKey s_guest_keys[] = {
    {"ESC", NULL, SDL_SCANCODE_ESCAPE}, {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4},

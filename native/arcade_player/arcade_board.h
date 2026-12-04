@@ -30,7 +30,11 @@ extern "C" {
 
 /* ------------------------------------------------------------------ what a frame receives */
 
-typedef struct { int16_t x, y; uint8_t offscreen; } ArcadeGun;      /* in pixels of the board's own picture, before any rotation; the trigger is in the ports */
+/* Where a gun points in the board's own picture, before any rotation; the trigger is in the ports. `share` 0 (a script): pixels. 1 (the window): the share of the width
+ * and of the height, 0 to 32767; the board makes pixels of it with the size its own state says, so a frame run again gives the same. A board reads it with the two functions below. */
+typedef struct { int16_t x, y; uint8_t offscreen, share; } ArcadeGun;
+static inline int arcade_gun_x(const ArcadeGun *gun, int width) { return gun->share ? gun->x * width >> 15 : gun->x; }
+static inline int arcade_gun_y(const ArcadeGun *gun, int height) { return gun->share ? gun->y * height >> 15 : gun->y; }
 typedef struct {
     /* Each port as the board reads it, the switches included: MAME's value (a pressed control already cleared or set its bits). */
     uint32_t port[ARCADE_PORTS];

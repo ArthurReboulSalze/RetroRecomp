@@ -84,8 +84,19 @@ class RouteTests(unittest.TestCase):
         long = konami_routes.route(game, 'a' * 64, 18000)       # a new coin and a new start every 20 seconds, after the first minute
         again = [int(line.split()[0]) for line in long.splitlines() if line.split()[1:] == ['080'] * 4]
         self.assertEqual((len(again), min(again) >= 3600, {b - a for a, b in zip(again, again[1:])}), (12, True, {1200}))
+        together = [[int(word, 16) for word in line.split()[1:]] for line in konami_routes.route(game, 'a' * 64, 18000, together=True).splitlines()]
+        start = konami_routes.START | konami_routes.B1
+        self.assertEqual([row.index(next(filter(None, row))) for row in together if any(row)][:8], [0, 1, 2, 3, 3, 2, 1, 0])     # the coins, then the last player starts first
+        self.assertEqual([row for row in together if start in row][4:6], [[0, 0, 0, start], [start, start, start, 0]])            # the same on every new game
         self.assertFalse(konami_routes.has_start(game))
         self.assertTrue(konami_routes.has_start(konami_catalogue.by_set()['mia']))
+        xmen = [(int(line.split()[0]), [int(word, 16) for word in line.split()[1:]]) for line in
+                konami_routes.route(konami_catalogue.by_set()['xmen'], 'a' * 64, 18000, together=True).splitlines()]
+        again = [(frame, row) for frame, row in xmen if start in row and frame >= konami_routes.AGAIN_FROM][:4]     # with Start buttons: one Start a row
+        self.assertEqual([(frame - again[0][0], row.index(start), row.count(start)) for frame, row in again], [(0, 3, 1), (6, 2, 1), (12, 1, 1), (18, 0, 1)])
+        mia = konami_catalogue.by_set()['mia']                  # two players: the same rows as before
+        rows = [[int(word, 16) for word in line.split()[1:]] for line in konami_routes.route(mia, 'a' * 64, 18000, together=True).splitlines()]
+        self.assertEqual([row for row in rows if start in row][2:4], [[0, start], [start, 0]])
         self.assertEqual(konami_machine.MACHINE.controls(game), {'start_is_button1': True})
 
     def test_a_board_without_a_model_is_refused_with_its_name(self):

@@ -1,4 +1,4 @@
-"""A key of the machine on a control of the pad (docs/HOST_KIT.md D47) through the host kit's real loop, ROM-free
+"""A key of the machine on a control of the pad (docs/HOST_KIT.md D48) through the host kit's real loop, ROM-free
 (tools/hostkit_padkeys/checks.c says what is checked).
 
     python -B tools/hostkit_padkeys_selftest.py [--output DIR]

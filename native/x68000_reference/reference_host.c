@@ -361,7 +361,7 @@ static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned
    if(rrhk_session_active()){
       if(device==RETRO_DEVICE_KEYBOARD){
          if(port||id==RETROK_F12)return 0;
-         if(x_pad_key(id))return 1;      /* a key on a control of the pad, the same on every seat (HOST_KIT D47) */
+         if(x_pad_key(id))return 1;      /* a key on a control of the pad, the same on every seat (HOST_KIT D48) */
          if(guest_keyboard){SDL_Scancode scan=key_scan(id);return (int16_t)(scan!=SDL_SCANCODE_UNKNOWN&&keys&&keys[scan]!=0);}
          return (int16_t)(id==RETROK_RETURN&&player_start()>0);
       }

@@ -305,6 +305,7 @@ def convert(machine: ArcadeMachine, path: Path, *, title=None, output=None, cove
         'native_coverage': covered, 'video_model': machine.video_model(game), **({'audio_cpu': sound} if sound else {}), 'audio_model': machine.audio_model(game),
         'counter_unit': 'retired instructions', 'runtime_learning': True, 'runtime_feedback': {**feedback, 'used': hinted}, 'physical_latency_measured': False, 'latency_ms': None,
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact romset, board model and player', 'validation': states},
+        **({'peripheral': {'device': 'cabinet_gun', 'guns': guns}} if (guns := int(machine.controls(game).get('guns', 0))) else {}),
         'multiplayer_snapshots': snapshots, 'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'], 'executable': executable_name(title),
         'build_executable': str(executable), 'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(), 'scan_level': level,
         'validation_workers': workers, 'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),

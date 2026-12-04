@@ -243,7 +243,7 @@ static void z_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
                                                  "Entree : ENTER ; Maj : CAPS SHIFT ; Ctrl : SYMBOL SHIFT ; Ctrl+Alt+K : le clavier"));
 }
 
-/* The Spectrum's forty keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
+/* The Spectrum's forty keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
 #define Z_KEY_COLUMNS 10
 static const RrhkGuestKey z_guest_keys[] = {
    {"1", NULL, SDL_SCANCODE_1}, {"2", NULL, SDL_SCANCODE_2}, {"3", NULL, SDL_SCANCODE_3}, {"4", NULL, SDL_SCANCODE_4}, {"5", NULL, SDL_SCANCODE_5},

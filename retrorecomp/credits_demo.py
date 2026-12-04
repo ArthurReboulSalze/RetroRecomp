@@ -16,16 +16,19 @@ from . import __version__
 from functools import lru_cache
 
 from . import themes
-from .themes import PALETTE as COLORS, scene_ink, wordmark_rectangles
+from .themes import PALETTE as COLORS, wordmark_rectangles
 from .credits_music import MusicSession
 from .dialogs import center_dialog, fit_size
 from .ui_fonts import scaled
 from .paths import ASSETS, APP_NAME
 from . import tk_later
 
-BG = '#141414'
-# The scene is dark whatever the theme (BG, the hint bar '#202020'): its text takes the ink that reads there.
-INK = scene_ink(BG, '#202020')
+# The scene's colours (themes.scene): the default look's dark scene, every other theme's own (Arthur, 3 December 2026).
+SCENE = themes.scene()
+DARK_SCENE = '#141414'      # the default look's scene, where the decoration's literals were chosen
+BG = SCENE['background']
+BAR = SCENE['card']
+INK = SCENE
 GOLD = INK['gold']
 WHITE = INK['text']
 MUTED = INK['muted']
@@ -39,7 +42,8 @@ def scene_gold(literal):
     theme takes the same share of the scene's accent over the dark background, so the decoration follows the links."""
     if themes.current == themes.DEFAULT:
         return literal
-    return themes.mix(BG, GOLD, themes.accent_share(literal, BG))
+    # the share is the literal's over the default look's dark scene, where it was chosen; drawn over this theme's background
+    return themes.mix(BG, GOLD, themes.accent_share(literal, DARK_SCENE))
 BACKGROUND_SPEED = 4.0
 HEADER_HEIGHT = 84  # a thin band: name left, author credits right
 # Effects stages, richest first: 'light' drops the boxes, 'minimal'
@@ -139,12 +143,12 @@ class DemoBackground:
         rng = random.Random(1975)
         self.stars = [(math.sqrt(rng.uniform(.015,.48)),
             rng.uniform(0,math.tau), rng.random(), rng.uniform(.65,1.),
-            canvas.create_line(0, 0, 1, 1, fill='#777269', capstyle='round', tags=('scene','star')))
+            canvas.create_line(0, 0, 1, 1, fill=SCENE['star'], capstyle='round', tags=('scene','star')))
             for _ in range(64)]
         self.star_styles = {}
         self.grid = [canvas.create_line(0, 0, 0, 0, fill=scene_gold('#332c1d'), tags='scene') for _ in range(29)]
         self.waves = [canvas.create_line(0, 0, 0, 0, fill=scene_gold(color), width=1, tags=('scene','wave'))
-                      for color in ('#3e351f', '#6c5628', '#423a28')]
+                      for color in (scene_gold('#3e351f'), scene_gold('#6c5628'), scene_gold('#423a28'))]
         self.wire = [canvas.create_line(0, 0, 0, 0, fill=scene_gold('#5e5132'), tags=('scene','cube')) for _ in range(24)]
         self.cube_shades = [None, None]
         self.stage = 'full'
@@ -271,9 +275,9 @@ class CreditsDemo:
         self._sound()
         self.header.bind('<Configure>', self._header)
         self.beam = None
-        hintbar = tk.Frame(panel, bg='#202020')
+        hintbar = tk.Frame(panel, bg=BAR)
         hintbar.pack(fill='x')
-        tk.Label(hintbar, text=self.tr('credits_open_link'), bg='#202020', fg=MUTED,
+        tk.Label(hintbar, text=self.tr('credits_open_link'), bg=BAR, fg=MUTED,
                  font=(self.font,9), padx=14, pady=7).pack(side='left')
 
         stage = tk.Frame(panel, bg=BG)
@@ -319,6 +323,8 @@ class CreditsDemo:
     @staticmethod
     def _glow(y):
         shade = 20 + int(10*math.sin(y/HEADER_HEIGHT*math.pi))
+        if themes.current != themes.DEFAULT:          # the band in this theme's own header tone (3 December 2026)
+            return themes.mix(BG, COLORS['header'], 0.5 + (shade - 20) / 20)
         return '#%02x%02x%02x' % (shade,shade,shade)
 
     def _header(self, event):
@@ -360,11 +366,11 @@ class CreditsDemo:
         self._mute_text()
 
     def _footer(self):
-        bg = '#202020'
+        bg = BAR
         footer = tk.Frame(self.panel,bg=bg,padx=14,pady=3)
         footer.pack(fill='x')
         # Packed right to left, so a narrow window clips the track text first.
-        tk.Label(footer,text='v'+__version__,bg=bg,fg='#777777',font=(self.font,8)).pack(side='right',padx=(10,0))
+        tk.Label(footer,text='v'+__version__,bg=bg,fg=SCENE['version'],font=(self.font,8)).pack(side='right',padx=(10,0))
         ttk.Style(self.panel).configure('Credits.TButton',padding=(9,1))
         ttk.Button(footer,text=self.tr('close'),command=self.close,style='Credits.TButton').pack(side='right',padx=(6,0))
         ttk.Button(footer,text=self.tr('credits_notices'),command=self.owner.show_legal_notices,

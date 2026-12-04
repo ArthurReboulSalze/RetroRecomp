@@ -1,4 +1,4 @@
-"""A key of the machine on a control of the pad (docs/HOST_KIT.md D47). The checks of tools/hostkit_padkeys_selftest.py run when a C compiler and the pinned
+"""A key of the machine on a control of the pad (docs/HOST_KIT.md D48). The checks of tools/hostkit_padkeys_selftest.py run when a C compiler and the pinned
 SDL2 build are available, and skip cleanly otherwise. No ROM, no visible window, no sound device."""
 import importlib.util
 from pathlib import Path
