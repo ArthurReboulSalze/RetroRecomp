@@ -156,7 +156,10 @@ generator moves to it on its own branch, with its own proof: the same native cod
 executable. The helper is in the game stamps of the machines whose generator uses it, twenty in all: CPS-1 and CPS-2, the Game Boy and Color, and the groups
 of the Neo Geo code generator, the arcade 68000 boards and the Mega Drive Z80 generator (Neo Geo, X68000, Amiga 500 and 1200, Atari ST, Mega Drive,
 Mega-CD, 32X, System 16, 18, 24 and 32, X Board, Y Board, Konami, GX400). Their exports are upgraded. The banked Z80 chain (Master System, Game Gear,
-SG-1000, ColecoVision, MSX, CPC, ZX Spectrum) uses its C twin, `native/dense_table_emit.h`, which writes the same text.
+SG-1000, ColecoVision, MSX, CPC, ZX Spectrum) uses its C twin, `native/dense_table_emit.h`, which writes the same text. As with any move of a game stamp, a quick
+state of an earlier export of these machines is refused cleanly (the Neo Geo's state key hashes its code generator); saves are kept. The CPS-1
+generator's revision goes from 16 to 17, so the CPS-1 and CPS-2 paths learned before wait to be qualified again; the X68000's revision stays 2 (its
+translated code does not change).
 
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
