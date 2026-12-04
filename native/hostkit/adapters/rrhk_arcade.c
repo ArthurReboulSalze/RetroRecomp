@@ -281,6 +281,10 @@ const RrhkMachine *rrhk_adapter(void)
 int arcade_window(void)
 {
     arcade_saves_begin(NULL);                                             /* false: the game plays on without saving, and says it */
+    /* D49: a gun set on its first start (no saved memory yet) plays its own adjustment unseen, so that a player alone with a mouse is not stopped by it (Laser
+     * Ghost asks for two players' buttons together, Alien 3 for its test menu). The saved memory keeps it from then on. */
+    if (arcade_saves_fresh() && arcade_game.gun_setting && arcade_set_guns(arcade_game.gun_setting, GUN_SETTING_SETTLE))
+        fprintf(stderr, "[host] guns set by the game's own adjustment (a first start)\n");
     int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
     if (!arcade_saves_close()) { fprintf(stderr, "The cabinet's saved memory could not be written.\n"); result = result ? result : 3; }
     if (resampler) SDL_FreeAudioStream(resampler);

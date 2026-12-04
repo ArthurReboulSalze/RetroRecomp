@@ -62,3 +62,6 @@ class ArcadeMachine:
     # The set's identity -> the document `merge` takes, from the player's own recorded hints (F12): `arcade_hints.document` for the boards that keep the common rows.
     # It needs ArcadeBoard.each_observed. None: a play teaches nothing yet.
     hints: Callable[[str], dict] | None = None
+    # game -> the script rows of the set's own gun adjustment from a blank memory, or None (D49: a gun game starts calibrated). The window plays them unseen on a
+    # first start (no saved memory yet), so that a player alone with a mouse is not stopped by an adjustment that wants two players or a test menu. Inputs only.
+    gun_setting: Callable[[dict], list[str] | None] | None = None

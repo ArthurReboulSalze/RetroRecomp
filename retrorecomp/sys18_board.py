@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 
 from . import sys16_project, sys18_catalogue, ym_opn, z80_boards
 from .arcade_game import ACTIONS
@@ -101,4 +102,5 @@ def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str
     return rows + [(f'long-{number}', budget['route_frames'], gun_walk(identity, number, budget['route_frames'])) for number in range(1, budget['route_count'] + 1)]
 
 
-MACHINE = sys16_project.machine('sys18', 'System 18', 8, sys18_catalogue, board, PORTS, audio_model, lambda game: 57.23, controls, routes)
+MACHINE = replace(sys16_project.machine('sys18', 'System 18', 8, sys18_catalogue, board, PORTS, audio_model, lambda game: 57.23, controls, routes),
+                  gun_setting=gun_setting)          # D49: a gun set (Laser Ghost) starts calibrated

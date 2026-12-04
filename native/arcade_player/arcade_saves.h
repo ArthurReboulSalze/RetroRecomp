@@ -13,6 +13,7 @@
 /* After arcade_start and before the first frame, with a window: the saved pieces are put in the board. `path` NULL: datas/saves beside the game. false: saving is off
  * for this run and the game plays on (no memory, a file that cannot be read, or one that could not be set aside). A set without saves: true. */
 bool arcade_saves_begin(const wchar_t *path);
+bool arcade_saves_fresh(void);                              /* the last begin found no file: the board's memory is its blank one (a first start) */
 void arcade_saves_frame(uint64_t now_ms);                   /* after every frame the window ran; costs a comparison twice a second */
 void arcade_saves_side_effects(bool allowed);               /* hostkit.h side_effects: off, nothing is written, at the close neither */
 /* hostkit.h session_save, session_save_put and session_save_commit. The image is the content of the file: the host's on every seat, in memory. 0: the set keeps nothing. */

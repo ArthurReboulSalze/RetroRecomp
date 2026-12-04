@@ -216,6 +216,13 @@ Arthur's first games (3 December 2026): the pointer crept up by itself, and the 
 
 **What moves:** the CD-i's game and host stamps (`cdi_game.c` is also in its quick states' key: a state made before is refused cleanly).
 
+## Arcade boards: a gun game starts calibrated (next release)
+
+On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Laser Ghost
+(System 18) no longer asks for two players' buttons together. The rows are inputs only, carried in `arcade_game.c`. **What moves:** the game stamps of the arcade boards
+(`arcade_board.h`, `arcade_main.c`, `arcade_saves.c`), none published yet, and the host stamp of the arcade adapter (`rrhk_arcade.c`). A saved memory made before is
+kept as it is.
+
 ## Every machine on the kit: the mouse's wheel reloads a gun (next release)
 
 A turn of the mouse's wheel is a gun's shot off the screen, the reload of the gun games, on every machine ([HOST_KIT D49](HOST_KIT.md#d49)): with a plain mouse, in a
