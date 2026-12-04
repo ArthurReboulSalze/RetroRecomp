@@ -42,8 +42,10 @@ image; Retro-Recomp publishes no game and no firmware (the console needs none: t
    (1.15.0): the core gave a VI field the VI's clock over the refresh rate in Count ticks (992,836 on PAL, 811,092 on NTSC), as if
    Count ran at the VI's clock; the console's Count runs at 46,875,000 a second in every region, and a field now lasts that over the
    refresh rate (937,122 and 781,110, as ares counts it). A game that times itself by Count ran ahead of its pictures and sound:
-   Perfect Dark's clocks went 5.8 % fast. Games that count fields do not change, nor does the sound. Our patch, in `n64_core.py`;
-   no comparison with a console was made.
+   Perfect Dark's clocks went 5.8 % fast. Games that count fields keep their pace, but their runs are not byte for byte those of
+   before: a field gives the CPU 5.6 % less work, so a load or an animation can end a few fields later (Super Mario 64's main route:
+   the same scenes in the same order, 684 of 3,600 pictures different, 0.3 % fewer sound samples, cause of the last not looked for).
+   Our patch, in `n64_core.py`; no comparison with a console was made.
 3. **Native blocks.** The fresh reference run of a conversion runs the VR4300 on the core's pure interpreter and observes, at every
    place the code jumps to, the straight run that starts there up to its first jump or branch and that instruction's delay slot,
    once per address and per code identity (overlays load different code at one place: each version is kept). A run also ends at

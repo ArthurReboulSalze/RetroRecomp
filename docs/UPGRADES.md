@@ -330,7 +330,8 @@ on NTSC, where the console's Count, at 46,875,000 a second in every region, give
 
 - **What changes in a game:** Perfect Dark (PAL) counts 100, 120 and 400 a second where it counted 105.8, 127.1 and 423.5, and its opening
   scene lasts 3,205 fields where it lasted 3,027; GoldenEye's clock moves the same way. Games that count fields (Super Mario 64, Ocarina of
-  Time, Banjo-Kazooie, Mario Kart 64, Star Fox 64 in the panel) do not change, nor does the sound of any game of the panel.
+  Time, Banjo-Kazooie, Mario Kart 64, Star Fox 64 in the panel) keep their pace, not their exact frames: Super Mario 64's main route
+  shows the same scenes in the same order, some animations a few fields apart (684 of 3,600 pictures differ) and 0.3 % fewer sound samples.
 - **What it costs:** a field gives the CPU 5.6 % less work at Normal, as on the console: CPU-heavy scenes show a few fewer pictures
   (GoldenEye's Dam 30.1 pictures a second where it showed 31.4). The CPU speed row more than makes up for it.
 - **Not shown:** no comparison with a console; the evidence is the games' own clocks.
