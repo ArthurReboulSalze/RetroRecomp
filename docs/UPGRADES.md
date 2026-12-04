@@ -201,6 +201,12 @@ Checked on the interpreted reference, 4,000 frames, on the owner's disks and on 
 
 **What moves:** the X68000 game stamp only, with the section above. The silent-route rule does not change.
 
+## Sharp X68000: the provenance page names its local sources (next release)
+
+`native/x68000_machine/PROVENANCE.md`, a game-role file of the X68000, linked three maintainer documents that the public repository
+does not hold; it now names them as plain text. No code changes. **What moves:** the X68000 game stamp, which the sections above
+already move.
+
 ## Philips CD-i: the pad moves the pointer as a player expects (next release)
 
 Arthur's first games (3 December 2026): the pointer crept up by itself, and the pad's directions felt as if they needed several presses.
