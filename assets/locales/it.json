@@ -1956,6 +1956,9 @@
     "Put the pad down a second to calibrate it": "Appoggia il controller un secondo per calibrarlo",
     "Touchpad click = left, two fingers = right": "Clic del touchpad = sinistro, due dita = destro",
     "Over Bluetooth this turns on the pad's full mode": "Via Bluetooth attiva la modalità completa del pad",
-    "DirectInput programs lose the pad until it reconnects": "I programmi DirectInput perdono il pad finché non si ricollega"
+    "DirectInput programs lose the pad until it reconnects": "I programmi DirectInput perdono il pad finché non si ricollega",
+    "Setting the guns, once only... %d%%": "Regolazione delle pistole, una volta sola... %d%%",
+    "Guns set": "Pistole regolate",
+    "Guns not set: the game asks for it": "Pistole non regolate: lo chiede il gioco"
   }
 }

@@ -570,6 +570,9 @@
     "Put the pad down a second to calibrate it": "Pose la manette une seconde pour la calibrer",
     "Touchpad click = left, two fingers = right": "Clic du pavé = gauche, deux doigts = droit",
     "Over Bluetooth this turns on the pad's full mode": "En Bluetooth, active le mode complet de la manette",
-    "DirectInput programs lose the pad until it reconnects": "Les programmes DirectInput perdent la manette jusqu'à sa reconnexion"
+    "DirectInput programs lose the pad until it reconnects": "Les programmes DirectInput perdent la manette jusqu'à sa reconnexion",
+    "Setting the guns, once only... %d%%": "Réglage des pistolets, une seule fois... %d%%",
+    "Guns set": "Pistolets réglés",
+    "Guns not set: the game asks for it": "Pistolets non réglés : le jeu le demande"
   }
 }

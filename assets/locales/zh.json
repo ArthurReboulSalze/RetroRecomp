@@ -1956,6 +1956,9 @@
     "Put the pad down a second to calibrate it": "将手柄放下一秒即可校准",
     "Touchpad click = left, two fingers = right": "按下触摸板=左键，双指=右键",
     "Over Bluetooth this turns on the pad's full mode": "蓝牙连接时开启手柄完整模式",
-    "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄"
+    "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄",
+    "Setting the guns, once only... %d%%": "正在校准光枪（仅一次）... %d%%",
+    "Guns set": "光枪已校准",
+    "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准"
   }
 }

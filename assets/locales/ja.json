@@ -1956,6 +1956,9 @@
     "Put the pad down a second to calibrate it": "パッドを1秒置くと自動補正",
     "Touchpad click = left, two fingers = right": "タッチパッドを押す=左、2本指=右",
     "Over Bluetooth this turns on the pad's full mode": "Bluetoothではパッドのフルモードを有効化",
-    "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません"
+    "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません",
+    "Setting the guns, once only... %d%%": "ガンを調整中（初回のみ）... %d%%",
+    "Guns set": "ガン調整完了",
+    "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます"
   }
 }
