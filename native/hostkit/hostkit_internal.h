@@ -293,6 +293,10 @@ RrhkPointer rrhk_pointer_reticle(int player);
  * A mouse game adds rrhk_motion_mouse's counts (whole, remainders kept) and buttons (1 left, 2 right) to its mouse;
  * rrhk_motion_page is the « Pointer » page of a mouse game. */
 bool rrhk_motion_event(const SDL_Event *event);
+/* D49, rrhk_pointer.c: a turn of the mouse's wheel is a gun's shot off the screen (the reload); every event passes here and goes on.
+ * rrhk_pointer_wheel_shot: the samples of it still to give (for the self-test). */
+void rrhk_pointer_event(const SDL_Event *event);
+int rrhk_pointer_wheel_shot(void);
 void rrhk_motion_sync(void);
 void rrhk_motion_load(void);
 extern const RrhkPage rrhk_motion_page;
