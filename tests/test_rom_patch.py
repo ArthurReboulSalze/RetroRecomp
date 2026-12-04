@@ -498,7 +498,8 @@ class WindowHandlerTests(unittest.TestCase):
         from types import SimpleNamespace
         from retrorecomp.i18n import tr
         added, selected = [], []
-        stub = SimpleNamespace(messages=queue.Queue(), items={}, tr=lambda key, **values: tr(key, 'fr', **values))
+        stub = SimpleNamespace(messages=queue.Queue(), items={}, tr=lambda key, **values: tr(key, 'fr', **values),
+                               busy=False, updating=False, patching=True, app=None)
         stub.add_paths = lambda paths: added.extend(paths) or stub.items.update({'row9': SimpleNamespace(path=paths[0])})
         stub.table = SimpleNamespace(selection_set=selected.append, see=lambda row: None)
         return stub, added, selected
@@ -510,7 +511,7 @@ class WindowHandlerTests(unittest.TestCase):
         path = Path(tempfile.gettempdir()).resolve() / 'Game [Hack].sms'
         game = SimpleNamespace(path=path, title='Game [Hack]', record={'patch': {'checked': False}})
         QueueMixin.patch_finished(stub, {'game': game})
-        self.assertEqual((added, selected), ([path], ['row9']))
+        self.assertEqual((added, selected, stub.patching), ([path], ['row9'], False))
         line = stub.messages.get_nowait()[1]
         self.assertIn('Game [Hack]', line)
         self.assertIn('ne vérifie rien', line)
@@ -524,6 +525,29 @@ class WindowHandlerTests(unittest.TestCase):
             QueueMixin.patch_finished(stub, {'error': error})
         self.assertEqual(added, [])
         self.assertIn('CRC-32 1234ABCD attendu', shown.call_args[0][1])
+
+
+    def test_a_conversion_started_meanwhile_keeps_its_queue(self):
+        from types import SimpleNamespace
+        from retrorecomp.gui_queue import QueueMixin
+        stub, added, selected = self.window()
+        stub.busy = True
+        game = SimpleNamespace(path=Path('Game [Hack].sms'), title='Game [Hack]', record={'patch': {'checked': True}})
+        QueueMixin.patch_finished(stub, {'game': game})
+        self.assertEqual((added, selected, stub.patching), ([], [], False))
+        self.assertIn('une conversion a démarré', stub.messages.get_nowait()[1])
+
+    def test_one_patch_at_a_time(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        stub.items['row1'] = SimpleNamespace(path=Path('Game.sms'), system='sms', title='Game')
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilename') as asked:
+            QueueMixin.apply_patch_to(stub, 'row1')          # the first patch is still running (patching)
+            stub.patching, stub.busy = False, True
+            QueueMixin.apply_patch_to(stub, 'row1')          # a conversion is running
+        asked.assert_not_called()
 
 
 class CommandLineTests(unittest.TestCase):

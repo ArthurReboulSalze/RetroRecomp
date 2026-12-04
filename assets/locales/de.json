@@ -1380,7 +1380,9 @@
     "patch_game_unreadable": "das Spiel selbst wird nicht erkannt.",
     "patch_media_later": "diese Art Spieldatei kann noch keinen Patch aufnehmen.",
     "patch_unreadable": "die Patch-Datei kann nicht gelesen werden.",
-    "patch_result_unreadable": "das gepatchte Spiel ist ungültig: Der Patch ist wohl für eine andere Version des Spiels."
+    "patch_result_unreadable": "das gepatchte Spiel ist ungültig: Der Patch ist wohl für eine andere Version des Spiels.",
+    "patch_applying": "Patch wird auf eine Kopie von {title} angewendet…",
+    "patch_kept_aside": "{title}: Die gepatchte Kopie ist fertig, aber inzwischen hat eine Konvertierung begonnen: wende sie nach deren Ende per Rechtsklick erneut an."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

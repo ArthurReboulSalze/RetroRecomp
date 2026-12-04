@@ -1380,7 +1380,9 @@
     "patch_game_unreadable": "ゲーム自体が認識されません。",
     "patch_media_later": "この形式のゲームファイルにはまだパッチを当てられません。",
     "patch_unreadable": "パッチファイルを読み込めません。",
-    "patch_result_unreadable": "パッチ後のゲームが正しくありません。パッチはおそらく別のバージョン用です。"
+    "patch_result_unreadable": "パッチ後のゲームが正しくありません。パッチはおそらく別のバージョン用です。",
+    "patch_applying": "{title} のコピーにパッチを当てています…",
+    "patch_kept_aside": "{title}: パッチ済みのコピーは準備できましたが、その間に変換が始まりました。終わったら右クリックからもう一度当ててください。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

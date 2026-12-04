@@ -1380,7 +1380,9 @@
     "patch_game_unreadable": "无法识别游戏本身。",
     "patch_media_later": "这类游戏文件暂时还不能应用 patch。",
     "patch_unreadable": "无法读取 patch 文件。",
-    "patch_result_unreadable": "应用 patch 后的游戏无效：patch 可能是为该游戏的其他版本制作的。"
+    "patch_result_unreadable": "应用 patch 后的游戏无效：patch 可能是为该游戏的其他版本制作的。",
+    "patch_applying": "正在对 {title} 的一份复制应用 patch…",
+    "patch_kept_aside": "{title}：已应用 patch 的复制已准备好；其间开始了转换：转换结束后请通过右键再次应用。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

@@ -1503,6 +1503,8 @@ STRINGS = {
     'patch_media_later': ('this kind of game file cannot take a patch yet.', 'ce genre de fichier de jeu ne peut pas encore recevoir de patch.'),
     'patch_unreadable': ('the patch file cannot be read.', 'le fichier de patch ne peut pas être lu.'),
     'patch_result_unreadable': ('the patched game is not valid: the patch was probably made for another version of the game.', 'le jeu patché n’est pas valide : le patch a sans doute été fait pour une autre version du jeu.'),
+    'patch_applying': ('Applying the patch to a copy of {title}…', 'Application du patch à une copie de {title}…'),
+    'patch_kept_aside': ('{title}: the patched copy is ready, but a conversion started meanwhile: add it again from the right-click once it ends.', '{title} : la copie patchée est prête, mais une conversion a démarré entre-temps : réapplique-la par le clic droit une fois finie.'),
 }
 
 
