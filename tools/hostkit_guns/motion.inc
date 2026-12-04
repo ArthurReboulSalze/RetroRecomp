@@ -66,6 +66,7 @@ static void turn_right(int k) { gyro(k, BIAS_PITCH, BIAS_YAW - 1.0f, BIAS_ROLL, 
 static void tilt_up(int k) { gyro(k, BIAS_PITCH + 0.5f, BIAS_YAW, BIAS_ROLL, 22); }       /* 2.5 degrees up: 32 pixels */
 
 static int waited;
+static void aim_tile_check(const RrhkPage *expected);   /* the Controls sub-page's tile of the gun or pointer page, below */
 static bool wait_frames(int n) { if (++waited < n) return false; waited = 0; return true; }
 
 /* Unplugged: the virtual pad k goes; plugged back: a new one, put in the kit's slot of player `player`. */
@@ -305,6 +306,7 @@ static void mouse_script(void) {
     case 1:
         if (!wait_frames(2)) break;
         CHECK(rrhk_machine_page(0) == &rrhk_motion_page && !rrhk_machine_page(1));
+        aim_tile_check(&rrhk_motion_page);                                       /* its tile on the Controls sub-page */
         ui->menu = RRHK_MENU_PAGE; ui->row = 0;
         rrhk_motion_page.key(ui, SDL_SCANCODE_RETURN);                            /* the Gyro row: 1 */
         CHECK(ui->gyro == 1);
@@ -357,7 +359,33 @@ static void motion_present(void) {
     }
 }
 
-/* The pictures for the review: the gun page scrolled to the motion rows, then the Pointer page, in French. */
+/* The F2 Controls sub-page's tile of the gun or pointer page (Arthur, 4 December 2026): after the players' four tiles, it opens that page,
+ * and Esc comes back to it. The hub is driven here by its own functions, between two frames. */
+static void aim_tile_check(const RrhkPage *expected) {
+    RrhkUi *ui = rrhk_ui();
+    ui->menu = RRHK_MENU_HUB;
+    rrhk_hub_key(SDL_SCANCODE_RETURN);                                  /* Controls */
+    CHECK(rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
+    rrhk_hub_key(SDL_SCANCODE_LEFT);                                    /* from the first tile: the last one */
+    CHECK(rrhk_hub_selected() == 4);
+    rrhk_hub_key(SDL_SCANCODE_RETURN);
+    CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_machine_page(rrhk_page_at) == expected);
+    rrhk_close_menu();                                                  /* Esc: back on the Controls tiles, the same one */
+    CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 4);
+    rrhk_close_menu(); rrhk_close_menu();                               /* the main page, then the game */
+    CHECK(ui->menu == 0 && !rrhk_hub_in_controls());
+}
+
+/* The pictures for the review, in French: the Controls tiles of a gun game, its gun page's motion rows, then the Controls tiles of a
+ * mouse game and its Pointer page. */
+static void save_picture(SDL_Renderer *renderer, const char *name) {
+    int w, h;
+    SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (shot && SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0) CHECK(SDL_SaveBMP(shot, name) == 0);
+    else CHECK(!"read the picture");
+    SDL_FreeSurface(shot);
+}
 static void pictures_tick(SDL_Renderer *renderer) {
     RrhkUi *ui = rrhk_ui();
     if (!pictures) return;
@@ -365,23 +393,22 @@ static void pictures_tick(SDL_Renderer *renderer) {
     case 0:
         ui->pads[0] = pad[0]; rr_language_set(1); ui->language = 1;
         ui->gyro = 5; ui->gyro_hold = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER; ui->gyro_recentre = SDL_CONTROLLER_BUTTON_RIGHTSTICK;
+        aim_tile_check(&rrhk_pointer_page);
+        machine.wheel = RRHK_WHEEL_GAME;                                /* the wheel's tile too: the line of four wraps */
+        ui->menu = RRHK_MENU_HUB; rrhk_hub_key(SDL_SCANCODE_RETURN); rrhk_hub_key(SDL_SCANCODE_LEFT);   /* the gun's tile selected */
+        CHECK(rrhk_hub_selected() == 5);
         ++step; break;
-    case 1: page_to_last(1); ++step; break;                                        /* the last row: every motion row in view */
-    case 2: case 4: ++step; break;
-    case 3: case 5: {
-        int w, h;
-        SDL_GetRendererOutputSize(renderer, &w, &h);
-        SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
-        if (shot && SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0)
-            CHECK(SDL_SaveBMP(shot, step == 3 ? "gun-page-fr.bmp" : "pointer-page-fr.bmp") == 0);
-        else CHECK(!"read the picture");
-        SDL_FreeSurface(shot);
-        if (step == 3) {   /* the same rows on a mouse game's own page */
-            machine.pointer = RRHK_POINTER_NONE; machine.page = NULL; machine.session_mouse = fake_session_mouse;
-            ui->menu = RRHK_MENU_PAGE; rrhk_page_at = 0; ui->row = 0;
-        }
+    case 2: save_picture(renderer, "hub-gun-fr.bmp"); page_to_last(1); ++step; break;   /* the last row: every motion row in view */
+    case 4:
+        save_picture(renderer, "gun-page-fr.bmp");
+        /* a mouse game: its Pointer page has the tile instead */
+        machine.pointer = RRHK_POINTER_NONE; machine.page = NULL; machine.session_mouse = fake_session_mouse;
+        ui->menu = RRHK_MENU_HUB;                                       /* still on the Controls tiles, the last one selected */
+        CHECK(rrhk_hub_in_controls() && rrhk_hub_selected() == 5);
         ++step; break;
-    }
+    case 6: save_picture(renderer, "hub-mouse-fr.bmp"); ui->menu = RRHK_MENU_PAGE; rrhk_page_at = 0; ui->row = 0; ++step; break;
+    case 8: save_picture(renderer, "pointer-page-fr.bmp"); rrhk_close_menu(); rrhk_close_menu(); rrhk_close_menu(); ++step; break;
+    case 1: case 3: case 5: case 7: ++step; break;                      /* a frame drawn first */
     default: ui->menu = 0; break;
     }
 }

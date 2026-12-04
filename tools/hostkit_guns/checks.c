@@ -549,7 +549,7 @@ int main(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two || choice || three || motion_two) plug(1); if (three) plug(2); }
     const int code = rrhk_main(&machine, "Gun game", 2);
-    if (motion_case) CHECK(step == (motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 6 : 37));
+    if (motion_case) CHECK(step == (motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 9 : 37));
     else if (choice) CHECK(step >= 5);
     else if (three) CHECK(step >= 6);
     else if (absolute) CHECK(step == 9);

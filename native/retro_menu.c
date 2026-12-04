@@ -339,6 +339,11 @@ static const uint64_t icon_wheel[18] = {
     0x555000000ull, 0x5aaa500000ull, 0x1a956a40000ull, 0x69401690000ull, 0x1a40001a4000ull, 0x190000064000ull,
     0x6900f0069000ull, 0x6403fc019000ull, 0x655fff559000ull, 0x655fff559000ull, 0x6403fc019000ull, 0x6900f0069000ull,
     0x190050064000ull, 0x1a40501a4000ull, 0x69451690000ull, 0x1a956a40000ull, 0x5aaa500000ull, 0x555000000ull};
+/* D47: the F2 tile of a mouse game's Pointer page, a mouse: its body, the two buttons with the left one lit, the cable. */
+static const uint64_t icon_mouse[18] = {
+    0x1400000000ull, 0x500000000ull, 0x140000000ull, 0x50000000ull, 0x5555500000ull, 0x16a5a940000ull, 0x1aa5fe40000ull,
+    0x1aa5fe40000ull, 0x1aa5fe40000ull, 0x15555540000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull,
+    0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x16aaa940000ull, 0x5555500000ull};
 /* <row icons> */
 /* Row icons (1.7.5): 9 x 9, at the left of the rows of the control, options and graphics pages. Drawn by hand (the drawing
  * and its packing script are kept with the interface notes); a face button is the ring with its letters drawn inside. */
@@ -401,7 +406,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_graphics, 30, 18}, {icon_chat, 30, 18}, {icon_exit, 30, 18}, {icon_restart, 30, 18},
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
-    {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18},
+    {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18},
     /* <row table> */
     {icon_row_up, 9, 9}, {icon_row_down, 9, 9}, {icon_row_left, 9, 9}, {icon_row_right, 9, 9}, {icon_row_button, 9, 9},
     {icon_row_start, 9, 9}, {icon_row_select, 9, 9}, {icon_row_coin, 9, 9}, {icon_row_pause, 9, 9}, {icon_row_quit, 9, 9},
