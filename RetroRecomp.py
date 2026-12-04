@@ -275,6 +275,9 @@ def main() -> int:
              "convert that copy as a game of its own, « Title [hack] ». The ROM itself is never changed; the copy is kept "
              "in datas/patched.")
     build.add_argument("--patch-name", metavar="NAME", help="The hack's name in the title (default: from the patch file's name).")
+    build.add_argument("--patch-system", metavar="ID", choices=[p.id for p in PROFILES],
+        help="The patch makes the game another machine's with the same processor (a Game Gear game made a Master System one, "
+             "GG2SMS): convert the patched copy as that machine's game.")
     build.add_argument("--system", choices=('auto',*(p.id for p in PROFILES)), default="auto",
         help="Automatic console detection or an explicit choice for ambiguous .bin/.rom dumps.")
     build.add_argument("--profile", type=Path)
@@ -613,12 +616,12 @@ def main() -> int:
                 if args.patch:
                     from retrorecomp import rom_patch
                     patched = rom_patch.apply(args.rom, args.patch, system=None if args.system == 'auto' else args.system,
-                                              name=args.patch_name)
+                                              name=args.patch_name, result_system=args.patch_system)
                     print(f"Retro-Recomp: {patched.title}: {patched.record['patch']['detail']}"
                           f"{' (the same copy as before)' if patched.reused else ''} -> {patched.path}", file=sys.stderr)
                     args.rom = patched.path
-                elif args.patch_name:
-                    raise ValueError('--patch-name goes with --patch.')
+                elif args.patch_name or args.patch_system:
+                    raise ValueError('--patch-name and --patch-system go with --patch.')
                 item = identify(args.rom, None if args.system == 'auto' else args.system)
                 if args.title:
                     item.title = args.title

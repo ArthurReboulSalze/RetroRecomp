@@ -480,6 +480,49 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(archive.read_bytes(), before)
         self.assertEqual(identify(game.path).title, 'Zipped Game [T-En]')
 
+    def game_gear(self):
+        data = bytearray(32768)
+        data[0x100:0x110] = b'AUTHORED GG TEST'
+        data[0x7ff0:0x7ff8] = b'TMR SEGA'
+        data[0x7fff] = 0x70                                   # region 7: a Game Gear cartridge
+        return self.write('Pocket Game (World).gg', bytes(data))
+
+    def test_a_patch_can_make_the_game_another_machines_with_the_same_processor(self):
+        rom = self.game_gear()
+        before = rom.read_bytes()
+        self.assertEqual(identify(rom).system, 'gg')
+        # As a GG2SMS hack does: the header says Master System (region 4) and the game draws the full screen.
+        patch_file = self.write('PocketGame-GG-GG2SMS-1.0.ips', ips([(0x7fff, bytes([0x4C])), (0x100, b'FULL SCREEN')]))
+        self.assertEqual(rom_patch.suggested_system(patch_file, 'gg'), 'sms')
+        game = rom_patch.apply(rom, patch_file, result_system='sms', directory=self.store)
+        self.assertEqual((game.system, game.path.suffix), ('sms', '.sms'))
+        self.assertTrue(game.path.is_relative_to(self.store / 'sms'))
+        item = identify(game.path)
+        self.assertEqual((item.system, item.title), ('sms', game.title))
+        self.assertEqual((game.record['system'], game.record['original']['system'], game.record['original']['sha256']),
+                         ('sms', 'gg', hashlib.sha256(before).hexdigest()))
+        self.assertEqual(rom.read_bytes(), before)
+
+    def test_a_machine_with_another_processor_is_refused(self):
+        rom = self.game_gear()
+        patch_file = self.write('x.ips', ips([(0x100, b'X')]))
+        with self.assertRaises(PatchError) as caught:
+            rom_patch.apply(rom, patch_file, result_system='nes', directory=self.store)
+        self.assertEqual(caught.exception.key, 'patch_machine_refused')
+        self.assertIn('sms', str(caught.exception))
+
+    def test_the_suggestion_reads_names_and_readmes_and_only_allowed_machines(self):
+        folder = self.folder / 'Hack-1.5'
+        folder.mkdir()
+        plain = folder / 'hack.ips'
+        plain.write_bytes(ips([]))
+        self.assertIsNone(rom_patch.suggested_system(plain, 'gg'))
+        (folder / 'readme.txt').write_text('A Game Gear to Master System conversion (GG to SMS).', encoding='utf-8')
+        self.assertEqual(rom_patch.suggested_system(plain, 'gg'), 'sms')
+        self.assertIsNone(rom_patch.suggested_system(plain, 'nes'))     # an NES game never becomes a Master System one
+        self.assertIn('gbc', [profile.id for profile in rom_patch.other_machines('gb')])
+        self.assertNotIn('nes', [profile.id for profile in rom_patch.other_machines('gg')])
+
     def test_hack_names_from_patch_file_names(self):
         for stem, title, expected in (('Super Game (USA) [T-Fr]', 'Super Game', 'T-Fr'),
                                       ('Super Game - Widescreen', 'Super Game', 'Widescreen'),
@@ -550,6 +593,26 @@ class WindowHandlerTests(unittest.TestCase):
         asked.assert_not_called()
 
 
+    def test_the_window_asks_before_converting_as_another_machine(self):
+        import time
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        for answer, expected in ((True, 'sms'), (False, None)):
+            with self.subTest(answer=answer):
+                stub, _, _ = self.window()
+                stub.patching = False
+                stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: (time.sleep(0.01), call()))
+                stub.patch_finished = lambda outcome: None
+                stub.items['row1'] = SimpleNamespace(path=Path('Pocket Game.gg'), system='gg', title='Pocket Game')
+                with patch('retrorecomp.gui_queue.filedialog.askopenfilename', return_value='Pocket-GG2SMS-1.5.ips'), \
+                        patch('retrorecomp.gui_queue.messagebox.askyesno', return_value=answer) as asked, \
+                        patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
+                    QueueMixin.apply_patch_to(stub, 'row1')
+                self.assertIn('Master System', asked.call_args[0][1])
+                self.assertEqual(applied.call_args.kwargs['result_system'], expected)
+
+
 class CommandLineTests(unittest.TestCase):
     """`convert ROM --patch FILE`: the same entry as the window's right-click, then the ordinary conversion of the copy."""
 
@@ -585,6 +648,21 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn('IPS carries no checksum', err)
         code, err, seen = self.run_convert('--patch', patch_file, '--patch-name', 'FR')
         self.assertEqual([item.title for item in seen], ['Test Game [FR]'])
+
+    def test_patch_system_converts_the_copy_as_the_other_machines_game(self):
+        data = bytearray(32768)
+        data[0x7ff0:0x7ff8] = b'TMR SEGA'
+        data[0x7fff] = 0x70
+        self.rom = self.folder / 'Pocket Game (World).gg'
+        self.rom.write_bytes(bytes(data))
+        patch_file = self.folder / 'Pocket Game GG2SMS.ips'
+        patch_file.write_bytes(ips([(0x7fff, bytes([0x4C]))]))
+        code, err, seen = self.run_convert('--patch', patch_file, '--patch-system', 'sms')
+        self.assertEqual(code, 0, err)
+        self.assertEqual([(item.system, item.path.suffix) for item in seen], [('sms', '.sms')])
+        code, err, seen = self.run_convert('--patch-system', 'sms')
+        self.assertNotEqual(code, 0)
+        self.assertIn('go with --patch', err)
 
     def test_a_patch_for_another_dump_is_refused_before_any_conversion(self):
         from retrorecomp import cli_support

@@ -255,9 +255,50 @@ def _identify(path: Path, system: str | None):
     return identify(Path(path), system)
 
 
+def main_cpus(profile) -> frozenset:
+    return frozenset(cpu.arch for cpu in profile.cpus if cpu.role == 'main')
+
+
+def other_machines(system: str) -> list:
+    """The machines a patch may turn a game of `system` into (a Game Gear game made a Master System one, a Game Boy game
+    coloured for the Game Boy Color): the other convertible machines with the same main CPU, whose games are one file."""
+    from .systems import convertible_profiles, get_profile
+    own = main_cpus(get_profile(system))
+    return [profile for profile in convertible_profiles()
+            if profile.id != system and own and main_cpus(profile) & own and profile.extensions
+            and not {'romset', 'disc', 'folder', 'whdload'} & set(profile.media_kinds)]
+
+
+def _squashed(text: str) -> str:
+    return re.sub(r'[^a-z0-9]+', '', text.casefold())
+
+
+def suggested_system(patch_file: Path, system: str) -> str | None:
+    """The machine a patch says it makes the game for, or None: its file or folder name, or a text file beside it, names
+    the move as « GG2SMS », « GG to SMS » (the machines' ids, as hacking sites name them). Only a machine `other_machines`
+    allows is ever suggested."""
+    patch_file = Path(patch_file)
+    texts = [patch_file.stem, patch_file.parent.name]
+    try:
+        for readme in sorted(patch_file.parent.glob('*.txt'))[:8]:
+            if readme.stat().st_size <= 256 * 1024:
+                texts.append(readme.read_text(encoding='utf-8', errors='replace'))
+    except OSError:
+        pass
+    squashed = [_squashed(text) for text in texts]
+    for profile in other_machines(system):
+        moves = (f'{system}2{profile.id}', f'{system}to{profile.id}')
+        if any(move in text for move in moves for text in squashed):
+            return profile.id
+    return None
+
+
 def apply(source: Path, patch_file: Path, *, system: str | None = None, name: str | None = None,
-          directory: Path | None = None) -> PatchedGame:
+          directory: Path | None = None, result_system: str | None = None) -> PatchedGame:
     """Apply `patch_file` to a copy of the game `source` (its dump, or its .cue) and return the copy to convert.
+
+    `result_system`: the patch makes the game another machine's (one of `other_machines`): the copy takes that machine's
+    own extension and converts as its game; patch.json keeps the original's machine and dump.
 
     Raises PatchError with a translatable key on any refusal: the game unrecognised, its media not patchable yet, the
     patch unknown, damaged or made for another dump, or a result the machine's reader refuses."""
@@ -271,6 +312,15 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
     target, reason = target_for(profile, source)
     if not target:
         raise PatchError('patch_media_later', f'This game cannot take a patch yet: it is {reason}.', reason=reason)
+    result = profile
+    if result_system and result_system != original.system:
+        allowed = {other.id: other for other in other_machines(original.system)}
+        if result_system not in allowed or target == 'disc_track':
+            names = ', '.join(sorted(allowed)) or 'none'
+            raise PatchError('patch_machine_refused',
+                             f'A patch cannot make a {profile.name} game a {result_system} one here '
+                             f'(machines with the same processor: {names}).', reason=result_system)
+        result = allowed[result_system]
     try:
         if patch_file.stat().st_size > MOST_PATCH_BYTES:
             raise PatchError('patch_unknown_format', 'This file is too large to be a patch.')
@@ -288,7 +338,7 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
         hack = f"{previous.get('hack', '')} + {hack}".strip(' +')
     title = f'{base_title} [{hack}]'
     root = Path(directory) if directory else patches_directory()
-    staging = root / original.system / f'.staging-{os.getpid()}'
+    staging = root / result.id / f'.staging-{os.getpid()}'
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     try:
@@ -303,8 +353,8 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
                     raise PatchError('patch_game_unreadable', f'The cartridge cannot be read from its ZIP: {exc}',
                                      reason=str(exc)) from None
             applied, view = _apply_to_file(profile, source, patch, raw)
-            if view == 'machine_image' and profile.extensions:
-                suffix = profile.extensions[0]              # the machine's own form, as its first extension names it
+            if (view == 'machine_image' or result is not profile) and result.extensions:
+                suffix = result.extensions[0]               # the machine's own form, as its first extension names it
             out = staging / f'{stem}{suffix}'
             out.write_bytes(applied.data)
             patched_sha = hashlib.sha256(applied.data).hexdigest()
@@ -316,23 +366,23 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
             queued = staging / f'{stem}.cue'
             shutil.copyfile(source, queued)
         record = {
-            'schema': SCHEMA, 'title': title, 'hack': hack, 'system': original.system,
+            'schema': SCHEMA, 'title': title, 'hack': hack, 'system': result.id,
             'created_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'original': {'title': base_title, 'file': source.name, 'path': str(source), 'sha256': original.sha256,
-                         'replaced': replaced},
+                         'system': original.system, 'replaced': replaced},
             'patch': {'file': patch_file.name, 'sha256': hashlib.sha256(patch).hexdigest(), 'format': applied.format,
                       'format_name': FORMAT_NAMES[applied.format], 'check': applied.check, 'checked': applied.check in CHECKED,
                       'detail': applied.detail, 'applied_to': view, 'description': applied.description[:500]},
             'patched': {'file': queued.name, 'sha256': patched_sha},
         }
-        final = root / original.system / f"{re.sub(r'[^A-Za-z0-9]+', '_', stem).strip('_')[:60] or 'Game'}-{patched_sha[:12]}"
+        final = root / result.id / f"{re.sub(r'[^A-Za-z0-9]+', '_', stem).strip('_')[:60] or 'Game'}-{patched_sha[:12]}"
         reused = (final / queued.name).is_file() and patched_record(final / queued.name) is not None
         if not reused:
             (staging / SIDECAR).write_text(json.dumps(record, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-            item = _identify(queued, original.system)
-            if item.error or item.system != original.system:
+            item = _identify(queued, result.id)
+            if item.error or item.system != result.id:
                 raise PatchError('patch_result_unreadable',
-                                 f'The patched game is not a valid {profile.name} image: {item.error or "another machine"}. '
+                                 f'The patched game is not a valid {result.name} image: {item.error or "another machine"}. '
                                  'The patch was probably made for another version of the game.', reason=item.error or '')
             record['patched']['identity'] = item.sha256      # the machine's own key of the copy (patched_identities)
             (staging / SIDECAR).write_text(json.dumps(record, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -343,7 +393,7 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
             record = patched_record(final / queued.name)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    return PatchedGame(final / queued.name, title, hack, original.system, patched_sha, record, reused)
+    return PatchedGame(final / queued.name, title, hack, result.id, patched_sha, record, reused)
 
 
 def _apply_to_disc(cue: Path, patch: bytes, staging: Path):

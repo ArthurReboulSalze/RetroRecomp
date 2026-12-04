@@ -533,13 +533,18 @@ class QueueMixin:
             filetypes=[('Patch', ' '.join('*' + suffix for suffix in rom_patch.PATCH_SUFFIXES)), ('All files', '*.*')])
         if not chosen:
             return
+        # A patch that makes the game another machine's says so in its name or its readme (« GG2SMS »): the player confirms.
+        result_system = rom_patch.suggested_system(Path(chosen), item.system)
+        if result_system and not messagebox.askyesno(APP_NAME, self.tr('patch_other_machine',
+                machine=get_profile(result_system).name, original=get_profile(item.system).name), parent=self.app):
+            result_system = None
         self.patching = True
         self.messages.put(('log', self.tr('patch_applying', title=item.title)))
         outcome = {}
 
         def worker():
             try:
-                outcome['game'] = rom_patch.apply(item.path, Path(chosen), system=item.system)
+                outcome['game'] = rom_patch.apply(item.path, Path(chosen), system=item.system, result_system=result_system)
             except rom_patch.PatchError as error:
                 outcome['error'] = error
             except OSError as error:
