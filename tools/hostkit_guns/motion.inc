@@ -411,6 +411,19 @@ static void save_picture(SDL_Renderer *renderer, const char *name) {
     else CHECK(!"read the picture");
     SDL_FreeSurface(shot);
 }
+/* A key pressed and let go through SDL's queue, so the kit's own event path reads it (the ring's turns). */
+static void push_key(SDL_Scancode code) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_KEYDOWN; e.key.state = SDL_PRESSED; e.key.keysym.scancode = code;
+    CHECK(SDL_PushEvent(&e) == 1);
+    e.type = SDL_KEYUP; e.key.state = SDL_RELEASED;
+    CHECK(SDL_PushEvent(&e) == 1);
+}
+/* A graphics page for the pictures: the ring reaches it from the gun page (4 December 2026). */
+static const char *const picture_dither[] = {"Off", "On"};
+static const RrhkGfxOption picture_options[] = {{"Dithering", L"dither", picture_dither, 2, 0}};
+static void picture_gfx_apply(int option, int value) { (void)option; (void)value; }
 static void pictures_tick(SDL_Renderer *renderer) {
     RrhkUi *ui = rrhk_ui();
     if (!pictures) return;
@@ -420,20 +433,32 @@ static void pictures_tick(SDL_Renderer *renderer) {
         ui->gyro = 5; ui->gyro_hold = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER; ui->gyro_recentre = SDL_CONTROLLER_BUTTON_RIGHTSTICK;
         aim_tile_check(&rrhk_pointer_page);
         machine.wheel = RRHK_WHEEL_GAME;                                /* the wheel's tile too: the line of four wraps */
-        ui->menu = RRHK_MENU_HUB; rrhk_hub_key(SDL_SCANCODE_RETURN); rrhk_hub_key(SDL_SCANCODE_LEFT);   /* the gun's tile selected */
+        machine.gfx_options = picture_options; machine.gfx_option_count = 1; machine.gfx_apply = picture_gfx_apply;
+        ui->menu = RRHK_MENU_HUB;                                       /* the main page, Controls selected */
+        ++step; break;
+    case 2:
+        save_picture(renderer, "hub-main-fr.bmp");
+        rrhk_hub_key(SDL_SCANCODE_RETURN); rrhk_hub_key(SDL_SCANCODE_LEFT);   /* the gun's tile selected */
         CHECK(rrhk_hub_selected() == 5);
         ++step; break;
-    case 2: save_picture(renderer, "hub-gun-fr.bmp"); page_to_last(1); ++step; break;   /* the last row: every motion row in view */
     case 4:
+        save_picture(renderer, "hub-gun-fr.bmp");
+        rrhk_hub_key(SDL_SCANCODE_RETURN);                              /* the gun page */
+        CHECK(ui->menu == RRHK_MENU_PAGE);
+        push_key(SDL_SCANCODE_RIGHT);                                   /* the ring's next page: graphics */
+        ++step; break;
+    case 6: CHECK(ui->menu == RRHK_MENU_GRAPHICS); save_picture(renderer, "ring-graphics-fr.bmp"); push_key(SDL_SCANCODE_RIGHT); ++step; break;
+    case 8: save_picture(renderer, "ring-again-fr.bmp"); page_to_last(1); ++step; break;   /* the last row: every motion row in view */
+    case 10:
         save_picture(renderer, "gun-page-fr.bmp");
         /* a mouse game: its Pointer page has the tile instead */
         machine.pointer = RRHK_POINTER_NONE; machine.page = NULL; machine.session_mouse = fake_session_mouse;
         ui->menu = RRHK_MENU_HUB;                                       /* still on the Controls tiles, the last one selected */
         CHECK(rrhk_hub_in_controls() && rrhk_hub_selected() == 5);
         ++step; break;
-    case 6: save_picture(renderer, "hub-mouse-fr.bmp"); ui->menu = RRHK_MENU_PAGE; rrhk_page_at = 0; ui->row = 0; ++step; break;
-    case 8: save_picture(renderer, "pointer-page-fr.bmp"); rrhk_close_menu(); rrhk_close_menu(); rrhk_close_menu(); ++step; break;
-    case 1: case 3: case 5: case 7: ++step; break;                      /* a frame drawn first */
+    case 12: save_picture(renderer, "hub-mouse-fr.bmp"); ui->menu = RRHK_MENU_PAGE; rrhk_page_at = 0; ui->row = 0; ++step; break;
+    case 14: save_picture(renderer, "pointer-page-fr.bmp"); rrhk_close_menu(); rrhk_close_menu(); rrhk_close_menu(); ++step; break;
+    case 1: case 3: case 5: case 7: case 9: case 11: case 13: ++step; break;   /* a frame drawn first */
     default: ui->menu = 0; break;
     }
 }

@@ -502,7 +502,7 @@ bool rrhk_wheel_offered(void) {
 bool rrhk_wheel_learning(void) { return learn.step != 0; }
 void rrhk_wheel_open(void) {
     rrhk.menu = RRHK_MENU_WHEEL; rrhk.parent_menu = 0; rrhk.status[0] = 0;
-    wheel_row = 0;
+    wheel_row = 0; rrhk.on_title = false;
     if (wheel_player >= rrhk.machine->players()) wheel_player = 0;
 }
 void rrhk_wheel_key(SDL_Scancode key) {
@@ -565,6 +565,7 @@ void rrhk_wheel_draw(const RrhkMenuCtx *c) {
     const Wheel *w = &wheels[wheel_player];
     char line[120], pad[80];
     rr_menu_header_compact(c->renderer, c->ox, c->oy, c->unit, rr_tr("Wheel and pedals"), RR_ICON_GAMEPAD_SMALL);
+    if (!learn.step) rrhk_title_marks(c);
     if (learn.step) {
         static const char *const asked[] = {"Wheel straight, pedals free", "Turn right as far as you want, hold", "Press the accelerator, hold", "Press the brake, hold"};
         snprintf(line, sizeof line, "%d / 4", learn.step);
@@ -596,7 +597,7 @@ void rrhk_wheel_draw(const RrhkMenuCtx *c) {
         }
         default: snprintf(line, sizeof line, "%s", rr_tr("Forget this set-up")); break;
         }
-        if (i == wheel_row) {
+        if (i == wheel_row && !rrhk.on_title) {
             rr_menu_box(c->renderer, c->ox, c->oy, c->unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
             rr_menu_text(c->renderer, c->ox, c->oy, c->unit, 14, y, ">", RR_MENU_ACCENT);
         }
@@ -613,5 +614,6 @@ void rrhk_wheel_draw(const RrhkMenuCtx *c) {
     else snprintf(line, sizeof line, "%s: %s", rr_tr("Gamepad"), pad);
     rr_menu_text_fit(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_HINT_LINE, 228, line, RR_MENU_HINT);
     if (rrhk.status[0]) rr_menu_text_fit(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 228, rrhk.status, RR_MENU_GOLD);
-    else rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Up/Down: row | Left/Right: change"), RR_MENU_HINT);
+    else rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 228,
+                       rr_tr(rrhk.on_title ? "Left/Right: page | Esc: close" : "Up/Down: row | Left/Right: change"), RR_MENU_HINT);
 }

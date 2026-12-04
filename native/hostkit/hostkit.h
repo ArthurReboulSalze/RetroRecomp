@@ -180,6 +180,8 @@ typedef struct RrhkUi {
     int deadzone[RRHK_MAX_PLAYERS];        /* percent, 0..RRHK_DEADZONE_MAX: the F2 row of each player's gamepad page */
     int gfx[RRHK_MAX_GFX_OPTIONS];         /* the value index in force of each graphics option */
     int gfx_row;                           /* the selected row of the graphics page */
+    bool on_title;                         /* the graphics or wheel page has the focus on its title, no row: reached by
+                                            * turning the ring, its Left / Right keep turning it (4 December 2026) */
     int rumble;                            /* the shared Vibration row: [Manettes] rumble, default on */
     int widescreen;                        /* 1.7.6: this game shown at 16:9 ([<Console>.Widescreen] <game>=1) */
     /* D36, 3 December 2026: true while the settings are read again in play (the F2 switch « Settings: Shared / This game »);
