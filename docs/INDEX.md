@@ -172,6 +172,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - [QUALITY_REVIEW.md](QUALITY_REVIEW.md) — final local review before a release.
 - [COMMAND_LINE.md](COMMAND_LINE.md) — the command line: `games`, `play`, `covers`, `sync`, `profile`, `doctor`, the exit codes, the `--json` schema, the packaged program, and driving Retro-Recomp with an AI agent.
 - [AGENTS_GUIDE.md](AGENTS_GUIDE.md) — entry page for coding agents and assistants: repository map, checks without ROM, the pitfalls (roles and stamps, public file list, no ROM, the five measures).
+- [AGENT_TEAM.md](AGENT_TEAM.md) — who writes Retro-Recomp: the lead session, the specialists and their sub-agents, how a change reaches a release, and the maintainer's part.
 - The [README](../README.md) is the front page of the repository.
 
 ## Local documents (not in the repository)

@@ -1,0 +1,63 @@
+# The agent team
+
+Retro-Recomp is written by AI agents. Most of them are Claude Code sessions, and Codex has written parts too. They work under the
+rules of this repository, and each change is reviewed and tested. One person directs them and decides: Arthur, the maintainer.
+This page says who does what and how a change travels from an idea to a release. The rules themselves are in
+[STANDARDS.md](STANDARDS.md); what each machine has passed is in [QUALIFICATION.md](QUALIFICATION.md).
+
+## The tree
+
+- **Arthur**, the maintainer: see [The human's part](#the-humans-part).
+- **The lead session** orchestrates the others. It writes their briefs, reviews and merges their branches, integrates the code
+  shared by every machine, runs the full test suites, prepares the releases and talks to Arthur.
+- **The specialists.** Each is a long-lived session with its own role file, which it keeps up to date with what it learns. A
+  matter that belongs to one machine goes to that machine's specialist.
+  - **Machines:** NES; Super Nintendo; Game Boy and Game Boy Color; Game Boy Advance; Master System, Game Gear, SG-1000 and
+    ColecoVision; Mega Drive and Mega-CD; 32X; PC Engine; MSX; Amstrad CPC; ZX Spectrum; Amiga; Atari ST; X68000; Neo Geo;
+    CPS-1, CPS-1.5 and CPS-2; the Konami boards; System 16 and 18; System 24, X Board and Y Board; System 32; CD-i;
+    PlayStation; Nintendo 64; Saturn; Commodore 64; ScummVM. Some of these machines are still in development or waiting: the
+    [README](../README.md#console-support) gives each one's status.
+  - **Across machines:** the interface (the converter's window and the in-game menu), multiplayer, shaders, peripherals (light
+    guns, wheels, gyro and touchpad aiming), hacks (ROM patches), performance and comparisons, documentation, upstream (fixes
+    offered back to the projects Retro-Recomp builds on), the website, Discord, covers, and an adviser that reads everything and
+    changes nothing.
+- **Sub-agents.** A specialist can start its own sub-agents, several at once, for a search, a review or a batch of checks.
+  Their results come back to the specialist; a sub-agent merges nothing.
+
+Each session picks its model by the job: the strongest one for debugging, code reviews and drawings, a lighter one for
+documentation, translation and mechanical changes.
+
+## How the work flows
+
+1. **One branch and one worktree per piece of work.** A specialist commits only on its own branch, in its own copy of the
+   repository (a git worktree), staging its files by name. It never pushes and never merges.
+2. **Heavy jobs take turns.** Full test suites, conversion panels and large builds go through one shared queue, so the PC is
+   never overloaded. While Arthur is at the PC, the agents' heavy work runs at low priority.
+3. **Timings need a quiet PC.** A CPU time per frame is taken only when nothing else runs, on Arthur's go, with the method of
+   [PERFORMANCE.md](PERFORMANCE.md#the-method).
+4. **Integration first, then main.** The lead merges finished branches into an integration branch and runs the tests each
+   change touches. The full suite runs before main moves.
+5. **Every file has a declared role and owners**: host, build or game, and the machines it belongs to
+   ([AGENTS_GUIDE.md](AGENTS_GUIDE.md#rules-that-are-easy-to-break)). The stamps that tell when a game needs converting again
+   hash these lists, and a test fails when one machine's change would move another machine's stamp.
+6. **Numbers are measured.** A figure in a page or a report comes from a run, with its version and date. The five measures
+   stay apart: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency. The interpreter fallback
+   is always counted, and nothing says « exact » or « zero latency » without proof.
+7. **Stop and ask.** On an unknown, a blocker or a question that belongs to Arthur, an agent stops, says what it tried and
+   waits. The briefs' house rules are in [NEW_MACHINE.md](NEW_MACHINE.md#step-7-who-does-what).
+
+Overnight, the agents work only within what Arthur has approved, and nothing leaves the PC before he has read it.
+
+## The human's part
+
+Arthur decides the direction, the machines, the licences, the releases and everything public. He plays the converted games
+and reports what he sees; players' reports reach the specialist of their machine. A machine leaves the experimental status
+only on his decision, after he has played it ([Leaving the experimental status](QUALIFICATION.md#leaving-the-experimental-status)).
+Nothing is pushed, posted or published without his word.
+
+## Plainly
+
+The code of Retro-Recomp is written by AI agents under these rules. The lead session reviews each change before
+merging it, a separate review agent reads some larger ones as well, and the changes are tested: by the test suite, by each
+machine's qualification and by Arthur playing. The engines and cores Retro-Recomp builds on are the work of their own authors
+([UPSTREAMS.md](UPSTREAMS.md)).
