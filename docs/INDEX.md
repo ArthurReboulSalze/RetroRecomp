@@ -21,6 +21,7 @@ the Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the
 | How many players, and how? | [Multiplayer by machine](MULTIPLAYER.md#machines) · [host and join](MULTIPLAYER.md#hosting-and-joining) |
 | What does a frame cost? | [CPU time figures](PERFORMANCE.md#the-figures) (not latency) |
 | What has been checked? | [Qualification matrix](QUALIFICATION.md#progress-through-the-qualification-list) · [what each measure proves](COMPATIBILITY.md#separate-validation-areas) |
+| How do test ROMs score, beside other emulators? | [The scores, machine by machine](TEST_ROMS.md#the-scores) (CPU and chips, not gameplay) |
 | Do I have to convert again after an update? | [When a game is upgraded](UPGRADES.md#when-an-export-is-upgraded) |
 | How do I script it? | [Commands](COMMAND_LINE.md#commands) · [exit codes](COMMAND_LINE.md#exit-codes) · [with an AI agent](COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent) |
 | Where is the code, and how do I test it? | [Repository map](AGENTS_GUIDE.md#map-of-the-repository) · [checks without a ROM](AGENTS_GUIDE.md#checks-that-need-no-rom) · [pitfalls](AGENTS_GUIDE.md#rules-that-are-easy-to-break) |
@@ -178,6 +179,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 ## Running the project
 
 - [QUALIFICATION.md](QUALIFICATION.md) — per-console qualification record: the G1-G16 gates, the status matrix and the owner-acceptance log.
+- [TEST_ROMS.md](TEST_ROMS.md) — scores of Retro-Recomp and of other emulators on recognised test ROMs, machine by machine, written from one data file (`docs/data/test_rom_results.json`).
 - [UPGRADES.md](UPGRADES.md) — upgrading exports without rediscovery; host versus game inputs; the current and the previous release.
 - [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md) and [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) — the same detail for releases 1.6.9, 1.6.7 and 1.6.6, and for 1.6.5 and before.
 - [UPSTREAMS.md](UPSTREAMS.md) — every pinned upstream repository (revision, where it is pinned, licence, what we compile, last review), how to check them with `tools/check_upstreams.py`, the rules for moving a pin or carrying a fix, and the deferred list.
