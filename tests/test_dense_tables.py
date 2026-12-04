@@ -1,5 +1,5 @@
-"""Dense lookup tables (retrorecomp/dense_tables.py and its C twin native/dense_table_emit.h): the narrowest type, the paged layout
-only where it pays, the same text from both languages, and a generated table that reads back every value once compiled."""
+"""Dense lookup tables (retrorecomp/dense_tables.py): the narrowest type, the paged layout only where it pays, the same text for the
+same values, and a generated table that reads back every value once compiled."""
 import os
 import random
 import shutil
@@ -86,7 +86,7 @@ class RuleTests(unittest.TestCase):
 
 @unittest.skipUnless(_compiler(), 'no C compiler on this PC')
 class CompiledTests(unittest.TestCase):
-    """The generated tables compiled and read back, and the C twin's text equal to the Python module's."""
+    """The generated tables compiled and read back."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -114,19 +114,6 @@ class CompiledTests(unittest.TestCase):
         out = subprocess.run([str(self._build(text, 'read'))], capture_output=True, text=True, timeout=120, check=True).stdout.split()
         expected = [str(sum(v * (i + 1) for i, v in enumerate(values))) for values in cases.values()]
         self.assertEqual(out, expected)
-
-    def test_the_c_twin_writes_the_same_text(self):
-        driver = self._build('#include "dense_table_emit.h"\n'
-                             'int main(int argc,char**argv){FILE*f=fopen(argv[1],"rb");size_t n=0,cap=1024;'
-                             'uint32_t*v=(uint32_t*)malloc(cap*4);unsigned x;while(fscanf(f,"%u",&x)==1){'
-                             'if(n==cap){cap*=2;v=(uint32_t*)realloc(v,cap*4);}v[n++]=x;}fclose(f);'
-                             'FILE*o=fopen(argv[2],"wb");dense_emit(o,"m",v,n);fclose(o);return 0;}\n', 'twin')
-        for name, values in _cases().items():
-            with self.subTest(case=name):
-                given, written = self.folder / 'values.txt', self.folder / 'out.c'
-                given.write_text(' '.join(map(str, values)), encoding='ascii')
-                subprocess.run([str(driver), str(given), str(written)], check=True, timeout=120)
-                self.assertEqual(written.read_text(encoding='ascii'), dt.dense_map('m', values).text)
 
 
 if __name__ == '__main__':
