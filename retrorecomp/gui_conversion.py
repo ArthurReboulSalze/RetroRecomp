@@ -34,6 +34,12 @@ PULSE_MAXIMUM = 100         # the moving bar's own range: 200 ticks of PULSE_MS 
 PULSE_MS = 15
 
 
+
+def short_error(message: str, limit: int = 90) -> str:
+    """The first line of a conversion's error, cut to `limit` characters: what the queue row shows after « Error »."""
+    line = next((part.strip() for part in message.splitlines() if part.strip()), '')
+    return line if len(line) <= limit else line[:limit - 1].rstrip() + '…'
+
 class ConversionMixin:
     """Running a conversion batch: preferences, start, stop, the progress drain, play and the results."""
 
@@ -693,6 +699,10 @@ class ConversionMixin:
                     text = (self.same_rom_text(row, result)
                             if result['status'] == 'duplicate' and result.get('duplicate_of')
                             else self.tr(status_key))
+                    if result['status'] == 'error' and str(result.get('message') or '').strip():
+                        # the short reason after « Error » (4 December 2026: a player saw only « Error »); the whole of it
+                        # is in the row's conversion log (right-click)
+                        text = f"{text}: {short_error(log_text(str(result['message']), self.language))}"
                     self.row_status[row] = status_key
                     if result.get('pending_install'):
                         self.row_status[row] = 'pending_install'

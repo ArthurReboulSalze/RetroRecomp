@@ -52,6 +52,32 @@ class GameLogFiles(unittest.TestCase):
         game_logs.cut(path)                                     # already small: unchanged
         self.assertEqual(path.read_text(encoding='utf-8'), text)
 
+    def test_a_conversion_keeps_its_lines_its_outcome_and_its_trace_and_only_the_newest_twenty(self):
+        # 4 December 2026 (a player on Discord): a failed conversion said only « Error », its log lived in memory.
+        folder = self.folder.parent / 'conversions'
+        folder.mkdir()
+        for index in range(25):
+            path = folder / f'Old-20261101-{index:06d}.log'
+            path.write_text('x', encoding='utf-8')
+            os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+        result = {'rom': 'C:/roms/Sonic.md', 'system': 'md', 'status': 'error', 'message': 'Exécutable créé : C:/x.exe'}
+        path = game_logs.write_conversion_log('Sonic: The Hedgehog', ['[1/1 - Sonic] Icône : cover.png (local).', 'plain'],
+                                              result, 'en', 'Traceback (most recent call last):\n  boom', folder)
+        self.assertEqual(path.parent, folder)
+        self.assertTrue(path.name.startswith('Sonic_ The Hedgehog-'))
+        text = path.read_text(encoding='utf-8')
+        self.assertIn('[1/1 - Sonic] Icon: cover.png (local).', text)            # in the panel's language, as the panel shows it
+        self.assertIn('plain', text)
+        self.assertIn('Result: error: Executable created: C:/x.exe', text)
+        self.assertIn('Traceback (most recent call last):', text)
+        self.assertIn('ROM: C:/roms/Sonic.md', text)
+        self.assertEqual(len(list(folder.glob('*.log'))), game_logs.KEEP_FILES)
+        self.assertEqual(game_logs.latest_conversion_log('Sonic: The Hedgehog', folder), path)
+        self.assertIsNone(game_logs.latest_conversion_log('Sonic', folder))      # another title's log is never taken
+        big = game_logs.write_conversion_log('Big', ['y' * 200] * 1000, {'status': 'success'}, 'en', None, folder)
+        self.assertLessEqual(big.stat().st_size, game_logs.KEEP_BYTES + 200)       # cut to its end, as the games' logs
+        self.assertIn('Result: success', big.read_text(encoding='utf-8'))
+
     def test_the_reason_line_is_the_one_that_says_why_the_game_stopped(self):
         self.folder.mkdir()
         path = self.folder / 'game.log'

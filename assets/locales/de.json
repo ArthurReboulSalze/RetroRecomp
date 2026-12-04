@@ -924,6 +924,7 @@
     "stopping_wait": "Warte auf das Ende der laufenden Spiele; kein neues Spiel startet.",
     "tip_portrait": "Öffnet Deine Kontoseite auf der Website.",
     "report_problem": "Dieses Problem melden…",
+    "open_conversion_log": "Konvertierungsprotokoll öffnen",
     "report_title": "Problem melden",
     "report_intro": "Das schickt dem Maintainer, was zum Verstehen nötig ist: das Spiel, den Fehler und das Ende des Konvertierungsprotokolls. Du siehst alles vor dem Senden.",
     "report_intro_manual": "Beschreibe das Problem mit eigenen Worten. Der Maintainer liest jede Meldung.",

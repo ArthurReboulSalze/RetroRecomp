@@ -47,6 +47,9 @@ Master System one, « GG2SMS »): the copy takes that machine's extension and co
 `inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. `batch` writes its record
 (`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a console folder keeps the language its
 games already use. Machine options (BIOS files, RAM sizes...) are flags named after the Options window; `--help` lists them.
+Each game converted (by `convert`, `batch` or the window) also leaves what it said in
+`datas/logs/conversions/<title>-<date>.log`, with its outcome and, for a failure, the error's trace (the newest 20 are kept,
+each cut to its last 64 KB); a failed game's log path is printed, and the batch record names it (`conversion_log`).
 
 ```
 python RetroRecomp.py batch --rom-dir ~/roms/sms --output ~/Games --jobs 2 --low-priority
@@ -134,7 +137,7 @@ Writes one bundle to attach to a bug report (default `datas/doctor/retro-recomp-
 distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk, total and free memory, the
 core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC), the local path base
 (`shared_base`: `version`; `store`, which is `copy` for the program's own copy read in place, `archive` for a complete base kept as downloaded, or `files`
-for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`) and the newest `N` (default 5) logs: the converter's own, the games', the shared-source setup log, and the last
+for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`) and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
 batch record. **It redacts** the user name and the computer's name, the home folder and every absolute path (`<app>`, `<games>`,
 `<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
 reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.
@@ -186,6 +189,7 @@ failure; scripts that test for 1 should test for non-zero.
 | Compiled games | `Games/<console>/` in the games folder, each with `datas/reports/<game>/conversion-report.json` |
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |
+| Conversion logs | `datas/logs/conversions/` |
 | Doctor bundles | `datas/doctor/` |
 | A game's saves, settings and profile | `datas/` beside the game's own executable; profiles in `datas/profiles/<name>.ini` |
 | Covers kept per game | `datas/game-cards/<machine>/<identity>/` |
