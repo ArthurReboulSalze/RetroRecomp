@@ -1890,6 +1890,7 @@ INPUTS = _resolve({
         # Game role.
         'native/banked_emitter.inc',
         'native/banked_runtime.inc',
+        'native/dense_table_emit.h',   # the dense-table rule the emitter writes its maps with (z80_chain.banked_emitter stages it first)
         'native/stereo_fir.h',
         'native/z80_learned_set.h',
         'retrorecomp.cpu',
