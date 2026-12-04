@@ -471,6 +471,43 @@ class MediaTests(unittest.TestCase):
                 self.assertEqual(rom_patch.hack_name(Path(stem + '.bps'), title), expected)
 
 
+class WindowHandlerTests(unittest.TestCase):
+    """The right-click's end (gui_queue.patch_finished) on a stand-in for the window: the copy joins the list and is
+    selected; a refusal is said in the player's language. No Tk window is made."""
+
+    def window(self):
+        import queue
+        from types import SimpleNamespace
+        from retrorecomp.i18n import tr
+        added, selected = [], []
+        stub = SimpleNamespace(messages=queue.Queue(), items={}, tr=lambda key, **values: tr(key, 'fr', **values))
+        stub.add_paths = lambda paths: added.extend(paths) or stub.items.update({'row9': SimpleNamespace(path=paths[0])})
+        stub.table = SimpleNamespace(selection_set=selected.append, see=lambda row: None)
+        return stub, added, selected
+
+    def test_success_queues_and_selects_the_copy(self):
+        from types import SimpleNamespace
+        from retrorecomp.gui_queue import QueueMixin
+        stub, added, selected = self.window()
+        path = Path(tempfile.gettempdir()).resolve() / 'Game [Hack].sms'
+        game = SimpleNamespace(path=path, title='Game [Hack]', record={'patch': {'checked': False}})
+        QueueMixin.patch_finished(stub, {'game': game})
+        self.assertEqual((added, selected), ([path], ['row9']))
+        line = stub.messages.get_nowait()[1]
+        self.assertIn('Game [Hack]', line)
+        self.assertIn('ne vérifie rien', line)
+
+    def test_refusal_is_translated(self):
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        stub, added, _ = self.window()
+        error = PatchError('patch_source_mismatch', 'English', format='BPS', expected='CRC-32 1234ABCD', found='00000000')
+        with patch('retrorecomp.gui_queue.messagebox.showwarning') as shown:
+            QueueMixin.patch_finished(stub, {'error': error})
+        self.assertEqual(added, [])
+        self.assertIn('CRC-32 1234ABCD attendu', shown.call_args[0][1])
+
+
 class CommandLineTests(unittest.TestCase):
     """`convert ROM --patch FILE`: the same entry as the window's right-click, then the ordinary conversion of the copy."""
 
