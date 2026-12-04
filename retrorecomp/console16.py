@@ -455,6 +455,15 @@ else()
   set_source_files_properties(native/glue.c native/genesis_bus.c
     native/genesis_machine.c PROPERTIES COMPILE_OPTIONS "-Werror=implicit-function-declaration;-Werror=incompatible-pointer-types")
 endif()
+# The cartridge translation (one small C function per ROM instruction) needs no unwind tables: nothing in the game catches a
+# C++ exception, and these functions are only called from C. On ELF they were about 1.2 MB (.eh_frame and its index) of a
+# 16.8 MB Sonic The Hedgehog 2. The machine code is the same bytes. Windows x64 keeps them (SEH and longjmp unwind with them).
+# Nor 16-byte alignment: the 32,000 steps' entries were padded with 0.34 MB of filler on Sonic 2, for no measurable speed
+# (3,000 frames, median of nine: 8.89 s aligned, 8.91 s packed).
+if(UNIX AND NOT APPLE AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  set_property(SOURCE ${GENERATED} APPEND PROPERTY COMPILE_OPTIONS -fno-asynchronous-unwind-tables -fno-unwind-tables
+    -falign-functions=1)
+endif()
 '''
     (project / 'CMakeLists.txt').write_text(common, encoding='utf-8')
     from .feedback import stage

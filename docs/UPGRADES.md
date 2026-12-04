@@ -148,6 +148,44 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Mega Drive: smaller executables, same results (next release)
+
+Sonic The Hedgehog 2 on Linux: 16.8 MB to 12.4 MB unpacked, 4.92 MB to 4.05 MB as published (UPX -9). The same routes
+run with 0 interpreted opcodes on both CPUs, the internal reference comparison passes and the 16 state hashes of a
+3,000-frame run are equal to the previous build's. Each change was timed alone on that run (CPU time, median of seven or
+nine runs, the profile trained again by a full conversion when an engine file changed): none moved it beyond noise.
+The conversion's compile time is unchanged (41 to 42 s).
+
+- **A table of relative offsets instead of a function pointer in each step** (`megadrive_codegen.execute_dispatch`,
+  `native/md_native_steps.h`). `RrMdNativeStep` loses its `execute` pointer; `rr_md_native_execute(op, next_pc)` calls
+  the body. On a position-independent ELF executable each pointer cost 8 bytes and a 24-byte relocation; with GCC or
+  Clang on ELF the table holds 32-bit offsets from each slot to its body, which the static linker resolves (an assembler
+  table: C cannot write that initialiser). Other toolchains keep a table of plain pointers. 0.9 MB on Sonic 2, and the
+  entries move from relocated data to read-only data. A switch on the entry number gave the same size but cost 1.8 %
+  of speed and, as one switch, ten times the compile time of the index file: not kept.
+- **The steps' extension-word reader is always inlined** (`megadrive_codegen.inline_extension_reader`). Left to the
+  compiler, `er_next` stayed out of line in about 12,000 of the 32,000 steps: each of those kept its reader on the stack
+  (its address escaped, which also gave it a stack-protector canary on toolchains that enable one by default) and its
+  `decoded` descriptor in `.rodata`. Inlined, the words and the address are constants of the step; the same reads happen
+  in the same order. 0.7 MB less code and 0.8 MB less data on Sonic 2. Only the steps' header (`md_step_semantics.h`)
+  changes, the interpreter keeps its own reader.
+- **No unwind tables and no function alignment for the cartridge translation** (`console16.py`). The step functions
+  (`steps/*.c`, and `generated/*.c` on the older function build) are compiled with `-fno-asynchronous-unwind-tables
+  -fno-unwind-tables -falign-functions=1` on ELF systems with GCC or Clang. Nothing in the game catches a C++ exception
+  and these functions are only called from C, so the tables were never read (1.2 MB); the 16-byte alignment padded the
+  32,000 entries with 0.23 MB. Windows builds are unchanged (x64 SEH and `longjmp` need the unwind data).
+- **16-bit step slots** (`megadrive_codegen.py`). The ROM lookup's slots hold entry numbers in `unsigned short` when the
+  translation has at most 65,535 instructions (`unsigned` otherwise): 164 KB on Sonic 2, same lookup.
+- **The battery save record is zero-initialised** (`native/md_battery.c`). Its pointer initialiser put the whole record,
+  a 128 KiB path buffer included, in `.data`; the pointers are now set when the save is opened, and every other entry
+  point does nothing until then. 131 KB.
+
+Stamps: `console16.py` is a game input of the 16-bit family and of the Amiga, Atari ST and X68000 (it gives their setup and
+pins), `megadrive_codegen.py` is shared with the machines that call its helpers (their `stamp_groups`), and
+`md_battery.c`, `md_native_steps.h` and `md_mapper_checks.c` are the Mega Drive's own: those machines' game stamps move
+and their exports are reconverted, although only the Mega Drive's generated sources change. No pinned generator source
+changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one
