@@ -1708,6 +1708,26 @@ class ScreenEffectRow(unittest.TestCase):
         self.assertIn('_(modes->description)', self.added)
 
 
+class CrtLight(unittest.TestCase):
+    """Patch 0007: the kit's fourth CRT style, Light (number 3), accepted wherever the patches checked three styles."""
+
+    def test_the_light_style_is_offered_kept_and_named_as_the_kit_does(self):
+        import json
+        import re
+        from retrorecomp.paths import ASSETS
+        patch = (scummvm_build.PATCH_DIRECTORY / '0007-retrorecomp-crt-light.patch').read_text(encoding='utf-8')
+        added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+        self.assertEqual(added.count('< 4'), 3)                        # read from the settings, set, saved by the page
+        self.assertIn('_crtStylePopUp->appendEntry(text(kStyleLight), 3);', added)
+        styles = int(re.search(r'RRCRT_STYLES = (\d+)', added).group(1))
+        kit = (ASSETS / 'native' / 'scanlines.h').read_text(encoding='utf-8')
+        self.assertEqual(styles, int(re.search(r'#define RR_CRT_STYLES (\d+)', kit).group(1)))
+        for language, text in (('fr', 'L\\xC3\\xA9" "ger'), ('de', 'Leicht'), ('es', 'Ligero'), ('it', 'Leggero')):
+            catalogue = json.loads((ASSETS / 'assets' / 'locales' / f'{language}.json').read_text(encoding='utf-8'))
+            self.assertIn(f'"{text}"', added)
+            self.assertEqual(catalogue['runtime']['Light'], text if language != 'fr' else 'L\u00e9ger')
+
+
 class PatchLineEndings(unittest.TestCase):
     """The series is applied with `git apply` to ScummVM's own sources, whose files hold LF only (on Linux as they are cloned, on
     Windows after git's conversion of a CRLF checkout). A patch written from a Windows checkout kept CR in some context lines
@@ -1755,6 +1775,7 @@ class OptionsPage(unittest.TestCase):
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
                                  '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
                                  '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch',
+                                 '0007-retrorecomp-crt-light.patch',
                                  '0008-retrorecomp-settings-switch-row.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):

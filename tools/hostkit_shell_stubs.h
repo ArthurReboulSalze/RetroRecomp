@@ -44,6 +44,7 @@ const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 bool rrhk_session_on;
 bool rrhk_session_active(void) {return false;}
 int rrhk_session_own_port(void) {return 0;}
+bool rrhk_session_no_gun(void) {return false;}
 uint16_t rrhk_session_port(int port) {(void)port;return 0;}
 void rrhk_session_axes(int port,int16_t axes[RRHK_AXES]) {(void)port;for(int i=0;i<RRHK_AXES;++i)axes[i]=0;}
 /* a test run's script (rrhk_script.inc) */

@@ -53,13 +53,75 @@ static bool pointer_event(const SDL_Event *e, bool *running) {
     if (e->button.button == SDL_BUTTON_LEFT && !grab) { grab = true; return true; }
     return false;
 }
-/* The movement since the last call and the two buttons, false while the game does not hold the mouse. */
+/* The movement since the last call and the two buttons, with the pad's gyro and touchpad (D47, rrhk_motion_mouse); false while
+ * neither the mouse nor the pad moves the pointer. */
 static bool session_mouse(RrhkPointer *mouse) {
-    if (!relative_mode || !mouse_playing()) return false;
+    int pad_x = 0, pad_y = 0;
+    unsigned clicked = 0;
+    const bool pad = rrhk_motion_mouse(0, &pad_x, &pad_y, &clicked);
+    const bool held = relative_mode && mouse_playing();
+    if (!held && !pad) return false;
     int x = 0, y = 0;
-    const Uint32 held = SDL_GetRelativeMouseState(&x, &y);
-    *mouse = (RrhkPointer){.x = x, .y = y, .fire = (held & SDL_BUTTON_LMASK) != 0, .aux = (held & SDL_BUTTON_RMASK) != 0};
+    const Uint32 buttons = held ? SDL_GetRelativeMouseState(&x, &y) : 0;
+    *mouse = (RrhkPointer){.x = x + pad_x, .y = y + pad_y, .fire = (buttons & SDL_BUTTON_LMASK) != 0 || (clicked & 1),
+                           .aux = (buttons & SDL_BUTTON_RMASK) != 0 || (clicked & 2)};
     return true;
+}
+
+/* A player's own check of the controls: RETRORECOMP_INPUT_LOG=<file> writes there, for 90 seconds from the first field (long enough to reach a title menu), what player 1's pad gives SDL
+ * (its raw axes, buttons and hats, then the GameController's view), the keys' and mouse's share, what reaches the pointer and where the pointer went.
+ * Nothing is written without the variable; a match is not logged (its frames are run again). */
+static FILE *input_log;
+static unsigned input_log_left;
+static const char *pad_path(SDL_Joystick *j) {
+    SDL_JoystickGUID guid = SDL_JoystickGetGUID(j);
+    switch (guid.data[14]) {
+    case 'h': return "HIDAPI";
+    case 'x': return "XInput";
+    case 'r': return "RawInput";
+    case 'v': return "virtual";
+    case 's': return "Steam";
+    default: return "DirectInput or another";
+    }
+}
+static void input_log_start(void) {
+    const char *path = SDL_getenv("RETRORECOMP_INPUT_LOG");
+    if (!path || !*path || input_log || input_log_left == ~0u) return;
+    input_log_left = ~0u;
+    wchar_t wide[1024];
+    if (!rr_from_utf8(path, wide, 1024) || !(input_log = rr_fopen(wide, L"w"))) return;
+    input_log_left = (unsigned)(90.0 / rrhk_adapter()->frame_seconds);
+    SDL_GameController *pad = rrhk_ui()->pads[0];
+    SDL_Joystick *j = pad ? SDL_GameControllerGetJoystick(pad) : NULL;
+    fprintf(input_log, "Retro-Recomp CD-i input log, %s %s, SDL %d.%d.%d, %d joystick(s) seen\n", RR_CDI_TITLE, RR_CDI_VERSION, SDL_MAJOR_VERSION, SDL_MINOR_VERSION,
+            SDL_PATCHLEVEL, SDL_NumJoysticks());
+    if (j) {
+        char guid[64], *mapping = SDL_GameControllerMapping(pad);
+        SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(j), guid, sizeof guid);
+        fprintf(input_log, "player 1 pad: %s | path %s | guid %s | type %d | %d axes, %d buttons, %d hats\nmapping: %s\n", SDL_GameControllerName(pad), pad_path(j), guid,
+                (int)SDL_GameControllerGetType(pad), SDL_JoystickNumAxes(j), SDL_JoystickNumButtons(j), SDL_JoystickNumHats(j), mapping ? mapping : "(none)");
+        SDL_free(mapping);
+    } else fprintf(input_log, "player 1 pad: none\n");
+    fprintf(input_log, "field,raw axes,raw buttons,raw hats,lx,ly,dpad udlr,word,stick to pointer x y,mouse x y,pointer from x y,to x y\n");
+}
+static void input_log_field(uint16_t word, const RrCdiInput *in) {
+    if (!input_log) return;
+    SDL_GameController *pad = rrhk_ui()->pads[0];
+    SDL_Joystick *j = pad ? SDL_GameControllerGetJoystick(pad) : NULL;
+    int moved[4];
+    rr_cdi_pointed(moved);
+    fprintf(input_log, "%u,", rr_cdi_frame_index());
+    for (int a = 0; j && a < SDL_JoystickNumAxes(j); a++) fprintf(input_log, "%s%d", a ? " " : "", SDL_JoystickGetAxis(j, a));
+    fputc(',', input_log);
+    for (int b = 0; j && b < SDL_JoystickNumButtons(j); b++) fputc(SDL_JoystickGetButton(j, b) ? '1' : '0', input_log);
+    fputc(',', input_log);
+    for (int h = 0; j && h < SDL_JoystickNumHats(j); h++) fprintf(input_log, "%s%d", h ? " " : "", SDL_JoystickGetHat(j, h));
+    fprintf(input_log, ",%d,%d,%d%d%d%d,0x%02x,%d %d,%d %d,%d %d,%d %d\n",
+            pad ? SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX) : 0, pad ? SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY) : 0,
+            pad ? SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP) : 0, pad ? SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN) : 0,
+            pad ? SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT) : 0, pad ? SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT) : 0,
+            word, in->stick_x, in->stick_y, in->mouse_x, in->mouse_y, moved[0], moved[1], moved[2], moved[3]);
+    if (!--input_log_left) { fclose(input_log); input_log = NULL; }
 }
 
 /* One field with the hands of player 1. The sticks and the mouse are read here, in the frame itself: in a match a frame run again gets what the RUN gave,
@@ -69,14 +131,16 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     RrCdiInput in = {.pad = p1};
     int16_t axes[RRHK_AXES] = {0};
     RrhkPointer mouse = {0};
-    if (rrhk_pad_axes(0, rr_cdi_frame_index(), axes)) { in.stick_x = axes[RRHK_AXIS_LX]; in.stick_y = axes[RRHK_AXIS_LY]; }
+    if (rrhk_pad_axes(0, rr_cdi_frame_index(), axes)) rrhk_stick_travel(axes[RRHK_AXIS_LX], axes[RRHK_AXIS_LY], &in.stick_x, &in.stick_y);   /* the kit's: every pointer's stick */
     const bool moved = rrhk_session_active() ? rrhk_session_pointer(0, &mouse) && !mouse.offscreen : session_mouse(&mouse);
     if (moved) {
         in.mouse_x = mouse.x;
         in.mouse_y = mouse.y;
         in.pad |= (uint16_t)((mouse.fire ? RR_CDI_BUTTON_1 : 0) | (mouse.aux ? RR_CDI_BUTTON_2 : 0));
     }
-    return rr_cdi_host_frame(&in) != 0;
+    const bool alive = rr_cdi_host_frame(&in) != 0;
+    if (!rrhk_session_active()) { input_log_start(); input_log_field(p1, &in); }
+    return alive;
 }
 
 static int players(void) { return 1; }
@@ -98,6 +162,13 @@ static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
     rrhk_menu_line(ctx, y, rrhk_tr("Mouse or arrows: pointer; S/D: buttons 1-2", "Souris ou fleches : pointeur ; S/D : boutons 1-2"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Middle click releases the mouse", "Clic du milieu : libere la souris"));
+    /* A disc whose controls a player cannot guess has two lines of its own (cdi_build.HELP) */
+#ifdef RR_CDI_HELP_0
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr(RR_CDI_HELP_0));
+#endif
+#ifdef RR_CDI_HELP_1
+    rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr(RR_CDI_HELP_1));
+#endif
 }
 
 const RrhkMachine *rrhk_adapter(void) {

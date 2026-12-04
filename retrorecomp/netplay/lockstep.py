@@ -366,7 +366,7 @@ class LockstepDriver:
             'history_digest': f'{self.history_digest:016x}',
             'pace': {'ppm': self._pace.ppm, 'median': round(self._pace.median, 3), 'changes': self._pace.changes},
             'hello': None if hello is None else {'name': hello.name, 'players': hello.players, 'caps': hello.caps,
-                                                 'millihertz': hello.frame_rate_millihertz},
+                                                 'millihertz': hello.frame_rate_millihertz, 'options': hello.options},
         }
 
     def result(self) -> dict:

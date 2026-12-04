@@ -258,7 +258,7 @@ static void m_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
                                                  "Entree : ESPACE ; Maj droite : F1 ; Ctrl+Alt+K : le clavier MSX"));
 }
 
-/* The MSX's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
+/* The MSX's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
 #define M_KEY_COLUMNS 12
 static const RrhkGuestKey m_guest_keys[] = {
    {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4}, {"F5", NULL, SDL_SCANCODE_F5},

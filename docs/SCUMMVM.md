@@ -167,7 +167,7 @@ saves). Nothing is written anywhere else.
 ## The CRT looks, pause and pads (patch 0004)
 
 `0004-retrorecomp-crt-looks.patch` gives the adventure exes the host kit's CRT looks. The look is **off by default**; Ctrl+F3 reaches
-**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
+**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade and, from `0007-retrorecomp-crt-light.patch`, light: the kit's names and numbers,
 `native/scanlines.h`, kept as `rr_crt` and `rr_crt_style` in the `[Adventure]` section of `datas/Retro-Recomp.ini`). There are no LCD
 looks: no adventure game was made for a handheld LCD.
 

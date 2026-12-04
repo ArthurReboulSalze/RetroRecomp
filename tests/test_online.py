@@ -364,5 +364,18 @@ class OnlineTests(unittest.TestCase):
         self.assertEqual(knowledge_exchange.pending_since_shared('file', found), [])
 
 
+
+class SitePageTests(unittest.TestCase):
+    """The site's language rule (3 December 2026, the Help's FAQ line): English at the root, each other language in its folder."""
+
+    def test_the_faq_follows_the_sites_language_folders(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}):
+            self.assertEqual(online.site_page('faq', 'en'), 'https://retro-recomp.com/faq')
+            self.assertEqual(online.site_page('faq', 'fr'), 'https://retro-recomp.com/fr/faq')
+            self.assertEqual(online.site_page('/faq', 'ja'), 'https://retro-recomp.com/ja/faq')
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'ftp://nowhere'}):
+            self.assertEqual(online.site_page('faq', 'fr'), '')
+
 if __name__ == '__main__':
     unittest.main()

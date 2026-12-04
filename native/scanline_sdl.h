@@ -127,7 +127,8 @@ static uint32_t rr_look_beam_texel(int x, int y, const int *a) {
 static uint32_t rr_look_mask_texel(int x, int y, const int *a) { return rr_crt_mask_texel_style(x, y, a[0], a[1], a[2]); }
 static uint32_t rr_look_frame_texel(int x, int y, const int *a) {
     const RrCrtStyle *style = rr_crt_style(a[3]);
-    return rr_crt_frame_texel(x, y, a[0], a[1], a[2] ? style->corner : 0.0105, a[2] ? style->vignette : 0.25);
+    return rr_crt_frame_texel(x, y, a[0], a[1], a[2] ? style->corner : fmin(0.0105, style->corner),
+                              a[2] ? style->vignette : fmin(0.25, style->vignette));
 }
 static uint32_t rr_look_grid_texel(int x, int y, const int *a) { return rr_lcd_texel(x, y, a[0], a[1], a[2], a[3]); }
 static uint32_t rr_look_real_texel(int x, int y, const int *a) { return rr_lcd_real_texel(x, y, a[0], a[1], a[2], a[3], a[4]); }

@@ -95,6 +95,8 @@ Sh2StepResult sh2c_dma(Sh7604 *c);
 Sh2StepResult sh2c_onchip_read(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v);
 Sh2StepResult sh2c_onchip_write(Sh7604 *c, uint32_t a, unsigned n, uint32_t v);
 void sh2c_after_load(Sh7604 *c);       /* a state was written over the struct */
+/* The modules that advance only when they are looked at, brought to the CPU's own time. For a copy that is compared: when they were last looked at is no state. */
+void sh2c_settle(Sh7604 *copy);
 
 static inline uint32_t sh2c_load(const uint8_t *p, unsigned n)
 {

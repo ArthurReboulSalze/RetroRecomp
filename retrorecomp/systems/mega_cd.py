@@ -52,10 +52,14 @@ class MegaCdProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 2400
     fallback_display = 'opcodes'
-    # The per-game generated files of the simulation identity, below the build project (the next stages write them).
-    simulation_sources = (SimulationSource('g/rr_megacd_steps*.c'), SimulationSource('g/megacd_game.h', drop=('RR_MEGACD_TITLE', 'RR_MEGACD_VERSION')),
-                          SimulationSource('retro_gun_game.h'))
-    notice_files = ('licenses/segacdrecomp.md', 'licenses/superzazu-z80.md', 'licenses/geolith.md')
+    # The per-game generated files of the simulation identity, below the build project (`megacd/<sha12>`): the steps of the three processors, the zone and the pads, the gun.
+    simulation_sources = (SimulationSource('game/steps/steps_*.c'), SimulationSource('game/z80cpu0/z80_steps.inc'),
+                          SimulationSource('game/megacd_game.h', drop=('RR_MEGACD_TITLE', 'RR_MEGACD_VERSION')), SimulationSource('game/retro_gun_game.h'))
+    # Multiplayer (docs/MEGACD.md, section 5): the delay tier. The snapshot is right, but a frame costs too much to run several of them again in 16.7 ms.
+    netplay_session = True
+    netplay_seats = 2
+    netplay_rollback = False
+    notice_files = ('licenses/segacdrecomp.md', 'licenses/superzazu-z80.md', 'licenses/geolith.md', 'licenses/disc-decoders.md')
     option_keys = (OptionKey('megacd_bios', kind='path', label='megacd_bios'),)
     # A path is an instruction's address, its length and the bytes' place in the disc or the BIOS: numbers, no byte of either.
     path_spec = PathSpec(order=31, sections=(('m68k', 'megacd'), ('m68k-sub', 'megacd-sub'), ('z80', 'megacd-sound')),

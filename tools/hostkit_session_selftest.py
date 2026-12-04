@@ -159,7 +159,7 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_keys: Path | None = None, own_option: bool = False):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
@@ -180,6 +180,10 @@ class Game:
             env['SESSION_FAKE_GUNS'] = str(guns)
         if gun_menu:
             env['SESSION_FAKE_GUN_MENU'] = '1'
+        env.pop('SESSION_FAKE_PAD_HELD', None)
+        if pad_held:         # the real pads stay out of it
+            env.update({'SESSION_FAKE_PAD_HELD': '1', **{name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
+                                                                               'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}})
         env.pop('SESSION_FAKE_GUN_PAD', None)
         env.pop('SESSION_FAKE_PADKEYS', None)
         env.pop('SESSION_FAKE_PADKEYS_OPTION', None)
@@ -1068,6 +1072,24 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
     passed.append('guns: CAP_POINTER and the guns in HELLO, LOCALs of 13 bytes, gun 1 from port 0 (one gun in turns) and gun 2 '
                   'from port 1 (two guns), a forged pointer cleaned, the word of port 2 never given, again after a correction, digests equal')
 
+    # One controller per player: the pad of a seat that has a gun is that gun's (its stick and A never reach the word, A is the trigger); the pad
+    # of a seat that has none plays (the second player of « a gun and a pad », the third of a game with three guns, two of which a match carries).
+    for guns, seat, own in ((1, 0, True), (1, 1, False), (2, 1, True), (3, 1, True), (3, 2, False)):
+        game = Game(executable, out, guns=guns, gun_pad=guns == 1, pad_held=True)
+        hello = game.expect('RRHK_MSG_HELLO')
+        assert hello[-1] == min(guns, 2), ('the HELLO says more guns than a match carries', hello[-1], guns)
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        setup(game, seat=seat, guest=seat > 0, ports=3)
+        game.send('RRHK_MSG_TURNS', bytes([CONSTANTS['RRHK_SHARING_PER_PLAYER'], 0xff, 3]) + b''.join(bytes([1]) + name for name in (b'A', b'B', b'C')))
+        for frame in range(12):
+            _frame, word, _system, _x, _y, bits = struct.unpack('<IHHhhB', game.expect('RRHK_MSG_LOCAL'))
+            game.send('RRHK_MSG_RUN', run_payload(frame, (0, 0, 0), pointers=((-1, -1, CONSTANTS['RRHK_PTR_OFFSCREEN']),) * 3))
+            game.expect('RRHK_MSG_DONE')
+        assert (word == 0) == own and bool(bits & CONSTANTS['RRHK_PTR_FIRE']) == own, ('the pad of a seat', guns, seat, word, bits)
+        stop(game)
+        assert game.finish()[0] == 0
+    passed.append("guns: the pad of a seat without a gun plays, a seat's gun takes its own; three guns are two in a match")
+
     # This PC's menu is local state: open, the seat sends its gun at rest (what it sends is blanked, not what it applies), and a
     # correction run while it is open still gives the machine every frame's pointer. The positive control (the adapters' rule
     # before ABI 10: the menu always wins) keeps the old pointer through the correction and its digest differs.
@@ -1243,7 +1265,7 @@ def chat_scenarios(executable: Path, out: Path) -> list[str]:
 
 
 def pad_key_scenarios(executable: Path, out: Path) -> list[str]:
-    """A key of the machine on a control of the pad (HOST_KIT D47) in a session: the host's map, port by port, on every seat."""
+    """A key of the machine on a control of the pad (HOST_KIT D48) in a session: the host's map, port by port, on every seat."""
     passed = []
     head = b'Retro-Recomp pad keys 1\n'
     files = {'host': head + b'p1_0=4\np2_6=224\n', 'guest': head + b'p1_0=5\np1_1=4\n', 'none': head}

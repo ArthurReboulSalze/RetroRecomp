@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.util
 import os
+from pathlib import Path
 from .paths import ASSETS
 
 _loaded = False
@@ -40,6 +41,16 @@ def load_fonts():
             if not fc.FcConfigAppFontAddFile(config,os.fsencode(path)):
                 raise OSError('Unable to load the Retro-Recomp interface font.')
     _loaded = True
+
+
+def font_file(language):
+    """The file of the interface's face for `language`, for a word drawn into a picture (the Convert button): Segoe UI on
+    Windows as `family` gives it, else the bundled subsets (JP for every other script, SC for Chinese); None when absent."""
+    if os.name == 'nt' and language not in ('zh', 'ja'):
+        path = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'segoeui.ttf'
+    else:
+        path = ASSETS / 'assets' / f"RetroRecomp-UI-{'SC' if language == 'zh' else 'JP'}.otf"
+    return path if path.is_file() else None
 
 
 def family(language):
