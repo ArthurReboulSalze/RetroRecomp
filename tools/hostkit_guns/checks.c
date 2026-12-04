@@ -499,7 +499,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (choice) { choice_script(p1, p2); ++frames; return true; }
     if (three) { three_script(); ++frames; return true; }
     if (motion_case) {
-        if (mouse_case) mouse_script(); else if (bluetooth) bluetooth_script(); else if (motion_optional) optional_script();
+        if (lone) lone_script(); else if (mouse_case) mouse_script(); else if (bluetooth) bluetooth_script(); else if (motion_optional) optional_script();
         else if (motion_two) gyro2_script(); else if (!pictures) gyro_script();
         ++frames; return true;
     }
@@ -536,11 +536,11 @@ int main(int argc, char **argv) {
     if (three) { machine.pointer = RRHK_POINTER_GUNCON; machine.pointer_players = 3; machine.pointer_trigger_only = false; machine.table_players = 3; }
     const char *name = argc > 1 ? argv[1] : "";
     motion_two = !strcmp(name, "gyro2"); motion_optional = !strcmp(name, "optional"); bluetooth = !strcmp(name, "bluetooth");
-    mouse_case = !strcmp(name, "pointer"); pictures = !strcmp(name, "pictures");
-    motion_case = motion_two || motion_optional || bluetooth || mouse_case || pictures || !strcmp(name, "gyro");
+    mouse_case = !strcmp(name, "pointer"); pictures = !strcmp(name, "pictures"); lone = !strcmp(name, "lone");
+    motion_case = motion_two || motion_optional || bluetooth || mouse_case || pictures || lone || !strcmp(name, "gyro");
     if (motion_case) {   /* a GunCon (its second button its own), the gyro and touchpad of motion.inc's stand-in */
         machine.pointer = RRHK_POINTER_GUNCON; machine.pointer_trigger_only = false; machine.pointer_keeps_player2 = false;
-        if (motion_two) { machine.pointer = RRHK_POINTER_JUSTIFIER; machine.pointer_players = 2; }
+        if (motion_two || lone) { machine.pointer = RRHK_POINTER_JUSTIFIER; machine.pointer_players = 2; }
         if (motion_optional) machine.pointer_optional = true;
         if (mouse_case) { machine.pointer = RRHK_POINTER_NONE; machine.page = NULL; machine.session_mouse = fake_session_mouse; }
         rrhk_motion_device = (RrhkMotionDevice){fake_has_gyro, fake_has_touchpad, fake_simple_mode, fake_enable, fake_pressed, fake_focused};
@@ -549,7 +549,7 @@ int main(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two || choice || three || motion_two) plug(1); if (three) plug(2); }
     const int code = rrhk_main(&machine, "Gun game", 2);
-    if (motion_case) CHECK(step == (motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 9 : 37));
+    if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 9 : 37));
     else if (choice) CHECK(step >= 5);
     else if (three) CHECK(step >= 6);
     else if (absolute) CHECK(step == 9);

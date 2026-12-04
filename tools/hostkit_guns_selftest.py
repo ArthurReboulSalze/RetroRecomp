@@ -44,7 +44,7 @@ REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAW
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
 FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60, 'three': 60,
-          'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 20}
+          'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 20, 'lone': 20}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'
 
@@ -141,6 +141,11 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
             expect(name, text.count('[host] pad 1: gyro calibrated') >= 2, 'the gyro calibrates, and again once its pad is plugged back')
             expect(name, '[host] gun 1: aimed with the pad' in text and '[host] pad 1: gyro on' in text and '[host] pad 1: gyro off' in text,
                    'the gyro aims the gun and is turned on and off')
+        elif name == 'lone':
+            normalized = settings.replace(' = ', '=')
+            expect(name, '[host] gun 1: mouse Mouse L' in text and '(no name)' not in text,
+                   'a mouse remembered on gun 2 while gun 1 is free takes gun 1; a device without a name takes no gun')
+            expect(name, 'gun1=Mouse L' in normalized and 'gun2=Mouse L' not in normalized, 'the base file remembers it on gun 1')
         elif name == 'bluetooth':
             expect(name, '[host] Bluetooth full mode asked' in text and '[host] Bluetooth full mode no longer asked' in text,
                    'the full mode is asked on the word of the player only, and no longer once both rows are off')

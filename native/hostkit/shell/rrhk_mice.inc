@@ -92,11 +92,19 @@ static Mouse *reporting(uintptr_t device, const char *name, unsigned down) {
         mouse = free_slot;
         *mouse = (Mouse){.id = device, .gun = -1};
         snprintf(mouse->name, MICE_NAME, "%s", name ? name : "");
-        /* a remembered mouse takes its gun at its first report */
+        /* a remembered mouse takes its gun at its first report; but a mouse never waits on a later gun while an earlier one has no mouse and
+         * nobody's name (D49: a mouse is always a gun; Arthur's one mouse was remembered on gun 2 of Alien3 and aimed player 2) */
         for (int g = 0; g < mice_guns(); ++g)
-            if (mouse->name[0] && !strcmp(remembered[g], mouse->name) && !mouse_of_gun(g)) { take_gun(mouse, g); break; }
+            if (mouse->name[0] && !strcmp(remembered[g], mouse->name) && !mouse_of_gun(g)) {
+                int gun = g;
+                for (int earlier = 0; earlier < g; ++earlier) if (!mouse_of_gun(earlier) && !remembered[earlier][0]) { gun = earlier; break; }
+                take_gun(mouse, gun);
+                break;
+            }
     }
-    if (mouse->gun < 0 && (down & 1) && !rrhk.menu) {
+    /* A device without a name (a virtual one: a remote desktop, a program that moves the cursor) takes no gun by its click (D49): it would put a
+     * player's real mouse on another gun without the player seeing why. */
+    if (mouse->gun < 0 && mouse->name[0] && (down & 1) && !rrhk.menu) {
         for (int g = 0; g < mice_guns(); ++g) if (!mouse_of_gun(g)) { take_gun(mouse, g); break; }
     }
     return mouse;
