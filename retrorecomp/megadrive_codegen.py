@@ -165,6 +165,61 @@ def translated_body(ins: dict, name: str, body: str, *, mapper=False) -> str:
         '    ' + body + '\n')
 
 
+EXTENSION_READER = ('void er_init(', 'void er_init_at(', 'uint16_t er_next(', 'uint32_t er_next_dword(',
+                    'uint32_t er_next_imm(')
+
+
+def inline_extension_reader(helper: str) -> str:
+    """The step header's extension-word reader, always inlined. Left to the compiler, er_next stayed out of line in about
+    12,000 of Sonic The Hedgehog 2's 32,000 steps: each step then kept its reader on the stack (its address escapes, so a
+    stack-protector canary too) and its `decoded` descriptor in .rodata. Inlined, the words and the address are constants
+    of the step: the same reads in the same order, 0.7 MB less code and 0.8 MB less data, and the steps run a little faster.
+    Only the steps' copy changes; the interpreter keeps its own."""
+    from .conversion_common import replace_counted
+    missing = lambda old: ConversionError(f'Mega Drive steps: the extension reader\'s {old.strip()!r} was not found.')
+    anchor = 'typedef struct { const M68KInstr *ins; int wi; uint32_t bp; } ExtR;\n'
+    helper = replace_counted(helper, anchor, '#if defined(_MSC_VER) && !defined(__clang__)\n'
+                             '#define RR_MD_ER_INLINE static __forceinline\n#else\n'
+                             '#define RR_MD_ER_INLINE static inline __attribute__((always_inline))\n#endif\n' + anchor,
+                             error=missing)
+    for signature in EXTENSION_READER:
+        helper = replace_counted(helper, 'static ' + signature, 'RR_MD_ER_INLINE ' + signature, error=missing)
+    return helper
+
+
+def execute_dispatch(names: list[str]) -> str:
+    """rr_md_native_execute: the body of entry i, from a table beside the entries instead of a pointer in each one. On a
+    position-independent ELF executable a pointer cost 8 bytes and 24 more of relocation (about 1 MB on Sonic The
+    Hedgehog 2); there the table holds 32-bit offsets from each slot to its body, which the static linker resolves, so
+    it needs no relocation at load. The call is the same: one load, one indirect call. C cannot write such an
+    initialiser, hence the assembler table, for GCC and Clang on ELF only; every other toolchain keeps plain pointers
+    (on Windows a pointer's relocation is 2 bytes)."""
+    offsets = ''.join(f'    ".long {name}-.\\n"\n' for name in names)
+    pointers = ',\n'.join(names)
+    return f'''#if defined(__ELF__) && (defined(__GNUC__) || defined(__clang__))
+__asm__(".pushsection .rodata\\n"
+    ".balign 4\\n"
+    ".globl rr_md_execute_offsets\\n"
+    ".hidden rr_md_execute_offsets\\n"
+    "rr_md_execute_offsets:\\n"
+{offsets}    ".popsection\\n");
+extern const int32_t rr_md_execute_offsets[] __attribute__((visibility("hidden")));
+M68kiStatus rr_md_native_execute(const RrMdNativeStep *op, uint32_t *next_pc) {{
+    const int32_t *slot = &rr_md_execute_offsets[op - entries];
+    M68kiStatus (*body)(uint32_t *) = (M68kiStatus (*)(uint32_t *))(uintptr_t)((const char *)slot + *slot);
+    return body(next_pc);
+}}
+#else
+static M68kiStatus (*const execute_table[])(uint32_t *) = {{
+{pointers}
+}};
+M68kiStatus rr_md_native_execute(const RrMdNativeStep *op, uint32_t *next_pc) {{
+    return execute_table[op - entries](next_pc);
+}}
+#endif
+'''
+
+
 def operation_name(ins: dict) -> str:
     suffix = ('_' + ''.join(f'{word:04x}' for word in ins['words'][:ins['word_count']])
               if ins['addr'] >= 0xe00000 else '')
@@ -285,6 +340,7 @@ def generate_steps(engine: Path, project: Path, rom, addresses: set[int], ram_va
     bodies, names = operation_bodies(source), mnemonic_names(engine)
     helper = source[source.index('static uint32_t szmask('):source.index('static uint8_t *s_exec_cov')]
     helper = helper[:helper.rfind('/* =====')]  # remove coverage section heading
+    helper = inline_extension_reader(helper)
     helper = ('/* Upstream semantic helpers: see embedded GenesisRecomp notices. */\n'
         '#pragma once\n#include "md_native_steps.h"\n#include "md_prefetch.h"\n#include <stddef.h>\n'
         '#define s_illegal_ea rr_md_illegal_ea\nstatic void discover(uint32_t pc) {(void)pc;}\n' + helper)
@@ -307,7 +363,7 @@ def generate_steps(engine: Path, project: Path, rom, addresses: set[int], ram_va
     unique = {}
     for ins in instructions:
         unique.setdefault(operation_name(ins), ins)
-    instructions = list(unique.values())
+    instructions, operations = list(unique.values()), list(unique)    # each step and its function's name, in one order
     if not instructions:
         raise ConversionError('No supported 68000 operations found for native translation.')
     generated = project / 'steps'
@@ -315,20 +371,20 @@ def generate_steps(engine: Path, project: Path, rom, addresses: set[int], ram_va
     # Use stable address partitions so a few new observations only rebuild
     # the translation units they touch. Avoid unnecessary MSVC recompilation.
     chunks = [[] for _ in range(32)]
-    for ins in instructions:
+    for ins, operation in zip(instructions, operations):
         name = names[ins['mnemonic']]
-        function = (f'M68kiStatus {operation_name(ins)}(uint32_t *next_pc) {{\n' +
+        function = (f'M68kiStatus {operation}(uint32_t *next_pc) {{\n' +
                     translated_body(ins, name, bodies[name], mapper=mapper) + '}\n')
         chunks[(ins['addr'] >> 1) % 32].append(function)
     for index, chunk in enumerate(chunks):
         write_changed(generated / f'md_step_part{index:02d}.c',
             '#include "md_step_semantics.h"\n' + '\n'.join(chunk))
-    declarations = ''.join(f'extern M68kiStatus {operation_name(ins)}(uint32_t *);\n'
-                           for ins in instructions)
+    declarations = ''.join(f'extern M68kiStatus {operation}(uint32_t *);\n' for operation in operations)
     table = 'static const RrMdNativeStep entries[] = {\n' + ',\n'.join(
         '{' + instruction_literal(ins, names[ins['mnemonic']]) +
-        f',{max(4, ins["cycles"])}u,{operation_name(ins)},' + prefetch_plan(ins, names[ins['mnemonic']]) +
+        f',{max(4, ins["cycles"])}u,' + prefetch_plan(ins, names[ins['mnemonic']]) +
         '}' for ins in instructions) + '\n};\n'
+    table += execute_dispatch(operations)
     # O(1) two-level lookup: empty ROM pages cost only one small index.
     pages = {}; count = (len(rom.data) + 255) // 256
     for index, ins in enumerate(instructions, 1):
@@ -339,7 +395,9 @@ def generate_steps(engine: Path, project: Path, rom, addresses: set[int], ram_va
     offsets = {page: index + 1 for index, page in enumerate(ordered)}
     mapping = (f'static const unsigned short page_map[{count}] = {{' +
                ','.join(str(offsets.get(page, 0)) for page in range(count)) + '};\n')
-    mapping += 'static const unsigned slots[][128] = {\n' + ',\n'.join(
+    # Entry numbers (1-based, 0 = none) fit 16 bits for any cartridge seen so far: half the table of 32-bit slots.
+    slot_type = 'unsigned short' if len(instructions) <= 0xffff else 'unsigned'
+    mapping += f'static const {slot_type} slots[][128] = {{\n' + ',\n'.join(
         '{' + ','.join(map(str, pages[page])) + '}' for page in ordered) + '\n};\n'
     ram_indices = [index for index, ins in enumerate(instructions) if ins['addr'] >= 0xe00000]
     ram = ''
@@ -497,7 +555,7 @@ static bool rr_md_decode(const GenesisRom *rom,uint32_t pc,M68KInstr *ins) {
     unsigned trace = g_cpu.SR & 0x8000u;
     rr_md_exception_cycles = rr_md_trace_suppressed = 0;
     const RrMdNativeStep *op = rr_prepared_native;
-    M68kiStatus status = op ? op->execute(next_pc) : exec_one_raw(ins, next_pc);
+    M68kiStatus status = op ? rr_md_native_execute(op, next_pc) : exec_one_raw(ins, next_pc);
     if (status == M68KI_OK && !s_illegal_ea && trace && !rr_md_trace_suppressed) {
         rr_pf_finish(ins,*next_pc); /* Complete the instruction before tracing it. */
         unsigned clocks = rr_md_exception_cycles ? rr_md_exception_cycles : rr_pf_control_cycles ? rr_pf_control_cycles :
