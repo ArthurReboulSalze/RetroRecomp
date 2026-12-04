@@ -245,6 +245,41 @@ class RouteTests(unittest.TestCase):
                     self.assertTrue(0 <= code < 16 and -32768 <= value <= 32767)
 
 
+class PadTableTests(unittest.TestCase):
+    """The pad word reaches the game as the N64's own buttons (a player's report of 4 December 2026: only C-Left registered)."""
+    LIBRETRO = {'B': 0, 'Y': 1, 'SELECT': 2, 'START': 3, 'UP': 4, 'DOWN': 5, 'LEFT': 6, 'RIGHT': 7, 'A': 8, 'X': 9, 'L': 10, 'R': 11,
+                'L2': 12, 'R2': 13}
+    # The core's « Independent C-button Controls » table, its Keys field for each libretro button.
+    TABLE = {'A_BUTTON': 'B', 'B_BUTTON': 'Y', 'R_CBUTTON': 'R', 'L_CBUTTON': 'L', 'D_CBUTTON': 'A', 'U_CBUTTON': 'X', 'R_TRIG': 'R2',
+             'L_TRIG': 'SELECT'}
+    # The session's pad bits (n64_session.h) for the same N64 buttons.
+    BITS = {'A_BUTTON': 'A', 'B_BUTTON': 'B', 'R_CBUTTON': 'C_RIGHT', 'L_CBUTTON': 'C_LEFT', 'D_CBUTTON': 'C_DOWN', 'U_CBUTTON': 'C_UP',
+            'R_TRIG': 'R', 'L_TRIG': 'L'}
+
+    def test_the_session_turns_the_cores_independent_c_buttons_on(self):
+        import re
+        session = (n64_conversion.ASSETS / 'native/n64_machine/n64_session.cpp').read_text(encoding='utf-8')
+        self.assertIn('o["mupen64plus-alt-map"] = "True";', session)
+        header = (n64_conversion.ASSETS / 'native/n64_machine/n64_session.h').read_text(encoding='utf-8')
+        bits = {name: int(shift) for name, shift in re.findall(r'RR_N64_PAD_(\w+) = 1 << (\d+)', header)}
+        for field, libretro in self.TABLE.items():
+            self.assertEqual(bits[self.BITS[field]], self.LIBRETRO[libretro], field)
+
+    def test_the_pinned_cores_table_is_the_one_the_session_writes(self):
+        import re
+        checkout = n64_core.ROOT / '.deps' / 'mupen64plus-libretro-nx'
+        source = checkout / 'custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c'
+        if not source.is_file():
+            self.skipTest('the pinned Mupen64Plus-Next checkout is not in this workspace')
+        text = source.read_text(encoding='utf-8', errors='replace')
+        start = text.index('if (alternate_mapping)', text.index('Keys->Z_TRIG'))      # the reading of the keys, not the descriptors
+        branch = text[start:text.index('else', start)]
+        read = dict(re.findall(r'Keys->(\w+)\s*=\s*!!\(\(ret & \(1 <<\s*RETRO_DEVICE_ID_JOYPAD_(\w+)\)\)\)', branch))
+        self.assertEqual(read, self.TABLE)
+        options = (checkout / 'libretro/libretro.c').read_text(encoding='utf-8', errors='replace')
+        self.assertIn('CORE_NAME "-alt-map"', options)
+
+
 class AdaptationTests(unittest.TestCase):
     def test_the_digest_follows_the_replacements(self):
         digest = n64_core.adaptation_digest()
