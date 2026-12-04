@@ -214,7 +214,8 @@ class BoardTests(unittest.TestCase):
         for _, frames, script in rows:
             at = [int(row.split()[0]) for row in script.splitlines()]
             self.assertEqual((at, at[-1] < frames), (sorted(at), True))
-            self.assertTrue(script.startswith('\n'.join(sys18_board.gun_setting())))
+            self.assertTrue(script.startswith('\n'.join(sys18_board.gun_setting(game))))
+        self.assertIsNone(sys18_board.gun_setting(sys18_catalogue.by_set()['shdancer']))
 
     def test_player_one_has_a_coin_whatever_the_chutes_are(self):
         from retrorecomp import arcade_game
