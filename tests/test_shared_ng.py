@@ -19,7 +19,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import knowledge, knowledge_exchange, neogeo_knowledge, online
+from retrorecomp import knowledge, knowledge_build, knowledge_exchange, neogeo_knowledge, online
 from retrorecomp.core import ConversionError, StopRequested
 from retrorecomp.neogeo_build import GEOLITH_REV, LITHOGEN_REV
 from retrorecomp.neogeo_knowledge import (compact_record, entry_set, expanded_record, key, merged_record,
@@ -62,7 +62,7 @@ class Library:
         for item in (patch.dict(os.environ, environment, clear=True),
                      patch('retrorecomp.neogeo_knowledge.library_root', return_value=test.library),
                      patch('retrorecomp.knowledge.imported_path', return_value=test.bank),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=test.bank),
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=test.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=test.bank),
                      patch('retrorecomp.knowledge.qualified_bank', return_value=replaced['consoles'])):
             item.start()
             test.addCleanup(item.stop)
@@ -364,7 +364,7 @@ class ExchangeTests(unittest.TestCase):
 
     def test_the_file_format_stays_and_neo_geo_shares_no_raw_observation(self):
         self.assertEqual(knowledge_exchange.VERSION, 2)
-        self.assertEqual(knowledge_exchange.CARTRIDGE_SYSTEMS, ('sms', 'gg', 'gb', 'nes', 'md', 'snes'))
+        self.assertEqual(knowledge_build.SYSTEMS, ('sms', 'gg', 'gb', 'nes', 'md', 'snes'))
         record = compact_record(IDENTITY, ng_record())
         def write(**changes):
             document = {'format': knowledge_exchange.FORMAT, 'version': 2, 'converter': '1.5.3', 'created_utc': '',

@@ -53,12 +53,12 @@ class CollectionLevels(unittest.TestCase):
 
 class ForgetShared(unittest.TestCase):
     def test_only_the_named_games_of_the_channel_are_forgotten(self):
-        from retrorecomp import knowledge_exchange
+        from retrorecomp import knowledge_document, knowledge_exchange
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'shared.json'
             path.write_text(json.dumps({'account': {'md:1': {'hints': 'x'}, 'md:2': {'hints': 'y'}},
                                         'file': {'md:1': {'hints': 'x'}}}), encoding='utf-8')
-            with patch.object(knowledge_exchange, '_shared_path', return_value=path):
+            with patch.object(knowledge_document, '_shared_path', return_value=path):
                 knowledge_exchange.forget_shared('account', ['md:1'])
             data = json.loads(path.read_text(encoding='utf-8'))
             self.assertEqual(data, {'account': {'md:2': {'hints': 'y'}}, 'file': {'md:1': {'hints': 'x'}}})

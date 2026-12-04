@@ -130,7 +130,7 @@ class OnlineTests(unittest.TestCase):
         self.patches = [patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': self.url}),
                         patch('retrorecomp.paths.data_directory', return_value=self.data),
                         patch('retrorecomp.knowledge.imported_path', return_value=bank),
-                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=bank)]
+                        patch('retrorecomp.knowledge_document.imported_path', return_value=bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=bank)]
         for item in self.patches:
             item.start()
 
@@ -264,7 +264,7 @@ class OnlineTests(unittest.TestCase):
                  'titles': {'md': {new: 'New', old: 'Old'}}, 'levels': {'md': {new: 'standard', old: 'standard'}},
                  'observations': {}}
         base = {new: record([0x200, 0x300]), old: record([0x200, 0x500])}
-        with patch('retrorecomp.knowledge_exchange._bundled', side_effect=lambda system, identity: base[identity]):
+        with patch('retrorecomp.knowledge_exchange._bundled', side_effect=lambda system, identity: base[identity]), patch('retrorecomp.knowledge_document._bundled', side_effect=lambda system, identity: base[identity]):
             sent = online._restrict(found, {f'md:{new}', f'md:{old}'})
         self.assertEqual(sent['payload']['consoles'], {'md': {new: record([0x400])}})
         self.assertEqual(sent['titles'], {'md': {new: 'New'}}, 'a game with nothing new travels no record')

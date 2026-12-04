@@ -53,7 +53,7 @@ class SharedBaseTests(unittest.TestCase):
         for item in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': self.url}),
                      patch('retrorecomp.paths.data_directory', return_value=self.data),
                      patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=self.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.bank),
                      # Synthetic executables are not PE files.
                      patch('retrorecomp.publishing.compact_executable')):
             item.start()
