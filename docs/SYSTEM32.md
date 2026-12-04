@@ -268,7 +268,8 @@ keeps it, as a cabinet switched off and on. None of these was tried by a person 
 The guns: a game puts its own cursor where the value of the gun's potentiometer says, and no game uses the whole range the same way. The board turns the pixel
 a player aims at into the value that brings the cursor there, from points measured on the board (`sys32_board.AIM`). On the pixels its cursor can reach, the cursor
 of `jpark` was within about 2 pixels of the aim for both guns, and that of `alien3` within about 2 pixels across and down for the first gun (the second was
-not measured). `alien3` without the EEPROM of the factory has no gun adjustment at all and cannot be aimed until it is made in the test menu; the figures above are
+not measured). `alien3` without the EEPROM of the factory has no gun adjustment at all and cannot be aimed until it is made in the test menu (`sys32_machine.gun_setting` gives the
+script that makes it, for the conversion to keep the EEPROM it writes as the first-start save: proven 4 December 2026, the EEPROM then holds X 00 to FF and Y 01 to FF for both guns); the figures above are
 after it. A pad, a mouse or a light gun in a real window was not tried.
 
 **What a play teaches (F12, [ARCADE_PLAYER.md](ARCADE_PLAYER.md#what-a-play-teaches-f12)).** The sound Z80 gives its places: an offset in a sample bank, without any byte of the

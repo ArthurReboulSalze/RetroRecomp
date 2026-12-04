@@ -9,6 +9,7 @@ from pathlib import Path
 import random
 
 from . import arcade_hints, sys32, sys32_board, sys32_catalogue, sys32_codegen, sys32_mame, ym_opn, z80_boards
+from .arcade_game import ACTIONS
 from .arcade_machine import ArcadeMachine, Build, CpuRow
 from .conversion_common import write_if_changed
 from .paths import ASSETS
@@ -32,6 +33,32 @@ def game_of(found) -> dict:
 def guns(game: dict) -> int:
     """Jurassic Park and Alien 3 have a gun a player on the converter's sticks."""
     return len({player for port in CONVERTER for _, name, player in game['inputs'].get(port, {}).get('inputs', ()) if name.startswith('ad_stick')})
+
+
+def gun_setting(game: dict) -> list[str]:
+    """The player's script rows that run the game's own gun adjustment once, from a blank EEPROM, and leave the test menu: the conversion keeps the EEPROM
+    it writes as the first-start save. Only Alien3 needs it: MAME's Jurassic Park has no EEPROM and aims right without one. Its test menu opens on EXIT
+    (Test); Service steps down about once in 100 frames (closer presses are missed): (INDIVIDUAL), MEMORY TEST, GUN ADJUSTMENT; Test; Service puts the
+    cursor on ADJUST, Test starts « ADJUSTING », where the game keeps the lowest and highest value of each gun: both sweep the four corners; Test stores
+    the limits and goes back to the menu on GUN ADJUSTMENT; nine Service presses reach EXIT and Test leaves. A row holds both guns, or they go to (0, 0)."""
+    if game['init'] != 'init_alien3':
+        return []
+    test, service = 1 << ACTIONS['service'], 1 << ACTIONS['service1']
+    rows, aim = [], (160, 112)
+
+    def line(at: int, pad: int = 0) -> None:
+        rows.append(f'{at} {pad:04x} 0000 g0={aim[0]},{aim[1]} g1={aim[0]},{aim[1]}')
+
+    line(0)
+    for at, pad in [(300, test), (400, service), (500, service), (600, service), (700, test), (850, service), (1000, test)]:
+        line(at, pad)
+        line(at + 15)
+    for at, aim in zip(range(1100, 1300, 40), ((0, 0), (319, 0), (0, 223), (319, 223), (160, 112))):
+        line(at)
+    for at, pad in [(1400, test), *((1550 + 100 * n, service) for n in range(9)), (2500, test)]:
+        line(at, pad)
+        line(at + 15)
+    return rows
 
 
 def controls(game: dict) -> dict:
