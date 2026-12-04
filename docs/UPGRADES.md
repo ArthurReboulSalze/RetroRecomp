@@ -179,6 +179,21 @@ Arthur's first games (3 December 2026): the pointer crept up by itself, and the 
 
 **What moves:** the CD-i's game and host stamps (`cdi_game.c` is also in its quick states' key: a state made before is refused cleanly).
 
+## Every machine on the kit: a pad's gyro and touchpad aim a gun or move a mouse (next release)
+
+A DualShock 4's or a DualSense's gyro and touchpad (any pad SDL gives a gyro) aim the guns with the stick and move the mouse of the Amiga, the Atari ST, the X68000 and the
+CD-i, and turn the CPS-2 dials; touchpad click is the left button, with two fingers the right one ([HOST_KIT D47](HOST_KIT.md#d47)). Off by default for the gyro.
+
+- **Every machine on the kit moves its host stamp** (one big release: allowed): the new `shell/rrhk_motion.inc`, `rrhk_pointer.c`, `rrhk_events.c`, `rrhk_input.c`,
+  `rrhk_main.c`, `rrhk_options.c`, `rrhk_menu.c`, `hostkit.h`, `hostkit_internal.h`, the text catalogue, and the adapters of the computers, the CD-i and the CPS-1. No game or
+  build stamp moves; no quick state, no session ABI.
+- **What a player sees without touching it:** on a pad with a touchpad, a finger on it moves a gun's crosshair or a game's mouse, and pressing it clicks (the touchpad's
+  row, on at 5). A pad without a gyro or a touchpad sees nothing new. The gyro waits for its row.
+- **The stick as a mouse on the computers** is read as a gun's is (`rrhk_stick_travel`): round instead of each axis on its own, and from nothing at the threshold up to the
+  same five counts a frame (it jumped to two at once before): small pushes are slower, full pushes the same.
+- **Settings:** `gyro`, `gyro_hold`, `gyro_invert`, `gyro_recentre`, `touchpad`, `full_mode` and `gyro_speed_before` in the pointer section (`[<Console>.Gun]`, the
+  same in a mouse game); an earlier release ignores them.
+
 ## Every machine on the kit: wheels and pedals, real light guns, players' requests (next release)
 
 A page of F2 sets up a steering wheel, its pedals or a gamepad's triggers; in a two-gun game a gun that reports where it points aims

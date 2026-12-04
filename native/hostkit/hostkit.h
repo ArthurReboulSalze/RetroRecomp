@@ -166,6 +166,12 @@ typedef struct RrhkUi {
      * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise, pad_reload).
      * A game where the gun is an option (RrhkMachine.pointer_optional) starts with the speed Off. */
     int pointer_speed, pointer_pad[RRHK_GUN_PAD_ROLES];
+    /* D47: a pad's gyro and touchpad as a gun's aim or a game's mouse (rrhk_motion.inc), in the pointer section: gyro 0 off,
+     * 1..RRHK_GUN_SPEED_MAX; gyro_hold -1 always, else the SDL button that must be held; gyro_invert; gyro_recentre -1 none, else
+     * the button that puts a gun's crosshair in the middle; touchpad 0 off, 1..RRHK_GUN_SPEED_MAX; full_mode: the player turned a
+     * row on, so a Sony pad on Bluetooth is put in its full mode (SDL's hint); gyro_speed_before: the pad aim speed the gyro
+     * turned on from (given back when it goes off). */
+    int gyro, gyro_hold, gyro_invert, gyro_recentre, touchpad, full_mode, gyro_speed_before;
     RrhkPointer gun[RRHK_GUNS];      /* each gun's aim given to the machine this frame (the reticles) */
     SDL_Scancode keys[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
     SDL_GameControllerButton buttons[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
@@ -466,6 +472,14 @@ void rrhk_pointer_poll(uint16_t pad1);
  * guest frame) but does not give the aim to the machine: rrhk_pointer_apply does, here or on every seat of a session. */
 RrhkPointer rrhk_pointer_local(int player, uint16_t pad, uint64_t frame);
 void rrhk_pointer_apply(int player, RrhkPointer pointer);
+/* D47: player `player`'s pad as a mouse, for a game that has one (RrhkMachine.session_mouse): its gyro's and touchpad's movement since the
+ * last call in whole mouse counts (the fractions are kept) and the touchpad's buttons (1 left, 2 right); false while nothing moved, or
+ * while the pad is not read (a menu, no focus). Read it every frame, alone and in a match's LOCAL, so that nothing piles up. */
+bool rrhk_motion_mouse(int player, int *dx, int *dy, unsigned *buttons);
+/* A stick as every pointer reads it (a gun's crosshair, a computer's or the CD-i's mouse): nothing inside the threshold of every machine
+ * (RRHK_STICK_THRESHOLD, D1: a stick at rest, never quite at 0, moves nothing), then the travel past it, round, from 0 to 32767 in the
+ * stick's direction. Integers only: every seat of a match gets the same. */
+void rrhk_stick_travel(int x, int y, int *out_x, int *out_y);
 /* After the guns of this PC were read (rrhk_pointer_local): two mice on the platform, the system cursor shown or hidden. */
 void rrhk_pointer_cursor(SDL_Window *window);
 /* The outcome of a deferred quick-state request: 0 done, 1 nothing saved, 2 incompatible, 3 invalid, 4 input/output error. */

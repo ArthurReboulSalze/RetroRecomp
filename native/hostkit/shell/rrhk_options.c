@@ -222,9 +222,11 @@ static RrPages settings_pages(void) {
     return (RrPages){2 * rrhk.machine->players(), pages};
 }
 int rrhk_page_at;
+/* After the machine's own pages, a mouse game's « Pointer » page (D47) when player 1's pad has a gyro or a touchpad: at most two pages
+ * in all (the F2 tiles have two places), so it comes only where the machine has one page at most. */
 const RrhkPage *rrhk_machine_page(int index) {
-    const RrhkPage *const own[2] = {rrhk.machine->page, rrhk.machine->page2};
-    for (int i = 0; i < 2; ++i)
+    const RrhkPage *const own[3] = {rrhk.machine->page, rrhk.machine->page2, rrhk.machine->page2 ? NULL : &rrhk_motion_page};
+    for (int i = 0; i < 3; ++i)
         if (own[i] && (!own[i]->available || own[i]->available()) && index-- == 0) return own[i];
     return NULL;
 }
