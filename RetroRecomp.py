@@ -270,6 +270,11 @@ def main() -> int:
              "the games keep the language they already use).")
     build.add_argument("--title")
     build.add_argument("--output", type=Path)
+    build.add_argument("--patch", type=Path, metavar="FILE",
+        help="Apply your own patch (a ROM hack or a translation: IPS, UPS, BPS, PPF or xdelta) to a copy of the ROM and "
+             "convert that copy as a game of its own, « Title [hack] ». The ROM itself is never changed; the copy is kept "
+             "in datas/patched.")
+    build.add_argument("--patch-name", metavar="NAME", help="The hack's name in the title (default: from the patch file's name).")
     build.add_argument("--system", choices=('auto',*(p.id for p in PROFILES)), default="auto",
         help="Automatic console detection or an explicit choice for ambiguous .bin/.rom dumps.")
     build.add_argument("--profile", type=Path)
@@ -605,6 +610,15 @@ def main() -> int:
                 emit_json(json.dumps(record, indent=2, ensure_ascii=False))
                 return cli.CONVERSION_FAILED if record["failed"] else 0
             else:
+                if args.patch:
+                    from retrorecomp import rom_patch
+                    patched = rom_patch.apply(args.rom, args.patch, system=None if args.system == 'auto' else args.system,
+                                              name=args.patch_name)
+                    print(f"Retro-Recomp: {patched.title}: {patched.record['patch']['detail']}"
+                          f"{' (the same copy as before)' if patched.reused else ''} -> {patched.path}", file=sys.stderr)
+                    args.rom = patched.path
+                elif args.patch_name:
+                    raise ValueError('--patch-name goes with --patch.')
                 item = identify(args.rom, None if args.system == 'auto' else args.system)
                 if args.title:
                     item.title = args.title

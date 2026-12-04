@@ -1486,6 +1486,25 @@ STRINGS = {
     'theme_psyka': ('Psychedelic', 'Psychédélique'),
     'theme_phosphor': ('Green phosphor', 'Phosphore vert'),
     'theme_neon': ('Neon night', 'Nuit néon'),
+    # Applying a player's own patch, a ROM hack or a translation, to a copy of their dump (rom_patch.py, 4 December 2026).
+    'apply_patch': ('Apply a hack / translation…', 'Appliquer un hack / une traduction…'),
+    'pick_patch': ('Choose the patch file (IPS, UPS, BPS, PPF, xdelta)', 'Choisis le fichier de patch (IPS, UPS, BPS, PPF, xdelta)'),
+    'patch_applied': ('{title}: patch applied to a copy of your dump, added to the list as a game of its own. {check}', '{title} : patch appliqué à une copie de ton dump, ajoutée à la liste comme un jeu à part. {check}'),
+    'patch_check_done': ('The patch checked that it was made for this exact dump.', 'Le patch a vérifié qu’il a été fait pour ce dump exact.'),
+    'patch_check_none': ('This patch format carries no check: if the game misbehaves, the patch was made for another version of it.', 'Ce format de patch ne vérifie rien : si le jeu se comporte mal, le patch a été fait pour une autre version.'),
+    'patch_refused': ('The patch was not applied: {reason}', 'Le patch n’a pas été appliqué : {reason}'),
+    'patch_unknown_format': ('this file is not a patch Retro-Recomp reads (IPS, UPS, BPS, PPF or xdelta).', 'ce fichier n’est pas un patch que Retro-Recomp lit (IPS, UPS, BPS, PPF ou xdelta).'),
+    'patch_damaged': ('the patch file is damaged.', 'le fichier de patch est endommagé.'),
+    'patch_source_mismatch': ('it was made for another dump ({expected} expected, {found} here). Use the exact version the patch names (region, revision, header).', 'il a été fait pour un autre dump ({expected} attendu, {found} ici). Utilise la version exacte que le patch indique (région, révision, en-tête).'),
+    'patch_already_applied': ('this dump already has this patch.', 'ce dump a déjà ce patch.'),
+    'patch_target_mismatch': ('the result is not the one the patch records.', 'le résultat n’est pas celui que le patch annonce.'),
+    'patch_unsupported': ('it uses {feature}, which Retro-Recomp does not read yet.', 'il utilise {feature}, que Retro-Recomp ne lit pas encore.'),
+    'patch_game_unreadable': ('the game itself is not recognised.', 'le jeu lui-même n’est pas reconnu.'),
+    'patch_media_later': ('this kind of game file cannot take a patch yet.', 'ce genre de fichier de jeu ne peut pas encore recevoir de patch.'),
+    'patch_unreadable': ('the patch file cannot be read.', 'le fichier de patch ne peut pas être lu.'),
+    'patch_result_unreadable': ('the patched game is not valid: the patch was probably made for another version of the game.', 'le jeu patché n’est pas valide : le patch a sans doute été fait pour une autre version du jeu.'),
+    'patch_applying': ('Applying the patch to a copy of {title}…', 'Application du patch à une copie de {title}…'),
+    'patch_kept_aside': ('{title}: the patched copy is ready, but a conversion started meanwhile: add it again from the right-click once it ends.', '{title} : la copie patchée est prête, mais une conversion a démarré entre-temps : réapplique-la par le clic droit une fois finie.'),
 }
 
 
