@@ -224,6 +224,8 @@ CD-i, and turn the CPS-2 dials; touchpad click is the left button, with two fing
 - **Every machine on the kit moves its host stamp** (one big release: allowed): the new `shell/rrhk_motion.inc`, `rrhk_pointer.c`, `rrhk_events.c`, `rrhk_input.c`,
   `rrhk_main.c`, `rrhk_options.c`, `rrhk_menu.c`, `hostkit.h`, `hostkit_internal.h`, the text catalogue, and the adapters of the computers, the CD-i and the CPS-1. No game or
   build stamp moves; no quick state, no session ABI.
+- **F2's Controls tiles** have one more in a gun game (the crosshair, the gun page) and in a mouse game whose pad has a gyro or a touchpad (a mouse, the Pointer
+  page): before, the gun page was reached there only by turning the pages from a pad page (Arthur, 4 December 2026).
 - **What a player sees without touching it:** on a pad with a touchpad, a finger on it moves a gun's crosshair or a game's mouse, and pressing it clicks (the touchpad's
   row, on at 5). A pad without a gyro or a touchpad sees nothing new. The gyro waits for its row.
 - **The stick as a mouse on the computers** is read as a gun's is (`rrhk_stick_travel`): round instead of each axis on its own, and from nothing at the threshold up to the

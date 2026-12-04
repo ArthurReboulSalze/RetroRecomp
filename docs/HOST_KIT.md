@@ -1177,6 +1177,9 @@ X68000 too, without asking again**.
     page is not offered, the pad's stick and buttons are the pad word's, and port 2 is read. The answer may change between two frames and must be the same on every
     seat of a match; what the session announces and carries keeps the declared gun's shape. Self-test: `tools/hostkit_guns_selftest.py`, case `choice`.
   * **Two pages of the machine** (`page`, `page2`): an arcade gun set has the gun's page and its DIP switches'. Each has its tile; Left and Right turn them.
+  * **The gun's or the pointer's tile in Controls** (Arthur, 4 December 2026): the Controls sub-page of F2 has, after the players' tiles and the wheel's, a tile of the
+    gun page (a declared gun, whose page is the machine's first) or of a mouse game's « Pointer » page (D47): the crosshair or the mouse. It opens the same page as
+    the main page's tile, and Esc comes back to it; the ring's order does not change. Self-test: `tools/hostkit_guns_selftest.py` (cases `pointer`, `pictures`).
   * **The « Wheel and pedals » tile** (`wheel`): never by default; `RRHK_WHEEL_GAME`, an arcade set whose catalogue has a wheel or a pedal; `RRHK_WHEEL_PLUGGED` on the Mega Drive, the
     Super Nintendo, the PlayStation and the Nintendo 64, until a reviewed list names their driving games: the tile shows while SDL sees a steering wheel or a device was set up. What
     was set up before keeps working wherever the player holds that device.

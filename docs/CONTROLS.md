@@ -349,7 +349,8 @@ The pages:
    Justifier, GunCon or Super Scope): cross, dot or hidden, size, colour, Super Scope turbo, the pad's aim and buttons, the
    border of a real gun with a camera ([Real light guns](#real-light-guns)), and a pad's gyro and touchpad where it has them
    ([A pad's gyro and touchpad](#a-pads-gyro-and-touchpad)); ten rows at once, then it scrolls. A game with a mouse has a page **Pointer** with the
-   same gyro and touchpad rows, when player 1's pad has one of them;
+   same gyro and touchpad rows, when player 1's pad has one of them. Both pages also have a tile of their own on the **Controls**
+   tiles, after the players' (and the wheel's): the crosshair for the gun, the mouse for the Pointer page;
 3. **Options**: the function-key settings with their current value (F3
    filter, F4 display mode, F5 sprite reduction, Game Boy palette or Neo Geo
    enhanced mode where they exist, F6 autofire, F7 language, F11 Neo Geo

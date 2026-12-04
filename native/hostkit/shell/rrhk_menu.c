@@ -175,7 +175,7 @@ bool rrhk_hub_take_restart(void) { const bool asked = restart_asked; restart_ask
  * rrhk_cycle_display (the next mode at once, saved as F4 and the options save it); its picture is the current mode. Each
  * player's own in a match, as F4: only the picture changes. */
 enum { HUB_GRAPHICS = -3, HUB_CHAT = -4, HUB_QUIT = -5, HUB_RESTART = -6, HUB_PASS = -7, HUB_GIVE = -8, HUB_SHARING = -9,
-       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_EXTRAS = 10 };
+       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_EXTRAS = 10 };
 static int hub_extras(int kinds[HUB_EXTRAS]) {
     int n = 0;
     const int sharing = rrhk_session_sharing(), holder = rrhk_session_holder();
@@ -191,10 +191,21 @@ static int hub_extras(int kinds[HUB_EXTRAS]) {
     return n;
 }
 static int hub_control_pages(void) { return 2 * rrhk.machine->players(); }
+/* The machine page that is how the players aim: the gun page (a machine that declares a gun has it first, D46) or a mouse game's
+ * Pointer page (D47); its index among the machine's pages, -1 for none. The Controls sub-page has a tile for it too (Arthur,
+ * 4 December 2026: the gun page was reached only by turning the ring from a pad page). */
+static int hub_aim_page(void) {
+    for (int p = 0; rrhk_machine_page(p); ++p) {
+        const RrhkPage *page = rrhk_machine_page(p);
+        if (page == &rrhk_motion_page || page == &rrhk_pointer_page || (p == 0 && rrhk.machine->pointer && rrhk_gun_plugged())) return p;
+    }
+    return -1;
+}
 /* The main page: Controls, then the pages after the players' (the machine's own, the options), then the extras; the Controls
- * sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46). */
+ * sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then the gun or pointer page:
+ * the ring's order. */
 static int hub_tiles(void) {
-    if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0);
+    if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0) + (hub_aim_page() >= 0 ? 1 : 0);
     int kinds[HUB_EXTRAS];
     return 1 + rrhk_hub_pages_count() - hub_control_pages() + hub_extras(kinds);
 }
@@ -204,7 +215,7 @@ static int hub_page(int tile) { return hub_controls ? tile : hub_control_pages()
  * other tiles (HUB_*). */
 static int hub_kind(int tile) {
     const int pages = rrhk_hub_pages_count(), controls = hub_control_pages();
-    if (hub_controls) return tile < controls ? tile : HUB_WHEEL;
+    if (hub_controls) return tile < controls ? tile : tile == controls && rrhk_wheel_offered() ? HUB_WHEEL : HUB_GUN;
     if (tile == 0) return HUB_CONTROLS;
     if (tile <= pages - controls) return hub_page(tile) == pages - 1 ? -2 : tile == 1 ? -1 : HUB_PAGE2;
     int kinds[HUB_EXTRAS];
@@ -217,6 +228,15 @@ static void hub_open(int tile) {
     const int kind = hub_kind(tile);
     if (kind == HUB_CONTROLS) { hub_controls = true; hub_tile = hub_first_line = 0; return; }
     if (kind == HUB_WHEEL) { rrhk_wheel_open(); return; }
+    if (kind == HUB_GUN) {               /* the gun or pointer page, as the main page's tile opens it; Esc comes back here */
+        int control;
+        rrhk.menu = rrhk_hub_pages_goto(hub_control_pages() + hub_aim_page(), &control);
+        show_page(control);
+        rrhk_pad_key_close();
+        rrhk.row = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.parent_menu = 0;
+        from_hub = true;
+        return;
+    }
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
     if (kind == HUB_QUIT) { rrhk_quit_ask(); return; }
     if (kind == HUB_RESTART) { hub_leave(); restart_asked = true; return; }   /* the loop restarts at its next frame */
@@ -298,7 +318,9 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
             rr_menu_box(ren, ox, oy, unit, x, y, TILE_W, TILE_H, RR_MENU_SHADE, 255);
             rr_menu_box(ren, ox, oy, unit, x + 1, y + 1, TILE_W - 2, TILE_H - 2, 26, 24, 20, 255);
         }
-        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
+        const RrhkPage *aim = kind == HUB_GUN ? rrhk_machine_page(hub_aim_page()) : kind == -1 || kind == HUB_PAGE2 ? rrhk_machine_page(kind != -1) : NULL;
+        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL : aim == &rrhk_motion_page ? RR_ICON_MOUSE :
+            kind == HUB_GUN ? RR_ICON_POINTER :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
             kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 || kind == HUB_PAGE2 ? (rrhk_machine_page(kind != -1) == &rrhk_pointer_page || rrhk_machine_page(kind != -1) == &rrhk_motion_page || (kind == -1 && m->pointer) ? RR_ICON_POINTER : RR_ICON_SWITCHES) :
@@ -323,7 +345,8 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
         /* A page's title names the converter ("Retro-Recomp - Gun"): under the tiles the page alone is named. */
         const char *name = rr_tr(kind == HUB_PASS ? "Pass the controller" : kind == HUB_GIVE ? "Give the controller" :
                                  kind == HUB_SHARING ? (rrhk_session_sharing() == RRHK_SHARING_TURNS ? "Everyone at once" : "Take turns") :
-                                 kind == -6 ? "Restart the game" : kind == -5 ? "Quit the game" : kind == -4 ? "Chat" : kind == -3 ? "Retro-Recomp - Graphics" : kind == -2 ? "Options" : rrhk_machine_page(kind == HUB_PAGE2)->title);
+                                 kind == -6 ? "Restart the game" : kind == -5 ? "Quit the game" : kind == -4 ? "Chat" : kind == -3 ? "Retro-Recomp - Graphics" : kind == -2 ? "Options" :
+                                 rrhk_machine_page(kind == HUB_GUN ? hub_aim_page() : kind == HUB_PAGE2)->title);
         if (!strncmp(name, "Retro-Recomp - ", 15)) name += 15;
         snprintf(title, sizeof title, "%s", name);
     }
