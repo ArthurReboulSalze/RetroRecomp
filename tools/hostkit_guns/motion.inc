@@ -86,10 +86,19 @@ static void gyro_script(void) {
     case 1:   /* the row off: the gyro is never turned on */
         if (!wait_frames(4)) break;
         CHECK(enables[0] == 0 && ui->gyro == 0 && ui->touchpad == 5);
+        {   /* D49: a turn of the mouse's wheel arms a shot off the screen on a gun game, not at a menu; the next sample spends it (here,
+             * the hidden window having no focus, it is dropped: a turn made outside the game is no shot) */
+            SDL_Event wheel;
+            SDL_zero(wheel); wheel.type = SDL_MOUSEWHEEL; wheel.wheel.y = -1;
+            ui->menu = RRHK_MENU_QUIT; rrhk_pointer_event(&wheel); CHECK(rrhk_pointer_wheel_shot() == 0);
+            ui->menu = 0; rrhk_pointer_event(&wheel); CHECK(rrhk_pointer_wheel_shot() == 6);
+            SDL_PushEvent(&wheel);
+        }
         ui->gyro = 5; ++step; break;
     case 2:
         if (!wait_frames(2)) break;
         CHECK(enables[0] == 1 && enabled_on[0] == 1);
+        CHECK(rrhk_pointer_wheel_shot() == 0);                                   /* spent or dropped by the samples since */
         rest(0, 150); ++step; break;                                             /* 0.6 s still */
     case 3:
         if (!wait_frames(2)) break;

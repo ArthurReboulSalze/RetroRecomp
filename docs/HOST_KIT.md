@@ -1237,6 +1237,12 @@ X68000 too, without asking again**.
   * Self-test: `tools/hostkit_padkeys_selftest.py` (the real loop with virtual pads, on a 1.12.1 preferences file; then each computer's adapter with stubs for its machine: every key of its table, from a
     pad, presses what typing it presses). The X68000's is in `tests/test_x68000_controls.py`.
 
+* <a id="d49"></a>**D49 — A mouse is always a gun** (Arthur, 4 December 2026, after trying the gun games with a plain mouse). On every machine and every gun: the left
+  button is the trigger, the right one the gun's second button (the shot off the screen on a trigger-only gun), the middle one its third, and **a turn of the wheel**,
+  either way, is the shot off the screen: the reload of the gun games, which a plain mouse could not give in a window or a stretched picture, where nothing lies off the
+  picture to click on (Maximum Force refills its clip only so). The side button still does it. A turn made at a menu or outside the game is no shot. With two mice told
+  apart (D37), each gun's own mouse reloads with its side button. Self-test: `tools/hostkit_guns_selftest.py`, case `gyro` (the wheel's gate).
+
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
 documented before the phase that moves the family), and they are tracked in

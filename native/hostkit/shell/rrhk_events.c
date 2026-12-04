@@ -327,6 +327,7 @@ void rrhk_poll_events(RrhkRun *run) {
     SDL_Event event;
     for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
         speed_event(&event);
+        rrhk_pointer_event(&event);                    /* D49: the mouse's wheel, a gun's shot off the screen; the event goes on */
         if (rrhk_motion_event(&event)) continue;        /* D47: a pad's gyro and touchpad, read by the guns and the mice only */
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&

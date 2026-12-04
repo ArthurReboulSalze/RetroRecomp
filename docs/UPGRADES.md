@@ -216,6 +216,11 @@ Arthur's first games (3 December 2026): the pointer crept up by itself, and the 
 
 **What moves:** the CD-i's game and host stamps (`cdi_game.c` is also in its quick states' key: a state made before is refused cleanly).
 
+## Every machine on the kit: the mouse's wheel reloads a gun (next release)
+
+A turn of the mouse's wheel is a gun's shot off the screen, the reload of the gun games, on every machine ([HOST_KIT D49](HOST_KIT.md#d49)): with a plain mouse, in a
+window or a stretched picture, a clip could not be refilled (Maximum Force, Arthur, 4 December 2026). `rrhk_pointer.c` and `rrhk_events.c`: host stamps only.
+
 ## Every machine on the kit: a pad's gyro and touchpad aim a gun or move a mouse (next release)
 
 A DualShock 4's or a DualSense's gyro and touchpad (any pad SDL gives a gyro) aim the guns with the stick and move the mouse of the Amiga, the Atari ST, the X68000 and the

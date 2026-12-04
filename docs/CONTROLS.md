@@ -445,6 +445,8 @@ with this version yet. Its trigger is the left button; the right, middle and sid
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.
 - **Recoil** is the gun's own: nothing is sent to it.
+- **A plain mouse** plays every gun game ([HOST_KIT D49](HOST_KIT.md#d49)): left is the trigger, right the gun's second button, and a turn of the **wheel** is the
+  shot off the screen, the reload of most gun games (the side button does it too).
 
 ### A pad's gyro and touchpad
 

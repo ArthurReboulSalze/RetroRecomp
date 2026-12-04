@@ -32,6 +32,7 @@
 #define GUN_MOUSE_MARGIN 8           /* two mice: a crosshair may go past the picture's edge by 1/8 of its width or height (off it) */
 #define GUN_PAGE_ROWS 10             /* rows the gun page shows at once; past them it scrolls */
 #define MOUSE_SIDE 8u                /* a gun's own mouse: its side (back) button, beside 1 left, 2 right, 4 middle */
+#define WHEEL_SHOT_SAMPLES 6         /* D49: a turn of the mouse's wheel is a shot off the screen, held this many samples */
 
 enum { SOURCE_NONE, SOURCE_MOUSE, SOURCE_PAD, SOURCE_DEVICE };   /* the system mouse, the pad, a mouse of its own (two mice) */
 static const char *const source_names[] = {"nothing", "the mouse", "the pad", "its own mouse"};
@@ -167,6 +168,15 @@ static bool pad_used(int player, SDL_GameController *pad) {
     return motion_used(player);
 }
 
+/* D49 (Arthur, 4 December 2026): a mouse is always a gun, on every machine. Left is the trigger, right the gun's second button, and a turn of
+ * the wheel (either way) is the shot off the screen: the reload of the gun games (Maximum Force's clip is refilled only so), which a plain
+ * mouse could not give in a window or a stretched picture, where nothing lies off the picture to click on. The side button still does it. */
+static int wheel_shot;               /* samples of the wheel's shot still to give */
+void rrhk_pointer_event(const SDL_Event *event) {
+    if (event->type == SDL_MOUSEWHEEL && (event->wheel.x || event->wheel.y) && rrhk_gun_plugged() && !rrhk.menu) wheel_shot = WHEEL_SHOT_SAMPLES;
+}
+int rrhk_pointer_wheel_shot(void) { return wheel_shot; }
+
 /* The mouse, as before the pad (1.6.x): its position in the picture, the buttons, Start from the pad word. */
 static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, bool *used) {
     const RrhkMachine *m = rrhk.machine;
@@ -181,7 +191,9 @@ static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_
     if (!rrhk.menu && w > 0 && h > 0 &&
         (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) &&
         (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS)) {
-        *used = x != mouse_x || y != mouse_y || (buttons & ~mouse_buttons) != 0;
+        const bool wheel = wheel_shot > 0;
+        if (wheel_shot > 0) --wheel_shot;
+        *used = x != mouse_x || y != mouse_y || (buttons & ~mouse_buttons) != 0 || wheel;
         mouse_x = x; mouse_y = y; mouse_buttons = buttons;
         x = (int)((int64_t)x * rw / w); y = (int)((int64_t)y * rh / h);
         in.offscreen = x < dst.x || y < dst.y || x >= dst.x + dst.w || y >= dst.y + dst.h;
@@ -195,8 +207,8 @@ static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_
         in.start = (pad & m->actions[m->start].bit) != 0;
         in.pause = in.secondary || in.start;
         in.turbo = rrhk.pointer_turbo != 0;
-        in = off_screen_shot(in, (buttons & SDL_BUTTON_X1MASK) != 0);
-    }
+        in = off_screen_shot(in, (buttons & SDL_BUTTON_X1MASK) != 0 || wheel);
+    } else wheel_shot = 0;                /* a menu, another window: a turn made there is no shot */
     return in;
 }
 
