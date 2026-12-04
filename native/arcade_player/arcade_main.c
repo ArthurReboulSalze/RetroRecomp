@@ -17,6 +17,7 @@
 #include "arcade_window.h"
 #include "console16_state.h"
 #include "arcade_hints.h"
+#include "arcade_saves.h"
 #include "runtime_feedback.h"
 
 #define FNV_BASIS 14695981039346656037ull
