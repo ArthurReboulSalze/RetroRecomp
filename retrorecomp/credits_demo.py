@@ -239,8 +239,9 @@ class DemoBackground:
 
 
 class CreditsDemo:
-    def __init__(self, owner, repositories, notes=None):
+    def __init__(self, owner, repositories, notes=None, contributors=()):
         self.owner, self.repositories = owner, repositories
+        self.contributors = tuple(contributors)   # (name, address, key of what they brought)
         self.notes = dict(notes or {})   # machine name -> key of the line under it
         self.tr, self.font = owner.tr, owner.ui_font
         self.closed = False
@@ -468,6 +469,25 @@ class CreditsDemo:
         y += used+14
         c.create_line(left,top,left,y,right,y,right,top,fill=scene_gold('#33302a'),tags='credit')
         y += 25
+        # The people outside the project whose work is in it (gui_common.CONTRIBUTORS): a name in gold that opens their
+        # contribution, what it brought below; one small box, as short as the list.
+        if self.contributors:
+            top = y
+            c.create_line(left,top,right,top,fill=scene_gold('#584b2a'),tags='credit')
+            c.create_line(left,top,left+44,top,fill=GOLD,width=2,tags='credit')
+            _,used = text(self.tr('credits_contributors_title'),y+16,13,WHITE,True)
+            y += used+28
+            for name,url,role in self.contributors:
+                item,used = text(name,y,11,GOLD)
+                c.tag_bind(item,'<Enter>',lambda e,i=item:self._hover(True,i))
+                c.tag_bind(item,'<Leave>',lambda e,i=item:self._hover(False,i))
+                c.tag_bind(item,'<Button-1>',lambda e,address=url:webbrowser.open_new_tab(address))
+                y += used+3
+                _,used = text(self.tr(role),y,9)
+                y += used+13
+            y += 5
+            c.create_line(left,top,left,y,right,y,right,top,fill=scene_gold('#33302a'),tags='credit')
+            y += 25
         _,used = text(self.tr('credits_thanks'),y,17,WHITE,True)
         y += used+18
         _,used = text(self.tr('credits_license'),y,9)

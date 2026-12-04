@@ -24,8 +24,8 @@ from .rounded_skin import skin_of
 from .dialogs import center_dialog, fit_screen, screen_room, fit_size
 from . import gui_icons   # registers the toolbar's and the queue's pictures in ICON_PATHS
 from .gui_icons import GLYPHS, HERO_CONVERT, glyph_picture, hero_picture
-from .gui_common import (EDGE, FAQ_FALLBACK_URL, HELP_URL, MULTIPLAYER_URL, PLATFORMS, PROFILES, SENDING_AVAILABLE, UPSTREAM_CREDITS,
-                         UPSTREAM_CREDIT_NOTES, UPX_SOURCE_URL)
+from .gui_common import (CONTRIBUTORS, EDGE, FAQ_FALLBACK_URL, HELP_URL, MULTIPLAYER_URL, PLATFORMS, PROFILES, SENDING_AVAILABLE,
+                         UPSTREAM_CREDITS, UPSTREAM_CREDIT_NOTES, UPX_SOURCE_URL)
 from .gui_drawing import (
     HATCH_SPACING, HEADER_HEIGHT, PIN_SIZE, PORTRAIT_SIZE, badges_width, draw_badges, draw_pin, draw_styled_text,
     BADGE_COLOR, header_theme, name_colours, _scaled_photo, _tint, _toolbar_styles,
@@ -551,7 +551,7 @@ class WindowMixin:
             return
 
         from .credits_demo import CreditsDemo
-        self.credits_demo = CreditsDemo(self, UPSTREAM_CREDITS, UPSTREAM_CREDIT_NOTES)
+        self.credits_demo = CreditsDemo(self, UPSTREAM_CREDITS, UPSTREAM_CREDIT_NOTES, CONTRIBUTORS)
 
     def show_legal_notices(self):
         """Show the complete bundled licenses without creating sidecar files."""

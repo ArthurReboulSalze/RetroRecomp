@@ -306,6 +306,8 @@
     "credits_native_core": "Core Z80 nativo condiviso",
     "credits_reference_cpu": "CPU di riferimento e di riserva",
     "credits_own_title": "REALIZZATO DA RETRO-RECOMP",
+    "credits_contributors_title": "CONTRIBUTORI",
+    "credits_contributor_snes_rom_map": "Mappa ROM del Super Nintendo: eseguibili da 3 a 6 volte più piccoli · la prima pull request del progetto",
     "credits_own_ai": "Ideato e diretto da Arthur Reboul Salze, con l’aiuto di numerose IA e di diversi agenti.",
     "credits_own_all": "Per tutte le console: il convertitore e la sua interfaccia, il ciclo di apprendimento che trova i percorsi nativi, i percorsi per processore (schema 3) in una base condivisa, un formato di rapporto comune (v2), l’interprete di riserva misurato e i confronti con le CPU di riferimento, il controllo di rilascio e la campagna di verifica comuni, un budget di CPU condiviso dalle conversioni in corso, il kit host comune dei giochi esportati (tutte le console, con stick analogici, vibrazione e la pagina grafica 3D), gli installer e gli aggiornamenti.",
     "credits_own_multiplayer": "Multigiocatore su tutte le macchine: stanze in rete locale o via Internet con una chiave d’invito cifrata, fino a quattro giocatori, le pistole e il mouse dei computer, modalità avanzata (rollback) o standard (sincronizzata), il cavo link delle portatili (Game Boy, Game Boy Color, Game Gear, ogni gioco Game Boy Advance), il riavvio, i salvataggi e le impostazioni dell’host per tutti, una chat nel gioco e un controllo dello stato ogni secondo.",

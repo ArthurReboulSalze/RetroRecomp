@@ -306,6 +306,8 @@
     "credits_native_core": "共享的原生 Z80 核心",
     "credits_reference_cpu": "参考及备用 CPU",
     "credits_own_title": "RETRO-RECOMP 的贡献",
+    "credits_contributors_title": "贡献者",
+    "credits_contributor_snes_rom_map": "超级任天堂 ROM 映射：可执行文件缩小 3 到 6 倍 · 项目的第一个 pull request",
     "credits_own_ai": "由 Arthur Reboul Salze 设计并主导，借助许多 AI 和不同的代理完成。",
     "credits_own_all": "所有主机：转换器及其界面、寻找原生路径的学习循环、按处理器划分的路径（方案 3）与共享库、统一的报告格式（v2）、可计量的后备解释器以及与参考 CPU 的比对、统一的发布检查与验证测试、同时运行的转换共享 CPU、导出游戏的通用主机工具集（所有主机，含摇杆与 3D 图形页）、安装程序与更新。",
     "credits_own_multiplayer": "所有机型的多人游戏：在本地网络或 Internet 上一起玩（加密的密钥）、最多 4 名玩家、光枪与电脑的鼠标、高级（回滚）或标准（同步）模式、便携机的连接线（Game Boy、Game Boy Color、Game Gear、所有 Game Boy Advance 游戏）、由主机统一重启、存档与设置、游戏内对话、每秒状态检查。",
