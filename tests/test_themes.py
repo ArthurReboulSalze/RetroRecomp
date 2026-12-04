@@ -92,8 +92,28 @@ class ThemeTests(unittest.TestCase):
         help_source = help_source[help_source.index('    def help_multiplayer'):]
         self.assertNotRegex(help_source.replace("colour == COLORS['gold']", ''), r"COLORS\['(text|muted|gold|gold_text|gold_hover)'\]")
         credits = (PACKAGE / 'credits_demo.py').read_text(encoding='utf-8')
-        self.assertIn('scene_ink(', credits)
+        self.assertIn('themes.scene()', credits)
+        self.assertIn('themes.scene()', help_source)
         self.assertNotRegex(credits, r"COLORS\['(text|muted|gold_hover)'\]")
+
+    def test_the_scenes_keep_the_default_look_and_follow_every_other_theme(self):
+        """Arthur, 3 December 2026: every area follows the theme. The default look keeps its dark scene literal for literal; a
+        light theme gets a light scene whose text and muted inks read on its background and cards."""
+        before = themes.current
+        try:
+            themes.select(themes.DEFAULT)
+            scene = themes.scene()
+            self.assertEqual((scene['background'], scene['card'], scene['edge'], scene['tile']), ('#141414', '#202020', '#33302a', '#584b2a'))
+            for name in ('daylight', 'polar'):
+                themes.select(name)
+                scene = themes.scene()
+                palette = themes.palette_of(name)
+                self.assertEqual((scene['background'], scene['card']), (palette['background'], palette['panel']), name)
+                for ink in ('text', 'muted'):
+                    for ground in ('background', 'card'):
+                        self.assertGreaterEqual(themes.contrast_ratio(scene[ink], scene[ground]), 4.5, (name, ink, ground))
+        finally:
+            themes.select(before)
 
     def test_every_palette_key_the_window_reads_exists(self):
         used = set()
@@ -155,7 +175,7 @@ class ThemeTests(unittest.TestCase):
         # An ink that cannot read on any wash: the base itself.
         themes.select('psyka')
         self.assertEqual(themes.accent_wash('#25173a', '#25173a'), '#25173a')
-        source = (PACKAGE / 'multiplayer_view.py').read_text(encoding='utf-8')
+        source = (PACKAGE / 'multiplayer_common.py').read_text(encoding='utf-8')
         self.assertIn("'#3a3122' if themes.current == themes.DEFAULT", source)     # the default look keeps its brown
 
     def test_accent_share_maps_the_default_golds(self):

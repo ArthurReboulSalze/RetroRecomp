@@ -205,7 +205,7 @@ Gate: every gate proved and none relaxed, then the maintainer's G14 and his word
 
 ## Step 3: multiplayer
 
-The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-9); the player's page is
+The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-10); the player's page is
 [MULTIPLAYER.md](MULTIPLAYER.md). The three modes (one controller per player, everyone, turns), the lobby, the chat and the
 encryption come from the converter and the kit: the machine brings its state and its ports.
 
@@ -216,8 +216,9 @@ encryption come from the converter and the kit: the machine brings its state and
   future frames, in memory, no allocation per call, valid after any frame, complete at once on load, and a save plus a load
   cheap enough to repeat several times in a frame. Write the snapshot field by field: an engine's own checkpoint often writes
   the ROM and allocates. When the engine's state cannot be saved that way (a load of tens of milliseconds, an allocation per
-  call), the delay tier (`netplay_rollback = False`), as the PlayStation, the Nintendo 64 and the Game Boy Advance. A held
-  button must not be pressed again after a load.
+  call), the delay tier (`netplay_rollback = False`), as the PlayStation, the Nintendo 64 and the Game Boy Advance. A machine whose
+  frames are too heavy to run again (measured on a quiet PC) says `netplay_rollback = False` too and keeps its snapshot: the
+  host's automatic choice follows the profile, and F8 / F9 work in the match. A held button must not be pressed again after a load.
 - [ ] **Seats.** `netplay_seats` from the ports the machine really had (multitaps, four-player boards), with
   `netplay_seats_ceiling` when it depends on the game, `netplay_shared_only` for one set of controls; `run_frame` reads every
   port, players 3 and 4 included, and a silent frame calls `run_frame` only.

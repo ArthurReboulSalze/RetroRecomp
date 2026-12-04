@@ -31,6 +31,16 @@ static void watchdog(Sh7604 *c, uint64_t now)
     if (event != SH7604_WATCHDOG_NONE) c->reset_request = (uint8_t)event;          /* the board resets the chip, or says it cannot */
 }
 
+void sh2c_settle(Sh7604 *copy)
+{
+    const uint64_t now = copy->core.state.cycles;
+    uint32_t enable;
+    sh7604_frt_read(&copy->frt, SH7604_FRT_BASE, 1, now, &enable);                 /* its first register has no effect when read */
+    sh7604_system_advance_watchdog(&copy->sys, now);
+    sh7604_system_advance_serial(&copy->sys, now);
+    bus_timer(copy, now);
+}
+
 /* ---- registers */
 /* The user break controller (6.2): words, alone or in pairs, with their reserved bits at 0. Programs use them as storage; a break asked for is counted. */
 static uint16_t break_bits(uint32_t a)

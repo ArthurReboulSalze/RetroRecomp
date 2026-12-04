@@ -101,7 +101,7 @@ class ChipTests(unittest.TestCase):
             source=native_source(source_fixture(),rom.data,mapping=rom.mapping)
             self.assertIn('cart->type == '+cart,source)
             self.assertIn('cart->romImageSize == 65536u',source)
-            self.assertIn('fetched==operation->opcode',source)
+            self.assertIn('fetched==code',source)
             self.assertIn('cart_getRomPtr',source)
             self.assertNotIn('CART_SUPERFX',source)
     def test_superfx_boards_are_supported_with_their_game_pak_ram(self):
@@ -121,7 +121,7 @@ class ChipTests(unittest.TestCase):
         self.assertIn('cart->type == CART_SUPERFX',source)
         self.assertIn('rr_sn_rom_ptr',source)
         self.assertNotIn('cart_getRomPtr',source)
-        self.assertIn('fetched==operation->opcode',source)
+        self.assertIn('fetched==code',source)
     def test_sa1_boards_are_recognised_by_map_and_type_and_the_other_sa1_types_stay_refused(self):
         # Map $23 with type $34 (SA-1 and BW-RAM) or $35 (with a battery): the 15 SA-1 cartridges of the library.
         for kind,battery in ((0x34,False),(0x35,True)):

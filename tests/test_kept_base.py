@@ -2,6 +2,7 @@
 dies at any moment leaves, what 1.12.1's own code makes of the folder, a damaged archive, an archive a batch holds open, the
 room asked for. Synthetic bases and a temporary data folder (tests/test_shared_base.BaseHarness); no real base, no network."""
 import collections
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,10 +27,22 @@ DIES = textwrap.dedent('''
     import os, pathlib, sys
     sys.path.insert(0, sys.argv[1])
     from retrorecomp import knowledge, knowledge_exchange as kx
+    def parts(module):
+        # knowledge_exchange and, since 1.15.0, the two modules it is split into (docs/STANDARDS.md rule 12)
+        import importlib
+        found = [module]
+        for name in ('knowledge_document', 'knowledge_base_archive'):
+            try:
+                found.append(importlib.import_module('retrorecomp.' + name))
+            except ImportError:
+                pass
+        return found
     bank, archive, version, complete, stop = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), int(sys.argv[4]), sys.argv[5] == '1', int(sys.argv[6])
-    knowledge.imported_path = kx.imported_path = lambda: bank
-    kx.installer_base_path = lambda: bank.with_name('no-copy.zip')
-    kx._current_engines = lambda: {}
+    knowledge.imported_path = lambda: bank
+    for part in parts(kx):
+        part.imported_path = lambda: bank
+        part.installer_base_path = lambda: bank.with_name('no-copy.zip')
+        part._current_engines = lambda: {}
     import retrorecomp.core_budget as budget
     budget.workers = lambda *a, **k: 1
     calls = 0
@@ -52,10 +65,22 @@ RELEASE = textwrap.dedent('''
     import json, pathlib, sys
     sys.path.insert(0, sys.argv[1])
     from retrorecomp import knowledge, knowledge_exchange as kx
+    def parts(module):
+        # knowledge_exchange and, since 1.15.0, the two modules it is split into (docs/STANDARDS.md rule 12)
+        import importlib
+        found = [module]
+        for name in ('knowledge_document', 'knowledge_base_archive'):
+            try:
+                found.append(importlib.import_module('retrorecomp.' + name))
+            except ImportError:
+                pass
+        return found
     bank, copy, wanted = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]), sys.argv[4].split(',')
-    knowledge.imported_path = kx.imported_path = lambda: bank
-    kx.installer_base_path = lambda: copy
-    kx._current_engines = lambda: {}
+    knowledge.imported_path = lambda: bank
+    for part in parts(kx):
+        part.imported_path = lambda: bank
+        part.installer_base_path = lambda: copy
+        part._current_engines = lambda: {}
     if len(sys.argv) > 5:
         kx.apply_base_archive(pathlib.Path(sys.argv[5]), version=int(sys.argv[6]))
     base = kx.settle_local_base('')
@@ -107,7 +132,7 @@ class KeptBaseTests(BaseHarness):
         with kx.BaseEntries() as entries:
             for key, (sha, _) in self.games[version].items():
                 self.assertEqual(base['index']['games'][key]['entry'], sha, label)
-                self.assertEqual(kx.hashlib.sha256(entries.text(sha) or b'').hexdigest(), sha, f'{label} {key}')
+                self.assertEqual(hashlib.sha256(entries.text(sha) or b'').hexdigest(), sha, f'{label} {key}')
 
     def files(self):
         return sorted(path.relative_to(self.store).as_posix() for path in self.store.rglob('*') if path.is_file())
@@ -210,7 +235,7 @@ class KeptBaseTests(BaseHarness):
         if state is None or state['origin'] != 'download':
             return
         raw = (self.store / 'index.json').read_bytes()
-        self.assertEqual(kx.hashlib.sha256(raw).hexdigest(), state['index_sha256'], label)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), state['index_sha256'], label)
         for game in json.loads(raw)['games'].values():
             self.assertTrue((self.store / 'entries' / f"{game['entry']}.json").is_file(), label)
 

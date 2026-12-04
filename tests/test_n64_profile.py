@@ -132,8 +132,28 @@ class ControllerPakRowTests(unittest.TestCase):
 
     def test_the_session_carries_the_four_ports(self):
         adapter = (ASSETS / 'native/hostkit/adapters/rrhk_n64.inc').read_text(encoding='utf-8')
-        self.assertIn(r'"pak1=%s\npak2=%s\npak3=%s\npak4=%s"', adapter)
+        self.assertIn(r'"cpu=%d\npak1=%s\npak2=%s\npak3=%s\npak4=%s"', adapter)
         self.assertIn('.session_option = n64_session_option, .session_options = n64_session_options', adapter)
+
+
+class CpuSpeedRowTests(unittest.TestCase):
+    """The « CPU speed » row (HOST_KIT D14): a player's option; nothing the conversion runs uses it."""
+
+    def test_the_conversion_never_asks_for_another_speed(self):
+        for name in ('n64_conversion', 'n64_native', 'n64_core'):
+            text = (ASSETS / f'retrorecomp/{name}.py').read_text(encoding='utf-8')
+            self.assertNotIn('--cpu-factor', text, name)
+            self.assertNotIn('CountPerOpDenomPot', text, name)
+
+    def test_a_headless_run_never_reads_the_players_choice(self):
+        player = (ASSETS / 'native/n64_machine/n64_player.c').read_text(encoding='utf-8')
+        self.assertIn('if (!headless) snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);', player)
+        self.assertIn('if (cpu_option) rr_n64_cpu_factor(session, cpu_option);', player)
+
+    def test_the_row_is_the_hosts_in_a_match(self):
+        adapter = (ASSETS / 'native/hostkit/adapters/rrhk_n64.inc').read_text(encoding='utf-8')
+        self.assertIn('rrhk_option_row_run(rows, N64_ROW_CPU, RR_ICON_ROW_SPEED', adapter)
+        self.assertIn('.option_rows = n64_option_rows, .key_event = n64_key_event', adapter)
 
 
 class SideBySideTests(unittest.TestCase):

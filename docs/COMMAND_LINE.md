@@ -27,12 +27,20 @@ Below, `retro-recomp` stands for either. `retro-recomp COMMAND --help` lists eve
 
 ```
 retro-recomp convert ROM [--output DIR] [--language en|fr|...] [--no-cover] [--no-online-cover] ...
+retro-recomp convert ROM --patch FILE [--patch-name NAME] [--patch-system ID] ...
 retro-recomp batch ROM... [--rom-dir DIR] [--output DIR] [--jobs N] [--no-overwrite] [--force] ...
 retro-recomp inspect ROM
 retro-recomp memory [ROM] [--import-manifest FILE]
 retro-recomp recipe make|apply ...
 retro-recomp setup
 ```
+
+`convert --patch` applies your own patch (a ROM hack or a translation: IPS, UPS, BPS, PPF or xdelta) to a copy of the ROM, as the
+window's right-click « Apply a hack / translation… » does, and converts that copy as a game of its own, « Title [hack] » (the name
+comes from the patch file, or `--patch-name`). The ROM itself is only read; the copy is kept in `datas/patched`. A patch made for
+another dump is refused before anything is converted (exit code 5); IPS carries no checksum, so an IPS patch is not checked.
+`--patch-system` is for a patch that makes the game another machine's with the same processor (a Game Gear game made a
+Master System one, « GG2SMS »): the copy takes that machine's extension and converts as its game.
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
@@ -66,8 +74,9 @@ retro-recomp play GAME [--system ID] [--profile | --no-profile] [--headless] [--
 ```
 
 `GAME` is an executable path or a title (whole, or a part that only one game has; otherwise the command lists the matches and
-refuses). The game starts on its custom-settings profile when the line is ticked and the profile exists; `--profile` forces it,
-`--no-profile` refuses it. A game is never started in a multiplayer session from here. The game's output goes to
+refuses). The game starts on its custom-settings profile when its switch is on (the line ticked, or « Settings: This game » chosen
+in the game's F2 Options) and the profile exists; `--profile` forces it, `--no-profile` refuses it (the game is told to use the
+console's settings, `RETRO_RECOMP_SETTINGS_SHARED=1`). A game is never started in a multiplayer session from here. The game's output goes to
 `datas/logs/games/<title>-<date>.log` (the newest 20 are kept, each cut to 64 KB), whose path is printed.
 `--headless` sets SDL's offscreen video and dummy audio (`SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`): no window and no
 sound. `--timeout` stops the game after that many seconds (exit code 124).

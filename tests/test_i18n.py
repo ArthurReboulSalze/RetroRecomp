@@ -88,6 +88,20 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(log_text('demo : 100.0 % natif, 0.0 % interprété.'), 'demo: 100.0% native, 0.0% interpreted.')
         self.assertEqual(log_text('Vérification du mode strict…', 'fr'), 'Vérification du mode strict…')
 
+    def test_a_batch_line_and_the_reason_inside_it_are_translated(self):
+        # `convert --language en --no-online-cover` (4 December 2026): the batch's « [1/1 - Title] » kept the line in French,
+        # and the reason a cover is unavailable stayed French inside the translated line.
+        line = ('[1/1 - Bahamut Senki [EN]] Icône de cover indisponible : Aucune cover locale correspondante ; '
+                'téléchargement désactivé. La conversion continue.')
+        self.assertEqual(log_text(line, 'en'), '[1/1 - Bahamut Senki [EN]] Box art icon unavailable: '
+                         'No matching local box art; download turned off. Conversion continues.')
+        self.assertEqual(log_text(line, 'fr'), line)
+        self.assertEqual(log_text('[2/3 - A] B] Exécutable créé : C:/Jeux/a.exe'), '[2/3 - A] B] Executable created: C:/Jeux/a.exe')
+        self.assertEqual(log_text('[1/1 - Sonic] Mega Drive: 1200 frames.'), '[1/1 - Sonic] Mega Drive: 1200 frames.')
+        reason = 'Téléchargement HTTPS impossible (client Windows, code 7, HTTP 404)'
+        self.assertEqual(log_text(f'Icône de cover indisponible : {reason}. La conversion continue.'),
+                         'Box art icon unavailable: HTTPS download failed (Windows client, code 7, HTTP 404). Conversion continues.')
+
     def test_a_step_timeout_names_the_step_and_its_limit_in_every_language(self):
         import subprocess
         from retrorecomp.languages import LANGUAGES

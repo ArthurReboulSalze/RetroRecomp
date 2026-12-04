@@ -45,7 +45,7 @@ called unverified or guessed there.
 | 1. Profiles, catalogues, romset reader, registries | done: romsets are recognised, nothing is converted |
 | 2. The System 16B board model, compared with MAME | done for its five ROM boards |
 | 3. Native 68000 and Z80, a first game | done: games convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)); not offered by the interface |
-| 4. Encrypted processors | FD1094 and MC-8123 done and compared on real sets. FD1089 written and **never run on a real set**: no romset at hand holds its key |
+| 4. Encrypted processors | FD1094 and MC-8123 done and compared on real sets. FD1089A and FD1089B too since the evening of 3 December: the decrypted programs of four sets are MAME's, and 6,000 played pictures of each |
 | 5. Microcontrollers, the maths chips of the 171-5797 board | done |
 | 6. System 16A | done: the board, the uPD7751, the i8751; compared with MAME |
 | 7. System 18 | done: the board and its VDP, compared with MAME on the eight games the library holds |
@@ -231,8 +231,8 @@ reference equal, the state continued, 36 of 36 snapshots, no problem for `releas
 | System 16 | `sonicbom` (5358, FD1094, ROT270), `cencourt` (5358, MC-8123, ROT270), `bullet` (5358 small, FD1094), `afightera` (16A, ROT270) |
 | System 18 | `hamaway` (837-7525, ROT90), `desertbr` (5987, FD1094, ROT270) |
 
-The captures of their play and long routes, turned upright for the look, show the six games played. `sonicbom` is silent in attract, and `afightera` after its first 490 frames. With them every ROM board of the scope has been through the batch. **The FD1089 has not**: no romset at hand holds
-its key, so `afighter.zip` gave the unprotected set.
+The captures of their play and long routes, turned upright for the look, show the six games played. `sonicbom` is silent in attract, and `afightera` after its first 490 frames. With them every ROM board of the scope has been through the batch. **The FD1089 had not**: no romset at hand held
+its key then, so `afighter.zip` gave the unprotected set. Its own part is below.
 
 ### Nine sets on Windows and on Linux (3 December 2026)
 
@@ -240,7 +240,40 @@ The real batch at the extended level, from one commit (`ecf69857`), one set at a
 `bullet` (5358 small, FD1094), `altbeast` (5521, i8751), `aurail` (5704), `eswat` (5797, FD1094); on the System 18 `mwalk` (5874, FD1094 and i8751), `ddcrew` and `lghost` (5987, FD1094). **9 of 9 on both.** 27 routes, 226,800 frames a
 system, 0 interpreted instruction of the 68000 and of the Z80. **The 819 values of the final checks are equal, 0 different**: the hashes of the registers, RAM, picture and sound, the counters, the liveness, and the SHA-256 of each trace (a line a frame) and script.
 `release_check.check_report` has no problem with the 18 reports; 36 of 36 snapshots each; no `route_warnings`. Eighteen pictures of Laser Ghost's long route were looked at: three guns finish the first mission and go into the
-next. No Linux window was opened and no Linux PC with a real display was used. Not in it: the System 18's boards 5873 and 837-7525, the baseball games, and the FD1089.
+next. No Linux window was opened and no Linux PC with a real display was used. Not in it: the System 18's boards 5873 and 837-7525, the baseball games, and the FD1089; all but the baseball games were run the same evening (the FD1089's part, below).
+
+### The FD1089 on four real sets (3 December 2026, evening)
+
+The maintainer found romsets with keys. Each key has the CRC that MAME's source gives, and MAME says itself which are not plain readings of the chip:
+
+| Set | Board | Chip, key | MAME's note on the key |
+|---|---|---|---|
+| `alexkidd1` | 16A | FD1089A, 317-0021 | `BAD_DUMP`, no reason given |
+| `wb35` | 16A | FD1089A, 317-0086 | `BAD_DUMP`: a software decryption, a hardware dump is still needed |
+| `aurail1` | 16B, 171-5704 | FD1089B, 317-0168 | none |
+| `aurailj` | 16B, 171-5704 | FD1089A, 317-0167 (the same bytes as 317-0168) | none |
+
+So both chips are covered on the 16B, and only the FD1089A on the 16A: `aliensyn5` and `fantzonee`, its FD1089B, were not found, nor any set of the 171-5358 small.
+
+- **Identification**, on the player's path: a split clone beside its parent, and the merged `wb3.zip` under its own name (`wb3`, the 16B set) and under `wb35.zip` (the FD1089 set). The right titles, and no key in what a report takes from the set.
+- **The program against MAME 0.289**, read in its instruction and data spaces while it runs: all the words of both images are equal on the four sets (131,072 words an image on the 16A, 262,144 on the 171-5704).
+  **The address matters**: bits 16 to 23 of what the 68000 asks are in the chip's rule, and Aurail maps its second ROMs at 80000, not at their offset. The first version gave that half another instruction image than MAME's (its data and the program's own half were right).
+  The conversion now undoes each ROM for its place, and the board looks at the map at each vertical blank: a game that puts a ROM elsewhere is counted (`unknown_states`) and refused. With a wrong place written on purpose, the count is not 0.
+  The places of the 171-5358 small are its offsets, an assumption no set at hand can confirm.
+- **The program against the decrypted bootlegs** (`wb35d`, `aurail1d`, `aurailjd`), which have one image where the chip has two: each of their words is our instruction or our data at that address, but for 2 of 131,072 on each Aurail (3fff0 and 3fff2, close to the end of the encrypted ROMs) and 18 of
+  131,072 on `wb35` (most are a jump to an added routine and that routine). At all 22 the bits that the chip never changes differ too: the bootlegs have other ROM contents there, so the keys are not the cause, the `BAD_DUMP` of `wb35` included. `alexkidd1` has no decrypted set at hand.
+- **Pictures**: 6,000 frames with coins, Start and random moves and buttons, the same script for the four: **24,000 of 24,000 equal**, 0 instruction interpreted. The work RAM is equal on 5,867 to 5,973 of the 6,000 frames of three sets, and differs by a few bytes on the others. On `wb35` it differs on all but 67 frames, by a few bytes: on an attract
+  run of 1,800 frames these are 12 addresses, ten of them in its last 200 bytes, probably the stack, and `wb31`, the same game with an FD1094, differs in the same way (264 frames equal of 1,800).
+  Sound: median correlation 0.99 on the two Aurail; on the 16A 0.95 and 0.88, medians in the range given above for that board, with a lowest second of 0.32 on `wb35`. `wb31`, the same game with an FD1094, gives nearly the same figures (0.904 against 0.901 over 4,000 frames).
+- **Conversion**: `aurail1` through the real batch at the standard level (tree `eb6dfdf9`): attract and play of 3,600 frames, 0 interpreted, no problem for `release_check.check_report`, and six pictures of the play route show the game played.
+  The key was looked for by its varied 16-byte pieces in 285 files (the game, its report, its build folder, the scratch folders): not found. That search left out the batch's log, and its files over 40 MB were
+  read for 40 pieces only; the run below was searched without those limits. The chip's number is in MAME's title of the set, and so in the report.
+- **The extended level, on Windows and on Linux** (tree `7fb66c24`): the four sets and, for the System 18, `shdancer` (171-5873) and `hamaway` (837-7525), one set at a time, each system with its own empty
+  scratch library. **6 of 6 on both**: 18 routes, 151,200 frames a system, 0 interpreted instruction of the 68000 and of the Z80. **The 534 values of the final checks are equal, 0 different**, 36 of 36
+  snapshots each, no `route_warnings`, and `release_check.check_report` has no problem with the 12 reports. Six pictures of each play route were looked at for the five sets not seen before: the games are
+  played. The four keys, raw and as hex text, were looked for by every varied 16-byte piece in all the files of the run (2,153 files, 1 GB, the build folders, the reports of both systems and the batch's log):
+  not found.
+- **Not done**: a person; matches; the FD1089B on a 16A board and the 171-5358 small with an FD1089.
 
 ### Laser Ghost's guns (3 December 2026)
 
@@ -261,7 +294,8 @@ Three sets are accepted (`lghost`, `lghostu`, `lghostj`); the two decrypted boot
   The routes set the guns first, or attract would stay on the adjustment screen.
 - **The save file of the window** keeps the adjustment: hidden runs of the window's own loop, the adjustment brought in by a quick state, the file written at the close, and a new start that goes to the presentation; without the file the same start stays on the
   adjustment screen.
-- **Not done**: the window with a mouse, a pad or a real gun; the third gun in the window (the host kit has two, `RRHK_GUNS`: player 3 can shoot and not aim there; scripts have the three); a match.
+- **A match:** three seats, 2,000 frames, random aims, equal digests (a match carries two guns: player 3 shoots and does not aim); two seats with rollback and off-picture aims, digests compared every two frames.
+- **Not done**: the window with a mouse, a pad or a real gun (the kit gives the third gun to pad 3, [HOST_KIT D37](HOST_KIT.md#d37), checked on a stand-in and not on this game); the extended level; Linux.
 
 ### Three baseball games (3 December 2026)
 

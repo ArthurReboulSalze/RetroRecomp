@@ -104,7 +104,7 @@ def game_cmake(tree: Path, version: str, *, native: tuple[str, ...] = ()) -> str
 
 
 def prepare_game(project: Path, tree: Path, *, title: str, game_sha256: str, video_mode: str, bios=None,
-                 presentation: dict | None = None, native: bool = False, guns: tuple[int, int] = (0, 0)) -> dict:
+                 presentation: dict | None = None, native: bool = False, guns: tuple[int, int] = (0, 0), gun_choice: int = 0) -> dict:
     """A game project: the session, the kit, the prepared Beetle tree, the player's BIOS (`psx_bios.Bios`, or None: OpenBIOS)."""
     from . import __version__, hostkit
     from .core import ASSETS, executable_name
@@ -136,7 +136,8 @@ def prepare_game(project: Path, tree: Path, *, title: str, game_sha256: str, vid
         artwork = prepare_icon(project, presentation['rom_path'], title,
             presentation.get('boxart_dir') or ROOT / 'BoxArt', explicit=presentation.get('cover'),
             online=presentation.get('online_cover', True), enabled=presentation.get('use_cover', True),
-            cache_directory=boxart_cache_directory('psx'), system_id='psx', emit=presentation.get('emit', print))
+            cache_directory=boxart_cache_directory('psx'), system_id='psx', emit=presentation.get('emit', print),
+            tags=('shooting',) if any(guns) and presentation.get('icon_tags', True) else ())
         icon = artwork['embedded']
     (project / 'artwork.json').write_text(json.dumps(artwork, indent=2), encoding='utf-8')
     metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False, icon=icon,
@@ -150,7 +151,9 @@ def prepare_game(project: Path, tree: Path, *, title: str, game_sha256: str, vid
            f'#define RR_PSX_TITLE {json.dumps(title)}\n#define RR_PSX_VERSION {json.dumps(__version__)}\n'
            f'#define RR_PSX_FPS {FPS["pal" if video_mode == "pal" else "ntsc"]}\n'
            # the device of each port (retrorecomp/psx_guns.py): 0 the DualShock, 1 the GunCon, 2 the Justifier
-           f'#define RR_PSX_GUN1 {int(guns[0])}\n#define RR_PSX_GUN2 {int(guns[1])}\n')
+           f'#define RR_PSX_GUN1 {int(guns[0])}\n#define RR_PSX_GUN2 {int(guns[1])}\n'
+           # the player may plug port 1's pad instead (psx_guns.choice): 0 no, 1 the gun by default, 2 the pad by default
+           f'#define RR_PSX_GUN_CHOICE {int(gun_choice)}\n')
     _write(project / 'retro16_state_config.h',
            state_config(game_sha256, title, video_mode, bios.sha256 if bios is not None else None))
     set_native(project, tree, native)

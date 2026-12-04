@@ -128,8 +128,8 @@ static void grow_store(RrhkRun *run) {
     run->tex = texture;
 }
 
-_Static_assert(RRHK_CRT_ARCADE == RR_CRT_ARCADE && RRHK_CRT_SHARP == RR_CRT_SHARP && RRHK_PANEL_DMG == RR_PANEL_DMG &&
-               RRHK_PANEL_STN == RR_PANEL_STN && RRHK_PANEL_TFT == RR_PANEL_TFT, "hostkit.h and scanlines.h name the same looks");
+_Static_assert(RRHK_CRT_ARCADE == RR_CRT_ARCADE && RRHK_CRT_SHARP == RR_CRT_SHARP && RRHK_CRT_LIGHT == RR_CRT_LIGHT &&
+               RRHK_PANEL_DMG == RR_PANEL_DMG && RRHK_PANEL_STN == RR_PANEL_STN && RRHK_PANEL_TFT == RR_PANEL_TFT, "hostkit.h and scanlines.h name the same looks");
 
 /* D35: the LCD's real screen responds slowly: the picture shown is the machine's with `keep` (of 256) of the last one shown left
  * in it, made once per game frame (a menu's redraw shows the same). The machine's picture is only read. Its own copy if the
@@ -259,6 +259,16 @@ void rrhk_sync_load(bool test_run) {
      * player still wins (its priority is higher). */
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, rrhk_sync.active && rrhk_sync.mode == RRHK_SYNC_VARIABLE ? "direct3d12" : "direct3d11");
 #endif
+}
+
+/* D36's F2 switch: the mode kept in the settings now in use, measured again when it changed; the renderer's driver (Variable refresh)
+ * follows at the next start, as with the row. */
+void rrhk_sync_reload(void) {
+    const int saved = rrhk.read_file[0] ? rr_ini_int(rrhk.video_section, L"sync", RRHK_SYNC_AUTO, rrhk.read_file) : RRHK_SYNC_AUTO;
+    const int mode = saved >= 0 && saved < RRHK_SYNC_MODES ? saved : RRHK_SYNC_AUTO;
+    if (mode == rrhk_sync.mode) return;
+    rrhk_sync.mode = mode;
+    rrhk_sync.remeasure = rrhk_sync.active;
 }
 
 void rrhk_sync_next(void) {

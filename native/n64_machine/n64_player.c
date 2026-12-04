@@ -19,6 +19,7 @@
 #endif
 #ifdef RR_N64_LINKED
 #include "embedded_resources.h"
+#include "runtime_feedback.h"
 #include "n64_payload.h"
 #endif
 #ifndef RR_N64_STATE_ABI
@@ -51,6 +52,9 @@ static char state_slot[PATH_CAP], save_path[PATH_CAP];
  * all four for one run, not saved. */
 static char pak_config[PATH_CAP];
 static const char *pak_option;
+/* The CPU's speed (rrhk_n64.inc): kept per game in cpu.cfg (windowed play only); --cpu-factor is for one run, not saved. */
+static char cpu_config[PATH_CAP];
+static int cpu_option;
 static uint64_t save_hash;
 static int16_t frame_audio[2 * 8192];
 static size_t frame_audio_count, frame_audio_read;
@@ -61,13 +65,45 @@ static void fail(const char *message) {
 }
 static void log_line(const char *line) { fputs(line, stderr); }
 
-/* The kit's calls into the fallback-hint feedback: this experimental player records none yet. */
+#ifdef RR_N64_LINKED
+/* The player's runtime hints (F12, native/runtime_feedback.c): a game with native blocks records the straight runs of code its interpreter
+ * started, for its next conversion (retrorecomp/n64_native.py read_hints). A record is four words of a run: its address, then
+ * slice | length in words << 8 | a fold of the run's FNV-1a 64 << 16, then the words. Windowed play only (a conversion's runs record
+ * nothing); in a match, the host's game only. */
+static bool hints_recording;
+static void hints_follow(bool allowed) {
+    const bool wanted = allowed && rr_feedback_enabled();
+    if (wanted != hints_recording) rr_n64_record(session, hints_recording = wanted);
+}
+static void hint_note(uint32_t pc, const uint32_t *words, uint32_t len) {
+    uint64_t h = 1469598103934665603ull;
+    uint32_t k, b;
+    if (len > 255) return;
+    for (k = 0; k < len; k++) { h ^= words[k]; h *= 1099511628211ull; }
+    h ^= h >> 32; h ^= h >> 16;
+    for (k = 0; k * 4 < len; k++) {
+        uint8_t bytes[16];
+        const uint32_t count = len - k * 4 < 4 ? len - k * 4 : 4;
+        for (b = 0; b < count * 4; b++) bytes[b] = (uint8_t)(words[k * 4 + b / 4] >> (8 * (b & 3)));
+        rr_feedback_note(RR_FB_N64, pc, k | len << 8 | (uint32_t)(h & 0xFFFFu) << 16, bytes, count * 4);
+    }
+}
+/* At the end of the game, before the process ends without its exit handlers. */
+static void hints_finish(void) {
+    if (rr_feedback_enabled()) rr_n64_each_recorded(session, hint_note);
+    rr_feedback_finish();
+}
+#else
+/* A development build without an embedded game records none. */
+static void hints_follow(bool allowed) { (void)allowed; }
+static void hints_finish(void) {}
 void rr_feedback_start(int gameplay) { (void)gameplay; }
 int rr_feedback_enabled(void) { return 0; }
 int rr_feedback_toggle(void) { return 0; }
 const char *rr_feedback_label(void) { return "Fallback hints unavailable"; }
 int rr_feedback_pending(void) { return 0; }
 void rr_feedback_finish(void) {}
+#endif
 #if !defined(_WIN32) && !defined(RR_N64_LINKED)
 const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return NULL; }
 #endif
@@ -203,6 +239,7 @@ static bool saves_commit(void) {
 /* ---- what the adapter calls ---- */
 static void player_inputs(int player, uint16_t word, const int16_t axes[4]) { rr_n64_pad(session, player, word, axes); }
 static bool player_frame(void) {
+    hints_follow(saves_allowed);
     if (rr_n64_frame(session) != 0) { fail(rr_n64_error(session)); return false; }
     frame_number++;
     frame_audio_count = rr_n64_audio(session, frame_audio, sizeof frame_audio / sizeof frame_audio[0] / 2) * 2;
@@ -322,7 +359,8 @@ static int run_headless(const char *trace_path, const char *report_path, const c
                         const char *times_path, unsigned save_at, bool load_start) {
     FILE *trace = trace_path ? open_utf8(trace_path, L"wb") : NULL;
     FILE *times = times_path ? open_utf8(times_path, L"wb") : NULL;
-    unsigned nonblack = 0, audible = 0, n;
+    unsigned nonblack = 0, audible = 0, last_change = 0, n;
+    uint64_t shown[2] = {0, 0};   /* of the last two fields: an interlaced still picture alternates between two */
     bool stopped = false;
     const char *error = "";
     const Uint64 frequency = SDL_GetPerformanceFrequency();
@@ -342,6 +380,7 @@ static int run_headless(const char *trace_path, const char *report_path, const c
         Uint64 start;
         scripted_inputs(frame);
         gfx_changes_due(frame);
+        hints_follow(true);
         start = SDL_GetPerformanceCounter();
         if (rr_n64_frame(session)) { stopped = true; error = rr_n64_error(session); break; }
         /* The frame's cost as the machine ran it (no pacing: a headless run is not a timing of play). */
@@ -349,6 +388,8 @@ static int run_headless(const char *trace_path, const char *report_path, const c
                            1000.0 * (double)(SDL_GetPerformanceCounter() - start) / (double)frequency);
         rr_n64_frame_info(session, &info);
         nonblack += info.nonblack != 0;
+        if (n && info.shown != shown[0] && info.shown != shown[1]) last_change = n + 1;
+        shown[1] = shown[0]; shown[0] = info.shown;
         audible += info.audible != 0;
         if (trace)
             fprintf(trace, "%llu\t%016llx\t%016llx\t%016llx\t%016llx\t%08x\t%u\t%dx%d\n", (unsigned long long)info.frame,
@@ -399,11 +440,11 @@ static int run_headless(const char *trace_path, const char *report_path, const c
         fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":", n, stopped ? "true" : "false");
         json_text(r, error);
         fprintf(r, ",\"native\":%llu,\"interpreted\":%llu,\"block_entries\":%llu,\"guard_misses\":%llu,\"observed\":%llu,"
-                   "\"nonblack_frames\":%u,\"audible_frames\":%u,\"fps\":%.4f,\"audio_rate\":%u,\"picture\":[%d,%d],"
+                   "\"nonblack_frames\":%u,\"last_picture_change_frame\":%u,\"audible_frames\":%u,\"fps\":%.4f,\"audio_rate\":%u,\"picture\":[%d,%d],"
                    "\"state_loaded\":%s,\"gpu\":",
                 (unsigned long long)rr_n64_native_count(session), (unsigned long long)rr_n64_interpreted_count(session),
                 (unsigned long long)rr_n64_block_entry_count(session), (unsigned long long)rr_n64_guard_miss_count(session),
-                (unsigned long long)rr_n64_observed_count(session), nonblack, audible, rr_n64_fps(session),
+                (unsigned long long)rr_n64_observed_count(session), nonblack, last_change, audible, rr_n64_fps(session),
                 rr_n64_audio_rate(session), w, h, load_start ? "true" : "false");
         json_text(r, rr_n64_gpu_name(session));
         if (interpreted_sites_on) {
@@ -483,7 +524,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--interpreted-sites")) game.interpreted_sites = interpreted_sites_on = 1;
         else if (!strcmp(a, "--help")) {
             puts("Retro-Recomp Nintendo 64 player\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM\n"
-                 "--observations FILE --frame-times TSV --cpu cached|pure|observe|native --gpu NAME --gfx KEY=INDEX --threaded-rdp\n"
+                 "--observations FILE --frame-times TSV --cpu cached|pure|observe|native --cpu-factor 1|2|4 --gpu NAME --gfx KEY=INDEX --threaded-rdp\n"
                  "--gfx-at FRAME:KEY=INDEX --pak memory|rumble|none --saves FILE --state-slot FILE --state-save-at FRAME --state-load-start --verbose\n"
                  "--digests TSV --session-clock SECONDS\n"
                  "a build without an embedded game: --rom FILE");
@@ -505,6 +546,10 @@ int main(int argc, char **argv) {
             else if (!strcmp(a, "--observations")) observe_path = v;
             else if (!strcmp(a, "--frame-times")) times_path = v;
             else if (!strcmp(a, "--cpu")) { if ((game.cpu = cpu_mode(v)) < 0) { fail("Unknown CPU mode"); return 1; } }
+            else if (!strcmp(a, "--cpu-factor")) {
+                if (strcmp(v, "1") && strcmp(v, "2") && strcmp(v, "4")) { fail("Unknown CPU speed"); return 1; }
+                cpu_option = v[0] - '0';
+            }
             else if (!strcmp(a, "--gpu")) game.gpu = v;
             else if (!strcmp(a, "--pak")) {
                 if (strcmp(v, "memory") && strcmp(v, "rumble") && strcmp(v, "none")) { fail("Unknown pak"); return 1; }
@@ -556,6 +601,7 @@ int main(int argc, char **argv) {
     if (saves_file) snprintf(save_path, sizeof save_path, "%s", saves_file);
     else if (!headless) snprintf(save_path, sizeof save_path, "%s/saves.bin", game_dir);
     if (!headless) snprintf(pak_config, sizeof pak_config, "%s/pak.cfg", game_dir);
+    if (!headless) snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);
     if (events_path && !load_events(events_path)) { fail("Invalid input event file"); return 1; }
     game.rom = rom;
     game.rom_size = rom_size;
@@ -574,7 +620,11 @@ int main(int argc, char **argv) {
     free(rom);
     if (!session) { fail(error); return 1; }
     saves_load();
+#ifdef RR_N64_LINKED
+    rr_feedback_start(!headless);   /* headless: only with RETRO_RECOMP_FEEDBACK=1 (a check of the recorder) */
+#endif
     if (headless) {
+        if (cpu_option) rr_n64_cpu_factor(session, cpu_option);   /* a headless run never reads cpu.cfg: Normal unless asked */
         n64_gfx_defaults();
         for (k = 0; k < gfx_count; k++) if (!n64_gfx_assign(gfx[k], false)) { fail("Unknown --gfx option or value"); return 1; }
         result = run_headless(trace_path, report_path, capture_path, observe_path, times_path, save_at, load_start);
@@ -591,12 +641,13 @@ int main(int argc, char **argv) {
 #endif
         saves_store();
         if (frame_log) fclose(frame_log);
-        if (restart_requested) restart_self();
+        if (restart_requested) { hints_finish(); restart_self(); }
 #else
         fail("This build has no window (RR_N64_SDL off)");
         result = 1;
 #endif
     }
+    hints_finish();
     fflush(stdout); fflush(stderr);
     /* The core's threads and coroutines are torn down with the process. */
     _Exit(result == 4 ? 4 : failed ? 1 : result);   /* 4: a refused quick state, whatever else was said */

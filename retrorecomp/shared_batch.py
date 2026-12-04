@@ -23,8 +23,11 @@ def rom_keys(entries, ng_bios=None) -> list[str]:
     its conversion will use (neogeo_knowledge.key); one whose cartridge is
     not prepared yet is not asked for here: its conversion asks once it is
     (start_source)."""
+    from .rom_patch import patched_record
     keys, bios_sha, checked = [], None, False
     for system, sha256, path in entries:
+        if path and patched_record(Path(path)):
+            continue                   # a copy the player patched asks the shared base for nothing (rom_patch.py)
         if system != 'ng':
             keys.append(f'{system}:{sha256}')
             continue

@@ -173,7 +173,7 @@ class ConversionMixin:
             for row in chosen_rows:
                 system = self.items[row].system
                 if system in ('amiga', 'a1200') and not self.items[row].error:
-                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language)
+                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language, plain_68000=system == 'amiga')
         for row in chosen_rows:
             if self.items[row].system == 'x68' and not self.items[row].error:
                 from .x68000 import machine

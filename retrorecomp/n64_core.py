@@ -237,6 +237,34 @@ FPU_ROUNDING_KEPT = '''M64P_FPU_INLINE void set_rounding(uint32_t fcr31)
     switch(fcr31 & 3) {
 '''
 
+# The VI's field in Count ticks. Upstream divides the VI clock (PAL 49,656,530, NTSC 48,681,812, MPAL 48,628,316 Hz) by the refresh
+# rate, as if Count ran at the VI's clock; the console's Count runs at half the VR4300's 93.75 MHz in every region. ares scales its lines
+# the same way (187.5 MHz / video frequency). Upstream's field was 5.7 % (PAL) and 3.5 % (NTSC) longer in Count than the console's, so a
+# game that times itself by Count ran ahead of its pictures and sound (Perfect Dark PAL: its clocks at 105.8 a second where they are 100;
+# .build/next-version/n64-pal-field.md). The sound follows the field either way (the AI estimates its rate from the VI's delay).
+COUNT_RATE = 46_875_000
+VI_COUNT = 'mupen64plus-core/src/device/rcp/vi/vi_controller.c'
+VI_COUNT_LINE = '                vi->count_per_scanline = (vi->clock / vi->expected_refresh_rate) / (vi->regs[VI_V_SYNC_REG] + 1);\n'
+VI_COUNT_KEPT = ('                /* Retro-Recomp modification (GPL-2.0-or-later, like this file): Count runs at %d a second on the console\n'
+                 '                 * (93.75 MHz / 2) in every region, not at the VI clock; a field lasts that over the refresh rate. */\n'
+                 '                vi->count_per_scanline = (%du / vi->expected_refresh_rate) / (vi->regs[VI_V_SYNC_REG] + 1);\n' % (COUNT_RATE, COUNT_RATE))
+# The same figure where a state that does not hold it is loaded (two loaders in savestates.c: an older format of the core's own, and Project64's).
+VI_COUNT_STATE = 'mupen64plus-core/src/main/savestates.c'
+
+
+def vi_count_state(indent: int) -> tuple[str, str, str]:
+    pad = ' ' * indent
+    old = f'{pad}? 1500\n{pad}: ((dev->vi.clock / dev->vi.expected_refresh_rate) / (dev->vi.regs[VI_V_SYNC_REG] + 1));\n'
+    new = (f'{pad}? 1500\n{pad}/* Retro-Recomp modification (GPL-2.0-or-later, like this file): the console\'s Count rate (vi_controller.c). */\n'
+           f'{pad}: (({COUNT_RATE}u / dev->vi.expected_refresh_rate) / (dev->vi.regs[VI_V_SYNC_REG] + 1));\n')
+    return VI_COUNT_STATE, old, new
+
+
+def field_count(clock: int, refresh: int, v_sync: int) -> int:
+    """Count ticks of one field as the core's C computes them (unsigned division), for a clock and the VI_V_SYNC register."""
+    return (clock // refresh) // (v_sync + 1) * (v_sync + 1)
+
+
 REPLACEMENTS = [
     # Our glue's C interface (native/n64_machine/glue/parallel.h) instead of the unmarked one beside the plugin.
     ('libretro/libretro.c', '#include "../mupen64plus-video-paraLLEl/parallel.h"', '#include "parallel.h"'),
@@ -293,6 +321,10 @@ REPLACEMENTS = [
     # SSE control words each time: 13 % of a Super Mario 64 frame's main thread (.build/n64-perf-20261120.md). It is skipped when
     # both already hold the wanted mode, where fesetround would change nothing: the same mode is in force for every operation.
     ('mupen64plus-core/src/device/r4300/fpu.h', FPU_ROUNDING, FPU_ROUNDING_KEPT),
+    # The VI's field lasts the console's number of Count ticks (above).
+    (VI_COUNT, VI_COUNT_LINE, VI_COUNT_KEPT),
+    vi_count_state(12),
+    vi_count_state(8),
 ]
 
 
@@ -352,17 +384,35 @@ def split_interpreter(tree: Path) -> None:
                     ' * n64_exec.h. GPL-2.0-or-later, like the original file. */\n' + INTERP_BODY, encoding='utf-8', newline='\n')
 
 
+TREE_FILES = 'files.json'      # beside the tree: every file of it with its size. Not in ready.json, which is in the quick-state key.
+
+
+def tree_files(tree: Path) -> dict[str, int]:
+    return {path.relative_to(tree).as_posix(): path.stat().st_size for path in sorted(tree.rglob('*')) if path.is_file()}
+
+
+def tree_whole(target: Path) -> bool:
+    """Whether the adapted tree still holds every file it was made with, at its size (a cleaner may empty a build folder and leave
+    the ready.json: the game then failed on a missing n64_exec.h, 30 November 2026)."""
+    try:
+        listed = json.loads((target / TREE_FILES).read_text(encoding='utf-8'))
+        return bool(listed) and all((target / 'core' / name).stat().st_size == size for name, size in listed.items())
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
 def adapt(checkout: Path, target: Path) -> Path:
     """Copy the needed parts of the checkout to `target/core`, apply the replacements and split the interpreter; returns the
-    adapted tree. Done once per adaptation digest (a `ready.json` beside it)."""
+    adapted tree. Done once per adaptation digest (a `ready.json` beside it), and again when a file of the tree is gone."""
     ready = target / 'ready.json'
     digest = adaptation_digest()
     tree = target / 'core'
     try:
-        if json.loads(ready.read_text(encoding='utf-8')).get('adaptation') == digest and tree.is_dir():
+        if json.loads(ready.read_text(encoding='utf-8')).get('adaptation') == digest and tree_whole(target):
             return tree
     except (OSError, ValueError):
         pass
+    ready.unlink(missing_ok=True)
     if tree.exists():
         shutil.rmtree(tree)
     tree.mkdir(parents=True)
@@ -394,6 +444,7 @@ def adapt(checkout: Path, target: Path) -> Path:
         text = text.replace(old, new)
         path.write_bytes((text.replace('\n', '\r\n') if crlf else text).encode('utf-8'))
     split_interpreter(tree)
+    (target / TREE_FILES).write_text(json.dumps(tree_files(tree)) + '\n', encoding='utf-8')
     ready.write_text(json.dumps({'revision': CORE_REV, 'adaptation': digest, 'replacements': len(REPLACEMENTS)}) + '\n',
                      encoding='utf-8')
     return tree

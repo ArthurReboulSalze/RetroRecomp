@@ -274,6 +274,14 @@ RrN64Session *rr_n64_open(const RrN64Game *game, char *error, size_t error_size)
     return s;
 }
 
+void rr_n64_cpu_factor(RrN64Session *s, int factor)
+{
+    if (!s) return;
+    const unsigned divider = factor == 4 ? 2 : factor == 2 ? 1 : 0;
+    s->options["mupen64plus-CountPerOpDenomPot"] = std::to_string(divider);   // the core reads its options again on any change
+    rr_n64_cpu_count_divider(divider);
+}
+
 void rr_n64_pad(RrN64Session *s, int player, unsigned bits, const int16_t sticks[4])
 {
     if (!s || player < 0 || player >= 4) return;
@@ -387,6 +395,7 @@ void rr_n64_frame_info(const RrN64Session *s, RrN64FrameInfo *info)
     info->pcm = s->pcm_hash;
     info->ram = s->ram_hash;
     info->cpu = s->cpu_hash;
+    info->shown = s->game.evidence ? rr_n64_shown_hash() : 0;
     info->pc = rr_n64_cpu_pc();
     info->samples = uint32_t(s->audio.size() / 2);
     info->width = s->width;
@@ -425,6 +434,8 @@ uint64_t rr_n64_block_entry_count(const RrN64Session *) { return ::rr_n64_block_
 uint64_t rr_n64_guard_miss_count(const RrN64Session *) { return ::rr_n64_guard_misses; }
 int rr_n64_observations_write(const RrN64Session *, void *file) { return ::rr_n64_write_observations(static_cast<FILE *>(file)); }
 size_t rr_n64_observed_count(const RrN64Session *) { return ::rr_n64_observation_count(); }
+void rr_n64_record(RrN64Session *, int enabled) { ::rr_n64_set_recording(enabled); }
+void rr_n64_each_recorded(const RrN64Session *, void (*note)(uint32_t, const uint32_t *, uint32_t)) { ::rr_n64_each_hot_run(note); }
 size_t rr_n64_site_distinct_count(const RrN64Session *) { return ::rr_n64_site_distinct(); }
 uint64_t rr_n64_site_unlisted_count(const RrN64Session *) { return ::rr_n64_site_unlisted(); }
 int rr_n64_sites_write(const RrN64Session *, void *file) { return ::rr_n64_write_sites(static_cast<FILE *>(file)); }

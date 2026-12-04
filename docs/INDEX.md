@@ -11,6 +11,7 @@ the Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the
 
 | Question | Go to |
 | --- | --- |
+| What do players ask most? | [FAQ, short answers](FAQ.md#questions) |
 | Which machines are supported? | [Table of the machines](../README.md#console-support) |
 | What does each machine take, and what are its limits? | [One page per machine](#machines) |
 | Which games fail? | [The list](KNOWN_FAILURES.md#the-list) |
@@ -85,6 +86,7 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 
 ## Play
 
+- [FAQ.md](FAQ.md) — the questions players ask, in short answers.
 - [INSTALLING.md](INSTALLING.md) — which file to download, Windows installers and portable downloads, your first game.
 - [CONTROLS.md](CONTROLS.md) — shortcut table for every console profile.
 - [GAME_STATES.md](GAME_STATES.md) — persistent F8/F9 game states.
@@ -185,6 +187,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - [QUALITY_REVIEW.md](QUALITY_REVIEW.md) — final local review before a release.
 - [COMMAND_LINE.md](COMMAND_LINE.md) — the command line: `games`, `play`, `covers`, `sync`, `profile`, `doctor`, the exit codes, the `--json` schema, the packaged program, and driving Retro-Recomp with an AI agent.
 - [AGENTS_GUIDE.md](AGENTS_GUIDE.md) — entry page for coding agents and assistants: repository map, checks without ROM, the pitfalls (roles and stamps, public file list, no ROM, the five measures).
+- [AGENT_TEAM.md](AGENT_TEAM.md) — who writes Retro-Recomp: the lead session, the specialists and their sub-agents, how a change reaches a release, and the maintainer's part.
 - The [README](../README.md) is the front page of the repository.
 
 ## Local documents (not in the repository)

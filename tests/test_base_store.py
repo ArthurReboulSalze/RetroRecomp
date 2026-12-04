@@ -16,7 +16,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from retrorecomp import knowledge, knowledge_exchange, online, shared_batch
+from retrorecomp import knowledge, knowledge_base_archive, knowledge_document, knowledge_exchange, online, online_base, shared_batch
 from retrorecomp import imported_store
 from tests.test_shared_base import (ENGINE, IDENTITY, KEY, OTHER_ENGINE, OTHER_KEY, BaseHarness, base_archive, entry,
                                     part, qualified)
@@ -359,7 +359,7 @@ class StoreTests(BaseHarness):
             if os.path.basename(os.path.dirname(target)) == 'entries':
                 raise OSError('the disk refuses')
             real(source, target)
-        with patch('retrorecomp.knowledge_exchange.os.replace', side_effect=refuse_entries), \
+        with patch('retrorecomp.knowledge_base_archive.os.replace', side_effect=refuse_entries), \
                 patch.object(type(owner), 'PREP_LOGGED', 0.0):
             result = owner.update_base_told()
             self.drain(owner)
@@ -398,7 +398,7 @@ class StoreTests(BaseHarness):
         def progress(stage, done, total):
             told_on.add(threading.current_thread())
             seen.append((stage, done, total))
-        with patch.object(knowledge_exchange, '_write_flushed', write), \
+        with patch.object(knowledge_base_archive, '_write_flushed', write), \
                 patch.object(core_budget, 'share', return_value=3):
             self.assertIsNone(online.update_base(progress)['error'])
         self.assertEqual(self.entries_on_disk(), names)
@@ -444,7 +444,7 @@ class StoreTests(BaseHarness):
         def replace(source, target):
             replaced.append(os.path.basename(os.path.dirname(target)))
             real_replace(source, target)
-        with patch('retrorecomp.knowledge_exchange.os.fsync', fsync), patch('retrorecomp.knowledge_exchange.os.replace', replace):
+        with patch('retrorecomp.knowledge_base_archive.os.fsync', fsync), patch('retrorecomp.knowledge_base_archive.os.replace', replace):
             result = online.update_base()
         self.assertEqual((result['error'], result['version']), ('disk', 1))
         self.assertNotIn('entries', replaced, 'no entry takes its name before all are on the disk')
@@ -560,11 +560,11 @@ class StoreTests(BaseHarness):
     def test_an_archive_beyond_the_bounds_is_refused(self):
         one = entry(part(1, 'standard', (0x100,)))
         self.publish(1, {KEY: (one[0], [1])}, entries=[one])
-        with patch.object(knowledge_exchange, 'BASE_ENTRY_LIMIT', 16):
+        with patch.object(knowledge_exchange, 'BASE_ENTRY_LIMIT', 16), patch.object(knowledge_base_archive, 'BASE_ENTRY_LIMIT', 16):
             self.assertEqual(online.update_base()['error'], 'too_large')
-        with patch.object(knowledge_exchange, 'BASE_ZIP_MEMBERS', 2):
+        with patch.object(knowledge_base_archive, 'BASE_ZIP_MEMBERS', 2):
             self.assertEqual(online.update_base()['error'], 'too_large')
-        with patch.object(knowledge_exchange, 'BASE_UNPACKED_LIMIT', 10):
+        with patch.object(knowledge_base_archive, 'BASE_UNPACKED_LIMIT', 10):
             self.assertEqual(online.update_base()['error'], 'too_large')
         # The manifest's own sizes are bounded too: a huge difference is not even asked for.
         manifest = self.server.base['manifest']
@@ -616,7 +616,7 @@ class StoreTests(BaseHarness):
     def test_a_batch_updates_at_most_once_a_day_and_only_with_the_option(self):
         built = entry(part(1, 'standard', (0x100,)))
         self.publish(1, {KEY: (built[0], [1])}, entries=[built])
-        with patch.object(online, '_run_update', wraps=online._run_update) as run:
+        with patch.object(online_base, '_run_update', wraps=online._run_update) as run:
             online.prepare_batch([KEY], enabled=False)
             self.assertEqual(run.call_count, 0)
             online.prepare_batch([KEY])
@@ -771,7 +771,7 @@ class SplitTests(BaseHarness):
         # A full bank (per console) takes no new game; that game's paths are imported to be checked.
         full = entry(qualified=[qualified((0x700,))], identity='ee' * 32)
         self.publish(3, {KEY: (built[0], []), 'sms:' + 'ee' * 32: (full[0], [])}, entries=[full])
-        with patch.object(knowledge_exchange, 'CONSOLE_LIMIT', 1):
+        with patch.object(knowledge_exchange, 'CONSOLE_LIMIT', 1), patch.object(knowledge_document, 'CONSOLE_LIMIT', 1):
             online.prepare_batch([KEY, 'sms:' + 'ee' * 32], now=self.later(2))
         self.assertEqual(bank_record('sms', 'ee' * 32), {})
         self.assertEqual(knowledge.imported_record('sms', 'ee' * 32)['rom_entries'], [[0x700, 0, 0, 0, 1]])
@@ -987,7 +987,7 @@ class BaseSizeBoundsTests(unittest.TestCase):
             self.assertFalse(target.exists())
 
     def test_too_many_members_are_refused_for_the_same_reason(self):
-        with patch.object(knowledge_exchange, 'BASE_ZIP_MEMBERS', 2):
+        with patch.object(knowledge_base_archive, 'BASE_ZIP_MEMBERS', 2):
             with self.assertRaises(knowledge_exchange.BaseArchiveError) as caught:
                 knowledge_exchange.read_archive_head(self.archive(0))
         self.assertEqual(caught.exception.reason, 'too_large')

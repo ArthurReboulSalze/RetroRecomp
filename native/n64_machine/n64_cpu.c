@@ -155,6 +155,53 @@ int rr_n64_write_observations(FILE *out)
     return !ferror(out);
 }
 
+/* ---- the player's runtime hints (F12) ----
+ * Beside the native blocks, the interpreter's own straight runs, kept in the observation's table: same leaders, same words, so that the
+ * next conversion makes blocks of them as of its own observations. An interpreted stretch that starts after a block is a leader. */
+#define HOT_RUNS 8
+static int recording;
+
+int rr_n64_set_recording(int enabled)
+{
+    recording = enabled && rr_n64_cpu_mode == 2 && rr_n64_set_observe(1);
+    return recording || !enabled;
+}
+
+static void record(uint32_t pc, int after_block)
+{
+    if (after_block) last_pc = 0;
+    rr_n64_observe(pc);
+}
+
+static int most_run_first(const void *a, const void *b)
+{
+    const Observed *x = &observed[*(const uint32_t *)a], *y = &observed[*(const uint32_t *)b];
+    const uint64_t p = x->count * x->len, q = y->count * y->len;
+    if (p != q) return p < q ? 1 : -1;
+    if (x->pc != y->pc) return x->pc < y->pc ? -1 : 1;
+    return x->hash < y->hash ? -1 : x->hash > y->hash;
+}
+
+void rr_n64_each_hot_run(void (*note)(uint32_t pc, const uint32_t *words, uint32_t len))
+{
+    uint32_t i, used = 0, *order;
+    uint64_t total = 0, covered = 0, left;
+    if (!observed || !observed_used || !(order = malloc((size_t)observed_used * sizeof *order))) return;
+    for (i = 0; i < OBS_SLOTS && used < observed_used; i++) if (observed[i].count) { order[used++] = i; total += observed[i].count * observed[i].len; }
+    qsort(order, used, sizeof *order, most_run_first);
+    /* What may be left out: 0.5 % of what was interpreted (as n64_native.choose leaves of the observations) or 0.01 % of all the session ran,
+     * the larger, and every run of fewer than HOT_RUNS times. The cold tail is most of the runs and almost none of the instructions, and it
+     * would push the hot runs of earlier sessions out of a bounded record. */
+    left = (rr_n64_native + rr_n64_interpreted) / 10000;
+    if (left < total / 200) left = total / 200;
+    for (i = 0; i < used && covered + left < total; i++) {
+        const Observed *o = &observed[order[i]];
+        covered += o->count * o->len;
+        if (o->count >= HOT_RUNS) note(o->pc, words + o->words, o->len);
+    }
+    free(order);
+}
+
 /* ---- native blocks ---- */
 static uint32_t *table;   /* (pc & 0x7FFFFF) >> 2 -> 1 + the first variant of that address, KSEG0 only */
 
@@ -184,7 +231,7 @@ void rr_n64_cpu_start(struct r4300_core *r4300)
 
 /* ---- where the interpreter ran (gate G3), only when asked (--interpreted-sites): one entry per (pc, word, reason) with its
  * count. The reason is the one that started the interpreted stretch the instruction belongs to (a stretch ends when a block runs):
- * the PC outside KSEG0, no block at a KSEG0 address, or a guard miss. */
+ * the PC outside KSEG0, no block at a KSEG0 address, a guard miss, or a block's page the TLB does not map at that moment. */
 #define SITE_SLOTS (1u << 21)
 typedef struct { uint32_t pc, word, reason, start; uint64_t count; } Site;
 static Site *sites;
@@ -202,8 +249,8 @@ static void note_site(struct r4300_core *r4300, uint32_t pc, uint32_t reason)
 {
     const uint32_t *w;
     uint32_t word, slot;
-    /* A guard miss always starts a stretch of its own, even inside one: else it took the class of the stretch it fell in. */
-    if (!stretch_reason || reason == 3) { stretch_reason = reason; stretch_start = pc; }
+    /* A guard miss and an unmapped page always start a stretch of their own, even inside one: else they took the class of the stretch they fell in. */
+    if (!stretch_reason || reason >= 3) { stretch_reason = reason; stretch_start = pc; }
     if (!sites) return;
     w = live_words(r4300, pc);
     word = w ? *w : 0;
@@ -224,7 +271,7 @@ static void note_site(struct r4300_core *r4300, uint32_t pc, uint32_t reason)
 
 size_t rr_n64_site_distinct(void) { return sites_used; }
 uint64_t rr_n64_site_unlisted(void) { return sites_unlisted; }
-static const char *const reason_names[] = {"", "outside_kseg0", "no_block", "guard_miss"};
+static const char *const reason_names[] = {"", "outside_kseg0", "no_block", "guard_miss", "tlb_unmapped"};
 /* JSON rows [pc, word, reason, stretch start, count], comma-separated, no brackets. */
 int rr_n64_write_sites(FILE *out)
 {
@@ -253,7 +300,16 @@ int rr_n64_run_blocks(struct r4300_core *r4300)
             for (k = first - 1; k < rr_n64_block_count && rr_n64_blocks[k].pc == pc; k++)
                 if (memcmp(live, rr_n64_blocks[k].words, rr_n64_blocks[k].len * 4) == 0) { block = &rr_n64_blocks[k]; break; }
         /* After a chain of blocks the loop calls again at this PC, which misses again: only that call notes the site. */
-        if (!block) { rr_n64_guard_misses++; if (!ran) note_site(r4300, pc, 3); return ran; }
+        if (!block) {
+            /* No live word at all: the TLB does not map the page now, so the interpreter's fetch takes the TLB exception, as the console's
+             * would. No code differed and no block could run: not a guard miss (GoldenEye 007 pages its code in this way). */
+            if (live) rr_n64_guard_misses++;
+            if (!ran) {
+                if (live && recording) record(pc, !stretch_reason);
+                note_site(r4300, pc, live ? 3 : 4);
+            }
+            return ran;
+        }
         rr_n64_native += (uint64_t)block->run(r4300, live);
         rr_n64_block_entries++;
         stretch_reason = 0;
@@ -261,7 +317,11 @@ int rr_n64_run_blocks(struct r4300_core *r4300)
         if (*r4300_stop(r4300)) return ran;
         pc = *r4300_pc(r4300);
     }
-    if (!ran) note_site(r4300, pc, (pc & 0xFF800000u) == 0x80000000u || mapped(pc) ? 2 : 1);
+    if (!ran) {
+        const uint32_t reason = (pc & 0xFF800000u) == 0x80000000u || mapped(pc) ? 2 : 1;
+        if (recording && reason == 2) record(pc, !stretch_reason);   /* nowhere else does a block start */
+        note_site(r4300, pc, reason);
+    }
     return ran;
 }
 
@@ -291,6 +351,16 @@ void rr_n64_core_extra(void *out, const void *in)
         g_dev.ai.fifo[1].address = v[3];
         g_dev.ai.samples_format_changed = v[4];
     }
+}
+
+/* ---- the CPU's speed ----
+ * The core's Count Per Op divider: main.c reads the global when the machine starts (its first frame), cp0_update_count the running
+ * machine's own. Both are set, so that a choice made before or after the first frame holds. */
+extern uint32_t CountPerOpDenomPot;
+void rr_n64_cpu_count_divider(unsigned divider)
+{
+    CountPerOpDenomPot = divider;
+    g_dev.r4300.cp0.count_per_op_denom_pot = divider;
 }
 
 /* ---- evidence ---- */
@@ -362,6 +432,17 @@ uint64_t rr_n64_cpu_digest(const uint8_t *saves, size_t saves_size)
         h = mix(h, (uint32_t)saves[i] | (uint32_t)saves[i + 1] << 8 | (uint32_t)saves[i + 2] << 16 | (uint32_t)saves[i + 3] << 24);
     for (; i < saves_size; i++) h = mix(h, saves[i]);
     return h;
+}
+
+uint64_t rr_n64_shown_hash(void)
+{
+    const uint32_t *vi = g_dev.vi.regs;
+    const uint32_t type = vi[VI_STATUS_REG] & 3, width = vi[VI_WIDTH_REG] & 0xFFF, top = vi[VI_V_START_REG] >> 16 & 0x3FF;
+    const uint32_t bottom = vi[VI_V_START_REG] & 0x3FF, origin = (vi[VI_ORIGIN_REG] & 0xFFFFFF) / 4;
+    const size_t lines = bottom > top ? (size_t)((bottom - top) / 2 * (vi[VI_Y_SCALE_REG] & 0xFFF)) >> 10 : 0;
+    const size_t count = width * lines * (type == 3 ? 4 : 2) / 4, end = g_dev.rdram.dram_size / 4;
+    if (type < 2 || !count || !g_dev.rdram.dram || origin >= end) return 0;
+    return mix_words(1469598103934665603ull, g_dev.rdram.dram + origin, origin + count > end ? end - origin : count);
 }
 
 /* The real-time clock of the cartridges that have one (Animal Forest's): in a session it reads the session's clock plus the

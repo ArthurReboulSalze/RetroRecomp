@@ -24,6 +24,7 @@ void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)millise
 void rrhk_pad_unhide(int p) {(void)p;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
+unsigned rrhk_combo_buttons(void) {return 0;}
 static int rrhk_stub_fullscreens;      /* Alt+Enter (D45) */
 void rrhk_toggle_fullscreen(void) {++rrhk_stub_fullscreens;}
 int rrhk_action_row(void) {return -1;}
@@ -43,6 +44,7 @@ const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 bool rrhk_session_on;
 bool rrhk_session_active(void) {return false;}
 int rrhk_session_own_port(void) {return 0;}
+bool rrhk_session_no_gun(void) {return false;}
 uint16_t rrhk_session_port(int port) {(void)port;return 0;}
 void rrhk_session_axes(int port,int16_t axes[RRHK_AXES]) {(void)port;for(int i=0;i<RRHK_AXES;++i)axes[i]=0;}
 /* a test run's script (rrhk_script.inc) */

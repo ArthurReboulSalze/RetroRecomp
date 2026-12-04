@@ -70,6 +70,9 @@ void rr_psx_pad(RrPsxSession *s, int player, unsigned bits, const int16_t sticks
 /* The gun of a port this frame (its device is chosen when the session opens: RrPsxGame.guns). A port holding the pad ignores it. */
 void rr_psx_gun(RrPsxSession *s, int port, int x, int y, int width, int height, unsigned buttons);
 int rr_psx_gun_kind(const RrPsxSession *s, int port);
+/* Another device in a port, between two frames, as a player unplugs a pad and plugs a gun (a game with RR_PSX_GUN_CHOICE): the new
+ * device starts as at power-on. Nothing happens when the port already holds it. A quick state carries the device of each port. */
+void rr_psx_plug(RrPsxSession *s, int port, int device);
 /* What the gun of a port gives the console for this input, without running a frame (the input check): its buttons byte (Beetle's:
  * 1 an on-screen shot, 8 an off-screen one, 2 and 4 the other buttons) and its position in the GPU's units. */
 unsigned rr_psx_gun_probe(RrPsxSession *s, int port, int x, int y, int width, int height, unsigned buttons, int *gx, int *gy);
@@ -136,6 +139,15 @@ uint64_t rr_psx_interpreted(const RrPsxSession *s);
 uint64_t rr_psx_native(const RrPsxSession *s);
 /* Instruction fetches that ran no instruction (an interrupt taken, or the CPU held by a DMA): neither of the two above. */
 uint64_t rr_psx_unrun(const RrPsxSession *s);
+
+/* Tests (--tty, --vram of the game, off unless asked). The calls of the BIOS's A and B functions as the CPU makes them: `call`
+ * gets 0xA00 or 0xB00 plus the function number (t1), and the 32 registers as the BIOS will read them (a load pending from the
+ * call's delay slot applied). NULL: none (the default). */
+typedef void (*RrPsxBiosCall)(unsigned function, const uint32_t regs[32]);
+void rr_psx_bios_calls(RrPsxSession *s, RrPsxBiosCall call);
+/* The console's VRAM, 1024 x 512 halfwords (A1B5G5R5, row by row): at a raised resolution of the software renderer, the first
+ * sample of each block. 0: no VRAM. */
+int rr_psx_vram(const RrPsxSession *s, uint16_t *out);
 
 /* The whole machine as bytes (quick states of the host kit): malloc'ed, NULL on failure; restore returns 0 on success. */
 uint8_t *rr_psx_state_capture(RrPsxSession *s, size_t *size);

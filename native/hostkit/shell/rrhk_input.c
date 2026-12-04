@@ -42,6 +42,7 @@ static const struct { SDL_Scancode up, down, left, right, button[EXTRA_BUTTONS],
     {SDL_SCANCODE_G, SDL_SCANCODE_B, SDL_SCANCODE_V, SDL_SCANCODE_H, {SDL_SCANCODE_C, SDL_SCANCODE_X, SDL_SCANCODE_9}, SDL_SCANCODE_4, SDL_SCANCODE_8}};
 
 static bool kit_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* the key is one of these defaults, not the adapter's or the player's */
+static bool saved_button[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* D48: the same, of a pad button */
 static bool saved_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS]; /* 1.7.6: the key was read from the preferences (the player's choice) */
 
 static bool key_listed(SDL_Scancode key) {
@@ -132,6 +133,9 @@ void rrhk_bind(const RrhkMachine *machine) {
     rrhk.pointer_pad[RRHK_GUN_PAD_SECONDARY] = SDL_CONTROLLER_BUTTON_X;
     rrhk.pointer_pad[RRHK_GUN_PAD_PRECISE] = SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
     rrhk.pointer_pad[RRHK_GUN_PAD_RELOAD] = SDL_CONTROLLER_BUTTON_Y;
+    /* D47: the gyro off, the touchpad on where the pad has one by itself (a Bluetooth Sony pad only on the player's word: full_mode) */
+    rrhk.gyro = 0; rrhk.gyro_hold = -1; rrhk.gyro_invert = 0; rrhk.gyro_recentre = -1; rrhk.touchpad = 5; rrhk.full_mode = 0;
+    rrhk.gyro_speed_before = -1;
     rrhk.audio_volume = 100; rrhk.audio_muted = 0; rrhk.audio_device[0] = 0;
     rrhk.max_speed = rrhk.fast_hold = 0;
     /* 1.7.0: no dead zone (the raw sticks), every graphics option at its default (the reference setting), vibration on. */
@@ -147,8 +151,8 @@ void rrhk_bind(const RrhkMachine *machine) {
 static wchar_t legacy_file[32768];
 
 /* ---- Custom settings per game (docs/HOST_KIT.md, decision D36) ----
- * Only Retro-Recomp applies a profile: it starts the game with RETRO_RECOMP_SETTINGS=<file name>, a bare name looked up in
- * datas/profiles/ of the game's own folder. Then every setting is read from and written to that file, except the base-only
+ * Retro-Recomp's launch names a profile: it starts the game with RETRO_RECOMP_SETTINGS=<file name>, a bare name looked up in
+ * datas/profiles/ of the game's own folder; without it the game follows its own switch (rrhk_profile_switch.inc). Then every setting is read from and written to that file, except the base-only
  * keys (rrhk_base_file: the interface language, which gamepad is which player, the audio output device; F12 recording and
  * the Neo Geo AES/MVS key, read by the game's own code, never leave the base file either). Without the variable nothing
  * changes: the machine's datas/Retro-Recomp.ini, as before. A multiplayer session ignores the variable (every seat keeps the
@@ -224,6 +228,8 @@ static bool profile_variable(wchar_t *out, size_t cap) {
     return true;
 }
 
+#include "rrhk_profile_switch.inc"      /* the F2 switch and the game's own profile (D36, 3 December 2026) */
+
 void rrhk_settings_path(void) {
     legacy_file[0] = 0;
     profile_state = RRHK_PROFILE_NONE;
@@ -241,9 +247,31 @@ void rrhk_settings_path(void) {
     rr_wide_copy(base_file, 32768, rrhk.ini_file);
     rr_wide_copy(base_read, 32768, rrhk.read_file);
     static wchar_t name[1024], profile[32768];
-    if (!profile_variable(name, 1024)) return;
+    own_profile_path();
     const char *session = getenv(RRHK_SESSION_ENV);
-    profile_state = rrhk_profile_resolve(rrhk.data_dir, name, session && session[0], profile, 32768);
+    const bool in_session = session && session[0];
+    /* the F2 switch made under the variable wins over it (rrhk_profile_switch.inc) */
+    if (!in_session && profile_chosen()) {
+        if (profile_choice && profile_file(profile_current)) {
+            profile_state = RRHK_PROFILE_ACTIVE;
+            rr_wide_copy(rrhk.ini_file, 32768, profile_current);
+            rr_wide_copy(rrhk.read_file, 32768, profile_current);
+        }
+        return;
+    }
+    if (!profile_variable(name, 1024)) {
+        /* No variable: the game's own profile when its switch is on (a start by double-click or by a launcher follows it too),
+         * unless the launch asked for the console's settings */
+        if (!in_session && !profile_shared_asked() && own_profile[0] && profile_file(own_profile) && profile_enabled(own_profile)) {
+            profile_state = RRHK_PROFILE_ACTIVE;
+            rr_wide_copy(rrhk.ini_file, 32768, own_profile);
+            rr_wide_copy(rrhk.read_file, 32768, own_profile);
+            rr_wide_copy(profile_current, 32768, own_profile);
+            fprintf(stderr, "[host] custom settings: this game's own (switched on)\n");
+        }
+        return;
+    }
+    profile_state = rrhk_profile_resolve(rrhk.data_dir, name, in_session, profile, 32768);
     char shown[600];
     if (!rr_to_utf8(name, shown, sizeof shown)) snprintf(shown, sizeof shown, "?");
     switch (profile_state) {
@@ -251,6 +279,7 @@ void rrhk_settings_path(void) {
         /* the profile holds everything but the base-only keys; a machine's former file never stands in for it */
         rr_wide_copy(rrhk.ini_file, 32768, profile);
         rr_wide_copy(rrhk.read_file, 32768, profile);
+        rr_wide_copy(profile_current, 32768, profile);
         fprintf(stderr, "[host] custom settings: datas/profiles/%s\n", shown);
         break;
     case RRHK_PROFILE_MISSING:
@@ -352,11 +381,12 @@ void rrhk_load_bindings(void) {
     /* A stored key 0 or button -1 is "no binding" on every machine: F2 writes it when a swap leaves an action without its key
      * (rrhk_assign), and the Delete of a clearable machine (X68000) writes it too. A missing entry keeps the default. */
     enum { MISSING = -1000000 };
-    memset(saved_key, 0, sizeof saved_key);
+    memset(saved_key, 0, sizeof saved_key); memset(saved_button, 0, sizeof saved_button);
     for (int p = 0; p < m->players(); ++p) for (int mode = 0; mode < 2; ++mode) {
         for (int a = 0; a < m->action_count; ++a) {
             binding_entry(sec, entry, p, a, mode != 0);
             const int value = rr_ini_int(sec, entry, MISSING, rrhk.read_file);
+            if (mode && value != MISSING) saved_button[p][a] = true;
             if (mode && RRHK_PAD_IS_COMBO(value) && rrhk_action_combines(a)) rrhk_combo_load(p, a, value);      /* D44 */
             if (mode && ((value >= -1 && value < SDL_CONTROLLER_BUTTON_MAX) ||
                          value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))
@@ -397,6 +427,7 @@ void rrhk_load_bindings(void) {
             if (button >= (r == RRHK_GUN_PAD_FIRE ? 0 : -1) && button < SDL_CONTROLLER_BUTTON_MAX) rrhk.pointer_pad[r] = button;
         }
     }
+    rrhk_motion_load();       /* D47: the gyro and the touchpad, in the same section */
     /* The sound controls (decision D12). A machine that read its former keys in settings_loaded (Game Boy) has set the values
      * these start from. They are kept in [<Console>.Options] beside the audio filter. */
     wchar_t options[64], fallback[300], device[300];
@@ -409,6 +440,23 @@ void rrhk_load_bindings(void) {
     rr_ini_get(options, L"audio_device", fallback, device, 300, base_read);     /* base-only (D36): this PC's output */
     if (rr_to_utf8(device, text, sizeof text)) snprintf(rrhk.audio_device, sizeof rrhk.audio_device, "%s", text);
     load_capabilities();
+}
+
+/* D48: the « Key » rows came after players had bound their pads. A default button of theirs that another control of this player has, or that a
+ * combination uses (Quit, a quick state, Pause...), is dropped, never shared: F2 binds the row again. What the player bound there stays. */
+void rrhk_key_rows_settle(void) {
+    const RrhkMachine *m = rrhk.machine;
+    if (!m->key_rows) return;
+    for (int p = 0; p < m->players(); ++p) for (int a = m->key_rows - 1; a < m->action_count; ++a) {
+        const int button = (int)rrhk.buttons[p][a];
+        if (saved_button[p][a] || button < 0 || button >= SDL_CONTROLLER_BUTTON_MAX) continue;
+        bool used = p == 0 && (rrhk_combo_buttons() >> button & 1u);
+        for (int b = 0; b < m->action_count && !used; ++b) {
+            const unsigned host = rrhk_action_pad(p, b);
+            used = b != a && ((int)rrhk.buttons[p][b] == button || (host >> button & 1u));
+        }
+        if (used) rrhk.buttons[p][a] = (SDL_GameControllerButton)-1;
+    }
 }
 
 static bool store_entry(int p, int action, bool pad) {

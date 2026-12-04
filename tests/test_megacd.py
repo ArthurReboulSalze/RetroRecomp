@@ -222,9 +222,27 @@ class PinTests(unittest.TestCase):
         for revision in (megacd_engine.SEGACD_REV, megacd_engine.GENESIS_REV, megacd_engine.M68K_REV):
             self.assertRegex(revision, r'^[0-9a-f]{40}$')
         keys = [item.key for item in upstreams.MACHINE_UPSTREAMS['megacd']]
-        self.assertEqual(keys, ['segacdrecomp', 'segagenesisrecomp-cd', 'm68k-recomp-core-cd', 'geolith-libretro'])
+        self.assertEqual(keys, ['segacdrecomp', 'segagenesisrecomp-cd', 'm68k-recomp-core-cd', 'geolith-libretro', 'libchdr'])
         # The Mega Drive's own pin is another revision of the same repository, and stays.
         self.assertNotEqual(upstreams.pin_of(upstreams.SEGAGENESISRECOMP), megacd_engine.GENESIS_REV)
+
+
+class SessionTests(unittest.TestCase):
+    def test_the_profile_plays_the_delay_tier_and_shows_its_generated_sources(self):
+        """The lobby compares the generated files of the game's project: patterns that find nothing would leave an export without an identity (they did until 3 December 2026)."""
+        from retrorecomp import simulation_identity
+        from retrorecomp.systems import get_profile
+        profile = get_profile('megacd')
+        self.assertEqual((profile.netplay_session, profile.netplay_seats, profile.netplay_rollback), (True, 2, False))
+        with tempfile.TemporaryDirectory() as temporary:
+            game = Path(temporary) / 'megacd/aaaaaaaaaaaa/game'
+            for name in ('steps/steps_0.c', 'steps/steps_1.c', 'z80cpu0/z80_steps.inc', 'retro_gun_game.h'):
+                (game / name).parent.mkdir(parents=True, exist_ok=True)
+                (game / name).write_text(name, encoding='ascii')
+            (game / 'megacd_game.h').write_text('#define RR_MEGACD_TITLE "x"\n#define RR_MEGACD_SIX_BUTTONS 1\n', encoding='ascii')
+            found = simulation_identity.source_entries(game.parent, profile.simulation_files(game.parent))
+        self.assertEqual([name for name, _data in found], ['game/megacd_game.h', 'game/retro_gun_game.h', 'game/steps/steps_0.c', 'game/steps/steps_1.c', 'game/z80cpu0/z80_steps.inc'])
+        self.assertNotIn(b'TITLE', found[0][1])
 
 
 if __name__ == '__main__':

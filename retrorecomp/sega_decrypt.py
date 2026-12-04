@@ -45,10 +45,10 @@ add_executable(sega_decrypt decrypt_tool.c fd1089.c fd1094.c mc8123.c)
     return build_executable(project / 'build', 'sega_decrypt')
 
 
-def _run(kind: str, rom: bytes, key: bytes, label: str) -> bytes:
+def _run(kind: str, rom: bytes, key: bytes, label: str, address: int = 0) -> bytes:
     if len(key) != KEY_BYTES:
         raise ValueError(f'{label}: the key file of the encrypted processor has the wrong size.')
-    result = run_process([tool(), kind, str(len(rom))], stdin=subprocess.PIPE, input=key + rom, capture_output=True, timeout=300,
+    result = run_process([tool(), kind, str(len(rom)), *([str(address)] if address else [])], stdin=subprocess.PIPE, input=key + rom, capture_output=True, timeout=300,
                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     if result.returncode:
         raise ValueError(f'{label}: the program of the encrypted processor cannot be read ({result.returncode}).')
@@ -64,9 +64,9 @@ def fd1094(rom: bytes, key: bytes, label: str) -> States:
     return States(tuple(images[n * len(rom):(n + 1) * len(rom)] for n in range(count)), table)
 
 
-def two_images(kind: str, rom: bytes, key: bytes, label: str) -> tuple[bytes, bytes]:
-    """(what the processor executes, what it reads as data): 'fd1089a', 'fd1089b' or 'mc8123'."""
-    out = _run(kind, rom, key, label)
+def two_images(kind: str, rom: bytes, key: bytes, label: str, address: int = 0) -> tuple[bytes, bytes]:
+    """(what the processor executes, what it reads as data): 'fd1089a', 'fd1089b' or 'mc8123'. `address`: where an FD1089 reads the ROM, which is part of its rule."""
+    out = _run(kind, rom, key, label, address)
     if len(out) != 2 * len(rom):
         raise ValueError(f'{label}: the decryption gave an incomplete answer.')
     return out[:len(rom)], out[len(rom):]
