@@ -63,6 +63,7 @@ docs/*
 !docs/ARCHITECTURE.md
 !docs/STANDARDS.md
 !docs/AGENTS_GUIDE.md
+!docs/AGENT_TEAM.md
 !docs/COMMAND_LINE.md
 !docs/HOST_KIT.md
 !docs/QUALIFICATION.md
