@@ -160,6 +160,7 @@ class Play(Fixture):
         self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')
         _, popen, _ = self.started('Alex Kidd', ('profile', False))
         self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
+        self.assertEqual(popen.call_args.kwargs['env'][game_profiles.SHARED_ENV], '1')     # not the game's own switch either
         self.inventory.set_custom_settings(game, False)
         _, popen, _ = self.started('Alex Kidd', ('profile', True))
         self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')

@@ -318,6 +318,24 @@ F2's gamepad page of a computer says what each control presses, and a key of the
   keyboard's matrix, so this shows that the maps are equal, not that the game reads the key: the virtual pad on the game's own picture shows that.
 - **Found on the way:** the keypad's `(` and `)` of the Amiga and of the Atari ST are read from a PC keyboard that has them.
 
+## Every machine on the kit: this game's own settings, switched in the game (next release)
+
+The F2 Options page starts with « Settings: Shared / This game »: the same choice as the front-end's and Compiled Games' « Custom settings », made in the game
+([HOST_KIT D36](HOST_KIT.md#d36), amended 3 December 2026).
+
+- **What moves:** every **host** stamp (the shell, `rrhk_profile_switch.inc`, the text catalogue). The computers' adapter (`rrhk_computer.inc`, host role) keeps the keyboard's owner when
+  the settings are read again. No game or build stamp of the machines on the kit. Adventure (ScummVM) follows in its own patches, with its own stamp.
+- **One state:** the key `enabled` (1 or 0) of the profile's header `[Retro-Recomp.Profile]`. The game, the front-end, Compiled Games and `RetroRecomp.py profile` all read and write it.
+  A profile made by converter 1.12.1 has no such key: its tick in `compiled-games.json` stands for it, and the first start from the front-end writes the key. The tick is still written for
+  converter 1.12.1, and never read once the header has the key.
+- **What a player sees without touching it:** the same game. A game started by double-click or by its Linux launcher now follows its own switch: on, it reads
+  `datas/profiles/<executable>.ini`; off or absent, the console's `datas/Retro-Recomp.ini`, as before.
+- **Switched on:** a profile that does not exist yet is made in the game, as the converter makes it: the console's settings without the base-only keys, under the header. Unit for unit the same
+  body, checked on four base files (CRLF with comments and emptied sections, LF, empty, UTF-16). **Switched off:** `enabled=0`, the console's values back at once, the profile kept.
+  A value the game reads at power-on (DIP switches) follows at the next restart, as when it is changed by hand.
+- **Multiplayer:** no row in a match, and no profile read there, as before. No change of the session's ABI. Quick states are unchanged.
+- **A game of 1.12.1 beside it:** unchanged; it reads only the variable, which the front-end sets from the header.
+
 ## Every machine on the kit: tools to time a game (next release)
 
 For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report

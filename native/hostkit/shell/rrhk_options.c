@@ -66,6 +66,33 @@ void rrhk_options_init(const wchar_t *console) {
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
     host_actions_start();
 }
+/* D36, 3 December 2026: the F2 settings switch reads every option again from the file now in use (rrhk.ini_file), as a start on it
+ * would; what game_options.h holds that is not a setting (the menu row, a capture under way, the keys and pads held, focus, the
+ * machine's F keys, the host's actions, the renderer) is kept, so the page stays where it was. */
+void rrhk_options_reload(const wchar_t *console) {
+    static __typeof__(rr_options) kept;
+    kept = rr_options;
+    rr_options_init_in(console, rrhk.ini_file, rrhk_base_file(), rrhk_write_ready, rrhk_base_write_ready);
+    SDL_AtomicSet(&rr_options.audio_epoch, SDL_AtomicGet(&kept.audio_epoch) + 1);
+    SDL_AtomicSet(&rr_options.speed_held, SDL_AtomicGet(&kept.speed_held));
+    SDL_AtomicSet(&rr_options.device_serial, SDL_AtomicGet(&kept.device_serial));
+    memcpy(rr_options.device, kept.device, sizeof rr_options.device);
+    rr_options.row = kept.row; rr_options.capture = kept.capture; rr_options.armed = kept.armed;
+    memcpy(rr_options.pending_key, kept.pending_key, sizeof rr_options.pending_key);
+    rr_options.count = kept.count; rr_options.pending_pad = kept.pending_pad; rr_options.trigger_press = kept.trigger_press;
+    rr_options.capture_pad = kept.capture_pad; rr_options.capture_guard = kept.capture_guard; rr_options.capture_from = kept.capture_from;
+    memcpy(rr_options.down, kept.down, sizeof rr_options.down);
+    memcpy(rr_options.pads, kept.pads, sizeof rr_options.pads);
+    rr_options.suppressed = kept.suppressed; rr_options.focused = kept.focused;
+    rr_options.fkeys = kept.fkeys; rr_options.fkeys_machine = kept.fkeys_machine;
+    memcpy(rr_options.machine, kept.machine, sizeof rr_options.machine);
+    rr_options.menu_request = kept.menu_request; rr_options.menu_hold = kept.menu_hold;
+    rr_options.menu_wait = kept.menu_wait; rr_options.menu_from = kept.menu_from;
+    rr_options.host = kept.host; rr_options.host_player = kept.host_player; rr_options.chat = kept.chat;
+    rr_options.move_to = kept.move_to; rr_options.move_gamepad = kept.move_gamepad; rr_options.let_go = kept.let_go;
+    rr_options.renderer = kept.renderer;
+    rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
+}
 void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard(machine, count); }
 void rrhk_options_observe(const SDL_Event *event) { rr_options_observe(event); }
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_options_host_fkey(key, mod, menu); }
@@ -299,6 +326,7 @@ int rrhk_option_icon(int key) {
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
+    case RRHK_KEY_PROFILE: return RR_ICON_ROW_SLIDERS;
     case RRHK_KEY_TURN_BADGE: return RR_ICON_ROW_GAMEPAD;
     case RR_ROW_AUDIO: return RR_ICON_ROW_WAVE;
     case RR_ROW_FKEYS: return RR_ICON_ROW_FKEY;
@@ -313,6 +341,9 @@ int rrhk_option_icon(int key) {
 static RrhkOptionRows option_rows(void) {
     const RrhkMachine *m = rrhk.machine;
     RrhkOptionRows d; d.count = 0;
+    /* D36, 3 December 2026 (Arthur): first, which settings this game uses; not in a session, which never reads a profile */
+    if (rrhk_profile_switch_offered())
+        rrhk_option_row_icon(&d, RRHK_KEY_PROFILE, RR_ICON_ROW_SLIDERS, "Settings: %s", rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
     /* 1.7.6: on a machine with a graphics page (D14), F3 opens that page (the filter is one of its rows): the row says so */
     if (m->gfx_option_count > 0) rrhk_option_row_icon(&d, SDL_SCANCODE_F3, RR_ICON_ROW_GRAPHICS, "%s", rr_tr("F3 Graphics"));
     else rrhk_option_row(&d, SDL_SCANCODE_F3, "F3 Filter: %s", rr_option_filter_name(rrhk.filter));

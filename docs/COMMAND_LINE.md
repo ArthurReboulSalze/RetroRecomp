@@ -72,8 +72,9 @@ retro-recomp play GAME [--system ID] [--profile | --no-profile] [--headless] [--
 ```
 
 `GAME` is an executable path or a title (whole, or a part that only one game has; otherwise the command lists the matches and
-refuses). The game starts on its custom-settings profile when the line is ticked and the profile exists; `--profile` forces it,
-`--no-profile` refuses it. A game is never started in a multiplayer session from here. The game's output goes to
+refuses). The game starts on its custom-settings profile when its switch is on (the line ticked, or « Settings: This game » chosen
+in the game's F2 Options) and the profile exists; `--profile` forces it, `--no-profile` refuses it (the game is told to use the
+console's settings, `RETRO_RECOMP_SETTINGS_SHARED=1`). A game is never started in a multiplayer session from here. The game's output goes to
 `datas/logs/games/<title>-<date>.log` (the newest 20 are kept, each cut to 64 KB), whose path is printed.
 `--headless` sets SDL's offscreen video and dummy audio (`SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`): no window and no
 sound. `--timeout` stops the game after that many seconds (exit code 124).

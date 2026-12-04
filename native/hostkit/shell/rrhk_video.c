@@ -261,6 +261,16 @@ void rrhk_sync_load(bool test_run) {
 #endif
 }
 
+/* D36's F2 switch: the mode kept in the settings now in use, measured again when it changed; the renderer's driver (Variable refresh)
+ * follows at the next start, as with the row. */
+void rrhk_sync_reload(void) {
+    const int saved = rrhk.read_file[0] ? rr_ini_int(rrhk.video_section, L"sync", RRHK_SYNC_AUTO, rrhk.read_file) : RRHK_SYNC_AUTO;
+    const int mode = saved >= 0 && saved < RRHK_SYNC_MODES ? saved : RRHK_SYNC_AUTO;
+    if (mode == rrhk_sync.mode) return;
+    rrhk_sync.mode = mode;
+    rrhk_sync.remeasure = rrhk_sync.active;
+}
+
 void rrhk_sync_next(void) {
     rrhk_sync.mode = (rrhk_sync.mode + 1) % RRHK_SYNC_MODES;
     rrhk_sync.remeasure = rrhk_sync.active;

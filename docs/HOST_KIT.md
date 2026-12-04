@@ -850,7 +850,8 @@ X68000 too, without asking again**.
 
 * <a id="d36"></a>**D36 — Custom settings per game** (owner's decisions of 27 November 2026, after the study of the same day).
   A game may run on its own settings file, a **profile**, instead of its machine's `datas/Retro-Recomp.ini` (the **base
-  file**, shared by every game of the console folder). Only Retro-Recomp applies one; the shell resolves it
+  file**, shared by every game of the console folder). Retro-Recomp's launch names one, and since 3 December 2026 the game
+  follows its own switch too (below, « The switch in the game »); the shell resolves it
   (`rrhk_settings_path`, `native/hostkit/shell/rrhk_input.c`), the one resolver of the kit; `game_options.h` takes both paths
   from it (`rr_options_init_in`).
   * **The variable**: `RETRO_RECOMP_SETTINGS=<file name>` in the environment of the game's process, set by the converter at
@@ -858,8 +859,25 @@ X68000 too, without asking again**.
     `<exe folder>/datas/profiles/`: no `/`, `\`, `:` (drive or stream), `* ? " < > |` or control character, not `.` or
     `..`, no trailing dot or space, no Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`9`, `LPT1`-`9`, `CONIN$`,
     `CONOUT$`, with or without an extension), at most 200 characters (`rrhk_profile_name_ok`). On Windows it is read from the
-    wide environment (`_wgetenv`: a name in any script), elsewhere as UTF-8. No variable, or an empty one: today's behaviour,
-    byte for byte, so a game started by double-click or by its Linux launcher is unchanged.
+    wide environment (`_wgetenv`: a name in any script), elsewhere as UTF-8. No variable, or an empty one: the game's own
+    profile when its switch is on, else the base file as before.
+  * **The switch in the game** (Arthur, 3 December 2026: « choisir dans le jeu », and yes to a start by double-click following
+    it). The one state is the key `enabled` (1 or 0) of the profile's header `[Retro-Recomp.Profile]`; the game, the front-end,
+    Compiled Games and `RetroRecomp.py profile` read and write it, so all of them show the same thing. Without the variable the
+    game looks for `datas/profiles/<executable name without .exe>.ini` (the converter's `profile_file_name`; a name the test
+    refuses has none, and no row) and uses it when `enabled=1`; a start by double-click or by the Linux launcher follows it.
+    The F2 Options page starts with « Settings: Shared / This game » (`rrhk_profile_switch.inc`, `RRHK_KEY_PROFILE`), not
+    offered in a session. **On**: a profile that does not exist is made in the game as the converter makes it (the base file
+    without the base-only keys, under the header `schema`, `enabled=1`, `created_by=game`; written beside its place and moved
+    over it; `datas/profiles/` is then created by the game); an existing one is used as it was. **Off**: `enabled=0` in its
+    header, the profile kept for the way back. Either way every setting is read again at once from the file now in use, as a
+    start reads it (`rrhk_load_bindings`, the options of `game_options.h`, the widescreen, the sync mode, the reminders, the
+    turn badge, Resume), and the picture follows (filter, display mode, graphics options). What is not a setting stays: the
+    pace, the menu and its row, a computer's typing mode (`RrhkUi.settings_reload`). A value the game reads at power-on (DIP
+    switches) takes effect at the next restart, as when it is changed by hand. A switch made under the variable wins over it
+    for the rest of the process (a restart from the menu included); the converter no longer sets the variable once the
+    header says 0.
+    `RETRO_RECOMP_SETTINGS_SHARED=1` (`play --no-profile`) asks for the console's settings whatever the header says.
   * **With a profile** every setting is read from it and written to it: bindings, F2 and F-key choices, video (filter,
     display mode, CRT and LCD styles, sync, graphics page, widescreen), pointer, autofire, rumble, dead zones, start help, turn
     badge, the options of `game_options.h` (sound filter, volume, mute, the Quit, Restart, quick-state, speed and Options
@@ -891,11 +909,13 @@ X68000 too, without asking again**.
   * **Migration**: an older profile follows section 4's rules: a key it lacks takes the kit's default (not the base file's
     value), an old key is read when the new one is missing, an unknown key is kept, a write touches only its own key.
   * **Converter side** (not in the kit): the profile file is the converter's copy of the base file without the base-only
-    keys; its header `[Retro-Recomp.Profile]` (schema, enabled, system, identity, created_with) is ignored by the game. An
+    keys; its header `[Retro-Recomp.Profile]` (schema, enabled, system, identity, created_with) is ignored by the game but
+    for `enabled`. An
     export whose host predates this decision ignores the variable: the converter greys the menu for it.
     The converter's half is `retrorecomp/game_profiles.py` (the name test, the copy, the launch variable, the greying) with the
-    menus of `front_end_view.py` and `compiled_games_view.py`; the tick is kept per executable in `compiled-games.json`
-    (UPGRADES.md, « Every machine on the host kit »). `tests/test_game_profiles.py` runs the vectors of
+    menus of `front_end_view.py` and `compiled_games_view.py`. The tick of `compiled-games.json` (UPGRADES.md, « Every machine
+    on the host kit ») is now a copy for converter 1.12.1, read only for a profile of 1.12.1 without `enabled`, whose first
+    launch from the front-end writes the key. `tests/test_game_profiles.py` runs the vectors of
     `tools/hostkit_profiles/checks.c` through the converter's copy of the name test.
   * **Adventure (ScummVM)** keeps its own menus and reads the variable in its own runtime (patch
     `native/scummvm/patches/0005-retrorecomp-game-profiles.patch`), with the kit's own name test cut from `rrhk_input.c` at
@@ -903,7 +923,9 @@ X68000 too, without asking again**.
     only change can be the menu language (base-only). The same notices, the same rule for a missing, refused or unwritable
     profile and for a session ([SCUMMVM.md](SCUMMVM.md#custom-settings-per-game)).
   * ROM-free checks: `tools/hostkit_profiles_selftest.py` (the kit started on a fake machine: no variable, a profile,
-    base-only changes, missing, unwritable, deleted during play, refused names, a session), `tools/game_options_selftest.py`
+    base-only changes, missing, unwritable, deleted during play, refused names, a session; the switch from nothing, off and on
+    again, a start following the header, the variable's profile switched off, a session without the row, and four copies the
+    tool compares with the converter's), `tools/game_options_selftest.py`
     (the options in a profile, the output device in the base file), `tests/test_hostkit_profiles.py` (every write site asks
     the write-ready step; the base-only sites). Start-up only: no hot path, physical latency not affected and not measured.
 

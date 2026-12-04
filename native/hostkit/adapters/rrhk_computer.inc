@@ -323,8 +323,7 @@ static void x_finished(double elapsed) { (void)elapsed; player_save(); }
 /* The keyboard's owner is kept per game, in the game's own player.cfg (player_load at the first frame): a game never
  * inherits it from the last game played. Each game starts with the game controls until the player chooses. */
 static void x_settings_loaded(RrhkUi *ui) {
-   (void)ui;
-   guest_keyboard = false;
+   if (!ui->settings_reload) guest_keyboard = false;      /* the F2 settings switch (D36) keeps the owner chosen in play */
 }
 
 /* Ctrl+Alt+K and the F2 row: the keyboard goes to the computer (the keys bound to the pad stop, a real gamepad still plays)
