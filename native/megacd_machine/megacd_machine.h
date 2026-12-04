@@ -45,6 +45,9 @@ void rr_megacd_fault(char *text, size_t size);
 void rr_megacd_counts(RrMegaCdCounts *counts);
 /* Digest of what the game computes: both 68000, the memories, the VDP, the Z80, the drive, the picture and every sound event since the start. */
 uint64_t rr_megacd_hash(void);
+/* The digest of a match: that one, and what it leaves out because it shows only later (the sample chip, the CD controller, the rotation chip, the drive's dates, the gate array,
+ * the gun). Named fields, never a structure's padding: the same on Windows and Linux. */
+uint64_t rr_megacd_session_hash(void);
 SegaCDMachine *rr_megacd(void);
 /* The digest of every sound event since the start; `value`: continue from that one (a state loaded). */
 uint64_t rr_megacd_sound_digest(const uint64_t *value);

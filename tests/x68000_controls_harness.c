@@ -189,7 +189,7 @@ int main(void){
     mouse_grab=false;SDL_GetRelativeMouseState(NULL,NULL);next();
     check(!mouse_dx&&!mouse_dy&&!mouse_buttons,"uncaptured mouse motion and buttons are not forwarded");
     check(!joy(2,RETRO_DEVICE_ID_JOYPAD_MASK),"unconfigured third controller port cannot leak inputs");
-    /* D47: every key of the pad's table, held by a control, is the machine's: exactly the one libretro key it stands for, and neither the joystick nor the
+    /* D48: every key of the pad's table, held by a control, is the machine's: exactly the one libretro key it stands for, and neither the joystick nor the
      * Return of a Start that holds another key. A key typed on the PC keyboard where the control is bound stays the control's. */
     {
         const RrhkMachine*m=rrhk_adapter();int k,seen=0,wrong=0,joystick=0;unsigned id,which=0,first_id=0;static unsigned char taken[512];

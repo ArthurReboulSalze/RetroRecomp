@@ -1,4 +1,4 @@
-/* A key of the machine on a control of the pad (Arthur, 3 December 2026, a player's request; docs/HOST_KIT.md D47), included by rrhk_menu.c.
+/* A key of the machine on a control of the pad (Arthur, 3 December 2026, a player's request; docs/HOST_KIT.md D48), included by rrhk_menu.c.
  *
  * The bindings of F2 stay as they are: a button (or a PC key) presses a control of the page. Here each control of a computer
  * presses the joystick, as ever, or one key of the machine's keyboard (RrhkMachine.guest_keys), chosen on the gamepad page. The

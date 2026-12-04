@@ -104,6 +104,19 @@ def _local_host(host: str) -> bool:
     return address.is_loopback or address.is_private or address.is_link_local
 
 
+SITE_LANGUAGES = ('fr', 'de', 'es', 'it', 'ja', 'ru', 'zh')     # the site's own folders; English is its root
+
+
+def site_page(page: str, language: str) -> str:
+    """A page of the site in `language`, by the site's rule: English at the root (/faq), each other language in its folder
+    (/fr/faq); '' without a service."""
+    base = service_url()
+    if not base:
+        return ''
+    prefix = f'/{language}' if language in SITE_LANGUAGES else ''
+    return base + prefix + '/' + page.lstrip('/')
+
+
 def service_url() -> str:
     """The service's base URL: https, or plain http only for a local test host."""
     from urllib.parse import urlsplit

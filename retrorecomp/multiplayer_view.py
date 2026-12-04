@@ -1572,7 +1572,11 @@ class MultiplayerWindow:
                 self.gun_note.pack_forget()
         else:
             self.gun_choice.pack_forget()
-            self.gun_note.pack_forget()
+            if game.get('gun_note') == 'mp_gun_note_third':      # every seat reads it: it is about one of them, not about the host's choice
+                self.gun_note.configure(text=self.tr('mp_gun_note_third'))
+                self.gun_note.pack(anchor='w', pady=(2, 0), after=self.gun_text)
+            else:
+                self.gun_note.pack_forget()
         if not self.gun_frame.winfo_manager():
             self.gun_frame.pack(fill='x', pady=(8, 0), before=self.turn_slot)
 

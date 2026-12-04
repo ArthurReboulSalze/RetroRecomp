@@ -35,7 +35,7 @@ static void run_frame(const ArcadeInputs *in)
 {
     sys16_inputs inputs = {(uint8_t)in->port[SERVICE], (uint8_t)in->port[P1], (uint8_t)in->port[P2], (uint8_t)in->port[DSW1], (uint8_t)in->port[DSW2],
                                   (uint8_t)in->port[P3], (uint8_t)in->port[P4], (uint8_t)in->port[P5], (uint8_t)in->port[SERVICE2], {{0}}};
-    for (int n = 0; n < 3; ++n) sys18_gun_at(n, in->gun[n].x, in->gun[n].y, inputs.gun[n]);
+    for (int n = 0; n < 3; ++n) sys18_gun_at(n, arcade_gun_x(&in->gun[n], SYS16_WIDTH), arcade_gun_y(&in->gun[n], SYS16_HEIGHT), inputs.gun[n]);
     if (balls) {
         for (int n = 0; n < 4; ++n) inputs.ball[n >> 1][n & 1] = (uint8_t)in->analog[BALLS + n];
 #if SYS16_MODEL == SYS16_A

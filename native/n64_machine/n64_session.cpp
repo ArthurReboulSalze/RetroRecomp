@@ -274,6 +274,14 @@ RrN64Session *rr_n64_open(const RrN64Game *game, char *error, size_t error_size)
     return s;
 }
 
+void rr_n64_cpu_factor(RrN64Session *s, int factor)
+{
+    if (!s) return;
+    const unsigned divider = factor == 4 ? 2 : factor == 2 ? 1 : 0;
+    s->options["mupen64plus-CountPerOpDenomPot"] = std::to_string(divider);   // the core reads its options again on any change
+    rr_n64_cpu_count_divider(divider);
+}
+
 void rr_n64_pad(RrN64Session *s, int player, unsigned bits, const int16_t sticks[4])
 {
     if (!s || player < 0 || player >= 4) return;

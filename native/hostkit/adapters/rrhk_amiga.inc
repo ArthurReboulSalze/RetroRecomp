@@ -420,7 +420,7 @@ static bool a_state_file(const wchar_t *path, bool load) {
                 : rr_amiga_state_save(session, utf8, RR_AMIGA_STATE_ABI, RR_AMIGA_SOURCE_IDENTITY)) == 0;
 }
 
-/* The Amiga 500's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D47). */
+/* The Amiga 500's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
 #define A_KEY_COLUMNS 13
 static const RrhkGuestKey a_guest_keys[] = {
    {"ESC", NULL, SDL_SCANCODE_ESCAPE}, {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4},

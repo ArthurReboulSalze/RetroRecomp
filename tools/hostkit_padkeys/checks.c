@@ -1,4 +1,4 @@
-/* A key of the machine on a control of the pad (native/hostkit/shell/rrhk_padkeys.inc, docs/HOST_KIT.md D47) through the host kit's real
+/* A key of the machine on a control of the pad (native/hostkit/shell/rrhk_padkeys.inc, docs/HOST_KIT.md D48) through the host kit's real
  * loop, with no game (tools/hostkit_padkeys_selftest.py, which prepares the files of each run).
  *
  * A small fake computer: the Spectrum's forty keys, a joystick, Start, Pause and the six « Key » rows. Two virtual game controllers, dummy

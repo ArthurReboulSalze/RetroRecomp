@@ -125,8 +125,9 @@ typedef struct {
 } RrhkGfxOption;
 
 /* A gun's aim in picture coordinates, for light guns and scopes: from the mouse, or from a pad's left stick and d-pad (28 November
- * 2026). One per gun: a two-gun game (two Justifiers) reads player 2's too (RrhkMachine.pointer_players). */
-#define RRHK_GUNS 2
+ * 2026). One per gun: a two-gun game (two Justifiers) reads player 2's too, Laser Ghost's board a third (RrhkMachine.pointer_players). */
+#define RRHK_GUNS 3
+#define RRHK_MATCH_GUNS 2            /* a session carries two (session ABI 10): a third player shoots there and does not aim */
 /* The pad's gun buttons (RrhkUi.pointer_pad): as the mouse's left, right and middle buttons, the precision button held, and the
  * shot off the screen of a gun whose second button is its own (RrhkMachine.pointer_trigger_only false). */
 enum { RRHK_GUN_PAD_FIRE, RRHK_GUN_PAD_AUX, RRHK_GUN_PAD_SECONDARY, RRHK_GUN_PAD_PRECISE, RRHK_GUN_PAD_RELOAD, RRHK_GUN_PAD_ROLES };
@@ -138,7 +139,7 @@ typedef struct {
 
 /* D35: the CRT styles and the LCD panels a machine names (RrhkMachine.crt_style, lcd_panel): the numbers of scanlines.h's
  * RR_CRT_* and RR_PANEL_* (rrhk_video.c checks they agree). */
-enum { RRHK_CRT_SOFT, RRHK_CRT_SHARP, RRHK_CRT_ARCADE };
+enum { RRHK_CRT_SOFT, RRHK_CRT_SHARP, RRHK_CRT_ARCADE, RRHK_CRT_LIGHT };
 enum { RRHK_PANEL_TFT, RRHK_PANEL_STN, RRHK_PANEL_DMG };
 
 typedef struct RrhkUi {
@@ -165,6 +166,12 @@ typedef struct RrhkUi {
      * SDL buttons, -1 none. Kept in the pointer section (pad_speed, pad_fire, pad_aux, pad_secondary, pad_precise, pad_reload).
      * A game where the gun is an option (RrhkMachine.pointer_optional) starts with the speed Off. */
     int pointer_speed, pointer_pad[RRHK_GUN_PAD_ROLES];
+    /* D47: a pad's gyro and touchpad as a gun's aim or a game's mouse (rrhk_motion.inc), in the pointer section: gyro 0 off,
+     * 1..RRHK_GUN_SPEED_MAX; gyro_hold -1 always, else the SDL button that must be held; gyro_invert; gyro_recentre -1 none, else
+     * the button that puts a gun's crosshair in the middle; touchpad 0 off, 1..RRHK_GUN_SPEED_MAX; full_mode: the player turned a
+     * row on, so a Sony pad on Bluetooth is put in its full mode (SDL's hint); gyro_speed_before: the pad aim speed the gyro
+     * turned on from (given back when it goes off). */
+    int gyro, gyro_hold, gyro_invert, gyro_recentre, touchpad, full_mode, gyro_speed_before;
     RrhkPointer gun[RRHK_GUNS];      /* each gun's aim given to the machine this frame (the reticles) */
     SDL_Scancode keys[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
     SDL_GameControllerButton buttons[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
@@ -177,7 +184,7 @@ typedef struct RrhkUi {
     int widescreen;                        /* 1.7.6: this game shown at 16:9 ([<Console>.Widescreen] <game>=1) */
 } RrhkUi;
 
-/* D47: a key of a computer's keyboard, for the chooser of the gamepad page. The table is the keyboard as it is drawn, row by row, `guest_key_columns`
+/* D48: a key of a computer's keyboard, for the chooser of the gamepad page. The table is the keyboard as it is drawn, row by row, `guest_key_columns`
  * places a row; a NULL label is an empty place. The scancode is the host key that stands for this key in the adapter's own table (the
  * adapter's path from a host key to the machine's is the only one); a key no PC keyboard has takes one of SDL's F13 to F24 there. */
 typedef struct {
@@ -185,7 +192,7 @@ typedef struct {
     const char *name;              /* the whole name, "SYMBOL SHIFT"; NULL: the label */
     uint8_t scan;
 } RrhkGuestKey;
-/* Six more controls on a computer, after its own: they press nothing until a key is given to them (D47). `first` is the index of
+/* Six more controls on a computer, after its own: they press nothing until a key is given to them (D48). `first` is the index of
  * the first in the action table, whose bit is 1 << index as the others'. RrhkMachine.key_rows is 1 + that index. */
 #define RRHK_KEY_ROWS 6
 #define RRHK_KEY_ROW_(n, first, button) {"Key " #n, L"Key" #n, (uint16_t)(1u << ((first) + n - 1)), RRHK_SYSTEM, 0, \
@@ -258,7 +265,7 @@ typedef struct RrhkMachine {
     bool pointer_keeps_player2;    /* a pointer game still reads the second pad (Zapper) */
     const wchar_t *pointer_section;   /* preferences section of the pointer page, NULL: <ini_section>.Gun */
     int pointer_max;               /* largest reticle size of the page, 0: 12 */
-    int pointer_players;           /* guns the game reads: 0 or 1 one (player 1's), 2 two (player 2's from pad 2's stick) */
+    int pointer_players;           /* guns the game reads: 0 or 1 one (player 1's), 2 two, 3 three (players 2 and 3 from their pads' sticks; two in a session) */
     /* A pad game with the gun as an option (per-game data of the machine's catalogue, never a game condition): the pad plays the
      * game until F2 turns pad aiming on; the mouse still aims. */
     bool pointer_optional;
@@ -309,7 +316,7 @@ typedef struct RrhkMachine {
     /* D38, optional: true in a run of the converter's own that has no hidden-window frame limit of the kit (a computer's
      * --frames, a script): such a run never resumes and never writes a last session. */
     bool (*unattended)(void);
-    void (*pointer_input)(int player, RrhkPointer pointer);   /* player 0 or 1 (1 only when pointer_players is 2) */
+    void (*pointer_input)(int player, RrhkPointer pointer);   /* player 0 to pointer_players - 1 */
     uint64_t (*input_frame)(void);          /* guest frame counter; NULL: the kit counts */
 
     /* optional capabilities (NULL when the machine has none) */
@@ -402,7 +409,7 @@ typedef struct RrhkMachine {
     /* D44: more host-side actions whose gamepad row takes a combination of buttons, one bit per row of `actions` (the keypad's open row,
      * a computer's Pause, the PlayStation's Analog); host_pause and host_media always do. They are read with rrhk_action_pressed. */
     uint32_t combo_actions;
-    /* D47, computers: a control of the pad may press a key of the machine instead of the joystick. NULL: none of it. */
+    /* D48, computers: a control of the pad may press a key of the machine instead of the joystick. NULL: none of it. */
     const RrhkGuestKey *guest_keys;
     int guest_key_count, guest_key_columns;      /* at most 13 columns and 9 rows */
     int key_rows;                                /* 1 + the index of « Key 1 » (RRHK_KEY_ACTIONS), 0: no such control */
@@ -490,6 +497,14 @@ void rrhk_pointer_poll(uint16_t pad1);
  * guest frame) but does not give the aim to the machine: rrhk_pointer_apply does, here or on every seat of a session. */
 RrhkPointer rrhk_pointer_local(int player, uint16_t pad, uint64_t frame);
 void rrhk_pointer_apply(int player, RrhkPointer pointer);
+/* D47: player `player`'s pad as a mouse, for a game that has one (RrhkMachine.session_mouse): its gyro's and touchpad's movement since the
+ * last call in whole mouse counts (the fractions are kept) and the touchpad's buttons (1 left, 2 right); false while nothing moved, or
+ * while the pad is not read (a menu, no focus). Read it every frame, alone and in a match's LOCAL, so that nothing piles up. */
+bool rrhk_motion_mouse(int player, int *dx, int *dy, unsigned *buttons);
+/* A stick as every pointer reads it (a gun's crosshair, a computer's or the CD-i's mouse): nothing inside the threshold of every machine
+ * (RRHK_STICK_THRESHOLD, D1: a stick at rest, never quite at 0, moves nothing), then the travel past it, round, from 0 to 32767 in the
+ * stick's direction. Integers only: every seat of a match gets the same. */
+void rrhk_stick_travel(int x, int y, int *out_x, int *out_y);
 /* After the guns of this PC were read (rrhk_pointer_local): two mice on the platform, the system cursor shown or hidden. */
 void rrhk_pointer_cursor(SDL_Window *window);
 /* The outcome of a deferred quick-state request: 0 done, 1 nothing saved, 2 incompatible, 3 invalid, 4 input/output error. */
@@ -523,7 +538,7 @@ bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
  * Held: on the keyboard while the window has the focus, or on that player's gamepad. */
 unsigned rrhk_action_pressed(const SDL_Event *event, int action);
 bool rrhk_action_held(int player, int action);
-/* D47: the host scancode the control presses instead of the joystick, 0 for none; and a frame's pad word without those controls, the
+/* D48: the host scancode the control presses instead of the joystick, 0 for none; and a frame's pad word without those controls, the
  * keys they hold added to `held` (SDL_NUM_SCANCODES bytes). */
 int rrhk_pad_key(int player, int action);
 uint16_t rrhk_pad_keys(int player, uint16_t word, uint8_t *held);

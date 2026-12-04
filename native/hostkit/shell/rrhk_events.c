@@ -291,6 +291,7 @@ void rrhk_poll_events(RrhkRun *run) {
     SDL_Event event;
     for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
         speed_event(&event);
+        if (rrhk_motion_event(&event)) continue;        /* D47: a pad's gyro and touchpad, read by the guns and the mice only */
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
@@ -299,7 +300,7 @@ void rrhk_poll_events(RrhkRun *run) {
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
         if (rrhk_wheel_event(&event)) continue;
-        /* D47: the chooser of a machine's key, while it is open, takes the keys and the buttons. */
+        /* D48: the chooser of a machine's key, while it is open, takes the keys and the buttons. */
         if (rrhk_pad_key_event(&event)) continue;
         /* A computer's own shortcuts and the guest keyboard come first (X68000). */
         if (m->event && m->event(&event, &run->running)) {
@@ -387,6 +388,13 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
+        }
+        /* The graphics and the wheel pages are pages of the ring too (Arthur, 3 December 2026), but their Left and Right change a
+         * value: Tab / Shift+Tab and LB / RB turn them. */
+        if ((rrhk.menu == RRHK_MENU_GRAPHICS || (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning())) &&
+            !rrhk.capturing) {
+            const int step = rrhk_pages_step_shoulders(&event);
+            if (step) { rrhk_turn_page(step); continue; }
         }
         /* The graphics page with a gamepad: the D-pad chooses and changes, A changes or restores, B closes. */
         if (rrhk.menu == RRHK_MENU_GRAPHICS && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
@@ -550,7 +558,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (enter) rrhk_combo_start(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
                 else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_combo_clear(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
             } else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_clear_binding();   /* 1.7.6: every machine */
-            else if (key == SDL_SCANCODE_K && m->guest_keys) rrhk_pad_key_open();     /* D47 */
+            else if (key == SDL_SCANCODE_K && m->guest_keys) rrhk_pad_key_open();     /* D48 */
             else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */
             else if (enter) rrhk.capturing = 1;
         }

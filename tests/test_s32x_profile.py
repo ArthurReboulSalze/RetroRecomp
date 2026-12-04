@@ -4,7 +4,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from retrorecomp import s32x
+from retrorecomp import build_cleanup, s32x, simulation_identity
 from retrorecomp.core import ConversionError
 from unittest.mock import patch
 
@@ -127,6 +127,25 @@ class ProfileTests(unittest.TestCase):
     def test_four_processors_four_counters(self):
         self.assertEqual([(cpu.arch, cpu.role) for cpu in self.profile.cpus],
                          [('m68000', 'main'), ('sh2', 'sub'), ('sh2', 'sub2'), ('z80', 'sound')])
+
+    def test_a_match_compares_the_generated_code_of_a_real_build_folder(self):
+        """`build_cleanup.report_project` gives s32x/<sha12>; the generated files are in its `project`. Without them the lobby would have nothing to compare."""
+        files = ('steps/md_step_part0.c', 'generated/game_layout.c', 'md_z80_generated.c', 'md_step_semantics.h', 'm68000_state_helpers.h', 'retro_md_game.h', 'sh2/runs0.c', 'sh2/install.c',
+                 's32x_game.h')
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / 'build'
+            project = root / 's32x' / ('0' * 12) / 'project'
+            for name in files:
+                (project / name).parent.mkdir(parents=True, exist_ok=True)
+                (project / name).write_text(name, encoding='ascii')
+            with patch('retrorecomp.build_cleanup.build_root', return_value=root):
+                found = build_cleanup.report_project('s32x', {'build_directory': str(project)})
+            self.assertEqual(found, project.parent)
+            self.assertEqual([name for name, _ in simulation_identity.source_entries(found, self.profile.simulation_sources)], sorted('project/' + name for name in files))
+
+    def test_a_match_plays_the_delay_tier_and_seats_four_for_a_multitap_game(self):
+        profile = self.profile
+        self.assertEqual((profile.netplay_session, profile.netplay_rollback, profile.netplay_seats, profile.netplay_seats_ceiling, profile.netplay_portable), (True, False, 4, True, False))
 
     def test_a_32x_file_is_refused_with_its_reason(self):
         with tempfile.TemporaryDirectory() as folder:

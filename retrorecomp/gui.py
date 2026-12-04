@@ -539,9 +539,14 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         actions = ttk.Frame(body)
         actions.grid(row=4, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
         # Pictures only (the text stays set on each button, its hint starts with it): every row of the queue against
-        # the selected rows, gold for the main one.
+        # the selected rows, gold for the main one. Convert alone also says its word (a player's remark, 3 December 2026: the
+        # one button everybody needs on this page), under a larger picture (Arthur's form B, the same evening); its hint keeps
+        # the full name.
         self.start_button = self.icon_button(actions, 'start', 'tip_start', self.start, HERO_CONVERT, managed=False,
                                              hero=True)
+        self.start_button.configure(text=self.tr('start_word'))
+        self.name_picture(self.start_button, 'start_word')
+        self.convert_face_update()
         self.start_button.pack(side='left')
         self.selected_button = self.icon_button(actions, 'start_selected', 'tip_start_selected',
                                                 lambda: self.start(selected=True), 'convert_selected', managed=False)

@@ -562,8 +562,10 @@ establishes exact PAL CPU/video/audio fidelity, gameplay or physical latency.
 [AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) (MIT, by 100thCoin) is a test ROM for NES emulators: it runs
 its tests on the machine and keeps a PASS or FAIL byte for each. It was converted like a player's game (`batch`, standard
 scan level, an empty private library and data folder, sharing off) and run headless, with no window, using the engine's
-driver: it waits for the menu, presses Start on « run every test » and reads the ROM's own result table. Whoever repeats the
-run downloads the ROM from that project; it is not in this repository.
+driver: it waits for the menu, presses Start on « run every test » and reads the ROM's own result table. The driver and the
+cycle-accurate core it tests are mstan's [nesrecomp](https://github.com/mstan/nesrecomp) (pinned `1b0c621a`, PolyForm
+Noncommercial, [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)); Retro-Recomp's part is the conversion around it. Whoever repeats the
+run downloads the ROM from the AccuracyCoin project; it is not in this repository. The recipe is in [To repeat it](#to-repeat-it-without-the-rom-in-the-repository).
 
 | | |
 |---|---|
@@ -591,7 +593,33 @@ run downloads the ROM from that project; it is not in this repository.
   `$2000-$7FFF` (and, with its own seed file, 18,163 ROM and 26,026 RAM cycles more).
 - **What it measures.** The CPU and hardware model of our NES on one test ROM at one power-on state. It is not gameplay validation and not
   physical latency, it is not hardware fidelity (the ROM is a test written from the author's knowledge of the console; no console was
-  used here), nothing is said for PAL, and a good score is not a claim of an exact machine.
+  used here), nothing is said for PAL, and a good score is not a claim of an exact machine. The five measures stay separate: this
+  page speaks of the CPU model and the chips on one test ROM only, and says nothing about other emulators.
+
+#### To repeat it, without the ROM in the repository
+
+1. Download `AccuracyCoin.nes` from the [AccuracyCoin project](https://github.com/100thCoin/AccuracyCoin) at commit `fa5e1346` (a later
+   version has other tests and other counts) and check its SHA-256 against the table above. Keep it outside the repository.
+2. Convert it like any game, with no window and nothing shared:
+
+```powershell
+python -B RetroRecomp.py batch AccuracyCoin.nes --output out --scan-level standard --no-online-cover --no-shared-base
+```
+
+3. Run the delivered file headless. `--acccoin` drives the ROM's menu and prints the score (`AccuracyCoin: 147/147 passed`) together with
+   the counted native and interpreted cycles; `--align 0..3` sets the CPU/PPU alignment, `--interp-only` never runs the recompiled code, and
+   `--hash-out file` writes the per-frame hashes (CPU trace, memory, registers, picture, sound) used for the comparison with the upstream:
+
+```powershell
+$env:SDL_VIDEODRIVER = 'dummy'; $env:SDL_AUDIODRIVER = 'dummy'
+.\AccuracyCoin.exe --acccoin --align 0 --hash-out native.txt
+.\AccuracyCoin.exe --acccoin --align 0 --interp-only --hash-out interp.txt
+```
+
+4. For the upstream's own cycle mode, build `runner/cyc/tests/accuracycoin` from a checkout of nesrecomp at the pinned revision (its
+   TriCNES oracle target does not build with clang here and is not needed) and run it with the same options.
+
+The two hash files must be equal line for line for the CPU trace, memory and register fields. A run that differs is a result to report, not to hide.
 
 ### Reference games and risk cases
 

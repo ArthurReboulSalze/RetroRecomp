@@ -222,17 +222,67 @@ static RrPages settings_pages(void) {
     return (RrPages){2 * rrhk.machine->players(), pages};
 }
 int rrhk_page_at;
+/* After the machine's own pages, a mouse game's « Pointer » page (D47) when player 1's pad has a gyro or a touchpad: at most two pages
+ * in all (the F2 tiles have two places), so it comes only where the machine has one page at most. */
 const RrhkPage *rrhk_machine_page(int index) {
-    const RrhkPage *const own[2] = {rrhk.machine->page, rrhk.machine->page2};
-    for (int i = 0; i < 2; ++i)
+    const RrhkPage *const own[3] = {rrhk.machine->page, rrhk.machine->page2, rrhk.machine->page2 ? NULL : &rrhk_motion_page};
+    for (int i = 0; i < 3; ++i)
         if (own[i] && (!own[i]->available || own[i]->available()) && index-- == 0) return own[i];
     return NULL;
 }
-int rrhk_pages_count(void) { return rr_pages_count(settings_pages()); }
-int rrhk_pages_index(void) {
-    return rr_pages_index(settings_pages(), rrhk.menu, rrhk.menu == RRHK_MENU_PAGE ? rrhk_page_at : rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0));
+/* The F2 tiles number their pages as game_options.h does: each player's keyboard and gamepad, the machine's own pages, the options. */
+int rrhk_hub_pages_count(void) { return rr_pages_count(settings_pages()); }
+int rrhk_hub_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
+
+/* The ring that Left/Right, Tab and LB/RB turn, and the dots of the pages' headers (Arthur, 3 December 2026: « Gauche/Droite
+ * devrait aussi atteindre ces pages »): every page the machine has, in one order. Each player's keyboard and gamepad, the wheel
+ * and pedals (D40) where offered, the machine's own pages (a gun's, DIP switches), the graphics page (D14), then the options. */
+enum { RING_CONTROL, RING_WHEEL, RING_MACHINE, RING_GRAPHICS, RING_OPTIONS, RING_MAX = 2 * RRHK_MAX_PLAYERS + 5 };
+static int ring(int kind[RING_MAX], int sub[RING_MAX]) {
+    int n = 0;
+    for (int c = 0; c < 2 * rrhk.machine->players() && n < RING_MAX - 5; ++c) { kind[n] = RING_CONTROL; sub[n++] = c; }
+    if (rrhk_wheel_offered()) { kind[n] = RING_WHEEL; sub[n++] = 0; }
+    for (int p = 0; rrhk_machine_page(p); ++p) { kind[n] = RING_MACHINE; sub[n++] = p; }
+    if (rrhk.machine->gfx_option_count > 0) { kind[n] = RING_GRAPHICS; sub[n++] = 0; }
+    kind[n] = RING_OPTIONS; sub[n++] = 0;
+    return n;
 }
-int rrhk_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
+int rrhk_pages_count(void) { int kind[RING_MAX], sub[RING_MAX]; return ring(kind, sub); }
+int rrhk_pages_index(void) {
+    int kind[RING_MAX], sub[RING_MAX];
+    const int n = ring(kind, sub);
+    const int want = rrhk.menu == RRHK_MENU_CONTROLS ? RING_CONTROL : rrhk.menu == RRHK_MENU_WHEEL ? RING_WHEEL :
+                     rrhk.menu == RRHK_MENU_PAGE ? RING_MACHINE : rrhk.menu == RRHK_MENU_GRAPHICS ? RING_GRAPHICS : RING_OPTIONS;
+    const int at = want == RING_CONTROL ? rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0) : want == RING_MACHINE ? rrhk_page_at : 0;
+    for (int i = 0; i < n; ++i) if (kind[i] == want && sub[i] == at) return i;
+    for (int i = 0; i < n; ++i) if (kind[i] == want) return i;
+    return n - 1;
+}
+/* The menu of `page` (wrapping both ways), its control page or machine page in `control`; each page opens on its first row. */
+int rrhk_pages_goto(int page, int *control) {
+    int kind[RING_MAX], sub[RING_MAX];
+    const int n = ring(kind, sub);
+    page = (page % n + n) % n;
+    *control = sub[page];
+    rr_options.row = 0; rr_options.status[0] = 0;
+    switch (kind[page]) {
+    case RING_CONTROL: return RRHK_MENU_CONTROLS;
+    case RING_WHEEL: return RRHK_MENU_WHEEL;
+    case RING_MACHINE: return RRHK_MENU_PAGE;
+    case RING_GRAPHICS: return RRHK_MENU_GRAPHICS;
+    default: return RRHK_MENU_OPTIONS;
+    }
+}
+/* Tab / Shift+Tab and LB / RB: the turns of the ring on the pages whose Left and Right change a value (graphics, wheel). */
+int rrhk_pages_step_shoulders(const SDL_Event *event) {
+    if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_TAB)
+        return (event->key.keysym.mod & KMOD_SHIFT) ? -1 : 1;
+    if (event->type == SDL_CONTROLLERBUTTONDOWN) {
+        if (event->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) return -1;
+        if (event->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) return 1;
+    }
+    return 0;
+}
 bool rrhk_pages_open(int menu) { return rr_pages_open(menu); }
 int rrhk_pages_step(const SDL_Event *event) { return rr_pages_step(event); }
 
@@ -434,9 +484,9 @@ void rrhk_combo_value(char *out, size_t size, int index, bool gamepad) { rr_comb
 const char *rrhk_combo_label(int index) { return rr_combo_label(index); }
 const char *rrhk_combo_hint(int index, bool gamepad) { return rr_combo_hint(index, gamepad); }
 const char *rrhk_filter_name(int filter) { return rr_option_filter_name(filter); }
-/* D35: the stored ids (scanlines.h): CRT 0 soft, 1 sharp, 2 arcade; LCD 0 real screen, 1 grid */
+/* D35: the stored ids (scanlines.h): CRT 0 soft, 1 sharp, 2 arcade, 3 light; LCD 0 real screen, 1 grid */
 const char *rrhk_crt_style_name(int style) {
-    static const char *const names[RR_CRT_STYLES] = {"Soft", "Sharp", "Arcade"};
+    static const char *const names[RR_CRT_STYLES] = {"Soft", "Sharp", "Arcade", "Light"};
     return rr_tr(names[style >= 0 && style < RR_CRT_STYLES ? style : 0]);
 }
 const char *rrhk_crt_picture_name(int picture) {

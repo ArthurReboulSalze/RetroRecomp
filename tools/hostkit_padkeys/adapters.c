@@ -1,10 +1,10 @@
 /* The inputs of each computer's host kit adapter, with no game and no machine (tools/hostkit_padkeys_selftest.py): the adapter itself is included, the
  * machine's functions are stubs that keep what they are given. Compiled once per machine, with -DPADKEYS_<MACHINE>.
  *
- *   (no argument)   every key of the pad's table presses what the same key typed on the PC keyboard presses (docs/HOST_KIT.md D47), from
+ *   (no argument)   every key of the pad's table presses what the same key typed on the PC keyboard presses (docs/HOST_KIT.md D48), from
  *                   either player, alone and in a session, whatever the full typing; a control with a key leaves the joystick and its aliases;
  *   trace           pseudo-random pad words, keys, modifiers, full typing, focus and sessions: one hash of all the machine was given. Nothing here
- *                   is D47's, so that the same source also compiles around an older adapter: equal hashes, equal inputs without a map.
+ *                   is D48's, so that the same source also compiles around an older adapter: equal hashes, equal inputs without a map.
  * Original Retro-Recomp code: MIT. */
 #ifdef PADKEYS_UNUSED      /* compiled apart, without the machines' headers: functions an adapter names and these checks never call */
 #include <stdlib.h>
