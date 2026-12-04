@@ -34,6 +34,7 @@
 
 /* Set by the session before retro_load_game; read by Beetle's BIOS loader (our anchored change of libretro.c). */
 extern const unsigned char *rr_psx_bios_data;
+extern void (*rr_psx_bios_hook)(uint32_t pc, uint32_t ld_which, uint32_t ld_value);
 /* The Analog button of each pad and the pad as the console reads it (our anchored changes of input.c). */
 extern int rr_psx_analog_held[];
 int rr_psx_dualshock_analog(unsigned port);   /* our anchored change of frontio.c */
@@ -940,6 +941,30 @@ void rr_psx_frame_info(const RrPsxSession *s, RrPsxFrameInfo *info) {
     for (int y = 0; s->picture && y < s->height && !info->nonblack; ++y)
         for (int x = 0; x < s->width; ++x) if (s->picture[(size_t)y * s->pitch + x] & 0x00ffffffu) { info->nonblack = 1; break; }
     for (size_t i = 0; i < s->audio_frames * 2; ++i) if (s->audio[i] > 64 || s->audio[i] < -64) { info->audible = 1; break; }
+}
+
+/* Tests: the BIOS's A and B functions as the CPU calls them (rr_psx_bios_calls). One session at a time runs the CPU. */
+static RrPsxBiosCall bios_call;
+static void bios_vector(uint32_t pc, uint32_t ld_which, uint32_t ld_value) {
+    uint32_t cpu[41];
+    rr_psx_cpu_registers(cpu);
+    if (ld_which < 32) cpu[ld_which] = ld_value;
+    cpu[0] = 0;
+    bios_call(((pc & 0xF0u) << 4) | (cpu[9] & 0xFFu), cpu);
+}
+void rr_psx_bios_calls(RrPsxSession *s, RrPsxBiosCall call) {
+    (void)s;
+    bios_call = call;
+    rr_psx_bios_hook = call ? bios_vector : NULL;
+}
+
+int rr_psx_vram(const RrPsxSession *s, uint16_t *out) {
+    (void)s;
+    if (!GPU.vram) return 0;
+    const unsigned shift = GPU.upscale_shift;
+    for (size_t y = 0; y < 512; ++y)
+        for (size_t x = 0; x < 1024; ++x) out[y * 1024 + x] = GPU.vram[((y << shift) << (10 + shift)) + (x << shift)];
+    return 1;
 }
 
 /* Multiplayer (hostkit_session.h, the delay tier): the state a game's next frames depend on, the same on every seat and on

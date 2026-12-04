@@ -224,6 +224,15 @@ neither figure. CPU fidelity: what the core's interpreter does (each route's nat
 `tools/psx_vector_selftest.py` runs independent vectors on both paths, without a game: see below. Hardware fidelity: not measured;
 with the free BIOS the report says so. Gameplay validation: only the conversion's routes. Physical latency: not measured.
 
+Test options of a delivered game (next release, off unless asked; headless or not). `--tty FILE` writes what the program prints
+through the BIOS, each character of `std_out_putchar` (B3Dh, which the BIOS's printf, puts and putchar end in), as a console's serial
+TTY shows it; the native steps at the vectors A0h and B0h call the same hook as the interpreter, so a native run and the observing
+build print the same. `--vram FILE [--vram-at FRAME]` writes the console's VRAM after that frame (the last by default): 1024 x 512
+halfwords, little-endian, row by row (at a raised resolution of the CPU's renderer, the first sample of each block). Test programs
+(JaCzekanski's ps1-tests, AmiDog's) print their verdicts on the TTY or are compared with a console's VRAM: a delivered conversion of
+such a program is read with these two options, natively and on its observing build. They say what the test measures, the CPU and
+the chips on named behaviours, nothing about a game.
+
 ## 4. Where it stands (15 November 2026)
 
 Each line is one measure; none says anything about the others. The record is in

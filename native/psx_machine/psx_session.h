@@ -140,6 +140,15 @@ uint64_t rr_psx_native(const RrPsxSession *s);
 /* Instruction fetches that ran no instruction (an interrupt taken, or the CPU held by a DMA): neither of the two above. */
 uint64_t rr_psx_unrun(const RrPsxSession *s);
 
+/* Tests (--tty, --vram of the game, off unless asked). The calls of the BIOS's A and B functions as the CPU makes them: `call`
+ * gets 0xA00 or 0xB00 plus the function number (t1), and the 32 registers as the BIOS will read them (a load pending from the
+ * call's delay slot applied). NULL: none (the default). */
+typedef void (*RrPsxBiosCall)(unsigned function, const uint32_t regs[32]);
+void rr_psx_bios_calls(RrPsxSession *s, RrPsxBiosCall call);
+/* The console's VRAM, 1024 x 512 halfwords (A1B5G5R5, row by row): at a raised resolution of the software renderer, the first
+ * sample of each block. 0: no VRAM. */
+int rr_psx_vram(const RrPsxSession *s, uint16_t *out);
+
 /* The whole machine as bytes (quick states of the host kit): malloc'ed, NULL on failure; restore returns 0 on success. */
 uint8_t *rr_psx_state_capture(RrPsxSession *s, size_t *size);
 int rr_psx_state_restore(RrPsxSession *s, const uint8_t *data, size_t size);

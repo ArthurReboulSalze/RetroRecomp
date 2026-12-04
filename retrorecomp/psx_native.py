@@ -27,6 +27,7 @@ OBSERVE_MAGIC = 'RRPSX-OBSERVE 1'
 MAX_RUN = 256                       # instructions in one step at most (a long straight run becomes several steps)
 MAX_VARIANTS = 4                    # words kept per address (the most run); further words stay with the interpreter
 RAM_BYTES, BIOS_BASE, BIOS_BYTES = 0x200000, 0x1FC00000, 0x80000
+BIOS_VECTORS = (0xA0, 0xB0)         # a step there calls a test run's --tty hook (the BIOS's A and B functions)
 
 
 class NativeError(RuntimeError):
@@ -243,6 +244,9 @@ void rr_psx_recalc_ipcache(void);
    if ((PC & 0x1FFFFFFF) != (physical)) goto rr_out; \\
    rr_word = RR_READ_INSTRUCTION;
 #define RR_GUARD(word) if (rr_word != (word) || IPCache) goto rr_fetched;
+/* A test run's --tty: the call of a BIOS vector (A0h, B0h), the instruction there about to run (cpu.c defines the hook). */
+extern void (*rr_psx_bios_hook)(uint32_t pc, uint32_t ld_which, uint32_t ld_value);
+#define RR_BIOS_VECTOR if (MDFN_UNLIKELY(rr_psx_bios_hook != NULL)) rr_psx_bios_hook(PC, LDWhich, LDValue);
 /* A word the interpreter runs even with an interrupt pending (COP2): the guard is the word alone, as its dispatch. */
 #define RR_GUARD_RUNS(word) if (rr_word != (word)) goto rr_fetched;
 #define RR_TICK \\
@@ -304,6 +308,8 @@ def _step(table: Handlers, start: int, rank: int, run: list) -> str:
             lines.append(f'   RR_FETCH(0x{address:08x}u)\n')
         guard = 'RR_GUARD_RUNS' if table.runs_with_interrupt_pending(word) else 'RR_GUARD'
         lines.append(f'   rr_e{index}: {guard}(0x{word:08x}u)\n' if len(run) > 1 else f'   {guard}(0x{word:08x}u)\n')
+        if address in BIOS_VECTORS:
+            lines.append('   RR_BIOS_VECTOR\n')
         branch = 'DO_BRANCH(' in table.bodies[name]
         if branch:
             lines.append(f'#undef BRANCH_DISPATCH\n#define BRANCH_DISPATCH goto rr_b{index};\n')
