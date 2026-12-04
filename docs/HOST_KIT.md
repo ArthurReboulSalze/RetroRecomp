@@ -1184,7 +1184,7 @@ X68000 too, without asking again**.
   * **A page reached by turning the ring opens on its title when its Left and Right change a value** (Arthur, 4 December 2026): the graphics page and the
     « Wheel and pedals » page, on every machine. Before, the next Left/Right changed the first row's value and a player turning with Left/Right was stuck
     there. On the title (a mark each side of it, no row lit) Left/Right, Tab, LB/RB and the D-pad go on turning; Down, Enter or A enter the rows, where
-    Left/Right change values and Tab, LB/RB turn as before; Up on the first row comes back to the title. Opened from its tile, F3 or the options, the page
+    Left/Right change values and Tab, LB/RB turn as before. Opened from its tile, F3 or the options, the page
     opens on its first row as before. The other pages of the ring (players, the machine's own, options) change their values with Enter, A, + and -, so
     Left/Right always turn them. `RrhkUi.on_title`; self-test: `tools/hostkit_capabilities_selftest.py` (the whole ring of a gun machine with a wheel game
     and DIP switches, both ways, keyboard and pad).

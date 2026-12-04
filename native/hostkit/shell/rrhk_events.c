@@ -225,7 +225,6 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
     const int rows = rrhk_graphics_rows(), options = rows - 4;
     int *row = &rrhk.gfx_row;
     if (*row < 0 || *row >= rows) *row = 0;
-    if (key == SDL_SCANCODE_UP && *row == 0) { rrhk.on_title = true; return; }     /* back to the title: Left/Right turn the ring */
     if (key == SDL_SCANCODE_UP) { *row = (*row + rows - 1) % rows; return; }
     if (key == SDL_SCANCODE_DOWN) { *row = (*row + 1) % rows; return; }
     const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
@@ -430,7 +429,8 @@ void rrhk_poll_events(RrhkRun *run) {
         /* One rule for the pages whose Left and Right change a value (graphics, wheel): reached by turning the ring, the page opens
          * on its title, no row (Arthur, 4 December 2026: the next Left/Right changed the first row's value, and a player turning
          * the ring with Left/Right was stuck there). On the title, Left/Right (and Tab, LB/RB, the D-pad) keep turning the ring;
-         * Down, Enter or A go to the first row; Up on the first row comes back to the title. Esc and B close as on a row. */
+         * Down, Enter or A go to the first row, where Left/Right change values and Tab, LB/RB turn, as the page's hints say;
+         * Up keeps wrapping to the last row. Esc and B close as on a row. */
         if (rrhk.on_title && !rrhk.capturing && (rrhk.menu == RRHK_MENU_GRAPHICS ||
                                                  (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning()))) {
             const int step = rrhk_pages_step(&event);

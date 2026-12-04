@@ -1388,7 +1388,7 @@ static void relaunch_confirm_script(void) {
 /* 1.7.6: on a machine with a graphics page, the F2 tile before Restart and Quit (1.9.0) opens it (and comes back to the tiles), and the options page's
  * F3 row, "F3 Graphics", opens it too (and comes back to the options). */
 /* 4 December 2026 (Arthur): a page whose Left and Right change a value (graphics, wheel), reached by turning the ring, opens on
- * its title: Left/Right go on turning, Down / Enter / A enter its rows, Up on the first row comes back to the title. Through the
+ * its title: Left/Right go on turning, Down / Enter / A enter its rows, where Tab and LB/RB turn. Through the
  * whole ring of a gun machine with a wheel game and a page of DIP switches: the players' pages, the wheel, the gun page, the DIP
  * switches, the graphics, the options, both ways, by the keyboard and the pad. The gun page has its tile in Controls only. */
 static int ring_value;
@@ -1414,17 +1414,19 @@ static void ring_title_script(void) {
     case 8: CHECK(ui->menu == RRHK_MENU_OPTIONS && ui->gfx[0] == ring_value); key(SDL_SCANCODE_LEFT); break;
     case 9: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->on_title); key(SDL_SCANCODE_DOWN); break;         /* into its rows */
     case 10: CHECK(ui->menu == RRHK_MENU_GRAPHICS && !ui->on_title && ui->gfx_row == 0); key(SDL_SCANCODE_RIGHT); break;
-    case 11: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->gfx[0] != ring_value); key(SDL_SCANCODE_UP); break;   /* a row: a value */
-    case 12: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->on_title); key(SDL_SCANCODE_LEFT); break;        /* back on the title */
-    case 13: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
-    case 14: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_A, true); break;   /* the pad's A */
-    case 15: break;                                                                                     /* the pad's event arrives */
-    case 16: button(SDL_CONTROLLER_BUTTON_A, false); CHECK(ui->menu == RRHK_MENU_WHEEL && !ui->on_title); key(SDL_SCANCODE_UP); break;
-    case 17: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); break;
+    case 11: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->gfx[0] != ring_value); button(HC_L1, true); break;   /* a row: a value; L1 turns */
+    case 12: break;                                                                                     /* the pad's event arrives */
+    case 13: button(HC_L1, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
+    case 14: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); break;   /* the D-pad */
+    case 15: break;
+    case 16: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_LEFT); break;
+    case 17: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_A, true); break;     /* the pad's A */
     case 18: break;
-    case 19: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_ESCAPE); break;
-    case 20: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 5); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
-    case 21: CHECK(ui->menu == 0); stop = true; break;
+    case 19: button(SDL_CONTROLLER_BUTTON_A, false); CHECK(ui->menu == RRHK_MENU_WHEEL && !ui->on_title); button(HC_R1, true); break;
+    case 20: break;
+    case 21: button(HC_R1, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_ESCAPE); break;   /* R1 turns from a row */
+    case 22: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 5); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 23: CHECK(ui->menu == 0); stop = true; break;
     default: break;
     }
 }
@@ -2287,7 +2289,7 @@ int main(int argc, char **argv) {
         ring.page2 = &second_page; ring.wheel = RRHK_WHEEL_GAME;
         begin(ring_title_script);
         CHECK(rrhk_main(&ring, "Capabilities", 2) == 0);
-        CHECK(step >= 22); }
+        CHECK(step >= 24); }
 
     if (stick) SDL_JoystickClose(stick);
     SDL_Quit();

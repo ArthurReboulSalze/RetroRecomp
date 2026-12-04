@@ -511,7 +511,6 @@ void rrhk_wheel_key(SDL_Scancode key) {
     const int rows = wheel_rows(kinds);
     Wheel *w = &wheels[wheel_player];
     if (wheel_row >= rows) wheel_row = rows - 1;
-    if (key == SDL_SCANCODE_UP && wheel_row == 0) { rrhk.on_title = true; return; }   /* back to the title: Left/Right turn the ring */
     if (key == SDL_SCANCODE_UP) { wheel_row = (wheel_row + rows - 1) % rows; return; }
     if (key == SDL_SCANCODE_DOWN) { wheel_row = (wheel_row + 1) % rows; return; }
     const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
