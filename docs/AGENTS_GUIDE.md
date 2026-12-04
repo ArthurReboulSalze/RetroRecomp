@@ -44,12 +44,10 @@ python -B tools/prepare_publication.py --tracked
 python -B tools/check_doc_links.py --public
 python -B tools/gui_smoke.py
 python -B tools/qualification_gauges.py --check
-python -B tools/test_rom_results.py --check
 ```
 
 The first two are the public CI job. The matrix of [QUALIFICATION.md](QUALIFICATION.md) is written in letters; its gauges and symbol
-table are generated from it (`--write` rewrites them, never edit that block by hand). The test-ROM tables of
-[TEST_ROMS.md](TEST_ROMS.md) and of the machine pages are generated the same way from `docs/data/test_rom_results.json`. Native self-tests in `tools/*_selftest.py`
+table are generated from it (`--write` rewrites them, never edit that block by hand). Native self-tests in `tools/*_selftest.py`
 build C code and need a compiler (see [BUILDING.md](BUILDING.md)). Anything
 that converts a real game needs the player's own ROM, outside the repository.
 

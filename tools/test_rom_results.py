@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Write docs/TEST_ROMS.md and the test-ROM block of each machine page from docs/data/test_rom_results.json.
+"""Write the private page docs/TEST_ROMS.md from docs/data/test_rom_results.json.
 
-The data file is the one source of the scores of Retro-Recomp and of other emulators on recognised test ROMs (format 1, below).
-This tool writes, between two markers,
+The data file is the one source of the scores of Retro-Recomp and of other emulators on recognised test ROMs, with their frame
+costs (format 2, below). **Both files are private** (Arthur, 4 December 2026): the comparison stays ours until he decides to show
+it, so they are ignored by git, absent from PUBLIC_FILES, and live only in the maintainer's checkout. This tool, which holds no
+score, is public. It writes, between two markers of that page only,
 
-* in docs/TEST_ROMS.md (scope ``all``): one table of every supported machine, one row per test ROM measured (« no row yet » for a
-  machine that has none), then a section per measured machine with the test ROM, its method, the full table and the credit of the
-  engine Retro-Recomp's rows come from;
-* in a machine page (scope: the machine id, e.g. ``nes``): the full table of each test ROM of that machine. The page of a machine is
-  the one of the « | Console | Page | » table of docs/QUALIFICATION.md, read through tools/qualification_gauges.py.
+* one table of every supported machine, one row per test ROM measured (« no row yet » for a machine that has none), then a
+  section per measured machine with the test ROM, its method, the full table and the credit of the engine Retro-Recomp's rows
+  come from.
 
-    <!-- test-rom-results:begin nes (written by tools/test_rom_results.py from docs/data/test_rom_results.json: edit the data, not this block) -->
-    <!-- test-rom-results:end nes -->
+    <!-- test-rom-results:begin all (written by tools/test_rom_results.py from docs/data/test_rom_results.json: edit the data, not this block) -->
+    <!-- test-rom-results:end all -->
 
-A machine with rows needs these two markers in its page (the tool never places them); markers for a machine without rows are an error.
+No other page holds such a block: a marker in README.md or in another page under docs/ is an error, so that a comparison cannot
+reach a public page by accident. Where the two private files are absent (a public clone, a worktree, the CI), ``--check`` says so
+and passes; where only one of them is present, it fails.
 The tables give measured numbers only, each with its version and date, and « not measured yet » for a cell that was not measured. A
 score counts how many of one test ROM's checks a program passes: it speaks of the CPU and the chips only, not of gameplay, physical
 latency or the share of native code, and it is not a ranking.
@@ -36,8 +38,9 @@ Format 2 of the data file (5 December 2026: the frame cost gives its method, spr
   highest median) and ``net`` (``mean_ms``, ``low_ms``, ``high_ms``, ``runs``: the mean of an unthrottled run, start-up taken out),
   and optional ``options`` (the core options pinned for it, one text). The method is the one of docs/TEST_ROMS.md.
 
-    python -B tools/test_rom_results.py --check    # exit 1 when a page differs from the data file, or the data file is wrong
-    python -B tools/test_rom_results.py --write    # rewrite the blocks between the markers
+    python -B tools/test_rom_results.py --check    # exit 1 when the page differs from the data file, the data file is wrong
+                                                   # or a block sits outside the private page
+    python -B tools/test_rom_results.py --write    # rewrite the block between the markers
 """
 from __future__ import annotations
 
@@ -72,7 +75,7 @@ sys.path.insert(0, str(REPO))
 
 
 class DataError(ValueError):
-    """The data file is not a valid format-2 file, or a page's markers do not match it."""
+    """The data file is not a valid format-2 file, or the markers are not where they belong."""
 
 
 def registry() -> dict[str, tuple[str, str, bool]]:
@@ -256,15 +259,6 @@ def rom_table(rom: dict, rows: list[dict]) -> list[str]:
     return lines
 
 
-def machine_block(data: dict, machine: str, machines: dict) -> str:
-    """The block of one machine page: the full table of each of its test ROMs, and the way to the page of every machine."""
-    lines = []
-    for _, rom, rows in _roms(data, machine):
-        lines += rom_table(rom, rows) + ['']
-    lines.append(f'The same rows, beside the other machines: [TEST_ROMS.md](TEST_ROMS.md#{anchor(machines[machine][0])}).')
-    return '\n'.join(lines)
-
-
 def _last(rows: list[dict], kind: str) -> str:
     mine = [row for row in rows if row['kind'] == kind]
     return _score(mine[-1]) if mine else NOT_MEASURED
@@ -334,41 +328,37 @@ def rewritten(text: str, scope: str, body: str) -> str:
     return before + '\n\n' + body + '\n\n' + after
 
 
-def expected_pages(data: dict, machines: dict, pages: dict) -> dict[Path, list[str]]:
-    """{page: [scopes]} that must hold a block: TEST_ROMS.md, and each measured machine's page."""
-    out = {PAGE: [ALL]}
-    for machine in measured_machines(data):
-        if machine not in pages:
-            raise DataError(f'{machine}: no page in the « | Console | Page | » table of docs/QUALIFICATION.md')
-        out.setdefault(DOCS / pages[machine], []).append(machine)
-    return out
+def stray_blocks(root: Path = REPO) -> list[str]:
+    """The pages other than the private one that hold a test-rom-results marker: README.md and every page under docs/."""
+    page = root / 'docs' / 'TEST_ROMS.md'
+    paths = [root / 'README.md', *sorted((root / 'docs').rglob('*.md'))]
+    return [path.relative_to(root).as_posix() for path in paths
+            if path != page and path.is_file() and 'test-rom-results:' in path.read_text(encoding='utf-8')]
 
 
-def plan(data: dict | None = None) -> list[tuple[Path, str, str]]:
-    """[(page, current text, text with its blocks rebuilt)], after checking that the markers are where the data needs them."""
+def render_page(text: str, data: dict, machines: dict, pages: dict) -> str:
+    """The private page with its one block rebuilt; DataError when its markers are not the one « all » block."""
+    found = blocks(text)
+    if found != [ALL]:
+        raise DataError(f'docs/TEST_ROMS.md: one block « {ALL} » is expected, found {found or "none"}')
+    return rewritten(text, ALL, global_block(data, machines, pages))
+
+
+def plan() -> tuple[str, str] | None:
+    """(current text, text with its block rebuilt) of the private page, or None where the page and its data are both absent."""
+    stray = stray_blocks()
+    if stray:
+        raise DataError(f"{', '.join(stray)}: a test-rom-results block outside docs/TEST_ROMS.md; the comparison stays on that "
+                        'private page until the owner decides to show it')
+    present = PAGE.is_file(), DATA.is_file()
+    if not any(present):
+        return None
+    if not all(present):
+        missing = 'docs/data/test_rom_results.json' if present[0] else 'docs/TEST_ROMS.md'
+        raise DataError(f'{missing} is missing beside the other private file')
     machines = registry()
-    data = load(machines=machines) if data is None else data
-    pages = machine_pages()
-    wanted = expected_pages(data, machines, pages)
-    out = []
-    for path in sorted(DOCS.glob('*.md')):
-        text = path.read_text(encoding='utf-8')
-        found, needed = blocks(text), wanted.get(path, [])
-        if sorted(found) != sorted(needed):
-            stray, missing = sorted(set(found) - set(needed)), sorted(set(needed) - set(found))
-            raise DataError(f"docs/{path.name}: " + '; '.join(filter(None, (
-                missing and f"add the test-rom-results markers for {', '.join(missing)} where the table goes",
-                stray and f"markers for {', '.join(stray)}, which has no rows in the data file or belongs to another page"))))
-        new = text
-        for scope in found:
-            body = global_block(data, machines, pages) if scope == ALL else machine_block(data, scope, machines)
-            new = rewritten(new, scope, body)
-        if found:
-            out.append((path, text, new))
-    missing = sorted(set(wanted) - {path for path, _, _ in out})
-    if missing:
-        raise DataError(f"{', '.join(path.name for path in missing)}: the page does not exist")
-    return out
+    text = PAGE.read_text(encoding='utf-8')
+    return text, render_page(text, load(machines=machines), machines, machine_pages())
 
 
 def main(argv=None) -> int:
@@ -378,25 +368,27 @@ def main(argv=None) -> int:
     mode.add_argument('--write', action='store_true')
     args = parser.parse_args(argv)
     try:
-        pages = plan()
+        page = plan()
     except DataError as error:
         print(f'test ROM results: {error}')
         return 1
+    name = PAGE.relative_to(REPO).as_posix()
+    if page is None:
+        print(f'{name} and its data are private and not in this checkout: nothing to ' + ('write' if args.write else 'check'))
+        return 1 if args.write else 0
+    old, new = page
     if args.write:
-        for path, old, new in pages:
-            name = path.relative_to(REPO).as_posix()
-            if new != old:
-                path.write_text(new, encoding='utf-8', newline='')
-                print(f'{name}: rewritten')
-            else:
-                print(f'{name}: already in agreement with the data file')
+        if new != old:
+            PAGE.write_text(new, encoding='utf-8', newline='')
+            print(f'{name}: rewritten')
+        else:
+            print(f'{name}: already in agreement with the data file')
         return 0
-    bad = [path.relative_to(REPO).as_posix() for path, old, new in pages if new != old]
-    if bad:
-        print(f"{', '.join(bad)}: the block between the test-rom-results markers does not match docs/data/test_rom_results.json; "
+    if new != old:
+        print(f'{name}: the block between the test-rom-results markers does not match docs/data/test_rom_results.json; '
               'run python -B tools/test_rom_results.py --write')
         return 1
-    print(f'{len(pages)} pages: the test-ROM tables match docs/data/test_rom_results.json')
+    print(f'{name}: the test-ROM tables match docs/data/test_rom_results.json')
     return 0
 
 
