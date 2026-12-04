@@ -162,7 +162,10 @@ class Game:
                  link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
-        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
+        # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
+        # beside the suite gave scenario 21 its sticks (4 December 2026).
+        from tools.hostkit_capabilities_selftest import REAL_PADS_OFF
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
         for name in (ENV, 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO', 'RETRORECOMP_HOST_TEST_FILTER',
                      'RETRORECOMP_HOST_TEST_FRAMES'):
             env.pop(name, None)
@@ -181,9 +184,8 @@ class Game:
         if gun_menu:
             env['SESSION_FAKE_GUN_MENU'] = '1'
         env.pop('SESSION_FAKE_PAD_HELD', None)
-        if pad_held:         # the real pads stay out of it
-            env.update({'SESSION_FAKE_PAD_HELD': '1', **{name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
-                                                                               'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}})
+        if pad_held:
+            env['SESSION_FAKE_PAD_HELD'] = '1'
         env.pop('SESSION_FAKE_GUN_PAD', None)
         env.pop('SESSION_FAKE_PADKEYS', None)
         env.pop('SESSION_FAKE_PADKEYS_OPTION', None)
