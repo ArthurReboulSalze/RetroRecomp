@@ -138,14 +138,17 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # 16: the next release's inputs (28 November 2026): the service switch of the CPS-1.5's test menu (a row of the switch table and the IN0 bit in
 # native/cps1_machine.c), then, before any release, the CPS-2 spinner, paddle and single-board sets (board lines, a switch row). The translated
 # code is unchanged; the revision is raised because the pins cover the whole generator.
-GENERATOR_REVISION = 16
+# 17: the step index's maps (ROM, RAM chains, graphics keys) are written by retrorecomp/dense_tables.py (4 December 2026, table slimming): the
+# narrowest type and pages where they pay, read through `name_at()`. Which step a position finds is unchanged, and so is every translated step;
+# the revision is raised because the pins cover the whole generator, and dense_tables.py joins the pinned sources.
+GENERATOR_REVISION = 17
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
 # multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do.
 NATIVE_INPUTS = ('native/cps1_native.c', 'native/cps1_native.h', 'native/cps1_z80_native.h',
                  'native/cps1_machine.c', 'native/cps1_machine.h', 'native/cps1_cps2_board.inc', 'native/md_prefetch.inc')
 GENERATOR_SOURCES = ('retrorecomp/cps1_codegen.py', 'retrorecomp/cps1_build.py', 'retrorecomp/cps1_kabuki.py', 'retrorecomp/m68000.py',
                      'retrorecomp/neogeo_codegen.py', 'retrorecomp/neogeo_z80.py', 'retrorecomp/megadrive_z80.py',
-                     'retrorecomp/m68000_state_rules.py', 'retrorecomp/megadrive_rules.py')
+                     'retrorecomp/m68000_state_rules.py', 'retrorecomp/megadrive_rules.py', 'retrorecomp/dense_tables.py')
 
 
 def text_digest(name: str, root: Path | None = None) -> str:
