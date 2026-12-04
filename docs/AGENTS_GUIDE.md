@@ -6,6 +6,7 @@ the reasons live in [STANDARDS.md](STANDARDS.md) and
 [ARCHITECTURE.md](ARCHITECTURE.md). Claude Code loads this page through the
 one-line `CLAUDE.md` at the repository root. Codex and other tools that read
 `AGENTS.md` find it through that short page, also at the root.
+How the team of agents behind the project is organised: [AGENT_TEAM.md](AGENT_TEAM.md).
 
 ## What the project is
 
