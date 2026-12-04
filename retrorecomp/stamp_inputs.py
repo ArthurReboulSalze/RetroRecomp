@@ -71,6 +71,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_covers',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'gui_front_end', 'front_end', 'front_end_view', 'front_end_menu',
+                               # front_end_view.py's parts (rule 12): what they share, the drawing, the actions.
+                               'front_end_common', 'front_end_drawing', 'front_end_actions',
                                # The toolbar's and the queue's own pictures (polylines registered in ICON_PATHS).
                                'gui_icons',
                                # Multiplayer: host or join a room, local or Internet (the lobby of retrorecomp/netplay); its

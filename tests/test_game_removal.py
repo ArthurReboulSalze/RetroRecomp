@@ -231,7 +231,9 @@ def all_widgets(widget):
 
 class NotInTheFrontEnd(unittest.TestCase):
     def test_the_front_end_offers_no_delete(self):
-        source = (Path(__file__).resolve().parents[1] / 'retrorecomp' / 'front_end_view.py').read_text(encoding='utf-8')
+        package = Path(__file__).resolve().parents[1] / 'retrorecomp'
+        source = ''.join((package / f'{name}.py').read_text(encoding='utf-8')       # the view and its parts
+                         for name in ('front_end_view', 'front_end_common', 'front_end_drawing', 'front_end_actions'))
         self.assertNotIn('delete_game', source)
         self.assertNotIn('game_removal', source)
 
