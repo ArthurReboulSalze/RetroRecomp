@@ -236,6 +236,11 @@ RrN64Session *rr_n64_open(const RrN64Game *game, char *error, size_t error_size)
     parallel_set_overscan_auto(true);
     o["mupen64plus-parallel-rdp-synchronous"] = "True";
     o["mupen64plus-ForceDisableExtraMem"] = "False";
+    // The pad word is libretro's buttons in the core's "Independent C-button Controls" table (n64_session.h): X, A, L and R are the
+    // C buttons, Select and R2 the N64's L and R. The core reads that table only with the option on; off, its default, the pad's
+    // L and R bits were the triggers and C-Up, C-Down and the N64's L and R reached nothing (a player's report, 4 December 2026;
+    // so since 1.7.6, when the right stick became the C buttons' bindings).
+    o["mupen64plus-alt-map"] = "True";
     const char *pak = game->pak && *game->pak ? game->pak : "memory";
     for (const char *key : {"mupen64plus-pak1", "mupen64plus-pak2", "mupen64plus-pak3", "mupen64plus-pak4"}) o[key] = pak;
     rr_n64_cpu_mode = game->cpu == RR_N64_CPU_OBSERVE ? 1 : game->cpu == RR_N64_CPU_NATIVE ? 2 : 0;

@@ -450,6 +450,22 @@ A « CPU speed: Normal / x2 / x4 » row on F2's options page of the Nintendo 64 
 default. It moves the Nintendo 64's **game** and **host** stamps and no other machine's (the row's words are in the adapter, so no catalogue
 changes); its exports are converted again in full, and the quick states of an older export are refused. At Normal, a game's run is the same as before.
 
+## Nintendo 64: the C buttons, L and R reach the game (next release)
+
+A player's report (4 December 2026): « only C-Left seems to register », on the keyboard and on pads. Since 1.7.6 the game read **C-Left as
+L, C-Right as R, and nothing for C-Up, C-Down and the N64's own L and R**, whatever the bindings: the session hands the core its pad in the
+core's « Independent C-button Controls » table and never turned that option on, so the core read the other table. It is on now
+(`n64_session.cpp`). The F2 bindings did not change and were never the fault.
+
+**Checked** on Super Mario 64 (PAL), each button pressed alone, the pad word the game itself reads from the controller: before, L 0, R 0,
+C-Up 0, C-Down 0, C-Left 0x0020 (L), C-Right 0x0010 (R); with the option, L 0x0020, R 0x0010, C-Up 0x0008, C-Down 0x0004, C-Left 0x0002,
+C-Right 0x0001, the N64's own values; A, B, Z, Start and the d-pad as before. `tests/test_n64_native.py` checks that the session's pad bits
+are the pinned core's table for that option and that the session turns it on. The host kit's own check (`tools/n64_sticks_selftest.py`)
+already showed that the right stick and the keys set the right bits.
+
+**What moves:** the Nintendo 64 game stamp (it moves in this release anyway). A conversion's scripted routes that press the C buttons, L or
+R now press them for real, so their traces change. Exports of 1.7.6 to 1.12.1 keep the fault until they are converted again.
+
 ## Nintendo 64: a field lasts the console's Count (next release)
 
 The core gave a VI field the VI's clock over the refresh rate in Count ticks, as if Count ran at the VI's clock: 992,836 on PAL and 811,092
