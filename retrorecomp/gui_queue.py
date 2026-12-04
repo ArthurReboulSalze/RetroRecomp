@@ -39,6 +39,16 @@ def rom_patterns() -> str:
     return ' '.join('*' + extension for extension in extensions)
 
 
+
+def conversion_log(result: dict, item) -> Path | None:
+    """The conversion log of a queue row: the one its conversion in this window wrote, else the newest one of its title
+    (game_logs: datas/logs/conversions); None when there is none."""
+    from .game_logs import latest_conversion_log
+    written = result.get('conversion_log')
+    if written and Path(written).is_file():
+        return Path(written)
+    return latest_conversion_log(item.title) if item is not None and getattr(item, 'title', None) else None
+
 class QueueMixin:
     """The queue of ROMs: restoring it, dropping and importing paths, the list and its menu."""
 
@@ -515,6 +525,10 @@ class QueueMixin:
         executable = result.get('executable')
         menu.add_command(label=self.tr('open_game_folder'), state=state(bool(executable)),
                          command=lambda: executable and open_local(Path(executable).parent))
+        # What the conversion said (datas/logs/conversions): this window's, else the newest one of the game's title.
+        log = conversion_log(result, item) if one else None
+        menu.add_command(label=self.tr('open_conversion_log'), state=state(log is not None),
+                         command=lambda: log and open_local(log))
         menu.add_separator()
         menu.add_command(label=self.tr('remove_from_list', count=len(rows)), command=self.remove_selected,
                          state=state(free))

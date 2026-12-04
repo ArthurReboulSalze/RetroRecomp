@@ -924,6 +924,7 @@
     "stopping_wait": "正在等待进行中的游戏完成，不会启动新游戏。",
     "tip_portrait": "打开网站上的账户页面。",
     "report_problem": "报告此问题…",
+    "open_conversion_log": "打开转换记录",
     "report_title": "报告问题",
     "report_intro": "会向维护者提交理解问题所需的内容（游戏、错误以及转换记录的最后部分）。提交前你可以看到全部内容。",
     "report_intro_manual": "请写下问题的情况。维护者会阅读每一份报告。",

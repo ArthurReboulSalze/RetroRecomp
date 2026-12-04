@@ -610,6 +610,9 @@ def main() -> int:
                       f"{record['succeeded']}/{record['requested']} ready, {record['failed']} errors, "
                       f"{record['current'] + record['existing']} unchanged, {record['pending']} not started.",
                       file=sys.stderr)
+                for game in record['games']:      # where a failed game's whole log is (datas/logs/conversions)
+                    if game['status'] == 'error' and game.get('conversion_log'):
+                        print(f"Retro-Recomp: {game['title']}: its conversion log: {game['conversion_log']}", file=sys.stderr)
                 emit_json(json.dumps(record, indent=2, ensure_ascii=False))
                 return cli.CONVERSION_FAILED if record["failed"] else 0
             else:
@@ -643,6 +646,8 @@ def main() -> int:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 result = record['games'][0]
+                if result['status'] == 'error' and result.get('conversion_log'):
+                    print(f"Retro-Recomp: the conversion log: {result['conversion_log']}", file=sys.stderr)
                 if result['status'] not in ('success', 'current'):
                     raise (ValueError if result['status'] == 'unrecognized' else ConversionError)(result['message'])
                 game_output = Path(result['executable']).parent.resolve()

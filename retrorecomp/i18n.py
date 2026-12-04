@@ -1233,6 +1233,7 @@ STRINGS = {
     'sending_discoveries': ('Sending your discoveries to the shared base…', 'Envoi de tes découvertes à la base commune…'),
     'tip_portrait': ('Open your account page on the site.', 'Ouvre ta page de compte sur le site.'),
     'report_problem': ('Report this problem…', 'Signaler ce problème…'),
+    'open_conversion_log': ('Open the conversion log', 'Ouvrir le journal de conversion'),
     'report_title': ('Report a problem', 'Signaler un problème'),
     'report_intro': ('This sends the maintainer what is needed to understand the problem: the game, the error and the end of the conversion log. You see everything before it leaves.', 'Cela envoie au mainteneur ce qu’il faut pour comprendre : le jeu, l’erreur et la fin du journal de conversion. Tu vois tout avant l’envoi.'),
     'report_intro_manual': ('Describe the problem in your own words. The maintainer reads every report.', 'Décris le problème avec tes mots. Le mainteneur lit chaque signalement.'),

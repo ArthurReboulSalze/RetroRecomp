@@ -588,6 +588,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         emit(f"{item.title} : {result['message']}")
     except Exception as exc:
         result.update(status="error", message=str(exc))
+        import traceback
+        result['_trace'] = traceback.format_exc()[-6000:]       # for its conversion log only, never kept
         if _past_time_limit(exc):
             result['timed_out'] = True
         emit(f"{item.title} : {exc}")
@@ -608,6 +610,26 @@ def _past_time_limit(error: BaseException | None) -> bool:
 
 
 def _convert_in_budget(parallel_games, *args):
+    """One game of a batch (the window's queue, the command line, Reconvert in the collection), and what it said kept in
+    `datas/logs/conversions` (game_logs.write_conversion_log; 4 December 2026, a player saw only « Error »): its lines, its
+    outcome, the trace of a failure. The result names the file (`conversion_log`)."""
+    from .game_logs import write_conversion_log
+    lines, emit = [], args[8]
+
+    def recorded(message):
+        lines.append(message)
+        emit(message)
+    result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:])
+    trace = result.pop('_trace', None)
+    if result.get('status') in ('success', 'error', 'stopped'):
+        options = args[9] if len(args) > 9 and isinstance(args[9], dict) else {}
+        path = write_conversion_log(args[1].title, lines, result, options.get('language') or 'en', trace)
+        if path is not None:
+            result['conversion_log'] = str(path)
+    return result
+
+
+def _convert_admitted(parallel_games, *args):
     # Context-local caps cannot leak between simultaneous workers.
     from .platforms import compilation_budget
     from .core import stop_requested

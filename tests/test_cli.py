@@ -391,6 +391,10 @@ class Doctor(unittest.TestCase):
                 f'[host] opened C:\\Users\\{user}\\Documents\\roms\\Tetris.gb\n[host] mail {user}@example.org\n'
                 '[session] token rr1_AbCdEf123456789 peer 203.0.113.7 and 2001:db8:85a3:0:0:8a2e:370:7334 local 192.168.1.5\n'
                 '[host] ok 12:34:56 version 1.10.0\n', encoding='utf-8')
+            conversions = root / 'datas' / 'logs' / 'conversions'
+            conversions.mkdir(parents=True)
+            (conversions / 'Tetris-20261204-100000.log').write_text(
+                f'ROM: C:\\Users\\{user}\\roms\\Tetris.gb\nResult: error: no room left\n', encoding='utf-8')
             output = root / 'bundle.zip'
             with patch('retrorecomp.game_logs.logs_folder', return_value=root / 'datas' / 'logs'), \
                     patch('retrorecomp.cli_doctor.dependencies', return_value={
@@ -403,6 +407,7 @@ class Doctor(unittest.TestCase):
             names = zipfile.ZipFile(output).namelist()
             self.assertIn('doctor.json', names)
             self.assertIn('logs/games/Tetris-20261128-100000.log', names)
+            self.assertIn('logs/conversions/Tetris-20261204-100000.log', names)      # what a conversion said, too
             everything = ''.join(zipfile.ZipFile(output).read(name).decode('utf-8') for name in names)
             for secret in (user, 'rr1_AbCdEf123456789', '203.0.113.7', '192.168.1.5', '2001:db8', '@example.org'):
                 self.assertNotIn(secret, everything, secret)
