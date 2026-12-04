@@ -183,6 +183,9 @@ typedef struct {
     const ArcadeControl *controls; int control_count;
     const ArcadeAnalog *analogs; int analog_count;
     const ArcadeDip *dips; int dip_count;
+    /* A gun set's own adjustment (D49: a gun game starts calibrated), as script rows (« frame p1 p2 ... gN=X,Y », arcade_main.c): what the conversion's routes play
+     * from a blank memory; NULL for a set without one. Inputs only, our own: no ROM byte. */
+    const char *gun_setting;
 } ArcadeGame;
 extern const ArcadeGame arcade_game;
 

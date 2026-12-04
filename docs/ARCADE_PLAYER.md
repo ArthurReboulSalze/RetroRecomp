@@ -60,10 +60,12 @@ file, and a match teaches nothing. The next conversion takes the file in and giv
 
 ## Command line of a game
 
-`--headless --frames N --script FILE --trace FILE --report FILE --reference --pcm FILE --save-state FILE --save-at N --load-state FILE --ignore-load-error --checkpoint N
+`--headless --set-guns --frames N --script FILE --trace FILE --report FILE --reference --pcm FILE --save-state FILE --save-at N --load-state FILE --ignore-load-error --checkpoint N
 FILE --capture FOLDER --capture-every N --performance-report FILE --measure-from N --snapshot-check --dips PORT:VALUE,...`
 
-A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`: pad words in hexadecimal, held until the next line. A trace line is
+A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`: pad words in hexadecimal, held until the next line. `--set-guns` first plays the
+set's own gun adjustment (`ArcadeGame.gun_setting`, [HOST_KIT D49](HOST_KIT.md#d49)) unseen, then starts again from frame 0 with the memory it wrote, as the window does on a
+first start. A trace line is
 `frame,cpu,ram,image,pcm,values`.
 
 ## Limits today

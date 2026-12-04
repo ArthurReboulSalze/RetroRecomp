@@ -16,7 +16,7 @@
  *   - "pointer": a game with a mouse and no gun.
  *   - "pictures": the gun page's motion rows and the Pointer page, in French, saved as BMP files beside the executable. */
 
-static bool motion_two, motion_optional, bluetooth, mouse_case, pictures;   /* motion_case: checks.c */
+static bool motion_two, motion_optional, bluetooth, mouse_case, pictures, lone;   /* motion_case: checks.c */
 static int enables[2], enabled_on[2];
 static bool fake_simple, clicked[2];
 static Uint64 pad_clock[2];
@@ -212,6 +212,22 @@ static void gyro_script(void) {
         if (!wait_frames(2)) break;
         CHECK(sx - g.x >= 60);
         ++step; break;
+    default: break;
+    }
+}
+
+/* D49, two-gun games: one mouse remembered on gun 2 while gun 1 has no mouse and no name takes gun 1 (Arthur's Alien3); a device without a name
+ * takes no gun by its click. The base file's [Mice] then says so. */
+static void lone_script(void) {
+    switch (step) {
+    case 0:
+        CHECK(rrhk_base_write_ready());
+        rr_ini_set(L"Mice", L"gun1", L"", rrhk_base_file());
+        rr_ini_set(L"Mice", L"gun2", L"Mouse L", rrhk_base_file());
+        ++step; break;
+    case 1: rrhk_mice_event(301, "Mouse L", 1, 0, 0, 0); ++step; break;     /* its first report, a motion */
+    case 2: rrhk_mice_event(302, "", 0, 0, 1, 0); rrhk_mice_event(302, NULL, 0, 0, 0, 1); ++step; break;   /* a click without a name */
+    case 3: ++step; break;
     default: break;
     }
 }

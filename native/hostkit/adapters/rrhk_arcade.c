@@ -65,9 +65,31 @@ static void pointer_input(int player, RrhkPointer p)
     aim[player] = p.offscreen ? (ArcadeGun){0, 0, 1, 0} : arcade_gun_shown(p.x, p.y, display_width(), visible_height(), arcade_game.rotation);
     trigger[player] = (uint16_t)((p.fire ? 1 << ARCADE_B1 : 0) | (p.aux ? 1 << ARCADE_B2 : 0) | (p.secondary ? 1 << ARCADE_B3 : 0) | (p.start ? 1 << ARCADE_START : 0));
 }
+/* D49: a gun set's first start plays its own adjustment, a few frames at a time, before the game: the picture stays dark, nothing is heard, a notice says it.
+ * Each window frame spends about SETTING_MS on it. In a match it is left for the next start alone (the host's saved memory is the match's anyway). */
+#define SETTING_MS 14
+static bool setting;
+static bool setting_frame(void)
+{
+    if (rrhk_session_active()) { setting = false; return false; }
+    const Uint64 begun = SDL_GetPerformanceCounter(), budget = SDL_GetPerformanceFrequency() * SETTING_MS / 1000;
+    int done;
+    do done = arcade_set_guns_step(20); while (done >= 0 && done < 100 && SDL_GetPerformanceCounter() - begun < budget);
+    if (done < 0 || done >= 100) {
+        setting = false;
+        fprintf(stderr, done < 0 ? "[host] the guns' adjustment failed; the game starts as it is\n" : "[host] guns set by the game's own adjustment (a first start)\n");
+        rrhk_notice(rr_tr(done < 0 ? "Guns not set: the game asks for it" : "Guns set"), 2000);
+        return true;
+    }
+    char text[96];
+    snprintf(text, sizeof text, rr_tr("Setting the guns, once only... %d%%"), done);
+    rrhk_notice(text, 500);
+    return true;
+}
 /* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */
 static bool run_frame(uint16_t p1, uint16_t p2)
 {
+    if (setting) return setting_frame();
     ArcadeHeld held;
     memset(&held, 0, sizeof held);
     const uint64_t frame = arcade_frame_index();
@@ -106,6 +128,10 @@ static int display_width(void) { return sideways() ? visible_height() * 3 / 4 : 
 static const uint32_t *pixels(void)
 {
     const ArcadePicture p = shown();
+    if (setting) {                                                        /* D49: the adjustment is not the player's to see */
+        for (size_t at = 0; at < (size_t)turned_side * turned_side; ++at) turned[at] = 0xff000000u;
+        return turned;
+    }
     for (int y = 0; y < p.height; ++y) {
         const uint32_t *line = p.pixels + (size_t)y * p.pitch;
         for (int x = 0; x < p.width; ++x) {
@@ -281,6 +307,10 @@ const RrhkMachine *rrhk_adapter(void)
 int arcade_window(void)
 {
     arcade_saves_begin(NULL);                                             /* false: the game plays on without saving, and says it */
+    /* D49: a gun set on its first start (no saved memory yet) plays its own adjustment, a few frames a window frame with a notice (setting_frame), so that a
+     * player alone with a mouse is not stopped by it (Laser Ghost asks for two players' buttons together, Alien3 its test menu for the gun limits a blank
+     * EEPROM lacks). The saved memory keeps it from then on. */
+    setting = arcade_saves_fresh() && arcade_game.gun_setting && arcade_set_guns_begin(arcade_game.gun_setting, GUN_SETTING_SETTLE);
     int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
     if (!arcade_saves_close()) { fprintf(stderr, "The cabinet's saved memory could not be written.\n"); result = result ? result : 3; }
     if (resampler) SDL_FreeAudioStream(resampler);

@@ -117,6 +117,10 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
         else '-1, 0, 0, 0') for dip in switches)
     analog_text = ''.join('    {%s, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d},\n' % tuple(row) for row in analogs)
     title_bytes = ''.join('\\%03o' % byte if byte < 32 or byte > 126 or byte in b'"\\' else chr(byte) for byte in title.encode('utf-8'))
+    setting = machine.gun_setting(game) if machine.gun_setting and int(extra.get('guns', 0)) else None
+    if setting and any(not row.isascii() or '\n' in row for row in setting):
+        raise ValueError(f'{machine.label}: a row of the gun adjustment of {game["set"]} is not one ASCII line.')
+    setting_text = text('\n'.join(setting) + '\n') if setting else 'NULL'
     return f'''/* The controls and switches of one set, from the catalogue (retrorecomp/arcade_game.py). No ROM data. */
 #include "arcade_board.h"
 static const ArcadeControl controls[] = {{
@@ -130,7 +134,8 @@ const ArcadeGame arcade_game = {{
     {'true' if extra.get('start_is_button1') else 'false'},
     {{{', '.join(text(port) for port in machine.ports)}}},
     {{{', '.join('0x%xu' % game['inputs'].get(port, {}).get('default', 0) for port in machine.ports)}}}, {len(machine.ports)},
-    controls, {len(mapped)}, analogs, {len(analogs)}, dips, {len(switches)}}};
+    controls, {len(mapped)}, analogs, {len(analogs)}, dips, {len(switches)},
+    {setting_text}}};
 '''
 
 
