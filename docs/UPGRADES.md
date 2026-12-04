@@ -153,8 +153,10 @@ the imports from each profile's convert hook; the per-machine branches of shared
 The maps a conversion writes from each ROM position to its native step or function are written by one shared helper, `retrorecomp/dense_tables.py`: the narrowest
 unsigned type that holds every value, and pages written once where long runs are empty or repeat (an idea from popcar2's SNES pull request). Each machine's
 generator moves to it on its own branch, with its own proof: the same native code, the same counted fallback, the same reference comparisons, a smaller
-executable. The helper is in the game stamps of the machines whose generator uses it (CPS-1 and CPS-2, the Neo Geo code generator's group, the arcade 68000
-boards, the Game Boy and Color, the Mega Drive Z80 generator's group): their exports are upgraded.
+executable. The helper is in the game stamps of the machines whose generator uses it, twenty in all: CPS-1 and CPS-2, the Game Boy and Color, and the groups
+of the Neo Geo code generator, the arcade 68000 boards and the Mega Drive Z80 generator (Neo Geo, X68000, Amiga 500 and 1200, Atari ST, Mega Drive,
+Mega-CD, 32X, System 16, 18, 24 and 32, X Board, Y Board, Konami, GX400). Their exports are upgraded. The banked Z80 chain (Master System, Game Gear,
+SG-1000, ColecoVision, MSX, CPC, ZX Spectrum) uses its C twin, `native/dense_table_emit.h`, which writes the same text.
 
 ## Every machine: a game whose every test route is still or black is said so (next release)
 

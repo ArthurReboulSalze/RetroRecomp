@@ -1,7 +1,9 @@
 """Dense lookup tables (retrorecomp/dense_tables.py): the narrowest type, the paged layout only where it pays, the same text for the
 same values, and a generated table that reads back every value once compiled."""
+import hashlib
 import os
 import random
+import re
 import shutil
 import subprocess
 import tempfile
@@ -48,6 +50,9 @@ def _cases() -> dict[str, list[int]]:
     }
 
 
+PINNED_TEXT = 'c19b705f8155899bef79922a4d766031ab971352afb57abe5bae5202b5611e74'
+
+
 class RuleTests(unittest.TestCase):
     def test_the_narrowest_type(self):
         self.assertEqual(dt.narrowest(0), ('uint8_t', 1))
@@ -78,10 +83,26 @@ class RuleTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             dt.dense_map('m', [1.5])
 
-    def test_the_same_values_give_the_same_text(self):
+    def test_the_text_is_pinned(self):
+        """The text of every case, fingerprinted: a change of the format changes executables and must be deliberate (update the
+        fingerprint, and say it in docs/UPGRADES.md)."""
+        text = ''.join(dt.dense_map('m', values).text for values in _cases().values())
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), PINNED_TEXT)
+
+    def test_the_stated_size_is_what_is_written(self):
+        sizes = {'uint8_t': 1, 'uint16_t': 2, 'uint32_t': 4}
         for name, values in _cases().items():
             with self.subTest(case=name):
-                self.assertEqual(dt.dense_map('m', values).text, dt.dense_map('m', list(values)).text)
+                table = dt.dense_map('m', values)
+                written = sum(sizes[ctype] * int(count) for ctype, count in re.findall(r'static const (uint\d+_t) \w+\[(\d+)\]', table.text))
+                self.assertEqual(written, table.bytes)
+                self.assertNotIn('*', table.text, 'no pointer: no relocation')
+
+    def test_paged_only_at_three_quarters_or_less(self):
+        for values in _cases().values():
+            table = dt.dense_map('m', values)
+            if table.layout == 'paged':
+                self.assertLessEqual(4 * table.bytes, 3 * table.flat_bytes)
 
 
 @unittest.skipUnless(_compiler(), 'no C compiler on this PC')
@@ -98,7 +119,8 @@ class CompiledTests(unittest.TestCase):
         c = self.folder / f'{name}.c'
         c.write_text(source, encoding='utf-8', newline='\n')
         exe = self.folder / (name + ('.exe' if os.name == 'nt' else ''))
-        subprocess.run([self.cc, '-O1', '-std=c11', '-w', f'-I{ROOT / "native"}', str(c), '-o', str(exe)], check=True,
+        subprocess.run([self.cc, '-O1', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', f'-I{ROOT / "native"}',
+                        str(c), '-o', str(exe)], check=True,
                        capture_output=True, timeout=300)
         return exe
 
