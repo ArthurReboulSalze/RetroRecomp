@@ -71,11 +71,15 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_covers',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'gui_front_end', 'front_end', 'front_end_view', 'front_end_menu',
+                               # front_end_view.py's parts (rule 12): what they share, the drawing, the actions.
+                               'front_end_common', 'front_end_drawing', 'front_end_actions',
                                # The toolbar's and the queue's own pictures (polylines registered in ICON_PATHS).
                                'gui_icons',
                                # Multiplayer: host or join a room, local or Internet (the lobby of retrorecomp/netplay); its
                                # rounded cards and round button (rounded_ui, Pillow pictures, proposal A of 19 Nov 2026).
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
+                               # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
+                               'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -148,6 +152,11 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'game_details','game_metadata','game_card_view','rom_sources',
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
+                               # knowledge_exchange.py's parts (rule 12): the .rrknowledge document and the base's archive.
+                               'knowledge_document', 'knowledge_base_archive',
+                               # online.py's parts (rule 12): the service plumbing, the account, the leaderboard, the
+                               # uploads, the paths received and the problem reports.
+                               'online_link', 'online_account', 'online_board', 'online_sharing', 'online_base', 'online_reports',
                                # How the converter's own requests to the service are opened and tried again.
                                'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
@@ -158,6 +167,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # Places the player's own MSU-1 pack beside a published Super Nintendo game (a link or a copy):
                                # files the game looks for when it starts, never read by a conversion or put into a game.
                                'msu1_pack',
+                               # Applies the player's own patch (a ROM hack, a translation) to a copy of their dump before it is
+                               # queued: the copy is a game of its own, known by its SHA-256 like any dump; how a given dump
+                               # converts never depends on these modules (4 December 2026).
+                               'rom_patch', 'rom_patch_formats',
                                # The registration list of the machines: a new machine adds one line there and
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',
@@ -358,8 +371,8 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_audio.c', 'hostkit/shell/rrhk_events.c', 'hostkit/shell/rrhk_input.c',
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
-    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_shot.inc',
+    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_shot.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -492,11 +505,14 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_resume.inc',
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
+        'native/hostkit/shell/rrhk_padkeys.inc',
+        'native/hostkit/shell/rrhk_profile_switch.inc',
         'native/hostkit/shell/rrhk_shot.inc',
         'native/hostkit/shell/rrhk_chat.inc',
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
         'native/hostkit/shell/rrhk_mice.inc',
+        'native/hostkit/shell/rrhk_motion.inc',
         'native/hostkit/shell/rrhk_timing.c',
         'native/hostkit/shell/rrhk_video.c',
         'native/audio_checks.c',
@@ -1790,6 +1806,10 @@ INPUTS = _resolve({
     'shares:disc_pack': (
         'native/disc_pack.c',
         'native/disc_pack.h',
+        'native/disc_pack_sector.c',
+        'native/disc_pack_sound.c',
+        'native/disc_pack_encoder/disc_pack_encoder.c',
+        'retrorecomp.disc_encoder',
         'retrorecomp.disc_pack',
     ),
     # The generator of guarded native code for the instructions a computer runs from RAM (the X68000 now, the Amiga when it joins). Game role.

@@ -21,7 +21,7 @@ chunks in order, at most MAX_SAVE bytes in all. The guest's game plays on those 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import hmac
 import re
@@ -202,6 +202,9 @@ class Game:
     title: str
     game_options: str = ''
     gun_mode: int = 0                # gun_modes.NONE / TURNS / GUN_AND_PAD / TWO_GUNS: how its light guns are played (lobby 5)
+    # The host's own: its one gun is port 2's (gun_modes.gun_on_port2), so « a gun and a pad » is not offered. Not on the wire, not
+    # in the digest nor in a comparison: a guest's copy of the pick says False, and only the host chooses the mode.
+    gun_port2: bool = field(default=False, compare=False)
 
     def digest(self) -> bytes:
         """The identity the LAUNCH carries as its stamp: what is compared in this mode, never the title or the options the

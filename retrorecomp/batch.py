@@ -18,6 +18,7 @@ from . import core_budget
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
+from .rom_patch import patched_title
 from .systems import (ALL_PROFILES, profile_for_path, get_profile, drop_foreign_options,
                       UnsupportedConsoleError, ConsoleMismatchError)
 
@@ -65,6 +66,8 @@ def identify(path: Path, selected_system: str | None = None) -> BatchItem:
         rom = system.read_rom(path)
         if system.title_from_romset:
             title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", rom.title.split(' / ',1)[0]).strip() or path.stem
+        # A copy the player patched (rom_patch.py) keeps « Title [hack] », which the bracket rule above would drop.
+        title = patched_title(path) or title
         byte_size = rom.size if hasattr(rom, 'size') else len(rom.data)
         return BatchItem(path, title, system.id, rom.sha256, byte_size,
                          video_hint=system.default_video_mode(path),

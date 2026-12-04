@@ -4,10 +4,14 @@ The C reader of the same pack is checked by tools/disc_pack_selftest.py, which u
 """
 from __future__ import annotations
 
+import hashlib
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -48,6 +52,31 @@ def ready(folder: Path, gap: int = 30, name: str = 'ready') -> psx_disc.Disc:
 
 def cooked(folder: Path) -> psx_disc.Disc:
     return sheet(folder, 'cooked.cue', {'cooked.bin': image(0, 9, 2048, 0)}, 'FILE "cooked.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n')
+
+
+def noise(folder: Path) -> psx_disc.Disc:
+    """Sectors no codec makes smaller, among others; a track that does not end with a whole block."""
+    hard = b''.join(hashlib.sha256(bytes([n % 251, n // 251, 7])).digest() for n in range(16 * 2352 // 32))
+    return sheet(folder, 'noise.cue', {'noise.bin': image(0, 8) + hard + image(60, 11)}, 'FILE "noise.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+
+
+def mode1(folder: Path) -> psx_disc.Disc:
+    """Two seconds of pregap left out, then raw Mode 1 sectors with their real EDC and parity; one of them has a byte of parity wrong."""
+    from retrorecomp import cd_chd
+    rows = []
+    for number in range(19):
+        head = SYNC + bytes([0, 2 + number // 75, (number % 75 // 10) << 4 | number % 75 % 10, 1])
+        body = bytearray(head + bytes((number * 5 + n // 3) % 256 for n in range(2048)) + bytes(288))
+        value = 0
+        for byte in body[:2064]:
+            value ^= byte
+            for _ in range(8):
+                value = value >> 1 ^ (0xD8018001 if value & 1 else 0)
+        body[2064:2068] = value.to_bytes(4, 'little')
+        cd_chd._ecc_generate(body)
+        rows.append(body)
+    rows[17][2100] ^= 1
+    return sheet(folder, 'mode1.cue', {'mode1.bin': b''.join(rows)}, 'FILE "mode1.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
 
 
 class DiscPackTests(unittest.TestCase):
@@ -134,6 +163,87 @@ class DiscPackTests(unittest.TestCase):
         with self.assertRaises(psx_disc.DiscError):
             disc_pack.write([disc], path)
         self.assertEqual([p.name for p in self.folder.glob('cut.pack*')], [])
+
+    def all_sectors(self, path: Path) -> list[bytes]:
+        with disc_pack.Reader(path) as reader:
+            return [reader.sectors(track, 0, track.sectors) for tracks, _ in reader.pack.discs for track in tracks]
+
+    def test_a_pack_that_does_not_fit_on_the_disk_is_refused_before_it_is_written(self):
+        disc = self.keep(mixed(self.folder))
+        with mock.patch.object(shutil, 'disk_usage', return_value=SimpleNamespace(free=disc_pack.SPARE)), self.assertRaisesRegex(disc_pack.PackError, 'not enough free space'):
+            disc_pack.write([disc], self.folder / 'full.pack')
+        self.assertEqual([p.name for p in self.folder.glob('full.pack*')], [])
+
+    def test_without_the_pinned_zstd_the_sectors_are_held_as_they_are(self):
+        disc, path = self.keep(mixed(self.folder)), self.folder / 'out.pack'
+        raw = disc_pack.write([disc], path)
+        good = path.read_bytes()
+        with mock.patch.object(disc_pack, 'can_compress', return_value=False):
+            self.assertEqual(disc_pack.write([disc], path, compress=True), raw)
+        self.assertEqual(path.read_bytes(), good)
+        self.assertEqual(self.all_sectors(path), [image(0, 20), image(40, 12, mode=0), image(90, 5, mode=0)])
+
+
+@unittest.skipUnless(disc_pack.zstd, 'this Python has no compression.zstd')
+class CompressedPackTests(unittest.TestCase):
+    setUp, keep, all_sectors = DiscPackTests.setUp, DiscPackTests.keep, DiscPackTests.all_sectors
+
+    def both(self, *discs):
+        raw, small = self.folder / 'raw.pack', self.folder / 'small.pack'
+        return raw, disc_pack.write(discs, raw), small, disc_pack.write(discs, small, compress=True)
+
+    def test_this_python_compresses_with_the_pinned_release(self):
+        self.assertTrue(disc_pack.can_compress(), 'disc_pack.ZSTD_VERSION is not the zstd of the Python that builds Retro-Recomp')
+
+    def test_every_sector_reads_back_and_the_tracks_are_those_of_the_raw_pack(self):
+        raw, before, small, after = self.both(*(self.keep(make(self.folder)) for make in (mixed, ready, cooked, noise)))
+        self.assertEqual((before.version, after.version), (1, 2))
+        self.assertEqual(after.discs, before.discs)
+        self.assertEqual(self.all_sectors(small), self.all_sectors(raw))
+        self.assertEqual({codec for codec, _, _ in after.blocks}, {disc_pack.STORED, disc_pack.ZSTD})
+        self.assertLess(small.stat().st_size, raw.stat().st_size)
+        self.assertEqual(disc_pack.find(small), after)
+        self.assertEqual(after.metadata()['sector_bytes'], before.sector_bytes)
+        with disc_pack.Reader(small) as reader:                     # any place, through the blocks' edges
+            track = reader.pack.discs[3][0][0]
+            for first, count in ((0, 1), (7, 2), (23, 12), (34, 9), (35, 1)):
+                with self.subTest(first=first):
+                    self.assertEqual(reader.sectors(track, first, count), self.all_sectors(raw)[-1][2352 * first:2352 * (first + count)])
+
+    def test_the_same_disc_gives_the_same_file_for_any_number_of_workers(self):
+        disc, files = self.keep(noise(self.folder)), []
+        for workers in (1, 1, 5):
+            disc_pack.write([disc], self.folder / 'again.pack', compress=True, workers=workers)
+            files.append((self.folder / 'again.pack').read_bytes())
+        self.assertEqual(files, files[:1] * 3)
+
+    def test_the_pack_follows_any_program_unchanged(self):
+        _, _, small, alone = self.both(self.keep(mixed(self.folder)))
+        program, game = self.folder / 'game.exe', self.folder / 'packed.exe'
+        program.write_bytes(b'P' * 4099)
+        self.assertEqual(disc_pack.attach(program, small, game).blocks, alone.blocks)
+        self.assertEqual(game.read_bytes(), program.read_bytes() + small.read_bytes())
+        self.assertEqual(self.all_sectors(game), self.all_sectors(small))
+
+    def test_a_damaged_block_or_index_is_an_error(self):
+        _, _, small, pack = self.both(self.keep(noise(self.folder)))
+        good = small.read_bytes()
+        starts, at = [], 0
+        for _, held, _ in pack.blocks:
+            starts.append(at)
+            at += held
+        for start in starts:
+            data = bytearray(good)
+            data[start + 9] ^= 1
+            small.write_bytes(data)
+            with self.subTest(start=start), self.assertRaisesRegex(disc_pack.PackError, 'damaged'):
+                self.all_sectors(small)
+        for at in (-66, -64 - 8 * len(pack.blocks) - 16):           # a check of the index, its first number
+            data = bytearray(good)
+            data[at] ^= 1
+            small.write_bytes(data)
+            with self.subTest(at=at), self.assertRaises(disc_pack.PackError):
+                disc_pack.find(small)
 
 
 if __name__ == '__main__':

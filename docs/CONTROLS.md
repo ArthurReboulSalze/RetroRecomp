@@ -347,7 +347,9 @@ The pages:
    used one page per player, keys and buttons side by side);
 2. on recognised gun games, the gun page (Light Phaser, Zapper, Menacer,
    Justifier, GunCon or Super Scope): cross, dot or hidden, size, colour, Super Scope turbo, the pad's aim and buttons, the
-   border of a real gun with a camera ([Real light guns](#real-light-guns)); ten rows at once, then it scrolls;
+   border of a real gun with a camera ([Real light guns](#real-light-guns)), and a pad's gyro and touchpad where it has them
+   ([A pad's gyro and touchpad](#a-pads-gyro-and-touchpad)); ten rows at once, then it scrolls. A game with a mouse has a page **Pointer** with the
+   same gyro and touchpad rows, when player 1's pad has one of them;
 3. **Options**: the function-key settings with their current value (F3
    filter, F4 display mode, F5 sprite reduction, Game Boy palette or Neo Geo
    enhanced mode where they exist, F6 autofire, F7 language, F11 Neo Geo
@@ -443,6 +445,23 @@ with this version yet. Its trigger is the left button; the right, middle and sid
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.
 - **Recoil** is the gun's own: nothing is sent to it.
 
+### A pad's gyro and touchpad
+
+A pad with a gyro (DualShock 4, DualSense, and any pad SDL gives a gyro) aims a gun by turning it, and moves the mouse of the Amiga, the Atari
+ST, the X68000 and the CD-i (the dial of the CPS-2 boards, left and right). Its rows are at the end of the gun page, and on a page **Pointer** in a
+game with a mouse ([HOST_KIT D47](HOST_KIT.md#d47)). Nobody has tried a real pad with this version yet: the speeds are guesses.
+
+- **Gyro** (Off, 1 to 10; Off): turn the pad left and right, tilt it up and down. It adds to the stick: the gyro for the fine aim, the stick for the long
+  way; the precision button slows both. **Gyro while** keeps it to a held button (let go, the crosshair stays: that is how to re-aim).
+  **Gyro vertical** inverts the tilt. **Recentre** (guns) gives a button that puts the crosshair in the middle. Put the pad down a second: it
+  calibrates itself (a gyro drifts a little). In a game whose gun is an option, turning the gyro on turns the pad's aim on; turning it off gives it back.
+- **Touchpad** (Off, 1 to 10; 5): slide a finger to move, as on a laptop. Press the pad to click: one finger is the left button (a gun's trigger),
+  two fingers the right one. A touchpad button bound to one of the game's controls stays that control.
+- **Bluetooth:** a DualShock 4 or a DualSense shows neither until it is put in its full mode, which the game does only once you turn one of the rows on.
+  Other programs that read the pad through DirectInput then lose it until it reconnects. By cable there is no such limit. A pad behind Steam Input or
+  DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row.
+- **Pads tried by a hand:** none yet.
+
 ### Computer function keys (X68000)
 
 Some computer games need F1–F10 themselves. The X68000 options page has a row
@@ -462,6 +481,24 @@ options page of F2 has a row **Keyboard (Ctrl+Alt+K): game controls / computer o
 "computer only" the whole keyboard goes to the computer, the keys bound to the pad stop, and a real gamepad plays the joystick
 (a notice says when none is connected); Ctrl+Alt chords and Ctrl+F1–F12 keep working, so the player can always switch back.
 The choice is kept per game, in the game's own `player.cfg`; each game starts with the game controls.
+
+### A key of the computer on the pad
+
+On the ZX Spectrum, Amstrad CPC, MSX, Amiga, Atari ST and Sharp X68000, the gamepad page of F2 (Controls) has one more column: what each control presses. It is the
+joystick, or the key the joystick interface stands for on a Spectrum, until you choose a key of the machine:
+
+1. Select the control (Left, for instance) and press **K**, or **Y** on the pad.
+2. Press the key on your keyboard; or, with the pad alone, walk the machine's keyboard with the D-pad and press **A**. **B** or Escape goes back. The first cell gives the joystick back.
+
+So a game played with Q A O P and SPACE is played with the pad. The directions and the buttons can all hold a key, and so can Start and Select. Six more controls, **Key 1** to **Key 6**,
+wait for the other keys of a game (P to pause, 1 to start): they are on X, Y, L1 and R1 of the pad, the last two on no button, and press nothing until you give them a key. A
+button or a combination you had already chosen keeps its button: the Key row that would have used it has none.
+
+A control with a key no longer presses the joystick. The keys work whatever **Ctrl+Alt+K** says. They are kept for each game, in `pad-keys.cfg` beside the game's `player.cfg`, for each player;
+**Restore defaults** on the page removes them. The machine's own ESC can be given too (two presses break a BASIC program on a CPC). On a CPC, the keys 6 5 R T G F share the second
+joystick's line, as on the machine.
+
+In a multiplayer match everyone plays with the host's keys, for player 1 and for player 2; each player keeps their own buttons. The keys cannot be changed during the match.
 
 ### The pointer of a CD-i (in development)
 

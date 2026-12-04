@@ -502,6 +502,12 @@ every instruction fetch against the state of the transfer would put a test in th
 modelled), only the PPU is stepped to it and the divider keeps its value (the phase between DIV and the PPU is not tested), and no hardware capture was made. These tests were run one conversion each at the quick level; they
 say nothing about a game.
 
+#### Run again on 4 December 2026
+
+The same two suites were run again on 4 December 2026 (tree `4b717435`, 1.12.1, engine `9150f87d`, the same archives), converted
+like a player's game and run with no window: 144 of 152 again, test for test. Mooneye passes 94 of 94; blargg passes 50 of 58, with
+the same six failures and two runs without a verdict, for the same causes.
+
 ### Letters missing in a menu of Final Fantasy Legend II
 
 On the sheet of Final Fantasy Legend II some letters are missing in the character menu and in the introduction text: the `i` of "Slime" on every

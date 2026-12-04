@@ -21,6 +21,8 @@ EDGE = 12
 # The status bar's marks: the dot and the squares' outer edges sit EDGE from the window's side and bottom.
 STATUS_MARK = 12
 HELP_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/INDEX.md'
+# The FAQ when the site's own page does not answer (3 December 2026: the site's page comes later).
+FAQ_FALLBACK_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/FAQ.md'
 # The Retro-Recomp community's Discord server (Arthur, 21 Nov 2026), opened by the toolbar's Discord button.
 DISCORD_URL = 'https://discord.gg/VZeJYfNZgz'
 MULTIPLAYER_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/MULTIPLAYER.md'

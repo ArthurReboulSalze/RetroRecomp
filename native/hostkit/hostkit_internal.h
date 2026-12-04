@@ -116,6 +116,9 @@ extern RrhkSync rrhk_sync;
 bool rrhk_sync_decide(int mode, double refresh_hz, double machine_hz);   /* pure: lock or not */
 void rrhk_sync_load(bool test_run);       /* the row's value, before the renderer (Variable refresh: the renderer hint) */
 void rrhk_sync_next(void);                /* the row: Auto, Locked, Free, Variable refresh; kept */
+void rrhk_sync_reload(void);              /* D36's F2 switch: the mode of the settings now in use */
+void rrhk_display_set(int wanted);        /* D36's F2 switch: a display mode, applied as F4 applies it */
+void rrhk_main_settings_reload(void);     /* D36's F2 switch: the loop's own settings (reminders, turn badge, resume) */
 void rrhk_sync_value(char *out, size_t size);   /* the row's value as shown */
 void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 
@@ -129,6 +132,13 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_CRT_STYLE (SDL_NUM_SCANCODES + 22)    /* the "CRT style" row (D35) */
 #define RRHK_KEY_LCD_STYLE (SDL_NUM_SCANCODES + 23)    /* the "LCD style" row (D35, a handheld) */
 #define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
+#define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
+
+/* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
+bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */
+bool rrhk_profile_switch_on(void);        /* this game's own settings are in use */
+bool rrhk_profile_switch(bool on);        /* the files only (made, enabled, disabled); false: nothing changed */
+void rrhk_options_reload(const wchar_t *console);   /* rrhk_options.c: game_options.h's settings read again, its run state kept */
 
 /* menu.c: the row icons (1.7.5) */
 int rrhk_action_icon(const char *name, char letters[4]);   /* the icon of a control by its English name; a face button's letters */
@@ -203,11 +213,25 @@ void rrhk_widescreen_load(const char *title);   /* input.c: this game's screen f
 void rrhk_widescreen_toggle(void);              /* input.c: 4:3 <-> 16:9, kept for this game, named by a notice */              /* events.c: the graphics page, back to the menu it was opened from */               /* events.c: the pad's speed combinations, each frame */
 bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger */
 
+/* padkeys.inc (menu.c): a machine's key on a control of the pad, D48. rrhk_pad_key_event comes before every other reader while its chooser is open. */
+void rrhk_pad_keys_load(void);
+void rrhk_pad_keys_restore(int player);       /* with the gamepad page's Restore defaults */
+void rrhk_pad_keys_match(void);               /* a session's SETUP: no key, before the options' lines */
+size_t rrhk_pad_keys_options(char *out, size_t capacity);       /* the « padkeys » lines of the map in force; above capacity: no room */
+int rrhk_pad_keys_option(const char *key, const char *value);   /* 0 not one, 1 taken, -1 refused */
+bool rrhk_pad_keys_differ(void);               /* the match's map is not this PC's */
+void rrhk_pad_key_open(void);                  /* the chooser, on the selected row */
+void rrhk_pad_key_close(void);
+bool rrhk_pad_key_event(const SDL_Event *event);
+void rrhk_key_rows_settle(void);               /* input.c: a « Key » row's default button that something else uses is dropped */
+unsigned rrhk_combo_buttons(void);             /* options.c: every pad button the player's combinations use */
+
 /* wheel.inc (input.c): wheels and pedals, D40. rrhk_wheel_event comes before every other reader while the page learns. */
 bool rrhk_wheel_event(const SDL_Event *event);
 bool rrhk_wheel_plugged(int joystick_index);   /* SDL_JOYDEVICEADDED: a wheel set up before */
 void rrhk_wheel_open(void);
 bool rrhk_wheel_offered(void);                /* D46: the tile of the Controls page */
+bool rrhk_wheel_learning(void);               /* a wheel is being set up: every button is the setup's */
 const RrhkPage *rrhk_machine_page(int index);  /* options.c: the machine's own pages that are available now, NULL past them */
 extern int rrhk_page_at;                       /* which of them RRHK_MENU_PAGE shows */
 void rrhk_wheel_key(SDL_Scancode key);
@@ -228,6 +252,7 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
 /* A game without a gun: the system cursor hides after 2 s without a movement, shown again by one, and over a menu or the chat. */
 void rrhk_cursor_idle(void);
 /* Player p's pad aims a gun of this game: its directions, stick and gun buttons are the gun's, not the pad word's. */
+bool rrhk_session_no_gun(void);               /* in a match, one controller per player: this seat's port has no gun, its pad plays */
 int rrhk_session_own_port(void);              /* in a session, the port this PC's own controls reach; 0 when they are shared or in turns */
 bool rrhk_gun_plugged(void);                  /* a declared gun, and plugged now (RrhkMachine.pointer_active) */
 bool rrhk_gun_pad(int p);
@@ -263,6 +288,26 @@ void rrhk_border_draw(SDL_Renderer *renderer);
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);
 RrhkPointer rrhk_pointer_reticle(int player);
+/* D47, rrhk_motion.inc: a pad's gyro and touchpad as a gun's aim or a game's mouse. The loop hands every event to rrhk_motion_event
+ * and calls rrhk_motion_sync once a frame (the sensors on or off, the Bluetooth hint); rrhk_motion_load reads the rows' values.
+ * A mouse game adds rrhk_motion_mouse's counts (whole, remainders kept) and buttons (1 left, 2 right) to its mouse;
+ * rrhk_motion_page is the « Pointer » page of a mouse game. */
+bool rrhk_motion_event(const SDL_Event *event);
+void rrhk_motion_sync(void);
+void rrhk_motion_load(void);
+extern const RrhkPage rrhk_motion_page;
+/* What the kit asks of a pad's gyro and touchpad, in one place so that a self-test can stand in for a pad SDL cannot fake
+ * (SDL 2.32's virtual pads have neither, nor a touchpad button): has a gyro, has a touchpad, is a Sony pad still in Bluetooth's
+ * simple mode, turns its gyro on or off (0 when done), its touchpad is pressed, and whether the game's window has the focus. */
+typedef struct {
+    bool (*has_gyro)(SDL_GameController *pad);
+    bool (*has_touchpad)(SDL_GameController *pad);
+    bool (*simple_mode)(SDL_GameController *pad);
+    int (*gyro_enable)(SDL_GameController *pad, bool on);
+    bool (*pressed)(SDL_GameController *pad);
+    bool (*focused)(void);
+} RrhkMotionDevice;
+extern RrhkMotionDevice rrhk_motion_device;
 
 /* menu.c */
 int rrhk_page_rows(void);
@@ -332,7 +377,10 @@ bool rrhk_sound_toggle_mute(void);   /* M: flip, keep in the preferences, true w
 bool rrhk_sound_muted(void);
 void rrhk_sound_hold(bool held);     /* the speed is not 100%: the output is silent */
 unsigned rrhk_audio_device_serial(void);   /* moves when the output device asked for changes */
-int rrhk_pages_count(void);
+int rrhk_pages_count(void);                 /* the ring of every page (Left/Right, Tab, LB/RB), 3 December 2026 */
+int rrhk_hub_pages_count(void);             /* the F2 tiles' numbering: players, the machine's pages, the options */
+int rrhk_hub_pages_goto(int page, int *control);
+int rrhk_pages_step_shoulders(const SDL_Event *event);   /* Tab, LB/RB only: the graphics and wheel pages */
 int rrhk_pages_index(void);
 int rrhk_pages_goto(int page, int *control);
 bool rrhk_pages_open(int menu);

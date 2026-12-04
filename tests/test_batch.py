@@ -345,14 +345,14 @@ class BatchTests(unittest.TestCase):
         def compile(path, **options):
             seen.append(options.get('scan_level'))
             return self.compiler(path, **options)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), patch('retrorecomp.knowledge_document._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             record = convert_batch([item], self.games_root, emit=lambda text: None)
         self.assertEqual((record['succeeded'], seen), (1, ['quick']))
         # Not qualified in the base, or a deeper level asked: a real discovery.
         seen.clear()
         other = self.item('unknown', 2)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             convert_batch([other], self.games_root, emit=lambda text: None)
         self.assertEqual(seen, [None])
@@ -365,7 +365,7 @@ class BatchTests(unittest.TestCase):
             if options.get('scan_level') == 'quick':
                 raise ConversionError('quick routes failed')
             return self.compiler(path, **options)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), patch('retrorecomp.knowledge_document._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             record = convert_batch([item], self.games_root, emit=lambda text: None)
         self.assertEqual((record['succeeded'], seen), (1, ['quick', None]))

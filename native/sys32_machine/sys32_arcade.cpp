@@ -129,8 +129,8 @@ void run_frame(const ArcadeInputs *in) {
     /* The width the game shows now, from its register: `width` is the last picture's, which a state does not hold. */
     int shown = sys32_board.videoram[0x1ff00 / 2] & 0x8000 ? 416 : 320;
     for (int i = 0; i < config.guns; ++i) {
-        to.analog[2 * i] = aim[i * AIM + gun_place(in->gun[i].x, shown, AIM_WIDTH)];
-        to.analog[2 * i + 1] = aim[i * AIM + AIM_WIDTH + gun_place(in->gun[i].y, SYS32_HEIGHT, AIM_HEIGHT)];
+        to.analog[2 * i] = aim[i * AIM + gun_place(arcade_gun_x(&in->gun[i], shown), shown, AIM_WIDTH)];
+        to.analog[2 * i + 1] = aim[i * AIM + AIM_WIDTH + gun_place(arcade_gun_y(&in->gun[i], SYS32_HEIGHT), SYS32_HEIGHT, AIM_HEIGHT)];
     }
     sys32_board_frame();
     samples = sys32_sound_take(&sample_frames);

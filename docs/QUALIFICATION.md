@@ -204,7 +204,7 @@ The page of each console, which the README links its line to (a console of the m
   [KONAMI.md](KONAMI.md) and [KONAMI_GX400.md](KONAMI_GX400.md). **G3, G4, G5 `Y`**: nine sets and eleven, one or more of each board type, at the extended level: 0 interpreted instructions of the 68000 and of the Z80 on three routes each (3,600, 3,600 and 18,000
   frames), the native and the delivered file equal to a fresh interpreted reference; `release_check.check_report` passes on the twenty reports. The reference is our own model, not an independent machine. **G6 `Y`**: each conversion continues a state in a fresh process,
   and on ten games seventeen damaged states and a missing one were refused. **G7 `P`**: the EEPROM of X-Men is written without F8 and read by a second start; the other games with an EEPROM were not tried. **G8, G9 `Y`**: on the twenty, the picture moves
-  to the end of 18,000 frames and sound is heard; one picture in 600 of every long route was looked at and shows the game played, with its game overs and new games (on `xmen` with the text of its I/O check over the play for a while, its cause not settled: [KONAMI.md](KONAMI.md)). The routes stay in the first stages; nobody has listened, and no person has played. Two long
+  to the end of 18,000 frames and sound is heard; one picture in 600 of every long route was looked at and shows the game played, with its game overs and new games (on `xmen` the earlier long route showed the text of its I/O check over the play: the game's own response to two Starts in one frame, also in MAME; the routes now press each Start alone and the text is gone: [KONAMI.md](KONAMI.md)). The routes stay in the first stages; nobody has listened, and no person has played. Two long
   routes of the first panel sat on a title: corrected, and converted again.
   **G10 `Y`**: the shared 68000 instance of these boards passes its vectors and forms, the Z80 instance agrees on 51,272 of 51,340 states, the 68 others on X and Y only (the CPS-1's named exception). **G11 `P`**: MAME 0.289 only, no hardware; on the GX400 22 runs on eleven sets, 7,403 of 7,920 pictures equal,
   the differences MAME's default palette before the game's first write, except the play route of `hcrash` (113 of 360), where the two 68000 sample an interrupt at different points of a DIVS. **G12 `Y`**: every board type the two profiles accept, none dropped; the sets the catalogues refuse are out of scope and
@@ -910,7 +910,8 @@ reads rows a machine already writes; it never runs a game.
   `last_picture_change_frame`, `audible_frames`, `last_audible_frame`, `distinct_sound_blocks`, `distinct_ram_states` and
   `distinct_program_counters`. CPS-1 reports the first six (`final_checks[].liveness`). The X68000 reports `frames`,
   `distinct_pictures`, `distinct_audio_blocks` (= `distinct_sound_blocks`), `distinct_ram_states` and
-  `distinct_program_counters`, then `nonblack_frames` and `nonzero_samples` from its replay report (`liveness[]`). Frame
+  `distinct_program_counters`, its own `last_picture_change_frame` (one that skips a picture equal to the one two frames before),
+  then `nonblack_frames` and `nonzero_samples` from its replay report (`liveness[]`). Frame
   numbers are the machine's own: CPS-1 and Neo Geo count from 1, the X68000 from 0. Neo Geo reports the CPS-1 six keys (`final_checks[].liveness`).
 - **Packed replay.** `deliver_packed` compresses a copy of the build as publication does and takes its SHA-256 before any
   replay; `replay_packed` (or `replay_routes` where the machine's callback compares by itself) replays that copy on every

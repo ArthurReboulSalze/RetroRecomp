@@ -40,16 +40,20 @@ compared with the figures of a machine whose game code is translated, and it say
   (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
   menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never
   selected: the game reads the Justifier). Die Hard Trilogy (USA) is **tested** too (3 December 2026): with the Justifier the game
-  starts its Die Hard 2 part, with the pad its Die Hard part. The other rows are **listed**, not tested: 82 serials in all, the US, European and
+  starts its Die Hard 2 part, with the pad its Die Hard part. The other rows are **listed**, not tested: 87 serials in all, the US, European and
   Japanese editions in Beetle's disc catalogue. From the games' packaging: Time Crisis 1 and Project Titan, Point Blank 1 to 3,
-  Elemental Gearbolt, Lethal Enforcers, Crypt Killer, Die Hard Trilogy. Die Hard Trilogy 2 is not in it: its disc refuses a
-  GunCon in port 1 (« Unsupported controller », tested) and wants its gun in port 2 beside a pad, which is not modelled yet. From two reviewed lists (named in the table), in the
+  Elemental Gearbolt, Lethal Enforcers, Crypt Killer, Die Hard Trilogy. Die Hard Trilogy 2 (USA) is **tested** with its gun in port 2
+  (3 and 4 December 2026): with a GunCon in port 1 the disc does not start (« Unsupported controller in controller port 1 »); with the
+  pad in port 1 and the GunCon in port 2, player 1 holds both, as on the console: the pad plays the game, the mouse aims the gun, and in
+  practice mode's shooting range the port 2 gun's shots knock the boards down and empty the clip, and a shot off the picture reloads. From two reviewed lists (named in the table), in the
   next release: Area 51, Project Horned Owl and Mighty Hits (Justifier); Resident Evil Survivor (Europe and Japan; the US edition has
-  no gun), Ghoul Panic, Rescue Shot, Judge Dredd, Gunfighter, Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X and The Gun
-  Shooting 2 (GunCon). A game that takes either gun gets the GunCon, Maximum Force aside. A game
+  no gun), Ghoul Panic, Rescue Shot, Judge Dredd, Gunfighter (its GunCon in port 2), Mighty Hits Special, Moorhuhn 2, Moorhen 3, Moorhuhn X and The
+  Gun Shooting 2 (GunCon). A game that takes either gun gets the GunCon, Maximum Force aside. A game
   that the gun serves only in part (Die Hard Trilogy, Star Wars Rebel Assault II, Extreme Ghostbusters, Gunbare! Game Tengoku 2, Puffy no
   P.S. I Love You, Cellophanes) has a **« Port 1 » row** on F2's options page, the gun or the pad (`psx_guns.CHOICE`): the pad first, kept per game, plugged
-  at once between two frames as on the console. In a match it is the host's, on every PC before the first frame; when the host changes it the match starts again, as for the other
+  at once between two frames as on the console. A game whose one gun sits in port 2 beside the pad (Die Hard Trilogy 2, Gunfighter) has a
+  **« Port 2 » row** instead, the gun first (the pad there serves a player without a mouse); while the gun is plugged, port 2's pad is not
+  read and player 1's pointer aims it. In a match it is the host's, on every PC before the first frame; when the host changes it the match starts again, as for the other
   settings that change the run. A quick state holds the
   device of each port and plugs it again. A conversion's routes run with the default, and its input check reads both devices. The cover
   icon of a gun game carries the « shooting » badge (unless icon badges are off). The gun's state is in
@@ -219,6 +223,15 @@ the CPU held while a DMA transfer runs, when the core fetches the same instructi
 neither figure. CPU fidelity: what the core's interpreter does (each route's native steps are compared with it). Separately,
 `tools/psx_vector_selftest.py` runs independent vectors on both paths, without a game: see below. Hardware fidelity: not measured;
 with the free BIOS the report says so. Gameplay validation: only the conversion's routes. Physical latency: not measured.
+
+Test options of a delivered game (next release, off unless asked; headless or not). `--tty FILE` writes what the program prints
+through the BIOS, each character of `std_out_putchar` (B3Dh, which the BIOS's printf, puts and putchar end in), as a console's serial
+TTY shows it; the native steps at the vectors A0h and B0h call the same hook as the interpreter, so a native run and the observing
+build print the same. `--vram FILE [--vram-at FRAME]` writes the console's VRAM after that frame (the last by default): 1024 x 512
+halfwords, little-endian, row by row (at a raised resolution of the CPU's renderer, the first sample of each block). Test programs
+(JaCzekanski's ps1-tests, AmiDog's) print their verdicts on the TTY or are compared with a console's VRAM: a delivered conversion of
+such a program is read with these two options, natively and on its observing build. They say what the test measures, the CPU and
+the chips on named behaviours, nothing about a game.
 
 ## 4. Where it stands (15 November 2026)
 

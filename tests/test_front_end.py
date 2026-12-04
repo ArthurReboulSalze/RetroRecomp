@@ -773,7 +773,7 @@ class HiddenView(unittest.TestCase):
         self.assertIn('open_folder', [key for key, _, _ in self.view.actions()])
         self.view.owner.front_end_fullscreen = True
         self.view.owner.set_front_end_fullscreen = unittest.mock.Mock()
-        with patch('retrorecomp.front_end_view.open_local') as opened:
+        with patch('retrorecomp.front_end_actions.open_local') as opened:
             self.view.open_folder(game)
         self.view.owner.set_front_end_fullscreen.assert_called_once_with(False)
         opened.assert_called_once()
