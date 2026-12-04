@@ -306,6 +306,21 @@ The other gates are read as on the Amiga and the Atari ST:
   received paths would add no native instruction and save no conversion pass (the owner's rule of 14 November 2026). Measured:
   received paths add native code beyond the receiver's own routes, so the PlayStation shares them (section 6).
 
+### Test programs (4 December 2026)
+
+JaCzekanski's ps1-tests (release `build-158`) and AmiDog's PSX tests were each put on a small disc and converted like a player's disc, with the
+player's own BIOS, then run headless with native code and on the interpreter (Beetle PSX `b76bfc5`, converter tree `4b717435` with the `--tty` and
+`--vram` test options of `4025a996`; one run each). The two print the same TTY and leave the same VRAM on all 31 programs.
+- **ps1-tests:** 12 of the 27 programs give the console's output. The GTE passes all 1,150 checks, and 9 of the 11 pictures equal the console's to the
+  pixel.
+- **The differences from the console** belong to the machine (Beetle PSX), not to the translation. Five programs differ in timing (access times, DMA
+  chains, timers). Eight differ in named behaviours: the DMA master enable, SWC2 with COP2 disabled, GPUSTAT bit 15, code run from the scratchpad,
+  I/O read widths and the MDEC's DMA readout. The two remaining pictures are above 99.6 % of the console's.
+- **AmiDog's tests:** `psxtest_cpu` shows every test OK; `psxtest_cpx` and `psxtest_gte` show errors; `psxtest_gpu` was not read, its screen
+  stayed black for the 180-second run. They have no stated licence: they are run privately and never shipped.
+
+Interpreter fallback is counted: 0.0016 % of the instructions in the runs without input, nearly all from code that `code-in-io` places in I/O space.
+
 ## 6. Shared paths (the experimental tier of the base, from 1.7.6)
 
 The owner decided on 14 November 2026 that the PlayStation shares its paths (« Oui, elle partage »), after this measure on Ape
