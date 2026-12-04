@@ -1242,11 +1242,12 @@ X68000 too, without asking again**.
   either way, is the shot off the screen: the reload of the gun games, which a plain mouse could not give in a window or a stretched picture, where nothing lies off the
   picture to click on (Maximum Force refills its clip only so). The side button still does it. A turn made at a menu or outside the game is no shot. With two mice told
   apart (D37), each gun's own mouse reloads with its side button. Self-test: `tools/hostkit_guns_selftest.py`, case `gyro` (the wheel's gate).
-  * **A gun game starts calibrated** (the arcade boards). A set whose own gun adjustment would stop a player alone (Laser Ghost: two players' buttons together; Alien 3:
-    its test menu) carries that adjustment as script rows (`ArcadeMachine.gun_setting`, `ArcadeGame.gun_setting`: inputs only, our own, no ROM byte). On a first
+  * **A gun game starts calibrated** (the arcade boards). A set whose own gun adjustment would stop a player alone (Laser Ghost: two players' buttons together; Alien 3,
+    later, once the System 32 gives its rows: its test menu) carries that adjustment as script rows (`ArcadeMachine.gun_setting`, `ArcadeGame.gun_setting`: inputs only, our own, no ROM byte). On a first
     start, with no saved memory yet, the window plays them unseen and unheard, then starts the game again from frame 0 with the memory the adjustment wrote; the
     saved memory keeps it from then on. A conversion's runs never do it (they have no saved memory to begin with and play their own routes); `--set-guns` does it
-    in a headless run (ARCADE_PLAYER.md).
+    in a headless run (ARCADE_PLAYER.md). It is done at the first start rather than at the conversion: nothing is added to the executable, and it is the machine's
+    own path. About 1,550 unseen frames for Laser Ghost before the window opens; not timed on a quiet PC yet.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
