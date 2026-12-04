@@ -71,11 +71,15 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_covers',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'gui_front_end', 'front_end', 'front_end_view', 'front_end_menu',
+                               # front_end_view.py's parts (rule 12): what they share, the drawing, the actions.
+                               'front_end_common', 'front_end_drawing', 'front_end_actions',
                                # The toolbar's and the queue's own pictures (polylines registered in ICON_PATHS).
                                'gui_icons',
                                # Multiplayer: host or join a room, local or Internet (the lobby of retrorecomp/netplay); its
                                # rounded cards and round button (rounded_ui, Pillow pictures, proposal A of 19 Nov 2026).
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
+                               # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
+                               'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -148,6 +152,11 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'game_details','game_metadata','game_card_view','rom_sources',
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
+                               # knowledge_exchange.py's parts (rule 12): the .rrknowledge document and the base's archive.
+                               'knowledge_document', 'knowledge_base_archive',
+                               # online.py's parts (rule 12): the service plumbing, the account, the leaderboard, the
+                               # uploads, the paths received and the problem reports.
+                               'online_link', 'online_account', 'online_board', 'online_sharing', 'online_base', 'online_reports',
                                # How the converter's own requests to the service are opened and tried again.
                                'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.

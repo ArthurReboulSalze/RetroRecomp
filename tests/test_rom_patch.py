@@ -440,15 +440,15 @@ class MediaTests(unittest.TestCase):
             original = identify(rom)
             self.assertEqual(shared_batch.rom_keys([('sms', original.sha256, rom), ('sms', game.sha256, game.path)]),
                              [f'sms:{original.sha256}'])
-            with mock('retrorecomp.online.account', return_value={'token': 't'}), \
-                    mock('retrorecomp.online.sending_available', return_value=True), \
-                    mock('retrorecomp.online._save_converted') as saved:
+            with mock('retrorecomp.online_sharing.account', return_value={'token': 't'}), \
+                    mock('retrorecomp.online_sharing.sending_available', return_value=True), \
+                    mock('retrorecomp.online_sharing._save_converted') as saved:
                 self.assertFalse(online.note_conversion('sms', game.sha256))
                 saved.assert_not_called()
             with mock('retrorecomp.knowledge_exchange.pending_since_shared',
                       return_value=[key, f'sms:{original.sha256}']), \
-                    mock('retrorecomp.online._restrict', side_effect=lambda collected, keys: keys), \
-                    mock('retrorecomp.online._with_conversions', side_effect=lambda kept, collected: kept):
+                    mock('retrorecomp.online_sharing._restrict', side_effect=lambda collected, keys: keys), \
+                    mock('retrorecomp.online_sharing._with_conversions', side_effect=lambda kept, collected: kept):
                 self.assertEqual(online.pending({}), {f'sms:{original.sha256}'})
 
     def test_media_not_patchable_yet_say_why(self):

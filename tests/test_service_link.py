@@ -210,7 +210,8 @@ class Trying(unittest.TestCase):
         self.assertEqual(len(server.connections), 2)
         # Who asks for it: the three sends of paths. A difference of the base is a GET: nothing can be done twice (3 December 2026).
         import inspect
-        text = inspect.getsource(online)
+        from retrorecomp import online_base, online_sharing
+        text = ''.join(inspect.getsource(module) for module in (online, online_sharing, online_base))   # online and its parts
         for start in ("_call('POST', 'contributions'", "f'contributions/{int(contribution)}/claims'",
                       "f'contributions/{contribution}/levels'"):
             self.assertIn('retry=False', text[text.index(start):text.index(start) + 260], start)

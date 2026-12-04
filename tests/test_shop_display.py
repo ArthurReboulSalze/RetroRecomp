@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw
 
-from retrorecomp import online
+from retrorecomp import online, online_board
 from retrorecomp import gui
 from retrorecomp.gui import (Application, PORTRAIT_SIZE, PIN_SIZE, draw_styled_text, frame_side, header_theme,
                              name_colours, sparkle_frame, _portrait_picture)
@@ -177,7 +177,7 @@ class ShopService(unittest.TestCase):
     def test_offline_the_last_catalog_stays_and_without_one_nothing_is_drawn(self):
         self.assertEqual(online.cached_shop(), {})
         online.shop(now=10)
-        with patch.object(online, '_call', side_effect=online.ServiceConnectionError()):
+        with patch.object(online_board, '_call', side_effect=online.ServiceConnectionError()):
             self.assertIn('frame_diamond', online.shop(now=10 + online.SHOP_REFRESH + 5))
             (self.data / online.SHOP_NAME).unlink()
             self.assertEqual(online.shop(force=True), {})

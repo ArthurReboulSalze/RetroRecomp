@@ -83,7 +83,7 @@ class ConversionRewardTests(unittest.TestCase):
         for item in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': f'http://127.0.0.1:{self.server.server_address[1]}'}),
                      patch('retrorecomp.paths.data_directory', return_value=self.data),
                      patch('retrorecomp.knowledge.imported_path', return_value=bank),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=bank)):
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=bank)):
             item.start()
             self.addCleanup(item.stop)
 
