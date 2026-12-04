@@ -23,7 +23,8 @@ Format 2 of the data file (5 December 2026: the frame cost gives its method, spr
 
 * test ROM: ``machine`` (a profile id), ``name``, ``url``, ``author``, ``licence``, ``version``, ``checks`` (how many it scores),
   ``measures``, ``method``; optional ``sha256``, ``detail`` (a link from docs/ to the machine page's full method) and ``credit``
-  (one Markdown sentence on the engine behind Retro-Recomp's rows).
+  (one Markdown sentence on the engine behind Retro-Recomp's rows), ``frame_cost_reading`` (a few plain sentences on what the
+  frame costs say, printed under the table).
 * row: ``test_rom``, ``program`` (its name in the tables), ``short`` (its name in the summary), ``kind`` (``native`` or
   ``interpreter`` for Retro-Recomp's converted game, ``emulator`` for another program), ``version``, ``how``, ``score``, ``date``
   (YYYY-MM-DD), ``frame_cost``; optional ``note`` (a few words after the score, e.g. « 3 skipped »). Rows are added at the end: the summary shows the last row of
@@ -61,7 +62,7 @@ KINDS = ('native', 'interpreter', 'emulator')
 NOT_MEASURED = 'not measured yet'
 NO_ROW = 'no row yet'
 ROM_KEYS = ('machine', 'name', 'url', 'author', 'licence', 'version', 'checks', 'measures', 'method')
-ROM_OPTIONAL = ('sha256', 'detail', 'credit')
+ROM_OPTIONAL = ('sha256', 'detail', 'credit', 'frame_cost_reading')
 ROW_KEYS = ('test_rom', 'program', 'short', 'kind', 'version', 'how', 'score', 'date', 'frame_cost')
 ROW_OPTIONAL = ('note',)
 MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
@@ -210,15 +211,17 @@ def _frame_cost(cost) -> str:
         return NOT_MEASURED
     if 'not_timed' in cost:
         return f"not timed: {cost['not_timed']}"
-    parts = []
-    if 'paced' in cost:
+    if 'paced' in cost:                  # the main figure; a net mean beside it is printed under the table as the check
         paced = cost['paced']
-        parts.append(f"{_ms(paced['median_ms'])} ms median, p99 {_ms(paced['p99_ms'])} ({paced['runs']} runs, "
-                     f"{_ms(paced['low_ms'])} to {_ms(paced['high_ms'])})")
-    if 'net' in cost:
-        net = cost['net']
-        parts.append(f"net mean {_ms(net['mean_ms'])} ms ({net['runs']} runs, {_ms(net['low_ms'])} to {_ms(net['high_ms'])})")
-    return ' · '.join(parts) + f" · {cost['cpu']}, {cost['system']}, {long_date(cost['date'])}"
+        figure = (f"{_ms(paced['median_ms'])} ms median, p99 {_ms(paced['p99_ms'])} ({paced['runs']} runs, "
+                  f"{_ms(paced['low_ms'])} to {_ms(paced['high_ms'])})")
+    else:
+        figure = f"net mean {_net(cost['net'])}, check method only"
+    return f"{figure} · {cost['cpu']}, {cost['system']}, {long_date(cost['date'])}"
+
+
+def _net(net: dict) -> str:
+    return f"{_ms(net['mean_ms'])} ms ({net['runs']} rounds, {_ms(net['low_ms'])} to {_ms(net['high_ms'])})"
 
 
 def _roms(data: dict, machine: str) -> list[tuple[str, dict, list[dict]]]:
@@ -241,9 +244,15 @@ def rom_table(rom: dict, rows: list[dict]) -> list[str]:
     for row in rows:
         lines.append(f"| {row['program']} | {row['version']} | {row['how']} | {_score(row)} | {_frame_cost(row['frame_cost'])} "
                      f"| {long_date(row['date'])} |")
-    pinned = [f"{row['program']}: {row['frame_cost']['options']}" for row in rows if row['frame_cost'] and row['frame_cost'].get('options')]
+    costs = [(row['program'], row['frame_cost']) for row in rows if row['frame_cost'] and 'not_timed' not in row['frame_cost']]
+    checks = [f"{program} {_net(cost['net'])}" for program, cost in costs if 'paced' in cost and 'net' in cost]
+    if checks:
+        lines += ['', 'Check figure, net mean per frame at full speed (the start taken off): ' + '; '.join(checks) + '.']
+    pinned = [f"{program}: {cost['options']}" for program, cost in costs if cost.get('options')]
     if pinned:
         lines += ['', 'Options pinned for the frame cost: ' + '; '.join(pinned) + '.']
+    if rom.get('frame_cost_reading') and costs:
+        lines += ['', f"Reading: {rom['frame_cost_reading']}"]
     return lines
 
 
