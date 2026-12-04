@@ -175,7 +175,7 @@ class ThemeTests(unittest.TestCase):
         # An ink that cannot read on any wash: the base itself.
         themes.select('psyka')
         self.assertEqual(themes.accent_wash('#25173a', '#25173a'), '#25173a')
-        source = (PACKAGE / 'multiplayer_view.py').read_text(encoding='utf-8')
+        source = (PACKAGE / 'multiplayer_common.py').read_text(encoding='utf-8')
         self.assertIn("'#3a3122' if themes.current == themes.DEFAULT", source)     # the default look keeps its brown
 
     def test_accent_share_maps_the_default_golds(self):
