@@ -1505,6 +1505,7 @@ STRINGS = {
     'patch_result_unreadable': ('the patched game is not valid: the patch was probably made for another version of the game.', 'le jeu patché n’est pas valide : le patch a sans doute été fait pour une autre version du jeu.'),
     'patch_applying': ('Applying the patch to a copy of {title}…', 'Application du patch à une copie de {title}…'),
     'patch_kept_aside': ('{title}: the patched copy is ready, but a conversion started meanwhile: add it again from the right-click once it ends.', '{title} : la copie patchée est prête, mais une conversion a démarré entre-temps : réapplique-la par le clic droit une fois finie.'),
+    'patch_other_machine': ('This patch says it makes the game a {machine} game (instead of {original}). Convert the patched copy as a {machine} game?', 'Ce patch indique qu’il fait du jeu un jeu {machine} (au lieu de {original}). Convertir la copie patchée comme un jeu {machine} ?'),
 }
 
 

@@ -1382,7 +1382,8 @@
     "patch_unreadable": "il file della patch non può essere letto.",
     "patch_result_unreadable": "il gioco con la patch non è valido: la patch è probabilmente per un’altra versione del gioco.",
     "patch_applying": "Applicazione della patch a una copia di {title}…",
-    "patch_kept_aside": "{title}: la copia con la patch è pronta, ma nel frattempo è partita una conversione: riapplicala dal clic destro quando finisce."
+    "patch_kept_aside": "{title}: la copia con la patch è pronta, ma nel frattempo è partita una conversione: riapplicala dal clic destro quando finisce.",
+    "patch_other_machine": "Questa patch dice di trasformare il gioco in un gioco {machine} (invece di {original}). Convertire la copia con la patch come gioco {machine}?"
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",
