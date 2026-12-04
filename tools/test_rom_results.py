@@ -18,16 +18,22 @@ The tables give measured numbers only, each with its version and date, and « no
 score counts how many of one test ROM's checks a program passes: it speaks of the CPU and the chips only, not of gameplay, physical
 latency or the share of native code, and it is not a ranking.
 
-Format 1 of the data file: ``{"format": 1, "test_roms": {id: test ROM}, "results": [row]}``.
+Format 2 of the data file (5 December 2026: the frame cost gives its method, spread and PC): ``{"format": 2, "test_roms": {id: test ROM},
+"results": [row]}``.
 
 * test ROM: ``machine`` (a profile id), ``name``, ``url``, ``author``, ``licence``, ``version``, ``checks`` (how many it scores),
   ``measures``, ``method``; optional ``sha256``, ``detail`` (a link from docs/ to the machine page's full method) and ``credit``
   (one Markdown sentence on the engine behind Retro-Recomp's rows).
 * row: ``test_rom``, ``program`` (its name in the tables), ``short`` (its name in the summary), ``kind`` (``native`` or
   ``interpreter`` for Retro-Recomp's converted game, ``emulator`` for another program), ``version``, ``how``, ``score``, ``date``
-  (YYYY-MM-DD), ``frame_cost`` (null, or ``{"ms": 1.23, "system": "Windows 11", "date": "YYYY-MM-DD"}`` measured on a quiet PC);
-  optional ``note`` (a few words after the score, e.g. « 3 skipped »). Rows are added at the end: the summary shows the last row of
+  (YYYY-MM-DD), ``frame_cost``; optional ``note`` (a few words after the score, e.g. « 3 skipped »). Rows are added at the end: the summary shows the last row of
   each kind, or of each emulator.
+
+* ``frame_cost``: null (not measured yet), ``{"not_timed": "why"}`` (a program that cannot be timed this way), or a measure on a
+  quiet PC: ``cpu``, ``system``, ``date``, at least one of ``paced`` (``median_ms``, ``p99_ms``, ``low_ms``, ``high_ms``, ``runs``:
+  the cost of each frame at the console's pace, the median and p99 of each run, then the median of the runs and their lowest and
+  highest median) and ``net`` (``mean_ms``, ``low_ms``, ``high_ms``, ``runs``: the mean of an unthrottled run, start-up taken out),
+  and optional ``options`` (the core options pinned for it, one text). The method is the one of docs/TEST_ROMS.md.
 
     python -B tools/test_rom_results.py --check    # exit 1 when a page differs from the data file, or the data file is wrong
     python -B tools/test_rom_results.py --write    # rewrite the blocks between the markers
@@ -45,7 +51,7 @@ REPO = Path(__file__).resolve().parents[1]
 DOCS = REPO / 'docs'
 DATA = DOCS / 'data' / 'test_rom_results.json'
 PAGE = DOCS / 'TEST_ROMS.md'
-FORMAT = 1
+FORMAT = 2
 ALL = 'all'
 BEGIN = ('<!-- test-rom-results:begin {scope} (written by tools/test_rom_results.py from docs/data/test_rom_results.json: '
          'edit the data, not this block) -->')
@@ -65,7 +71,7 @@ sys.path.insert(0, str(REPO))
 
 
 class DataError(ValueError):
-    """The data file is not a valid format-1 file, or a page's markers do not match it."""
+    """The data file is not a valid format-2 file, or a page's markers do not match it."""
 
 
 def registry() -> dict[str, tuple[str, str, bool]]:
@@ -104,7 +110,7 @@ def _keys(entry, required: tuple, optional: tuple, where: str) -> None:
 
 
 def validate(data, machines: dict) -> dict:
-    """The data, checked against format 1 and the registry; DataError on the first fault."""
+    """The data, checked against format 2 and the registry; DataError on the first fault."""
     if not isinstance(data, dict) or data.get('format') != FORMAT:
         raise DataError(f"format {data.get('format') if isinstance(data, dict) else None!r}: this tool reads format {FORMAT} only")
     _keys(data, ('format', 'test_roms', 'results'), ('about',), 'the file')
@@ -128,16 +134,47 @@ def validate(data, machines: dict) -> dict:
         if not isinstance(score, int) or isinstance(score, bool) or not 0 <= score <= rom['checks']:
             raise DataError(f"{where}: the score must be a whole number from 0 to {rom['checks']}")
         _date(row['date'], where)
-        cost = row['frame_cost']
-        if cost is not None:
-            _keys(cost, ('ms', 'system', 'date'), (), f'{where}, frame_cost')
-            if not isinstance(cost['ms'], (int, float)) or isinstance(cost['ms'], bool) or cost['ms'] <= 0:
-                raise DataError(f'{where}, frame_cost: ms must be a positive number')
-            _date(cost['date'], f'{where}, frame_cost')
+        _frame_cost_valid(row['frame_cost'], f'{where}, frame_cost')
         for key in ('program', 'short', 'version', 'how') + tuple(key for key in ROW_OPTIONAL if key in row):
             if not isinstance(row[key], str) or not row[key].strip() or '|' in row[key]:
                 raise DataError(f'{where}: {key} must be a non-empty text without « | »')
     return data
+
+
+COST_KEYS = ('cpu', 'system', 'date')
+COST_PARTS = {'paced': ('median_ms', 'p99_ms', 'low_ms', 'high_ms', 'runs'), 'net': ('mean_ms', 'low_ms', 'high_ms', 'runs')}
+
+
+def _text(value, where: str) -> None:
+    if not isinstance(value, str) or not value.strip() or '|' in value:
+        raise DataError(f'{where} must be a non-empty text without « | »')
+
+
+def _frame_cost_valid(cost, where: str) -> None:
+    if cost is None:
+        return
+    if isinstance(cost, dict) and set(cost) == {'not_timed'}:
+        _text(cost['not_timed'], f'{where}: not_timed')
+        return
+    _keys(cost, COST_KEYS, ('paced', 'net', 'options'), where)
+    if not set(COST_PARTS) & set(cost):
+        raise DataError(f'{where}: paced or net is needed')
+    for key in ('cpu', 'system') + (('options',) if 'options' in cost else ()):
+        _text(cost[key], f'{where}: {key}')
+    _date(cost['date'], where)
+    for part, keys in COST_PARTS.items():
+        if part in cost:
+            _keys(cost[part], keys, (), f'{where}, {part}')
+            for key in keys:
+                value = cost[part][key]
+                whole = key == 'runs'
+                if isinstance(value, bool) or not isinstance(value, int if whole else (int, float)) or value <= 0:
+                    raise DataError(f'{where}, {part}: {key} must be a positive {"whole number" if whole else "number"}')
+            middle = cost[part]['median_ms' if part == 'paced' else 'mean_ms']
+            if not cost[part]['low_ms'] <= cost[part]['high_ms']:
+                raise DataError(f'{where}, {part}: low_ms is above high_ms')
+            if part == 'paced' and not cost[part]['low_ms'] <= middle <= cost[part]['high_ms']:
+                raise DataError(f'{where}, paced: median_ms is outside low_ms to high_ms')
 
 
 def load(text: str | None = None, machines: dict | None = None) -> dict:
@@ -164,10 +201,24 @@ def _score(row: dict) -> str:
     return f"{row['score']} ({row['note']})" if row.get('note') else str(row['score'])
 
 
+def _ms(value: float) -> str:
+    return f'{value:.3f}' if value < 1 else f'{value:.2f}'
+
+
 def _frame_cost(cost) -> str:
     if cost is None:
         return NOT_MEASURED
-    return f"{cost['ms']:.2f} ms ({cost['system']}, {long_date(cost['date'])})"
+    if 'not_timed' in cost:
+        return f"not timed: {cost['not_timed']}"
+    parts = []
+    if 'paced' in cost:
+        paced = cost['paced']
+        parts.append(f"{_ms(paced['median_ms'])} ms median, p99 {_ms(paced['p99_ms'])} ({paced['runs']} runs, "
+                     f"{_ms(paced['low_ms'])} to {_ms(paced['high_ms'])})")
+    if 'net' in cost:
+        net = cost['net']
+        parts.append(f"net mean {_ms(net['mean_ms'])} ms ({net['runs']} runs, {_ms(net['low_ms'])} to {_ms(net['high_ms'])})")
+    return ' · '.join(parts) + f" · {cost['cpu']}, {cost['system']}, {long_date(cost['date'])}"
 
 
 def _roms(data: dict, machine: str) -> list[tuple[str, dict, list[dict]]]:
@@ -190,6 +241,9 @@ def rom_table(rom: dict, rows: list[dict]) -> list[str]:
     for row in rows:
         lines.append(f"| {row['program']} | {row['version']} | {row['how']} | {_score(row)} | {_frame_cost(row['frame_cost'])} "
                      f"| {long_date(row['date'])} |")
+    pinned = [f"{row['program']}: {row['frame_cost']['options']}" for row in rows if row['frame_cost'] and row['frame_cost'].get('options')]
+    if pinned:
+        lines += ['', 'Options pinned for the frame cost: ' + '; '.join(pinned) + '.']
     return lines
 
 
