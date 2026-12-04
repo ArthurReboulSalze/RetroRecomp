@@ -306,6 +306,8 @@
     "credits_native_core": "Gemeinsamer nativer Z80-Kern",
     "credits_reference_cpu": "Referenz- und Fallback-CPU",
     "credits_own_title": "VON RETRO-RECOMP",
+    "credits_contributors_title": "MITWIRKENDE",
+    "credits_contributor_snes_rom_map": "Super-Nintendo-ROM-Karte: 3- bis 6-mal kleinere Programme · der erste Pull-Request des Projekts",
     "credits_own_ai": "Entworfen und geleitet von Arthur Reboul Salze, mit Hilfe vieler KIs und verschiedener Agenten.",
     "credits_own_all": "Für alle Konsolen: der Konverter und seine Oberfläche, der Lernzyklus, der native Pfade findet, Pfade pro Prozessor (Schema 3) in einer gemeinsamen Basis, ein gemeinsames Berichtsformat (v2), der gemessene Ersatz-Interpreter und die Vergleiche mit Referenz-CPUs, die gemeinsame Release-Prüfung und Prüfkampagne, ein CPU-Budget, das sich die laufenden Konvertierungen teilen, das gemeinsame Host-Kit der exportierten Spiele (alle Konsolen, mit Analogsticks, Vibration und der 3D-Grafikseite), die Installer und Updates.",
     "credits_own_multiplayer": "Mehrspielermodus auf allen Maschinen: Räume im lokalen Netz oder über das Internet mit verschlüsseltem Einladungsschlüssel, bis zu vier Spieler, Lichtpistolen und die Maus der Computer, erweiterter Modus (Rollback) oder Standardmodus (synchronisiert), das Linkkabel der Handhelds (Game Boy, Game Boy Color, Game Gear, jedes Game-Boy-Advance-Spiel), Neustart, Spielstände und Einstellungen des Hosts für alle, ein Chat im Spiel und eine Zustandsprüfung jede Sekunde.",

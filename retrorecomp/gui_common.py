@@ -117,6 +117,12 @@ UPSTREAM_CREDITS = (
         ('freetype/freetype', 'https://github.com/freetype/freetype', 'credits_scummvm_font'),
     )),
 )
+# People outside the project whose work is in it, oldest first: the name, the address of the contribution (it opens on a
+# click), the key of the line that says what it brought. Shown in the credits after « Made by Retro-Recomp » (Arthur,
+# 4 December 2026); a new contributor is one row here and one line in the eight languages.
+CONTRIBUTORS = (
+    ('popcar2', 'https://github.com/ArthurReboulSalze/RetroRecomp/pull/11', 'credits_contributor_snes_rom_map'),
+)
 # A line under a machine's name in the credits: its terms, or where it stands.
 UPSTREAM_CREDIT_NOTES = {
     'Sharp X68000': 'credits_x68_status',
