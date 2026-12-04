@@ -12,9 +12,12 @@ class GunTable(unittest.TestCase):
         for serial, (port1, port2, evidence, title) in psx_guns.GUNS.items():
             with self.subTest(serial):
                 self.assertRegex(serial, r'^[A-Z]{4}-\d{5}$')
-                self.assertIn(port1, (psx_guns.GUNCON, psx_guns.JUSTIFIER))     # a gun game aims with port 1's gun
+                self.assertIn(port1, psx_guns.NAMES)
                 self.assertIn(port2, psx_guns.NAMES)
+                self.assertNotEqual((port1, port2), (psx_guns.PAD, psx_guns.PAD))  # a row holds a gun
                 self.assertNotEqual(port2, psx_guns.JUSTIFIER)                  # a second Justifier plugs into the first one
+                if port1 == psx_guns.PAD:                                       # a gun in port 2 beside the pad offers the pad
+                    self.assertEqual(psx_guns.choice(serial), psx_guns.GUN_FIRST)
                 self.assertIn(evidence, ('tested', 'listed'))
                 self.assertTrue(title)
 
@@ -52,8 +55,9 @@ class GunTable(unittest.TestCase):
     def test_a_game_without_its_gun_or_whose_source_is_unclear_keeps_the_pad(self):
         self.assertEqual(psx_guns.devices('SLUS-01087'), (psx_guns.PAD, psx_guns.PAD))   # Resident Evil Survivor (USA): the gun was taken out
         self.assertEqual(psx_guns.devices('SLPS-02474'), (psx_guns.PAD, psx_guns.PAD))   # its source contradicts itself
-        for serial in ('SLUS-01015', 'SLES-02746', 'SLES-02747', 'SLES-02748', 'SLES-02749'):   # Die Hard Trilogy 2: no GunCon in port 1
-            self.assertEqual(psx_guns.devices(serial), (psx_guns.PAD, psx_guns.PAD))
+        for serial in ('SLUS-01015', 'SLES-02746', 'SLES-02747', 'SLES-02748', 'SLES-02749'):   # Die Hard Trilogy 2: the gun in port 2
+            self.assertEqual(psx_guns.devices(serial), (psx_guns.PAD, psx_guns.GUNCON))
+            self.assertEqual((psx_guns.gun_port(serial), psx_guns.choice(serial)), (2, psx_guns.GUN_FIRST))
         self.assertEqual(psx_guns.choice('SLUS-00119'), psx_guns.PAD_FIRST)                      # Die Hard Trilogy: tested, mixed
 
     def test_a_game_the_gun_serves_in_part_offers_the_pad(self):
@@ -63,11 +67,14 @@ class GunTable(unittest.TestCase):
                 self.assertIn(serial, psx_guns.GUNS)
                 self.assertIn(first, (psx_guns.GUN_FIRST, psx_guns.PAD_FIRST))
                 self.assertEqual(psx_guns.choice(serial.lower()), first)
-                self.assertEqual(psx_guns.GUNS[serial][1], psx_guns.PAD)                 # the choice is port 1's only
+                self.assertIn(psx_guns.PAD, psx_guns.GUNS[serial][:2])                  # one gun: the choice is its port's
         self.assertEqual(psx_guns.devices('SLUS-00381')[0], psx_guns.JUSTIFIER)
-        self.assertEqual(psx_guns.describe('SLUS-00381')['port1_choice']['default'], 'DualShock')
+        self.assertEqual(psx_guns.describe('SLUS-00381')['gun_choice'], {'port': 1, 'options': ['Justifier', 'DualShock'],
+                                                                          'default': 'DualShock', 'routes': 'the default device'})
+        self.assertEqual(psx_guns.describe('SLUS-01015')['gun_choice']['port'], 2)
         self.assertEqual((psx_guns.choice('SLUS-00503'), psx_guns.choice(None), psx_guns.choice('SLUS-99999')), (0, 0, 0))
-        self.assertNotIn('port1_choice', psx_guns.describe('SLUS-00503'))
+        self.assertNotIn('gun_choice', psx_guns.describe('SLUS-00503'))
+        self.assertEqual((psx_guns.gun_port('SLUS-00503'), psx_guns.gun_port('SLUS-00481'), psx_guns.gun_port(None)), (1, 1, 0))
 
     def test_a_gun_game_asks_for_the_shooting_tag_and_only_a_gun_game(self):
         from unittest import mock

@@ -39,7 +39,7 @@ RrPsxSession *rr_psx_host_session(void);
 void rr_psx_host_gun(int port, int x, int y, unsigned buttons);
 int rr_psx_host_gun_plugged(void);
 void rr_psx_host_plug_gun(int gun);
-void rr_psx_host_keep_port1(int gun);
+void rr_psx_host_keep_gun(int gun);
 
 /* The bits are the session's (libretro's order of the pad). The Analog button and Change disc are host-side actions (bit 0):
  * the Analog button is a button of the DualShock that libretro has no bit for, given to the session apart; Change disc is
@@ -354,7 +354,10 @@ static void watch_load(void) {
 /* A light-gun game (psx_game.h: RR_PSX_GUN1, RR_PSX_GUN2): each player's pointer (the kit's: the mouse or a pad as a light gun
  * reads it, in the shape the picture is shown at) aims the gun of that player's port; the fire button is the trigger, the aux one
  * the gun's A (the Justifier's Aux), the secondary one its B (the Justifier's Start). Off the picture, the trigger is a reload.
- * The kit draws the reticles. */
+ * The kit draws the reticles. A game whose one gun sits on port 2 beside port 1's pad (Die Hard Trilogy 2) gives it player 1's
+ * pointer: one player holds the pad and the gun, as on the console. */
+#define GUN_PORT (RR_PSX_GUN1 ? 0 : 1)                      /* the port of player 1's gun */
+#define GUN_KIND (RR_PSX_GUN1 ? RR_PSX_GUN1 : RR_PSX_GUN2)
 static int visible_width(void);
 static int visible_height(void);
 static int raster_height(void);
@@ -362,10 +365,10 @@ static int display_width(void);
 static RrhkPointer pointers[2] = {{.x = -1, .y = -1, .offscreen = true}, {.x = -1, .y = -1, .offscreen = true}};
 static void pointer_input(int player, RrhkPointer p) {
     if (player) {                 /* player 2's pointer: the gun of port 2, in a two-gun game only */
-        if (player == 1 && RR_PSX_GUN2) pointers[1] = p;
+        if (player == 1 && RR_PSX_GUN1 != 0 && RR_PSX_GUN2 != 0) pointers[1] = p;
         return;
     }
-    pointers[0] = p;
+    pointers[GUN_PORT] = p;
 }
 
 static void feed_gun(void) {
@@ -423,45 +426,47 @@ static bool event(const SDL_Event *e, bool *running) {
     return false;
 }
 
-/* A game the gun serves only in part (RR_PSX_GUN_CHOICE: retrorecomp/psx_guns.py): F2's options page has the row « Port 1 », the
- * light gun or the pad, plugged at once between two frames, as on the console, and kept per game. In a match it is the host's, on every seat
- * before frame 0 (session_option). The host may change it (session ABI 9, as wanted_card): the kit asks, nothing is plugged in this
- * match, rr_psx_session_values reports the new value and the match starts again with it. The row shows what the port holds (a quick
- * state's device included) or will hold. */
-#define PORT1_ROW (SDL_NUM_SCANCODES + 2)
-static int wanted_port1 = -1;         /* the host's row changed in a match: 1 the gun, 0 the pad, -1 what the port holds */
-static int host_port1 = -1;           /* the host's choice for the match: 1 the gun, 0 the pad, -1 not pushed (the export's default) */
-static int port1_language(void) {
+/* A game with one gun that serves only part of it, or that sits on port 2 beside a pad (RR_PSX_GUN_CHOICE: retrorecomp/psx_guns.py):
+ * F2's options page has the row « Port 1 » or « Port 2 » (the gun's port), the light gun or the pad, plugged at once between two
+ * frames, as on the console, and kept per game. In a match it is the host's, on every seat before frame 0 (session_option, « port1 » or
+ * « port2 »). The host may change it (session ABI 9, as wanted_card): the kit asks, nothing is plugged in this match,
+ * rr_psx_session_values reports the new value and the match starts again with it. The row shows what the port holds (a quick state's
+ * device included) or will hold. */
+#define GUN_ROW (SDL_NUM_SCANCODES + 2)
+static int wanted_gun = -1;           /* the host's row changed in a match: 1 the gun, 0 the pad, -1 what the port holds */
+static int host_gun = -1;             /* the host's choice for the match: 1 the gun, 0 the pad, -1 not pushed (the export's default) */
+static int row_language(void) {
     static const char *const codes[5] = {"en", "fr", "de", "es", "it"};
     const char *code = rr_language_code(rr_language_get());
     for (int n = 0; n < 5; ++n) if (code && !strcmp(code, codes[n])) return n;
     return 0;
 }
-static const char *port1_label(void) {
-    static const char *const label[5] = {"Port 1: %s", "Port 1 : %s", "Anschluss 1: %s", "Puerto 1: %s", "Porta 1: %s"};
-    return label[port1_language()];
+static const char *gun_row_label(void) {
+    static const char *const label[2][5] = {{"Port 1: %s", "Port 1 : %s", "Anschluss 1: %s", "Puerto 1: %s", "Porta 1: %s"},
+                                            {"Port 2: %s", "Port 2 : %s", "Anschluss 2: %s", "Puerto 2: %s", "Porta 2: %s"}};
+    return label[GUN_PORT][row_language()];
 }
-static int port1_gun(void) { return wanted_port1 >= 0 ? wanted_port1 : rr_psx_host_gun_plugged(); }
-static const char *port1_value(void) {
+static int gun_chosen(void) { return wanted_gun >= 0 ? wanted_gun : rr_psx_host_gun_plugged(); }
+static const char *gun_row_value(void) {
     static const char *const pad[5] = {"Pad", "Manette", "Pad", "Mando", "Pad"};
-    return !port1_gun() ? pad[port1_language()] : RR_PSX_GUN1 == RR_PSX_JUSTIFIER ? "Justifier" : "GunCon";
+    return !gun_chosen() ? pad[row_language()] : GUN_KIND == RR_PSX_JUSTIFIER ? "Justifier" : "GunCon";
 }
 /* With the pad plugged the kit shows no gun at all: no reticle, no aim taken from the pad, no gun page (RrhkMachine.pointer_active). */
 static bool gun_plugged(void) { return rr_psx_host_gun_plugged() != 0; }
 static void option_rows(int slot, RrhkOptionRows *rows) {
-    if (slot == 1 && RR_PSX_GUN_CHOICE != 0) rrhk_option_row_run(rows, PORT1_ROW, RR_ICON_ROW_GAMEPAD, port1_label(), port1_value());
+    if (slot == 1 && RR_PSX_GUN_CHOICE != 0) rrhk_option_row_run(rows, GUN_ROW, RR_ICON_ROW_GAMEPAD, gun_row_label(), gun_row_value());
 }
 static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
     char plate[96];
     (void)ui; (void)running;
-    if ((int)key != PORT1_ROW || !RR_PSX_GUN_CHOICE) return false;
+    if ((int)key != GUN_ROW || !RR_PSX_GUN_CHOICE) return false;
     if (in_match && !match_host()) { rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000); return true; }
-    const int gun = !port1_gun();
-    rr_psx_host_keep_port1(gun);
-    if (in_match) { wanted_port1 = gun; return true; }
+    const int gun = !gun_chosen();
+    rr_psx_host_keep_gun(gun);
+    if (in_match) { wanted_gun = gun; return true; }
     rr_psx_host_plug_gun(gun);
-    pointers[0] = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
-    snprintf(plate, sizeof plate, port1_label(), port1_value());
+    pointers[GUN_PORT] = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
+    snprintf(plate, sizeof plate, gun_row_label(), gun_row_value());
     rrhk_notice(plate, 2500);
     return true;
 }
@@ -477,8 +482,8 @@ static bool session_option(const char *key, const char *value) {
         if (rr_psx_renderer(rr_psx_host_session()) != host_renderer) rr_psx_host_set_renderer(host_renderer);
         return rr_psx_renderer(rr_psx_host_session()) == host_renderer;   /* no usable card here: refused */
     }
-    if (!strcmp(key, "port1") && RR_PSX_GUN_CHOICE != 0 && (!strcmp(value, "gun") || !strcmp(value, "pad"))) {
-        host_port1 = value[0] == 'g';
+    if (!strcmp(key, GUN_PORT ? "port2" : "port1") && RR_PSX_GUN_CHOICE != 0 && (!strcmp(value, "gun") || !strcmp(value, "pad"))) {
+        host_gun = value[0] == 'g';
         return true;
     }
     if (!strcmp(key, "cpu_resolution")) {
@@ -499,7 +504,8 @@ size_t rr_psx_session_values(char *out, size_t capacity) {
     const int written = snprintf(out, capacity, "pgxp=%d\npgxp_texture=%d\ncpu_resolution=%d\n%s%s", chosen[GFX_PGXP] ? 1 : 0,
                                  chosen[GFX_PGXP] && chosen[GFX_PGXP_TEXTURE] ? 1 : 0, cpu,
                                  !chosen[GFX_PGXP] ? "" : card ? "renderer=card\n" : "renderer=cpu\n",
-                                 !RR_PSX_GUN_CHOICE ? "" : port1_gun() ? "port1=gun\n" : "port1=pad\n");
+                                 !RR_PSX_GUN_CHOICE ? "" : gun_chosen() ? (GUN_PORT ? "port2=gun\n" : "port1=gun\n") :
+                                 GUN_PORT ? "port2=pad\n" : "port1=pad\n");
     return written > 0 && (size_t)written < capacity ? (size_t)written : 0;
 }
 /* Called at SETUP, before the boot digest and frame 0. */
@@ -510,8 +516,8 @@ static void session_begin(uint64_t clock) {
     if (host_cpu_resolution && rr_psx_renderer(rr_psx_host_session())) {
         if (rr_psx_host_set_renderer(0)) rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000);
     }
-    wanted_port1 = -1;
-    rr_psx_host_plug_gun(host_port1 >= 0 ? host_port1 : RR_PSX_GUN_CHOICE != 2);   /* nothing without the choice */
+    wanted_gun = -1;
+    rr_psx_host_plug_gun(host_gun >= 0 ? host_gun : RR_PSX_GUN_CHOICE != 2);   /* nothing without the choice */
     rr_psx_host_match();
     for (int i = 0; i < GFX_COUNT; ++i) if (i != GFX_RENDERER) core_option(i, chosen[i]);
 }
@@ -581,11 +587,14 @@ const RrhkMachine *rrhk_adapter(void) {
              * Aspect ratio row says; the machine and its picture are untouched. */
             .widescreen = true,
             /* A light-gun game: the kit's pointer page and reticles, one gun per player for a two-gun game (the second aimed
-             * with pad 2's stick or a second mouse); in a one-gun game the second pad stays player 2's. */
-            .pointer = RR_PSX_GUN1 == 1 ? RRHK_POINTER_GUNCON : RR_PSX_GUN1 == 2 ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE,
-            .page = RR_PSX_GUN1 ? &rrhk_pointer_page : NULL, .wheel = RRHK_WHEEL_PLUGGED,
+             * with pad 2's stick or a second mouse); in a one-gun game on port 1 the second pad stays player 2's. A gun on port 2
+             * beside port 1's pad is player 1's, the pad playing the game (pointer_optional); port 2's pad word is not read while it
+             * is plugged. */
+            .pointer = GUN_KIND == 1 ? RRHK_POINTER_GUNCON : GUN_KIND == 2 ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE,
+            .page = GUN_KIND ? &rrhk_pointer_page : NULL, .wheel = RRHK_WHEEL_PLUGGED,
+            .pointer_optional = !RR_PSX_GUN1 && RR_PSX_GUN2,
             .pointer_active = RR_PSX_GUN_CHOICE ? gun_plugged : NULL, .option_rows = option_rows, .key_event = key_event,
-            .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
+            .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN1 && RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
             .combo_actions = 1u << ANALOG, .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,
             .session_options = rr_psx_session_values, .session_save = session_save, .session_save_put = session_save_put,
