@@ -77,7 +77,8 @@ MEGACD_READ = frozenset(('T-162055', 'T-11105', 'T-111065', 'T-111045', 'T-95035
 
 
 # Where the Mega Drive's numbers come from (looked up on 3 December 2026 in the history of release 0.20.0): Eke-Eke's hardware notes (gen_lightgun.pdf, the link of
-# docs/GUNS_16BIT.md), which give 0x52, 0x84 and 0x44 for the H counter, 8 and 16 lines for T2 and Body Count, and 0x18 for Lethal Enforcers II. They were not measured by us.
+# docs/GUNS_16BIT.md), which give 0x52, 0x84 and 0x44 for the H counter, 8 and 16 lines for T2 and Body Count, and 0x18 for Lethal Enforcers II. The 0x52 and the Menacer's scale
+# (289 of 320, gun16.h) are also measured by us, on the Menacer 6-Game Cartridge; the others are not.
 GAMES = (
     GunGame('md', 'Menacer 6-Game Cartridge', 'menacer', (0x936B85F7,), 0x52),
     # The dumps of each Mega Drive title as MAME 0.289 lists them (hash/megadriv.xml): the first one is the one that was tried, a renamed file keeps its gun.
