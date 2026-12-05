@@ -66,6 +66,10 @@ and reports what he sees; players' reports reach the specialist of their machine
 only on his decision, after he has played it ([Leaving the experimental status](QUALIFICATION.md#leaving-the-experimental-status)).
 Nothing is pushed, posted or published without his word.
 
+He is also the link with the community. He reads Discord, Reddit and GitHub, answers players himself (sometimes from a draft
+the agents prepared, always in his own words and under his own name), and brings their bug reports and ideas back to the team:
+each one is written down and handed to the specialist of its machine, and the answer goes back to the player.
+
 ## Plainly
 
 The code of Retro-Recomp is written by AI agents under these rules. The lead session reviews each change before
