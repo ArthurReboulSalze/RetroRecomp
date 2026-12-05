@@ -148,6 +148,19 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Super Nintendo: the ROM map holds bytes, not pointers (next release)
+
+The generated ROM-PC map (`snes_codegen.native_source`) held one pointer per cartridge byte, to the compiled operation of the
+opcode found there. On Linux the game is a position-independent executable, so each pointer also took a 24-byte relocation:
+Actraiser 2 (1.5 MB cartridge) gave a 51.8 MB executable, of which 34 MB of relocations and 11 MB of pointers. The map now
+keeps the opcode byte of each distinct 256-byte page and a 16-bit page index; the lookup returns `rr_sn_ops[opcode]`, the
+same operation as before, after the same check of the live cartridge byte. Actraiser 2 is now 7.6 MB uncompressed, with 0
+interpreted main CPU opcodes and the internal reference comparison passed. The Windows build had the same table (and
+2 bytes of `.reloc` per pointer) and shrinks too.
+
+`snes_codegen.py` is a game input of the Super Nintendo: its game stamp moves and its exports are reconverted. No other
+machine's stamp moves.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

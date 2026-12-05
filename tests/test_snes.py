@@ -24,11 +24,24 @@ class SnesNativeTests(unittest.TestCase):
         source = snes_codegen.native_source(source_fixture(), bytes(range(256)))
         self.assertNotIn('switch(opcode)', source)
         self.assertNotIn('interp816_doOpcode(', source)
-        self.assertIn('rr_sn_pages[offset >> 8][offset & 255u]', source)
-        self.assertIn('*mapped == operation->opcode', source)
+        self.assertIn('rr_sn_code[rr_sn_slots[offset >> 8]][offset & 255u]', source)
+        self.assertIn('*mapped == code && (fetched<0 || fetched==code) ? rr_sn_ops[code] : NULL', source)
         self.assertIn('rr_snes_native_lookup_fetched', source)
         self.assertNotIn('interp816_readOpcode(cpu)', source)
         self.assertEqual(source.count('static void rr_sn_op_'), 256)
+
+    def test_the_rom_map_holds_one_byte_per_rom_byte_and_no_pointer(self):
+        # A pointer per ROM byte (8 bytes, and 24 more of relocation in a PIE) made a 1.5 MB cartridge a 50 MB program;
+        # the map now keeps the opcode byte of each distinct page and a 16-bit page index, and rr_sn_ops gives the operation.
+        rom = bytes(range(256)) + bytes(range(255, -1, -1)) + bytes(range(256))
+        source = snes_codegen.native_source(source_fixture(), rom)
+        self.assertNotIn('rr_sn_pages', source)
+        self.assertNotIn('rr_sn_page_', source)
+        table = source.split('static const uint8_t rr_sn_code[2][256] = {\n', 1)[1].split('\n};', 1)[0]
+        pages = [bytes(int(value) for value in row.strip('{}').split(',')) for row in table.split(',\n')]
+        self.assertEqual(pages, [rom[:256], rom[256:512]])
+        slots = source.split('static const uint16_t rr_sn_slots[] = {', 1)[1].split('};', 1)[0]
+        self.assertEqual(b''.join(pages[int(slot)] for slot in slots.split(',')), snes_codegen.mirrored_rom(rom))
 
     def test_the_sa1_boards_memory_pointer_is_range_checked_before_it_is_subtracted_from_the_rom(self):
         # sa1_cpu_memory_ptr may aim at the SA-1's I-RAM or BW-RAM: subtracting it from the ROM base is undefined, so the
@@ -238,7 +251,7 @@ class SnesNativeTests(unittest.TestCase):
         self.assertIn('fetched < 0 || live == fetched', function)
         # The ROM path is the one of 1.6.6: a ROM position never reaches the unobserved table.
         lookup = source.split('static const RrSnesNativeOp *rr_sn_lookup(')[1]
-        self.assertLess(lookup.index('rr_sn_pages[offset >> 8]'), len(lookup))
+        self.assertLess(lookup.index('rr_sn_code[rr_sn_slots[offset >> 8]]'), len(lookup))
         self.assertEqual(lookup.count('rr_sn_unobserved('), 1)
 
 
