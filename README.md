@@ -35,6 +35,15 @@
 </p>
 <p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-explainer">English</a> · <a href="https://retro-recomp.com/fr/#video-explainer">Français</a> · <a href="https://retro-recomp.com/de/#video-explainer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-explainer">Español</a> · <a href="https://retro-recomp.com/it/#video-explainer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-explainer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-explainer">中文</a> · <a href="https://retro-recomp.com/ru/#video-explainer">Русский</a></sub></p>
 
+## How it started
+
+It started with a bit of curiosity. I came across [smsggrecomp](https://github.com/mstan/smsggrecomp), mstan's Master System
+recompiler, and tried it on Alex Kidd in Miracle World, just to see. The result was so good that I couldn't stop there: if it
+worked this well on the Master System, why not the Game Gear? Then the NES, then the Mega Drive… One machine at a time, it grew
+into what you see here: a single tool that turns your own dumps into native games, for more than twenty machines.
+
+It's still a passion project, built step by step, and it owes a lot to the people whose work it stands on.
+
 <p align="center">
   <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
 </p>
