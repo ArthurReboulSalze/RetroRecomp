@@ -45,6 +45,17 @@ documentation, translation and mechanical changes.
    is always counted, and nothing says « exact » or « zero latency » without proof.
 7. **Stop and ask.** On an unknown, a blocker or a question that belongs to Arthur, an agent stops, says what it tried and
    waits. The briefs' house rules are in [NEW_MACHINE.md](NEW_MACHINE.md#step-7-who-does-what).
+8. **An identity bench guards every optimisation.** Each machine gets a headless run that takes a test ROM and a few real
+   games, plays a fixed number of frames with a fixed input, and prints the test's score, one SHA-256 over every frame in
+   order and one over every audio sample. A speed change is kept only when every hash and the score are unchanged and the
+   gain is larger than the noise (interleaved before/after runs), one change per commit, every attempt written down, kept or
+   rejected. Build-level changes come first (link-time and profile-guided optimisation), then code, then architecture. With
+   that gate, even a smaller, cheaper model can optimise unattended: any change in what the machine computes is refused.
+   Development timings from it are signals only; published figures come from the quiet-PC method above.
+9. **One living roadmap per machine.** Each specialist keeps a single file for its machine: what is done, what is in
+   progress, what is next, its branches and what blocks it. It is read first when work resumes and brought up to date before
+   every stop, instead of a new dated note each time, so nothing is lost between sessions and the state of a machine reads
+   at a glance.
 
 Overnight, the agents work only within what Arthur has approved, and nothing leaves the PC before he has read it.
 
