@@ -148,6 +148,38 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## NES: smaller executables, same results (next release)
+
+Super Mario Bros. on Linux: 9.35 MB to 4.05 MB unpacked, 3.01 MB to 1.45 MB as published (UPX -9). The tested routes
+run with 0 interpreted CPU cycles, the internal CPU/visible-state/audio comparison passes and the state hash of a
+3,600-frame run is equal to the previous build's; `tools/nes_native_selftest.py` (every opcode, 14 mappers, NTSC and PAL),
+`nes_ppu_selftest.py` and `nes_machine_selftest.py` pass. The game runs a little faster (3,600 frames, median of nine:
+6.40 s to 6.13 s of CPU) and the conversion's compile step falls from 64 s to about 20 s. No compiler or linker option
+changes: the C that the NES compiler writes for the PRG ROM positions outside the hot blocks, the PPU's sprite slots, and
+a strip of the symbol table after the link.
+
+- **One body per opcode, not per byte of the cartridge** (`native/nes_dense_codegen.inc`). Every PRG position kept its
+  own native body, specialised on its operand bytes: 12,614 bodies for Super Mario Bros.' 32,768 positions, 3.3 MB of
+  code, although most positions are data that never runs (about 630 bodies ran in a 3,600-frame play, 1.35 % of the
+  CPU time). A position now runs, after its opcode fetch, the body of its opcode with the operands read on the live bus
+  with their own cycles: the body the live path (RAM entries, PPU-dependent windows) already had for that opcode, so
+  each is written once (`game_cyc_live.c`, at most 256). Every position is still native; the hot blocks keep their
+  operands as constants. The opcode comes from the byte the conversion read at the position, in the table `live_step`
+  already had (`rr_nes_rom_opcodes`), which replaces the 16-bit position table. The compiler patches that folded the
+  operands (`nes_codegen.py`) are removed: without folding they wrote the upstream live-operand text.
+- **One shared copy of each bus cycle for these bodies** (`rr_nes_dense_*`, in `game_cyc_dense_000.c`): the same calls
+  in the same order, measured a little faster than one inlined copy per access. The hot blocks keep theirs inlined:
+  shared, they ran 1.5 % slower for 29 KB.
+- **One sprite-slot function instead of eight** (`native/nes_ppu_lazy.inc`): `rr_ppu_slot_run` was inlined once per
+  slot number (12.7 KB each); the slot is now an argument. 70 KB unpacked, no measurable speed change (6.15 s to 6.13 s).
+- **The symbol table is stripped after the link** (`nes_runtime.py`: `strip --strip-all` on the game, every toolchain but
+  MSVC, whose symbols are in a separate PDB already). Nothing reads it at run time: 4.41 MB to 4.05 MB unpacked, 1.55 MB
+  to 1.45 MB published, the same code (state hash and speed unchanged).
+
+`tools/nes_native_selftest.py` links `native/platform_io.c` again (the machine's `runtime_feedback.c` needs it; the
+self-test no longer linked) and clears each fixture's `generated/` before the conversion (it linked the previous run's files). `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ppu_lazy.inc`, `nes_codegen.py` and `nes_runtime.py` are
+game inputs of the NES only: its game stamp moves and its exports are reconverted. No other machine's stamp moves.
+
 ## Every machine: other players' paths kept one file per game (1.12.1)
 
 The imported banks move from two whole files (`imported.json.gz`, `imported-observations.json.gz`) to a store of one

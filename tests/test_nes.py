@@ -264,12 +264,20 @@ class NesProfileTests(unittest.TestCase):
                 self.assertTrue('case 0x8123:' not in generated)
                 self.assertNotIn('case 0xFFFE:', generated)
                 self.assertIn(f'Native PRG ROM positions: {len(prg)}/{len(prg)}', log)
+                # A ROM position runs the body of the opcode the conversion read there (one body per
+                # opcode, shared with RAM entries), after its fetch: operands on the live bus.
                 dense = '\n'.join(path.read_text(encoding='utf-8')
                                   for path in (out / 'generated').glob('game_cyc_dense_*.c'))
-                self.assertIn('cpu_fetch_rom(pc, 0xA9)', dense)
-                self.assertIn('cpu_read((uint16_t)(pc + 1)', dense)
-                self.assertNotIn('cpu_interp_step', dense)
-                self.assertNotIn('switch (opcode)', dense)
+                live = (out / 'generated/game_cyc_live.c').read_text(encoding='utf-8')
+                umbrella = (out / 'generated/game_cyc.c').read_text(encoding='utf-8')
+                self.assertIn('cpu_fetch_rom(cpu.pc, opcode)', dense)
+                self.assertIn('cyc_live_bodies[opcode]();', dense)
+                self.assertIn('static void live_A9(void)', live)
+                self.assertIn('cpu_read((uint16_t)(pc + 1)', live)
+                self.assertIn('rr_nes_dense_run(rr_nes_rom_opcodes[', umbrella)
+                for source in (dense, live):
+                    self.assertNotIn('cpu_interp_step', source)
+                    self.assertNotIn('switch (opcode)', source)
 
     def test_nes2_pal_header_compiles_and_dendy_is_refused(self):
         # The pinned engine refused every NES 2.0 timing but 0 and 2 ("unsupported cartridge metadata"); the converter models PAL

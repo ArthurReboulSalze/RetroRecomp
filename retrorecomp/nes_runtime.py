@@ -254,6 +254,11 @@ if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
 endif()
 find_package(SDL2 CONFIG REQUIRED)
 target_link_libraries(game PRIVATE SDL2::SDL2)
+# The game's symbol table, stripped after the link: nothing reads it at run time (MSVC keeps symbols in a PDB already).
+# Super Mario Bros. on Linux: about 350 KB of the executable; the code is unchanged.
+if(NOT MSVC AND CMAKE_STRIP)
+    add_custom_command(TARGET game POST_BUILD COMMAND "${{CMAKE_STRIP}}" --strip-all "$<TARGET_FILE:game>" VERBATIM)
+endif()
 
 # GCC's default separate-object build is too costly on smaller Linux CPUs.
 # Profile hardware through native execution without linking the full program

@@ -65,11 +65,11 @@ cases listed in [Qualification](#7-qualification) and in [NES_LOG.md](NES_LOG.md
 ### Native coverage and fallback
 
 The compiler prepares a native entry for **every physical PRG ROM byte**,
-including cartridges with bank switching. Identical instruction/operand
-combinations share compiled bodies. Dispatch uses the cartridge's current
-4 KiB bank mapping. Known operands become constants; operands crossing a
-bank boundary or wrapping from `$FFFF` to RAM are read from the live bus.
-Observed hot blocks remain available alongside these smaller native bodies.
+including cartridges with bank switching. Each position runs the compiled
+body of its opcode (one body per opcode the cartridge holds, 256 at most); the
+operands are read from the live bus with their own cycles. Dispatch uses the
+cartridge's current 4 KiB bank mapping. Observed hot blocks, with their
+operands as constants, remain available alongside these smaller native bodies.
 This is ahead-of-time generated code, with no opcode interpreter inside the
 new dispatch path.
 

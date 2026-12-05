@@ -7,6 +7,7 @@ This verifies the compiler adapter, not independent hardware fidelity.
 from __future__ import annotations
 
 import argparse
+import shutil
 import json
 from pathlib import Path
 import sys
@@ -60,6 +61,8 @@ def main() -> None:
     for standard, mapper in ((s, m) for s in args.standards for m in args.mappers):
         project = root / f'{standard}-mapper-{mapper}'
         project.mkdir(exist_ok=True)
+        # The generated files of an earlier run (another generator's layout) would be globbed below.
+        shutil.rmtree(project / 'generated', ignore_errors=True)
         machine = prepare_machine(project, engine)
         (project / 'retro_nes_config.h').write_text('#define RR_NES_ROM_SHA "' + '0' * 64 + '"\n')
         rom = project / 'fixture.nes'
@@ -76,7 +79,7 @@ project(NesNativeChecks C)
 include("{machine.as_posix()}/cyc.cmake")
 list(REMOVE_ITEM NESRECOMP_CYC_SOURCES "${{NESRECOMP_CYC_DIR}}/cyc_host.c")
 add_executable(checks ${{NESRECOMP_CYC_SOURCES}}
-    "{ROOT.as_posix()}/native/nes_dense_checks.c" {sources})
+    "{ROOT.as_posix()}/native/nes_dense_checks.c" "{ROOT.as_posix()}/native/platform_io.c" {sources})
 target_include_directories(checks PRIVATE ${{NESRECOMP_CYC_INCLUDE_DIRS}} generated "{ROOT.as_posix()}/native" "{project.as_posix()}")
 target_compile_definitions(checks PRIVATE _CRT_SECURE_NO_WARNINGS RR_NES_PAL={int(standard == 'pal')})
 if(MSVC)
