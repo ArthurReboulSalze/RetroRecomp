@@ -38,8 +38,8 @@
 ## How it started
 
 It started with a bit of curiosity. I came across [smsggrecomp](https://github.com/mstan/smsggrecomp), mstan's Master System
-recompiler, and tried it on Alex Kidd in Miracle World, just to see. The result was so good that I couldn't stop there: if it
-worked this well on the Master System, why not the Game Gear? Then the NES, then the Mega Drive… One machine at a time, it grew
+recompiler, and tried it on Alex Kidd in Miracle World. That one was my childhood game: I spent hours on it on the original
+console and knew it by heart. The result was so good that I couldn't stop there: if it worked this well on the Master System, why not the Game Gear? Then the NES, then the Mega Drive… One machine at a time, it grew
 into what you see here: a single tool that turns your own dumps into native games, for more than twenty machines.
 
 It's still a passion project, built step by step, and it owes a lot to the people whose work it stands on.
