@@ -64,6 +64,14 @@ documentation, translation and mechanical changes.
    reports, the registry) gets a reviewer that took no part in it: it receives the diff and the contract the change must keep,
    never the author's reasoning, and its job is to find what breaks. Where it helps, that reviewer runs on another model
    family, whose mistakes differ.
+11. **Shared knowledge goes where every specialist reads it.** A finding about a processor or chip that several machines share
+   (the 68000, the Z80, the 6502…) does not stay in one specialist's notes. Once it is proven by a test or a commit, it goes
+   into that processor's page ([CPU_68000.md](CPU_68000.md), [CPU_Z80.md](CPU_Z80.md), [CPU_6502.md](CPU_6502.md),
+   [CPU_SM83.md](CPU_SM83.md), [CPU_65816_SPC700.md](CPU_65816_SPC700.md)) with its proof, and the specialists of the other
+   machines on that processor read it when they resume.
+12. **A coherence pass before each release.** Once per release, before the final merge, an agent that changes nothing reads
+   the whole project for code copied in more than two places, dependencies turning risky and technical decisions that
+   contradict each other, and hands the lead a short list. It is one reading per release, not a permanent gate.
 
 ### Who owns the shared parts
 
