@@ -44,6 +44,9 @@ into what you see here: a single tool that turns your own dumps into native game
 
 It's still a passion project, built step by step, and it owes a lot to the people whose work it stands on.
 
+**How it's built:** one human and a team of specialised AI agents, with written rules, reviews and tests at every step
+([the agent team](docs/AGENT_TEAM.md)).
+
 <p align="center">
   <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
 </p>
