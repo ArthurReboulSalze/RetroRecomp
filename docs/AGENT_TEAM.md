@@ -55,7 +55,30 @@ documentation, translation and mechanical changes.
 9. **One living roadmap per machine.** Each specialist keeps a single file for its machine: what is done, what is in
    progress, what is next, its branches and what blocks it. It is read first when work resumes and brought up to date before
    every stop, instead of a new dated note each time, so nothing is lost between sessions and the state of a machine reads
-   at a glance.
+   at a glance. It keeps five parts apart, so an old diagnosis is never taken for a fact: **established** (each point names
+   the file, test or commit that proves it), **hypotheses** (leads not confirmed yet), **resolved** (with the fixing commit),
+   **open** (with its real state) and **next** (with what each task depends on).
+10. **Independent review where it matters most.** Several models can share the same wrong assumption, so the checks that
+   decide are the ones that are not models: tests, identity hashes, comparison with the reference, hardware-verified test
+   ROMs and Arthur playing. On top of them, a change to a shared part (the host kit, the stamps, the common formats and
+   reports, the registry) gets a reviewer that took no part in it: it receives the diff and the contract the change must keep,
+   never the author's reasoning, and its job is to find what breaks. Where it helps, that reviewer runs on another model
+   family, whose mistakes differ.
+
+### Who owns the shared parts
+
+A specialist may propose a change to a shared part; its owner decides and merges it.
+
+| Shared part | Owner |
+|---|---|
+| Host kit core, stamps, registry, shared CPU chains, build system, installer, releases, merges | the lead session |
+| The converter's window and the in-game menu | the interface specialist |
+| Conversion reports and common formats | the lead session, with the specialists who read them |
+| Multiplayer protocol and sessions | the multiplayer specialist |
+| CRT and LCD looks | the shaders specialist |
+| Light guns, wheels, gyro and touchpad aiming | the peripherals specialist |
+| Timing method and reference emulators | the performance specialist |
+| Cross-machine documentation | the documentation specialist |
 
 Overnight, the agents work only within what Arthur has approved, and nothing leaves the PC before he has read it.
 
