@@ -72,6 +72,11 @@ documentation, translation and mechanical changes.
 12. **A coherence pass before each release.** Once per release, before the final merge, an agent that changes nothing reads
    the whole project for code copied in more than two places, dependencies turning risky and technical decisions that
    contradict each other, and hands the lead a short list. It is one reading per release, not a permanent gate.
+13. **Every fast path can be swapped back for the exact one.** An optimised part (a high-level shortcut, a catch-up loop, a
+   fast path) keeps its exact reference version, which a build or debug option brings back, and the game starts either way.
+   The exact version is the oracle for the identity bench, the fallback for a game that needs it, and the way out of any
+   corner. The bar stays bit-identical; a difference ever accepted is reported under hardware fidelity. (A rule learned
+   from mstan: accuracy first, then fast layers that can always be swapped for the accurate ones.)
 
 ### Who owns the shared parts
 
