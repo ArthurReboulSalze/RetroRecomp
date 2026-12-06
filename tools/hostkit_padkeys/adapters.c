@@ -160,6 +160,8 @@ const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return
 #endif
 void rrhk_bind(const RrhkMachine *machine);
 void rrhk_options_init(const wchar_t *console);
+void rrhk_menu_draw(SDL_Renderer *renderer);
+bool rr_menu_init(SDL_Renderer *renderer);
 void rrhk_options_keyboard(const char *machine, int count);
 
 static void frame(uint16_t p1, uint16_t p2) {
@@ -244,6 +246,18 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
         guest += got;
     }
     if (guest != GUEST_FKEYS) { fprintf(stderr, "FAIL the guest has %d of F1-F10, expected %d\n", guest, GUEST_FKEYS); ++failures; }
+#if defined(PADKEYS_ZXS)
+    /* the Spectrum's F keys are the host's with or without Ctrl: SYMBOL SHIFT (Left Ctrl) held while F8 is tapped stays held in the guest */
+    {   static uint8_t with_ctrl[sizeof given];
+        held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0); memcpy(with_ctrl, given, sizeof given);
+        if (!memcmp(with_ctrl, base, sizeof given)) { fprintf(stderr, "FAIL Left Ctrl is not SYMBOL SHIFT in the guest\n"); ++failures; }
+        key_event(SDL_KEYDOWN, SDL_SCANCODE_F8, KMOD_LCTRL); held[SDL_SCANCODE_F8] = 1; frame(0, 0);
+        if (memcmp(given, with_ctrl, sizeof given)) { fprintf(stderr, "FAIL tapping F8 releases SYMBOL SHIFT in the guest\n"); ++failures; }
+        held[SDL_SCANCODE_F8] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F8, KMOD_LCTRL); frame(0, 0);
+        if (memcmp(given, with_ctrl, sizeof given)) { fprintf(stderr, "FAIL SYMBOL SHIFT lost after F8\n"); ++failures; }
+        held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    }
+#endif
     if (!GUEST_FKEYS) return;
     /* F12 is never the guest's; Ctrl with F3 is the host's; Ctrl let go first, F3 still down: still the host's; the guest's Ctrl is not pressed */
     held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);
@@ -320,6 +334,20 @@ static int check(Uint8 *held) {
 }
 #endif
 
+/* `shot <file>`: the second help page of the machine, drawn by the real kit on a software renderer (dummy video, nothing shown), saved as a BMP. */
+static int shot(const char *file) {
+    SDL_Window *window = SDL_CreateWindow("help", 0, 0, 768, 576, SDL_WINDOW_HIDDEN);
+    SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE) : NULL;
+    if (!renderer || !rr_menu_init(renderer)) return 2;
+    rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
+    rrhk_ui()->menu = RRHK_MENU_HELP; ca.help_page = 1;
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); SDL_RenderClear(renderer);
+    rrhk_menu_draw(renderer);
+    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Surface *picture = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    const int ok = picture && SDL_RenderReadPixels(renderer, NULL, picture->format->format, picture->pixels, picture->pitch) == 0 && SDL_SaveBMP(picture, file) == 0;
+    return ok ? 0 : 3;
+}
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
@@ -327,7 +355,8 @@ int main(int argc, char **argv) {
     ca.windowed = true;
     Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
     int result = 3;
-    if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);
+    if (argc > 2 && !strcmp(argv[1], "shot")) result = shot(argv[2]);
+    else if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);
 #ifdef RRHK_KEY_ROWS
     else result = check(held);
 #endif

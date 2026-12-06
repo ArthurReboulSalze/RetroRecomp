@@ -424,7 +424,8 @@ static bool x_event(const SDL_Event *e, bool *running) {
    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) { memset(fkey_host, 0, sizeof fkey_host); ctrl_taken = false; }
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && player_host_fkey(key, mod)) {
       fkey_host[key - SDL_SCANCODE_F1] = 1;                         /* the host's until it is let go */
-      if ((mod & KMOD_CTRL) && !(mod & KMOD_ALT)) ctrl_taken = true;
+      /* only when Ctrl is what made it the host's: a Spectrum's SYMBOL SHIFT held while F8 is tapped stays the guest's */
+      if ((mod & KMOD_CTRL) && !(mod & KMOD_ALT) && !player_host_fkey(key, (SDL_Keymod)(mod & ~KMOD_CTRL))) ctrl_taken = true;
    }
    /* A function key handed to the guest never reaches the frontend. */
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && !player_host_fkey(key, mod)) { rrhk_options_observe(e); return true; }
