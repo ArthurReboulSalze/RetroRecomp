@@ -85,9 +85,12 @@ int main(void){
     check(key_scan(RETROK_z)==(unsigned)SDL_GetScancodeFromKey(SDLK_z),"guest keyboard Z follows SDL logical layout rather than US physical position");
     held()[SDL_GetScancodeFromKey(SDLK_w)]=1;
     check(guest_key(RETROK_w)==1&&guest_key(RETROK_z)==0,"logical W and Z stay distinct for guest keyboard");
-    /* F8 and F9 belong to the kit unless full typing hands them to the guest. */
+    /* F1-F10 are the computer's (R26, Arthur 6 December 2026); under Ctrl, F8 and F9 are the kit's save and load. */
     release_all();held()[SDL_SCANCODE_F8]=held()[SDL_SCANCODE_F9]=1;guest_keyboard=false;key_event(SDLK_F8,KMOD_NONE);key_event(SDLK_F9,KMOD_NONE);
-    check(!guest_key(RETROK_F8)&&!guest_key(RETROK_F9),"F8 and F9 are reserved for the host's save/load by default");
+    check(guest_key(RETROK_F8)&&guest_key(RETROK_F9),"F8 and F9 reach the guest by default");
+    SDL_SetModState(KMOD_LCTRL);
+    check(!guest_key(RETROK_F8)&&!guest_key(RETROK_F9),"Ctrl+F8 and Ctrl+F9 are the host's save/load");
+    SDL_SetModState(KMOD_NONE);
     held()[SDL_SCANCODE_ESCAPE]=1;
     check(!guest_key(RETROK_ESCAPE),"frontend Escape cannot pause a game after a menu closes");
     key_event(SDLK_k,(SDL_Keymod)(KMOD_CTRL|KMOD_ALT));
@@ -128,9 +131,12 @@ int main(void){
     guest_keyboard=false;rrhk_ui()->keys[0][X_A]=SDL_GetScancodeFromKey(SDLK_w);release_all();rrhk_ui()->autofire=0;rrhk_autofire_reset();
     /* F5 held accelerates presentation. */
     held()[SDL_SCANCODE_F5]=1;
-    check(x_fast_forward(),"holding F5 accelerates presentation without changing guest controls");
+    check(!x_fast_forward()&&guest_key(RETROK_F5),"F5 alone is the guest's");
+    SDL_SetModState(KMOD_LCTRL);
+    check(x_fast_forward()&&!guest_key(RETROK_F5),"holding Ctrl+F5 accelerates presentation without changing guest controls");
+    SDL_SetModState(KMOD_NONE);
     guest_keyboard=true;check(!x_fast_forward(),"full computer keyboard keeps F5 for the guest");
-    guest_keyboard=false;rrhk_ui()->menu=1;check(!x_fast_forward(),"menus suppress fast loading");rrhk_ui()->menu=0;
+    guest_keyboard=false;SDL_SetModState(KMOD_LCTRL);rrhk_ui()->menu=1;check(!x_fast_forward(),"menus suppress fast loading");rrhk_ui()->menu=0;SDL_SetModState(KMOD_NONE);
     held()[SDL_SCANCODE_F5]=0;
     loading_holdoff=0;RRLoading loading={0};
     check(!rr_loading_update(&loading,1,123)&&!rr_loading_update(&loading,1,123),"one active transfer does not accelerate a changing scene");

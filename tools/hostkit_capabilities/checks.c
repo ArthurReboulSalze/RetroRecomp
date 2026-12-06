@@ -1348,6 +1348,43 @@ static void quit_row_script(void) {
     }
 }
 
+/* R26 (Arthur, 6 December 2026): on a computer (machine_fkeys, F1-F10 the machine's) F12 also opens the F2 tiles and closes them, Ctrl+F2 is the
+ * F2 of the other machines, and Ctrl+F12 is not the menu (it stays the fallback hints); on a console (no machine_fkeys) F2 opens the tiles and
+ * F12 does not. */
+static void key_with(SDL_Scancode code, Uint16 mod) {
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code); event.key.keysym.mod = mod;
+    SDL_PushEvent(&event);
+    event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+    SDL_PushEvent(&event);
+}
+static void computer_fkeys_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(rrhk_fkeys_guest() && ui->menu == 0); key(SDL_SCANCODE_F12); break;
+    case 1: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_F12); break;            /* F12 closes them again */
+    case 2: CHECK(ui->menu == 0); key_with(SDL_SCANCODE_F12, KMOD_LCTRL); break;      /* Ctrl+F12 is not the menu */
+    case 3: CHECK(ui->menu == 0); key_with(SDL_SCANCODE_F2, KMOD_LCTRL); break;       /* Ctrl+F2 is */
+    case 4: CHECK(ui->menu == RRHK_MENU_HUB); key_with(SDL_SCANCODE_F2, KMOD_LCTRL); break;
+    case 5: CHECK(ui->menu == 0); key(SDL_SCANCODE_F2); break;                         /* the kit alone has no machine adapter to keep F2 from it */
+    case 6: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
+    case 7: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+static void console_fkeys_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(!rrhk_fkeys_guest() && ui->menu == 0); key(SDL_SCANCODE_F12); break;
+    case 1: CHECK(ui->menu == 0); key(SDL_SCANCODE_F2); break;                         /* F12 is no menu key on a console */
+    case 2: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_F2); break;
+    case 3: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 /* 1.9.0: the F2 tile before Quit restarts the game (Arthur, 19 Nov 2026): back to the game, and the machine's reset runs once, through
  * the loop's restart path (the one of the pad's Restart combination; in a session, the host's restart for every seat). */
 static int resets_mark;
@@ -2445,6 +2482,15 @@ int main(int argc, char **argv) {
     begin(restart_tile_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 5);
+    /* 9d. R26: a computer's F12 and Ctrl+F2 (machine_fkeys), and a console's F2 alone. */
+    plain.machine_fkeys = 10;
+    begin(computer_fkeys_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 7);
+    plain.machine_fkeys = 0;
+    begin(console_fkeys_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 3);
 
     /* 11. 1.7.6: a stick direction bound to a game row. */
     begin(stick_script);

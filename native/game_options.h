@@ -197,13 +197,13 @@ static void rr_options_init_in(const wchar_t *console, const wchar_t *file, cons
 }
 static void rr_options_init(const wchar_t *console) { rr_options_init_in(console, NULL, NULL, NULL, NULL); }
 
-/* Computers with their own function keys F1..F`count` can hand them to the
- * guest (off by default); Ctrl+F1-F12 then reach Retro-Recomp. */
+/* Computers have their own function keys F1..F`count`, and they belong to the guest (Arthur, 6 December 2026, R26 choice D: on by
+ * default; the options row gives them back to Retro-Recomp, which a player's own "fkeys_machine=0" keeps); Ctrl+F1-F12 reach
+ * Retro-Recomp, and so does F11 (Pause) and F12 (the menu). */
 static void rr_options_keyboard(const char *machine, int count) {
     snprintf(rr_options.machine, sizeof rr_options.machine, "%s", machine);
     rr_options.fkeys = count;
-    rr_options.fkeys_machine = rr_options.file[0] &&
-        rr_ini_int(rr_options.section, L"fkeys_machine", 0, rr_options.file) == 1;
+    rr_options.fkeys_machine = !rr_options.file[0] || rr_ini_int(rr_options.section, L"fkeys_machine", 1, rr_options.file) == 1;
 }
 
 /* True when this function key is a Retro-Recomp shortcut rather than a key

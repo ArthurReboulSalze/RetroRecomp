@@ -91,12 +91,12 @@ The keys of a converted game, also in [CONTROLS.md](CONTROLS.md#msx-and-msx2):
 | S | Trigger B |
 | Start (Enter, pad Start) | The MSX SPACE key |
 | Select (right Shift, pad Back) | The MSX F1 key |
-| Ctrl+Alt+K | Hands the whole keyboard to the MSX; F1 to F5 then go to the MSX, and the help is at Ctrl+F1 |
+| Ctrl+Alt+K | Hands the whole keyboard to the MSX; F1 to F5 are the MSX's own keys in any case (since 6 December 2026, R26), and the help is at Ctrl+F1 |
 | F2, options page | **Sprite flicker reduction** (off by default): the sprites past the line limit (4 on the TMS9918A and in the V9938's sprite mode 1, 8 in its sprite mode 2) are also drawn, behind the others; the picture only, nothing the game reads changes. F5 held stays fast loading |
 
 Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X) moves to the new one by itself, and a key you chose in F2 is kept.
 
-F8 saves a quick state and F9 loads it, at the end of a frame, in the game's folder beside its settings (`datas/games/msx-<identity>`, or `msx2-<identity>`
+Ctrl+F8 saves a quick state and Ctrl+F9 loads it (F8 and F9 are the computer's since R26, 6 December 2026), at the end of a frame, in the game's folder beside its settings (`datas/games/msx-<identity>`, or `msx2-<identity>`
 on the MSX2). A state is refused, and the game goes on untouched, when anything differs: the cartridge, the BIOS, the options or the build. Each conversion
 checks it on the delivered file: a state saved near the end of the route is loaded by a fresh process, which must continue the same frames for 600 frames,
 and damaged or missing states must be refused and left as they were. The F2 pages, autofire and the speed and sound controls are the common ones of the host kit.

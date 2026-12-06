@@ -542,23 +542,25 @@ static void pages(void) {
     assert(rr_option_page_event(&e,&d)==-1 && !rr_options.row);
     e.cbutton.button=SDL_CONTROLLER_BUTTON_A;assert(rr_option_page_event(&e,&d)==SDL_SCANCODE_F3);
 }
-/* Computers: F1-F10 can go to the guest, Ctrl+F1-F12 stay Retro-Recomp's. */
+/* Computers: F1-F10 go to the guest by default (R26, Arthur 6 December 2026), Ctrl+F1-F12, F11 and F12 stay Retro-Recomp's. */
 static void computer_keys(void) {
     rr_options_init(L"Fixture");rr_remove(rr_options.file);rr_options_init(L"Fixture");
     RrOptionRows d=fixture_rows();
-    assert(d.count==5 && rr_options_host_fkey(SDL_SCANCODE_F3,KMOD_NONE,false));
+    assert(d.count==5 && rr_options_host_fkey(SDL_SCANCODE_F3,KMOD_NONE,false));      /* a console: no row, every function key is the host's */
     rr_options_keyboard("X68000",10);d=fixture_rows();
-    assert(d.count==6 && d.keys[5]==RR_ROW_FKEYS && !strcmp(d.text[5],"F1-F10 keys: Retro-Recomp") && !rr_options.fkeys_machine);
-    for(int k=SDL_SCANCODE_F1;k<=SDL_SCANCODE_F12;++k)assert(rr_options_host_fkey(k,KMOD_NONE,false));
-    assert(!rr_options_host_fkey(SDL_SCANCODE_A,KMOD_LCTRL,false));
-    open_options();rr_options.row=5;assert(page_key(&d,SDL_SCANCODE_RETURN)==-1);
-    assert(rr_options.fkeys_machine && menu==RR_OPTIONS_MENU);
-    d=fixture_rows();assert(!strcmp(d.text[5],"F1-F10 keys: X68000"));
+    assert(d.count==6 && d.keys[5]==RR_ROW_FKEYS && !strcmp(d.text[5],"F1-F10 keys: X68000") && rr_options.fkeys_machine);
     for(int k=SDL_SCANCODE_F1;k<=SDL_SCANCODE_F10;++k) {
         assert(!rr_options_host_fkey(k,KMOD_NONE,false) && rr_options_host_fkey(k,KMOD_LCTRL,false));
         assert(rr_options_host_fkey(k,KMOD_NONE,true) && !rr_options_host_fkey(k,(SDL_Keymod)(KMOD_LCTRL|KMOD_LALT),false));
     }
     assert(rr_options_host_fkey(SDL_SCANCODE_F11,KMOD_NONE,false) && rr_options_host_fkey(SDL_SCANCODE_F12,KMOD_NONE,false));
+    assert(!rr_options_host_fkey(SDL_SCANCODE_A,KMOD_LCTRL,false));
+    open_options();rr_options.row=5;assert(page_key(&d,SDL_SCANCODE_RETURN)==-1);       /* the row gives them back to Retro-Recomp, and it is kept */
+    assert(!rr_options.fkeys_machine && menu==RR_OPTIONS_MENU);
+    d=fixture_rows();assert(!strcmp(d.text[5],"F1-F10 keys: Retro-Recomp"));
+    for(int k=SDL_SCANCODE_F1;k<=SDL_SCANCODE_F12;++k)assert(rr_options_host_fkey(k,KMOD_NONE,false));
+    rr_options_keyboard("X68000",10);assert(!rr_options.fkeys_machine && rr_options_host_fkey(SDL_SCANCODE_F2,KMOD_NONE,false));
+    assert(page_key(&d,SDL_SCANCODE_RETURN)==-1 && rr_options.fkeys_machine);           /* and back */
     menu=0;
     rr_options_init(L"Fixture");assert(!rr_options.fkeys && rr_options_host_fkey(SDL_SCANCODE_F2,KMOD_NONE,false));
     rr_options_keyboard("X68000",10);assert(rr_options.fkeys_machine && !rr_options_host_fkey(SDL_SCANCODE_F2,KMOD_NONE,false));

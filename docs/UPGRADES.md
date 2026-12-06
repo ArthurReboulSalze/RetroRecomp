@@ -168,6 +168,20 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
 - **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
 
+## The six computers: F1 to F10 are the computer's (next release)
+
+On the Amiga, the Atari ST, the Amstrad CPC, the MSX, the ZX Spectrum and the Sharp X68000, **F1 to F10 now go to the game**, and every Retro-Recomp
+shortcut is under Ctrl (Ctrl+F1 help, Ctrl+F2 the menu, Ctrl+F8 and Ctrl+F9 the quick states...); **F12 also opens the menu** (Arthur, 6 December 2026,
+R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
+
+- **What moves:** the host stamps of every machine (`native/game_options.h`, `rrhk_events.c`, `rrhk_menu.c`, `hostkit_internal.h`, and the computers'
+  `rrhk_computer.inc` and adapters, which are host files): every export is outdated once, with the other host changes of this release. **No game
+  stamp moves**: the keys are the player shell's, so a computer's export needs the upgrade path, not a reconversion (measured with
+  `compilation_inputs.role_stamps` before and after: thirty-eight systems, `host` changed for each, `game` and `build` for none).
+- **For a player:** the options row « F1-F10 keys » now reads « the computer » at the first start (the X68000, the Amiga, the Atari ST and the MSX
+  offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC, the MSX (F1-F10 and no longer F1-F5) and the
+  Spectrum offer the row too. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
