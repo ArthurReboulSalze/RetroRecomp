@@ -41,8 +41,29 @@ static bool sound_waits;                        /* the last frame's sound was no
 static uint32_t *turned;
 static int turned_side;
 
+/* A control that keeps its place (a gear lever) shows nothing of it on most screens: a notice says each change. Only in frames the player sees: a frame a session
+ * runs again silently leaves `said` alone, so a change it makes is said at the next frame seen, once; a loaded state or a restart is no change. */
+static uint32_t said;
+static bool said_known;
+static void toggle_notices(void)
+{
+    const uint32_t now = arcade_toggles_kept();
+    for (int n = 0; said_known && n < arcade_game.toggle_count; ++n) {
+        const ArcadeToggle *toggle = &arcade_game.toggles[n];
+        const uint32_t own = 1u << (toggle->number - 1);
+        if (!((now ^ said) & own)) continue;
+        char text[96];
+        if (toggle->form == ARCADE_TOGGLE_GEAR) snprintf(text, sizeof text, "%s", rr_tr(now & own ? "Gear: High" : "Gear: Low"));
+        else snprintf(text, sizeof text, "%s: %s", toggle->name, rr_tr(now & own ? "ON" : "OFF"));
+        rrhk_notice(text, 1500);
+    }
+    said = now;
+    said_known = true;
+}
+
 void arcade_window_discontinuity(void)
 {
+    said_known = false;
     sound_waits = false;
     if (resampler) SDL_AudioStreamClear(resampler);
     if (rrhk_window()) rrhk_autofire_reset();
@@ -106,7 +127,7 @@ static bool run_frame(uint16_t p1, uint16_t p2)
     }
     arcade_hints_frame();
     arcade_step(&held);
-    if (!rrhk_session_silent()) arcade_saves_frame(SDL_GetTicks64());
+    if (!rrhk_session_silent()) { arcade_saves_frame(SDL_GetTicks64()); toggle_notices(); }
     sound_waits = true;
     static const char *told;
     const char *reason = arcade_stopped();

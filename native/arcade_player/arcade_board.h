@@ -168,6 +168,9 @@ typedef struct {
     uint32_t condition_mask, condition_value;
 } ArcadeDip;
 
+typedef enum { ARCADE_TOGGLE_SWITCH, ARCADE_TOGGLE_GEAR } ArcadeToggleForm;
+typedef struct { uint8_t number, form; const char *name; } ArcadeToggle;      /* form: ArcadeToggleForm; name: the catalogue's, ASCII */
+
 typedef struct {
     const char *set, *title, *version;
     int players;                        /* 1 to ARCADE_SEATS */
@@ -186,6 +189,9 @@ typedef struct {
     /* A gun set's own adjustment (D49: a gun game starts calibrated), as script rows (« frame p1 p2 ... gN=X,Y », arcade_main.c): what the conversion's routes play
      * from a blank memory; NULL for a set without one. Inputs only, our own: no ROM byte. */
     const char *gun_setting;
+    /* The controls that keep their place and say so when they change (the window's notice): `number` is ArcadeControl.toggle. A gear lever is in low gear at
+     * power-on (its first place) and says « Gear: High/Low »; another says « NAME: ON/OFF ». A toggle not listed here changes without a word. */
+    const ArcadeToggle *toggles; int toggle_count;
 } ArcadeGame;
 extern const ArcadeGame arcade_game;
 
