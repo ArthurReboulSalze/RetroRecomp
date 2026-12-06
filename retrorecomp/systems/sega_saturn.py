@@ -68,19 +68,30 @@ class SegaSaturnProfile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix not in self.extensions or selected_system != self.id:
+        if suffix not in self.extensions or selected_system != self.id and not self.available():
             return None
+        from ..saturn import recognise
+        verdict = recognise(path)
+        if verdict is None:
+            return None
+        if isinstance(verdict, str):
+            raise UnsupportedConsoleError(verdict)
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: the Sega Saturn is in development and not converted yet.')
+            raise UnsupportedConsoleError(f'{path.name}: a Sega Saturn disc; the Sega Saturn is in development and not converted yet.')
         if selected_system and selected_system != self.id:
-            raise ConsoleMismatchError('Choose Automatic or Sega Saturn.', self.id)
+            raise ConsoleMismatchError('Detected Sega Saturn; choose Automatic or Sega Saturn.', self.id)
         return self
 
     def read_rom(self, path: Path):
-        raise UnsupportedConsoleError(f'{path.name}: the Sega Saturn is in development and not converted yet.')
+        from ..saturn import read_input
+        return read_input(path)
 
     def default_video_mode(self, path: Path) -> str:
-        return 'ntsc'
+        try:
+            from ..saturn_disc import describe
+            return describe(path).header.video_mode
+        except (OSError, ValueError):
+            return 'ntsc'
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..saturn_bios import bios_identity

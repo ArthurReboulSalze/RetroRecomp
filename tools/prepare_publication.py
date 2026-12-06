@@ -653,7 +653,7 @@ PUBLIC_SET = frozenset(PUBLIC_FILES)
 # is a private project shared with us, and nothing that names or contains it is public). A private file is never staged, packaged or
 # audited as public; tests/test_saturn_private.py checks that no public file names the private engine.
 PRIVATE_FILES = tuple("""
-retrorecomp/systems/sega_saturn.py retrorecomp/saturn_conversion.py retrorecomp/saturn_bios.py retrorecomp/saturn_engine.py retrorecomp/saturn_guns.py tests/test_saturn_private.py tests/test_saturn_bios.py licenses/saturn-engine.md
+retrorecomp/systems/sega_saturn.py retrorecomp/saturn.py retrorecomp/saturn_disc.py retrorecomp/saturn_title.py retrorecomp/saturn_conversion.py retrorecomp/saturn_bios.py retrorecomp/saturn_engine.py retrorecomp/saturn_guns.py tests/test_saturn_private.py tests/test_saturn_bios.py tests/test_saturn_disc.py licenses/saturn-engine.md
 """.split())
 PRIVATE_SET = frozenset(PRIVATE_FILES)
 # The private converter modules: stamp inputs of their machine on the private branch, never frozen into an executable.

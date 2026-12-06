@@ -65,8 +65,8 @@ BRANCH_FILES.update({
     **{('retrorecomp.ym_opm', name): {'sys32'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
     ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
-    # The PlayStation, ScummVM, the CD-i and the Mega-CD take only the libchdr pin and its CMake lines (chd_native), not the CD build.
-    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm', 'cdi', 'megacd'} for name in (
+    # The PlayStation, ScummVM, the CD-i, the Mega-CD and the Saturn take only the libchdr pin and its CMake lines (chd_native), not the CD build.
+    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm', 'cdi', 'megacd', 'saturn'} for name in (
         'native/pcecd_disc.cpp', 'native/pcecd_disc.h', 'native/pcecd_pack.c', 'native/pcecd_pack.h')},
 })
 # Import edges a machine's conversion follows into a module it does not own, each on another machine's branch (reviewed).
