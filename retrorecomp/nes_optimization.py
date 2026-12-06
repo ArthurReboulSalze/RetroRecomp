@@ -194,7 +194,7 @@ def _build_game_clang(project: Path, cmake: Path, generator: str, sdl: Path, too
             recorded = None if local else object_store.recorded_profile(key)
             if local:
                 data, source = local, 'project'
-                emit('Windows: the hardware code is optimized with the profile measured on this game in an earlier pass; '
+                emit('Windows: the hardware code is optimized with the profile measured on this game in an earlier pass or conversion; '
                      'no training run. The plain-build comparison and the route checks follow.')
             elif recorded:
                 data, source = _keep_profile(project, Path(recorded).read_bytes()), 'recorded'
@@ -268,7 +268,9 @@ def build_game(project: Path, cmake: Path, generator: str, sdl: Path,
             start = time.perf_counter()
             with timings.phase('compile'):
                 run([cmake, '-S', project, '-B', project / 'build', '-G', generator, *cmake_target_args(),
-                     f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}', f'-DRR_NES_PROFILE_MODE={mode}',
+                     # Named OFF every time: the option is a CMake cache entry, and a project folder that an earlier conversion
+                     # configured for the clang profile keeps it ON, which would ask this build for a Windows training target.
+                     f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}', '-DRR_NES_CLANG_PGO=OFF', f'-DRR_NES_PROFILE_MODE={mode}',
                      f'-DRR_NES_PROFILE_DIR={profile.as_posix()}'], cwd=project,
                     log=project / 'build.log', timeout=600)
             configure_seconds += time.perf_counter() - start

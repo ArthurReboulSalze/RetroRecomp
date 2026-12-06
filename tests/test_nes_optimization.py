@@ -247,14 +247,19 @@ class GatingTests(unittest.TestCase):
     def test_the_off_switch_and_other_platforms_leave_the_gcc_build_alone(self):
         project = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, project, True)
-        with patch.object(module, 'clang_profile', return_value=None), \
-                patch.object(module, '_build_game_clang', side_effect=AssertionError('the clang profile ran')), \
-                patch.object(module, 'cmake_target_args', return_value=[]), \
-                patch.object(module, 'run', side_effect=ConversionError('the gcc path was reached')):
+        configured = []
+
+        def command(args, **kwargs):
+            configured.append([str(a) for a in args])
+            raise ConversionError('the gcc path was reached')
+        with patch.object(module, 'clang_profile', return_value=None),                 patch.object(module, '_build_game_clang', side_effect=AssertionError('the clang profile ran')),                 patch.object(module, 'cmake_target_args', return_value=[]), patch.object(module, 'run', side_effect=command):
             with self.assertRaisesRegex(ConversionError, 'gcc path was reached'):
                 module.build_game(project, Path('cmake'), 'Ninja', project / 'sdl', None, print)
-        with patch.object(module, 'clang_profile', return_value=TOOL), \
-                patch.object(module, '_build_game_clang', return_value={'hardware_profile_guided': False}) as clang:
+        # A project folder that an earlier conversion configured for the clang profile keeps the option ON in its CMake cache:
+        # the ordinary build names it OFF, or it would ask for a training target that does not exist on Windows.
+        self.assertIn('-DRR_NES_CLANG_PGO=OFF', configured[0])
+        self.assertNotIn('-DRR_NES_CLANG_PGO=ON', configured[0])
+        with patch.object(module, 'clang_profile', return_value=TOOL),                 patch.object(module, '_build_game_clang', return_value={'hardware_profile_guided': False}) as clang:
             self.assertEqual(module.build_game(project, Path('cmake'), 'Ninja', project / 'sdl', None, print),
                              {'hardware_profile_guided': False})
             clang.assert_called_once()
