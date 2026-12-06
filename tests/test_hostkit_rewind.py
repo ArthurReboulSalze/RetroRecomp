@@ -1,4 +1,4 @@
-"""Which machines offer Rewind (HOST_KIT D53): the four whose multiplayer rollback proves a copy loaded and run again is the same
+"""Which machines offer Rewind (HOST_KIT D53): the five whose multiplayer rollback proves a copy loaded and run again is the same
 frame, and no other, the tables derived from them included (the PC Engine CD copies the PC Engine's, the 32X patches the Mega
 Drive's). A machine joins the list with its proof, and this test with it."""
 from pathlib import Path
@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTERS = ROOT / 'native' / 'hostkit' / 'adapters'
-OFFERING = {'rrhk_nes.c', 'rrhk_md.c', 'rrhk_pce.c', 'rrhk_cps1.c'}    # the Super Nintendo withdrawn for 1.15.0 (D53)
+OFFERING = {'rrhk_nes.c', 'rrhk_snes.c', 'rrhk_md.c', 'rrhk_pce.c', 'rrhk_cps1.c'}
 
 
 class RewindMachines(unittest.TestCase):

@@ -1326,9 +1326,10 @@ X68000 too, without asking again**.
     Star II (Mega Drive), Final Fight (CPS-1), A Link to the Past, Super Mario RPG, Yoshi's Island (Super Nintendo) and Dragon
     Warrior (NES). Held: Zelda, Neutopia, Phantasy Star II and Final Fight went back (Zelda from frame 599 to 241) with no
     picture that the plain run did not show at that frame, and played on; Zelda's two saves held as walls.
-  * **Not on the Super Nintendo in 1.15.0.** On A Link to the Past 6 of 1,200 pictures differed, each the first one after a copy
-    was loaded (the rollback load keeps the PPU's presentation history; its drawing walk also writes sprite-overflow flags a game
-    can read). `rrhk_snes.c` sets no `rewind` until a load restores that state and the same run shows 0 differing pictures.
+  * **The Super Nintendo's first picture after a load.** On A Link to the Past 6 of 1,200 pictures differed at first, each the first
+    one after a copy was loaded: a load put the PPU back but not the raster journal the picture is drawn from (the sprite-overflow
+    flags the drawing walk writes came from the same wrong field). Since the SNES fix (`rr_sn_raster_rebase`, « Super Nintendo: the
+    first picture after a state load » in UPGRADES) the same smoke shows 0 differing pictures, and `rrhk_snes.c` offers rewind.
 * <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
   row name B). An options row after F4, « Screen refresh: The desktop's / The game's », one choice for every game of this PC
   (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,

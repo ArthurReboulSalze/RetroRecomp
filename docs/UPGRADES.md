@@ -154,11 +154,9 @@ F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the mach
 gamepad page) goes back, no further than the game's own last save, never in a match (HOST_KIT D53).
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_rewind.inc`, `rrhk_main.c`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_options.c`,
-  `hostkit.h`, `hostkit_internal.h`, `native/game_options.h`, the runtime catalogue): every export is outdated once. The game stamps of the four
-  machines that offer it move (the NES, the Mega Drive, the PC Engine and the CPS boards: their adapters set `rewind`), and those of the
-  Super Nintendo (its adapter says why it does not, yet), the PC Engine CD and the Sega 32X, whose adapter sources turn it off
-  (`rrhk_snes.c`, `rrhk_pcecd.c`, `retrorecomp/s32x_patch.py`).
-- **Not on the Super Nintendo** in this release: the first picture after a rewind could differ (HOST_KIT D53); it comes back once proved.
+  `hostkit.h`, `hostkit_internal.h`, `native/game_options.h`, the runtime catalogue): every export is outdated once. The game stamps of the five
+  machines that offer it move (the NES, the Super Nintendo, the Mega Drive, the PC Engine and the CPS boards: their adapters set `rewind`),
+  and those of the PC Engine CD and the Sega 32X, whose adapter sources turn it off (`rrhk_pcecd.c`, `retrorecomp/s32x_patch.py`).
 - **Gamepad page:** player 1's page has one more row, last of the combinations, only where rewind is offered; the other rows keep their places.
 
 ## Every machine with the host kit: Screen refresh (next release)
