@@ -44,6 +44,7 @@ Four things are particular to these boards:
 The catalogue takes the controls of the cabinet that the switches' defaults choose: on Hyper Crash the WEC Le Mans 24 one. The two Konami GT cabinets, which the same switches name, have a dial and a button instead: with them the wheel here
 is wrong, and no one tried. City Bomber has joysticks too, and its « Device Type » switch is on Joystick by default: there the player has the joystick and three buttons, and no wheel. With that switch on « Handle » nothing turns the
 wheel here. The other three sets' routes are those of the Sega cabinets (`sega_cabinets.py`).
+Konami GT's gear lever keeps its place: off at power-on it is the low gear, on the high one (read from the dials on the model, 6 December 2026: about 45 km/h for a thousand turns of the engine against about 30), and the window says « Gear: High » or « Gear: Low » when it moves.
 
 **YM3812 and K051649.** The YM3812 is ymfm's, behind a wrapper of its own (`native/ym_opl`); it makes 49,716 samples a second and straight lines join them. The K051649 is a neutral module after MAME (`native/k051649`): the MSX's SCC
 is a part of its cartridges and stays as it is.
