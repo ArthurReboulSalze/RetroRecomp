@@ -130,6 +130,14 @@ def machine_keywords(args) -> dict:
     return values
 
 
+def path_argument(text: str) -> Path:
+    """A path given on the command line. An empty one is refused: `Path('')` is the current folder, so a quoting mistake
+    (a name split into words, a trailing empty word) would otherwise scan that whole folder (6 Dec 2026)."""
+    if not text.strip():
+        raise argparse.ArgumentTypeError('an empty path: check the quoting of the file names')
+    return Path(text)
+
+
 def game_languages(folders) -> dict:
     """The language the games of each console folder already use (its datas/Retro-Recomp.ini), for the folders
     that have one. A conversion writes the language it runs in into that file; a command given no --language puts
@@ -264,16 +272,19 @@ def main() -> int:
     common.add_argument("--low-priority", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="command")
     build = sub.add_parser("convert", parents=[common], help="Convert a ROM into a standalone executable.")
-    build.add_argument("rom", type=Path)
+    build.add_argument("rom", type=path_argument)
     build.add_argument("--language", choices=("en", "fr", "it", "es", "de", "zh", "ja", "ru"),
         help="Converter and game language (default: the language saved in the window, else English; "
              "the games keep the language they already use).")
     build.add_argument("--title")
     build.add_argument("--output", type=Path)
-    build.add_argument("--patch", type=Path, metavar="FILE",
+    build.add_argument("--patch", type=path_argument, metavar="FILE", action="append",
         help="Apply your own patch (a ROM hack or a translation: IPS, UPS, BPS, PPF or xdelta) to a copy of the ROM and "
              "convert that copy as a game of its own, « Title [hack] ». The ROM itself is never changed; the copy is kept "
-             "in datas/patched.")
+             "in datas/patched. Repeat it for a game on several disks (an .m3u): each patch goes on the disk it is for.")
+    build.add_argument("--patch-on-file", action="store_true",
+        help="Put a patch that checks nothing (IPS) on the file as it is, copier header included, for an old patch made on a "
+             "headered dump (default: on the image without the header, the form patch authors use today).")
     build.add_argument("--patch-name", metavar="NAME", help="The hack's name in the title (default: from the patch file's name).")
     build.add_argument("--patch-system", metavar="ID", choices=[p.id for p in PROFILES],
         help="The patch makes the game another machine's with the same processor (a Game Gear game made a Master System one, "
@@ -306,11 +317,11 @@ def main() -> int:
     build.add_argument("--keep-build", action="store_true", help="Keep each game's build folder under .build after publication (developer checks read it); also RETRO_RECOMP_KEEP_BUILD=1.")
     add_machine_options(build, developer=True)
     batch = sub.add_parser("batch", parents=[common], help="Convert several ROMs to a shared games folder.")
-    batch.add_argument("roms", type=Path, nargs="*")
+    batch.add_argument("roms", type=path_argument, nargs="*")
     batch.add_argument("--language", choices=("en", "fr", "it", "es", "de", "zh", "ja", "ru"),
         help="Converter and game language (default: the language saved in the window, else English; "
              "the games keep the language they already use).")
-    batch.add_argument("--rom-dir", type=Path, action="append", default=[],
+    batch.add_argument("--rom-dir", type=path_argument, action="append", default=[],
         help="Add a mixed ROM folder recursively; repeat this option for more folders.")
     batch.add_argument("--system", choices=('auto',*(p.id for p in PROFILES)), default="auto")
     add_machine_options(batch)
@@ -349,16 +360,16 @@ def main() -> int:
     recipe_make.add_argument("--output", type=Path, required=True, help="The recipe file to write.")
     recipe_apply = recipe_sub.add_parser("apply", parents=[common], help="Convert your own dump exactly as the recipe's host did, into a folder of its own.")
     recipe_apply.add_argument("recipe", type=Path)
-    recipe_apply.add_argument("rom", type=Path, help="Your own copy of the dump the recipe names.")
+    recipe_apply.add_argument("rom", type=path_argument, help="Your own copy of the dump the recipe names.")
     recipe_apply.add_argument("--output", type=Path, required=True, help="A folder of its own (never your games folder).")
     recipe_apply.add_argument("--language", choices=("en", "fr", "it", "es", "de"), default="en")
     recipe_apply.add_argument('--compress', action=argparse.BooleanOptionalAction, default=None)
     inspect = sub.add_parser("inspect", parents=[common], help="Identify a ROM without modifying it.")
-    inspect.add_argument("rom", type=Path)
+    inspect.add_argument("rom", type=path_argument)
     sub.add_parser("setup", parents=[common], help="Prepare dependencies and compiler.")
     sub.add_parser("gui", parents=[common], help="Open the graphical interface.")
     memory = sub.add_parser("memory", parents=[common], help="Show game memory or import verified observations.")
-    memory.add_argument("rom", type=Path, nargs="?")
+    memory.add_argument("rom", type=path_argument, nargs="?")
     memory.add_argument("--import-manifest", type=Path)
     from retrorecomp import cli_commands
     games = sub.add_parser("games", parents=[common], help="List the compiled games of this PC (the Compiled Games list).")
@@ -620,12 +631,18 @@ def main() -> int:
                 if args.patch:
                     from retrorecomp import rom_patch
                     patched = rom_patch.apply(args.rom, args.patch, system=None if args.system == 'auto' else args.system,
-                                              name=args.patch_name, result_system=args.patch_system)
-                    print(f"Retro-Recomp: {patched.title}: {patched.record['patch']['detail']}"
+                                              name=args.patch_name, result_system=args.patch_system,
+                                              on_file=args.patch_on_file)
+                    crc = patched.record['original'].get('crc32', '?')
+                    form = rom_patch.FORM_WORDS.get(patched.record['patch'].get('applied_form') or '')
+                    unchecked = (f"; applied to {form} (CRC32 {crc})" if form else
+                                 '' if patched.record['patch']['checked'] else
+                                 f"; your dump's CRC32 is {crc}: compare it with the one the patch's readme names")
+                    print(f"Retro-Recomp: {patched.title}: {patched.record['patch']['detail']}{unchecked}"
                           f"{' (the same copy as before)' if patched.reused else ''} -> {patched.path}", file=sys.stderr)
                     args.rom = patched.path
-                elif args.patch_name or args.patch_system:
-                    raise ValueError('--patch-name and --patch-system go with --patch.')
+                elif args.patch_name or args.patch_system or args.patch_on_file:
+                    raise ValueError('--patch-name, --patch-system and --patch-on-file go with --patch.')
                 # A file that holds several games (an Amiga archive of two installs) converts each of them; --title names a lone game.
                 items = identify_all(args.rom, None if args.system == 'auto' else args.system)
                 for item in items:

@@ -92,7 +92,7 @@ shipped; you supply your own IPL and font ROM.
 | Sharp X68000 machine (hissorii/px68k `74ddbb3`; fetched at its pinned revision on first conversion) | Kenjo's noncommercial terms; BSD-2-Clause, NONAKA Kimihiro; hissorii's port used on the lineage's noncommercial terms | [Notices and original text](licenses/x68000-machine.md) |
 | Capcom CPS-1 and CPS-2 board catalogues, DIP switches, opcode decryption and machine runtime (adapted from MAME's CPS-1 and CPS-2 drivers, `cps2crypt.cpp` and OKI MSM6295 at `61a2229`; the CPS-2 keys are read from the player's own romset and never supplied) | BSD-3-Clause; Paul Leaman, Mirko Buffoni, Aaron Giles, Andrew Gardner, Andreas Naive, Nicola Salmoria, Charles MacDonald and MAME contributors | [Full text](licenses/cps1-machine.md) |
 | segacdrecomp and the Genesis engine it pins (Mega-CD, in development, nothing converts yet) | PolyForm Noncommercial 1.0.0; parts of ares under ISC; Z80 interpreter MIT | [Notices](licenses/segacdrecomp.md) |
-| Konami 68000 board catalogue (in development), adapted from MAME's `tmnt.cpp`, `tmnt2.cpp`, `xmen.cpp` and `konamipt.h` at `61a2229` | BSD-3-Clause; Nicola Salmoria, Manuel Abadia | [Notices](licenses/konami-machine.md) |
+| Konami 68000 board catalogue (in development), adapted from MAME's `tmnt.cpp`, `tmnt2.cpp`, `xmen.cpp`, `rungun.cpp` and `konamipt.h` at `61a2229` | BSD-3-Clause; Nicola Salmoria, R. Belmont, Manuel Abadia | [Notices](licenses/konami-machine.md) |
 | Konami GX400 board catalogue (in development), derived from MAME's `nemesis.cpp` and `konamipt.h` at `61a2229`, and its board, its picture and its sound chips adapted from the same revision | BSD-3-Clause; Bryan McPhail, Manuel Abadia, AJR, Derrick Renaud, Tatsuyuki Satoh, Frank Palazzolo, Couriersud, Jonathan Gevaryahu, Nicola Salmoria, Aaron Giles | [Full text](licenses/konami-gx400.md) |
 | Sega System 16 and System 18 board catalogues and DIP switches, and the System 16B board (derived from MAME's `segas16a.cpp`, `segas16b.cpp`, `segas18.cpp` and `segaipt.h` at `61a2229`; keys and microcontroller programs are the player's own romset's and never supplied) | BSD-3-Clause; Aaron Giles | [Full text](licenses/sega-system16.md) |
 | Chip models of the arcade boards: uPD7759, RF5C68, Sega 315-5296 and 315-5195, and the picture of the Sega 16-bit boards, adapted from MAME at `61a2229`, and the YM3438 over ymfm `81aec25` | BSD-3-Clause; Juergen Buchmueller, Mike Balfour, Howie Cohen, Olivier Galibert, Aaron Giles, hap | [Full text](licenses/sega-arcade.md) |
@@ -175,6 +175,17 @@ is maintained separately in the public repository and linked from Credits.
 The executable download page must also link to that archive. No ROMs, box art,
 personal settings, compilation
 memories or generated commercial game executables accompany this release.
+
+## Game names fetched by the converter
+
+When the player allows online look-ups (the « online covers » setting), the converter reads the game names of the
+[libretro-database](https://github.com/libretro/libretro-database) No-Intro DATs (`metadat/no-intro/`, at the pinned commit
+`5be9953e8eeb`, from raw.githubusercontent.com) to give a game a readable title from its checksums. The names are those of the
+No-Intro project, and of Redump for disc machines once those are read. The repository is licensed CC BY-SA 4.0
+(<https://creativecommons.org/licenses/by-sa/4.0/>), credit: libretro-database contributors; No-Intro; Redump. No file of
+it is in this repository, the converter or its installers, and Retro-Recomp redistributes none: the player's own converter fetches
+each DAT into the player's cache, sends nothing about the player or the games (a whole DAT per machine, matched on the PC),
+and keeps only a table of names by checksum. See [BOXART.md](docs/BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
 
 ## Linux menu bitmap font
 

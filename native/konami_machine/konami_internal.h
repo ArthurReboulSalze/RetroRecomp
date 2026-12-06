@@ -1,5 +1,5 @@
-/* What the three files of the Konami board model share. konami_board.c: the frame, the processors' buses, the sound, the state, and the boards of MAME's tmnt.cpp;
- * konami_board2.c: the boards of MAME's tmnt2.cpp; konami_board3.c: X-Men's. See konami_board.h for the source and the licence. */
+/* What the four files of the Konami board model share. konami_board.c: the frame, the processors' buses, the sound, the state, and the boards of MAME's tmnt.cpp;
+ * konami_board2.c: the boards of MAME's tmnt2.cpp; konami_board3.c: X-Men's; konami_board4.c: Run and Gun's. See konami_board.h for the source and the licence. */
 #ifndef RR_KONAMI_INTERNAL_H
 #define RR_KONAMI_INTERNAL_H
 #include "konami_board.h"
@@ -12,6 +12,7 @@
 #include "k053260.h"
 #include "k054000.h"
 #include "k054539.h"
+#include "konami_walk.h"
 #include "cps1_opm.h"
 #include "m68000_board_instance.h"
 #include "m68000_board_sched.h"
@@ -25,7 +26,7 @@ RR_BOARD_CPU(0)
 RR_BOARD_Z80(0)
 
 enum { LINES = 264, LINE_PIXELS = 384, VBLANK_LINE = 240, TOP_LINE = 16 };
-enum { WORK_RAM = 0x4000, AUDIO_CAPACITY = 2048 };
+enum { WORK_RAM = 0x4000, MAX_WORK_RAM = 0x20000, AUDIO_CAPACITY = 2048 };
 enum { REGION_ROM = 1, REGION_RAM_A, REGION_RAM_B };
 #define KONAMI_NEVER UINT64_MAX
 
@@ -42,6 +43,13 @@ typedef struct {
     void (*line)(int line);                                             /* a line starts; NULL: nothing */
     void (*draw_to)(int line);                                          /* the lines not drawn yet, up to this one included, as everything is now */
     void (*update_irq)(void);
+    /* NULL on the boards before Run and Gun */
+    void (*sound_event)(uint64_t at);                                   /* the Z80 reached M.nmi_at, a clock of its own; NULL: the 053260's NMI */
+    void (*color)(void);                                                /* the picture's colours; NULL: konami_color */
+    size_t state_bytes, memory_bytes;                                   /* the board's own parts of a state, after X-Men's and after the memories */
+    void (*walk_state)(walk *w);
+    void (*walk_memories)(walk *w);
+    int (*plausible)(void);
 } board_family;
 
 typedef struct {
@@ -49,17 +57,19 @@ typedef struct {
     const board_family *family;
     uint32_t main_clock, sound_clock, ym_clock;
     uint32_t rom_bytes;
-    uint32_t ram[2];                    /* work RAM blocks of 16 KiB; 0: none */
+    uint32_t ram[2];                    /* work RAM blocks; 0: none */
+    uint32_t ram_bytes;                 /* of each block; 0: 16 KiB */
     int left, width;                    /* visible columns */
     int palette_size;
     unsigned shadow_numerator, shadow_denominator;      /* tmnt.cpp's boards; the others use MAME's 0.6 */
-    int ym_gain, pcm_gain;              /* 16.16, of each chip output */
+    int ym_gain, pcm_gain;              /* 16.16, of each chip output; ym_gain 0: no YM2151 on the board */
     int mono, swapped, ym_swapped;      /* both sides on one speaker; the sides of the samples, of the YM2151, exchanged */
     int highlights;                     /* the shadows may be highlights, and the picture dimmed (konami_board2.c) */
     int irq_level;                      /* the 052109's interrupt on the 68000 */
     int z_rejection;                    /* k053245.h */
     uint32_t z80_ram_bytes;
     uint32_t z80_bank;                  /* the end of the 16 KiB bank that follows the ROM; 0: none */
+    uint32_t z80_bank_base;             /* where bank 0 starts in the sound ROM (Run and Gun: 0x10000) */
     uint16_t z80_rom, z80_ram, z80_ym, z80_arm, z80_pcm;               /* the Z80's map: the end of the ROM, then the chips (0: not wired) */
 } board_type;
 
@@ -80,7 +90,7 @@ typedef struct {
     upd7759 voice;
     RrBoardSched sched;
     /* state */
-    uint8_t ram[2][WORK_RAM], palette[4096], sound_ram[0x2000];
+    uint8_t ram[2][MAX_WORK_RAM], palette[4096], sound_ram[0x2000];
     uint16_t port[KONAMI_PORTS];
     uint64_t lines_run;                 /* since the reset; line 0 of the count is the first of VBLANK */
     uint64_t ym_samples;                /* samples made since the reset */
@@ -124,6 +134,8 @@ uint64_t konami_video_ticks(uint64_t main_clock);       /* the 24 MHz clock the 
 void konami_catch_up_sound(void);
 void konami_sound_until(uint64_t sound_clock);          /* the samples due at a clock of the Z80 */
 uint32_t konami_tile_offset(uint32_t address);          /* A12 is not connected */
+uint32_t konami_work_bytes(void);                       /* of each block of work RAM */
+void konami_walk_k054539(walk *w, k054539 *chip);
 
 /* konami_board2.c */
 extern const board_family konami2_family;
@@ -133,10 +145,16 @@ uint32_t konami_sprite_mask(int priority);              /* the layers a sprite g
 void konami_draw_layers(const mixer_wiring *wiring, int first, int last);      /* from the lowest layer to the highest */
 void konami_color(void);                                /* the picture's colours, once a frame */
 uint16_t konami_big(const uint8_t *p);
+void konami_levels(float contrast, uint32_t level[32]);  /* the eight bits of each five-bit level of the palette, as MAME adjusts them */
 void konami_store(uint8_t *p, uint16_t value, uint16_t mask);
 int konami_line(void);                                  /* the screen line the 68000 is in */
 void konami_sound_irq_edge(unsigned bit, int rising);   /* the 68000's output port; `rising` 0: the falling edge interrupts the Z80 */
 
 /* konami_board3.c */
 extern const board_family konami3_family;
+void konami_k054321_write(unsigned reg, uint8_t value);  /* the 054321's registers on the 68000's side */
+void konami_k054321_master(int64_t mixed[2]);           /* its volume and the mute line, on the mixed sound */
+
+/* konami_board4.c */
+extern const board_family konami4_family;
 #endif

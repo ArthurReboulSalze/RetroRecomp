@@ -1,9 +1,8 @@
 """Build a private NESRecomp compiler with bank-independent native ROM coverage.
 
 Hot discovered paths use upstream native blocks. Every remaining PRG position
-has a ROM-specialized native body, shared across equivalent bytes and mapper
-slots. Boundary operands are read on the live bus. The pinned checkout is
-never edited.
+runs the native body of its opcode, one per opcode the ROM holds, with the
+operands read on the live bus. The pinned checkout is never edited.
 """
 from __future__ import annotations
 
@@ -23,44 +22,10 @@ def _replace_count(source: str, old: str, new: str, count: int) -> str:
 
 
 def _dense_codegen(source: str) -> str:
-    # The dynamic-PC mode reuses the proven bus-cycle templates, but selects
-    # the opcode and specializes operands at conversion time. It does not emit
-    # or call an opcode decoder. Each body returns before remapping is possible.
-    source = replace_once(source, '    uint8_t        opcode;\n} Emit;',
-        '    uint8_t        opcode;\n'
-        '    bool           dense;\n'
-        '    uint8_t        dense_known, dense_bytes[2];\n} Emit;')
-    source = replace_once(source, '#define INTERP(e) ((e)->p == NULL)',
-                          '#define INTERP(e) ((e)->p == NULL || (e)->dense)')
-    source = replace_once(source,
-        'static void read_operand(Emit *e, int k, int f) {\n    if (INTERP(e))',
-        '''static void read_operand(Emit *e, int k, int f) {
-    if (e->dense && (e->dense_known & (1u << (k - 1))))
-        ln(e, "b%d = cpu_read_rom((uint16_t)(pc + %d), 0x%02X, %s);",
-           k, k, e->dense_bytes[k - 1], flags(f));
-    else if (INTERP(e))''')
-    source = replace_once(source,
-        'static const char *operand(Emit *e, int k) {\n    if (INTERP(e))',
-        '''static const char *operand(Emit *e, int k) {
-    if (e->dense && (e->dense_known & (1u << (k - 1))))
-        return str("0x%02X", e->dense_bytes[k - 1]);
-    if (INTERP(e))''')
-    source = replace_once(source,
-        'static const char *operand16(Emit *e) {\n    if (INTERP(e))',
-        '''static const char *operand16(Emit *e) {
-    if (e->dense) return str("(uint16_t)(%s | %s << 8)", operand(e, 1), operand(e, 2));
-    if (INTERP(e))''')
-    source = replace_once(source,
-        'static void emit_imm(Emit *e, const OpDef *d) {\n    if (INTERP(e))',
-        '''static void emit_imm(Emit *e, const OpDef *d) {
-    if (e->dense && (e->dense_known & 1))
-        ln(e, "uint8_t v = cpu_read_rom((uint16_t)(pc + 1), 0x%02X, CYC_POLL | CYC_DONE);", e->dense_bytes[0]);
-    else if (INTERP(e))''')
-    source = replace_once(source,
-        '        ln(e, "b1 = cpu_read((uint16_t)(pc + 1), CYC_POLL);");\n'
-        '        ln(e, "uint16_t next = (uint16_t)(pc + 2), target = (uint16_t)(next + (int8_t)b1);");',
-        '        read_operand(e, 1, POLL);\n'
-        '        ln(e, "uint16_t next = (uint16_t)(pc + 2), target = (uint16_t)(next + (int8_t)%s);", operand(e, 1));')
+    # The dynamic-PC mode reuses the proven bus-cycle templates (the upstream
+    # interpreter's, Emit.p NULL) with the opcode selected at conversion time and
+    # the operands read on the live bus. It does not emit or call an opcode
+    # decoder. Each body returns before remapping is possible.
     source = replace_once(source, 'static void emit_umbrella(',
         (ASSETS / 'native/nes_dense_codegen.inc').read_text(encoding='utf-8') + '\n' +
         (ASSETS / 'native/nes_live_codegen.inc').read_text(encoding='utf-8') + '\nstatic void emit_umbrella(')

@@ -54,6 +54,9 @@ class BatchItem:
     skipped: bool = False
     refusal: str = ""          # why the machine's own source is refused (an interface string), shown in the row's status
     variant: str = ""          # one game of a file that holds several (the profile's `variants`): docs/ARCHITECTURE.md
+    # The title a readable one replaced (gui_titles: the file's own name) and whether a readable one was looked for already.
+    file_title: str = ""
+    title_checked: bool = False
 
     @property
     def key(self) -> str:

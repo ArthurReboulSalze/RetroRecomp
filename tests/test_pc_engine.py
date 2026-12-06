@@ -10,6 +10,7 @@ import os
 import re
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -138,6 +139,22 @@ class ReaderTests(TempFiles):
         found = read_hucard(self.write(bytes(HEADER) + reverse_bits(linear)))
         self.assertEqual(('copier512', 'bit-reversed'), (found.header, found.encoding))
         self.assertEqual(hashlib.sha256(linear).hexdigest(), found.decoded_sha256)
+
+    def test_the_patch_image_drops_only_the_header(self):
+        # What a patch is made for: the file without its copier header, in the bit order it was dumped in.
+        vector = vector_plausible_only_linearly()
+        stored = reverse_bits(card(8, vector))
+        headed = read_hucard(self.write(bytes(range(256)) * 2 + stored, 'headed.pce'))
+        plain = read_hucard(self.write(stored, 'plain.pce'))
+        self.assertEqual(('copier512', 'bit-reversed'), (headed.header, headed.encoding))
+        self.assertEqual(stored, headed.data)
+        self.assertEqual(stored, plain.data)
+        linear = card(16)
+        self.assertEqual(linear, read_hucard(self.write(linear, 'linear.pce')).data)
+        zipped = Path(self.write(b'', 'boxed.zip'))
+        with zipfile.ZipFile(zipped, 'w') as archive:
+            archive.writestr('boxed.pce', bytes(HEADER) + linear)
+        self.assertEqual(linear, read_hucard(zipped).data)
 
     def test_the_helper_finds_the_three_kinds_of_vector(self):
         self.assertTrue(plausible(vector_plausible_both_ways()))

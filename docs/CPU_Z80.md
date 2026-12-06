@@ -262,6 +262,17 @@ the clock count with the vector, and the two paths with each other. P and Q are 
   [CPS1_LOG.md](CPS1_LOG.md#30-october-2026-165-tree-z80-vectors-mame-again-and-a-linux-witness) (figures before the corrections).
   Interrupt acceptance, the YM2151 and OKI lines and the board are not covered. The oracle is JSMoo, not silicon.
 
+**Test programs on the reference CPU (6 December 2026; measured with a local harness, not in the repository).** ZEXDOC and ZEXALL
+(agn453/ZEXALL, GPL-2) and z80test 1.2a (raxoft, MIT) ran at commit `44f57da2` on the converter's corrected reference CPU, alone on a
+flat 64 KiB RAM:
+- ZEXDOC and ZEXALL pass 67 of 67;
+- z80full, z80doc, z80flags, z80docflags, z80ccf and z80memptr each pass 156, with 0 failures; 4 cases are skipped by the test
+  itself (the NEC and ST variants of `SCF` and `CCF`).
+
+The unmodified pinned core (smsggrecomp `224d5bb2`) fails 12 tests of z80full and of z80flags, 10 of z80memptr and 67 of z80ccf; the
+converter's corrected copy passes them (it adds a Q latch and fixes of WZ, I and R; no correction was tested alone). This measures the CPU alone, not a game's native bodies, the hardware,
+gameplay or latency. ZEXDOC and ZEXALL cannot run on a Master System: they need RAM at `$0102`.
+
 **Differential checks in every conversion.** Each conversion also runs its routes twice and compares the native run with a
 reference that interprets every Z80 instruction: the corrected SuperZazu in lockstep on the Master System and the Game Gear
 (final CPU registers with WZ, Q and P, RAM and the VDP trace of each frame must agree), the same Z80 core with every

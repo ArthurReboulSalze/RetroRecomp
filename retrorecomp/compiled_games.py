@@ -18,6 +18,7 @@ from .paths import data_directory, games_root, preferred_games_root, feedback_se
 from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
 from .library import atomic_json
+from . import game_titles
 from .report_schema import OTHER_ROLES
 from . import __version__
 
@@ -315,6 +316,9 @@ def game_from_report(path, folder=None, *, source=''):
          'ram_stub_instructions', 'ram_single_step_instructions', 'highmem_stub_instructions'))
         for check in checks if isinstance(check, dict)) or any(other_processor_fallback(check) for check in checks)
     title = data.get('title') or (Path(name).stem if name.lower().endswith('.exe') else name)
+    known = game_titles.saved(system, identity)      # a title the player typed, or the name a cover search learned (R23)
+    if known is not None:
+        title = known.text
     return Game(str(target.resolve()), system, identity, str(title), str(Path(path).resolve()),
                 str(data.get('version', '')), str(data.get('target') or
                     ('windows-x86_64' if name.lower().endswith('.exe') else '')),

@@ -15,7 +15,7 @@ enum { RESET_RELEASE = 4, RESET_LEAD = 10 };
 enum { SAMPLE_LEAD = 3 };
 enum { YM_CLOCK = 3579545 };
 
-/* What the boards differ in. Those with a family are in konami_board2.c (MAME's tmnt2.cpp) and konami_board3.c (xmen.cpp). */
+/* What the boards differ in. Those with a family are in konami_board2.c (MAME's tmnt2.cpp), konami_board3.c (xmen.cpp) and konami_board4.c (rungun.cpp). */
 static const board_type board_types[] = {
     {.name = "mia", .main_clock = 8000000, .sound_clock = 3579545, .ym_clock = YM_CLOCK, .rom_bytes = 0x40000, .ram = {0x040000, 0x060000}, .left = 8, .width = 304, .palette_size = 1024,
      .shadow_numerator = 3, .shadow_denominator = 5, .ym_gain = 49152, .pcm_gain = 9830, .z80_rom = 0x8000, .z80_ram = 0x8000, .z80_ram_bytes = 0x800},
@@ -36,6 +36,10 @@ static const board_type board_types[] = {
      .ym_gain = 16384, .pcm_gain = 32768, .irq_level = 4, .z80_rom = 0xf000, .z80_ram = 0xf000, .z80_ram_bytes = 0x800, .z80_ym = 0xf800, .z80_arm = 0xfa00, .z80_pcm = 0xfc00},
     {.name = "xmen", .family = &konami3_family, .main_clock = 16000000, .sound_clock = 8000000, .ym_clock = 4000000, .rom_bytes = 0x100000, .ram = {0x110000, 0}, .left = 8, .width = 304,
      .palette_size = 2048, .ym_gain = 13107, .pcm_gain = 65536, .swapped = 1, .ym_swapped = 1, .z80_rom = 0x8000, .z80_bank = 0xc000, .z80_ram = 0xc000, .z80_ram_bytes = 0x2000},
+    /* Run and Gun: no YM2151; its sound clock is 64 times the 054539's 48,000 samples a second, and the 054539's two sides reach the speakers crossed */
+    {.name = "rng", .family = &konami4_family, .main_clock = 16000000, .sound_clock = 8000000, .ym_clock = 3072000, .rom_bytes = 0x300000, .ram = {0x380000, 0},
+     .ram_bytes = 0x20000, .left = 72, .width = 416, .palette_size = 1024, .pcm_gain = 65536, .swapped = 1, .z80_rom = 0x8000, .z80_bank = 0xc000, .z80_bank_base = 0x10000, .z80_ram = 0xc000,
+     .z80_ram_bytes = 0x2000},
 };
 
 konami_machine konami_m;
@@ -43,7 +47,8 @@ konami_machine konami_m;
 /* ------------------------------------------------------------------ description */
 
 static const char *const port_names[KONAMI_PORTS] = {"COINS", "P1", "P2", "P3", "P4", "DSW1", "DSW2", "DSW3",
-                                                     "EEPROM", "DSW1_DSW2", "COINS_DSW3", "P1_P2", "P3_P4", "P1_COINS", "P2_EEPROM", "P1_P3", "P2_P4"};
+                                                     "EEPROM", "DSW1_DSW2", "COINS_DSW3", "P1_P2", "P3_P4", "P1_COINS", "P2_EEPROM", "P1_P3", "P2_P4",
+                                                     "SYSTEM", "DSW"};
 
 int konami_port(const char *name)
 {
@@ -94,14 +99,16 @@ uint64_t konami_now(void)
     return now > RESET_LEAD ? now - RESET_LEAD : 0;
 }
 
-/* The Z80 up to a clock of its own, stopped at the one event that comes from outside it: the 053260's SH1 rise that interrupts it (konami_board2.c). Taken before the
- * first instruction that starts at or after it, however the run is cut. */
+/* The Z80 up to a clock of its own, stopped at the one event that comes from outside it: the 053260's SH1 rise that interrupts it (konami_board2.c), or on Run and
+ * Gun the 054539's timer (konami_board4.c). Taken before the first instruction that starts at or after it, however the run is cut. */
 static void run_sound(uint64_t clock)
 {
     for (;;) {
         const uint64_t limit = M.nmi_at < clock ? M.nmi_at : clock, now = rr_bz0_ops.run_until(limit);
-        if (now >= M.nmi_at) { M.nmi_at = KONAMI_NEVER; M.nmi_line = 1; rr_bz0_ops.pulse_nmi(); }
-        else if (now >= clock) return;
+        if (now >= M.nmi_at) {
+            if (M.type->family && M.type->family->sound_event) M.type->family->sound_event(M.nmi_at);
+            else { M.nmi_at = KONAMI_NEVER; M.nmi_line = 1; rr_bz0_ops.pulse_nmi(); }
+        } else if (now >= clock) return;
     }
 }
 
@@ -159,7 +166,8 @@ static void push_sample(void)
         }
         pcm[0] = M.k007232_out;
     }
-    cps1_opm_generate(M.opm, &ym[0], &ym[1]);
+    if (M.type->ym_gain) cps1_opm_generate(M.opm, &ym[0], &ym[1]);
+    else ym[0] = ym[1] = 0;
     M.ym_samples++;
     int64_t mixed[2];
     for (int side = 0; side < 2; side++) mixed[side] = (int64_t)ym[side ^ M.type->ym_swapped] * M.type->ym_gain + (int64_t)pcm[side ^ M.type->swapped] * M.type->pcm_gain;
@@ -202,7 +210,7 @@ static void voice_until(uint64_t sound_clock)
 static int rom_place(uint16_t address, uint32_t *offset)
 {
     if (address < M.type->z80_rom) *offset = address;
-    else if (address < M.type->z80_bank) *offset = M.sound_bank * 0x4000u + (address & 0x3fffu);
+    else if (address < M.type->z80_bank) *offset = M.type->z80_bank_base + M.sound_bank * 0x4000u + (address & 0x3fffu);
     else return 0;
     return 1;
 }
@@ -316,10 +324,12 @@ static void put(uint8_t *bytes, uint16_t value, uint16_t mask)
     if (mask & 0x00ff) bytes[1] = (uint8_t)value;
 }
 
+uint32_t konami_work_bytes(void) { return M.type->ram_bytes ? M.type->ram_bytes : WORK_RAM; }
+
 static uint8_t *work_ram(uint32_t address)
 {
     for (int i = 0; i < 2; i++)
-        if (M.type->ram[i] && address >= M.type->ram[i] && address < M.type->ram[i] + WORK_RAM) return M.ram[i] + (address - M.type->ram[i]);
+        if (M.type->ram[i] && address >= M.type->ram[i] && address < M.type->ram[i] + konami_work_bytes()) return M.ram[i] + (address - M.type->ram[i]);
     return NULL;
 }
 
@@ -426,9 +436,9 @@ int rr_bd0_code_location(uint32_t address, RrBoardCode *code)
     address &= 0xffffff;
     if (address < M.type->rom_bytes) { *code = (RrBoardCode){REGION_ROM, address, M.type->rom_bytes - address, M.rom.maincpu + address}; return 1; }
     for (int i = 0; i < 2; i++)
-        if (M.type->ram[i] && address >= M.type->ram[i] && address < M.type->ram[i] + WORK_RAM) {
+        if (M.type->ram[i] && address >= M.type->ram[i] && address < M.type->ram[i] + konami_work_bytes()) {
             const uint32_t offset = address - M.type->ram[i];
-            *code = (RrBoardCode){(uint32_t)(REGION_RAM_A + i), offset, WORK_RAM - offset, M.ram[i] + offset};
+            *code = (RrBoardCode){(uint32_t)(REGION_RAM_A + i), offset, konami_work_bytes() - offset, M.ram[i] + offset};
             return 1;
         }
     return 0;
@@ -517,7 +527,10 @@ static void vblank_start(void)
 {
     const uint64_t now = M.lines_run * konami_line_clocks();
     /* the picture first, then the chips: sprites are one frame late */
-    if (M.type->family) { M.type->family->draw_to(VBLANK_LINE - 1); konami_color(); }
+    if (M.type->family) {
+        M.type->family->draw_to(VBLANK_LINE - 1);
+        if (M.type->family->color) M.type->family->color(); else konami_color();
+    }
     else draw_frame();
     k052109_vblank(&M.tiles, 1);
     k051960_vblank(&M.sprites, konami_video_ticks(now));
@@ -621,9 +634,11 @@ void konami_eeprom_get(uint8_t *out) { memcpy(out, M.eeprom.data, ER5911_BYTES);
 void konami_eeprom_put(const uint8_t *in) { memcpy(M.eeprom.data, in, ER5911_BYTES); }
 uint32_t konami_main_pc(void) { return rr_bd0_ops.reg(19); }
 
+static const board_family *own_parts(void);
 uint64_t konami_ram_hash(void)
 {
-    const struct { const void *data; size_t size; } parts[] = {{M.ram, sizeof M.ram}, {M.palette, sizeof M.palette}, {M.sound_ram, sizeof M.sound_ram},
+    if (own_parts()) { uint64_t machine, memories; konami_hashes(&machine, &memories); return memories; }      /* Run and Gun: every memory of the state */
+    const struct { const void *data; size_t size; } parts[] = {{M.ram[0], konami_work_bytes()}, {M.ram[1], konami_work_bytes()}, {M.palette, sizeof M.palette}, {M.sound_ram, sizeof M.sound_ram},
         {M.tiles.ram, sizeof M.tiles.ram}, {M.sprites.ram, sizeof M.sprites.ram}, {M.sprites.buffer, sizeof M.sprites.buffer}};
     uint64_t hash = 0xcbf29ce484222325ull;
     for (size_t p = 0; p < sizeof parts / sizeof *parts; p++)
@@ -670,22 +685,28 @@ static void walk_chips(walk *w)
     FIELD(e->address, 1); FIELD(e->accumulator, 2); FIELD(e->shift, 4); FIELD(e->cs_rise, 8); FIELD(e->ready_at, 8);
 }
 
-/* X-Men's two chips, in its states alone. */
-static int has_539(void) { return M.rom.k054539_size != 0; }
-static void walk_xmen(walk *w)
+/* The 054539's fields, without its RAM (with the memories). */
+void konami_walk_k054539(walk *w, k054539 *p)
 {
-    k054539 *p = &M.pcm539;
-    block(w, M.sprites247.regs, 8); FIELD(M.sprites247.rom_reading, 1);
     block(w, p->regs, sizeof p->regs); block(w, p->latch[0], sizeof p->latch);
     for (int n = 0; n < 8; n++) { FIELD(p->voice[n].pos, 4); FIELD(p->voice[n].pfrac, 4); FIELD(p->voice[n].val, 4); FIELD(p->voice[n].pval, 4); }
     FIELD(p->reverb_at, 4); FIELD(p->pointer, 4); FIELD(p->bank, 1);
 }
+
+/* X-Men's two chips, in its states and Run and Gun's alone. */
+static int has_539(void) { return M.rom.k054539_size != 0; }
+static void walk_xmen(walk *w)
+{
+    block(w, M.sprites247.regs, 8); FIELD(M.sprites247.rom_reading, 1);
+    konami_walk_k054539(w, &M.pcm539);
+}
+static const board_family *own_parts(void) { return M.type->family && M.type->family->walk_state ? M.type->family : NULL; }
 enum { XMEN_BYTES = 9 + 0x230 + 24 + 8 * 16 + 9 };
 
 static void walk_memories(walk *w)
 {
-    block(w, M.ram[0], WORK_RAM);
-    if (M.type->ram[1]) block(w, M.ram[1], WORK_RAM);
+    block(w, M.ram[0], konami_work_bytes());
+    if (M.type->ram[1]) block(w, M.ram[1], konami_work_bytes());
     block(w, M.palette, sizeof M.palette); block(w, M.sound_ram, M.type->z80_ram_bytes); block(w, M.tiles.ram, sizeof M.tiles.ram);
     block(w, M.sprites.ram, sizeof M.sprites.ram); block(w, M.sprites.buffer, sizeof M.sprites.buffer);
     if (has_539()) {
@@ -696,19 +717,20 @@ static void walk_memories(walk *w)
         block(w, M.sprite_ram, sizeof M.sprite_ram);
         for (int n = 0; n < 0x400; n++) { FIELD(M.objects.ram[n], 2); FIELD(M.objects.buffer[n], 2); }
     }
+    if (own_parts()) own_parts()->walk_memories(w);
 }
 
 enum { HEAD_BYTES = 8 + 8 + 16, BOARD_BYTES = 4 * 8 + 5 + 4 + 4 + 16 + 5 + 4 + 10 + 16 + 16 + 32 + 32 + 128,
        CHIP_BYTES = 8 + 9 + 0x400 + 0x80 + 3 + 2 + 4 + 8 + 1 + WALK_K007232_BYTES + 17 + 4 * 21 + 6 + ER5911_BYTES + 8 + 2 + 4 + 16 };
 static size_t memory_bytes(void)
 {
-    return (M.type->ram[1] ? 2u : 1u) * WORK_RAM + sizeof M.palette + M.type->z80_ram_bytes + sizeof M.tiles.ram + sizeof M.sprites.ram + sizeof M.sprites.buffer +
+    return (M.type->ram[1] ? 2u : 1u) * konami_work_bytes() + (own_parts() ? own_parts()->memory_bytes : 0) + sizeof M.palette + M.type->z80_ram_bytes + sizeof M.tiles.ram + sizeof M.sprites.ram + sizeof M.sprites.buffer +
            (has_539() ? sizeof M.sprite_ram + sizeof M.sprites247.ram + sizeof M.pcm539.reverb : M.type->family ? sizeof M.sprite_ram + sizeof M.objects.ram + sizeof M.objects.buffer : 0);
 }
 
 size_t konami_state_bytes(void)
 {
-    return HEAD_BYTES + BOARD_BYTES + CHIP_BYTES + (has_539() ? XMEN_BYTES : 0) + UPD7759_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES + rr_sched_state_bytes(&M.sched) + memory_bytes() + M.opm_bytes;
+    return HEAD_BYTES + BOARD_BYTES + CHIP_BYTES + (has_539() ? XMEN_BYTES : 0) + (own_parts() ? own_parts()->state_bytes : 0) + UPD7759_STATE_BYTES + RR_BOARD_Z80_STATE_BYTES + rr_sched_state_bytes(&M.sched) + memory_bytes() + M.opm_bytes;
 }
 
 void konami_state_save(uint8_t *out)
@@ -721,6 +743,7 @@ void konami_state_save(uint8_t *out)
     w.at = out + HEAD_BYTES;
     walk_board(&w); walk_chips(&w);
     if (has_539()) walk_xmen(&w);
+    if (own_parts()) own_parts()->walk_state(&w);
     upd7759_state_get(&M.voice, w.at); w.at += UPD7759_STATE_BYTES;
     rr_bz0_ops.state_get(w.at); w.at += RR_BOARD_Z80_STATE_BYTES;
     rr_sched_state_save(&M.sched, w.at); w.at += rr_sched_state_bytes(&M.sched);
@@ -751,7 +774,8 @@ static int apply(const uint8_t *in)
     walk w = {(uint8_t *)in + HEAD_BYTES, 1};                   /* read only: the walk is loading */
     walk_board(&w); walk_chips(&w);
     if (has_539()) walk_xmen(&w);
-    if (!plausible()) return 0;
+    if (own_parts()) own_parts()->walk_state(&w);
+    if (!plausible() || (own_parts() && !own_parts()->plausible())) return 0;
     if (!upd7759_state_set(&M.voice, w.at)) return 0;
     w.at += UPD7759_STATE_BYTES;
     if (!rr_bz0_ops.state_set(w.at)) return 0;

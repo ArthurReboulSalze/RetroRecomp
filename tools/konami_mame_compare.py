@@ -27,7 +27,7 @@ from retrorecomp import gx400_board, gx400_catalogue, konami_catalogue
 from retrorecomp.konami_machine import BOARDS, COIN_FRAME
 
 COIN_FRAMES = {**COIN_FRAME, **gx400_board.COIN_FRAME}
-AUDIO_RATES = {'xmen': 62500}                           # the others: 3,579,545 / 64
+AUDIO_RATES = {'xmen': 62500, 'rng': 48000}                           # the others: 3,579,545 / 64
 WIDTHS = {**{name: board['width'] for name, board in BOARDS.items()}, **dict.fromkeys(('salamand', 'blkpnthr', 'nemesis', 'gx400', 'gradius', 'konamigt', 'rf2_gx400', 'hcrash', 'citybomb', 'nyanpani'), 256)}
 HEIGHT = 224
 # Where the 68000 reads each port (the low byte of a word).
@@ -54,7 +54,11 @@ PORT_ADDRESSES = {
     'gx400': {0x05c402: 'DSW0', 0x05c404: 'DSW1', 0x05c406: 'TEST', 0x05cc00: 'IN0', 0x05cc02: 'IN1', 0x05cc04: 'IN2'},
     'gradius': {0x05c402: 'DSW0', 0x05c404: 'DSW1', 0x05c406: 'TEST', 0x05cc00: 'IN0', 0x05cc02: 'IN1', 0x05cc04: 'IN2'},
     'blkpnthr': {0x0c0002: 'DSW0', 0x0c2000: 'IN0', 0x0c2002: 'IN1', 0x0c2004: 'IN2', 0x0c2006: 'DSW1'},
+    # two players' ports in one word (low byte the first); the field bit of SYSTEM, the EEPROM's line and the high byte of DSW stay MAME's
+    'rng': {0x480000: 'P1_P3', 0x480002: 'P2_P4', 0x480004: 'SYSTEM', 0x480006: 'DSW'},
 }
+# ports read as one word made of two of the catalogue's (low byte, high byte)
+JOINED = {'rng': {'P1_P3': ('P1', 'P3'), 'P2_P4': ('P2', 'P4')}}
 LUA = r'''
 local out, last, step = "%(out)s", %(last)d, %(step)d
 local events = %(events)s
@@ -102,7 +106,7 @@ for address, name in pairs(addresses) do
     -- the EEPROM's two lines stay MAME's
     if name == "P2_EEPROM" then return (data & 0x0300) | (value(name) & 0xfcff) end
     if name == "EEPROM" then return (data & 0x00c0) | (value(name) & 0xff3f) end
-    local adc = adc_bits[name]                        -- the converter's line stays MAME's
+    local adc = adc_bits[name]                        -- the converter's line (or the field bit, an EEPROM line) stays MAME's
     if adc then return (data & adc) | (value(name) & (0xffff ~ adc)) end
     -- nothing is pressed in MAME: what it reads there is its own resting value, which the catalogue's must equal
     if (data & mask) ~= (events[name][1][2] & mask) and not odd[name] then
@@ -211,8 +215,12 @@ def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: 
     events = {port: [(0, default)] for port, default in resting.items()}
     for frame, port, value in rows:
         events[port].append((frame, value))
+    for joined, (low, high) in JOINED.get(game['board'], {}).items():
+        def at(port, frame):
+            return [value for when, value in events[port] if when <= frame][-1]
+        events[joined] = [(frame, at(low, frame) | at(high, frame) << 8) for frame in sorted({when for port in (low, high) for when, _ in events[port]})]
     lua = work / 'capture.lua'
-    lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames + 2, 'step': step, 'offset': offset, 'wheel_first': 0, 'adc_time': {'hcrash': '73 / 640000'}.get(game['board'], '73 * 1e4 * 150e-12 / 1.1'), 'select': {'hcrash': '0x0c4000, 0x00ff', 'citybomb': '0x0f8000, 0xff00'}.get(game['board'], 'nil, 0'), 'adc': {'hcrash': '{IN1=0x40}', 'citybomb': '{IN2=0x80}'}.get(game['board'], '{}'),
+    lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames + 2, 'step': step, 'offset': offset, 'wheel_first': 0, 'adc_time': {'hcrash': '73 / 640000'}.get(game['board'], '73 * 1e4 * 150e-12 / 1.1'), 'select': {'hcrash': '0x0c4000, 0x00ff', 'citybomb': '0x0f8000, 0xff00'}.get(game['board'], 'nil, 0'), 'adc': {'hcrash': '{IN1=0x40}', 'citybomb': '{IN2=0x80}', 'rng': '{SYSTEM=0x0200,DSW=0xff03}'}.get(game['board'], '{}'),
                           'events': '{' + ','.join('%s={%s}' % (port, ','.join('{%d,%d}' % e for e in items)) for port, items in events.items()) + '}',
                           'addresses': '{' + ','.join('[%d]="%s"' % item for item in PORT_ADDRESSES[game['board']].items()) + '}'}, encoding='utf-8')
     hidden = getattr(subprocess, 'CREATE_NO_WINDOW', 0)

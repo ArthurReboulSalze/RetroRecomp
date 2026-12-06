@@ -634,6 +634,10 @@ there is no gun page. P no longer pauses: Enter is the cartridge Start. F3/F4/F6
 with independent NeoGeo video/mapping sections. F8/F9 includes fresh-process
 loading with exact cartridge/BIOS identity. See [Neo Geo scope](NEOGEO.md).
 
+Neo Geo **Test** (next release): the cabinet's Test button, a last row of each player's keyboard page, **0** by default (the key of the arcade boards' Test), no pad
+button until you bind one. Hold it and the BIOS opens its system menu (soft DIP switches, calendar, memory management: its « clear backup RAM » erases the
+game's saves, so look before you press). Arcade MVS only: a console AES has no such button and the row does nothing there.
+
 Neo Geo **F5** directly switches enhanced mode on/off. It doubles the virtual
 68000 clock and extends rendering from 96 to 381 sprite columns per line.
 The video and sound clocks retain their normal rates. Enhanced mode is the

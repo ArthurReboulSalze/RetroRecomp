@@ -123,6 +123,18 @@ class BoardTests(unittest.TestCase):
         text = sega_cabinets.walk('xboard', sets['gpriders'], 'a' * 64, 1, 18000)
         self.assertGreater(text.count('a1=16 '), 2 * text.count('a1=239 '))
 
+    def test_a_flight_throttle_comes_back_to_the_middle_speed(self):
+        # A pad's right stick or two free buttons: pushed up (the stick's negative way, turned) it goes to the high value, After Burner II's faster one; let go, to
+        # MAME's resting value 128, the middle speed on the gauge (6 December 2026). Not one free button lost: the gun and the missile keep Buttons 1 and 2.
+        from retrorecomp.arcade_game import analog_rows
+        sets = xboard_catalogue.by_set()
+        for name in ('aburner2', 'thndrbld'):
+            (row,) = [row for row in sega_cabinets.controls(sets[name])['analogs'] if row[0] == 'ARCADE_SPRING']
+            self.assertEqual((row[3], row[4], row[5], row[6], row[7]), (1, 0, 0, 255, 128), name)
+        rows = analog_rows([(0, 0, 0, 0x10), (0, 0, 1, 0x20)], sega_cabinets.controls(sets['aburner2']))
+        self.assertEqual([row[-2:] for row in rows if row[0] == 'ARCADE_SPRING'], [(2, 3)])
+        self.assertNotIn('ARCADE_THROTTLE', {row[0] for game in sets.values() for row in sega_cabinets.controls(game)['analogs']})
+
     def test_the_processors_and_the_sets_the_stage_converts(self):
         can = sorted(item['set'] for item in xboard_catalogue.games() if not xboard_board.convertible(item))
         self.assertEqual(sorted(item['set'] for item in xboard_catalogue.games() if xboard_catalogue.supported(item) and item['set'] not in can), ['lastsurv'])      # its knob

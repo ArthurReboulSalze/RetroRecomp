@@ -16,6 +16,7 @@ from .paths import ROOT, ASSETS
 from .platforms import build_executable, cmake_target_args, build_jobs
 from .core import run, toolchain, serialized_setup
 from .library import atomic_json
+from .dense_tables import dense_map
 from .m68000 import adapt_semantics, operation_bodies, mnemonic_names, instruction_literal
 from .m68000_state_rules import adapt_state_rules
 from .megadrive_codegen import write_changed
@@ -247,22 +248,22 @@ def generate(project: Path, seeds: set[int],physical_entries=None,ram_variants=N
     for region in ((1,2,4) if aes else (1,2)):
         keys={ins['offset']>>1:position_indices[i] for i,ins in enumerate(instructions) if ins['region']==region}
         length=len(program if region==1 else bios)//2
-        maps.append(f'static const uint32_t map{region}[{length}]={{'+','.join(str(keys.get(i,0)) for i in range(length))+'};\n')
-        lookups.append(f'if(region=={region} && offset<{length*2}u) index=map{region}[offset>>1];')
+        maps.append(dense_map(f'map{region}',[keys.get(i,0) for i in range(length)]).text)
+        lookups.append(f'if(region=={region} && offset<{length*2}u) index=map{region}_at(offset>>1);')
     ram_heads={};ram_next=[0]*len(records)
     for index in range(len(records)-1,-1,-1):
         ins=records[index]
         if ins['region']==3:
             ram_next[index]=ram_heads.get(ins['offset']>>1,0);ram_heads[ins['offset']>>1]=index+1
-    ram_index='static const uint32_t ram_map[32768]={'+','.join(str(ram_heads.get(i,0)) for i in range(32768))+'};\n'
-    ram_index+='static const uint32_t ram_next[]={'+','.join(map(str,ram_next))+'};\n'
+    ram_index=dense_map('ram_map',[ram_heads.get(i,0) for i in range(32768)]).text
+    ram_index+=dense_map('ram_next',ram_next).text
     write_changed(steps/'ng_step_index.c','#include "neogeo_native.h"\n#include "geo.h"\n#include <stddef.h>\n'+''.join(declarations)+
         'static const RrNgNativeStep entries[]={\n'+',\n'.join(table)+'\n};\n'+''.join(maps)+
         'const RrNgNativeStep *rr_ng_native_lookup(uint32_t region,uint32_t offset) {\n'
         'if(offset&1u)return NULL;unsigned index=0;if(region==2 && geo_get_system()==SYSTEM_AES)region=4;'+''.join(lookups)+'return index?&entries[index-1]:NULL;\n}\n'+ram_index+
         '''const RrNgNativeStep *rr_ng_ram_native_lookup(uint32_t pc,uint32_t offset,unsigned available) {
     if(offset>=65536u || (offset&1u))return NULL;
-    for(unsigned index=ram_map[offset>>1];index;index=ram_next[index-1]) {
+    for(unsigned index=ram_map_at(offset>>1);index;index=ram_next_at(index-1)) {
         const RrNgNativeStep *op=&entries[index-1];
         if(op->instruction.byte_length>available)continue;
         int match=1;
