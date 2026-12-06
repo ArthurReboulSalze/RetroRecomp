@@ -160,6 +160,21 @@ A match that runs takes a player or a spectator (session ABI 11, lobby 7, datagr
   export of the previous release plays in a room of the previous release only (another session ABI and lobby version refuse each
   other with a reason).
 
+## Atari ST: a snapshot that can leave its process (next release)
+
+A player let in to a running match loads the host's state in another process. Two things in the ST's snapshot belonged to the process that
+saved it, and a third one only showed on a process that had played no frame:
+- the floppy streams' functions and the IPF stream's pointer to its flux were stored as addresses: they are now written as zero, and the
+  loading process puts its own back (an IPF game read a wrong track, and another PC's addresses are not even valid);
+- a process that has played no frame starts its CPU at its first frame and resets the machine, over the state it has just loaded: the load
+  now runs that first frame (the boot) first, as in a process that had played.
+
+Alone, nothing changes. The adapted Hatari (`atarist_hatari_rollback.py`) changes: **the Atari ST's game stamp moves**; its engine
+identity does not (the session files are untouched), so its qualified paths stay valid. `tools/atarist_snapshot_check.py` now also saves
+in one process and loads in another that has run no frame, on every authored program (no ROM). Proof on a real IPF game (Bomb Jack):
+the late-join self-test passes on the delay tier and on the rollback tier (3,000 frames: the newcomer's catch-up on this machine takes
+longer than 900), the six damaged images refused. A restart of the match after a late join is the multiplayer specialist's open point.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).
