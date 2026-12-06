@@ -87,6 +87,7 @@ enum { RR_ICON_KEYBOARD, RR_ICON_GAMEPAD, RR_ICON_OPTIONS, RR_ICON_POINTER, RR_I
        RR_ICON_WHEEL,     /* D40: the F2 Controls tile of the wheel and the pedals */
        RR_ICON_MOUSE,     /* D47: the F2 tile of a mouse game's Pointer page, a mouse */
        RR_ICON_PISTOL,    /* 4 December 2026: the F2 Controls tile of a gun's page, a pistol */
+       RR_ICON_SAVES,     /* the F2 tile of the save menu (slots with their pictures), a floppy disk */
        /* <row enum> */
        RR_ICON_ROW_UP, RR_ICON_ROW_DOWN, RR_ICON_ROW_LEFT, RR_ICON_ROW_RIGHT, RR_ICON_ROW_BUTTON, RR_ICON_ROW_START,
        RR_ICON_ROW_SELECT, RR_ICON_ROW_COIN, RR_ICON_ROW_PAUSE, RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE,

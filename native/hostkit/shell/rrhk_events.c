@@ -52,7 +52,8 @@ static int button_pressed(const SDL_Event *event, int action) {
 }
 /* The F2 tiles, « Quit? », Give and the wheel's page: their buttons are theirs, no host-side action comes from there, at the press or later. */
 static bool tiles_open(void) {
-    return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL;
+    return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL ||
+           rrhk.menu == RRHK_MENU_SAVES;
 }
 static void host_press_step(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -103,7 +104,7 @@ static bool host_action_pressed(const SDL_Event *event, SDL_Scancode key, int ho
     if (key == SDL_SCANCODE_UNKNOWN) return false;
     /* Enter binds rows on an F2 page and changes a row of the graphics page: it does not act there. */
     if ((rrhk_pages_open(rrhk.menu) || rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT ||
-         rrhk.menu == RRHK_MENU_GIVE) &&
+         rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES) &&
         (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER))
         return false;
     for (int p = 0; p < m->players(); ++p) if (rrhk.keys[p][action] == key) return true;
@@ -430,16 +431,19 @@ void rrhk_poll_events(RrhkRun *run) {
                     b == SDL_CONTROLLER_BUTTON_Y && m->guest_keys ? SDL_SCANCODE_K : SDL_SCANCODE_UNKNOWN;
             }
         }
-        /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. */
-        if ((rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE) &&
+        /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. The save menu: X saves, Y deletes. */
+        if ((rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES) &&
             event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
             int b = event.cbutton.button;
             if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
             key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
                 b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
-                b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : SDL_SCANCODE_UNKNOWN;
+                b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN :
+                b == SDL_CONTROLLER_BUTTON_X && rrhk.menu == RRHK_MENU_SAVES ? SDL_SCANCODE_S :
+                b == SDL_CONTROLLER_BUTTON_Y && rrhk.menu == RRHK_MENU_SAVES ? SDL_SCANCODE_DELETE : SDL_SCANCODE_UNKNOWN;
             if (key == SDL_SCANCODE_UNKNOWN) continue;
             if (rrhk.menu == RRHK_MENU_HUB) rrhk_hub_key(key);
+            else if (rrhk.menu == RRHK_MENU_SAVES) rrhk_saves_key(key);
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
@@ -602,6 +606,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_hub_key(key);
         } else if (rrhk.menu == RRHK_MENU_GIVE) {
             rrhk_give_key(key);
+        } else if (rrhk.menu == RRHK_MENU_SAVES) {
+            rrhk_saves_key(key);
         } else if (rrhk.menu == RRHK_MENU_WHEEL) {
             rrhk_wheel_key(key);
         } else if (rrhk.menu == RRHK_MENU_QUIT) {

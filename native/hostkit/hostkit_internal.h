@@ -350,6 +350,15 @@ typedef struct {
 } RrhkMotionDevice;
 extern RrhkMotionDevice rrhk_motion_device;
 
+/* main.c (rrhk_saves.inc): the save menu, the first F2 tile. A row of slots at the bottom (the quick save first, which this menu
+ * only loads, then numbered slots), each with the picture the machine showed when it was saved, pixel for pixel; Undo and Redo
+ * above it on the left. Offered out of a session, on a machine whose quick states are written at once (not state_deferred). */
+bool rrhk_saves_offered(void);
+void rrhk_saves_open(void);              /* from the F2 tile: the slots read again from the disk */
+void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/Down: the buttons or the slots; Enter: load or the
+                                          * button; S: save in the slot */
+void rrhk_saves_draw(SDL_Renderer *renderer);
+
 /* menu.c */
 int rrhk_page_rows(void);
 bool rrhk_device_row(void);          /* the selected row is the Gamepad row of a gamepad page */
@@ -409,6 +418,10 @@ bool rrhk_pad_taken(int player, unsigned pad);
 bool rrhk_alt_enter(const SDL_Event *event);        /* input.c, D45: the event is an Alt+Enter's; its press toggled the fullscreen */
 void rrhk_toggle_fullscreen(void);
 void rrhk_pad_unhide(int player);                    /* the player holds another pad now, or none */
+void rrhk_pad_hide_held(int player);                /* a menu closed into the game: the buttons held now, kept from it until all are up */
+void rrhk_keep_held_keys(void);
+void rrhk_kept_update(void);
+bool rrhk_unpack_file(const wchar_t *path, size_t skip, void *out, size_t size);   /* pack.inc: a packed file's content (self-tests) */                        /* input.c: each frame, what was let go since is the game's again */                     /* input.c: a menu closed into the game: the keys and buttons held now are the menu's */
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);

@@ -863,13 +863,37 @@ uint16_t rrhk_pad_word(int p, uint64_t frame) {
  * kit's there). AltGr, which Windows says as Ctrl+Alt, is not Alt. */
 static bool alt_enter;
 static const SDL_Scancode alt_enter_keys[4] = {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT};
+/* The keys held as a menu closed into the game (the Enter that loaded a save, the Esc that closed a page): the menu's, up for the
+ * game until each is let go. */
+static Uint8 kept_keys[SDL_NUM_SCANCODES];
+static bool keys_kept;
+void rrhk_keep_held_keys(void) {
+    int count = 0;
+    const Uint8 *state = SDL_GetKeyboardState(&count);
+    for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { kept_keys[k] = 1; keys_kept = true; }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
+}
+const Uint8 *rrhk_keyboard_state(void);
+/* Every frame, read or not by the game: what was let go is the game's again, so a new press after it is never kept back. */
+void rrhk_kept_update(void) {
+    (void)rrhk_keyboard_state();
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) (void)rrhk_options_hidden(p, -1);
+}
 const Uint8 *rrhk_keyboard_state(void) {
     static Uint8 without[SDL_NUM_SCANCODES];
     const Uint8 *state = SDL_GetKeyboardState(NULL);
-    if (!alt_enter) return state;
-    if (!(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]])) { alt_enter = false; return state; }
+    if (alt_enter && !(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]])) alt_enter = false;
+    if (keys_kept) {
+        keys_kept = false;
+        for (int k = 0; k < SDL_NUM_SCANCODES; ++k) {
+            if (kept_keys[k] && !state[k]) kept_keys[k] = 0;     /* let go: the game's again */
+            if (kept_keys[k]) keys_kept = true;
+        }
+    }
+    if (!alt_enter && !keys_kept) return state;
     memcpy(without, state, sizeof without);
-    for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    if (alt_enter) for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    if (keys_kept) for (int k = 0; k < SDL_NUM_SCANCODES; ++k) if (kept_keys[k]) without[k] = 0;
     return without;
 }
 bool rrhk_alt_enter(const SDL_Event *event) {

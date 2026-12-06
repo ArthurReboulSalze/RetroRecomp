@@ -29,6 +29,8 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_padkeys.inc',   # rrhk_menu.c: a machine's key on a control of the pad (D48, 3 December 2026)
                   'shell/rrhk_refresh.inc',   # rrhk_main.c: the screen's rate in full screen (D54, 6 December 2026)
                   'shell/rrhk_shot.inc',   # rrhk_main.c: screenshots (D43, 3 December 2026)
+                  'shell/rrhk_saves.inc',   # rrhk_main.c: the save menu, slots with their pictures (the first F2 tile)
+                  'shell/rrhk_pack.inc',    # rrhk_main.c: deflate and inflate; the packed quick states and pictures
                   'shell/rrhk_resume.inc',   # rrhk_main.c: « Resume last session » (D38, 29 November 2026)
                   'shell/rrhk_script.inc')   # rrhk_main.c: a test run's controls from a script (3 December 2026)
 # The adapter file of each machine on the kit, below native/hostkit: the profile's `host_adapter` (the Master

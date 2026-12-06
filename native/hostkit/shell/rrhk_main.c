@@ -491,6 +491,10 @@ static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 /* D53 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
 static void rewind_forget(void);
 static void rewind_reload(void);
+/* A state was loaded (F9, a deferred machine's report, a resumed session, the save menu): the sound and the pacing start again
+ * from now, and no rewind copy from before it is kept. */
+static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
+#include "rrhk_pack.inc"          /* deflate for the screenshots, the quick states and the save menu's pictures */
 #include "rrhk_resume.inc"
 
 /* D36's F2 switch: what the loop itself reads from the settings at start (the reminders, the turn badge, « Resume last session »),
@@ -505,6 +509,7 @@ void rrhk_main_settings_reload(void) {
 #include "rrhk_shot.inc"          /* D43: screenshots */
 #include "rrhk_rewind.inc"        /* D53: rewind */
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
+#include "rrhk_saves.inc"         /* the save menu: slots with their pictures, undo and redo (the first F2 tile) */
 
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
@@ -549,7 +554,7 @@ static void draw_notices(RrhkRun *r) {
         const bool own_f1 = guest_keyboard || !rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false);
         const char *escape = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
         int used = snprintf(line, sizeof line, "%s: %s | %s: %s", own_f1 ? "Ctrl+F1" : "F1", rr_tr("Help"),
-                            own_f1 ? "Ctrl+F2" : "F2", rr_tr("Controls"));
+                            own_f1 ? "Ctrl+F2" : "F2", rr_tr("Menu"));
         if (!guest_keyboard && used > 0 && used < (int)sizeof line)
             snprintf(line + used, sizeof line - (size_t)used, " | %.*s: %s", (int)strcspn(escape, " "), escape, rr_tr("Quit"));
         rr_menu_plate(r->ren, ox, oy, unit, y, line, -1);
@@ -628,7 +633,7 @@ static bool begin_frame(RrhkRun *r) {
     if (fast != r->fast) { r->fast = fast; r->next = now_ticks(); rrhk_audio_pause_output(r); }
     if (r->pending_state && m->state_ready()) {
         bool load = r->pending_state == 2;
-        bool ok = m->state_file(r->state_path, load);
+        bool ok = rrhk_state_file(m, r->state_path, load);
         r->pending_state = 0;
         if (m->state_deferred) {
             /* The machine services the request at its own safe boundary and reports with rrhk_state_done. */
@@ -640,9 +645,11 @@ static bool begin_frame(RrhkRun *r) {
                  m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
             rrhk_notice(message, 1800);
             if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            if (ok && load) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
+            if (ok && load) state_loaded(r);
+            if (ok && !load) saves_quick_saved();      /* the save menu shows the quick save with its picture */
         }
     }
+    saves_serve(r);                    /* the save menu's request, at the same safe boundary */
     resume_closing(r);
     if (!r->running) return false;
     resume_start(r);
@@ -664,7 +671,11 @@ static bool begin_frame(RrhkRun *r) {
     /* A quick-state request waits for the machine's safe boundary, so a menu lets a machine that the kit drives frame by frame run
      * on until then. A machine whose guest owns the loop (Game Boy, Master System, Game Gear) never does: its guest would keep
      * running, and receive the pad, behind the menu; the request stays pending until the menu is closed and a boundary comes. */
-    bool idle = (rrhk.menu != 0 || rrhk.paused) && (!r->pending_state || r->driven);
+    /* A menu just closed into the game: the key or button that closed it (Enter on a save, A, Esc) stays the menu's until let go. */
+    static int menu_before;
+    if (menu_before && !rrhk.menu) rrhk_keep_held_keys(); else rrhk_kept_update();
+    menu_before = rrhk.menu;
+    bool idle = (rrhk.menu != 0 || rrhk.paused) && (!r->pending_state || r->driven) && (!saves.ask || r->driven);   /* the save menu's too */
     /* Multiplayer: the worker says when the live frame runs (a menu or the Pause key asks everyone to pause instead of
      * stopping this PC alone); silent frames run inside rrhk_session_frame, a driven machine's in its guest (2: the guest runs
      * one silent frame, then calls rrhk_frame_done, which ends it without a picture). */
@@ -913,6 +924,7 @@ static void close_run(RrhkRun *r) {
     rr_feedback_close_screen(r->ren);
     remember_window();
     shot_close();
+    saves_close();
     rrhk_audio_close(r);
     rrhk_rumble_stop();
     rrhk_close_pads();
@@ -1009,7 +1021,7 @@ void rrhk_state_done(bool load, int result) {
     if (resume_report(load, result)) return;     /* this game's .last: rrhk_resume.inc */
     if (result == 0) {
         rrhk_notice(load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee"), 1800);
-        if (load) { rrhk_audio_pause_output(&run); run.next = now_ticks(); rewind_forget(); }
+        if (load) state_loaded(&run);
     } else if (load) rrhk_notice(rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible"), 1800);
     else rrhk_notice(m && m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
 }

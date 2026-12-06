@@ -143,6 +143,14 @@ static void host_actions_start(void) {
 void rrhk_pad_hide(int p, unsigned pad) {
     if (p >= 0 && p < RRHK_MAX_PLAYERS && (pad & (pad - 1))) hidden[p] |= pad;
 }
+/* A menu closed into the game: whatever that player's pad holds now (the A that loaded a save) is kept from the game until all is up. */
+void rrhk_pad_hide_held(int p) {
+    SDL_GameController *pad = p >= 0 && p < RRHK_MAX_PLAYERS ? rrhk.pads[p] : NULL;
+    if (!pad || !SDL_GameControllerGetAttached(pad)) return;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) hidden[p] |= 1u << b;
+    if (rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT))) hidden[p] |= RR_PAD_L2;
+    if (rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT))) hidden[p] |= RR_PAD_R2;
+}
 /* Another pad, or none, in the player's hands: nothing of the former one's is kept back. */
 void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = 0; }
 /* As the pad itself says, not as the events told: a window that lost the focus forgets what is held, the player still holds it. */
