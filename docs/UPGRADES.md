@@ -195,6 +195,25 @@ field again.
 - **What moves:** the `snes` game stamp and the quick-state key (`native/snes_backend.c`, `retrorecomp/snes_dma.py`); a Super Nintendo
   quick state of the earlier build is refused cleanly.
 
+## NES: a snapshot that goes to another process (next release)
+
+The NES kept the multiplayer snapshot (the rollback ring, and since session ABI 11 the state a player takes when joining a match that
+runs) as a raw copy of its machine, the cartridge's PRG and CHR pointers included. Loaded by the process that saved it, those were the
+right addresses; loaded by another, they pointed into the first process's memory, and the first frame read from them: the game of the
+player who joined closed its pipe with no line (Contra, session late-join proof, 6 December 2026). The image now holds those two
+pointers as zero, and a load keeps the process's own. The numbers of an image that index the cartridge's memories and the clocks (the
+quick state's checks, now one list of fields for both) are checked before it replaces the machine, and the frame flag is read as a byte.
+The rollback ring does the same thing as before for the same process.
+
+- **Checked:** the NES machine self-test (`tools/nes_machine_selftest.py`) saves a snapshot in one process and loads it in a fresh one
+  whose heap is disturbed (mapper 0, 1, 4, 5 and 85, NTSC and PAL): the same digests, machine and sound for eight frames, no address of
+  either process in the file; twelve images with a number out of range are refused with the machine untouched. The late-join proof
+  tool (`tools/session_late_join_selftest.py`) passes on a converted Contra, delay and rollback tiers. They show that a
+  state moves between processes; they are neither a gameplay validation nor a latency measure.
+- **What moves:** the `nes` game stamp only (`native/nes_machine_state.inc`); the quick-state format and its key are untouched, a NES
+  export of the earlier build is converted again by the next batch (the game part changed), and a match keeps builds of different
+  stamps apart as before.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).
