@@ -823,6 +823,20 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
+## Commodore Amiga 1200: WHDLoad installs of CD32 games (next release)
+
+An install kept in a CD32 folder (`amigacd32`, `CD32`, `Amiga CD32`) is the Amiga 1200's, as one in an Amiga 1200 folder: the CD32 is
+an Amiga 1200 with a CD drive, and 87 of the 211 CD32 installs of the maintainer's library carry no AGA or 68020 flag, so they went
+to the Amiga 500. The console menu still decides when it names a machine. The CD32 pad (seven buttons) is not modelled yet: the
+two-button joystick plays these games. None of the 211 asks for a Kickstart.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`systems/amiga.py`). No other machine.
+
+**Proof:** `tests/test_amiga_profile.py` (`test_a_cd32_install_runs_on_the_amiga_1200`). Six installs converted through the
+converter from the NAS folder: Chaos Engine, Banshee, Bubba'N'Stix and Arcade Pool validated on both routes (the interpreter at
+0.15 % or less); Alien Breed Tower Assault stops at frame 430 (the slave's debug abort, reason 5) and Cannon Fodder gives no
+usable picture: both open.
+
 ## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
 A player's report (Discord, 4 December 2026): WHDLoad archives with two slaves, among them 3DPool and Bart vs. the Space Mutants,
