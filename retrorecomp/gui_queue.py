@@ -598,6 +598,9 @@ class QueueMixin:
             self.messages.put(('log', self.tr('patch_kept_aside', title=game.title)))
             return
         check = self.tr('patch_check_done' if game.record['patch']['checked'] else 'patch_check_none')
+        crc = game.record.get('original', {}).get('crc32')
+        if crc and not game.record['patch']['checked']:
+            check += ' ' + self.tr('patch_dump_crc', crc=crc)       # the same ROM can sit under two names (MSX row, 6 Dec)
         self.messages.put(('log', self.tr('patch_applied', title=game.title, check=check)))
         self.add_paths([game.path])
         wanted = Path(game.path).resolve()

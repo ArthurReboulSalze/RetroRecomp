@@ -1497,6 +1497,7 @@ STRINGS = {
     'patch_applied': ('{title}: patch applied to a copy of your dump, added to the list as a game of its own. {check}', '{title} : patch appliqué à une copie de ton dump, ajoutée à la liste comme un jeu à part. {check}'),
     'patch_check_done': ('The patch checked that it was made for this exact dump.', 'Le patch a vérifié qu’il a été fait pour ce dump exact.'),
     'patch_check_none': ('This patch format carries no check: if the game misbehaves, the patch was made for another version of it.', 'Ce format de patch ne vérifie rien : si le jeu se comporte mal, le patch a été fait pour une autre version.'),
+    'patch_dump_crc': ('Your dump’s CRC32 is {crc}: compare it with the one the patch’s readme names.', 'Le CRC32 de ton dump est {crc} : compare-le avec celui qu’indique le readme du patch.'),
     'patch_refused': ('The patch was not applied: {reason}', 'Le patch n’a pas été appliqué : {reason}'),
     'patch_unknown_format': ('this file is not a patch Retro-Recomp reads (IPS, UPS, BPS, PPF or xdelta).', 'ce fichier n’est pas un patch que Retro-Recomp lit (IPS, UPS, BPS, PPF ou xdelta).'),
     'patch_damaged': ('the patch file is damaged.', 'le fichier de patch est endommagé.'),

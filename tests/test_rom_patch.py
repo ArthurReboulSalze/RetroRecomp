@@ -346,6 +346,7 @@ class MediaTests(unittest.TestCase):
         self.assertNotEqual(item.key, identify(rom).key)
         record = json.loads((game.path.parent / 'patch.json').read_text(encoding='utf-8'))
         self.assertEqual(record['original']['sha256'], hashlib.sha256(before).hexdigest())
+        self.assertEqual(record['original']['crc32'], f'{zlib.crc32(before) & 0xFFFFFFFF:08X}')
         self.assertEqual((record['patch']['format'], record['patch']['check'], record['patch']['checked']),
                          ('bps', 'crc32', True))
         again = rom_patch.apply(rom, patch, directory=self.store)
@@ -669,6 +670,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(seen[0].path.read_bytes()[0x100:0x107], b'PATCHED')
         self.assertEqual(self.rom.read_bytes(), before)
         self.assertIn('IPS carries no checksum', err)
+        self.assertIn(f"your dump's CRC32 is {zlib.crc32(before) & 0xFFFFFFFF:08X}", err)
         code, err, seen = self.run_convert('--patch', patch_file, '--patch-name', 'FR')
         self.assertEqual([item.title for item in seen], ['Test Game [FR]'])
 

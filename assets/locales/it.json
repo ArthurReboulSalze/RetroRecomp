@@ -1387,7 +1387,8 @@
     "patch_applying": "Applicazione della patch a una copia di {title}…",
     "patch_kept_aside": "{title}: la copia con la patch è pronta, ma nel frattempo è partita una conversione: riapplicala dal clic destro quando finisce.",
     "patch_other_machine": "Questa patch dice di trasformare il gioco in un gioco {machine} (invece di {original}). Convertire la copia con la patch come gioco {machine}?",
-    "apply_patch_as": "Applica un hack come gioco {machine}…"
+    "apply_patch_as": "Applica un hack come gioco {machine}…",
+    "patch_dump_crc": "Il CRC32 del tuo dump è {crc}: confrontalo con quello indicato nel readme della patch."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

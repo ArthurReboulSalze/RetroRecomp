@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -188,11 +189,11 @@ def _canonical_bytes(profile, path: Path) -> bytes | None:
 
 
 def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
-    """(Applied, view): the patch applied to the file as given (`raw`: the cartridge inside a ZIP), or to the machine's own
-    image of it."""
+    """(Applied, view, CRC-32 of the bytes patched): the patch applied to the file as given (`raw`: the cartridge inside a
+    ZIP), or to the machine's own image of it."""
     raw = Path(path).read_bytes() if raw is None else raw
     try:
-        return apply_patch(raw, patch), 'file'
+        return apply_patch(raw, patch), 'file', zlib.crc32(raw) & 0xFFFFFFFF
     except PatchError as first:
         if first.key not in ('patch_source_mismatch', 'patch_already_applied'):
             raise
@@ -200,7 +201,7 @@ def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
         if canonical is None or canonical == raw:
             raise
         try:
-            return apply_patch(canonical, patch), 'machine_image'
+            return apply_patch(canonical, patch), 'machine_image', zlib.crc32(canonical) & 0xFFFFFFFF
         except PatchError as second:
             if second.key in ('patch_source_mismatch', 'patch_already_applied'):
                 raise first from None
@@ -245,6 +246,14 @@ def _apply_ppf_streamed(track: Path, patch: bytes, destination: Path):
     detail = (f"PPF {facts['version']}.0: " +
               ('the image block it recorded matches' if check == 'block' else 'no image block recorded: the dump could not be checked'))
     return Applied(b'', 'ppf', check, detail, facts['description'])
+
+
+def _crc32_file(path: Path) -> int:
+    crc = 0
+    with open(path, 'rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            crc = zlib.crc32(block, crc)
+    return crc & 0xFFFFFFFF
 
 
 def _sha256_file(path: Path) -> str:
@@ -368,7 +377,7 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
                 except Exception as exc:
                     raise PatchError('patch_game_unreadable', f'The cartridge cannot be read from its ZIP: {exc}',
                                      reason=str(exc)) from None
-            applied, view = _apply_to_file(profile, source, patch, raw)
+            applied, view, source_crc = _apply_to_file(profile, source, patch, raw)
             if (view == 'machine_image' or result is not profile) and result.extensions:
                 suffix = result.extensions[0]               # the machine's own form, as its first extension names it
             out = staging / f'{stem}{suffix}'
@@ -379,13 +388,16 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
         else:
             applied, view, out, replaced = _apply_to_disc(source, patch, staging)
             patched_sha = _sha256_file(out)
+            source_crc = _crc32_file(source.parent / replaced)
             queued = staging / f'{stem}.cue'
             shutil.copyfile(source, queued)
         record = {
             'schema': SCHEMA, 'title': title, 'hack': hack, 'system': result.id,
             'created_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'original': {'title': base_title, 'file': source.name, 'path': str(source), 'sha256': original.sha256,
-                         'system': original.system, 'replaced': replaced},
+                         'system': original.system, 'replaced': replaced,
+                         # What the player compares with the CRC a readme names: IPS and PPF without a block check nothing.
+                         'crc32': f'{source_crc:08X}'},
             'patch': {'file': patch_file.name, 'sha256': hashlib.sha256(patch).hexdigest(), 'format': applied.format,
                       'format_name': FORMAT_NAMES[applied.format], 'check': applied.check, 'checked': applied.check in CHECKED,
                       'detail': applied.detail, 'applied_to': view, 'description': applied.description[:500]},
