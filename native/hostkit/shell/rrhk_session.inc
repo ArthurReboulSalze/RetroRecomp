@@ -106,6 +106,14 @@ static struct {
     bool slot_used[RRHK_SESSION_MAX_RING];
 } s = {RRHK_NO_PIPE, RRHK_NO_PIPE};
 
+/* Session ABI 11: a machine whose late-join state is not its snapshot gives the three image_* (hostkit.h); without them the
+ * snapshot is the image, as before. */
+static bool image_hooks(const RrhkMachine *m) { return m->image_bound && m->image_save && m->image_load; }
+static size_t image_bound_of(const RrhkMachine *m) {
+    if (image_hooks(m)) return m->image_bound();
+    return m->snap_bound && m->snap_save && m->snap_load ? m->snap_bound() : 0;
+}
+
 bool rrhk_session_active(void) { return rrhk_session_on; }
 bool rrhk_session_silent(void) { return s.silent; }
 int rrhk_session_ports(void) { return rrhk_session_on && s.setup_ports ? s.setup_ports : 0; }
@@ -380,7 +388,7 @@ bool rrhk_session_open(RrhkRun *run) {
 #endif
     s.broken = false; s.rx_len = 0;
     /* HELLO: what this game can do in a session; the worker decides the tier (delay, rollback) or refuses the machine. */
-    uint8_t hello[16 + 64 + 2 + RRHK_SESSION_MAX_OPTIONS + 4 + 1];
+    uint8_t hello[16 + 64 + 2 + RRHK_SESSION_MAX_OPTIONS + 4 + 1 + 4];
     const size_t bound = m->snap_bound && m->snap_save && m->snap_load ? m->snap_bound() : 0;
     const uint8_t caps = (uint8_t)((bound ? RRHK_CAP_SNAPSHOT : 0) | (m->digest ? RRHK_CAP_DIGEST : 0) |
                                    (m->pointer || m->session_mouse ? RRHK_CAP_POINTER : 0) |
@@ -421,7 +429,10 @@ bool rrhk_session_open(RrhkRun *run) {
     put32(hello + 15 + name_length + options, (uint32_t)save_size);
     /* The guns this game reads (session ABI 10): the worker plays one turn by turn, two at once (one per seat). */
     hello[19 + name_length + options] = (uint8_t)(m->pointer ? (m->pointer_players >= 2 ? 2 : 1) : 0);
-    if (!send_message(RRHK_MSG_HELLO, hello, 20 + name_length + options)) { free(save); fprintf(stderr, "[session] the pipe is closed\n"); return false; }
+    /* A machine whose late-join state is not its snapshot (session ABI 11, image_*): its bound, the size the worker's cap reads. */
+    const size_t image = image_hooks(m) ? m->image_bound() : 0;
+    if (image) put32(hello + 20 + name_length + options, (uint32_t)(image > 0xffffffffu ? 0 : image));
+    if (!send_message(RRHK_MSG_HELLO, hello, 20 + name_length + options + (image ? 4 : 0))) { free(save); fprintf(stderr, "[session] the pipe is closed\n"); return false; }
     for (size_t at = 0; at < save_size; at += RRHK_SESSION_SAVE_CHUNK) {
         uint8_t chunk[4 + RRHK_SESSION_SAVE_CHUNK];
         const size_t n = save_size - at < RRHK_SESSION_SAVE_CHUNK ? save_size - at : RRHK_SESSION_SAVE_CHUNK;
@@ -472,7 +483,7 @@ static uint64_t u64(const uint8_t *p) { return (uint64_t)u32(p) | (uint64_t)u32(
 /* SETUP_LATE: the image is untrusted (it came over the network): every field of the header is checked against this game's own
  * before the machine sees a byte. Returns the frame it starts from, or -1 (the join is refused, the machine untouched). */
 static int64_t check_state(const RrhkMachine *m, uint64_t token, const uint8_t **body, size_t *body_length) {
-    const size_t bound = m->snap_bound && m->snap_save && m->snap_load ? m->snap_bound() : 0;
+    const size_t bound = image_bound_of(m);
     const uint8_t *image = s.state_in;
     const size_t total = s.state_in_total;
     if (!image || s.state_in_got != total || total < RRHK_STATE_HEADER || memcmp(image, RRHK_STATE_MAGIC, 4)) return -1;
@@ -547,7 +558,7 @@ static bool setup(const RrhkMachine *m, const uint8_t *payload, uint16_t length)
         const uint8_t *body = NULL;
         size_t body_length = 0;
         const int64_t frame = check_state(m, u64(payload + 6 + options), &body, &body_length);
-        if (frame < 0 || !m->snap_load(body, body_length)) {
+        if (frame < 0 || !(image_hooks(m) ? m->image_load(body, body_length) : m->snap_load(body, body_length))) {
             free(s.state_in); s.state_in = NULL; s.state_in_total = s.state_in_got = 0;
             refuse(RRHK_REFUSED_SNAPSHOT, "late");
             return false;
@@ -716,7 +727,7 @@ static void chat_reset(void);
 
 /* EXPORT: the state before `frame` (now, or the ring's snapshot of it), behind the kit's header, in STATE_OUT chunks. */
 static bool export_state(const RrhkMachine *m, const uint8_t *payload, uint16_t length) {
-    const size_t bound = m->snap_bound && m->snap_save && m->snap_load ? m->snap_bound() : 0;
+    const size_t bound = image_bound_of(m);
     if (length != 12 || s.guest || !bound) { refuse(RRHK_REFUSED_SNAPSHOT, "export"); return false; }
     const uint32_t frame = u32(payload);
     const size_t head = RRHK_STATE_HEADER + s.machine_name_length;
@@ -724,13 +735,28 @@ static bool export_state(const RrhkMachine *m, const uint8_t *payload, uint16_t 
     uint8_t *image = (uint8_t *)malloc(head + bound);
     if (!image) { refuse(RRHK_REFUSED_SNAPSHOT, "memory"); return false; }
     size_t n = 0;
+    const bool portable = image_hooks(m);
     if (frame == s.live) {
-        n = m->snap_save(image + head, bound);
+        n = portable ? m->image_save(image + head, bound) : m->snap_save(image + head, bound);
     } else if (s.ring) {
         const unsigned slot = frame % s.depth;
-        if (s.slot_used[slot] && s.slot_frame[slot] == frame && s.slot_len[slot] <= bound) {
+        if (s.slot_used[slot] && s.slot_frame[slot] == frame && !portable && s.slot_len[slot] <= bound) {
             memcpy(image + head, s.ring + (size_t)slot * s.slot_size, s.slot_len[slot]);
             n = s.slot_len[slot];
+        } else if (s.slot_used[slot] && s.slot_frame[slot] == frame && portable) {
+            /* The portable state of an older frame: the machine goes back to that frame's snapshot, says it, and comes back
+             * to the live state exactly (all in this process; a failure anywhere is a refused export and the live state). */
+            const size_t live_bound = m->snap_bound();
+            uint8_t *live = (uint8_t *)malloc(live_bound ? live_bound : 1);
+            const size_t live_length = live ? m->snap_save(live, live_bound) : 0;
+            if (live_length && m->snap_load(s.ring + (size_t)slot * s.slot_size, s.slot_len[slot]))
+                n = m->image_save(image + head, bound);
+            if (live_length && !m->snap_load(live, live_length)) {
+                free(live); free(image);
+                refuse(RRHK_REFUSED_SNAPSHOT, "export");
+                return false;                               /* the live state could not come back: the session ends */
+            }
+            free(live);
         }
     }
     if (!n || n > bound) { free(image); refuse(RRHK_REFUSED_SNAPSHOT, "export"); return true; }    /* the match goes on */

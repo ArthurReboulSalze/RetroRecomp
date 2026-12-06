@@ -440,6 +440,13 @@ typedef struct RrhkMachine {
     size_t (*snap_bound)(void);
     size_t (*snap_save)(void *buffer, size_t capacity);
     bool (*snap_load)(const void *buffer, size_t size);
+    /* Session ABI 11, optional: the state a match joined late hands to ANOTHER process (EXPORT, STATE_IN). NULL: snap_* is that
+     * state already (no host pointer, no fiber stack, nothing tied to this process), and every machine without these behaves
+     * as before. Set: image_save writes the portable state of now (0: not at this frame end, the export is asked again later),
+     * image_load takes it after the kit checked the image's header and checksum; image_bound is its largest size. */
+    size_t (*image_bound)(void);
+    size_t (*image_save)(void *buffer, size_t capacity);
+    bool (*image_load)(const void *buffer, size_t size);
     /* The guest's deterministic state after the last frame, as named fields in a fixed byte order (never a raw struct), the
      * same on Windows and Linux. A machine without it is not offered in multiplayer. */
     uint64_t (*digest)(void);

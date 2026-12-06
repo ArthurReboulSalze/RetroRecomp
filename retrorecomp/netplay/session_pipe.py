@@ -138,6 +138,13 @@ class Hello:
     options: str = ''           # this PC's run-changing options, "key=value" lines (the host's go to every seat)
     save_size: int = 0          # the size of the game's save image it gives next (SAVE_OUT), 0: none (session ABI 8)
     guns: int = 0               # the light guns it reads (session ABI 10): one is played turn by turn, two at once
+    image_bound: int = 0        # the largest state it hands to another process when that is not its snapshot (session ABI 11:
+                                # the machine's image_* hooks); 0: its snapshot is that state
+
+    @property
+    def image_size(self) -> int:
+        """The largest state image this game hands over (what the late-join cap reads)."""
+        return self.image_bound or self.snap_bound
 
     @property
     def frame_seconds(self) -> float:
@@ -185,27 +192,31 @@ def parse_hello(payload: bytes) -> Hello:
     if len(payload) < 13 + length:
         raise Broken('a HELLO of the wrong length')
     name, rest = printable(payload[13:13 + length]), payload[13 + length:]
-    options, save_size, guns = '', 0, 0
+    options, save_size, guns, image = '', 0, 0, 0
     if rest:                     # session ABI 6: u16 length, the options; ABI 8: then u32 the save's size (absent: none);
-        if len(rest) < 2:        # ABI 10: then u8 the pointer's port
+        if len(rest) < 2:        # ABI 10: then u8 the pointer's port; ABI 11: then u32 the image's bound (only with image_*)
             raise Broken('a HELLO of the wrong length')
         length = struct.unpack_from('<H', rest)[0]
         tail = rest[2 + length:]
-        if length > MAX_OPTIONS or len(rest) < 2 + length or len(tail) not in (0, 4, 5):
+        if length > MAX_OPTIONS or len(rest) < 2 + length or len(tail) not in (0, 4, 5, 9):
             raise Broken('a HELLO of the wrong length')
         raw = rest[2:2 + length]
         if tail:
             save_size = struct.unpack_from('<I', tail)[0]
             if save_size > MAX_SAVE:
                 raise Broken('a save larger than a session carries')
-        if len(tail) == 5:
+        if len(tail) >= 5:
             guns = tail[4]
             if guns > MAX_GUNS or (guns and not caps & CAP_POINTER):
                 raise Broken('a HELLO whose guns are not a pointer')
+        if len(tail) == 9:
+            image = struct.unpack_from('<I', tail, 5)[0]
+            if not 0 < image <= MAX_STATE:
+                raise Broken('a HELLO whose state image is beyond the bound')
         if any(not (32 <= byte < 127 or byte == 10) for byte in raw):
             raise Broken('HELLO options that are not plain text')
         options = raw.decode('ascii')
-    return Hello(abi, players, caps, bound, rate, name, options, save_size, guns)
+    return Hello(abi, players, caps, bound, rate, name, options, save_size, guns, image)
 
 
 def parse_save_out(payload: bytes) -> tuple[int, bytes]:

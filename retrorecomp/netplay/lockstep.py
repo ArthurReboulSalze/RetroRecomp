@@ -313,7 +313,8 @@ class LockstepDriver(LateJoin):
         self._host_said = -1                    # a spectator catching up: the newest frame the host said it was at
         self._own_from: int | None = None
         self._late_local: tuple | None = None
-        self.stats.update({'joins': 0, 'joins_refused': 0, 'joins_dropped': 0, 'catch_up_frames': 0, 'loads_refused': 0})
+        self.stats.update({'joins': 0, 'joins_refused': 0, 'joins_dropped': 0, 'catch_up_frames': 0, 'loads_refused': 0,
+                           'export_retries': 0})
 
     # ---- for the caller (any thread) ----
 

@@ -297,7 +297,14 @@ ring's snapshot of a confirmed frame, behind the kit's header: magic, ABI, machi
 player's game gets it before SETUP (STATE_IN), and SETUP_LATE checks every field before `snap_load`, then catches up with silent
 RUNs. During that catch-up each silent frame re-arms its LOCAL, so the last one reports the frame it will run live. A spectator
 (SETUP_WATCH) plays no port and its LOCALs count for nothing. So a machine needs nothing more than `snap_bound`, `snap_save` and
-`snap_load`, valid on another PC's state; whether that holds is the per-machine late-join proof. `RRHK_NOTICE_SEAT` (a spectator
+`snap_load`, valid on another PC's state; whether that holds is the per-machine late-join proof
+(`tools/session_late_join_selftest.py`). A machine whose snapshot holds things of its own process (a fiber's stack, host
+pointers: the Mega Drive's) gives three optional fields instead, `image_bound`, `image_save` and `image_load`: its portable
+state, used for the export and the late load only (rollback keeps `snap_*`). NULL keeps the snapshot as the image, and HELLO the
+same bytes as before; set, HELLO ends with the image's bound (what the room's cap reads), `image_save` may answer 0 at a frame end
+where its state is not ready (the export is asked again at the next frames, up to 30), and the export of an older ring frame goes
+back to that frame's snapshot, saves the image and comes back to the live state exactly, all in the same process. The kit checks
+an image's header and checksum before `image_load` sees a byte, as before `snap_load`. `RRHK_NOTICE_SEAT` (a spectator
 promoted in place) is reserved and **unused**: a spectator invited to play is let in again as that seat (a fresh export and
 catch-up, shown as a short « joining »), so a peer is always one seat.
 

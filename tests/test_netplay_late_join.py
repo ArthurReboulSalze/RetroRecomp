@@ -480,6 +480,20 @@ def lockstep_watchers():
     return late_join.MAX_WATCHERS
 
 
+class ImageBoundTests(unittest.TestCase):
+    def test_hello_ends_with_the_image_bound_only_for_a_machine_with_the_hook(self):
+        name = b'MD'
+        head = struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT, 400_000, 60000, len(name)) + name
+        options = struct.pack('<H', 0)
+        plain = pipe.parse_hello(head + options + struct.pack('<IB', 0, 0))
+        self.assertEqual((plain.image_bound, plain.image_size), (0, 400_000))         # no hook: the snapshot is the image
+        hooked = pipe.parse_hello(head + options + struct.pack('<IBI', 0, 0, 250_000))
+        self.assertEqual((hooked.image_bound, hooked.image_size), (250_000, 250_000))
+        for bad in (struct.pack('<IBI', 0, 0, 0), struct.pack('<IBI', 0, 0, pipe.MAX_STATE + 1), struct.pack('<IBH', 0, 0, 1)):
+            with self.assertRaises(pipe.Broken):
+                pipe.parse_hello(head + options + bad)
+
+
 class StateLoadTests(unittest.TestCase):
     def test_the_hosts_load_waits_for_a_save_every_player_let_in_has_run(self):
         host = LockstepDriver(LateGame(), None, Settings(seat=0, seats=2, vacant=(1,)))

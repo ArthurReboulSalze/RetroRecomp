@@ -110,7 +110,7 @@ class LateJoin:
             return 'this machine does not take a player in a match that runs'
         if hello is None or not (hello.caps & pipe.CAP_SNAPSHOT and hello.snap_bound > 0):
             return 'this game keeps no state to hand over'
-        if hello.snap_bound + pipe.STATE_HEADER + 255 > MAX_IMAGE:      # the header and the longest machine name
+        if hello.image_size + pipe.STATE_HEADER + 255 > MAX_IMAGE:     # the header and the longest machine name
             return "this game's state is too large to hand over"
         if self.settings.sharing == seat_map.LINK:
             return 'a link cable match takes no player while it runs'
@@ -250,6 +250,7 @@ class LateJoin:
         frame end): asked again at the next frame it can vouch for, up to EXPORT_RETRIES times; then the join is dropped."""
         export = self._export
         export['tries'] = export.get('tries', 0) + 1
+        self.stats['export_retries'] += 1           # counted (the room's log has the driver's stats at the match's end)
         if export['tries'] > EXPORT_RETRIES:
             self._drop_join(export['seat'], 'the game could not hand over its state')
         else:
