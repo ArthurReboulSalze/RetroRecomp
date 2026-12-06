@@ -39,6 +39,7 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
+from . import splash_tick
 from .ui_fonts import ui_scale
 
 RADIUS = 8                   # Arthur's pick, in pixels at 96 dpi
@@ -169,6 +170,7 @@ class Skin:
         return max(1, round(value * self.scale))
 
     def photo(self, key, make, surface):
+        splash_tick.tick()                  # the start-up cartridge's beat while the window builds
         key = key + (surface,)
         if key not in self.cache:
             picture = ImageTk.PhotoImage(make(), master=self.root)

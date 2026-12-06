@@ -967,6 +967,8 @@ def draw_switch(variant, colour, scale=1.0):
 
 # ---- The pictures as Tk images ---------------------------------------------------------------------------------------------
 def glyph_picture(master, symbol, colour, badge=None):
+    from . import splash_tick
+    splash_tick.tick()                      # the start-up cartridge's beat while the window builds
     """The pictogram `symbol` as a Tk image in `colour` (see draw_glyph); `badge` adds the red notification dot."""
     from PIL import ImageTk
     return ImageTk.PhotoImage(draw_glyph(symbol, colour, badge=badge), master=master)
