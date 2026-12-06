@@ -87,6 +87,13 @@ class MachineTests(unittest.TestCase):
         park = sys32_board.aim(self.games['jpark'])
         self.assertEqual((park[0], park[118], park[319], park[320], park[543]), (0x40, 0x90, 0xc0, 0x40, 0xc0))
 
+    def test_a_stick_is_a_gun_only_on_the_gun_games(self):
+        sticks = {game['input']: game for game in sys32_catalogue.games() if any(
+            name.startswith('ad_stick') for described in game['inputs'].values() for _, name, _ in described.get('inputs', ()))}
+        self.assertEqual(set(sticks) - set(machine.GUN_INPUTS), {'arescue'})       # a new set with a stick is looked at before it counts
+        self.assertEqual((machine.guns(sticks['arescue']), machine.refusal(sticks['arescue']) != ''), (0, True))
+        self.assertEqual({name: machine.guns(game) for name, game in sticks.items() if name != 'arescue'}, {'alien3': 2, 'jpark': 2})
+
     def test_only_alien3_runs_its_gun_adjustment_and_leaves_the_test_menu(self):
         for name, game in self.games.items():
             if machine.guns(game) and game['init'] != 'init_alien3':
