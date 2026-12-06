@@ -209,7 +209,10 @@ The rollback ring does the same thing as before for the same process.
   whose heap is disturbed (mapper 0, 1, 4, 5 and 85, NTSC and PAL): the same digests, machine and sound for eight frames, no address of
   either process in the file; twelve images with a number out of range are refused with the machine untouched. The late-join proof
   tool (`tools/session_late_join_selftest.py`) passes on a converted Contra, delay and rollback tiers. They show that a
-  state moves between processes; they are neither a gameplay validation nor a latency measure.
+  state moves between processes; they are neither a gameplay validation nor a latency measure. Once, by hand and outside the
+  suite, the same checks program built with gcc in WSL Debian loaded the snapshot a Windows build saved, and the reverse (mapper 0,
+  NTSC): the same image size (272,504 bytes), the same digests, machine and sound; the other mappers and PAL were checked between
+  Windows processes only.
 - **What moves:** the `nes` game stamp only (`native/nes_machine_state.inc`); the quick-state format and its key are untouched, a NES
   export of the earlier build is converted again by the next batch (the game part changed), and a match keeps builds of different
   stamps apart as before.
