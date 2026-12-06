@@ -76,6 +76,10 @@ static void extra_player_keys(const RrhkMachine *m, int p) {
 static void drop_shadowed_extras(const RrhkMachine *m);
 /* 1.7.6: any default (the adapter's or the kit's) that a saved binding uses is dropped, never shared: a player's choice saved
  * before the defaults moved (S D F E R T) keeps its key, and the default it now meets has none (F2 binds it again). */
+/* D51: the Stick dead zone row's default, percent: the machine's own, 0 (the raw sticks) when it says nothing or something out of range. */
+static int machine_deadzone(const RrhkMachine *m) {
+    return m && m->stick_deadzone > 0 && m->stick_deadzone <= RRHK_DEADZONE_MAX ? m->stick_deadzone : 0;
+}
 static void drop_shadowed_defaults(const RrhkMachine *m) {
     for (int p = 0; p < m->table_players && p < RRHK_MAX_PLAYERS; ++p) for (int a = 0; a < m->action_count; ++a) {
         if (saved_key[p][a] || rrhk.keys[p][a] == SDL_SCANCODE_UNKNOWN) continue;
@@ -138,8 +142,9 @@ void rrhk_bind(const RrhkMachine *machine) {
     rrhk.gyro_speed_before = -1;
     rrhk.audio_volume = 100; rrhk.audio_muted = 0; rrhk.audio_device[0] = 0;
     rrhk.max_speed = rrhk.fast_hold = 0;
-    /* 1.7.0: no dead zone (the raw sticks), every graphics option at its default (the reference setting), vibration on. */
-    memset(rrhk.deadzone, 0, sizeof rrhk.deadzone);
+    /* 1.7.0: the machine's dead zone (D51; 0, the raw sticks, unless it says), every graphics option at its default (the reference
+     * setting), vibration on. */
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk.deadzone[p] = machine_deadzone(machine);
     memset(rrhk.gfx, 0, sizeof rrhk.gfx);
     for (int i = 0; i < machine->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i) rrhk.gfx[i] = machine->gfx_options[i].def;
     rrhk.gfx_row = 0;
@@ -843,7 +848,7 @@ bool rrhk_trigger_bound(int side) {
     if (!m) return false;
     const SDL_GameControllerButton trigger = side ? RRHK_PAD_LEFT_TRIGGER : RRHK_PAD_RIGHT_TRIGGER;
     for (int a = 0; a < m->action_count; ++a) if (rrhk.buttons[0][a] == trigger) return true;
-    return wheel_trigger(0, side);       /* a pedal (D40) */
+    return wheel_trigger(0, side) || trigger_pedal(0, side);       /* a pedal (D40), or the cabinet's by default (D52) */
 }
 
 /* In a multiplayer session every port's word comes from the session (hostkit_session.h), whichever adapter asks and however
@@ -918,11 +923,11 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
 static void load_capabilities(void) {
     const RrhkMachine *m = rrhk.machine;
     wchar_t sec[64];
-    /* [<Console>.Gamepad.PlayerN] deadzone=<percent>, 0..30; anything else is the default, 0 (the raw sticks). */
+    /* [<Console>.Gamepad.PlayerN] deadzone=<percent>, 0..30; anything else is the machine's default (D51), 0 (the raw sticks) unless it says. */
     if (m->analog_sticks) for (int p = 0; p < m->players() && p < RRHK_MAX_PLAYERS; ++p) {
         section(sec, p, true);
-        const int value = rr_ini_int(sec, L"deadzone", 0, rrhk.read_file);
-        rrhk.deadzone[p] = value >= 0 && value <= RRHK_DEADZONE_MAX ? value : 0;
+        const int value = rr_ini_int(sec, L"deadzone", machine_deadzone(m), rrhk.read_file);
+        rrhk.deadzone[p] = value >= 0 && value <= RRHK_DEADZONE_MAX ? value : machine_deadzone(m);
     }
     /* [<Console>.Video] <ini_key>=<value index>; an unknown or out-of-range value keeps the default, never an error. */
     for (int i = 0; i < m->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i) {
@@ -985,10 +990,11 @@ bool rrhk_local_pad_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     return true;
 }
 
-/* Enter on the Stick dead zone row: 0, 5, 10 ... 30 %, then 0 again; Delete: 0. Kept in the player's gamepad section. */
+/* Enter on the Stick dead zone row: 0, 5, 10 ... 30 %, then 0 again; Delete (and Restore defaults): the machine's default (D51), 0 unless
+ * it says. Kept in the player's gamepad section. */
 void rrhk_deadzone_step(int p, bool reset) {
     if (p < 0 || p >= RRHK_MAX_PLAYERS) return;
-    rrhk.deadzone[p] = reset || rrhk.deadzone[p] + 5 > RRHK_DEADZONE_MAX ? 0 : rrhk.deadzone[p] + 5;
+    rrhk.deadzone[p] = reset ? machine_deadzone(rrhk.machine) : rrhk.deadzone[p] + 5 > RRHK_DEADZONE_MAX ? 0 : rrhk.deadzone[p] + 5;
     wchar_t sec[64], value[16];
     section(sec, p, true);
     swprintf(value, 16, L"%d", rrhk.deadzone[p]);

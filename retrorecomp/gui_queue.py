@@ -315,6 +315,7 @@ class QueueMixin:
                                       'created_experimental' if report.get('status') == 'experimental' else 'created')
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
+        self.readable_title(item, prepared['result'] is not None)     # gui_titles: from the cache only, never a request
         return prepared
 
     def _insert_prepared(self, prepared):
@@ -340,6 +341,7 @@ class QueueMixin:
 
     def _finish_adding(self):
         self.count.set(f'{len(self.items)} ROM' + ('s' if len(self.items) != 1 else ''))
+        self.learn_titles()          # gui_titles: the DATs the new rows' machines lack, then their readable titles
         self.update_empty_state()
         self.apply_queue_sort()      # added rows take their place in a sorted list
         self.selection_changed()     # the queue's estimate follows what was added
@@ -522,6 +524,9 @@ class QueueMixin:
         for other in (rom_patch.other_machines(item.system) if patchable else []):
             menu.add_command(label=self.tr('apply_patch_as', machine=other.name),
                              command=lambda other=other.id: self.apply_patch_to(rows[0], result_system=other))
+        if patchable and rom_patch.has_copier_header(item.path):
+            # An old patch made on the headered dump: the IPS goes on the file as it is, not on the image without the header.
+            menu.add_command(label=self.tr('apply_patch_on_file'), command=lambda: self.apply_patch_to(rows[0], on_file=True))
         menu.add_separator()
         menu.add_command(label=self.tr('open_rom_folder'), state=state(item is not None),
                          command=lambda: item and open_local(item.path.parent))
@@ -539,7 +544,7 @@ class QueueMixin:
         menu.add_command(label=self.tr('select_all'), command=self.select_all_rows)
         popup_menu(menu, event.x_root, event.y_root)
 
-    def apply_patch_to(self, row, result_system=None):
+    def apply_patch_to(self, row, result_system=None, on_file=False):
         """« Apply a hack / translation… »: the player picks a patch file they already have; a copy of the dump is patched in
         the data folder (rom_patch.py) and joins the list as a game of its own, « Title [hack] ». The dump is only read.
         One patch at a time (`patching` greys the entry); a conversion started meanwhile keeps its queue as it is."""
@@ -562,7 +567,8 @@ class QueueMixin:
 
         def worker():
             try:
-                outcome['game'] = rom_patch.apply(item.path, [Path(path) for path in chosen], system=item.system, result_system=result_system)
+                outcome['game'] = rom_patch.apply(item.path, [Path(path) for path in chosen], system=item.system, result_system=result_system,
+                                                  on_file=on_file)
             except rom_patch.PatchError as error:
                 outcome['error'] = error
             except OSError as error:

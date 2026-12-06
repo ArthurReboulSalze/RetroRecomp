@@ -1,4 +1,5 @@
 from io import BytesIO
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -496,6 +497,26 @@ class ArcadeAndAmigaNames(unittest.TestCase):
         self.assertIn('romtaille=8', query)
         self.assertEqual(cover.style, 'front')
 
+    def test_the_service_name_is_the_world_name_then_europes_and_only_a_hash_vouches_for_it(self):
+        names = [{'region': 'jp', 'text': 'Nihon'}, {'region': 'us', 'text': 'Game US'}, {'region': 'eu', 'text': 'Game EU'}]
+        self.assertEqual(api.game_name(names), 'Game EU')
+        self.assertEqual(api.game_name([{'region': 'wor', 'text': 'Game World'}, *names]), 'Game World')
+        self.assertEqual(api.game_name([{'region': 'jp', 'text': 'Nihon'}]), 'Nihon')
+        self.assertEqual(api.game_name({'nom_us': 'Game US'}), 'Game US')
+        self.assertEqual(api.game_name([{'text': ''}, 'x', None]), '')
+        # By name only (nothing hashed), the title is not vouched for: the file's own name matched, it adds nothing.
+        with tempfile.TemporaryDirectory() as folder:
+            rom = Path(folder) / 'Game.gb'
+            rom.write_bytes(b'authored cartridge bytes')
+            game = {'id': 1, 'systeme': {'id': '9'}, 'noms': [{'region': 'eu', 'text': 'Game'}],
+                    'medias': [{'type': 'box-2D', 'region': 'eu', 'url': 'https://api.screenscraper.fr/front'}]}
+            for rom_record, wanted in (({}, ''), ({'romsha1': hashlib.sha1(rom.read_bytes()).hexdigest()}, 'Game')):
+                game['rom'] = rom_record
+                with patch.object(api, 'request', side_effect=[json.dumps({'response': {'jeu': game}}).encode(), png()]):
+                    cover = api.fetch('screenscraper', {'devid': 'test', 'devpassword': 'test'}, rom, 'Game', 'gb',
+                                      normalize=normalized)
+                self.assertEqual(cover.title, wanted)
+
     def test_screenscraper_knows_a_file_by_its_identity(self):
         # jeuInfos.php is asked with the dump's name, size, CRC, MD5 and SHA-1: the dump inside a ZIP of one file, the first
         # disk of a playlist; an arcade set's ZIP or a ZIP of several files by name and size only.
@@ -522,6 +543,7 @@ class ArcadeAndAmigaNames(unittest.TestCase):
                 archive.writestr('Game (Europe).gb', dump)
             cover, query = ask(packed)
             self.assertIsNotNone(cover)            # the hash confirms the game although its name differs
+            self.assertEqual(cover.title, 'Other Name')          # ... and the service's name of it comes with the picture
             self.assertEqual(query['romnom'], ['Game (Europe).gb'])
             self.assertEqual(query['md5'], [digests.md5(dump).hexdigest()])
             self.assertEqual(query['crc'], [f'{zlib.crc32(dump) & 0xffffffff:08X}'])

@@ -5,6 +5,7 @@ The catalogue `assets/konami-catalogue.json` (ROM names, sizes, hashes and layou
 `61a222977fd29f22ce11fbea3f7c290fd7ced091`:
 
 * `src/mame/konami/tmnt.cpp`, `tmnt2.cpp` and `xmen.cpp`: `license:BSD-3-Clause`, `copyright-holders:Nicola Salmoria`;
+* `src/mame/konami/rungun.cpp`: `license:BSD-3-Clause`, `copyright-holders:R. Belmont`;
 * `src/mame/konami/konamipt.h` (input macros): `license:BSD-3-Clause`, `copyright-holders:Manuel Abadia`;
 * `src/emu/ioport.cpp` (labels of the switches): `license:BSD-3-Clause`, `copyright-holders:Aaron Giles`.
 
@@ -25,12 +26,19 @@ revision, each `license:BSD-3-Clause` on its first line. A chip is added to this
 | `src/devices/machine/eepromser.cpp`, `eeprom.cpp` | Aaron Giles | `er5911.c` |
 | `src/emu/dipalette.cpp`, `src/lib/util/palette.cpp` | Aaron Giles | `konami_board2.c`: shadows, highlights and the dimming of the palette |
 | `src/mame/konami/xmen.cpp` | Nicola Salmoria | `konami_board3.c`: the board of X-Men, its maps, wiring and interrupts |
-| `src/mame/konami/k053246_k053247_k055673.cpp`, `.h` | David Haywood | `k053247.c` |
+| `src/mame/konami/k053246_k053247_k055673.cpp`, `.h` | David Haywood | `k053247.c`, with the 055673's cells and ROM window |
 | `src/devices/sound/k054539.cpp` | Olivier Galibert | `k054539.c`, `konami_volumes.h` |
 | `src/devices/sound/k054321.cpp` | Olivier Galibert | `konami_board3.c`: the latches and the volume; `konami_volumes.h` |
 | `src/devices/sound/k007232.cpp` | Nicola Salmoria, Hiromitsu Shioya | `k007232.c` |
+| `src/mame/konami/rungun.cpp` | R. Belmont | `konami_board4.c`, `konami_board.py`: the board of Run and Gun, its maps, wiring, interrupts, sprite copy and mix |
+| `src/devices/video/k053936.cpp` | David Haywood | `konami_board4.c`: the rotating and zooming layer, by line or whole |
+| `src/emu/tilemap.cpp` | Aaron Giles | `konami_board4.c`: the steps of a rotated and zoomed layer (`draw_roz`) |
+| `src/devices/sound/k054539.cpp` (its timer) | Olivier Galibert | `konami_board4.c`: the timer that interrupts Run and Gun's Z80 |
 
 The YM2151 is ymfm's (BSD-3-Clause, Aaron Giles), through the wrapper of the Capcom boards. The uPD7759 is the shared one (`sega-arcade.md`).
+
+Run and Gun's 053252 (CCU) is not modelled from any source: the program writes its registers once and never reads them, and they are kept
+as written. MAME's `k053252.cpp` (LGPL) is not used.
 
 `src/mame/konami/konamiic.txt` carries no licence line and is not used. FBNeo, jotego's cores and other sources under noncommercial or GPL
 terms are not read as models.

@@ -282,6 +282,9 @@ def main() -> int:
         help="Apply your own patch (a ROM hack or a translation: IPS, UPS, BPS, PPF or xdelta) to a copy of the ROM and "
              "convert that copy as a game of its own, « Title [hack] ». The ROM itself is never changed; the copy is kept "
              "in datas/patched. Repeat it for a game on several disks (an .m3u): each patch goes on the disk it is for.")
+    build.add_argument("--patch-on-file", action="store_true",
+        help="Put a patch that checks nothing (IPS) on the file as it is, copier header included, for an old patch made on a "
+             "headered dump (default: on the image without the header, the form patch authors use today).")
     build.add_argument("--patch-name", metavar="NAME", help="The hack's name in the title (default: from the patch file's name).")
     build.add_argument("--patch-system", metavar="ID", choices=[p.id for p in PROFILES],
         help="The patch makes the game another machine's with the same processor (a Game Gear game made a Master System one, "
@@ -627,7 +630,8 @@ def main() -> int:
                 if args.patch:
                     from retrorecomp import rom_patch
                     patched = rom_patch.apply(args.rom, args.patch, system=None if args.system == 'auto' else args.system,
-                                              name=args.patch_name, result_system=args.patch_system)
+                                              name=args.patch_name, result_system=args.patch_system,
+                                              on_file=args.patch_on_file)
                     crc = patched.record['original'].get('crc32', '?')
                     form = rom_patch.FORM_WORDS.get(patched.record['patch'].get('applied_form') or '')
                     unchecked = (f"; applied to {form} (CRC32 {crc})" if form else
@@ -636,8 +640,8 @@ def main() -> int:
                     print(f"Retro-Recomp: {patched.title}: {patched.record['patch']['detail']}{unchecked}"
                           f"{' (the same copy as before)' if patched.reused else ''} -> {patched.path}", file=sys.stderr)
                     args.rom = patched.path
-                elif args.patch_name or args.patch_system:
-                    raise ValueError('--patch-name and --patch-system go with --patch.')
+                elif args.patch_name or args.patch_system or args.patch_on_file:
+                    raise ValueError('--patch-name, --patch-system and --patch-on-file go with --patch.')
                 item = identify(args.rom, None if args.system == 'auto' else args.system)
                 if args.title:
                     item.title = args.title

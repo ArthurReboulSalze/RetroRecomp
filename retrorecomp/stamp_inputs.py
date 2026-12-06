@@ -104,8 +104,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'live_queue',
                                # « Convert at low priority »: the window lowers its process while the line runs.
                                'run_priority',
-                               # A cover applied to an export's executable and its start check (never a reconversion).
-                               'cover_apply', 'cover_start',
+                               # A cover applied to an export's executable and its start check (never a reconversion); the readable
+                               # title of a dump (its fingerprint in a DAT, its media, a typed one).
+                               'cover_apply', 'cover_start', 'game_titles', 'gui_titles', 'gui_cover_search',
                                'credits_demo', 'credits_music', 'dialogs',
                                'compiled_games', 'compiled_games_view', 'memory_view',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
@@ -129,6 +130,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'scripted_inputs', 'launch',
                                # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
                                'gun_modes',
+                               # Which special controls a converted game reads (guns, wheels, pedals...): the lists' column and the
+                               # front-end's « Light Gun » category read it from the report and the catalogues; it builds nothing.
+                               'special_controls',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
@@ -1473,6 +1477,7 @@ INPUTS = _resolve({
         'native/konami_machine/konami_board.h',
         'native/konami_machine/konami_board2.c',
         'native/konami_machine/konami_board3.c',
+        'native/konami_machine/konami_board4.c',
         'native/konami_machine/konami_internal.h',
         'native/konami_machine/konami_volumes.h',
         'native/konami_machine/konami_zoom.h',

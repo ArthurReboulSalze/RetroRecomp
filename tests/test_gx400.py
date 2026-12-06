@@ -176,6 +176,9 @@ class BoardTests(unittest.TestCase):
         self.assertEqual({name for name, game in sets.items() if game.get('analogue')}, {'konamigt', 'rf2', 'hcrash', 'hcrashc', 'citybomb', 'citybombj'})
         self.assertEqual(gx400_board.controls(sets['hcrash']), {'toggles': [], 'analogs': [('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 5), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 128, 0, 30, 10)]})
         self.assertEqual([row[0] for row in gx400_board.controls(sets['konamigt'])['analogs']], ['ARCADE_DIAL'])
+        # Konami GT's lever: the window says « Gear: High » when its bit is set (the high gear, read from the dials on the model)
+        self.assertEqual(gx400_board.controls(sets['konamigt'])['toggles'], [('IN1', 0x10, 'Gear Shift')])
+        self.assertEqual(arcade_game.toggle_notices(gx400_board.controls(sets['konamigt'])), [(1, 1, 'Gear Shift')])
         self.assertIn('input WHEEL 128\ninput ACCEL 0\n', gx400_board.descriptor(sets['citybomb']))
         # City Bomber's cabinet has joysticks by default: declared as a wheel, a pad's left stick would not drive the car
         self.assertEqual(gx400_board.controls(sets['citybomb'])['analogs'], [])

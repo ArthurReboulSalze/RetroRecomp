@@ -52,6 +52,9 @@ class BatchItem:
     selected_system: str = ""
     unknown: bool = False
     skipped: bool = False
+    # The title a readable one replaced (gui_titles: the file's own name) and whether a readable one was looked for already.
+    file_title: str = ""
+    title_checked: bool = False
 
     @property
     def key(self) -> str:

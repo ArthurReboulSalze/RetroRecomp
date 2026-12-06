@@ -204,6 +204,7 @@ retrorecomp/queue_state.py tests/test_queue_state.py tests/test_console_jobs.py
 retrorecomp/live_queue.py tests/test_live_queue.py tests/test_queue_live_window.py
 retrorecomp/run_priority.py tests/test_run_priority.py
 retrorecomp/cover_apply.py retrorecomp/cover_start.py tests/test_cover_apply.py
+retrorecomp/game_titles.py retrorecomp/gui_titles.py retrorecomp/gui_cover_search.py tests/test_game_titles.py tests/test_gui_titles.py
 tools/queue_recovery_selftest.py
 tests/test_freshness.py
 tests/test_gui_shutdown.py
@@ -291,7 +292,7 @@ retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_write
 retrorecomp/timings.py tests/test_timings.py
 retrorecomp/core_budget.py tests/test_core_budget.py retrorecomp/route_verdict.py tests/test_route_verdict.py
 retrorecomp/object_store.py retrorecomp/gui_object_store.py tests/test_object_store.py
-retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py
+retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py retrorecomp/special_controls.py tests/test_special_controls.py
 retrorecomp/netplay_recipe.py tests/test_netplay_recipe.py tools/netplay_recipe_selftest.py
 retrorecomp/netplay/__init__.py retrorecomp/netplay/session_pipe.py retrorecomp/netplay/session_game.py
 retrorecomp/netplay/input_records.py retrorecomp/netplay/session_transport.py retrorecomp/netplay/link_simulator.py
@@ -426,7 +427,7 @@ native/sys16_machine.h native/sys16b_machine.c native/sys18_machine.c native/seg
 native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py
 retrorecomp/konami_board.py tests/test_konami_board.py tools/konami_mame_compare.py tests/test_konami_mame_compare.py tools/konami_chips_selftest.py
 native/konami_machine/k007232.c native/konami_machine/k007232.h native/konami_machine/k051960.c native/konami_machine/k051960.h native/konami_machine/k052109.c native/konami_machine/k052109.h native/konami_machine/konami_board.c native/konami_machine/konami_board.h native/konami_machine/konami_probe.c native/konami_machine/konami_chip_checks.c
-native/konami_machine/er5911.c native/konami_machine/er5911.h native/konami_machine/k053245.c native/konami_machine/k053245.h native/konami_machine/k053260.c native/konami_machine/k053260.h native/konami_machine/k054000.c native/konami_machine/k054000.h native/konami_machine/konami_board2.c native/konami_machine/konami_board3.c native/konami_machine/konami_volumes.h native/konami_machine/k053247.c native/konami_machine/k053247.h native/konami_machine/k054539.c native/konami_machine/k054539.h native/konami_machine/konami_internal.h native/konami_machine/konami_zoom.h native/konami_machine/sprite_cell.h
+native/konami_machine/er5911.c native/konami_machine/er5911.h native/konami_machine/k053245.c native/konami_machine/k053245.h native/konami_machine/k053260.c native/konami_machine/k053260.h native/konami_machine/k054000.c native/konami_machine/k054000.h native/konami_machine/konami_board2.c native/konami_machine/konami_board3.c native/konami_machine/konami_board4.c native/konami_machine/konami_volumes.h native/konami_machine/k053247.c native/konami_machine/k053247.h native/konami_machine/k054539.c native/konami_machine/k054539.h native/konami_machine/konami_internal.h native/konami_machine/konami_zoom.h native/konami_machine/sprite_cell.h
 retrorecomp/systems/mega_cd.py retrorecomp/megacd.py retrorecomp/megacd_bios.py retrorecomp/megacd_disc.py retrorecomp/megacd_engine.py retrorecomp/megacd_conversion.py
 licenses/segacdrecomp.md docs/MEGACD.md tests/test_megacd.py retrorecomp/megacd_build.py retrorecomp/megacd_patches.py retrorecomp/megacd_player.py retrorecomp/megacd_routes.py native/hostkit/adapters/rrhk_megacd.c
 native/megacd_machine/megacd_backup.c native/megacd_machine/megacd_backup.h native/megacd_machine/megacd_format.c native/megacd_machine/megacd_main.c native/megacd_machine/megacd_sound.cpp native/megacd_machine/megacd_sound.h

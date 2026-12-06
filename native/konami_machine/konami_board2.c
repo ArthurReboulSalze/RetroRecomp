@@ -467,6 +467,15 @@ static void draw_to(int last)
 }
 
 /* Once a frame, when its last line is drawn. Single precision on purpose: the products and their truncation are MAME's, and the same on every x86-64 system. */
+/* MAME's adjusted level of each five-bit value under a brightness factor, in floats as it computes them. */
+void konami_levels(float contrast, uint32_t level[32])
+{
+    for (int v = 0; v < 32; v++) {
+        const int value = (int)((float)(v << 3 | v >> 2) * contrast);
+        level[v] = value > 255 ? 255u : (uint32_t)value;
+    }
+}
+
 void konami_color(void)
 {
     static uint32_t table[3 * 2048];
@@ -485,11 +494,7 @@ void konami_color(void)
     for (int g = 0; g < 3; g++) {
         for (int block = 0; block < 8; block++) {
             uint32_t level[32];
-            const float contrast = group[g] * dim[block];
-            for (int v = 0; v < 32; v++) {
-                const int value = (int)((float)(v << 3 | v >> 2) * contrast);
-                level[v] = value > 255 ? 255u : (uint32_t)value;
-            }
+            konami_levels(group[g] * dim[block], level);
             for (int n = 0; n < 256; n++) {
                 const int entry = block * 256 + n;
                 const unsigned raw = konami_big(M.palette + 2 * entry);
@@ -502,4 +507,5 @@ void konami_color(void)
 
 static void sample(int32_t pcm[2]) { k053260_sample(&M.pcm, pcm); }
 
-const board_family konami2_family = {init, reset, bus_read, bus_write, z80_read, z80_write, sample, NULL, NULL, draw_to, update_irq};
+const board_family konami2_family = {init, reset, bus_read, bus_write, z80_read, z80_write, sample, NULL, NULL, draw_to, update_irq,
+                                     NULL, NULL, 0, 0, NULL, NULL, NULL};
