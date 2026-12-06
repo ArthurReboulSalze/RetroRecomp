@@ -75,7 +75,7 @@ class MsxRowTests(unittest.TestCase):
         self.assertIn('#define RR_SPRITE_OPTION_KEY RRHK_ROW_SPRITES', head)
         self.assertIn('#define RR_SPRITE_OPTION_ROW', head)
         self.assertIn('#define RR_SPRITE_OPTION_HELP', head)
-        self.assertIn('#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 22)', native('hostkit/hostkit.h'))
+        self.assertIn('#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 3)', native('hostkit/hostkit.h'))   # + 22 was the CRT style row's key (fixed 6 Dec 2026)
         self.assertIn('state[SDL_SCANCODE_F5]', native('hostkit/adapters/rrhk_computer.inc'))      # F5 held: fast loading, unchanged
         self.assertIn('"F2  Reduce sprite flicker (options)"', adapter)                             # the help names F2, not F5
 
