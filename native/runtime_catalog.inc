@@ -545,6 +545,7 @@ static const char *const rr_translations[][5] = {
     {"This device cannot be used","Cet appareil n'est pas utilisable","Dispositivo non utilizzabile","Este aparato no sirve","Geraet nicht verwendbar"},
     {"This game","Ce jeu","Questo gioco","Este juego","Dieses Spiel"},
     {"This game now keeps its own settings","Ce jeu garde maintenant ses propres reglages","Questo gioco ora ha impostazioni proprie","Este juego guarda ahora sus propios ajustes","Dieses Spiel hat jetzt eigene Einstellungen"},
+    {"This game saves often: rewind stops at each of its saves","Ce jeu sauvegarde souvent : le rembobinage s'arrete a chaque sauvegarde","Questo gioco salva spesso: il riavvolgimento si ferma a ogni salvataggio","Este juego guarda a menudo: el rebobinado se detiene en cada guardado","Dieses Spiel speichert oft: das Zurueckspulen haelt bei jedem Speichern an"},
     {"This game writes its save all the time: no rewind","Ce jeu ecrit sa sauvegarde sans arret : pas de rembobinage","Questo gioco scrive di continuo il salvataggio: niente riavvolgimento","Este juego escribe su partida sin parar: no hay rebobinado","Dieses Spiel schreibt staendig seinen Spielstand: kein Zurueckspulen"},
     {"Threshold","Seuil","Soglia","Umbral","Schwelle"},
     {"Too many messages: wait a moment","Trop de messages : attends un peu","Troppi messaggi: aspetta un attimo","Demasiados mensajes: espera un poco","Zu viele Nachrichten: kurz warten"},

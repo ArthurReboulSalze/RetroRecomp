@@ -1993,6 +1993,7 @@
     "The game saved here: no further back": "Das Spiel hat hier gespeichert: nicht weiter",
     "Not enough memory to rewind": "Zu wenig Speicher zum Zurückspulen",
     "Not with this game": "Nicht bei diesem Spiel",
-    "This game writes its save all the time: no rewind": "Dieses Spiel schreibt ständig seinen Spielstand: kein Zurückspulen"
+    "This game writes its save all the time: no rewind": "Dieses Spiel schreibt ständig seinen Spielstand: kein Zurückspulen",
+    "This game saves often: rewind stops at each of its saves": "Dieses Spiel speichert oft: das Zurückspulen hält bei jedem Speichern an"
   }
 }

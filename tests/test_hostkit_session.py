@@ -57,7 +57,8 @@ class SoloPathTests(unittest.TestCase):
         # Shift+F1 and the pad combination restart at once alone, exactly as before; the session's request is reached only
         # through rrhk_session_on (and answers false without it). The selftest's "restart alone" runs it through the loop.
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
-        self.assertIn('if (rrhk_session_on) rrhk_session_restart();\n            else { m->reset(); rrhk_audio_pause_output(run); }',
+        # D53: alone, both restarts also forget the rewind copies
+        self.assertIn('if (rrhk_session_on) rrhk_session_restart();\n            else { m->reset(); rrhk_audio_pause_output(run); rrhk_rewind_forget(); }',
                       events)
         main = (KIT / 'shell/rrhk_main.c').read_text(encoding='utf-8')
         # D53: alone, the restart also forgets the rewind ring (a copy from before the reset is never loaded after it)

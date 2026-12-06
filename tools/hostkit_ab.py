@@ -300,7 +300,7 @@ def play(exe: Path, script: Path, out: Path, timeout: int, extra=(), seed: Path 
         shutil.copytree(seed_datas, box / 'datas')
     if seed:   # quick states (datas/states) another run left behind
         shutil.copytree(seed, box / 'datas' / 'states', dirs_exist_ok=True)
-    # RETRORECOMP_NO_REWIND (HOST_KIT D53): no Rewind row on the five machines that offer it, so a build of before D53 and one after
+    # RETRORECOMP_NO_REWIND (HOST_KIT D53): no Rewind row on the machines that offer it, so a build of before D53 and one after
     # show the same pages and the scripts' row counts (COMBO_ROWS) hold on both sides of a comparison.
     environment = {**os.environ, 'SDL_VIDEODRIVER': 'offscreen', 'SDL_RENDER_DRIVER': 'software',
                    'SDL_AUDIODRIVER': 'dummy', 'RRAB_SCRIPT': str(script), 'RRAB_OUT': str(out), 'RETRORECOMP_NO_REWIND': '1'}

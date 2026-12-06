@@ -212,6 +212,7 @@ bool rrhk_options_rewind(int menu);         /* D53: player 1's Rewind combinatio
 /* main.c (rrhk_rewind.inc, D53): rewind offered on this machine in this run, its ring on, the row's value, the row's next value. */
 bool rrhk_rewind_offered(void);
 bool rrhk_rewind_on(void);
+void rrhk_rewind_forget(void);            /* a reset: the copies go (Shift+F1) */
 const char *rrhk_rewind_value(void);
 void rrhk_rewind_cycle(void);
 unsigned rrhk_combo_triggers(int index);    /* the triggers of a combination's buttons: 1 right, 2 left */

@@ -136,7 +136,10 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rr16_snes_digest, .side_effects = rr16_snes_side_effects, .session_begin = session_begin,
             .session_save = rr16_snes_session_save, .session_save_put = rr16_snes_session_save_put,
             .session_save_commit = rr16_snes_battery_board() ? rr16_snes_session_save_commit : NULL,   /* no battery: the kit lets the machine exit as alone */
-            .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
+            /* D53: not in 1.15.0. A copy loaded by the rollback path keeps the PPU's presentation history: the first picture
+             * after a load differed on A Link to the Past (6 of 1,200), and the drawing walk writes sprite-overflow flags a game
+             * can read. Back once a load restores that state too and ALttP shows 0 differing pictures (the second review). */
+            .rewind = false,
             .snap_bound = rr16_snes_snap_bound, .snap_save = rr16_snes_snap_save, .snap_load = rr16_snes_snap_load,
             .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */

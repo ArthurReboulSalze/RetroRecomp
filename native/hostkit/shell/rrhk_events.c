@@ -521,7 +521,7 @@ void rrhk_poll_events(RrhkRun *run) {
         if (key == SDL_SCANCODE_F1 && (event.key.keysym.mod & KMOD_SHIFT)) {
             /* Shift+F1 restarts at once, without a confirmation; in multiplayer the host restarts everyone at the same frame. */
             if (rrhk_session_on) rrhk_session_restart();
-            else { m->reset(); rrhk_audio_pause_output(run); }
+            else { m->reset(); rrhk_audio_pause_output(run); rrhk_rewind_forget(); }
         } else if (pause_pressed(&event, key) && !rrhk_options_component(key, -1)) {
             rrhk.menu = rrhk.menu == RRHK_MENU_PAUSE ? 0 : RRHK_MENU_PAUSE; rrhk.parent_menu = 0; rrhk.capturing = 0;
         } else if (media_pressed(&event, key) && !rrhk_options_component(key, -1)) {

@@ -1824,7 +1824,8 @@ static void smaller_script(void) {
 static uint32_t rewind_save_image;
 static bool rewind_effects = true;
 static uint64_t rewind_mark, rewind_low;
-static size_t rewind_bound(void) { return sizeof(uint64_t); }
+static int rewind_bound_calls;
+static size_t rewind_bound(void) { ++rewind_bound_calls; return sizeof(uint64_t); }
 static size_t rewind_snap_save(void *buffer, size_t capacity) {
     if (capacity < sizeof(uint64_t)) return 0;
     memcpy(buffer, &frames, sizeof(uint64_t));
@@ -1845,6 +1846,7 @@ static void rewind_script(void) {
     const int s = step++;
     if (s == 1) {
         CHECK(rrhk_rewind_offered() && !rrhk_rewind_on());              /* offered, off by default */
+        CHECK(rewind_bound_calls == 0);                                  /* off, nothing runs: no copy's size asked */
         rrhk_rewind_cycle();
         CHECK(rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "30 s") && ini(L"Test3D.Options", L"rewind") == 30);
     } else if (s == 80) {
@@ -1888,20 +1890,45 @@ static void rewind_script(void) {
         stop = true;
     }
 }
-/* M1: a game whose save memory changes at every copy (battery RAM as work memory): rewind goes off by itself, never crossing a wall. */
+/* M1: a game whose save memory changes at every copy (battery RAM as work memory): rewind goes off by itself, never crossing a wall
+ * (one burst of REWIND_LONG copies). */
 static void rewind_work_memory_script(void) {
     const int s = step++;
     if (s == 1) { rrhk_rewind_cycle(); CHECK(rrhk_rewind_on()); }
-    else if (s > 1 && s < 200) ++rewind_save_image;
-    else if (s == 200) {
+    else if (s > 1 && s < 260) ++rewind_save_image;
+    else if (s == 260) {
         CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game"));
         rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on());               /* the row cannot turn it back on in this run */
         stop = true;
     }
 }
+/* The second review's point 4: a save written over a second (a serial EEPROM: the image changes at ten copies in a row) is one
+ * save, rewind stays on and stops at it; saves that keep beginning (every fourth copy) turn it off. */
+static void rewind_burst_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 1) { rrhk_rewind_cycle(); CHECK(rrhk_rewind_on()); }
+    else if (s >= 60 && s < 120) { ++rewind_save_image; rewind_mark = frames; }   /* one second of EEPROM writes */
+    else if (s == 200) { CHECK(rrhk_rewind_on()); ui->rewind_hold = 1; rewind_low = frames; }
+    else if (s > 200 && s < 300) { if (frames < rewind_low) rewind_low = frames; }
+    else if (s == 300) {
+        CHECK(rewind_low >= rewind_mark && rewind_low < rewind_mark + 40);   /* back to the end of that save, not before it */
+        if (failures) fprintf(stderr, "  burst: low %llu, save ended %llu\n", (unsigned long long)rewind_low, (unsigned long long)rewind_mark);
+        ui->rewind_hold = 0;
+    } else if (s > 310 && s < 700 && s % 24 == 0) ++rewind_save_image;   /* a save every 24 frames */
+    else if (s == 700) {
+        CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game"));
+        stop = true;
+    }
+}
 static size_t rewind_no_bound(void) { return 0; }
-static void rewind_nothing_script(void) {      /* a build without a copy (a bound of 0): no row, no control */
-    if (step++ == 1) { CHECK(!rrhk_rewind_offered() && !rrhk_rewind_on()); stop = true; }
+static void rewind_nothing_script(void) {      /* a build without a copy (a bound of 0): turned on, it says « Not with this game » */
+    const int s = step++;
+    if (s == 1) {
+        CHECK(rrhk_rewind_offered() && !rrhk_rewind_on());
+        rrhk_rewind_cycle();
+        CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game") && ini(L"Test3D.Options", L"rewind") == 0);
+    } else if (s == 3) stop = true;
 }
 static void (*script)(void);
 static void frame_start(void *window, void *renderer) { (void)window; (void)renderer; if (script) script(); }
@@ -2383,11 +2410,16 @@ int main(int argc, char **argv) {
         CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
         begin(rewind_work_memory_script);
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
-        CHECK(step >= 201);
+        CHECK(step >= 261);
+        CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
+        begin(rewind_burst_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 701);
+        CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
         back.snap_bound = rewind_no_bound;
         begin(rewind_nothing_script);
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
-        CHECK(step >= 2); }
+        CHECK(step >= 4); }
     set_env("RETRORECOMP_TEST_REWIND", "");
     /* 10. 1.7.6: the graphics page from F2 and from the options page, on the machine that has one. */
     begin(graphics_entry_script);

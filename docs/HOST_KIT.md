@@ -1292,6 +1292,26 @@ X68000 too, without asking again**.
   a machine whose guest owns its loop is not offered yet. The fallback counters stay cumulative: a frame run again counts, and teaches nothing. Shell:
   `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`). `RETRORECOMP_NO_REWIND`
   keeps it off (`tools/hostkit_ab.py` sets it, so its scripts count the same rows on both sides of a comparison).
+  * **Off, nothing runs.** The size of a copy (`snap_bound`, one snapshot on some machines) is asked only once the option is on; a
+    build without a copy (a bound of 0) then reads « Not with this game ». Every reset forgets the copies: Shift+F1 and the pad's
+    Restart (`rrhk_rewind_forget`), a quick load, a resumed session.
+  * **Saves that never stop.** A save is a burst: the copies in a row whose save image changed count once (a serial EEPROM is
+    written over several frames). Rewind goes off for the run, with the notice « This game writes its save all the time: no
+    rewind », when one burst lasts 30 copies (3 s at 60 Hz) or when 8 saves begin within 40 copies (4 s); a hold stopped by a save
+    within 2 s says « This game saves often: rewind stops at each of its saves ». Measured on 6 December 2026, 3,600 frames each
+    with Start and A pressed now and then: NBA Jam (Mega Drive, EEPROM) 2 saves, the longest 2 copies; Sonic the Hedgehog 3
+    (SRAM) 1; The Legend of Zelda 1 (2 copies); Neutopia none; Dragon Warrior (battery RAM rewritten all the time) 13 saves begun
+    in 40 copies, off at the 40th copy. Super Mario RPG and Yoshi's Island wrote theirs at 118 and 158 of 200 copies.
+  * **Proof on real games** (6 December 2026, the maintainer's smoke runs: the kit before rewind against this branch, a hash of
+    every picture and of all the sound, 1,200 frames, Backspace held from frame 600 to 720). Option off and option on but never
+    pressed: every picture and all the sound **identical** to the kit before rewind on Zelda (NES), Neutopia (PC Engine), Phantasy
+    Star II (Mega Drive), Final Fight (CPS-1), A Link to the Past, Super Mario RPG, Yoshi's Island (Super Nintendo) and Dragon
+    Warrior (NES). Held: Zelda, Neutopia, Phantasy Star II and Final Fight went back (Zelda from frame 599 to 241) with no
+    picture that the plain run did not show at that frame, and played on; Zelda's two saves held as walls.
+  * **Not on the Super Nintendo in 1.15.0.** On A Link to the Past 6 of 1,200 pictures differed, each the first one after a copy
+    was loaded (the rollback load keeps the PPU's presentation history; its drawing walk also writes sprite-overflow flags a game
+    can read). `rrhk_snes.c` sets no `rewind` until a load restores that state and the same run shows 0 differing pictures.
+
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
 documented before the phase that moves the family), and they are tracked in
