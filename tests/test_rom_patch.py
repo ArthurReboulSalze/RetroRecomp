@@ -343,6 +343,9 @@ class MediaTests(unittest.TestCase):
         self.assertTrue(game.path.is_relative_to(self.store / 'sms'))
         item = identify(game.path)
         self.assertEqual((item.title, item.system, item.sha256), ('Test Game [T-Fr]', 'sms', game.sha256))
+        # The original's « (Europe) » stays in the copy's name: the machine reads its region from it.
+        self.assertEqual(game.path.name, 'Test Game [T-Fr] (Europe).sms')
+        self.assertEqual(item.video_hint, identify(rom).video_hint)
         self.assertNotEqual(item.key, identify(rom).key)
         record = json.loads((game.path.parent / 'patch.json').read_text(encoding='utf-8'))
         self.assertEqual(record['original']['sha256'], hashlib.sha256(before).hexdigest())
