@@ -945,11 +945,14 @@ Phantasy Star IV 7,482,149 to 7,399,717), with every frame hash of the conversio
   a 128 KiB path buffer included, in `.data`; the pointers are now set when the save is opened, and every other entry
   point does nothing until then. 131 KB.
 
-Stamps: `console16.py` is a game input of the 16-bit family and of the Amiga, Atari ST and X68000 (it gives their setup and
-pins), `megadrive_codegen.py` is shared with the machines that call its helpers (their `stamp_groups`), and
-`md_battery.c`, `md_native_steps.h` and `md_mapper_checks.c` are the Mega Drive's own: those machines' game stamps move
-and their exports are reconverted, although only the Mega Drive's generated sources change. No pinned generator source
-changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
+Stamps: `console16.py` gains one line for every 16-bit machine (the optional include) and is a game input of the 16-bit
+family and of the Amiga, Atari ST and X68000 (it gives their setup and pins); `megadrive_codegen.py` is shared with the
+machines that call its helpers (their `stamp_groups`); `md_battery.c`, `md_native_steps.h` and `md_mapper_checks.c` are the
+Mega Drive's own. The game stamps that move: a1200, amiga, atarist, cdi, cps1, cps2, gx400, konami, md, megacd, ng, pce,
+pcecd, psx, s32x, snes, sys16, sys18, sys24, sys32, x68, xboard and yboard; those exports are reconverted, although only the
+Mega Drive's (and the 32X's Mega Drive side's) generated sources change. The include line moves the others once; later
+Mega Drive build settings go in `machine.cmake` and move only the owners of `megadrive_codegen.py`. No pinned generator
+source changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
 
 ## NES: smaller executables, same results (next release)
 
