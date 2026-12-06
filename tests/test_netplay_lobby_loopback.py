@@ -10,17 +10,21 @@ chat, the check, a launch that leaves the player without the game in the lobby (
 the lobby, a switch of game that takes another player, a reconverted game that is checked again, and the identical frames of every
 match. Nothing is timed (waits are bounds); skipped, with the reason, without a C toolchain or where loopback is refused.
 No firewall or system setting is touched; the converter's real library is never read."""
+from dataclasses import replace
 import importlib.util
 import json
 from pathlib import Path
 import shutil
+import struct
 import socket
 import tempfile
 import threading
 import time
 import unittest
 
-from retrorecomp.netplay import WorkerProcess, control, invitation, lobby_check, lobby_client
+from unittest import mock
+
+from retrorecomp.netplay import WorkerProcess, control, invitation, limits, lobby_check, lobby_client
 from retrorecomp.netplay.lan_transport import RoomError, RoomGuest, RoomHost
 from tests.test_netplay_lobby import ENGINE, Scratch, game, report
 
@@ -251,10 +255,15 @@ class RoomLobbyTests(unittest.TestCase):
         self.assertEqual(self.host.lobby_launch().reason, 'nobody has the game')
         self.assertEqual(self.host.lobby_move(1, 1), None)
         self.assertEqual(self.host.lobby_move(1, 3).reason, 'a seat the room does not have')
-        self.join('Karl')
-        self.join('Hélène')
-        with self.assertRaises(RoomError) as full:
-            RoomGuest(invitation.parse(self.text, tests=True), 'Late', tests=True).connect(timeout=5.0)
+        # lobby 7: a room of four takes three players and MAX_WATCHERS more. Every one of them comes from 127.0.0.1 here, so the
+        # joins-per-address limit (a real guest has its own address) is lifted for this test only.
+        with mock.patch.object(limits, 'JOINS_PER_MINUTE', 100):
+            self.join('Karl')
+            self.join('Hélène')
+            for number in range(control.MAX_WATCHERS):
+                self.join(f'Watcher {number}')
+            with self.assertRaises(RoomError) as full:
+                RoomGuest(invitation.parse(self.text, tests=True), 'Late', tests=True).connect(timeout=5.0)
         self.assertIn('full', full.exception.reason)
 
     def test_the_hosts_save_goes_whole_before_the_launch_and_a_guest_plays_on_it(self):
@@ -296,6 +305,93 @@ class RoomLobbyTests(unittest.TestCase):
         self.assertIn('another version', self.host_events.named('launch_failed')[0]['detail'])
         self.assertTrue(nadia_events.wait(lambda c: bool(c.named('lobby_back'))))
         self.assertEqual(nadia_events.named('lobby_back')[0]['reason'], 'launch_failed')
+
+
+    def test_a_member_who_arrives_during_a_match_is_let_in_with_the_state_or_watches(self):
+        """Lobby 7: a member arriving while a match runs waits; the host lets it in under a vacant seat or a spectator's id;
+        the save, LAUNCH_LATE and the image come whole and checked; its datagrams are proven under that id. A wrong image is
+        refused by the guest and never fails the match."""
+        from retrorecomp.netplay import input_records as wire, session_pipe as pipe
+        token = 0x5eed_0000_1234_abcd
+
+        def image(frame, token_in=token):
+            body = bytes(range(256)) * 8
+            return (pipe.STATE_MAGIC + struct.pack('<HHIIIQIB', pipe.ABI, pipe.STATE_HEADER + 4, frame, 4096, len(body), token_in,
+                                                   0, 4) + b'FAKE' + body)
+
+        pick = game(title='Fake Late')
+        nadia, nadia_events = self.join('Nadia')
+        self.everyone_sees(['Arthur', 'Nadia'])
+        self.host.lobby_select(pick)
+        self.answer_same(nadia, nadia_events)
+        info = self.host.launch(machine=pick.machine, stamp=pick.digest(), rom_sha=pick.rom, delay=2, guests=[1], vacant=1)
+        self.assertEqual((info.seats, info.names[2]), (3, 'Player 3'))
+        self.assertTrue(nadia_events.wait(lambda c: bool(c.launches)))
+        nadia.launched(info.match_id, control.LAUNCHED_READY)
+        self.assertTrue(self.host_events.wait(lambda c: bool(c.named('all_launched'))))
+        heard, arrived = [], threading.Condition()
+
+        def sink(seat, packet):
+            with arrived:
+                heard.append((seat, packet))
+                arrived.notify_all()
+
+        def heard_from(seat):
+            with arrived:
+                return arrived.wait_for(lambda: any(item[0] == seat for item in heard), 10.0)
+        self.host.link().open(sink)
+
+        karl, karl_events = self.join('Karl')                       # arrives while the match runs: no REJECT_BUSY
+        self.answer_same(karl, karl_events)
+        self.assertTrue(self.host_events.wait(lambda c: any(
+            player['name'] == 'Karl' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+        karl_id = karl.guest_id
+        self.assertEqual(self.host.let_in(1, control.LaunchLate(
+            control.Launch(info.match_id, 2, 3, 2, 60, 3, pick.machine, pick.digest(), pick.rom, info.names, '', 0, 0), 120, token,
+            False, (0, 0, (0, 0, 0))), image(120)).reason, 'that member is not waiting or watching')        # Nadia plays
+        late = control.LaunchLate(control.Launch(info.match_id, 2, 3, 2, 60, 3, pick.machine, pick.digest(), pick.rom, info.names,
+                                                 '', 0, 0), 120, token, False, (0, 0, (0, 0, 0)))
+        self.assertIsNone(self.host.let_in(karl_id, late, image(120)))
+        self.assertTrue(karl_events.wait(lambda c: bool(c.launches)), karl_events.events)
+        self.assertEqual(karl_events.launches[0], late)
+        self.assertEqual(karl.take_state(info.match_id), image(120))
+        self.assertIsNone(karl.take_state(info.match_id))                                     # given once
+        karl.launched(info.match_id, control.LAUNCHED_READY)
+        karl.link().send(0, wire.encode_ping(2, 77))                # its datagrams are proven as seat 2 (seat 3 on screen)
+        self.assertTrue(heard_from(2), heard)
+        self.assertEqual(wire.decode(next(packet for seat, packet in heard if seat == 2), 3).time, 77)
+        self.host.late_settled(karl_id, 'joined')
+        self.assertTrue(self.host_events.wait(lambda c: any(
+            player['name'] == 'Karl' and player['in_match'] for player in (c.last_roster() or {}).get('players', []))))
+
+        helene, helene_events = self.join('Hélène')                 # a spectator: the first id above the seats
+        self.answer_same(helene, helene_events)
+        self.assertTrue(self.host_events.wait(lambda c: any(
+            player['name'] == 'Hélène' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+        watch = control.LaunchLate(replace(late.launch, seat=3), 130, token + 1, True, (0, 0, (0, 0, 0)))
+        self.assertIsNone(self.host.let_in(helene.guest_id, watch, image(130, token + 1)))
+        self.assertTrue(helene_events.wait(lambda c: bool(c.launches)))
+        helene.launched(info.match_id, control.LAUNCHED_READY)
+        helene.link().send(0, wire.encode_ping(3, 78))
+        self.assertTrue(heard_from(3), heard)
+
+        zoe, zoe_events = self.join('Zoé')                          # an image that is not the one its launch names
+        self.answer_same(zoe, zoe_events)
+        self.assertTrue(self.host_events.wait(lambda c: any(
+            player['name'] == 'Zoé' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+        bad = control.LaunchLate(replace(late.launch, seat=4), 140, token, True, (0, 0, (0, 0, 0)))
+        self.assertIsNone(self.host.let_in(zoe.guest_id, bad, image(140, token ^ 1)))
+        self.assertTrue(self.host_events.wait(lambda c: bool(c.named('late_refused'))))
+        self.assertEqual(zoe_events.launches, [])
+        self.assertTrue(zoe_events.wait(lambda c: bool(c.named('launch_refused'))))
+        self.assertEqual(self.host_events.named('launch_failed'), [])                      # the match goes on
+        self.host.late_settled(zoe.guest_id, 'dropped')
+        self.host.end_match('ended')
+        self.assertTrue(karl_events.wait(lambda c: bool(c.named('lobby_back'))))
+
+    def answer_same(self, guest, events) -> None:
+        self.assertTrue(events.wait(lambda c: bool(c.named('lobby_check_request'))))
+        guest.lobby_answer(events.named('lobby_check_request')[-1]['selection'], control.CHECK_SAME, 0, (1, 7, 9))
 
 
 # ---- three worker processes and three fake games ----

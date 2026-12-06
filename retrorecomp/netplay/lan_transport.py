@@ -34,6 +34,7 @@ from typing import Callable
 
 from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, seat_map
 from . import input_records as wire
+from .lan_late import GuestLate, HostLate
 from .launch import Refusal
 from .limits import FRAME_BURST, FRAME_RATE, Admission, Counters, NonceMemory, TokenBucket
 from .room_log import RoomLog
@@ -261,7 +262,9 @@ class _HostLink:
         self._room._link_closed(self._match, self._outcome)
 
 
-class RoomHost:
+class RoomHost(HostLate):
+    PENDING_LIMIT_BASE = PENDING_LIMIT
+
     def __init__(self, address: str, port: int = invitation.DEFAULT_PORT, secret: bytes | None = None, capacity: int = 4, *,
                  name: str = 'Host', tests: bool = False, log: RoomLog | None = None,
                  on_event: Callable[[dict], None] | None = None, clock: Callable[[], float] = time.monotonic,
@@ -515,9 +518,9 @@ class RoomHost:
         guests = [other for other in self._peers if other.guest_id is not None]
         if session.proto != handshake.PROTO:
             self._reject(peer, control.REJECT_VERSION)
-        elif self._match is not None:
-            self._reject(peer, control.REJECT_BUSY)
-        elif len(guests) >= self.capacity - 1:
+        elif len(guests) >= self.capacity - 1 + control.MAX_WATCHERS:
+            # lobby 7: the room takes its capacity of players and MAX_WATCHERS more, a match running or not; who arrives
+            # during a match waits, and only the host's click lets it in (REJECT_BUSY is no longer sent)
             self._reject(peer, control.REJECT_FULL)
         else:
             taken = {other.guest_id for other in guests}
@@ -565,7 +568,7 @@ class RoomHost:
             self._emit({'event': 'joined', 'guest': peer.guest_id, 'name': peer.name, 'address': peer.ip,
                         'version': list(peer.version)})
             self._act(self.lobby.joined(peer.guest_id, peer.name, now))
-        elif isinstance(message, (control.Say, control.Ready, control.Answer)):
+        elif isinstance(message, (control.Say, control.Ready, control.Answer, control.Ask)):
             self._act(self.lobby.on_message(peer.guest_id, message, now))
         elif isinstance(message, control.Launched):
             self._launched(peer, message)
@@ -582,6 +585,9 @@ class RoomHost:
         match = self._match
         if match is None or match.match_id != message.match_id or peer.seat is None or peer.status is not None:
             self._counters.count('launched_ignored', peer.ip)
+            return
+        if match.ready:                 # a member let into the match that runs (lobby 7): never fails the match
+            self._late_launched(peer, message)
             return
         peer.status = message.status
         if message.status != control.LAUNCHED_READY:
@@ -609,11 +615,12 @@ class RoomHost:
 
     def launch(self, *, machine: str, stamp: bytes, rom_sha: bytes, delay: int = 0, digest_every: int = 60,
                redundancy: int = 3, options: str = '', guests=None, sharing: int = seat_map.PER_PLAYER,
-               rollback: int = 0, save: bytes | None = None) -> LaunchInfo:
+               rollback: int = 0, save: bytes | None = None, vacant: int = 0) -> LaunchInfo:
         """Starts a match: seats are given in the order of `guests` (guest ids, the lobby's seat order) or, without it, in
         the order the guests joined; `rollback` is the tier byte (0 the delay tier, 1 to `control.MAX_ROLLBACK` the rollback tier with that
         prediction cap), the host's decision (`rollback.choose_tier`); keys are derived for this match and this seat, and each of them gets its LAUNCH. A guest
-        not named stays in the room and is not part of the match. Raises `RoomError` when that cannot be done."""
+        not named stays in the room and is not part of the match; `vacant` more seats are kept open for a member let in while
+        it runs (lobby 7: named « Player n » until then). Raises `RoomError` when that cannot be done."""
         with self._lock:
             if self._thread is None or self._stop.is_set():
                 raise RoomError('the room is not open')
@@ -637,9 +644,12 @@ class RoomHost:
                 raise RoomError(f'a prediction cap of 1 to {control.MAX_ROLLBACK} frames, or the delay tier')
             if save is not None and len(save) > control.MAX_SAVE:
                 raise RoomError('the host game\'s save is larger than a room carries')
+            if not (isinstance(vacant, int) and 0 <= vacant and len(ready) + 1 + vacant <= control.MAX_SEATS):
+                raise RoomError('more seats than a match has')
             self._match_counter += 1
             match_id, now = self._match_counter, self._clock()
             names = (self.name,) + tuple(peer.name for peer in ready)
+            names += tuple(f'Player {len(names) + index + 1}' for index in range(vacant))
             seats = {index + 1: peer for index, peer in enumerate(ready)}
             keys = {}
             for seat, peer in seats.items():
@@ -649,7 +659,7 @@ class RoomHost:
             self._receiver.begin_match(match_id, {seat: (seats[seat].ip, keys[seat][0]) for seat in seats}, now,
                                        seat_count=len(names), **kwargs)
             match = self._match = _HostMatch(match_id, seats, names, now)
-            self._act(self.lobby.begin([peer.guest_id for peer in ready], match_id))
+            self._act(self.lobby.begin([peer.guest_id for peer in ready], match_id, vacant))
             for seat, peer in seats.items():
                 match.senders[seat] = datagram.Sender(keys[seat][1], match_id, 0)
                 # The host's save first (lobby version 4): every seat plays on it, in memory, for this match.
@@ -772,7 +782,7 @@ class RoomHost:
 
     def lobby_launch(self, *, need_ready: bool = False, delay: int = 0, digest_every: int = 60,
                      redundancy: int = 3, rollback: int = 0, options: str | None = None,
-                     save: bytes | None = None) -> LaunchInfo | Refusal:
+                     save: bytes | None = None, vacant: int = 0) -> LaunchInfo | Refusal:
         """Starts the match of the host's pick with the guests who have the game (and are ready, if `need_ready`). `options`:
         the run-changing options every seat plays with (the pick's merged with the host game's own); None: the pick's."""
         try:
@@ -784,7 +794,8 @@ class RoomHost:
                     return self.launch(machine=plan.game.machine, stamp=plan.stamp, rom_sha=plan.rom, delay=delay,
                                        digest_every=digest_every, redundancy=redundancy,
                                        options=plan.options if options is None else options, guests=plan.guests, save=save,
-                                       sharing=plan.sharing, rollback=rollback)
+                                       sharing=plan.sharing, rollback=rollback,
+                                       vacant=min(vacant, max(0, self.lobby.seat_limit() - 1 - len(plan.guests))))
                 except RoomError as error:
                     return Refusal(error.reason)
         finally:
@@ -976,7 +987,7 @@ class _GuestLink:
         self._room._link_closed(self._match)
 
 
-class RoomGuest:
+class RoomGuest(GuestLate):
     """A guest in a room. `connect()` does the handshake (it raises `RoomError` with a sentence), then a thread keeps the
     control stream and the datagrams. `on_event(dict)` and `on_launch(control.Launch)` are called from that thread, after
     the lock is released, and must not block."""
@@ -1012,6 +1023,9 @@ class RoomGuest:
         self._last_match = 0
         self._save: dict | None = None          # the host's save being received (SAVE_HEAD, then SAVE_DATA in order)
         self._saves: dict[int, bytes | None] = {}   # match id -> the host's save of that launch (None: its game has none)
+        self._late: dict | None = None          # a LAUNCH_LATE being received: its save, then its state image (lan_late)
+        self._states: dict[int, bytes] = {}     # match id -> the checked state image of a LAUNCH_LATE
+        self._match_class = _GuestMatch
         self.guest_id: int | None = None
         self.capacity = 0
         self.stats: collections.Counter = collections.Counter()
@@ -1158,7 +1172,8 @@ class RoomGuest:
             # A chunk of the save the host announced, within its announced size, is not counted against the frame rate (a
             # save of a few hundred KB is hundreds of frames); anything else is.
             announced = (isinstance(message, control.SaveData) and self._save is not None
-                         and message.offset == len(self._save['data']) and message.offset + len(message.data) <= self._save['size'])
+                         and message.offset == len(self._save['data']) and message.offset + len(message.data) <= self._save['size']
+                         ) or self._late_announced(message)
             if not announced and not stream.bucket.take(now):
                 self._host_gone('too many control frames')
                 return
@@ -1181,6 +1196,8 @@ class RoomGuest:
             save['data'] += message.data
         elif isinstance(message, control.Launch):
             self._launch(message, now)
+        elif self._late_message(message, now):
+            pass
         elif isinstance(message, (control.Roster, control.Chat, control.Select, control.Notice, control.Back)):
             self._act(self.lobby.on_message(message, now))
         elif isinstance(message, control.End):

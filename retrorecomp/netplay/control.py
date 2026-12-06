@@ -35,6 +35,7 @@ import re
 import struct
 import unicodedata
 
+from . import input_records as wire
 from . import sealing
 
 MAX_PAYLOAD = 1024
@@ -76,7 +77,7 @@ BYE_REASONS = range(1, 5)       # the control BYE: 1 left, 2 room closed, 3 kick
 MAX_NAME_BYTES = 48
 MAX_NAME_CHARS = 16
 MAX_SEATS = 4
-MAX_WATCHERS = 8                            # late_join.MAX_WATCHERS: members of a room who may only watch, beyond its capacity
+MAX_WATCHERS = wire.MAX_WATCHERS            # members of a room who may only watch, beyond its capacity
 MAX_MEMBERS = MAX_SEATS + MAX_WATCHERS      # guest ids are below this (the host is 0)
 MAX_STATE = 16 * 1024 * 1024                # session_pipe.MAX_STATE, the kit's own bound: what a machine may hand over is measured
                                             # per machine (the late-join proof) and refused before a join when it is larger

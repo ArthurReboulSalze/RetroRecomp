@@ -257,8 +257,40 @@ class HostLobbyTests(unittest.TestCase):
         self.assertIsNone(sends(tick)[0].to)                                 # every guest
         self.assertEqual(room.tick(1.0), [])                                 # nothing changed: nothing sent
         self.assertEqual(room.joined(1, 'Again', 2.0), [])                   # a guest id the lobby has
-        full = joined(HostLobby('a', 3), 5)
-        self.assertEqual(len(sends(full, control.Roster)), 2)                # a room of three seats takes two guests
+        full = joined(HostLobby('a', 3), 13)
+        # a room of three seats takes two guests who may play and MAX_WATCHERS more (lobby 7: they may only watch)
+        self.assertEqual(len(sends(full, control.Roster)), 2 + control.MAX_WATCHERS)
+
+    def test_a_member_who_arrives_during_a_match_waits_asks_and_is_let_in_only_by_the_host(self):
+        room = HostLobby('Arthur', 3)
+        room.select(game(), 0.0)
+        room.joined(1, 'Nadia', 0.0)
+        room.on_message(1, control.Answer(room.ident, control.CHECK_SAME, 0, (1, 0, 0)), 0.1)
+        room.begin([1], 7, vacant=1)
+        room.playing()
+        room.joined(2, 'Karl', 1.0)                                          # arrives while the match runs
+        players = {player.guest: player for player in room.roster().players}
+        self.assertEqual((players[1].role, players[2].role, room.roster().vacant), (control.ROLE_NONE, control.ROLE_WAITING, 1))
+        # its library's answer counts during the match (the host must know it has the game); a seated one's does not
+        self.assertTrue(room.on_message(2, control.Answer(room.ident, control.CHECK_SAME, 0, (1, 0, 0)), 1.1))
+        self.assertEqual(room.on_message(1, control.Answer(room.ident, control.CHECK_OTHER, 0, (1, 0, 0)), 1.1), [])
+        asked = room.on_message(2, control.Ask(control.ASK_PLAY), 1.2)
+        self.assertEqual(asked[0].data, {'event': 'lobby_ask', 'guest': 2, 'name': 'Karl', 'want': 'play'})
+        self.assertEqual(room.on_message(2, control.Ask(control.ASK_PLAY), 1.3), [])        # said once
+        self.assertEqual(room.on_message(1, control.Ask(control.ASK_WATCH), 1.3), [])       # a seated player asks nothing
+        self.assertEqual(room.roster().players[2].role, control.ROLE_WAITING)              # asking changes nothing by itself
+        room.letting_in(2)
+        self.assertEqual((room.roster().players[2].role, room.roster().players[2].asked), (control.ROLE_JOINING, control.ASK_NONE))
+        room.late_back(2)                                                    # the join did not end
+        self.assertEqual(room.roster().players[2].role, control.ROLE_WAITING)
+        room.letting_in(2)
+        room.late_joined(2)
+        self.assertEqual((room.roster().players[2].in_match, room.roster().players[2].role, room.roster().vacant),
+                         (True, control.ROLE_NONE, 0))
+        room.finished(7, 'ended')
+        self.assertTrue(all(player.role == control.ROLE_NONE and not player.in_match for player in room.roster().players))
+        self.assertEqual(room.roster().vacant, 0)
+        self.assertEqual(room.on_message(2, control.Ask(control.ASK_PLAY), 9.0), [])       # nothing to ask in the lobby
 
     def test_the_roster_goes_out_at_most_ten_times_a_second(self):
         room = self.room(2)

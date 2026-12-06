@@ -33,7 +33,7 @@ EXPORT_WITHIN = 10.0         # the host's game hands over its state within this
 EXPORTS_PER_MINUTE = 4       # states a room's host exports in a minute, at most (one in flight at a time)
 JOIN_NEAR = 8                # frames: the host names the newcomer's first record once its game is this close (plus the delay)
 JOIN_MARGIN = 6              # frames of the seat's neutral records the host writes after naming it (the newcomer's last catch-up)
-MAX_WATCHERS = 8             # spectators of a match, at most (peer ids from the seats on)
+MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids from the seats on)
 JOIN_REPEAT = 0.05           # the JOIN is said again this often until the newcomer's first record comes
 
 

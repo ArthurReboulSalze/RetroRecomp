@@ -48,6 +48,7 @@ MAX_SENT = MAX_PACKET - 20 - 16 + 8
 MAX_RECORDS = 32
 MAX_SECTIONS = 4
 MAX_SEATS = 4
+MAX_WATCHERS = 8             # spectators of a match, at most: peer ids from the seats on (session ABI 11)
 MAX_DELAY = 15
 MAX_HOLD_MS = 500            # the longest start hold a packet may ask for (a forged value must not hold every game)
 NONE = 0xffffffff
