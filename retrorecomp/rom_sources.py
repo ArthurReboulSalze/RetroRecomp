@@ -12,7 +12,7 @@ from threading import Event
 from .compiled_games import read_json, linked, MAX_GAMES, SKIP
 from .library import atomic_json
 from .paths import data_directory, export_directory
-from .systems import get_profile, profile_for_path
+from .systems import UnsupportedConsoleError, get_profile, profile_for_path
 from .x68000_media import DISK_EXTENSIONS
 
 
@@ -280,8 +280,15 @@ class RomSources:
                 and old.get('stamp') == signature):
             return list(old.get('identities') or [old.get('identity', '')])
         profile = profile_for_path(path, system)
-        games = source_variants(profile, path)
-        found = [read_source(profile, path, key).sha256 for key, _ in games] if games else [profile.read_rom(path).sha256]
+        games = []
+        try:
+            found = [profile.read_rom(path).sha256]
+        except UnsupportedConsoleError as refused:
+            # Read first, ask for the games only when the reader refused the file as several (as batch.identify_all).
+            games = source_variants(profile, path) if getattr(refused, 'refusal', None) else []
+            if not games:
+                raise
+            found = [read_source(profile, path, key).sha256 for key, _ in games]
         self.records[key] = dict(system=system, identity=found[0], stamp=signature, **({'identities': found} if games else {}))
         return found
 

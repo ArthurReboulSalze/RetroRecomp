@@ -515,6 +515,20 @@ def main() -> int:
                     emit_json(json.dumps({'system':'x68','sha256':rom.sha256,
                         'profiles':[p for p in profiles if p.get('rom_sha256')==rom.sha256]},indent=2))
                     return 0
+                if system.id in ('amiga', 'a1200'):
+                    if args.import_manifest:
+                        raise ConversionError('The Amiga keeps its own records of verified paths, not Sega observation manifests.')
+                    # Each game of the archive (one, or one per slave of an archive of several: docs/ARCHITECTURE.md, « Variants »)
+                    # and whether this library holds its record of verified paths (amiga_knowledge.library_record).
+                    from retrorecomp.amiga_knowledge import library_record
+                    rows = identify_all(Path(args.rom), system.id)
+                    if all(row.error for row in rows):
+                        raise ConversionError(rows[0].error)
+                    emit_json(json.dumps({'system': system.id, 'games': [
+                        {'title': row.title, 'sha256': row.sha256, 'variant': row.variant,
+                         'paths_record': library_record(row.sha256, system.id) is not None} for row in rows if not row.error],
+                        'runtime_learning': False}, indent=2, ensure_ascii=False))
+                    return 0
                 if system.id == 'nes':
                     if args.import_manifest:
                         raise ConversionError("NES uses ROM-specific cycle traces, not Sega observation manifests.")

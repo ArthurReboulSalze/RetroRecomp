@@ -869,6 +869,7 @@
     "delete_game_final": "Für diese Dateien gibt es keinen Papierkorb (Netzwerk- oder Wechsellaufwerk): Sie werden endgültig gelöscht.",
     "delete_game_saves": "Auch Spielstände und Schnellspeicherungen löschen ({count})",
     "delete_game_kept": "Die ROM, die Beobachtungen der Bibliothek und die geteilten Pfade bleiben erhalten.",
+    "delete_game_shared_kept": "Spielstände, die ein anderes Spiel desselben Archivs mitbenutzt, bleiben erhalten: Dieses Spiel braucht sie vielleicht noch.",
     "delete_game_confirm": "Löschen",
     "delete_game_busy": "Während einer Konvertierung, eines Updates oder eines Scans kann kein Spiel gelöscht werden.",
     "delete_game_running": "Schließe das Spiel, bevor du es löschst.",

@@ -484,13 +484,15 @@ class SeveralGamesTests(unittest.TestCase):
         from retrorecomp.batch import identify_all
         with patch('retrorecomp.amiga.variants', return_value=[]):
             (row,) = identify_all(self.path)
+            (chosen,) = identify_all(self.path, 'a1200')       # second pass: « Amiga 1200 » chosen in the console menu
         self.assertEqual((row.system, row.refusal, row.unknown), ('amiga', 'amiga_several_games', False))
+        self.assertEqual((chosen.system, chosen.refusal, chosen.unknown), ('a1200', 'amiga_several_games', False))
 
     def test_deleting_a_game_takes_the_shared_saves_only_with_the_last_game_of_its_archive(self):
         # Review L2: the files an install saves are the archive's, shared by its games (datas/games/amiga-<archive SHA>/saves).
         import json
         from types import SimpleNamespace
-        from retrorecomp.game_removal import save_entries
+        from retrorecomp.game_removal import Plan, kept_saves, save_entries, share_out
         out = self.folder / 'Amiga'
         games = []
         for name, slave in zip(('A', 'B'), self.SLAVES):
@@ -505,8 +507,40 @@ class SeveralGamesTests(unittest.TestCase):
         shared = out / 'datas/games' / ('amiga-' + self.archive)
         (shared / 'saves').mkdir(parents=True)
         self.assertEqual(save_entries(games[0]), [out / 'datas/games' / ('amiga-' + games[0].identity)])
-        (out / 'B.exe').unlink()                                       # the other game is gone: its saves go with this one
-        self.assertEqual(sorted(save_entries(games[0])), sorted([out / 'datas/games' / ('amiga-' + games[0].identity), shared]))
+        own = out / 'datas/games' / ('amiga-' + games[0].identity)
+        self.assertEqual(kept_saves(games[0]), [shared])                # said in the dialog
+        # Second pass F1: when in doubt the shared folder stays. The other game's exe renamed (its report still there), its
+        # report unreadable, a report rebuilt by the scan (it does not say which file its game came from).
+        (out / 'B.exe').rename(out / 'B renamed.exe')
+        self.assertEqual(save_entries(games[0]), [own])
+        report_b = Path(games[1].report)
+        kept_text = report_b.read_text(encoding='utf-8')
+        report_b.write_text('{broken', encoding='utf-8')
+        self.assertEqual(save_entries(games[0]), [own])
+        report_b.write_text(json.dumps({'rebuilt': True, 'executable': 'B renamed.exe', 'rom': {'sha256': games[1].identity}}),
+                            encoding='utf-8')
+        self.assertEqual(save_entries(games[0]), [own])
+        report_b.write_text(kept_text, encoding='utf-8')
+        # Both games deleted in one selection: the shared folder goes, once.
+        leaving = {game.identity for game in games}
+        plans = share_out([Plan(game, saves=save_entries(game, leaving)) for game in games])
+        self.assertEqual([plan.saves for plan in plans],
+                         [[own, shared], [out / 'datas/games' / ('amiga-' + games[1].identity)]])
+        # The other game deleted (its report folder goes with it): the shared folder goes with this one.
+        import shutil
+        shutil.rmtree(report_b.parent)
+        self.assertEqual(sorted(save_entries(games[0])), sorted([own, shared]))
+        self.assertEqual(kept_saves(games[0]), [])
+
+    def test_memory_lists_each_game_of_the_archive(self):
+        # Second pass L4: `memory` kept the old sentence for an archive of several games (and failed on any Amiga archive).
+        import json
+        from tests.test_cli import run
+        code, out, err = run('memory', self.path, '--json')
+        self.assertEqual(code, 0, err)
+        result = json.loads(out)['result']
+        self.assertEqual([(game['variant'], game['sha256']) for game in result['games']],
+                         [(slave, self.identity(slave)) for slave in self.SLAVES])
 
     def test_inspect_lists_each_game_of_the_archive(self):
         # Review L4: `inspect` answered with the refusal sentence « one install per archive is expected ».
