@@ -274,8 +274,7 @@ static void shot_step(RrhkRun *r) {
     shot.wanted = shot.grabbed = shot.read_failed = false; shot.waits = 0;
 #ifndef RRHK_SHOT_RAW
     if (!grabbed)      /* the exact way instead of the picture as seen (G7): said in the log */
-        fprintf(stderr, "[host] screenshot: %s; the machine's own picture is saved instead
-",
+        fprintf(stderr, "[host] screenshot: %s; the machine's own picture is saved instead\n",
                 failed ? "the frame could not be read back" : "no frame was shown");
 #else
     (void)failed;
