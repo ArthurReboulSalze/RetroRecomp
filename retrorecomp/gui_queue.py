@@ -50,6 +50,11 @@ def conversion_log(result: dict, item) -> Path | None:
     return latest_conversion_log(item.title) if item is not None and getattr(item, 'title', None) else None
 
 
+def queue_key(item) -> tuple:
+    """A queued row: its file and the game in it (docs/ARCHITECTURE.md, « Variants »); one game: the file alone, as before."""
+    return (item.path, getattr(item, 'variant', ''))
+
+
 def _prepare_item(item, set_aside, output):
     """One identified game and its existing export, without Tk calls."""
     status = ('skipped' if item.skipped else 'unrecognized' if item.unknown
@@ -171,21 +176,28 @@ class QueueMixin:
     def reload_queue(self):
         if self.busy or not self.items:
             return
-        previous = [(item.path, item.cover, item.standard_override, item.system)
+        # Each row by its file and its game: two games of one archive share a path (docs/ARCHITECTURE.md, « Variants »).
+        previous = [(queue_key(item), item.cover, item.standard_override, item.system)
                     for item in self.items.values()]
-        selected = {self.items[row].path for row in self.table.selection()}
+        selected = {queue_key(self.items[row]) for row in self.table.selection()}
         self.table.delete(*self.table.get_children())
         self.items.clear(); self.results.clear(); self.row_status.clear()
-        self.add_paths(path for path, _, _, _ in previous)
-        remembered = {path: (cover, override, system) for path, cover, override, system in previous}
+        self.add_paths(dict.fromkeys(key[0] for key, _, _, _ in previous))
+        remembered = {key: (cover, override, system) for key, cover, override, system in previous}
+        for row in [row for row, item in self.items.items() if queue_key(item) not in remembered]:
+            # A game of the archive the player had removed from the list stays out.
+            self.table.delete(row)
+            self.items.pop(row, None)
+            self.results.pop(row, None)
+            self.row_status.pop(row, None)
         for row, item in self.items.items():
-            cover, override, system = remembered[item.path]
+            cover, override, system = remembered[queue_key(item)]
             item.cover = cover
             if not item.error and item.system == system:
                 item.standard_override = override
             self.table.set(row, 'cover', self.tr('chosen' if cover else 'auto'))
             self.table.set(row, 'video', self.video_display(item, self.results.get(row)))
-            if item.path in selected:
+            if queue_key(item) in selected:
                 self.table.selection_add(row)
         self.apply_queue_sort()
         self.selection_changed()
@@ -371,12 +383,19 @@ class QueueMixin:
         for line in logs:
             self.messages.put(('log', line))
         existing = {item.path: row for row, item in self.items.items()}
+        queued = {queue_key(item) for item in self.items.values()}
+        several = {item.path for item in self.items.values() if item.variant}
         output = Path(self.output.get()).expanduser()
         for path in files:
-            if path.resolve() in existing:
+            if path.resolve() in existing and path.resolve() not in several:
                 self.already_queued(existing[path.resolve()])
                 continue
-            for prepared in self._prepared_rows(self._prepare_path(path, self.system_mode, output)):
+            # A file of several games already queued: only the games the player removed from the list come back.
+            rows = [row for row in self._prepared_rows(self._prepare_path(path, self.system_mode, output))
+                    if queue_key(row['item']) not in queued]
+            if not rows and path.resolve() in existing:
+                self.already_queued(existing[path.resolve()])
+            for prepared in rows:
                 existing[prepared['item'].path] = self._insert_prepared(prepared)
         self._finish_adding()
 
@@ -404,6 +423,8 @@ class QueueMixin:
         before = len(self.items)
         mode, output = self.system_mode, Path(self.output.get()).expanduser()
         existing = {item.path for item in self.items.values()}
+        queued = {queue_key(item) for item in self.items.values()}
+        several = {item.path for item in self.items.values() if item.variant}
         state = {'found': 0, 'total': 0, 'done': 0, 'ready': [], 'logs': [], 'finished': False, 'notice': None,
                  'again': []}
         self.progress.stop()
@@ -427,12 +448,15 @@ class QueueMixin:
                     if self.cancel.is_set():
                         break
                     try:
-                        if path.resolve() not in existing:
+                        if path.resolve() not in existing or path.resolve() in several:
                             prepared = self._prepare_path(path, mode, output)
                             if prepared['status'] in ('unrecognized', 'invalid'):
                                 refused.add(path)
                             existing.add(prepared['item'].path)
-                            state['ready'].extend(self._prepared_rows(prepared))
+                            rows = [row for row in self._prepared_rows(prepared) if queue_key(row['item']) not in queued]
+                            state['ready'].extend(rows)
+                            if not rows:
+                                state['again'].append(path.resolve())
                         else:
                             state['again'].append(path.resolve())     # already in the queue (already_queued)
                     except OSError:
@@ -645,8 +669,10 @@ class QueueMixin:
         for row in self.table.selection():
             if self.recovered_batch is not None:
                 journal=self.recovered_batch
+                item=self.items[row]
                 for index,saved in enumerate(journal.definition['items']):
-                    if saved['path']==str(self.items[row].path):
+                    # this row's game only: two games of one archive share a path
+                    if (saved['path'],saved.get('variant',''))==(str(item.path),item.variant):
                         try:journal.result(index,{'status':'removed'})
                         except OSError:pass
             self.table.delete(row)

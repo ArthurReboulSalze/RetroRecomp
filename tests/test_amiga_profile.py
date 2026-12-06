@@ -384,6 +384,16 @@ class SeveralGamesTests(unittest.TestCase):
         self.assertIsNone(amiga_kickstart.kickstart_request(both))
         self.assertIsNone(amiga_kickstart.kickstart_request(both, 'Pack/Plain.Slave'))
         self.assertIsNotNone(amiga_kickstart.kickstart_request(both, 'Pack/Kick.Slave'))
+        # Review M4: the window's check before a batch (check_firmware) stops the game that asks for one, with no Kickstart set.
+        from unittest.mock import MagicMock
+        from retrorecomp.batch import identify_all
+        from retrorecomp.gui_conversion import ConversionMixin
+        window = MagicMock(language='en')
+        window.items = {str(n): item for n, item in enumerate(identify_all(both))}
+        with patch('retrorecomp.paths.selected_bios_path', return_value=None):
+            with self.assertRaises(ValueError):
+                ConversionMixin.check_firmware(window, ['1'], {})            # Kick.Slave
+            ConversionMixin.check_firmware(window, ['0'], {})                # Plain.Slave: no Kickstart asked
 
     def test_one_machine_per_archive_the_amiga_1200_when_a_game_asks_for_it(self):
         from retrorecomp.batch import identify_all
@@ -404,6 +414,49 @@ class SeveralGamesTests(unittest.TestCase):
         prepared = QueueMixin._prepare_path(SimpleNamespace(), self.path, 'auto', self.folder / 'Games')
         rows = QueueMixin._prepared_rows(prepared)
         self.assertEqual([(row['status'], row['item'].variant) for row in rows], [('waiting', slave) for slave in self.SLAVES])
+
+    def test_a_restored_queue_tells_the_games_of_one_archive_apart(self):
+        # Review M2: the recovered rows were matched by path: converting or removing one game marked the other done too.
+        from unittest.mock import MagicMock
+        from retrorecomp.batch import identify_all
+        from retrorecomp.gui_conversion import BatchSide
+        from retrorecomp.queue_state import BatchJournal, recover
+        from retrorecomp.gui_queue import QueueMixin
+        items = identify_all(self.path)
+        BatchJournal.create(self.folder / 'queue', items, self.folder / 'Games').close()
+        recovered = recover(self.folder / 'queue')
+        self.addCleanup(recovered.close)
+        side = BatchSide(MagicMock(), {'output': self.folder / 'Games'}, recovered, False, {})
+        side.items = [items[0]]
+        side.event('result', 0, {'status': 'success'})
+        self.assertEqual(recovered.done, {'0': 'success'})            # the other game stays pending
+        self.assertEqual([item.variant for item in recovered.pending_items()], [self.SLAVES[1]])
+        window = MagicMock(busy=False, recovered_batch=recovered)
+        window.items = {'b': items[1]}
+        window.table.selection.return_value = ['b']
+        QueueMixin.remove_selected(window)
+        self.assertEqual(recovered.done, {'0': 'success', '1': 'removed'})
+
+    def test_reloading_the_queue_keeps_each_games_choices_and_leaves_a_removed_game_out(self):
+        # Review M3: reload_queue (another output folder) keyed the chosen cover and PAL/NTSC choice by path.
+        from unittest.mock import MagicMock
+        from retrorecomp.batch import identify_all
+        from retrorecomp.gui_queue import QueueMixin
+        first, second = identify_all(self.path)
+        first.cover = self.folder / 'first.png'
+        window = MagicMock(busy=False)
+        window.items = {'b': second}             # the first game was removed from the list, the second has no cover chosen
+        window.results, window.row_status = {}, {}
+        window.table.selection.return_value = []
+        added = iter(('r1', 'r2'))
+
+        def add_paths(paths):
+            for path in paths:
+                for item in identify_all(path):
+                    window.items[next(added)] = item
+        window.add_paths.side_effect = add_paths
+        QueueMixin.reload_queue(window)
+        self.assertEqual([(item.variant, item.cover) for item in window.items.values()], [(self.SLAVES[1], None)])
 
     def test_a_queue_saved_before_the_variant_field_is_still_restored(self):
         import json
