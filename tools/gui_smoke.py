@@ -148,7 +148,7 @@ def smoke(window):
     application.batch_started, application.job_started = time.monotonic() - 90, {0: time.monotonic() - 65}
     application.set_status('batch_running', completed=0, total=len(rows), active=1)
     status = application.status.get()
-    assert status.startswith(application.tr('batch_running', completed=0, total=len(rows), active=1) + '\n'), status
+    assert application.tr('batch_running', completed=0, total=len(rows), active=1) not in status, status   # the count is the indicator's alone
     assert '1:30' in status, status
     assert '1:05' in application.row_running_text(0)
     assert reference in application.stop_estimate_text()

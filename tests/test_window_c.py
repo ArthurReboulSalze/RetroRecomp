@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 from retrorecomp.gui_spinner import Spinner
+from retrorecomp.i18n import tr
 from retrorecomp.gui_toggle import Toggle
 from retrorecomp.batch import BatchItem
 from tests.test_toolbar import GAMES, ToolbarWindow, all_widgets
@@ -118,6 +119,29 @@ class ConversionPanel(ToolbarWindow):
         for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
             self.assertIn('7', app.tr('queue_indicator', running=2, done=7, total=11), code)
         self.assertEqual(app.queue_pill_label.cget('text'), app.queue_pill_text)
+
+    def test_the_information_text_never_repeats_the_indicator_count_while_a_batch_runs(self):
+        app = self.app
+        line = Mock()
+        line.pending_tasks.return_value = 0
+        line.pending_rows.return_value = {0, 1, 2, 3}
+        line.task_counts.return_value = (0, 0, 0)
+        app.line, app.active_rows = line, ['a', 'b', 'c', 'd']
+        app.running_jobs, app.completed_jobs = {1, 2, 3}, 7
+        self.addCleanup(setattr, app, 'line', None)
+        app.batch_started = time.monotonic()
+        self.addCleanup(setattr, app, 'batch_started', None)
+        with patch.object(type(app), 'queue_counts', return_value=(4, 0)):
+            app.set_status('batch_running', completed=7, total=11, active=3)
+            app.update_queue_pill()
+        count = app.tr('queue_indicator', running=3, done=7, total=11)
+        self.assertEqual(app.queue_pill_text, count)
+        for code in ('en', 'fr'):
+            self.assertNotIn(tr('batch_running', code, completed=7, total=11, active=3), app.info.get())
+        self.assertNotIn('7/11', app.info.get())
+        self.assertNotIn(count, app.info.get())
+        self.assertNotIn(app.tr('batch_running', completed=7, total=11, active=3), app.status.get())
+        self.assertTrue(app.info.get().strip())                       # the clock line stays
 
     def test_the_panel_follows_the_language(self):
         app = self.app
