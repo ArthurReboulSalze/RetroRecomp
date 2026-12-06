@@ -346,14 +346,15 @@ void rrhk_special_now(RrhkSpecialNow *out);
  * aims it, the wheel and the pedals, where the coins go (player 1's key `cap`, `between` « or », his button `cap2`), a computer's
  * Ctrl+Alt+K. Translated; `accent`: drawn in the emphasis colour. Returns how many (at most `max`). */
 /* The longest key cap the help and the options draw, in characters (« Ctrl+Umschalt+F1 », a computer's in German, R26): every
- * buffer of a cap is RRHK_KEY_CAP_MAX + 1, and a longer key is drawn as plain text, never cut nor copied past its buffer. */
-#define RRHK_KEY_CAP_MAX 16
-typedef struct { int icon; bool accent; char text[120], cap[RRHK_KEY_CAP_MAX + 1], cap2[RRHK_KEY_CAP_MAX + 1], between[16]; } RrhkHelpLine;
-/* The key cap a help line or an options row starts with, in `cap` (RRHK_KEY_CAP_MAX + 1 bytes; empty: none); returns its text
+ * buffer of a cap is RRHK_HELP_CAP_MAX + 1, and a longer key is drawn as plain text, never cut nor copied past its buffer. */
+#define RRHK_HELP_CAP_MAX 16
+typedef char RrhkHelpCap[RRHK_HELP_CAP_MAX + 1];      /* R26 and G11: one limit and one buffer for every key cap, so the two cannot drift */
+typedef struct { int icon; bool accent; RrhkHelpCap cap, cap2; char text[120], between[16]; } RrhkHelpLine;
+/* The key cap a help line or an options row starts with, in `cap` (RRHK_HELP_CAP_MAX + 1 bytes; empty: none); returns its text
  * after the key. A help line's key is a function key, a key followed by two spaces or a combination with '+'; a row's, a function
  * key, M or `, after modifiers (« Ctrl+F3 »). For the self-test too. */
-const char *rrhk_help_key_of(const char *line, char cap[RRHK_KEY_CAP_MAX + 1]);
-const char *rrhk_row_key(const char *text, char cap[RRHK_KEY_CAP_MAX + 1]);
+const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap);
+const char *rrhk_row_key(const char *text, RrhkHelpCap cap);
 int rrhk_help_special(RrhkHelpLine *out, int max);
 void rrhk_wheel_now(int player, bool *wheel, bool *pedals);
 void rrhk_motion_load(void);
@@ -404,6 +405,8 @@ void rrhk_menu_part_title(const RrhkMenuCtx *c, int y, const char *translated); 
 void rrhk_help_scroll(int lines);
 void rrhk_help_layout(int *height, int *first, int *room);
 void rrhk_toggle_settings(void);
+size_t rrhk_help_cap_size(void);          /* the cap buffer of a help line: its longest key plus the terminator */
+const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
 int rrhk_hub_selected(void);           /* the selected F2 tile, on the page shown */
@@ -479,6 +482,7 @@ void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title);
 const char *rrhk_filter_name(int filter);
 const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit to screen", "Stretched" (translated) */   /* the translated name of a picture filter, as the options page shows it */
 int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
+int rrhk_option_selected_key(void);          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */

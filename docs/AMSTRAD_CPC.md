@@ -241,7 +241,7 @@ About three minutes a game, on Bomb Jack, Gryzor and Head over Heels as delivere
    middle), kept per game. Bomb Jack is loud: say if it clips.
 4. **Controls**: the pad is joystick 1 (A the fire, as a one-button stick's, B the second fire, Start SPACE, Select RETURN); the keyboard at the CPC's positions,
    Ctrl+Alt+K for the full keyboard. Reactivity is the owner's impression, never a latency figure.
-5. **Quick states**: F8, play on, F9; then F1 (help), pause and the restart.
+5. **Quick states**: Ctrl+F8, play on, Ctrl+F9; then Ctrl+F1 (help), pause and the restart (Ctrl+Shift+F1). F1 to F9 and F10 go to the game as its f1 to f9 and f0.
 
 **Result (27 November 2026)**: the owner played the three, re-delivered through the batch from main `e6bc5eec` with the pad's fire
 fix, and found them working, inputs included (« CPC bien »), then gave G14 (« Ok, je valide le G14 »). His impression of the

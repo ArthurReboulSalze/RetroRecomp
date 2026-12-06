@@ -33,7 +33,8 @@ static void add_row(RrhkOptionRows *rows, int key, const char *text) {
         told = true;
         return;
     }
-    snprintf(rows->text[rows->count], sizeof rows->text[0], "%s", text);
+    char under_ctrl[80];
+    snprintf(rows->text[rows->count], sizeof rows->text[0], "%s", rrhk_ctrl_keys(text, under_ctrl, sizeof under_ctrl));      /* R26: a computer's F6 is Ctrl+F6 */
     rows->icons[rows->count] = -1;
     rows->run[rows->count] = false;
     rows->part[rows->count] = (unsigned char)rows->part_now;
@@ -526,6 +527,10 @@ int rrhk_option_scroll(void) {
     return option_scroll_in(&all, lines, option_lines(&all, lines));
 }
 int rrhk_option_selected(void) { return rr_options.row; }
+int rrhk_option_selected_key(void) {        /* the key the selected row stands for (a self-test finds a row by it) */
+    const RrhkOptionRows all = option_rows();
+    return rr_options.row >= 0 && rr_options.row < all.count ? all.keys[rr_options.row] : 0;
+}
 
 /* A click on a row selects it and changes it, as Enter does; -1: not on a row. */
 static int option_clicked(const SDL_Event *event, const RrhkOptionRows *all) {
@@ -592,8 +597,8 @@ int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
 /* G4: a row's text says the function first, its shortcut key at the end in a key cap: « Filter: Sharp pixels [F3] ». The rows keep
  * their catalogue form, « F3 Filter: %s », « M Sound: %s », « ` Max speed: %s », and on a computer « Ctrl+F3 Filter: %s » (R26): a
  * first word that is a function key, M or `, after any modifiers (« Ctrl+ », « Ctrl+Umschalt+ »), becomes the cap, if it is no
- * longer than RRHK_KEY_CAP_MAX. */
-const char *rrhk_row_key(const char *text, char cap[RRHK_KEY_CAP_MAX + 1]) {
+ * longer than RRHK_HELP_CAP_MAX. */
+const char *rrhk_row_key(const char *text, RrhkHelpCap cap) {
     size_t n = 0, key = 0;
     while (text[n] && text[n] != ' ') ++n;
     for (size_t i = 0; i < n; ++i) if (text[i] == '+') key = i + 1;       /* the key after the last modifier */
@@ -602,7 +607,7 @@ const char *rrhk_row_key(const char *text, char cap[RRHK_KEY_CAP_MAX + 1]) {
     for (size_t i = key + 1; function && i < n; ++i) if (text[i] < '0' || text[i] > '9') function = false;
     const bool single = k == 1 && (text[key] == 'M' || text[key] == '`');
     cap[0] = 0;
-    if (!text[n] || n > RRHK_KEY_CAP_MAX || !(function || single)) return text;
+    if (!text[n] || n > RRHK_HELP_CAP_MAX || !(function || single)) return text;
     memcpy(cap, text, n); cap[n] = 0;
     return text + n + 1;
 }
@@ -640,7 +645,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
             rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, y, ">", RR_MENU_ACCENT);
         }
         rrhk_draw_icon(renderer, c.ox, c.oy, c.unit, 20, y, all.icons[row] >= 0 ? all.icons[row] : rrhk_option_icon(all.keys[row]), NULL);
-        char cap[RRHK_KEY_CAP_MAX + 1];
+        RrhkHelpCap cap;
         const char *text = rrhk_row_key(all.text[row], cap);
         const int cap_w = rr_menu_keycap_width(cap), room = 210 - (cap_w ? cap_w + 3 : 0);
         int width = rr_menu_text_width(text); if (width > room) width = room;

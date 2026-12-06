@@ -22,6 +22,13 @@ void rrhk_toggle_autofire(void) {
         rr_ini_set(rrhk_autofire_section(), L"autofire", rrhk.autofire ? L"1" : L"0", rrhk.ini_file);
 }
 
+/* R26 (Arthur, 6 December 2026): on a computer (machine_fkeys: the function keys the guest has) F1-F10 are the machine's, unless the options
+ * row gives them back; with full typing they are the guest's whatever the row says. */
+bool rrhk_fkeys_guest(void) {
+    const RrhkMachine *m = rrhk.machine;
+    return m && m->machine_fkeys > 0 && (!rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false) || (m->keyboard_pad && !m->keyboard_pad()));
+}
+
 /* The player whose gamepad this event came from, -1 for a gamepad no player holds. */
 static int event_player(SDL_JoystickID which) {
     for (int p = 0; p < rrhk.machine->table_players; ++p)
@@ -550,8 +557,10 @@ void rrhk_poll_events(RrhkRun *run) {
         /* F1 opens help. */
         else if (key == SDL_SCANCODE_F1) rrhk_toggle_menu(RRHK_MENU_HELP);
         else if (key == SDL_SCANCODE_F2) rrhk_toggle_settings();
+        else if (key == SDL_SCANCODE_F12 && !from_row && event.type == SDL_KEYDOWN && !(event.key.keysym.mod & KMOD_CTRL) && rrhk_fkeys_guest()) rrhk_toggle_settings();    /* R26: F12 also opens the menu */
         else if (key == SDL_SCANCODE_F12) {
-            rr_feedback_toggle(); rrhk_notice(rr_feedback_label(), 1800);
+            char named[96];
+            rr_feedback_toggle(); rrhk_notice(rrhk_ctrl_keys(rr_feedback_label(), named, sizeof named), 1800);
         }
         else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();
         else if (key == SDL_SCANCODE_F3) {

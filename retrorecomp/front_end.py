@@ -330,9 +330,15 @@ STICK = 16000
 
 class GridPad:
     """The gamepad on the wall: four directions with a paced repeat (the d-pad or the left stick), and one event per
-    press of A, B, X, Y, LB, RB, L2, R2, Back and Start. Like player_gamepad.Navigation it waits for every pad to be at rest
-    before it acts, so the press that opened the front-end never acts in it."""
+    press of A, B, LB, RB, L2, R2, Back and Start. Like player_gamepad.Navigation it waits for every pad to be at rest
+    before it acts, so the press that opened the front-end never acts in it.
+
+    X and Y (Arthur, 6 December 2026, Q9) act when they are let go, so that pressing both together can be a button of its own:
+    X and Y at once give one 'consoles' event, at the second press, and neither of them acts alone that time; each alone gives 'x'
+    or 'y' on its release, as the press did before."""
     def __init__(self):
+        self.faces = set()          # X and Y held in this gesture
+        self.chorded = False        # both were held together: neither acts alone until both are up
         self.armed = False
         self.buttons = 0
         self.direction = (0, 0)
@@ -359,6 +365,7 @@ class GridPad:
             self.armed = False
         if not self.armed:
             self.buttons, self.direction = buttons, direction
+            self.faces, self.chorded = set(), False
             self.armed = enabled and not buttons and direction == (0, 0)
             return []
         events = []
@@ -373,10 +380,24 @@ class GridPad:
                 events.append(('move', *direction))
         self.direction = direction
         pressed = buttons & ~self.buttons
+        released = self.buttons & ~buttons
         self.buttons = buttons
-        for name in ('a', 'b', 'x', 'y', 'lb', 'rb', 'l2', 'r2', 'back', 'start'):
+        for name in ('a', 'b', 'lb', 'rb', 'l2', 'r2', 'back', 'start'):
             if pressed & 1 << BUTTONS[name]:
                 events.append(name)
+        for name in ('x', 'y'):         # the releases first: X let go as Y goes down in one poll was never a chord
+            if released & 1 << BUTTONS[name] and name in self.faces:
+                self.faces.discard(name)
+                if not self.chorded:
+                    events.append(name)
+        if not self.faces:
+            self.chorded = False
+        for name in ('x', 'y'):
+            if pressed & 1 << BUTTONS[name]:
+                self.faces.add(name)
+                if len(self.faces) == 2:
+                    self.chorded = True
+                    events.append('consoles')
         return events
 
 

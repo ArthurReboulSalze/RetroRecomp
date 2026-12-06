@@ -208,6 +208,21 @@ A list with more rows than it shows has a small arrow at its right edge, down wh
 - **What moves:** the host stamps of every machine (`native/retro_menu.c`, `retro_menu.h`, `native/hostkit/shell/rrhk_menu.c`,
   `rrhk_options.c`, `rrhk_pointer.c`): every export is outdated once. No game stamp moves.
 
+## The computers: F1 to F10 are the computer's (next release)
+
+On the Amiga, the Atari ST, the Amstrad CPC, the MSX and the Sharp X68000, **F1 to F10 now go to the game** (the CPC's as its f1-f9 and f0, the MSX's F6-F10
+as Shift+F1-F5; the ZX Spectrum has no function key and keeps its keys as they were), and every Retro-Recomp
+shortcut is under Ctrl (Ctrl+F1 help, Ctrl+F2 the menu, Ctrl+F8 and Ctrl+F9 the quick states...); **F12 also opens the menu** (Arthur, 6 December 2026,
+R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
+
+- **What moves:** the host stamps of every machine (`native/game_options.h`, `rrhk_events.c`, `rrhk_menu.c`, `hostkit_internal.h`, and the computers'
+  `rrhk_computer.inc` and adapters, which are host files): every export is outdated once, with the other host changes of this release. **No game
+  stamp moves**: the keys are the player shell's, so a computer's export needs the upgrade path, not a reconversion (measured with
+  `compilation_inputs.role_stamps` before and after: thirty-eight systems, `host` changed for each, `game` and `build` for none).
+- **For a player:** the options row « F1-F10 keys » now reads « the computer » at the first start (the X68000, the Amiga, the Atari ST and the MSX
+  offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC and the MSX (F1-F10 and no longer F1-F5) offer the row too (the Spectrum does not: it has no function key, and its F keys stay Retro-Recomp's).
+  A host shortcut no longer hands its F key to the game when Ctrl is let go first, and its Ctrl is not the game's Ctrl while it is held. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made

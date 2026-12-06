@@ -49,7 +49,8 @@ static int failures, checks;
 #define CHECK(condition) do { ++checks; if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
 
 /* The fallback recording of an export is not part of the kit. */
-int rr_feedback_toggle(void) { return 0; }
+static int feedback_toggles;
+int rr_feedback_toggle(void) { ++feedback_toggles; return 0; }
 const char *rr_feedback_label(void) { return "F12 Record fallback hints: OFF"; }
 int rr_feedback_pending(void) { return 0; }
 void rr_feedback_finish(void) {}
@@ -1433,6 +1434,62 @@ static void quit_row_script(void) {
     }
 }
 
+/* R26 (Arthur, 6 December 2026): on a computer (machine_fkeys, F1-F10 the machine's) F12 also opens the F2 tiles and closes them, Ctrl+F2 is the
+ * F2 of the other machines, and Ctrl+F12 is not the menu (it stays the fallback hints); on a console (no machine_fkeys) F2 opens the tiles and
+ * F12 does not. */
+static void key_with(SDL_Scancode code, Uint16 mod) {
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code); event.key.keysym.mod = mod;
+    SDL_PushEvent(&event);
+    event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+    SDL_PushEvent(&event);
+}
+static void computer_fkeys_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(rrhk_fkeys_guest() && ui->menu == 0); key(SDL_SCANCODE_F12); break;
+    case 1: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_F12); break;            /* F12 closes them again */
+    case 2: CHECK(ui->menu == 0); key_with(SDL_SCANCODE_F12, KMOD_LCTRL); break;      /* Ctrl+F12 is not the menu */
+    case 3: CHECK(ui->menu == 0); key_with(SDL_SCANCODE_F2, KMOD_LCTRL); break;       /* Ctrl+F2 is */
+    case 4: CHECK(ui->menu == RRHK_MENU_HUB); key_with(SDL_SCANCODE_F2, KMOD_LCTRL); break;
+    case 5: CHECK(ui->menu == 0); key(SDL_SCANCODE_F2); break;                         /* the kit alone has no machine adapter to keep F2 from it */
+    case 6: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
+    case 7: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+/* B1 of the review: on a computer the options row « F12 Record fallback hints » toggles (Enter, pad A) and never closes the menu. */
+static void feedback_row_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    static int mark;
+    switch (step++) {
+    case 0: CHECK(rrhk_fkeys_guest()); mark = feedback_toggles; ui->menu = RRHK_MENU_OPTIONS; break;
+    case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
+        if (rrhk_option_selected_key() == SDL_SCANCODE_F12) { key(SDL_SCANCODE_RETURN); step = 20; }
+        else key(SDL_SCANCODE_DOWN);
+        break;
+    case 19: CHECK(0); stop = true; break;                          /* the row was never reached */
+    case 20: break;
+    case 21: CHECK(ui->menu == RRHK_MENU_OPTIONS && feedback_toggles == mark + 1); button(SDL_CONTROLLER_BUTTON_A, true); break;
+    case 22: button(SDL_CONTROLLER_BUTTON_A, false); break;
+    case 23: break;
+    case 24: CHECK(ui->menu == RRHK_MENU_OPTIONS && feedback_toggles == mark + 2); ui->menu = 0; stop = true; break;     /* the game runs again, and the run ends */
+    default: break;
+    }
+}
+static void console_fkeys_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: CHECK(!rrhk_fkeys_guest() && ui->menu == 0); key(SDL_SCANCODE_F12); break;
+    case 1: CHECK(ui->menu == 0); key(SDL_SCANCODE_F2); break;                         /* F12 is no menu key on a console */
+    case 2: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_F2); break;
+    case 3: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 /* 1.9.0: the F2 tile before Quit restarts the game (Arthur, 19 Nov 2026): back to the game, and the machine's reset runs once, through
  * the loop's restart path (the one of the pad's Restart combination; in a session, the host's restart for every seat). */
 static int resets_mark;
@@ -1557,8 +1614,8 @@ static void help_page_script(void) {
         CHECK(n == 3 && !strncmp(lines[0].text, "Pistolet actif : joueur 1 (", 27) && !strcmp(lines[2].text, "Pieces :"));
         rr_language_set(0);
         CHECK(!strcmp(rr_menu_build_label(), "Retro-Recomp vdev"));      /* no RR_RECOMP_VERSION in this build */
-        {   /* the key caps: one size, RRHK_KEY_CAP_MAX + 1, the longest (« Ctrl+Umschalt+F1 », 16) a cap, a longer key plain text */
-            char cap[RRHK_KEY_CAP_MAX + 1];
+        {   /* the key caps: one size, RRHK_HELP_CAP_MAX + 1, the longest (« Ctrl+Umschalt+F1 », 16) a cap, a longer key plain text */
+            char cap[RRHK_HELP_CAP_MAX + 1];
             CHECK(!strcmp(rrhk_help_key_of("Ctrl+Umschalt+F1  Neustart", cap), "Neustart") && !strcmp(cap, "Ctrl+Umschalt+F1"));
             CHECK(!strcmp(rrhk_help_key_of("Ctrl+Umschalt+F12  Neustart", cap), "Ctrl+Umschalt+F12  Neustart") && !cap[0]);
             CHECK(!strcmp(rrhk_help_key_of("F5  Reduce sprite flicker", cap), "Reduce sprite flicker") && !strcmp(cap, "F5"));
@@ -1567,7 +1624,7 @@ static void help_page_script(void) {
             CHECK(!strcmp(rrhk_row_key("Ctrl+Umschalt+F12 Neustart", cap), "Ctrl+Umschalt+F12 Neustart") && !cap[0]);
             CHECK(!strcmp(rrhk_row_key("M Sound: ON", cap), "Sound: ON") && !strcmp(cap, "M"));
             CHECK(!strcmp(rrhk_row_key("F1-F12 keys: Retro-Recomp", cap), "F1-F12 keys: Retro-Recomp") && !cap[0]);
-            CHECK(sizeof ((RrhkHelpLine *)0)->cap == RRHK_KEY_CAP_MAX + 1 && RRHK_KEY_CAP_MAX == 16);
+            CHECK(sizeof ((RrhkHelpLine *)0)->cap == RRHK_HELP_CAP_MAX + 1 && RRHK_HELP_CAP_MAX == 16);
         }
         want_version = true;
         break; }
@@ -1627,7 +1684,8 @@ static void help_page_script(void) {
 
 /* Review B1's pictures (only with RR_HELP_SHOTS set: help-<name>.bmp beside the executable, nothing checked by them): the F1
  * page of machines with the same lines as an arcade board (a Coin control, three lines of its own: CPS-1, the Sega boards) and a
- * computer (F5 and F11 lines of its own, two control lines, its keyboard: the Amiga), in English and in German, at 1920 x 1080. */
+ * computer (F5 and F11 lines of its own, two control lines, its keyboard, F1-F10 its own so every key under Ctrl: the Amiga), in
+ * English and in German, at 1920 x 1080. */
 static const char *shot_name;
 static void arcade_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
@@ -1647,7 +1705,7 @@ static void help_shot_script(void) {
     RrhkUi *ui = rrhk_ui();
     char name[96];
     switch (step++) {
-    case 0: SDL_SetWindowSize(rrhk_window(), 1920, 1080); key(SDL_SCANCODE_F1); break;
+    case 0: SDL_SetWindowSize(rrhk_window(), 1920, 1080); ui->menu = RRHK_MENU_HELP; break;      /* F1, or a computer's Ctrl+F1 */
     case 4: case 9:
         snprintf(name, sizeof name, "help-%s-%s.bmp", shot_name, step == 5 ? "en" : "de");
         save_window(name);
@@ -2781,6 +2839,18 @@ int main(int argc, char **argv) {
     begin(restart_tile_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 5);
+    /* 9d. R26: a computer's F12 and Ctrl+F2 (machine_fkeys), and a console's F2 alone. */
+    plain.machine_fkeys = 10;
+    begin(computer_fkeys_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 7);
+    begin(feedback_row_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 24);
+    plain.machine_fkeys = 0;
+    begin(console_fkeys_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 3);
 
     /* 11. 1.7.6: a stick direction bound to a game row. */
     begin(stick_script);
@@ -2904,6 +2974,7 @@ int main(int argc, char **argv) {
         arcade.actions = coin_actions; arcade.help_controls = arcade_controls; arcade.gfx_options = NULL; arcade.gfx_option_count = 0;
         shot_name = "arcade"; begin(help_shot_script); CHECK(rrhk_main(&arcade, "Capabilities", 2) == 0);
         computer.keyboard_pad = always; computer.help_lines = computer_lines; computer.help_controls = computer_controls;
+        computer.machine_fkeys = 10;                /* R26: F1-F10 the computer's, Retro-Recomp's keys under Ctrl (an Amiga) */
         computer.gfx_options = NULL; computer.gfx_option_count = 0;
         shot_name = "computer"; begin(help_shot_script); CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
     }

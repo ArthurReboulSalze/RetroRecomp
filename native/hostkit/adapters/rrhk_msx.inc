@@ -50,8 +50,8 @@ static const RrhkAction m_actions[M_ACTIONS] = {
 #define RRC_PAUSE M_PAUSE
 #define RRC_BIT(action) M_BIT(action)
 #define RRC_INI_SECTION L"MSX"
-#define RRC_KEYBOARD_ON "Full MSX keyboard: ON (F1-F5 sent to the MSX)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F5
+#define RRC_KEYBOARD_ON "Full MSX keyboard: ON (every key sent to the MSX)"
+#define RRC_HELP_FKEYS rrhk_tr("F1-F5: the MSX's; F6-F10: Shift+F1-F5", "F1-F5 : celles du MSX ; F6-F10 : Maj+F1-F5")
 #define RRC_HELP_DISKS
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -99,6 +99,14 @@ static void m_inputs(MsxMachine *m) {
       for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
          int row, bit;
          if (rrc_guest_key(k, mod) && m_matrix((SDL_Scancode)k, &row, &bit)) held[row] |= (uint8_t)(1u << bit);
+      }
+      /* F6-F10 are the MSX's Shift+F1-F5 (R26: a function key the guest has goes to it) */
+      for (int f = 0; f < 5; f++) {
+         int row, bit;
+         if (rrc_guest_key(SDL_SCANCODE_F6 + f, mod) && m_matrix((SDL_Scancode)(SDL_SCANCODE_F1 + f), &row, &bit)) {
+            held[row] |= (uint8_t)(1u << bit);
+            held[6] |= 1;                       /* SHIFT */
+         }
       }
       if (!guest_keyboard) {
          const uint16_t pad = ca.pad[0];
@@ -293,7 +301,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.frame_seconds = (double)MSX_CYCLES_PER_LINE * MSX_LINES_NTSC / MSX_CPU_CLOCK;
       machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
       machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true;
-      machine.machine_fkeys = 5;
+      machine.machine_fkeys = 10;
       machine.reset = m_reset; machine.run_frame = m_run_frame; machine.pause = m_pause;
       machine.pixels = m_pixels; machine.visible_width = m_width; machine.visible_height = m_height; machine.raster_height = m_height;
       machine.display_width = m_display_width;
@@ -338,7 +346,7 @@ static bool msx_host_open(const char *title, int scale, const MsxMachine *m) {
    if (!rrhk_open(machine, title, scale)) return false;
    rrhk_autofire_reset();
    host_audio_init(MSX_AUDIO_RATE);
-   rrhk_notice(rrhk_tr("F1: help | Ctrl+Alt+K: MSX keyboard", "F1 : aide | Ctrl+Alt+K : clavier MSX"), 2400);
+   rrc_start_notice("MSX");
    return true;
 }
 

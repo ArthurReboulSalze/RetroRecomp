@@ -58,7 +58,6 @@ static const RrhkAction z_actions[Z_ACTIONS] = {
 #define RRC_BIT(action) Z_BIT(action)
 #define RRC_INI_SECTION L"ZXSpectrum"
 #define RRC_KEYBOARD_ON "Full Spectrum keyboard: ON"
-#define RRC_GUEST_FKEY_LAST ((int)SDL_SCANCODE_F1 - 1)   /* the Spectrum has no function key: they all stay Retro-Recomp's */
 #define RRC_HELP_DISKS
 #include "hostkit/adapters/rrhk_computer.inc"
 #if defined(__GNUC__) || defined(__clang__)
@@ -277,7 +276,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
       machine.video_section = L"ZXSpectrum"; machine.autofire_section = L"ZXSpectrum"; machine.indexed_bindings = true;
      
-      machine.machine_fkeys = 0;
+      machine.machine_fkeys = 0;          /* the Spectrum has no function key: they all stay Retro-Recomp's, as before R26 */
       machine.reset = z_reset; machine.run_frame = z_run_frame; machine.pause = z_pause;
       machine.pixels = z_pixels; machine.visible_width = z_width; machine.visible_height = z_height; machine.raster_height = z_height;
       machine.display_width = z_display_width;
@@ -313,7 +312,7 @@ static bool zxs_host_open(const char *title, int scale, const ZxsMachine *m, uin
    if (!rrhk_open(machine, title, scale)) return false;
    rrhk_autofire_reset();
    host_audio_init(ZXS_AUDIO_RATE);
-   rrhk_notice(rrhk_tr("F1: help | Ctrl+Alt+K: Spectrum keyboard", "F1 : aide | Ctrl+Alt+K : clavier Spectrum"), 2400);
+   rrc_start_notice("Spectrum");
    return true;
 }
 

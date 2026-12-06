@@ -4,9 +4,11 @@
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
 #endif
+#include <ctype.h>
 #include <SDL.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "platform_io.h"
 #include "retro_menu.h"
@@ -498,22 +500,76 @@ void rrhk_menu_part_title(const RrhkMenuCtx *c, int y, const char *translated) {
  * their catalogue form, « F5  Reduce sprite flicker » or several keys on a line (« P  Pause | Enter  Start »): a part that starts
  * with a key (a function key, a key followed by two spaces, a combination with '+') gives that key its cap; any other part is
  * plain text. */
+size_t rrhk_help_cap_size(void) { return sizeof(RrhkHelpCap); }      /* a check ties it to the limit (RRHK_HELP_CAP_MAX) */
 static bool help_key(const char *part, size_t length, size_t *key) {
     size_t n = 0;
     while (n < length && part[n] != ' ') ++n;
-    if (!n || n >= length || n > RRHK_KEY_CAP_MAX) return false;     /* longer: plain text, never cut */
+    if (!n || n >= length || n > RRHK_HELP_CAP_MAX) return false;       /* "Ctrl+Umschalt+F1" is the longest key (a computer's restart, in German); longer: plain text */
     const bool function = part[0] == 'F' && n >= 2 && part[1] >= '0' && part[1] <= '9';
     const bool spaced = n + 1 < length && part[n + 1] == ' ';
     if (!function && !spaced && !memchr(part, '+', n)) return false;
     *key = n;
     return true;
 }
-enum { HELP_ITEMS = 40, HELP_HALF = 112, HELP_RIGHT = 130 };     /* two columns of 112 units, the second at x 130 */
-typedef struct { char cap[RRHK_KEY_CAP_MAX + 1], text[100]; int width; } HelpItem;
-typedef char rrhk_help_cap_holds_the_longest_key[sizeof ((HelpItem *)0)->cap == RRHK_KEY_CAP_MAX + 1 ? 1 : -1];
+/* A computer's help (R26, Arthur 6 December 2026): while F1-F10 are the machine's, each Retro-Recomp function key the page names is under
+ * Ctrl ("F8  Save game state" is Ctrl+F8): F1-F10 and F12 (the fallback hints), with a modifier before it ("Shift+F1" is Ctrl+Shift+F1);
+ * F11 (Pause) stays. The lines are the ones every machine shows, so no machine has a text of its own to keep in step. */
+static size_t help_fkey_length(const char *part) {
+    const char *q = part;
+    while (isalpha((unsigned char)*q)) ++q;
+    if (q > part && *q == '+') ++q; else q = part;
+    if (*q != 'F' || !isdigit((unsigned char)q[1])) return 0;
+    int number = 0;
+    for (++q; isdigit((unsigned char)*q); ++q) number = number * 10 + (*q - '0');
+    return ((number >= 1 && number <= 10) || number == 12) && (*q == ' ' || *q == ':' || !*q) ? (size_t)(q - part) : 0;
+}
+static void ctrl_put(char *out, size_t size, size_t *used, const char *text, size_t length) {
+    const size_t room = size - 1 - *used, copy = length < room ? length : room;
+    memcpy(out + *used, text, copy);
+    *used += copy;
+}
+/* The text itself when the host's function keys are the plain ones; else a copy in `out` with Ctrl+ before each of them. Used by the help
+ * page, the options rows and the notice of the fallback hints, so the same words name the same keys everywhere. Two keys in a row that follow
+ * each other ("F8  Save | F9  Load") share one cap: "Ctrl+F8/F9  Save | Load" (a line holds one cap less, and the German text still fits). */
+const char *rrhk_ctrl_keys(const char *text, char *out, size_t size) {
+    if (!rrhk_fkeys_guest() || !size) return text;
+    size_t used = 0;
+    for (const char *part = text; *part && used + 1 < size;) {
+        const char *end = strstr(part, " | ");
+        const size_t length = end ? (size_t)(end - part) : strlen(part), key = help_fkey_length(part);
+        const char *next = end ? end + 3 : NULL;
+        const size_t second = next ? help_fkey_length(next) : 0;
+        const bool pair = key && second && part[0] == 'F' && next[0] == 'F' && strncmp(part, "Ctrl+", 5) && atoi(next + 1) == atoi(part + 1) + 1;
+        if (key && strncmp(part, "Ctrl+", 5)) ctrl_put(out, size, &used, "Ctrl+", 5);
+        ctrl_put(out, size, &used, part, pair ? key : length);
+        if (pair) {
+            const char *rest = next + second;
+            const char *next_end = strstr(next, " | ");
+            ctrl_put(out, size, &used, "/", 1);
+            ctrl_put(out, size, &used, next, second);
+            ctrl_put(out, size, &used, part + key, length - key);
+            ctrl_put(out, size, &used, " | ", 3);
+            while (*rest == ' ') ++rest;
+            ctrl_put(out, size, &used, rest, next_end ? (size_t)(next_end - rest) : strlen(rest));
+            part = next_end ? next_end + 3 : next + strlen(next);
+            if (next_end) ctrl_put(out, size, &used, " | ", 3);
+            continue;
+        }
+        part += length;
+        if (end) { ctrl_put(out, size, &used, " | ", 3); part += 3; }
+    }
+    out[used < size ? used : size - 1] = 0;
+    return out;
+}
+enum { HELP_ITEMS = 40, HELP_HALF = 110, HELP_RIGHT = 130 };     /* two columns of 110 units, the second at x 130: 6 apart at least */
+typedef struct { RrhkHelpCap cap; char text[100]; int width; } HelpItem;
+typedef char rrhk_help_cap_holds_the_longest_key[sizeof ((HelpItem *)0)->cap == RRHK_HELP_CAP_MAX + 1 ? 1 : -1];
 static int cap_width(const char *cap) { return rr_menu_keycap_width(cap); }
 /* The parts of one translated line, appended to `items` from `n`; returns the new count. */
+/* Two keys that share one cap in rrhk_ctrl_keys' line (« Ctrl+F8/F9  Save | Load », R26) are two items here, each with its own
+ * cap (« Save [Ctrl+F8] », « Load [Ctrl+F9] »): the grid has the room, and a cap stays one key. */
 static int help_items(const char *text, HelpItem *items, int n) {
+    RrhkHelpCap pending = "";      /* the second key of a shared cap, for the next part with none */
     while (*text && n < HELP_ITEMS) {
         const char *end = strstr(text, " | ");
         size_t length = end ? (size_t)(end - text) : strlen(text), key = 0;
@@ -523,6 +579,15 @@ static int help_items(const char *text, HelpItem *items, int n) {
             const size_t c = key < sizeof item->cap ? key : sizeof item->cap - 1;
             memcpy(item->cap, text, c); item->cap[c] = 0;
             while (key < length && text[key] == ' ') ++key;
+            char *slash = strchr(item->cap, '/'), *plus = strrchr(item->cap, '+');
+            if (slash && plus && plus < slash && slash[1] == 'F') {     /* « Ctrl+F8/F9 »: « Ctrl+F8 », then « Ctrl+F9 » */
+                const size_t modifiers = (size_t)(plus + 1 - item->cap);
+                snprintf(pending, sizeof pending, "%.*s%s", (int)modifiers, item->cap, slash + 1);
+                *slash = 0;
+            }
+        } else if (pending[0]) {
+            snprintf(item->cap, sizeof item->cap, "%s", pending);
+            pending[0] = 0;
         }
         const size_t w = length - key < sizeof item->text ? length - key : sizeof item->text - 1;
         memcpy(item->text, text + key, w); item->text[w] = 0;
@@ -538,12 +603,12 @@ static void help_item(const RrhkMenuCtx *c, int x, int y, int room, const HelpIt
     if (item->text[0]) rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, x, y, text > 0 ? text : 1, item->text, RR_MENU_GOLD);
     if (cap) rr_menu_keycap(c->renderer, c->ox, c->oy, c->unit, x + width + 3, y, item->cap);
 }
-const char *rrhk_help_key_of(const char *line, char cap[RRHK_KEY_CAP_MAX + 1]) {
+const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap) {
     const char *end = strstr(line, " | ");
     size_t length = end ? (size_t)(end - line) : strlen(line), key = 0;
     cap[0] = 0;
     if (!help_key(line, length, &key)) return line;
-    memcpy(cap, line, key); cap[key] = 0;          /* key <= RRHK_KEY_CAP_MAX (help_key) */
+    memcpy(cap, line, key); cap[key] = 0;          /* key <= RRHK_HELP_CAP_MAX (help_key) */
     while (line[key] == ' ') ++key;
     return line + key;
 }
@@ -713,13 +778,13 @@ void rrhk_help_scroll(int lines) {
 void rrhk_help_layout(int *height, int *first, int *room) { *height = help_height; *first = help_first; *room = help_room(); }
 /* The foot of the F1 page: the build's version, one discreet ASCII line at the right (« Retro-Recomp v1.15.0 », RR_RECOMP_VERSION,
  * which every export already compiles in), and the page's hint at the left. */
-static void help_foot(const RrhkMenuCtx *c) {
+static void help_foot(const RrhkMenuCtx *c, int y) {
     const char *version = rr_menu_build_label();
     const int width = rr_menu_text_width(version);
-    rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, 242 - width, RR_MENU_LAST_LINE, width, version, RR_MENU_HINT);
+    rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, 242 - width, y, width, version, RR_MENU_HINT);
     /* the ring's hint only (G5): with the version beside it, « | Esc: close » would no longer fit in key caps, and the keys above
      * already say that Esc closes the menus */
-    rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 222 - width, rr_tr("Left/Right: page"), RR_MENU_HINT);
+    rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, y, 222 - width, rr_tr("Left/Right: page"), RR_MENU_HINT);
 }
 
 void rrhk_menu_draw(SDL_Renderer *ren) {
@@ -757,6 +822,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     }
     rr_menu_begin_panel(ren, ox, oy, unit);
     char heading[64], missing[80] = "";
+    bool own_help = false;
     const RrhkPage *page = rrhk.menu == RRHK_MENU_PAGE ? rrhk_machine_page(rrhk_page_at) : NULL;
     snprintf(heading, sizeof(heading), rr_tr(rrhk.gamepad_page ? "Player %d - Gamepad" : "Player %d - Keyboard"), rrhk.player + 1);
     /* The head of each menu (1.7.4): the mark and large letters where the body starts lower (help, the F2 tiles, Pause), a small
@@ -770,7 +836,9 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     else if (rrhk.menu == RRHK_MENU_PAUSE) {
         if (m->pause_page) m->pause_page(&rrhk, &ctx);
     } else if (rrhk.menu == RRHK_MENU_HELP && m->help_page && m->help_page(&rrhk, &ctx)) {
-        /* the machine drew a whole page of its own, from RR_MENU_FIRST_LINE (X68000: Tab) */
+        /* the machine drew a whole page of its own, from RR_MENU_FIRST_LINE (X68000: Tab), with a line of its own on the last line:
+         * the foot goes on the hint line above it */
+        own_help = true;
         rr_menu_header_compact(ren, ox, oy, unit, rrhk_tr("RetroRecomp - Help", "RetroRecomp - Aide"), -1);
     } else if (rrhk.menu == RRHK_MENU_HELP) {
         rrhk_menu_title(&ctx, rr_tr("Help"));
@@ -806,7 +874,10 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         lines[count++] = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
         HelpItem items[HELP_ITEMS];
         int n = 0;
-        for (int i = 0; i < count; ++i) n = help_items(rr_tr(lines[i]), items, n);
+        for (int i = 0; i < count; ++i) {
+            char under_ctrl[160];      /* a computer: Ctrl+ before each Retro-Recomp function key (R26, rrhk_ctrl_keys) */
+            n = help_items(rrhk_ctrl_keys(rr_tr(lines[i]), under_ctrl, sizeof under_ctrl), items, n);
+        }
         help_page(&ctx, items, n);
     } else if (rrhk.menu == RRHK_MENU_CONTROLS && key_grid.open) grid_draw(&ctx);
     else if (rrhk.menu == RRHK_MENU_CONTROLS) {
@@ -923,7 +994,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     } else if (rrhk.menu == RRHK_MENU_PAGE) {
         if (page && page->draw) page->draw(&rrhk, &ctx);
     }
-    if (rrhk.menu == RRHK_MENU_HELP) help_foot(&ctx);
+    if (rrhk.menu == RRHK_MENU_HELP) help_foot(&ctx, own_help ? RR_MENU_HINT_LINE : RR_MENU_LAST_LINE);
     else if (missing[0]) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, missing);
     else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_WHEEL) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, rrhk.status);
     rr_menu_end(ren);

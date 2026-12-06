@@ -1367,8 +1367,10 @@ X68000 too, without asking again**.
   renderer, `rr_menu_extent`: its height and the top of each line of text) and drawn clipped to the whole lines between the head
   and the foot, never past them nor half a line; taller than that (an arcade board or a computer in German, a gun game with its
   lines), it scrolls a line at a time with Up / Down (the D-pad), with D59's arrows, and opens again at its top. Every key cap
-  is at most `RRHK_KEY_CAP_MAX` (16) characters, one size for every buffer of a cap (« Ctrl+Umschalt+F1 », R26); a longer key is
-  plain text. At the foot, right, one discreet
+  is at most `RRHK_HELP_CAP_MAX` (16) characters, one size for every buffer of a cap (`RrhkHelpCap`, « Ctrl+Umschalt+F1 », R26);
+  a longer key is plain text. On a computer whose F1-F10 are its own (D55) every line goes through `rrhk_ctrl_keys` first; the two
+  keys it puts in one cap (« Ctrl+F8/F9  Save | Load ») are two items here, each with its cap. On a computer's own page (Tab) the
+  foot sits on the hint line, above the page's own last line. At the foot, right, one discreet
   ASCII line: `rr_menu_build_label()`, « Retro-Recomp v1.15.0 », from `RR_RECOMP_VERSION`, which every export already compiles in
   and the stamps leave out (`compatibility.py`); the help's former « v1.x » at the right of its title is gone. A computer's own
   page (Tab) is unchanged. Self-test: `tools/hostkit_capabilities_selftest.py` (`help_page_script`: the lines on a gun machine with
@@ -1431,6 +1433,48 @@ X68000 too, without asking again**.
   while rows lie above; nothing when everything fits. One drawing for every machine, `rr_menu_scroll_marks` (`retro_menu.c`, a few
   boxes, no image), in place of the former « ^ » and « v » letters. Self-test: `tools/hostkit_capabilities_selftest.py`
   (`arrows_script`: the options list at its top and its end, the F2 tiles of one line, counted in the picture).
+
+* <a id="d55"></a>**D55 — The computers' function keys are the computers' (R26, choice D)** (Arthur, 6 December 2026, after a request on Discord;
+  the in-game sheet 03 offered A, B and C; Arthur's choice D takes B's Ctrl keys, A's F12 and C's Ctrl+Alt+K). On the
+  computers whose guest has function keys (the Amiga, the Atari ST, the Amstrad CPC, the MSX, the X68000: the machines that set `machine_fkeys`),
+  **F1 to F10 go to the game**, and every Retro-Recomp shortcut is under **Ctrl**: Ctrl+F1 help, Ctrl+F2 the menu, Ctrl+F3 the filter or the graphics
+  page, Ctrl+F4 the display mode, Ctrl+F5 fast loading, Ctrl+F6 autofire, Ctrl+F7 the language, Ctrl+F8 and Ctrl+F9 the quick states,
+  Ctrl+Shift+F1 restart, Ctrl+F12 the fallback hints. **F12 also opens the menu** (and closes it), as Ctrl+F2 does; F11 stays the Pause. A
+  function key is still Retro-Recomp's inside a menu and in a multiplayer session (no function key reaches the guest there). **Ctrl+Alt+K
+  stays as it is** (the whole keyboard to the computer, with the same Ctrl+F keys for the kit as before, never changed by this), and the
+  Amiga's HELP stays on Insert. The consoles and the arcade boards are unchanged.
+  * **How.** The rule already existed as an options row, « F1-F10 keys: Retro-Recomp / <the computer> » (`rr_options_keyboard`,
+    `fkeys_machine`): it was off by default and only the X68000, the Amiga, the Atari ST and the MSX (F1-F5) offered it. It is now **on by
+    default** on the five computers that have function keys (`native/game_options.h`: absent means the computer's; a player's own `fkeys_machine=0` is kept), the CPC, the
+    MSX set `machine_fkeys = 10` like the others, and the last guest function key is read from `machine_fkeys` in `rrhk_computer.inc`.
+    **A key must never reach neither side** (the review of this decision): only the keys the guest HAS go to it. The CPC maps F1-F9 and F10
+    to its f1-f9 and f0 (the keypad's keys press them as before), the MSX maps F1-F5 and sends F6-F10 as Shift+F1-F5, the Amiga, the Atari ST
+    and the X68000 have all ten; **the ZX Spectrum has no function key** (`machine_fkeys = 0`) and keeps every F key for Retro-Recomp, F12
+    included, exactly as before this decision. The help's second page says what the CPC's and the MSX's keys press.
+  * **A host shortcut stays whole.** A function key the host took when it went down stays the host's until it is let go (so letting Ctrl go
+    first does not hand the F key to the guest), and the Ctrl of that shortcut is not the guest's while it is held (it would press SYMBOL SHIFT on
+    the Spectrum, CTRL at an MSX boot, a fire key elsewhere). The few frames between the Ctrl press and the F key cannot be taken back: Ctrl is the
+    guest's own key and a game may read it in that time. Ctrl is taken only when it is what made the key the host's: on the Spectrum (whose F keys are the host's with or without Ctrl) a
+    SYMBOL SHIFT held while F8 is tapped stays held.
+  * **The same words everywhere.** `rrhk_ctrl_keys` puts `Ctrl+` before the function keys a text names (help page, options rows, the notice of the
+    fallback hints) while `rrhk_fkeys_guest()` holds; it holds with the row on the computer's keys and also with full typing (Ctrl+Alt+K), where
+    F1-F10 are the guest's whatever the row says. F12 acts as the menu only from a real key press, never from an options row: the row « F12 Record
+    fallback hints » toggles the hints, on a gamepad too. The row remains, to give the keys back to Retro-Recomp; with it set so, F12 is the fallback hints again (the kit's
+    own F12). `rrhk_fkeys_guest()` (`rrhk_events.c`) says which of the two rules holds.
+  * **What says the keys.** The F1 help page puts `Ctrl+` before each Retro-Recomp function key it names while `rrhk_fkeys_guest()` is true
+    (`rrhk_ctrl_keys` in `rrhk_menu.c`: F1 to F10 and F12, with a modifier before ("Shift+F1" is Ctrl+Shift+F1); not F11), so no machine has a
+    text of its own to keep in step and the translations stay the catalogue's; the machine's own lines (« F5 Fast loading », the MSX's
+    sprite row) follow. The second page of the computers, the start-up reminder (`rrhk_main.c`, and `rrc_start_notice` for the CPC, the MSX
+    and the Spectrum) and the notice of Ctrl+Alt+K say the same. The five-language catalogue is left alone, as it was for the other computer
+    texts: the new computer-only lines go through `rrhk_tr` (English and French).
+  * **Self-tests.** `tools/hostkit_capabilities_selftest.py` (`computer_fkeys_script`, `console_fkeys_script`): F12 and Ctrl+F2 open the
+    tiles on a machine with `machine_fkeys`, Ctrl+F12 does not, and on a console F12 does nothing and F2 opens them;
+    `tools/game_options_selftest.py` (`computer_keys`: the default, the row's two values, F11 and F12);
+    `tests/x68000_menu_harness.c` and `x68000_controls_harness.c` (F1-F10 reach the guest, Ctrl+F8/F9 do not, held Ctrl+F5 is fast
+    loading, `rrhk_fkeys_guest`); `tools/hostkit_padkeys_selftest.py` compiles the five adapters and checks each F1-F10 key goes to exactly one side, the latch of a
+    host shortcut and the guest's Ctrl; `computer_fkeys_script` also checks the row « F12 Record fallback hints » (`feedback_row_script`).
+  * **Not decided here.** In full typing (Ctrl+Alt+K) Ctrl+F1-F12 still reach the kit, so a game that reads Ctrl+F keys itself cannot
+    have them; if Arthur wants those to reach the guest in full typing, the host would then have F12 and the Ctrl+Alt chords only.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

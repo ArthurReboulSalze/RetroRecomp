@@ -197,6 +197,25 @@ class FrontEndActions:
         self.menu_items, self.menu_index, self.menu_first = self.actions(), 0, 0
         self.draw_wall()
 
+    def open_consoles_menu(self):
+        """X and Y together on the gamepad (Q9): a menu of every entry of the strip, the chosen one on its row; A goes to it, B or X + Y again
+        closes it. Not while a title is typed."""
+        if self.editing or not self.shelves:
+            return
+        heading = self.tr('front_end_consoles')
+        if self.menu_items is not None and self.menu_heading == heading:
+            self.close_menu()
+            return
+        if self.menu_items is not None and self.menu_heading is not None:
+            return                      # a question is shown (Leave? Reset?): the chord does not answer it
+        self.close_menu(draw=False)
+        self.menu_heading = heading
+        self.menu_items = [(f'shelf:{index}', lambda index=index: self.select_shelf(index), True)
+                           for index, (entry, _) in enumerate(self.shelves) if entry.id != SEARCH]
+        self.menu_index = next((row for row, (key, _, _) in enumerate(self.menu_items) if key == f'shelf:{self.shelf}'), 0)
+        self.menu_first = 0
+        self.draw_wall()
+
     def close_menu(self, draw=True):
         self.menu_heading = None
         if self.menu_items is not None:
@@ -205,6 +224,9 @@ class FrontEndActions:
                 self.draw_wall()
 
     def menu_label(self, key):
+        if key.startswith('shelf:'):
+            entry, games = self.shelves[int(key[6:])]
+            return f'{self.entry_label(entry)}  ({len(games)})'
         if key in ('front_end_find_covers', 'front_end_choose_covers'):
             return self.tr(key, count=len(self.selected))
         if key == 'front_end_find_missing':
