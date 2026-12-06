@@ -232,6 +232,10 @@ def cover_input(game, cache: Path) -> Path:
     except (OSError, ValueError):
         pass
     rom = report.get('rom') if isinstance(report.get('rom'), dict) else {}
+    if isinstance(rom.get('variant'), str) and rom['variant']:
+        # One game of a file that holds several (docs/ARCHITECTURE.md, « Variants »): the file's hashes and name are those of every
+        # game in it, so the search is by this game's own title, under a folder that does not exist (review M1, 6 Dec 2026).
+        return typed_input(game.title, cache)
     named = [value for value in (game.source, report.get('source_rom'), rom.get('path'))
              if isinstance(value, str) and value.strip()]
     for value in named:

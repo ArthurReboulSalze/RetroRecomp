@@ -432,6 +432,7 @@
     "waiting": "待機中",
     "invalid": "無効なROM",
     "unrecognized": "不明な機種 · スキップ",
+    "amiga_several_games": "複数のゲーム · 未変換",
     "skipped": "別の機種 · スキップ",
     "created": "準備完了",
     "existing": "生成済み",

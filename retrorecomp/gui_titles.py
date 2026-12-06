@@ -15,8 +15,11 @@ from .batch import BatchItem
 
 class TitlesMixin:
     def readable_title(self, item: BatchItem, has_export: bool) -> None:
-        """Retitle one identified item from what is already known (the cache, the media): never a request. Safe in a worker."""
-        if has_export or item.error or item.skipped or item.unknown or not item.system or not item.sha256:
+        """Retitle one identified item from what is already known (the cache, the media): never a request. Safe in a worker.
+        One game of a file that holds several keeps its own name (docs/ARCHITECTURE.md, « Variants »): the lookup reads the
+        whole file and would give all its games one name."""
+        if (has_export or item.error or item.skipped or item.unknown or not item.system or not item.sha256
+                or getattr(item, 'variant', '')):
             return
         item.title_checked = True
         try:
