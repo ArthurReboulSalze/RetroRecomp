@@ -110,7 +110,7 @@ class LateJoin:
         if hello is None or not (hello.caps & pipe.CAP_SNAPSHOT and hello.snap_bound > 0):
             return 'this game keeps no state to hand over'
         if hello.snap_bound + pipe.STATE_HEADER + 255 > MAX_IMAGE:      # the header and the longest machine name
-            return 'this game's state is too large to hand over'
+            return "this game's state is too large to hand over"
         if self.settings.sharing == seat_map.LINK:
             return 'a link cable match takes no player while it runs'
         if self._phase != 'play' or self._holding or self.outcome is not None or self.next_run < 1:
