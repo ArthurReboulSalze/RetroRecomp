@@ -255,9 +255,9 @@ class RouteScriptTests(unittest.TestCase):
         lotus = conversion.ROUTE_PLAYER2['827a20e727a7825848febba8cf2afdc9fa94d73072b5865f303bacc917edbfb1']['events']
         self.assertTrue([e for e in lotus if e[2] == 'joy2'] and [e for e in lotus if e[2] == 'joy'])   # two players, both on the route
         self.assertTrue(all(kind in ('joy', 'joy2') and 0 <= code < 6 and begin < end for begin, end, kind, code, _ in lotus))
-        # The player reads the kind (amiga_player.c: joy2, codes 0..5 as joy).
+        # The player reads the kind (amiga_player.c: joy2, codes as joy: 0..5 a joystick's, 6..10 a CD32 pad's other buttons).
         player = (Path(conversion.__file__).parents[1] / 'native' / 'amiga_machine' / 'amiga_player.c').read_text(encoding='utf-8')
-        self.assertIn('!strcmp(kind, "joy2") && code >= 0 && code < 6', player)
+        self.assertIn('!strcmp(kind, "joy2") && code >= 0 && code < 11', player)
 
     def test_the_cpu_speed_table_marks_only_the_installs_listed(self):
         # HOST_KIT D14's exception: every game offers the CPU row; an install listed by SHA-256 (reviewed data) keeps the normal
