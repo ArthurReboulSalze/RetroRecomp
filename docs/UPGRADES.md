@@ -630,6 +630,12 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
   effect any more.
 - A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
 
+## PC Engine: a patch made for the dump without its copier header (next release)
+
+A HuCard dump with a 512-byte copier header now gives the patch code the cartridge as patch authors keep it: the file
+without the header, in the dump's own bit order (`pce_rom.HuCard.data`). A checked patch made for the No-Intro file then
+applies to a headered dump too. Converting a dump is unchanged; the PC Engine and PC Engine CD game stamps move, since `pce_rom.py` is in both.
+
 ## PC Engine and PC Engine CD: more of a conversion runs side by side (next release)
 
 The routes on the reference and on the native build, the CD's exploration styles (fixed at two at a time before), the replays of the published executable, and the quick state and
