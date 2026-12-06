@@ -794,7 +794,7 @@ class LockstepDriver(LateJoin):
             self._request &= ~seat_map.SYS_RESTART
             self.relaunch_options = self.settings.options
             self.detail = 'a restart after a player joined late: the match starts again for everyone'
-            self._end('relaunch', pipe.STOP_RELAUNCH, wire.BYE_RELAUNCH)
+            self._end('relaunch', pipe.STOP_RESTART, wire.BYE_RESTART)
             return
         if frame > self.game_frame:
             self._local_at = time.monotonic()
@@ -1284,6 +1284,9 @@ class LockstepDriver(LateJoin):
         elif seat == HOST and reason == wire.BYE_RELAUNCH:
             self.detail = 'the host changed an option: the match starts again'
             self._end('relaunch', pipe.STOP_RELAUNCH, None)
+        elif seat == HOST and reason == wire.BYE_RESTART:
+            self.detail = 'the host restarted the game: the match starts again for everyone'
+            self._end('relaunch', pipe.STOP_RESTART, None)
         elif seat == HOST and reason == wire.BYE_SEAT_GONE:
             if who < self.seats:
                 self._tell(pipe.notice(pipe.NOTICE_LEFT, self.names[who]))

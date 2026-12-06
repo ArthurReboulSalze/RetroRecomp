@@ -2016,6 +2016,7 @@
     "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准",
     "Joining the match": "正在加入游戏",
     "Watching the match": "正在观看游戏",
-    "You are player %s now": "你现在是玩家 %s"
+    "You are player %s now": "你现在是玩家 %s",
+    "The host restarts the game for everyone": "主机为所有人重新开始游戏"
   }
 }

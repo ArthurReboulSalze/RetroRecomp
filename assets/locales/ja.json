@@ -2016,6 +2016,7 @@
     "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます",
     "Joining the match": "対戦に参加します",
     "Watching the match": "観戦中",
-    "You are player %s now": "あなたはプレイヤー %s です"
+    "You are player %s now": "あなたはプレイヤー %s です",
+    "The host restarts the game for everyone": "ホストが全員のゲームを最初から始めます"
   }
 }

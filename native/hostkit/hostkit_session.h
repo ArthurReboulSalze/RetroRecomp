@@ -171,6 +171,8 @@ enum { RRHK_PHRASE_GG = 1, RRHK_PHRASE_READY = 2, RRHK_PHRASE_AGAIN = 3, RRHK_PH
        RRHK_PHRASE_THANKS = 6, RRHK_PHRASE_COUNT = 6 };
 enum { RRHK_STOP_HOST_CLOSED = 1, RRHK_STOP_DESYNC = 2, RRHK_STOP_ENDED = 3,
        RRHK_STOP_BOOT_MISMATCH = 4,     /* this game does not start from the host's state: the launch is refused */
-       RRHK_STOP_RELAUNCH = 5 };        /* the host changed an option: the match starts again (no save written back) */
+       RRHK_STOP_RELAUNCH = 5,          /* the host changed an option: the match starts again (no save written back) */
+       RRHK_STOP_RESTART = 6 };         /* session ABI 11: the host's restart after a late join, on a machine whose restart goes back
+                                         * to a snapshot of its own first frame: the match starts again for everyone */
 
 #endif

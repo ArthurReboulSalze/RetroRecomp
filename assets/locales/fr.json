@@ -578,6 +578,7 @@
     "Guns not set: the game asks for it": "Pistolets non réglés : le jeu le demande",
     "Joining the match": "Tu rejoins la partie",
     "Watching the match": "Tu regardes la partie",
-    "You are player %s now": "Tu es le joueur %s"
+    "You are player %s now": "Tu es le joueur %s",
+    "The host restarts the game for everyone": "L'hôte redémarre la partie pour tout le monde"
   }
 }

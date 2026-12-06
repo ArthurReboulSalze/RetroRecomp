@@ -2016,6 +2016,7 @@
     "Guns not set: the game asks for it": "Pistolen nicht eingestellt: das Spiel fragt danach",
     "Joining the match": "Du trittst dem Spiel bei",
     "Watching the match": "Du schaust dem Spiel zu",
-    "You are player %s now": "Du bist jetzt Spieler %s"
+    "You are player %s now": "Du bist jetzt Spieler %s",
+    "The host restarts the game for everyone": "Der Host startet das Spiel für alle neu"
   }
 }

@@ -2016,6 +2016,7 @@
     "Guns not set: the game asks for it": "Пистолеты не настроены: игра попросит",
     "Joining the match": "Вы входите в игру",
     "Watching the match": "Вы смотрите игру",
-    "You are player %s now": "Теперь вы игрок %s"
+    "You are player %s now": "Теперь вы игрок %s",
+    "The host restarts the game for everyone": "Хост перезапускает игру для всех"
   }
 }

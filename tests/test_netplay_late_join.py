@@ -7,6 +7,8 @@ with the token), runs silent frames while it catches up and reports its controls
 another word, or a state loaded wrong, shows in its digest.
 """
 import collections
+from pathlib import Path
+import re
 import struct
 import threading
 import queue
@@ -368,6 +370,35 @@ class RestartAfterLateJoinTests(unittest.TestCase):
         common = set(host.digests) & set(late.digests)
         self.assertTrue(any(frame > host.restarts[0] for frame in common))
         self.assertEqual({f: host.digests[f] for f in common}, {f: late.digests[f] for f in common})
+
+
+class RestartFromBootSourceTests(unittest.TestCase):
+    """late_join.RESTART_FROM_BOOT must name every machine whose restart in a match goes back to a snapshot of its own first frame:
+    a source check of the adapters (a reset function that, in a session, reloads a kept boot snapshot)."""
+    FILES = {'rrhk_atarist.inc': 'atarist', 'rrhk_amiga.inc': 'amiga', 'gba_machine.cpp': 'gba'}
+
+    @staticmethod
+    def bodies(text):
+        for match in re.finditer(r'\b\w*reset\w*\s*\(\s*void\s*\)\s*\{', text):
+            depth, at = 1, match.end()
+            while depth and at < len(text):
+                depth += {'{': 1, '}': -1}.get(text[at], 0)
+                at += 1
+            yield text[match.end():at]
+
+    def test_every_adapter_that_restarts_from_a_boot_snapshot_in_a_session_is_listed(self):
+        root = Path(__file__).resolve().parents[1] / 'native'
+        found = {}
+        for path in sorted(list(root.rglob('*.c')) + list(root.rglob('*.cpp')) + list(root.rglob('*.inc'))):
+            text = path.read_text(encoding='utf-8', errors='replace')
+            for body in self.bodies(text):
+                session = re.search(r'rrhk_session_active\s*\(\s*\)|\bg_session\b', body)
+                boot = re.search(r'snap_load|snapshot_restart|boot_state|\ba_boot\b|sa\.boot', body)
+                if session and boot:
+                    found[path.name] = True
+        self.assertEqual(set(found), set(self.FILES), 'an adapter restarts from a boot snapshot in a session: list its machine '
+                                                       'in late_join.RESTART_FROM_BOOT and in FILES here')
+        self.assertEqual({self.FILES[name] for name in found}, set(late_join.RESTART_FROM_BOOT))
 
 
 class JoinLimitTests(unittest.TestCase):

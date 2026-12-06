@@ -534,7 +534,7 @@ def _decode(kind: int, payload: bytes):
     raise FrameError('a message the rules do not allow')
 
 
-BYE_REASONS_WIRE = range(1, 8)       # the datagram BYE reasons (input_records.BYE_*): an END carries one of them
+BYE_REASONS_WIRE = range(1, 9)       # the datagram BYE reasons (input_records.BYE_*): an END carries one of them
 
 
 def _flag(value: int) -> bool:

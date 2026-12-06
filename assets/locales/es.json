@@ -2016,6 +2016,7 @@
     "Guns not set: the game asks for it": "Pistolas sin ajustar: el juego lo pide",
     "Joining the match": "Te unes a la partida",
     "Watching the match": "Estás mirando la partida",
-    "You are player %s now": "Ahora eres el jugador %s"
+    "You are player %s now": "Ahora eres el jugador %s",
+    "The host restarts the game for everyone": "El anfitrión reinicia la partida para todos"
   }
 }

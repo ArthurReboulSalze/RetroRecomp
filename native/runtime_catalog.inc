@@ -530,6 +530,7 @@ static const char *const rr_translations[][5] = {
     {"The game restarts for everyone.","La partie redemarre pour tout le monde.","La partita riparte per tutti.","La partida se reinicia para todos.","Das Spiel startet fuer alle neu."},
     {"The games went out of step: the match stops","Parties desynchronisees : le match s'arrete","Partite desincronizzate: si ferma tutto","Partidas desincronizadas: fin del juego","Spiele nicht mehr synchron: Partie endet"},
     {"The host changed an option: the game restarts","L'hote a change une option : la partie redemarre","L'host ha cambiato un'opzione: la partita riparte","El anfitrion cambio una opcion: la partida se reinicia","Der Host hat eine Option geaendert: das Spiel startet neu"},
+    {"The host restarts the game for everyone","L'hote redemarre la partie pour tout le monde","L'host riavvia la partita per tutti","El anfitrion reinicia la partida para todos","Der Host startet das Spiel fuer alle neu"},
     {"The host's pad keys are used in this match","Touches de manette de l'hote pour cette partie","Tasti del pad dell'host in questa partita","Teclas de mando del anfitrion en la partida","Pad-Tasten des Hosts in dieser Partie"},
     {"The match is over","Le match est termine","La partita e finita","La partida ha terminado","Die Partie ist vorbei"},
     {"The wheel is straight now","Le volant est droit maintenant","Il volante e dritto adesso","El volante esta recto ahora","Lenkrad steht jetzt gerade"},

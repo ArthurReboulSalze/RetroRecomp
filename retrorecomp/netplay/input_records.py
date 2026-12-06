@@ -64,6 +64,7 @@ POINTER_BYTES = 5            # i16 x, i16 y, u8 bits (session_pipe.POINTER_BYTES
 POINTER_LIMIT, POINTER_BITS = 1023, 127
 NO_POINTER = (-1, -1, 64)    # session_pipe.NO_POINTER: off the picture, no button
 BYE_HOST_CLOSED, BYE_DESYNC, BYE_ENDED, BYE_LEFT, BYE_SEAT_GONE, BYE_BOOT, BYE_RELAUNCH = 1, 2, 3, 4, 5, 6, 7
+BYE_RESTART = 8              # PROTO 5: the host's restart after a late join relaunches the match (its own notice in every game)
 
 _HEAD = struct.Struct('<4sBBBB')
 _INPUT = struct.Struct('<I4IBHIIQB')
@@ -212,7 +213,7 @@ def decode(data: bytes, seats: int = MAX_SEATS, senders: int | None = None) -> P
         if len(body) != 6:
             return None
         reason, frame, who = struct.unpack('<BIB', body)
-        if not BYE_HOST_CLOSED <= reason <= BYE_RELAUNCH or not (who < seats or who == NO_SEAT):
+        if not BYE_HOST_CLOSED <= reason <= BYE_RESTART or not (who < seats or who == NO_SEAT):
             return None
         return Packet(kind, seat, reason=reason, frame=frame, who=who)
     if kind != INPUT or len(body) < _INPUT.size:
