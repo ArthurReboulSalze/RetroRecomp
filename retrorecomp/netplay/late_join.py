@@ -38,7 +38,9 @@ MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids 
 # The machines whose late-join proof passed (step 4: tools/session_late_join_selftest.py, a state exported in one process and
 # loaded in another ends on equal digests, and damaged images are refused). Only they offer « Keep seats open »; empty until
 # then. A test names its own (`test_settings`).
-PROVEN_MACHINES: frozenset = frozenset()
+PROVEN_MACHINES: frozenset = frozenset({
+    'md',       # Streets of Rage 2, delay and rollback 4, 6/6 damaged refused; image 206,932 bytes (its quick state's portable form)
+})
 # The largest state image a room hands over (with the kit's header): the largest measured on a proven machine plus a quarter,
 # rounded up to a MiB, never above the kit's own bound (step 4 writes the table in .build/next-version/ABI11-late-join.md).
 # Until then the kit's bound. A game whose snapshot bound passes it never starts a join (`_join_refusal`).
